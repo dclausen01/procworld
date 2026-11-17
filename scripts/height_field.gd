@@ -143,12 +143,14 @@ func _build_mesh() -> void:
 			var b := a + 1
 			var c := a + n
 			var d := c + 1
+			# Godot: Vorderseite = Uhrzeigersinn (von oben, +y). Sonst wird die
+			# Oberseite weggeschnitten und man sieht das Gelände von innen.
 			idxs[k] = a
-			idxs[k + 1] = c
-			idxs[k + 2] = b
+			idxs[k + 1] = b
+			idxs[k + 2] = c
 			idxs[k + 3] = b
-			idxs[k + 4] = c
-			idxs[k + 5] = d
+			idxs[k + 4] = d
+			idxs[k + 5] = c
 			k += 6
 
 	var arrays := []

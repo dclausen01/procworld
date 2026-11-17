@@ -68,7 +68,7 @@ func _build_lakes() -> void:
 		var norms := PackedVector3Array()
 		var idxs := PackedInt32Array()
 		var y: float = lake["level"]
-		for c in lake["cells"]:
+		for c: int in lake["cells"]:
 			var x := ((c % n) - n * 0.5) * terrain.cell
 			var z := ((c / n) - n * 0.5) * terrain.cell
 			var b := verts.size()
@@ -76,7 +76,7 @@ func _build_lakes() -> void:
 				Vector3(x - half, y, z + half), Vector3(x + half, y, z + half)])
 			for q in 4:
 				norms.append(Vector3.UP)
-			idxs.append_array([b, b + 2, b + 1, b + 1, b + 2, b + 3])
+			idxs.append_array([b, b + 1, b + 2, b + 1, b + 3, b + 2])
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = verts
@@ -157,32 +157,68 @@ func _coast_point() -> Vector3:
 				best = Vector3(x, h, z)
 	return best
 
-## Mittelpunkt und Spiegelhöhe des größten Sees (für die Seen-Pose).
-func _biggest_lake() -> Vector3:
-	var best := -1.0
-	var pos := Vector3(0, terrain.water_level, 0)
+## Echte Seezelle nahe dem Schwerpunkt (Schwerpunkt kann bei Ringseen an Land liegen).
+func _lake_anchor(lake: Dictionary) -> Vector3:
 	var n := config.resolution
-	for lake in terrain.lake_map.lakes:
-		if lake["area"] > best:
-			best = lake["area"]
-			var sum := Vector2.ZERO
-			for c in lake["cells"]:
-				sum += Vector2((c % n) - n * 0.5, (c / n) - n * 0.5)
-			sum = sum / float(lake["cells"].size()) * terrain.cell
-			pos = Vector3(sum.x, lake["level"], sum.y)
-	return pos
+	var sum := Vector2.ZERO
+	for c: int in lake["cells"]:
+		sum += Vector2((c % n) - n * 0.5, (c / n) - n * 0.5)
+	sum /= float(lake["cells"].size())
+	var best := Vector2.ZERO
+	var best_d := 1e18
+	for c: int in lake["cells"]:
+		var p := Vector2((c % n) - n * 0.5, (c / n) - n * 0.5)
+		var d := p.distance_squared_to(sum)
+		if d < best_d:
+			best_d = d
+			best = p
+	return Vector3(best.x * terrain.cell, lake["level"], best.y * terrain.cell)
+
+## Größter See (>2000 m²) mit freier Kamerasicht: [Ziel, Kamera].
+func _lake_shot() -> Array:
+	var order: Array = terrain.lake_map.lakes.duplicate()
+	order.sort_custom(func(a, b): return a["area"] > b["area"])
+	for lake in order:
+		if lake["area"] < 2000.0:
+			break
+		var anchor := _lake_anchor(lake)
+		var cam := _lake_camera(anchor)
+		if cam.y < anchor.y + 250.0:
+			return [anchor, cam]
+	var fallback := _lake_anchor(order[0])
+	return [fallback, fallback + Vector3(0, 300, 1)]
+
+## Kamera über dem See: probiert Richtung/Abstand/Höhe durch und nimmt die
+## erste Pose mit freier Sichtlinie zum Seezentrum (Gelände immer darunter).
+func _lake_camera(lake: Vector3) -> Vector3:
+	for dist in [90.0, 140.0, 200.0]:
+		for up in [45.0, 80.0, 120.0]:
+			for a in 16:
+				var ang := float(a) / 16.0 * TAU
+				var p := lake + Vector3(cos(ang) * dist, up, sin(ang) * dist)
+				if p.y < terrain.height_at(p.x, p.z) + 15.0:
+					continue
+				var clear := true
+				for k in range(1, 20):
+					var q := p.lerp(lake + Vector3(0, 2, 0), float(k) / 20.0)
+					if q.y < terrain.height_at(q.x, q.z) + 3.0:
+						clear = false
+						break
+				if clear:
+					return p
+	return lake + Vector3(0, 300, 1)
 
 func _render_all(out_dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var s := config.size_m
 	var coast := _coast_point()
-	var lake := _biggest_lake()
+	var shot := _lake_shot()
 	var poses := [
 		["01_overview", _overview_position(), Vector3(0, 40, 0)],
 		["02_summit", terrain.peak + Vector3(0.14 * s, 25.0, 0.14 * s),
 			Vector3(terrain.peak.x * 0.15, 25.0, terrain.peak.z * 0.15)],
 		["03_coast", coast + Vector3(55, 30, 70), coast + Vector3(0, 12, 0)],
-		["04_lakes", lake + Vector3(45, 55, 60), lake],
+		["04_lakes", shot[1], shot[0]],
 	]
 	for pose in poses:
 		camera.position = pose[1]
@@ -190,6 +226,7 @@ func _render_all(out_dir: String) -> void:
 		for i in 10:
 			await RenderingServer.frame_post_draw
 		var img := get_viewport().get_texture().get_image()
+		print("POSE ", pose[0], " cam ", pose[1], " ziel ", pose[2], " gelaende_unter_ziel ", terrain.height_at(pose[2].x, pose[2].z))
 		var path := out_dir.path_join(pose[0] + ".png")
 		img.save_png(path)
 		print("RENDER ", path, " ", img.get_size())
