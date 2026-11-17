@@ -13,6 +13,10 @@ func _initialize() -> void:
 	_test_lakes_count()
 	_test_lakes_not_above_land()
 	_test_lakes_deterministic()
+	_test_player_drop()
+	_test_player_walk()
+	_test_player_water_slows()
+	_test_player_jump()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -94,3 +98,77 @@ func _test_lakes_deterministic() -> void:
 	_expect(a.lakes.size() == b.lakes.size(), "Seenzahl nicht deterministisch")
 	_expect(is_equal_approx(a.total_area(), b.total_area()), "Seenflaeche nicht deterministisch")
 	_expect(a.lake_id == b.lake_id, "Seen-Zuordnung nicht deterministisch")
+
+func _player(f: HeightField, x: float, z: float) -> PlayerController:
+	var p := PlayerController.new()
+	p.setup(f)
+	p.place_at(x, z)
+	return p
+
+## Aus +200 m fallen lassen: landet auf dem Gelände.
+func _test_player_drop() -> void:
+	var f := _field(1337)
+	var p := _player(f, 50.0, -80.0)
+	p.position.y = f.height_at(50.0, -80.0) + 200.0
+	for k in 600:
+		p.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	var want := f.height_at(p.position.x, p.position.z)
+	_expect(absf(p.position.y - want) <= 0.2, "Fall: y %.2f statt Gelaende %.2f" % [p.position.y, want])
+	_expect(absf(p.head_clearance() - PlayerController.EYE_HEIGHT) <= 0.2, "Kopfhoehe %.2f" % p.head_clearance())
+
+## Geradeaus (Sprint) über hügeliges Gelände: nie unter dem Boden, Kopf auf 1,7 m.
+func _test_player_walk() -> void:
+	var f := _field(1337)
+	var best := Vector2.ZERO
+	var best_var := -1.0
+	for sx in range(-300, 301, 100):
+		for sz in range(-300, 301, 100):
+			var lo := 1e9
+			var hi := -1e9
+			for t in 10:
+				var h := f.height_at(sx, sz - t * 9.0)
+				lo = minf(lo, h)
+				hi = maxf(hi, h)
+			if f.height_at(sx, sz) > f.water_level + 3.0 and hi - lo > best_var:
+				best_var = hi - lo
+				best = Vector2(sx, sz)
+	_expect(best_var > 5.0, "kein huegeliger Teststart gefunden (%.1f m)" % best_var)
+	var p := _player(f, best.x, best.y)
+	var worst := 0.0
+	var steps_ok := true
+	for k in 100:
+		p.step(1.0 / 60.0, Vector2(0, 1), false, true)
+		worst = maxf(worst, f.height_at(p.position.x, p.position.z) - p.position.y)
+		if absf(p.head_clearance() - PlayerController.EYE_HEIGHT) > 0.2:
+			steps_ok = false
+	_expect(worst <= 0.01, "Durchgefallen: %.2f m unter Gelaende" % worst)
+	_expect(steps_ok, "Kopfhoehe weicht von 1,7 m ab")
+	_expect(Vector2(p.position.x - best.x, p.position.z - best.y).length() > 5.0, "Spieler ist nicht vorangekommen")
+
+## Im Wasser ist man langsamer als an Land.
+func _test_player_water_slows() -> void:
+	var f := _field(1337)
+	var n := f.config.resolution
+	var wet := Vector2.ZERO
+	var found := false
+	for j in range(40, n - 40, 7):
+		for i in range(40, n - 40, 7):
+			if not found and f.heights[j * n + i] < f.water_level - 3.0:
+				wet = Vector2((i - n * 0.5) * f.cell, (j - n * 0.5) * f.cell)
+				found = true
+	_expect(found, "keine Wasserstelle gefunden")
+	var p := _player(f, wet.x, wet.y)
+	p.position.y = f.water_level - 1.0
+	p.step(1.0 / 60.0, Vector2(0, 1), false, true)
+	_expect(p.in_water, "in_water nicht gesetzt")
+	var v := Vector2(p.velocity.x, p.velocity.z).length()
+	_expect(v < PlayerController.WALK_SPEED, "Wasser bremst nicht: %.2f m/s" % v)
+
+func _test_player_jump() -> void:
+	var f := _field(1337)
+	var p := _player(f, 50.0, -80.0)
+	p.step(1.0 / 60.0, Vector2.ZERO, true, false)
+	_expect(p.position.y > f.height_at(50.0, -80.0) + 0.05, "Sprung hebt nicht ab")
+	for k in 120:
+		p.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	_expect(p.on_ground, "nach Sprung nicht gelandet")

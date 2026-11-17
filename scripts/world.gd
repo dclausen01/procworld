@@ -11,6 +11,7 @@ var camera: Camera3D
 var sun: DirectionalLight3D
 var water: MeshInstance3D
 var lakes_node: Node3D
+var player: PlayerController
 
 func _ready() -> void:
 	if config == null:
@@ -29,11 +30,34 @@ func _ready() -> void:
 
 	var args := OS.get_cmdline_user_args()
 	var at := args.find("--render")
-	if at >= 0:
+	if at < 0:
+		_spawn_player()
+	else:
 		var out := "res://renders"
 		if args.size() > at + 1:
 			out = args[at + 1]
 		await _render_all(out)
+
+## Normalmodus: Spieler auf Land nahe der Kartenmitte, eigene Kamera aktiv.
+func _spawn_player() -> void:
+	var best := Vector2.ZERO
+	var best_d := 1e18
+	var n := config.resolution
+	for j in range(4, n - 4, 2):
+		for i in range(4, n - 4, 2):
+			var h := terrain.heights[j * n + i]
+			if h < terrain.water_level + 4.0 or h > terrain.water_level + 60.0:
+				continue
+			var p := Vector2((i - n * 0.5) * terrain.cell, (j - n * 0.5) * terrain.cell)
+			if p.length_squared() < best_d:
+				best_d = p.length_squared()
+				best = p
+	player = PlayerController.new()
+	player.name = "Player"
+	add_child(player)
+	player.setup(terrain)
+	player.place_at(best.x, best.y)
+	player.camera.current = true
 
 func _build_water() -> void:
 	var plane := PlaneMesh.new()

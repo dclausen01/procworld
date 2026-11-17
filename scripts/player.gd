@@ -1,0 +1,91 @@
+class_name PlayerController
+extends CharacterBody3D
+
+## Lauf-Controller. Der Boden ist die Höhenkarte (HeightField.height_at),
+## nicht ein Mesh-Collider. Die Physik steckt in step(), damit Tests sie ohne
+## Eingabegeräte treiben können; _physics_process liest nur Tastatur/Maus.
+## Der Node-Ursprung ist der Fußpunkt, die Kamera sitzt EYE_HEIGHT darüber.
+
+const EYE_HEIGHT := 1.7
+const WALK_SPEED := 5.0
+const SPRINT_SPEED := 9.0
+const WADE_FACTOR := 0.45
+const JUMP_SPEED := 7.0
+const GRAVITY := 20.0
+const MOUSE_SENS := 0.0025
+
+var terrain: HeightField
+var camera: Camera3D
+var yaw := 0.0
+var pitch := 0.0
+var on_ground := false
+var in_water := false
+
+func setup(field: HeightField) -> void:
+	terrain = field
+	camera = Camera3D.new()
+	camera.name = "Eyes"
+	camera.position = Vector3(0, EYE_HEIGHT, 0)
+	camera.far = 8000.0
+	camera.fov = 70.0
+	add_child(camera)
+
+## Setzt den Spieler auf den Boden an (x, z).
+func place_at(x: float, z: float) -> void:
+	position = Vector3(x, terrain.height_at(x, z), z)
+	velocity = Vector3.ZERO
+	on_ground = true
+
+## Kopfhöhe über dem Gelände unter dem Spieler.
+func head_clearance() -> float:
+	return position.y + EYE_HEIGHT - terrain.height_at(position.x, position.z)
+
+## move: x = rechts/links, y = vor/zurück (−1..1), Blick nach yaw.
+func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
+	var surface := terrain.water_surface_at(position.x, position.z)
+	var ground := terrain.height_at(position.x, position.z)
+	in_water = ground < surface and position.y < surface
+	var speed := SPRINT_SPEED if sprint else WALK_SPEED
+	if in_water:
+		speed = WALK_SPEED * WADE_FACTOR
+	var basis_y := Basis(Vector3.UP, yaw)
+	var wish := basis_y * Vector3(move.x, 0.0, -move.y)
+	if wish.length() > 1.0:
+		wish = wish.normalized()
+	velocity.x = wish.x * speed
+	velocity.z = wish.z * speed
+	var was_grounded := on_ground
+	var jumped := jump and on_ground
+	if jumped:
+		velocity.y = JUMP_SPEED * (0.6 if in_water else 1.0)
+	velocity.y -= GRAVITY * delta
+	position += velocity * delta
+	# Boden = Höhenkarte: nie darunter, Aufprall nullt die Fallgeschwindigkeit.
+	var floor_y := terrain.height_at(position.x, position.z)
+	on_ground = position.y <= floor_y + 0.001
+	# Bergab am Boden bleiben (Bodenhaftung), sonst hebt man an steilen Flanken ab.
+	if was_grounded and not jumped:
+		position.y = floor_y
+		on_ground = true
+	if position.y < floor_y:
+		position.y = floor_y
+	if on_ground and velocity.y < 0.0:
+		velocity.y = 0.0
+	rotation.y = yaw
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		yaw -= event.relative.x * MOUSE_SENS
+		pitch = clampf(pitch - event.relative.y * MOUSE_SENS, -1.5, 1.5)
+		camera.rotation.x = pitch
+
+func _physics_process(delta: float) -> void:
+	var move := Vector2(
+		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
+		float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
+	step(delta, move, Input.is_physical_key_pressed(KEY_SPACE),
+		Input.is_physical_key_pressed(KEY_SHIFT))

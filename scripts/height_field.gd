@@ -104,6 +104,16 @@ func height_at(x: float, z: float) -> float:
 	var h11 := heights[(j + 1) * n + i + 1]
 	return lerp(lerp(h00, h10, tx), lerp(h01, h11, tx), tz)
 
+## Höhe der Wasseroberfläche an einer Position: Seespiegel, sonst Meeresspiegel.
+func water_surface_at(x: float, z: float) -> float:
+	var n := config.resolution
+	var i := clampi(roundi(x / cell + n * 0.5), 0, n - 1)
+	var j := clampi(roundi(z / cell + n * 0.5), 0, n - 1)
+	var id := lake_map.lake_id[j * n + i]
+	if id >= 0:
+		return lake_map.lakes[id]["level"]
+	return water_level
+
 func _build_mesh() -> void:
 	var n := config.resolution
 	var verts := PackedVector3Array()
