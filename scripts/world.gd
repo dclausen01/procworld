@@ -45,7 +45,7 @@ func _build_water() -> void:
 	water.name = "Water"
 	water.mesh = plane
 	water.material_override = mat
-	water.position = Vector3(0, HeightField.WATER_LEVEL, 0)
+	water.position = Vector3(0, terrain.water_level, 0)
 	add_child(water)
 
 func _build_environment() -> void:
@@ -103,12 +103,12 @@ func _coast_point() -> Vector3:
 	for j in range(4, n - 4, 3):
 		for i in range(4, n - 4, 3):
 			var h := terrain.heights[j * n + i]
-			if h < 2.0 or h > 14.0:
+			if h < terrain.water_level + 2.0 or h > terrain.water_level + 14.0:
 				continue
 			var x := (i - n * 0.5) * terrain.cell
 			var z := (j - n * 0.5) * terrain.cell
 			var slope := absf(terrain.heights[j * n + i + 1] - terrain.heights[j * n + i - 1])
-			var score := slope + absf(h - 6.0) * 0.1
+			var score := slope + absf(h - (terrain.water_level + 6.0)) * 0.1
 			if score < best_score:
 				best_score = score
 				best = Vector3(x, h, z)

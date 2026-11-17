@@ -7,12 +7,12 @@ extends Node3D
 
 signal generated
 
-const WATER_LEVEL := 0.0
-
 var config: WorldConfig
 var heights := PackedFloat32Array()
 var cell := 0.0
 var peak := Vector3.ZERO
+## Höhe der Wasseroberfläche in Metern über dem tiefsten Punkt.
+var water_level := 0.0
 
 var _base: FastNoiseLite
 var _warp: FastNoiseLite
@@ -66,15 +66,21 @@ func _sample_heights() -> void:
 
 ## FBM ist nicht gleichmässig verteilt. Ohne Perzentil-Normalisierung liegt
 ## die halbe Welt unter Wasser und das Bild zeigt eine Insel.
+## Auf den echten Wertebereich normieren (nicht auf ein Perzentil), damit die
+## Spitze exakt max_height_m erreicht; der Wasserstand ist das sea_fraction-
+## Perzentil und wird mitverschoben.
 func _normalize_heights() -> void:
 	var sorted := heights.duplicate()
 	sorted.sort()
-	var lo: float = sorted[int(sorted.size() * config.sea_fraction)]
-	var hi: float = sorted[int(sorted.size() * 0.995)]
+	var lo: float = sorted[0]
+	var hi: float = sorted[sorted.size() - 1]
 	if hi - lo < 1.0:
 		return
+	var sea_raw: float = sorted[int(sorted.size() * config.sea_fraction)]
+	var span := hi - lo
 	for k in heights.size():
-		heights[k] = (heights[k] - lo) / (hi - lo) * config.max_height_m - 8.0
+		heights[k] = (heights[k] - lo) / span * config.max_height_m
+	water_level = (sea_raw - lo) / span * config.max_height_m
 
 func moisture_at(x: float, z: float) -> float:
 	return clampf(_moist.get_noise_2d(x, z) * 0.5 + 0.5, 0.0, 1.0)
@@ -176,6 +182,7 @@ func _biome_color(h: float, slope: float, m: float) -> Color:
 		c = c.lerp(Color(0.40, 0.37, 0.34), clampf((slope - 0.34) * 1.8, 0.0, 1.0))
 	if h > 165.0:
 		c = c.lerp(Color(0.93, 0.95, 0.98), smoothstep(165.0, 195.0, h))
-	if h < 3.0:
-		c = c.lerp(Color(0.74, 0.68, 0.50), clampf((3.0 - h) / 4.0, 0.0, 1.0))
+	var beach := water_level + 3.0
+	if h < beach:
+		c = c.lerp(Color(0.74, 0.68, 0.50), clampf((beach - h) / 4.0, 0.0, 1.0))
 	return c
