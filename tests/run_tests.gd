@@ -10,6 +10,9 @@ func _initialize() -> void:
 	_test_sea_fraction()
 	_test_max_height()
 	_test_height_at_matches_grid()
+	_test_lakes_count()
+	_test_lakes_not_above_land()
+	_test_lakes_deterministic()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -65,3 +68,29 @@ func _test_height_at_matches_grid() -> void:
 	var grid := f.heights[j * n + i]
 	var sampled := f.height_at(x, z)
 	_expect(absf(grid - sampled) < 0.05, "height_at %.3f != Gitter %.3f" % [sampled, grid])
+
+func _test_lakes_count() -> void:
+	var f := _field(1337)
+	var big: int = f.lake_map.count_larger_than(2000.0)
+	_expect(big >= 3, "nur %d Binnen-Seen > 2000 m2" % big)
+
+## Wasser steht nie unter höherem Land: jede Seezelle liegt <= Seespiegel,
+## und kein Seespiegel liegt unter dem Meer.
+func _test_lakes_not_above_land() -> void:
+	var f := _field(1337)
+	var lm: LakeMap = f.lake_map
+	var bad := 0
+	for l in lm.lakes:
+		for c in l["cells"]:
+			if f.heights[c] > l["level"] + 0.001:
+				bad += 1
+		if l["level"] <= f.water_level:
+			bad += 1
+	_expect(bad == 0, "%d Seezellen liegen ueber dem Seespiegel" % bad)
+
+func _test_lakes_deterministic() -> void:
+	var a: LakeMap = _field(1337).lake_map
+	var b: LakeMap = _field(1337).lake_map
+	_expect(a.lakes.size() == b.lakes.size(), "Seenzahl nicht deterministisch")
+	_expect(is_equal_approx(a.total_area(), b.total_area()), "Seenflaeche nicht deterministisch")
+	_expect(a.lake_id == b.lake_id, "Seen-Zuordnung nicht deterministisch")

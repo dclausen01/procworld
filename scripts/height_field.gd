@@ -13,6 +13,8 @@ var cell := 0.0
 var peak := Vector3.ZERO
 ## Höhe der Wasseroberfläche in Metern über dem tiefsten Punkt.
 var water_level := 0.0
+## Binnenseen aus der Senkenfüllung (Hydrologie Stufe 1).
+var lake_map: LakeMap
 
 var _base: FastNoiseLite
 var _warp: FastNoiseLite
@@ -25,6 +27,8 @@ func generate(cfg: WorldConfig) -> void:
 	_make_noise()
 	_sample_heights()
 	_normalize_heights()
+	lake_map = LakeMap.new()
+	lake_map.compute(heights, config.resolution, cell, water_level)
 	_build_mesh()
 	generated.emit()
 

@@ -10,6 +10,7 @@ var terrain: HeightField
 var camera: Camera3D
 var sun: DirectionalLight3D
 var water: MeshInstance3D
+var lakes_node: Node3D
 
 func _ready() -> void:
 	if config == null:
@@ -21,6 +22,7 @@ func _ready() -> void:
 	terrain.generate(config)
 
 	_build_water()
+	_build_lakes()
 	_build_environment()
 	_build_sun()
 	_build_camera()
@@ -47,6 +49,47 @@ func _build_water() -> void:
 	water.material_override = mat
 	water.position = Vector3(0, terrain.water_level, 0)
 	add_child(water)
+
+## Je See eine eigene Fläche auf dessen Überlaufhöhe: ein Quad pro Seezelle.
+func _build_lakes() -> void:
+	lakes_node = Node3D.new()
+	lakes_node.name = "Lakes"
+	add_child(lakes_node)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.10, 0.30, 0.36, 0.85)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.08
+	mat.metallic = 0.1
+	var n := config.resolution
+	var half := terrain.cell * 0.5
+	var k := 0
+	for lake in terrain.lake_map.lakes:
+		var verts := PackedVector3Array()
+		var norms := PackedVector3Array()
+		var idxs := PackedInt32Array()
+		var y: float = lake["level"]
+		for c in lake["cells"]:
+			var x := ((c % n) - n * 0.5) * terrain.cell
+			var z := ((c / n) - n * 0.5) * terrain.cell
+			var b := verts.size()
+			verts.append_array([Vector3(x - half, y, z - half), Vector3(x + half, y, z - half),
+				Vector3(x - half, y, z + half), Vector3(x + half, y, z + half)])
+			for q in 4:
+				norms.append(Vector3.UP)
+			idxs.append_array([b, b + 2, b + 1, b + 1, b + 2, b + 3])
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = norms
+		arrays[Mesh.ARRAY_INDEX] = idxs
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mi := MeshInstance3D.new()
+		mi.name = "Lake%d" % k
+		mi.mesh = mesh
+		mi.material_override = mat
+		lakes_node.add_child(mi)
+		k += 1
 
 func _build_environment() -> void:
 	var sky_mat := ProceduralSkyMaterial.new()
@@ -114,15 +157,32 @@ func _coast_point() -> Vector3:
 				best = Vector3(x, h, z)
 	return best
 
+## Mittelpunkt und Spiegelhöhe des größten Sees (für die Seen-Pose).
+func _biggest_lake() -> Vector3:
+	var best := -1.0
+	var pos := Vector3(0, terrain.water_level, 0)
+	var n := config.resolution
+	for lake in terrain.lake_map.lakes:
+		if lake["area"] > best:
+			best = lake["area"]
+			var sum := Vector2.ZERO
+			for c in lake["cells"]:
+				sum += Vector2((c % n) - n * 0.5, (c / n) - n * 0.5)
+			sum = sum / float(lake["cells"].size()) * terrain.cell
+			pos = Vector3(sum.x, lake["level"], sum.y)
+	return pos
+
 func _render_all(out_dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var s := config.size_m
 	var coast := _coast_point()
+	var lake := _biggest_lake()
 	var poses := [
 		["01_overview", _overview_position(), Vector3(0, 40, 0)],
 		["02_summit", terrain.peak + Vector3(0.14 * s, 25.0, 0.14 * s),
 			Vector3(terrain.peak.x * 0.15, 25.0, terrain.peak.z * 0.15)],
 		["03_coast", coast + Vector3(55, 30, 70), coast + Vector3(0, 12, 0)],
+		["04_lakes", lake + Vector3(45, 55, 60), lake],
 	]
 	for pose in poses:
 		camera.position = pose[1]
