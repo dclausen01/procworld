@@ -1,0 +1,181 @@
+class_name HeightField
+extends Node3D
+
+## Baut aus Noise eine Höhenkarte und daraus ein Mesh.
+## Godot hat kein eingebautes Terrain-System — die Landschaft ist ein
+## ArrayMesh mit Vertex-Farben (Biome), keine Splatmap-Textur.
+
+signal generated
+
+const WATER_LEVEL := 0.0
+
+var config: WorldConfig
+var heights := PackedFloat32Array()
+var cell := 0.0
+var peak := Vector3.ZERO
+
+var _base: FastNoiseLite
+var _warp: FastNoiseLite
+var _ridge: FastNoiseLite
+var _moist: FastNoiseLite
+
+func generate(cfg: WorldConfig) -> void:
+	config = cfg
+	cell = cfg.size_m / float(cfg.resolution - 1)
+	_make_noise()
+	_sample_heights()
+	_normalize_heights()
+	_build_mesh()
+	generated.emit()
+
+func _make_noise() -> void:
+	var s := config.world_seed
+	_base = _noise(s, 0.0016, FastNoiseLite.FRACTAL_FBM, 4)
+	_warp = _noise(s + 7, 0.0011, FastNoiseLite.FRACTAL_FBM, 2)
+	_ridge = _noise(s + 91, 0.0026, FastNoiseLite.FRACTAL_RIDGED, 4)
+	_moist = _noise(s + 4242, config.moisture_frequency, FastNoiseLite.FRACTAL_FBM, 3)
+
+func _noise(seed_value: int, freq: float, fractal: int, octaves: int) -> FastNoiseLite:
+	var n := FastNoiseLite.new()
+	n.seed = seed_value
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	n.frequency = freq
+	n.fractal_type = fractal
+	n.fractal_octaves = octaves
+	n.fractal_gain = 0.5
+	return n
+
+## Rohhöhe in Metern: Kontinent + geridgte Berge, davor Domain Warping.
+func h_at(x: float, z: float) -> float:
+	var ox := _warp.get_noise_2d(x, z) * 45.0
+	var oz := _warp.get_noise_2d(x + 731.0, z - 407.0) * 45.0
+	var wx := x + ox
+	var wz := z + oz
+	var cont := _base.get_noise_2d(wx, wz)
+	var rg := 1.0 - absf(_ridge.get_noise_2d(wx, wz))
+	rg = rg * rg
+	var mask := smoothstep(-0.15, 0.50, cont)
+	return cont * 70.0 + 30.0 + rg * 200.0 * mask
+
+func _sample_heights() -> void:
+	var n := config.resolution
+	heights.resize(n * n)
+	for j in n:
+		for i in n:
+			heights[j * n + i] = h_at((i - n * 0.5) * cell, (j - n * 0.5) * cell)
+
+## FBM ist nicht gleichmässig verteilt. Ohne Perzentil-Normalisierung liegt
+## die halbe Welt unter Wasser und das Bild zeigt eine Insel.
+func _normalize_heights() -> void:
+	var sorted := heights.duplicate()
+	sorted.sort()
+	var lo: float = sorted[int(sorted.size() * config.sea_fraction)]
+	var hi: float = sorted[int(sorted.size() * 0.995)]
+	if hi - lo < 1.0:
+		return
+	for k in heights.size():
+		heights[k] = (heights[k] - lo) / (hi - lo) * config.max_height_m - 8.0
+
+func moisture_at(x: float, z: float) -> float:
+	return clampf(_moist.get_noise_2d(x, z) * 0.5 + 0.5, 0.0, 1.0)
+
+## Bilineare Höhe an einer Weltposition — Basis für Lauf-Controller u.ä.
+func height_at(x: float, z: float) -> float:
+	var n := config.resolution
+	var fx := x / cell + n * 0.5
+	var fz := z / cell + n * 0.5
+	var i := clampi(int(floor(fx)), 0, n - 2)
+	var j := clampi(int(floor(fz)), 0, n - 2)
+	var tx := clampf(fx - float(i), 0.0, 1.0)
+	var tz := clampf(fz - float(j), 0.0, 1.0)
+	var h00 := heights[j * n + i]
+	var h10 := heights[j * n + i + 1]
+	var h01 := heights[(j + 1) * n + i]
+	var h11 := heights[(j + 1) * n + i + 1]
+	return lerp(lerp(h00, h10, tx), lerp(h01, h11, tx), tz)
+
+func _build_mesh() -> void:
+	var n := config.resolution
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var uvs := PackedVector2Array()
+	verts.resize(n * n)
+	norms.resize(n * n)
+	cols.resize(n * n)
+	uvs.resize(n * n)
+
+	for j in n:
+		for i in n:
+			var idx := j * n + i
+			var x := (i - n * 0.5) * cell
+			var z := (j - n * 0.5) * cell
+			var h := heights[idx]
+			verts[idx] = Vector3(x, h, z)
+			if h > peak.y:
+				peak = verts[idx]
+
+			var hl := heights[j * n + maxi(i - 1, 0)]
+			var hr := heights[j * n + mini(i + 1, n - 1)]
+			var hd := heights[maxi(j - 1, 0) * n + i]
+			var hu := heights[mini(j + 1, n - 1) * n + i]
+			var nr := Vector3(hl - hr, 2.0 * cell, hd - hu).normalized()
+			norms[idx] = nr
+			uvs[idx] = Vector2(float(i) / float(n - 1), float(j) / float(n - 1)) * 40.0
+			cols[idx] = _biome_color(h, 1.0 - nr.y, moisture_at(x, z))
+
+	var idxs := PackedInt32Array()
+	idxs.resize((n - 1) * (n - 1) * 6)
+	var k := 0
+	for j in n - 1:
+		for i in n - 1:
+			var a := j * n + i
+			var b := a + 1
+			var c := a + n
+			var d := c + 1
+			idxs[k] = a
+			idxs[k + 1] = c
+			idxs[k + 2] = b
+			idxs[k + 3] = b
+			idxs[k + 4] = c
+			idxs[k + 5] = d
+			k += 6
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idxs
+
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 0.95
+	mat.metallic_specular = 0.15
+
+	var mi := MeshInstance3D.new()
+	mi.name = "TerrainMesh"
+	mi.mesh = mesh
+	mi.material_override = mat
+	add_child(mi)
+
+## Fels an der Steilheit festmachen, nicht an der Höhe — sonst wird das
+## ganze Gebirge grau.
+func _biome_color(h: float, slope: float, m: float) -> Color:
+	var c := Color(0.50, 0.48, 0.26).lerp(Color(0.20, 0.38, 0.16), m)
+	if m < 0.36:
+		c = c.lerp(Color(0.74, 0.63, 0.40), clampf((0.36 - m) * 4.0, 0.0, 1.0))
+	if h > 110.0 and m > 0.45:
+		c = c.lerp(Color(0.42, 0.46, 0.36), smoothstep(110.0, 165.0, h))
+	if slope > 0.34:
+		c = c.lerp(Color(0.40, 0.37, 0.34), clampf((slope - 0.34) * 1.8, 0.0, 1.0))
+	if h > 165.0:
+		c = c.lerp(Color(0.93, 0.95, 0.98), smoothstep(165.0, 195.0, h))
+	if h < 3.0:
+		c = c.lerp(Color(0.74, 0.68, 0.50), clampf((3.0 - h) / 4.0, 0.0, 1.0))
+	return c

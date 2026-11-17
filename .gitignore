@@ -1,0 +1,12 @@
+# Godot
+.godot/
+*.translation
+export_presets.cfg
+export/
+
+# Render-Ausgaben
+renders/
+
+# Systemkram
+.DS_Store
+*.tmp

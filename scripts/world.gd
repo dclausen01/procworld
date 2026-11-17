@@ -1,0 +1,136 @@
+extends Node3D
+
+## Setzt die Welt zusammen: Höhenfeld, Wasser, Licht, Kamera.
+## Startet mit `godot --path .` — mit `-- --render <ordner>` rendert sie
+## stattdessen feste Kameraposen als PNG und beendet sich.
+
+@export var config: WorldConfig
+
+var terrain: HeightField
+var camera: Camera3D
+var sun: DirectionalLight3D
+var water: MeshInstance3D
+
+func _ready() -> void:
+	if config == null:
+		config = WorldConfig.new()
+
+	terrain = HeightField.new()
+	terrain.name = "HeightField"
+	add_child(terrain)
+	terrain.generate(config)
+
+	_build_water()
+	_build_environment()
+	_build_sun()
+	_build_camera()
+
+	var args := OS.get_cmdline_user_args()
+	var at := args.find("--render")
+	if at >= 0:
+		var out := "res://renders"
+		if args.size() > at + 1:
+			out = args[at + 1]
+		await _render_all(out)
+
+func _build_water() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(config.size_m * 3.0, config.size_m * 3.0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.10, 0.28, 0.38, 0.85)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.08
+	mat.metallic = 0.1
+	water = MeshInstance3D.new()
+	water.name = "Water"
+	water.mesh = plane
+	water.material_override = mat
+	water.position = Vector3(0, HeightField.WATER_LEVEL, 0)
+	add_child(water)
+
+func _build_environment() -> void:
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.25, 0.45, 0.75)
+	sky_mat.sky_horizon_color = Color(0.70, 0.78, 0.86)
+	sky_mat.ground_horizon_color = Color(0.62, 0.66, 0.70)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.70, 0.76, 0.84)
+	env.fog_density = 0.00016
+	env.ssao_enabled = true
+
+	var node := WorldEnvironment.new()
+	node.name = "Environment"
+	node.environment = env
+	add_child(node)
+
+func _build_sun() -> void:
+	sun = DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.rotation_degrees = Vector3(-32, -125, 0)
+	sun.light_energy = 1.2
+	sun.light_color = Color(1.0, 0.96, 0.88)
+	sun.shadow_enabled = true
+	add_child(sun)
+
+func _build_camera() -> void:
+	camera = Camera3D.new()
+	camera.name = "Camera"
+	camera.fov = 58.0
+	camera.far = 8000.0
+	add_child(camera)
+	camera.position = _overview_position()
+	camera.look_at(Vector3(0, 40, 0))
+	camera.current = true
+
+func _overview_position() -> Vector3:
+	var s := config.size_m
+	return Vector3(0.39 * s, 0.24 * s, 0.43 * s)
+
+## Sucht eine flache Stelle knapp über dem Wasser — für eine Küstenansicht.
+func _coast_point() -> Vector3:
+	var n := config.resolution
+	var best := Vector3.ZERO
+	var best_score := 1e9
+	for j in range(4, n - 4, 3):
+		for i in range(4, n - 4, 3):
+			var h := terrain.heights[j * n + i]
+			if h < 2.0 or h > 14.0:
+				continue
+			var x := (i - n * 0.5) * terrain.cell
+			var z := (j - n * 0.5) * terrain.cell
+			var slope := absf(terrain.heights[j * n + i + 1] - terrain.heights[j * n + i - 1])
+			var score := slope + absf(h - 6.0) * 0.1
+			if score < best_score:
+				best_score = score
+				best = Vector3(x, h, z)
+	return best
+
+func _render_all(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	var s := config.size_m
+	var coast := _coast_point()
+	var poses := [
+		["01_overview", _overview_position(), Vector3(0, 40, 0)],
+		["02_summit", terrain.peak + Vector3(0.14 * s, 25.0, 0.14 * s),
+			Vector3(terrain.peak.x * 0.15, 25.0, terrain.peak.z * 0.15)],
+		["03_coast", coast + Vector3(55, 30, 70), coast + Vector3(0, 12, 0)],
+	]
+	for pose in poses:
+		camera.position = pose[1]
+		camera.look_at(pose[2])
+		for i in 10:
+			await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		var path := out_dir.path_join(pose[0] + ".png")
+		img.save_png(path)
+		print("RENDER ", path, " ", img.get_size())
+	get_tree().quit()

@@ -1,0 +1,18 @@
+class_name WorldConfig
+extends Resource
+
+## Alle Stellschrauben der Weltgenerierung an einer Stelle.
+
+@export var world_seed: int = 1337
+## Kantenlänge der Welt in Metern.
+@export var size_m: float = 1100.0
+## Vertices pro Kante. Unter ~200 wirkt das Gelände wie eine gefaltete Decke.
+@export_range(64, 512) var resolution: int = 300
+## Höhe der höchsten Erhebung über dem Meeresspiegel (m).
+@export var max_height_m: float = 240.0
+
+## Anteil der Fläche, der unter Wasser liegt (Perzentil, ab dem Land beginnt).
+@export_range(0.0, 0.6) var sea_fraction: float = 0.22
+
+## Detail der Vegetations-/Feuchteverteilung.
+@export var moisture_frequency: float = 0.0045
