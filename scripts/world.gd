@@ -15,6 +15,7 @@ var player: PlayerController
 var env: Environment
 var sky_mat: ProceduralSkyMaterial
 var time_of_day: TimeOfDay
+var vegetation: Vegetation
 
 func _ready() -> void:
 	if config == null:
@@ -27,6 +28,10 @@ func _ready() -> void:
 
 	_build_water()
 	_build_lakes()
+	vegetation = Vegetation.new()
+	vegetation.name = "Vegetation"
+	add_child(vegetation)
+	vegetation.build(terrain)
 	_build_environment()
 	_build_sun()
 	_build_camera()
@@ -242,11 +247,36 @@ func _lake_camera(lake: Vector3) -> Vector3:
 					return p
 	return lake + Vector3(0, 300, 1)
 
+## Baumgruppe mit den meisten Nachbarn im Umkreis: [Ziel, Kamera].
+func _forest_shot() -> Array:
+	var xf := vegetation.tree_xf
+	if xf.is_empty():
+		return [Vector3.ZERO, Vector3(0, 100, 100)]
+	var best := 0
+	var best_n := -1
+	for k in range(0, xf.size(), maxi(1, xf.size() / 300)):
+		var c := 0
+		for t in xf:
+			if t.origin.distance_squared_to(xf[k].origin) < 1600.0:
+				c += 1
+		if c > best_n:
+			best_n = c
+			best = k
+	var target: Vector3 = xf[best].origin + Vector3(0, 5, 0)
+	for a in 16:
+		var ang := float(a) / 16.0 * TAU
+		var p := target + Vector3(cos(ang) * 55.0, 0, sin(ang) * 55.0)
+		p.y = terrain.height_at(p.x, p.z) + 14.0
+		if p.y > terrain.height_at(p.x, p.z) + 8.0 and terrain.height_at(p.x, p.z) > terrain.water_level:
+			return [target, p]
+	return [target, target + Vector3(40, 25, 40)]
+
 func _render_all(out_dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var s := config.size_m
 	var coast := _coast_point()
 	var shot := _lake_shot()
+	var forest := _forest_shot()
 	time_of_day.hours_per_second = 0.0
 	time_of_day.hour = 9.0
 	var poses := [
@@ -255,6 +285,7 @@ func _render_all(out_dir: String) -> void:
 			Vector3(terrain.peak.x * 0.15, 25.0, terrain.peak.z * 0.15)],
 		["03_coast", coast + Vector3(55, 30, 70), coast + Vector3(0, 12, 0)],
 		["04_lakes", shot[1], shot[0]],
+		["08_forest", forest[1], forest[0]],
 	]
 	for pose in poses:
 		camera.position = pose[1]
@@ -263,6 +294,14 @@ func _render_all(out_dir: String) -> void:
 			await RenderingServer.frame_post_draw
 		var img := get_viewport().get_texture().get_image()
 		print("POSE ", pose[0], " cam ", pose[1], " ziel ", pose[2], " gelaende_unter_ziel ", terrain.height_at(pose[2].x, pose[2].z))
+		print("DRAWCALLS ", pose[0], " ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+		vegetation.visible = false
+		for i in 3:
+			await RenderingServer.frame_post_draw
+		print("DRAWCALLS_OHNE_VEGETATION ", pose[0], " ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+		vegetation.visible = true
+		for i in 3:
+			await RenderingServer.frame_post_draw
 		var path := out_dir.path_join(pose[0] + ".png")
 		img.save_png(path)
 		print("RENDER ", path, " ", img.get_size())

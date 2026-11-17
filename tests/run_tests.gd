@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_test_player_slope_limit()
 	_test_player_swims()
 	_test_time_of_day()
+	_test_vegetation()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -260,3 +261,43 @@ func _test_time_of_day() -> void:
 	_expect(is_equal_approx(env.ambient_light_energy, 0.06) or env.ambient_light_energy < 0.2, "Umgebungslicht folgt nicht")
 	sun.free()
 	tod.free()
+
+func _vegetation(seed_value: int) -> Vegetation:
+	var v := Vegetation.new()
+	v.build(_field(seed_value))
+	return v
+
+## Bäume: vorhanden, deterministisch, nie im Wasser/über der Schneegrenze, ein MultiMesh je Typ.
+func _test_vegetation() -> void:
+	var a := _vegetation(1337)
+	var b := _vegetation(1337)
+	_expect(a.tree_xf.size() > 0, "keine Baeume")
+	_expect(a.grass_xf.size() > 0, "kein Gras")
+	_expect(a.tree_xf == b.tree_xf and a.grass_xf == b.grass_xf, "Vegetation nicht deterministisch")
+	var f := a.terrain
+	var bad_water := 0
+	var bad_snow := 0
+	var bad_steep := 0
+	for t in a.tree_xf:
+		var o := t.origin
+		if f.height_at(o.x, o.z) < f.water_surface_at(o.x, o.z):
+			bad_water += 1
+		if o.y > Vegetation.TREE_MAX_H:
+			bad_snow += 1
+		if a.slope_at(o.x, o.z) > Vegetation.TREE_MAX_SLOPE + 0.001:
+			bad_steep += 1
+	_expect(bad_water == 0, "%d Baeume im Wasser" % bad_water)
+	_expect(bad_snow == 0, "%d Baeume ueber der Schneegrenze" % bad_snow)
+	_expect(bad_steep == 0, "%d Baeume an Steilhaengen" % bad_steep)
+	var mm_count := 0
+	for ch in a.get_children():
+		if ch is MultiMeshInstance3D:
+			mm_count += 1
+	_expect(mm_count > 0 and mm_count < 20, "MultiMesh-Zahl %d" % mm_count)
+	_expect(a.trees.multimesh.instance_count == a.tree_xf.size(), "MultiMesh-Zahl != Baumzahl")
+	var c := Vegetation.new()
+	var cfg := WorldConfig.new()
+	cfg.world_seed = 4242
+	c.build(_field_from(cfg))
+	_expect(c.tree_xf != a.tree_xf, "anderer Seed, gleiche Baeume")
+	print("INFO Baeume ", a.tree_xf.size(), " Gras ", a.grass_xf.size())
