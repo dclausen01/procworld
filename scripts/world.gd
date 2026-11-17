@@ -12,6 +12,9 @@ var sun: DirectionalLight3D
 var water: MeshInstance3D
 var lakes_node: Node3D
 var player: PlayerController
+var env: Environment
+var sky_mat: ProceduralSkyMaterial
+var time_of_day: TimeOfDay
 
 func _ready() -> void:
 	if config == null:
@@ -27,6 +30,7 @@ func _ready() -> void:
 	_build_environment()
 	_build_sun()
 	_build_camera()
+	_build_time_of_day()
 
 	var args := OS.get_cmdline_user_args()
 	var at := args.find("--render")
@@ -116,14 +120,14 @@ func _build_lakes() -> void:
 		k += 1
 
 func _build_environment() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat = ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color(0.25, 0.45, 0.75)
 	sky_mat.sky_horizon_color = Color(0.70, 0.78, 0.86)
 	sky_mat.ground_horizon_color = Color(0.62, 0.66, 0.70)
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 
-	var env := Environment.new()
+	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -147,6 +151,12 @@ func _build_sun() -> void:
 	sun.light_color = Color(1.0, 0.96, 0.88)
 	sun.shadow_enabled = true
 	add_child(sun)
+
+func _build_time_of_day() -> void:
+	time_of_day = TimeOfDay.new()
+	time_of_day.name = "TimeOfDay"
+	add_child(time_of_day)
+	time_of_day.setup(sun, env, sky_mat)
 
 func _build_camera() -> void:
 	camera = Camera3D.new()
@@ -237,6 +247,8 @@ func _render_all(out_dir: String) -> void:
 	var s := config.size_m
 	var coast := _coast_point()
 	var shot := _lake_shot()
+	time_of_day.hours_per_second = 0.0
+	time_of_day.hour = 9.0
 	var poses := [
 		["01_overview", _overview_position(), Vector3(0, 40, 0)],
 		["02_summit", terrain.peak + Vector3(0.14 * s, 25.0, 0.14 * s),
@@ -254,4 +266,30 @@ func _render_all(out_dir: String) -> void:
 		var path := out_dir.path_join(pose[0] + ".png")
 		img.save_png(path)
 		print("RENDER ", path, " ", img.get_size())
+	# T3: gleiche Pose, drei Tageszeiten. Mittlere Pixelhelligkeit je Bild als Zahl.
+	time_of_day.hours_per_second = 0.0
+	camera.position = _overview_position()
+	camera.look_at(Vector3(0, 40, 0))
+	var lumas := {}
+	for t in [[8.0, "05_time_0800"], [13.0, "06_time_1300"], [21.0, "07_time_2100"]]:
+		time_of_day.hour = t[0]
+		for i in 10:
+			await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		var luma := _mean_luma(img)
+		lumas[t[1]] = luma
+		print("TIME ", t[1], " stunde ", t[0], " sonnenfarbe ", time_of_day.sun_color(), " energie ", time_of_day.sun_energy(), " MEAN_LUMA ", "%.4f" % luma)
+		var path := out_dir.path_join(t[1] + ".png")
+		img.save_png(path)
+		print("RENDER ", path, " ", img.get_size())
 	get_tree().quit()
+
+func _mean_luma(img: Image) -> float:
+	var sum := 0.0
+	var n := 0
+	for y in range(0, img.get_height(), 4):
+		for x in range(0, img.get_width(), 4):
+			var c := img.get_pixel(x, y)
+			sum += 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+			n += 1
+	return sum / float(n)

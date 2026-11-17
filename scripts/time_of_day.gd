@@ -1,0 +1,75 @@
+class_name TimeOfDay
+extends Node
+
+## Tag/Nacht: dreht die Sonne über die Uhrzeit und färbt Licht, Himmel, Nebel
+## und Umgebungslicht nach Sonnenhöhe. Reine Funktion der Uhrzeit (`hour`),
+## damit Tests und Renders jede Tageszeit direkt setzen können.
+
+## Spielstunden pro Echtsekunde (Normalmodus). 0 = Zeit steht.
+@export var hours_per_second := 0.1
+@export var hour := 9.0 : set = set_hour
+
+const SUN_TILT := 0.35  ## Bahnneigung Richtung Süden (z), damit die Sonne nie genau im Zenit steht
+
+var sun: DirectionalLight3D
+var env: Environment
+var sky_mat: ProceduralSkyMaterial
+
+func setup(sun_node: DirectionalLight3D, environment: Environment, sky: ProceduralSkyMaterial) -> void:
+	sun = sun_node
+	env = environment
+	sky_mat = sky
+	_apply()
+
+func set_hour(h: float) -> void:
+	hour = fposmod(h, 24.0)
+	_apply()
+
+func _process(delta: float) -> void:
+	if hours_per_second > 0.0:
+		set_hour(hour + hours_per_second * delta)
+
+## Einheitsvektor zur Sonne. 06:00 Osten am Horizont, 12:00 höchster Stand, 18:00 Westen.
+func sun_direction(h: float = hour) -> Vector3:
+	var a := (h - 6.0) / 24.0 * TAU
+	return Vector3(cos(a), sin(a), SUN_TILT).normalized()
+
+## Sonnenhöhe als sin(Elevation): 1 = Zenit, 0 = Horizont, <0 = Nacht.
+func elevation(h: float = hour) -> float:
+	return sun_direction(h).y
+
+## Tageslichtanteil 0 (Nacht) .. 1 (Tag).
+func daylight(h: float = hour) -> float:
+	return smoothstep(-0.08, 0.30, elevation(h))
+
+func sun_color(h: float = hour) -> Color:
+	var warm := smoothstep(0.0, 0.85, elevation(h))
+	return Color(1.0, 0.50, 0.28).lerp(Color(1.0, 0.96, 0.88), warm)
+
+func sun_energy(h: float = hour) -> float:
+	return 1.3 * daylight(h) * (0.55 + 0.45 * smoothstep(0.0, 0.9, elevation(h)))
+
+func _apply() -> void:
+	if sun == null:
+		return
+	var d := daylight()
+	var dir := sun_direction()
+	# Unter dem Horizont leuchtet die Sonne nicht; Licht zeigt trotzdem sauber nach unten.
+	sun.basis = Basis.looking_at(-dir if dir.y > 0.0 else Vector3.DOWN, Vector3.UP)
+	sun.light_color = sun_color()
+	sun.light_energy = sun_energy()
+	sun.shadow_enabled = dir.y > 0.02
+	# Dämmerung färbt Horizont und Nebel orange, Nacht ist dunkelblau.
+	var dusk := (1.0 - smoothstep(0.1, 0.5, absf(dir.y))) * d
+	var day_top := Color(0.25, 0.45, 0.75)
+	var night_top := Color(0.01, 0.015, 0.05)
+	var day_hor := Color(0.70, 0.78, 0.86)
+	var night_hor := Color(0.03, 0.04, 0.09)
+	var hor := night_hor.lerp(day_hor, d).lerp(Color(0.95, 0.55, 0.35), dusk * 0.7)
+	if sky_mat != null:
+		sky_mat.sky_top_color = night_top.lerp(day_top, d)
+		sky_mat.sky_horizon_color = hor
+		sky_mat.ground_horizon_color = hor.darkened(0.1)
+	if env != null:
+		env.ambient_light_energy = lerpf(0.06, 0.55, d)
+		env.fog_light_color = hor

@@ -19,6 +19,7 @@ func _initialize() -> void:
 	_test_player_jump()
 	_test_player_slope_limit()
 	_test_player_swims()
+	_test_time_of_day()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -233,3 +234,29 @@ func _test_player_swims() -> void:
 	_expect(p.position.y > surface - PlayerController.SWIM_DEPTH - 0.3, "sinkt: y %.2f, Oberflaeche %.2f" % [p.position.y, surface])
 	_expect(p.position.y > ground + 3.0, "am Grund statt an der Oberflaeche")
 	_expect(p.position.y + PlayerController.EYE_HEIGHT > surface, "Kopf unter Wasser")
+
+## Sonne wandert, Licht ändert Farbe/Stärke: 08:00, 13:00, 21:00 sind unterscheidbar.
+func _test_time_of_day() -> void:
+	var sun := DirectionalLight3D.new()
+	var env := Environment.new()
+	var sky := ProceduralSkyMaterial.new()
+	var tod := TimeOfDay.new()
+	tod.setup(sun, env, sky)
+	var morning := tod.sun_energy(8.0)
+	var noon := tod.sun_energy(13.0)
+	var night := tod.sun_energy(21.0)
+	_expect(noon > morning and morning > night, "Energie 08/13/21: %.2f %.2f %.2f" % [morning, noon, night])
+	_expect(night < 0.01, "Nacht nicht dunkel: %.3f" % night)
+	_expect(tod.sun_color(8.0).b < tod.sun_color(13.0).b - 0.05, "Morgenlicht nicht waermer als Mittag")
+	_expect(tod.elevation(13.0) > 0.8 and tod.elevation(21.0) < 0.0, "Sonnenstand falsch")
+	tod.hour = 13.0
+	var noon_dir := -sun.basis.z
+	tod.hour = 8.0
+	_expect((-sun.basis.z).distance_to(noon_dir) > 0.3, "Sonne dreht sich nicht")
+	tod.hour = 13.0
+	var top_day := sky.sky_top_color
+	tod.hour = 21.0
+	_expect(sky.sky_top_color.get_luminance() < top_day.get_luminance() * 0.2, "Himmel folgt nicht")
+	_expect(is_equal_approx(env.ambient_light_energy, 0.06) or env.ambient_light_energy < 0.2, "Umgebungslicht folgt nicht")
+	sun.free()
+	tod.free()
