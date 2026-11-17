@@ -13,6 +13,12 @@ const WADE_FACTOR := 0.45
 const JUMP_SPEED := 7.0
 const GRAVITY := 20.0
 const MOUSE_SENS := 0.0025
+## Maximal begehbare Steigung (Höhe pro Meter), 1.0 = 45°. Steilere Flanken sperren.
+const MAX_SLOPE := 1.0
+## Ab dieser Wassertiefe schwimmt man, darunter watet man am Grund.
+const SWIM_DEPTH := 1.1
+const SWIM_SPEED := 2.5
+const SWIM_RISE := 3.0
 
 var terrain: HeightField
 var camera: Camera3D
@@ -20,6 +26,7 @@ var yaw := 0.0
 var pitch := 0.0
 var on_ground := false
 var in_water := false
+var swimming := false
 
 func setup(field: HeightField) -> void:
 	terrain = field
@@ -45,8 +52,12 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	var surface := terrain.water_surface_at(position.x, position.z)
 	var ground := terrain.height_at(position.x, position.z)
 	in_water = ground < surface and position.y < surface
+	var depth := surface - ground
+	swimming = in_water and depth > SWIM_DEPTH
 	var speed := SPRINT_SPEED if sprint else WALK_SPEED
-	if in_water:
+	if swimming:
+		speed = SWIM_SPEED
+	elif in_water:
 		speed = WALK_SPEED * WADE_FACTOR
 	var basis_y := Basis(Vector3.UP, yaw)
 	var wish := basis_y * Vector3(move.x, 0.0, -move.y)
@@ -56,22 +67,48 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	velocity.z = wish.z * speed
 	var was_grounded := on_ground
 	var jumped := jump and on_ground
-	if jumped:
-		velocity.y = JUMP_SPEED * (0.6 if in_water else 1.0)
-	velocity.y -= GRAVITY * delta
-	position += velocity * delta
+	if swimming:
+		# Auftrieb: Fußpunkt strebt zur Schwimmlage (Kopf knapp über Wasser);
+		# Leertaste taucht auf, Schwimmer sinkt nie unter den Grund.
+		on_ground = false
+		var float_y := surface - SWIM_DEPTH
+		velocity.y = clampf((float_y - position.y) * 4.0, -SWIM_RISE, SWIM_RISE)
+		if jump:
+			velocity.y = SWIM_RISE
+	else:
+		if jumped:
+			velocity.y = JUMP_SPEED * (0.6 if in_water else 1.0)
+		velocity.y -= GRAVITY * delta
+	_move_horizontal(Vector2(velocity.x, velocity.z) * delta)
+	position.y += velocity.y * delta
 	# Boden = Höhenkarte: nie darunter, Aufprall nullt die Fallgeschwindigkeit.
 	var floor_y := terrain.height_at(position.x, position.z)
-	on_ground = position.y <= floor_y + 0.001
-	# Bergab am Boden bleiben (Bodenhaftung), sonst hebt man an steilen Flanken ab.
-	if was_grounded and not jumped:
-		position.y = floor_y
-		on_ground = true
+	if not swimming:
+		on_ground = position.y <= floor_y + 0.001
+		# Bergab am Boden bleiben (Bodenhaftung), sonst hebt man an steilen Flanken ab.
+		if was_grounded and not jumped:
+			position.y = floor_y
+			on_ground = true
 	if position.y < floor_y:
 		position.y = floor_y
 	if on_ground and velocity.y < 0.0:
 		velocity.y = 0.0
 	rotation.y = yaw
+
+## Horizontale Bewegung mit Steigungslimit: ein Schritt, dessen Zielgelände mehr
+## als MAX_SLOPE über dem Fußpunkt liegt, wird gesperrt. Dann wird an der Wand
+## entlang gerutscht (nur x oder nur z), sonst bleibt man stehen.
+func _move_horizontal(d: Vector2) -> void:
+	for cand: Vector2 in [d, Vector2(d.x, 0.0), Vector2(0.0, d.y)]:
+		var len := cand.length()
+		if len < 1e-6:
+			continue
+		var nx := position.x + cand.x
+		var nz := position.z + cand.y
+		if terrain.height_at(nx, nz) - position.y <= MAX_SLOPE * len + 0.001:
+			position.x = nx
+			position.z = nz
+			return
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:

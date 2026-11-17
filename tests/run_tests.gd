@@ -17,6 +17,8 @@ func _initialize() -> void:
 	_test_player_walk()
 	_test_player_water_slows()
 	_test_player_jump()
+	_test_player_slope_limit()
+	_test_player_swims()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -125,11 +127,17 @@ func _test_player_walk() -> void:
 		for sz in range(-300, 301, 100):
 			var lo := 1e9
 			var hi := -1e9
-			for t in 10:
-				var h := f.height_at(sx, sz - t * 9.0)
+			var steepest := 0.0
+			var wet := false
+			for t in 60:
+				var h := f.height_at(sx, sz - t * 1.5)
+				if t > 0:
+					steepest = maxf(steepest, absf(h - f.height_at(sx, sz - (t - 1) * 1.5)) / 1.5)
+				wet = wet or h < f.water_level + 3.0
 				lo = minf(lo, h)
 				hi = maxf(hi, h)
-			if f.height_at(sx, sz) > f.water_level + 3.0 and hi - lo > best_var:
+			# Strecke muss begehbar sein (unter dem Steigungslimit), trocken und hügelig.
+			if not wet and steepest < 0.8 and hi - lo > best_var:
 				best_var = hi - lo
 				best = Vector2(sx, sz)
 	_expect(best_var > 5.0, "kein huegeliger Teststart gefunden (%.1f m)" % best_var)
@@ -172,3 +180,56 @@ func _test_player_jump() -> void:
 	for k in 120:
 		p.step(1.0 / 60.0, Vector2.ZERO, false, false)
 	_expect(p.on_ground, "nach Sprung nicht gelandet")
+
+## Steilste Stelle der Karte: gegen die Flanke laufen führt nie über MAX_SLOPE hinaus.
+func _test_player_slope_limit() -> void:
+	var f := _field(1337)
+	var n := f.config.resolution
+	var best := Vector2.ZERO
+	var best_s := 0.0
+	var dir := Vector2.ZERO
+	for j in range(8, n - 8, 3):
+		for i in range(8, n - 8, 3):
+			var h := f.heights[j * n + i]
+			if h < f.water_level + 2.0:
+				continue
+			for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+				var s := (f.heights[(j + int(d.y) * 2) * n + i + int(d.x) * 2] - h) / (2.0 * f.cell)
+				if s > 1.5 and s < 4.0 and s > best_s:
+					best_s = s
+					best = Vector2((i - n * 0.5) * f.cell, (j - n * 0.5) * f.cell)
+					dir = d
+	_expect(best_s > PlayerController.MAX_SLOPE, "keine Steilwand gefunden (%.2f)" % best_s)
+	var p := _player(f, best.x, best.y)
+	var h_start := p.position.y
+	# Blick in Wandrichtung: wish = Basis(UP, yaw) * (0,0,-1)
+	p.yaw = atan2(-dir.x, dir.y)
+	for k in 240:
+		p.step(1.0 / 60.0, Vector2(0, 1), false, true)
+	var climbed := p.position.y - h_start
+	var moved := Vector2(p.position.x - best.x, p.position.z - best.y).length()
+	_expect(moved < 240.0 / 60.0 * PlayerController.SPRINT_SPEED * 0.9, "Steilwand ungebremst (%.1f m gelaufen)" % moved)
+	_expect(climbed <= PlayerController.MAX_SLOPE * moved + 1.0, "Wand hochgelaufen: +%.1f m auf %.1f m" % [climbed, moved])
+
+## Tiefes Wasser: der Spieler schwimmt an der Oberfläche statt am Grund zu laufen.
+func _test_player_swims() -> void:
+	var f := _field(1337)
+	var n := f.config.resolution
+	var deep := Vector2.ZERO
+	var found := false
+	for j in range(40, n - 40, 5):
+		for i in range(40, n - 40, 5):
+			if not found and f.heights[j * n + i] < f.water_level - 8.0:
+				deep = Vector2((i - n * 0.5) * f.cell, (j - n * 0.5) * f.cell)
+				found = true
+	_expect(found, "keine tiefe Stelle gefunden")
+	var p := _player(f, deep.x, deep.y)
+	var surface := f.water_surface_at(deep.x, deep.y)
+	p.position.y = surface + 2.0
+	for k in 240:
+		p.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	_expect(p.swimming, "schwimmt nicht")
+	var ground := f.height_at(p.position.x, p.position.z)
+	_expect(p.position.y > surface - PlayerController.SWIM_DEPTH - 0.3, "sinkt: y %.2f, Oberflaeche %.2f" % [p.position.y, surface])
+	_expect(p.position.y > ground + 3.0, "am Grund statt an der Oberflaeche")
+	_expect(p.position.y + PlayerController.EYE_HEIGHT > surface, "Kopf unter Wasser")
