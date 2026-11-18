@@ -266,3 +266,26 @@ Mittel aus Mitte und Ecken (halb eingegraben statt schwebend); Nachbarböden
 frei). Test `_test_builder`: Raster für alle vier Module, Kanten-Snap Ost/West/Nord
 und 1,4 m daneben ohne Snap, Doppelbelegung, voller Refund je Modul, Klicks ohne
 Baumodus, B/R, Strahl auf Bodenoberkante. Render `14_build`.
+
+**Nachtrag T13 — das abgelehnte Modul in der Test-Szene:** beides, Fehler im Testaufbau
+*und* ein echter Regelfehler. Zielpunkt des ersten Dachs war `fy + 3` über dem
+Boden, aber an dieser Stelle stand (noch) keine Wand, also gab es keine Auflage;
+das Dach fiel auf Geländehöhe zurück und kollidierte mit dem Boden ("Platz belegt").
+Das war der Testaufbau. Der echte Fehler dahinter: Belegung und Kanten-Snap
+verglichen nach `place` (floor/wall) statt nach Raum — Boden und Dach zählten als
+dieselbe Art. Das zweite Dach rutschte dadurch unbemerkt auf Bodenhöhe *in* die
+Hütte (zu sehen im ersten Render: Dächer im Boden), wurde nur wegen 0,25 m
+Höhenunterschied nicht abgelehnt. Behoben: Belegt = Grundfläche und Höhenbereich
+überlappen (Boden/Dach unter sich, egal welcher Art); Snap/Bündigkeit nur unter
+gleichem Rezept; ein Dach auf einer Wand liegt auf deren Oberkante, bündig an der
+Wandkante auf der Zielseite. Render: alle 10 Module gesetzt, keine Ablehnung.
+Test `_test_roof_rules`.
+
+**Umsetzung (T14):** Rezepte in `data/recipes.gd` (Kosten Boden 4 Holz, Wand 3,
+Tür-Rahmen 3 Holz + 1 Faser, Dach 2 Holz + 2 Faser). `Recipes.list()` = `ALL` +
+`Recipes.extra`; `Recipes.register()` prüft Pflichtfelder und nimmt ein Rezept ohne
+Änderung am Bau-Code auf (Test baut einen "Pfeiler" nur aus Daten, inkl. Kosten,
+Refund, Fehlmenge). Setzen ohne Vorrat wird abgelehnt, es wird nie teilweise
+abgezogen, Vorrat bleibt ≥ 0. HUD: oben links Holz/Stein/Faser, im Baumodus
+Kosten des gewählten Moduls und bei Fehlversuch "Fehlt: Holz 3, Faser 1". Tasten
+1–9 wählen nach Rezeptliste. Test `_test_recipes`.

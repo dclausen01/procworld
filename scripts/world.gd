@@ -349,6 +349,14 @@ func _greenness_lower_third(img: Image) -> float:
 			n += 1
 	return sum / float(n)
 
+## Hütte im Render: meldet jedes abgelehnte Modul samt Grund.
+func _hut_place(bld: Builder, id: StringName, aim: Vector3) -> void:
+	var uid := bld.place(id, aim, 0)
+	if uid < 0:
+		print("HUT_REJECT ", id, " aim ", aim, " grund ", bld.message, " snap ", bld.snap(id, aim, 0))
+	else:
+		print("HUT_OK ", id, " ", bld.piece_by_uid(uid)["pos"], " rot ", bld.piece_by_uid(uid)["rot"])
+
 func _render_extra(out_dir: String) -> void:
 	# T7: Wiese auf Augenhöhe, mit und ohne Gras.
 	var meadow := _meadow_shot()
@@ -421,13 +429,14 @@ func _render_extra(out_dir: String) -> void:
 	var by := terrain.height_at(bx, bz)
 	for dx in [0.0, 4.0]:
 		for dz in [0.0, 4.0]:
-			bld.place(&"floor", Vector3(bx + dx, by, bz + dz), 0)
+			_hut_place(bld, &"floor", Vector3(bx + dx, by, bz + dz))
 	var fy: float = bld.pieces[0]["pos"].y + 0.25
 	for dx in [0.0, 4.0]:
-		bld.place(&"wall", Vector3(bx + dx, fy, bz + 6.0), 0)
-		bld.place(&"roof", Vector3(bx + dx, fy + 3.0, bz + 2.0), 0)
-	bld.place(&"wall", Vector3(bx - 2.0, fy, bz + 2.0), 0)
-	bld.place(&"door", Vector3(bx + 6.0, fy, bz), 0)
+		_hut_place(bld, &"wall", Vector3(bx + dx, fy, bz + 6.0))
+		# Dach: auf die Wandoberkante zielen, Innenseite der Hütte.
+		_hut_place(bld, &"roof", Vector3(bx + dx, fy + 3.0, bz + 5.7))
+	_hut_place(bld, &"wall", Vector3(bx - 2.0, fy, bz + 2.0))
+	_hut_place(bld, &"door", Vector3(bx + 6.0, fy, bz))
 	camera.position = Vector3(bx - 9.0, terrain.height_at(bx - 9.0, bz - 9.0) + 4.0, bz - 9.0)
 	camera.look_at(Vector3(bx + 2.0, by + 1.5, bz + 2.0))
 	for i in 8:

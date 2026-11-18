@@ -154,7 +154,17 @@ func _snap_wall(r: Dictionary, aim: Vector3, rotation: int) -> Dictionary:
 
 func _snap_floor(r: Dictionary, aim: Vector3, rotation: int) -> Dictionary:
 	var c := Vector2(snap_grid(aim.x), snap_grid(aim.z))
-	var y := _support_y(aim)
+	var sup := _support_piece(aim)
+	var y := NAN
+	if not sup.is_empty():
+		y = sup["pos"].y + Recipes.height(Recipes.find(sup["id"]))
+		var sr := Recipes.find(sup["id"])
+		if sr["place"] == &"wall":
+			# Auf einer Wand liegt das Modul bündig an der Wandkante, auf der Seite des Zielpunkts.
+			var along := Basis(Vector3.UP, sup["rot"] * PI * 0.5) * Vector3(0, 0, 1)
+			var side := signf((aim - sup["pos"]).dot(along))
+			var off := along * 2.0 * (side if side != 0.0 else 1.0)
+			c = Vector2(snap_grid(sup["pos"].x + off.x), snap_grid(sup["pos"].z + off.z))
 	if is_nan(y):
 		# Mittel aus Mitte und Ecken: am Hang halb eingegraben statt halb schwebend.
 		var h := terrain.height_at(c.x, c.y)
@@ -166,10 +176,10 @@ func _snap_floor(r: Dictionary, aim: Vector3, rotation: int) -> Dictionary:
 		var moved := false
 		for p in pieces:
 			var pr := Recipes.find(p["id"])
-			if pr["place"] != r["place"]:
+			if pr["id"] != r["id"]:
 				continue
 			# Gleiche Ebene: Höhe passt, oder am Gelände zielt der Spieler auf Höhe des Nachbarn.
-			var level_ok := absf(p["pos"].y - y) <= 0.2 or (is_nan(_support_y(aim)) and absf(aim.y - p["pos"].y) <= 3.0)
+			var level_ok := absf(p["pos"].y - y) <= 0.2 or (sup.is_empty() and absf(aim.y - p["pos"].y) <= 3.0)
 			if not level_ok:
 				continue
 			var dx: float = c.x - p["pos"].x
@@ -187,7 +197,7 @@ func _snap_floor(r: Dictionary, aim: Vector3, rotation: int) -> Dictionary:
 	# Bündig neben einem Nachbarn: dessen Höhe übernehmen, wenn sie nah genug ist.
 	for p in pieces:
 		var pr := Recipes.find(p["id"])
-		if pr["place"] != r["place"]:
+		if pr["id"] != r["id"]:
 			continue
 		var dx: float = absf(c.x - p["pos"].x)
 		var dz: float = absf(c.y - p["pos"].z)
@@ -197,9 +207,10 @@ func _snap_floor(r: Dictionary, aim: Vector3, rotation: int) -> Dictionary:
 			break
 	return {"pos": Vector3(c.x, y, c.y), "rot": rotation}
 
-## Oberkante eines stapelbaren Moduls unter `aim` (NAN, wenn keine in 0,3 m Höhe).
-func _support_y(aim: Vector3) -> float:
-	var best := NAN
+## Stapelbares Modul, auf dessen Oberkante `aim` liegt (Höhe auf 0,3 m genau); leer = keins.
+func _support_piece(aim: Vector3) -> Dictionary:
+	var best := {}
+	var best_top := -1e9
 	for p in pieces:
 		var pr := Recipes.find(p["id"])
 		if not pr["stack"]:
@@ -207,8 +218,9 @@ func _support_y(aim: Vector3) -> float:
 		var top: float = p["pos"].y + Recipes.height(pr)
 		if absf(aim.y - top) > 0.3:
 			continue
-		if _inside_footprint(pr, p, aim, 0.3) and (is_nan(best) or top > best):
-			best = top
+		if _inside_footprint(pr, p, aim, 0.3) and top > best_top:
+			best = p
+			best_top = top
 	return best
 
 func _inside_footprint(pr: Dictionary, p: Dictionary, q: Vector3, margin: float) -> bool:
@@ -218,17 +230,22 @@ func _inside_footprint(pr: Dictionary, p: Dictionary, q: Vector3, margin: float)
 			return true
 	return false
 
+## Belegt: Flächenmodule (Boden, Dach) dürfen sich nicht im Raum überschneiden, egal welcher
+## Art (Grundfläche und Höhenbereich überlappen); Wände nur nicht doppelt auf derselben Kante.
 func _occupied(r: Dictionary, pos: Vector3, rotation: int) -> bool:
+	var h := Recipes.height(r)
 	for p in pieces:
 		var pr := Recipes.find(p["id"])
-		if pr["place"] != r["place"] or absf(p["pos"].y - pos.y) > 0.2:
+		if pr["place"] != r["place"]:
 			continue
 		var dx: float = absf(pos.x - p["pos"].x)
 		var dz: float = absf(pos.z - p["pos"].z)
 		if r["place"] == &"floor":
-			if dx < FLUSH - 0.01 and dz < FLUSH - 0.01:
+			var lo := maxf(pos.y, p["pos"].y)
+			var hi := minf(pos.y + h, p["pos"].y + Recipes.height(pr))
+			if dx < FLUSH - 0.01 and dz < FLUSH - 0.01 and hi - lo > 0.01:
 				return true
-		elif dx < 0.01 and dz < 0.01 and (p["rot"] - rotation) % 2 == 0:
+		elif absf(p["pos"].y - pos.y) <= 0.2 and dx < 0.01 and dz < 0.01 and (p["rot"] - rotation) % 2 == 0:
 			return true
 	return false
 
@@ -273,7 +290,7 @@ func _piece_at_point(q: Vector3) -> int:
 func hud_text() -> String:
 	var t := ""
 	if active:
-		t = "[BAUEN] %s (R dreht, 1-4 waehlt, LMB setzt, RMB entfernt)" % Recipes.find(selected)["name"]
+		t = "[BAUEN] %s (R dreht, 1-%d waehlt, LMB setzt, RMB entfernt)\nKosten: %s" % [Recipes.find(selected)["name"], mini(Recipes.list().size(), 9), _cost_text(Recipes.find(selected)["cost"])]
 		if message != "":
 			t += "\n" + message
 	else:
@@ -356,9 +373,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if active:
 					rotate_piece()
-			KEY_1, KEY_2, KEY_3, KEY_4:
-				if active:
-					select(Recipes.ALL[event.physical_keycode - KEY_1]["id"])
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+				var all := Recipes.list()
+				var idx: int = event.physical_keycode - KEY_1
+				if active and idx < all.size():
+					select(all[idx]["id"])
 	elif event is InputEventMouseButton and event.pressed and active \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and camera != null:
 		var origin := camera.global_position

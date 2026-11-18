@@ -40,8 +40,39 @@ const ALL := [
 	},
 ]
 
-static func find(id: StringName) -> Dictionary:
+## Zusätzliche Rezepte zur Laufzeit (Tech-Tree, Mods, Tests): kommen in dieselbe
+## Liste wie ALL und sind sofort baubar, der Bau-Code bleibt unverändert.
+static var extra: Array[Dictionary] = []
+
+static func list() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	for r: Dictionary in ALL:
+		out.append(r)
+	out.append_array(extra)
+	return out
+
+static func register(r: Dictionary) -> bool:
+	if not valid(r) or not find(r["id"]).is_empty():
+		return false
+	extra.append(r)
+	return true
+
+## Pflichtfelder und Plausibilität eines Rezepts.
+static func valid(r: Dictionary) -> bool:
+	for key in ["id", "name", "place", "shape", "stack", "cost", "unlock", "color", "boxes"]:
+		if not r.has(key):
+			return false
+	if r["place"] != &"floor" and r["place"] != &"wall":
+		return false
+	if (r["boxes"] as Array).is_empty() or (r["cost"] as Dictionary).is_empty():
+		return false
+	for m: StringName in r["cost"]:
+		if int(r["cost"][m]) <= 0:
+			return false
+	return true
+
+static func find(id: StringName) -> Dictionary:
+	for r: Dictionary in list():
 		if r["id"] == id:
 			return r
 	return {}

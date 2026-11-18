@@ -29,6 +29,8 @@ func _initialize() -> void:
 	_test_gathering()
 	_test_light_basis()
 	_test_builder()
+	_test_roof_rules()
+	_test_recipes()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -709,3 +711,86 @@ func _test_builder() -> void:
 	var ray := g.raycast(Vector3(gp.x + 0.3, gp.y + 6.0, gp.z - 0.4), Vector3.DOWN)
 	_expect(ray["hit"] and ray["uid"] == gu and absf(ray["point"].y - (gp.y + 0.25)) < 0.05, "Strahl trifft Boden nicht: %s" % ray)
 	_expect(not e.pieces.is_empty() and stock.size() > 0, "Teststand")
+
+## Lehre aus T13 (Huette im Render): ein Dach auf Bodenhoehe darf nicht im Boden liegen,
+## ein Dach auf einer Wand liegt auf deren Oberkante, buendig an der Wandkante.
+func _test_roof_rules() -> void:
+	var f := _field(1337)
+	var s := _flat_spot(f)
+	var ox := snappedf(s.x, 2.0)
+	var oz := snappedf(s.y, 2.0)
+	var h := f.height_at(ox, oz)
+	var b := _builder(f)
+	var fl := b.place(&"floor", Vector3(ox, h, oz), 0)
+	var fp: Vector3 = b.piece_by_uid(fl)["pos"]
+	# Dach mit Zielpunkt in der Luft ueber dem Boden, keine Auflage: Hoehe vom Gelaende = Boden-Raum -> belegt.
+	_expect(b.place(&"roof", Vector3(fp.x, fp.y + 1.0, fp.z), 0) < 0 and b.message == "Platz belegt", "Dach im Boden gesetzt")
+	# Zielpunkt auf der Bodenoberflaeche: Dach liegt AUF dem Boden (Oberkante), nicht darin.
+	var on := b.snap(&"roof", Vector3(fp.x, fp.y + 0.25, fp.z), 0)
+	_expect(is_equal_approx(on["pos"].y, fp.y + 0.25), "Dach nicht auf Bodenoberkante: %s" % on["pos"])
+	var wl := b.place(&"wall", Vector3(fp.x, fp.y, fp.z + 2.2), 0)
+	var wp: Vector3 = b.piece_by_uid(wl)["pos"]
+	var top := wp.y + 3.0
+	var rf := b.place(&"roof", Vector3(fp.x, top, wp.z - 0.3), 0)
+	_expect(rf > 0, "Dach auf Wand nicht gesetzt: %s" % b.message)
+	var rp: Vector3 = b.piece_by_uid(rf)["pos"]
+	_expect(is_equal_approx(rp.y, top), "Dach nicht auf Wandoberkante: %.2f statt %.2f" % [rp.y, top])
+	_expect(is_equal_approx(rp.z, wp.z - 2.0), "Dach nicht buendig an der Wandkante (innen): z %.2f" % rp.z)
+	# Gleicher Zielpunkt noch mal: wird nicht doppelt belegt, sondern bündig daneben gesetzt.
+	var rf2 := b.place(&"roof", Vector3(fp.x, top, wp.z - 0.3), 0)
+	var rp2: Vector3 = b.piece_by_uid(rf2).get("pos", Vector3.ZERO)
+	_expect(rf2 > 0 and is_equal_approx(maxf(absf(rp2.x - rp.x), absf(rp2.z - rp.z)), 4.0) and is_equal_approx(minf(absf(rp2.x - rp.x), absf(rp2.z - rp.z)), 0.0), "zweites Dach nicht buendig daneben: %s" % rp2)
+
+## T14: Kosten, Vorrat, Fehlmenge im HUD, Erweiterbarkeit ueber Daten.
+func _test_recipes() -> void:
+	var f := _field(1337)
+	var s := _flat_spot(f)
+	var ox := snappedf(s.x, 2.0)
+	var oz := snappedf(s.y, 2.0)
+	var h := f.height_at(ox, oz)
+	# Kosten exakt wie im Design.
+	var want := {&"floor": {&"wood": 4}, &"wall": {&"wood": 3}, &"door": {&"wood": 3, &"fiber": 1}, &"roof": {&"wood": 2, &"fiber": 2}}
+	for id: StringName in want:
+		_expect(Recipes.find(id)["cost"] == want[id], "Kosten %s: %s" % [id, Recipes.find(id)["cost"]])
+	for r in Recipes.list():
+		_expect(Recipes.valid(r), "Rezept %s ungueltig" % r["id"])
+	# Abzug und nie negativ: Vorrat reicht fuer genau zwei Boeden (8 Holz), dann Fehlmenge.
+	var b := _builder(f, false)
+	b.inventory.add(&"wood", 9)
+	_expect(b.place(&"floor", Vector3(ox, h, oz), 0) > 0 and b.inventory.count(&"wood") == 5, "Abzug Boden 1: %d" % b.inventory.count(&"wood"))
+	_expect(b.place(&"floor", Vector3(ox + 4.0, h, oz), 0) > 0 and b.inventory.count(&"wood") == 1, "Abzug Boden 2: %d" % b.inventory.count(&"wood"))
+	var n := b.pieces.size()
+	_expect(b.place(&"floor", Vector3(ox + 8.0, h, oz), 0) < 0, "Boden ohne Vorrat gesetzt")
+	_expect(b.pieces.size() == n and b.inventory.count(&"wood") == 1, "Fehlversuch aendert Zustand")
+	_expect(b.message == "Fehlt: Holz 3", "Fehlmenge-Meldung: '%s'" % b.message)
+	b.selected = &"door"
+	var hud := b.hud_text()
+	_expect(hud.contains("Fehlt: Holz 3"), "HUD ohne Fehlmenge: %s" % hud)
+	# Tuer braucht Holz UND Faser: beide Fehlmengen nennen, nichts wird teilweise abgezogen.
+	b.inventory.add(&"wood", 2)
+	_expect(b.place(&"door", Vector3(ox, h, oz + 40.0), 0) < 0 and b.message == "Fehlt: Faser 1", "Tuer-Fehlmenge: '%s'" % b.message)
+	_expect(b.inventory.count(&"wood") == 3 and b.inventory.count(&"fiber") == 0, "Teilabzug bei Fehlversuch")
+	for m in [&"wood", &"stone", &"fiber"]:
+		_expect(b.inventory.count(m) >= 0, "Vorrat negativ: %s" % m)
+	var inv_hud := b.inventory.hud_text()
+	_expect(inv_hud.contains("Holz") and inv_hud.contains("Stein") and inv_hud.contains("Faser"), "HUD zeigt nicht alle drei Sorten: %s" % inv_hud)
+	# Erweiterbarkeit: neues Rezept NUR als Daten, Bau-Code unveraendert.
+	var pillar := {
+		"id": &"pillar", "name": "Pfeiler", "place": &"wall", "shape": &"box", "stack": true,
+		"cost": {&"stone": 2, &"wood": 1}, "unlock": {}, "color": Color(0.5, 0.5, 0.5),
+		"boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(0.6, 3, 0.6)}],
+	}
+	_expect(not Recipes.register({"id": &"kaputt"}), "ungueltiges Rezept akzeptiert")
+	_expect(Recipes.register(pillar), "Rezept nicht registriert")
+	_expect(not Recipes.register(pillar), "Rezept-ID doppelt registriert")
+	var c := _builder(f, false)
+	c.inventory.add(&"stone", 5)
+	c.inventory.add(&"wood", 5)
+	var pu := c.place(&"pillar", Vector3(ox, h, oz), 0)
+	_expect(pu > 0, "neues Rezept nicht baubar: %s" % c.message)
+	_expect(c.inventory.count(&"stone") == 3 and c.inventory.count(&"wood") == 4, "neues Rezept Kosten falsch")
+	_expect(c.piece_by_uid(pu).get("id") == &"pillar", "neues Rezept nicht als Modul gespeichert")
+	_expect(c.remove(pu) and c.inventory.count(&"stone") == 5 and c.inventory.count(&"wood") == 5, "neues Rezept: Refund")
+	c.inventory.items[&"stone"] = 1
+	_expect(c.place(&"pillar", Vector3(ox, h, oz), 0) < 0 and c.message == "Fehlt: Stein 1", "neues Rezept Fehlmenge: '%s'" % c.message)
+	Recipes.extra.clear()
