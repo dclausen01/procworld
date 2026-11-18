@@ -240,3 +240,15 @@ Abnahme:
   einen gültigen Vektor, keine Ausnahme.
 - Tag- und Nacht-Helligkeit (Renders 05–09) bleiben im bisherigen Rahmen.
 - Kurz im Bericht: was die Ursache war.
+
+**Umsetzung (T16):** Ursache: `Basis.looking_at(Vector3.DOWN, Vector3.UP)` — Blick
+genau nach unten ist colinear zum Hochvektor. Das passierte unter dem Horizont
+(Sonne nachts, Mond tagsüber) in jedem Frame. Neu: `TimeOfDay.light_basis()`
+nimmt `Vector3.FORWARD` als Hochvektor, wenn die Blickrichtung (fast) senkrecht
+ist. Spielmodus 300 Frames: 0 Treffer auf "colinear"/"looking_at". Test
+`_test_light_basis` (96 Zeitstufen, Sonne und Mond, plus Senkrecht-Grenzfälle).
+Helligkeit unverändert: 08:00 0,679, 13:00 0,657, 21:00 0,190, 02:00 0,112.
+
+**Felsendichte (zu T12):** Render `13_rocks` am felsreichsten Hang (26 Brocken
+im 40-m-Umkreis, 2763 gesamt): wirkt nicht zugemüllt, Felsen stehen vereinzelt
+am Hang. Dichte daher nicht reduziert.

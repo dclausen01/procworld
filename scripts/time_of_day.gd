@@ -59,6 +59,15 @@ func moon_energy(h: float = hour) -> float:
 	var up := smoothstep(0.0, 0.35, moon_direction(h).y)
 	return 0.45 * up * (1.0 - daylight(h))
 
+## Ausrichtung eines Richtungslichts für einen Körper in Richtung `to_body`.
+## Unter dem Horizont zeigt das Licht senkrecht nach unten. Ursache von T16: Blick
+## genau nach unten (oder mittags fast senkrecht) ist colinear zu Vector3.UP, dann
+## scheitert looking_at; in diesem Fall dient FORWARD als Hochvektor.
+static func light_basis(to_body: Vector3) -> Basis:
+	var look := -to_body if to_body.y > 0.0 else Vector3.DOWN
+	var up := Vector3.UP if absf(look.normalized().y) < 0.999 else Vector3.FORWARD
+	return Basis.looking_at(look, up)
+
 func _apply() -> void:
 	if sun == null:
 		return
@@ -66,12 +75,12 @@ func _apply() -> void:
 	var dir := sun_direction()
 	if moon != null:
 		var mdir := moon_direction()
-		moon.basis = Basis.looking_at(-mdir if mdir.y > 0.0 else Vector3.DOWN, Vector3.UP)
+		moon.basis = light_basis(mdir)
 		moon.light_color = Color(0.55, 0.68, 1.0)
 		moon.light_energy = moon_energy()
 		moon.shadow_enabled = mdir.y > 0.05 and moon_energy() > 0.01
 	# Unter dem Horizont leuchtet die Sonne nicht; Licht zeigt trotzdem sauber nach unten.
-	sun.basis = Basis.looking_at(-dir if dir.y > 0.0 else Vector3.DOWN, Vector3.UP)
+	sun.basis = light_basis(dir)
 	sun.light_color = sun_color()
 	sun.light_energy = sun_energy()
 	sun.shadow_enabled = dir.y > 0.02

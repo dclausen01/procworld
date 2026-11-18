@@ -377,6 +377,14 @@ func _render_extra(out_dir: String) -> void:
 	var img3 := get_viewport().get_texture().get_image()
 	img3.save_png(out_dir.path_join("12_swim.png"))
 	print("RENDER ", out_dir.path_join("12_swim.png"), " Auge ueber Wasser ", swim_eye())
+	# Felsendichte: Hang mit den meisten Felsbrocken.
+	var rs := _rock_shot()
+	camera.position = rs[0]
+	camera.look_at(rs[1])
+	for i in 8:
+		await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out_dir.path_join("13_rocks.png"))
+	print("RENDER ", out_dir.path_join("13_rocks.png"), " Felsen in 40 m: ", rs[2], " gesamt ", vegetation.rock_xf.size())
 	# T10: Baum von unten.
 	if not vegetation.tree_xf.is_empty():
 		var t: Vector3 = vegetation.tree_xf[vegetation.tree_xf.size() / 2].origin
@@ -418,6 +426,28 @@ func _swim_shot() -> Array:
 
 func swim_eye() -> float:
 	return clampf(config.swim_eye_above_water, 0.02, 0.12)
+
+## Hang mit den meisten Felsbrocken im Umkreis: [Kamera auf Augenhöhe, Ziel].
+func _rock_shot() -> Array:
+	var xf := vegetation.rock_xf
+	var best := 0
+	var best_n := -1
+	for k in range(0, xf.size(), maxi(1, xf.size() / 400)):
+		var c := 0
+		for t in xf:
+			if t.origin.distance_squared_to(xf[k].origin) < 1600.0:
+				c += 1
+		if c > best_n:
+			best_n = c
+			best = k
+	var tgt: Vector3 = xf[best].origin
+	for a in 16:
+		var ang := float(a) / 16.0 * TAU
+		var p := tgt + Vector3(cos(ang) * 30.0, 0, sin(ang) * 30.0)
+		var h := terrain.height_at(p.x, p.z)
+		if h > terrain.water_level + 2.0 and h < tgt.y + 6.0:
+			return [Vector3(p.x, h + 1.7, p.z), tgt + Vector3(0, 1, 0), best_n]
+	return [tgt + Vector3(20, 8, 20), tgt, best_n]
 
 func _render_all(out_dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)

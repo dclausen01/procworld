@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_test_tree_mesh_closed()
 	_test_near_grass()
 	_test_gathering()
+	_test_light_basis()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -590,3 +591,24 @@ func _test_gathering() -> void:
 	g2.setup(b, inv2)
 	_expect(g2.kinds == g.kinds and g2.positions == g.positions, "Knoten nicht deterministisch")
 	print("INFO Ernte: %d Baeume, %d Felsen, %d Buesche" % [a.tree_xf.size(), a.rock_xf.size(), a.bush_xf.size()])
+
+## T16: Lichtrichtung ist für jede Viertelstunde ein gültiger, orthonormaler Basis-Vektor.
+func _test_light_basis() -> void:
+	var tod := TimeOfDay.new()
+	var bad := 0
+	for q in 96:
+		var h := q * 0.25
+		for dir in [tod.sun_direction(h), tod.moon_direction(h)]:
+			var b := TimeOfDay.light_basis(dir)
+			var fwd := -b.z
+			if not (b.x.is_finite() and b.y.is_finite() and b.z.is_finite()) or absf(b.x.length() - 1.0) > 0.001 \
+					or absf(b.y.length() - 1.0) > 0.001 or absf(b.z.length() - 1.0) > 0.001 \
+					or absf(b.x.dot(b.y)) > 0.001 or absf(b.x.dot(b.z)) > 0.001:
+				bad += 1
+			elif dir.y > 0.0 and fwd.dot(-dir) < 0.999:
+				bad += 1
+	for dir in [Vector3.UP, Vector3.DOWN, Vector3(0, 0.99999, 0.001)]:
+		var b := TimeOfDay.light_basis(dir)
+		if not (b.x.is_finite() and b.y.is_finite() and b.z.is_finite()) or absf(b.x.dot(b.z)) > 0.001:
+			bad += 1
+	_expect(bad == 0, "%d ungueltige Lichtbasen" % bad)
