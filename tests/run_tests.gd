@@ -42,6 +42,10 @@ func _initialize() -> void:
 	_test_savegame_roundtrip()
 	_test_savegame_reject()
 	_test_seed_parse()
+	_test_sfx_waveforms()
+	_test_sfx_wind()
+	_test_feedback_logic()
+	_test_harvest_signal()
 	# Eingabetests brauchen Nodes im Baum: erst nach dem ersten Frame (root ist in _initialize noch nicht im Baum).
 	await _test_remove_input()
 	if failures.is_empty():
@@ -1523,3 +1527,111 @@ func _test_seed_parse() -> void:
 	r2.seed = 2
 	_expect(Savegame.parse_seed("", r1) != Savegame.parse_seed("", r2), "T28: leerer Seed nicht zufaellig")
 	_expect(Savegame.parse_seed("99999999999999999999") >= 0, "T28: zu lange Zahl wird nicht gehasht")
+
+
+# ---------------------------------------------------------------- T29 Sound und Feedback
+
+func _check_wave(name: String, s: PackedFloat32Array, min_dur: float, max_dur: float) -> void:
+	var dur := float(s.size()) / float(Sfx.RATE)
+	var pk := Sfx.peak(s)
+	_expect(Sfx.is_finite_all(s), "T29 %s: NaN/Inf" % name)
+	_expect(pk >= 0.2 and pk <= 0.95, "T29 %s: Spitze %.3f ausserhalb 0.2..0.95" % [name, pk])
+	_expect(absf(Sfx.mean(s)) < 0.02 * pk, "T29 %s: DC-Anteil %.4f" % [name, Sfx.mean(s)])
+	_expect(dur >= min_dur and dur <= max_dur, "T29 %s: Dauer %.3f s" % [name, dur])
+
+func _test_sfx_waveforms() -> void:
+	var zc := {}
+	for surf in Sfx.SURFACES:
+		var a := Sfx.step(surf, 0)
+		_check_wave("step " + str(surf), a, 0.08, 0.4)
+		_expect(a == Sfx.step(surf, 0), "T29 step %s nicht deterministisch" % surf)
+		_expect(a != Sfx.step(surf, 1), "T29 step %s: Varianten gleich" % surf)
+		# Klang klingt ab: letztes Zehntel viel leiser als erstes Viertel.
+		var q := a.size() / 4
+		_expect(Sfx.rms(a, a.size() - a.size() / 10) < 0.1 * Sfx.rms(a, 0, q), "T29 step %s klingt nicht ab" % surf)
+		zc[surf] = Sfx.zero_cross_rate(a)
+	_expect(zc[&"rock"] > zc[&"grass"] * 1.5, "T29: Fels-Schritt nicht heller als Gras (%.0f vs %.0f Hz)" % [zc[&"rock"], zc[&"grass"]])
+	var hz := {}
+	for k in Sfx.HARVESTS:
+		var h := Sfx.harvest(k)
+		_check_wave("harvest " + str(k), h, 0.25, 0.6)
+		_expect(h == Sfx.harvest(k), "T29 harvest %s nicht deterministisch" % k)
+		hz[k] = Sfx.zero_cross_rate(h)
+	_expect(hz[&"wood"] < hz[&"stone"] and hz[&"stone"] != hz[&"fiber"] and hz[&"wood"] < hz[&"fiber"],
+			"T29: Ernteklaenge nicht unterscheidbar (ZCR %s)" % str(hz))
+	_expect(Sfx.harvest(&"wood").size() != Sfx.harvest(&"stone").size(), "T29: Holz/Stein gleich lang")
+	var st := Sfx.to_stream(Sfx.step(&"grass", 0))
+	_expect(st.get_length() > 0.1 and st.mix_rate == Sfx.RATE and st.data.size() == Sfx.step(&"grass", 0).size() * 2, "T29: AudioStreamWAV passt nicht")
+	print("INFO Sound-ZCR: Schritt ", zc, " Ernte ", hz)
+
+func _test_sfx_wind() -> void:
+	var t0 := Time.get_ticks_msec()
+	var w := Sfx.wind(1)
+	var ms := Time.get_ticks_msec() - t0
+	_check_wave("wind", w, 11.9, 12.1)
+	_expect(w == Sfx.wind(1) and w != Sfx.wind(2), "T29 wind: Determinismus/Seed")
+	# Nahtlos: Sprung am Uebergang gegen die mittlere Sample-Differenz.
+	var mean_diff := 0.0
+	for i in range(1, w.size()):
+		mean_diff += absf(w[i] - w[i - 1])
+	mean_diff /= float(w.size() - 1)
+	var seam := absf(w[0] - w[w.size() - 1])
+	_expect(seam <= 3.0 * mean_diff, "T29 wind: Naht %.5f gegen mittlere Differenz %.5f" % [seam, mean_diff])
+	# Boen: Kurzzeit-RMS (0,5 s) max/min.
+	var win := Sfx.RATE / 2
+	var lo := 1e9
+	var hi := 0.0
+	for i in range(0, w.size() - win, win):
+		var r := Sfx.rms(w, i, i + win)
+		lo = minf(lo, r)
+		hi = maxf(hi, r)
+	_expect(hi / lo >= 1.5, "T29 wind: Boen-Pegel max/min %.2f < 1.5" % (hi / lo))
+	var zc := Sfx.zero_cross_rate(w)
+	_expect(zc < 0.5 * Sfx.zero_cross_rate(Sfx.step(&"rock", 0)), "T29 wind: nicht tieffrequent (ZCR %.0f)" % zc)
+	var st := Sfx.to_stream(w, true)
+	_expect(st.loop_mode == AudioStreamWAV.LOOP_FORWARD and st.loop_end == w.size(), "T29 wind: Schleife nicht gesetzt")
+	print("INFO Wind: Synthese %d ms, Spitze %.2f, Naht %.5f (mittl. Diff %.5f), Boen %.2f, ZCR %.0f Hz" % [ms, Sfx.peak(w), seam, mean_diff, hi / lo, zc])
+
+func _test_feedback_logic() -> void:
+	var fb := Feedback.new()
+	# Takt nach Strecke: 10 m bei 2,4 m Schritt = 4 Schritte, Rest 0,4 m.
+	var n := 0
+	for i in 100:
+		n += fb.advance_steps(0.1, true, Feedback.STRIDE_WALK)
+	_expect(n == 4, "T29: Schritte auf 10 m: %d (erwartet 4)" % n)
+	_expect(fb.advance_steps(0.0, true, Feedback.STRIDE_WALK) == 0, "T29: Stillstand loest Schritt aus")
+	_expect(fb.advance_steps(50.0, false, Feedback.STRIDE_WALK) == 0, "T29: Schritt in der Luft")
+	_expect(is_equal_approx(fb._stride_acc, 0.4), "T29: Reststrecke %.3f" % fb._stride_acc)
+	# Kamerawackeln: begrenzt, klingt ab, danach exakt 0.
+	var mx := 0.0
+	for k in 1000:
+		var o := Feedback.shake_offset(k * 0.001, 0.0)
+		mx = maxf(mx, maxf(absf(o.x), absf(o.y)))
+	_expect(mx > 0.005 and mx <= Feedback.SHAKE_AMP + 1e-6, "T29: Wackel-Amplitude %.4f" % mx)
+	_expect(Feedback.shake_offset(Feedback.SHAKE_S, 0.0) == Vector2.ZERO and Feedback.shake_offset(5.0, 2.0) == Vector2.ZERO, "T29: Wackeln endet nicht bei 0")
+	_expect(Feedback.SHAKE_S <= 0.25, "T29: Wackeldauer zu lang")
+	_expect(Feedback.popup_text(&"wood", 3) == "+3 Holz" and Feedback.popup_text(&"fiber", 2) == "+2 Faser", "T29: Popup-Text")
+	# Untergrund aus Gelaende.
+	var f := _field(1337)
+	var v := Vegetation.new()
+	v.build(f)
+	var seen := {}
+	for j in range(-500, 500, 20):
+		for i in range(-500, 500, 20):
+			seen[Feedback.surface_at(f, v, i, j, false)] = true
+	_expect(seen.has(&"grass") and seen.has(&"sand") and seen.has(&"rock"), "T29: nicht alle Untergruende gefunden: %s" % str(seen.keys()))
+	_expect(Feedback.surface_at(f, v, 0, 0, true) == &"water", "T29: Waten = Wasser")
+	fb.free()
+
+func _test_harvest_signal() -> void:
+	var v := _vegetation(1337)
+	var inv := Inventory.new()
+	var g := Gathering.new()
+	g.setup(v, inv)
+	var calls := []
+	g.harvested.connect(func(id, kind, amount, pos): calls.append([id, kind, amount, pos]))
+	var id := _isolated(g, &"stone")
+	g.harvest(g.positions[id])
+	_expect(calls.size() == 1 and calls[0][0] == id and calls[0][1] == &"stone" and calls[0][2] == 3 and calls[0][3] == g.positions[id], "T29: harvested-Signal falsch: %s" % str(calls))
+	g.harvest(g.positions[id])
+	_expect(calls.size() == 1, "T29: Signal ohne Ernte (leerer Knoten)")

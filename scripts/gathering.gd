@@ -5,6 +5,8 @@ extends Node
 ## verschwindet und wächst nach RESPAWN_S wieder. Die Zeit läuft nur über
 ## advance(dt), damit Tests sie simulieren können (deterministisch, kein Zufall).
 
+signal harvested(id: int, kind: StringName, amount: int, pos: Vector3)
+
 const REACH := 3.0
 const RESPAWN_S := 90.0
 const GRID_CELL := 8.0
@@ -75,6 +77,7 @@ func harvest(p: Vector3) -> int:
 	regrow_at[id] = clock + RESPAWN_S
 	_pending.append(id)
 	vegetation.set_node_active(kind, indices[id], false)
+	harvested.emit(id, kind, YIELD[kind], positions[id])
 	return id
 
 func is_ready(id: int) -> bool:

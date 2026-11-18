@@ -679,3 +679,51 @@ Speichern aus der echten Szene, Laden mit `pending_save`, Menü mit simuliertem 
 Spielstand-Pfad auf Mac/Windows. **Bekannt:** Spieler-Y wird mitgespeichert, aber Sturzzustand/Schwimmen nicht;
 Mondphase/Tageslauf läuft nach dem Laden ab gespeicherter Stunde weiter. Ein gesetzter, nicht erreichbarer Spielstand
 (Seed passt, Parameter nicht) wird im Menü ausgegraut mit Begründung.
+
+## T29 — Ernte-Feedback und Sound
+
+Ziel: Ernten fühlt sich an; Welt klingt nach Wind und Schritten. **Kein Audio-Asset:** alle Klänge werden
+im Code synthetisiert (deterministisch, keine Lizenzfragen). Der Server hat keine Audiokarte: Sound ist
+dort nur über Logik und Wellenform prüfbar; das Hörurteil macht Dennis auf dem Mac (offene Grenze).
+
+Abnahme (Server, automatisch):
+- Signal `Gathering.harvested(id, kind, amount, pos)` je erfolgreicher Ernte, genau einmal.
+- Partikel: je Ernte ein Ausbruch am Knoten (Farbe je Sorte), räumt sich selbst auf. Popup „+3 Holz“ als
+  Label3D, steigt ~1 m und blendet aus, danach freigegeben. Kamerawackeln: kurz (≤ 0,25 s), Amplitude
+  ≤ 3 cm, danach exakt 0. Render `21_harvest`: Pixel im Ausbruchsbereich ändern sich gegenüber dem Bild ohne.
+- Synthese (`Sfx`): deterministisch (gleicher Aufruf = gleiche Samples), kein NaN, Spitze in 0,2–0,95, DC-Anteil
+  < 2 % der Spitze, Dauer je Klang in den vorgesehenen Grenzen; Varianten eines Schritts unterscheiden sich.
+- Wind: Schleife 12 s, nahtlos (Sprung am Übergang ≤ 3x mittlere Sample-Differenz), Böen hörbar im Pegel
+  (Kurzzeit-RMS max/min ≥ 1,5), tieffrequent (Nulldurchgangsrate deutlich unter der von Felsschritt-Klack).
+- Schritte: Takt nach zurückgelegter Strecke (nicht Zeit), nur am Boden; Stillstand = kein Schritt; Sprung/
+  Schwimmen löst keine Landschritte aus; Untergrund (Gras/Sand/Fels/Wasser) aus Gelände.
+- Ernte-Klang je Sorte (Holz/Stein/Faser) unterscheidbar (Nulldurchgangsrate bzw. Dauer verschieden).
+- `tools/sounds.sh` schreibt alle Klänge als WAV nach `renders/sounds/` zum Anhören auf dem Mac; Taste M schaltet stumm.
+- Bestehende Tests/Renders unverändert grün.
+
+**Umsetzung (T29):** `scripts/sfx.gd` (Synthese, 22,05 kHz mono, kein Asset), `scripts/feedback.gd` (Partikel, Popup,
+Wackeln, Schritte, Wind, Ernteklang, Taste M = stumm), Signal `Gathering.harvested`, `tools/sounds.sh` (WAV nach
+`renders/sounds/`). Wind: 12-s-Schleife, Boen aus periodischer Modulation von Grenzfrequenz und Pegel, Filter läuft
+dreimal über dieselbe Rauschfolge (nahtlos). Schritte nach Strecke (2,4 m gehen, 3,2 m sprinten, 1,8 m schwimmen),
+nur am Boden; Untergrund Wasser > Sand (< 2 m über Meer) > Fels (Hang >= `ROCK_MIN_SLOPE`) > Gras.
+**Messwerte (Server):** Wind Synthese 392 ms, Spitze 0,55, Naht 0,0139 bei mittlerer Differenz 0,0088 (Faktor 1,6),
+Böen-Pegel max/min 11,2, Nulldurchgangsrate 1118 Hz; Schritt-ZCR Gras 1300 / Fels 3400 / Sand 5189 / Wasser 5077 Hz;
+Ernte-ZCR Holz 208 / Stein 2454 / Faser 11132 Hz. `tools/test.sh` grün (`_test_sfx_waveforms`, `_test_sfx_wind`,
+`_test_feedback_logic`, `_test_harvest_signal`). Render `21_harvest*.png`: Popup im Ausschnitt 15051 veränderte Pixel
+(Kontrolle ohne Ausbruch 0), Partikel allein 2170, danach räumt sich alles auf.
+**Fehler beim Bau (behoben):** Die Partikel waren im Render zuerst gar nicht zu sehen. Ursache (per Probe in der
+Spielwelt belegt): `CPUParticles3D` im globalen Modus erschien nicht am Knoten, sobald dieser weit vom Ursprung lag
+(127 statt 8155 Pixel); in einer Minimalszene am Ursprung fiel das nicht auf. Fix: `local_coords = true`. Die erste
+Fassung des Render-Checks zählte ausserdem Pixel im ganzen Bild und bestand allein durch das Popup; jetzt Ausschnitt,
+Kontrollaufnahme und Partikel getrennt vom Popup. Server-Frames brauchen ~600 ms, deshalb `particle_speed` (nur Render).
+**Auslegung:** „Wackeln“ = Kamerawackeln (Frustum-Versatz ≤ 3 cm, 0,22 s), nicht Wackeln der Pflanze; die Pflanze
+verschwindet wie bisher sofort. Wer das Pflanzenwackeln will, braucht ein Verzögerungs-Ticket.
+**OFFENE GRENZE — Sound ist nicht gehört worden:** Der Server hat keine Audiokarte. Belegt ist nur Wellenform und
+Logik (Pegel, Dauer, Naht, Nulldurchgangsrate, Unterscheidbarkeit). **Unbelegt:** ob es gut klingt (Lautstärke-
+verhältnis Wind/Schritte/Ernte, Härte der Schritte, ob der Wind „rauscht“ statt „zischt“, ob die Ernteklänge nach
+Holz/Stein/Faser klingen), Raumklang (alles Mono, nicht positioniert), Wiedergabe über `AudioStreamPlayer` im echten
+Spiel (nur Klänge und Aufrufe geprüft). **Beurteilung auf dem Mac:** `tools/sounds.sh` erzeugt WAVs
+(`renders/sounds/`, 20 Dateien) zum Anhören; im Spiel F5/M, Laufen über Gras/Sand/Fels/Wasser, E an Baum/Fels/Busch.
+Stellschrauben im Code: `Feedback.WIND_DB`, Schritt `volume_db` -8, Ernte -4, `STRIDE_*`.
+**Nicht geprüft:** Partikel in Bewegung (nur Standbild kurz nach dem Ausbruch), Popup-Grösse im Spiel (im Render
+bei 4 m ca. 230 px breit), Wackeln am Bildschirm.

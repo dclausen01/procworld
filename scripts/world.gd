@@ -21,6 +21,7 @@ var inventory := Inventory.new()
 var gathering: Gathering
 var hud_label: Label
 var builder: Builder
+var feedback: Feedback
 
 ## T24: Nebel- und Sonnenparameter (Meter, Grad). Tiefennebel: nichts bis FOG_BEGIN, danach
 ## wachsend mit Kruemmung FOG_CURVE (>1 = quadratisch-artig) bis FOG_MAX bei FOG_END.
@@ -118,6 +119,10 @@ func _spawn_player() -> void:
 	add_child(builder)
 	builder.setup(terrain, inventory, player.camera)
 	player.builder = builder
+	feedback = Feedback.new()
+	feedback.name = "Feedback"
+	add_child(feedback)
+	feedback.setup(player, terrain, vegetation, gathering)
 	_build_hud()
 	player.camera.current = true
 	if not pending_save.is_empty():
@@ -141,7 +146,7 @@ func _build_hud() -> void:
 
 func _process(delta: float) -> void:
 	if hud_label != null:
-		hud_label.text = inventory.hud_text() + "\n[E] ernten   " + builder.hud_text() + "   [F5] speichern"
+		hud_label.text = inventory.hud_text() + "\n[E] ernten   " + builder.hud_text() + "   [F5] speichern   [M] Ton aus/an"
 		if _save_msg_t > 0.0:
 			_save_msg_t -= delta
 			hud_label.text += "\n" + _save_msg
@@ -722,6 +727,8 @@ func _render_only(out_dir: String, which: String) -> void:
 			await _render_t26(out_dir)
 		"t27":
 			await _render_t27(out_dir)
+		"t29":
+			await _render_t29(out_dir)
 		_:
 			printerr("unbekannte Serie: ", which)
 			_render_failures += 1
@@ -783,6 +790,7 @@ func _render_all(out_dir: String) -> void:
 	await _render_t25(out_dir)
 	await _render_t26(out_dir)
 	await _render_t27(out_dir)
+	await _render_t29(out_dir)
 	get_tree().quit(1 if _render_failures > 0 else 0)
 
 func _mean_luma(img: Image) -> float:
@@ -1346,3 +1354,73 @@ func _render_t27(out_dir: String) -> void:
 	# Vorher (StandardMaterial): mit Gras 45, ohne 43 -> Gras kostet genau zwei Draw-Calls (fern + nah).
 	_check("T27 Gras kostet unveraendert 2 Draw-Calls", calls - calls_nograss == 2, "%d mit, %d ohne Gras (Differenz %d, vorher 2)" % [calls, calls_nograss, calls - calls_nograss])
 	_set_water("time_override", -1.0)
+
+static func _count_diff_in(a: Image, b: Image, r: Rect2i) -> int:
+	var n := 0
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			if a.get_pixel(x, y) != b.get_pixel(x, y):
+				n += 1
+	return n
+
+## T29: Ernte-Ausbruch und Popup im Bild, danach Aufraeumen.
+func _render_t29(out_dir: String) -> void:
+	time_of_day.hour = 9.0
+	_set_water("time_override", 0.0)
+	var meadow := _meadow_shot()
+	var fb := Feedback.new()
+	add_child(fb)
+	vegetation.grass_material.set_shader_parameter("time_override", 0.0)  # Kontrolle soll nicht vom Wind rauschen
+	var before := await _shot(meadow[0], meadow[1])
+	var control := await _shot(meadow[0], meadow[1])
+	# Ausbruch 4 m vor der Kamera in Blickrichtung; gemessen wird nur im Bildausschnitt darum.
+	var at: Vector3 = meadow[0] + (meadow[1] - meadow[0]).normalized() * 4.0
+	var spot := camera.unproject_position(at + Vector3(0, 1.0, 0))
+	var box := Rect2i(int(spot.x) - 200, int(spot.y) - 160, 400, 320).intersection(Rect2i(0, 0, 1280, 720))
+	# Zeit bremsen: Frames sind auf dem Server langsam, sonst ist der Ausbruch beim Foto schon vorbei.
+	Engine.time_scale = 0.05
+	fb.on_harvest(0, &"wood", 3, at)
+	for i in 6:
+		await RenderingServer.frame_post_draw
+	var during := await _shot(meadow[0], meadow[1], 2)
+	Engine.time_scale = 1.0
+	during.save_png(out_dir.path_join("21_harvest.png"))
+	before.save_png(out_dir.path_join("21_harvest_before.png"))
+	var changed := _count_diff_in(before, during, box)
+	# Nur Partikel: Popup vor dem Foto entfernen. Zeitfaktoren durchprobieren (Frames sind auf dem Server langsam).
+	await get_tree().create_timer(2.5).timeout  # erster Ausbruch (mit Popup) muss vorbei sein
+	var pchanged := 0
+	var tried := ""
+	for pspeed in [0.05]:
+		fb.particle_speed = pspeed
+		fb.on_harvest(0, &"wood", 3, at)
+		for c in fb.get_children():
+			if c is Label3D:
+				c.visible = false
+		var ms := []
+		var t0 := Time.get_ticks_msec()
+		for i in 3:
+			await RenderingServer.frame_post_draw
+			ms.append(Time.get_ticks_msec() - t0)
+			t0 = Time.get_ticks_msec()
+		var parts := await _shot(meadow[0], meadow[1], 1)
+		var dd := _count_diff_in(before, parts, box)
+		tried += " speed %.3f=%d px (Frames ms %s)" % [pspeed, dd, str(ms)]
+		if dd > pchanged:
+			pchanged = dd
+			parts.save_png(out_dir.path_join("21_harvest_particles.png"))
+		await get_tree().create_timer(1.5).timeout
+	fb.particle_speed = 1.0
+	_check("T29 Partikel allein sichtbar", pchanged >= 100, "%d veraenderte Pixel (ohne Popup);%s" % [pchanged, tried])
+	var noise := _count_diff_in(before, control, box)
+	_check("T29 Ausbruch und Popup sichtbar", changed >= 400 and noise < 40, "%d veraenderte Pixel im Ausschnitt %s, Kontrolle ohne Ausbruch %d" % [changed, str(box), noise])
+	# Aufraeumen mit normaler Zeit: neuer Ausbruch, nach der Lebensdauer ist nichts mehr da.
+	fb.particle_speed = 1.0
+	for c in fb.get_children():
+		c.queue_free()
+	await get_tree().process_frame
+	fb.on_harvest(0, &"stone", 3, at)
+	var kids_during := fb.get_child_count()
+	await get_tree().create_timer(3.0).timeout
+	_check("T29 Partikel und Popup raeumen sich auf", kids_during >= 2 and fb.get_child_count() == 0, "Kinder waehrend %d, danach %d" % [kids_during, fb.get_child_count()])
+	fb.queue_free()

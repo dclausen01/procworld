@@ -1,0 +1,198 @@
+class_name Sfx
+extends RefCounted
+
+## Klaenge, im Code synthetisiert (kein Asset). Alles reine Funktionen von (Art, Variante, Seed):
+## gleicher Aufruf = gleiche Samples. Mono, RATE Hz, Float -1..1; to_stream() macht daraus AudioStreamWAV.
+
+const RATE := 22050
+const WIND_SECONDS := 12.0
+const STEP_VARIANTS := 4
+const SURFACES: Array[StringName] = [&"grass", &"sand", &"rock", &"water"]
+const HARVESTS: Array[StringName] = [&"wood", &"stone", &"fiber"]
+
+static func _rng(salt: String, variant: int) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(salt) * 31 + variant
+	return r
+
+static func _alpha(fc: float) -> float:
+	return 1.0 - exp(-TAU * fc / float(RATE))
+
+static func _normalize(s: PackedFloat32Array, peak: float) -> PackedFloat32Array:
+	var m := 0.0
+	for v in s:
+		m = maxf(m, absf(v))
+	if m > 0.0:
+		var k := peak / m
+		for i in s.size():
+			s[i] *= k
+	return s
+
+## Nahtlose Windschleife: gefiltertes Rauschen, Grenzfrequenz und Pegel folgen periodischen Boeen.
+## Der Filter laeuft ueber dieselbe Rauschfolge dreimal hintereinander; der Zustand am Ende ist dann
+## gleich dem am Anfang (Einschwingzeit << Schleife), also kein Sprung am Uebergang.
+static func wind(seed_v: int = 1) -> PackedFloat32Array:
+	var n := int(RATE * WIND_SECONDS)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var pr := _rng("wind", seed_v)
+	var ph1 := pr.randf() * TAU
+	var ph2 := pr.randf() * TAU
+	var y1 := 0.0
+	var y2 := 0.0
+	for pass_i in 3:
+		var r := _rng("windnoise", seed_v)
+		for i in n:
+			var t := float(i) / float(n)
+			var g := clampf(0.5 + 0.28 * sin(TAU * t + ph1) + 0.22 * sin(TAU * 3.0 * t + ph2), 0.0, 1.0)
+			var a := _alpha(220.0 + 700.0 * g)
+			var x := r.randf() * 2.0 - 1.0
+			y1 += a * (x - y1)
+			y2 += a * (y1 - y2)
+			out[i] = y2 * (0.15 + 0.85 * g * g)
+	return _normalize(out, 0.55)
+
+## Ein Schritt. Untergrund bestimmt Klangfarbe und Laenge, Variante die Feinheiten.
+static func step(surface: StringName, variant: int) -> PackedFloat32Array:
+	var r := _rng("step_" + str(surface), variant)
+	var dur := 0.16
+	var fc := 900.0
+	var tau := 0.04
+	var thump := 0.5
+	var thump_f := 70.0
+	var peak := 0.6
+	match surface:
+		&"sand":
+			dur = 0.18; fc = 1500.0; tau = 0.05; thump = 0.25
+		&"rock":
+			dur = 0.10; fc = 3500.0; tau = 0.018; thump = 0.15; thump_f = 180.0; peak = 0.7
+		&"water":
+			dur = 0.35; fc = 2500.0; tau = 0.09; thump = 0.0
+	fc *= 0.85 + 0.3 * r.randf()
+	thump_f *= 0.9 + 0.2 * r.randf()
+	var n := int(RATE * dur)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var a := _alpha(fc)
+	var y := 0.0
+	var bubbles := []
+	if surface == &"water":
+		for b in 3:
+			bubbles.append([0.02 + 0.2 * r.randf(), 600.0 + 700.0 * r.randf()])
+	for i in n:
+		var t := float(i) / float(RATE)
+		var env := minf(t / 0.003, 1.0) * exp(-t / tau)
+		y += a * ((r.randf() * 2.0 - 1.0) - y)
+		var v := y * env + thump * sin(TAU * thump_f * t) * exp(-t / 0.05)
+		for bb in bubbles:
+			var bt: float = t - bb[0]
+			if bt > 0.0:
+				v += 0.35 * sin(TAU * bb[1] * (1.0 + 4.0 * bt) * bt) * exp(-bt / 0.03)
+		s[i] = v
+	return _normalize(s, peak)
+
+## Erntegeraeusch je Sorte: Holz = dumpfes Klopfen, Stein = heller Klack, Faser = Rascheln.
+static func harvest(kind: StringName) -> PackedFloat32Array:
+	var r := _rng("harvest_" + str(kind), 0)
+	var n := int(RATE * 0.5)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	match kind:
+		&"wood":
+			var a := _alpha(700.0)
+			var y := 0.0
+			for i in n:
+				var t := float(i) / float(RATE)
+				y += a * ((r.randf() * 2.0 - 1.0) - y)
+				var f := 80.0 + 70.0 * exp(-t / 0.05)
+				var v := 0.8 * sin(TAU * f * t) * exp(-t / 0.12) + 0.6 * y * exp(-t / 0.03)
+				var t2 := t - 0.14
+				if t2 > 0.0:
+					v += 0.5 * (sin(TAU * 95.0 * t2) * exp(-t2 / 0.1) + 0.5 * y * exp(-t2 / 0.03))
+				s[i] = v
+			return _normalize(s, 0.8)
+		&"stone":
+			n = int(RATE * 0.35)
+			s.resize(n)
+			var a := _alpha(2000.0)
+			var y := 0.0
+			for i in n:
+				var t := float(i) / float(RATE)
+				var x := r.randf() * 2.0 - 1.0
+				y += a * (x - y)
+				var hp := x - y
+				s[i] = hp * exp(-t / 0.015) + 0.5 * sin(TAU * 1100.0 * t) * exp(-t / 0.06) + 0.35 * sin(TAU * 1730.0 * t) * exp(-t / 0.05)
+			return _normalize(s, 0.8)
+		_:
+			var lo := _alpha(1500.0)
+			var hi := _alpha(5000.0)
+			var yl := 0.0
+			var yh := 0.0
+			var crackles := []
+			for k in 7:
+				crackles.append([0.45 * r.randf() * r.randf() * 2.0 if k > 0 else 0.0, 0.4 + 0.6 * r.randf()])
+			for i in n:
+				var t := float(i) / float(RATE)
+				var x := r.randf() * 2.0 - 1.0
+				yl += lo * (x - yl)
+				yh += hi * (x - yh)
+				var band := yh - yl
+				var env := 0.0
+				for c in crackles:
+					var ct: float = t - c[0]
+					if ct > 0.0:
+						env += c[1] * minf(ct / 0.004, 1.0) * exp(-ct / 0.035)
+				s[i] = band * env
+			return _normalize(s, 0.7)
+
+static func to_stream(samples: PackedFloat32Array, loop := false) -> AudioStreamWAV:
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.stereo = false
+	var bytes := PackedByteArray()
+	bytes.resize(samples.size() * 2)
+	for i in samples.size():
+		bytes.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32767.0))
+	w.data = bytes
+	if loop:
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = samples.size()
+	return w
+
+# ---------------------------------------------------------------- Messgroessen (Tests, Berichte)
+
+static func peak(s: PackedFloat32Array) -> float:
+	var m := 0.0
+	for v in s:
+		m = maxf(m, absf(v))
+	return m
+
+static func rms(s: PackedFloat32Array, from := 0, to := -1) -> float:
+	if to < 0:
+		to = s.size()
+	var acc := 0.0
+	for i in range(from, to):
+		acc += s[i] * s[i]
+	return sqrt(acc / float(maxi(to - from, 1)))
+
+static func mean(s: PackedFloat32Array) -> float:
+	var acc := 0.0
+	for v in s:
+		acc += v
+	return acc / float(maxi(s.size(), 1))
+
+## Nulldurchgaenge je Sekunde: grobes Mass fuer die Helligkeit des Klangs.
+static func zero_cross_rate(s: PackedFloat32Array) -> float:
+	var c := 0
+	for i in range(1, s.size()):
+		if (s[i - 1] < 0.0) != (s[i] < 0.0):
+			c += 1
+	return float(c) / (float(s.size()) / float(RATE))
+
+static func is_finite_all(s: PackedFloat32Array) -> bool:
+	for v in s:
+		if is_nan(v) or is_inf(v):
+			return false
+	return true
