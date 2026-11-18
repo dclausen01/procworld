@@ -83,6 +83,7 @@ func _spawn_player() -> void:
 	builder.name = "Builder"
 	add_child(builder)
 	builder.setup(terrain, inventory, player.camera)
+	player.builder = builder
 	_build_hud()
 	player.camera.current = true
 

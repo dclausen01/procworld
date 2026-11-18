@@ -35,6 +35,8 @@ const SWIM_EYE_ABOVE_WATER := 0.08
 const EYE_BLEND := 6.0
 ## Körperradius gegen Baumstämme.
 const BODY_RADIUS := 0.3
+## Höhe, bis zu der man auf selbstgebaute Böden steigt (ohne Sprung).
+const STEP_UP := 0.6
 
 var terrain: HeightField
 var camera: Camera3D
@@ -44,6 +46,8 @@ var on_ground := false
 var in_water := false
 var swimming := false
 var vegetation: Vegetation
+## Selbstgebautes: Böden sind Standfläche, Wände Hindernisse (optional).
+var builder: Builder
 var eye_height := EYE_HEIGHT
 var swim_eye_above_water := SWIM_EYE_ABOVE_WATER
 var _gait_phase := 0.0
@@ -108,9 +112,10 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 		velocity.y -= GRAVITY * delta
 	_move_horizontal(Vector2(velocity.x, velocity.z) * delta)
 	_push_out_of_trees()
+	_push_out_of_pieces()
 	position.y += velocity.y * delta
 	# Boden = Höhenkarte: nie darunter, Aufprall nullt die Fallgeschwindigkeit.
-	var floor_y := terrain.height_at(position.x, position.z)
+	var floor_y := _ground(position.x, position.z)
 	if not swimming:
 		on_ground = position.y <= floor_y + 0.001
 		# Bergab am Boden bleiben (Bodenhaftung), sonst hebt man an steilen Flanken ab.
@@ -138,6 +143,20 @@ func _gait_factor(delta: float, move: Vector2, sprint: bool) -> float:
 	_gait_phase = fposmod(_gait_phase + TAU * hz * delta, TAU)
 	return 1.0 + amp * sin(_gait_phase) * minf(move.y, 1.0)
 
+## Standhöhe: Gelände oder (höher) ein selbstgebauter Boden in Steighöhe.
+func _ground(x: float, z: float) -> float:
+	var t := terrain.height_at(x, z)
+	if builder == null:
+		return t
+	return maxf(t, builder.surface_at(x, z, position.y + STEP_UP))
+
+func _push_out_of_pieces() -> void:
+	if builder == null or builder.pieces.is_empty():
+		return
+	var q := builder.push_out(Vector2(position.x, position.z), position.y, BODY_RADIUS, EYE_HEIGHT - 0.2, STEP_UP)
+	position.x = q.x
+	position.z = q.y
+
 ## Baumstämme als Kreise (Raster-Lookup in Vegetation, keine Physik-Nodes).
 func _push_out_of_trees() -> void:
 	if vegetation == null:
@@ -156,7 +175,8 @@ func _move_horizontal(d: Vector2) -> void:
 			continue
 		var nx := position.x + cand.x
 		var nz := position.z + cand.y
-		if terrain.height_at(nx, nz) - position.y <= MAX_SLOPE * len + 0.001:
+		var on_floor := builder != null and builder.surface_at(nx, nz, position.y + STEP_UP) >= terrain.height_at(nx, nz)
+		if on_floor or terrain.height_at(nx, nz) - position.y <= MAX_SLOPE * len + 0.001:
 			position.x = nx
 			position.z = nz
 			return

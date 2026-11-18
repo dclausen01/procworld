@@ -289,3 +289,23 @@ Refund, Fehlmenge). Setzen ohne Vorrat wird abgelehnt, es wird nie teilweise
 abgezogen, Vorrat bleibt ≥ 0. HUD: oben links Holz/Stein/Faser, im Baumodus
 Kosten des gewählten Moduls und bei Fehlversuch "Fehlt: Holz 3, Faser 1". Tasten
 1–9 wählen nach Rezeptliste. Test `_test_recipes`.
+
+**Umsetzung (T15):** *Statik* (`builder.gd`, Rezeptfeld `support`): Boden braucht nichts;
+Wand/Tür-Rahmen brauchen Erdboden (Fuß ≤ 0,2 m über dem Gelände in der Wandmitte) oder
+einen Boden/eine Wand darunter, deren Oberkante auf 0,1 m zur Unterkante passt und deren
+Grundfläche berührt; Dach braucht Boden/Wand darunter. Nach jedem Setzen/Entfernen wird
+neu berechnet; ohne Auflage bleibt das Modul stehen, wird rot gefärbt, `is_supported(uid)`
+und `unsupported_count()` fragen den Zustand ab, das HUD nennt die Anzahl.
+*Begehbarkeit* (`player.gd`, optional `player.builder`): Böden sind Standfläche bis
+`STEP_UP` = 0,6 m über dem Fuß (`surface_at`); Wände, Rahmen und zu hohe Böden sind
+Hindernisse (Kreis gegen gedrehten Quader, `push_out`), der Türrahmen lässt die 3-m-Öffnung
+durch (Sturz erst ab 2 m). Ohne `builder` ist das Verhalten wie vorher.
+**Auslegung "3 Module hoher Turm aus Böden":** drei Böden übereinander, je 2 m versetzt und
+0,25 m höher (Treppe aus Böden, Oberkante 0,75 m über dem ersten Boden), weil 0,25 m
+Bodenstärke je Stufe ersteigbar ist, ein 3-m-Stockwerk aber nicht. Der Test läuft hinauf,
+steht 3 s oben (y bleibt, kein Fallen). Ebenfalls getestet: vier gestapelte Böden (1 m) und
+Wand blockieren, Gegenprobe ohne Bauten läuft durch, Tür-Mitte passierbar, Pfosten blockiert,
+Statik-Kette Wand → Dach.
+**Fix beim Test:** Mehrere übereinanderliegende Böden: die Wand-Kante wählt die Ebene,
+auf die der Zielpunkt zeigt (vorher immer die unterste); ein Modul auf einer Auflage
+übernimmt deren Oberkante statt die eines Nachbarn.

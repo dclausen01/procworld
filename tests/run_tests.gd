@@ -31,6 +31,8 @@ func _initialize() -> void:
 	_test_builder()
 	_test_roof_rules()
 	_test_recipes()
+	_test_statics()
+	_test_walkable_builds()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -794,3 +796,152 @@ func _test_recipes() -> void:
 	c.inventory.items[&"stone"] = 1
 	_expect(c.place(&"pillar", Vector3(ox, h, oz), 0) < 0 and c.message == "Fehlt: Stein 1", "neues Rezept Fehlmenge: '%s'" % c.message)
 	Recipes.extra.clear()
+
+## Ebene Flaeche (x -10..+14, z -6..+6) mit Spannweite < 0,3 m ueber Wasser: fuer Laufversuche auf Bauten.
+func _flat_square(f: HeightField) -> Vector2:
+	var best := Vector2.INF
+	var best_span := 1e9
+	for zi in range(-480, 481, 12):
+		for xi in range(-480, 481, 12):
+			var x := snappedf(xi, 2.0)
+			var z := snappedf(zi, 2.0)
+			var lo := 1e9
+			var hi := -1e9
+			for qz in range(-6, 7, 3):
+				for qx in range(-10, 15, 3):
+					var hh := f.height_at(x + qx, z + qz)
+					lo = minf(lo, hh)
+					hi = maxf(hi, hh)
+			if lo > f.water_level + 3.0 and hi - lo < best_span:
+				best_span = hi - lo
+				best = Vector2(x, z)
+	print("INFO flachste Flaeche bei ", best, " Spanne %.2f m" % best_span)
+	return best
+
+func _walk(p: PlayerController, steps: int, move: Vector2) -> void:
+	for k in steps:
+		p.step(1.0 / 60.0, move, false, false)
+
+## T15 Statik: Zustand abfragbar, rot bei fehlender Auflage, wieder gestuetzt nach Neubau.
+func _test_statics() -> void:
+	var f := _field(1337)
+	var sq := _flat_square(f)
+	_expect(sq != Vector2.INF, "keine ebene Flaeche gefunden")
+	var h := f.height_at(sq.x, sq.y)
+	var b := _builder(f)
+	# Wand auf Erdboden: gestuetzt.
+	var gw := b.place(&"wall", Vector3(sq.x, h, sq.y), 0)
+	_expect(gw > 0 and b.is_supported(gw), "Wand auf Erdboden nicht gestuetzt")
+	# Boden stapeln, bis die Wandunterkante deutlich ueber dem Gelaende liegt (>0,5 m):
+	# so haelt nur noch der oberste Boden die Wand.
+	var a := b.place(&"floor", Vector3(sq.x + 10.0, h, sq.y), 0)
+	var apos: Vector3 = b.piece_by_uid(a)["pos"]
+	var stack: Array[int] = [a]
+	var top_pos := apos
+	while top_pos.y + 0.25 - f.height_at(apos.x, apos.z + 2.0) <= 0.5 and stack.size() < 8:
+		var nu := b.place(&"floor", Vector3(apos.x, top_pos.y + 0.25, apos.z), 0)
+		_expect(nu > 0, "Boden nicht gestapelt: %s" % b.message)
+		stack.append(nu)
+		top_pos = b.piece_by_uid(nu)["pos"]
+	var bb: int = stack.back()
+	var bpos: Vector3 = top_pos
+	var w := b.place(&"wall", Vector3(bpos.x, bpos.y + 0.25, bpos.z + 2.2), 0)
+	_expect(w > 0 and b.is_supported(w), "Wand auf Boden nicht gestuetzt")
+	var rf := b.place(&"roof", Vector3(bpos.x, bpos.y + 0.25 + 3.0, bpos.z + 1.9), 0)
+	_expect(rf > 0 and b.is_supported(rf), "Dach auf Wand nicht gestuetzt")
+	_expect(b.unsupported_count() == 0, "unerwartet ungestuetzte Module")
+	# Auflage entfernen: Wand steht noch, ist aber als fehlend markiert; Dach auch (Wand ist seine Auflage).
+	_expect(b.remove(bb), "Boden nicht entfernt")
+	_expect(not b.piece_by_uid(w).is_empty(), "Wand verschwindet mit der Auflage")
+	_expect(not b.is_supported(w), "Wand ohne Auflage nicht als fehlend markiert")
+	_expect(b.is_supported(rf), "Dach auf Wand (Wand steht noch) faelschlich markiert")
+	_expect(b.is_supported(a) and b.is_supported(gw), "andere Module faelschlich markiert")
+	_expect(b.unsupported_count() == 1 and b.hud_text().contains("ohne Auflage"), "Zaehler/HUD: %d" % b.unsupported_count())
+	# Wand ebenfalls weg: Dach hat keine Auflage mehr.
+	var wall_piece := b.piece_by_uid(w)
+	b.remove(w)
+	_expect(not b.is_supported(rf), "Dach ohne Wand nicht als fehlend markiert")
+	var w2 := b.place(&"wall", Vector3(bpos.x, bpos.y + 0.25, bpos.z + 2.2), 0)
+	_expect(w2 < 0 or not wall_piece.is_empty(), "Teststand")
+	var b2 := b.place(&"floor", Vector3(bpos.x, bpos.y, bpos.z), 0)
+	_expect(b2 > 0, "Boden nicht neu gesetzt: %s" % b.message)
+	w2 = b.place(&"wall", Vector3(bpos.x, bpos.y + 0.25, bpos.z + 2.2), 0)
+	_expect(w2 > 0 and b.is_supported(w2) and b.is_supported(rf) and b.unsupported_count() == 0, "nach Neubau nicht wieder gestuetzt")
+	# Dach in der Luft ohne Wand darunter: keine Auflage.
+	var air := b.place(&"roof", Vector3(sq.x - 6.0, h + 2.0, sq.y), 0)
+	_expect(air > 0 and not b.is_supported(air), "Dach ohne Auflage gilt als gestuetzt")
+
+## T15 Begehbarkeit: Turm aus drei Boeden, Wand blockiert, Tuer laesst durch, ohne Bauten alles wie vorher.
+func _test_walkable_builds() -> void:
+	var f := _field(1337)
+	var sq := _flat_square(f)
+	var h := f.height_at(sq.x, sq.y)
+	# Turm: drei Boeden, jeder versetzt um 2 m und 0,25 m hoeher (Treppe aus Boeden).
+	var b := _builder(f)
+	var f1 := b.place(&"floor", Vector3(sq.x, h, sq.y), 0)
+	var p1: Vector3 = b.piece_by_uid(f1)["pos"]
+	var f2 := b.place(&"floor", Vector3(p1.x + 2.0, p1.y + 0.25, p1.z), 0)
+	var p2: Vector3 = b.piece_by_uid(f2)["pos"]
+	var f3 := b.place(&"floor", Vector3(p2.x + 2.0, p2.y + 0.25, p2.z), 0)
+	var p3: Vector3 = b.piece_by_uid(f3)["pos"]
+	_expect(f1 > 0 and f2 > 0 and f3 > 0, "Turm nicht gebaut: %s" % b.message)
+	_expect(is_equal_approx(p3.y, p1.y + 0.5), "Turm Hoehen: %.2f %.2f %.2f" % [p1.y, p2.y, p3.y])
+	var p := _player(f, p1.x - 5.0, p1.z)
+	p.builder = b
+	p.yaw = -PI * 0.5
+	var guard := 0
+	while p.position.x < p3.x + 1.5 and guard < 600:
+		p.step(1.0 / 60.0, Vector2(0, 1), false, false)
+		guard += 1
+	_expect(p.position.x >= p3.x + 1.5, "Turm nicht erreicht (x %.2f)" % p.position.x)
+	var top_y: float = p3.y + 0.25
+	_expect(absf(p.position.y - top_y) < 0.02, "nicht oben: y %.3f statt %.3f" % [p.position.y, top_y])
+	_walk(p, 180, Vector2.ZERO)
+	_expect(absf(p.position.y - top_y) < 0.02 and p.on_ground, "faellt vom Turm: y %.3f" % p.position.y)
+	var terr := f.height_at(p.position.x, p.position.z)
+	_expect(p.position.y > terr + 0.4, "Spieler nicht ueber dem Gelaende (%.2f vs %.2f)" % [p.position.y, terr])
+	# Saeule aus vier uebereinander gestapelten Boeden (Oberkante 1 m): ab dem dritten (0,75 m) nicht
+	# mehr ersteigbar, blockiert wie eine Wand.
+	var hi := _builder(f)
+	var col := hi.place(&"floor", Vector3(sq.x + 6.0, h, sq.y), 0)
+	var cpos: Vector3 = hi.piece_by_uid(col)["pos"]
+	for k in 3:
+		hi.place(&"floor", Vector3(cpos.x, cpos.y + 0.25 * (k + 1), cpos.z), 0)
+	_expect(hi.pieces.size() == 4, "Saeule nicht gebaut: %d Module" % hi.pieces.size())
+	var q := _player(f, sq.x - 2.0, sq.y)
+	q.builder = hi
+	q.yaw = -PI * 0.5
+	_walk(q, 240, Vector2(0, 1))
+	_expect(q.position.x <= cpos.x - 2.0 - PlayerController.BODY_RADIUS + 0.02 and q.position.x > cpos.x - 4.0, "Saeule blockiert nicht (x %.2f, Kante %.2f)" % [q.position.x, cpos.x - 2.0])
+	# Wand blockiert: Kante liegt bei x = sq.x (Wand quer zur Laufrichtung, rot 1).
+	var wb := _builder(f)
+	var wid := wb.place(&"wall", Vector3(sq.x, h, sq.y), 1)
+	var wpos: Vector3 = wb.piece_by_uid(wid)["pos"]
+	_expect(wid > 0 and wb.piece_by_uid(wid)["rot"] == 1, "Wand quer nicht gesetzt")
+	var blocked := _player(f, wpos.x - 6.0, wpos.z)
+	blocked.builder = wb
+	blocked.yaw = -PI * 0.5
+	_walk(blocked, 300, Vector2(0, 1))
+	_expect(blocked.position.x <= wpos.x - 0.125 - PlayerController.BODY_RADIUS + 0.02, "Wand durchlaufen: x %.2f (Wand %.2f)" % [blocked.position.x, wpos.x])
+	_expect(blocked.position.x > wpos.x - 1.5, "Spieler kam gar nicht an die Wand: x %.2f" % blocked.position.x)
+	# Gegenprobe ohne Bauten: derselbe Weg geht durch.
+	var free := _player(f, wpos.x - 6.0, wpos.z)
+	free.yaw = -PI * 0.5
+	_walk(free, 300, Vector2(0, 1))
+	_expect(free.position.x > wpos.x + 1.0, "Gegenprobe: Weg nicht frei (x %.2f)" % free.position.x)
+	# Tuer-Rahmen: Mitte der Oeffnung passierbar, Pfosten blockiert.
+	var db := _builder(f)
+	var did := db.place(&"door", Vector3(sq.x, h, sq.y), 1)
+	var dpos: Vector3 = db.piece_by_uid(did)["pos"]
+	var through := _player(f, dpos.x - 6.0, dpos.z)
+	through.builder = db
+	through.yaw = -PI * 0.5
+	_walk(through, 300, Vector2(0, 1))
+	_expect(through.position.x > dpos.x + 1.0, "durch die Tuer nicht gekommen (x %.2f)" % through.position.x)
+	# Rahmen rot 1: lokale +X-Achse zeigt nach -Z; Pfosten bei lokal x=+-1,75 -> z = dpos.z -+ 1,75.
+	var post := _player(f, dpos.x - 6.0, dpos.z + 1.75)
+	post.builder = db
+	post.yaw = -PI * 0.5
+	_walk(post, 300, Vector2(0, 1))
+	_expect(post.position.x <= dpos.x - 0.125 - PlayerController.BODY_RADIUS + 0.02, "Tuerpfosten durchlaufen (x %.2f)" % post.position.x)
+	print("INFO Bauten: Turm oben y %.2f (Gelaende %.2f), Wand stoppt bei x %.2f (Wand %.2f)" % [p.position.y, terr, blocked.position.x, wpos.x])

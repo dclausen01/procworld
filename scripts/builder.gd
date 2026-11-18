@@ -11,6 +11,8 @@ const GRID := 2.0
 const GRID_Y := 0.25
 const SNAP_DIST := 0.6
 const REACH := 12.0
+## Wand gilt als auf dem Erdboden, wenn ihr Fuß höchstens so weit über dem Gelände in der Wandmitte steht.
+const GROUND_TOL := 0.2
 const FLUSH := 4.0  # Modulbreite: angrenzende Böden haben genau diesen Mittenabstand
 
 var terrain: HeightField
@@ -72,10 +74,11 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 		return -1
 	for m: StringName in r["cost"]:
 		inventory.items[m] = inventory.count(m) - r["cost"][m]
-	var piece := {"uid": _next_uid, "id": id, "pos": s["pos"], "rot": s["rot"]}
+	var piece := {"uid": _next_uid, "id": id, "pos": s["pos"], "rot": s["rot"], "supported": true}
 	_next_uid += 1
 	pieces.append(piece)
 	_spawn_node(piece)
+	_refresh_support()
 	message = ""
 	return piece["uid"]
 
@@ -90,6 +93,7 @@ func remove(uid: int) -> bool:
 			if _nodes.has(uid):
 				_nodes[uid].queue_free()
 				_nodes.erase(uid)
+			_refresh_support()
 			return true
 	return false
 
@@ -101,6 +105,125 @@ func missing_for(r: Dictionary) -> Dictionary:
 		if lack > 0:
 			miss[m] = lack
 	return miss
+
+## Statik v1: false = Auflage fehlt (Modul bleibt stehen, wird rot markiert).
+func is_supported(uid: int) -> bool:
+	return piece_by_uid(uid).get("supported", true)
+
+func unsupported_count() -> int:
+	var n := 0
+	for p in pieces:
+		if not p["supported"]:
+			n += 1
+	return n
+
+## Berechnet die Auflage aller Module neu (nach Setzen und Entfernen) und färbt um.
+func _refresh_support() -> void:
+	for p in pieces:
+		var ok := _has_support(p)
+		if ok != p["supported"]:
+			p["supported"] = ok
+		_tint(p)
+
+func _has_support(p: Dictionary) -> bool:
+	var pr := Recipes.find(p["id"])
+	var mode: StringName = pr.get("support", &"none")
+	if mode == &"none":
+		return true
+	if mode == &"ground_or_stack":
+		var ground := terrain.height_at(p["pos"].x, p["pos"].z)
+		if p["pos"].y - ground <= GROUND_TOL:
+			return true
+	for o in pieces:
+		if o["uid"] == p["uid"]:
+			continue
+		var orr := Recipes.find(o["id"])
+		if not orr["stack"]:
+			continue
+		var top: float = o["pos"].y + Recipes.height(orr)
+		if absf(top - p["pos"].y) > 0.1:
+			continue
+		if _footprints_touch(pr, p, orr, o):
+			return true
+	return false
+
+## Berührt die Grundfläche von a (5x5 Stichproben) die von b (Rand 0,3 m)?
+func _footprints_touch(ar: Dictionary, a: Dictionary, br: Dictionary, bp: Dictionary) -> bool:
+	var basis := Basis(Vector3.UP, a["rot"] * PI * 0.5)
+	for box: Dictionary in ar["boxes"]:
+		for i in 5:
+			for j in 5:
+				var l := Vector3(box["c"].x + (i / 4.0 - 0.5) * box["s"].x, 0, box["c"].z + (j / 4.0 - 0.5) * box["s"].z)
+				var w: Vector3 = a["pos"] + basis * l
+				if _inside_footprint(br, bp, Vector3(w.x, 0, w.z) + Vector3(0, bp["pos"].y, 0), 0.3):
+					return true
+	return false
+
+func _tint(p: Dictionary) -> void:
+	if not _nodes.has(p["uid"]):
+		return
+	var pr := Recipes.find(p["id"])
+	var col: Color = pr["color"] if p["supported"] else Color(0.85, 0.12, 0.10)
+	for mi in _nodes[p["uid"]].get_children():
+		var mat := (mi as MeshInstance3D).material_override as StandardMaterial3D
+		if mat != null:
+			mat.albedo_color = col
+
+# ---------------------------------------------------------------- Begehbarkeit
+
+## Höchste begehbare Oberkante (Boden) bei (x, z) mit Oberkante <= max_y; -INF wenn keine.
+func surface_at(x: float, z: float, max_y: float) -> float:
+	var best := -INF
+	for p in pieces:
+		if absf(p["pos"].x - x) > 4.5 or absf(p["pos"].z - z) > 4.5:
+			continue
+		var pr := Recipes.find(p["id"])
+		if not Recipes.walkable(pr):
+			continue
+		var local: Vector3 = Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse() * Vector3(x - p["pos"].x, 0, z - p["pos"].z)
+		for b: Dictionary in pr["boxes"]:
+			var top: float = p["pos"].y + b["c"].y + b["s"].y * 0.5
+			if top <= max_y + 0.001 and absf(local.x - b["c"].x) <= b["s"].x * 0.5 and absf(local.z - b["c"].z) <= b["s"].z * 0.5:
+				best = maxf(best, top)
+	return best
+
+## Schiebt einen Kreis (Mittelpunkt p, Radius r) aus Hindernissen heraus. Hindernis =
+## Quader, der den Körper (y+0,1 .. y+head) schneidet und nicht begehbar ist
+## (Boden, dessen Oberkante höchstens step über y liegt, ist Standfläche).
+func push_out(p: Vector2, y: float, r: float, head: float, step: float) -> Vector2:
+	for piece in pieces:
+		if Vector2(piece["pos"].x, piece["pos"].z).distance_to(p) > 5.0:
+			continue
+		var pr := Recipes.find(piece["id"])
+		var basis := Basis(Vector3.UP, piece["rot"] * PI * 0.5)
+		var walk := Recipes.walkable(pr)
+		for b: Dictionary in pr["boxes"]:
+			var lo: float = piece["pos"].y + b["c"].y - b["s"].y * 0.5
+			var hi: float = lo + b["s"].y
+			if walk and hi <= y + step + 0.001:
+				continue
+			if lo >= y + head or hi <= y + 0.1:
+				continue
+			var rel := basis.inverse() * Vector3(p.x - piece["pos"].x, 0, p.y - piece["pos"].z)
+			var q := Vector2(rel.x - b["c"].x, rel.z - b["c"].z)
+			var half := Vector2(b["s"].x * 0.5, b["s"].z * 0.5)
+			var cl := Vector2(clampf(q.x, -half.x, half.x), clampf(q.y, -half.y, half.y))
+			var d := q - cl
+			var t := Vector2.ZERO
+			if d.length() >= r:
+				continue
+			if d.length() > 1e-5:
+				t = cl + d.normalized() * r
+			else:
+				var ex := half.x - absf(q.x)
+				var ez := half.y - absf(q.y)
+				if ex < ez:
+					t = Vector2(signf(q.x) * (half.x + r) if q.x != 0.0 else half.x + r, q.y)
+				else:
+					t = Vector2(q.x, signf(q.y) * (half.y + r) if q.y != 0.0 else half.y + r)
+			var back: Vector3 = basis * Vector3(t.x + b["c"].x, 0, t.y + b["c"].z)
+			p = Vector2(piece["pos"].x + back.x, piece["pos"].z + back.z)
+	return p
 
 func piece_by_uid(uid: int) -> Dictionary:
 	for p in pieces:
@@ -125,7 +248,7 @@ func snap(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 
 func _snap_wall(r: Dictionary, aim: Vector3, rotation: int) -> Dictionary:
 	var a := Vector2(aim.x, aim.z)
-	var best_d := SNAP_DIST
+	var best_score := 1e9
 	var best := {}
 	for p in pieces:
 		var pr := Recipes.find(p["id"])
@@ -141,16 +264,17 @@ func _snap_wall(r: Dictionary, aim: Vector3, rotation: int) -> Dictionary:
 			[c + Vector2(-2, 0), c + Vector2(-2, -2), c + Vector2(-2, 2), 1]]:
 			var cp := Geometry2D.get_closest_point_to_segment(a, e[1], e[2])
 			var d := a.distance_to(cp)
-			if d < best_d:
-				best_d = d
+			# Mehrere Böden übereinander: die Ebene, auf die der Zielpunkt zeigt, gewinnt.
+			var score := d + absf(aim.y - (p["pos"].y + 0.25))
+			if d < SNAP_DIST and score < best_score:
+				best_score = score
 				best = {"pos": Vector3(e[0].x, p["pos"].y + 0.25, e[0].y), "rot": e[3]}
 	if not best.is_empty():
 		return best
 	var x := snap_grid(aim.x)
 	var z := snap_grid(aim.z)
-	var along := Vector2(2, 0) if rotation % 2 == 0 else Vector2(0, 2)
-	var h := maxf(terrain.height_at(x, z), maxf(terrain.height_at(x + along.x, z + along.y), terrain.height_at(x - along.x, z - along.y)))
-	return {"pos": Vector3(x, _up_to_grid_y(h), z), "rot": rotation}
+	# Erdboden: Fußpunkt auf Geländehöhe in der Wandmitte (Auflage), 0,25-m-Raster.
+	return {"pos": Vector3(x, snappedf(terrain.height_at(x, z), GRID_Y), z), "rot": rotation}
 
 func _snap_floor(r: Dictionary, aim: Vector3, rotation: int) -> Dictionary:
 	var c := Vector2(snap_grid(aim.x), snap_grid(aim.z))
@@ -194,8 +318,11 @@ func _snap_floor(r: Dictionary, aim: Vector3, rotation: int) -> Dictionary:
 				moved = true
 		if not moved:
 			break
-	# Bündig neben einem Nachbarn: dessen Höhe übernehmen, wenn sie nah genug ist.
+	# Bündig neben einem Nachbarn: dessen Höhe übernehmen, wenn sie nah genug ist
+	# (nicht, wenn das Modul auf einer Auflage liegt: dann gilt deren Oberkante).
 	for p in pieces:
+		if not sup.is_empty():
+			break
 		var pr := Recipes.find(p["id"])
 		if pr["id"] != r["id"]:
 			continue
@@ -293,6 +420,8 @@ func hud_text() -> String:
 		t = "[BAUEN] %s (R dreht, 1-%d waehlt, LMB setzt, RMB entfernt)\nKosten: %s" % [Recipes.find(selected)["name"], mini(Recipes.list().size(), 9), _cost_text(Recipes.find(selected)["cost"])]
 		if message != "":
 			t += "\n" + message
+		if unsupported_count() > 0:
+			t += "\n%d Modul(e) ohne Auflage (rot)" % unsupported_count()
 	else:
 		t = "[B] bauen"
 	return t

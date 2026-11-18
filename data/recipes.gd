@@ -12,6 +12,8 @@ extends RefCounted
 ##   boxes     lokale Quader {c: Mitte, s: Maße}; lokal X = Breite, Z = Tiefe,
 ##             Fußpunkt-Mitte = Ursprung. Daraus entstehen Mesh und Kollision.
 ##   shape     &"box" oder &"slope" (Dachschräge, Mesh als Keil)
+##   support   Auflage: &"none" (Standard), &"ground_or_stack" (Erdboden oder
+##             Boden/Wand darunter), &"stack" (nur Boden/Wand darunter)
 ##   stack     auf dem Oberrand dieses Moduls dürfen weitere gesetzt werden
 const ALL := [
 	{
@@ -20,12 +22,12 @@ const ALL := [
 		"boxes": [{"c": Vector3(0, 0.125, 0), "s": Vector3(4, 0.25, 4)}],
 	},
 	{
-		"id": &"wall", "name": "Wand", "place": &"wall", "shape": &"box", "stack": true,
+		"id": &"wall", "name": "Wand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
 		"cost": {&"wood": 3}, "unlock": {}, "color": Color(0.62, 0.46, 0.28),
 		"boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(4, 3, 0.25)}],
 	},
 	{
-		"id": &"door", "name": "Tuer-Rahmen", "place": &"wall", "shape": &"box", "stack": true,
+		"id": &"door", "name": "Tuer-Rahmen", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
 		"cost": {&"wood": 3, &"fiber": 1}, "unlock": {}, "color": Color(0.50, 0.36, 0.20),
 		"boxes": [
 			{"c": Vector3(-1.75, 1.5, 0), "s": Vector3(0.5, 3, 0.25)},
@@ -34,7 +36,7 @@ const ALL := [
 		],
 	},
 	{
-		"id": &"roof", "name": "Dachschraege", "place": &"floor", "shape": &"slope", "stack": false,
+		"id": &"roof", "name": "Dachschraege", "place": &"floor", "shape": &"slope", "stack": false, "support": &"stack",
 		"cost": {&"wood": 2, &"fiber": 2}, "unlock": {}, "color": Color(0.45, 0.22, 0.16),
 		"boxes": [{"c": Vector3(0, 0.75, 0), "s": Vector3(4, 1.5, 4)}],
 	},
@@ -83,3 +85,7 @@ static func height(r: Dictionary) -> float:
 	for b: Dictionary in r["boxes"]:
 		top = maxf(top, b["c"].y + b["s"].y * 0.5)
 	return top
+
+## Begehbar: flache Flächenmodule (Böden). Wände, Dächer usw. sind Hindernisse.
+static func walkable(r: Dictionary) -> bool:
+	return r["place"] == &"floor" and r["shape"] == &"box"
