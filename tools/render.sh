@@ -28,7 +28,7 @@ flock 9
 set +e
 timeout "${RENDER_TIMEOUT:-480}" xvfb-run -a -s "-screen 0 1280x720x24" \
   godot --path . --rendering-driver vulkan --audio-driver Dummy \
-        --resolution 1280x720 -- --render "$out"
+        --resolution 1280x720 -- --render "$out" ${RENDER_ARGS:-}
 rc=$?
 set -e
 

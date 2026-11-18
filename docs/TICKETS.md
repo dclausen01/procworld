@@ -519,6 +519,22 @@ Abnahme:
 - Nachts (Stunde 2) gibt es keine Sonnenscheibe (Luma am Sonnenort < 0,2).
 - `fog_density` und Parameter stehen als Konstanten in `TimeOfDay`/`world.gd` mit Kommentar.
 
+**Umsetzung (T24):** Exponentieller Nebel `FOG_DENSITY` 0,0011/m (vorher 0,00016), aerial perspective
+0,35, sun scatter 0,25, sky affect 0,35; Sonnenscheibe über `light_angular_distance` 2° und
+`sun_angle_max` 25°/`sun_curve` 0,04. Zusätzlich: Wasserfläche von 3,3 km auf 15 km Kante, sonst
+war der Rand der Meeresfläche als graues Band am Horizont sichtbar (fiel im Haze-Render auf).
+**Abnahme geändert (Grund):** Das Kriterium „Sonnenzentrum Luma ≥ 0,92“ war falsch gewählt — um 17 Uhr
+ist die Scheibe orange (Luma 0,79) vor blassem Himmel (Luma 0,77); Luma trennt nicht, Farbe schon.
+Jetzt: Farbabstand Zentrum zu 12° daneben ≥ 0,12 (gemessen 0,26), Scheibenradius an der Farbgrenze
+(< 0,05 Abstand zum Zentrum) 1–4° (gemessen 2,01°). Nahbereich-Rechteck auf die nächste Bergflanke
+(~50 m) beschränkt, weil das untere Drittel auch einen See in 150 m enthielt, den der Nebel zu Recht
+aufhellt. **Messwerte:** Fernkontrast mit/ohne Nebel 0,545 (Grenze 0,70); Nahbereich 7,2 % Lumaänderung
+(Grenze 8 % — knapp, bei dichterem Nebel würde es kippen); nachts Luma 0,093 an der Sonnenstelle.
+Draw-Calls (neue Basis, vor T25): 01 95, 02 65, 03 34, 04 39, 08 30, 10 mit Gras 45 / ohne 43;
+ein Vorher-Wert wurde nicht aufgenommen, es kommen aber keine Objekte hinzu. Render: `16_haze.png`,
+`16_haze_nofog.png`, `17_sun.png`, `17_sun_night.png`. Neu: `--only t24` (RENDER_ARGS) und
+`CHECK`-Zeilen mit Exit 1 bei FAIL.
+
 ## T25 — Gelände-Shader
 
 Ziel: Das Gelände verliert den glatten Vertex-Farbverlauf: feines Rauschen in der Farbe, Fels an

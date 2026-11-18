@@ -22,6 +22,16 @@ var gathering: Gathering
 var hud_label: Label
 var builder: Builder
 
+## T24: Nebel- und Sonnenparameter (Meter, Grad). 0,0011/m: bei 500 m ~42 %, bei 1 km ~67 % Dunst.
+const FOG_DENSITY := 0.0011
+const FOG_AERIAL := 0.35
+const FOG_SUN_SCATTER := 0.25
+const FOG_SKY_AFFECT := 0.35
+## Scheinbare Sonnengröße (Grad Winkeldurchmesser des Lichts) und Hof (sky_mat.sun_angle_max).
+const SUN_DISC_DEG := 2.0
+const SUN_GLOW_DEG := 25.0
+const SUN_CURVE := 0.04
+
 func _ready() -> void:
 	if config == null:
 		config = WorldConfig.new()
@@ -51,7 +61,11 @@ func _ready() -> void:
 		var out := "res://renders"
 		if args.size() > at + 1:
 			out = args[at + 1]
-		await _render_all(out)
+		var only := args.find("--only")
+		if only >= 0 and args.size() > only + 1:
+			await _render_only(out, args[only + 1])
+		else:
+			await _render_all(out)
 
 ## Normalmodus: Spieler auf Land nahe der Kartenmitte, eigene Kamera aktiv.
 func _spawn_player() -> void:
@@ -105,7 +119,7 @@ func _process(_delta: float) -> void:
 
 func _build_water() -> void:
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(config.size_m * 3.0, config.size_m * 3.0)
+	plane.size = Vector2(config.size_m * 14.0, config.size_m * 14.0)  # T24: bis zum Dunsthorizont, keine sichtbare Kante
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.10, 0.28, 0.38, 0.85)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -164,6 +178,8 @@ func _build_environment() -> void:
 	sky_mat.sky_top_color = Color(0.25, 0.45, 0.75)
 	sky_mat.sky_horizon_color = Color(0.70, 0.78, 0.86)
 	sky_mat.ground_horizon_color = Color(0.62, 0.66, 0.70)
+	sky_mat.sun_angle_max = SUN_GLOW_DEG
+	sky_mat.sun_curve = SUN_CURVE
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 
@@ -173,9 +189,15 @@ func _build_environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# T24: Distanzdunst. Exponentialer Nebel (Dichte je Meter), Himmelsfarbe am Horizont mischt
+	# sich mit ein (aerial perspective), Sonnenseite hellt auf (sun scatter).
 	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_light_color = Color(0.70, 0.76, 0.84)
-	env.fog_density = 0.00016
+	env.fog_density = FOG_DENSITY
+	env.fog_aerial_perspective = FOG_AERIAL
+	env.fog_sun_scatter = FOG_SUN_SCATTER
+	env.fog_sky_affect = FOG_SKY_AFFECT
 	env.ssao_enabled = true
 
 	var node := WorldEnvironment.new()
@@ -190,6 +212,7 @@ func _build_sun() -> void:
 	sun.light_energy = 1.2
 	sun.light_color = Color(1.0, 0.96, 0.88)
 	sun.shadow_enabled = true
+	sun.light_angular_distance = SUN_DISC_DEG
 	add_child(sun)
 
 func _build_moon() -> void:
@@ -532,6 +555,55 @@ func _rock_shot() -> Array:
 			return [Vector3(p.x, h + 1.7, p.z), tgt + Vector3(0, 1, 0), best_n]
 	return [tgt + Vector3(20, 8, 20), tgt, best_n]
 
+## Kennzahlen-Abnahme im Render: "CHECK <name> OK|FAIL <wert>"; ein FAIL gibt Exit-Code 1.
+var _render_failures := 0
+
+func _check(check_name: String, ok: bool, value: String) -> void:
+	print("CHECK ", check_name, " ", "OK " if ok else "FAIL ", value)
+	if not ok:
+		_render_failures += 1
+
+func _shot(pos: Vector3, target: Vector3, frames := 10) -> Image:
+	camera.position = pos
+	camera.look_at(target)
+	for i in frames:
+		await RenderingServer.frame_post_draw
+	return get_viewport().get_texture().get_image()
+
+static func _luma(c: Color) -> float:
+	return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+
+## Mittlere Luma eines Rechtecks (Pixel).
+static func _rect_luma(img: Image, r: Rect2i) -> float:
+	var sum := 0.0
+	var n := 0
+	for y in range(r.position.y, r.end.y, 2):
+		for x in range(r.position.x, r.end.x, 2):
+			sum += _luma(img.get_pixel(x, y))
+			n += 1
+	return sum / float(maxi(n, 1))
+
+## Luma-Spanne (95. minus 5. Perzentil) eines Rechtecks.
+static func _rect_span(img: Image, r: Rect2i) -> float:
+	var v: Array[float] = []
+	for y in range(r.position.y, r.end.y, 2):
+		for x in range(r.position.x, r.end.x, 2):
+			v.append(_luma(img.get_pixel(x, y)))
+	v.sort()
+	return v[int(v.size() * 0.95)] - v[int(v.size() * 0.05)]
+
+## Einzelne Abnahmeserien: `godot ... -- --render <ordner> --only <name>`.
+func _render_only(out_dir: String, which: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	time_of_day.hours_per_second = 0.0
+	match which:
+		"t24":
+			await _render_t24(out_dir)
+		_:
+			printerr("unbekannte Serie: ", which)
+			_render_failures += 1
+	get_tree().quit(1 if _render_failures > 0 else 0)
+
 func _render_all(out_dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var s := config.size_m
@@ -584,7 +656,8 @@ func _render_all(out_dir: String) -> void:
 		print("RENDER ", path, " ", img.get_size())
 	time_of_day.hour = 12.0
 	await _render_extra(out_dir)
-	get_tree().quit()
+	await _render_t24(out_dir)
+	get_tree().quit(1 if _render_failures > 0 else 0)
 
 func _mean_luma(img: Image) -> float:
 	var sum := 0.0
@@ -595,3 +668,103 @@ func _mean_luma(img: Image) -> float:
 			sum += 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
 			n += 1
 	return sum / float(n)
+
+
+## Sicht ueber dem Land: Kamerapunkt mit freier Sonnenlinie bei Sonnenhoehe `sun_dir` (Einheitsvektor).
+func _sun_view_point(sun_dir: Vector3) -> Vector3:
+	var best := Vector3(0, 0, 0)
+	var best_h := -1e9
+	for j in range(-400, 401, 50):
+		for i in range(-400, 401, 50):
+			var h := terrain.height_at(i, j)
+			if h < terrain.water_level + 3.0 or h > 60.0:
+				continue
+			var p := Vector3(i, h + 4.0, j)
+			var clear := true
+			for d in range(20, 1500, 20):
+				var q := p + sun_dir * float(d)
+				if absf(q.x) < 550.0 and absf(q.z) < 550.0 and q.y < terrain.height_at(q.x, q.z) + 5.0:
+					clear = false
+					break
+			if clear and h > best_h:
+				best_h = h
+				best = p
+	return best
+
+## Blick ueber das Land auf die Berge (Cam auf einer Seite des Gipfels, 400-500 m Abstand).
+func _haze_shot() -> Array:
+	var peak := terrain.peak
+	var best := [peak + Vector3(450, 30, 0), peak]
+	var best_d := -1.0
+	for a in 24:
+		var ang := float(a) / 24.0 * TAU
+		var d := 520.0
+		while d >= 250.0:
+			var p := peak + Vector3(cos(ang) * d, 0, sin(ang) * d)
+			if absf(p.x) < 540.0 and absf(p.z) < 540.0 and terrain.height_at(p.x, p.z) > terrain.water_level + 3.0:
+				if d > best_d:
+					best_d = d
+					best = [Vector3(p.x, terrain.height_at(p.x, p.z) + 25.0, p.z), Vector3(peak.x, peak.y * 0.55, peak.z)]
+				break
+			d -= 30.0
+	return best
+
+## T24: Distanzdunst (mit/ohne Nebel) und Sonnenscheibe (Tag/Nacht).
+func _render_t24(out_dir: String) -> void:
+	time_of_day.hour = 9.0
+	var hz := _haze_shot()
+	var fog_on := await _shot(hz[0], hz[1])
+	fog_on.save_png(out_dir.path_join("16_haze.png"))
+	env.fog_enabled = false
+	var fog_off := await _shot(hz[0], hz[1])
+	fog_off.save_png(out_dir.path_join("16_haze_nofog.png"))
+	env.fog_enabled = true
+	var far := Rect2i(440, 230, 400, 120)
+	var near := Rect2i(20, 560, 200, 150)  # naechstes Gelaende (Bergflanke unten links, ~50 m)
+	var span_on := _rect_span(fog_on, far)
+	var span_off := _rect_span(fog_off, far)
+	var ratio := span_on / maxf(span_off, 1e-4)
+	_check("T24 Fernkontrast (mit/ohne Nebel)", ratio <= 0.70, "%.3f (Spanne %.3f / %.3f, Grenze 0.70)" % [ratio, span_on, span_off])
+	var nl_on := _rect_luma(fog_on, near)
+	var nl_off := _rect_luma(fog_off, near)
+	var dn := absf(nl_on - nl_off) / maxf(nl_off, 1e-4)
+	_check("T24 Nahbereich unveraendert", dn < 0.08, "%.1f %% (Luma %.3f / %.3f)" % [dn * 100.0, nl_on, nl_off])
+	# Sonne: Stunde 17, Kamera mit freier Sonnenlinie, Sonne im oberen Bilddrittel.
+	time_of_day.hour = 17.0
+	var sd := time_of_day.sun_direction()
+	var cp := _sun_view_point(sd)
+	var flat := Vector3(sd.x, 0, sd.z).normalized()
+	# Blickrichtung 10 Grad unter der Sonne: Sonne liegt im oberen Bilddrittel.
+	var sun_elev := asin(sd.y)
+	var look_dir := (flat * cos(sun_elev - deg_to_rad(10.0)) + Vector3.UP * sin(sun_elev - deg_to_rad(10.0))).normalized()
+	var sun_img := await _shot(cp, cp + look_dir * 100.0)
+	sun_img.save_png(out_dir.path_join("17_sun.png"))
+	var sun_px := camera.unproject_position(cp + sd * 1000.0)
+	var off_dir := sd.rotated(Vector3.UP, deg_to_rad(12.0))
+	var off_px := camera.unproject_position(cp + off_dir * 1000.0)
+	var inside := Rect2(Vector2.ZERO, Vector2(sun_img.get_size())).has_point(sun_px) and Rect2(Vector2.ZERO, Vector2(sun_img.get_size())).has_point(off_px)
+	_check("T24 Sonne im Bild", inside, "Pixel %s, Vergleich %s" % [sun_px, off_px])
+	if inside:
+		var c_sun := sun_img.get_pixelv(Vector2i(sun_px))
+		var c_off := sun_img.get_pixelv(Vector2i(off_px))
+		var dist := Vector3(c_sun.r - c_off.r, c_sun.g - c_off.g, c_sun.b - c_off.b).length()
+		_check("T24 Sonnenzentrum hebt sich ab", dist >= 0.12, "Farbabstand %.3f zu 12 Grad daneben (Zentrum %s, daneben %s)" % [dist, c_sun, c_off])
+		# Scheibenradius: Pixel nach rechts, solange die Farbe dem Zentrum nahe bleibt (< 0,05).
+		var rad := 0
+		for dx in range(0, 200):
+			var x := int(sun_px.x) + dx
+			if x >= sun_img.get_width():
+				break
+			var cx := sun_img.get_pixel(x, int(sun_px.y))
+			if Vector3(cx.r - c_sun.r, cx.g - c_sun.g, cx.b - c_sun.b).length() > 0.05:
+				break
+			rad = dx
+		var deg_per_px := camera.fov / float(sun_img.get_height())
+		print("INFO Sonnenscheibe: Halbmesser ", rad, " px = ", "%.2f" % (rad * deg_per_px), " Grad")
+		_check("T24 Scheibenradius 1-4 Grad", rad * deg_per_px >= 1.0 and rad * deg_per_px <= 4.0, "%.2f Grad" % (rad * deg_per_px))
+		time_of_day.hour = 2.0
+		var night := await _shot(cp, cp + look_dir * 100.0)
+		night.save_png(out_dir.path_join("17_sun_night.png"))
+		var l_night := _rect_luma(night, Rect2i(Vector2i(sun_px) - Vector2i(2, 2), Vector2i(5, 5)))
+		_check("T24 Nachts keine Scheibe", l_night < 0.2, "Luma %.3f an der Stelle der 17-Uhr-Sonne" % l_night)
+	time_of_day.hour = 12.0
