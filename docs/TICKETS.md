@@ -163,3 +163,51 @@ Abnahme:
   durchs Bild sichtbar, Ufer/Berge darüber erkennbar. Bild mitliefern.
 - Alle bisherigen Schwimm-Tests (Tempo, Zyklus, kein Sprung, Sprint) bleiben
   grün; die Schwelle für die Augenhöhe im Test wird auf den neuen Wert gezogen.
+
+# M3 — Bauen (Design: docs/building.md)
+
+## T12 — Sammeln und Inventar
+
+Drei Materialsorten aus der Welt ernten (Holz aus Bäumen, Stein aus
+Felsbrocken, Faser aus Büschen), Inventar im HUD anzeigen.
+
+Abnahme:
+- Taste E in Reichweite erntet die im Design genannte Menge; der Knoten
+  verschwindet und ist nach 90 s wieder da (Test mit simulierter Zeit).
+- Zweimal E am selben Knoten erntet nicht doppelt.
+- Inventar ist deterministisch und startet leer.
+- Felsbrocken existieren in der Welt und sind deterministisch verteilt.
+
+## T13 — Bau-Raster: setzen, drehen, entfernen
+
+Baumodus mit Geist-Vorschau, Raster 2 m, Snap an Kanten und Ecken,
+Linksklick setzen, Rechtsklick entfernen, R dreht.
+
+Abnahme:
+- Test: gesetztes Modul liegt exakt auf einer Rasterkoordinate.
+- Test: in der Nähe einer Kante snappt die Vorschau auf diese Kante.
+- Entfernen gibt das Material voll zurück.
+- Ohne Baumodus ändert Klicken nichts an der Welt.
+
+## T14 — Rezepte als Daten
+
+Die vier Module aus dem Design als Rezeptliste in einer eigenen Datendatei;
+Setzen kostet Material, ohne Vorrat kein Setzen, HUD nennt die Fehlmenge.
+
+Abnahme:
+- Test: Kosten werden korrekt abgezogen, Vorrat wird nie negativ.
+- Test: ein zusätzliches Rezept in der Datendatei ist ohne Codeänderung
+  baubar (Erweiterbarkeit für den Tech-Tree belegt).
+- HUD zeigt alle drei Materialsorten und die Fehlmenge beim Bauversuch.
+
+## T15 — Statik v1 und begehbare Bauten
+
+Wände brauchen eine Auflage, Dächer auch; ohne Auflage wird rot markiert.
+Der Spieler kann auf selbstgebauten Böden laufen und wird von Wänden
+blockiert.
+
+Abnahme:
+- Test: Spieler läuft auf einen 3 Module hohen Turm aus Böden und bleibt oben.
+- Test: Wand blockiert den Spieler (kein Durchlaufen).
+- Test: Wand ohne Auflage ist als fehlend markiert (Zustand abfragbar).
+- Bestehende Tests (T2, T6, T9) bleiben grün: Gelände-Laufen ändert sich nicht.
