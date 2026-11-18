@@ -19,7 +19,7 @@ var moon: DirectionalLight3D
 var vegetation: Vegetation
 var inventory := Inventory.new()
 var gathering: Gathering
-var hud_label: Label
+var ui: GameUi
 var builder: Builder
 var feedback: Feedback
 
@@ -40,8 +40,6 @@ const SUN_CURVE := 0.04
 ## T28: Spielstand, der nach dem Aufbau der Welt angewendet wird (leer = neue Welt).
 var pending_save := {}
 var _autosave_t := 0.0
-var _save_msg := ""
-var _save_msg_t := 0.0
 const AUTOSAVE_S := 60.0
 
 func _ready() -> void:
@@ -132,33 +130,26 @@ func _spawn_player() -> void:
 	else:
 		_toast("Neue Welt, Seed %d" % config.world_seed)
 
-## HUD oben links: Inventar als Text.
+## HUD: Rohstoffleiste, Hotbar, Rezept-Panel (T32), alles in einer CanvasLayer, damit die Foto-Taste es ausblendet.
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "Hud"
 	add_child(layer)
 	_hud_layer = layer
-	hud_label = Label.new()
-	hud_label.position = Vector2(16, 12)
-	hud_label.add_theme_font_size_override("font_size", 20)
-	hud_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	hud_label.add_theme_constant_override("outline_size", 6)
-	layer.add_child(hud_label)
+	ui = GameUi.new()
+	ui.name = "GameUi"
+	layer.add_child(ui)
+	ui.setup(inventory, builder, player, gathering)
 
 func _process(delta: float) -> void:
-	if hud_label != null:
-		hud_label.text = inventory.hud_text() + "\n[E] ernten   " + builder.hud_text() + "   [F5] speichern   [M] Ton aus/an   [F12] Foto"
-		if _save_msg_t > 0.0:
-			_save_msg_t -= delta
-			hud_label.text += "\n" + _save_msg
 	if player != null:
 		_autosave_t += delta
 		if _autosave_t >= AUTOSAVE_S:
 			save_game()
 
 func _toast(msg: String) -> void:
-	_save_msg = msg
-	_save_msg_t = 4.0
+	if ui != null:
+		ui.flash(msg)
 
 ## Speichert den Spielstand. Gibt true bei Erfolg zurueck.
 func save_game() -> bool:

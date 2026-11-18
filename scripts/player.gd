@@ -48,6 +48,8 @@ var swimming := false
 var vegetation: Vegetation
 ## Selbstgebautes: Böden sind Standfläche, Wände Hindernisse (optional).
 var builder: Builder
+## UI offen (Panel): keine Bewegungseingabe, Schwerkraft laeuft weiter.
+var ui_blocked := false
 var eye_height := EYE_HEIGHT
 var swim_eye_above_water := SWIM_EYE_ABOVE_WATER
 var _gait_phase := 0.0
@@ -191,9 +193,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		pitch = clampf(pitch - event.relative.y * MOUSE_SENS, -1.5, 1.5)
 		camera.rotation.x = pitch
 
-func _physics_process(delta: float) -> void:
-	var move := Vector2(
+## Bewegungseingabe (WASD); bei offener UI immer Null.
+func read_move() -> Vector2:
+	if ui_blocked:
+		return Vector2.ZERO
+	return Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
-	step(delta, move, Input.is_physical_key_pressed(KEY_SPACE),
-		Input.is_physical_key_pressed(KEY_SHIFT))
+
+func _physics_process(delta: float) -> void:
+	step(delta, read_move(), Input.is_physical_key_pressed(KEY_SPACE) and not ui_blocked,
+		Input.is_physical_key_pressed(KEY_SHIFT) and not ui_blocked)

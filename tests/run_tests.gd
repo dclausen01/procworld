@@ -49,6 +49,7 @@ func _initialize() -> void:
 	_test_photo()
 	# Eingabetests brauchen Nodes im Baum: erst nach dem ersten Frame (root ist in _initialize noch nicht im Baum).
 	await _test_remove_input()
+	await _test_ui_input()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -1659,3 +1660,219 @@ func _test_photo() -> void:
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(dir)
+
+
+# ---------------------------------------------------------------- T32 UI auf Eingabeebene
+
+func _key_ev(code: int, pressed := true) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.keycode = code as Key
+	ev.physical_keycode = code as Key
+	ev.pressed = pressed
+	return ev
+
+func _press_key(code: int) -> void:
+	root.push_input(_key_ev(code))
+	root.push_input(_key_ev(code, false))
+
+## Mausklick an einer Bildschirmposition: erst Bewegung (Hover), dann Press und Release.
+func _click_at(pos: Vector2) -> void:
+	var mv := InputEventMouseMotion.new()
+	mv.position = pos
+	mv.global_position = pos
+	root.push_input(mv)
+	for pressed in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = pressed
+		ev.position = pos
+		ev.global_position = pos
+		root.push_input(ev)
+
+func _settle(n := 3) -> void:
+	for i in n:
+		await process_frame
+
+func _label_texts(n: Node) -> Array[String]:
+	var out: Array[String] = []
+	for c in n.find_children("*", "Label", true, false):
+		out.append((c as Label).text)
+	return out
+
+func _test_ui_input() -> void:
+	root.size = Vector2i(1280, 720)  # Headless-Fenster ist 64x64: ohne Groesse kein Layout
+	await _settle(2)
+	var f := _field(1337)
+	var s := _flat_spot(f)
+	var rig := _input_rig(f, snappedf(s.x, 2.0), snappedf(s.y, 2.0))
+	var player: PlayerController = rig["player"]
+	var b: Builder = rig["builder"]
+	b.active = false
+	b.force_captured = true
+	var inv := b.inventory
+	inv.items.clear()
+	inv.add(&"wood", 5)
+	var veg := _vegetation(1337)
+	var g := Gathering.new()
+	root.add_child(g)
+	g.setup(veg, inv)
+	g.player = player
+	var ui := GameUi.new()
+	root.add_child(ui)
+	ui.setup(inv, b, player, g)
+	ui.mouse_captured = true  # Spiel laeuft mit gefangener Maus
+	await _settle()
+	var n_rec := Recipes.list().size()
+
+	# --- Rohstoffleiste und Hotbar (Grundzustand)
+	_expect((ui._res_labels[&"wood"] as Label).text == "5" and (ui._res_labels[&"fiber"] as Label).text == "0", "T32: Rohstoffleiste zeigt Holz 5/Faser 0 nicht")
+	inv.add(&"fiber", 2)
+	await _settle(2)
+	_expect((ui._res_labels[&"fiber"] as Label).text == "2", "T32: Rohstoffleiste folgt dem Inventar nicht")
+	inv.items[&"fiber"] = 0
+	await _settle(2)
+	_expect(ui._slot_buttons.size() == 9, "T32: Hotbar hat nicht 9 Plaetze")
+	var slot_names := []
+	for i in 9:
+		var t := _label_texts(ui._slot_buttons[i])
+		slot_names.append(t)
+	_expect("Boden" in slot_names[0] and "Wand" in slot_names[1] and "Tuer-Rahmen" in slot_names[2], "T32: Hotbar-Namen: %s" % str(slot_names))
+	_expect(not ("Boden" in slot_names[n_rec]) and slot_names[8] == ["9"], "T32: leerer Hotbar-Platz zeigt Inhalt: %s" % str(slot_names[8]))
+	var tur_cost_red := false
+	for l in ui._slot_buttons[2].find_children("*", "Label", true, false):
+		if (l as Label).text == "1" and (l as Label).get_theme_color("font_color") == GameUi.COL_MISSING:
+			tur_cost_red = true
+	_expect(tur_cost_red, "T32: fehlende Faser im Tuer-Platz nicht rot")
+	for l in ui._slot_buttons[0].find_children("*", "Label", true, false):
+		if (l as Label).text == "4":
+			_expect((l as Label).get_theme_color("font_color") == GameUi.COL_TEXT, "T32: bezahlbare Kosten faelschlich rot")
+
+	# --- 1) Tab oeffnet, Tab schliesst, Esc schliesst
+	_press_key(KEY_TAB)
+	await _settle()
+	_expect(ui.panel_open and ui._panel_wrap.visible and not ui.mouse_captured and player.ui_blocked, "T32: Tab oeffnet das Panel nicht (offen %s, Maus gefangen %s, blockiert %s)" % [ui.panel_open, ui.mouse_captured, player.ui_blocked])
+	# --- 7) Spieler bewegt sich nicht, E erntet nicht
+	var kd := _key_ev(KEY_W)
+	Input.parse_input_event(kd)
+	_expect(player.read_move() == Vector2.ZERO, "T32: Bewegungseingabe bei offenem Panel %s" % str(player.read_move()))
+	var nid := _isolated(g, &"wood")
+	player.position = g.positions[nid]
+	var wood_before := inv.count(&"wood")
+	_press_key(KEY_E)
+	_expect(inv.count(&"wood") == wood_before and g.is_ready(nid), "T32: E erntet bei offenem Panel")
+	_press_key(KEY_TAB)
+	await _settle()
+	_expect(not ui.panel_open and not ui._panel_wrap.visible and ui.mouse_captured and not player.ui_blocked, "T32: zweites Tab schliesst nicht sauber (Maus gefangen %s)" % ui.mouse_captured)
+	_expect(player.read_move() == Vector2(0, 1), "T32: Bewegung nach dem Schliessen nicht frei (%s)" % str(player.read_move()))
+	Input.parse_input_event(_key_ev(KEY_W, false))
+	_press_key(KEY_E)
+	_expect(inv.count(&"wood") == wood_before + 3 and not g.is_ready(nid), "T32: E erntet nach dem Schliessen nicht (Gegenprobe)")
+	inv.items[&"wood"] = 5
+	_press_key(KEY_TAB)
+	await _settle()
+	_press_key(KEY_ESCAPE)
+	await _settle()
+	_expect(not ui.panel_open and ui.mouse_captured, "T32: Esc schliesst das Panel nicht")
+
+	# --- 2) Zifferntaste
+	_expect(not b.active, "T32: Baumodus vor dem Test schon an")
+	_press_key(KEY_2)
+	await _settle(2)
+	_expect(b.selected == &"wall" and b.active, "T32: Zifferntaste 2 waehlt Wand nicht (gewaehlt %s, Bau %s)" % [b.selected, b.active])
+	var st0 := ui._slot_buttons[1].get_theme_stylebox("normal") as StyleBoxFlat
+	var st1 := ui._slot_buttons[0].get_theme_stylebox("normal") as StyleBoxFlat
+	_expect(st0.border_color == GameUi.COL_SELECT and st1.border_color != GameUi.COL_SELECT, "T32: Hotbar markiert Platz 2 nicht als gewaehlt")
+	_press_key(KEY_8)
+	_expect(b.selected == &"wall", "T32: Zifferntaste ohne Rezept aendert die Auswahl")
+	b.toggle_build()
+
+	# --- 3) Mausklick auf eine Rezeptreihe
+	_press_key(KEY_TAB)
+	await _settle()
+	var row: Button = ui._row_buttons[&"floor"]
+	_expect(row.is_visible_in_tree() and root.get_visible_rect().encloses(row.get_global_rect()), "T32: Rezeptreihe nicht im sichtbaren Bereich %s" % str(row.get_global_rect()))
+	var door_row: Button = ui._row_buttons[&"door"]
+	_expect("Fehlt: Faser 1" in _label_texts(door_row), "T32: Tuer-Reihe ohne 'Fehlt: Faser 1': %s" % str(_label_texts(door_row)))
+	_expect("Baubar" in _label_texts(row), "T32: Boden-Reihe nicht 'Baubar'")
+	# Klick neben das Panel (Abdunklung): nichts passiert, Panel bleibt, Maus bleibt frei
+	_click_at(Vector2(4, 4))
+	await _settle(2)
+	_expect(ui.panel_open and not b.active and not ui.mouse_captured, "T32: Klick neben das Panel veraendert Zustand (offen %s, Bau %s, Maus gefangen %s)" % [ui.panel_open, b.active, ui.mouse_captured])
+	var wall_row: Button = ui._row_buttons[&"wall"]
+	_click_at(wall_row.get_global_rect().get_center())
+	await _settle(2)
+	_expect(b.selected == &"wall" and b.active and not ui.panel_open and ui.mouse_captured, "T32: Mausklick auf Wand-Reihe: gewaehlt %s, Bau %s, offen %s, Maus gefangen %s" % [b.selected, b.active, ui.panel_open, ui.mouse_captured])
+	b.toggle_build()
+	b.select(&"floor")
+
+	# --- 4) Pfeiltasten + Enter
+	_press_key(KEY_TAB)
+	await _settle()
+	var first: Button = ui._row_buttons[&"floor"]
+	_expect(first.has_focus(), "T32: Fokus liegt nicht auf der gewaehlten Reihe")
+	_press_key(KEY_DOWN)
+	await _settle(1)
+	_expect((ui._row_buttons[&"wall"] as Button).has_focus(), "T32: Pfeil runter bewegt den Fokus nicht auf die naechste Reihe")
+	_press_key(KEY_DOWN)
+	_press_key(KEY_UP)
+	await _settle(1)
+	_expect((ui._row_buttons[&"wall"] as Button).has_focus(), "T32: Pfeil hoch/runter nicht symmetrisch")
+	_press_key(KEY_DOWN)
+	await _settle(1)
+	_press_key(KEY_ENTER)
+	await _settle(2)
+	_expect(b.selected == &"door" and b.active and not ui.panel_open, "T32: Enter waehlt die fokussierte Reihe nicht (gewaehlt %s, offen %s)" % [b.selected, ui.panel_open])
+	b.toggle_build()
+	b.select(&"floor")
+
+	# --- 5) gesperrte Rezepte (unlock nur gelesen, nicht ausgewertet)
+	var locked := {
+		"id": &"saege", "name": "Saegewerk", "place": &"floor", "shape": &"box", "stack": true,
+		"cost": {&"wood": 9}, "unlock": {"tech": "saegewerk"}, "color": Color(0.5, 0.3, 0.2),
+		"boxes": [{"c": Vector3(0, 0.5, 0), "s": Vector3(3, 1, 3)}],
+	}
+	var odd := locked.duplicate(true)
+	odd["id"] = &"seltsam"
+	odd["name"] = "Seltsam"
+	odd["unlock"] = {"irgendwas": 42, "x": ""}
+	_expect(Recipes.register(locked) and Recipes.register(odd), "T32: gesperrte Testrezepte nicht registriert")
+	await _settle(2)
+	_expect(not GameUi.is_locked(Recipes.find(&"floor")) and GameUi.is_locked(locked) and GameUi.is_locked(odd), "T32: is_locked")
+	var sel_before := b.selected
+	var act_before := b.active
+	_press_key(KEY_5)
+	await _settle(2)
+	_expect(b.selected == sel_before and b.active == act_before, "T32: Zifferntaste waehlt gesperrtes Rezept")
+	_expect(ui._status.text.begins_with("Gesperrt"), "T32: keine Sperr-Meldung: '%s'" % ui._status.text)
+	var slot5_texts := _label_texts(ui._slot_buttons[4])
+	_expect("Saegewerk" in slot5_texts and "gesperrt" in slot5_texts, "T32: Hotbar zeigt gesperrtes Rezept nicht als gesperrt: %s" % str(slot5_texts))
+	_press_key(KEY_TAB)
+	await _settle()
+	var lrow: Button = ui._row_buttons[&"saege"]
+	var ltexts := _label_texts(lrow)
+	var shows_cond := false
+	for t in ltexts:
+		if t.begins_with("Gesperrt") and "saegewerk" in t:
+			shows_cond = true
+	_expect(shows_cond, "T32: gesperrte Reihe zeigt Bedingung nicht: %s" % str(ltexts))
+	_click_at(lrow.get_global_rect().get_center())
+	await _settle(2)
+	_expect(b.selected == sel_before and ui.panel_open, "T32: Klick auf gesperrte Reihe waehlt/schliesst (gewaehlt %s, offen %s)" % [b.selected, ui.panel_open])
+	lrow.grab_focus()
+	_press_key(KEY_ENTER)
+	await _settle(2)
+	_expect(b.selected == sel_before and ui.panel_open, "T32: Enter auf gesperrter Reihe waehlt/schliesst")
+	var orow: Button = ui._row_buttons[&"seltsam"]
+	orow.grab_focus()
+	_press_key(KEY_ENTER)
+	await _settle(2)
+	_expect(b.selected == sel_before and ui.panel_open, "T32: Rezept mit anderem unlock-Inhalt verhaelt sich anders")
+	_expect(b.hud_text().find("saege") < 0, "T32: Builder kennt die Sperre nicht (unveraendert, nur Anzeige)")
+	_press_key(KEY_ESCAPE)
+	await _settle(2)
+	_expect(not ui.panel_open and ui.mouse_captured, "T32: Esc schliesst Panel mit gesperrten Reihen nicht")
+
+	Recipes.extra.clear()
+	ui.queue_free()
+	g.queue_free()
+	await _settle(2)

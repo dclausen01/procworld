@@ -857,3 +857,34 @@ Abnahme:
 - Kosten: höchstens 3 zusätzliche Draw-Calls, Gesamtzahl im Bericht.
 - Render `22_flowers` aus Bodennähe, in dem die Blumen als Farbtupfer sichtbar
   sind, ohne dass die Wiese zugepflastert wirkt (Sichtprüfung durch Dennis).
+
+**Umsetzung (T32):** `scripts/game_ui.gd` (`GameUi`, Kind der HUD-CanvasLayer, damit F12 es ausblendet): Rohstoffleiste, Hotbar (9 Plätze =
+erste 9 von `Recipes.list()`), Panel (Inventar links, Rezeptliste rechts, Detailzeile, Scrollbereich mit Fokus-Mitscrollen), Symbole
+(Material und Modul) per `_draw`, kein Bild-Asset. Bedienung: Tab/Esc (`_input`, vor dem GUI-Fokus), Zifferntasten, Klick, Pfeiltasten + Enter
+(eingebaute Button-Fokus-Navigation). Offenes Panel setzt `Player.ui_blocked` (neu: `read_move()`; Schwerkraft läuft weiter) und `Gathering.blocked`.
+Alte Textzeile entfernt (`World.hud_label`); `Inventory.hud_text`/`Builder.hud_text` bleiben (vom Test benutzt), werden nicht mehr angezeigt.
+Meldungen (Speichern, Foto, Bau-Fehlmengen) laufen über `GameUi.flash`/`Builder.message` in eine Statuszeile unter der Rohstoffleiste.
+**Freischaltung (Platzhalter, Entscheidung offen):** `GameUi.is_locked(r)` = „`unlock` nicht leer“; die Bedingung wird nur als Text angezeigt
+(`Gesperrt: tech saegewerk`), nie interpretiert. Heute sind alle vier Rezepte frei. **`Builder` kennt keine Sperre:** wer `Builder.place`/`select`
+direkt aufruft (API, Tests, Savegame), umgeht sie; die UI ist der einzige Ort. Wenn du die Logik festlegst, ändert sich `is_locked` (und
+je nach Entscheid `Builder.select`).
+**Belegt (Eingabeebene, `_test_ui_input`, echte `InputEvent`s über `root.push_input`, Mausklicks an der Bildschirmposition der Reihe):**
+Tab öffnet/schliesst, Esc schliesst, Maus-Wunschzustand frei/gefangen; Spieler-Bewegung 0 und E erntet nicht bei offenem Panel (mit
+Gegenprobe: nach dem Schliessen frei/erntet); Zifferntaste 2 → Wand + Baumodus + Hotbar-Markierung, Ziffer ohne Rezept ändert nichts; Klick auf
+Reihe wählt und schliesst, Klick neben das Panel nicht; Pfeil runter/hoch + Enter; gesperrte Testrezepte (zwei verschiedene `unlock`-Inhalte):
+Hotbar „gesperrt“, Reihe „Gesperrt: tech saegewerk“, Klick/Enter/Ziffer ändern die Auswahl nicht, Statusmeldung; Fehlmaterial rot in Reihe und
+Hotbar, Rohstoffleiste folgt dem Inventar. **Die Tests können scheitern** (geprüft mit drei absichtlichen Fehlern: `is_locked` immer false,
+Reihen-Klick nicht verdrahtet, Tab nicht behandelt: jeweils rote Meldungen). `tools/ui_check.sh` (echte Szene, Xvfb/Vulkan): Hotbar im Bild
+(87774 abweichende Pixel gegen HUD aus), Rohstoffleiste im Bild, Tab → **echter** `Input.mouse_mode` 0 (frei), Esc → 2 (gefangen), Panel dunkelt
+die Welt ab (Luma 0,43), Panel 760x450 komplett im Fenster ohne Überlappung mit Hotbar, gesperrte Reihe im sichtbaren Scrollbereich. `tools/photo_check.sh`
+angepasst: das Foto weicht nur in den UI-Rechtecken ab (94399 Pixel), 0 ausserhalb. Bilder: `renders/22_ui_hotbar.png`, `22_ui_panel.png`,
+`22_ui_panel_locked.png` (Sichtprüfung durch mich, nicht durch Dennis). `tools/test.sh` grün.
+**Fehler beim Bau (behoben, wären sonst unbemerkt):** Unter einer `CanvasLayer` hat ein Control mit Anker-Vollbild Grösse 0 (gemessen); die
+UI erschien oben links statt unten Mitte, der Headless-Test sah das nicht (dort ist das Fenster erst nach `root.size` gültig). Fix: Wurzel setzt ihre
+Grösse selbst aus dem Viewport (`_fit`). Der Layout-Check läuft deshalb in der echten Szene, nicht nur im Test.
+**Nicht belegt / Grenzen:** Echte Maus (Hover, Scrollrad im Panel) und echte Tastatur auf dem Mac nicht ausprobiert, Events sind
+synthetisch; Tooltips (`tooltip_text` an Hotbar-Plätzen) nicht geprüft; Panel/Hotbar nur bei 1280x720 gesehen (Layout folgt der Fenstergrösse über
+`size_changed`, aber bei kleineren Fenstern unter ~950 px Breite läuft die Hotbar (930 px) über den Rand); mehr als 9 Rezepte: Hotbar zeigt nur die
+ersten 9, das Panel scrollt; die Zifferntasten im Panel wählen und schliessen es; Tasten gelten auch bei freier Maus (Esc ohne Panel);
+Gamepad/Touch nicht berücksichtigt; Symbole sind einfache Formen (kein Kunststil entschieden, Sichtprüfung durch Dennis offen); Schloss-Symbol
+auf dem Hotbar-Symbol klein.

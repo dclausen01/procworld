@@ -13,6 +13,8 @@ const GRID_CELL := 8.0
 ## Menge pro Knoten laut docs/building.md.
 const YIELD := {&"wood": 3, &"stone": 3, &"fiber": 2}
 
+## UI offen: Taste E erntet nicht.
+var blocked := false
 var vegetation: Vegetation
 var inventory: Inventory
 var player: Node3D
@@ -113,6 +115,6 @@ func _process(delta: float) -> void:
 	advance(delta)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if player != null and event is InputEventKey and event.pressed and not event.echo \
+	if player != null and not blocked and event is InputEventKey and event.pressed and not event.echo \
 			and event.physical_keycode == KEY_E:
 		harvest(player.global_position)

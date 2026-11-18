@@ -1,0 +1,621 @@
+class_name GameUi
+extends Control
+
+## Grafische UI (T32): Rohstoffleiste, Hotbar, Panel mit Inventar und Rezeptliste.
+## Liegt als Kind in der HUD-CanvasLayer, damit die Foto-Taste sie mit ausblendet.
+## Das Feld `unlock` der Rezepte wird nur GELESEN (Anzeige). Die Freischaltlogik ist nicht entschieden;
+## `is_locked` ist die einzige Stelle, an der ein Platzhalter steht (nicht-leer = gesperrt).
+
+const SLOTS := 9
+const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber"]
+const MAT_NAMES := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser"}
+const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30)}
+const COL_MISSING := Color(1.0, 0.38, 0.33)
+const COL_TEXT := Color(0.96, 0.96, 0.94)
+const COL_DIM := Color(0.70, 0.72, 0.74)
+const COL_PANEL := Color(0.09, 0.11, 0.14, 0.94)
+const COL_SELECT := Color(1.0, 0.82, 0.30)
+const FLASH_S := 4.0
+
+var inventory: Inventory
+var builder: Builder
+var player: PlayerController
+var gathering: Gathering
+var panel_open := false
+## Soll die Maus gefangen sein (Spiel) oder frei (Panel)? Zusaetzlich in Input.mouse_mode gesetzt; der Display-Server
+## `headless` speichert den Modus nicht, daher steht der Wunsch hier lesbar bereit.
+var mouse_captured := true
+
+var _res_bar: HBoxContainer
+var _res_labels := {}
+var _status: Label
+var _hint: Label
+var _hotbar: HBoxContainer
+var _slot_buttons: Array[Button] = []
+var _backdrop: ColorRect
+var _panel: PanelContainer
+var _panel_wrap: CenterContainer
+var _scroll: ScrollContainer
+var _inv_box: VBoxContainer
+var _rows_box: VBoxContainer
+var _detail: Label
+var _row_buttons := {}   ## Rezept-ID -> Button
+var _flash := ""
+var _flash_t := 0.0
+var _sig := ""
+
+# ---------------------------------------------------------------- reine Logik (testbar)
+
+## PLATZHALTER: nicht-leeres `unlock` = gesperrt. Die Bedingung wird nicht interpretiert.
+static func is_locked(r: Dictionary) -> bool:
+	return not (r.get("unlock", {}) as Dictionary).is_empty()
+
+## Bedingung als Text, wie sie im Datensatz steht (nur Anzeige).
+static func unlock_text(r: Dictionary) -> String:
+	var parts: Array[String] = []
+	var u: Dictionary = r.get("unlock", {})
+	for k in u:
+		parts.append("%s %s" % [str(k), str(u[k])] if str(u[k]) != "" else str(k))
+	return ", ".join(parts)
+
+## Fehlende Menge je Material (leer = bezahlbar).
+static func missing(r: Dictionary, inv: Inventory) -> Dictionary:
+	var miss := {}
+	for m: StringName in r["cost"]:
+		var lack: int = int(r["cost"][m]) - inv.count(m)
+		if lack > 0:
+			miss[m] = lack
+	return miss
+
+static func missing_text(miss: Dictionary) -> String:
+	var parts: Array[String] = []
+	for m: StringName in MATERIALS:
+		if miss.has(m):
+			parts.append("%s %d" % [MAT_NAMES[m], miss[m]])
+	return ", ".join(parts)
+
+## Zustandstext einer Rezeptreihe.
+static func state_text(r: Dictionary, inv: Inventory) -> String:
+	if is_locked(r):
+		return "Gesperrt: " + unlock_text(r)
+	var miss := missing(r, inv)
+	return "Baubar" if miss.is_empty() else "Fehlt: " + missing_text(miss)
+
+## Rezept auf Hotbar-Platz i (0-basiert) oder leeres Dictionary.
+static func slot_recipe(i: int) -> Dictionary:
+	var all := Recipes.list()
+	return all[i] if i >= 0 and i < SLOTS and i < all.size() else {}
+
+# ---------------------------------------------------------------- Aufbau
+
+func setup(inv: Inventory, b: Builder, p: PlayerController, g: Gathering = null) -> void:
+	inventory = inv
+	builder = b
+	player = p
+	gathering = g
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fit()
+	get_viewport().size_changed.connect(_fit)
+	_build_resource_bar()
+	_build_hotbar()
+	_build_panel()
+	_hint = Label.new()
+	_hint.text = "Tab Rezepte   B bauen   E ernten   F5 speichern   F12 Foto   M Ton"
+	_style_label(_hint, 13, COL_DIM)
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hint)
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
+	_hint.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_hint.offset_right = -16.0
+	_hint.offset_top = 14.0
+	_refresh(true)
+
+## Unter einer CanvasLayer liefern Anker keine Flaeche (gemessen: Groesse 0); die Wurzel nimmt die Viewport-Groesse selbst.
+func _fit() -> void:
+	position = Vector2.ZERO
+	size = get_viewport_rect().size
+
+func _style_label(l: Label, size: int, col: Color) -> void:
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	l.add_theme_constant_override("outline_size", 4)
+
+func _build_resource_bar() -> void:
+	_res_bar = HBoxContainer.new()
+	_res_bar.position = Vector2(16, 12)
+	_res_bar.add_theme_constant_override("separation", 18)
+	_res_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_res_bar)
+	for m in MATERIALS:
+		var box := HBoxContainer.new()
+		box.add_theme_constant_override("separation", 6)
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(_mat_icon(m, 30))
+		var l := Label.new()
+		_style_label(l, 24, COL_TEXT)
+		box.add_child(l)
+		_res_labels[m] = l
+		_res_bar.add_child(box)
+	_status = Label.new()
+	_style_label(_status, 16, COL_TEXT)
+	_status.position = Vector2(16, 52)
+	_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_status)
+
+func _build_hotbar() -> void:
+	var wrap := VBoxContainer.new()
+	wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(wrap)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_child(spacer)
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_child(center)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 14)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_child(gap)
+	_hotbar = HBoxContainer.new()
+	_hotbar.add_theme_constant_override("separation", 6)
+	_hotbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(_hotbar)
+	for i in SLOTS:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(98, 100)
+		b.focus_mode = Control.FOCUS_NONE
+		b.clip_contents = true
+		var idx := i
+		b.pressed.connect(func(): choose_slot(idx))
+		_hotbar.add_child(b)
+		_slot_buttons.append(b)
+
+func _build_panel() -> void:
+	_backdrop = ColorRect.new()
+	_backdrop.color = Color(0, 0, 0, 0.5)
+	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_backdrop.visible = false
+	add_child(_backdrop)
+	_panel_wrap = CenterContainer.new()
+	_panel_wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_panel_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel_wrap.visible = false
+	add_child(_panel_wrap)
+	_panel = PanelContainer.new()
+	_panel.custom_minimum_size = Vector2(760, 450)
+	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = COL_PANEL
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(18)
+	sb.border_color = Color(1, 1, 1, 0.12)
+	sb.set_border_width_all(1)
+	_panel.add_theme_stylebox_override("panel", sb)
+	_panel_wrap.add_child(_panel)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 10)
+	_panel.add_child(outer)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 24)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(cols)
+	var left := VBoxContainer.new()
+	left.custom_minimum_size = Vector2(200, 0)
+	left.add_theme_constant_override("separation", 10)
+	cols.add_child(left)
+	var t1 := Label.new()
+	t1.text = "Inventar"
+	_style_label(t1, 22, COL_SELECT)
+	left.add_child(t1)
+	_inv_box = VBoxContainer.new()
+	_inv_box.add_theme_constant_override("separation", 10)
+	left.add_child(_inv_box)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 8)
+	cols.add_child(right)
+	var t2 := Label.new()
+	t2.text = "Rezepte"
+	_style_label(t2, 22, COL_SELECT)
+	right.add_child(t2)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true  # Pfeiltasten scrollen mit, wenn es mehr Rezepte als Platz gibt
+	right.add_child(scroll)
+	_scroll = scroll
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_right", 16)  # Platz fuer den Scrollbalken
+	scroll.add_child(margin)
+	_rows_box = VBoxContainer.new()
+	_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rows_box.add_theme_constant_override("separation", 4)
+	margin.add_child(_rows_box)
+	_detail = Label.new()
+	_detail.custom_minimum_size = Vector2(0, 44)
+	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_style_label(_detail, 15, COL_DIM)
+	outer.add_child(_detail)
+	var hint := Label.new()
+	hint.text = "Klick oder Enter waehlt   Pfeiltasten bewegen   Tab / Esc schliesst"
+	_style_label(hint, 13, COL_DIM)
+	outer.add_child(hint)
+
+# ---------------------------------------------------------------- Symbole
+
+func _mat_icon(m: StringName, px: float) -> Control:
+	var c := MaterialIcon.new()
+	c.material_id = m
+	c.custom_minimum_size = Vector2(px, px)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+func _piece_icon(r: Dictionary, size: Vector2, locked: bool) -> Control:
+	var c := PieceIcon.new()
+	c.recipe = r
+	c.locked = locked
+	c.custom_minimum_size = size
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+## Kosten als Symbol + Zahl; fehlendes Material rot. `have` zeigt zusaetzlich Vorrat/Bedarf.
+func _cost_row(r: Dictionary, icon_px: float, font: int, have: bool) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for m: StringName in MATERIALS:
+		if not r["cost"].has(m):
+			continue
+		var need: int = int(r["cost"][m])
+		var got := inventory.count(m)
+		var chip := HBoxContainer.new()
+		chip.add_theme_constant_override("separation", 3)
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(_mat_icon(m, icon_px))
+		var l := Label.new()
+		l.text = ("%d/%d" % [got, need]) if have else str(need)
+		_style_label(l, font, COL_MISSING if got < need else COL_TEXT)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(l)
+		row.add_child(chip)
+	return row
+
+func _slot_style(selected: bool, active: bool, locked: bool) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.10, 0.12, 0.15, 0.80 if not locked else 0.62)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(5)
+	sb.border_color = COL_SELECT if selected else Color(1, 1, 1, 0.16)
+	sb.set_border_width_all(3 if (selected and active) else (2 if selected else 1))
+	return sb
+
+# ---------------------------------------------------------------- Aktualisieren
+
+func flash(msg: String) -> void:
+	_flash = msg
+	_flash_t = FLASH_S
+
+func _process(delta: float) -> void:
+	if _flash_t > 0.0:
+		_flash_t -= delta
+	_refresh(false)
+
+func _signature() -> String:
+	var items := []
+	for m in MATERIALS:
+		items.append(inventory.count(m))
+	return "%s|%s|%s|%s|%d|%s" % [str(items), str(builder.selected), builder.active, panel_open, Recipes.list().size(), "".join(PackedStringArray(Recipes.list().map(func(r): return str(r["unlock"]))))]
+
+func _refresh(force: bool) -> void:
+	for m in MATERIALS:
+		(_res_labels[m] as Label).text = str(inventory.count(m))
+	var msg := ""
+	if builder.active and builder.message != "":
+		msg = builder.message
+	elif _flash_t > 0.0:
+		msg = _flash
+	elif builder.active:
+		msg = "Bauen: %s   (LMB setzt, RMB entfernt, R dreht, B beendet)" % Recipes.find(builder.selected).get("name", "?")
+	_status.text = msg
+	var sig := _signature()
+	if not force and sig == _sig:
+		return
+	_sig = sig
+	_rebuild_hotbar()
+	if panel_open:
+		_rebuild_panel()
+
+func _clear(n: Node) -> void:
+	for c in n.get_children():
+		n.remove_child(c)
+		c.queue_free()
+
+func _rebuild_hotbar() -> void:
+	for i in SLOTS:
+		var b := _slot_buttons[i]
+		_clear(b)
+		var r := slot_recipe(i)
+		var vb := VBoxContainer.new()
+		vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_theme_constant_override("separation", 1)
+		b.add_child(vb)
+		var num := Label.new()
+		num.text = str(i + 1)
+		_style_label(num, 13, COL_DIM)
+		num.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(num)
+		var selected := false
+		var locked := false
+		if r.is_empty():
+			b.add_theme_stylebox_override("normal", _slot_style(false, false, true))
+			b.add_theme_stylebox_override("hover", _slot_style(false, false, true))
+			b.add_theme_stylebox_override("pressed", _slot_style(false, false, true))
+			b.tooltip_text = ""
+			continue
+		locked = is_locked(r)
+		selected = r["id"] == builder.selected
+		var st := _slot_style(selected, builder.active, locked)
+		b.add_theme_stylebox_override("normal", st)
+		b.add_theme_stylebox_override("pressed", st)
+		var hv := st.duplicate() as StyleBoxFlat
+		hv.bg_color = hv.bg_color.lightened(0.12)
+		b.add_theme_stylebox_override("hover", hv)
+		b.tooltip_text = "%s - %s" % [r["name"], state_text(r, inventory)]
+		var ic := _piece_icon(r, Vector2(0, 34), locked)
+		ic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_child(ic)
+		var nm := Label.new()
+		nm.text = r["name"]
+		nm.clip_text = true
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_style_label(nm, 13, COL_DIM if locked else COL_TEXT)
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(nm)
+		if locked:
+			var l := Label.new()
+			l.text = "gesperrt"
+			_style_label(l, 12, COL_DIM)
+			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			vb.add_child(l)
+		else:
+			vb.add_child(_cost_row(r, 13, 13, false))
+
+func _rebuild_panel() -> void:
+	var focus_id: StringName = &""
+	for id in _row_buttons:
+		if (_row_buttons[id] as Button).has_focus():
+			focus_id = id
+	_clear(_inv_box)
+	for m in MATERIALS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		row.add_child(_mat_icon(m, 40))
+		var v := VBoxContainer.new()
+		var n := Label.new()
+		n.text = MAT_NAMES[m]
+		_style_label(n, 15, COL_DIM)
+		var c := Label.new()
+		c.text = str(inventory.count(m))
+		_style_label(c, 26, COL_TEXT)
+		v.add_child(n)
+		v.add_child(c)
+		row.add_child(v)
+		_inv_box.add_child(row)
+	_clear(_rows_box)
+	_row_buttons.clear()
+	var recipes := Recipes.list()
+	for r in recipes:
+		_rows_box.add_child(_make_row(r))
+	if focus_id != &"" and _row_buttons.has(focus_id):
+		(_row_buttons[focus_id] as Button).grab_focus()
+
+func _make_row(r: Dictionary) -> Button:
+	var locked := is_locked(r)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(0, 52)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.focus_mode = Control.FOCUS_ALL
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var selected: bool = r["id"] == builder.selected
+	var st := _slot_style(selected, builder.active, locked)
+	b.add_theme_stylebox_override("normal", st)
+	b.add_theme_stylebox_override("pressed", st)
+	var hv := st.duplicate() as StyleBoxFlat
+	hv.bg_color = hv.bg_color.lightened(0.12)
+	b.add_theme_stylebox_override("hover", hv)
+	var fo := st.duplicate() as StyleBoxFlat
+	fo.border_color = Color(0.55, 0.80, 1.0)
+	fo.set_border_width_all(3)
+	b.add_theme_stylebox_override("focus", fo)
+	var h := HBoxContainer.new()
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.add_theme_constant_override("separation", 12)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	h.add_child(_piece_icon(r, Vector2(60, 38), locked))
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var n := Label.new()
+	n.text = r["name"]
+	_style_label(n, 19, COL_DIM if locked else COL_TEXT)
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var s := Label.new()
+	s.text = state_text(r, inventory)
+	var miss := missing(r, inventory)
+	_style_label(s, 14, COL_DIM if locked else (COL_TEXT if miss.is_empty() else COL_MISSING))
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	s.clip_text = true
+	s.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	v.add_child(n)
+	v.add_child(s)
+	h.add_child(v)
+	if not locked:
+		h.add_child(_cost_row(r, 20, 16, true))
+	var id: StringName = r["id"]
+	b.pressed.connect(func(): choose(id))
+	b.focus_entered.connect(func(): _show_detail(id))
+	b.mouse_entered.connect(func(): _show_detail(id))
+	_row_buttons[id] = b
+	return b
+
+func _show_detail(id: StringName) -> void:
+	var r := Recipes.find(id)
+	if r.is_empty():
+		_detail.text = ""
+		return
+	_detail.text = "%s - %s" % [r["name"], state_text(r, inventory)]
+
+# ---------------------------------------------------------------- Bedienung
+
+## Rezept waehlen (Klick, Enter, Zifferntaste). Gesperrte Rezepte werden abgelehnt.
+func choose(id: StringName) -> bool:
+	var r := Recipes.find(id)
+	if r.is_empty():
+		return false
+	if is_locked(r):
+		flash("Gesperrt: %s (%s)" % [r["name"], unlock_text(r)])
+		return false
+	builder.select(id)
+	if not builder.active:
+		builder.toggle_build()
+	if panel_open:
+		close_panel()
+	return true
+
+func choose_slot(i: int) -> bool:
+	var r := slot_recipe(i)
+	return not r.is_empty() and choose(r["id"])
+
+func open_panel() -> void:
+	panel_open = true
+	_backdrop.visible = true
+	_panel_wrap.visible = true
+	_set_mouse(false)
+	_set_blocked(true)
+	_sig = ""
+	_refresh(true)
+	var first: StringName = builder.selected if _row_buttons.has(builder.selected) else (Recipes.list()[0]["id"] if not Recipes.list().is_empty() else &"")
+	if _row_buttons.has(first):
+		(_row_buttons[first] as Button).grab_focus()
+
+func close_panel() -> void:
+	panel_open = false
+	_backdrop.visible = false
+	_panel_wrap.visible = false
+	var f := get_viewport().gui_get_focus_owner()
+	if f != null:
+		f.release_focus()
+	_set_mouse(true)
+	_set_blocked(false)
+	_sig = ""
+	_refresh(true)
+
+func toggle_panel() -> void:
+	if panel_open:
+		close_panel()
+	else:
+		open_panel()
+
+func _set_mouse(captured: bool) -> void:
+	mouse_captured = captured
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if captured else Input.MOUSE_MODE_VISIBLE
+
+func _set_blocked(b: bool) -> void:
+	if player != null:
+		player.ui_blocked = b
+	if gathering != null:
+		gathering.blocked = b
+
+## Frueher als der GUI-Fokus (Tab wuerde sonst als Fokuswechsel verbraucht), vor Spieler und Bauer.
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var k: int = event.physical_keycode
+	if k == KEY_TAB:
+		toggle_panel()
+		get_viewport().set_input_as_handled()
+	elif k == KEY_ESCAPE and panel_open:
+		close_panel()
+		get_viewport().set_input_as_handled()
+	elif k >= KEY_1 and k <= KEY_9:
+		choose_slot(k - KEY_1)
+		get_viewport().set_input_as_handled()
+
+# ---------------------------------------------------------------- Zeichnen
+
+class MaterialIcon extends Control:
+	var material_id: StringName = &"wood"
+
+	func _draw() -> void:
+		var s := minf(size.x, size.y)
+		var col: Color = GameUi.MAT_COLORS.get(material_id, Color.WHITE)
+		var dark := col.darkened(0.45)
+		match material_id:
+			&"wood":
+				# liegender Stamm mit Jahresring
+				draw_rect(Rect2(s * 0.08, s * 0.28, s * 0.84, s * 0.44), col)
+				draw_rect(Rect2(s * 0.08, s * 0.28, s * 0.84, s * 0.44), dark, false, 2.0)
+				draw_circle(Vector2(s * 0.84, s * 0.5), s * 0.2, col.lightened(0.25))
+				draw_arc(Vector2(s * 0.84, s * 0.5), s * 0.2, 0, TAU, 20, dark, 1.5)
+				draw_arc(Vector2(s * 0.84, s * 0.5), s * 0.09, 0, TAU, 14, dark, 1.2)
+			&"stone":
+				var pts := PackedVector2Array([Vector2(s * 0.12, s * 0.78), Vector2(s * 0.22, s * 0.36), Vector2(s * 0.52, s * 0.14), Vector2(s * 0.84, s * 0.34), Vector2(s * 0.9, s * 0.78)])
+				draw_colored_polygon(pts, col)
+				draw_polyline(PackedVector2Array(pts) + PackedVector2Array([pts[0]]), dark, 2.0)
+				draw_line(Vector2(s * 0.52, s * 0.14), Vector2(s * 0.5, s * 0.78), dark, 1.2)
+			_:
+				for k in 3:
+					var x := s * (0.28 + 0.22 * k)
+					var tip := Vector2(x + (k - 1) * s * 0.1, s * (0.12 + 0.1 * (k % 2)))
+					draw_colored_polygon(PackedVector2Array([Vector2(x - s * 0.08, s * 0.9), tip, Vector2(x + s * 0.08, s * 0.9)]), col)
+					draw_line(Vector2(x, s * 0.9), tip, dark, 1.0)
+
+class PieceIcon extends Control:
+	var recipe: Dictionary = {}
+	var locked := false
+
+	func _draw() -> void:
+		if recipe.is_empty():
+			return
+		var col: Color = recipe["color"]
+		if locked:
+			col = col.lerp(Color(0.45, 0.45, 0.48), 0.75).darkened(0.15)
+		var dark := col.darkened(0.5)
+		var w := size.x
+		var h := size.y
+		var cx := w * 0.5
+		var shape: StringName = recipe["shape"]
+		var place: StringName = recipe["place"]
+		if shape == &"slope":
+			var iw := minf(w * 0.8, h * 1.7)
+			var pts := PackedVector2Array([Vector2(cx - iw * 0.5, h * 0.92), Vector2(cx + iw * 0.5, h * 0.92), Vector2(cx + iw * 0.5, h * 0.55), Vector2(cx - iw * 0.5, h * 0.1)])
+			draw_colored_polygon(pts, col)
+			draw_polyline(pts + PackedVector2Array([pts[0]]), dark, 2.0)
+		elif place == &"wall":
+			var iw := minf(w * 0.7, h * 1.3)
+			var r := Rect2(cx - iw * 0.5, h * 0.06, iw, h * 0.88)
+			draw_rect(r, col)
+			draw_rect(r, dark, false, 2.0)
+			if recipe.has("replaces"):
+				draw_rect(Rect2(cx - iw * 0.2, h * 0.34, iw * 0.4, h * 0.6), Color(0.05, 0.06, 0.08))
+		else:
+			var iw := minf(w * 0.85, h * 2.0)
+			var r := Rect2(cx - iw * 0.5, h * 0.46, iw, h * 0.34)
+			draw_rect(r, col)
+			draw_rect(r, dark, false, 2.0)
+		if locked:
+			# Schloss: Buegel + Koerper
+			var lx := w * 0.5
+			var ly := h * 0.52
+			var u := minf(w, h) * 0.2
+			draw_arc(Vector2(lx, ly - u * 0.4), u * 0.8, PI, TAU, 12, Color(0.92, 0.92, 0.9), 2.5)
+			draw_rect(Rect2(lx - u, ly - u * 0.4, u * 2.0, u * 1.5), Color(0.92, 0.92, 0.9))
+			draw_rect(Rect2(lx - u * 0.18, ly + u * 0.1, u * 0.36, u * 0.5), Color(0.15, 0.15, 0.18))

@@ -22,7 +22,9 @@ func _initialize() -> void:
 	w.vegetation.grass_material.set_shader_parameter("time_override", 0.0)
 	w._set_water("time_override", 0.0)
 	w.set_process(false)  # HUD-Text und Autosave stehen still
-	w.hud_label.text = "Holz 3   Stein 1   Faser 2\n[E] ernten   [F12] Foto"
+	w.inventory.add(&"wood", 7)
+	w.inventory.add(&"fiber", 2)
+	await frames(2)
 	await frames(4)
 	var with_hud: Image = root.get_viewport().get_texture().get_image()
 	var photos := ProjectSettings.globalize_path(Photo.DIR)
@@ -31,17 +33,23 @@ func _initialize() -> void:
 	check("T30 Foto gespeichert", path != "" and FileAccess.file_exists(path), path)
 	var photo := Image.load_from_file(path)
 	check("T30 Foto hat Fenstergroesse", photo.get_size() == with_hud.get_size(), "%s gegen %s" % [str(photo.get_size()), str(with_hud.get_size())])
-	var r: Rect2i = Rect2i(w.hud_label.get_global_rect().grow(10.0))
+	var rects: Array[Rect2i] = []
+	for c in [w.ui._res_bar, w.ui._status, w.ui._hotbar, w.ui._hint]:
+		rects.append(Rect2i((c as Control).get_global_rect().grow(10.0)))
 	var inside := 0
 	var outside := 0
 	for y in photo.get_height():
 		for x in photo.get_width():
 			if photo.get_pixel(x, y) != with_hud.get_pixel(x, y):
-				if r.has_point(Vector2i(x, y)):
+				var in_ui := false
+				for rr in rects:
+					if rr.has_point(Vector2i(x, y)):
+						in_ui = true
+				if in_ui:
 					inside += 1
 				else:
 					outside += 1
-	check("T30 Foto ohne HUD: Abweichung nur im HUD-Rechteck", inside > 200 and outside == 0, "%d Pixel im HUD-Rechteck %s, %d ausserhalb" % [inside, str(r), outside])
+	check("T30 Foto ohne HUD: Abweichung nur in den UI-Rechtecken", inside > 2000 and outside == 0, "%d Pixel in den UI-Rechtecken %s, %d ausserhalb" % [inside, str(rects), outside])
 	check("T30 HUD danach wieder sichtbar", w._hud_layer.visible, str(w._hud_layer.visible))
 	check("T30 Datei im Foto-Ordner", DirAccess.get_files_at(photos).size() == before + 1, "%d Dateien" % DirAccess.get_files_at(photos).size())
 	# Zweites Foto in derselben Sekunde ueberschreibt nichts; gleichzeitige Aufnahme wird ignoriert.
