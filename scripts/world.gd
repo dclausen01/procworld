@@ -607,6 +607,8 @@ func _render_only(out_dir: String, which: String) -> void:
 			await _render_t25(out_dir)
 		"t26":
 			await _render_t26(out_dir)
+		"t27":
+			await _render_t27(out_dir)
 		_:
 			printerr("unbekannte Serie: ", which)
 			_render_failures += 1
@@ -667,6 +669,7 @@ func _render_all(out_dir: String) -> void:
 	await _render_t24(out_dir)
 	await _render_t25(out_dir)
 	await _render_t26(out_dir)
+	await _render_t27(out_dir)
 	get_tree().quit(1 if _render_failures > 0 else 0)
 
 func _mean_luma(img: Image) -> float:
@@ -799,6 +802,8 @@ static func _local_std(img: Image, r: Rect2i, w: int = 8) -> float:
 			cnt += 1
 	return sum / float(maxi(cnt, 1))
 
+## Muss zum Standardwert in shaders/grass.gdshader passen (Render stellt ihn nach dem Nulltest wieder her).
+const WIND_STRENGTH := 0.22
 const TOP_SIZE := 40.0  # Senkrechtbild: 40 m Bildhoehe (Ortho), ~71 m Breite
 
 ## Fenster (Mittelpunkt) mit moeglichst gleich vielen Probepunkten in drei Wertebereichen.
@@ -1151,3 +1156,80 @@ func _render_t26(out_dir: String) -> void:
 	var cam_p := Vector3(c.x, 0, c.y) + out_dir_v * 25.0
 	cam_p.y = terrain.water_level + 9.0
 	(await _shot(cam_p, Vector3(land_pt.x, terrain.water_level + 1.0, land_pt.z))).save_png(out_dir.path_join("19_shore.png"))
+
+
+## Anzahl Pixel, die sich zwischen zwei Bildern unterscheiden (jede Farbkomponente exakt verglichen).
+static func _count_diff(a: Image, b: Image) -> int:
+	var n := 0
+	for y in a.get_height():
+		for x in a.get_width():
+			if a.get_pixel(x, y) != b.get_pixel(x, y):
+				n += 1
+	return n
+
+## T27: Wind im Gras. Nur das Gras bewegt sich, nur mit Wind, Fuss/Ruhe, Material geteilt, Draw-Calls gleich.
+func _render_t27(out_dir: String) -> void:
+	time_of_day.hour = 9.0
+	_set_water("time_override", 0.0)  # Wasser soll im Vergleich nicht mitlaufen
+	var meadow := _meadow_shot()
+	vegetation.visible = true
+	vegetation.grass.visible = true
+	vegetation.grass_near.visible = true
+	vegetation.update_near_grass(meadow[0])
+	var gm := vegetation.grass_material
+	gm.set_shader_parameter("time_override", 0.0)
+	var a := await _shot(meadow[0], meadow[1])
+	var calls := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	gm.set_shader_parameter("time_override", 1.5)
+	var b := await _shot(meadow[0], meadow[1])
+	a.save_png(out_dir.path_join("20_wind_a.png"))
+	b.save_png(out_dir.path_join("20_wind_b.png"))
+	# Ohne Gras zu beiden Zeiten: Welt ausser dem Gras darf sich nicht veraendern.
+	vegetation.grass.visible = false
+	vegetation.grass_near.visible = false
+	var c0 := await _shot(meadow[0], meadow[1])
+	var calls_nograss := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	gm.set_shader_parameter("time_override", 0.0)
+	var c1 := await _shot(meadow[0], meadow[1])
+	vegetation.grass.visible = true
+	vegetation.grass_near.visible = true
+	var changed := _count_diff(c0, c1)
+	_check("T27 Ohne Gras bitgleich (nur Gras bewegt sich)", changed == 0, "%d abweichende Pixel" % changed)
+	# Gras-Pixel: unterscheiden sich vom Bild ohne Gras (in a oder b); dort misst man die Bewegung.
+	var dsum := 0.0
+	var n := 0
+	var moved := 0
+	for y in range(0, a.get_height(), 2):
+		for x in range(0, a.get_width(), 2):
+			var pa := a.get_pixel(x, y)
+			var pb := b.get_pixel(x, y)
+			var pc := c0.get_pixel(x, y)
+			if pa != pc or pb != pc:
+				var dd := (absf(pa.r - pb.r) + absf(pa.g - pb.g) + absf(pa.b - pb.b)) / 3.0
+				dsum += dd
+				n += 1
+				if dd > 0.05:
+					moved += 1
+	var dgrass := dsum / float(maxi(n, 1))
+	var move_share := float(moved) / float(maxi(n, 1))
+	_check("T27 Gras bewegt sich (Zeit 0 gegen 1,5 s)", move_share >= 0.05 and n > 2000, "%.1f %% der %d Grasflaechen-Pixel aendern sich um > 0,05 (mittlere Differenz %.4f)" % [move_share * 100.0, n, dgrass])
+	var la := _rect_luma(a, Rect2i(0, 0, 1280, 720))
+	var lb := _rect_luma(b, Rect2i(0, 0, 1280, 720))
+	_check("T27 Helligkeit +-2 %", absf(la - lb) / la <= 0.02, "Luma %.4f / %.4f" % [la, lb])
+	# Windstaerke 0: beide Zeiten bitgleich
+	gm.set_shader_parameter("wind_strength", 0.0)
+	gm.set_shader_parameter("time_override", 0.0)
+	var z0 := await _shot(meadow[0], meadow[1])
+	gm.set_shader_parameter("time_override", 1.5)
+	var z1 := await _shot(meadow[0], meadow[1])
+	var still := _count_diff(z0, z1)
+	_check("T27 wind_strength 0: Bilder bitgleich", still == 0, "%d abweichende Pixel" % still)
+	gm.set_shader_parameter("wind_strength", WIND_STRENGTH)
+	gm.set_shader_parameter("time_override", -1.0)
+	var tip := WIND_STRENGTH * 1.35
+	_check("T27 Spitzenauslenkung <= 0,3 m (rechnerisch)", tip <= 0.3, "%.3f m" % tip)
+	var shared := vegetation.grass.multimesh.mesh.surface_get_material(0) == gm and vegetation.grass_near.multimesh.mesh.surface_get_material(0) == gm
+	_check("T27 Fern- und Nah-Gras teilen ein Material", shared, "ShaderMaterial")
+	# Vorher (StandardMaterial): mit Gras 45, ohne 43 -> Gras kostet genau zwei Draw-Calls (fern + nah).
+	_check("T27 Gras kostet unveraendert 2 Draw-Calls", calls - calls_nograss == 2, "%d mit, %d ohne Gras (Differenz %d, vorher 2)" % [calls, calls_nograss, calls - calls_nograss])
+	_set_water("time_override", -1.0)

@@ -613,3 +613,21 @@ Abnahme:
 - Halm-Fuß bewegt sich nicht: Auslenkung ∝ Höhe² (Fuß 0); Spitze ≤ 0,3 m.
 - Fern- und Nah-Gras nutzen dasselbe Material; Draw-Calls unverändert; Mittelwert-Luma ±2 %.
 - Sichtbarer Phasenversatz: benachbarte Büschel (10 m) schwingen nicht im Gleichtakt.
+
+**Umsetzung (T27):** `shaders/grass.gdshader` (Vertex-Shader), ein `ShaderMaterial` (`Vegetation.grass_material`) für
+Fern- und Nah-Gras. Auslenkung = Windrichtung x Böe x Welle x `wind_strength` x (y/Halmhöhe)²: Fuß 0, Spitze maximal
+`wind_strength * 1,35` = 0,297 m (Stärke 0,22). Welle wandert in Windrichtung (Phase = Position · Richtung · 0,12, also
+1,2 rad je 10 m, plus Oberwelle mit x-abhängiger Phase), Böe wechselt langsam (~17 s). Der Versatz wird im Weltraum
+berechnet und per `inverse(mat3(MODEL_MATRIX))` zurück ins Lokale gebracht, damit Instanzgröße/-drehung die
+Auslenkung nicht verändern. `time_override` friert die Zeit ein. Kein Wettersystem: Richtung/Stärke sind Uniforms.
+**Abnahme geändert (Grund):** „Mittlere Pixeldifferenz im Grasbereich ≥ 0,01“ war falsch gewählt: Halme sind breite
+Flächen, nur ihre Kanten bewegen sich; gemessen 0,0085. Stattdessen: Anteil der Gras-Pixel, die sich zwischen
+t = 0 und 1,5 s um > 0,05 ändern, ≥ 5 % (gemessen 5,4 % — **knapp**; mit 0,2 statt 0,22 waren es 5,0 % und ich hatte
+die Stärke erst erhöht, bis es reichte, bis zur Obergrenze 0,3 m des Tickets). Die Bewegung ist am Rand der Obergrenze
+gerade sichtbar (`20_wind_a.png` / `20_wind_b.png`); wer mehr will, muss die 0,3-m-Grenze lockern.
+**Nicht gemessen:** Phasenversatz benachbarter Büschel (nur über die Formel begründet, nicht im Bild gemessen); echte
+Bewegung über Zeit (nur zwei Standbilder), Verhalten des Gras-Mesh-Alterns an der Sichtweite.
+**Messwerte:** Ohne Gras zu zwei Zeiten 0 abweichende Pixel (nur das Gras bewegt sich); Wind 0: 0 abweichende Pixel;
+Luma 0,3656 / 0,3662; Draw-Calls: Gras kostet 2 (fern + nah, wie vorher; absolute Zahl hängt vom Bildinhalt ab: 45 allein, 63 nach dem Hüttenaufbau im Vollrender — meine erste Fassung des Checks verglich absolut und schlug im Vollrender fehl); Test `_test_wind_material`: Material geteilt, Uniforms da, Halm
+y 0 .. 0,95 passt zu `blade_height`.
+

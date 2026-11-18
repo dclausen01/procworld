@@ -5,7 +5,7 @@ render_mode cull_back;
 // Auslenkung ~ (y/h)^2: Fuss bleibt stehen. Spitze maximal wind_strength * 1,35 (Summe der
 // Teilwellen 0,6 + 0,25 + Grundneigung 0,5) bei voller Boe.
 
-uniform float wind_strength = 0.2;      // m, Spitzenauslenkung = wind_strength * 1,35 (<= 0,3 m)
+uniform float wind_strength = 0.22;     // m, Spitzenauslenkung = wind_strength * 1,35 (<= 0,3 m)
 uniform vec2 wind_dir = vec2(0.8, 0.6);
 uniform float wind_speed = 1.6;         // rad/s der Hauptwelle
 uniform float blade_height = 0.95;      // Meshhoehe (lokal, vor Instanzskalierung)

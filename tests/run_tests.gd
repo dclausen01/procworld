@@ -38,6 +38,7 @@ func _initialize() -> void:
 	_test_door_in_wall()
 	_test_clusters()
 	_test_roof_rotation()
+	_test_wind_material()
 	# Eingabetests brauchen Nodes im Baum: erst nach dem ersten Frame (root ist in _initialize noch nicht im Baum).
 	await _test_remove_input()
 	if failures.is_empty():
@@ -1361,3 +1362,27 @@ func _test_roof_rotation() -> void:
 				_expect(is_equal_approx(node.rotation.y, want * PI * 0.5) or is_equal_approx(absf(node.rotation.y), absf(want * PI * 0.5)), "Node-Drehung %.3f statt %.3f" % [node.rotation.y, want * PI * 0.5])
 			b.free()
 	print("INFO Dachrichtung: 2 Wandrichtungen x 4 Drehungen, Geist == gesetztes Modul")
+
+## T27: Fern- und Nah-Gras teilen ein Wind-Shader-Material; Spitzenauslenkung ueberschreitet 0,3 m nicht.
+func _test_wind_material() -> void:
+	var v := _vegetation(1337)
+	var gm := v.grass_material
+	_expect(gm != null and gm.shader != null and gm.shader.code.contains("shader_type spatial"), "Gras ohne Wind-Shader")
+	_expect(v.grass.multimesh.mesh.surface_get_material(0) == gm and v.grass_near.multimesh.mesh.surface_get_material(0) == gm, "Fern-/Nah-Gras teilen das Material nicht")
+	var uniforms: Array = gm.shader.get_shader_uniform_list().map(func(u): return u["name"])
+	for u in ["wind_strength", "wind_dir", "wind_speed", "blade_height", "time_override"]:
+		_expect(uniforms.has(u), "Uniform %s fehlt" % u)
+	# Standardstaerke aus dem Shadercode lesen: Spitze = Staerke * 1,35 <= 0,3 m
+	var rx := RegEx.new()
+	rx.compile("uniform float wind_strength = ([0-9.]+)")
+	var m := rx.search(gm.shader.code)
+	_expect(m != null and float(m.get_string(1)) * 1.35 <= 0.3, "Windstaerke ueber 0,3 m Spitzenauslenkung")
+	# Halmhoehe im Shader passt zum Mesh (Fuss = 0, Spitze <= blade_height)
+	var verts: PackedVector3Array = v.grass.multimesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var top := 0.0
+	var base := 1e9
+	for p3 in verts:
+		top = maxf(top, p3.y)
+		base = minf(base, p3.y)
+	_expect(is_equal_approx(base, 0.0) and top <= 0.95 + 1e-4, "Halmgeometrie: Fuss %.3f, Spitze %.3f (Shader erwartet 0 .. 0,95)" % [base, top])
+	print("INFO Wind: Material geteilt, Uniforms vorhanden, Halm y %.2f .. %.2f, Spitzenauslenkung %.3f m" % [base, top, float(m.get_string(1)) * 1.35])
