@@ -441,3 +441,32 @@ in der Mausbewegung auf die Kamera geschrieben, nicht in `step()` — Tests müs
 
 Dennis: "Das HUD ist erstmal zum Testen gut, mittelfristig sollte es etwas
 grafischer werden." Nicht jetzt bauen, nur im Blick behalten.
+
+# M5 — Rückmeldung aus der dritten Spielrunde
+
+## T22 — Steine in Haufen, Faser abseits der Bäume
+
+Rückmeldung: Steine sollen immer in Haufen liegen (nicht einzeln verteilt),
+Büsche für Faser in kleinen Gruppen abseits von Bäumen stehen.
+
+Abnahme:
+- Test: Felsen treten in Gruppen auf — mindestens 80 % aller Felsen haben
+  einen Nachbarn im Umkreis von 8 m; Gruppen sind deterministisch.
+- Test: Büsche meiden Baumstandorte (Mindestabstand im Bericht genannt) und
+  bilden selbst Gruppen.
+- Gesamtzahlen bleiben in der bisherigen Grössenordnung, Ernte funktioniert
+  unverändert (T12-Tests grün).
+
+## T23 — Dachrichtung kontrollierbar
+
+Problem: Dächer rasten in einer Richtung ein, die sich nicht steuern lässt.
+
+Ziel: Die Ausrichtung des Dachs ist vor dem Setzen sichtbar und wird so
+gesetzt, wie sie angezeigt wird.
+
+Abnahme:
+- Test: R dreht den Dach-Ghost in 90-Grad-Schritten; das gesetzte Modul hat
+  exakt die Ausrichtung des Ghosts (alle vier Richtungen geprüft).
+- Test: Ohne Drehung bleibt das bisherige Verhalten (Dach folgt der Wand).
+- Render `15_roof`: vier Dächer in vier Ausrichtungen nebeneinander, damit die
+  Richtungen vergleichbar sind.
