@@ -953,3 +953,19 @@ Abnahme:
 - Eingabetest: Tab öffnet, Gruppen sind sichtbar, gesperrte Einträge tragen den
   richtigen Grundtext (geprüft über die Knotennamen, nicht über Pixel).
 - Render `23_techtree` des geöffneten Panels.
+
+
+## T38 — Türblatt zum Öffnen und Schließen
+
+Idee von Dennis (18.11.2026): ein echtes Türblatt, nicht nur der Rahmen.
+Soll von Anfang an möglich sein (Stufe 0), weil eine Hütte ohne Tür nichts wert ist.
+
+Abnahme:
+- Das Türblatt wird in einen Tür-Rahmen gesetzt (ersetzt ihn wie die Tür die
+  Wand ersetzt) und ist ab Stufe 0 verfügbar (`unlock: start`).
+- Taste E in der Nähe schaltet auf und zu; die Bewegung ist sichtbar (Drehung
+  über etwa 0,2 s), kein Sprung von 0 auf 90 Grad.
+- Geschlossen blockiert die Tür den Spieler wie eine Wand, geöffnet ist die
+  Durchgangsmitte passierbar — beides auf Eingabeebene geprüft.
+- Der Zustand (offen/zu) steht im Spielstand und überlebt Speichern und Laden.
+- Zwei Türen nebeneinander öffnen unabhängig voneinander.
