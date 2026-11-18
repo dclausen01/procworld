@@ -216,3 +216,11 @@ Abnahme:
 über `WorldConfig.swim_eye_above_water` (Export, Bereich 0,02–0,12 m, Standard 0,08;
 bleibt so immer > 0). An Land unverändert 1,7 m. Render-Pose `12_swim`
 (`renders/12_swim.png`), Test-Schwelle auf `≤ 0,12 m` gezogen; alle Tests grün.
+
+**Umsetzung (T12):** `scripts/inventory.gd` (Material → Anzahl, startet leer),
+`scripts/gathering.gd` (E erntet nächsten bereiten Knoten ≤ 3 m; Holz 3 / Stein 3 /
+Faser 2; Nachwachsen nach 90 s über `advance(dt)`, daher simulierbar). Felsbrocken
+(Hang ab 0,3 Steigung) und Büsche kommen aus eigenem Zufallsstrom in `vegetation.gd`
+(Baum-/Gras-Verteilung unverändert), je ein MultiMesh. Geerntete Bäume verlieren
+auch ihren Stamm (keine Kollision), bis sie nachwachsen. HUD oben links zeigt
+Holz/Stein/Faser. Test `_test_gathering`; MultiMesh-Zahl im Nah-Gras-Test 3 → 5.

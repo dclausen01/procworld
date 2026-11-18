@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_test_tree_collision()
 	_test_tree_mesh_closed()
 	_test_near_grass()
+	_test_gathering()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -524,5 +525,68 @@ func _test_near_grass() -> void:
 	for ch in a.get_children():
 		if ch is MultiMeshInstance3D:
 			mm += 1
-	_expect(mm == 3, "MultiMesh-Zahl %d statt 3 (Baeume, Gras, Nah-Gras)" % mm)
+	_expect(mm == 5, "MultiMesh-Zahl %d statt 5 (Baeume, Gras, Nah-Gras, Felsen, Buesche)" % mm)
 	print("INFO Gras: fern ", a.grass_xf.size(), ", nah max ", total_max - a.grass_xf.size(), ", gesamt max ", total_max)
+
+## T12: Ernte. Ein Knoten in Reichweite, der keine Nachbarn hat, damit "nur dieser" geerntet wird.
+func _isolated(g: Gathering, kind: StringName) -> int:
+	for id in g.kinds.size():
+		if g.kinds[id] != kind:
+			continue
+		var alone := true
+		for o in g.kinds.size():
+			if o != id and g.positions[o].distance_to(g.positions[id]) < 7.0:
+				alone = false
+				break
+		if alone:
+			return id
+	return -1
+
+func _test_gathering() -> void:
+	var a := _vegetation(1337)
+	var b := _vegetation(1337)
+	_expect(a.rock_xf.size() >= 20, "zu wenige Felsbrocken: %d" % a.rock_xf.size())
+	_expect(a.bush_xf.size() >= 20, "zu wenige Buesche: %d" % a.bush_xf.size())
+	_expect(a.rock_xf == b.rock_xf and a.bush_xf == b.bush_xf, "Felsen/Buesche nicht deterministisch")
+	var steep := 0
+	for r in a.rock_xf:
+		if a.slope_at(r.origin.x, r.origin.z) >= Vegetation.ROCK_MIN_SLOPE - 0.1:
+			steep += 1
+	_expect(steep > a.rock_xf.size() * 0.8, "Felsbrocken liegen nicht am Hang (%d/%d)" % [steep, a.rock_xf.size()])
+	var inv := Inventory.new()
+	_expect(inv.is_empty(), "Inventar startet nicht leer")
+	var g := Gathering.new()
+	g.setup(a, inv)
+	var want := {&"wood": 3, &"stone": 3, &"fiber": 2}
+	for kind in [&"wood", &"stone", &"fiber"]:
+		var id := _isolated(g, kind)
+		_expect(id >= 0, "kein isolierter Knoten: %s" % kind)
+		if id < 0:
+			continue
+		var pos := g.positions[id] + Vector3(2.0, 0, 0)
+		_expect(g.harvest(pos + Vector3(10, 0, 0)) < 0, "Ernte ausser Reichweite")
+		_expect(inv.count(kind) == 0, "Inventar nicht leer vor Ernte")
+		_expect(g.harvest(pos) == id, "Ernte %s misslungen" % kind)
+		_expect(inv.count(kind) == want[kind], "%s: %d statt %d" % [kind, inv.count(kind), want[kind]])
+		_expect(g.harvest(pos) < 0, "zweimal E erntet doppelt (%s)" % kind)
+		_expect(inv.count(kind) == want[kind], "%s doppelt geerntet: %d" % [kind, inv.count(kind)])
+		g.advance(89.9)
+		_expect(not g.is_ready(id), "%s nach 89,9 s schon zurueck" % kind)
+		g.advance(0.2)
+		_expect(g.is_ready(id), "%s nach 90 s nicht zurueck" % kind)
+		_expect(g.harvest(pos) == id and inv.count(kind) == 2 * want[kind], "%s nach Nachwachsen nicht erntbar" % kind)
+	# Gefaellter Baum hat keinen Stamm mehr, nachgewachsen wieder.
+	var tid := _isolated(g, &"wood")
+	var tp := Vector2(g.positions[tid].x, g.positions[tid].z)
+	g.advance(100.0)
+	g.harvest(g.positions[tid])
+	var pushed := a.push_out(tp, 0.3)
+	_expect(pushed.distance_to(tp) < 0.001, "gefaellter Baum blockiert noch")
+	g.advance(100.0)
+	_expect(a.push_out(tp, 0.3).distance_to(tp) > 0.2, "nachgewachsener Baum ohne Stamm")
+	# Zwei getrennte Laeufe: gleiche Knoten, gleiche Ernte.
+	var g2 := Gathering.new()
+	var inv2 := Inventory.new()
+	g2.setup(b, inv2)
+	_expect(g2.kinds == g.kinds and g2.positions == g.positions, "Knoten nicht deterministisch")
+	print("INFO Ernte: %d Baeume, %d Felsen, %d Buesche" % [a.tree_xf.size(), a.rock_xf.size(), a.bush_xf.size()])

@@ -17,6 +17,9 @@ var sky_mat: ProceduralSkyMaterial
 var time_of_day: TimeOfDay
 var moon: DirectionalLight3D
 var vegetation: Vegetation
+var inventory := Inventory.new()
+var gathering: Gathering
+var hud_label: Label
 
 func _ready() -> void:
 	if config == null:
@@ -70,7 +73,29 @@ func _spawn_player() -> void:
 	player.swim_eye_above_water = clampf(config.swim_eye_above_water, 0.02, 0.12)
 	player.place_at(best.x, best.y)
 	vegetation.follow = player
+	gathering = Gathering.new()
+	gathering.name = "Gathering"
+	add_child(gathering)
+	gathering.setup(vegetation, inventory)
+	gathering.player = player
+	_build_hud()
 	player.camera.current = true
+
+## HUD oben links: Inventar als Text.
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "Hud"
+	add_child(layer)
+	hud_label = Label.new()
+	hud_label.position = Vector2(16, 12)
+	hud_label.add_theme_font_size_override("font_size", 20)
+	hud_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	hud_label.add_theme_constant_override("outline_size", 6)
+	layer.add_child(hud_label)
+
+func _process(_delta: float) -> void:
+	if hud_label != null:
+		hud_label.text = inventory.hud_text() + "\n[E] ernten"
 
 func _build_water() -> void:
 	var plane := PlaneMesh.new()

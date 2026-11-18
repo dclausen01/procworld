@@ -21,6 +21,10 @@ const NEAR_RADIUS := 40.0
 const NEAR_SPACING := 1.1
 const NEAR_SNAP := 8.0
 const NEAR_MAX := 6000
+const ROCK_SPACING := 10.0
+const ROCK_MIN_SLOPE := 0.3
+const ROCK_MAX_H := 170.0
+const BUSH_SPACING := 8.0
 
 var terrain: HeightField
 var tree_xf: Array[Transform3D] = []
@@ -29,6 +33,11 @@ var trees: MultiMeshInstance3D
 var grass: MultiMeshInstance3D
 var grass_near: MultiMeshInstance3D
 var near_xf: Array[Transform3D] = []
+## Sammelbare Knoten: Felsbrocken (Hang) und Büsche (feuchtes Flachland).
+var rock_xf: Array[Transform3D] = []
+var bush_xf: Array[Transform3D] = []
+var rocks: MultiMeshInstance3D
+var bushes: MultiMeshInstance3D
 var near_enabled := true
 ## Wird dieser Node gesetzt, folgt das Nah-Gras ihm (Spieler).
 var follow: Node3D
@@ -42,6 +51,8 @@ func build(field: HeightField) -> void:
 	trees = _make_instance("Trees", _tree_mesh(), tree_xf, 0.0)
 	grass = _make_instance("Grass", _grass_mesh(), grass_xf, 160.0)
 	grass_near = _make_instance("GrassNear", _grass_mesh(), near_xf, 70.0)
+	rocks = _make_instance("Rocks", _rock_mesh(), rock_xf, 400.0)
+	bushes = _make_instance("Bushes", _bush_mesh(), bush_xf, 300.0)
 	_build_tree_grid()
 
 func _process(_delta: float) -> void:
@@ -74,6 +85,8 @@ func push_out(p: Vector2, r: float) -> Vector2:
 				var d := p - Vector2(o.x, o.z)
 				var need := _tree_radius[k] + r
 				var len2 := d.length_squared()
+				if _tree_radius[k] <= 0.0:
+					continue  # geerntet: kein Stamm mehr
 				if len2 < need * need:
 					var len := sqrt(len2)
 					var dir := d / len if len > 1e-5 else Vector2(1, 0)
@@ -149,6 +162,66 @@ func _scatter() -> void:
 	var half := terrain.config.size_m * 0.5 - 8.0
 	_scatter_type(rng, clump, TREE_SPACING, true, half)
 	_scatter_type(rng, clump, GRASS_SPACING, false, half)
+	_scatter_nodes(seed_v, half)
+
+## Felsen und Büsche aus eigenem Zufallsstrom: Baum- und Grasverteilung bleiben unverändert.
+func _scatter_nodes(seed_v: int, half: float) -> void:
+	rock_xf.clear()
+	bush_xf.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v * 104729 + 31
+	var steps := int(half * 2.0 / ROCK_SPACING)
+	for j in steps:
+		for i in steps:
+			var x := -half + (i + rng.randf()) * ROCK_SPACING
+			var z := -half + (j + rng.randf()) * ROCK_SPACING
+			var roll := rng.randf()
+			var yaw := rng.randf() * TAU
+			var sc := rng.randf_range(0.8, 1.5)
+			var h := terrain.height_at(x, z)
+			if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > ROCK_MAX_H:
+				continue
+			if slope_at(x, z) < ROCK_MIN_SLOPE or roll > 0.45:
+				continue
+			rock_xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * 0.8, sc)), Vector3(x, h - 0.15, z)))
+	steps = int(half * 2.0 / BUSH_SPACING)
+	for j in steps:
+		for i in steps:
+			var x := -half + (i + rng.randf()) * BUSH_SPACING
+			var z := -half + (j + rng.randf()) * BUSH_SPACING
+			var roll := rng.randf()
+			var yaw := rng.randf() * TAU
+			var sc := rng.randf_range(0.8, 1.3)
+			var h := terrain.height_at(x, z)
+			if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > TREE_MAX_H:
+				continue
+			var m := terrain.moisture_at(x, z)
+			if m < 0.4 or slope_at(x, z) > 0.4:
+				continue
+			if roll > smoothstep(0.4, 0.6, m) * 0.5:
+				continue
+			bush_xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(x, h - 0.05, z)))
+
+## Knoten ein-/ausblenden (Ernte/Nachwachsen): Instanz auf Nullgröße schrumpfen
+## bzw. Originaltransform zurücksetzen; geerntete Bäume haben keinen Stamm mehr.
+func set_node_active(kind: StringName, idx: int, active: bool) -> void:
+	var xf: Array[Transform3D]
+	var inst: MultiMeshInstance3D
+	match kind:
+		&"wood":
+			xf = tree_xf
+			inst = trees
+			_tree_radius[idx] = TRUNK_RADIUS * tree_xf[idx].basis.x.length() if active else 0.0
+		&"stone":
+			xf = rock_xf
+			inst = rocks
+		_:
+			xf = bush_xf
+			inst = bushes
+	var t := xf[idx]
+	if not active:
+		t = Transform3D(Basis().scaled(Vector3.ZERO), t.origin)
+	inst.multimesh.set_instance_transform(idx, t)
 
 func _scatter_type(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: float, is_tree: bool, half: float) -> void:
 	var steps := int(half * 2.0 / spacing)
@@ -214,6 +287,20 @@ func _tree_mesh() -> ArrayMesh:
 	_cone(d, 0.0, 2.6, 0.35, 0.28, 6, Color(0.30, 0.20, 0.12))
 	_cone(d, 2.0, 4.6, 2.2, 0.0, 8, Color(0.12, 0.30, 0.13))
 	_cone(d, 4.4, 4.6, 1.6, 0.0, 8, Color(0.15, 0.36, 0.15))
+	return _commit(d)
+
+## Felsbrocken: flacher, geschlossener Stumpfkegel in zwei Graustufen.
+func _rock_mesh() -> ArrayMesh:
+	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
+	_cone(d, 0.0, 0.7, 0.9, 0.55, 7, Color(0.42, 0.41, 0.40))
+	_cone(d, 0.7, 0.35, 0.55, 0.0, 7, Color(0.50, 0.49, 0.47))
+	return _commit(d)
+
+## Busch: breiter, niedriger Kegel in dunklem Grün.
+func _bush_mesh() -> ArrayMesh:
+	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
+	_cone(d, 0.0, 0.5, 0.7, 0.55, 8, Color(0.16, 0.28, 0.08))
+	_cone(d, 0.5, 0.6, 0.55, 0.0, 8, Color(0.22, 0.38, 0.10))
 	return _commit(d)
 
 ## Grasbüschel: fünf schmale Halm-Dreiecke, jeweils Vorder- und Rückseite mit
