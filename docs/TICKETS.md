@@ -358,6 +358,20 @@ Abnahme:
 - Draw-Calls steigen um höchstens die Zahl der Varianten.
 - Alle bisherigen Vegetationstests bleiben grün.
 
+**Umsetzung (T18):** Je Typ (Baum, Fels, Busch) zwei Formvarianten als eigene Meshes, je ein
+MultiMesh pro Variante (Baum B: breite dreistufige Fichte, Fels B: hoch und schmal, 5 Seiten,
+Busch B: hoch und spitz). Wahl deterministisch per Positions-Hash (`variant_at`, 12,5-cm-Zelle),
+keine neuen Zufallsziehungen, Positionen/Anzahl unverändert. Größe: bisheriger Wurf mal
+`size_jitter` 0,85 .. 1,20 (ebenfalls Hash). Gemessen (Seed 1337, Skalierung xz): Baum Mittel
+1,12, Std 18,9 %, Grenzen 0,70–1,67; Fels 1,18, 20,3 %, 0,68–1,78; Busch 1,09, 16,8 %, 0,71–1,54;
+Varianten ca. 55/45 verteilt. Draw-Calls: 5 → 8 MultiMesh-Knoten (+3 = Zahl der Zusatzvarianten);
+Gras unverändert. Ernte geht über `slot_of(kind, idx)` (Variante + Index darin); Test prüft
+die Abbildung bijektiv. Anpassung bestehender Tests: Knotenzahl 5→8 und Baumzahl als Summe über
+Varianten, beides zwangsläufig durch die Aufteilung. Vergrößerte Felsen graben auf Wänden etwas
+tiefer ein (T17-Grenzen im Test auf 5 m / <100 Ringpunkte > 1,5 m angepasst).
+Hinweis: Geerntete Instanzen lassen sich im Headless-Modus nicht zurücklesen (Dummy-Renderer),
+deshalb prüft der Test die Zuordnung, nicht den Transform im MultiMesh.
+
 ## T19 — Tür in eine Wand setzen
 
 Problem: Tür-Rahmen lassen sich nicht sinnvoll in eine bestehende Wand

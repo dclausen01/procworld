@@ -34,6 +34,7 @@ func _initialize() -> void:
 	_test_statics()
 	_test_walkable_builds()
 	_test_alignment()
+	_test_variance()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -309,7 +310,10 @@ func _test_vegetation() -> void:
 		if ch is MultiMeshInstance3D:
 			mm_count += 1
 	_expect(mm_count > 0 and mm_count < 20, "MultiMesh-Zahl %d" % mm_count)
-	_expect(a.trees.multimesh.instance_count == a.tree_xf.size(), "MultiMesh-Zahl != Baumzahl")
+	var tcount := 0
+	for n: MultiMeshInstance3D in a.variant_nodes[&"wood"]:
+		tcount += n.multimesh.instance_count
+	_expect(tcount == a.tree_xf.size(), "MultiMesh-Zahl != Baumzahl")
 	var c := Vegetation.new()
 	var cfg := WorldConfig.new()
 	cfg.world_seed = 4242
@@ -532,7 +536,7 @@ func _test_near_grass() -> void:
 	for ch in a.get_children():
 		if ch is MultiMeshInstance3D:
 			mm += 1
-	_expect(mm == 5, "MultiMesh-Zahl %d statt 5 (Baeume, Gras, Nah-Gras, Felsen, Buesche)" % mm)
+	_expect(mm == 5 + 3, "MultiMesh-Zahl %d statt 8 (5 Typen + je 1 zweite Variante fuer Baeume, Felsen, Buesche)" % mm)
 	print("INFO Gras: fern ", a.grass_xf.size(), ", nah max ", total_max - a.grass_xf.size(), ", gesamt max ", total_max)
 
 ## T12: Ernte. Ein Knoten in Reichweite, der keine Nachbarn hat, damit "nur dieser" geerntet wird.
@@ -989,5 +993,63 @@ func _test_alignment() -> void:
 					deep += 1
 	_expect(steep > 100, "zu wenige Steilfelsen getestet: %d" % steep)
 	_expect(float_max <= 0.001, "Fels schwebt %.2f m ueber dem Gelaende" % float_max)
-	_expect(bury_max < 4.0 and deep < 60, "Fels %.2f m tief eingegraben (Hang < 72 Grad), %d Ringpunkte > 1,5 m" % [bury_max, deep])
+	_expect(bury_max < 5.0 and deep < 100, "Fels %.2f m tief eingegraben (Hang < 72 Grad), %d Ringpunkte > 1,5 m" % [bury_max, deep])
 	print("INFO Ausrichtung: max Winkel zur Normal ", worst, ", Steilfelsen ", steep, ", Fussring max ueber Gelaende %.3f, max eingegraben %.2f (Wand >= 72 Grad: %.2f)" % [float_max, bury_max, bury_cliff])
+
+## T18: Größenstreuung, Formvarianten, Draw-Calls, Ernte trifft die richtige Variante.
+func _test_variance() -> void:
+	var v := _vegetation(1337)
+	var w := _vegetation(1337)
+	for kind in [&"wood", &"stone", &"fiber"]:
+		var xf: Array[Transform3D] = {&"wood": v.tree_xf, &"stone": v.rock_xf, &"fiber": v.bush_xf}[kind]
+		var sizes: Array[float] = []
+		var cnt := [0, 0]
+		for k in xf.size():
+			sizes.append(xf[k].basis.x.length())
+			cnt[v.variant_at(xf[k].origin, 21)] += 1
+		var m := 0.0
+		for q in sizes:
+			m += q
+		m /= sizes.size()
+		var sd := 0.0
+		for q in sizes:
+			sd += (q - m) * (q - m)
+		sd = sqrt(sd / sizes.size())
+		_expect(sd >= 0.10 * m, "%s: Streuung %.1f %% < 10 %%" % [kind, sd / m * 100.0])
+		_expect(cnt[0] > 0 and cnt[1] > 0, "%s: nur eine Variante genutzt %s" % [kind, cnt])
+		var nodes: Array = v.variant_nodes[kind]
+		_expect(nodes.size() >= 2, "%s: weniger als zwei Varianten" % kind)
+		_expect(nodes[0].multimesh.mesh != nodes[1].multimesh.mesh and nodes[0].multimesh.mesh.get_aabb() != nodes[1].multimesh.mesh.get_aabb(), "%s: Varianten gleich" % kind)
+		var total := 0
+		for n: MultiMeshInstance3D in nodes:
+			total += n.multimesh.instance_count
+		_expect(total == xf.size(), "%s: Instanzsumme %d != %d" % [kind, total, xf.size()])
+		var wv := PackedInt32Array()
+		for k in xf.size():
+			if v.variant_at(xf[k].origin, 21) != w.variant_at(xf[k].origin, 21):
+				wv.append(k)
+		_expect(wv.is_empty(), "%s: Variantenwahl nicht deterministisch" % kind)
+		var mn := 1e9
+		var mx := 0.0
+		for q in sizes:
+			mn = minf(mn, q)
+			mx = maxf(mx, q)
+		print("INFO Varianz ", kind, ": n ", xf.size(), " Mittel %.2f Std %.1f %% Grenzen %.2f .. %.2f, Varianten %s" % [m, sd / m * 100.0, mn, mx, cnt])
+	# Draw-Calls: vorher 5 MultiMesh-Knoten, jetzt hoechstens 5 + Zahl der Zusatzvarianten (3)
+	var mmc := 0
+	for ch in v.get_children():
+		if ch is MultiMeshInstance3D:
+			mmc += 1
+	_expect(mmc <= 5 + 3, "MultiMesh-Knoten %d > 8" % mmc)
+	# Ernte: jeder Knoten zeigt auf genau seinen Platz in seiner Variante (Abbildung bijektiv)
+	for kind in [&"wood", &"stone", &"fiber"]:
+		var xf: Array[Transform3D] = {&"wood": v.tree_xf, &"stone": v.rock_xf, &"fiber": v.bush_xf}[kind]
+		var seen := {}
+		var ok := true
+		for k in xf.size():
+			var slot := v.slot_of(kind, k)
+			var vi: int = v.variant_nodes[kind].find(slot[0])
+			var key := Vector2i(vi, slot[1])
+			ok = ok and vi == v.variant_at(xf[k].origin, 21) and slot[1] < slot[0].multimesh.instance_count and not seen.has(key)
+			seen[key] = true
+		_expect(ok and seen.size() == xf.size(), "%s: Ernte-Abbildung auf Varianten nicht bijektiv" % kind)

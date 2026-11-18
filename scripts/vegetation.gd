@@ -35,6 +35,11 @@ const ROCK_MAX_TILT_DEG := 65.0
 ## Radius des Felsfußes im Mesh (vor Skalierung); das Eingraben prüft diesen Ring.
 const ROCK_BASE_R := 0.9
 const ROCK_SINK := 0.1
+## T18: Formvarianten je Typ (Bäume, Felsen, Büsche) und zusätzlicher Größenfaktor
+## aus dem Positions-Hash (kein weiterer Zufallsstrom): Faktor 0,85 .. 1,20.
+const VARIANTS := 2
+const SIZE_JITTER_MIN := 0.85
+const SIZE_JITTER_MAX := 1.20
 
 var terrain: HeightField
 var tree_xf: Array[Transform3D] = []
@@ -48,6 +53,11 @@ var rock_xf: Array[Transform3D] = []
 var bush_xf: Array[Transform3D] = []
 var rocks: MultiMeshInstance3D
 var bushes: MultiMeshInstance3D
+## Variante je Instanz und Index innerhalb des MultiMesh der Variante (je Typ).
+## `trees`/`rocks`/`bushes` sind die Variante 0; alle Varianten in `variant_nodes`.
+var _var := {&"wood": PackedInt32Array(), &"stone": PackedInt32Array(), &"fiber": PackedInt32Array()}
+var _loc := {&"wood": PackedInt32Array(), &"stone": PackedInt32Array(), &"fiber": PackedInt32Array()}
+var variant_nodes := {&"wood": [], &"stone": [], &"fiber": []}
 var near_enabled := true
 ## Wird dieser Node gesetzt, folgt das Nah-Gras ihm (Spieler).
 var follow: Node3D
@@ -58,12 +68,39 @@ var _tree_radius := PackedFloat32Array()
 func build(field: HeightField) -> void:
 	terrain = field
 	_scatter()
-	trees = _make_instance("Trees", _tree_mesh(), tree_xf, 0.0)
 	grass = _make_instance("Grass", _grass_mesh(), grass_xf, 160.0)
 	grass_near = _make_instance("GrassNear", _grass_mesh(), near_xf, 70.0)
-	rocks = _make_instance("Rocks", _rock_mesh(), rock_xf, 400.0)
-	bushes = _make_instance("Bushes", _bush_mesh(), bush_xf, 300.0)
+	trees = _make_variants(&"wood", "Trees", [_tree_mesh(0), _tree_mesh(1)], tree_xf, 0.0)
+	rocks = _make_variants(&"stone", "Rocks", [_rock_mesh(0), _rock_mesh(1)], rock_xf, 400.0)
+	bushes = _make_variants(&"fiber", "Bushes", [_bush_mesh(0), _bush_mesh(1)], bush_xf, 300.0)
 	_build_tree_grid()
+
+## Variante deterministisch aus der Weltposition (Zelle 12,5 cm), gleichverteilt.
+func variant_at(p: Vector3, salt: int) -> int:
+	return mini(int(_cell_rand(floori(p.x * 8.0), floori(p.z * 8.0), salt, terrain.config.world_seed) * VARIANTS), VARIANTS - 1)
+
+func size_jitter(x: float, z: float, salt: int) -> float:
+	return lerpf(SIZE_JITTER_MIN, SIZE_JITTER_MAX, _cell_rand(floori(x * 8.0), floori(z * 8.0), salt, terrain.config.world_seed))
+
+## Je Variante ein MultiMesh; Reihenfolge der Instanzen je Variante = Reihenfolge in `xf`.
+func _make_variants(kind: StringName, node_name: String, meshes: Array, xf: Array[Transform3D], vis_end: float) -> MultiMeshInstance3D:
+	var groups: Array = []
+	for v in meshes.size():
+		groups.append([] as Array[Transform3D])
+	var vars := PackedInt32Array()
+	var locs := PackedInt32Array()
+	for k in xf.size():
+		var v := variant_at(xf[k].origin, 21)
+		vars.append(v)
+		locs.append(groups[v].size())
+		groups[v].append(xf[k])
+	_var[kind] = vars
+	_loc[kind] = locs
+	var nodes: Array = []
+	for v in meshes.size():
+		nodes.append(_make_instance(node_name if v == 0 else "%s%d" % [node_name, v + 1], meshes[v], groups[v], vis_end))
+	variant_nodes[kind] = nodes
+	return nodes[0]
 
 func _process(_delta: float) -> void:
 	if follow != null:
@@ -216,7 +253,7 @@ func _scatter_nodes(seed_v: int, half: float) -> void:
 			var z := -half + (j + rng.randf()) * ROCK_SPACING
 			var roll := rng.randf()
 			var yaw := rng.randf() * TAU
-			var sc := rng.randf_range(0.8, 1.5)
+			var sc := rng.randf_range(0.8, 1.5) * size_jitter(x, z, 31)
 			var h := terrain.height_at(x, z)
 			if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > ROCK_MAX_H:
 				continue
@@ -231,7 +268,7 @@ func _scatter_nodes(seed_v: int, half: float) -> void:
 			var z := -half + (j + rng.randf()) * BUSH_SPACING
 			var roll := rng.randf()
 			var yaw := rng.randf() * TAU
-			var sc := rng.randf_range(0.8, 1.3)
+			var sc := rng.randf_range(0.8, 1.3) * size_jitter(x, z, 32)
 			var h := terrain.height_at(x, z)
 			if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > TREE_MAX_H:
 				continue
@@ -246,22 +283,24 @@ func _scatter_nodes(seed_v: int, half: float) -> void:
 ## bzw. Originaltransform zurücksetzen; geerntete Bäume haben keinen Stamm mehr.
 func set_node_active(kind: StringName, idx: int, active: bool) -> void:
 	var xf: Array[Transform3D]
-	var inst: MultiMeshInstance3D
 	match kind:
 		&"wood":
 			xf = tree_xf
-			inst = trees
 			_tree_radius[idx] = TRUNK_RADIUS * tree_xf[idx].basis.x.length() if active else 0.0
 		&"stone":
 			xf = rock_xf
-			inst = rocks
 		_:
+			kind = &"fiber"
 			xf = bush_xf
-			inst = bushes
+	var slot := slot_of(kind, idx)
 	var t := xf[idx]
 	if not active:
 		t = Transform3D(Basis().scaled(Vector3.ZERO), t.origin)
-	inst.multimesh.set_instance_transform(idx, t)
+	slot[0].multimesh.set_instance_transform(slot[1], t)
+
+## [MultiMeshInstance3D der Variante, Index darin] für Knoten `idx` (Ernte).
+func slot_of(kind: StringName, idx: int) -> Array:
+	return [variant_nodes[kind][_var[kind][idx]], _loc[kind][idx]]
 
 func _scatter_type(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: float, is_tree: bool, half: float) -> void:
 	var steps := int(half * 2.0 / spacing)
@@ -286,7 +325,8 @@ func _scatter_type(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: fl
 				# Gruppen: Cluster-Rauschen und Feuchte bestimmen die Dichte.
 				if roll > smoothstep(0.50, 0.62, cl) * smoothstep(0.42, 0.6, m):
 					continue
-				var b := aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc * rng_height(roll), sc), TREE_ALIGN)
+				var tsc := sc * size_jitter(x, z, 33)
+				var b := aligned_basis(_grad_at(x, z), yaw, Vector3(tsc, tsc * rng_height(roll), tsc), TREE_ALIGN)
 				tree_xf.append(Transform3D(b, Vector3(x, h - 0.2, z)))
 			else:
 				if h > GRASS_MAX_H or sl > GRASS_MAX_SLOPE or m < 0.3:
@@ -322,23 +362,40 @@ func _material() -> StandardMaterial3D:
 	return mat
 
 ## Stamm + zwei Kronenstufen in einem Mesh (Vertex-Farben), ca. 9 m hoch.
-func _tree_mesh() -> ArrayMesh:
+func _tree_mesh(variant: int = 0) -> ArrayMesh:
 	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
+	if variant == 1:
+		# Breite, buschigere Fichte: kürzerer Stamm, drei flache Stufen, 7 Seiten.
+		_cone(d, 0.0, 2.0, 0.35, 0.28, 6, Color(0.34, 0.22, 0.12))
+		_cone(d, 1.4, 3.0, 2.8, 0.0, 7, Color(0.14, 0.34, 0.12))
+		_cone(d, 3.0, 3.0, 2.2, 0.0, 7, Color(0.18, 0.38, 0.14))
+		_cone(d, 4.8, 3.2, 1.4, 0.0, 7, Color(0.22, 0.42, 0.16))
+		return _commit(d)
 	_cone(d, 0.0, 2.6, 0.35, 0.28, 6, Color(0.30, 0.20, 0.12))
 	_cone(d, 2.0, 4.6, 2.2, 0.0, 8, Color(0.12, 0.30, 0.13))
 	_cone(d, 4.4, 4.6, 1.6, 0.0, 8, Color(0.15, 0.36, 0.15))
 	return _commit(d)
 
 ## Felsbrocken: flacher, geschlossener Stumpfkegel in zwei Graustufen.
-func _rock_mesh() -> ArrayMesh:
+func _rock_mesh(variant: int = 0) -> ArrayMesh:
 	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
+	if variant == 1:
+		# Hoher, schmaler Brocken, wärmeres Grau, 5 Seiten.
+		_cone(d, 0.0, 1.1, 0.9, 0.45, 5, Color(0.46, 0.43, 0.40))
+		_cone(d, 1.1, 0.4, 0.45, 0.0, 5, Color(0.54, 0.51, 0.47))
+		return _commit(d)
 	_cone(d, 0.0, 0.7, 0.9, 0.55, 7, Color(0.42, 0.41, 0.40))
 	_cone(d, 0.7, 0.35, 0.55, 0.0, 7, Color(0.50, 0.49, 0.47))
 	return _commit(d)
 
 ## Busch: breiter, niedriger Kegel in dunklem Grün.
-func _bush_mesh() -> ArrayMesh:
+func _bush_mesh(variant: int = 0) -> ArrayMesh:
 	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
+	if variant == 1:
+		# Hoher, spitzer Strauch in hellerem Grün.
+		_cone(d, 0.0, 0.7, 0.55, 0.45, 6, Color(0.20, 0.34, 0.10))
+		_cone(d, 0.7, 0.8, 0.45, 0.0, 6, Color(0.30, 0.46, 0.14))
+		return _commit(d)
 	_cone(d, 0.0, 0.5, 0.7, 0.55, 8, Color(0.16, 0.28, 0.08))
 	_cone(d, 0.5, 0.6, 0.55, 0.0, 8, Color(0.22, 0.38, 0.10))
 	return _commit(d)
