@@ -13,18 +13,122 @@ const GRASS_MAX_H := 120.0
 const TREE_MAX_SLOPE := 0.35
 const GRASS_MAX_SLOPE := 0.5
 const SHORE_MARGIN := 1.5
+## Stammradius am Boden im Baum-Mesh (vor Skalierung); Kollision nutzt ihn.
+const TRUNK_RADIUS := 0.35
+const GRID_CELL := 8.0
+## Nah-Gras: dichtes Raster um den Spieler, deterministisch aus Weltkoordinaten.
+const NEAR_RADIUS := 40.0
+const NEAR_SPACING := 1.1
+const NEAR_SNAP := 8.0
+const NEAR_MAX := 6000
 
 var terrain: HeightField
 var tree_xf: Array[Transform3D] = []
 var grass_xf: Array[Transform3D] = []
 var trees: MultiMeshInstance3D
 var grass: MultiMeshInstance3D
+var grass_near: MultiMeshInstance3D
+var near_xf: Array[Transform3D] = []
+var near_enabled := true
+## Wird dieser Node gesetzt, folgt das Nah-Gras ihm (Spieler).
+var follow: Node3D
+var _near_key := Vector2i(1 << 30, 1 << 30)
+var _tree_grid := {}
+var _tree_radius := PackedFloat32Array()
 
 func build(field: HeightField) -> void:
 	terrain = field
 	_scatter()
 	trees = _make_instance("Trees", _tree_mesh(), tree_xf, 0.0)
 	grass = _make_instance("Grass", _grass_mesh(), grass_xf, 160.0)
+	grass_near = _make_instance("GrassNear", _grass_mesh(), near_xf, 70.0)
+	_build_tree_grid()
+
+func _process(_delta: float) -> void:
+	if follow != null:
+		update_near_grass(follow.global_position)
+
+## Stammkreise in ein Raster (Zelle -> Baumindizes): billige Kollision ohne Physik-Nodes.
+func _build_tree_grid() -> void:
+	_tree_grid.clear()
+	_tree_radius.resize(tree_xf.size())
+	for k in tree_xf.size():
+		var o := tree_xf[k].origin
+		_tree_radius[k] = TRUNK_RADIUS * tree_xf[k].basis.x.length()
+		var key := Vector2i(floori(o.x / GRID_CELL), floori(o.z / GRID_CELL))
+		if not _tree_grid.has(key):
+			_tree_grid[key] = PackedInt32Array()
+		_tree_grid[key].append(k)
+
+## Schiebt einen Kreis (Mittelpunkt p, Radius r) aus allen Stämmen heraus.
+func push_out(p: Vector2, r: float) -> Vector2:
+	var cx := floori(p.x / GRID_CELL)
+	var cz := floori(p.y / GRID_CELL)
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var key := Vector2i(cx + dx, cz + dz)
+			if not _tree_grid.has(key):
+				continue
+			for k: int in _tree_grid[key]:
+				var o := tree_xf[k].origin
+				var d := p - Vector2(o.x, o.z)
+				var need := _tree_radius[k] + r
+				var len2 := d.length_squared()
+				if len2 < need * need:
+					var len := sqrt(len2)
+					var dir := d / len if len > 1e-5 else Vector2(1, 0)
+					p = Vector2(o.x, o.z) + dir * need
+	return p
+
+static func _cell_rand(i: int, j: int, salt: int, seed_v: int) -> float:
+	var h := (i * 73856093) ^ (j * 19349663) ^ (salt * 83492791) ^ (seed_v * 2654435761)
+	h = (h ^ (h >> 13)) * 1274126177
+	h = h ^ (h >> 16)
+	return float(h & 0xFFFFFF) / 16777216.0
+
+## Baut das Nah-Gras um `center` neu, sobald sich der 8-m-Rasterpunkt ändert.
+## Positionen hängen nur von Weltkoordinaten ab, nicht von der Bewegungshistorie.
+func update_near_grass(center: Vector3) -> void:
+	var key := Vector2i(roundi(center.x / NEAR_SNAP), roundi(center.z / NEAR_SNAP))
+	if key == _near_key or not near_enabled:
+		return
+	_near_key = key
+	near_xf.clear()
+	var c := Vector2(key.x, key.y) * NEAR_SNAP
+	var seed_v := terrain.config.world_seed
+	var i0 := floori((c.x - NEAR_RADIUS) / NEAR_SPACING)
+	var i1 := ceili((c.x + NEAR_RADIUS) / NEAR_SPACING)
+	var j0 := floori((c.y - NEAR_RADIUS) / NEAR_SPACING)
+	var j1 := ceili((c.y + NEAR_RADIUS) / NEAR_SPACING)
+	var half := terrain.config.size_m * 0.5 - 8.0
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var x := (i + _cell_rand(i, j, 1, seed_v)) * NEAR_SPACING
+			var z := (j + _cell_rand(i, j, 2, seed_v)) * NEAR_SPACING
+			if absf(x) > half or absf(z) > half or Vector2(x, z).distance_squared_to(c) > NEAR_RADIUS * NEAR_RADIUS:
+				continue
+			var h := terrain.height_at(x, z)
+			if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > GRASS_MAX_H:
+				continue
+			var m := terrain.moisture_at(x, z)
+			if m < 0.3 or _cell_rand(i, j, 3, seed_v) > smoothstep(0.3, 0.6, m) * 0.9:
+				continue
+			if slope_at(x, z) > GRASS_MAX_SLOPE:
+				continue
+			var sc := 1.0 + _cell_rand(i, j, 4, seed_v) * 0.8
+			var yaw := _cell_rand(i, j, 5, seed_v) * TAU
+			near_xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(x, h - 0.05, z)))
+			if near_xf.size() >= NEAR_MAX:
+				break
+		if near_xf.size() >= NEAR_MAX:
+			break
+	var mm := grass_near.multimesh
+	mm.instance_count = near_xf.size()
+	for k in near_xf.size():
+		mm.set_instance_transform(k, near_xf[k])
+
+func grass_total() -> int:
+	return grass_xf.size() + near_xf.size()
 
 func slope_at(x: float, z: float) -> float:
 	var e := 1.5
@@ -102,7 +206,6 @@ func _material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.9
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return mat
 
 ## Stamm + zwei Kronenstufen in einem Mesh (Vertex-Farben), ca. 9 m hoch.
@@ -113,37 +216,57 @@ func _tree_mesh() -> ArrayMesh:
 	_cone(d, 4.4, 4.6, 1.6, 0.0, 8, Color(0.15, 0.36, 0.15))
 	return _commit(d)
 
-## Grasbüschel: drei gekreuzte Halm-Dreiecke.
+## Grasbüschel: fünf schmale Halm-Dreiecke, jeweils Vorder- und Rückseite mit
+## gleicher Aufwärtsnormale (sonst wird die Rückseite schwarz); Backface-Culling bleibt an.
 func _grass_mesh() -> ArrayMesh:
 	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
-	for k in 3:
-		var a := float(k) / 3.0 * PI
-		var dx := cos(a) * 0.25
-		var dz := sin(a) * 0.25
-		var b: int = d["v"].size()
-		d["v"].append_array([Vector3(-dx, 0, -dz), Vector3(dx, 0, dz), Vector3(0, 0.7, 0)])
-		for q in 3:
-			d["n"].append(Vector3.UP)
-		d["c"].append_array([Color(0.22, 0.34, 0.12), Color(0.22, 0.34, 0.12), Color(0.46, 0.58, 0.22)])
-		d["i"].append_array([b, b + 1, b + 2])
+	var base := Color(0.04, 0.12, 0.02)
+	var tip := Color(0.12, 0.30, 0.03)
+	for k in 5:
+		var a := float(k) / 5.0 * PI
+		var dx := cos(a) * 0.14
+		var dz := sin(a) * 0.14
+		var lean := Vector3(sin(a * 3.0) * 0.10, 0.0, cos(a * 3.0) * 0.10)
+		var h := 0.65 + 0.15 * float(k % 3)
+		var l := Vector3(-dx, 0, -dz)
+		var r := Vector3(dx, 0, dz)
+		var t := Vector3(0, h, 0) + lean
+		_tri(d, [l, t, r], [Vector3.UP, Vector3.UP, Vector3.UP], [base, tip, base])
+		_tri(d, [l, r, t], [Vector3.UP, Vector3.UP, Vector3.UP], [base, base, tip])
 	return _commit(d)
 
+## Geschlossener Kegel(stumpf): Mantel, Bodenkappe und (bei r1 > 0) Deckelkappe.
+## Wicklung wie Godot sie erwartet (im Uhrzeigersinn von aussen).
 func _cone(d: Dictionary, y0: float, h: float, r0: float, r1: float, sides: int, col: Color) -> void:
-	var b: int = d["v"].size()
-	for s in sides:
-		var a := float(s) / float(sides) * TAU
-		var dir := Vector3(cos(a), 0, sin(a))
-		d["v"].append(dir * r0 + Vector3(0, y0, 0))
-		d["v"].append(dir * r1 + Vector3(0, y0 + h, 0))
-		d["n"].append(dir)
-		d["n"].append(dir)
-		d["c"].append(col.darkened(0.25))
-		d["c"].append(col)
+	var apex := r1 <= 0.0
 	for s in sides:
 		var n := (s + 1) % sides
-		var a0 := b + s * 2
-		var a1 := b + n * 2
-		d["i"].append_array([a0, a1, a0 + 1, a1, a1 + 1, a0 + 1])
+		var a0 := float(s) / float(sides) * TAU
+		var a1 := float(n) / float(sides) * TAU
+		var d0 := Vector3(cos(a0), 0, sin(a0))
+		var d1 := Vector3(cos(a1), 0, sin(a1))
+		var bs := d0 * r0 + Vector3(0, y0, 0)
+		var bn := d1 * r0 + Vector3(0, y0, 0)
+		var ts := d0 * r1 + Vector3(0, y0 + h, 0)
+		var tn := d1 * r1 + Vector3(0, y0 + h, 0)
+		var dark := col.darkened(0.25)
+		if apex:
+			_tri(d, [bs, bn, ts], [d0, d1, (d0 + d1).normalized()], [dark, dark, col])
+		else:
+			_tri(d, [bs, bn, ts], [d0, d1, d0], [dark, dark, col])
+			_tri(d, [bn, tn, ts], [d1, d1, d0], [dark, col, col])
+			var top := Vector3(0, y0 + h, 0)
+			_tri(d, [top, ts, tn], [Vector3.UP, Vector3.UP, Vector3.UP], [col, col, col])
+		var bottom := Vector3(0, y0, 0)
+		_tri(d, [bottom, bn, bs], [Vector3.DOWN, Vector3.DOWN, Vector3.DOWN], [dark, dark, dark])
+
+func _tri(d: Dictionary, p: Array, n: Array, c: Array) -> void:
+	var b: int = d["v"].size()
+	for q in 3:
+		d["v"].append(p[q])
+		d["n"].append(n[q])
+		d["c"].append(c[q])
+	d["i"].append_array([b, b + 1, b + 2])
 
 func _commit(d: Dictionary) -> ArrayMesh:
 	var arrays := []

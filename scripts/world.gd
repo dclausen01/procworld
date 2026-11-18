@@ -66,8 +66,9 @@ func _spawn_player() -> void:
 	player = PlayerController.new()
 	player.name = "Player"
 	add_child(player)
-	player.setup(terrain)
+	player.setup(terrain, vegetation)
 	player.place_at(best.x, best.y)
+	vegetation.follow = player
 	player.camera.current = true
 
 func _build_water() -> void:
@@ -280,6 +281,79 @@ func _forest_shot() -> Array:
 			return [target, p]
 	return [target, target + Vector3(40, 25, 40)]
 
+## Wiese mit viel Nah-Gras: [Kamera auf Augenhöhe, Ziel].
+func _meadow_shot() -> Array:
+	var best := Vector2.ZERO
+	var best_n := -1
+	var tries := 0
+	for j in range(-400, 401, 50):
+		for i in range(-400, 401, 50):
+			var h := terrain.height_at(i, j)
+			if h < terrain.water_level + 3.0 or h > 60.0 or vegetation.slope_at(i, j) > 0.15:
+				continue
+			var n := 0
+			for k in range(0, 10):
+				var a := float(k) / 10.0 * TAU
+				var x := i + cos(a) * 12.0
+				var z := j + sin(a) * 12.0
+				if terrain.moisture_at(x, z) > 0.6 and vegetation.slope_at(x, z) < 0.3:
+					n += 1
+			if n > best_n:
+				best_n = n
+				best = Vector2(i, j)
+	var cam := Vector3(best.x, terrain.height_at(best.x, best.y) + 1.7, best.y)
+	var tgt := Vector3(best.x + 30.0, cam.y - 3.5, best.y + 10.0)
+	return [cam, tgt]
+
+## Mittlere Grünigkeit g - (r+b)/2 im unteren Bilddrittel (0..1). Ein reiner
+## Grün-Anteil sättigt auf Wiesen bei 1,0 (das Gelände ist selbst grün) und
+## unterscheidet nicht; die mittlere Grünigkeit steigt mit sattem Gras.
+func _greenness_lower_third(img: Image) -> float:
+	var sum := 0.0
+	var n := 0
+	for y in range(img.get_height() * 2 / 3, img.get_height(), 2):
+		for x in range(0, img.get_width(), 2):
+			var c := img.get_pixel(x, y)
+			sum += c.g - (c.r + c.b) * 0.5
+			n += 1
+	return sum / float(n)
+
+func _render_extra(out_dir: String) -> void:
+	# T7: Wiese auf Augenhöhe, mit und ohne Gras.
+	var meadow := _meadow_shot()
+	camera.position = meadow[0]
+	camera.look_at(meadow[1])
+	vegetation.update_near_grass(meadow[0])
+	var shares := []
+	for with_grass in [true, false]:
+		vegetation.grass.visible = with_grass
+		vegetation.grass_near.visible = with_grass
+		for i in 8:
+			await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		shares.append(_greenness_lower_third(img))
+		if with_grass:
+			img.save_png(out_dir.path_join("10_meadow_grass.png"))
+			print("DRAWCALLS 10_meadow_grass ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+		else:
+			img.save_png(out_dir.path_join("10_meadow_nograss.png"))
+			print("DRAWCALLS 10_meadow_nograss ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	vegetation.grass.visible = true
+	vegetation.grass_near.visible = true
+	print("GREENNESS_LOWER_THIRD mit_gras %.4f ohne_gras %.4f" % [shares[0], shares[1]])
+	print("GRASS_INSTANCES fern ", vegetation.grass_xf.size(), " nah ", vegetation.near_xf.size(), " gesamt ", vegetation.grass_total())
+	# T10: Baum von unten.
+	if not vegetation.tree_xf.is_empty():
+		var t: Vector3 = vegetation.tree_xf[vegetation.tree_xf.size() / 2].origin
+		camera.position = t + Vector3(2.5, 0.3, 2.5)
+		camera.look_at(t + Vector3(0, 6.0, 0))
+		vegetation.update_near_grass(t)
+		for i in 8:
+			await RenderingServer.frame_post_draw
+		var img2 := get_viewport().get_texture().get_image()
+		img2.save_png(out_dir.path_join("11_tree_below.png"))
+		print("RENDER ", out_dir.path_join("11_tree_below.png"))
+
 func _render_all(out_dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var s := config.size_m
@@ -330,6 +404,8 @@ func _render_all(out_dir: String) -> void:
 		var path := out_dir.path_join(t[1] + ".png")
 		img.save_png(path)
 		print("RENDER ", path, " ", img.get_size())
+	time_of_day.hour = 12.0
+	await _render_extra(out_dir)
 	get_tree().quit()
 
 func _mean_luma(img: Image) -> float:

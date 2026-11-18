@@ -17,8 +17,22 @@ const MOUSE_SENS := 0.0025
 const MAX_SLOPE := 1.0
 ## Ab dieser Wassertiefe schwimmt man, darunter watet man am Grund.
 const SWIM_DEPTH := 1.1
-const SWIM_SPEED := 2.5
+const SWIM_SPEED := 2.0
+const SWIM_SPRINT_SPEED := 2.6
 const SWIM_RISE := 3.0
+## Schrittrhythmus: Vorwärtsgeschwindigkeit schwankt als 1 + A*sin(Phase); der
+## Mittelwert bleibt die Grundgeschwindigkeit, A < 1 hält die Bewegung vorwärts.
+const STEP_HZ := 1.9
+const STEP_SPRINT_HZ := 2.6
+const STEP_AMP := 0.30
+## Schwimmzug: langsamer Zyklus, deutlich grösserer Ausschlag.
+const STROKE_HZ := 0.65
+const STROKE_AMP := 0.80
+## Augenhöhe über dem Fuss beim Schwimmen: Auge 0,3 m über der Oberfläche.
+const SWIM_EYE_ABOVE_WATER := 0.3
+const EYE_BLEND := 6.0
+## Körperradius gegen Baumstämme.
+const BODY_RADIUS := 0.3
 
 var terrain: HeightField
 var camera: Camera3D
@@ -27,9 +41,13 @@ var pitch := 0.0
 var on_ground := false
 var in_water := false
 var swimming := false
+var vegetation: Vegetation
+var eye_height := EYE_HEIGHT
+var _gait_phase := 0.0
 
-func setup(field: HeightField) -> void:
+func setup(field: HeightField, veg: Vegetation = null) -> void:
 	terrain = field
+	vegetation = veg
 	camera = Camera3D.new()
 	camera.name = "Eyes"
 	camera.position = Vector3(0, EYE_HEIGHT, 0)
@@ -45,7 +63,7 @@ func place_at(x: float, z: float) -> void:
 
 ## Kopfhöhe über dem Gelände unter dem Spieler.
 func head_clearance() -> float:
-	return position.y + EYE_HEIGHT - terrain.height_at(position.x, position.z)
+	return position.y + eye_height - terrain.height_at(position.x, position.z)
 
 ## move: x = rechts/links, y = vor/zurück (−1..1), Blick nach yaw.
 func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
@@ -56,9 +74,17 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	swimming = in_water and depth > SWIM_DEPTH
 	var speed := SPRINT_SPEED if sprint else WALK_SPEED
 	if swimming:
-		speed = SWIM_SPEED
+		speed = SWIM_SPRINT_SPEED if sprint else SWIM_SPEED
 	elif in_water:
 		speed = WALK_SPEED * WADE_FACTOR
+	speed *= _gait_factor(delta, move, sprint)
+	# Augenhöhe: an Land 1,7 m, beim Schwimmen knapp über der Oberfläche; weicher Übergang.
+	var eye_target := EYE_HEIGHT
+	if swimming:
+		eye_target = SWIM_DEPTH + SWIM_EYE_ABOVE_WATER
+	eye_height = lerpf(eye_height, eye_target, minf(1.0, EYE_BLEND * delta))
+	if camera != null:
+		camera.position.y = eye_height
 	var basis_y := Basis(Vector3.UP, yaw)
 	var wish := basis_y * Vector3(move.x, 0.0, -move.y)
 	if wish.length() > 1.0:
@@ -66,20 +92,19 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	velocity.x = wish.x * speed
 	velocity.z = wish.z * speed
 	var was_grounded := on_ground
-	var jumped := jump and on_ground
+	var jumped := jump and on_ground and not in_water
 	if swimming:
 		# Auftrieb: Fußpunkt strebt zur Schwimmlage (Kopf knapp über Wasser);
 		# Leertaste taucht auf, Schwimmer sinkt nie unter den Grund.
 		on_ground = false
 		var float_y := surface - SWIM_DEPTH
 		velocity.y = clampf((float_y - position.y) * 4.0, -SWIM_RISE, SWIM_RISE)
-		if jump:
-			velocity.y = SWIM_RISE
 	else:
-		if jumped:
-			velocity.y = JUMP_SPEED * (0.6 if in_water else 1.0)
+		if jumped and not in_water:
+			velocity.y = JUMP_SPEED
 		velocity.y -= GRAVITY * delta
 	_move_horizontal(Vector2(velocity.x, velocity.z) * delta)
+	_push_out_of_trees()
 	position.y += velocity.y * delta
 	# Boden = Höhenkarte: nie darunter, Aufprall nullt die Fallgeschwindigkeit.
 	var floor_y := terrain.height_at(position.x, position.z)
@@ -94,6 +119,29 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	if on_ground and velocity.y < 0.0:
 		velocity.y = 0.0
 	rotation.y = yaw
+
+## Rhythmus nur beim Vorwärtslaufen; Stillstand und Rückwärts bleiben gleichmässig.
+## Die Phase läuft nur dann weiter, daher kein Sprung beim Anhalten/Losgehen.
+func _gait_factor(delta: float, move: Vector2, sprint: bool) -> float:
+	if move.y <= 0.0:
+		return 1.0
+	var hz := STEP_HZ
+	var amp := STEP_AMP
+	if swimming:
+		hz = STROKE_HZ
+		amp = STROKE_AMP
+	elif sprint:
+		hz = STEP_SPRINT_HZ
+	_gait_phase = fposmod(_gait_phase + TAU * hz * delta, TAU)
+	return 1.0 + amp * sin(_gait_phase) * minf(move.y, 1.0)
+
+## Baumstämme als Kreise (Raster-Lookup in Vegetation, keine Physik-Nodes).
+func _push_out_of_trees() -> void:
+	if vegetation == null:
+		return
+	var p := vegetation.push_out(Vector2(position.x, position.z), BODY_RADIUS)
+	position.x = p.x
+	position.z = p.y
 
 ## Horizontale Bewegung mit Steigungslimit: ein Schritt, dessen Zielgelände mehr
 ## als MAX_SLOPE über dem Fußpunkt liegt, wird gesperrt. Dann wird an der Wand

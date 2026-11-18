@@ -21,6 +21,11 @@ func _initialize() -> void:
 	_test_player_swims()
 	_test_time_of_day()
 	_test_vegetation()
+	_test_gait()
+	_test_swim_feel()
+	_test_tree_collision()
+	_test_tree_mesh_closed()
+	_test_near_grass()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -303,3 +308,221 @@ func _test_vegetation() -> void:
 	c.build(_field_from(cfg))
 	_expect(c.tree_xf != a.tree_xf, "anderer Seed, gleiche Baeume")
 	print("INFO Baeume ", a.tree_xf.size(), " Gras ", a.grass_xf.size())
+
+
+## Vorwärtsgeschwindigkeit je Schritt (Strecke entlang der Blickrichtung / dt).
+func _forward_speeds(p: PlayerController, steps: int, move: Vector2, sprint: bool) -> Array:
+	var speeds: Array[float] = []
+	var dir := Vector2(0, -1).rotated(-p.yaw)
+	var min_adv := 1e9
+	for k in steps:
+		var before := Vector2(p.position.x, p.position.z)
+		p.step(1.0 / 60.0, move, false, sprint)
+		var d := Vector2(p.position.x, p.position.z) - before
+		var adv := d.dot(dir * signf(move.y))
+		min_adv = minf(min_adv, adv)
+		speeds.append(adv * 60.0)
+	return [speeds, min_adv]
+
+func _mean_std(a: Array) -> Vector2:
+	var m := 0.0
+	for v in a:
+		m += v
+	m /= a.size()
+	var q := 0.0
+	for v in a:
+		q += (v - m) * (v - m)
+	return Vector2(m, sqrt(q / a.size()))
+
+## Ebene trockene Stelle für Gangtests.
+func _flat_spot(f: HeightField) -> Vector2:
+	for r in range(0, 400, 25):
+		for a in 16:
+			var x := cos(a / 16.0 * TAU) * r
+			var z := sin(a / 16.0 * TAU) * r
+			var ok := f.height_at(x, z) > f.water_level + 4.0
+			for k in range(0, 60, 4):
+				if not ok:
+					break
+				ok = absf(f.height_at(x, z - k) - f.height_at(x, z)) < 1.0 and f.height_at(x, z - k) > f.water_level + 4.0
+			if ok:
+				return Vector2(x, z)
+	return Vector2(50, -80)
+
+func _test_gait() -> void:
+	var f := _field(1337)
+	var s := _flat_spot(f)
+	var p := _player(f, s.x, s.y)
+	var r := _forward_speeds(p, 180, Vector2(0, 1), false)
+	var ms := _mean_std(r[0])
+	_expect(ms.y / ms.x > 0.12, "Schritt zu gleichmaessig: Std %.1f %%" % (100.0 * ms.y / ms.x))
+	_expect(absf(ms.x - PlayerController.WALK_SPEED) < PlayerController.WALK_SPEED * 0.10, "Mittel %.2f statt %.1f" % [ms.x, PlayerController.WALK_SPEED])
+	_expect(r[1] > -0.01, "Rueckwaertssprung %.3f m" % r[1])
+	var idle := _player(f, s.x, s.y)
+	var ri := _forward_speeds(idle, 60, Vector2.ZERO, false)
+	_expect(_mean_std(ri[0]).y < 0.001, "Stillstand schwankt")
+	var back := _player(f, s.x, s.y)
+	var rb := _forward_speeds(back, 120, Vector2(0, -1), false)
+	_expect(_mean_std(rb[0]).y < 0.001, "Rueckwaertslauf schwankt")
+	print("INFO Gang walk: mean %.2f std %.1f%%" % [ms.x, 100.0 * ms.y / ms.x])
+
+func _deep_spot(f: HeightField) -> Vector2:
+	var n := f.config.resolution
+	for j in range(40, n - 40, 5):
+		for i in range(40, n - 40, 5):
+			if f.heights[j * n + i] < f.water_level - 8.0:
+				return Vector2((i - n * 0.5) * f.cell, (j - n * 0.5) * f.cell)
+	return Vector2.ZERO
+
+func _test_swim_feel() -> void:
+	var f := _field(1337)
+	var d := _deep_spot(f)
+	var surface := f.water_surface_at(d.x, d.y)
+	var p := _player(f, d.x, d.y)
+	p.position.y = surface - 0.5
+	for k in 120:
+		p.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	_expect(p.swimming, "schwimmt nicht")
+	var eye_above := p.position.y + p.eye_height - surface
+	_expect(eye_above < 0.6 and eye_above > 0.0, "Auge %.2f m ueber Wasser" % eye_above)
+	# Übergang ohne Sprung: Kamerahöhe ändert sich pro Frame nur wenig.
+	var q := _player(f, d.x, d.y)
+	q.position.y = surface - 0.5
+	var last := q.eye_height
+	var jump := 0.0
+	for k in 120:
+		q.step(1.0 / 60.0, Vector2.ZERO, false, false)
+		jump = maxf(jump, absf(q.eye_height - last))
+		last = q.eye_height
+	_expect(jump < 0.1, "Kamerasprung %.3f m" % jump)
+	# Tempo und Zyklus
+	var sw := _forward_speeds(p, 240, Vector2(0, 1), false)
+	var sms := _mean_std(sw[0])
+	_expect(sms.x <= PlayerController.WALK_SPEED * 0.6, "Schwimmen zu schnell: %.2f" % sms.x)
+	var sp := _player(f, d.x, d.y)
+	sp.position.y = surface - 1.1
+	for k in 30:
+		sp.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	var fast := _mean_std(_forward_speeds(sp, 240, Vector2(0, 1), true)[0])
+	_expect(fast.x <= PlayerController.WALK_SPEED * 0.6, "Sprint-Schwimmen ueber 60 %%: %.2f" % fast.x)
+	_expect(fast.x > sms.x, "Sprint beschleunigt Schwimmen nicht (%.2f <= %.2f)" % [fast.x, sms.x])
+	var s := _flat_spot(f)
+	var walker := _player(f, s.x, s.y)
+	var wms := _mean_std(_forward_speeds(walker, 180, Vector2(0, 1), false)[0])
+	_expect(sms.y / sms.x > wms.y / wms.x, "Schwimmzyklus nicht ausgepraegter (%.2f vs %.2f)" % [sms.y / sms.x, wms.y / wms.x])
+	# Leertaste im Wasser: Höhe ändert sich nicht messbar.
+	var j := _player(f, d.x, d.y)
+	j.position.y = surface - 1.1
+	for k in 120:
+		j.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	var y0 := j.position.y
+	for k in 60:
+		j.step(1.0 / 60.0, Vector2.ZERO, true, false)
+	_expect(absf(j.position.y - y0) < 0.01, "Sprung im Wasser: %.3f m/s" % (j.position.y - y0))
+	# An Land unverändert 1,7 m
+	var land := _player(f, s.x, s.y)
+	for k in 30:
+		land.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	_expect(is_equal_approx(land.eye_height, 1.7) and absf(land.head_clearance() - 1.7) < 0.01, "Kopfhoehe an Land %.2f" % land.head_clearance())
+	print("INFO Schwimmen: Auge %.2f m, mean %.2f std %.1f%% (Lauf %.1f%%), Sprint %.2f" % [eye_above, sms.x, 100.0 * sms.y / sms.x, 100.0 * wms.y / wms.x, fast.x])
+
+func _test_tree_collision() -> void:
+	var v := _vegetation(1337)
+	_expect(v.tree_xf.size() > 0, "keine Baeume fuer Kollision")
+	var f := v.terrain
+	var hit := 0
+	var tested := 0
+	var min_ratio := 1e9
+	for idx in range(0, v.tree_xf.size(), maxi(1, v.tree_xf.size() / 12)):
+		var o := v.tree_xf[idx].origin
+		var rad: float = v._tree_radius[idx]
+		var p := PlayerController.new()
+		p.setup(f, v)
+		# 6 m vor dem Stamm starten, frontal (Blick auf die Stammachse)
+		p.place_at(o.x, o.z + 6.0)
+		p.yaw = 0.0
+		var closest := 1e9
+		for k in 200:
+			p.step(1.0 / 60.0, Vector2(0, 1), false, false)
+			closest = minf(closest, Vector2(p.position.x - o.x, p.position.z - o.z).length())
+		tested += 1
+		min_ratio = minf(min_ratio, closest - rad)
+		if closest < rad - 0.001:
+			hit += 1
+	_expect(tested > 0 and hit == 0, "%d von %d Baeumen durchdrungen" % [hit, tested])
+	# Gras/Buesche blockieren nicht: Raster kennt nur Baeume.
+	var g := v.grass_xf[0].origin
+	var free := v.push_out(Vector2(g.x, g.z), PlayerController.BODY_RADIUS)
+	var near_tree := false
+	for k in v.tree_xf.size():
+		if Vector2(v.tree_xf[k].origin.x - g.x, v.tree_xf[k].origin.z - g.z).length() < v._tree_radius[k] + PlayerController.BODY_RADIUS:
+			near_tree = true
+	if not near_tree:
+		_expect(free.is_equal_approx(Vector2(g.x, g.z)), "Gras blockiert")
+	print("INFO Baumkollision: ", tested, " Baeume getestet, geringster Abstand ueber Stammradius ", "%.3f" % min_ratio, " m, Raster-Zellen ", v._tree_grid.size(), ", CollisionShapes 0")
+
+func _test_tree_mesh_closed() -> void:
+	var v := _vegetation(1337)
+	var mesh: ArrayMesh = v.trees.multimesh.mesh
+	var arr := mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var key := func(p: Vector3) -> String:
+		return "%d,%d,%d" % [roundi(p.x * 1000.0), roundi(p.y * 1000.0), roundi(p.z * 1000.0)]
+	var undirected := {}
+	var directed := {}
+	var volume := 0.0
+	var degenerate := 0
+	for t in range(0, idx.size(), 3):
+		var ks := [key.call(verts[idx[t]]), key.call(verts[idx[t + 1]]), key.call(verts[idx[t + 2]])]
+		if ks[0] == ks[1] or ks[1] == ks[2] or ks[0] == ks[2]:
+			degenerate += 1
+		volume += verts[idx[t]].dot(verts[idx[t + 1]].cross(verts[idx[t + 2]])) / 6.0
+		for e in 3:
+			var a: String = ks[e]
+			var b: String = ks[(e + 1) % 3]
+			var u := a + "|" + b if a < b else b + "|" + a
+			undirected[u] = int(undirected.get(u, 0)) + 1
+			directed[a + ">" + b] = int(directed.get(a + ">" + b, 0)) + 1
+	var bad := 0
+	for u in undirected:
+		if undirected[u] != 2:
+			bad += 1
+	var bad_dir := 0
+	for d in directed:
+		if directed[d] != 1:
+			bad_dir += 1
+	_expect(degenerate == 0, "%d degenerierte Dreiecke" % degenerate)
+	_expect(bad == 0, "%d Kanten nicht genau zweimal verwendet (von %d)" % [bad, undirected.size()])
+	_expect(bad_dir == 0, "%d Kanten mit inkonsistenter Wicklung" % bad_dir)
+	_expect(volume < 0.0, "Wicklung zeigt nach innen (Volumen %.2f)" % volume)
+	print("INFO Baum-Mesh: ", undirected.size(), " Kanten, alle genau 2x, Volumen %.1f m3" % absf(volume))
+
+func _test_near_grass() -> void:
+	var a := _vegetation(1337)
+	var b := _vegetation(1337)
+	# Wiese suchen: mehrere Zentren, dort Nah-Gras bauen
+	var total_max := 0
+	var any := false
+	for c in [Vector3(0, 0, 0), Vector3(200, 0, -150), Vector3(-250, 0, 100)]:
+		a.update_near_grass(c)
+		b.update_near_grass(c)
+		any = any or a.near_xf.size() > 0
+		total_max = maxi(total_max, a.grass_total())
+		_expect(a.near_xf == b.near_xf, "Nah-Gras nicht deterministisch")
+		_expect(a.near_xf.size() <= Vegetation.NEAR_MAX, "Nah-Gras ueber Limit")
+	_expect(any, "kein Nah-Gras")
+	_expect(total_max < 25000, "Gras-Instanzen %d >= 25000" % total_max)
+	# Reihenfolge der Bewegung darf nichts ändern
+	var c2 := _vegetation(1337)
+	c2.update_near_grass(Vector3(900, 0, 900))
+	c2.update_near_grass(Vector3(200, 0, -150))
+	var d := _vegetation(1337)
+	d.update_near_grass(Vector3(200, 0, -150))
+	_expect(c2.near_xf == d.near_xf, "Nah-Gras haengt vom Weg ab")
+	var mm := 0
+	for ch in a.get_children():
+		if ch is MultiMeshInstance3D:
+			mm += 1
+	_expect(mm == 3, "MultiMesh-Zahl %d statt 3 (Baeume, Gras, Nah-Gras)" % mm)
+	print("INFO Gras: fern ", a.grass_xf.size(), ", nah max ", total_max - a.grass_xf.size(), ", gesamt max ", total_max)
