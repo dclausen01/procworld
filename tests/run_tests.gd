@@ -39,6 +39,9 @@ func _initialize() -> void:
 	_test_clusters()
 	_test_roof_rotation()
 	_test_wind_material()
+	_test_savegame_roundtrip()
+	_test_savegame_reject()
+	_test_seed_parse()
 	# Eingabetests brauchen Nodes im Baum: erst nach dem ersten Frame (root ist in _initialize noch nicht im Baum).
 	await _test_remove_input()
 	if failures.is_empty():
@@ -1386,3 +1389,137 @@ func _test_wind_material() -> void:
 		base = minf(base, p3.y)
 	_expect(is_equal_approx(base, 0.0) and top <= 0.95 + 1e-4, "Halmgeometrie: Fuss %.3f, Spitze %.3f (Shader erwartet 0 .. 0,95)" % [base, top])
 	print("INFO Wind: Material geteilt, Uniforms vorhanden, Halm y %.2f .. %.2f, Spitzenauslenkung %.3f m" % [base, top, float(m.get_string(1)) * 1.35])
+
+
+# ---------------------------------------------------------------- T28 Savegame
+
+## Spielwelt in Teilen (ohne Szene): Welt, Ernte, Bauer, Spieler, Uhr.
+func _sg_world(seed_value: int) -> Dictionary:
+	var cfg := WorldConfig.new()
+	cfg.world_seed = seed_value
+	var f := _field_from(cfg)
+	var veg := Vegetation.new()
+	veg.build(f)
+	var inv := Inventory.new()
+	var g := Gathering.new()
+	g.setup(veg, inv)
+	var b := Builder.new()
+	b.setup(f, inv)
+	b.active = true
+	var pl := PlayerController.new()
+	pl.setup(f, veg)
+	return {"cfg": cfg, "f": f, "veg": veg, "inv": inv, "g": g, "b": b, "pl": pl, "tod": TimeOfDay.new()}
+
+func _sg_capture(w: Dictionary) -> Dictionary:
+	return Savegame.capture(w["cfg"], w["pl"], w["tod"], w["inv"], w["b"], w["g"])
+
+func _test_savegame_roundtrip() -> void:
+	var a := _sg_world(1337)
+	var inv: Inventory = a["inv"]
+	inv.add(&"wood", 40)
+	inv.add(&"stone", 40)
+	inv.add(&"fiber", 40)
+	var f: HeightField = a["f"]
+	var s := _flat_spot(f)
+	var ox := snappedf(s.x, 2.0)
+	var oz := snappedf(s.y, 2.0)
+	var b: Builder = a["b"]
+	var aim := Vector3(ox, f.height_at(ox, oz), oz)
+	_expect(b.place(&"floor", aim, 0) >= 0, "T28: Boden nicht setzbar")
+	_expect(b.place(&"wall", aim + Vector3(0, 0.3, 2.0), 1) >= 0, "T28: Wand nicht setzbar")
+	var g: Gathering = a["g"]
+	var wood := _isolated(g, &"wood")
+	var rock := _isolated(g, &"stone")
+	g.harvest(g.positions[wood])
+	g.advance(30.0)
+	g.harvest(g.positions[rock])
+	var pl: PlayerController = a["pl"]
+	pl.place_at(12.5, -7.25)
+	pl.yaw = 1.25
+	pl.pitch = -0.4
+	(a["tod"] as TimeOfDay).hour = 17.5
+	var d1 := _sg_capture(a)
+	var text := Savegame.to_text(d1)
+	var parsed := Savegame.parse(text)
+	_expect(parsed["ok"], "T28: eigener Spielstand nicht lesbar: " + str(parsed["error"]))
+	if not parsed["ok"]:
+		return
+	var c := _sg_world(1337)
+	_expect(Savegame.gen_mismatch(parsed["data"], c["cfg"]) == "", "T28: Welt-Parameter faelschlich abweichend")
+	var err := Savegame.apply(parsed["data"], c["pl"], c["tod"], c["inv"], c["b"], c["g"])
+	_expect(err == "", "T28: apply: " + err)
+	# Erst nach dem Wiederherstellen erfasst, muss identisch sein (Text-Vergleich deckt alles ab).
+	var d2 := _sg_capture(c)
+	_expect(Savegame.to_text(d2) == text, "T28: Rundlauf veraendert den Zustand")
+	_expect((c["inv"] as Inventory).items == inv.items, "T28: Inventar nach Rundlauf anders")
+	_expect((c["b"] as Builder).pieces.size() == 2, "T28: Module nach Rundlauf: %d" % (c["b"] as Builder).pieces.size())
+	var cg: Gathering = c["g"]
+	_expect(not cg.is_ready(wood) and not cg.is_ready(rock), "T28: Ernte-Knoten nicht als leer wiederhergestellt")
+	_expect(is_equal_approx(cg.regrow_at[wood] - cg.clock, 60.0), "T28: Restzeit Holz %f" % (cg.regrow_at[wood] - cg.clock))
+	cg.advance(60.5)
+	_expect(cg.is_ready(wood) and not cg.is_ready(rock), "T28: Nachwachsen nach Laden falsch")
+	_expect(is_equal_approx((c["tod"] as TimeOfDay).hour, 17.5), "T28: Stunde")
+	_expect((c["pl"] as PlayerController).position.is_equal_approx(pl.position), "T28: Spielerposition")
+	# Neues Setzen nach dem Laden vergibt keine doppelte uid.
+	var uid: int = (c["b"] as Builder).place(&"floor", aim + Vector3(4, 0, 0), 0)
+	_expect(uid > 0 and uid != b.pieces[0]["uid"] and uid != b.pieces[1]["uid"], "T28: uid-Kollision nach Laden")
+	# Datei: atomar schreiben, .bak beim zweiten Schreiben.
+	var path := "user://test_save.json"
+	DirAccess.remove_absolute(path + ".bak")
+	_expect(Savegame.write(d1, path), "T28: Schreiben")
+	_expect(not FileAccess.file_exists(path + ".tmp"), "T28: tmp-Datei bleibt liegen")
+	_expect(Savegame.write(d1, path) and FileAccess.file_exists(path + ".bak"), "T28: kein .bak")
+	_expect(Savegame.read(path)["ok"], "T28: Lesen aus Datei")
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path + ".bak")
+	_expect(not Savegame.read(path)["ok"], "T28: fehlende Datei gilt als vorhanden")
+
+func _test_savegame_reject() -> void:
+	var a := _sg_world(1337)
+	var good: Dictionary = _sg_capture(a)
+	_expect(good["version"] == Savegame.SAVE_VERSION, "T28: Version fehlt im Spielstand")
+	var newer := good.duplicate(true)
+	newer["version"] = Savegame.SAVE_VERSION + 1
+	var r := Savegame.parse(Savegame.to_text(newer))
+	_expect(not r["ok"] and "neuer" in r["error"], "T28: hoehere Version nicht abgelehnt: " + str(r["error"]))
+	_expect(not Savegame.parse("{kaputt")["ok"], "T28: kaputtes JSON akzeptiert")
+	_expect(not Savegame.parse("[1,2]")["ok"], "T28: Array als Spielstand akzeptiert")
+	var nov := good.duplicate(true)
+	nov.erase("version")
+	_expect(not Savegame.parse(Savegame.to_text(nov))["ok"], "T28: ohne Version akzeptiert")
+	var missing := good.duplicate(true)
+	missing.erase("inventory")
+	var rm := Savegame.parse(Savegame.to_text(missing))
+	_expect(not rm["ok"] and "inventory" in rm["error"], "T28: fehlendes Feld nicht gemeldet")
+	# Abweichende Generator-Parameter.
+	var other := WorldConfig.new()
+	other.max_height_m = 200.0
+	_expect(Savegame.gen_mismatch(good, other) != "", "T28: abweichende Parameter nicht erkannt")
+	_expect(Savegame.gen_mismatch(good, a["cfg"]) == "", "T28: gleiche Parameter als abweichend")
+	# Knotenzahl passt nicht: Fehler, Zustand unveraendert.
+	var bad := good.duplicate(true)
+	bad["gathering"]["nodes"] = 5
+	(a["inv"] as Inventory).add(&"wood", 7)
+	var err := Savegame.apply(bad, a["pl"], a["tod"], a["inv"], a["b"], a["g"])
+	_expect(err != "" and (a["inv"] as Inventory).count(&"wood") == 7, "T28: apply bei Knotenzahl-Abweichung veraendert Zustand")
+	# Altformat Version 0: "time" statt "hour" wird migriert.
+	var v0 := good.duplicate(true)
+	v0["version"] = 0
+	v0["time"] = 6.5
+	v0.erase("hour")
+	var m := Savegame.parse(Savegame.to_text(v0))
+	_expect(m["ok"] and is_equal_approx(float(m["data"]["hour"]), 6.5) and m["data"]["version"] == Savegame.SAVE_VERSION,
+			"T28: Migration v0 -> v1 fehlgeschlagen: " + str(m["error"]))
+
+func _test_seed_parse() -> void:
+	_expect(Savegame.parse_seed("1337") == 1337, "T28: Zahl-Seed")
+	_expect(Savegame.parse_seed("  42 ") == 42, "T28: Zahl-Seed mit Leerraum")
+	_expect(Savegame.parse_seed("-7") == -7, "T28: negative Zahl")
+	var h1 := Savegame.parse_seed("Hallo Welt")
+	_expect(h1 == Savegame.parse_seed("Hallo Welt") and h1 != Savegame.parse_seed("hallo welt") and h1 >= 0, "T28: Text-Seed nicht deterministisch/unterscheidbar")
+	var r1 := RandomNumberGenerator.new()
+	r1.seed = 1
+	var r2 := RandomNumberGenerator.new()
+	r2.seed = 2
+	_expect(Savegame.parse_seed("", r1) != Savegame.parse_seed("", r2), "T28: leerer Seed nicht zufaellig")
+	_expect(Savegame.parse_seed("99999999999999999999") >= 0, "T28: zu lange Zahl wird nicht gehasht")

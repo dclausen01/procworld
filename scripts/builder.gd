@@ -36,6 +36,17 @@ func setup(field: HeightField, inv: Inventory, cam: Camera3D = null) -> void:
 
 # ---------------------------------------------------------------- Zustand
 
+## Ersetzt alle Module durch einen gespeicherten Satz (Savegame). Stützstatus wird neu berechnet.
+func restore(saved: Array[Dictionary], next_uid: int) -> void:
+	for uid in _nodes:
+		_nodes[uid].queue_free()
+	_nodes.clear()
+	pieces = saved
+	_next_uid = next_uid
+	for p in pieces:
+		_spawn_node(p)
+	_refresh_support()
+
 func toggle_build() -> void:
 	active = not active
 	message = ""

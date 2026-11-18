@@ -80,6 +80,20 @@ func harvest(p: Vector3) -> int:
 func is_ready(id: int) -> bool:
 	return regrow_at[id] <= 0.0
 
+## Stellt nachwachsende Knoten aus einem Spielstand wieder her: {id: Restzeit in s}. Alle anderen sind bereit.
+func restore(remaining: Dictionary) -> void:
+	for id in kinds.size():
+		if regrow_at[id] > 0.0:
+			regrow_at[id] = 0.0
+			vegetation.set_node_active(kinds[id], indices[id], true)
+	_pending.clear()
+	for id: int in remaining:
+		if id < 0 or id >= kinds.size():
+			continue
+		regrow_at[id] = clock + maxf(float(remaining[id]), 0.001)
+		_pending.append(id)
+		vegetation.set_node_active(kinds[id], indices[id], false)
+
 ## Lässt die simulierte Zeit laufen und lässt fällige Knoten nachwachsen.
 func advance(dt: float) -> void:
 	clock += dt

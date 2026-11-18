@@ -1,0 +1,152 @@
+class_name Savegame
+extends RefCounted
+
+## Spielstand als JSON mit Versionsnummer. capture()/apply() arbeiten auf den
+## Spielobjekten (Inventar, Builder, Gathering, Spieler, TimeOfDay), damit Tests
+## ohne Szene rundlaufen. Reihenfolge der Ernte-Knoten ist durch den Seed fest.
+
+const SAVE_VERSION := 1
+const PATH := "user://savegame.json"
+const GEN_KEYS := ["size_m", "resolution", "max_height_m", "sea_fraction"]
+
+# ---------------------------------------------------------------- Seed
+
+## Ganze Zahl direkt, anderer Text deterministisch gehasht, leer = zufällig (rng optional für Tests).
+static func parse_seed(text: String, rng: RandomNumberGenerator = null) -> int:
+	var t := text.strip_edges()
+	if t.is_empty():
+		if rng == null:
+			rng = RandomNumberGenerator.new()
+			rng.randomize()
+		return rng.randi() & 0x7fffffff
+	if t.is_valid_int() and t.length() < 18:
+		return t.to_int()
+	var h := 5381
+	for c in t.to_utf8_buffer():
+		h = (h * 33 + c) & 0x7fffffff
+	return h
+
+# ---------------------------------------------------------------- Erfassen
+
+static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDay, inv: Inventory,
+		builder: Builder, gathering: Gathering) -> Dictionary:
+	var items := {}
+	for k in inv.items:
+		items[str(k)] = int(inv.items[k])
+	var pieces := []
+	for p in builder.pieces:
+		pieces.append({"uid": p["uid"], "id": str(p["id"]), "pos": _v3(p["pos"]), "rot": p["rot"]})
+	var regrow := []
+	for id in gathering.regrow_at.size():
+		if gathering.regrow_at[id] > 0.0:
+			regrow.append([id, gathering.regrow_at[id] - gathering.clock])
+	var gen := {}
+	for k in GEN_KEYS:
+		gen[k] = config.get(k)
+	return {
+		"version": SAVE_VERSION,
+		"seed": config.world_seed,
+		"gen": gen,
+		"player": {"pos": _v3(player.position), "yaw": player.yaw, "pitch": player.pitch},
+		"hour": tod.hour,
+		"inventory": items,
+		"builder": {"pieces": pieces, "next_uid": builder._next_uid},
+		"gathering": {"nodes": gathering.kinds.size(), "regrow": regrow},
+	}
+
+static func _v3(v: Vector3) -> Array:
+	return [v.x, v.y, v.z]
+
+static func _to_v3(a: Array) -> Vector3:
+	return Vector3(float(a[0]), float(a[1]), float(a[2]))
+
+# ---------------------------------------------------------------- Text, Datei
+
+static func to_text(d: Dictionary) -> String:
+	return JSON.stringify(d, "\t")
+
+## {ok, data, error}. Prüft Version, Pflichtfelder; zieht Altformate hoch.
+static func parse(text: String) -> Dictionary:
+	var json := JSON.new()
+	if json.parse(text) != OK or typeof(json.data) != TYPE_DICTIONARY:
+		return {"ok": false, "data": {}, "error": "Spielstand unlesbar (kein gültiges JSON)"}
+	var d: Dictionary = json.data
+	if not d.has("version"):
+		return {"ok": false, "data": {}, "error": "Spielstand ohne Versionsnummer"}
+	var v := int(d["version"])
+	if v > SAVE_VERSION:
+		return {"ok": false, "data": {}, "error": "Spielstand ist neuer (Version %d) als dieses Spiel (%d)" % [v, SAVE_VERSION]}
+	if v < 0:
+		return {"ok": false, "data": {}, "error": "Ungültige Versionsnummer %d" % v}
+	d = _migrate(d, v)
+	for key in ["seed", "gen", "player", "hour", "inventory", "builder", "gathering"]:
+		if not d.has(key):
+			return {"ok": false, "data": {}, "error": "Spielstand unvollständig (Feld '%s' fehlt)" % key}
+	var pl: Variant = d["player"]
+	if typeof(pl) != TYPE_DICTIONARY or not pl.has("pos") or typeof(pl["pos"]) != TYPE_ARRAY or pl["pos"].size() != 3:
+		return {"ok": false, "data": {}, "error": "Spielstand unvollständig (Spielerposition)"}
+	return {"ok": true, "data": d, "error": ""}
+
+## Ein Schritt je Version. v0 (vor Einführung der Versionsnummer, nur im Test): "time" statt "hour".
+static func _migrate(d: Dictionary, from: int) -> Dictionary:
+	if from < 1:
+		if d.has("time") and not d.has("hour"):
+			d["hour"] = d["time"]
+			d.erase("time")
+		d["version"] = 1
+	return d
+
+## Welt-Parameter des Spielstands gegen die aktuelle Konfiguration. Leer = passt.
+static func gen_mismatch(d: Dictionary, config: WorldConfig) -> String:
+	var gen: Dictionary = d["gen"]
+	for k in GEN_KEYS:
+		if not gen.has(k) or not is_equal_approx(float(gen[k]), float(config.get(k))):
+			return "Welt-Parameter '%s' weichen vom Spielstand ab" % k
+	return ""
+
+static func write(d: Dictionary, path: String = PATH) -> bool:
+	var tmp := path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(to_text(d))
+	f.close()
+	if FileAccess.file_exists(path):
+		DirAccess.copy_absolute(path, path + ".bak")
+	return DirAccess.rename_absolute(tmp, path) == OK
+
+static func read(path: String = PATH) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {"ok": false, "data": {}, "error": "Kein Spielstand vorhanden"}
+	return parse(FileAccess.get_file_as_string(path))
+
+# ---------------------------------------------------------------- Anwenden
+
+## Setzt Inventar, Module, Ernte, Spieler und Zeit. Vorher parse()/gen_mismatch() prüfen;
+## gibt Fehlertext zurück (leer = ok), bevor etwas verändert wird, wenn die Knotenzahl nicht passt.
+static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: Inventory,
+		builder: Builder, gathering: Gathering) -> String:
+	if int(d["gathering"]["nodes"]) != gathering.kinds.size():
+		return "Ernte-Knoten passen nicht zur Welt (%d gespeichert, %d vorhanden)" % [int(d["gathering"]["nodes"]), gathering.kinds.size()]
+	inv.items.clear()
+	for k in d["inventory"]:
+		inv.items[StringName(k)] = int(d["inventory"][k])
+	var pieces: Array[Dictionary] = []
+	for p in d["builder"]["pieces"]:
+		pieces.append({"uid": int(p["uid"]), "id": StringName(p["id"]), "pos": _to_v3(p["pos"]),
+				"rot": int(p["rot"]), "supported": true})
+	builder.restore(pieces, int(d["builder"]["next_uid"]))
+	var regrow := {}
+	for e in d["gathering"]["regrow"]:
+		regrow[int(e[0])] = float(e[1])
+	gathering.restore(regrow)
+	var pl: Dictionary = d["player"]
+	player.position = _to_v3(pl["pos"])
+	player.velocity = Vector3.ZERO
+	player.yaw = float(pl.get("yaw", 0.0))
+	player.pitch = float(pl.get("pitch", 0.0))
+	player.rotation.y = player.yaw
+	if player.camera != null:
+		player.camera.rotation.x = player.pitch
+	tod.hour = float(d["hour"])
+	return ""

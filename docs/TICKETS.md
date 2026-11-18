@@ -640,3 +640,42 @@ Bewegung über Zeit (nur zwei Standbilder), Verhalten des Gras-Mesh-Alterns an d
 Luma 0,3656 / 0,3662; Draw-Calls: Gras kostet 2 (fern + nah, wie vorher; absolute Zahl hängt vom Bildinhalt ab: 45 allein, 63 nach dem Hüttenaufbau im Vollrender — meine erste Fassung des Checks verglich absolut und schlug im Vollrender fehl); Test `_test_wind_material`: Material geteilt, Uniforms da, Halm
 y 0 .. 0,95 passt zu `blade_height`.
 
+
+# Woche 2 — Haltbarkeit und Gefühl
+
+## T28 — Savegame mit Versionsnummer + Seed-Eingabe
+
+Ziel: Spielstand überlebt Neustart; Welt-Seed ist vor dem Start wählbar.
+
+Abnahme:
+- `Savegame` (`scripts/savegame.gd`) schreibt/liest JSON (`user://savegame.json`) mit Feld `version`
+  (Konstante `SAVE_VERSION`). Gespeichert: Seed + Generator-Parameter (size_m, resolution, max_height_m,
+  sea_fraction), Spielerposition/-blick, Tageszeit, Inventar, gesetzte Module (inkl. nächste uid),
+  Ernte-Zustand (nachwachsende Knoten mit Restzeit, Gathering-Uhr).
+- Test: Rundlauf — Zustand erfassen, als Text serialisieren, parsen, in frische Objekte anwenden:
+  Inventar, Module (uid, id, pos, rot), Ernte-Knoten, Spieler, Stunde sind gleich.
+- Test: Versionsprüfung — Datei mit höherer Version, kaputtes JSON, fehlende Pflichtfelder und abweichende
+  Generator-Parameter werden mit Fehlertext abgelehnt (kein Absturz, Spielzustand unverändert);
+  Version 0 (Altformat im Test) wird über `_migrate` hochgezogen.
+- Schreiben ist atomar (temporäre Datei, dann umbenennen); vorheriger Stand bleibt als `.bak`.
+- Seed-Eingabe: Startmenü (nur Normalmodus) mit Seed-Feld, „Neue Welt“, „Fortsetzen“ (nur wenn Spielstand da,
+  zeigt dessen Seed). Seed-Text: ganze Zahl wird direkt genutzt, anderer Text wird deterministisch gehasht,
+  leer = zufällig. Test: `parse_seed` für alle drei Fälle. CLI `-- --seed N` überspringt das Menü.
+- Speichern: Autosave alle 60 s, F5 manuell, beim Schliessen; HUD-Meldung.
+- Bestehende Tests und Renders unverändert grün.
+
+**Umsetzung (T28):** `scripts/savegame.gd` (`Savegame`): `capture`/`apply` auf den Spielobjekten, `parse` mit
+Versions- und Pflichtfeldprüfung, `_migrate` (ein Schritt je Version; v0 → v1 nur im Test belegt, es gibt kein
+echtes Altformat), `gen_mismatch` gegen die Generator-Parameter, `write` atomar (`.tmp` → umbenennen, vorheriger
+Stand als `.bak`). `Builder.restore` und `Gathering.restore` neu. Ernte-Knoten werden über ihre Index-Reihenfolge
+gespeichert (nur nachwachsende, mit Restzeit); das gilt nur, solange der Seed dieselbe Knotenzahl erzeugt —
+deshalb steht die Knotenzahl im Spielstand, bei Abweichung lehnt `apply` ab, bevor etwas verändert wird.
+Startmenü in `world.gd` (`_start_menu`), nur im Normalmodus; `-- --seed N` überspringt es; Render-Modus unberührt.
+Autosave 60 s, F5, beim Schliessen (`set_auto_accept_quit(false)`). **Tests:** `_test_savegame_roundtrip` (Text-Gleichheit
+nach Erfassen → Text → Anwenden → Erfassen, Restzeit, Nachwachsen, uid-Kollision, Datei/`.bak`), `_test_savegame_reject`,
+`_test_seed_parse`; `tools/test.sh` grün; T27-Render unverändert grün. **Per Skript geprüft (nicht im Testlauf):**
+Speichern aus der echten Szene, Laden mit `pending_save`, Menü mit simuliertem Klick auf „Neue Welt“.
+**Nicht geprüft:** echter Mausklick/Tastendruck F5, Schliessen per Fensterkreuz, Menü-Optik (kein Screenshot),
+Spielstand-Pfad auf Mac/Windows. **Bekannt:** Spieler-Y wird mitgespeichert, aber Sturzzustand/Schwimmen nicht;
+Mondphase/Tageslauf läuft nach dem Laden ab gespeicherter Stunde weiter. Ein gesetzter, nicht erreichbarer Spielstand
+(Seed passt, Parameter nicht) wird im Menü ausgegraut mit Begründung.

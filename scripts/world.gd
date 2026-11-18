@@ -36,9 +36,25 @@ const SUN_DISC_DEG := 2.0
 const SUN_GLOW_DEG := 25.0
 const SUN_CURVE := 0.04
 
+## T28: Spielstand, der nach dem Aufbau der Welt angewendet wird (leer = neue Welt).
+var pending_save := {}
+var _autosave_t := 0.0
+var _save_msg := ""
+var _save_msg_t := 0.0
+const AUTOSAVE_S := 60.0
+
 func _ready() -> void:
 	if config == null:
 		config = WorldConfig.new()
+	get_tree().set_auto_accept_quit(false)
+
+	var cli := OS.get_cmdline_user_args()
+	if not cli.has("--render"):
+		var si := cli.find("--seed")
+		if si >= 0 and cli.size() > si + 1:
+			config.world_seed = Savegame.parse_seed(cli[si + 1])
+		else:
+			await _start_menu()
 
 	terrain = HeightField.new()
 	terrain.name = "HeightField"
@@ -104,6 +120,12 @@ func _spawn_player() -> void:
 	player.builder = builder
 	_build_hud()
 	player.camera.current = true
+	if not pending_save.is_empty():
+		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering)
+		_toast("Spielstand geladen" if err == "" else "Laden fehlgeschlagen: " + err)
+		pending_save = {}
+	else:
+		_toast("Neue Welt, Seed %d" % config.world_seed)
 
 ## HUD oben links: Inventar als Text.
 func _build_hud() -> void:
@@ -117,9 +139,93 @@ func _build_hud() -> void:
 	hud_label.add_theme_constant_override("outline_size", 6)
 	layer.add_child(hud_label)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if hud_label != null:
-		hud_label.text = inventory.hud_text() + "\n[E] ernten   " + builder.hud_text()
+		hud_label.text = inventory.hud_text() + "\n[E] ernten   " + builder.hud_text() + "   [F5] speichern"
+		if _save_msg_t > 0.0:
+			_save_msg_t -= delta
+			hud_label.text += "\n" + _save_msg
+	if player != null:
+		_autosave_t += delta
+		if _autosave_t >= AUTOSAVE_S:
+			save_game()
+
+func _toast(msg: String) -> void:
+	_save_msg = msg
+	_save_msg_t = 4.0
+
+## Speichert den Spielstand. Gibt true bei Erfolg zurueck.
+func save_game() -> bool:
+	_autosave_t = 0.0
+	if player == null:
+		return false
+	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering)
+	var ok := Savegame.write(d)
+	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
+	return ok
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5:
+		save_game()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		save_game()
+		get_tree().quit()
+
+## Startmenue: Seed-Feld, "Neue Welt", "Fortsetzen" (nur mit gueltigem Spielstand). Kehrt zurueck, wenn gewaehlt.
+func _start_menu() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var bg := ColorRect.new()
+	bg.color = Color(0.08, 0.10, 0.13)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(bg)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.custom_minimum_size = Vector2(380, 0)
+	box.position = Vector2(-190, -140)
+	box.add_theme_constant_override("separation", 12)
+	bg.add_child(box)
+	var title := Label.new()
+	title.text = "ProcWorld"
+	title.add_theme_font_size_override("font_size", 40)
+	box.add_child(title)
+	var seed_edit := LineEdit.new()
+	seed_edit.placeholder_text = "Seed (Zahl oder Text, leer = zufaellig)"
+	box.add_child(seed_edit)
+	var new_btn := Button.new()
+	new_btn.text = "Neue Welt"
+	box.add_child(new_btn)
+	var cont_btn := Button.new()
+	var info := Label.new()
+	var saved := Savegame.read()
+	var mismatch := ""
+	if saved["ok"]:
+		mismatch = Savegame.gen_mismatch(saved["data"], config)
+	if saved["ok"] and mismatch == "":
+		cont_btn.text = "Fortsetzen (Seed %d)" % int(saved["data"]["seed"])
+	else:
+		cont_btn.text = "Fortsetzen"
+		cont_btn.disabled = true
+		if FileAccess.file_exists(Savegame.PATH):
+			info.text = mismatch if saved["ok"] else str(saved["error"])
+			info.autowrap_mode = TextServer.AUTOWRAP_WORD
+	box.add_child(cont_btn)
+	box.add_child(info)
+	var choice := [0]
+	new_btn.pressed.connect(func(): choice[0] = 1)
+	seed_edit.text_submitted.connect(func(_t): choice[0] = 1)
+	cont_btn.pressed.connect(func(): choice[0] = 2)
+	seed_edit.grab_focus()
+	while choice[0] == 0:
+		await get_tree().process_frame
+	if choice[0] == 2:
+		pending_save = saved["data"]
+		config.world_seed = int(pending_save["seed"])
+	else:
+		config.world_seed = Savegame.parse_seed(seed_edit.text)
+	layer.queue_free()
 
 func _build_water() -> void:
 	var plane := PlaneMesh.new()
