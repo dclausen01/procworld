@@ -54,3 +54,17 @@ Feuchte (keine Bäume über der Schneegrenze, keine im Wasser).
 
 Abnahme: Render zeigt Baumgruppen in Tälern; Baumzahl im Test > 0 und
 deterministisch; Draw-Calls bleiben unter 20 (ein MultiMesh pro Typ).
+
+## T5 — Spielbare Nacht (Mondlicht)
+
+Problem: Bei 21:00 lag die mittlere Bildhelligkeit bei 11,8/255, alles schwarz.
+Lösung: zweites `DirectionalLight3D` (Mond, kühles Blau, steht der Sonne
+gegenüber, Schatten) in `TimeOfDay`, Nacht-Ambient 0,06 → 0,30, hellere
+Nacht-Himmels-/Nebelfarben. Tag bleibt unverändert.
+
+Abnahme (gemessen, `MEAN_LUMA` aus `tools/render.sh`, 0–1):
+- 21:00 (`07_time_2100`): 0,190 ≈ 48,6/255 (vorher 11,8/255, ca. 4×)
+- 02:00 (`09_night_0200`): 0,112 ≈ 28,5/255
+- Tag zum Vergleich: 08:00 0,68, 13:00 0,66 — Nacht wirkt klar nicht wie Tag.
+- Renders zeigen Gipfelkanten, Silhouetten, Seen und Baumgruppen im Mondlicht.
+- Test: `moon_energy` nachts > 0,2, am Tag < 0,01; Nacht-Ambient im Bereich 0,1–0,35.

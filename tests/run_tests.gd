@@ -250,6 +250,8 @@ func _test_time_of_day() -> void:
 	_expect(night < 0.01, "Nacht nicht dunkel: %.3f" % night)
 	_expect(tod.sun_color(8.0).b < tod.sun_color(13.0).b - 0.05, "Morgenlicht nicht waermer als Mittag")
 	_expect(tod.elevation(13.0) > 0.8 and tod.elevation(21.0) < 0.0, "Sonnenstand falsch")
+	_expect(tod.moon_energy(21.0) > 0.2 and tod.moon_energy(2.0) > 0.2, "Mond nachts zu schwach: %.2f %.2f" % [tod.moon_energy(21.0), tod.moon_energy(2.0)])
+	_expect(tod.moon_energy(13.0) < 0.01, "Mond am Tag an")
 	tod.hour = 13.0
 	var noon_dir := -sun.basis.z
 	tod.hour = 8.0
@@ -258,7 +260,7 @@ func _test_time_of_day() -> void:
 	var top_day := sky.sky_top_color
 	tod.hour = 21.0
 	_expect(sky.sky_top_color.get_luminance() < top_day.get_luminance() * 0.2, "Himmel folgt nicht")
-	_expect(is_equal_approx(env.ambient_light_energy, 0.06) or env.ambient_light_energy < 0.2, "Umgebungslicht folgt nicht")
+	_expect(env.ambient_light_energy < 0.35 and env.ambient_light_energy > 0.1, "Umgebungslicht nachts nicht im Mondlicht-Bereich: %.2f" % env.ambient_light_energy)
 	sun.free()
 	tod.free()
 

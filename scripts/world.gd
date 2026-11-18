@@ -15,6 +15,7 @@ var player: PlayerController
 var env: Environment
 var sky_mat: ProceduralSkyMaterial
 var time_of_day: TimeOfDay
+var moon: DirectionalLight3D
 var vegetation: Vegetation
 
 func _ready() -> void:
@@ -35,6 +36,7 @@ func _ready() -> void:
 	_build_environment()
 	_build_sun()
 	_build_camera()
+	_build_moon()
 	_build_time_of_day()
 
 	var args := OS.get_cmdline_user_args()
@@ -157,11 +159,18 @@ func _build_sun() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 
+func _build_moon() -> void:
+	moon = DirectionalLight3D.new()
+	moon.name = "Moon"
+	moon.light_energy = 0.0
+	moon.light_color = Color(0.55, 0.68, 1.0)
+	add_child(moon)
+
 func _build_time_of_day() -> void:
 	time_of_day = TimeOfDay.new()
 	time_of_day.name = "TimeOfDay"
 	add_child(time_of_day)
-	time_of_day.setup(sun, env, sky_mat)
+	time_of_day.setup(sun, env, sky_mat, moon)
 
 func _build_camera() -> void:
 	camera = Camera3D.new()
@@ -310,7 +319,7 @@ func _render_all(out_dir: String) -> void:
 	camera.position = _overview_position()
 	camera.look_at(Vector3(0, 40, 0))
 	var lumas := {}
-	for t in [[8.0, "05_time_0800"], [13.0, "06_time_1300"], [21.0, "07_time_2100"]]:
+	for t in [[8.0, "05_time_0800"], [13.0, "06_time_1300"], [21.0, "07_time_2100"], [2.0, "09_night_0200"]]:
 		time_of_day.hour = t[0]
 		for i in 10:
 			await RenderingServer.frame_post_draw

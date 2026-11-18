@@ -12,11 +12,13 @@ extends Node
 const SUN_TILT := 0.35  ## Bahnneigung Richtung Süden (z), damit die Sonne nie genau im Zenit steht
 
 var sun: DirectionalLight3D
+var moon: DirectionalLight3D
 var env: Environment
 var sky_mat: ProceduralSkyMaterial
 
-func setup(sun_node: DirectionalLight3D, environment: Environment, sky: ProceduralSkyMaterial) -> void:
+func setup(sun_node: DirectionalLight3D, environment: Environment, sky: ProceduralSkyMaterial, moon_node: DirectionalLight3D = null) -> void:
 	sun = sun_node
+	moon = moon_node
 	env = environment
 	sky_mat = sky
 	_apply()
@@ -49,11 +51,25 @@ func sun_color(h: float = hour) -> Color:
 func sun_energy(h: float = hour) -> float:
 	return 1.3 * daylight(h) * (0.55 + 0.45 * smoothstep(0.0, 0.9, elevation(h)))
 
+## Mond steht der Sonne gegenüber. Leuchtet nur, wenn er über dem Horizont und die Sonne weg ist.
+func moon_direction(h: float = hour) -> Vector3:
+	return -sun_direction(h)
+
+func moon_energy(h: float = hour) -> float:
+	var up := smoothstep(0.0, 0.35, moon_direction(h).y)
+	return 0.45 * up * (1.0 - daylight(h))
+
 func _apply() -> void:
 	if sun == null:
 		return
 	var d := daylight()
 	var dir := sun_direction()
+	if moon != null:
+		var mdir := moon_direction()
+		moon.basis = Basis.looking_at(-mdir if mdir.y > 0.0 else Vector3.DOWN, Vector3.UP)
+		moon.light_color = Color(0.55, 0.68, 1.0)
+		moon.light_energy = moon_energy()
+		moon.shadow_enabled = mdir.y > 0.05 and moon_energy() > 0.01
 	# Unter dem Horizont leuchtet die Sonne nicht; Licht zeigt trotzdem sauber nach unten.
 	sun.basis = Basis.looking_at(-dir if dir.y > 0.0 else Vector3.DOWN, Vector3.UP)
 	sun.light_color = sun_color()
@@ -62,14 +78,14 @@ func _apply() -> void:
 	# Dämmerung färbt Horizont und Nebel orange, Nacht ist dunkelblau.
 	var dusk := (1.0 - smoothstep(0.1, 0.5, absf(dir.y))) * d
 	var day_top := Color(0.25, 0.45, 0.75)
-	var night_top := Color(0.01, 0.015, 0.05)
+	var night_top := Color(0.03, 0.05, 0.14)
 	var day_hor := Color(0.70, 0.78, 0.86)
-	var night_hor := Color(0.03, 0.04, 0.09)
+	var night_hor := Color(0.07, 0.10, 0.20)
 	var hor := night_hor.lerp(day_hor, d).lerp(Color(0.95, 0.55, 0.35), dusk * 0.7)
 	if sky_mat != null:
 		sky_mat.sky_top_color = night_top.lerp(day_top, d)
 		sky_mat.sky_horizon_color = hor
 		sky_mat.ground_horizon_color = hor.darkened(0.1)
 	if env != null:
-		env.ambient_light_energy = lerpf(0.06, 0.55, d)
+		env.ambient_light_energy = lerpf(0.30, 0.55, d)
 		env.fog_light_color = hor
