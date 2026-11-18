@@ -114,16 +114,45 @@ func water_surface_at(x: float, z: float) -> float:
 		return lake_map.lakes[id]["level"]
 	return water_level
 
+## T25: Hoehe ueber dem Bezugswasser je Vertex (== UV2.x im Mesh) und bilineare Abfrage.
+var shore_above := PackedFloat32Array()
+
+func above_water_at(x: float, z: float) -> float:
+	var n := config.resolution
+	var fx := x / cell + n * 0.5
+	var fz := z / cell + n * 0.5
+	var i := clampi(int(floor(fx)), 0, n - 2)
+	var j := clampi(int(floor(fz)), 0, n - 2)
+	var tx := clampf(fx - float(i), 0.0, 1.0)
+	var tz := clampf(fz - float(j), 0.0, 1.0)
+	return lerpf(lerpf(shore_above[j * n + i], shore_above[j * n + i + 1], tx), lerpf(shore_above[(j + 1) * n + i], shore_above[(j + 1) * n + i + 1], tx), tz)
+
+## T25: Gelaende-Shader-Material (Uniforms: water_level, detail_on, ...).
+var terrain_material: ShaderMaterial
+
 func _build_mesh() -> void:
 	var n := config.resolution
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
 	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	# T25: Bezugswasserhoehe je Vertex (Meer oder naher See, <= 3 Zellen Abstand) -> Sand-Shader.
+	var ref := PackedFloat32Array()
+	ref.resize(n * n)
+	ref.fill(water_level)
+	for lake in lake_map.lakes:
+		for c: int in lake["cells"]:
+			var ci := c % n
+			var cj := c / n
+			for dj in range(maxi(cj - 3, 0), mini(cj + 4, n)):
+				for di in range(maxi(ci - 3, 0), mini(ci + 4, n)):
+					ref[dj * n + di] = lake["level"]
 	verts.resize(n * n)
 	norms.resize(n * n)
 	cols.resize(n * n)
 	uvs.resize(n * n)
+	uv2s.resize(n * n)
 
 	for j in n:
 		for i in n:
@@ -142,6 +171,7 @@ func _build_mesh() -> void:
 			var nr := Vector3(hl - hr, 2.0 * cell, hd - hu).normalized()
 			norms[idx] = nr
 			uvs[idx] = Vector2(float(i) / float(n - 1), float(j) / float(n - 1)) * 40.0
+			uv2s[idx] = Vector2(h - ref[idx], 0.0)
 			cols[idx] = _biome_color(h, 1.0 - nr.y, moisture_at(x, z))
 
 	var idxs := PackedInt32Array()
@@ -163,27 +193,29 @@ func _build_mesh() -> void:
 			idxs[k + 5] = c
 			k += 6
 
+	shore_above.resize(n * n)
+	for q in n * n:
+		shore_above[q] = uv2s[q].x
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = norms
 	arrays[Mesh.ARRAY_COLOR] = cols
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 	arrays[Mesh.ARRAY_INDEX] = idxs
 
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = 0.95
-	mat.metallic_specular = 0.15
+	terrain_material = ShaderMaterial.new()
+	terrain_material.shader = load("res://shaders/terrain.gdshader")
+	terrain_material.set_shader_parameter("water_level", water_level)
 
 	var mi := MeshInstance3D.new()
 	mi.name = "TerrainMesh"
 	mi.mesh = mesh
-	mi.material_override = mat
+	mi.material_override = terrain_material
 	add_child(mi)
 
 ## Fels an der Steilheit festmachen, nicht an der Höhe — sonst wird das
@@ -198,7 +230,5 @@ func _biome_color(h: float, slope: float, m: float) -> Color:
 		c = c.lerp(Color(0.40, 0.37, 0.34), clampf((slope - 0.34) * 1.8, 0.0, 1.0))
 	if h > 165.0:
 		c = c.lerp(Color(0.93, 0.95, 0.98), smoothstep(165.0, 195.0, h))
-	var beach := water_level + 3.0
-	if h < beach:
-		c = c.lerp(Color(0.74, 0.68, 0.50), clampf((beach - h) / 4.0, 0.0, 1.0))
+	# Sand am Wasser macht seit T25 der Gelaende-Shader (shaders/terrain.gdshader).
 	return c

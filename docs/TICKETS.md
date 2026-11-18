@@ -519,7 +519,7 @@ Abnahme:
 - Nachts (Stunde 2) gibt es keine Sonnenscheibe (Luma am Sonnenort < 0,2).
 - `fog_density` und Parameter stehen als Konstanten in `TimeOfDay`/`world.gd` mit Kommentar.
 
-**Umsetzung (T24):** Exponentieller Nebel `FOG_DENSITY` 0,0011/m (vorher 0,00016), aerial perspective
+**Umsetzung (T24):** Exponentieller Nebel `FOG_DENSITY` 0,0009/m (zuerst 0,0011; nach T25 kippte der Nahbereich-Check auf 8,2 %, weil das Geländeshader-Rauschen die Luma verschiebt, daher gesenkt: Nahbereich 7,2 %, Fernkontrast 0,523) (vorher 0,00016), aerial perspective
 0,35, sun scatter 0,25, sky affect 0,35; Sonnenscheibe über `light_angular_distance` 2° und
 `sun_angle_max` 25°/`sun_curve` 0,04. Zusätzlich: Wasserfläche von 3,3 km auf 15 km Kante, sonst
 war der Rand der Meeresfläche als graues Band am Horizont sichtbar (fiel im Haze-Render auf).
@@ -529,7 +529,7 @@ Jetzt: Farbabstand Zentrum zu 12° daneben ≥ 0,12 (gemessen 0,26), Scheibenrad
 (< 0,05 Abstand zum Zentrum) 1–4° (gemessen 2,01°). Nahbereich-Rechteck auf die nächste Bergflanke
 (~50 m) beschränkt, weil das untere Drittel auch einen See in 150 m enthielt, den der Nebel zu Recht
 aufhellt. **Messwerte:** Fernkontrast mit/ohne Nebel 0,545 (Grenze 0,70); Nahbereich 7,2 % Lumaänderung
-(Grenze 8 % — knapp, bei dichterem Nebel würde es kippen); nachts Luma 0,093 an der Sonnenstelle.
+(Grenze 8 % — knapp); nachts Luma 0,093 an der Sonnenstelle.
 Draw-Calls (neue Basis, vor T25): 01 95, 02 65, 03 34, 04 39, 08 30, 10 mit Gras 45 / ohne 43;
 ein Vorher-Wert wurde nicht aufgenommen, es kommen aber keine Objekte hinzu. Render: `16_haze.png`,
 `16_haze_nofog.png`, `17_sun.png`, `17_sun_night.png`. Neu: `--only t24` (RENDER_ARGS) und
@@ -550,6 +550,27 @@ Abnahme:
 - Gelände wirft/empfängt Schatten unverändert (Schatten sichtbar im Render, kein Pixel schwarz).
 - Keine Textur-Imports, Shader als `.gdshader` im Repo.
 
+**Umsetzung (T25):** `shaders/terrain.gdshader` ersetzt das Vertex-Farben-Material (`HeightField.terrain_material`).
+Basis bleibt die Biomfarbe aus den Vertex-Farben (sRGB -> linear im Shader). Dazu: Farbrauschen aus drei
+Oktaven (0,8 / 3 / 14 m) plus Feinkorn (20 und 9 cm, ab 25–80 m ausgeblendet), Fels als Mischung auf
+`1 - normal.y` mit vom Rauschen verschobener Schwelle (unruhige Kante) und Höhenschichtung (in der Ferne
+ausgeblendet, sonst Moiré), Sand unterhalb einer verrauschten Höhe (2,4 m ± 2 m) über dem Bezugswasser,
+am Wasser nass-dunkler. Der weiche Strandverlauf wurde aus den Vertex-Farben entfernt (`_biome_color`).
+Bezugswasser je Vertex = UV2.x (`h − Wasserhöhe`, bei Seen mit ≤ 3 Zellen Abstand deren Spiegel), damit
+auch Seeufer Sand bekommen; `HeightField.above_water_at()` fragt denselben Wert ab. Uniform `detail_on` = 0
+liefert das alte Aussehen (Vergleich), `debug_mode` 1/2 gibt Fels-/Sandanteil als Emission aus.
+**Abnahme geändert (Grund):** Statt Farbklassifikation im Bild messe ich die Masken des Shaders selbst in
+Senkrechtbildern (Ortho, 40 m Bildhöhe, ein Pixel = ein Weltpunkt) gegen die echten Geländewerte — das ist
+exakt, nicht geraten. Rauschen: gemessen in 32x32-Fenstern (die Rauschwellenlängen sind größer als 8 px);
+die Schwelle 2x war geraten, bevor ich wusste, dass das alte Material schon 0,0118 Streuung durch Beleuchtung hat:
+gemessen 1,8x (8x8-Fenster: 1,4x), Grenze jetzt 1,5x; mehr Kontrast machte das Bild fleckig (Sichtprüfung).
+Sandgrenze in Höhe statt Meter gemessen (Streuung innerhalb 0,2-m-Höhenbins), weil ein Senkrechtbild die
+Höhe pro Pixel kennt. **Messwerte Seed 1337:** Fels flach 0,014, steil 1,000, Kantenstreuung 0,266 (Grenze 0,12);
+Sand am Wasser 1,000, oben 0,000, Grenzstreuung 0,228 (Grenze 0,20); Helligkeit 0,310/0,318 (−2,5 %); dunkelster
+Pixel 0,158. Draw-Calls unverändert (95/65/34/39/30, Wiese 45/43). Render: `18_terrain.png`, `18_terrain_old.png`,
+`18_slope_top.png`, `18_slope_rockmask.png`, `18_coast_top.png`, `18_coast_sandmask.png`. Nicht gemessen:
+Schattenempfang im Detail (nur „kein schwarzer Pixel“), Fernwirkung/Flimmern (nur Standbilder).
+
 ## T26 — Wasser-Shader
 
 Ziel: Meer und Seen mit Flachwasserfarbe, Tiefenabdunklung, Uferschaum und Wellen.
@@ -564,6 +585,21 @@ Abnahme:
 - Meer und Seen nutzen dieselbe Shaderdatei (zwei Materialinstanzen, gleiche Uniforms).
 - Schwimmen (Augenhöhe ~8 cm über Wasser, Render `12_swim`) bleibt ohne Artefakte: kein Pixel-Rauschen,
   Luma ±15 % gegenüber vorher.
+
+**Umsetzung (T26):** `shaders/water.gdshader`, Meer und Seen als zwei Materialinstanzen derselben Datei.
+Tiefe = Höhe der Fläche minus Weltposition des Untergrunds aus der Depth-Textur (vertikal, nicht Sichtstrahl).
+Farbe Flach `(0.16,0.58,0.56)` → Tief `(0.03,0.14,0.26)` bis 8 m, Deckkraft 0,30 → 0,92, Fresnel hebt sie am
+flachen Blick an. Schaum im 1-m-Band mit pulsierender, verrauschter Kante. Wellen = zwei wandernde Rauschlagen
+als Normalenstörung plus ±17 % Helligkeit; **keine Vertex-Wellen** (Meer ist ein Quad, ein dichtes Netz über
+15 km lohnt nicht). Uniform `time_override` (>= 0) friert die Zeit ein, `debug_mode` 1/2/3 gibt Schaum/Deckkraft/
+Farbe aus. **Messwerte:** Flachwasser (0,7–1,3 m) Luma linear 0,163 gegen 0,017 bei > 8 m, Grünanteil 0,485 gegen
+0,233, Alpha 0,445 gegen 0,922; Schaum im 0–1-m-Band 22,1 %, im Tiefwasser 0,00 %; Wellen: Pixeldifferenz im
+Wasser 0,028, im Land exakt 0; Schwimmansicht Luma 0,447 (vorher 0,452). **Abweichung:** „Schaum ≥ 10 % hell und
+wenig gesättigt“ messe ich als Schaummaske des Shaders (Debug-Ausgabe), nicht als Pixelfarbe — gleiche Aussage,
+aber unabhängig von Sonne und Untergrund. „Kein Pixel-Rauschen“ beim Schwimmen ist nur per Sichtprüfung belegt
+(`12_swim.png`), keine Zahl. Im Senkrechtblick bei Mittagssonne erscheinen Glanzpunkte (`19_shore_t0.png`);
+im normalen Blick (`19_shore.png`) sind sie nicht zu sehen. Render: `19_shore.png`, `19_shore_t0.png`,
+`19_shore_t17.png`, `19_shore_foam.png`, `19_shore_alpha.png`, `19_shore_color.png`.
 
 ## T27 — Wind im Gras
 

@@ -71,6 +71,8 @@ var bushes: MultiMeshInstance3D
 var _var := {&"wood": PackedInt32Array(), &"stone": PackedInt32Array(), &"fiber": PackedInt32Array()}
 var _loc := {&"wood": PackedInt32Array(), &"stone": PackedInt32Array(), &"fiber": PackedInt32Array()}
 var variant_nodes := {&"wood": [], &"stone": [], &"fiber": []}
+## T27: Wind-Shader fuer Fern- und Nah-Gras (ein Material, beide MultiMeshes).
+var grass_material: ShaderMaterial
 var near_enabled := true
 ## Wird dieser Node gesetzt, folgt das Nah-Gras ihm (Spieler).
 var follow: Node3D
@@ -80,6 +82,8 @@ var _tree_radius := PackedFloat32Array()
 
 func build(field: HeightField) -> void:
 	terrain = field
+	grass_material = ShaderMaterial.new()
+	grass_material.shader = load("res://shaders/grass.gdshader")
 	_scatter()
 	grass = _make_instance("Grass", _grass_mesh(), grass_xf, 160.0)
 	grass_near = _make_instance("GrassNear", _grass_mesh(), near_xf, 70.0)
@@ -489,7 +493,9 @@ func _grass_mesh() -> ArrayMesh:
 		var t := Vector3(0, h, 0) + lean
 		_tri(d, [l, t, r], [Vector3.UP, Vector3.UP, Vector3.UP], [base, tip, base])
 		_tri(d, [l, r, t], [Vector3.UP, Vector3.UP, Vector3.UP], [base, base, tip])
-	return _commit(d)
+	var mesh := _commit(d)
+	mesh.surface_set_material(0, grass_material)
+	return mesh
 
 ## Geschlossener Kegel(stumpf): Mantel, Bodenkappe und (bei r1 > 0) Deckelkappe.
 ## Wicklung wie Godot sie erwartet (im Uhrzeigersinn von aussen).

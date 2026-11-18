@@ -1,0 +1,101 @@
+shader_type spatial;
+// T25: Gelaende ohne Texturen. Basisfarbe kommt aus den Vertex-Farben (Biome, grob je Gitterzelle);
+// hier kommen dazu: Farbrauschen (3 Oktaven), Felsfarbe an Steilhaengen mit unruhiger Kante und
+// Schichtung, Sand am Wasser mit ungleichmaessiger Grenze.
+
+uniform float water_level = 0.0;
+uniform float detail_strength : hint_range(0.0, 1.5) = 0.9;
+uniform float sand_height = 2.4;       // mittlere Sandobergrenze ueber dem Wasser (m)
+uniform float sand_jitter = 2.0;       // +- Streuung der Grenze (m)
+uniform vec3 sand_color = vec3(0.74, 0.68, 0.50);
+uniform vec3 rock_color = vec3(0.40, 0.37, 0.34);
+uniform float rock_start = 0.30;       // 1 - Normale.y, ab dem Fels beginnt
+uniform float detail_on = 1.0;         // 0 = nur Vertex-Farbe (Vergleichsrender)
+
+uniform int debug_mode = 0;            // 1 = Felsanteil, 2 = Sandanteil als Emission (Abnahme-Render)
+
+varying vec3 wpos;
+varying float above_water;  // Hoehe ueber dem Bezugswasser (Meer oder naher See), aus UV2.x
+varying vec3 wnormal;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = hash21(i);
+	float b = hash21(i + vec2(1.0, 0.0));
+	float c = hash21(i + vec2(0.0, 1.0));
+	float d = hash21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+vec3 srgb_to_linear(vec3 c) {
+	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(0.04045)));
+}
+
+void vertex() {
+	above_water = UV2.x;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnormal = normalize((MODEL_NORMAL_MATRIX * NORMAL));
+}
+
+void fragment() {
+	vec3 base = srgb_to_linear(COLOR.rgb);
+	vec3 col = base;
+	float debug_val = -1.0;
+	if (detail_on > 0.5) {
+		vec2 p = wpos.xz;
+		float n1 = vnoise(p * 1.3);                 // ~0,8 m
+		float n2 = vnoise(p * 0.31 + 17.0);         // ~3 m
+		float n3 = vnoise(p * 0.07 + 41.0);         // ~14 m
+		float n = n1 * 0.4 + n2 * 0.35 + n3 * 0.25;
+		float ny = clamp(wnormal.y, -1.0, 1.0);
+		float steep = 1.0 - ny;
+
+		// Farbrauschen: Helligkeit +-, leichte Verschiebung ins Gelbliche bei hellen Flecken.
+		col = base * (1.0 + (n - 0.5) * detail_strength * 2.4);
+		col += vec3(0.020, 0.012, -0.008) * (n2 - 0.5) * detail_strength * 2.0;
+		// Feinkorn (20 cm und 7 cm), mit der Entfernung ausgeblendet (sonst Flimmern).
+		float fine_fade = 1.0 - smoothstep(25.0, 80.0, length(VERTEX));
+		float n0 = vnoise(p * 5.0 + 91.0);
+		float sp = vnoise(p * 11.0 + 7.0);  // ~9 cm, weich (harte Zellen sehen nach Bloecken aus)
+		col *= 1.0 + ((n0 - 0.5) * 0.55 + (sp - 0.5) * 0.35) * detail_strength * fine_fade;
+
+		// Fels: Schwelle wird vom Rauschen verschoben -> unruhige Kante; Schichtung nach Hoehe.
+		float edge = rock_start + (n1 - 0.5) * 0.14 + (n3 - 0.5) * 0.10;
+		float rock = smoothstep(edge, edge + 0.12, steep);
+		float strata_fade = 1.0 - smoothstep(60.0, 220.0, length(VERTEX));  // in der Ferne Moire
+		float strata = 1.0 + 0.14 * sin(wpos.y * 2.4 + n2 * 6.0) * (0.5 + 0.5 * n3) * strata_fade;
+		vec3 rc = srgb_to_linear(rock_color) * strata * (0.8 + 0.4 * n1);
+		col = mix(col, rc, rock * 0.85);
+
+		// Sand: Obergrenze schwankt mit dem Rauschen; am Wasser nass-dunkel.
+		float above = above_water;
+		float sand_edge = sand_height + (n1 - 0.5) * sand_jitter + (n3 - 0.5) * sand_jitter;
+		float sand = (1.0 - smoothstep(sand_edge - 0.12, sand_edge + 0.12, above)) * (1.0 - rock);
+		vec3 sc = srgb_to_linear(sand_color) * (0.9 + 0.2 * n1);
+		sc *= mix(0.6, 1.0, smoothstep(-0.2, 0.9, above));
+		col = mix(col, sc, sand);
+		if (debug_mode == 1) { debug_val = rock; }
+		if (debug_mode == 2) { debug_val = sand; }
+	}
+	else {
+		// Altes Verhalten (Vergleichsrender): weicher Strandverlauf, vorher in den Vertex-Farben.
+		float beach = clamp((3.0 - above_water) / 4.0, 0.0, 1.0);
+		col = mix(base, srgb_to_linear(vec3(0.74, 0.68, 0.50)), beach);
+	}
+	ALBEDO = col;
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.15;
+	if (debug_val >= 0.0) {
+		ALBEDO = vec3(0.0);
+		SPECULAR = 0.0;
+		EMISSION = vec3(debug_val);
+	}
+}

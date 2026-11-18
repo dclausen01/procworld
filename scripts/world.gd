@@ -22,8 +22,8 @@ var gathering: Gathering
 var hud_label: Label
 var builder: Builder
 
-## T24: Nebel- und Sonnenparameter (Meter, Grad). 0,0011/m: bei 500 m ~42 %, bei 1 km ~67 % Dunst.
-const FOG_DENSITY := 0.0011
+## T24: Nebel- und Sonnenparameter (Meter, Grad). 0,0009/m: bei 500 m ~36 %, bei 1 km ~59 % Dunst.
+const FOG_DENSITY := 0.0009
 const FOG_AERIAL := 0.35
 const FOG_SUN_SCATTER := 0.25
 const FOG_SKY_AFFECT := 0.35
@@ -120,11 +120,7 @@ func _process(_delta: float) -> void:
 func _build_water() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(config.size_m * 14.0, config.size_m * 14.0)  # T24: bis zum Dunsthorizont, keine sichtbare Kante
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.10, 0.28, 0.38, 0.85)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.08
-	mat.metallic = 0.1
+	var mat := _water_material()
 	water = MeshInstance3D.new()
 	water.name = "Water"
 	water.mesh = plane
@@ -132,16 +128,21 @@ func _build_water() -> void:
 	water.position = Vector3(0, terrain.water_level, 0)
 	add_child(water)
 
+## T26: Meer und Seen teilen shaders/water.gdshader; je Flaeche eine Materialinstanz, gleiche Uniforms.
+var water_materials: Array[ShaderMaterial] = []
+
+func _water_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/water.gdshader")
+	water_materials.append(m)
+	return m
+
 ## Je See eine eigene Fläche auf dessen Überlaufhöhe: ein Quad pro Seezelle.
 func _build_lakes() -> void:
 	lakes_node = Node3D.new()
 	lakes_node.name = "Lakes"
 	add_child(lakes_node)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.10, 0.30, 0.36, 0.85)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.08
-	mat.metallic = 0.1
+	var mat := _water_material()
 	var n := config.resolution
 	var half := terrain.cell * 0.5
 	var k := 0
@@ -414,6 +415,9 @@ func _render_extra(out_dir: String) -> void:
 	var img3 := get_viewport().get_texture().get_image()
 	img3.save_png(out_dir.path_join("12_swim.png"))
 	print("RENDER ", out_dir.path_join("12_swim.png"), " Auge ueber Wasser ", swim_eye())
+	# T26: Schwimmansicht gegen den Wert vor dem Wasser-Shader (Render nach T25: Luma 0,452).
+	var swim_l := _rect_luma(img3, Rect2i(0, 0, 1280, 720))
+	_check("T26 Schwimmansicht Luma +-15 %", absf(swim_l - 0.452) / 0.452 <= 0.15, "Luma %.3f (vorher 0.452)" % swim_l)
 	# Felsendichte: Hang mit den meisten Felsbrocken.
 	var rs := _rock_shot()
 	camera.position = rs[0]
@@ -599,6 +603,10 @@ func _render_only(out_dir: String, which: String) -> void:
 	match which:
 		"t24":
 			await _render_t24(out_dir)
+		"t25":
+			await _render_t25(out_dir)
+		"t26":
+			await _render_t26(out_dir)
 		_:
 			printerr("unbekannte Serie: ", which)
 			_render_failures += 1
@@ -657,6 +665,8 @@ func _render_all(out_dir: String) -> void:
 	time_of_day.hour = 12.0
 	await _render_extra(out_dir)
 	await _render_t24(out_dir)
+	await _render_t25(out_dir)
+	await _render_t26(out_dir)
 	get_tree().quit(1 if _render_failures > 0 else 0)
 
 func _mean_luma(img: Image) -> float:
@@ -768,3 +778,376 @@ func _render_t24(out_dir: String) -> void:
 		var l_night := _rect_luma(night, Rect2i(Vector2i(sun_px) - Vector2i(2, 2), Vector2i(5, 5)))
 		_check("T24 Nachts keine Scheibe", l_night < 0.2, "Luma %.3f an der Stelle der 17-Uhr-Sonne" % l_night)
 	time_of_day.hour = 12.0
+
+
+## Mittlere lokale Luma-Streuung: Standardabweichung in 8x8-Fenstern, gemittelt ueber das Rechteck.
+static func _local_std(img: Image, r: Rect2i, w: int = 8) -> float:
+	var sum := 0.0
+	var cnt := 0
+	var area := float(w * w)
+	for y0 in range(r.position.y, r.end.y - w, w):
+		for x0 in range(r.position.x, r.end.x - w, w):
+			var m := 0.0
+			var m2 := 0.0
+			for y in range(y0, y0 + w, 2):
+				for x in range(x0, x0 + w, 2):
+					var l := _luma(img.get_pixel(x, y))
+					m += l
+					m2 += l * l
+			m /= area / 4.0
+			sum += sqrt(maxf(m2 / (area / 4.0) - m * m, 0.0))
+			cnt += 1
+	return sum / float(maxi(cnt, 1))
+
+const TOP_SIZE := 40.0  # Senkrechtbild: 40 m Bildhoehe (Ortho), ~71 m Breite
+
+## Fenster (Mittelpunkt) mit moeglichst gleich vielen Probepunkten in drei Wertebereichen.
+## `kind` 0 = Hangneigung (1-ny), 1 = Hoehe ueber dem Bezugswasser. Gibt [Mitte, Score].
+func _pick_window(kind: int) -> Array:
+	var best := Vector2.ZERO
+	var best_score := -1
+	for cz in range(-440, 441, 40):
+		for cx in range(-440, 441, 40):
+			var lo := 0
+			var mid := 0
+			var hi := 0
+			for dz in range(-18, 19, 3):
+				for dx in range(-32, 33, 4):
+					var x := cx + dx
+					var z := cz + dz
+					if kind == 0:
+						var g := vegetation.slope_at(x, z)
+						var steep := 1.0 - 1.0 / sqrt(1.0 + g * g)
+						if terrain.height_at(x, z) < terrain.water_level + 1.0:
+							continue
+						if steep < 0.08:
+							lo += 1
+						elif steep >= 0.22 and steep <= 0.5:
+							mid += 1
+						elif steep > 0.55:
+							hi += 1
+					else:
+						var a := terrain.above_water_at(x, z)
+						if a >= -0.5 and a <= 0.25:
+							lo += 1
+						elif a >= 1.0 and a <= 3.8:
+							mid += 1
+						elif a > 4.8 and a < 12.0:
+							hi += 1
+			var score := mini(lo, mini(mid, hi))
+			if score > best_score:
+				best_score = score
+				best = Vector2(cx, cz)
+	return [best, best_score]
+
+## Senkrechtbild (Ortho) ueber `c`; Debug-Maske als Emission, linearer Tonemapper, kein Nebel.
+func _top_shot(c: Vector2, debug_mode: int) -> Image:
+	var mat := terrain.terrain_material
+	mat.set_shader_parameter("debug_mode", debug_mode)
+	var old_tm := env.tonemap_mode
+	var old_fog := env.fog_enabled
+	env.fog_enabled = false  # 400 m Abstand: Nebel waere sonst ein Schleier ueber dem Bild
+	if debug_mode > 0:
+		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+		water.visible = false  # Wasser wuerde das Gelaende darunter verdecken
+		lakes_node.visible = false
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = TOP_SIZE
+	var h := terrain.height_at(c.x, c.y)
+	var img := await _shot(Vector3(c.x, h + 400.0, c.y), Vector3(c.x, h, c.y))
+	# Kamera bleibt orthogonal, bis der Aufrufer sie zuruecksetzt (unproject_position braucht sie).
+	env.tonemap_mode = old_tm
+	env.fog_enabled = old_fog
+	water.visible = true
+	lakes_node.visible = true
+	mat.set_shader_parameter("debug_mode", 0)
+	return img
+
+## Maske (0..1) am Weltpunkt aus einem Senkrechtbild; -1 = ausserhalb des Bildes.
+func _mask_at(img: Image, x: float, z: float) -> float:
+	var px := camera.unproject_position(Vector3(x, terrain.height_at(x, z), z))
+	if px.x < 1 or px.y < 1 or px.x > img.get_width() - 2 or px.y > img.get_height() - 2:
+		return -1.0
+	return img.get_pixelv(Vector2i(px)).srgb_to_linear().r
+
+func _std(v: Array) -> float:
+	if v.size() < 2:
+		return 0.0
+	var m := 0.0
+	for x in v:
+		m += x
+	m /= v.size()
+	var s := 0.0
+	for x in v:
+		s += (x - m) * (x - m)
+	return sqrt(s / v.size())
+
+## Mittel der Streuung innerhalb schmaler Wertebins: ~0 bei sauberer Kante, gross bei verrauschter.
+func _within_bin_std(vals: Array, masks: Array, lo: float, hi: float, width: float) -> float:
+	var bins := {}
+	for k in vals.size():
+		if vals[k] < lo or vals[k] > hi:
+			continue
+		var b := int((vals[k] - lo) / width)
+		if not bins.has(b):
+			bins[b] = []
+		bins[b].append(masks[k])
+	var total := 0.0
+	var cnt := 0
+	for b in bins:
+		if bins[b].size() >= 8:
+			total += _std(bins[b])
+			cnt += 1
+	return total / float(maxi(cnt, 1))
+
+## T25: Gelaende-Shader. Rauschen (lokale Streuung), Fels- und Sandmaske gegen die echten Gelaendewerte.
+func _render_t25(out_dir: String) -> void:
+	time_of_day.hour = 9.0
+	var mat := terrain.terrain_material
+	var meadow := _meadow_shot()
+	vegetation.visible = false
+	var ground := Rect2i(0, 360, 1280, 360)
+	mat.set_shader_parameter("detail_on", 1.0)
+	var on := await _shot(meadow[0], meadow[1])
+	on.save_png(out_dir.path_join("18_terrain.png"))
+	mat.set_shader_parameter("detail_on", 0.0)
+	var off := await _shot(meadow[0], meadow[1])
+	off.save_png(out_dir.path_join("18_terrain_old.png"))
+	mat.set_shader_parameter("detail_on", 1.0)
+	var s_on := _local_std(on, ground, 32)
+	var s_off := _local_std(off, ground, 32)
+	print("INFO Streuung 8x8: %.4f / %.4f" % [_local_std(on, ground), _local_std(off, ground)])
+	_check("T25 Rauschen >= 1,5x altes Material", s_on >= 1.5 * s_off, "Streuung in 32x32-Fenstern %.4f / %.4f = %.1fx" % [s_on, s_off, s_on / maxf(s_off, 1e-5)])
+	var l_on := _rect_luma(on, ground)
+	var l_off := _rect_luma(off, ground)
+	_check("T25 Helligkeit +-10 %", absf(l_on - l_off) / l_off <= 0.10, "Luma %.3f / %.3f" % [l_on, l_off])
+	var darkest := 1.0
+	for y in range(360, 720, 4):
+		for x in range(0, 1280, 4):
+			darkest = minf(darkest, _luma(on.get_pixel(x, y)))
+	_check("T25 kein schwarzer Pixel", darkest > 0.03, "dunkelster Luma %.3f" % darkest)
+	# Fels: Maske gegen Hangneigung
+	var wr := _pick_window(0)
+	var c: Vector2 = wr[0]
+	print("INFO Felsfenster ", c, " Score ", wr[1])
+	(await _top_shot(c, 0)).save_png(out_dir.path_join("18_slope_top.png"))
+	var mimg := await _top_shot(c, 1)
+	mimg.save_png(out_dir.path_join("18_slope_rockmask.png"))
+	var steeps: Array = []
+	var masks: Array = []
+	for z in range(int(c.y) - 18, int(c.y) + 19):
+		for x in range(int(c.x) - 30, int(c.x) + 31):
+			var m := _mask_at(mimg, x, z)
+			if m < 0.0 or terrain.height_at(x, z) < terrain.water_level + 1.0:
+				continue
+			var g := vegetation.slope_at(x, z)
+			steeps.append(1.0 - 1.0 / sqrt(1.0 + g * g))
+			masks.append(m)
+	var flat_m: Array = []
+	var steep_m: Array = []
+	for k in steeps.size():
+		if steeps[k] < 0.08:
+			flat_m.append(masks[k])
+		elif steeps[k] > 0.55:
+			steep_m.append(masks[k])
+	var mf := 0.0
+	for v in flat_m:
+		mf += v
+	mf /= maxf(flat_m.size(), 1)
+	var ms := 0.0
+	for v in steep_m:
+		ms += v
+	ms /= maxf(steep_m.size(), 1)
+	var rag := _within_bin_std(steeps, masks, 0.22, 0.50, 0.02)
+	_check("T25 Fels: flach ohne Fels", flat_m.size() > 50 and mf <= 0.05, "Mittel %.3f (n %d)" % [mf, flat_m.size()])
+	_check("T25 Fels: steil mit Fels", steep_m.size() > 50 and ms >= 0.90, "Mittel %.3f (n %d)" % [ms, steep_m.size()])
+	_check("T25 Fels: Kante unruhig", rag >= 0.12, "Streuung innerhalb Neigungsbins %.3f" % rag)
+	# Sand: Maske gegen Hoehe ueber dem Bezugswasser
+	var sr := _pick_window(1)
+	var sc: Vector2 = sr[0]
+	print("INFO Sandfenster ", sc, " Score ", sr[1])
+	(await _top_shot(sc, 0)).save_png(out_dir.path_join("18_coast_top.png"))
+	var simg := await _top_shot(sc, 2)
+	simg.save_png(out_dir.path_join("18_coast_sandmask.png"))
+	var aboves: Array = []
+	var smasks: Array = []
+	for z in range(int(sc.y) - 18, int(sc.y) + 19):
+		for x in range(int(sc.x) - 30, int(sc.x) + 31):
+			var m := _mask_at(simg, x, z)
+			if m < 0.0:
+				continue
+			aboves.append(terrain.above_water_at(x, z))
+			smasks.append(m)
+	var low_m: Array = []
+	var high_m: Array = []
+	for k in aboves.size():
+		if aboves[k] >= -0.5 and aboves[k] <= 0.25:
+			low_m.append(smasks[k])
+		elif aboves[k] > 4.8:
+			high_m.append(smasks[k])
+	var sl := 0.0
+	for v in low_m:
+		sl += v
+	sl /= maxf(low_m.size(), 1)
+	var sh := 0.0
+	for v in high_m:
+		sh += v
+	sh /= maxf(high_m.size(), 1)
+	var srag := _within_bin_std(aboves, smasks, 1.0, 3.8, 0.2)
+	_check("T25 Sand: am Wasser", low_m.size() > 50 and sl >= 0.95, "Mittel %.3f (n %d)" % [sl, low_m.size()])
+	_check("T25 Sand: oben keiner", high_m.size() > 20 and sh <= 0.02, "Mittel %.3f (n %d)" % [sh, high_m.size()])
+	_check("T25 Sand: Grenze ungleichmaessig", srag >= 0.20, "Streuung innerhalb Hoehenbins %.3f" % srag)
+	vegetation.visible = true
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+
+
+## Fenster am Meer mit flachem (0,7-1,3 m), tiefem (> 8 m) Wasser und Land (> 0,5 m ueber dem Wasser). Gibt [Mitte, Score].
+func _pick_water_window() -> Array:
+	var best := Vector2.ZERO
+	var best_score := -1
+	for cz in range(-500, 501, 30):
+		for cx in range(-500, 501, 30):
+			var shallow := 0
+			var deep := 0
+			var land := 0
+			for dz in range(-16, 17, 4):
+				for dx in range(-28, 29, 4):
+					var x := cx + dx
+					var z := cz + dz
+					if terrain.water_surface_at(x, z) != terrain.water_level:
+						continue
+					var d := terrain.water_level - terrain.height_at(x, z)
+					if d >= 0.7 and d <= 1.3:
+						shallow += 1
+					elif d > 8.0:
+						deep += 1
+					elif d < -0.5:
+						land += 1
+			var score := mini(shallow, mini(deep, land))
+			if score > best_score:
+				best_score = score
+				best = Vector2(cx, cz)
+	return [best, best_score]
+
+func _set_water(param: String, value: Variant) -> void:
+	for m in water_materials:
+		m.set_shader_parameter(param, value)
+
+## Mittel einer Maske ueber Probepunkte einer Tiefenspanne [lo, hi); gibt [Mittel, Anteil > 0.5, n].
+func _water_bin(img: Image, c: Vector2, lo: float, hi: float, channel: int = 0) -> Array:
+	var sum := 0.0
+	var above := 0
+	var n := 0
+	for z in range(int(c.y) - 18, int(c.y) + 19):
+		for x in range(int(c.x) - 30, int(c.x) + 31):
+			if terrain.water_surface_at(x, z) != terrain.water_level:
+				continue
+			var d := terrain.water_level - terrain.height_at(x, z)
+			if d < lo or d >= hi:
+				continue
+			var px := camera.unproject_position(Vector3(x, terrain.height_at(x, z), z))
+			if px.x < 1 or px.y < 1 or px.x > img.get_width() - 2 or px.y > img.get_height() - 2:
+				continue
+			var col := img.get_pixelv(Vector2i(px)).srgb_to_linear()
+			var v := col.r if channel == 0 else (col.g if channel == 1 else col.b)
+			sum += v
+			above += 1 if v > 0.5 else 0
+			n += 1
+	return [sum / float(maxi(n, 1)), float(above) / float(maxi(n, 1)), n]
+
+## T26: Wasser-Shader. Tiefenfarbe, Deckkraft, Schaum, Wellen (Zeit), gemeinsame Shaderdatei.
+func _render_t26(out_dir: String) -> void:
+	time_of_day.hour = 12.0
+	_set_water("time_override", 0.8)
+	var wr := _pick_water_window()
+	var c: Vector2 = wr[0]
+	print("INFO Wasserfenster ", c, " Score ", wr[1])
+	_check("T26 Fenster mit flachem und tiefem Wasser", wr[1] >= 5, "Score %d" % wr[1])
+	# Debug-Masken (Emission, linearer Tonemapper, kein Nebel), Senkrechtblick
+	var shots := {}
+	for mode in [1, 2, 3]:
+		_set_water("debug_mode", mode)
+		shots[mode] = await _top_shot(c, 0)
+		# _top_shot stellt Tonemapper/Nebel nach der Aufnahme zurueck; fuer die Maske linear nachstellen
+	_set_water("debug_mode", 0)
+	# Erneut mit linearem Tonemapper aufnehmen (Maskenwerte muessen linear lesbar sein).
+	var old_tm := env.tonemap_mode
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.fog_enabled = false
+	for mode in [1, 2, 3]:
+		_set_water("debug_mode", mode)
+		shots[mode] = await _top_shot(c, 0)
+		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	_set_water("debug_mode", 0)
+	env.tonemap_mode = old_tm
+	shots[1].save_png(out_dir.path_join("19_shore_foam.png"))
+	shots[2].save_png(out_dir.path_join("19_shore_alpha.png"))
+	shots[3].save_png(out_dir.path_join("19_shore_color.png"))
+	var col_sh := [_water_bin(shots[3], c, 0.7, 1.3, 0), _water_bin(shots[3], c, 0.7, 1.3, 1), _water_bin(shots[3], c, 0.7, 1.3, 2)]
+	var col_dp := [_water_bin(shots[3], c, 8.0, 1000.0, 0), _water_bin(shots[3], c, 8.0, 1000.0, 1), _water_bin(shots[3], c, 8.0, 1000.0, 2)]
+	var l_sh: float = 0.2126 * col_sh[0][0] + 0.7152 * col_sh[1][0] + 0.0722 * col_sh[2][0]
+	var l_dp: float = 0.2126 * col_dp[0][0] + 0.7152 * col_dp[1][0] + 0.0722 * col_dp[2][0]
+	var g_sh: float = col_sh[1][0] / maxf(col_sh[0][0] + col_sh[1][0] + col_sh[2][0], 1e-5)
+	var g_dp: float = col_dp[1][0] / maxf(col_dp[0][0] + col_dp[1][0] + col_dp[2][0], 1e-5)
+	_check("T26 Flachwasser heller", l_sh - l_dp >= 0.05, "Luma (linear) 1 m %.3f, >8 m %.3f (n %d / %d)" % [l_sh, l_dp, col_sh[0][2], col_dp[0][2]])
+	_check("T26 Flachwasser gruener", g_sh > g_dp, "Gruenanteil 1 m %.3f, >8 m %.3f" % [g_sh, g_dp])
+	var a_sh := _water_bin(shots[2], c, 0.7, 1.3)
+	var a_dp := _water_bin(shots[2], c, 8.0, 1000.0)
+	_check("T26 Deckkraft waechst mit Tiefe", a_dp[0] - a_sh[0] >= 0.2, "Alpha 1 m %.3f, >8 m %.3f" % [a_sh[0], a_dp[0]])
+	var f_band := _water_bin(shots[1], c, 0.0, 1.0)
+	var f_deep := _water_bin(shots[1], c, 8.0, 1000.0)
+	_check("T26 Schaum im 1-m-Band", f_band[1] >= 0.10, "%.1f %% der Pixel (n %d)" % [f_band[1] * 100.0, f_band[2]])
+	_check("T26 kein Schaum im Tiefwasser", f_deep[1] < 0.01, "%.2f %% (n %d)" % [f_deep[1] * 100.0, f_deep[2]])
+	# Wellen: gleiche Pose zu zwei Zeiten, normale Darstellung
+	_set_water("time_override", 0.0)
+	var wa := await _top_shot(c, 0)
+	_set_water("time_override", 1.7)
+	var wb := await _top_shot(c, 0)
+	wa.save_png(out_dir.path_join("19_shore_t0.png"))
+	wb.save_png(out_dir.path_join("19_shore_t17.png"))
+	var dw := 0.0
+	var nw := 0
+	var dl := 0.0
+	var nl := 0
+	for z in range(int(c.y) - 18, int(c.y) + 19):
+		for x in range(int(c.x) - 30, int(c.x) + 31):
+			var h := terrain.height_at(x, z)
+			var surf := terrain.water_surface_at(x, z)
+			var px := camera.unproject_position(Vector3(x, h, z))
+			if px.x < 1 or px.y < 1 or px.x > wa.get_width() - 2 or px.y > wa.get_height() - 2:
+				continue
+			var a := wa.get_pixelv(Vector2i(px))
+			var b := wb.get_pixelv(Vector2i(px))
+			var diff := (absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b)) / 3.0
+			if surf - h > 0.2:
+				dw += diff
+				nw += 1
+			elif h - surf > 0.5:
+				dl += diff
+				nl += 1
+	dw /= maxf(nw, 1)
+	dl /= maxf(nl, 1)
+	_check("T26 Wellen: Wasser aendert sich mit der Zeit", dw >= 0.01, "mittlere Pixeldifferenz %.4f (n %d)" % [dw, nw])
+	_check("T26 Wellen: Land bleibt gleich", dl == 0.0 and nl > 50, "Differenz %.6f (n %d)" % [dl, nl])
+	_set_water("time_override", -1.0)
+	# Gleiche Shaderdatei, gleiche Uniforms
+	var same := water_materials.size() == 2 and water_materials[0].shader == water_materials[1].shader
+	for u in ["shallow_color", "deep_color", "depth_max", "alpha_shallow", "alpha_deep", "foam_width", "wave_normal"]:
+		if water_materials.size() == 2 and water_materials[0].get_shader_parameter(u) != water_materials[1].get_shader_parameter(u):
+			same = false
+	_check("T26 Meer und Seen: eine Shaderdatei, gleiche Uniforms", same, "%d Materialinstanzen" % water_materials.size())
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	# Evidenz: normaler Blick aufs Ufer (Perspektive), von der Seeseite zum hoechsten Land im Fenster.
+	var land_pt := Vector3(c.x, 0, c.y)
+	var best_h := -1e9
+	for a in 16:
+		var ang := float(a) / 16.0 * TAU
+		var q := Vector3(c.x + cos(ang) * 30.0, 0, c.y + sin(ang) * 30.0)
+		q.y = terrain.height_at(q.x, q.z)
+		if q.y > best_h:
+			best_h = q.y
+			land_pt = q
+	var out_dir_v := Vector3(c.x - land_pt.x, 0, c.y - land_pt.z).normalized()
+	var cam_p := Vector3(c.x, 0, c.y) + out_dir_v * 25.0
+	cam_p.y = terrain.water_level + 9.0
+	(await _shot(cam_p, Vector3(land_pt.x, terrain.water_level + 1.0, land_pt.z))).save_png(out_dir.path_join("19_shore.png"))
