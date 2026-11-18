@@ -15,6 +15,8 @@ const REACH := 12.0
 const GROUND_TOL := 0.2
 const FLUSH := 4.0  # Modulbreite: angrenzende Böden haben genau diesen Mittenabstand
 
+signal piece_placed(id: StringName, uid: int)
+
 var terrain: HeightField
 var inventory: Inventory
 var camera: Camera3D
@@ -89,6 +91,7 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 	_spawn_node(piece)
 	_refresh_support()
 	message = ""
+	piece_placed.emit(id, piece["uid"])
 	return piece["uid"]
 
 ## Prüft ein Setzen, ohne etwas zu ändern: {ok, message, pos, rot, replace_uid}.

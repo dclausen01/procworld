@@ -20,6 +20,11 @@ if [ "$rc" -ne 0 ]; then
   echo "TESTS ROT (Exit $rc)"
   exit 1
 fi
+# Laufzeit-Skriptfehler brechen einen Test nicht ab (Godot laeuft weiter) und stehen nur im Log: auch das ist rot.
+if printf '%s\n' "$out" | grep -qE 'SCRIPT ERROR|Parse Error'; then
+  echo "TESTS ROT (Skriptfehler im Lauf, siehe oben)"
+  exit 1
+fi
 if ! printf '%s\n' "$out" | grep -qx 'TESTS OK'; then
   echo "TESTS ROT (kein 'TESTS OK' — Skript nicht gelaufen oder abgebrochen)"
   exit 1

@@ -22,6 +22,9 @@ var gathering: Gathering
 var ui: GameUi
 var builder: Builder
 var feedback: Feedback
+var ruins: Ruins
+var pois: Pois
+var quest: QuestLog
 
 ## T24: Nebel- und Sonnenparameter (Meter, Grad). Tiefennebel: nichts bis FOG_BEGIN, danach
 ## wachsend mit Kruemmung FOG_CURVE (>1 = quadratisch-artig) bis FOG_MAX bei FOG_END.
@@ -62,10 +65,17 @@ func _ready() -> void:
 
 	_build_water()
 	_build_lakes()
+	ruins = Ruins.new()
+	ruins.generate(terrain, config.world_seed)
 	vegetation = Vegetation.new()
 	vegetation.name = "Vegetation"
+	vegetation.avoid = ruins.avoid_zones()
 	add_child(vegetation)
 	vegetation.build(terrain)
+	pois = Pois.new()
+	pois.name = "Pois"
+	add_child(pois)
+	pois.setup(terrain, ruins)
 	_build_environment()
 	_build_sun()
 	_build_camera()
@@ -88,18 +98,7 @@ func _ready() -> void:
 
 ## Normalmodus: Spieler auf Land nahe der Kartenmitte, eigene Kamera aktiv.
 func _spawn_player() -> void:
-	var best := Vector2.ZERO
-	var best_d := 1e18
-	var n := config.resolution
-	for j in range(4, n - 4, 2):
-		for i in range(4, n - 4, 2):
-			var h := terrain.heights[j * n + i]
-			if h < terrain.water_level + 4.0 or h > terrain.water_level + 60.0:
-				continue
-			var p := Vector2((i - n * 0.5) * terrain.cell, (j - n * 0.5) * terrain.cell)
-			if p.length_squared() < best_d:
-				best_d = p.length_squared()
-				best = p
+	var best := terrain.find_spawn()
 	player = PlayerController.new()
 	player.name = "Player"
 	add_child(player)
@@ -117,14 +116,20 @@ func _spawn_player() -> void:
 	add_child(builder)
 	builder.setup(terrain, inventory, player.camera)
 	player.builder = builder
+	player.ruins = ruins
+	pois.player = player
+	quest = QuestLog.new()
+	quest.setup(Quests.find(&"tutorial"))
+	QuestLog.wire(quest, gathering, builder, pois)
 	feedback = Feedback.new()
 	feedback.name = "Feedback"
 	add_child(feedback)
 	feedback.setup(player, terrain, vegetation, gathering)
+	pois.looted.connect(func(_id, _fund, pos): feedback.on_harvest(-1, &"fund", 1, pos))
 	_build_hud()
 	player.camera.current = true
 	if not pending_save.is_empty():
-		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering)
+		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest)
 		_toast("Spielstand geladen" if err == "" else "Laden fehlgeschlagen: " + err)
 		pending_save = {}
 	else:
@@ -140,6 +145,8 @@ func _build_hud() -> void:
 	ui.name = "GameUi"
 	layer.add_child(ui)
 	ui.setup(inventory, builder, player, gathering)
+	ui.quest = quest
+	ui.pois = pois
 
 func _process(delta: float) -> void:
 	if player != null:
@@ -156,7 +163,7 @@ func save_game() -> bool:
 	_autosave_t = 0.0
 	if player == null:
 		return false
-	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering)
+	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest)
 	var ok := Savegame.write(d)
 	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
 	return ok
@@ -741,6 +748,8 @@ func _render_only(out_dir: String, which: String) -> void:
 			await _render_t27(out_dir)
 		"t29":
 			await _render_t29(out_dir)
+		"t33":
+			await _render_t33(out_dir)
 		_:
 			printerr("unbekannte Serie: ", which)
 			_render_failures += 1
@@ -803,6 +812,7 @@ func _render_all(out_dir: String) -> void:
 	await _render_t26(out_dir)
 	await _render_t27(out_dir)
 	await _render_t29(out_dir)
+	await _render_t33(out_dir)
 	get_tree().quit(1 if _render_failures > 0 else 0)
 
 func _mean_luma(img: Image) -> float:
@@ -1436,3 +1446,82 @@ func _render_t29(out_dir: String) -> void:
 	await get_tree().create_timer(3.0).timeout
 	_check("T29 Partikel und Popup raeumen sich auf", kids_during >= 2 and fb.get_child_count() == 0, "Kinder waehrend %d, danach %d" % [kids_during, fb.get_child_count()])
 	fb.queue_free()
+
+## T33: Ruine im Bild (gegen das Bild ohne POIs), Fundstueck sichtbar, Draw-Calls, Mauern auf dem Gelaende.
+func _render_t33(out_dir: String) -> void:
+	time_of_day.hour = 10.0
+	_set_water("time_override", 0.0)
+	vegetation.grass_material.set_shader_parameter("time_override", 0.0)
+	var s: Dictionary = ruins.sites[0]
+	var c: Vector3 = s["pos"]
+	var away := Vector2(c.x, c.z).normalized()
+	if away.length() < 0.5:
+		away = Vector2(0, 1)
+	var cam := Vector3(c.x - away.x * 15.0, 0.0, c.z - away.y * 15.0)
+	cam.y = maxf(terrain.height_at(cam.x, cam.z) + 3.0, c.y + 4.5)
+	var look := c + Vector3(0, 1.0, 0)
+	var with_ruin := await _shot(cam, look)
+	var calls_with := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	with_ruin.save_png(out_dir.path_join("23_ruin.png"))
+	pois.visible = false
+	var without := await _shot(cam, look)
+	var calls_without := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	without.save_png(out_dir.path_join("23_ruin_none.png"))
+	pois.visible = true
+	var box := Rect2i(240, 120, 800, 480)
+	var changed := 0
+	for y in range(box.position.y, box.end.y):
+		for x in range(box.position.x, box.end.x):
+			if with_ruin.get_pixel(x, y) != without.get_pixel(x, y):
+				changed += 1
+	_check("T33 Ruine im Bild", changed >= 8000, "%d veraenderte Pixel gegen das Bild ohne POIs (Ausschnitt %s)" % [changed, str(box)])
+	# Fundstueck: goldene Pixel nur mit POIs
+	var gold_with := _gold_pixels(with_ruin)
+	var gold_without := _gold_pixels(without)
+	_check("T33 Fundstueck sichtbar", gold_with >= 15 and gold_without < 5, "%d goldene Pixel mit, %d ohne" % [gold_with, gold_without])
+	# Aufschluesselung: ohne Sonnenschatten bleibt nur der Hauptdurchgang (Ruinen-Mesh + Fundstueck = 2)
+	var shadow_was := sun.shadow_enabled
+	var moon_shadow_was := moon.shadow_enabled
+	var ssao_was := env.ssao_enabled
+	sun.shadow_enabled = false
+	moon.shadow_enabled = false
+	env.ssao_enabled = false  # SSAO zeichnet die Geometrie zusaetzlich in einen Tiefendurchgang
+	var _a := await _shot(cam, look, 4)
+	var nos_with := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	pois.visible = false
+	var _b := await _shot(cam, look, 4)
+	var nos_without := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	# je Objektart einzeln (pois muss dafuer sichtbar sein)
+	pois.visible = true
+	for n in pois.get_children():
+		n.visible = not str(n.name).ends_with("_relic")
+	var _c := await _shot(cam, look, 4)
+	var nos_norelic := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	for n in pois.get_children():
+		n.visible = str(n.name).ends_with("_relic")
+	var _d := await _shot(cam, look, 4)
+	var nos_nomesh := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	for n in pois.get_children():
+		n.visible = true
+	print("INFO Draw-Calls ohne Schatten/SSAO: alles %d, ohne Fundstuecke %d (Ruinen-Meshes kosten %d), ohne Ruinen-Meshes %d (Fundstuecke kosten %d), ohne POIs %d" % [nos_with, nos_norelic, nos_with - nos_norelic, nos_nomesh, nos_with - nos_nomesh, nos_without])
+	pois.visible = true
+	sun.shadow_enabled = shadow_was
+	moon.shadow_enabled = moon_shadow_was
+	env.ssao_enabled = ssao_was
+	_check("T33 Draw-Calls der Ruine (Hauptdurchgang)", nos_with - nos_without >= 2 and nos_with - nos_without <= 4, "ohne Schatten/SSAO mit %d, ohne %d (Differenz %d fuer Ruinen-Mesh + Fundstueck; schwankt zwischen Laeufen um 1, je Objekt 1-2, Ursache nicht geklaert)" % [nos_with, nos_without, nos_with - nos_without])
+	_check("T33 Draw-Calls der Ruine (mit Sonnenschatten)", calls_with - calls_without >= 2 and calls_with - calls_without <= 12, "mit %d, ohne %d (Differenz %d inkl. Schattenkaskaden)" % [calls_with, calls_without, calls_with - calls_without])
+	# Mauern stehen auf dem Gelaende (Zahlen, nicht nur Bild)
+	var worst := 1e9
+	for w: Dictionary in s["walls"]:
+		var lo: float = w["c"].y - w["s"].y * 0.5
+		worst = minf(worst, terrain.height_at(w["c"].x, w["c"].z) - lo)
+	_check("T33 Mauern ohne Spalt zum Gelaende", worst > 0.0, "kleinste Einbindung %.2f m unter dem Gelaende am Mauerstueck" % worst)
+
+static func _gold_pixels(img: Image) -> int:
+	var n := 0
+	for y in range(0, img.get_height(), 1):
+		for x in range(0, img.get_width(), 1):
+			var c := img.get_pixel(x, y)
+			if c.r > 0.85 and c.g > 0.6 and c.b < 0.4 and c.r - c.b > 0.5:
+				n += 1
+	return n

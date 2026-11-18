@@ -22,6 +22,7 @@ func _initialize() -> void:
 	w.vegetation.grass_material.set_shader_parameter("time_override", 0.0)
 	w._set_water("time_override", 0.0)
 	w.set_process(false)  # HUD-Text und Autosave stehen still
+	w.pois.set_process(false)  # Fundstueck dreht sich sonst zwischen den Aufnahmen
 	w.inventory.add(&"wood", 7)
 	w.inventory.add(&"fiber", 2)
 	await frames(2)
@@ -34,7 +35,7 @@ func _initialize() -> void:
 	var photo := Image.load_from_file(path)
 	check("T30 Foto hat Fenstergroesse", photo.get_size() == with_hud.get_size(), "%s gegen %s" % [str(photo.get_size()), str(with_hud.get_size())])
 	var rects: Array[Rect2i] = []
-	for c in [w.ui._res_bar, w.ui._status, w.ui._hotbar, w.ui._hint]:
+	for c in [w.ui._res_bar, w.ui._status, w.ui._hotbar, w.ui._hint, w.ui._quest_label]:
 		rects.append(Rect2i((c as Control).get_global_rect().grow(10.0)))
 	var inside := 0
 	var outside := 0

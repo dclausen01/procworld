@@ -12,8 +12,8 @@ const SHAKE_AMP := 0.03         ## m (Frustum-Versatz der Kamera)
 const POPUP_S := 1.1
 const POPUP_RISE := 1.0
 const WIND_DB := -16.0
-const NAMES := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser"}
-const COLORS := {&"wood": Color(0.45, 0.30, 0.15), &"stone": Color(0.55, 0.55, 0.57), &"fiber": Color(0.35, 0.62, 0.25)}
+const NAMES := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"fund": "Fundstueck"}
+const COLORS := {&"wood": Color(0.45, 0.30, 0.15), &"stone": Color(0.55, 0.55, 0.57), &"fiber": Color(0.35, 0.62, 0.25), &"fund": Color(0.95, 0.78, 0.25)}
 
 var terrain: HeightField
 var player: PlayerController
@@ -106,8 +106,9 @@ func on_harvest(_id: int, kind: StringName, amount: int, pos: Vector3) -> void:
 	_popup(kind, amount, pos)
 	_shake_t = 0.0
 	_shake_seed += 1.3
-	if _harvests.has(kind):
-		_harvest_player.stream = _harvests[kind]
+	var snd: StringName = kind if _harvests.has(kind) else &"stone"  # Fundstueck klingt wie Stein
+	if _harvests.has(snd):
+		_harvest_player.stream = _harvests[snd]
 		_harvest_player.pitch_scale = 0.95 + 0.1 * fposmod(_shake_seed * 7.1, 1.0)
 		_harvest_player.play()
 

@@ -104,4 +104,37 @@ func _initialize() -> void:
 	key(KEY_ESCAPE)
 	await frames(2)
 	Recipes.extra.clear()
+	# T33: Aufgabenkarte und Fundstueck im Inventar-Panel
+	await frames(2)
+	var qr := Rect2i(ui._quest_label.get_global_rect())
+	check("T33 Aufgabenkarte sichtbar", ui._quest_label.text.begins_with("Aufgabe: Erste Schritte") and "> Sammle Holz (0/8)" in ui._quest_label.text and qr.size.y > 60, "%s | %s" % [str(qr), ui._quest_label.text.replace("\n", " / ")])
+	for k in 3:
+		w.quest.notify({"on": &"harvest", "kind": &"wood", "amount": 3})
+	for k in 2:
+		w.quest.notify({"on": &"harvest", "kind": &"stone", "amount": 2})
+	w.quest.notify({"on": &"place", "recipe": &"floor"})
+	await frames(3)
+	var hint_txt: String = ui._quest_label.text
+	check("T33 Richtungshinweis bei 'Ruine finden'", "> Finde die Ruine - ca. " in hint_txt and " m nach " in hint_txt, hint_txt.replace("\n", " / "))
+	var quest_img: Image = root.get_viewport().get_texture().get_image()
+	quest_img.save_png("res://renders/23_ui_quest.png")
+	# Fundstueck einsammeln (nahe der Tutorial-Ruine) und im Panel sehen
+	var s0: Dictionary = w.ruins.sites[0]
+	w.player.global_position = Vector3(s0["pos"].x + 10.0, s0["pos"].y, s0["pos"].z)
+	w.pois.poll_discovery(w.player.global_position)
+	w.player.global_position = s0["relic"] + Vector3(0.5, -1.2, 0)
+	key(KEY_E)
+	await frames(3)
+	check("T33 Fundstueck eingesammelt (E im echten Spiel), nicht im Inventar", w.pois.funde.has(&"verwitterter_plan") and w.quest.done and w.inventory.items.keys().size() <= 3, "Funde %s, Quest erledigt %s, Inventar-Schluessel %s" % [str(w.pois.funde.keys()), w.quest.done, str(w.inventory.items.keys())])
+	check("T33 Aufgabenkarte zeigt Abschluss", ui._quest_label.text == "Aufgabe erledigt: Erste Schritte", ui._quest_label.text)
+	key(KEY_TAB)
+	await frames(4)
+	var shows_relic := false
+	for l in ui._inv_box.find_children("*", "Label", true, false):
+		if (l as Label).text == "Verwitterter Plan":
+			shows_relic = true
+	check("T33 Fundstueck im Panel (Fundstuecke, kein Material)", shows_relic, "Panel offen %s" % ui.panel_open)
+	root.get_viewport().get_texture().get_image().save_png("res://renders/23_ui_relic.png")
+	key(KEY_ESCAPE)
+	await frames(2)
 	quit(1 if fails > 0 else 0)

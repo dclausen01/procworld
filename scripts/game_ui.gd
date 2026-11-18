@@ -21,6 +21,8 @@ var inventory: Inventory
 var builder: Builder
 var player: PlayerController
 var gathering: Gathering
+var quest: QuestLog   ## optional (T33): Aufgabenkarte
+var pois: Pois        ## optional (T33): Richtungshinweis zur Ruine
 var panel_open := false
 ## Soll die Maus gefangen sein (Spiel) oder frei (Panel)? Zusaetzlich in Input.mouse_mode gesetzt; der Display-Server
 ## `headless` speichert den Modus nicht, daher steht der Wunsch hier lesbar bereit.
@@ -29,6 +31,7 @@ var mouse_captured := true
 var _res_bar: HBoxContainer
 var _res_labels := {}
 var _status: Label
+var _quest_label: Label
 var _hint: Label
 var _hotbar: HBoxContainer
 var _slot_buttons: Array[Button] = []
@@ -80,6 +83,21 @@ static func state_text(r: Dictionary, inv: Inventory) -> String:
 		return "Gesperrt: " + unlock_text(r)
 	var miss := missing(r, inv)
 	return "Baubar" if miss.is_empty() else "Fehlt: " + missing_text(miss)
+
+## Aufgabenkarte als Text: Titel, je Schritt [x] erledigt / > aktuell / [ ] offen, beim Schritt "Ruine finden" Richtung und Entfernung.
+static func quest_text(log: QuestLog, hint: Dictionary) -> String:
+	if log == null or log.quest.is_empty():
+		return ""
+	if log.done:
+		return "Aufgabe erledigt: %s" % log.quest["title"]
+	var lines: Array[String] = ["Aufgabe: %s" % log.quest["title"]]
+	for i in log.steps().size():
+		var mark := ["[x] ", "> ", "[ ] "][log.state_of(i)] as String
+		var line := mark + log.step_text(i)
+		if i == log.step and log.current()["on"] == &"discover" and not hint.is_empty():
+			line += " - ca. %d m nach %s" % [roundi(float(hint["dist"]) / 10.0) * 10, hint["dir"]]
+		lines.append(line)
+	return "\n".join(lines)
 
 ## Rezept auf Hotbar-Platz i (0-basiert) oder leeres Dictionary.
 static func slot_recipe(i: int) -> Dictionary:
@@ -142,6 +160,11 @@ func _build_resource_bar() -> void:
 	_status.position = Vector2(16, 52)
 	_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_status)
+	_quest_label = Label.new()
+	_style_label(_quest_label, 15, COL_TEXT)
+	_quest_label.position = Vector2(16, 84)
+	_quest_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_quest_label)
 
 func _build_hotbar() -> void:
 	var wrap := VBoxContainer.new()
@@ -309,7 +332,8 @@ func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
-	return "%s|%s|%s|%s|%d|%s" % [str(items), str(builder.selected), builder.active, panel_open, Recipes.list().size(), "".join(PackedStringArray(Recipes.list().map(func(r): return str(r["unlock"]))))]
+	var extra := [pois.funde.size() if pois != null else 0]
+	return "%s|%s|%s|%s|%d|%s|%s" % [str(items) + str(extra), str(builder.selected), builder.active, panel_open, Recipes.list().size(), "".join(PackedStringArray(Recipes.list().map(func(r): return str(r["unlock"])))), ""]
 
 func _refresh(force: bool) -> void:
 	for m in MATERIALS:
@@ -322,6 +346,10 @@ func _refresh(force: bool) -> void:
 	elif builder.active:
 		msg = "Bauen: %s   (LMB setzt, RMB entfernt, R dreht, B beendet)" % Recipes.find(builder.selected).get("name", "?")
 	_status.text = msg
+	var hint := {}
+	if pois != null and player != null:
+		hint = pois.hint_from(player.global_position)
+	_quest_label.text = quest_text(quest, hint)
 	var sig := _signature()
 	if not force and sig == _sig:
 		return
@@ -407,6 +435,17 @@ func _rebuild_panel() -> void:
 		v.add_child(c)
 		row.add_child(v)
 		_inv_box.add_child(row)
+	if pois != null and not pois.funde.is_empty():
+		var head := Label.new()
+		head.text = "Fundstuecke"
+		_style_label(head, 15, COL_DIM)
+		_inv_box.add_child(head)
+		for f in Funde.ALL:
+			if pois.funde.has(f["id"]):
+				var lab := Label.new()
+				lab.text = f["name"]
+				_style_label(lab, 18, COL_SELECT)
+				_inv_box.add_child(lab)
 	_clear(_rows_box)
 	_row_buttons.clear()
 	var recipes := Recipes.list()

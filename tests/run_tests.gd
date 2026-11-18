@@ -47,9 +47,20 @@ func _initialize() -> void:
 	_test_feedback_logic()
 	_test_harvest_signal()
 	_test_photo()
+	_test_ruins_placement()
+	_test_ruins_walls()
+	_test_ruins_mesh()
+	_test_ruins_clear_vegetation()
+	_test_quest_log()
+	_test_quest_text_compass()
 	# Eingabetests brauchen Nodes im Baum: erst nach dem ersten Frame (root ist in _initialize noch nicht im Baum).
 	await _test_remove_input()
 	await _test_ui_input()
+	await _test_ruins_collision_input()
+	await _test_pois_loot_input()
+	await _test_quest_end_to_end()
+	await _test_quest_no_dead_end_wrapper()
+	_test_savegame_v2()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -1876,3 +1887,564 @@ func _test_ui_input() -> void:
 	ui.queue_free()
 	g.queue_free()
 	await _settle(2)
+
+
+# ---------------------------------------------------------------- T33 Ruinen, Loot, Quest
+
+func _ruins(seed_value: int) -> Dictionary:
+	var cfg := WorldConfig.new()
+	cfg.world_seed = seed_value
+	var f := _field_from(cfg)
+	var r := Ruins.new()
+	r.generate(f, seed_value)
+	return {"f": f, "r": r}
+
+func _ground_min_max(f: HeightField, w: Dictionary) -> Vector2:
+	var lo := 1e9
+	var hi := -1e9
+	for cx in [-0.5, 0.5]:
+		for cz in [-0.5, 0.5]:
+			var h := f.height_at(w["c"].x + cx * w["s"].x, w["c"].z + cz * w["s"].z)
+			lo = minf(lo, h)
+			hi = maxf(hi, h)
+	return Vector2(lo, hi)
+
+func _test_ruins_placement() -> void:
+	var a := _ruins(1337)
+	var f: HeightField = a["f"]
+	var r: Ruins = a["r"]
+	var b := _ruins(1337)
+	var same: bool = r.sites.size() == b["r"].sites.size()
+	for i in mini(r.sites.size(), b["r"].sites.size()):
+		same = same and r.sites[i]["pos"] == b["r"].sites[i]["pos"] and r.sites[i]["walls"] == b["r"].sites[i]["walls"] and r.sites[i]["relic"] == b["r"].sites[i]["relic"]
+	_expect(same, "T33: Ruinen nicht deterministisch")
+	var other := _ruins(42)["r"] as Ruins
+	_expect(other.sites.size() == 0 or r.sites[0]["pos"] != other.sites[0]["pos"], "T33: anderer Seed, gleiche Ruine")
+	_expect(r.sites.size() >= 4 and r.sites.size() <= Ruins.MAX_RUINS, "T33: Ruinenzahl %d ausserhalb 4..12" % r.sites.size())
+	var spawn := f.find_spawn()
+	var tut := 0
+	for i in r.sites.size():
+		var s: Dictionary = r.sites[i]
+		var c := Vector2(s["pos"].x, s["pos"].z)
+		var limit: float = 6.0 if s["tutorial"] else Ruins.MAX_SPAN
+		_expect(s["span"] <= limit and s["span"] < INF, "T33: %s Spanne %.2f > %.1f" % [s["id"], s["span"], limit])
+		for iz in 5:
+			for ix in 5:
+				var x := c.x + (float(ix) / 4.0 - 0.5) * 11.0
+				var z := c.y + (float(iz) / 4.0 - 0.5) * 9.0
+				_expect(f.height_at(x, z) - f.water_surface_at(x, z) >= Ruins.MIN_ABOVE_WATER - 0.001, "T33: %s steht im/nahe Wasser" % s["id"])
+		_expect(absf(s["pos"].y - f.height_at(c.x, c.y)) < 0.01, "T33: %s Hoehe passt nicht zum Gelaende" % s["id"])
+		for j in range(i + 1, r.sites.size()):
+			var d := c.distance_to(Vector2(r.sites[j]["pos"].x, r.sites[j]["pos"].z))
+			_expect(d >= Ruins.MIN_SPACING - 0.001, "T33: Ruinen %d/%d nur %.0f m auseinander" % [i, j, d])
+		if s["tutorial"]:
+			tut += 1
+			var ds := c.distance_to(spawn)
+			_expect(ds >= 90.0 and ds <= 300.0, "T33: Tutorial-Ruine %.0f m vom Spawn" % ds)
+	_expect(tut == 1 and r.sites[0]["tutorial"], "T33: genau eine Tutorial-Ruine als Nr. 0 erwartet (%d)" % tut)
+	# Fundstuecke (docs/tech-tree.md): Ruine i traegt das i-te der Liste, jedes einmalig, weitere Ruinen keins
+	var funds := []
+	for i in r.sites.size():
+		var want: StringName = Funde.ALL[i]["id"] if i < Funde.ALL.size() else &""
+		_expect(r.sites[i]["fund"] == want, "T33: Ruine %d traegt Fundstueck '%s' statt '%s'" % [i, r.sites[i]["fund"], want])
+		if r.sites[i]["fund"] != &"":
+			funds.append(r.sites[i]["fund"])
+	_expect(funds == [&"verwitterter_plan", &"alte_werkzeugkiste"], "T33: Fundstueck-Zuordnung %s" % str(funds))
+	# Weitere Seeds: Tutorial-Ruine existiert immer in Reichweite
+	var infos := []
+	for sd in [1, 9001, 7]:
+		var o := _ruins(sd)
+		var ro: Ruins = o["r"]
+		var ok: bool = not ro.sites.is_empty() and ro.sites[0]["tutorial"]
+		var d := 0.0
+		if ok:
+			d = Vector2(ro.sites[0]["pos"].x, ro.sites[0]["pos"].z).distance_to((o["f"] as HeightField).find_spawn())
+			ok = d >= 90.0 and d <= 300.0
+		_expect(ok, "T33: Seed %d ohne Tutorial-Ruine in 90..300 m (%.0f)" % [sd, d])
+		infos.append("%d: %d Ruinen, Tutorial %.0f m" % [sd, ro.sites.size(), d])
+	print("INFO Ruinen Seed 1337: ", r.sites.size(), " (Tutorial ", roundi(Vector2(r.sites[0]["pos"].x, r.sites[0]["pos"].z).distance_to(spawn)), " m vom Spawn); weitere Seeds ", infos)
+
+func _test_ruins_walls() -> void:
+	var a := _ruins(1337)
+	var f: HeightField = a["f"]
+	var r: Ruins = a["r"]
+	var worst_top := 1e9
+	var low_count := 0
+	for s in r.sites:
+		var walls: Array = s["walls"]
+		_expect(walls.size() >= 4 and walls.size() <= 12, "T33: %s hat %d Mauerstuecke" % [s["id"], walls.size()])
+		var tallest := 0.0
+		for w: Dictionary in walls:
+			var gmm := _ground_min_max(f, w)
+			var lo: float = w["c"].y - w["s"].y * 0.5
+			var hi: float = w["c"].y + w["s"].y * 0.5
+			_expect(lo < gmm.x, "T33: %s Mauerstueck schwebt (Unterkante %.2f, tiefstes Gelaende %.2f)" % [s["id"], lo, gmm.x])
+			var above := hi - f.height_at(w["c"].x, w["c"].z)
+			worst_top = minf(worst_top, above)
+			_expect(above >= 0.3 - 0.001, "T33: %s Mauer nur %.2f m ueber Gelaende" % [s["id"], above])
+			_expect(hi - gmm.y <= 2.6 + 0.001, "T33: %s Mauer %.2f m hoch (> 2.6)" % [s["id"], hi - gmm.y])
+			_expect(minf(w["s"].x, w["s"].z) <= Ruins.WALL_T + 0.001, "T33: Mauerdicke %.2f" % minf(w["s"].x, w["s"].z))
+			tallest = maxf(tallest, hi - gmm.y)
+			if hi - gmm.y <= 0.55:
+				low_count += 1
+		_expect(tallest >= 1.8, "T33: %s ohne hohes Mauerstueck (%.2f)" % [s["id"], tallest])
+		# Fundstueck liegt innerhalb der Grundflaeche, nicht in einer Mauer
+		var rel: Vector3 = s["relic"]
+		_expect(absf(rel.x - s["pos"].x) <= s["size"].x * 0.5 - 1.0 and absf(rel.z - s["pos"].z) <= s["size"].y * 0.5 - 1.0, "T33: %s Fundstueck nicht im Inneren" % s["id"])
+		_expect(rel.y > f.height_at(rel.x, rel.z) + 0.8, "T33: %s Fundstueck liegt im Boden" % s["id"])
+		# Erreichbarkeit: Flutfuellung mit echter Kollision (push_out), Raster 0.5 m, Start ausserhalb
+		_expect(_ruin_reachable(f, r, s), "T33: %s: Fundstueck von aussen nicht erreichbar (Koerperradius %.1f)" % [s["id"], 0.3])
+	print("INFO Mauern: niedrigstes Mauerstueck ueber Gelaende ", snappedf(worst_top, 0.01), " m, niedrige Reste (<= 0,55 m) gesamt ", low_count, ", Draw-Calls je Ruine 1 Mesh")
+
+## Flutfuellung ueber das Raster um die Ruine; Zelle frei, wenn push_out sie nicht verschiebt.
+func _ruin_reachable(f: HeightField, r: Ruins, s: Dictionary) -> bool:
+	var step := 0.5
+	var half := Vector2(s["size"].x * 0.5 + 6.0, s["size"].y * 0.5 + 6.0)
+	var nx := int(half.x * 2.0 / step)
+	var nz := int(half.y * 2.0 / step)
+	var origin := Vector2(s["pos"].x - half.x, s["pos"].z - half.y)
+	var free := func(i: int, j: int) -> bool:
+		var p := origin + Vector2(i, j) * step
+		var y := f.height_at(p.x, p.y)
+		return r.push_out(p, y, 0.3, 1.5, 0.6).is_equal_approx(p)
+	var seen := {}
+	var stack: Array[Vector2i] = [Vector2i(0, 0)]
+	if not free.call(0, 0):
+		return false
+	seen[Vector2i(0, 0)] = true
+	var goal := Vector2i(roundi((s["relic"].x - origin.x) / step), roundi((s["relic"].z - origin.y) / step))
+	while not stack.is_empty():
+		var c: Vector2i = stack.pop_back()
+		if c == goal:
+			return true
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if n.x < 0 or n.y < 0 or n.x > nx or n.y > nz or seen.has(n):
+				continue
+			if free.call(n.x, n.y):
+				seen[n] = true
+				stack.append(n)
+	return false
+
+func _test_ruins_mesh() -> void:
+	var a := _ruins(1337)
+	var r: Ruins = a["r"]
+	for s in r.sites:
+		var m := Ruins.build_mesh(s)
+		var boxes: int = s["walls"].size() + s["rubble"].size()
+		var arr := m.surface_get_arrays(0)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		_expect(verts.size() == 24 * boxes and idx.size() == 36 * boxes, "T33: %s Mesh %d Vertices fuer %d Quader" % [s["id"], verts.size(), boxes])
+		# Orientierung: geometrische Normale (Uhrzeigersinn = vorne) zeigt in Richtung der Vertexnormale
+		var wrong := 0
+		for t in range(0, idx.size(), 3):
+			var p0 := verts[idx[t]]
+			var p1 := verts[idx[t + 1]]
+			var p2 := verts[idx[t + 2]]
+			var gn := (p1 - p0).cross(p2 - p0)
+			# Godot: Vorderseite im Uhrzeigersinn -> Normale = (p2-p0) x (p1-p0)
+			if (-gn).dot(norms[idx[t]]) <= 0.0:
+				wrong += 1
+		_expect(wrong == 0, "T33: %s: %d Dreiecke zeigen nach innen" % [s["id"], wrong])
+		# Mesh liegt um die Ruinenmitte: Welt-AABB aus Mesh + Ursprung deckt alle Mauern ab
+		var aabb := m.get_aabb()
+		aabb.position += s["pos"]
+		for w: Dictionary in s["walls"]:
+			_expect(aabb.grow(0.01).has_point(w["c"]), "T33: %s Mauerstueck ausserhalb der Mesh-Huelle" % s["id"])
+
+## Kollision mit echten Schritten des Spielers (PlayerController.step), nicht nur push_out.
+func _test_ruins_collision_input() -> void:
+	await process_frame
+	var a := _ruins(1337)
+	var f: HeightField = a["f"]
+	var r: Ruins = a["r"]
+	var s: Dictionary = r.sites[0]
+	# hoechste Mauer, ihre Aussenrichtung vom Ruinenzentrum
+	var tw: Dictionary = {}
+	var th := 0.0
+	for w: Dictionary in s["walls"]:
+		var h: float = w["s"].y
+		if h > th:
+			th = h
+			tw = w
+	var center := Vector2(s["pos"].x, s["pos"].z)
+	var wc := Vector2(tw["c"].x, tw["c"].z)
+	var out := (wc - center)
+	out = Vector2(signf(out.x), 0.0) if absf(out.x) > absf(out.y) else Vector2(0.0, signf(out.y))
+	var half_along: float = (tw["s"].x if out.x != 0.0 else tw["s"].z) * 0.5
+	var start: Vector2 = wc + out * (half_along + 3.0)
+	var walked := {}
+	for with_ruins in [true, false]:
+		var player := PlayerController.new()
+		root.add_child(player)
+		player.setup(f)
+		if with_ruins:
+			player.ruins = r
+		player.place_at(start.x, start.y)
+		var dir := -out
+		player.yaw = atan2(-dir.x, -dir.y)
+		for k in 90:
+			player.step(1.0 / 60.0, Vector2(0, 1), false, false)
+		walked[with_ruins] = Vector2(player.position.x, player.position.z)
+		player.queue_free()
+	var rel_with: Vector2 = (walked[true] as Vector2) - wc
+	var rel_without: Vector2 = (walked[false] as Vector2) - wc
+	var depth_with := rel_with.dot(out)       # > 0: noch vor der Mauer (aussen)
+	var depth_without := rel_without.dot(out)
+	_expect(depth_without < 0.0, "T33: Kontrolle ohne Kollision laeuft nicht durch die Mauer (%.2f); Test aussagelos" % depth_without)
+	_expect(depth_with >= half_along + 0.3 - 0.02, "T33: Spieler dringt in die Mauer ein (Abstand zur Mauermitte %.2f, Mindest %.2f)" % [depth_with, half_along + 0.3])
+	# Durch die Luecke hinein: Eingang anpeilen, Fundstueck erreichbar zu Fuss
+	var ent: Vector2 = s["entrance"]
+	var ed := (ent - center)
+	var eout := Vector2(signf(ed.x), 0.0) if absf(ed.x) > absf(ed.y) else Vector2(0.0, signf(ed.y))
+	var player2 := PlayerController.new()
+	root.add_child(player2)
+	player2.setup(f)
+	player2.ruins = r
+	var st := ent + eout * 4.0
+	player2.place_at(st.x, st.y)
+	var tgt := center  # geradeaus durch die Luecke zur Mitte
+	var inside := false
+	for k in 240:
+		var to := tgt - Vector2(player2.position.x, player2.position.z)
+		if to.length() < 0.8:
+			inside = true
+			break
+		player2.yaw = atan2(-to.x, -to.y)
+		player2.step(1.0 / 60.0, Vector2(0, 1), false, false)
+	_expect(inside, "T33: Spieler kommt durch den Eingang nicht ins Innere (Rest %.1f m)" % (tgt - Vector2(player2.position.x, player2.position.z)).length())
+	player2.queue_free()
+	# Niedriger Rest (<= Steighoehe 0,6 m ueber dem Fuss) ist kein Hindernis: kuenstliche Mauer 0,5 m
+	var low := Ruins.new()
+	low.sites = [{"pos": Vector3(0, 10, 0), "walls": [{"c": Vector3(0, 10.25, 0), "s": Vector3(2, 0.5, 0.5)}]}]
+	_expect(low.push_out(Vector2(0.0, 0.1), 10.0, 0.3, 1.5, 0.6).is_equal_approx(Vector2(0.0, 0.1)), "T33: niedriger Rest (0,5 m) schiebt hinaus")
+	var high := Ruins.new()
+	high.sites = [{"pos": Vector3(0, 10, 0), "walls": [{"c": Vector3(0, 11.0, 0), "s": Vector3(2, 2.0, 0.5)}]}]
+	var pushed := high.push_out(Vector2(0.0, 0.1), 10.0, 0.3, 1.5, 0.6)
+	_expect(absf(pushed.y) >= 0.25 + 0.3 - 0.001, "T33: hohe Mauer schiebt nicht hinaus (%s)" % str(pushed))
+
+## Fundstueck per echtem E-Event, Entdecken per Naehe, Spielstand. Fundstuecke sind kein Material (Inventar bleibt unberuehrt).
+func _test_pois_loot_input() -> void:
+	await process_frame
+	var a := _ruins(1337)
+	var f: HeightField = a["f"]
+	var r: Ruins = a["r"]
+	var pois := Pois.new()
+	root.add_child(pois)
+	pois.setup(f, r)
+	var player := Node3D.new()
+	root.add_child(player)
+	pois.player = player
+	var got := []
+	pois.looted.connect(func(id, fund, pos): got.append([id, fund, pos]))
+	var disc := []
+	pois.discovered.connect(func(id): disc.append(id))
+	var s0: Dictionary = r.sites[0]
+	var relic: Vector3 = s0["relic"]
+	_expect(s0["fund"] == &"verwitterter_plan" and not pois.is_looted(s0["id"]), "T33: Ruine 0 ohne Fundstueck am Anfang")
+	# zu weit weg
+	player.global_position = relic + Vector3(8, 0, 0)
+	_press_key(KEY_E)
+	_expect(pois.funde.is_empty() and got.is_empty(), "T33: E ausser Reichweite nimmt Fundstueck mit")
+	# bei offener UI
+	player.global_position = relic + Vector3(1.0, -1.0, 0)
+	pois.blocked = true
+	_press_key(KEY_E)
+	_expect(pois.funde.is_empty(), "T33: E bei offener UI nimmt Fundstueck mit")
+	pois.blocked = false
+	# in Reichweite
+	_press_key(KEY_E)
+	_expect(pois.funde.has(&"verwitterter_plan") and pois.funde.size() == 1 and got.size() == 1 and got[0][0] == s0["id"] and got[0][1] == &"verwitterter_plan", "T33: E in Reichweite: Funde %s, Signale %d" % [str(pois.funde.keys()), got.size()])
+	_expect(not (pois._relic_nodes[s0["id"]] as Node3D).visible and pois.is_looted(s0["id"]), "T33: Fundstueck bleibt sichtbar")
+	_press_key(KEY_E)
+	_expect(pois.funde.size() == 1 and got.size() == 1, "T33: zweites E nimmt noch einmal mit")
+	# Ruine ohne Fundstueck: E am Sockel tut nichts
+	var s2: Dictionary = r.sites[2]
+	_expect(s2["fund"] == &"" and not _name_exists(pois, str(s2["id"]) + "_relic"), "T33: Ruine 2 hat ein Fundstueck-Objekt")
+	player.global_position = s2["relic"] + Vector3(0.5, -1.0, 0)
+	_press_key(KEY_E)
+	_expect(pois.funde.size() == 1 and got.size() == 1 and pois.try_loot(player.global_position) == &"", "T33: E an Ruine ohne Fundstueck tut etwas")
+	# Entdecken
+	player.global_position = Vector3(s0["pos"].x + 25.0, s0["pos"].y, s0["pos"].z)
+	_expect(pois.poll_discovery(player.global_position).is_empty() and disc.is_empty(), "T33: Entdeckung bei 25 m")
+	player.global_position = Vector3(s0["pos"].x + 15.0, s0["pos"].y, s0["pos"].z)
+	_expect(pois.poll_discovery(player.global_position) == [s0["id"]] and disc.size() == 1, "T33: Entdeckung bei 15 m fehlt")
+	_expect(pois.poll_discovery(player.global_position).is_empty() and disc.size() == 1, "T33: Entdeckung zweimal gemeldet")
+	# Hinweis zeigt auf naechste unentdeckte Ruine
+	var hint := pois.hint_from(Vector3(s0["pos"].x, 0, s0["pos"].z))
+	_expect(not hint.is_empty() and hint["id"] != s0["id"] and hint["dist"] > 0.0, "T33: Hinweis zeigt auf entdeckte Ruine")
+	# Zustand sichern und in frischem Pois wiederherstellen
+	var d := pois.to_dict()
+	var fl := pois.funde_ids()
+	_expect(fl == ["verwitterter_plan"] and d["discovered"] == ["ruin_0"], "T33: to_dict/funde_ids: %s %s" % [str(d), str(fl)])
+	var pois2 := Pois.new()
+	root.add_child(pois2)
+	pois2.setup(f, r)
+	pois2.restore(d, fl)
+	_expect(pois2.funde.has(&"verwitterter_plan") and pois2.discovered_ids.has(s0["id"]) and not (pois2._relic_nodes[s0["id"]] as Node3D).visible, "T33: Pois-Zustand nicht wiederhergestellt")
+	pois2.restore({"discovered": ["ruin_99"]}, ["gibt_es_nicht"])
+	_expect(pois2.funde.is_empty() and pois2.discovered_ids.is_empty() and (pois2._relic_nodes[s0["id"]] as Node3D).visible, "T33: unbekannte Restore-Daten aendern den Zustand falsch")
+	pois.queue_free()
+	pois2.queue_free()
+	player.queue_free()
+
+func _name_exists(n: Node, node_name: String) -> bool:
+	return n.find_child(node_name, true, false) != null
+
+func _test_quest_log() -> void:
+	_expect(Quests.valid(Quests.find(&"tutorial")), "T33: Tutorial-Quest ungueltig")
+	_expect(not Quests.valid({"id": &"x", "title": "x", "steps": []}) and not Quests.valid({"id": &"x", "title": "x", "steps": [{"on": &"fliegen", "text": "?"}]}), "T33: ungueltige Quests akzeptiert")
+	var q := QuestLog.new()
+	_expect(not q.setup({}) and q.current().is_empty(), "T33: leerer Quest")
+	var finished := []
+	var done_n := [0]
+	q.step_done.connect(func(i): finished.append(i))
+	q.completed.connect(func(): done_n[0] += 1)
+	_expect(q.setup(Quests.find(&"tutorial")), "T33: Quest-Setup")
+	_expect(q.steps().size() == 5 and q.step == 0 and not q.done, "T33: Anfangszustand")
+	# Ereignis fuer spaeteren Schritt zaehlt nicht vorab
+	_expect(not q.notify({"on": &"loot", "fund": &"verwitterter_plan"}) and not q.notify({"on": &"discover", "poi": &"ruin"}), "T33: spaeterer Schritt zaehlt vorab")
+	_expect(not q.notify({"on": &"harvest", "kind": &"stone", "amount": 3}) and q.progress == 0, "T33: falsche Sorte zaehlt")
+	_expect(q.notify({"on": &"harvest", "kind": &"wood", "amount": 3}) and q.progress == 3 and q.step == 0, "T33: Fortschritt 3/8")
+	_expect(q.step_text(0) == "Sammle Holz (3/8)" and q.state_of(0) == 1 and q.state_of(1) == 2, "T33: Schritttext '%s'" % q.step_text(0))
+	q.notify({"on": &"harvest", "kind": &"wood", "amount": 3})
+	q.notify({"on": &"harvest", "kind": &"wood", "amount": 3})
+	_expect(q.step == 1 and q.progress == 0 and finished == [0] and q.state_of(0) == 0, "T33: Schritt 1 nicht abgeschlossen (Schritt %d, Fortschritt %d)" % [q.step, q.progress])
+	_expect(q.step_text(0) == "Sammle Holz (8/8)", "T33: erledigter Schritt zeigt nicht 8/8: %s" % q.step_text(0))
+	# Teilstand sichern/wiederherstellen
+	var snap := q.to_dict()
+	var q2 := QuestLog.new()
+	q2.setup(Quests.find(&"tutorial"))
+	_expect(q2.restore(snap) and q2.step == 1 and q2.progress == 0 and not q2.done, "T33: Restore Teilstand")
+	_expect(not q2.restore({"id": "anderer", "step": 0, "progress": 0, "done": false}) and not q2.restore({"id": "tutorial", "step": 9, "progress": 0, "done": false}) and not q2.restore({"id": "tutorial", "step": 1, "progress": -1, "done": false}), "T33: ungueltige Restore-Daten akzeptiert")
+	_expect(q2.step == 1, "T33: fehlgeschlagener Restore veraendert Zustand")
+	q.notify({"on": &"harvest", "kind": &"stone", "amount": 2})
+	q.notify({"on": &"harvest", "kind": &"stone", "amount": 2})
+	q.notify({"on": &"place", "recipe": &"wall"})
+	_expect(q.step == 2, "T33: falsches Rezept zaehlt fuer 'baue Boden' (Schritt %d)" % q.step)
+	q.notify({"on": &"place", "recipe": &"floor"})
+	q.notify({"on": &"discover", "poi": &"ruin"})
+	_expect(q.step == 4 and not q.done, "T33: Schritt 4 nicht erreicht (%d)" % q.step)
+	q.notify({"on": &"loot", "fund": &"verwitterter_plan"})
+	_expect(q.done and done_n[0] == 1 and finished == [0, 1, 2, 3, 4] and q.current().is_empty(), "T33: Abschluss: done %s, completed %d, Schritte %s" % [q.done, done_n[0], str(finished)])
+	q.notify({"on": &"loot", "fund": &"verwitterter_plan"})
+	_expect(done_n[0] == 1 and q.step == 5, "T33: Abschluss mehrfach")
+	_expect(q.to_dict()["done"] == true and QuestLog.new().to_dict()["id"] == "", "T33: to_dict")
+	var q3 := QuestLog.new()
+	q3.setup(Quests.find(&"tutorial"))
+	_expect(q3.restore(q.to_dict()) and q3.done and q3.current().is_empty(), "T33: erledigten Quest wiederherstellen")
+	# Datengetrieben: ein anderer Quest nur aus Daten funktioniert ohne Codeaenderung
+	var custom := {"id": &"c", "title": "C", "steps": [{"on": &"place", "recipe": &"wall", "amount": 2, "text": "Zwei Waende"}]}
+	var q4 := QuestLog.new()
+	_expect(q4.setup(custom), "T33: eigener Quest")
+	q4.notify({"on": &"place", "recipe": &"wall"})
+	_expect(not q4.done, "T33: eigener Quest zu frueh fertig")
+	q4.notify({"on": &"place", "recipe": &"wall"})
+	_expect(q4.done, "T33: eigener Quest nicht fertig")
+
+func _test_quest_text_compass() -> void:
+	_expect(Pois.compass(Vector2(0, -10)) == "Norden" and Pois.compass(Vector2(10, 0)) == "Osten" and Pois.compass(Vector2(0, 10)) == "Sueden" and Pois.compass(Vector2(-10, 0)) == "Westen", "T33: Himmelsrichtungen")
+	_expect(Pois.compass(Vector2(10, -10)) == "Nordosten" and Pois.compass(Vector2(-10, 10)) == "Suedwesten" and Pois.compass(Vector2(-1, -10)) == "Norden", "T33: Zwischenrichtungen")
+	var q := QuestLog.new()
+	q.setup(Quests.find(&"tutorial"))
+	q.notify({"on": &"harvest", "kind": &"wood", "amount": 9})
+	q.notify({"on": &"harvest", "kind": &"stone", "amount": 5})
+	q.notify({"on": &"place", "recipe": &"floor"})
+	var t := GameUi.quest_text(q, {"dist": 183.0, "dir": "Nordosten"})
+	_expect("[x] Sammle Holz (8/8)" in t and "[x] Sammle Stein (4/4)" in t and "[x] Baue einen Boden" in t, "T33: erledigte Schritte nicht abgehakt:\n" + t)
+	_expect("> Finde die Ruine - ca. 180 m nach Nordosten" in t and "[ ] Nimm ein Fundstueck mit (E)" in t, "T33: aktueller/offener Schritt:\n" + t)
+	_expect(not ("ca." in GameUi.quest_text(q, {})), "T33: Hinweis ohne Daten")
+	q.notify({"on": &"discover", "poi": &"ruin"})
+	_expect(not ("ca." in GameUi.quest_text(q, {"dist": 5.0, "dir": "Norden"})), "T33: Hinweis nach dem Finden noch sichtbar")
+	q.notify({"on": &"loot", "fund": &"verwitterter_plan"})
+	_expect(GameUi.quest_text(q, {}) == "Aufgabe erledigt: Erste Schritte" and GameUi.quest_text(null, {}) == "", "T33: Text bei erledigtem Quest")
+
+## Alles zusammen mit echten Objekten: Ernte-Signal, Bauen, Naehe, E-Event -> Quest erledigt, nichts wird freigeschaltet.
+func _test_quest_end_to_end() -> void:
+	await process_frame
+	var cfg := WorldConfig.new()
+	var f := _field_from(cfg)
+	var veg := Vegetation.new()
+	veg.build(f)
+	var inv := Inventory.new()
+	var g := Gathering.new()
+	root.add_child(g)
+	g.setup(veg, inv)
+	var b := Builder.new()
+	root.add_child(b)
+	b.setup(f, inv)
+	var ru := Ruins.new()
+	ru.generate(f, cfg.world_seed)
+	var pois := Pois.new()
+	root.add_child(pois)
+	pois.setup(f, ru)
+	var player := Node3D.new()
+	root.add_child(player)
+	pois.player = player
+	var log := QuestLog.new()
+	log.setup(Quests.find(&"tutorial"))
+	QuestLog.wire(log, g, b, pois)
+	var unlocks_before := Recipes.list().map(func(r): return str(r["unlock"]))
+	# 1) Holz: drei Ernten am selben Baum (3 x 3 = 9 >= 8)
+	var wood := _isolated(g, &"wood")
+	for k in 3:
+		g.harvest(g.positions[wood])
+		g.advance(100.0)
+	_expect(log.step == 1, "T33 E2E: nach 3 Holzernten Schritt %d (erwartet 1)" % log.step)
+	# 2) Stein: zwei Ernten (6 >= 4)
+	var rock := _isolated(g, &"stone")
+	for k in 2:
+		g.harvest(g.positions[rock])
+		g.advance(100.0)
+	_expect(log.step == 2, "T33 E2E: nach Steinernte Schritt %d (erwartet 2)" % log.step)
+	# 3) Bauen: Boden (Holz reicht: 9 Holz im Inventar)
+	var sp := _flat_spot(f)
+	var uid := b.place(&"floor", Vector3(snappedf(sp.x, 2.0), f.height_at(sp.x, sp.y), snappedf(sp.y, 2.0)), 0)
+	_expect(uid > 0 and log.step == 3, "T33 E2E: Boden gesetzt (uid %d), Schritt %d (erwartet 3)" % [uid, log.step])
+	var s0: Dictionary = ru.sites[0]
+	player.global_position = s0["relic"] + Vector3(0.5, -1.0, 0)
+	_press_key(KEY_E)   # Fundstueck VOR dem Finden der Ruine: wird eingesammelt, Quest bleibt bei Schritt 3
+	_expect(log.step == 3 and pois.funde.size() == 1, "T33 E2E: vorzeitiges Einsammeln: Schritt %d, Fundstuecke %d" % [log.step, pois.funde.size()])
+	# 4) Finden: Naehe. Das schon mitgenommene Fundstueck wird beim Erreichen des Schritts angerechnet -> Quest fertig
+	player.global_position = Vector3(s0["pos"].x + 12.0, s0["pos"].y, s0["pos"].z)
+	pois.poll_discovery(player.global_position)
+	_expect(log.done and pois.funde.size() == 1, "T33 E2E: nach dem Finden nicht fertig (Schritt %d, done %s)" % [log.step, log.done])
+	# Fundstuecke sind kein Material: im Inventar stehen nur die drei Rohstoffe
+	for k in inv.items:
+		_expect(k in [&"wood", &"stone", &"fiber"], "T33 E2E: '%s' im Inventar (Fundstuecke gehoeren nicht hinein)" % k)
+	# Nichts freigeschaltet: Rezepte unveraendert, kein Rezept gesperrt/entsperrt durch Quest oder Fundstueck
+	_expect(Recipes.list().map(func(r): return str(r["unlock"])) == unlocks_before, "T33 E2E: Rezept-unlock veraendert")
+	for r in Recipes.list():
+		_expect(not GameUi.is_locked(r), "T33 E2E: Rezept %s gesperrt/entsperrt" % r["id"])
+	_expect(Recipes.list().size() == 4, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
+	for n in [g, b, pois, player]:
+		n.queue_free()
+
+func _test_quest_no_dead_end_wrapper() -> void:
+	await process_frame
+	_test_quest_no_dead_end()
+
+## Sackgasse vermeiden: alle Ruinen schon entdeckt, bevor der Quest beim Schritt ist.
+func _test_quest_no_dead_end() -> void:
+	var cfg := WorldConfig.new()
+	var f := _field_from(cfg)
+	var ru := Ruins.new()
+	ru.generate(f, cfg.world_seed)
+	var pois := Pois.new()
+	root.add_child(pois)
+	pois.setup(f, ru)
+	var log := QuestLog.new()
+	log.setup(Quests.find(&"tutorial"))
+	QuestLog.wire(log, null, null, pois)
+	for s in ru.sites:
+		pois.poll_discovery(Vector3(s["pos"].x, s["pos"].y, s["pos"].z))
+	_expect(pois.discovered_ids.size() == ru.sites.size() and log.step == 0, "T33: Ruinen entdeckt, Quest bleibt bei Schritt 0")
+	log.notify({"on": &"harvest", "kind": &"wood", "amount": 8})
+	log.notify({"on": &"harvest", "kind": &"stone", "amount": 4})
+	log.notify({"on": &"place", "recipe": &"floor"})
+	_expect(log.step == 4 and not log.done, "T33: Schritt 'Ruine finden' nicht angerechnet (Schritt %d)" % log.step)
+	pois.try_loot(ru.sites[1]["relic"])
+	_expect(log.done, "T33: Quest nach Einsammeln nicht fertig")
+	pois.queue_free()
+
+func _test_savegame_v2() -> void:
+	var w := _sg_world(1337)
+	var ru := Ruins.new()
+	ru.generate(w["f"], 1337)
+	var pois := Pois.new()
+	pois.setup(w["f"], ru)
+	var q := QuestLog.new()
+	q.setup(Quests.find(&"tutorial"))
+	q.notify({"on": &"harvest", "kind": &"wood", "amount": 5})
+	pois.funde[&"verwitterter_plan"] = true
+	pois.discovered_ids[ru.sites[0]["id"]] = true
+	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], w["inv"], w["b"], w["g"], pois, q)
+	_expect(d["version"] == 2 and d["quest"]["step"] == 0 and d["quest"]["progress"] == 5 and d["poi"]["discovered"] == ["ruin_0"] and d["funde"] == ["verwitterter_plan"], "T33: capture v2: %s %s" % [str(d["quest"]), str(d["funde"])])
+	var text := Savegame.to_text(d)
+	var p := Savegame.parse(text)
+	_expect(p["ok"], "T33: v2 nicht lesbar: " + str(p["error"]))
+	var w2 := _sg_world(1337)
+	var pois2 := Pois.new()
+	pois2.setup(w2["f"], ru)
+	var q2 := QuestLog.new()
+	q2.setup(Quests.find(&"tutorial"))
+	var err := Savegame.apply(p["data"], w2["pl"], w2["tod"], w2["inv"], w2["b"], w2["g"], pois2, q2)
+	_expect(err == "" and q2.progress == 5 and pois2.funde.has(&"verwitterter_plan") and pois2.discovered_ids.has(&"ruin_0") and pois2.is_looted(&"ruin_0"), "T33: apply v2: '%s', Fortschritt %d" % [err, q2.progress])
+	var d2 := Savegame.capture(w2["cfg"], w2["pl"], w2["tod"], w2["inv"], w2["b"], w2["g"], pois2, q2)
+	_expect(Savegame.to_text(d2) == text, "T33: Rundlauf v2 veraendert den Zustand")
+	# Version 1 (vor T33): ohne poi/quest, wird migriert; Quest beginnt neu
+	var v1 := d.duplicate(true)
+	v1["version"] = 1
+	v1.erase("poi")
+	v1.erase("funde")
+	v1.erase("quest")
+	var m := Savegame.parse(Savegame.to_text(v1))
+	_expect(m["ok"] and m["data"]["version"] == 2 and m["data"]["poi"]["discovered"] == [] and m["data"]["funde"] == [] and m["data"]["quest"] == {}, "T33: Migration v1 -> v2: %s" % str(m["error"]))
+	var w3 := _sg_world(1337)
+	var q3 := QuestLog.new()
+	q3.setup(Quests.find(&"tutorial"))
+	var pois3 := Pois.new()
+	pois3.setup(w3["f"], ru)
+	_expect(Savegame.apply(m["data"], w3["pl"], w3["tod"], w3["inv"], w3["b"], w3["g"], pois3, q3) == "" and q3.step == 0 and q3.progress == 0 and pois3.funde.is_empty(), "T33: v1-Spielstand: Quest nicht frisch")
+	# Kaputter Quest-Zustand im Spielstand: Spiel laedt, Quest bleibt frisch
+	var bad := d.duplicate(true)
+	bad["quest"] = {"id": "tutorial", "step": 42, "progress": 0, "done": false}
+	var q5 := QuestLog.new()
+	q5.setup(Quests.find(&"tutorial"))
+	_expect(Savegame.apply(bad, w3["pl"], w3["tod"], w3["inv"], w3["b"], w3["g"], pois3, q5) == "" and q5.step == 0, "T33: kaputter Quest-Zustand")
+
+
+## Sperrzonen: in den Zonen nichts, ausserhalb exakt wie ohne Zonen (Zufallsfolge unveraendert).
+func _test_ruins_clear_vegetation() -> void:
+	var a := _ruins(1337)
+	var f: HeightField = a["f"]
+	var r: Ruins = a["r"]
+	var zones := r.avoid_zones()
+	_expect(zones.size() == r.sites.size() and zones[0].y == Ruins.AVOID_R, "T33: Sperrzonen")
+	var base := Vegetation.new()
+	base.build(f)
+	var cut := Vegetation.new()
+	cut.avoid = zones
+	cut.build(f)
+	var inside := func(o: Vector3) -> bool:
+		for z in zones:
+			if (o.x - z.x) * (o.x - z.x) + (o.z - z.z) * (o.z - z.z) < z.y * z.y:
+				return true
+		return false
+	var removed := {}
+	for pair in [["Baeume", base.tree_xf, cut.tree_xf], ["Felsen", base.rock_xf, cut.rock_xf], ["Buesche", base.bush_xf, cut.bush_xf], ["Gras", base.grass_xf, cut.grass_xf]]:
+		var want: Array[Transform3D] = []
+		var cnt_in := 0
+		for t: Transform3D in pair[1]:
+			if inside.call(t.origin):
+				cnt_in += 1
+			else:
+				want.append(t)
+		var got: Array[Transform3D] = pair[2]
+		if pair[0] == "Baeume" or pair[0] == "Gras":
+			_expect(got == want, "T33: %s: Ergebnis mit Sperrzonen != Basis ohne die Zone (%d gegen %d)" % [pair[0], got.size(), want.size()])
+		else:
+			# Haufen mit Mittelpunkt in der Zone entfallen samt Satelliten; Buesche, die ein entfernter Baum verdraengt hatte, duerfen erscheinen.
+			var in_base := 0
+			for t: Transform3D in got:
+				if want.has(t):
+					in_base += 1
+			_expect(absi(got.size() - want.size()) <= 6 and in_base >= int(got.size() * 0.98), "T33: %s: %d mit Zonen, %d erwartet, davon %d in der Basis" % [pair[0], got.size(), want.size(), in_base])
+		for t: Transform3D in got:
+			_expect(not inside.call(t.origin), "T33: %s in der Sperrzone" % pair[0])
+		removed[pair[0]] = cnt_in
+	# Naehgras: Zone bei der Ruine leer
+	var c0 := Vector3(r.sites[0]["pos"].x, r.sites[0]["pos"].y, r.sites[0]["pos"].z)
+	var gn := MultiMeshInstance3D.new()
+	gn.multimesh = MultiMesh.new()
+	gn.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	cut.grass_near = gn
+	cut.update_near_grass(c0)
+	var near_in := 0
+	for t: Transform3D in cut.near_xf:
+		if inside.call(t.origin):
+			near_in += 1
+	_expect(near_in == 0 and cut.near_xf.size() > 0, "T33: Naehgras in der Sperrzone (%d von %d) oder gar keins" % [near_in, cut.near_xf.size()])
+	print("INFO Sperrzonen (", zones.size(), " x ", Ruins.AVOID_R, " m) entfernen: ", removed, ", Naehgras in Zone ", near_in)

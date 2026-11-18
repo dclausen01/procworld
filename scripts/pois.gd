@@ -1,0 +1,174 @@
+class_name Pois
+extends Node3D
+
+## Laufzeit der POIs (T33): Ruinen als Meshes, Fundstueck einsammeln (Taste E), Entdecken per Naehe.
+## Ein Fundstueck ist kein Material (docs/tech-tree.md): es steht in `funde`, nicht im Inventar. Es wird nur
+## eingesammelt; es schaltet in T33 nichts frei.
+
+signal discovered(poi_id: StringName)
+signal looted(poi_id: StringName, fund_id: StringName, pos: Vector3)
+
+const LOOT_REACH := 2.5
+const DISCOVER_R := 20.0
+
+var ruins: Ruins
+var terrain: HeightField
+var player: Node3D
+var blocked := false
+var funde := {}            ## Fundstueck-ID -> true (einmalig, dauerhaft)
+var discovered_ids := {}
+var _relic_nodes := {}     ## Ruinen-ID -> Node3D (nur Ruinen mit Fundstueck)
+var _time := 0.0
+var _poll := 0.0
+const POLL_S := 0.5
+
+func setup(field: HeightField, r: Ruins) -> void:
+	terrain = field
+	ruins = r
+	var stone := StandardMaterial3D.new()
+	stone.vertex_color_use_as_albedo = true
+	stone.roughness = 0.95
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(0.95, 0.78, 0.25)
+	gold.emission_enabled = true
+	gold.emission = Color(1.0, 0.75, 0.2)
+	gold.emission_energy_multiplier = 0.8
+	gold.metallic = 0.6
+	gold.roughness = 0.35
+	for s in ruins.sites:
+		var mi := MeshInstance3D.new()
+		mi.name = str(s["id"])
+		mi.mesh = Ruins.build_mesh(s)
+		mi.material_override = stone
+		mi.position = s["pos"]
+		add_child(mi)
+		if s["fund"] == &"":
+			continue
+		var rm := MeshInstance3D.new()
+		rm.name = str(s["id"]) + "_relic"
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.32, 0.5, 0.12)
+		rm.mesh = bm
+		rm.material_override = gold
+		rm.position = s["relic"]
+		add_child(rm)
+		_relic_nodes[s["id"]] = rm
+
+func _process(delta: float) -> void:
+	_time += delta
+	for id in _relic_nodes:
+		var n: MeshInstance3D = _relic_nodes[id]
+		if n.visible:
+			n.rotation.y = _time * 1.2
+			n.position.y = _site(id)["relic"].y + sin(_time * 1.6) * 0.06
+	if player != null:
+		_poll += delta
+		if _poll >= POLL_S:
+			_poll = 0.0
+			poll_discovery(player.global_position)
+
+func _site(id: StringName) -> Dictionary:
+	for s in ruins.sites:
+		if s["id"] == id:
+			return s
+	return {}
+
+func is_looted(ruin_id: StringName) -> bool:
+	var f: StringName = _site(ruin_id).get("fund", &"")
+	return f == &"" or funde.has(f)
+
+## Meldet jede Ruine einmal, wenn p (XZ) innerhalb DISCOVER_R ihrer Mitte liegt.
+func poll_discovery(p: Vector3) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for s in ruins.sites:
+		var id: StringName = s["id"]
+		if discovered_ids.has(id):
+			continue
+		if Vector2(s["pos"].x, s["pos"].z).distance_to(Vector2(p.x, p.z)) <= DISCOVER_R:
+			discovered_ids[id] = true
+			out.append(id)
+			discovered.emit(id)
+	return out
+
+## Nimmt das naechste Fundstueck in Reichweite mit (einmal). Gibt die Ruinen-ID oder &"".
+func try_loot(p: Vector3) -> StringName:
+	var best: StringName = &""
+	var best_d := LOOT_REACH * LOOT_REACH
+	for s in ruins.sites:
+		if is_looted(s["id"]):
+			continue
+		var dh := Vector2(s["relic"].x - p.x, s["relic"].z - p.z).length_squared()
+		if dh <= best_d and absf(s["relic"].y - p.y) <= 3.0:
+			best_d = dh
+			best = s["id"]
+	if best == &"":
+		return &""
+	var site := _site(best)
+	_take(site["fund"], best)
+	looted.emit(best, site["fund"], site["relic"])
+	return best
+
+func _take(fund: StringName, ruin_id: StringName) -> void:
+	funde[fund] = true
+	if _relic_nodes.has(ruin_id):
+		(_relic_nodes[ruin_id] as Node3D).visible = false
+
+func _unhandled_input(event: InputEvent) -> void:
+	if player != null and not blocked and event is InputEventKey and event.pressed and not event.echo \
+			and event.physical_keycode == KEY_E:
+		try_loot(player.global_position)
+
+## Naechste unentdeckte Ruine: {id, dist, dir (Text)} oder leer. Norden = -Z, Osten = +X.
+func hint_from(p: Vector3) -> Dictionary:
+	var best := {}
+	var best_d := 1e18
+	for s in ruins.sites:
+		if discovered_ids.has(s["id"]):
+			continue
+		var d := Vector2(s["pos"].x - p.x, s["pos"].z - p.z)
+		if d.length() < best_d:
+			best_d = d.length()
+			best = {"id": s["id"], "dist": d.length(), "dir": compass(d)}
+	return best
+
+## Himmelsrichtung eines XZ-Vektors (Norden = -Z, Osten = +X).
+static func compass(d: Vector2) -> String:
+	var names := ["Norden", "Nordosten", "Osten", "Suedosten", "Sueden", "Suedwesten", "Westen", "Nordwesten"]
+	var a := atan2(d.x, -d.y)  # 0 = Norden, wachsend nach Osten
+	var k := int(roundf(fposmod(a, TAU) / (TAU / 8.0))) % 8
+	return names[k]
+
+# ---------------------------------------------------------------- Spielstand
+
+func funde_ids() -> Array:
+	var l := []
+	for id in funde:
+		l.append(str(id))
+	l.sort()
+	return l
+
+func to_dict() -> Dictionary:
+	var d := []
+	for id in discovered_ids:
+		d.append(str(id))
+	d.sort()
+	return {"discovered": d}
+
+## Unbekannte IDs (andere Welt, andere Fundstueck-Liste) werden ignoriert.
+func restore(d: Dictionary, funde_list: Array) -> void:
+	discovered_ids.clear()
+	funde.clear()
+	for n in _relic_nodes:
+		(_relic_nodes[n] as Node3D).visible = true
+	for id in d.get("discovered", []):
+		var key := StringName(id)
+		if not _site(key).is_empty():
+			discovered_ids[key] = true
+	for id in funde_list:
+		var f := StringName(id)
+		if Funde.find(f).is_empty():
+			continue
+		funde[f] = true
+		for s in ruins.sites:
+			if s["fund"] == f:
+				_take(f, s["id"])

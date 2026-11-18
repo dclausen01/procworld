@@ -891,19 +891,51 @@ Abnahme:
   Draw-Call), Gesamtzahl der Draw-Calls im Bericht.
 - **Kollision:** hohe Mauern (> Steighöhe 0,6 m) schieben den Spieler hinaus, niedrige Reste (<= 0,6 m) sind begehbar. Test: der Fundstück-Standort ist
   vom Ausserhalb aus erreichbar (Raster-Flutfüllung mit Körperradius, durch die Lücke).
-- **Fundstück:** liegt in der Ruine, Taste E in 2,5 m nimmt es einmal mit (Inventar `relic_ruin` +1, Popup „+1 Fundstueck“); danach ist es weg und bleibt
-  weg (Savegame). Test auf Eingabeebene (echtes E-Event); zu weit weg, bei offener UI und zum zweiten Mal passiert nichts.
+- **Fundstück** (`data/funde.gd`, nach `docs/tech-tree.md`: **kein Material, nicht im Inventar**, im Spielstand unter `funde`): Ruine i trägt das i-te Fundstück
+  der Liste (Verwitterter Plan, Alte Werkzeugkiste), jedes einmalig, weitere Ruinen keins. Taste E in 2,5 m nimmt es einmal mit (Popup „+1 Fundstueck“); danach ist es
+  weg und bleibt weg (Savegame). Test auf Eingabeebene (echtes E-Event); zu weit weg, bei offener UI und zum zweiten Mal passiert nichts.
 - **Quest als Datensatz** (`data/quests.gd`): Schritte mit `on` (harvest / place / discover / loot), Filtern und `amount`, Text. Tutorial „Erste Schritte“:
-  8 Holz sammeln, 4 Stein sammeln, einen Boden bauen, die Ruine finden (Näherung <= 20 m), das Fundstück mitnehmen. Logik (`QuestLog`) datengetrieben, rein, ohne Szene
+  8 Holz sammeln, 4 Stein sammeln, einen Boden bauen, die Ruine finden (Näherung <= 20 m), ein Fundstück mitnehmen. Bereits Erreichtes (Ruine schon gefunden, Fundstück schon
+  mitgenommen) wird beim Erreichen des Schritts angerechnet, der Quest kann nicht in einer Sackgasse enden. Logik (`QuestLog`) datengetrieben, rein, ohne Szene
   testbar: Schritte nacheinander, falsche Sorte zählt nicht, Fortschritt summiert sich, Ereignisse für spätere Schritte zählen nicht vorab, Abschluss genau einmal.
 - **Anzeige:** Aufgabenkarte im HUD (Titel, aktueller Schritt mit Fortschritt, erledigte Schritte abgehakt; beim Schritt „Ruine finden“ Entfernung und Himmelsrichtung
-  zur nächsten unentdeckten Ruine); Fundstück im Inventar-Panel.
-- **Savegame** auf Version 2: Fundstück-Zustand und Quest-Fortschritt werden gespeichert; Version-1-Spielstände werden über `_migrate` gelesen (leerer Quest-Zustand
+  zur nächsten unentdeckten Ruine); eingesammelte Fundstücke im Panel unter „Fundstuecke“ (nicht im Inventar).
+- **Savegame** auf Version 2: `funde`, entdeckte Ruinen und Quest-Fortschritt werden gespeichert; Version-1-Spielstände werden über `_migrate` gelesen (leerer Quest-Zustand
   = Quest beginnt neu). Test: Rundlauf, Migration v1 -> v2.
 - **Ende-zu-Ende-Test** mit den echten Objekten: Ernte-Signal, `Builder.place`, Annäherung, E-Event -> Quest erledigt, Fundstück im Inventar, Rezepte unverändert
   (`unlock` nirgends ausgewertet).
+- Vegetation hält Abstand (Sperrzone 8 m je Ruine; Bäume, Felsen, Büsche, Gras), ausserhalb der Zonen unverändert (Test).
 - Render `23_ruin`: Ruine im Bild (Pixel gegen Bild ohne Ruinen), Mauern stehen auf dem Gelände; Draw-Calls.
 - Bestehende Tests/Renders grün.
+
+**Umsetzung (T33):** `scripts/ruins.gd` (Platzierung, Mauern, Kollision `push_out`, Mesh), `scripts/pois.gd` (Szene, E-Loot, Entdecken, Richtungshinweis,
+Spielstand), `data/quests.gd` + `scripts/quest_log.gd` (Quest als Daten, reine Logik, `QuestLog.wire`), `data/funde.gd`, `Builder.piece_placed`, `HeightField.find_spawn`
+(vorher in `world.gd`), `Vegetation.avoid` (Sperrzonen), Aufgabenkarte in `GameUi`, Savegame v2 (`poi`, `funde`, `quest`; `_migrate` v1 -> v2).
+**Ausrichtung am Tech-Tree-Design (`docs/tech-tree.md`):** Mein erster Wurf legte das Fundstück als Inventar-Eintrag ab; das widerspricht dem Design (kein Material,
+Spielstand-Feld `funde`). Umgestellt, bevor T36 darauf aufbaut. Ruine 0 trägt den „Verwitterten Plan“, Ruine 1 die „Alte Werkzeugkiste“, weitere Ruinen **tragen keins**
+(offene Designfrage, siehe Grenzen). `unlock` wird weiter nicht ausgewertet (`GameUi.is_locked` unverändert Platzhalter), das Einsammeln schaltet nichts frei.
+**Ruinen:** Raster 140 m + Tutorial-Ruine zuerst (Ring 100-290 m um den Spawn); Standardwelt (Seed 1337): 6 Ruinen, Tutorial-Ruine 110 m vom Spawn; Seeds 1/9001/7: 11/4/3 Ruinen,
+Tutorial-Ruine 100/180/100 m. Mauern 4-12 Stücke, 0,3-2,6 m hoch, 0,5 m dick, Eingang als Lücke, Unterkante im Schnitt >= 0,73 m unter dem Gelände am Mauerstück.
+**Abweichung von der Abnahme (Grund):** Höhenspanne der Grundfläche **<= 3,0 m** statt 1,2 m. Gemessen: von 1423 Landzellen (20-m-Raster) haben nur 8 eine Spanne <= 1,2 m
+(Standardwelt: null Ruinen); die Mauern gründen je Stück tief genug. Die Tutorial-Ruine darf schrittweise bis 6 m (Seed 123: 3,5 m), damit sie immer erreichbar ist.
+**Belegt (Tests, `tools/test.sh` grün):** Determinismus, Anzahl/Abstand/Wasser/Spanne, Fundstück-Zuordnung, Mauer-Geometrie, **Erreichbarkeit** des Sockels von aussen per Flutfüllung
+mit der echten `push_out`, **Kollision mit echten `PlayerController.step`-Schritten** (mit Kontrolle ohne Kollision: läuft durch), Eingang begehbar, Mesh-Orientierung (alle Dreiecke
+nach aussen), E-Loot als echtes Tastenevent (zu weit, UI offen, zweites Mal, Ruine ohne Fundstück), Entdecken, Quest-Logik (Reihenfolge, falsche Sorte, vorzeitige Ereignisse,
+Restore, datengetriebener Zweitquest), Ende-zu-Ende mit echten Objekten (Ernte-Signal, `Builder.place`, Nähe, E), Sackgasse-Schutz, Savegame-Rundlauf v2 und Migration v1, Sperrzonen.
+**Tests können scheitern:** vier absichtliche Fehler (Mesh-Wicklung, Mauern ohne Kollision, Fundstück mehrfach, Quest zählt vorab) wurden rot. Gefundene Fehler beim Bau:
+Standardwelt ohne Ruine (Spanne, s. o.); Sackgasse im Quest (Ruine/Fundstück vor dem Schritt); Reihenfolge in `QuestLog.notify` (Index ausserhalb).
+**`tools/test.sh` gehärtet:** Laufzeit-Skriptfehler (`SCRIPT ERROR`) brechen einen Test nicht ab und liessen den Lauf „TESTS OK“ melden; jetzt ist der Lauf rot (Gegenprobe mit
+eingeschleustem Fehler: Exit 1).
+**Render/echte Szene (Xvfb):** `tools/render.sh` komplett 40/40 CHECKs OK, Exit 0; `23_ruin.png`: 43470 Pixel gegen das Bild ohne POIs, Fundstück 285 goldene Pixel (0 ohne);
+`tools/ui_check.sh`: Aufgabenkarte, Richtungshinweis („ca. 110 m nach Westen“), E im echten Spiel, Quest erledigt, Fundstück im Panel, nicht im Inventar; `tools/photo_check.sh`:
+0 Pixel ausserhalb der UI-Rechtecke. Bilder `renders/23_ruin.png`, `23_ruin_none.png`, `23_ui_quest.png`, `23_ui_relic.png` (Sichtprüfung durch mich).
+**Draw-Calls:** je Ruine 1 Mesh + 1 Fundstück (nur Ruinen mit Fundstück); gemessen +3 bis +4 im Hauptdurchgang (ohne Schatten/SSAO), +8 bis +9 mit Sonnenschatten für die sichtbare Ruine
+(schwankt zwischen Läufen um 1; warum ein Objekt 1-2 Calls kostet, nicht geklärt). Die Vegetation spart in den Zonen (Standardwelt: 1 Baum, 19 Büsche, 37 Fern-Gras entfallen).
+**Nebenbefund T24:** Mein Lauf liefert Nahbereich 2,5-2,9 % und Fernkontrast 0,586, auch am Abnahme-Stand `82c3a3b` (in getrennten Worktrees nachgemessen): T33 ändert daran nichts;
+die Abweichung zu deinen 1,24 % / 0,538 liegt nicht an meinen Änderungen (Grenze 3 % wird hier knapp gehalten).
+**Nicht belegt / Grenzen:** Optik nur von mir gesehen (Mauern sind glatte Quader, kein Stil entschieden); echte Tastatur/Maus nicht erprobt; Kollision: niedrige Reste (<= 0,6 m über den
+Füssen) sind begehbar, an Hängen kann ein „niedriges“ Stück von der Talseite höher wirken und sperren; **Designfrage:** nur 2 Fundstücke, aber bis zu 12 Ruinen: weitere Ruinen sind leer
+(mehr Fundstücke oder weniger Ruinen); Entdecken zählt jede Ruine (nicht nur Nr. 0); Quest wird nicht pro Welt zurückgesetzt, ausser über neuen Spielstand; Himmelsrichtungen: Norden = -Z.
 
 ## T34 — Dekorative Blumen
 

@@ -104,6 +104,22 @@ func height_at(x: float, z: float) -> float:
 	var h11 := heights[(j + 1) * n + i + 1]
 	return lerp(lerp(h00, h10, tx), lerp(h01, h11, tx), tz)
 
+## Spawn-Punkt (x, z): Land nahe der Kartenmitte, 4-60 m ueber dem Meer. Gemeinsame Quelle fuer Spieler und POI-Platzierung.
+func find_spawn() -> Vector2:
+	var best := Vector2.ZERO
+	var best_d := 1e18
+	var n := config.resolution
+	for j in range(4, n - 4, 2):
+		for i in range(4, n - 4, 2):
+			var h := heights[j * n + i]
+			if h < water_level + 4.0 or h > water_level + 60.0:
+				continue
+			var p := Vector2((i - n * 0.5) * cell, (j - n * 0.5) * cell)
+			if p.length_squared() < best_d:
+				best_d = p.length_squared()
+				best = p
+	return best
+
 ## Höhe der Wasseroberfläche an einer Position: Seespiegel, sonst Meeresspiegel.
 func water_surface_at(x: float, z: float) -> float:
 	var n := config.resolution

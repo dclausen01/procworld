@@ -80,6 +80,16 @@ var _near_key := Vector2i(1 << 30, 1 << 30)
 var _tree_grid := {}
 var _tree_radius := PackedFloat32Array()
 
+## Sperrzonen (x = Mitte x, y = Radius, z = Mitte z): dort entstehen keine Baeume, Felsen, Buesche und kein Gras (z. B. Ruinen, T33).
+## Muss vor build() gesetzt werden. Die Zufallszahlen eines Kandidaten werden vorher gezogen: ausserhalb der Zonen bleibt alles wie ohne Zonen.
+var avoid: Array[Vector3] = []
+
+func _avoided(x: float, z: float) -> bool:
+	for a in avoid:
+		if (x - a.x) * (x - a.x) + (z - a.z) * (z - a.z) < a.y * a.y:
+			return true
+	return false
+
 func build(field: HeightField) -> void:
 	terrain = field
 	grass_material = ShaderMaterial.new()
@@ -184,6 +194,8 @@ func update_near_grass(center: Vector3) -> void:
 			var z := (j + _cell_rand(i, j, 2, seed_v)) * NEAR_SPACING
 			if absf(x) > half or absf(z) > half or Vector2(x, z).distance_squared_to(c) > NEAR_RADIUS * NEAR_RADIUS:
 				continue
+			if _avoided(x, z):
+				continue
 			var h := terrain.height_at(x, z)
 			if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > GRASS_MAX_H:
 				continue
@@ -276,14 +288,14 @@ func _scatter_nodes(seed_v: int, half: float) -> void:
 			var sats: Array[Vector4] = []
 			for q in ROCK_SAT_MAX:
 				sats.append(Vector4(rng.randf() * TAU, lerpf(ROCK_SAT_R0, ROCK_SAT_R1, rng.randf()), rng.randf() * TAU, rng.randf_range(0.6, 1.3)))
-			if roll > ROCK_CLUSTER_P or not _rock_ok(x, z):
+			if roll > ROCK_CLUSTER_P or _avoided(x, z) or not _rock_ok(x, z):
 				continue
 			_add_rock(x, z, yaw, sc)
 			for q in n_sat:
 				var s4 := sats[q]
 				var sx := x + cos(s4.x) * s4.y
 				var sz := z + sin(s4.x) * s4.y
-				if absf(sx) < half and absf(sz) < half and _rock_ok(sx, sz):
+				if absf(sx) < half and absf(sz) < half and not _avoided(sx, sz) and _rock_ok(sx, sz):
 					_add_rock(sx, sz, s4.z, s4.w)
 	_tree_cells()
 	steps = int(half * 2.0 / BUSH_SPACING)
@@ -298,7 +310,7 @@ func _scatter_nodes(seed_v: int, half: float) -> void:
 			var sats: Array[Vector4] = []
 			for q in BUSH_SAT_MAX:
 				sats.append(Vector4(rng.randf() * TAU, lerpf(BUSH_SAT_R0, BUSH_SAT_R1, rng.randf()), rng.randf() * TAU, rng.randf_range(0.7, 1.2)))
-			if not _bush_ok(x, z):
+			if _avoided(x, z) or not _bush_ok(x, z):
 				continue
 			var m := terrain.moisture_at(x, z)
 			if roll > smoothstep(0.4, 0.6, m) * BUSH_CLUSTER_P:
@@ -308,7 +320,7 @@ func _scatter_nodes(seed_v: int, half: float) -> void:
 				var s4 := sats[q]
 				var sx := x + cos(s4.x) * s4.y
 				var sz := z + sin(s4.x) * s4.y
-				if absf(sx) < half and absf(sz) < half and _bush_ok(sx, sz):
+				if absf(sx) < half and absf(sz) < half and not _avoided(sx, sz) and _bush_ok(sx, sz):
 					_add_bush(sx, sz, s4.z, s4.w)
 
 func _rock_ok(x: float, z: float) -> bool:
@@ -388,6 +400,8 @@ func _scatter_type(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: fl
 			var roll := rng.randf()
 			var yaw := rng.randf() * TAU
 			var sc := rng.randf_range(0.8, 1.4)
+			if _avoided(x, z):
+				continue
 			var h := terrain.height_at(x, z)
 			var surface := terrain.water_surface_at(x, z)
 			if h < surface + SHORE_MARGIN:

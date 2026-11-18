@@ -48,6 +48,7 @@ var swimming := false
 var vegetation: Vegetation
 ## Selbstgebautes: Böden sind Standfläche, Wände Hindernisse (optional).
 var builder: Builder
+var ruins: Ruins
 ## UI offen (Panel): keine Bewegungseingabe, Schwerkraft laeuft weiter.
 var ui_blocked := false
 var eye_height := EYE_HEIGHT
@@ -115,6 +116,7 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	_move_horizontal(Vector2(velocity.x, velocity.z) * delta)
 	_push_out_of_trees()
 	_push_out_of_pieces()
+	_push_out_of_ruins()
 	position.y += velocity.y * delta
 	# Boden = Höhenkarte: nie darunter, Aufprall nullt die Fallgeschwindigkeit.
 	var floor_y := _ground(position.x, position.z)
@@ -156,6 +158,13 @@ func _push_out_of_pieces() -> void:
 	if builder == null or builder.pieces.is_empty():
 		return
 	var q := builder.push_out(Vector2(position.x, position.z), position.y, BODY_RADIUS, EYE_HEIGHT - 0.2, STEP_UP)
+	position.x = q.x
+	position.z = q.y
+
+func _push_out_of_ruins() -> void:
+	if ruins == null or ruins.sites.is_empty():
+		return
+	var q := ruins.push_out(Vector2(position.x, position.z), position.y, BODY_RADIUS, EYE_HEIGHT - 0.2, STEP_UP)
 	position.x = q.x
 	position.z = q.y
 

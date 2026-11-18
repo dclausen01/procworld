@@ -5,7 +5,7 @@ extends RefCounted
 ## Spielobjekten (Inventar, Builder, Gathering, Spieler, TimeOfDay), damit Tests
 ## ohne Szene rundlaufen. Reihenfolge der Ernte-Knoten ist durch den Seed fest.
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 const PATH := "user://savegame.json"
 const GEN_KEYS := ["size_m", "resolution", "max_height_m", "sea_fraction"]
 
@@ -29,7 +29,7 @@ static func parse_seed(text: String, rng: RandomNumberGenerator = null) -> int:
 # ---------------------------------------------------------------- Erfassen
 
 static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDay, inv: Inventory,
-		builder: Builder, gathering: Gathering) -> Dictionary:
+		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null) -> Dictionary:
 	var items := {}
 	for k in inv.items:
 		items[str(k)] = int(inv.items[k])
@@ -52,6 +52,9 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"inventory": items,
 		"builder": {"pieces": pieces, "next_uid": builder._next_uid},
 		"gathering": {"nodes": gathering.kinds.size(), "regrow": regrow},
+		"poi": pois.to_dict() if pois != null else {"discovered": []},
+		"funde": pois.funde_ids() if pois != null else [],
+		"quest": quest.to_dict() if quest != null else {},
 	}
 
 static func _v3(v: Vector3) -> Array:
@@ -79,7 +82,7 @@ static func parse(text: String) -> Dictionary:
 	if v < 0:
 		return {"ok": false, "data": {}, "error": "Ungültige Versionsnummer %d" % v}
 	d = _migrate(d, v)
-	for key in ["seed", "gen", "player", "hour", "inventory", "builder", "gathering"]:
+	for key in ["seed", "gen", "player", "hour", "inventory", "builder", "gathering", "poi", "funde", "quest"]:
 		if not d.has(key):
 			return {"ok": false, "data": {}, "error": "Spielstand unvollständig (Feld '%s' fehlt)" % key}
 	var pl: Variant = d["player"]
@@ -88,12 +91,21 @@ static func parse(text: String) -> Dictionary:
 	return {"ok": true, "data": d, "error": ""}
 
 ## Ein Schritt je Version. v0 (vor Einführung der Versionsnummer, nur im Test): "time" statt "hour".
+## v1 -> v2 (T33): POI-, Fundstueck- und Quest-Zustand fehlen; leer = nichts gefunden, Quest beginnt neu.
 static func _migrate(d: Dictionary, from: int) -> Dictionary:
 	if from < 1:
 		if d.has("time") and not d.has("hour"):
 			d["hour"] = d["time"]
 			d.erase("time")
 		d["version"] = 1
+	if from < 2:
+		if not d.has("poi"):
+			d["poi"] = {"discovered": []}
+		if not d.has("funde"):
+			d["funde"] = []
+		if not d.has("quest"):
+			d["quest"] = {}
+		d["version"] = 2
 	return d
 
 ## Welt-Parameter des Spielstands gegen die aktuelle Konfiguration. Leer = passt.
@@ -125,7 +137,7 @@ static func read(path: String = PATH) -> Dictionary:
 ## Setzt Inventar, Module, Ernte, Spieler und Zeit. Vorher parse()/gen_mismatch() prüfen;
 ## gibt Fehlertext zurück (leer = ok), bevor etwas verändert wird, wenn die Knotenzahl nicht passt.
 static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: Inventory,
-		builder: Builder, gathering: Gathering) -> String:
+		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null) -> String:
 	if int(d["gathering"]["nodes"]) != gathering.kinds.size():
 		return "Ernte-Knoten passen nicht zur Welt (%d gespeichert, %d vorhanden)" % [int(d["gathering"]["nodes"]), gathering.kinds.size()]
 	inv.items.clear()
@@ -149,4 +161,8 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 	if player.camera != null:
 		player.camera.rotation.x = player.pitch
 	tod.hour = float(d["hour"])
+	if pois != null:
+		pois.restore(d["poi"], d["funde"])
+	if quest != null and not (d["quest"] as Dictionary).is_empty():
+		quest.restore(d["quest"])
 	return ""
