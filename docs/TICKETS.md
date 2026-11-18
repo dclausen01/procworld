@@ -224,3 +224,19 @@ Faser 2; Nachwachsen nach 90 s über `advance(dt)`, daher simulierbar). Felsbroc
 (Baum-/Gras-Verteilung unverändert), je ein MultiMesh. Geerntete Bäume verlieren
 auch ihren Stamm (keine Kollision), bis sie nachwachsen. HUD oben links zeigt
 Holz/Stein/Faser. Test `_test_gathering`; MultiMesh-Zahl im Nah-Gras-Test 3 → 5.
+
+## T16 — Laufzeitfehler im Tageslauf (Sonne/Mond colinear)
+
+Befund aus dem Spielmodus (`godot --headless --quit-after 300`): bei
+bestimmten Uhrzeiten scheitert `looking_at` in `scripts/time_of_day.gd` mit
+"target and up vectors are colinear" — die Lichtrichtung zeigt dann senkrecht
+nach oben oder unten. Der Fehler wiederholt sich pro Frame.
+
+Ziel: Über den ganzen Tag kein Laufzeitfehler mehr, Licht bleibt plausibel.
+
+Abnahme:
+- Spielmodus 300 Frames lang ohne diese Fehlermeldung.
+- Test: für alle 24 Stunden (in Stufen von 0,25 h) liefert die Lichtrichtung
+  einen gültigen Vektor, keine Ausnahme.
+- Tag- und Nacht-Helligkeit (Renders 05–09) bleiben im bisherigen Rahmen.
+- Kurz im Bericht: was die Ursache war.
