@@ -577,8 +577,9 @@ func _process(_delta: float) -> void:
 		if _ghost != null:
 			_ghost.visible = false
 		return
-	var plan := _plan(selected, hit["point"], rot)
-	var s := plan if plan["ok"] or plan["replace_uid"] >= 0 else snap(selected, hit["point"], rot)
+	var target := ghost_target(hit["point"])
+	var plan: Dictionary = target["plan"]
+	var s: Dictionary = target["snap"]
 	var r := Recipes.find(selected)
 	var ok: bool = plan["ok"]
 	var key := "%s%s" % [selected, ok]
@@ -590,6 +591,13 @@ func _process(_delta: float) -> void:
 	_ghost.visible = true
 	_ghost.position = s["pos"]
 	_ghost.rotation.y = s["rot"] * PI * 0.5
+
+## Was der Geist bei Zielpunkt `aim` zeigt: {plan, snap}. Gesetzt wird genau `plan`
+## (bzw. `snap`, wenn nicht setzbar) — Geist und gesetztes Modul teilen sich diese Quelle.
+func ghost_target(aim: Vector3) -> Dictionary:
+	var plan := _plan(selected, aim, rot)
+	var s := plan if plan["ok"] or plan["replace_uid"] >= 0 else snap(selected, aim, rot)
+	return {"plan": plan, "snap": s}
 
 ## Headless meldet der Display-Server nie "gefangen"; Tests setzen das Flag.
 var force_captured := false

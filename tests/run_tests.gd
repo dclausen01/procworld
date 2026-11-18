@@ -37,6 +37,7 @@ func _initialize() -> void:
 	_test_variance()
 	_test_door_in_wall()
 	_test_clusters()
+	_test_roof_rotation()
 	# Eingabetests brauchen Nodes im Baum: erst nach dem ersten Frame (root ist in _initialize noch nicht im Baum).
 	await _test_remove_input()
 	if failures.is_empty():
@@ -1270,6 +1271,20 @@ func _test_remove_input() -> void:
 	_expect(hut.inventory.count(&"wood") == 100 and hut_before[&"wood"] == 90, "Huette: nicht alles erstattet %s" % hut.inventory.items)
 	for m in [&"wood", &"stone", &"fiber"]:
 		_expect(hut.inventory.count(m) >= 0, "Vorrat negativ")
+	# T23 auf Eingabeebene: echte R-Tasten-Events drehen den Geist; ohne Baumodus passiert nichts.
+	hut.select(&"roof")
+	for k in 3:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = KEY_R
+		ev.pressed = true
+		root.push_input(ev)
+	_expect(hut.rot == 3, "3x R-Event: rot %d statt 3" % hut.rot)
+	hut.active = false
+	var ev2 := InputEventKey.new()
+	ev2.physical_keycode = KEY_R
+	ev2.pressed = true
+	root.push_input(ev2)
+	_expect(hut.rot == 3, "R ohne Baumodus dreht")
 	player.free()
 	b.free()
 	hut.free()
@@ -1311,3 +1326,38 @@ func _test_clusters() -> void:
 	_expect(a.rock_xf.size() > 2763 * 0.8 and a.rock_xf.size() < 2763 * 1.25, "Felsenzahl %d ausserhalb Groessenordnung" % a.rock_xf.size())
 	_expect(a.bush_xf.size() > 579 * 0.8 and a.bush_xf.size() < 579 * 1.25, "Bueschezahl %d ausserhalb Groessenordnung" % a.bush_xf.size())
 	print("INFO Gruppen: Felsen %d (%.1f %% mit Nachbar < 8 m), Buesche %d (%.1f %% mit Nachbar < 4 m), kleinster Busch-Baum-Abstand %.2f m (Minimum %.1f)" % [a.rock_xf.size(), rs * 100.0, a.bush_xf.size(), bs * 100.0, dmin, Vegetation.BUSH_TREE_MIN])
+
+## T23: R dreht den Dach-Geist in 90-Grad-Schritten, gesetzt wird exakt die Ausrichtung des Geists.
+func _test_roof_rotation() -> void:
+	var f := _field(1337)
+	var s := _flat_square(f)
+	var ox := snappedf(s.x, 2.0)
+	var oz := snappedf(s.y, 2.0)
+	# Wand-Rotation 0 (Nord) und 1 (Ost) als Auflage, Dach darauf in allen vier Richtungen.
+	for wall_rot in [0, 1]:
+		for want in 4:
+			var b := _builder(f)
+			var h := f.height_at(ox, oz)
+			var fl := b.place(&"floor", Vector3(ox, h, oz), 0)
+			var fp: Vector3 = b.piece_by_uid(fl)["pos"]
+			var wall_aim := Vector3(fp.x, fp.y + 0.25, fp.z + 2.0) if wall_rot == 0 else Vector3(fp.x + 2.0, fp.y + 0.25, fp.z)
+			var wl := b.place(&"wall", wall_aim, 0)
+			var wp: Dictionary = b.piece_by_uid(wl)
+			_expect(wp["rot"] == wall_rot, "Testaufbau: Wand rot %d statt %d" % [wp["rot"], wall_rot])
+			b.select(&"roof")
+			var aim: Vector3 = wp["pos"] + Vector3(0, 3.0, 0) + (Vector3(0, 0, -0.3) if wall_rot == 0 else Vector3(-0.3, 0, 0))
+			# Ohne Drehung: Ausrichtung 0, unabhaengig von der Wand (Dach "folgt" nicht automatisch).
+			_expect(b.ghost_target(aim)["snap"]["rot"] == 0, "Dach ohne Drehung nicht rot 0 (Wand %d)" % wall_rot)
+			for k in want:
+				b.rotate_piece()
+			var g := b.ghost_target(aim)
+			_expect(g["plan"]["ok"] and g["plan"]["rot"] == want, "Geist-Ausrichtung %d statt %d (Wand %d)" % [g["plan"]["rot"], want, wall_rot])
+			var uid := b.primary_click(aim)
+			_expect(uid > 0, "Dach nicht gesetzt (Wand %d, Drehung %d): %s" % [wall_rot, want, b.message])
+			if uid > 0:
+				var pc: Dictionary = b.piece_by_uid(uid)
+				_expect(pc["rot"] == g["plan"]["rot"] and pc["pos"].is_equal_approx(g["plan"]["pos"]), "gesetztes Dach weicht vom Geist ab: rot %d/%d pos %s/%s" % [pc["rot"], g["plan"]["rot"], pc["pos"], g["plan"]["pos"]])
+				var node: Node3D = b._nodes[uid]
+				_expect(is_equal_approx(node.rotation.y, want * PI * 0.5) or is_equal_approx(absf(node.rotation.y), absf(want * PI * 0.5)), "Node-Drehung %.3f statt %.3f" % [node.rotation.y, want * PI * 0.5])
+			b.free()
+	print("INFO Dachrichtung: 2 Wandrichtungen x 4 Drehungen, Geist == gesetztes Modul")

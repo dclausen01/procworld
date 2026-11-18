@@ -351,8 +351,8 @@ func _greenness_lower_third(img: Image) -> float:
 	return sum / float(n)
 
 ## Hütte im Render: meldet jedes abgelehnte Modul samt Grund.
-func _hut_place(bld: Builder, id: StringName, aim: Vector3) -> void:
-	var uid := bld.place(id, aim, 0)
+func _hut_place(bld: Builder, id: StringName, aim: Vector3, rotation: int = 0) -> void:
+	var uid := bld.place(id, aim, rotation)
 	if uid < 0:
 		print("HUT_REJECT ", id, " aim ", aim, " grund ", bld.message, " snap ", bld.snap(id, aim, 0))
 	else:
@@ -445,6 +445,29 @@ func _render_extra(out_dir: String) -> void:
 		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(out_dir.path_join("14_build.png"))
 	print("RENDER ", out_dir.path_join("14_build.png"), " Module ", bld.pieces.size())
+	# T23: vier Daecher in vier Ausrichtungen (Drehung 0..3) nebeneinander, Boden darunter.
+	var rx := bx + 14.0
+	var rz := bz + 2.0
+	for k in 4:
+		bld.rot = k
+		bld.select(&"floor")
+		var fx := rx + 8.0 * k
+		_hut_place(bld, &"floor", Vector3(fx, terrain.height_at(fx, rz), rz))
+		var fl := bld.pieces[bld.pieces.size() - 1]
+		bld.select(&"roof")
+		_hut_place(bld, &"roof", Vector3(fx, fl["pos"].y + 0.25, rz), k)
+		print("ROOF Drehung ", k, " rot ", bld.pieces[bld.pieces.size() - 1]["rot"], " pos ", bld.pieces[bld.pieces.size() - 1]["pos"])
+	bld.rot = 0
+	vegetation.grass.visible = false  # Gras verdeckt die Dachkanten
+	vegetation.grass_near.visible = false
+	camera.position = Vector3(rx + 12.0, terrain.height_at(rx + 12.0, rz - 24.0) + 12.0, rz - 24.0)
+	camera.look_at(Vector3(rx + 12.0, terrain.height_at(rx + 12.0, rz) + 1.0, rz))
+	for i in 8:
+		await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out_dir.path_join("15_roof.png"))
+	print("RENDER ", out_dir.path_join("15_roof.png"))
+	vegetation.grass.visible = true
+	vegetation.grass_near.visible = true
 	# T10: Baum von unten.
 	if not vegetation.tree_xf.is_empty():
 		var t: Vector3 = vegetation.tree_xf[vegetation.tree_xf.size() / 2].origin

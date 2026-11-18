@@ -480,3 +480,18 @@ Abnahme:
 - Test: Ohne Drehung bleibt das bisherige Verhalten (Dach folgt der Wand).
 - Render `15_roof`: vier Dächer in vier Ausrichtungen nebeneinander, damit die
   Richtungen vergleichbar sind.
+
+**Umsetzung (T23):** *Befund:* Im Code gab es keinen Mechanismus "Dach folgt der Wand" — `_snap_floor`
+gibt fuer das Dach immer die Drehung `rot` des Builders zurueck (R dreht sie), die Wand-Drehung geht
+nicht ein. Ein Fehler zwischen Geist und gesetztem Modul war nicht zu finden (Test unten ist gruen,
+ohne dass am Setzen etwas zu aendern war). Deshalb: Der Geist-Weg wurde in `Builder.ghost_target(aim)`
+gezogen (Geist und Setzen teilen eine Quelle). Das *bisherige Verhalten* ist damit "Dach ohne
+Drehung = Ausrichtung 0, unabhaengig von der Wand"; das ist im Test festgeschrieben, nicht "folgt
+der Wand". Falls Dennis ein automatisches Mitdrehen mit der Wand will, ist das ein neues Ticket.
+Moegliche Ursache fuer den Eindruck "nicht steuerbar": Der Geist ist einfarbig, die Neigung am
+flachen Prisma ist schwer lesbar; ein Richtungshinweis am Geist waere eine Verbesserung (nicht gebaut).
+*Tests:* `_test_roof_rotation` — Wand Nord und Ost x vier Drehungen: Geist == Plan == gesetztes
+Modul (rot, pos, Node-Drehung); ohne Drehung rot 0. Eingabeebene: echte R-Key-Events drehen, ohne
+Baumodus nicht. *Render:* `15_roof.png`, vier Daecher Drehung 0-3 auf je einem Boden (8 m Abstand,
+Gras ausgeblendet). Dabei aufgefallen: der Render-Helfer `_hut_place` setzte stets Drehung 0 —
+jetzt mit Parameter; die erste Rendervariante zeigte also vier gleich ausgerichtete Daecher.
