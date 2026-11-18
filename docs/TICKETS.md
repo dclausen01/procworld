@@ -1001,3 +1001,23 @@ Abnahme:
   Durchgangsmitte passierbar — beides auf Eingabeebene geprüft.
 - Der Zustand (offen/zu) steht im Spielstand und überlebt Speichern und Laden.
 - Zwei Türen nebeneinander öffnen unabhängig voneinander.
+
+**Umsetzung (T34):** `scripts/flowers.gd` (`Flowers`, eigener Zufallsstrom, ein `MultiMeshInstance3D`), `shaders/flower.gdshader` (Stiel/Herz aus Vertexfarbe, Blütenblätter aus der Instanzfarbe über
+MultiMesh-Custom-Data, Vertex-Alpha = Blütenmaske), Einbau in `world.gd` (Sperrzonen der Ruinen gelten auch hier). Vier Farben (weiß, gelb, rosa-rot, blau-violett), Stiel 0,5 m, Blüte sechseckig.
+**Standortregeln (Test rechnet sie unabhängig nach):** Feuchte >= 0,5, Neigung <= 0,28 (flacher als Fels, `ROCK_MIN_SLOPE` 0,3), >= 5 m über Wasser/See (der Sandstreifen im Gelände-Shader reicht bis ~4,4 m),
+Höhe <= 100 m (Alpin-Tönung ab 110 m, Schnee ab 165 m). Verteilung: Raster 1,5 m, Flecken aus Cluster-Rauschen (~30 m), je Fleck überwiegend eine Farbe, 20 % abweichend.
+**Messwerte Seed 1337:** 3554 Blumen = 29,5 % der 12061 geeigneten Rasterpunkte, Farbanteile 27,4 / 25,8 / 24,7 / 22,1 %, höchstens 42 je 10x10-m-Zelle, niedrigste Blume 5,0 m über Wasser, höchste 99,7 m,
+steilste 0,28; Seed 42: 2680. **Belegt:** `_test_flowers` (Determinismus, anderer Seed, Standortregeln, Sand/Schnee-Grenzen, nicht zugepflastert, alle vier Farben 10-50 %, Sperrzone, genau ein MultiMesh,
+Mesh-Maske, Material); Render `22_flowers.png` (aus Bodennähe, Zelle mit 19 Blumen): 7,81 % der Pixel ändern sich gegen das Bild ohne Blumen, alle vier Farben im Bild (weiß 959, gelb 90, rot 11, blau 1059 Pixel),
+**Draw-Calls +1** (43 gegen 42). Gesamtzahlen im Vollrender: 01_overview 104, 02_summit 72, 03_coast 38, 04_lakes 40, 08_forest 31, 10_meadow 46 (ohne Gras 44); gegenüber dem T24-Stand (95/65/34/39/30/45)
+kommen die Zugewinne aus T33 (Ruinen) und T34 (+1 gemessen), der Anteil von T33 ist nicht einzeln aufgeschlüsselt. Bilder `renders/22_flowers.png`, `22_flowers_none.png` (Sichtprüfung durch mich, Urteil durch Dennis offen).
+**Fehler beim Bau (behoben):** Die Blumen waren zuerst unsichtbar (0 Pixel, 0 Draw-Calls). Ursache (belegt): `visibility_range_end` misst zur Mitte des MultiMesh (hier: ganze Karte), nicht zur einzelnen Blume; weiter als
+~140 m von der Kartenmitte war alles weg. Ohne Sichtweite sichtbar. Der erste Verteilungswurf hatte nur ~700 Blumen und ungleiche Farben (5-45 %), jetzt Raster 1,5 m und periodische Farbabbildung. Der T33-Render
+zählt goldene Pixel für das Fundstück und erkannte gelbe Blumen mit: im T33-Render sind die Blumen jetzt ausgeblendet.
+**BEFUND AUSSERHALB T34 (nicht behoben, bitte entscheiden):** Dieselbe Konstruktion (`visibility_range_end` an einem kartenweiten MultiMesh) steckt in `Vegetation._make_instance`: Fern-Gras (160 m), Büsche (300 m), Felsen (400 m).
+In einer Minimalszene reproduziert: Instanzen 3 m vor der Kamera, Knoten-Mitte 250 m entfernt, `visibility_range_end` 160 -> 0 sichtbare Pixel (ohne Sichtweite 67161). Folge (vermutet, **im echten Spiel nicht gemessen**): weit von der
+Kartenmitte fehlen Fern-Gras (ausser dem Nah-Gras im 40-m-Umkreis) sowie Büsche und Felsen, also auch die sammelbaren Knoten, jenseits ~300/400 m; die Ernte selbst funktioniert unabhängig vom Anzeigen. Abhilfe wäre Chunking
+oder Entfernen der Sichtweite; eigenes Ticket, wenn Dennis es will.
+**Nicht belegt / Grenzen:** Instanzfarben lassen sich headless nicht zurücklesen (Dummy-Renderer liefert 0): sie sind nur über den Render belegt; Blumen wiegen sich nicht im Wind (statisch, bewusst: T27 betrifft Gras);
+der Anteil 7,81 % liegt nah an der Obergrenze 8 % des Checks (dichteste Zelle, 5 m Abstand); Blüten sind flache Sechsecke (Stil offen); der komplette Render wurde nach dem Fix nur für t33/t34 einzeln wiederholt (die übrigen
+41 Checks liefen vor dem Fix grün); keine Prüfung auf Mac/Windows-Builds; Blumen gelten auch in Ruinen-Sperrzonen nicht (Test).

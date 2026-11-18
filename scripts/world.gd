@@ -23,6 +23,7 @@ var ui: GameUi
 var builder: Builder
 var feedback: Feedback
 var ruins: Ruins
+var flowers: Flowers
 var pois: Pois
 var quest: QuestLog
 
@@ -72,6 +73,11 @@ func _ready() -> void:
 	vegetation.avoid = ruins.avoid_zones()
 	add_child(vegetation)
 	vegetation.build(terrain)
+	flowers = Flowers.new()
+	flowers.name = "Flowers"
+	flowers.avoid = ruins.avoid_zones()
+	add_child(flowers)
+	flowers.build(terrain)
 	pois = Pois.new()
 	pois.name = "Pois"
 	add_child(pois)
@@ -750,6 +756,8 @@ func _render_only(out_dir: String, which: String) -> void:
 			await _render_t29(out_dir)
 		"t33":
 			await _render_t33(out_dir)
+		"t34":
+			await _render_t34(out_dir)
 		_:
 			printerr("unbekannte Serie: ", which)
 			_render_failures += 1
@@ -813,6 +821,7 @@ func _render_all(out_dir: String) -> void:
 	await _render_t27(out_dir)
 	await _render_t29(out_dir)
 	await _render_t33(out_dir)
+	await _render_t34(out_dir)
 	get_tree().quit(1 if _render_failures > 0 else 0)
 
 func _mean_luma(img: Image) -> float:
@@ -1449,6 +1458,7 @@ func _render_t29(out_dir: String) -> void:
 
 ## T33: Ruine im Bild (gegen das Bild ohne POIs), Fundstueck sichtbar, Draw-Calls, Mauern auf dem Gelaende.
 func _render_t33(out_dir: String) -> void:
+	flowers.visible = false  # gelbe Blumen (T34) wuerden die Fundstueck-Messung (goldene Pixel) verfaelschen
 	time_of_day.hour = 10.0
 	_set_water("time_override", 0.0)
 	vegetation.grass_material.set_shader_parameter("time_override", 0.0)
@@ -1516,6 +1526,7 @@ func _render_t33(out_dir: String) -> void:
 		var lo: float = w["c"].y - w["s"].y * 0.5
 		worst = minf(worst, terrain.height_at(w["c"].x, w["c"].z) - lo)
 	_check("T33 Mauern ohne Spalt zum Gelaende", worst > 0.0, "kleinste Einbindung %.2f m unter dem Gelaende am Mauerstueck" % worst)
+	flowers.visible = true
 
 static func _gold_pixels(img: Image) -> int:
 	var n := 0
@@ -1525,3 +1536,57 @@ static func _gold_pixels(img: Image) -> int:
 			if c.r > 0.85 and c.g > 0.6 and c.b < 0.4 and c.r - c.b > 0.5:
 				n += 1
 	return n
+
+## T34: Blumen aus Bodennaehe: Farbtupfer gegen das Bild ohne Blumen, vier Farben, kein Teppich, Draw-Calls.
+func _render_t34(out_dir: String) -> void:
+	time_of_day.hour = 10.0
+	_set_water("time_override", 0.0)
+	vegetation.grass_material.set_shader_parameter("time_override", 0.0)
+	# dichteste 6-m-Zelle
+	var bins := {}
+	for t in flowers.xf:
+		var k := Vector2i(floori(t.origin.x / 6.0), floori(t.origin.z / 6.0))
+		bins[k] = bins.get(k, 0) + 1
+	var best := Vector2i.ZERO
+	var best_n := -1
+	for k in bins:
+		if bins[k] > best_n or (bins[k] == best_n and (k.x < best.x or (k.x == best.x and k.y < best.y))):
+			best_n = bins[k]
+			best = k
+	var c := Vector3((best.x + 0.5) * 6.0, 0.0, (best.y + 0.5) * 6.0)
+	c.y = terrain.height_at(c.x, c.z)
+	var cam := Vector3(c.x + 5.0, 0.0, c.z + 3.0)
+	cam.y = terrain.height_at(cam.x, cam.z) + 1.1
+	var look := c + Vector3(0, 0.3, 0)
+	var with_f := await _shot(cam, look)
+	var calls_with := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	with_f.save_png(out_dir.path_join("22_flowers.png"))
+	flowers.visible = false
+	var without := await _shot(cam, look)
+	var calls_without := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	flowers.visible = true
+	without.save_png(out_dir.path_join("22_flowers_none.png"))
+	var changed := 0
+	var tally := {"weiss": 0, "gelb": 0, "rot": 0, "blau": 0}
+	for y in with_f.get_height():
+		for x in with_f.get_width():
+			var p := with_f.get_pixel(x, y)
+			if p == without.get_pixel(x, y):
+				continue
+			changed += 1
+			if p.r > 0.75 and p.g > 0.75 and p.b > 0.65 and p.b > p.r - 0.15:
+				tally["weiss"] += 1
+			elif p.r > 0.75 and p.g > 0.6 and p.b < 0.4:
+				tally["gelb"] += 1
+			elif p.r > 0.65 and p.g < 0.45 and p.b > 0.2 and p.b < 0.7 and p.r - p.g > 0.3:
+				tally["rot"] += 1
+			elif p.b > 0.6 and p.r < 0.7 and p.b - p.g > 0.12:
+				tally["blau"] += 1
+	var share := float(changed) / float(with_f.get_width() * with_f.get_height())
+	_check("T34 Blumen als Farbtupfer im Bild", share >= 0.003 and share <= 0.08, "%.2f %% der Pixel aendern sich gegen das Bild ohne Blumen (%d Pixel; Zelle mit %d Blumen)" % [share * 100.0, changed, best_n])
+	var colors_seen := 0
+	for k in tally:
+		if tally[k] >= 10:
+			colors_seen += 1
+	_check("T34 mehrere Farben sichtbar", colors_seen >= 2, "%s (>= 10 Pixel je Farbe: %d von 4; vier Farben insgesamt siehe Test)" % [str(tally), colors_seen])
+	_check("T34 Draw-Calls der Blumen", calls_with - calls_without >= 1 and calls_with - calls_without <= 3, "mit %d, ohne %d (Differenz %d, Grenze 3)" % [calls_with, calls_without, calls_with - calls_without])

@@ -1,0 +1,170 @@
+class_name Flowers
+extends Node3D
+
+## T34: Dekorative Blumen als ein MultiMesh (ein Draw-Call), rein optisch, ohne Ernte und ohne Kollision.
+## Verteilung deterministisch aus world_seed (eigener Zufallsstrom, Baeume/Gras bleiben unveraendert):
+## Jitter-Raster, nur auf feuchter Wiese, ueber dem Sandstreifen, unter der Alpin-Toenung, auf flachem Grund;
+## Flecken aus Cluster-Rauschen, je Fleck ueberwiegend eine Farbe.
+
+const SPACING := 1.5
+const MIN_MOISTURE := 0.5
+const MAX_H := 100.0              ## unter der Alpin-Toenung (ab 110 m) und weit unter der Schneegrenze (165 m)
+const MAX_SLOPE := 0.28           ## flacher als Fels (ROCK_MIN_SLOPE 0.3)
+const MIN_ABOVE_WATER := 5.0      ## Sandgrenze im Gelaende-Shader: 2,4 m +- 2 m (max. ~4,4 m)
+const PATCH_FREQ := 0.035         ## Fleckengroesse ~ 30 m
+const PATCH_LO := 0.5
+const PATCH_HI := 0.64
+const FILL := 0.9                 ## Dichte im Fleck (Anteil der Rasterpunkte)
+const MIXED := 0.2                ## Anteil abweichender Farben im Fleck
+const STEM_H := 0.5
+## Bluetenfarben (sRGB): weiss, gelb, rosa-rot, blau-violett
+const PALETTE: Array[Color] = [Color(0.96, 0.96, 0.92), Color(1.0, 0.84, 0.18), Color(0.93, 0.28, 0.42), Color(0.45, 0.48, 0.97)]
+
+var terrain: HeightField
+## Sperrzonen wie bei Vegetation.avoid (x = Mitte x, y = Radius, z = Mitte z); vor build() setzen.
+var avoid: Array[Vector3] = []
+var xf: Array[Transform3D] = []
+var color_idx := PackedInt32Array()
+## Rasterpunkte, die alle Standortfilter bestanden haben (vor dem Fleckenfilter): Bezug fuer die Dichte.
+var eligible := 0
+var mmi: MultiMeshInstance3D
+var material: ShaderMaterial
+
+func build(field: HeightField) -> void:
+	terrain = field
+	_scatter()
+	material = ShaderMaterial.new()
+	material.shader = load("res://shaders/flower.gdshader")
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = _mesh()
+	mm.instance_count = xf.size()
+	for k in xf.size():
+		mm.set_instance_transform(k, xf[k])
+		mm.set_instance_custom_data(k, PALETTE[color_idx[k]].srgb_to_linear())
+	mmi = MultiMeshInstance3D.new()
+	mmi.name = "Flowers"
+	mmi.multimesh = mm
+	mmi.material_override = material
+	# Keine visibility_range: sie misst zur Mitte des MultiMesh (hier: ganze Karte), nicht zum einzelnen Blumenbeet;
+	# ausserhalb von ~140 m um den Ursprung waeren sonst ALLE Blumen weg (im Render gemessen: 0 Draw-Calls).
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+
+func _avoided(x: float, z: float) -> bool:
+	for a in avoid:
+		if (x - a.x) * (x - a.x) + (z - a.z) * (z - a.z) < a.y * a.y:
+			return true
+	return false
+
+func _scatter() -> void:
+	xf.clear()
+	color_idx.clear()
+	eligible = 0
+	var seed_v := terrain.config.world_seed
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v * 15485863 + 977
+	var patch := FastNoiseLite.new()
+	patch.seed = seed_v + 91
+	patch.frequency = PATCH_FREQ
+	patch.fractal_type = FastNoiseLite.FRACTAL_FBM
+	var tone := FastNoiseLite.new()
+	tone.seed = seed_v + 173
+	tone.frequency = 0.018
+	var half := terrain.config.size_m * 0.5 - 8.0
+	var steps := int(half * 2.0 / SPACING)
+	for j in steps:
+		for i in steps:
+			# Zufallszahlen immer in gleicher Reihenfolge ziehen -> deterministisch.
+			var x := -half + (i + rng.randf()) * SPACING
+			var z := -half + (j + rng.randf()) * SPACING
+			var roll := rng.randf()
+			var mix_roll := rng.randf()
+			var alt := rng.randi() % PALETTE.size()
+			var yaw := rng.randf() * TAU
+			var sc := rng.randf_range(0.8, 1.35)
+			if _avoided(x, z) or not site_ok(terrain, x, z):
+				continue
+			eligible += 1
+			var c := patch.get_noise_2d(x, z) * 0.5 + 0.5
+			if roll > smoothstep(PATCH_LO, PATCH_HI, c) * FILL:
+				continue
+			var t := tone.get_noise_2d(x, z) * 0.5 + 0.5
+			# Rauschwert periodisch auf die Palette abbilden: gleichmaessige Farbanteile unabhaengig von der Rauschverteilung
+			var ci := int(floorf(fposmod(t * 3.0, 1.0) * float(PALETTE.size()))) % PALETTE.size()
+			if mix_roll < MIXED:
+				ci = alt
+			var h := terrain.height_at(x, z)
+			xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(x, h - 0.03, z)))
+			color_idx.append(ci)
+
+## Standortfilter (auch fuer Tests): feuchte Wiese ueber dem Sandstreifen, unter der Alpin-Toenung, flach.
+static func site_ok(field: HeightField, x: float, z: float) -> bool:
+	var h := field.height_at(x, z)
+	if h - field.water_surface_at(x, z) < MIN_ABOVE_WATER or h > MAX_H:
+		return false
+	if field.moisture_at(x, z) < MIN_MOISTURE:
+		return false
+	return slope(field, x, z) <= MAX_SLOPE
+
+static func slope(field: HeightField, x: float, z: float) -> float:
+	var e := 1.5
+	var dx := field.height_at(x + e, z) - field.height_at(x - e, z)
+	var dz := field.height_at(x, z + e) - field.height_at(x, z - e)
+	return Vector2(dx, dz).length() / (2.0 * e)
+
+## Stiel (3-seitiges Prisma, gruen) + sechseckige Bluete (Mitte gelb, Rand = Instanzfarbe) + zwei Blaetter.
+func _mesh() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var stem_c := Color(0.20, 0.42, 0.14).srgb_to_linear()
+	var stem_c2 := Color(0.28, 0.52, 0.18).srgb_to_linear()
+	var r := 0.012
+	for k in 3:
+		var a0 := float(k) / 3.0 * TAU
+		var a1 := float(k + 1) / 3.0 * TAU
+		var b := verts.size()
+		var n := Vector3(cos((a0 + a1) * 0.5), 0.0, sin((a0 + a1) * 0.5))
+		for p in [Vector3(cos(a0) * r, 0.0, sin(a0) * r), Vector3(cos(a1) * r, 0.0, sin(a1) * r), Vector3(cos(a1) * r * 0.7, STEM_H, sin(a1) * r * 0.7), Vector3(cos(a0) * r * 0.7, STEM_H, sin(a0) * r * 0.7)]:
+			verts.append(p)
+			norms.append(n)
+			cols.append(Color(stem_c.r, stem_c.g, stem_c.b, 0.0))
+		idx.append_array([b, b + 1, b + 2, b, b + 2, b + 3])
+	# Blaetter (zwei flache Dreiecke, schraeg nach aussen)
+	for k in 2:
+		var ang := float(k) * PI + 0.6
+		var d := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-d.z, 0.0, d.x)
+		var b := verts.size()
+		for p in [Vector3(0, 0.08, 0) + side * 0.02, Vector3(0, 0.08, 0) - side * 0.02, Vector3(0, 0.2, 0) + d * 0.13]:
+			verts.append(p)
+			norms.append(Vector3.UP)
+			cols.append(Color(stem_c2.r, stem_c2.g, stem_c2.b, 0.0))
+		idx.append_array([b, b + 1, b + 2])
+	# Bluete: Faecher aus 6 Dreiecken, leicht nach oben gewoelbt
+	var top := Vector3(0, STEM_H, 0)
+	var rad := 0.1
+	var cb := verts.size()
+	verts.append(top + Vector3(0, 0.02, 0))
+	norms.append(Vector3.UP)
+	var heart := PALETTE[1].srgb_to_linear()
+	cols.append(Color(heart.r, heart.g * 0.9, 0.02, 0.0))   # Herz: gelb, Maske 0
+	for k in 6:
+		var a := float(k) / 6.0 * TAU
+		verts.append(top + Vector3(cos(a) * rad, -0.01, sin(a) * rad))
+		norms.append(Vector3.UP)
+		cols.append(Color(1, 1, 1, 1.0))
+	for k in 6:
+		idx.append_array([cb, cb + 1 + k, cb + 1 + (k + 1) % 6])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m

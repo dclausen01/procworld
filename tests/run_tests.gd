@@ -51,6 +51,7 @@ func _initialize() -> void:
 	_test_ruins_walls()
 	_test_ruins_mesh()
 	_test_ruins_clear_vegetation()
+	_test_flowers()
 	_test_quest_log()
 	_test_quest_text_compass()
 	# Eingabetests brauchen Nodes im Baum: erst nach dem ersten Frame (root ist in _initialize noch nicht im Baum).
@@ -2448,3 +2449,99 @@ func _test_ruins_clear_vegetation() -> void:
 			near_in += 1
 	_expect(near_in == 0 and cut.near_xf.size() > 0, "T33: Naehgras in der Sperrzone (%d von %d) oder gar keins" % [near_in, cut.near_xf.size()])
 	print("INFO Sperrzonen (", zones.size(), " x ", Ruins.AVOID_R, " m) entfernen: ", removed, ", Naehgras in Zone ", near_in)
+
+
+# ---------------------------------------------------------------- T34 Blumen
+
+func _flowers(seed_value: int, avoid: Array[Vector3] = []) -> Dictionary:
+	var cfg := WorldConfig.new()
+	cfg.world_seed = seed_value
+	var f := _field_from(cfg)
+	var fl := Flowers.new()
+	fl.avoid = avoid
+	fl.build(f)
+	return {"f": f, "fl": fl}
+
+func _test_flowers() -> void:
+	var a := _flowers(1337)
+	var f: HeightField = a["f"]
+	var fl: Flowers = a["fl"]
+	var b := _flowers(1337)
+	_expect(fl.xf == (b["fl"] as Flowers).xf and fl.color_idx == (b["fl"] as Flowers).color_idx, "T34: Blumen nicht deterministisch")
+	var other := _flowers(42)["fl"] as Flowers
+	_expect(other.xf != fl.xf, "T34: anderer Seed, gleiche Blumen")
+	_expect(fl.xf.size() >= 1500 and fl.xf.size() <= 20000, "T34: Blumenzahl %d ausserhalb 1500..20000" % fl.xf.size())
+	_expect(fl.color_idx.size() == fl.xf.size(), "T34: Farbindizes passen nicht")
+	# Standorte gegen Feuchte, Hoehe, Neigung, Wasser/Sand (unabhaengig von Flowers.site_ok nachgerechnet)
+	var worst_above := 1e9
+	var worst_moist := 1e9
+	var max_h := -1e9
+	var max_slope := 0.0
+	var bad := 0
+	for t in fl.xf:
+		var x := t.origin.x
+		var z := t.origin.z
+		var h := f.height_at(x, z)
+		var above := h - f.water_surface_at(x, z)
+		var m := f.moisture_at(x, z)
+		var gx := f.height_at(x + 1.5, z) - f.height_at(x - 1.5, z)
+		var gz := f.height_at(x, z + 1.5) - f.height_at(x, z - 1.5)
+		var sl := Vector2(gx, gz).length() / 3.0
+		worst_above = minf(worst_above, above)
+		worst_moist = minf(worst_moist, m)
+		max_h = maxf(max_h, h)
+		max_slope = maxf(max_slope, sl)
+		if above < Flowers.MIN_ABOVE_WATER - 0.001 or m < Flowers.MIN_MOISTURE - 0.001 or h > Flowers.MAX_H + 0.001 or sl > Flowers.MAX_SLOPE + 0.001:
+			bad += 1
+		_expect(absf(t.origin.y - (h - 0.03)) < 0.001, "T34: Blume schwebt/steckt im Boden")
+	_expect(bad == 0, "T34: %d Blumen ausserhalb der Standortregeln" % bad)
+	# harte Zusagen aus dem Ticket: nicht im Wasser, nicht im Sand (Shader: bis ~4,4 m), nicht im Schnee (165 m)
+	_expect(worst_above >= 4.5, "T34: Blume im Sandbereich (%.2f m ueber Wasser, Sand reicht bis ~4,4 m)" % worst_above)
+	_expect(max_h < 110.0, "T34: Blume in der Alpin-Toenung/Schnee (%.1f m)" % max_h)
+	# Dichte: Flecken, nicht zugepflastert
+	var share := float(fl.xf.size()) / float(maxi(fl.eligible, 1))
+	_expect(share >= 0.1 and share <= 0.5, "T34: Blumen auf %.0f %% der geeigneten Punkte (erwartet 10..50 %%)" % (share * 100.0))
+	var cells := {}
+	for t in fl.xf:
+		var k := Vector2i(floori(t.origin.x / 10.0), floori(t.origin.z / 10.0))
+		cells[k] = cells.get(k, 0) + 1
+	var mx := 0
+	for k in cells:
+		mx = maxi(mx, cells[k])
+	_expect(mx <= 50, "T34: %d Blumen in einer 10x10-m-Zelle (zugepflastert)" % mx)
+	# Farben: alle vier benutzt, keine dominiert
+	var counts := [0, 0, 0, 0]
+	for c in fl.color_idx:
+		counts[c] += 1
+	for i in 4:
+		_expect(counts[i] >= fl.xf.size() * 0.1 and counts[i] <= fl.xf.size() * 0.5, "T34: Farbe %d hat Anteil %.0f %%" % [i, 100.0 * counts[i] / float(fl.xf.size())])
+	# Sperrzonen (Ruinen)
+	var zone: Array[Vector3] = [Vector3(fl.xf[0].origin.x, 12.0, fl.xf[0].origin.z)]
+	var z2 := _flowers(1337, zone)["fl"] as Flowers
+	var in_zone := 0
+	for t in z2.xf:
+		if (t.origin.x - zone[0].x) * (t.origin.x - zone[0].x) + (t.origin.z - zone[0].z) * (t.origin.z - zone[0].z) < 144.0:
+			in_zone += 1
+	_expect(in_zone == 0 and z2.xf.size() < fl.xf.size() and z2.xf.size() > fl.xf.size() - 400, "T34: Sperrzone: %d in der Zone, %d statt %d" % [in_zone, z2.xf.size(), fl.xf.size()])
+	# Aufbau: genau ein MultiMesh (ein Draw-Call), Farbe pro Instanz, Mesh mit Bluetenmaske
+	var mmis := fl.find_children("*", "MultiMeshInstance3D", true, false)
+	_expect(mmis.size() == 1, "T34: %d MultiMesh-Knoten (erwartet 1)" % mmis.size())
+	var mm: MultiMesh = fl.mmi.multimesh
+	_expect(mm.instance_count == fl.xf.size() and mm.use_custom_data and mm.mesh.get_surface_count() == 1, "T34: MultiMesh-Aufbau")
+	# Instanzfarben lassen sich headless nicht zuruecklesen (Dummy-Renderer liefert 0); sie werden im Render-Check (tools/render.sh, t34) im Bild belegt.
+	var arr := mm.mesh.surface_get_arrays(0)
+	var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+	var head := 0
+	var stem := 0
+	for c in cols:
+		if c.a > 0.99:
+			head += 1
+		elif c.a < 0.01:
+			stem += 1
+	_expect(head == 6 and stem >= 10, "T34: Meshmaske: %d Bluetenrand-, %d Stiel-/Herzvertices" % [head, stem])
+	_expect(fl.material.shader != null and fl.mmi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and fl.mmi.visibility_range_end == 0.0, "T34: Material/Schatten/keine Sichtweite")
+	# Baeume/Gras unveraendert: die Vegetation kennt keine Blumen
+	var shares := []
+	for i in 4:
+		shares.append(snappedf(100.0 * counts[i] / float(fl.xf.size()), 0.1))
+	print("INFO Blumen Seed 1337: ", fl.xf.size(), " (", snappedf(share * 100.0, 0.1), " % der ", fl.eligible, " geeigneten Punkte), Farbanteile % ", shares, ", max ", mx, " je 10x10 m, niedrigste Lage ", snappedf(worst_above, 0.01), " m ueber Wasser, hoechste ", snappedf(max_h, 0.1), " m, steilste ", snappedf(max_slope, 0.001), ", Seed 42: ", other.xf.size())
