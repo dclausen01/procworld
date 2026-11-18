@@ -845,19 +845,6 @@ Mausklicks an der tatsächlichen Bildschirmposition des Controls):
    (`tools/photo_check.sh` angepasst: Abweichung nur in den UI-Rechtecken).
 9. Bestehende Tests grün; die alte Textzeile ist entfernt.
 
-## T34 — Dekorative Blumen
-
-Idee von Dennis (18.11.2026): Blumen als Farbe in der Wiese. Rein dekorativ,
-ohne Erntefunktion, billig im Unterhalt.
-
-Abnahme:
-- Blumen als eigenes MultiMesh, drei bis vier Farben, deterministisch verteilt.
-- Verteilung nach Biomen: Wiesen ja, Wasser, Sand und Schnee nein (Test prüft
-  die Standorte gegen Feuchte, Höhe und Neigung).
-- Kosten: höchstens 3 zusätzliche Draw-Calls, Gesamtzahl im Bericht.
-- Render `22_flowers` aus Bodennähe, in dem die Blumen als Farbtupfer sichtbar
-  sind, ohne dass die Wiese zugepflastert wirkt (Sichtprüfung durch Dennis).
-
 **Umsetzung (T32):** `scripts/game_ui.gd` (`GameUi`, Kind der HUD-CanvasLayer, damit F12 es ausblendet): Rohstoffleiste, Hotbar (9 Plätze =
 erste 9 von `Recipes.list()`), Panel (Inventar links, Rezeptliste rechts, Detailzeile, Scrollbereich mit Fokus-Mitscrollen), Symbole
 (Material und Modul) per `_draw`, kein Bild-Asset. Bedienung: Tab/Esc (`_input`, vor dem GUI-Fokus), Zifferntasten, Klick, Pfeiltasten + Enter
@@ -888,3 +875,81 @@ synthetisch; Tooltips (`tooltip_text` an Hotbar-Plätzen) nicht geprüft; Panel/
 ersten 9, das Panel scrollt; die Zifferntasten im Panel wählen und schliessen es; Tasten gelten auch bei freier Maus (Esc ohne Panel);
 Gamepad/Touch nicht berücksichtigt; Symbole sind einfache Formen (kein Kunststil entschieden, Sichtprüfung durch Dennis offen); Schloss-Symbol
 auf dem Hotbar-Symbol klein.
+
+## T33 — Ruine als POI und Tutorial-Quest
+
+Ziel: Erstes Weltziel. Ein POI-Typ **Ruine** (Mauerreste mit Fundstück als Loot) und ein **Tutorial-Quest** als Datensatz:
+sammle X, baue Y, finde die Ruine, nimm das Fundstück mit. Die Freischaltlogik bleibt **unverdrahtet**: das Fundstück wird nur
+eingesammelt (Inventar, Quest-Fortschritt), es schaltet nichts frei; `unlock`-Felder der Rezepte werden weiterhin nicht ausgewertet.
+
+Abnahme:
+- **Ruinen** (`scripts/ruins.gd`): deterministisch aus Seed und Gelände (gleicher Seed = gleiche Liste, anderer Seed = andere). Mindestens 4,
+  höchstens 12 in der Standardwelt; jede steht an Land (>= 5 m über Meer, nicht in einem See), auf flachem Grund (Höhenspanne der Grundfläche
+  <= 1,2 m), mit Abstand >= 100 m zu jeder anderen. **Ruine 0 liegt 90-300 m vom Spawn** (Tutorial erreichbar).
+- **Mauerreste:** je Ruine 4-12 Mauerstücke (Höhe 0,3-2,6 m, Dicke 0,5 m) um eine Grundfläche von ~8x6 m mit mindestens einer Lücke (Eingang);
+  Unterkante unter dem tiefsten Gelände der Grundfläche (nichts schwebt), Oberkante >= 0,3 m über dem Gelände am Mauerstück. Ein Mesh je Ruine (ein
+  Draw-Call), Gesamtzahl der Draw-Calls im Bericht.
+- **Kollision:** hohe Mauern (> Steighöhe 0,6 m) schieben den Spieler hinaus, niedrige Reste (<= 0,6 m) sind begehbar. Test: der Fundstück-Standort ist
+  vom Ausserhalb aus erreichbar (Raster-Flutfüllung mit Körperradius, durch die Lücke).
+- **Fundstück:** liegt in der Ruine, Taste E in 2,5 m nimmt es einmal mit (Inventar `relic_ruin` +1, Popup „+1 Fundstueck“); danach ist es weg und bleibt
+  weg (Savegame). Test auf Eingabeebene (echtes E-Event); zu weit weg, bei offener UI und zum zweiten Mal passiert nichts.
+- **Quest als Datensatz** (`data/quests.gd`): Schritte mit `on` (harvest / place / discover / loot), Filtern und `amount`, Text. Tutorial „Erste Schritte“:
+  8 Holz sammeln, 4 Stein sammeln, einen Boden bauen, die Ruine finden (Näherung <= 20 m), das Fundstück mitnehmen. Logik (`QuestLog`) datengetrieben, rein, ohne Szene
+  testbar: Schritte nacheinander, falsche Sorte zählt nicht, Fortschritt summiert sich, Ereignisse für spätere Schritte zählen nicht vorab, Abschluss genau einmal.
+- **Anzeige:** Aufgabenkarte im HUD (Titel, aktueller Schritt mit Fortschritt, erledigte Schritte abgehakt; beim Schritt „Ruine finden“ Entfernung und Himmelsrichtung
+  zur nächsten unentdeckten Ruine); Fundstück im Inventar-Panel.
+- **Savegame** auf Version 2: Fundstück-Zustand und Quest-Fortschritt werden gespeichert; Version-1-Spielstände werden über `_migrate` gelesen (leerer Quest-Zustand
+  = Quest beginnt neu). Test: Rundlauf, Migration v1 -> v2.
+- **Ende-zu-Ende-Test** mit den echten Objekten: Ernte-Signal, `Builder.place`, Annäherung, E-Event -> Quest erledigt, Fundstück im Inventar, Rezepte unverändert
+  (`unlock` nirgends ausgewertet).
+- Render `23_ruin`: Ruine im Bild (Pixel gegen Bild ohne Ruinen), Mauern stehen auf dem Gelände; Draw-Calls.
+- Bestehende Tests/Renders grün.
+
+## T34 — Dekorative Blumen
+
+Idee von Dennis (18.11.2026): Blumen als Farbe in der Wiese. Rein dekorativ,
+ohne Erntefunktion, billig im Unterhalt.
+
+Abnahme:
+- Blumen als eigenes MultiMesh, drei bis vier Farben, deterministisch verteilt.
+- Verteilung nach Biomen: Wiesen ja, Wasser, Sand und Schnee nein (Test prüft
+  die Standorte gegen Feuchte, Höhe und Neigung).
+- Kosten: höchstens 3 zusätzliche Draw-Calls, Gesamtzahl im Bericht.
+- Render `22_flowers` aus Bodennähe, in dem die Blumen als Farbtupfer sichtbar
+  sind, ohne dass die Wiese zugepflastert wirkt (Sichtprüfung durch Dennis).
+
+
+## T35 — Werkbank und Werkbank-Stufe
+
+Werkbank als baubares Modul (4 Holz, 4 Stein). Rezepte mit `unlock: werkbank`
+sind nur baubar und im Panel sichtbar, wenn eine Werkbank im Umkreis von 8 m steht.
+
+Abnahme:
+- Test: ohne Werkbank ist ein Werkbank-Rezept gesperrt, mit Werkbank im Radius
+  verfügbar, außerhalb (12 m) wieder gesperrt. Radius im Bericht.
+- Test: Werkbank selbst ist immer baubar und kostet 4 Holz + 4 Stein.
+- Panel zeigt für gesperrte Werkbank-Rezepte den Grund "Werkbank nötig".
+- Vier neue Rezepte angelegt (Steinboden, Steinwand, Leiter, Fackel) und baubar.
+
+## T36 — Fundstücke und ihre Stufe
+
+Fundstück in der Ruine aufsammelbar (Taste E, kein Material). Es schaltet
+Rezepte mit `unlock: fundstueck` dauerhaft frei und wird im Spielstand gesichert.
+
+Abnahme:
+- Test: vor dem Fund gesperrt, nach dem Fund dauerhaft frei — auch nach
+  Speichern und Laden, und auch weit weg von der Ruine.
+- Ein Fundstück lässt sich nicht doppelt aufsammeln.
+- Panel nennt als Grund "Fundstück fehlt", solange es fehlt.
+- Zwei Rezepte je Fundstück angelegt (Plan: Steinturm-Wand, Schieferdach;
+  Werkzeugkiste: Fachwerkwand, Schräge Wand).
+
+## T37 — Tech-Tree im Panel
+
+Das Rezept-Panel gruppiert nach Stufe (0/1/2/3), zeigt gesperrte Einträge grau
+mit Grund und die Zahl der gesammelten Fundstücke.
+
+Abnahme:
+- Eingabetest: Tab öffnet, Gruppen sind sichtbar, gesperrte Einträge tragen den
+  richtigen Grundtext (geprüft über die Knotennamen, nicht über Pixel).
+- Render `23_techtree` des geöffneten Panels.
