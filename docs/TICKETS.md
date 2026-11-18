@@ -68,3 +68,79 @@ Abnahme (gemessen, `MEAN_LUMA` aus `tools/render.sh`, 0–1):
 - Tag zum Vergleich: 08:00 0,68, 13:00 0,66 — Nacht wirkt klar nicht wie Tag.
 - Renders zeigen Gipfelkanten, Silhouetten, Seen und Baumgruppen im Mondlicht.
 - Test: `moon_energy` nachts > 0,2, am Tag < 0,01; Nacht-Ambient im Bereich 0,1–0,35.
+
+## T6 — Laufgefühl: Schrittlogik
+
+Problem: Vorwärtsbewegung ist gleichmässig ("smooth"), es fehlt der Rhythmus
+eines Schritts. Rückmeldung von Dennis: Laufgefühl sonst gut.
+
+Ziel: Beim Vorwärtslaufen schwankt die Geschwindigkeit merklich im Takt der
+Schritte, ohne dass sich die Strecke pro Zeit ändert und ohne Positionssprünge.
+
+Abnahme:
+- Test über 3 s Vorwärtslauf (Sprint aus): Standardabweichung der
+  Vorwärtsgeschwindigkeit > 12 % des Mittelwerts.
+- Mittelwert bleibt im Rahmen von WALK_SPEED ±10 %.
+- Position bleibt monoton in Laufrichtung (kein Rücksprung > 1 cm).
+- Stillstand und Rückwärtslauf bleiben unverändert gleichmässig.
+
+## T7 — Gras im Nahbereich
+
+Problem: Gras ist vorhanden, aber im Spiel kaum sichtbar; Dennis wünscht
+sichtbares Gras, solange es nicht teuer wird.
+
+Ziel: Grasbüschel sind in der Nähe des Spielers deutlich sichtbar, die
+Gesamtlast bleibt begrenzt.
+
+Abnahme:
+- Im Spiel ist im Umkreis von ~40 m um den Spieler Gras sichtbar (Render-Pose
+  aus Augenhöhe auf einer Wiese belegt es: Grünanteil im unteren Bilddrittel
+  höher als ohne Gras).
+- Draw-Calls steigen gegenüber T4 um höchstens 3.
+- Gras-Instanzen insgesamt bleiben unter 25 000; Zahl deterministisch.
+- Die Vegetation bleibt ein MultiMesh pro Typ (kein Node pro Büschel).
+
+## T8 — Schwimmen: Eintauchen und Zugrhythmus
+
+Rückmeldung von Dennis: Schwimmen funktioniert, aber
+1. die Kamera soll im Wasser näher an die Oberfläche (Eintauchen),
+2. die Bewegung insgesamt langsamer,
+3. der Wechsel langsam → schnell soll ausgeprägter sein als beim Laufen
+   (Schwimmzug),
+4. Springen im Wasser ist nicht möglich, Sprinten schon.
+
+Abnahme:
+- Augenhöhe über der Wasseroberfläche im Schwimmzustand < 0,6 m (an Land
+  unverändert 1,7 m), Übergang ohne Sprung der Kamera.
+- Schwimmgeschwindigkeit ≤ 60 % der Laufgeschwindigkeit; Sprint erhöht sie.
+- Standardabweichung der Vorwärtsgeschwindigkeit beim Schwimmen ist grösser
+  als beim Laufen (ausgeprägterer Zyklus).
+- Leertaste im Wasser ändert die Höhe nicht messbar (< 1 cm pro Sekunde).
+- Tests für alle vier Punkte, Kopfhöhe an Land unverändert.
+
+## T9 — Baumstämme blockieren
+
+Problem: Man läuft durch Bäume hindurch.
+
+Ziel: Stämme sind Hindernisse; die Kollisionsprüfung bleibt billig (keine
+Physik-Node pro Baum).
+
+Abnahme:
+- Test: Spieler läuft frontal auf einen Baum zu — der Abstand zur Stammachse
+  bleibt ≥ Stammradius, in 200 Schritten kein Durchdringen.
+- Der Spieler bleibt nicht an Büschen/Gras hängen.
+- Laufgefühl ansonsten unverändert (T6-Tests bleiben grün).
+- Kosten: Kollision ohne `CollisionShape` pro Baum, Nachweis im Bericht.
+
+## T10 — Bäume unten geschlossen
+
+Problem: Die Nadelbäume sind unten offen (Kegel ohne Boden), von unten sieht
+man ins Innere.
+
+Ziel: Der Baumkörper ist eine geschlossene Oberfläche.
+
+Abnahme:
+- Test: Für das Baum-Mesh ist jede Kante genau zweimal verwendet
+  (geschlossene, wasserdichte Oberfläche).
+- Render aus der Nähe von unten zeigt kein hohles Inneres.
+- Baum-Silhouette und -Anzahl bleiben, Vegetationstests aus T4 bleiben grün.
