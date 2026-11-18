@@ -456,6 +456,48 @@ func raycast(origin: Vector3, dir: Vector3) -> Dictionary:
 		prev = p
 	return {"hit": false, "point": origin + dir * REACH, "uid": -1}
 
+## Auswahl zum Entfernen: das Modul unter dem Fadenkreuz. Anders als raycast() zählt ein Modul
+## auch dann, wenn das Gelände den Strahl zuerst trifft, solange der Strahl das Modul höchstens
+## PICK_SLACK (Strahllänge) hinter dem Geländetreffer schneidet. Sonst wären Böden, die am Hang
+## halb eingegraben liegen (Geländehöhe über ihrer Oberkante), nicht anwählbar.
+const PICK_SLACK := 1.5
+
+func pick(origin: Vector3, dir: Vector3) -> int:
+	var hit := raycast(origin, dir)
+	if hit["uid"] >= 0:
+		return hit["uid"]
+	var t_ground := origin.distance_to(hit["point"]) if hit["hit"] else REACH
+	var best := -1
+	var best_t := minf(t_ground + PICK_SLACK, REACH)
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		var inv := Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse()
+		var o: Vector3 = inv * (origin - p["pos"])
+		var d: Vector3 = inv * dir
+		for b: Dictionary in pr["boxes"]:
+			var t := _ray_box(o - b["c"], d, b["s"] * 0.5)
+			if t >= 0.0 and t <= best_t:
+				best = p["uid"]
+				best_t = t
+	return best
+
+## Eintrittsabstand t >= 0 eines Strahls in einen Quader um den Ursprung, oder -1.
+static func _ray_box(o: Vector3, d: Vector3, half: Vector3) -> float:
+	var t0 := 0.0
+	var t1 := 1e9
+	for a in 3:
+		if absf(d[a]) < 1e-9:
+			if absf(o[a]) > half[a]:
+				return -1.0
+			continue
+		var ta := (-half[a] - o[a]) / d[a]
+		var tb := (half[a] - o[a]) / d[a]
+		t0 = maxf(t0, minf(ta, tb))
+		t1 = minf(t1, maxf(ta, tb))
+		if t0 > t1:
+			return -1.0
+	return t0
+
 func _piece_at_point(q: Vector3) -> int:
 	for p in pieces:
 		var pr := Recipes.find(p["id"])
@@ -549,6 +591,12 @@ func _process(_delta: float) -> void:
 	_ghost.position = s["pos"]
 	_ghost.rotation.y = s["rot"] * PI * 0.5
 
+## Headless meldet der Display-Server nie "gefangen"; Tests setzen das Flag.
+var force_captured := false
+
+func _captured() -> bool:
+	return force_captured or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
@@ -563,13 +611,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				if active and idx < all.size():
 					select(all[idx]["id"])
 	elif event is InputEventMouseButton and event.pressed and active \
-			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and camera != null:
+			and _captured() and camera != null:
 		var origin := camera.global_position
 		var dir := -camera.global_transform.basis.z
-		var hit := raycast(origin, dir)
-		if not hit["hit"]:
-			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			primary_click(hit["point"])
+			var hit := raycast(origin, dir)
+			if hit["hit"]:
+				primary_click(hit["point"])
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			secondary_click(hit["uid"])
+			secondary_click(pick(origin, dir))

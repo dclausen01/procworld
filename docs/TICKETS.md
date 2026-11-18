@@ -414,6 +414,29 @@ Abnahme:
 - Der Rechtsklick im Baumodus verändert die Kamera nicht.
 - Ursache im Bericht nennen (warum es nach T15 nicht mehr ging).
 
+**Umsetzung (T20):** *Ursache (belegt, aber nicht sicher die einzige):* Rechtsklick entfernte über
+`raycast()` das Modul, bei dem der Strahl *zuerst* auftraf — und der Strahl bricht am Gelände ab.
+Böden liegen am Hang bündig bzw. halb eingegraben (Oberkante nur ~0,1 m über dem Gelände,
+an der Bergseite darunter); beim Blick auf den Boden, auf dem man steht oder vor dem man steht,
+trifft der Strahl das Gelände vor dem Boden: Treffer `uid = -1`, `secondary_click(-1)` tut nichts —
+ohne jede Meldung. Der Test gibt genau das aus (raycast-uid -1, Boden-Oberkante 54,50 m, Gelände
+54,36 m). Seit T15 steht man auf Böden und läuft nicht mehr durch Wände, also zielt man öfter auf
+diese flachen, bodennahen Module. Vorher waren alle Tests API-Aufrufe (`remove(uid)`), die diesen
+Weg nie berührten. Was ich *nicht* reproduzieren konnte: eine einzelne frei stehende Wand
+lässt sich per Event (auch in der vollständigen Welt-Szene) problemlos entfernen. Falls bei dir
+auch Wände nicht gingen, ist die Ursache eine andere — bitte mit Position/Modul melden.
+*Fix:* `Builder.pick()` (Strahl gegen jede Quader-Box, Treffer zählt auch bis 1,5 m Strahllänge
+hinter dem Geländetreffer); Rechtsklick nutzt `pick`, Linksklick weiter `raycast` (Setzpunkt).
+*Eingabeebene:* `_test_remove_input` baut Spieler + Builder in den echten Baum, setzt echte
+`InputEventMouseButton`s über `root.push_input` ab: Wand unter dem Fadenkreuz weg, Material voll
+zurück (Holz +3, nie negativ), Kamera-Transform/yaw/pitch unverändert, Klick ins Leere, ohne
+Baumodus und ohne gefangene Maus ändert nichts; Boden unter den Füßen bei 50° Blick nach unten;
+Hütte aus Boden + 2 Wänden: jedes Modul aus vier Richtungen anvisiert und entfernt.
+Dafür nötig: Der Headless-Display-Server meldet nie `MOUSE_MODE_CAPTURED`, deshalb gibt es
+`Builder.force_captured` (nur Tests). Außerdem läuft root in `_initialize` noch nicht im Baum:
+dieser eine Test wartet einen Frame (`await`). Nebenbefund: die Kamera-Neigung (`pitch`) wird nur
+in der Mausbewegung auf die Kamera geschrieben, nicht in `step()` — Tests müssen sie selbst setzen.
+
 ## T21 — HUD grafischer (später, noch nicht umsetzen)
 
 Dennis: "Das HUD ist erstmal zum Testen gut, mittelfristig sollte es etwas

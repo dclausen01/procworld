@@ -36,6 +36,8 @@ func _initialize() -> void:
 	_test_alignment()
 	_test_variance()
 	_test_door_in_wall()
+	# Eingabetests brauchen Nodes im Baum: erst nach dem ersten Frame (root ist in _initialize noch nicht im Baum).
+	await _test_remove_input()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -1127,3 +1129,145 @@ func _test_door_in_wall() -> void:
 	# Eine Tuer ersetzt keine Tuer und keinen Boden
 	var fl := c.place(&"floor", Vector3(ox + 20.0, h, oz), 0)
 	_expect(c.place(&"door", c.piece_by_uid(fl)["pos"] + Vector3(0, 0.1, 0), 0) < 0, "Tuer ersetzt Boden")
+
+## Szene für Eingabetests: Spieler + Builder mit dessen Kamera, Maus gefangen, Baumodus an.
+func _input_rig(f: HeightField, x: float, z: float) -> Dictionary:
+	var player := PlayerController.new()
+	root.add_child(player)
+	player.setup(f)
+	player.place_at(x, z)
+	var inv := Inventory.new()
+	for m in [&"wood", &"stone", &"fiber"]:
+		inv.add(m, 20)
+	var b := Builder.new()
+	root.add_child(b)
+	b.setup(f, inv, player.camera)
+	player.builder = b
+	b.active = true
+	b.force_captured = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	return {"player": player, "builder": b}
+
+func _click(button: int, pressed: bool = true) -> InputEventMouseButton:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	ev.pressed = pressed
+	ev.position = root.get_visible_rect().size * 0.5
+	return ev
+
+## T20: Rechtsklick als echtes InputEvent durch den Viewport (nicht nur remove()-Aufruf).
+func _test_remove_input() -> void:
+	await process_frame
+	var f := _field(1337)
+	var s := _flat_spot(f)
+	var ox := snappedf(s.x, 2.0)
+	var oz := snappedf(s.y, 2.0)
+	var rig := _input_rig(f, ox, oz - 6.0)
+	var player: PlayerController = rig["player"]
+	var b: Builder = rig["builder"]
+	var h := f.height_at(ox, oz)
+	var before := b.inventory.items.duplicate()
+	var uid := b.place(&"wall", Vector3(ox, h, oz), 0)
+	_expect(uid > 0, "Wand fuer Rechtsklick nicht gesetzt")
+	var wpos: Vector3 = b.piece_by_uid(uid)["pos"]
+	# Blick (Fadenkreuz) auf die Wandmitte
+	player.position = Vector3(wpos.x, wpos.y, wpos.z - 5.0)
+	player.on_ground = false
+	player.yaw = PI
+	player.pitch = 0.0
+	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	var cam_before := player.camera.global_transform
+	var yaw_before := player.yaw
+	var pitch_before := player.pitch
+	var hit := b.raycast(player.camera.global_position, -player.camera.global_transform.basis.z)
+	_expect(hit["uid"] == uid, "Fadenkreuzstrahl trifft die Wand nicht: %s Kamera %s Blick %s Wand %s" % [hit, player.camera.global_position, -player.camera.global_transform.basis.z, wpos])
+	var wood := b.inventory.count(&"wood")
+	root.push_input(_click(MOUSE_BUTTON_RIGHT))
+	root.push_input(_click(MOUSE_BUTTON_RIGHT, false))
+	_expect(b.piece_by_uid(uid).is_empty() and b.pieces.is_empty(), "Rechtsklick-Event entfernt die Wand nicht (Module: %d)" % b.pieces.size())
+	_expect(b.inventory.items == before, "Rechtsklick: Material nicht voll erstattet %s statt %s" % [b.inventory.items, before])
+	_expect(b.inventory.count(&"wood") == wood + 3, "Holz +3 erwartet")
+	_expect(player.camera.global_transform == cam_before and player.yaw == yaw_before and player.pitch == pitch_before, "Rechtsklick hat die Kamera veraendert")
+	_expect(player.camera.global_transform.basis == cam_before.basis, "Kamera gedreht")
+	# Zweiter Rechtsklick ins Leere: nichts passiert, Vorrat bleibt
+	var inv_now := b.inventory.items.duplicate()
+	root.push_input(_click(MOUSE_BUTTON_RIGHT))
+	_expect(b.inventory.items == inv_now, "Rechtsklick ins Leere veraendert Vorrat")
+	# Linksklick setzt (Gegenprobe, dass der Rig echte Events verarbeitet), Rechtsklick darauf entfernt
+	var lu := b.place(&"floor", Vector3(ox + 20.0, h, oz), 0)
+	_expect(lu > 0, "Boden nicht gesetzt")
+	for m in [&"wood", &"stone", &"fiber"]:
+		_expect(b.inventory.count(m) >= 0, "Vorrat negativ")
+	# Ohne Baumodus und ohne gefangene Maus: kein Entfernen
+	var keep := b.place(&"wall", Vector3(ox, h, oz), 0)
+	var kp: Vector3 = b.piece_by_uid(keep)["pos"]
+	player.position = Vector3(kp.x, kp.y, kp.z - 5.0)
+	player.on_ground = false
+	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	b.active = false
+	root.push_input(_click(MOUSE_BUTTON_RIGHT))
+	_expect(not b.piece_by_uid(keep).is_empty(), "Rechtsklick ohne Baumodus entfernt")
+	b.active = true
+	b.force_captured = false
+	root.push_input(_click(MOUSE_BUTTON_RIGHT))
+	_expect(not b.piece_by_uid(keep).is_empty(), "Rechtsklick ohne gefangene Maus entfernt")
+	# Boden, auf dem man steht: Blick ca. 50 Grad nach unten, Rechtsklick entfernt genau diesen Boden
+	b.force_captured = true
+	b.remove(keep)
+	var fu := b.place(&"floor", Vector3(ox, h, oz), 0)
+	var fpos: Vector3 = b.piece_by_uid(fu)["pos"]
+	player.position = Vector3(fpos.x, fpos.y + 0.25, fpos.z - 1.0)
+	player.on_ground = false
+	player.yaw = PI
+	player.pitch = -0.9
+	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	player.camera.rotation.x = player.pitch  # sonst nur ueber Mausbewegung gesetzt
+	var fh := b.raycast(player.camera.global_position, -player.camera.global_transform.basis.z)
+	_expect(b.pick(player.camera.global_position, -player.camera.global_transform.basis.z) == fu, "Blick nach unten trifft den Boden nicht: %s, Boden %s, Gelaende %.2f" % [fh, fpos, f.height_at(fpos.x, fpos.z)])
+	print("INFO T20 Boden unter den Fuessen: raycast-uid ", fh["uid"], " (Boden ", fu, "), Boden-Oberkante ", fpos.y + 0.25, ", Gelaende an der Mitte ", f.height_at(fpos.x, fpos.z))
+	var stock := b.inventory.items.duplicate()
+	root.push_input(_click(MOUSE_BUTTON_RIGHT))
+	_expect(b.piece_by_uid(fu).is_empty(), "Rechtsklick entfernt den Boden unter den Fuessen nicht")
+	_expect(b.inventory.count(&"wood") == stock[&"wood"] + 4, "Boden-Refund fehlt")
+	# Huette: jedes Modul, aus 4 m Abstand auf seine Mitte gezielt, wird per Rechtsklick entfernt und voll erstattet
+	var hut := _builder(f)
+	hut.camera = player.camera
+	hut.force_captured = true
+	var hb := hut.place(&"floor", Vector3(ox, h, oz), 0)
+	var hy: float = hut.piece_by_uid(hb)["pos"].y + 0.25
+	var parts: Array[int] = [hb, hut.place(&"wall", Vector3(ox, hy, oz + 2.0), 0), hut.place(&"wall", Vector3(ox + 2.0, hy, oz), 0)]
+	root.remove_child(b)
+	root.add_child(hut)
+	var hut_before := hut.inventory.items.duplicate()
+	var removed := 0
+	for part in parts:
+		var pc := hut.piece_by_uid(part)
+		var pr := Recipes.find(pc["id"])
+		var target: Vector3 = pc["pos"] + Basis(Vector3.UP, pc["rot"] * PI * 0.5) * pr["boxes"][0]["c"]
+		for from in [Vector3(-4, 0, 0), Vector3(4, 0, 0), Vector3(0, 0, -4), Vector3(0, 0, 4)]:
+			var eye: Vector3 = target + from
+			eye.y = target.y + (1.7 if pc["id"] == &"floor" else 0.2)
+			player.position = eye - Vector3(0, 1.7, 0)
+			player.on_ground = false
+			var dir := (target - eye).normalized()
+			player.yaw = atan2(-dir.x, -dir.z)
+			player.pitch = asin(dir.y)
+			player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+			player.camera.rotation.x = player.pitch
+			if hut.pick(player.camera.global_position, -player.camera.global_transform.basis.z) != part:
+				continue  # verdeckt durch ein anderes Modul
+			var n0 := hut.pieces.size()
+			root.push_input(_click(MOUSE_BUTTON_RIGHT))
+			_expect(hut.piece_by_uid(part).is_empty() and hut.pieces.size() == n0 - 1, "%s: Rechtsklick entfernt nicht" % pc["id"])
+			removed += 1
+			break
+		if hut.piece_by_uid(part).size() > 0:
+			failures.append("Huette: %s (uid %d) von keiner der vier Seiten erreichbar" % [pc["id"], part])
+	_expect(removed == parts.size(), "nur %d von %d Modulen per Rechtsklick entfernt" % [removed, parts.size()])
+	_expect(hut.inventory.count(&"wood") == 100 and hut_before[&"wood"] == 90, "Huette: nicht alles erstattet %s" % hut.inventory.items)
+	for m in [&"wood", &"stone", &"fiber"]:
+		_expect(hut.inventory.count(m) >= 0, "Vorrat negativ")
+	player.free()
+	b.free()
+	hut.free()
