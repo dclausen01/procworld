@@ -535,6 +535,15 @@ ein Vorher-Wert wurde nicht aufgenommen, es kommen aber keine Objekte hinzu. Ren
 `16_haze_nofog.png`, `17_sun.png`, `17_sun_night.png`. Neu: `--only t24` (RENDER_ARGS) und
 `CHECK`-Zeilen mit Exit 1 bei FAIL.
 
+**Nachbesserung T24 (Abnahme Hermes):** Dichte war im ganzen unteren Viertel zu hoch (8,1 % Aufhellung; mein
+Messfenster war auf eine 50-m-Flanke verkleinert und hat das verdeckt). Check jetzt: untere 25 % des Bildes, volle
+Breite, Grenze 3 %. Nebel von exponentiell auf **Tiefennebel** umgestellt (`FOG_MODE_DEPTH`): nichts bis 220 m,
+danach mit Kurve 1,2 bis 0,95 bei 700 m (`FOG_BEGIN/END/CURVE/MAX` in `world.gd`); globale Dichte nicht weiter
+gesenkt. Probiert: 120/700/1,5 -> Nah 5,3 %; 220/750/1,3 -> Fern 0,670 (zu knapp); 220/650/1,1 -> Nah 3,6 %;
+gewählt 220/700/1,2. **Messwerte Vollrender:** Fernkontrast 0,586 (Grenze 0,70), Nahbereich 2,8 % (Grenze 3 %,
+knapp; im Einzelrender 2,5 %, Streuung durch Szenenzustand). Draw-Calls unverändert. Render erneuert: `16_haze*.png`,
+`17_sun*.png`.
+
 ## T25 — Gelände-Shader
 
 Ziel: Das Gelände verliert den glatten Vertex-Farbverlauf: feines Rauschen in der Farbe, Fels an

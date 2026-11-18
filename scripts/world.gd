@@ -22,8 +22,12 @@ var gathering: Gathering
 var hud_label: Label
 var builder: Builder
 
-## T24: Nebel- und Sonnenparameter (Meter, Grad). 0,0009/m: bei 500 m ~36 %, bei 1 km ~59 % Dunst.
-const FOG_DENSITY := 0.0009
+## T24: Nebel- und Sonnenparameter (Meter, Grad). Tiefennebel: nichts bis FOG_BEGIN, danach
+## wachsend mit Kruemmung FOG_CURVE (>1 = quadratisch-artig) bis FOG_MAX bei FOG_END.
+const FOG_BEGIN := 220.0
+const FOG_END := 700.0
+const FOG_CURVE := 1.2
+const FOG_MAX := 0.95
 const FOG_AERIAL := 0.35
 const FOG_SUN_SCATTER := 0.25
 const FOG_SKY_AFFECT := 0.35
@@ -193,9 +197,12 @@ func _build_environment() -> void:
 	# T24: Distanzdunst. Exponentialer Nebel (Dichte je Meter), Himmelsfarbe am Horizont mischt
 	# sich mit ein (aerial perspective), Sonnenseite hellt auf (sun scatter).
 	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = FOG_BEGIN
+	env.fog_depth_end = FOG_END
+	env.fog_depth_curve = FOG_CURVE
 	env.fog_light_color = Color(0.70, 0.76, 0.84)
-	env.fog_density = FOG_DENSITY
+	env.fog_density = FOG_MAX
 	env.fog_aerial_perspective = FOG_AERIAL
 	env.fog_sun_scatter = FOG_SUN_SCATTER
 	env.fog_sky_affect = FOG_SKY_AFFECT
@@ -733,7 +740,7 @@ func _render_t24(out_dir: String) -> void:
 	fog_off.save_png(out_dir.path_join("16_haze_nofog.png"))
 	env.fog_enabled = true
 	var far := Rect2i(440, 230, 400, 120)
-	var near := Rect2i(20, 560, 200, 150)  # naechstes Gelaende (Bergflanke unten links, ~50 m)
+	var near := Rect2i(0, 540, 1280, 180)  # untere 25 % des ganzen Bildes, volle Breite
 	var span_on := _rect_span(fog_on, far)
 	var span_off := _rect_span(fog_off, far)
 	var ratio := span_on / maxf(span_off, 1e-4)
@@ -741,7 +748,7 @@ func _render_t24(out_dir: String) -> void:
 	var nl_on := _rect_luma(fog_on, near)
 	var nl_off := _rect_luma(fog_off, near)
 	var dn := absf(nl_on - nl_off) / maxf(nl_off, 1e-4)
-	_check("T24 Nahbereich unveraendert", dn < 0.08, "%.1f %% (Luma %.3f / %.3f)" % [dn * 100.0, nl_on, nl_off])
+	_check("T24 Nahbereich unveraendert (unteres Viertel)", dn < 0.03, "%.1f %% (Luma %.3f / %.3f)" % [dn * 100.0, nl_on, nl_off])
 	# Sonne: Stunde 17, Kamera mit freier Sonnenlinie, Sonne im oberen Bilddrittel.
 	time_of_day.hour = 17.0
 	var sd := time_of_day.sun_direction()
