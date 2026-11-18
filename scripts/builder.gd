@@ -1,0 +1,372 @@
+class_name Builder
+extends Node3D
+
+## Bau-Modul-Snap (docs/building.md). Keine Voxel, keine Physik-Nodes: die
+## Module sind Datensätze (Rezept, Position, Drehung); Raster- und Snap-Logik
+## stecken in snap() und lassen sich ohne Maus/Kamera testen.
+## Fußpunkt-Mitte eines Moduls liegt in XZ immer auf dem 2-m-Raster, in Y auf
+## dem 0,25-m-Raster.
+
+const GRID := 2.0
+const GRID_Y := 0.25
+const SNAP_DIST := 0.6
+const REACH := 12.0
+const FLUSH := 4.0  # Modulbreite: angrenzende Böden haben genau diesen Mittenabstand
+
+var terrain: HeightField
+var inventory: Inventory
+var camera: Camera3D
+var active := false
+var selected: StringName = &"floor"
+var rot := 0
+## Gesetzte Module: {uid, id, pos: Vector3, rot: int}
+var pieces: Array[Dictionary] = []
+var message := ""
+var _next_uid := 1
+var _nodes := {}
+var _ghost: Node3D
+var _ghost_key := ""
+
+func setup(field: HeightField, inv: Inventory, cam: Camera3D = null) -> void:
+	terrain = field
+	inventory = inv
+	camera = cam
+
+# ---------------------------------------------------------------- Zustand
+
+func toggle_build() -> void:
+	active = not active
+	message = ""
+	_clear_ghost()
+
+func rotate_piece() -> void:
+	rot = (rot + 1) % 4
+
+func select(id: StringName) -> void:
+	if not Recipes.find(id).is_empty():
+		selected = id
+
+## Linksklick: setzt das gewählte Modul an `aim` (nur im Baumodus). Gibt die uid oder -1.
+func primary_click(aim: Vector3) -> int:
+	if not active:
+		return -1
+	return place(selected, aim, rot)
+
+## Rechtsklick: entfernt das Modul mit der uid (nur im Baumodus).
+func secondary_click(uid: int) -> bool:
+	if not active:
+		return false
+	return remove(uid)
+
+func place(id: StringName, aim: Vector3, rotation: int) -> int:
+	var r := Recipes.find(id)
+	if r.is_empty():
+		return -1
+	var s := snap(id, aim, rotation)
+	if _occupied(r, s["pos"], s["rot"]):
+		message = "Platz belegt"
+		return -1
+	var missing := missing_for(r)
+	if not missing.is_empty():
+		message = "Fehlt: " + _cost_text(missing)
+		return -1
+	for m: StringName in r["cost"]:
+		inventory.items[m] = inventory.count(m) - r["cost"][m]
+	var piece := {"uid": _next_uid, "id": id, "pos": s["pos"], "rot": s["rot"]}
+	_next_uid += 1
+	pieces.append(piece)
+	_spawn_node(piece)
+	message = ""
+	return piece["uid"]
+
+## Entfernen gibt das Material voll zurück.
+func remove(uid: int) -> bool:
+	for k in pieces.size():
+		if pieces[k]["uid"] == uid:
+			var r := Recipes.find(pieces[k]["id"])
+			for m: StringName in r["cost"]:
+				inventory.add(m, r["cost"][m])
+			pieces.remove_at(k)
+			if _nodes.has(uid):
+				_nodes[uid].queue_free()
+				_nodes.erase(uid)
+			return true
+	return false
+
+## Fehlende Menge je Material für ein Rezept (leer = bezahlbar).
+func missing_for(r: Dictionary) -> Dictionary:
+	var miss := {}
+	for m: StringName in r["cost"]:
+		var lack: int = r["cost"][m] - inventory.count(m)
+		if lack > 0:
+			miss[m] = lack
+	return miss
+
+func piece_by_uid(uid: int) -> Dictionary:
+	for p in pieces:
+		if p["uid"] == uid:
+			return p
+	return {}
+
+# ---------------------------------------------------------------- Raster und Snap
+
+static func snap_grid(v: float) -> float:
+	return snappedf(v, GRID)
+
+static func _up_to_grid_y(v: float) -> float:
+	return ceilf(v / GRID_Y - 0.0001) * GRID_Y
+
+## Ergebnis: {pos: Vector3 (Fußpunkt-Mitte), rot: int 0..3}.
+func snap(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
+	var r := Recipes.find(id)
+	if r["place"] == &"wall":
+		return _snap_wall(r, aim, rotation)
+	return _snap_floor(r, aim, rotation)
+
+func _snap_wall(r: Dictionary, aim: Vector3, rotation: int) -> Dictionary:
+	var a := Vector2(aim.x, aim.z)
+	var best_d := SNAP_DIST
+	var best := {}
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		if pr["place"] != &"floor" or pr["shape"] != &"box":
+			continue
+		if aim.y < p["pos"].y - 0.5 or aim.y > p["pos"].y + 3.5:
+			continue
+		var c := Vector2(p["pos"].x, p["pos"].z)
+		for e in [
+			[c + Vector2(0, 2), c + Vector2(-2, 2), c + Vector2(2, 2), 0],
+			[c + Vector2(0, -2), c + Vector2(-2, -2), c + Vector2(2, -2), 0],
+			[c + Vector2(2, 0), c + Vector2(2, -2), c + Vector2(2, 2), 1],
+			[c + Vector2(-2, 0), c + Vector2(-2, -2), c + Vector2(-2, 2), 1]]:
+			var cp := Geometry2D.get_closest_point_to_segment(a, e[1], e[2])
+			var d := a.distance_to(cp)
+			if d < best_d:
+				best_d = d
+				best = {"pos": Vector3(e[0].x, p["pos"].y + 0.25, e[0].y), "rot": e[3]}
+	if not best.is_empty():
+		return best
+	var x := snap_grid(aim.x)
+	var z := snap_grid(aim.z)
+	var along := Vector2(2, 0) if rotation % 2 == 0 else Vector2(0, 2)
+	var h := maxf(terrain.height_at(x, z), maxf(terrain.height_at(x + along.x, z + along.y), terrain.height_at(x - along.x, z - along.y)))
+	return {"pos": Vector3(x, _up_to_grid_y(h), z), "rot": rotation}
+
+func _snap_floor(r: Dictionary, aim: Vector3, rotation: int) -> Dictionary:
+	var c := Vector2(snap_grid(aim.x), snap_grid(aim.z))
+	var y := _support_y(aim)
+	if is_nan(y):
+		# Mittel aus Mitte und Ecken: am Hang halb eingegraben statt halb schwebend.
+		var h := terrain.height_at(c.x, c.y)
+		for o in [Vector2(2, 2), Vector2(-2, 2), Vector2(2, -2), Vector2(-2, -2)]:
+			h += terrain.height_at(c.x + o.x, c.y + o.y)
+		y = snappedf(h / 5.0, GRID_Y)
+	# Überlappung mit Modulen gleicher Art und Höhe: bündig an die Kante rücken.
+	for pass_i in 3:
+		var moved := false
+		for p in pieces:
+			var pr := Recipes.find(p["id"])
+			if pr["place"] != r["place"]:
+				continue
+			# Gleiche Ebene: Höhe passt, oder am Gelände zielt der Spieler auf Höhe des Nachbarn.
+			var level_ok := absf(p["pos"].y - y) <= 0.2 or (is_nan(_support_y(aim)) and absf(aim.y - p["pos"].y) <= 3.0)
+			if not level_ok:
+				continue
+			var dx: float = c.x - p["pos"].x
+			var dz: float = c.y - p["pos"].z
+			if absf(dx) < FLUSH - 0.01 and absf(dz) < FLUSH - 0.01:
+				var ax: float = aim.x - p["pos"].x
+				var az: float = aim.z - p["pos"].z
+				if absf(ax) >= absf(az):
+					c.x = p["pos"].x + FLUSH * (1.0 if ax >= 0.0 else -1.0)
+				else:
+					c.y = p["pos"].z + FLUSH * (1.0 if az >= 0.0 else -1.0)
+				moved = true
+		if not moved:
+			break
+	# Bündig neben einem Nachbarn: dessen Höhe übernehmen, wenn sie nah genug ist.
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		if pr["place"] != r["place"]:
+			continue
+		var dx: float = absf(c.x - p["pos"].x)
+		var dz: float = absf(c.y - p["pos"].z)
+		var adjacent := (absf(dx - FLUSH) < 0.01 and dz < 0.01) or (absf(dz - FLUSH) < 0.01 and dx < 0.01)
+		if adjacent and (absf(p["pos"].y - y) <= SNAP_DIST or absf(aim.y - p["pos"].y) <= 3.0):
+			y = p["pos"].y
+			break
+	return {"pos": Vector3(c.x, y, c.y), "rot": rotation}
+
+## Oberkante eines stapelbaren Moduls unter `aim` (NAN, wenn keine in 0,3 m Höhe).
+func _support_y(aim: Vector3) -> float:
+	var best := NAN
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		if not pr["stack"]:
+			continue
+		var top: float = p["pos"].y + Recipes.height(pr)
+		if absf(aim.y - top) > 0.3:
+			continue
+		if _inside_footprint(pr, p, aim, 0.3) and (is_nan(best) or top > best):
+			best = top
+	return best
+
+func _inside_footprint(pr: Dictionary, p: Dictionary, q: Vector3, margin: float) -> bool:
+	var local: Vector3 = Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse() * (q - p["pos"])
+	for b: Dictionary in pr["boxes"]:
+		if absf(local.x - b["c"].x) <= b["s"].x * 0.5 + margin and absf(local.z - b["c"].z) <= b["s"].z * 0.5 + margin:
+			return true
+	return false
+
+func _occupied(r: Dictionary, pos: Vector3, rotation: int) -> bool:
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		if pr["place"] != r["place"] or absf(p["pos"].y - pos.y) > 0.2:
+			continue
+		var dx: float = absf(pos.x - p["pos"].x)
+		var dz: float = absf(pos.z - p["pos"].z)
+		if r["place"] == &"floor":
+			if dx < FLUSH - 0.01 and dz < FLUSH - 0.01:
+				return true
+		elif dx < 0.01 and dz < 0.01 and (p["rot"] - rotation) % 2 == 0:
+			return true
+	return false
+
+# ---------------------------------------------------------------- Strahl
+
+## Marschiert einen Strahl bis Gelände oder Modul. {hit, point, uid (-1 = Gelände)}.
+func raycast(origin: Vector3, dir: Vector3) -> Dictionary:
+	var step := 0.1
+	var prev := origin
+	var t := 0.0
+	while t < REACH:
+		t += step
+		var p := origin + dir * t
+		var uid := _piece_at_point(p)
+		var ground := p.y <= terrain.height_at(p.x, p.z)
+		if uid >= 0 or ground:
+			var lo := prev
+			var hi := p
+			for i in 6:
+				var mid := lo.lerp(hi, 0.5)
+				var inside := _piece_at_point(mid) >= 0 or mid.y <= terrain.height_at(mid.x, mid.z)
+				if inside:
+					hi = mid
+				else:
+					lo = mid
+			return {"hit": true, "point": lo, "uid": uid}
+		prev = p
+	return {"hit": false, "point": origin + dir * REACH, "uid": -1}
+
+func _piece_at_point(q: Vector3) -> int:
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		var local: Vector3 = Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse() * (q - p["pos"])
+		for b: Dictionary in pr["boxes"]:
+			var d: Vector3 = (local - b["c"]).abs()
+			if d.x <= b["s"].x * 0.5 and d.y <= b["s"].y * 0.5 and d.z <= b["s"].z * 0.5:
+				return p["uid"]
+	return -1
+
+# ---------------------------------------------------------------- Darstellung / Eingabe
+
+func hud_text() -> String:
+	var t := ""
+	if active:
+		t = "[BAUEN] %s (R dreht, 1-4 waehlt, LMB setzt, RMB entfernt)" % Recipes.find(selected)["name"]
+		if message != "":
+			t += "\n" + message
+	else:
+		t = "[B] bauen"
+	return t
+
+func _cost_text(miss: Dictionary) -> String:
+	var names := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser"}
+	var parts: Array[String] = []
+	for m: StringName in miss:
+		parts.append("%s %d" % [names.get(m, str(m)), miss[m]])
+	return ", ".join(parts)
+
+func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
+	var root := Node3D.new()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(color.r, color.g, color.b, alpha)
+	mat.roughness = 0.9
+	if alpha < 1.0:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for b: Dictionary in r["boxes"]:
+		var mi := MeshInstance3D.new()
+		if r["shape"] == &"slope":
+			var pm := PrismMesh.new()
+			pm.size = b["s"]
+			pm.left_to_right = 1.0
+			mi.mesh = pm
+		else:
+			var bm := BoxMesh.new()
+			bm.size = b["s"]
+			mi.mesh = bm
+		mi.position = b["c"]
+		mi.material_override = mat
+		root.add_child(mi)
+	return root
+
+func _spawn_node(piece: Dictionary) -> void:
+	var r := Recipes.find(piece["id"])
+	var n := _make_node(r, r["color"], 1.0)
+	add_child(n)
+	n.position = piece["pos"]
+	n.rotation.y = piece["rot"] * PI * 0.5
+	_nodes[piece["uid"]] = n
+
+func _clear_ghost() -> void:
+	if _ghost != null:
+		_ghost.queue_free()
+		_ghost = null
+		_ghost_key = ""
+
+func _process(_delta: float) -> void:
+	if not active or camera == null:
+		_clear_ghost()
+		return
+	var origin := camera.global_position
+	var dir := -camera.global_transform.basis.z
+	var hit := raycast(origin, dir)
+	if not hit["hit"]:
+		if _ghost != null:
+			_ghost.visible = false
+		return
+	var s := snap(selected, hit["point"], rot)
+	var r := Recipes.find(selected)
+	var ok := not _occupied(r, s["pos"], s["rot"]) and missing_for(r).is_empty()
+	var key := "%s%s" % [selected, ok]
+	if _ghost == null or _ghost_key != key:
+		_clear_ghost()
+		_ghost = _make_node(r, Color(0.3, 0.9, 0.3) if ok else Color(0.95, 0.2, 0.2), 0.45)
+		_ghost_key = key
+		add_child(_ghost)
+	_ghost.visible = true
+	_ghost.position = s["pos"]
+	_ghost.rotation.y = s["rot"] * PI * 0.5
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.physical_keycode:
+			KEY_B:
+				toggle_build()
+			KEY_R:
+				if active:
+					rotate_piece()
+			KEY_1, KEY_2, KEY_3, KEY_4:
+				if active:
+					select(Recipes.ALL[event.physical_keycode - KEY_1]["id"])
+	elif event is InputEventMouseButton and event.pressed and active \
+			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and camera != null:
+		var origin := camera.global_position
+		var dir := -camera.global_transform.basis.z
+		var hit := raycast(origin, dir)
+		if not hit["hit"]:
+			return
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			primary_click(hit["point"])
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			secondary_click(hit["uid"])

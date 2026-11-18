@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_test_near_grass()
 	_test_gathering()
 	_test_light_basis()
+	_test_builder()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -612,3 +613,99 @@ func _test_light_basis() -> void:
 		if not (b.x.is_finite() and b.y.is_finite() and b.z.is_finite()) or absf(b.x.dot(b.z)) > 0.001:
 			bad += 1
 	_expect(bad == 0, "%d ungueltige Lichtbasen" % bad)
+
+## T13: Bau-Raster.
+func _builder(f: HeightField, rich: bool = true) -> Builder:
+	var inv := Inventory.new()
+	if rich:
+		inv.add(&"wood", 100)
+		inv.add(&"stone", 100)
+		inv.add(&"fiber", 100)
+	var b := Builder.new()
+	b.setup(f, inv)
+	b.active = true
+	return b
+
+func _on_grid(b: Builder, p: Dictionary) -> bool:
+	var pos: Vector3 = p["pos"]
+	return is_equal_approx(fposmod(pos.x, 2.0), 0.0) and is_equal_approx(fposmod(pos.z, 2.0), 0.0) \
+		and is_equal_approx(fposmod(pos.y, 0.25), 0.0)
+
+func _test_builder() -> void:
+	var f := _field(1337)
+	var s := _flat_spot(f)
+	var ox := snappedf(s.x, 2.0)
+	var oz := snappedf(s.y, 2.0)
+	var h := f.height_at(ox, oz)
+	# Jedes Modul liegt exakt auf dem Raster, egal wo gezielt wird.
+	var b := _builder(f)
+	var ids := [&"floor", &"wall", &"door", &"roof"]
+	for ii in ids.size():
+		var id: StringName = ids[ii]
+		for k in 5:
+			var aim := Vector3(ox + 13.0 + 7.3 * k + 0.37, h, oz - 9.0 - 4.1 * k + 0.61 + 20.0 * ii)
+			var uid := b.place(id, aim, k % 4)
+			_expect(uid > 0, "%s nicht gesetzt" % id)
+			_expect(_on_grid(b, b.piece_by_uid(uid)), "%s nicht auf Raster: %s" % [id, b.piece_by_uid(uid).get("pos")])
+	# Snap an Kante: Boden bei (ox, oz), dann dicht an der Ostkante zielen.
+	var c := _builder(f)
+	var first := c.place(&"floor", Vector3(ox, h, oz), 0)
+	var fp: Vector3 = c.piece_by_uid(first)["pos"]
+	var east := c.snap(&"floor", Vector3(fp.x + 2.5, fp.y, fp.z + 0.3), 0)
+	_expect(is_equal_approx(east["pos"].x, fp.x + 4.0) and is_equal_approx(east["pos"].z, fp.z), "Boden snappt nicht an Ostkante: %s" % east["pos"])
+	_expect(is_equal_approx(east["pos"].y, fp.y), "Nachbarboden andere Hoehe")
+	var west := c.snap(&"floor", Vector3(fp.x - 2.4, fp.y, fp.z - 0.2), 0)
+	_expect(is_equal_approx(west["pos"].x, fp.x - 4.0), "Boden snappt nicht an Westkante: %s" % west["pos"])
+	# Wand: 0,5 m neben der Nordkante -> sitzt auf der Kante; 1,2 m daneben -> nicht.
+	var wn := c.snap(&"wall", Vector3(fp.x + 0.4, fp.y, fp.z + 2.5), 3)
+	_expect(is_equal_approx(wn["pos"].z, fp.z + 2.0) and is_equal_approx(wn["pos"].x, fp.x) and wn["rot"] == 0, "Wand snappt nicht auf Nordkante: %s rot %d" % [wn["pos"], wn["rot"]])
+	var we := c.snap(&"wall", Vector3(fp.x + 2.4, fp.y, fp.z + 0.9), 0)
+	_expect(is_equal_approx(we["pos"].x, fp.x + 2.0) and we["rot"] == 1, "Wand snappt nicht auf Ostkante: %s rot %d" % [we["pos"], we["rot"]])
+	var far := c.snap(&"wall", Vector3(fp.x + 0.2, fp.y, fp.z + 3.4), 0)
+	_expect(not (is_equal_approx(far["pos"].z, fp.z + 2.0)), "Wand snappt trotz 1,4 m Abstand")
+	# Zwei Boeden nebeneinander setzen: lueckenlos, kein Duplikat auf demselben Platz.
+	var second := c.place(&"floor", Vector3(fp.x + 2.5, fp.y, fp.z), 0)
+	_expect(second > 0 and c.piece_by_uid(second)["pos"].x == fp.x + 4.0, "zweiter Boden nicht bündig")
+	var wall1 := c.place(&"wall", Vector3(fp.x, fp.y, fp.z + 2.3), 0)
+	_expect(wall1 > 0, "Wand nicht gesetzt")
+	_expect(c.place(&"wall", Vector3(fp.x, fp.y, fp.z + 2.3), 0) < 0, "Wand doppelt auf gleicher Kante")
+	# Entfernen gibt voll zurück, Kosten wurden vorher abgezogen.
+	for id in [&"floor", &"wall", &"door", &"roof"]:
+		var d := _builder(f)
+		var before := d.inventory.items.duplicate()
+		var uid := d.place(id, Vector3(ox + 40.0, h, oz + 40.0), 0)
+		_expect(uid > 0, "%s nicht gesetzt (Refund-Test)" % id)
+		var r := Recipes.find(id)
+		for m: StringName in r["cost"]:
+			_expect(d.inventory.count(m) == before[m] - r["cost"][m], "%s: Kosten %s falsch" % [id, m])
+		_expect(d.remove(uid), "%s nicht entfernt" % id)
+		_expect(d.inventory.items == before, "%s: Material nicht voll zurueck" % id)
+		_expect(d.pieces.is_empty(), "%s noch vorhanden" % id)
+	# Ohne Baumodus aendert Klicken nichts.
+	var e := _builder(f)
+	e.active = false
+	var stock := e.inventory.items.duplicate()
+	_expect(e.primary_click(Vector3(ox, h, oz)) < 0 and e.pieces.is_empty(), "Linksklick ohne Baumodus setzt")
+	e.active = true
+	var keep := e.place(&"floor", Vector3(ox, h, oz), 0)
+	e.active = false
+	var n_before := e.pieces.size()
+	var inv_before := e.inventory.items.duplicate()
+	_expect(not e.secondary_click(keep) and e.pieces.size() == n_before and e.inventory.items == inv_before, "Rechtsklick ohne Baumodus entfernt")
+	# B schaltet, R dreht.
+	e.toggle_build()
+	_expect(e.active, "B schaltet nicht ein")
+	e.rotate_piece()
+	_expect(e.rot == 1, "R dreht nicht")
+	for k in 3:
+		e.rotate_piece()
+	_expect(e.rot == 0, "vier Drehungen != 0")
+	e.toggle_build()
+	_expect(not e.active, "B schaltet nicht aus")
+	# Strahl trifft den Boden von oben und liefert dessen Oberkante.
+	var g := _builder(f)
+	var gu := g.place(&"floor", Vector3(ox, h, oz), 0)
+	var gp: Vector3 = g.piece_by_uid(gu)["pos"]
+	var ray := g.raycast(Vector3(gp.x + 0.3, gp.y + 6.0, gp.z - 0.4), Vector3.DOWN)
+	_expect(ray["hit"] and ray["uid"] == gu and absf(ray["point"].y - (gp.y + 0.25)) < 0.05, "Strahl trifft Boden nicht: %s" % ray)
+	_expect(not e.pieces.is_empty() and stock.size() > 0, "Teststand")

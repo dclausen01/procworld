@@ -252,3 +252,17 @@ Helligkeit unverändert: 08:00 0,679, 13:00 0,657, 21:00 0,190, 02:00 0,112.
 **Felsendichte (zu T12):** Render `13_rocks` am felsreichsten Hang (26 Brocken
 im 40-m-Umkreis, 2763 gesamt): wirkt nicht zugemüllt, Felsen stehen vereinzelt
 am Hang. Dichte daher nicht reduziert.
+
+**Umsetzung (T13):** `scripts/builder.gd` (Baumodus B, R dreht, 1–4 wählt Modul,
+Linksklick setzt, Rechtsklick entfernt; Klicks wirken nur im Baumodus und bei
+gefangener Maus). Module sind Datensätze `{uid, id, pos, rot}`, kein Physik-Node.
+Rezepte liegen schon in `data/recipes.gd` (Kosten, Maße als Quader, Platzierungsart);
+das braucht T13 für Kosten und vollen Refund, T14 baut darauf auf. Raster: XZ 2 m,
+Y 0,25 m. Snap: Boden rückt bündig an die Kante eines Nachbarbodens (auch bei
+Überlappung), Wand/Tür rastet auf die nächste Bodenkante innerhalb 0,6 m
+(Drehung folgt der Kante), sonst Raster. Am Hang sitzt ein Boden auf dem
+Mittel aus Mitte und Ecken (halb eingegraben statt schwebend); Nachbarböden
+übernehmen die Höhe (bis 3 m Unterschied). Geist-Vorschau grün/rot (bezahlbar,
+frei). Test `_test_builder`: Raster für alle vier Module, Kanten-Snap Ost/West/Nord
+und 1,4 m daneben ohne Snap, Doppelbelegung, voller Refund je Modul, Klicks ohne
+Baumodus, B/R, Strahl auf Bodenoberkante. Render `14_build`.

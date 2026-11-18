@@ -20,6 +20,7 @@ var vegetation: Vegetation
 var inventory := Inventory.new()
 var gathering: Gathering
 var hud_label: Label
+var builder: Builder
 
 func _ready() -> void:
 	if config == null:
@@ -78,6 +79,10 @@ func _spawn_player() -> void:
 	add_child(gathering)
 	gathering.setup(vegetation, inventory)
 	gathering.player = player
+	builder = Builder.new()
+	builder.name = "Builder"
+	add_child(builder)
+	builder.setup(terrain, inventory, player.camera)
 	_build_hud()
 	player.camera.current = true
 
@@ -95,7 +100,7 @@ func _build_hud() -> void:
 
 func _process(_delta: float) -> void:
 	if hud_label != null:
-		hud_label.text = inventory.hud_text() + "\n[E] ernten"
+		hud_label.text = inventory.hud_text() + "\n[E] ernten   " + builder.hud_text()
 
 func _build_water() -> void:
 	var plane := PlaneMesh.new()
@@ -385,6 +390,50 @@ func _render_extra(out_dir: String) -> void:
 		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(out_dir.path_join("13_rocks.png"))
 	print("RENDER ", out_dir.path_join("13_rocks.png"), " Felsen in 40 m: ", rs[2], " gesamt ", vegetation.rock_xf.size())
+	# T13: kleine Hütte aus Bau-Modulen (Boden 2x2, Wände, Tür, Dach), Blick von schräg vorn.
+	var inv := Inventory.new()
+	for m in [&"wood", &"stone", &"fiber"]:
+		inv.add(m, 100)
+	var bld := Builder.new()
+	add_child(bld)
+	bld.setup(terrain, inv)
+	bld.active = true
+	var base: Vector3 = meadow[0]
+	# Flachste 8x8-Fläche in der Nähe der Wiese suchen.
+	var bx := snappedf(base.x, 2.0)
+	var bz := snappedf(base.z, 2.0)
+	var flat_best := 1e9
+	for oz in range(-40, 41, 4):
+		for ox in range(-40, 41, 4):
+			var px := snappedf(base.x + ox, 2.0)
+			var pz := snappedf(base.z + oz, 2.0)
+			var lo := 1e9
+			var hi := -1e9
+			for qz in range(-2, 11, 2):
+				for qx in range(-2, 11, 2):
+					var hh := terrain.height_at(px + qx, pz + qz)
+					lo = minf(lo, hh)
+					hi = maxf(hi, hh)
+			if hi - lo < flat_best and lo > terrain.water_level + 2.0:
+				flat_best = hi - lo
+				bx = px
+				bz = pz
+	var by := terrain.height_at(bx, bz)
+	for dx in [0.0, 4.0]:
+		for dz in [0.0, 4.0]:
+			bld.place(&"floor", Vector3(bx + dx, by, bz + dz), 0)
+	var fy: float = bld.pieces[0]["pos"].y + 0.25
+	for dx in [0.0, 4.0]:
+		bld.place(&"wall", Vector3(bx + dx, fy, bz + 6.0), 0)
+		bld.place(&"roof", Vector3(bx + dx, fy + 3.0, bz + 2.0), 0)
+	bld.place(&"wall", Vector3(bx - 2.0, fy, bz + 2.0), 0)
+	bld.place(&"door", Vector3(bx + 6.0, fy, bz), 0)
+	camera.position = Vector3(bx - 9.0, terrain.height_at(bx - 9.0, bz - 9.0) + 4.0, bz - 9.0)
+	camera.look_at(Vector3(bx + 2.0, by + 1.5, bz + 2.0))
+	for i in 8:
+		await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out_dir.path_join("14_build.png"))
+	print("RENDER ", out_dir.path_join("14_build.png"), " Module ", bld.pieces.size())
 	# T10: Baum von unten.
 	if not vegetation.tree_xf.is_empty():
 		var t: Vector3 = vegetation.tree_xf[vegetation.tree_xf.size() / 2].origin
