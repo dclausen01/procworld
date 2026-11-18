@@ -36,6 +36,7 @@ func _initialize() -> void:
 	_test_alignment()
 	_test_variance()
 	_test_door_in_wall()
+	_test_clusters()
 	# Eingabetests brauchen Nodes im Baum: erst nach dem ersten Frame (root ist in _initialize noch nicht im Baum).
 	await _test_remove_input()
 	if failures.is_empty():
@@ -969,7 +970,8 @@ func _test_walkable_builds() -> void:
 func _test_alignment() -> void:
 	var v := _vegetation(1337)
 	# Verteilung und Anzahl wie vor T17
-	_expect(v.tree_xf.size() == 443 and v.rock_xf.size() == 2763 and v.bush_xf.size() == 579 and v.grass_xf.size() == 7699,
+	# Baeume/Gras unveraendert; Felsen/Buesche seit T22 in Gruppen (Groessenordnung wie vorher: 2763 / 579)
+	_expect(v.tree_xf.size() == 443 and v.grass_xf.size() == 7699 and v.rock_xf.size() == 2840 and v.bush_xf.size() == 592,
 		"Anzahl geaendert: B%d F%d Bu%d G%d" % [v.tree_xf.size(), v.rock_xf.size(), v.bush_xf.size(), v.grass_xf.size()])
 	var worst := {}
 	for kind in ["tree", "rock", "bush", "grass"]:
@@ -1271,3 +1273,41 @@ func _test_remove_input() -> void:
 	player.free()
 	b.free()
 	hut.free()
+
+## T22: Felsen in Haufen, Büsche in Gruppen abseits der Bäume, deterministisch, Größenordnung gewahrt.
+func _share_with_neighbor(xf: Array[Transform3D], r: float) -> float:
+	var cells := {}
+	for t in xf:
+		var key := Vector2i(floori(t.origin.x / r), floori(t.origin.z / r))
+		if not cells.has(key):
+			cells[key] = []
+		cells[key].append(t.origin)
+	var with := 0
+	for t in xf:
+		var c := Vector2i(floori(t.origin.x / r), floori(t.origin.z / r))
+		var found := false
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				for o: Vector3 in cells.get(Vector2i(c.x + dx, c.y + dz), []):
+					if o != t.origin and o.distance_to(t.origin) < r:
+						found = true
+		if found:
+			with += 1
+	return float(with) / float(maxi(xf.size(), 1))
+
+func _test_clusters() -> void:
+	var a := _vegetation(1337)
+	var b := _vegetation(1337)
+	_expect(a.rock_xf == b.rock_xf and a.bush_xf == b.bush_xf, "Gruppen nicht deterministisch")
+	var rs := _share_with_neighbor(a.rock_xf, 8.0)
+	_expect(rs >= 0.8, "Felsen: nur %.0f %% mit Nachbar im Umkreis 8 m" % (rs * 100.0))
+	var bs := _share_with_neighbor(a.bush_xf, 4.0)
+	_expect(bs >= 0.8, "Buesche: nur %.0f %% mit Nachbar im Umkreis 4 m" % (bs * 100.0))
+	var dmin := INF
+	for bx in a.bush_xf:
+		for tx in a.tree_xf:
+			dmin = minf(dmin, Vector2(bx.origin.x - tx.origin.x, bx.origin.z - tx.origin.z).length())
+	_expect(dmin >= Vegetation.BUSH_TREE_MIN, "Busch %.2f m an einem Baum (Minimum %.1f)" % [dmin, Vegetation.BUSH_TREE_MIN])
+	_expect(a.rock_xf.size() > 2763 * 0.8 and a.rock_xf.size() < 2763 * 1.25, "Felsenzahl %d ausserhalb Groessenordnung" % a.rock_xf.size())
+	_expect(a.bush_xf.size() > 579 * 0.8 and a.bush_xf.size() < 579 * 1.25, "Bueschezahl %d ausserhalb Groessenordnung" % a.bush_xf.size())
+	print("INFO Gruppen: Felsen %d (%.1f %% mit Nachbar < 8 m), Buesche %d (%.1f %% mit Nachbar < 4 m), kleinster Busch-Baum-Abstand %.2f m (Minimum %.1f)" % [a.rock_xf.size(), rs * 100.0, a.bush_xf.size(), bs * 100.0, dmin, Vegetation.BUSH_TREE_MIN])

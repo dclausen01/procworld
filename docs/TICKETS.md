@@ -457,6 +457,16 @@ Abnahme:
 - Gesamtzahlen bleiben in der bisherigen Grössenordnung, Ernte funktioniert
   unverändert (T12-Tests grün).
 
+**Umsetzung (T22):** `_scatter_nodes` streut Felsen als Haufen: je Raster-Zelle (10 m) mit
+Wahrscheinlichkeit 0,12 ein Mittelpunkt (Hangbedingungen wie zuvor) plus 2-4 Satelliten im Ring
+1,4-3,5 m (jeder muss selbst Hang/Wasser/Hoehe erfuellen). Buesche: Mittelpunkt (Feuchte wie
+zuvor, P 0,30) plus 1-3 Satelliten im Ring 1,5-3,5 m; jeder Busch haelt `BUSH_TREE_MIN` = 6 m
+zu jedem Baumstandort (Kronenradius bis ~3,7 m). Zufall wird je Zelle in fester Menge gezogen
+(deterministisch); Baeume und Gras unveraendert (443 / 7699). **Messwerte Seed 1337:** Felsen 2840
+(vorher 2763), 97,6 % mit Nachbar < 8 m; Buesche 592 (vorher 579), 94,4 % mit Nachbar < 4 m,
+kleinster Busch-Baum-Abstand 6,02 m. `_test_alignment` pinnt die neuen Zahlen, `_test_clusters`
+neu, T12-Ernte gruen.
+
 ## T23 — Dachrichtung kontrollierbar
 
 Problem: Dächer rasten in einer Richtung ein, die sich nicht steuern lässt.

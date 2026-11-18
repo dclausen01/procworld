@@ -25,6 +25,19 @@ const ROCK_SPACING := 10.0
 const ROCK_MIN_SLOPE := 0.3
 const ROCK_MAX_H := 170.0
 const BUSH_SPACING := 8.0
+## T22: Felsen liegen in Haufen, Büsche in kleinen Gruppen abseits der Bäume.
+## Ein Haufen = Mittelpunkt + Satelliten im Ring; Wahrscheinlichkeit gilt je Haufen.
+const ROCK_CLUSTER_P := 0.12
+const ROCK_SAT_MIN := 2
+const ROCK_SAT_MAX := 4
+const ROCK_SAT_R0 := 1.4
+const ROCK_SAT_R1 := 3.5
+const BUSH_CLUSTER_P := 0.30
+const BUSH_SAT_MAX := 3
+const BUSH_SAT_R0 := 1.5
+const BUSH_SAT_R1 := 3.5
+## Mindestabstand Busch <-> Baumstamm (Kronenradius bis ~3,7 m).
+const BUSH_TREE_MIN := 6.0
 ## T17: Ausrichtung an der Geländenormal. Anteil der Hangneigung, dem die Instanz
 ## folgt, und harte Obergrenze der Kippung (Grad) je Typ.
 const TREE_ALIGN := 0.4
@@ -253,14 +266,22 @@ func _scatter_nodes(seed_v: int, half: float) -> void:
 			var z := -half + (j + rng.randf()) * ROCK_SPACING
 			var roll := rng.randf()
 			var yaw := rng.randf() * TAU
-			var sc := rng.randf_range(0.8, 1.5) * size_jitter(x, z, 31)
-			var h := terrain.height_at(x, z)
-			if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > ROCK_MAX_H:
+			var sc := rng.randf_range(0.8, 1.5)
+			# Satelliten-Zufall immer in gleicher Menge ziehen (stabile Reihenfolge).
+			var n_sat := ROCK_SAT_MIN + int(rng.randf() * float(ROCK_SAT_MAX - ROCK_SAT_MIN + 1))
+			var sats: Array[Vector4] = []
+			for q in ROCK_SAT_MAX:
+				sats.append(Vector4(rng.randf() * TAU, lerpf(ROCK_SAT_R0, ROCK_SAT_R1, rng.randf()), rng.randf() * TAU, rng.randf_range(0.6, 1.3)))
+			if roll > ROCK_CLUSTER_P or not _rock_ok(x, z):
 				continue
-			if slope_at(x, z) < ROCK_MIN_SLOPE or roll > 0.45:
-				continue
-			var rb := aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc * 0.8, sc), ROCK_ALIGN, ROCK_MAX_TILT_DEG)
-			rock_xf.append(Transform3D(rb, rock_origin(x, z, rb)))
+			_add_rock(x, z, yaw, sc)
+			for q in n_sat:
+				var s4 := sats[q]
+				var sx := x + cos(s4.x) * s4.y
+				var sz := z + sin(s4.x) * s4.y
+				if absf(sx) < half and absf(sz) < half and _rock_ok(sx, sz):
+					_add_rock(sx, sz, s4.z, s4.w)
+	_tree_cells()
 	steps = int(half * 2.0 / BUSH_SPACING)
 	for j in steps:
 		for i in steps:
@@ -268,16 +289,67 @@ func _scatter_nodes(seed_v: int, half: float) -> void:
 			var z := -half + (j + rng.randf()) * BUSH_SPACING
 			var roll := rng.randf()
 			var yaw := rng.randf() * TAU
-			var sc := rng.randf_range(0.8, 1.3) * size_jitter(x, z, 32)
-			var h := terrain.height_at(x, z)
-			if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > TREE_MAX_H:
+			var sc := rng.randf_range(0.8, 1.3)
+			var n_sat := 1 + int(rng.randf() * float(BUSH_SAT_MAX))
+			var sats: Array[Vector4] = []
+			for q in BUSH_SAT_MAX:
+				sats.append(Vector4(rng.randf() * TAU, lerpf(BUSH_SAT_R0, BUSH_SAT_R1, rng.randf()), rng.randf() * TAU, rng.randf_range(0.7, 1.2)))
+			if not _bush_ok(x, z):
 				continue
 			var m := terrain.moisture_at(x, z)
-			if m < 0.4 or slope_at(x, z) > 0.4:
+			if roll > smoothstep(0.4, 0.6, m) * BUSH_CLUSTER_P:
 				continue
-			if roll > smoothstep(0.4, 0.6, m) * 0.5:
-				continue
-			bush_xf.append(Transform3D(aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc, sc), BUSH_ALIGN), Vector3(x, h - 0.05, z)))
+			_add_bush(x, z, yaw, sc)
+			for q in n_sat:
+				var s4 := sats[q]
+				var sx := x + cos(s4.x) * s4.y
+				var sz := z + sin(s4.x) * s4.y
+				if absf(sx) < half and absf(sz) < half and _bush_ok(sx, sz):
+					_add_bush(sx, sz, s4.z, s4.w)
+
+func _rock_ok(x: float, z: float) -> bool:
+	var h := terrain.height_at(x, z)
+	if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > ROCK_MAX_H:
+		return false
+	return slope_at(x, z) >= ROCK_MIN_SLOPE
+
+func _add_rock(x: float, z: float, yaw: float, sc0: float) -> void:
+	var sc := sc0 * size_jitter(x, z, 31)
+	var rb := aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc * 0.8, sc), ROCK_ALIGN, ROCK_MAX_TILT_DEG)
+	rock_xf.append(Transform3D(rb, rock_origin(x, z, rb)))
+
+func _bush_ok(x: float, z: float) -> bool:
+	var h := terrain.height_at(x, z)
+	if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > TREE_MAX_H:
+		return false
+	if terrain.moisture_at(x, z) < 0.4 or slope_at(x, z) > 0.4:
+		return false
+	return not _near_tree(x, z, BUSH_TREE_MIN)
+
+func _add_bush(x: float, z: float, yaw: float, sc0: float) -> void:
+	var sc := sc0 * size_jitter(x, z, 32)
+	bush_xf.append(Transform3D(aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc, sc), BUSH_ALIGN), Vector3(x, terrain.height_at(x, z) - 0.05, z)))
+
+## Baumstandorte in 8-m-Zellen für den Abstandstest der Büsche.
+var _bush_tree_cells := {}
+func _tree_cells() -> void:
+	_bush_tree_cells.clear()
+	for t in tree_xf:
+		var key := Vector2i(floori(t.origin.x / GRID_CELL), floori(t.origin.z / GRID_CELL))
+		if not _bush_tree_cells.has(key):
+			_bush_tree_cells[key] = []
+		_bush_tree_cells[key].append(Vector2(t.origin.x, t.origin.z))
+
+func _near_tree(x: float, z: float, r: float) -> bool:
+	var cx := floori(x / GRID_CELL)
+	var cz := floori(z / GRID_CELL)
+	var rr := r * r
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			for o: Vector2 in _bush_tree_cells.get(Vector2i(cx + dx, cz + dz), []):
+				if o.distance_squared_to(Vector2(x, z)) < rr:
+					return true
+	return false
 
 ## Knoten ein-/ausblenden (Ernte/Nachwachsen): Instanz auf Nullgröße schrumpfen
 ## bzw. Originaltransform zurücksetzen; geerntete Bäume haben keinen Stamm mehr.
