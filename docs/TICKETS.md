@@ -1021,3 +1021,23 @@ oder Entfernen der Sichtweite; eigenes Ticket, wenn Dennis es will.
 **Nicht belegt / Grenzen:** Instanzfarben lassen sich headless nicht zurücklesen (Dummy-Renderer liefert 0): sie sind nur über den Render belegt; Blumen wiegen sich nicht im Wind (statisch, bewusst: T27 betrifft Gras);
 der Anteil 7,81 % liegt nah an der Obergrenze 8 % des Checks (dichteste Zelle, 5 m Abstand); Blüten sind flache Sechsecke (Stil offen); der komplette Render wurde nach dem Fix nur für t33/t34 einzeln wiederholt (die übrigen
 41 Checks liefen vor dem Fix grün); keine Prüfung auf Mac/Windows-Builds; Blumen gelten auch in Ruinen-Sperrzonen nicht (Test).
+
+
+## T39 — Unsichtbare sammelbare Knoten in der Ferne (Befund aus T34)
+
+Befund: `visibility_range_end` an einem kartenweiten MultiMesh blendet Instanzen
+anhand des Knoten-Ursprungs aus, nicht anhand der Instanz. Folge: weit von der
+Kartenmitte verschwinden Fern-Gras (160 m), Büsche (300 m) und Felsen (400 m) —
+also auch sammelbare Knoten, obwohl die Ernte weiter funktioniert.
+
+Entscheidung Hermes (19.11.2026): erst die **einfache, korrekte** Lösung, dann messen.
+Sichtweite an den MultiMeshes entfernen (alles wird gezeichnet), Kosten in Zahlen
+belegen. Chunking ist die spätere Optimierung, nicht der erste Schritt.
+
+Abnahme:
+- Test: eine Instanz 500 m vom Kartenzentrum entfernt ist sichtbar (Sichtbarkeit
+  über die Engine abgefragt, nicht über Pixel).
+- Render von einem Randpunkt der Karte (`24_far_nodes`): Büsche und Felsen in der
+  Ferne vorhanden, nicht nur der Nah-Ring.
+- Kosten: Draw-Calls und Instanzzahlen vor/nach im Bericht; wenn die Bildrate
+  in der Messung deutlich fällt, Alternative vorschlagen statt still verschlechtern.
