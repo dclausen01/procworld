@@ -11,6 +11,8 @@ Biome. Ziel: Erkunden, später Sammeln, Craften, Bauen, Quests.
 godot --path .                 # Welt ansehen (Editor/Runtime)
 tools/render.sh [ordner]       # headless drei Ansichten als PNG rendern
 tools/test.sh                  # headless Tests
+tools/export.sh [linux|windows|mac|all]   # nativer Export nach export/ (Templates noetig, siehe T31)
+tools/sounds.sh                # Klaenge als WAV (renders/sounds/)
 ```
 
 Godot 4.7 wird vorausgesetzt. Auf dem Hermes-Server liegt es als

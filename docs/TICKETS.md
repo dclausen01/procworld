@@ -754,3 +754,55 @@ zweite gleichzeitige Aufnahme wird verworfen. **Grenzen:** Echter F12-Tastendruc
 `take_photo()` im Skript); „Kein Überschreiben“ im Skript nur über unterschiedliche Sekunden belegt, die
 Kollisionslogik selbst im Unit-Test; Popups/Partikel (Weltobjekte) bleiben im Foto, nur das HUD fehlt; keine
 Auflösungswahl (Fenstergrösse), kein Foto im Startmenü; Mac-Pfad aus der Godot-Doku abgeleitet, nicht geprüft.
+
+## T31 — Export-Presets Mac/Windows/Linux
+
+Ziel: nativer Export für Weitergabe per Datei (kein Web, siehe `docs/roadmap.md`). Der Export wird wirklich erzeugt
+und geprüft, nicht nur als Preset beschrieben.
+
+Abnahme:
+- `export_presets.cfg` ist **eingecheckt** (heute in `.gitignore`; sie enthält keine Geheimnisse, solange keine
+  Signatur-Zugangsdaten drinstehen) mit drei Presets: Linux x86_64, Windows x86_64, macOS (universal, als `.zip` mit `.app`).
+- `tools/export.sh [linux|windows|mac|all]` exportiert nach `export/` (gitignoriert), bricht bei Fehler mit Exit 1 ab.
+- Export-Templates für Godot 4.7.2 (offizielle Release) installiert; Version und Quelle im Bericht.
+- **Linux:** Der exportierte Build startet ohne Editor (`--headless --quit-after N`), lädt die Welt, Exit 0, keine
+  Skriptfehler im Log; Render der Szene im Build möglich (Xvfb) oder Grenze benannt.
+- **Windows:** `.exe` + `.pck` entstehen (nicht startbar auf dem Server; Grenze benannt, ggf. Prüfung mit Wine falls vorhanden).
+- **macOS:** `ProcWorld.app` in `.zip` entsteht; Bundle-Struktur geprüft (Info.plist, Executable, `.pck`).
+  Bericht: was passiert ohne Signatur/Notarisierung auf dem Mac (Gatekeeper), wie öffnet Dennis es trotzdem.
+- Alle Daten, die zur Laufzeit gebraucht werden (`shaders/`, `data/`, `.gdshader`, `recipes`), sind im Export enthalten:
+  der Linux-Build zeigt es (Welt baut mit Shadern).
+- Version/Name/Icon-Hinweis: Projektname `ProcWorld`, Version in `project.godot` (`config/version`).
+
+**Umsetzung (T31):** `export_presets.cfg` eingecheckt (aus `.gitignore` genommen; keine Zugangsdaten darin), drei Presets,
+`tools/export.sh [linux|windows|mac|all]` → `export/` (gitignoriert). Templates: offizielle Godot-4.7.2-stable-Templates
+(`github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz`, 1,28 GB,
+SHA-512 gegen `SHA512-SUMS.txt` der Release geprüft, `version.txt` = `4.7.2.stable`), nach
+`~/.local/share/godot/export_templates/4.7.2.stable/` (nur die gebrauchten: Linux/Windows x86_64, macOS). Auf dem Mac
+im Editor unter „Export-Templates verwalten“ oder dasselbe Verzeichnis `~/Library/Application Support/Godot/export_templates/4.7.2.stable/`.
+Ausgeschlossen vom Export: `tests/ tools/ docs/ renders/ *.md` (im Pack gezählt: 0 Treffer für run_tests/TICKETS/roadmap/render.sh).
+`config/version="0.1.0"` in `project.godot`. **Zusätzlich nötig (Fund):** `rendering/textures/vram_compression/import_etc2_astc=true`,
+sonst verweigert Godot den macOS-Export für arm64.
+**Belegt:**
+- Linux (71 MB, ein File, `.pck` eingebettet): `--headless --quit-after 300 -- --seed 1337` Exit 0, 0 Skriptfehler. Mit Xvfb/Vulkan
+  `--render … --only t27` im **exportierten** Build: gleiche Kennzahlen wie aus dem Projektordner (5,7 % Gras bewegt sich, Luma
+  0,3458/0,3465) → Shader (Gras/Gelände), Skripte und Daten sind im Export.
+- Windows (105 MB, ein File): erzeugt; unter Wine (`xvfb-run wine ProcWorld.exe --headless --quit-after 300`) startet er, Exit 0.
+- macOS: `ProcWorld.zip` (58 MB) mit `ProcWorld.app`: Info.plist (`de.procworld.game`, 0.1.0, min. macOS 10.12 x86_64 / 11 arm64),
+  `MacOS/ProcWorld` (Mach-O universal, x86_64 + arm64, beide Slices mit `LC_CODE_SIGNATURE`), `Resources/ProcWorld.pck`, `icon.icns`,
+  `_CodeSignature/CodeResources`. Ausführbar-Bit im Zip erhalten.
+**Nicht belegt (kein Mac, kein Windows hier):** Dass die `.app` auf einem Mac tatsächlich startet; ob die eingebettete Ad-hoc-
+Signatur gültig ist (kein `codesign` auf Linux, nur Struktur geprüft); Windows nur unter Wine, nicht echtes Windows; kein
+Spielen/Rendern des Windows- und Mac-Builds; Mac-Build wurde nicht gestartet, nur Bundle-Inhalt geprüft; keine Grafikprobe auf
+Apple-GPU (Metal/MoltenVK-Pfad von Forward+ unbelegt, Compatibility-Renderer ist ausdrücklich verworfen).
+**Was ohne Signatur auf dem Mac passiert (aus Apple-/Godot-Dokumentation, nicht selbst erlebt):** Das Preset signiert Ad-hoc
+(`codesign/codesign=1`), nicht mit einer Developer-ID, und nicht notarisiert (`notarization=0`). Apple Silicon startet gar
+keine Binärdatei ohne mindestens Ad-hoc-Signatur; die ist drin. Kommt das Zip per Browser/AirDrop/Chat, setzt macOS das
+Quarantäne-Attribut, und Gatekeeper blockiert eine nicht notarisierte App: „kann nicht geöffnet werden, da der Entwickler nicht
+verifiziert werden kann“. Wege: (1) einmal doppelklicken (wird blockiert), dann **Systemeinstellungen → Datenschutz & Sicherheit →
+„Dennoch öffnen“** (ab macOS 15 der einzige GUI-Weg; Rechtsklick → Öffnen reicht dort nicht mehr; bis macOS 14: Rechtsklick → Öffnen);
+(2) `xattr -dr com.apple.quarantine ProcWorld.app` im Terminal; (3) Weitergabe ohne Quarantäne (Kopie über USB-Stick/`scp`/Netzlaufwerk).
+Dauerhaft sauber nur mit Apple-Developer-Programm (99 USD/Jahr), Developer-ID-Signatur und Notarisierung — bewusst nicht gemacht.
+Windows analog: SmartScreen „Unbekannter Herausgeber“ → „Weitere Informationen“ → „Trotzdem ausführen“. Linux: `chmod +x`.
+**Grenzen/Nebenbefunde:** Ein Export enthält `user://`-Spielstand und Fotos nicht (liegen beim Spieler, Pfade siehe T28/T30).
+Keine Packliste/Zip für Linux/Windows (ein File pro Plattform genügt). Kein eigenes Icon (Standard-Godot-Icon).
