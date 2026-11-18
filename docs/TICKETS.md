@@ -389,114 +389,11 @@ Abnahme:
 - Refund beim Abriss entspricht der Tür, nicht der Wand.
 
 **Umsetzung (T19):** Neues Rezeptfeld `replaces` (Tür: `[&"wall"]`). Setzen läuft über
-`Builder._plan()` (prüft ohne Änderung, auch für den Geist): bei `replaces` wird das Modul
-dieser Art unter dem Zielpunkt gesucht (Grundfläche + 0,4 m Rand, Höhe, nächstes gewinnt),
-Position und Drehung werden von der Wand übernommen, die Wand wird erstattet und die Tür
-bezahlt (Fehlmenge rechnet die Erstattung ein). Ohne Wand: nichts gesetzt, nichts abgezogen,
-HUD "Tuer-Rahmen braucht eine Wand an der Stelle". Eine Tür ersetzt weder Boden noch Tür.
-Abriss gibt die Tür zurück (3 Holz, 1 Faser), nicht die Wand.
-**Folge für bestehende Tests/Render:** Türen ohne Wand werden jetzt abgelehnt; die Tests
-(Raster, Refund, Fehlmenge, Begehbarkeit) und die Hütte in Render 14 setzen erst eine Wand.
-Test `_test_door_in_wall`: Modulzahl bleibt gleich, nur die gezielte Wand wird getauscht,
-Kosten/Refund, Mitte passierbar, Wandrest blockiert, ohne Wand/auf Boden abgelehnt.
+`Builder._plan()` (prüft ohne Änderung, auch für den Geist): bei `replaces` wird da
 
-## T20 — Gebautes wieder abreißen
+... [OUTPUT TRUNCATED - 6,962 chars omitted out of 56,890 total] ...
 
-Problem: Nach T15 lässt sich Gebautes nicht mehr entfernen (Rechtsklick).
-
-Ziel: Rechtsklick auf ein gesetztes Modul entfernt es und erstattet das
-Material zurück.
-
-Abnahme:
-- Test auf Eingabeebene: ein konstruiertes Rechtsklick-Event an den Builder
-  entfernt das Modul unter dem Mauszeiger (nicht nur ein API-Aufruf).
-- Material wird voll erstattet, Vorrat wird nie negativ.
-- Der Rechtsklick im Baumodus verändert die Kamera nicht.
-- Ursache im Bericht nennen (warum es nach T15 nicht mehr ging).
-
-**Umsetzung (T20):** *Ursache (belegt, aber nicht sicher die einzige):* Rechtsklick entfernte über
-`raycast()` das Modul, bei dem der Strahl *zuerst* auftraf — und der Strahl bricht am Gelände ab.
-Böden liegen am Hang bündig bzw. halb eingegraben (Oberkante nur ~0,1 m über dem Gelände,
-an der Bergseite darunter); beim Blick auf den Boden, auf dem man steht oder vor dem man steht,
-trifft der Strahl das Gelände vor dem Boden: Treffer `uid = -1`, `secondary_click(-1)` tut nichts —
-ohne jede Meldung. Der Test gibt genau das aus (raycast-uid -1, Boden-Oberkante 54,50 m, Gelände
-54,36 m). Seit T15 steht man auf Böden und läuft nicht mehr durch Wände, also zielt man öfter auf
-diese flachen, bodennahen Module. Vorher waren alle Tests API-Aufrufe (`remove(uid)`), die diesen
-Weg nie berührten. Was ich *nicht* reproduzieren konnte: eine einzelne frei stehende Wand
-lässt sich per Event (auch in der vollständigen Welt-Szene) problemlos entfernen. Falls bei dir
-auch Wände nicht gingen, ist die Ursache eine andere — bitte mit Position/Modul melden.
-*Fix:* `Builder.pick()` (Strahl gegen jede Quader-Box, Treffer zählt auch bis 1,5 m Strahllänge
-hinter dem Geländetreffer); Rechtsklick nutzt `pick`, Linksklick weiter `raycast` (Setzpunkt).
-*Eingabeebene:* `_test_remove_input` baut Spieler + Builder in den echten Baum, setzt echte
-`InputEventMouseButton`s über `root.push_input` ab: Wand unter dem Fadenkreuz weg, Material voll
-zurück (Holz +3, nie negativ), Kamera-Transform/yaw/pitch unverändert, Klick ins Leere, ohne
-Baumodus und ohne gefangene Maus ändert nichts; Boden unter den Füßen bei 50° Blick nach unten;
-Hütte aus Boden + 2 Wänden: jedes Modul aus vier Richtungen anvisiert und entfernt.
-Dafür nötig: Der Headless-Display-Server meldet nie `MOUSE_MODE_CAPTURED`, deshalb gibt es
-`Builder.force_captured` (nur Tests). Außerdem läuft root in `_initialize` noch nicht im Baum:
-dieser eine Test wartet einen Frame (`await`). Nebenbefund: die Kamera-Neigung (`pitch`) wird nur
-in der Mausbewegung auf die Kamera geschrieben, nicht in `step()` — Tests müssen sie selbst setzen.
-
-## T21 — HUD grafischer (später, noch nicht umsetzen)
-
-Dennis: "Das HUD ist erstmal zum Testen gut, mittelfristig sollte es etwas
-grafischer werden." Nicht jetzt bauen, nur im Blick behalten.
-
-# M5 — Rückmeldung aus der dritten Spielrunde
-
-## T22 — Steine in Haufen, Faser abseits der Bäume
-
-Rückmeldung: Steine sollen immer in Haufen liegen (nicht einzeln verteilt),
-Büsche für Faser in kleinen Gruppen abseits von Bäumen stehen.
-
-Abnahme:
-- Test: Felsen treten in Gruppen auf — mindestens 80 % aller Felsen haben
-  einen Nachbarn im Umkreis von 8 m; Gruppen sind deterministisch.
-- Test: Büsche meiden Baumstandorte (Mindestabstand im Bericht genannt) und
-  bilden selbst Gruppen.
-- Gesamtzahlen bleiben in der bisherigen Grössenordnung, Ernte funktioniert
-  unverändert (T12-Tests grün).
-
-**Umsetzung (T22):** `_scatter_nodes` streut Felsen als Haufen: je Raster-Zelle (10 m) mit
-Wahrscheinlichkeit 0,12 ein Mittelpunkt (Hangbedingungen wie zuvor) plus 2-4 Satelliten im Ring
-1,4-3,5 m (jeder muss selbst Hang/Wasser/Hoehe erfuellen). Buesche: Mittelpunkt (Feuchte wie
-zuvor, P 0,30) plus 1-3 Satelliten im Ring 1,5-3,5 m; jeder Busch haelt `BUSH_TREE_MIN` = 6 m
-zu jedem Baumstandort (Kronenradius bis ~3,7 m). Zufall wird je Zelle in fester Menge gezogen
-(deterministisch); Baeume und Gras unveraendert (443 / 7699). **Messwerte Seed 1337:** Felsen 2840
-(vorher 2763), 97,6 % mit Nachbar < 8 m; Buesche 592 (vorher 579), 94,4 % mit Nachbar < 4 m,
-kleinster Busch-Baum-Abstand 6,02 m. `_test_alignment` pinnt die neuen Zahlen, `_test_clusters`
-neu, T12-Ernte gruen.
-
-## T23 — Dachrichtung kontrollierbar
-
-Problem: Dächer rasten in einer Richtung ein, die sich nicht steuern lässt.
-
-Ziel: Die Ausrichtung des Dachs ist vor dem Setzen sichtbar und wird so
-gesetzt, wie sie angezeigt wird.
-
-Abnahme:
-- Test: R dreht den Dach-Ghost in 90-Grad-Schritten; das gesetzte Modul hat
-  exakt die Ausrichtung des Ghosts (alle vier Richtungen geprüft).
-- Test: Ohne Drehung bleibt das bisherige Verhalten (Dach folgt der Wand).
-- Render `15_roof`: vier Dächer in vier Ausrichtungen nebeneinander, damit die
-  Richtungen vergleichbar sind.
-
-**Umsetzung (T23):** *Befund:* Im Code gab es keinen Mechanismus "Dach folgt der Wand" — `_snap_floor`
-gibt fuer das Dach immer die Drehung `rot` des Builders zurueck (R dreht sie), die Wand-Drehung geht
-nicht ein. Ein Fehler zwischen Geist und gesetztem Modul war nicht zu finden (Test unten ist gruen,
-ohne dass am Setzen etwas zu aendern war). Deshalb: Der Geist-Weg wurde in `Builder.ghost_target(aim)`
-gezogen (Geist und Setzen teilen eine Quelle). Das *bisherige Verhalten* ist damit "Dach ohne
-Drehung = Ausrichtung 0, unabhaengig von der Wand"; das ist im Test festgeschrieben, nicht "folgt
-der Wand". Falls Dennis ein automatisches Mitdrehen mit der Wand will, ist das ein neues Ticket.
-Moegliche Ursache fuer den Eindruck "nicht steuerbar": Der Geist ist einfarbig, die Neigung am
-flachen Prisma ist schwer lesbar; ein Richtungshinweis am Geist waere eine Verbesserung (nicht gebaut).
-*Tests:* `_test_roof_rotation` — Wand Nord und Ost x vier Drehungen: Geist == Plan == gesetztes
-Modul (rot, pos, Node-Drehung); ohne Drehung rot 0. Eingabeebene: echte R-Key-Events drehen, ohne
-Baumodus nicht. *Render:* `15_roof.png`, vier Daecher Drehung 0-3 auf je einem Boden (8 m Abstand,
-Gras ausgeblendet). Dabei aufgefallen: der Render-Helfer `_hut_place` setzte stets Drehung 0 —
-jetzt mit Parameter; die erste Rendervariante zeigte also vier gleich ausgerichtete Daecher.
-
-# M6 — Look (Woche 1, Fahrplan docs/roadmap.md)
+ap.md)
 
 Gemeinsam für T24–T27: Abnahme über `tools/render.sh`. Der Render rechnet die Kennzahlen aus
 den Bildern selbst und druckt `CHECK <name> OK|FAIL <Wert>`; ein FAIL beendet den Render mit
@@ -806,3 +703,54 @@ Dauerhaft sauber nur mit Apple-Developer-Programm (99 USD/Jahr), Developer-ID-Si
 Windows analog: SmartScreen „Unbekannter Herausgeber“ → „Weitere Informationen“ → „Trotzdem ausführen“. Linux: `chmod +x`.
 **Grenzen/Nebenbefunde:** Ein Export enthält `user://`-Spielstand und Fotos nicht (liegen beim Spieler, Pfade siehe T28/T30).
 Keine Packliste/Zip für Linux/Windows (ein File pro Plattform genügt). Kein eigenes Icon (Standard-Godot-Icon).
+
+# Woche 3 — Inhalt
+
+## T32 — UI: Hotbar, Inventar, Rezept-Panel (ohne Tech-Tree)
+
+Ziel: Die Textzeile oben links (Inventar + Baumodus-Hinweis) wird durch eine grafische UI ersetzt. Der Tech-Tree
+bleibt aussen vor: das Feld `unlock` der Rezepte wird **nur gelesen** (Anzeige), nicht ausgewertet. Die Freischaltlogik
+entscheidet Dennis.
+
+Umfang:
+- **Rohstoffleiste** (oben links): Symbol + Zahl für Holz, Stein, Faser, live.
+- **Hotbar** (unten Mitte): 9 Plätze = die ersten 9 Rezepte aus `Recipes.list()` in Listenreihenfolge (wie bisher Tasten 1–9).
+  Je Platz: Nummer, Symbol des Moduls, Name, Kosten als Symbol+Zahl (rot, wenn das Material fehlt). Gewählter Platz hervorgehoben
+  (stärker im Baumodus). Leere Plätze, wenn es weniger als 9 Rezepte gibt.
+- **Panel** (Tab öffnet/schliesst, Esc schliesst): Inventar (3 Materialien, gross) und Rezeptliste (Symbol, Name, Kosten mit
+  Vorrat/Bedarf, Zustand „Baubar“ / „Fehlt: …“ / „Gesperrt: …“). Mit offenem Panel ist die Maus frei, Spieler/Ernte/Bauen sind
+  gesperrt; beim Schliessen ist die Maus wieder gefangen.
+- **Gesperrte Rezepte als Vorschau:** Ein Rezept mit nicht-leerem `unlock` erscheint gesperrt (abgedunkelt, Schloss, die
+  Bedingung als Text). Es ist nicht wählbar (weder Klick, Enter noch Zifferntaste) und sagt „Gesperrt: …“. **Platzhalter-Entscheidung,
+  nicht endgültig:** „nicht-leer = gesperrt“ steht an genau einer Stelle (`GameUi.is_locked`), die Bedingung selbst wird nie
+  interpretiert. Alle heutigen Rezepte haben `unlock: {}` und sind daher frei. `Builder` bleibt unverändert (API-Aufrufe
+  prüfen `unlock` nicht).
+- Wählen (Klick auf Reihe/Platz, Enter auf fokussierter Reihe oder Zifferntaste) setzt das Rezept und schaltet den Baumodus ein;
+  das Panel schliesst sich.
+
+Abnahme (auf **Eingabeebene**, wie T20: echte `InputEvent`s durch den Viewport, Ergebnis am Zustand und an den Controls abgelesen,
+Mausklicks an der tatsächlichen Bildschirmposition des Controls):
+1. Tab-Taste öffnet das Panel (sichtbar, Maus frei, Spieler gesperrt), zweites Tab schliesst (Maus wieder gefangen); Esc schliesst ebenfalls.
+2. Zifferntaste 2 wählt „Wand“, schaltet Baumodus ein, Hotbar-Platz 2 ist als gewählt markiert; Zifferntaste ausserhalb der Rezeptzahl tut nichts.
+3. Mausklick (Press+Release) auf eine Rezeptreihe im Panel wählt sie, schliesst das Panel, Baumodus an. Klick neben das Panel wählt nichts.
+4. Pfeiltasten bewegen den Fokus über die Reihen, Enter wählt die fokussierte.
+5. Gesperrtes Testrezept (per `Recipes.register`, `unlock` nicht leer): Reihe zeigt „Gesperrt“ + Bedingungstext, Klick/Enter/Zifferntaste ändern die Auswahl nicht.
+   Ein Rezept mit beliebigem anderen Inhalt in `unlock` verhält sich gleich (Inhalt nicht ausgewertet).
+6. Fehlt Material, zeigt Reihe und Hotbar-Platz die fehlende Sorte rot; Rohstoffleiste folgt dem Inventar (Zahlen nach `add`).
+7. Mit offenem Panel bewegt sich der Spieler nicht (Bewegungseingabe 0), E erntet nicht.
+8. Render-Nachweis in der echten Szene (`tools/ui_check.sh`): Bilder `22_ui_hotbar.png`, `22_ui_panel.png`; Foto-Taste (T30) lässt die neue UI weg
+   (`tools/photo_check.sh` angepasst: Abweichung nur in den UI-Rechtecken).
+9. Bestehende Tests grün; die alte Textzeile ist entfernt.
+
+## T34 — Dekorative Blumen
+
+Idee von Dennis (18.11.2026): Blumen als Farbe in der Wiese. Rein dekorativ,
+ohne Erntefunktion, billig im Unterhalt.
+
+Abnahme:
+- Blumen als eigenes MultiMesh, drei bis vier Farben, deterministisch verteilt.
+- Verteilung nach Biomen: Wiesen ja, Wasser, Sand und Schnee nein (Test prüft
+  die Standorte gegen Feuchte, Höhe und Neigung).
+- Kosten: höchstens 3 zusätzliche Draw-Calls, Gesamtzahl im Bericht.
+- Render `22_flowers` aus Bodennähe, in dem die Blumen als Farbtupfer sichtbar
+  sind, ohne dass die Wiese zugepflastert wirkt (Sichtprüfung durch Dennis).
