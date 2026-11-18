@@ -388,6 +388,18 @@ Abnahme:
 - Ohne Wand an der Stelle wird nichts gesetzt, Rückmeldung im HUD.
 - Refund beim Abriss entspricht der Tür, nicht der Wand.
 
+**Umsetzung (T19):** Neues Rezeptfeld `replaces` (Tür: `[&"wall"]`). Setzen läuft über
+`Builder._plan()` (prüft ohne Änderung, auch für den Geist): bei `replaces` wird das Modul
+dieser Art unter dem Zielpunkt gesucht (Grundfläche + 0,4 m Rand, Höhe, nächstes gewinnt),
+Position und Drehung werden von der Wand übernommen, die Wand wird erstattet und die Tür
+bezahlt (Fehlmenge rechnet die Erstattung ein). Ohne Wand: nichts gesetzt, nichts abgezogen,
+HUD "Tuer-Rahmen braucht eine Wand an der Stelle". Eine Tür ersetzt weder Boden noch Tür.
+Abriss gibt die Tür zurück (3 Holz, 1 Faser), nicht die Wand.
+**Folge für bestehende Tests/Render:** Türen ohne Wand werden jetzt abgelehnt; die Tests
+(Raster, Refund, Fehlmenge, Begehbarkeit) und die Hütte in Render 14 setzen erst eine Wand.
+Test `_test_door_in_wall`: Modulzahl bleibt gleich, nur die gezielte Wand wird getauscht,
+Kosten/Refund, Mitte passierbar, Wandrest blockiert, ohne Wand/auf Boden abgelehnt.
+
 ## T20 — Gebautes wieder abreißen
 
 Problem: Nach T15 lässt sich Gebautes nicht mehr entfernen (Rechtsklick).

@@ -437,7 +437,8 @@ func _render_extra(out_dir: String) -> void:
 		# Dach: auf die Wandoberkante zielen, Innenseite der Hütte.
 		_hut_place(bld, &"roof", Vector3(bx + dx, fy + 3.0, bz + 5.7))
 	_hut_place(bld, &"wall", Vector3(bx - 2.0, fy, bz + 2.0))
-	_hut_place(bld, &"door", Vector3(bx + 6.0, fy, bz))
+	_hut_place(bld, &"wall", Vector3(bx + 6.0, fy, bz))
+	_hut_place(bld, &"door", Vector3(bx + 6.0, fy + 1.0, bz))
 	camera.position = Vector3(bx - 9.0, terrain.height_at(bx - 9.0, bz - 9.0) + 4.0, bz - 9.0)
 	camera.look_at(Vector3(bx + 2.0, by + 1.5, bz + 2.0))
 	for i in 8:

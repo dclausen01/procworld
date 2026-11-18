@@ -14,6 +14,8 @@ extends RefCounted
 ##   shape     &"box" oder &"slope" (Dachschräge, Mesh als Keil)
 ##   support   Auflage: &"none" (Standard), &"ground_or_stack" (Erdboden oder
 ##             Boden/Wand darunter), &"stack" (nur Boden/Wand darunter)
+##   replaces  optional: Liste von Rezept-IDs; das Modul wird nur auf ein vorhandenes
+##             Modul dieser Art gesetzt und tauscht es aus (Tür ersetzt Wand)
 ##   stack     auf dem Oberrand dieses Moduls dürfen weitere gesetzt werden
 const ALL := [
 	{
@@ -27,7 +29,7 @@ const ALL := [
 		"boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(4, 3, 0.25)}],
 	},
 	{
-		"id": &"door", "name": "Tuer-Rahmen", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
+		"id": &"door", "name": "Tuer-Rahmen", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "replaces": [&"wall"],
 		"cost": {&"wood": 3, &"fiber": 1}, "unlock": {}, "color": Color(0.50, 0.36, 0.20),
 		"boxes": [
 			{"c": Vector3(-1.75, 1.5, 0), "s": Vector3(0.5, 3, 0.25)},

@@ -35,6 +35,7 @@ func _initialize() -> void:
 	_test_walkable_builds()
 	_test_alignment()
 	_test_variance()
+	_test_door_in_wall()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -653,6 +654,10 @@ func _test_builder() -> void:
 		var id: StringName = ids[ii]
 		for k in 5:
 			var aim := Vector3(ox + 13.0 + 7.3 * k + 0.37, h, oz - 9.0 - 4.1 * k + 0.61 + 20.0 * ii)
+			if id == &"door":
+				# T19: Tuer geht nur in eine vorhandene Wand
+				var wu := b.place(&"wall", aim, k % 4)
+				aim = b.piece_by_uid(wu)["pos"] + Vector3(0.3, 1.0, 0.0)
 			var uid := b.place(id, aim, k % 4)
 			_expect(uid > 0, "%s nicht gesetzt" % id)
 			_expect(_on_grid(b, b.piece_by_uid(uid)), "%s nicht auf Raster: %s" % [id, b.piece_by_uid(uid).get("pos")])
@@ -682,7 +687,11 @@ func _test_builder() -> void:
 	for id in [&"floor", &"wall", &"door", &"roof"]:
 		var d := _builder(f)
 		var before := d.inventory.items.duplicate()
-		var uid := d.place(id, Vector3(ox + 40.0, h, oz + 40.0), 0)
+		var spot := Vector3(ox + 40.0, h, oz + 40.0)
+		if id == &"door":
+			# Wand setzen und per Tuer ersetzen: Wand ist erstattet, Tuer bezahlt; Abriss gibt nur die Tuer zurueck
+			spot = d.piece_by_uid(d.place(&"wall", spot, 0))["pos"] + Vector3(0, 1, 0)
+		var uid := d.place(id, spot, 0)
 		_expect(uid > 0, "%s nicht gesetzt (Refund-Test)" % id)
 		var r := Recipes.find(id)
 		for m: StringName in r["cost"]:
@@ -774,9 +783,11 @@ func _test_recipes() -> void:
 	var hud := b.hud_text()
 	_expect(hud.contains("Fehlt: Holz 3"), "HUD ohne Fehlmenge: %s" % hud)
 	# Tuer braucht Holz UND Faser: beide Fehlmengen nennen, nichts wird teilweise abgezogen.
-	b.inventory.add(&"wood", 2)
-	_expect(b.place(&"door", Vector3(ox, h, oz + 40.0), 0) < 0 and b.message == "Fehlt: Faser 1", "Tuer-Fehlmenge: '%s'" % b.message)
-	_expect(b.inventory.count(&"wood") == 3 and b.inventory.count(&"fiber") == 0, "Teilabzug bei Fehlversuch")
+	b.inventory.add(&"wood", 5)
+	var wall_u := b.place(&"wall", Vector3(ox, h, oz + 40.0), 0)
+	var wall_at: Vector3 = b.piece_by_uid(wall_u)["pos"] + Vector3(0, 1, 0)
+	_expect(b.place(&"door", wall_at, 0) < 0 and b.message == "Fehlt: Faser 1", "Tuer-Fehlmenge: '%s'" % b.message)
+	_expect(b.inventory.count(&"wood") == 3 and b.inventory.count(&"fiber") == 0 and b.piece_by_uid(wall_u)["id"] == &"wall", "Teilabzug bei Fehlversuch")
 	for m in [&"wood", &"stone", &"fiber"]:
 		_expect(b.inventory.count(m) >= 0, "Vorrat negativ: %s" % m)
 	var inv_hud := b.inventory.hud_text()
@@ -936,7 +947,8 @@ func _test_walkable_builds() -> void:
 	_expect(free.position.x > wpos.x + 1.0, "Gegenprobe: Weg nicht frei (x %.2f)" % free.position.x)
 	# Tuer-Rahmen: Mitte der Oeffnung passierbar, Pfosten blockiert.
 	var db := _builder(f)
-	var did := db.place(&"door", Vector3(sq.x, h, sq.y), 1)
+	db.place(&"wall", Vector3(sq.x, h, sq.y), 1)
+	var did := db.place(&"door", Vector3(sq.x, h + 1.0, sq.y), 1)
 	var dpos: Vector3 = db.piece_by_uid(did)["pos"]
 	var through := _player(f, dpos.x - 6.0, dpos.z)
 	through.builder = db
@@ -1053,3 +1065,65 @@ func _test_variance() -> void:
 			ok = ok and vi == v.variant_at(xf[k].origin, 21) and slot[1] < slot[0].multimesh.instance_count and not seen.has(key)
 			seen[key] = true
 		_expect(ok and seen.size() == xf.size(), "%s: Ernte-Abbildung auf Varianten nicht bijektiv" % kind)
+
+## T19: Tuer ersetzt die Wand an derselben Rasterzelle.
+func _test_door_in_wall() -> void:
+	var f := _field(1337)
+	var s := _flat_spot(f)
+	var ox := snappedf(s.x, 2.0)
+	var oz := snappedf(s.y, 2.0)
+	var h := f.height_at(ox, oz)
+	var b := _builder(f)
+	b.inventory.add(&"fiber", 5)
+	var wu := b.place(&"wall", Vector3(ox, h, oz), 1)
+	var wp: Vector3 = b.piece_by_uid(wu)["pos"]
+	# Zweite Wand daneben und eine ungleiche Drehung: nur die gezielte wird getauscht
+	var w2 := b.place(&"wall", Vector3(wp.x, h, wp.z + 4.0), 1)
+	_expect(wu > 0 and w2 > 0, "Testwaende nicht gesetzt")
+	var n := b.pieces.size()
+	var wood := b.inventory.count(&"wood")
+	var fiber := b.inventory.count(&"fiber")
+	# Knapp neben der Wandflaeche zielen (der Strahl liegt dort), nicht in der Mitte
+	var did := b.place(&"door", Vector3(wp.x + 0.3, wp.y + 1.2, wp.z + 0.7), 3)
+	_expect(did > 0, "Tuer nicht gesetzt: %s" % b.message)
+	_expect(b.pieces.size() == n, "Modulzahl %d statt %d" % [b.pieces.size(), n])
+	_expect(b.piece_by_uid(wu).is_empty() and not b.piece_by_uid(w2).is_empty(), "falsche Wand ersetzt")
+	var dp := b.piece_by_uid(did)
+	_expect(dp["pos"] == wp and dp["rot"] == 1, "Tuer nicht auf Wandplatz/-drehung: %s rot %s" % [dp["pos"], dp["rot"]])
+	var cnt_here := 0
+	for p in b.pieces:
+		if Vector2(p["pos"].x, p["pos"].z).distance_to(Vector2(wp.x, wp.z)) < 1.0:
+			cnt_here += 1
+	_expect(cnt_here == 1, "%d Module an der Stelle" % cnt_here)
+	# Kosten: Tuer (3 Holz, 1 Faser) bezahlt, Wand (3 Holz) erstattet
+	_expect(b.inventory.count(&"wood") == wood and b.inventory.count(&"fiber") == fiber - 1, "Kosten: Holz %d (soll %d), Faser %d (soll %d)" % [b.inventory.count(&"wood"), wood, b.inventory.count(&"fiber"), fiber - 1])
+	# Abriss gibt Tuer (3 Holz, 1 Faser) zurueck, nicht die Wand (3 Holz)
+	var before := b.inventory.items.duplicate()
+	_expect(b.remove(did), "Tuer nicht entfernt")
+	_expect(b.inventory.count(&"wood") == before[&"wood"] + 3 and b.inventory.count(&"fiber") == before[&"fiber"] + 1, "Refund Tuer: %s -> %s" % [before, b.inventory.items])
+	# Durchgang: Mitte frei, Rest blockiert
+	var d2 := b.place(&"wall", Vector3(wp.x, h, wp.z), 1)
+	b.place(&"door", Vector3(wp.x, wp.y + 1.0, wp.z), 1)
+	_expect(d2 > 0, "Wand fuer Gehtest nicht erneut gesetzt")
+	var through := _player(f, wp.x - 6.0, wp.z)
+	through.builder = b
+	through.yaw = -PI * 0.5
+	_walk(through, 300, Vector2(0, 1))
+	_expect(through.position.x > wp.x + 1.0, "Tuermitte nicht passierbar (x %.2f)" % through.position.x)
+	var side := _player(f, wp.x - 6.0, wp.z + 1.75)
+	side.builder = b
+	side.yaw = -PI * 0.5
+	_walk(side, 300, Vector2(0, 1))
+	_expect(side.position.x <= wp.x - 0.125 - PlayerController.BODY_RADIUS + 0.02, "seitlicher Wandrest durchlaufen (x %.2f)" % side.position.x)
+	# Ohne Wand: nichts gesetzt, Meldung im HUD, nichts abgezogen
+	var c := _builder(f)
+	c.inventory.add(&"fiber", 5)
+	var inv := c.inventory.items.duplicate()
+	_expect(c.place(&"door", Vector3(ox + 20.0, h, oz), 0) < 0 and c.pieces.is_empty(), "Tuer ohne Wand gesetzt")
+	_expect(c.inventory.items == inv, "Tuer ohne Wand kostet Material")
+	c.active = true
+	c.selected = &"door"
+	_expect(c.hud_text().contains("braucht eine Wand"), "HUD ohne Rueckmeldung: %s" % c.hud_text())
+	# Eine Tuer ersetzt keine Tuer und keinen Boden
+	var fl := c.place(&"floor", Vector3(ox + 20.0, h, oz), 0)
+	_expect(c.place(&"door", c.piece_by_uid(fl)["pos"] + Vector3(0, 0.1, 0), 0) < 0, "Tuer ersetzt Boden")

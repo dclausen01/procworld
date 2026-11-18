@@ -61,20 +61,18 @@ func secondary_click(uid: int) -> bool:
 	return remove(uid)
 
 func place(id: StringName, aim: Vector3, rotation: int) -> int:
+	var plan := _plan(id, aim, rotation)
+	message = plan["message"]
+	if not plan["ok"]:
+		return -1
 	var r := Recipes.find(id)
-	if r.is_empty():
-		return -1
-	var s := snap(id, aim, rotation)
-	if _occupied(r, s["pos"], s["rot"]):
-		message = "Platz belegt"
-		return -1
-	var missing := missing_for(r)
-	if not missing.is_empty():
-		message = "Fehlt: " + _cost_text(missing)
-		return -1
+	var rid: int = plan["replace_uid"]
+	if rid >= 0:
+		# Ersetzen: das alte Modul wird voll erstattet (Wand -> Tür), dann die neuen Kosten bezahlt.
+		_erase(rid)
 	for m: StringName in r["cost"]:
 		inventory.items[m] = inventory.count(m) - r["cost"][m]
-	var piece := {"uid": _next_uid, "id": id, "pos": s["pos"], "rot": s["rot"], "supported": true}
+	var piece := {"uid": _next_uid, "id": id, "pos": plan["pos"], "rot": plan["rot"], "supported": true}
 	_next_uid += 1
 	pieces.append(piece)
 	_spawn_node(piece)
@@ -82,8 +80,63 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 	message = ""
 	return piece["uid"]
 
+## Prüft ein Setzen, ohne etwas zu ändern: {ok, message, pos, rot, replace_uid}.
+## Rezepte mit `replaces` (Tür) gehen nur auf ein vorhandenes Modul dieser Art und tauschen es aus.
+func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
+	var r := Recipes.find(id)
+	var plan := {"ok": false, "message": "", "pos": Vector3.ZERO, "rot": 0, "replace_uid": -1}
+	if r.is_empty():
+		return plan
+	var s := snap(id, aim, rotation)
+	var refund := {}
+	var must_replace: Array = r.get("replaces", [])
+	if not must_replace.is_empty():
+		var old := _find_replaceable(r, aim)
+		if old.is_empty():
+			plan["message"] = "%s braucht eine Wand an der Stelle" % r["name"]
+			return plan
+		plan["replace_uid"] = old["uid"]
+		s = {"pos": old["pos"], "rot": old["rot"]}
+		refund = Recipes.find(old["id"])["cost"]
+	plan["pos"] = s["pos"]
+	plan["rot"] = s["rot"]
+	if _occupied(r, s["pos"], s["rot"], plan["replace_uid"]):
+		plan["message"] = "Platz belegt"
+		return plan
+	var missing := missing_for(r, refund)
+	if not missing.is_empty():
+		plan["message"] = "Fehlt: " + _cost_text(missing)
+		return plan
+	plan["ok"] = true
+	return plan
+
+## Vorhandenes Modul, das `r` ersetzen soll (Art aus `replaces`), unter dem Zielpunkt.
+func _find_replaceable(r: Dictionary, aim: Vector3) -> Dictionary:
+	var best := {}
+	var best_d := 1e9
+	var ids: Array = r.get("replaces", [])
+	for p in pieces:
+		if not ids.has(p["id"]) or p["id"] == r["id"]:
+			continue
+		var pr := Recipes.find(p["id"])
+		if aim.y < p["pos"].y - 0.3 or aim.y > p["pos"].y + Recipes.height(pr) + 0.3:
+			continue
+		if not _inside_footprint(pr, p, aim, 0.4):
+			continue
+		var d := Vector2(aim.x - p["pos"].x, aim.z - p["pos"].z).length()
+		if d < best_d:
+			best = p
+			best_d = d
+	return best
+
 ## Entfernen gibt das Material voll zurück.
 func remove(uid: int) -> bool:
+	if not _erase(uid):
+		return false
+	_refresh_support()
+	return true
+
+func _erase(uid: int) -> bool:
 	for k in pieces.size():
 		if pieces[k]["uid"] == uid:
 			var r := Recipes.find(pieces[k]["id"])
@@ -93,15 +146,14 @@ func remove(uid: int) -> bool:
 			if _nodes.has(uid):
 				_nodes[uid].queue_free()
 				_nodes.erase(uid)
-			_refresh_support()
 			return true
 	return false
 
 ## Fehlende Menge je Material für ein Rezept (leer = bezahlbar).
-func missing_for(r: Dictionary) -> Dictionary:
+func missing_for(r: Dictionary, refund: Dictionary = {}) -> Dictionary:
 	var miss := {}
 	for m: StringName in r["cost"]:
-		var lack: int = r["cost"][m] - inventory.count(m)
+		var lack: int = r["cost"][m] - inventory.count(m) - int(refund.get(m, 0))
 		if lack > 0:
 			miss[m] = lack
 	return miss
@@ -359,9 +411,11 @@ func _inside_footprint(pr: Dictionary, p: Dictionary, q: Vector3, margin: float)
 
 ## Belegt: Flächenmodule (Boden, Dach) dürfen sich nicht im Raum überschneiden, egal welcher
 ## Art (Grundfläche und Höhenbereich überlappen); Wände nur nicht doppelt auf derselben Kante.
-func _occupied(r: Dictionary, pos: Vector3, rotation: int) -> bool:
+func _occupied(r: Dictionary, pos: Vector3, rotation: int, ignore_uid: int = -1) -> bool:
 	var h := Recipes.height(r)
 	for p in pieces:
+		if p["uid"] == ignore_uid:
+			continue
 		var pr := Recipes.find(p["id"])
 		if pr["place"] != r["place"]:
 			continue
@@ -481,9 +535,10 @@ func _process(_delta: float) -> void:
 		if _ghost != null:
 			_ghost.visible = false
 		return
-	var s := snap(selected, hit["point"], rot)
+	var plan := _plan(selected, hit["point"], rot)
+	var s := plan if plan["ok"] or plan["replace_uid"] >= 0 else snap(selected, hit["point"], rot)
 	var r := Recipes.find(selected)
-	var ok := not _occupied(r, s["pos"], s["rot"]) and missing_for(r).is_empty()
+	var ok: bool = plan["ok"]
 	var key := "%s%s" % [selected, ok]
 	if _ghost == null or _ghost_key != key:
 		_clear_ghost()
