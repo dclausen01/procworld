@@ -384,7 +384,7 @@ func _test_swim_feel() -> void:
 		p.step(1.0 / 60.0, Vector2.ZERO, false, false)
 	_expect(p.swimming, "schwimmt nicht")
 	var eye_above := p.position.y + p.eye_height - surface
-	_expect(eye_above < 0.6 and eye_above > 0.0, "Auge %.2f m ueber Wasser" % eye_above)
+	_expect(eye_above <= 0.12 and eye_above > 0.0, "Auge %.2f m ueber Wasser" % eye_above)
 	# Übergang ohne Sprung: Kamerahöhe ändert sich pro Frame nur wenig.
 	var q := _player(f, d.x, d.y)
 	q.position.y = surface - 0.5

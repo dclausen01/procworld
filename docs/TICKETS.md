@@ -211,3 +211,8 @@ Abnahme:
 - Test: Wand blockiert den Spieler (kein Durchlaufen).
 - Test: Wand ohne Auflage ist als fehlend markiert (Zustand abfragbar).
 - Bestehende Tests (T2, T6, T9) bleiben grün: Gelände-Laufen ändert sich nicht.
+
+**Umsetzung (T11):** Augenhöhe über Wasser jetzt 0,08 m (vorher 0,30). Einstellbar
+über `WorldConfig.swim_eye_above_water` (Export, Bereich 0,02–0,12 m, Standard 0,08;
+bleibt so immer > 0). An Land unverändert 1,7 m. Render-Pose `12_swim`
+(`renders/12_swim.png`), Test-Schwelle auf `≤ 0,12 m` gezogen; alle Tests grün.

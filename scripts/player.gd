@@ -28,8 +28,10 @@ const STEP_AMP := 0.30
 ## Schwimmzug: langsamer Zyklus, deutlich grösserer Ausschlag.
 const STROKE_HZ := 0.65
 const STROKE_AMP := 0.80
-## Augenhöhe über dem Fuss beim Schwimmen: Auge 0,3 m über der Oberfläche.
-const SWIM_EYE_ABOVE_WATER := 0.3
+## Standard für die Augenhöhe über der Wasseroberfläche beim Schwimmen (m).
+## Einstellbar über WorldConfig.swim_eye_above_water; nie <= 0, sonst sieht die
+## Kamera die flache Wasserebene von unten.
+const SWIM_EYE_ABOVE_WATER := 0.08
 const EYE_BLEND := 6.0
 ## Körperradius gegen Baumstämme.
 const BODY_RADIUS := 0.3
@@ -43,6 +45,7 @@ var in_water := false
 var swimming := false
 var vegetation: Vegetation
 var eye_height := EYE_HEIGHT
+var swim_eye_above_water := SWIM_EYE_ABOVE_WATER
 var _gait_phase := 0.0
 
 func setup(field: HeightField, veg: Vegetation = null) -> void:
@@ -81,7 +84,7 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	# Augenhöhe: an Land 1,7 m, beim Schwimmen knapp über der Oberfläche; weicher Übergang.
 	var eye_target := EYE_HEIGHT
 	if swimming:
-		eye_target = SWIM_DEPTH + SWIM_EYE_ABOVE_WATER
+		eye_target = SWIM_DEPTH + swim_eye_above_water
 	eye_height = lerpf(eye_height, eye_target, minf(1.0, EYE_BLEND * delta))
 	if camera != null:
 		camera.position.y = eye_height

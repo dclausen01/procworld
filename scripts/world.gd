@@ -67,6 +67,7 @@ func _spawn_player() -> void:
 	player.name = "Player"
 	add_child(player)
 	player.setup(terrain, vegetation)
+	player.swim_eye_above_water = clampf(config.swim_eye_above_water, 0.02, 0.12)
 	player.place_at(best.x, best.y)
 	vegetation.follow = player
 	player.camera.current = true
@@ -342,6 +343,15 @@ func _render_extra(out_dir: String) -> void:
 	vegetation.grass_near.visible = true
 	print("GREENNESS_LOWER_THIRD mit_gras %.4f ohne_gras %.4f" % [shares[0], shares[1]])
 	print("GRASS_INSTANCES fern ", vegetation.grass_xf.size(), " nah ", vegetation.near_xf.size(), " gesamt ", vegetation.grass_total())
+	# T11: Schwimm-Augenposition.
+	var sw := _swim_shot()
+	camera.position = sw[0]
+	camera.look_at(sw[1])
+	for i in 8:
+		await RenderingServer.frame_post_draw
+	var img3 := get_viewport().get_texture().get_image()
+	img3.save_png(out_dir.path_join("12_swim.png"))
+	print("RENDER ", out_dir.path_join("12_swim.png"), " Auge ueber Wasser ", swim_eye())
 	# T10: Baum von unten.
 	if not vegetation.tree_xf.is_empty():
 		var t: Vector3 = vegetation.tree_xf[vegetation.tree_xf.size() / 2].origin
@@ -353,6 +363,36 @@ func _render_extra(out_dir: String) -> void:
 		var img2 := get_viewport().get_texture().get_image()
 		img2.save_png(out_dir.path_join("11_tree_below.png"))
 		print("RENDER ", out_dir.path_join("11_tree_below.png"))
+
+## Schwimm-Pose: Auge auf Schwimmhöhe im tiefsten Punkt des grössten Sees,
+## Blick in die Richtung mit dem höchsten Gelände (Ufer/Berge über der Wasserlinie).
+func _swim_shot() -> Array:
+	var order: Array = terrain.lake_map.lakes.duplicate()
+	order.sort_custom(func(a, b): return a["area"] > b["area"])
+	var anchor := _lake_anchor(order[0])
+	var surface := terrain.water_surface_at(anchor.x, anchor.z)
+	var eye := Vector3(anchor.x, surface + swim_eye(), anchor.z)
+	var best_dir := Vector3.FORWARD
+	var best_score := -1e9
+	for a in 36:
+		var ang := float(a) / 36.0 * TAU
+		var dir := Vector3(cos(ang), 0, sin(ang))
+		var shore := 400.0
+		var h := 0.0
+		for d in range(10, 600, 10):
+			var g := terrain.height_at(eye.x + dir.x * d, eye.z + dir.z * d) - surface
+			if g > 0.0 and shore > 399.0:
+				shore = float(d)
+			h = maxf(h, g)
+		# Freies Wasser davor (>= 60 m bis zum Ufer), dahinter möglichst hohes Gelände.
+		var score := h - (1000.0 if shore < 60.0 else 0.0) - shore * 0.2
+		if score > best_score:
+			best_score = score
+			best_dir = dir
+	return [eye, eye + best_dir * 100.0 + Vector3(0, 8.0, 0)]
+
+func swim_eye() -> float:
+	return clampf(config.swim_eye_above_water, 0.02, 0.12)
 
 func _render_all(out_dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)

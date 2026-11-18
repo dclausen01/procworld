@@ -16,3 +16,7 @@ extends Resource
 
 ## Detail der Vegetations-/Feuchteverteilung.
 @export var moisture_frequency: float = 0.0045
+
+## Augenhöhe über der Wasseroberfläche beim Schwimmen (m). Klein = tief im Wasser;
+## über 0 halten, sonst gerät die Kamera unter die Wasserfläche.
+@export_range(0.02, 0.12) var swim_eye_above_water: float = 0.08
