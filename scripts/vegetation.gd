@@ -25,6 +25,16 @@ const ROCK_SPACING := 10.0
 const ROCK_MIN_SLOPE := 0.3
 const ROCK_MAX_H := 170.0
 const BUSH_SPACING := 8.0
+## T17: Ausrichtung an der Geländenormal. Anteil der Hangneigung, dem die Instanz
+## folgt, und harte Obergrenze der Kippung (Grad) je Typ.
+const TREE_ALIGN := 0.4
+const GRASS_ALIGN := 0.5
+const BUSH_ALIGN := 1.0
+const ROCK_ALIGN := 1.0
+const ROCK_MAX_TILT_DEG := 65.0
+## Radius des Felsfußes im Mesh (vor Skalierung); das Eingraben prüft diesen Ring.
+const ROCK_BASE_R := 0.9
+const ROCK_SINK := 0.1
 
 var terrain: HeightField
 var tree_xf: Array[Transform3D] = []
@@ -126,11 +136,12 @@ func update_near_grass(center: Vector3) -> void:
 			var m := terrain.moisture_at(x, z)
 			if m < 0.3 or _cell_rand(i, j, 3, seed_v) > smoothstep(0.3, 0.6, m) * 0.9:
 				continue
-			if slope_at(x, z) > GRASS_MAX_SLOPE:
+			var g := _grad_at(x, z)
+			if g.length() > GRASS_MAX_SLOPE:
 				continue
 			var sc := 1.0 + _cell_rand(i, j, 4, seed_v) * 0.8
 			var yaw := _cell_rand(i, j, 5, seed_v) * TAU
-			near_xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(x, h - 0.05, z)))
+			near_xf.append(Transform3D(aligned_basis(g, yaw, Vector3(sc, sc, sc), GRASS_ALIGN), Vector3(x, h - 0.05, z)))
 			if near_xf.size() >= NEAR_MAX:
 				break
 		if near_xf.size() >= NEAR_MAX:
@@ -144,10 +155,38 @@ func grass_total() -> int:
 	return grass_xf.size() + near_xf.size()
 
 func slope_at(x: float, z: float) -> float:
+	return _grad_at(x, z).length()
+
+func _grad_at(x: float, z: float) -> Vector2:
 	var e := 1.5
 	var dx := terrain.height_at(x + e, z) - terrain.height_at(x - e, z)
 	var dz := terrain.height_at(x, z + e) - terrain.height_at(x, z - e)
-	return Vector2(dx, dz).length() / (2.0 * e)
+	return Vector2(dx, dz) / (2.0 * e)
+
+## Geländenormal aus demselben Gradienten wie slope_at.
+func normal_at(x: float, z: float) -> Vector3:
+	var g := _grad_at(x, z)
+	return Vector3(-g.x, 1.0, -g.y).normalized()
+
+## Basis mit Gierung `yaw` und lokaler Skalierung `sc`, deren Hochachse dem
+## Gelände folgt: `align` = Anteil der Hangneigung, begrenzt auf `max_tilt_deg`.
+func aligned_basis(grad: Vector2, yaw: float, sc: Vector3, align: float, max_tilt_deg: float = 90.0) -> Basis:
+	var n := Vector3(-grad.x, 1.0, -grad.y).normalized()
+	var ang := minf(acos(clampf(n.y, -1.0, 1.0)) * align, deg_to_rad(max_tilt_deg))
+	var axis := Vector3.UP.cross(n)
+	var tilt := Basis()
+	if axis.length_squared() > 1e-10 and ang > 1e-6:
+		tilt = Basis(axis.normalized(), ang)
+	return tilt * Basis(Vector3.UP, yaw) * Basis.from_scale(sc)
+
+## Fels eingraben: Fußring (8 Punkte) darf nirgends über dem Gelände schweben.
+func rock_origin(x: float, z: float, b: Basis) -> Vector3:
+	var y0 := INF
+	for k in 8:
+		var a := float(k) / 8.0 * TAU
+		var o := b * Vector3(cos(a) * ROCK_BASE_R, 0.0, sin(a) * ROCK_BASE_R)
+		y0 = minf(y0, terrain.height_at(x + o.x, z + o.z) - o.y)
+	return Vector3(x, y0 - ROCK_SINK, z)
 
 func _scatter() -> void:
 	tree_xf.clear()
@@ -183,7 +222,8 @@ func _scatter_nodes(seed_v: int, half: float) -> void:
 				continue
 			if slope_at(x, z) < ROCK_MIN_SLOPE or roll > 0.45:
 				continue
-			rock_xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * 0.8, sc)), Vector3(x, h - 0.15, z)))
+			var rb := aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc * 0.8, sc), ROCK_ALIGN, ROCK_MAX_TILT_DEG)
+			rock_xf.append(Transform3D(rb, rock_origin(x, z, rb)))
 	steps = int(half * 2.0 / BUSH_SPACING)
 	for j in steps:
 		for i in steps:
@@ -200,7 +240,7 @@ func _scatter_nodes(seed_v: int, half: float) -> void:
 				continue
 			if roll > smoothstep(0.4, 0.6, m) * 0.5:
 				continue
-			bush_xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(x, h - 0.05, z)))
+			bush_xf.append(Transform3D(aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc, sc), BUSH_ALIGN), Vector3(x, h - 0.05, z)))
 
 ## Knoten ein-/ausblenden (Ernte/Nachwachsen): Instanz auf Nullgröße schrumpfen
 ## bzw. Originaltransform zurücksetzen; geerntete Bäume haben keinen Stamm mehr.
@@ -246,14 +286,14 @@ func _scatter_type(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: fl
 				# Gruppen: Cluster-Rauschen und Feuchte bestimmen die Dichte.
 				if roll > smoothstep(0.50, 0.62, cl) * smoothstep(0.42, 0.6, m):
 					continue
-				var b := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * rng_height(roll), sc))
+				var b := aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc * rng_height(roll), sc), TREE_ALIGN)
 				tree_xf.append(Transform3D(b, Vector3(x, h - 0.2, z)))
 			else:
 				if h > GRASS_MAX_H or sl > GRASS_MAX_SLOPE or m < 0.3:
 					continue
 				if roll > smoothstep(0.3, 0.6, m) * 0.85:
 					continue
-				var b := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc))
+				var b := aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc, sc), GRASS_ALIGN)
 				grass_xf.append(Transform3D(b, Vector3(x, h - 0.05, z)))
 
 func rng_height(roll: float) -> float:

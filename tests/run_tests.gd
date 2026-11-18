@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_test_recipes()
 	_test_statics()
 	_test_walkable_builds()
+	_test_alignment()
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -945,3 +946,48 @@ func _test_walkable_builds() -> void:
 	_walk(post, 300, Vector2(0, 1))
 	_expect(post.position.x <= dpos.x - 0.125 - PlayerController.BODY_RADIUS + 0.02, "Tuerpfosten durchlaufen (x %.2f)" % post.position.x)
 	print("INFO Bauten: Turm oben y %.2f (Gelaende %.2f), Wand stoppt bei x %.2f (Wand %.2f)" % [p.position.y, terr, blocked.position.x, wpos.x])
+
+## T17: Instanzen folgen der Geländenormal (begrenzt), Felsen schweben nicht und werden nicht verschluckt.
+func _test_alignment() -> void:
+	var v := _vegetation(1337)
+	# Verteilung und Anzahl wie vor T17
+	_expect(v.tree_xf.size() == 443 and v.rock_xf.size() == 2763 and v.bush_xf.size() == 579 and v.grass_xf.size() == 7699,
+		"Anzahl geaendert: B%d F%d Bu%d G%d" % [v.tree_xf.size(), v.rock_xf.size(), v.bush_xf.size(), v.grass_xf.size()])
+	var worst := {}
+	for kind in ["tree", "rock", "bush", "grass"]:
+		var xf: Array[Transform3D] = {"tree": v.tree_xf, "rock": v.rock_xf, "bush": v.bush_xf, "grass": v.grass_xf}[kind]
+		var w := 0.0
+		for k in 200:
+			var t := xf[(k * 7919) % xf.size()]
+			var n := v.normal_at(t.origin.x, t.origin.z)
+			var up := t.basis.y.normalized()
+			w = maxf(w, rad_to_deg(up.angle_to(n)))
+			_expect(absf(t.basis.x.length() - t.basis.z.length()) < 1e-4, "%s: Skalierung xz ungleich" % kind)
+		worst[kind] = w
+		_expect(w < 25.0, "%s: Winkel Hochachse/Normal %.1f Grad >= 25" % [kind, w])
+	# Felsen auf allen Steilflanken: Fussring schwebt nie, ist nie tief eingegraben
+	var float_max := -1e9
+	var bury_max := 0.0
+	var bury_cliff := 0.0
+	var deep := 0
+	var steep := 0
+	for t in v.rock_xf:
+		var cliff := v.slope_at(t.origin.x, t.origin.z) >= 3.0
+		if v.slope_at(t.origin.x, t.origin.z) < 0.8:
+			continue
+		steep += 1
+		for k in 8:
+			var a := float(k) / 8.0 * TAU
+			var o := t.basis * Vector3(cos(a) * Vegetation.ROCK_BASE_R, 0.0, sin(a) * Vegetation.ROCK_BASE_R)
+			var d := t.origin.y + o.y - v.terrain.height_at(t.origin.x + o.x, t.origin.z + o.z)
+			float_max = maxf(float_max, d)
+			if cliff:
+				bury_cliff = maxf(bury_cliff, -d)
+			else:
+				bury_max = maxf(bury_max, -d)
+				if -d > 1.5:
+					deep += 1
+	_expect(steep > 100, "zu wenige Steilfelsen getestet: %d" % steep)
+	_expect(float_max <= 0.001, "Fels schwebt %.2f m ueber dem Gelaende" % float_max)
+	_expect(bury_max < 4.0 and deep < 60, "Fels %.2f m tief eingegraben (Hang < 72 Grad), %d Ringpunkte > 1,5 m" % [bury_max, deep])
+	print("INFO Ausrichtung: max Winkel zur Normal ", worst, ", Steilfelsen ", steep, ", Fussring max ueber Gelaende %.3f, max eingegraben %.2f (Wand >= 72 Grad: %.2f)" % [float_max, bury_max, bury_cliff])

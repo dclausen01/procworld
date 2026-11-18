@@ -326,6 +326,23 @@ Abnahme:
   Gelände).
 - Verteilung und Anzahl bleiben wie bisher, Tests T4/T7 bleiben grün.
 
+**Umsetzung (T17):** `Vegetation.aligned_basis()` kippt die Hochachse zur Geländenormal
+(Gradient wie `slope_at`, neu `normal_at`). Anteil der Neigung je Typ: Felsen 100 % (Kippung
+hart auf 65 ° begrenzt), Büsche 100 %, Gras 50 %, Bäume 40 % (Stämme stehen fast senkrecht).
+Gierung und Skalierung bleiben lokal, Stammradius/Kollision unverändert. Keine neuen
+Zufallszahlen: Anzahl und Verteilung identisch (443 Bäume, 2763 Felsen, 579 Büsche, 7699 Gras).
+Gemessen an je 200 Instanzen, größter Winkel Hochachse/Normal: Baum 11,5 °, Fels 17,4 °,
+Busch 0 °, Gras 13,1 °.
+**Auslegung "ragt nicht unter das Gelände":** Felsen werden so eingegraben, dass der
+Fußring (8 Punkte, Radius 0,9 m) nirgends über dem Gelände schwebt (getestet: max. -0,10 m,
+also 10 cm drin). Der Preis auf Steilwänden: dort liegt ein Teil des Rings tiefer im Hang
+(Wand ≥ 72 °: bis 7,7 m; sonst höchstens 3,6 m, nur 20 von 1896 Steilfelsen über 1,5 m).
+**Spannung im Ticket:** Die Felswände gehen bis 84 ° Neigung; mit der geforderten Grenze
+< 25 ° zur Normal müssen Felsen dort bis 60 °+ kippen — deshalb die 65 ° Kappe statt
+einer kleinen. Sieht auf Wänden wie ein in der Wand steckender Brocken aus; falls zu
+auffällig, lieber Felsen auf Wänden (> 72 °) nicht setzen, das würde aber die Anzahl ändern.
+Test `_test_alignment`.
+
 ## T18 — Varianz in Form und Größe
 
 Problem: Alle Bäume, Felsen und Büsche sehen gleich groß und gleich geformt aus.
