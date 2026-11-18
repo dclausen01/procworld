@@ -495,3 +495,69 @@ Modul (rot, pos, Node-Drehung); ohne Drehung rot 0. Eingabeebene: echte R-Key-Ev
 Baumodus nicht. *Render:* `15_roof.png`, vier Daecher Drehung 0-3 auf je einem Boden (8 m Abstand,
 Gras ausgeblendet). Dabei aufgefallen: der Render-Helfer `_hut_place` setzte stets Drehung 0 —
 jetzt mit Parameter; die erste Rendervariante zeigte also vier gleich ausgerichtete Daecher.
+
+# M6 — Look (Woche 1, Fahrplan docs/roadmap.md)
+
+Gemeinsam für T24–T27: Abnahme über `tools/render.sh`. Der Render rechnet die Kennzahlen aus
+den Bildern selbst und druckt `CHECK <name> OK|FAIL <Wert>`; ein FAIL beendet den Render mit
+Exit-Code 1. Zusätzlich: keine Shader-Fehler im Log (`SHADER ERROR`, `Parser Error`), Draw-Calls
+pro Ansicht nicht höher als vorher (`DRAWCALLS`), `tools/test.sh` grün. Render-Nachweis liegt als PNG
+in `renders/`. Schwellen unten sind *vor* der Umsetzung gesetzt; ändert sich eine, steht der Grund
+in der Umsetzungsnotiz.
+
+## T24 — Nebel und Himmel
+
+Ziel: Ferne Berge verblassen zum Himmel (Distanzdunst, bei Sonne leicht aufgehellt), die Sonne ist
+als Scheibe mit Hof sichtbar.
+
+Abnahme:
+- Render `16_haze`: Blick über das Land auf Berge. Kontrast (Luma-Spanne) im fernen Drittel des
+  Geländes ≤ 70 % des Kontrasts desselben Bildes mit ausgeschaltetem Nebel; Nahbereich (unteres
+  Drittel) mittlere Luma ändert sich um < 8 %.
+- Render `17_sun`: Blick zur tief stehenden Sonne (Stunde 18). Scheibe: Pixel im Sonnenzentrum Luma
+  ≥ 0,92 und mindestens 0,25 heller als 12° daneben; Scheibenradius 1–4° (Pixelbreite aus FOV).
+- Nachts (Stunde 2) gibt es keine Sonnenscheibe (Luma am Sonnenort < 0,2).
+- `fog_density` und Parameter stehen als Konstanten in `TimeOfDay`/`world.gd` mit Kommentar.
+
+## T25 — Gelände-Shader
+
+Ziel: Das Gelände verliert den glatten Vertex-Farbverlauf: feines Rauschen in der Farbe, Fels an
+Steilhängen mit unruhiger Kante, Sand am Wasser mit ungleichmäßiger Grenze. Ohne Texturdateien.
+
+Abnahme:
+- Render `18_terrain`: Wiese in Bodennähe. Lokale Luma-Streuung (Std. in 8x8-Fenstern, Mittel) ≥
+  2x der des alten Materials (Render mit `terrain_shader=false`); mittlere Luma des Bildes ±10 %.
+- Steilhang-Streifen: Anteil „Fels“-Farbe an Hangpixeln wächst mit der Neigung (Probe flach vs.
+  steil: Rotanteil-Unterschied sichtbar > 0,05 in Luma-Differenz).
+- Sandgrenze am Ufer: Die Sand/Gras-Grenzlinie ist nicht gerade — Abweichung der Grenze entlang
+  eines 40-m-Küstenstücks (Std. der Grenzposition) > 0,3 m.
+- Gelände wirft/empfängt Schatten unverändert (Schatten sichtbar im Render, kein Pixel schwarz).
+- Keine Textur-Imports, Shader als `.gdshader` im Repo.
+
+## T26 — Wasser-Shader
+
+Ziel: Meer und Seen mit Flachwasserfarbe, Tiefenabdunklung, Uferschaum und Wellen.
+
+Abnahme:
+- Render `19_shore`: Farbe bei ~1 m Wassertiefe heller und grüner als bei > 8 m (Luma-Differenz ≥ 0,05,
+  Grünanteil höher), Alpha nimmt mit der Tiefe zu.
+- Uferschaum: Anteil heller (Luma ≥ 0,8), wenig gesättigter Pixel im 1-m-Band am Ufer ≥ 10 %, im
+  Tiefwasser (> 8 m) < 1 %.
+- Wellen: Zwei Renders mit `time_override` 0 und 1,7 s: mittlere Pixeldifferenz im Wasser ≥ 0,01,
+  im Gelände exakt 0.
+- Meer und Seen nutzen dieselbe Shaderdatei (zwei Materialinstanzen, gleiche Uniforms).
+- Schwimmen (Augenhöhe ~8 cm über Wasser, Render `12_swim`) bleibt ohne Artefakte: kein Pixel-Rauschen,
+  Luma ±15 % gegenüber vorher.
+
+## T27 — Wind im Gras
+
+Ziel: Gras wiegt sich im Wind (Vertex-Shader). Kein Wettersystem: konstante Richtung, langsam
+wechselnde Böen.
+
+Abnahme:
+- Render `20_wind_a`/`20_wind_b` (time_override 0 und 1,5 s): Pixeldifferenz im Grasbereich ≥ 0,01,
+  im Himmel/Gelände ohne Gras 0.
+- Mit `wind_strength = 0` sind beide Bilder bitgleich (nur der Wind bewegt).
+- Halm-Fuß bewegt sich nicht: Auslenkung ∝ Höhe² (Fuß 0); Spitze ≤ 0,3 m.
+- Fern- und Nah-Gras nutzen dasselbe Material; Draw-Calls unverändert; Mittelwert-Luma ±2 %.
+- Sichtbarer Phasenversatz: benachbarte Büschel (10 m) schwingen nicht im Gleichtakt.
