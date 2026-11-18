@@ -309,3 +309,69 @@ Statik-Kette Wand → Dach.
 **Fix beim Test:** Mehrere übereinanderliegende Böden: die Wand-Kante wählt die Ebene,
 auf die der Zielpunkt zeigt (vorher immer die unterste); ein Modul auf einer Auflage
 übernimmt deren Oberkante statt die eines Nachbarn.
+
+# M4 — Rückmeldung aus der zweiten Spielrunde
+
+## T17 — Felsen und Vegetation am Untergrund ausrichten
+
+Problem: Felsbrocken stehen quer zum Hang, als lägen sie in der Luft.
+
+Ziel: Instanzen richten sich an der Geländenormal aus, mit begrenzter
+Neigung, damit nichts absurd schief steht.
+
+Abnahme:
+- Test: für 200 zufällige Instanzen liegt der Winkel zwischen Hochachse und
+  Geländenormal unter 25 Grad.
+- Felsen auf steilen Flanken kippen nicht um (kein Modul ragt unter das
+  Gelände).
+- Verteilung und Anzahl bleiben wie bisher, Tests T4/T7 bleiben grün.
+
+## T18 — Varianz in Form und Größe
+
+Problem: Alle Bäume, Felsen und Büsche sehen gleich groß und gleich geformt aus.
+
+Ziel: Jede Instanz bekommt eine deterministische, kleine Varianz in Größe und
+Form, ohne dass die Vegetation teurer wird (weiterhin ein MultiMesh pro Typ).
+
+Abnahme:
+- Größenverteilung messbar: Standardabweichung der Skalierung mindestens 10 %
+  des Mittelwerts, Grenzen im Bericht genannt.
+- Mindestens zwei Formvarianten pro Typ (z. B. zwei Baum-Meshes), Auswahl
+  deterministisch.
+- Draw-Calls steigen um höchstens die Zahl der Varianten.
+- Alle bisherigen Vegetationstests bleiben grün.
+
+## T19 — Tür in eine Wand setzen
+
+Problem: Tür-Rahmen lassen sich nicht sinnvoll in eine bestehende Wand
+einsetzen. Dennis: "Türen (in Wänden?) gehen noch nicht gut."
+
+Ziel: Eine Tür ersetzt die Wand an derselben Rasterzelle. Man zielt auf eine
+Wand, wählt den Tür-Rahmen, linksklick — die Wand wird zur Tür, die
+Durchgangsmitte ist begehbar, die restliche Wandfläche blockiert.
+
+Abnahme:
+- Test: Tür auf eine Wand gesetzt ersetzt genau dieses Modul (Anzahl Module
+  bleibt gleich), Kosten der Tür werden abgezogen, kein zweites Modul daneben.
+- Test: Durchgangsmitte passierbar, seitlicher Wandrest blockiert.
+- Ohne Wand an der Stelle wird nichts gesetzt, Rückmeldung im HUD.
+- Refund beim Abriss entspricht der Tür, nicht der Wand.
+
+## T20 — Gebautes wieder abreißen
+
+Problem: Nach T15 lässt sich Gebautes nicht mehr entfernen (Rechtsklick).
+
+Ziel: Rechtsklick auf ein gesetztes Modul entfernt es und erstattet das
+Material zurück.
+
+Abnahme:
+- Test auf Eingabeebene: ein konstruiertes Rechtsklick-Event an den Builder
+  entfernt das Modul unter dem Mauszeiger (nicht nur ein API-Aufruf).
+- Material wird voll erstattet, Vorrat wird nie negativ.
+- Der Rechtsklick im Baumodus verändert die Kamera nicht.
+- Ursache im Bericht nennen (warum es nach T15 nicht mehr ging).
+
+## T21 — HUD grafischer (später, noch nicht umsetzen)
+
+Dennis: "Das HUD ist erstmal zum Testen gut, mittelfristig sollte es etwas
+grafischer werden." Nicht jetzt bauen, nur im Blick behalten.
