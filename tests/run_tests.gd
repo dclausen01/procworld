@@ -58,6 +58,8 @@ func _initialize() -> void:
 	await _test_remove_input()
 	await _test_ui_input()
 	await _test_ruins_collision_input()
+	await _test_doorleaf_input()
+	_test_doorleaf_savegame()
 	await _test_pois_loot_input()
 	await _test_quest_end_to_end()
 	await _test_quest_no_dead_end_wrapper()
@@ -1852,11 +1854,11 @@ func _test_ui_input() -> void:
 	_expect(not GameUi.is_locked(Recipes.find(&"floor")) and GameUi.is_locked(locked) and GameUi.is_locked(odd), "T32: is_locked")
 	var sel_before := b.selected
 	var act_before := b.active
-	_press_key(KEY_5)
+	_press_key(KEY_6)   # Platz 5 ist das Tuerblatt (T38), das gesperrte Testrezept liegt auf Platz 6
 	await _settle(2)
 	_expect(b.selected == sel_before and b.active == act_before, "T32: Zifferntaste waehlt gesperrtes Rezept")
 	_expect(ui._status.text.begins_with("Gesperrt"), "T32: keine Sperr-Meldung: '%s'" % ui._status.text)
-	var slot5_texts := _label_texts(ui._slot_buttons[4])
+	var slot5_texts := _label_texts(ui._slot_buttons[5])
 	_expect("Saegewerk" in slot5_texts and "gesperrt" in slot5_texts, "T32: Hotbar zeigt gesperrtes Rezept nicht als gesperrt: %s" % str(slot5_texts))
 	_press_key(KEY_TAB)
 	await _settle()
@@ -2319,7 +2321,7 @@ func _test_quest_end_to_end() -> void:
 	_expect(Recipes.list().map(func(r): return str(r["unlock"])) == unlocks_before, "T33 E2E: Rezept-unlock veraendert")
 	for r in Recipes.list():
 		_expect(not GameUi.is_locked(r), "T33 E2E: Rezept %s gesperrt/entsperrt" % r["id"])
-	_expect(Recipes.list().size() == 4, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() == 5, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -2545,3 +2547,222 @@ func _test_flowers() -> void:
 	for i in 4:
 		shares.append(snappedf(100.0 * counts[i] / float(fl.xf.size()), 0.1))
 	print("INFO Blumen Seed 1337: ", fl.xf.size(), " (", snappedf(share * 100.0, 0.1), " % der ", fl.eligible, " geeigneten Punkte), Farbanteile % ", shares, ", max ", mx, " je 10x10 m, niedrigste Lage ", snappedf(worst_above, 0.01), " m ueber Wasser, hoechste ", snappedf(max_h, 0.1), " m, steilste ", snappedf(max_slope, 0.001), ", Seed 42: ", other.xf.size())
+
+
+# ---------------------------------------------------------------- T38 Tuerblatt
+
+## Wand -> Tuer-Rahmen -> Tuerblatt an einer Stelle; gibt die uid des Blattes (oder -1).
+func _build_leaf_door(b: Builder, f: HeightField, x: float, z: float) -> int:
+	var h := f.height_at(x, z)
+	var wu := b.place(&"wall", Vector3(x, h, z), 0)
+	if wu < 0:
+		return -1
+	var wp: Vector3 = b.piece_by_uid(wu)["pos"]
+	var aim := wp + Vector3(0, 1.0, 0)
+	if b.place(&"door", aim, 0) < 0:
+		return -1
+	return b.place(&"doorleaf", aim, 0)
+
+func _walk_dir(player: PlayerController, dir: Vector2, steps: int) -> void:
+	player.yaw = atan2(-dir.x, -dir.y)
+	for k in steps:
+		player.step(1.0 / 60.0, Vector2(0, 1), false, false)
+
+func _test_doorleaf_input() -> void:
+	await process_frame
+	var r := Recipes.find(&"doorleaf")
+	_expect(Recipes.valid(r) and Recipes.has_leaf(r) and (r["unlock"] as Dictionary).is_empty() and not GameUi.is_locked(r), "T38: Rezept Tuerblatt ungueltig/gesperrt (Stufe 0 erwartet)")
+	_expect(Recipes.list().map(func(x): return x["id"]).slice(0, 5) == [&"floor", &"wall", &"door", &"roof", &"doorleaf"], "T38: Reihenfolge/Hotbar-Platz 5")
+	var f := _field(1337)
+	var sp := _flat_spot(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var rig := _input_rig(f, ox, oz + 2.5)
+	var player: PlayerController = rig["player"]
+	var b: Builder = rig["builder"]
+	b.player = player
+	b.auto_animate = false
+	b.active = false
+	var inv := b.inventory
+	# --- Platzieren: nur in einem Tuer-Rahmen, ersetzt ihn
+	var h := f.height_at(ox, oz)
+	var wu := b.place(&"wall", Vector3(ox, h, oz), 0)
+	var wp: Vector3 = b.piece_by_uid(wu)["pos"]
+	var aim := wp + Vector3(0, 1.0, 0)
+	_expect(b.place(&"doorleaf", aim, 0) < 0 and b.message == "Tuerblatt braucht einen Tuer-Rahmen an der Stelle", "T38: Tuerblatt auf blanker Wand/ohne Rahmen: '%s'" % b.message)
+	_expect(b.place(&"door", aim, 0) > 0, "T38: Rahmen nicht gesetzt")
+	var n_before := b.pieces.size()
+	var wood0 := inv.count(&"wood")
+	var fiber0 := inv.count(&"fiber")
+	var uid := b.place(&"doorleaf", aim, 0)
+	_expect(uid > 0 and b.pieces.size() == n_before and b.piece_by_uid(uid)["id"] == &"doorleaf" and b.piece_by_uid(uid)["pos"] == wp and b.piece_by_uid(uid).get("open") == false, "T38: Tuerblatt ersetzt den Rahmen nicht (Module %d, vorher %d)" % [b.pieces.size(), n_before])
+	_expect(inv.count(&"wood") == wood0 + 3 - 5 and inv.count(&"fiber") == fiber0 + 1 - 1, "T38: Kosten/Erstattung: Holz %d (erwartet %d), Faser %d" % [inv.count(&"wood"), wood0 - 2, inv.count(&"fiber")])
+	_expect(b.place(&"doorleaf", aim, 0) < 0, "T38: zweites Tuerblatt in dasselbe Modul")
+	_expect(not (b._nodes[uid].get_node("Leaf") as Node3D == null) and b.door_angle(uid) == 0.0, "T38: Blatt-Knoten/Anfangswinkel")
+	var ghost := b._make_node(Recipes.find(&"doorleaf"), Color.GREEN, 0.45)
+	_expect(ghost.get_node_or_null("Leaf") != null, "T38: Geist ohne Blatt")
+	ghost.free()
+	var P: Vector3 = wp
+	# --- geschlossen blockiert wie eine Wand (echte Spielerschritte)
+	player.place_at(P.x, P.z + 2.5)
+	_walk_dir(player, Vector2(0, -1), 90)
+	var stop_z := player.position.z
+	_expect(stop_z >= P.z + 0.05 + Builder.BODY_RADIUS - 0.03 and absf(player.position.x - P.x) < 0.5, "T38: geschlossene Tuer laesst durch (z %.2f, Wandmitte %.2f)" % [stop_z, P.z])
+	# --- E (echtes Taste-Event) oeffnet; Animation
+	var notices := []
+	b.notice.connect(func(t): notices.append(t))
+	var toggled := []
+	b.door_toggled.connect(func(u, o): toggled.append([u, o]))
+	_press_key(KEY_E)
+	_expect(b.piece_by_uid(uid)["open"] == true and toggled == [[uid, true]], "T38: E oeffnet nicht (offen %s)" % b.piece_by_uid(uid).get("open"))
+	_expect(b.door_angle(uid) == 0.0, "T38: Blatt springt beim Oeffnen sofort (Winkel %.3f)" % b.door_angle(uid))
+	var target := -PI * 0.5
+	var prev := 0.0
+	var max_step := 0.0
+	var frames := 0
+	var t := 0.0
+	while b.door_angle(uid) > target + 1e-6 and frames < 100:
+		b.advance_doors(1.0 / 60.0)
+		t += 1.0 / 60.0
+		frames += 1
+		var a := b.door_angle(uid)
+		max_step = maxf(max_step, absf(a - prev))
+		_expect(a <= prev + 1e-9, "T38: Winkel nicht monoton")
+		prev = a
+		if frames == 6:
+			_expect(absf(a - target * 0.5) < 0.12, "T38: nach 0,1 s nicht ungefaehr halb offen (%.3f)" % a)
+	_expect(frames >= 11 and frames <= 14, "T38: Oeffnen dauert %d Bilder (%.2f s), erwartet ~0,2 s" % [frames, t])
+	_expect(max_step <= PI * 0.5 / 0.2 / 60.0 + 0.001 and b.door_angle(uid) == target, "T38: Sprung im Winkel (max %.3f je Bild, Ziel erreicht %s)" % [max_step, b.door_angle(uid) == target])
+	var pivot := b._leaves[uid]["pivot"] as Node3D
+	_expect(is_equal_approx(pivot.rotation.y, target), "T38: sichtbarer Knoten dreht nicht mit")
+	# --- offen: Mitte passierbar (Eingabeebene), Spieler steht an der Wand und laeuft hindurch
+	player.place_at(P.x, P.z + 2.5)
+	_walk_dir(player, Vector2(0, -1), 90)
+	_expect(player.position.z < P.z - 1.0 and absf(player.position.x - P.x) < 0.5, "T38: offene Tuer blockiert (z %.2f, Mitte %.2f)" % [player.position.z, P.z])
+	# E ausser Reichweite (Spieler jetzt ~5 m dahinter) tut nichts
+	_press_key(KEY_E)
+	_expect(b.piece_by_uid(uid)["open"] == true and toggled.size() == 1, "T38: E ausser Reichweite schaltet")
+	# --- Zumachen im Durchgang wird abgelehnt
+	player.place_at(P.x, P.z)
+	_press_key(KEY_E)
+	_expect(b.piece_by_uid(uid)["open"] == true and notices.size() == 1 and "klemmt" in notices[0] and toggled.size() == 1, "T38: Zumachen im Durchgang nicht abgelehnt (Meldungen %s)" % str(notices))
+	player.place_at(P.x, P.z + 1.2)
+	_press_key(KEY_E)
+	_expect(b.piece_by_uid(uid)["open"] == false and toggled.size() == 2, "T38: E schliesst nicht (nach Verlassen des Durchgangs)")
+	for k in 15:
+		b.advance_doors(1.0 / 60.0)
+	_expect(b.door_angle(uid) == 0.0, "T38: Blatt nicht wieder geschlossen")
+	# --- wieder blockiert
+	player.place_at(P.x, P.z + 2.5)
+	_walk_dir(player, Vector2(0, -1), 90)
+	_expect(player.position.z >= P.z + 0.05 + Builder.BODY_RADIUS - 0.03, "T38: wieder geschlossene Tuer laesst durch (z %.2f)" % player.position.z)
+	# --- UI offen: E schaltet nicht
+	b.blocked = true
+	_press_key(KEY_E)
+	_expect(b.piece_by_uid(uid)["open"] == false and toggled.size() == 2, "T38: E schaltet bei offener UI")
+	b.blocked = false
+
+	# --- E gehoert der Tuer: Ernten daneben bleibt aus; weit weg von der Tuer erntet E weiterhin
+	var veg := _vegetation(1337)
+	var g := Gathering.new()
+	root.add_child(g)
+	g.setup(veg, inv)
+	g.player = player
+	g.builder = b   # E-Prioritaet fuer Tueren (unabhaengig von der Knotenreihenfolge)
+	g.kinds.clear()
+	g.positions.clear()
+	g.indices.clear()
+	g.regrow_at.clear()
+	g._grid.clear()
+	g._add(&"wood", Vector3(P.x + 1.0, P.y, P.z + 2.0), 0)
+	var wood_now := inv.count(&"wood")
+	player.place_at(P.x + 0.5, P.z + 1.5)
+	_press_key(KEY_E)
+	_expect(b.piece_by_uid(uid)["open"] == true and inv.count(&"wood") == wood_now and g.is_ready(0), "T38: E neben der Tuer erntet statt zu schalten (Holz %d -> %d)" % [wood_now, inv.count(&"wood")])
+	b.toggle_door(uid)   # wieder zu (API), fuer die Gegenprobe
+	g.player = player
+	player.place_at(P.x + 8.0, P.z + 8.0)   # weit von der Tuer
+	g.positions[0] = Vector3(P.x + 8.5, P.y, P.z + 8.5)
+	g._grid.clear()
+	g._grid[Vector2i(floori((P.x + 8.5) / Gathering.GRID_CELL), floori((P.z + 8.5) / Gathering.GRID_CELL))] = PackedInt32Array([0])
+	_press_key(KEY_E)
+	_expect(inv.count(&"wood") == wood_now + 3 and not g.is_ready(0), "T38: E weit von der Tuer erntet nicht mehr (Gegenprobe) (Holz %d)" % inv.count(&"wood"))
+	g.queue_free()
+
+	# --- Zwei Tueren nebeneinander: unabhaengig
+	var uid2 := _build_leaf_door(b, f, ox + 4.0, oz)
+	_expect(uid2 > 0 and uid2 != uid, "T38: zweite Tuer nicht gesetzt")
+	var P2: Vector3 = b.piece_by_uid(uid2)["pos"]
+	_expect(absf(P2.x - P.x - 4.0) < 0.01 and absf(P2.z - P.z) < 0.01, "T38: Tueren nicht nebeneinander (%s / %s)" % [str(P), str(P2)])
+	player.place_at(P.x, P.z + 1.5)
+	b.piece_by_uid(uid)["open"] = false
+	_press_key(KEY_E)
+	_expect(b.piece_by_uid(uid)["open"] == true and b.piece_by_uid(uid2)["open"] == false, "T38: Schalten von Tuer A beruehrt Tuer B (%s/%s)" % [b.piece_by_uid(uid)["open"], b.piece_by_uid(uid2)["open"]])
+	for k in 15:
+		b.advance_doors(1.0 / 60.0)
+	_expect(b.door_angle(uid) == target and b.door_angle(uid2) == 0.0, "T38: Winkel A %.2f / B %.2f" % [b.door_angle(uid), b.door_angle(uid2)])
+	player.place_at(P.x, P.z + 2.5)
+	_walk_dir(player, Vector2(0, -1), 90)
+	var pass_a := player.position.z < P.z - 1.0
+	player.place_at(P2.x, P2.z + 2.5)
+	_walk_dir(player, Vector2(0, -1), 90)
+	var stop_b := player.position.z
+	_expect(pass_a and stop_b >= P2.z + 0.05 + Builder.BODY_RADIUS - 0.03, "T38: A offen/B zu: A passierbar %s, B stoppt bei z %.2f" % [pass_a, stop_b])
+	player.place_at(P2.x, P2.z + 1.5)
+	_press_key(KEY_E)
+	_expect(b.piece_by_uid(uid2)["open"] == true and b.piece_by_uid(uid)["open"] == true, "T38: Schalten von Tuer B beruehrt Tuer A")
+	# --- Abriss erstattet die Kosten des Tuerblatts
+	var wood_before := inv.count(&"wood")
+	var fiber_before := inv.count(&"fiber")
+	_expect(b.remove(uid2) and inv.count(&"wood") == wood_before + 5 and inv.count(&"fiber") == fiber_before + 1 and b._leaves.has(uid2) == false, "T38: Abriss/Erstattung")
+	player.queue_free()
+	b.queue_free()
+
+func _test_doorleaf_savegame() -> void:
+	var w := _sg_world(1337)
+	var b: Builder = w["b"]
+	b.auto_animate = false
+	for m in [&"wood", &"stone", &"fiber"]:
+		(w["inv"] as Inventory).add(m, 50)
+	var f: HeightField = w["f"]
+	var sp := _flat_spot(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var ua := _build_leaf_door(b, f, ox, oz)
+	var ub := _build_leaf_door(b, f, ox + 4.0, oz)
+	_expect(ua > 0 and ub > 0, "T38: Spielstand-Test: Tueren nicht gesetzt")
+	b.toggle_door(ua)   # A offen, B zu
+	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], w["inv"], b, w["g"])
+	var opens := []
+	var wall_has_open := false
+	for p in d["builder"]["pieces"]:
+		if p["id"] == "doorleaf":
+			opens.append(p["open"])
+		elif p.has("open"):
+			wall_has_open = true
+	_expect(opens == [true, false] and not wall_has_open, "T38: capture: open-Felder %s" % str(opens))
+	var text := Savegame.to_text(d)
+	var parsed := Savegame.parse(text)
+	_expect(parsed["ok"], "T38: Spielstand nicht lesbar")
+	var w2 := _sg_world(1337)
+	var b2: Builder = w2["b"]
+	b2.auto_animate = false
+	_expect(Savegame.apply(parsed["data"], w2["pl"], w2["tod"], w2["inv"], b2, w2["g"]) == "", "T38: apply")
+	var pa := b2.piece_by_uid(ua)
+	var pb := b2.piece_by_uid(ub)
+	_expect(pa["open"] == true and pb["open"] == false, "T38: Zustaende nach Laden: %s/%s" % [pa.get("open"), pb.get("open")])
+	_expect(b2.door_angle(ua) == -PI * 0.5 and b2.door_angle(ub) == 0.0, "T38: Winkel nach Laden (ohne Animation): %.2f / %.2f" % [b2.door_angle(ua), b2.door_angle(ub)])
+	_expect(Savegame.to_text(Savegame.capture(w2["cfg"], w2["pl"], w2["tod"], w2["inv"], b2, w2["g"])) == text, "T38: Rundlauf veraendert den Zustand")
+	# Kollision nach dem Laden: offene Tuer A hat die Mitte frei, geschlossene B nicht
+	var PA: Vector3 = pa["pos"]
+	var PB: Vector3 = pb["pos"]
+	var free_a := b2.push_out(Vector2(PA.x, PA.z), PA.y, 0.3, 1.5, 0.6).is_equal_approx(Vector2(PA.x, PA.z))
+	var free_b := b2.push_out(Vector2(PB.x, PB.z), PB.y, 0.3, 1.5, 0.6).is_equal_approx(Vector2(PB.x, PB.z))
+	_expect(free_a and not free_b, "T38: Kollision nach dem Laden: A-Mitte frei %s, B-Mitte frei %s" % [free_a, free_b])
+	# aelterer Spielstand ohne "open": alles geschlossen
+	var old: Dictionary = parsed["data"].duplicate(true)
+	for p in old["builder"]["pieces"]:
+		p.erase("open")
+	var w3 := _sg_world(1337)
+	var b3: Builder = w3["b"]
+	_expect(Savegame.apply(old, w3["pl"], w3["tod"], w3["inv"], b3, w3["g"]) == "" and b3.piece_by_uid(ua)["open"] == false and b3.piece_by_uid(ub)["open"] == false, "T38: Spielstand ohne open-Feld nicht geschlossen")

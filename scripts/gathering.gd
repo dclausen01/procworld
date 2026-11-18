@@ -18,6 +18,8 @@ var blocked := false
 var vegetation: Vegetation
 var inventory: Inventory
 var player: Node3D
+## Optional (T38): E gehoert einer Tuer in Reichweite; dann erntet Gathering nicht, egal in welcher Reihenfolge die Knoten E bekommen.
+var builder: Builder
 var clock := 0.0
 ## Knoten: Art, Position, Index in der jeweiligen Vegetationsliste.
 var kinds: Array[StringName] = []
@@ -117,4 +119,6 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if player != null and not blocked and event is InputEventKey and event.pressed and not event.echo \
 			and event.physical_keycode == KEY_E:
+		if builder != null and builder.nearest_door(player.global_position) >= 0:
+			return
 		harvest(player.global_position)

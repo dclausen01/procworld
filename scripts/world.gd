@@ -122,6 +122,8 @@ func _spawn_player() -> void:
 	add_child(builder)
 	builder.setup(terrain, inventory, player.camera)
 	player.builder = builder
+	builder.player = player
+	gathering.builder = builder
 	player.ruins = ruins
 	pois.player = player
 	quest = QuestLog.new()
@@ -151,6 +153,7 @@ func _build_hud() -> void:
 	ui.name = "GameUi"
 	layer.add_child(ui)
 	ui.setup(inventory, builder, player, gathering)
+	builder.notice.connect(func(t): ui.flash(t))
 	ui.quest = quest
 	ui.pois = pois
 

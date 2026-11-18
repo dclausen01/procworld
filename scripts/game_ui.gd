@@ -260,7 +260,7 @@ func _build_panel() -> void:
 	_rows_box.add_theme_constant_override("separation", 4)
 	margin.add_child(_rows_box)
 	_detail = Label.new()
-	_detail.custom_minimum_size = Vector2(0, 44)
+	_detail.custom_minimum_size = Vector2(0, 28)
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_style_label(_detail, 15, COL_DIM)
 	outer.add_child(_detail)
@@ -457,7 +457,7 @@ func _rebuild_panel() -> void:
 func _make_row(r: Dictionary) -> Button:
 	var locked := is_locked(r)
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(0, 52)
+	b.custom_minimum_size = Vector2(0, 46)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.focus_mode = Control.FOCUS_ALL
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -477,7 +477,7 @@ func _make_row(r: Dictionary) -> Button:
 	h.add_theme_constant_override("separation", 12)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(h)
-	h.add_child(_piece_icon(r, Vector2(60, 38), locked))
+	h.add_child(_piece_icon(r, Vector2(56, 34), locked))
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -572,6 +572,8 @@ func _set_blocked(b: bool) -> void:
 		player.ui_blocked = b
 	if gathering != null:
 		gathering.blocked = b
+	if builder != null:
+		builder.blocked = b
 
 ## Frueher als der GUI-Fokus (Tab wuerde sonst als Fokuswechsel verbraucht), vor Spieler und Bauer.
 func _input(event: InputEvent) -> void:

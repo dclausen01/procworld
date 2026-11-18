@@ -16,10 +16,23 @@ const GROUND_TOL := 0.2
 const FLUSH := 4.0  # Modulbreite: angrenzende Böden haben genau diesen Mittenabstand
 
 signal piece_placed(id: StringName, uid: int)
+signal door_toggled(uid: int, open: bool)
+signal notice(text: String)   ## kurze Rueckmeldung ausserhalb des Baumodus (z. B. "Tuer klemmt")
+
+## T38: Tuerblatt. E in DOOR_REACH schaltet das naechste Blatt; das Blatt dreht sich in DOOR_SWING_S, die Kollision
+## wechselt sofort (geschlossen = Wand, offen = Fluegel an der Seite, Mitte frei).
+const DOOR_REACH := 3.0
+const DOOR_SWING_S := 0.2
+const BODY_RADIUS := 0.3
 
 var terrain: HeightField
 var inventory: Inventory
 var camera: Camera3D
+var player: Node3D
+## UI offen: E schaltet keine Tuer.
+var blocked := false
+## Tests/Render koennen die Tuer-Animation selbst mit advance_doors() steuern.
+var auto_animate := true
 var active := false
 var selected: StringName = &"floor"
 var rot := 0
@@ -43,6 +56,7 @@ func restore(saved: Array[Dictionary], next_uid: int) -> void:
 	for uid in _nodes:
 		_nodes[uid].queue_free()
 	_nodes.clear()
+	_leaves.clear()
 	pieces = saved
 	_next_uid = next_uid
 	for p in pieces:
@@ -86,6 +100,8 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 	for m: StringName in r["cost"]:
 		inventory.items[m] = inventory.count(m) - r["cost"][m]
 	var piece := {"uid": _next_uid, "id": id, "pos": plan["pos"], "rot": plan["rot"], "supported": true}
+	if Recipes.has_leaf(r):
+		piece["open"] = false
 	_next_uid += 1
 	pieces.append(piece)
 	_spawn_node(piece)
@@ -107,7 +123,7 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	if not must_replace.is_empty():
 		var old := _find_replaceable(r, aim)
 		if old.is_empty():
-			plan["message"] = "%s braucht eine Wand an der Stelle" % r["name"]
+			plan["message"] = "%s braucht %s an der Stelle" % [r["name"], r.get("needs", "eine Wand")]
 			return plan
 		plan["replace_uid"] = old["uid"]
 		s = {"pos": old["pos"], "rot": old["rot"]}
@@ -160,6 +176,7 @@ func _erase(uid: int) -> bool:
 			if _nodes.has(uid):
 				_nodes[uid].queue_free()
 				_nodes.erase(uid)
+			_leaves.erase(uid)
 			return true
 	return false
 
@@ -231,6 +248,8 @@ func _tint(p: Dictionary) -> void:
 	var pr := Recipes.find(p["id"])
 	var col: Color = pr["color"] if p["supported"] else Color(0.85, 0.12, 0.10)
 	for mi in _nodes[p["uid"]].get_children():
+		if not mi is MeshInstance3D:
+			continue   # Tuerblatt-Drehpunkt (Node3D) behaelt seine eigene Farbe
 		var mat := (mi as MeshInstance3D).material_override as StandardMaterial3D
 		if mat != null:
 			mat.albedo_color = col
@@ -263,7 +282,7 @@ func push_out(p: Vector2, y: float, r: float, head: float, step: float) -> Vecto
 		var pr := Recipes.find(piece["id"])
 		var basis := Basis(Vector3.UP, piece["rot"] * PI * 0.5)
 		var walk := Recipes.walkable(pr)
-		for b: Dictionary in pr["boxes"]:
+		for b: Dictionary in boxes_of(piece):
 			var lo: float = piece["pos"].y + b["c"].y - b["s"].y * 0.5
 			var hi: float = lo + b["s"].y
 			if walk and hi <= y + step + 0.001:
@@ -290,6 +309,15 @@ func push_out(p: Vector2, y: float, r: float, head: float, step: float) -> Vecto
 			var back: Vector3 = basis * Vector3(t.x + b["c"].x, 0, t.y + b["c"].z)
 			p = Vector2(piece["pos"].x + back.x, piece["pos"].z + back.z)
 	return p
+
+## Kollisions-/Trefferboxen eines Moduls: Rezeptboxen plus Tuerblatt im aktuellen Zustand (offen/zu).
+func boxes_of(piece: Dictionary) -> Array:
+	var r := Recipes.find(piece["id"])
+	if not Recipes.has_leaf(r):
+		return r["boxes"]
+	var out: Array = (r["boxes"] as Array).duplicate()
+	out.append(r["leaf"]["open"] if piece.get("open", false) else r["leaf"]["closed"])
+	return out
 
 func piece_by_uid(uid: int) -> Dictionary:
 	for p in pieces:
@@ -488,7 +516,7 @@ func pick(origin: Vector3, dir: Vector3) -> int:
 		var inv := Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse()
 		var o: Vector3 = inv * (origin - p["pos"])
 		var d: Vector3 = inv * dir
-		for b: Dictionary in pr["boxes"]:
+		for b: Dictionary in boxes_of(p):
 			var t := _ray_box(o - b["c"], d, b["s"] * 0.5)
 			if t >= 0.0 and t <= best_t:
 				best = p["uid"]
@@ -516,7 +544,7 @@ func _piece_at_point(q: Vector3) -> int:
 	for p in pieces:
 		var pr := Recipes.find(p["id"])
 		var local: Vector3 = Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse() * (q - p["pos"])
-		for b: Dictionary in pr["boxes"]:
+		for b: Dictionary in boxes_of(p):
 			var d: Vector3 = (local - b["c"]).abs()
 			if d.x <= b["s"].x * 0.5 and d.y <= b["s"].y * 0.5 and d.z <= b["s"].z * 0.5:
 				return p["uid"]
@@ -564,6 +592,26 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 		mi.position = b["c"]
 		mi.material_override = mat
 		root.add_child(mi)
+	if Recipes.has_leaf(r):
+		# Tuerblatt: Drehpunkt an der Angel, Mesh daran (T38). Zustand/Winkel setzt _spawn_node.
+		var leaf: Dictionary = r["leaf"]
+		var pivot := Node3D.new()
+		pivot.name = "Leaf"
+		pivot.position = leaf["hinge"]
+		var lm := StandardMaterial3D.new()
+		var lc: Color = leaf["color"]
+		lm.albedo_color = Color(lc.r, lc.g, lc.b, alpha)
+		lm.roughness = 0.9
+		if alpha < 1.0:
+			lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var mi2 := MeshInstance3D.new()
+		var bm2 := BoxMesh.new()
+		bm2.size = leaf["closed"]["s"]
+		mi2.mesh = bm2
+		mi2.position = leaf["closed"]["c"] - leaf["hinge"]
+		mi2.material_override = lm
+		pivot.add_child(mi2)
+		root.add_child(pivot)
 	return root
 
 func _spawn_node(piece: Dictionary) -> void:
@@ -573,6 +621,78 @@ func _spawn_node(piece: Dictionary) -> void:
 	n.position = piece["pos"]
 	n.rotation.y = piece["rot"] * PI * 0.5
 	_nodes[piece["uid"]] = n
+	if Recipes.has_leaf(r):
+		var target := _leaf_target(piece)
+		_leaves[piece["uid"]] = {"pivot": n.get_node("Leaf"), "angle": target}  # beim Setzen/Laden ohne Animation im Zielzustand
+		(n.get_node("Leaf") as Node3D).rotation.y = target
+
+# ---------------------------------------------------------------- Tuerblatt (T38)
+
+var _leaves := {}   ## uid -> {pivot: Node3D, angle: aktueller Winkel (rad)}
+
+func _leaf_target(piece: Dictionary) -> float:
+	return float(Recipes.find(piece["id"])["leaf"]["angle"]) if piece.get("open", false) else 0.0
+
+## Aktueller sichtbarer Drehwinkel des Blattes (rad); 0 = geschlossen. NAN ohne Tuerblatt.
+func door_angle(uid: int) -> float:
+	return float(_leaves[uid]["angle"]) if _leaves.has(uid) else NAN
+
+## Dreht alle Blaetter um dt Sekunden auf ihren Zielwinkel (gleichmaessig, DOOR_SWING_S fuer den vollen Weg).
+func advance_doors(dt: float) -> void:
+	for uid in _leaves:
+		var p := piece_by_uid(uid)
+		if p.is_empty():
+			continue
+		var st: Dictionary = _leaves[uid]
+		var full := absf(float(Recipes.find(p["id"])["leaf"]["angle"]))
+		var step := full / DOOR_SWING_S * dt
+		st["angle"] = move_toward(float(st["angle"]), _leaf_target(p), step)
+		if is_instance_valid(st["pivot"]):
+			(st["pivot"] as Node3D).rotation.y = st["angle"]
+
+## Naechstes Tuerblatt in DOOR_REACH (waagerecht zur Rahmenmitte, hoechstens 2,5 m Hoehenunterschied) oder -1.
+func nearest_door(p: Vector3) -> int:
+	var best := -1
+	var best_d := DOOR_REACH * DOOR_REACH
+	for pc in pieces:
+		if not Recipes.has_leaf(Recipes.find(pc["id"])):
+			continue
+		var d := Vector2(pc["pos"].x - p.x, pc["pos"].z - p.z).length_squared()
+		if d <= best_d and absf(pc["pos"].y + 1.0 - p.y) <= 2.5:
+			best_d = d
+			best = pc["uid"]
+	return best
+
+## Ueberschneidet ein Koerper (Kreis r, Hoehe 1,5 m ab p.y) das GESCHLOSSENE Blatt? Dann darf nicht zugemacht werden.
+func leaf_blocked_by(piece: Dictionary, p: Vector3, r: float = BODY_RADIUS) -> bool:
+	var leaf: Dictionary = Recipes.find(piece["id"])["leaf"]["closed"]
+	var local: Vector3 = Basis(Vector3.UP, piece["rot"] * PI * 0.5).inverse() * (p - piece["pos"])
+	var q := Vector2(local.x - leaf["c"].x, local.z - leaf["c"].z)
+	var half := Vector2(leaf["s"].x * 0.5, leaf["s"].z * 0.5)
+	var cl := Vector2(clampf(q.x, -half.x, half.x), clampf(q.y, -half.y, half.y))
+	if (q - cl).length() >= r:
+		return false
+	var lo: float = leaf["c"].y - leaf["s"].y * 0.5
+	var hi: float = lo + leaf["s"].y
+	return local.y < hi and local.y + 1.5 > lo
+
+## Schaltet das Blatt um. Zumachen wird abgelehnt, solange `body` (optional) im Durchgang steht.
+## Gibt den neuen Zustand zurueck (true = offen); bei Ablehnung/ohne Blatt den unveraenderten bzw. false.
+func toggle_door(uid: int, body: Vector3 = Vector3(INF, INF, INF), r: float = BODY_RADIUS) -> bool:
+	for pc in pieces:
+		if pc["uid"] != uid:
+			continue
+		if not Recipes.has_leaf(Recipes.find(pc["id"])):
+			return false
+		if pc.get("open", false) and body.x != INF and leaf_blocked_by(pc, body, r):
+			message = "Tuer klemmt: erst aus dem Durchgang treten"
+			notice.emit(message)
+			return true
+		pc["open"] = not pc.get("open", false)
+		message = ""
+		door_toggled.emit(uid, pc["open"])
+		return pc["open"]
+	return false
 
 func _clear_ghost() -> void:
 	if _ghost != null:
@@ -580,7 +700,9 @@ func _clear_ghost() -> void:
 		_ghost = null
 		_ghost_key = ""
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if auto_animate:
+		advance_doors(delta)
 	if not active or camera == null:
 		_clear_ghost()
 		return
@@ -621,6 +743,12 @@ func _captured() -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_E and player != null and not blocked:
+			var door := nearest_door(player.global_position)
+			if door >= 0:
+				toggle_door(door, player.global_position)
+				get_viewport().set_input_as_handled()  # E gehoert der Tuer: kein Ernten daneben
+				return
 		match event.physical_keycode:
 			KEY_B:
 				toggle_build()

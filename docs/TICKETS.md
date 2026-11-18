@@ -951,6 +951,26 @@ Abnahme:
   sind, ohne dass die Wiese zugepflastert wirkt (Sichtprüfung durch Dennis).
 
 
+**Umsetzung (T34):** `scripts/flowers.gd` (`Flowers`, eigener Zufallsstrom, ein `MultiMeshInstance3D`), `shaders/flower.gdshader` (Stiel/Herz aus Vertexfarbe, Blütenblätter aus der Instanzfarbe über
+MultiMesh-Custom-Data, Vertex-Alpha = Blütenmaske), Einbau in `world.gd` (Sperrzonen der Ruinen gelten auch hier). Vier Farben (weiß, gelb, rosa-rot, blau-violett), Stiel 0,5 m, Blüte sechseckig.
+**Standortregeln (Test rechnet sie unabhängig nach):** Feuchte >= 0,5, Neigung <= 0,28 (flacher als Fels, `ROCK_MIN_SLOPE` 0,3), >= 5 m über Wasser/See (der Sandstreifen im Gelände-Shader reicht bis ~4,4 m),
+Höhe <= 100 m (Alpin-Tönung ab 110 m, Schnee ab 165 m). Verteilung: Raster 1,5 m, Flecken aus Cluster-Rauschen (~30 m), je Fleck überwiegend eine Farbe, 20 % abweichend.
+**Messwerte Seed 1337:** 3554 Blumen = 29,5 % der 12061 geeigneten Rasterpunkte, Farbanteile 27,4 / 25,8 / 24,7 / 22,1 %, höchstens 42 je 10x10-m-Zelle, niedrigste Blume 5,0 m über Wasser, höchste 99,7 m,
+steilste 0,28; Seed 42: 2680. **Belegt:** `_test_flowers` (Determinismus, anderer Seed, Standortregeln, Sand/Schnee-Grenzen, nicht zugepflastert, alle vier Farben 10-50 %, Sperrzone, genau ein MultiMesh,
+Mesh-Maske, Material); Render `22_flowers.png` (aus Bodennähe, Zelle mit 19 Blumen): 7,81 % der Pixel ändern sich gegen das Bild ohne Blumen, alle vier Farben im Bild (weiß 959, gelb 90, rot 11, blau 1059 Pixel),
+**Draw-Calls +1** (43 gegen 42). Gesamtzahlen im Vollrender: 01_overview 104, 02_summit 72, 03_coast 38, 04_lakes 40, 08_forest 31, 10_meadow 46 (ohne Gras 44); gegenüber dem T24-Stand (95/65/34/39/30/45)
+kommen die Zugewinne aus T33 (Ruinen) und T34 (+1 gemessen), der Anteil von T33 ist nicht einzeln aufgeschlüsselt. Bilder `renders/22_flowers.png`, `22_flowers_none.png` (Sichtprüfung durch mich, Urteil durch Dennis offen).
+**Fehler beim Bau (behoben):** Die Blumen waren zuerst unsichtbar (0 Pixel, 0 Draw-Calls). Ursache (belegt): `visibility_range_end` misst zur Mitte des MultiMesh (hier: ganze Karte), nicht zur einzelnen Blume; weiter als
+~140 m von der Kartenmitte war alles weg. Ohne Sichtweite sichtbar. Der erste Verteilungswurf hatte nur ~700 Blumen und ungleiche Farben (5-45 %), jetzt Raster 1,5 m und periodische Farbabbildung. Der T33-Render
+zählt goldene Pixel für das Fundstück und erkannte gelbe Blumen mit: im T33-Render sind die Blumen jetzt ausgeblendet.
+**BEFUND AUSSERHALB T34 (nicht behoben, bitte entscheiden):** Dieselbe Konstruktion (`visibility_range_end` an einem kartenweiten MultiMesh) steckt in `Vegetation._make_instance`: Fern-Gras (160 m), Büsche (300 m), Felsen (400 m).
+In einer Minimalszene reproduziert: Instanzen 3 m vor der Kamera, Knoten-Mitte 250 m entfernt, `visibility_range_end` 160 -> 0 sichtbare Pixel (ohne Sichtweite 67161). Folge (vermutet, **im echten Spiel nicht gemessen**): weit von der
+Kartenmitte fehlen Fern-Gras (ausser dem Nah-Gras im 40-m-Umkreis) sowie Büsche und Felsen, also auch die sammelbaren Knoten, jenseits ~300/400 m; die Ernte selbst funktioniert unabhängig vom Anzeigen. Abhilfe wäre Chunking
+oder Entfernen der Sichtweite; eigenes Ticket, wenn Dennis es will.
+**Nicht belegt / Grenzen:** Instanzfarben lassen sich headless nicht zurücklesen (Dummy-Renderer liefert 0): sie sind nur über den Render belegt; Blumen wiegen sich nicht im Wind (statisch, bewusst: T27 betrifft Gras);
+der Anteil 7,81 % liegt nah an der Obergrenze 8 % des Checks (dichteste Zelle, 5 m Abstand); Blüten sind flache Sechsecke (Stil offen); der komplette Render wurde nach dem Fix nur für t33/t34 einzeln wiederholt (die übrigen
+41 Checks liefen vor dem Fix grün); keine Prüfung auf Mac/Windows-Builds; Blumen gelten auch in Ruinen-Sperrzonen nicht (Test).
+
 ## T35 — Werkbank und Werkbank-Stufe
 
 Werkbank als baubares Modul (4 Holz, 4 Stein). Rezepte mit `unlock: werkbank`
@@ -1002,26 +1022,26 @@ Abnahme:
 - Der Zustand (offen/zu) steht im Spielstand und überlebt Speichern und Laden.
 - Zwei Türen nebeneinander öffnen unabhängig voneinander.
 
-**Umsetzung (T34):** `scripts/flowers.gd` (`Flowers`, eigener Zufallsstrom, ein `MultiMeshInstance3D`), `shaders/flower.gdshader` (Stiel/Herz aus Vertexfarbe, Blütenblätter aus der Instanzfarbe über
-MultiMesh-Custom-Data, Vertex-Alpha = Blütenmaske), Einbau in `world.gd` (Sperrzonen der Ruinen gelten auch hier). Vier Farben (weiß, gelb, rosa-rot, blau-violett), Stiel 0,5 m, Blüte sechseckig.
-**Standortregeln (Test rechnet sie unabhängig nach):** Feuchte >= 0,5, Neigung <= 0,28 (flacher als Fels, `ROCK_MIN_SLOPE` 0,3), >= 5 m über Wasser/See (der Sandstreifen im Gelände-Shader reicht bis ~4,4 m),
-Höhe <= 100 m (Alpin-Tönung ab 110 m, Schnee ab 165 m). Verteilung: Raster 1,5 m, Flecken aus Cluster-Rauschen (~30 m), je Fleck überwiegend eine Farbe, 20 % abweichend.
-**Messwerte Seed 1337:** 3554 Blumen = 29,5 % der 12061 geeigneten Rasterpunkte, Farbanteile 27,4 / 25,8 / 24,7 / 22,1 %, höchstens 42 je 10x10-m-Zelle, niedrigste Blume 5,0 m über Wasser, höchste 99,7 m,
-steilste 0,28; Seed 42: 2680. **Belegt:** `_test_flowers` (Determinismus, anderer Seed, Standortregeln, Sand/Schnee-Grenzen, nicht zugepflastert, alle vier Farben 10-50 %, Sperrzone, genau ein MultiMesh,
-Mesh-Maske, Material); Render `22_flowers.png` (aus Bodennähe, Zelle mit 19 Blumen): 7,81 % der Pixel ändern sich gegen das Bild ohne Blumen, alle vier Farben im Bild (weiß 959, gelb 90, rot 11, blau 1059 Pixel),
-**Draw-Calls +1** (43 gegen 42). Gesamtzahlen im Vollrender: 01_overview 104, 02_summit 72, 03_coast 38, 04_lakes 40, 08_forest 31, 10_meadow 46 (ohne Gras 44); gegenüber dem T24-Stand (95/65/34/39/30/45)
-kommen die Zugewinne aus T33 (Ruinen) und T34 (+1 gemessen), der Anteil von T33 ist nicht einzeln aufgeschlüsselt. Bilder `renders/22_flowers.png`, `22_flowers_none.png` (Sichtprüfung durch mich, Urteil durch Dennis offen).
-**Fehler beim Bau (behoben):** Die Blumen waren zuerst unsichtbar (0 Pixel, 0 Draw-Calls). Ursache (belegt): `visibility_range_end` misst zur Mitte des MultiMesh (hier: ganze Karte), nicht zur einzelnen Blume; weiter als
-~140 m von der Kartenmitte war alles weg. Ohne Sichtweite sichtbar. Der erste Verteilungswurf hatte nur ~700 Blumen und ungleiche Farben (5-45 %), jetzt Raster 1,5 m und periodische Farbabbildung. Der T33-Render
-zählt goldene Pixel für das Fundstück und erkannte gelbe Blumen mit: im T33-Render sind die Blumen jetzt ausgeblendet.
-**BEFUND AUSSERHALB T34 (nicht behoben, bitte entscheiden):** Dieselbe Konstruktion (`visibility_range_end` an einem kartenweiten MultiMesh) steckt in `Vegetation._make_instance`: Fern-Gras (160 m), Büsche (300 m), Felsen (400 m).
-In einer Minimalszene reproduziert: Instanzen 3 m vor der Kamera, Knoten-Mitte 250 m entfernt, `visibility_range_end` 160 -> 0 sichtbare Pixel (ohne Sichtweite 67161). Folge (vermutet, **im echten Spiel nicht gemessen**): weit von der
-Kartenmitte fehlen Fern-Gras (ausser dem Nah-Gras im 40-m-Umkreis) sowie Büsche und Felsen, also auch die sammelbaren Knoten, jenseits ~300/400 m; die Ernte selbst funktioniert unabhängig vom Anzeigen. Abhilfe wäre Chunking
-oder Entfernen der Sichtweite; eigenes Ticket, wenn Dennis es will.
-**Nicht belegt / Grenzen:** Instanzfarben lassen sich headless nicht zurücklesen (Dummy-Renderer liefert 0): sie sind nur über den Render belegt; Blumen wiegen sich nicht im Wind (statisch, bewusst: T27 betrifft Gras);
-der Anteil 7,81 % liegt nah an der Obergrenze 8 % des Checks (dichteste Zelle, 5 m Abstand); Blüten sind flache Sechsecke (Stil offen); der komplette Render wurde nach dem Fix nur für t33/t34 einzeln wiederholt (die übrigen
-41 Checks liefen vor dem Fix grün); keine Prüfung auf Mac/Windows-Builds; Blumen gelten auch in Ruinen-Sperrzonen nicht (Test).
-
+**Umsetzung (T38):** Rezept `doorleaf` („Tuerblatt“, `data/recipes.gd`, Hotbar-Platz 5, hinter dem Dach, damit Platz 1-4 stabil bleiben): Rahmen = `boxes`, beweglicher Flügel = `leaf` (Angel links bei x -1,5,
+Öffnungswinkel -90 Grad, Kollisionsbox je Zustand `closed`/`open`). Ersetzt einen Tür-Rahmen wie dieser die Wand (Rahmen wird voll erstattet: 3 Holz + 1 Faser; Tuerblatt kostet 5 Holz + 1 Faser, netto 2 Holz).
+`unlock` ist leer = von Anfang an frei (Stufe 0); das Format `{ "art": "start" }` aus `docs/tech-tree.md` folgt mit T35-T37, wenn `unlock` ausgewertet wird. `Builder`: Zustand `open` am Modul, `boxes_of(piece)` für Kollision/Pick/Treffer,
+`toggle_door`, `nearest_door` (3 m), `leaf_blocked_by`, `advance_doors` (gleichmäßig, 0,2 s für 90 Grad; Tests/Render steuern es mit `auto_animate = false` selbst), Signale `door_toggled`, `notice`. E gehört der Tür:
+`Gathering.builder` verzichtet auf das Ernten, solange eine Tür in Reichweite ist (unabhängig von der Knotenreihenfolge). Offenes Panel sperrt E auch für Türen (`Builder.blocked`). Savegame: `open` je Türblatt;
+Spielstände ohne das Feld laden mit geschlossenen Türen; keine Versionserhöhung nötig (Feld optional).
+**Belegt (`_test_doorleaf_input`, `_test_doorleaf_savegame`, `tools/test.sh` grün, echte Eingabeereignisse):** Rezept gültig und frei; Platzierung nur im Rahmen (Meldung „Tuerblatt braucht einen Tuer-Rahmen an der Stelle“), ersetzt ihn, Kosten und
+Erstattung stimmen, kein zweites Blatt im selben Modul; **geschlossen blockiert** einen Spieler, der mit echten `PlayerController.step`-Schritten läuft (Stopp bei z +0,35 vor der Türebene), **E-Taste** öffnet, Winkel springt nicht
+(max. 0,131 rad je Bild, 12-13 Bilder = ~0,2 s, monoton, nach 0,1 s ungefähr halb offen), der sichtbare Knoten dreht mit, **offen: Mitte passierbar** (Spieler läuft hindurch); Zumachen im Durchgang wird abgelehnt („Tuer klemmt“), nach dem
+Heraustreten geht es; offenes Panel sperrt; E neben der Tür erntet nicht, weit weg erntet es (Gegenprobe); **zwei Türen nebeneinander** schalten unabhängig (A offen passierbar, B zu blockiert, B schalten lässt A offen); Abriss erstattet 5 Holz + 1 Faser;
+Spielstand: offen/zu je Tür, Winkel nach dem Laden sofort im Zielzustand, Kollision nach dem Laden stimmt, Rundlauf byte-gleich, alter Spielstand ohne Feld = geschlossen. **Die Tests können scheitern:** fünf absichtliche Fehler (Blatt kollidiert immer
+geschlossen, Schwenkzeit winzig, Zumachen im Durchgang erlaubt, `open` nicht gespeichert, Ernte ignoriert die Tür) wurden jeweils rot (der vierte über einen Skriptfehler, den die gehärtete `test.sh` meldet).
+**Echte Szene (`tools/door_check.sh`, Xvfb/Vulkan):** Tür per Rahmen gesetzt, Hotbar-Platz 5, geschlossen blockiert (Szenenverdrahtung `builder.player`), E öffnet, Bilder `renders/24_door_closed/mid/open.png` (offen gegen geschlossen 91463 Pixel, Zwischenstellung
+unterscheidet sich von beiden Endlagen: 85611 / 111005), offen passierbar, E schließt, Animation läuft in Echtzeit von selbst. Bilder von mir gesehen (Blatt schwingt an der linken Angel zur Kamera hin).
+**Fehler beim Bau (behoben):** `_tint` (Rotfärbung nicht gestützter Module) griff auf den neuen Blatt-Knoten zu (Skriptfehler); mit sechs Rezepten passten nicht mehr alle Reihen ins Panel: Reihen 52 -> 46 px, Detailzeile 44 -> 28 px (`ui_check` prüft das weiter).
+Der erste `door_check` stand an einem Hang mit 8 m Spanne (Rahmen hing halb in der Luft); Suche jetzt im 160-m-Umkreis, 1,48 m Spanne.
+**Nicht belegt / Grenzen:** Das Blatt kollidiert nur diskret: sobald E gedrückt ist, gilt der Zielzustand, während es sich noch dreht (0,2 s); wer im Schwenkbereich auf der Rückseite (+z) steht, wird beim Schließen nicht geprüft (nur der Durchgang selbst),
+das Blatt kann dann durch ihn schwingen. Geöffnet ragt das Blatt 3 m aus der Wandebene (als dünne Box kollidierend). Das Symbol von Tuerblatt gleicht dem Tür-Rahmen. Das Blatt ist 3 m breit (die ganze Öffnung), kein schmales Türblatt in einem breiten Rahmen
+(Stilfrage). E für Fundstücke (`Pois`) weicht einer Tür in Reichweite nicht aus (Ruinen haben keine gebauten Türen, aber ein Spieler könnte beides in 3 m haben). Kein Ton, keine Handbewegung; echte Tastatur/Maus nicht erprobt; kein Vollrender nach T38
+(`ui_check`, `photo_check`, `door_check` laufen grün).
 
 ## T39 — Unsichtbare sammelbare Knoten in der Ferne (Befund aus T34)
 

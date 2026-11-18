@@ -42,6 +42,23 @@ const ALL := [
 		"cost": {&"wood": 2, &"fiber": 2}, "unlock": {}, "color": Color(0.45, 0.22, 0.16),
 		"boxes": [{"c": Vector3(0, 0.75, 0), "s": Vector3(4, 1.5, 4)}],
 	},
+	{
+		# T38: Tuerblatt in einem Tuer-Rahmen (ersetzt ihn). Rahmen = `boxes`, beweglicher Fluegel = `leaf`:
+		# Angel (lokal), Kollisionsbox geschlossen/offen, Oeffnungswinkel um Y. Stufe 0 (`unlock` leer = immer frei).
+		"id": &"doorleaf", "name": "Tuerblatt", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "replaces": [&"door"],
+		"needs": "einen Tuer-Rahmen",
+		"cost": {&"wood": 5, &"fiber": 1}, "unlock": {}, "color": Color(0.50, 0.36, 0.20),
+		"boxes": [
+			{"c": Vector3(-1.75, 1.5, 0), "s": Vector3(0.5, 3, 0.25)},
+			{"c": Vector3(1.75, 1.5, 0), "s": Vector3(0.5, 3, 0.25)},
+			{"c": Vector3(0, 2.5, 0), "s": Vector3(3, 1, 0.25)},
+		],
+		"leaf": {
+			"hinge": Vector3(-1.5, 0, 0), "angle": -PI * 0.5, "color": Color(0.40, 0.26, 0.13),
+			"closed": {"c": Vector3(0, 1.0, 0), "s": Vector3(3.0, 2.0, 0.1)},
+			"open": {"c": Vector3(-1.5, 1.0, 1.5), "s": Vector3(0.1, 2.0, 3.0)},
+		},
+	},
 ]
 
 ## Zusätzliche Rezepte zur Laufzeit (Tech-Tree, Mods, Tests): kommen in dieselbe
@@ -74,6 +91,9 @@ static func valid(r: Dictionary) -> bool:
 		if int(r["cost"][m]) <= 0:
 			return false
 	return true
+
+static func has_leaf(r: Dictionary) -> bool:
+	return r.has("leaf")
 
 static func find(id: StringName) -> Dictionary:
 	for r: Dictionary in list():

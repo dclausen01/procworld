@@ -35,7 +35,10 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		items[str(k)] = int(inv.items[k])
 	var pieces := []
 	for p in builder.pieces:
-		pieces.append({"uid": p["uid"], "id": str(p["id"]), "pos": _v3(p["pos"]), "rot": p["rot"]})
+		var sp := {"uid": p["uid"], "id": str(p["id"]), "pos": _v3(p["pos"]), "rot": p["rot"]}
+		if p.has("open"):
+			sp["open"] = bool(p["open"])   # Tuerblatt offen/zu (T38); aeltere Spielstaende ohne Feld laden geschlossen
+		pieces.append(sp)
 	var regrow := []
 	for id in gathering.regrow_at.size():
 		if gathering.regrow_at[id] > 0.0:
@@ -145,8 +148,11 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 		inv.items[StringName(k)] = int(d["inventory"][k])
 	var pieces: Array[Dictionary] = []
 	for p in d["builder"]["pieces"]:
-		pieces.append({"uid": int(p["uid"]), "id": StringName(p["id"]), "pos": _to_v3(p["pos"]),
-				"rot": int(p["rot"]), "supported": true})
+		var np := {"uid": int(p["uid"]), "id": StringName(p["id"]), "pos": _to_v3(p["pos"]),
+				"rot": int(p["rot"]), "supported": true}
+		if Recipes.has_leaf(Recipes.find(np["id"])):
+			np["open"] = bool(p.get("open", false))
+		pieces.append(np)
 	builder.restore(pieces, int(d["builder"]["next_uid"]))
 	var regrow := {}
 	for e in d["gathering"]["regrow"]:
