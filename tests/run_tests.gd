@@ -46,6 +46,7 @@ func _initialize() -> void:
 	_test_sfx_wind()
 	_test_feedback_logic()
 	_test_harvest_signal()
+	_test_photo()
 	# Eingabetests brauchen Nodes im Baum: erst nach dem ersten Frame (root ist in _initialize noch nicht im Baum).
 	await _test_remove_input()
 	if failures.is_empty():
@@ -1635,3 +1636,26 @@ func _test_harvest_signal() -> void:
 	_expect(calls.size() == 1 and calls[0][0] == id and calls[0][1] == &"stone" and calls[0][2] == 3 and calls[0][3] == g.positions[id], "T29: harvested-Signal falsch: %s" % str(calls))
 	g.harvest(g.positions[id])
 	_expect(calls.size() == 1, "T29: Signal ohne Ernte (leerer Knoten)")
+
+
+# ---------------------------------------------------------------- T30 Foto
+
+func _test_photo() -> void:
+	var dt := {"year": 2026, "month": 11, "day": 8, "hour": 7, "minute": 5, "second": 9}
+	_expect(Photo.filename(1337, dt) == "procworld_1337_20261108_070509.png", "T30: Dateiname %s" % Photo.filename(1337, dt))
+	var dir := "user://test_photos"
+	_expect(not DirAccess.dir_exists_absolute(dir) or DirAccess.get_files_at(dir).is_empty(), "T30: Testordner nicht leer")
+	var img := Image.create(64, 48, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.2, 0.4, 0.6))
+	img.set_pixel(10, 20, Color(1, 0, 0))
+	var p1 := Photo.save(img, dir, "a.png")
+	var p2 := Photo.save(img, dir, "a.png")
+	var p3 := Photo.save(img, dir, "a.png")
+	_expect(p1 == dir + "/a.png" and p2 == dir + "/a_2.png" and p3 == dir + "/a_3.png", "T30: Kollision: %s %s %s" % [p1, p2, p3])
+	var back := Image.load_from_file(p1)
+	_expect(back != null and back.get_size() == img.get_size() and back.get_pixel(10, 20).is_equal_approx(Color(1, 0, 0)) and back.get_pixel(0, 0).is_equal_approx(img.get_pixel(0, 0)), "T30: Foto nach Speichern anders")
+	_expect(Photo.save(null, dir, "n.png") == "" and Photo.save(Image.new(), dir, "n.png") == "", "T30: leeres Bild nicht abgelehnt")
+	_expect(Photo.save(img, "/proc/nicht/schreibbar", "x.png") == "", "T30: nicht schreibbarer Pfad kein Fehler")
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)

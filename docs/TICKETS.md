@@ -727,3 +727,30 @@ Spiel (nur Klänge und Aufrufe geprüft). **Beurteilung auf dem Mac:** `tools/so
 Stellschrauben im Code: `Feedback.WIND_DB`, Schritt `volume_db` -8, Ernte -4, `STRIDE_*`.
 **Nicht geprüft:** Partikel in Bewegung (nur Standbild kurz nach dem Ausbruch), Popup-Grösse im Spiel (im Render
 bei 4 m ca. 230 px breit), Wackeln am Bildschirm.
+
+## T30 — Foto-Taste
+
+Ziel: F12 speichert ein Bild der Spielansicht ohne HUD als PNG.
+
+Abnahme:
+- `Photo` (`scripts/photo.gd`): Dateiname `procworld_<seed>_<JJJJMMTT>_<HHMMSS>.png`, Zielordner `user://photos/`
+  (wird angelegt); existiert der Name schon (zwei Fotos in einer Sekunde), wird `_2`, `_3` … angehängt, nie überschrieben.
+  Test: Namensformat, Eindeutigkeit, Speichern/Wiederlesen eines Bildes (Grösse und Pixel gleich), Ordner entsteht,
+  nicht schreibbarer Pfad gibt Fehler statt Absturz.
+- Im Spiel: F12 blendet das HUD für genau die Aufnahme aus, nimmt das fertig gezeichnete Bild, blendet es wieder ein,
+  zeigt „Foto gespeichert: <Pfad>“. Doppelte F12 während einer Aufnahme wird ignoriert.
+- Render-/Skriptnachweis (`tools/photo_check.sh`, echte Spielszene, Zeit/Wind eingefroren): Foto ≠ Bildschirmbild mit HUD
+  nur im HUD-Rechteck; ausserhalb exakt 0 abweichende Pixel; Foto hat Fenstergrösse; HUD danach wieder sichtbar.
+- Bestehende Tests/Renders unverändert grün.
+
+**Umsetzung (T30):** `scripts/photo.gd` (`Photo.filename`, `Photo.save` mit `_2`/`_3`-Suffix statt Überschreiben, Fehler
+als `""`), `World.take_photo()` (F12; HUD-Layer aus → `frame_post_draw` abwarten → Bild holen → HUD an → speichern →
+Meldung mit Pfad; `_photo_busy` verwirft eine zweite Aufnahme). Ordner `user://photos/` (unter Mac:
+`~/Library/Application Support/Godot/app_userdata/<Projektname>/photos/`, unter Linux `~/.local/share/godot/app_userdata/…`).
+**Belegt:** `tools/test.sh` grün (`_test_photo`: Name, Kollision, Wiederlesen mit Pixelvergleich, leeres Bild, nicht
+schreibbarer Pfad). `tools/photo_check.sh` in der echten Spielszene (Xvfb/Vulkan, Zeit/Wind eingefroren): Foto 1280x720,
+gegen das Bildschirmbild mit HUD weichen 5554 Pixel ab, **alle** im HUD-Rechteck, 0 ausserhalb; HUD danach wieder sichtbar;
+zweite gleichzeitige Aufnahme wird verworfen. **Grenzen:** Echter F12-Tastendruck nicht ausgelöst (Aufruf von
+`take_photo()` im Skript); „Kein Überschreiben“ im Skript nur über unterschiedliche Sekunden belegt, die
+Kollisionslogik selbst im Unit-Test; Popups/Partikel (Weltobjekte) bleiben im Foto, nur das HUD fehlt; keine
+Auflösungswahl (Fenstergrösse), kein Foto im Startmenü; Mac-Pfad aus der Godot-Doku abgeleitet, nicht geprüft.

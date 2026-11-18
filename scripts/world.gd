@@ -137,6 +137,7 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "Hud"
 	add_child(layer)
+	_hud_layer = layer
 	hud_label = Label.new()
 	hud_label.position = Vector2(16, 12)
 	hud_label.add_theme_font_size_override("font_size", 20)
@@ -146,7 +147,7 @@ func _build_hud() -> void:
 
 func _process(delta: float) -> void:
 	if hud_label != null:
-		hud_label.text = inventory.hud_text() + "\n[E] ernten   " + builder.hud_text() + "   [F5] speichern   [M] Ton aus/an"
+		hud_label.text = inventory.hud_text() + "\n[E] ernten   " + builder.hud_text() + "   [F5] speichern   [M] Ton aus/an   [F12] Foto"
 		if _save_msg_t > 0.0:
 			_save_msg_t -= delta
 			hud_label.text += "\n" + _save_msg
@@ -170,8 +171,28 @@ func save_game() -> bool:
 	return ok
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5:
-		save_game()
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F5:
+			save_game()
+		elif event.keycode == KEY_F12:
+			take_photo()
+
+var _photo_busy := false
+var _hud_layer: CanvasLayer
+
+## T30: Foto der Spielansicht ohne HUD. Gibt den Dateipfad oder "" (Fehler / schon eine Aufnahme aktiv).
+func take_photo() -> String:
+	if _photo_busy or player == null or _hud_layer == null:
+		return ""
+	_photo_busy = true
+	_hud_layer.visible = false
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	_hud_layer.visible = true
+	var path := Photo.save(img, Photo.DIR, Photo.filename(config.world_seed, Time.get_datetime_dict_from_system()))
+	_toast("Foto gespeichert: " + ProjectSettings.globalize_path(path) if path != "" else "Foto fehlgeschlagen")
+	_photo_busy = false
+	return path
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
