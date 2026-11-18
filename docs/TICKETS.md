@@ -144,3 +144,22 @@ Abnahme:
   (geschlossene, wasserdichte Oberfläche).
 - Render aus der Nähe von unten zeigt kein hohles Inneres.
 - Baum-Silhouette und -Anzahl bleiben, Vegetationstests aus T4 bleiben grün.
+
+## T11 — Schwimmen: tiefer eintauchen
+
+Rückmeldung von Dennis nach T8: "schwimmen ist noch nicht tief genug". Bei T8
+lag das Auge 0,30 m über der Wasseroberfläche.
+
+Ziel: Der Schwimmzustand wirkt wie ein Körper im Wasser, nicht wie ein
+stehender Läufer. Die Augenhöhe über der Oberfläche soll deutlich kleiner sein
+und einstellbar, ohne dass die Kamera unter Wasser gerät (die Wasserfläche ist
+eine flache Ebene, von unten sieht sie falsch aus).
+
+Abnahme:
+- Augenhöhe über Wasser im Schwimmzustand ≤ 0,12 m, > 0,0 m; an Land
+  unverändert 1,7 m.
+- Der Wert ist ohne Codeänderung einstellbar (Export/Config), im Bericht nennen.
+- Neue Render-Pose `12_swim` aus der Schwimm-Augenposition: Wasserlinie quer
+  durchs Bild sichtbar, Ufer/Berge darüber erkennbar. Bild mitliefern.
+- Alle bisherigen Schwimm-Tests (Tempo, Zyklus, kein Sprung, Sprint) bleiben
+  grün; die Schwelle für die Augenhöhe im Test wird auf den neuen Wert gezogen.
