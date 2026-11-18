@@ -389,11 +389,114 @@ Abnahme:
 - Refund beim Abriss entspricht der Tür, nicht der Wand.
 
 **Umsetzung (T19):** Neues Rezeptfeld `replaces` (Tür: `[&"wall"]`). Setzen läuft über
-`Builder._plan()` (prüft ohne Änderung, auch für den Geist): bei `replaces` wird da
+`Builder._plan()` (prüft ohne Änderung, auch für den Geist): bei `replaces` wird das Modul
+dieser Art unter dem Zielpunkt gesucht (Grundfläche + 0,4 m Rand, Höhe, nächstes gewinnt),
+Position und Drehung werden von der Wand übernommen, die Wand wird erstattet und die Tür
+bezahlt (Fehlmenge rechnet die Erstattung ein). Ohne Wand: nichts gesetzt, nichts abgezogen,
+HUD "Tuer-Rahmen braucht eine Wand an der Stelle". Eine Tür ersetzt weder Boden noch Tür.
+Abriss gibt die Tür zurück (3 Holz, 1 Faser), nicht die Wand.
+**Folge für bestehende Tests/Render:** Türen ohne Wand werden jetzt abgelehnt; die Tests
+(Raster, Refund, Fehlmenge, Begehbarkeit) und die Hütte in Render 14 setzen erst eine Wand.
+Test `_test_door_in_wall`: Modulzahl bleibt gleich, nur die gezielte Wand wird getauscht,
+Kosten/Refund, Mitte passierbar, Wandrest blockiert, ohne Wand/auf Boden abgelehnt.
 
-... [OUTPUT TRUNCATED - 6,962 chars omitted out of 56,890 total] ...
+## T20 — Gebautes wieder abreißen
 
-ap.md)
+Problem: Nach T15 lässt sich Gebautes nicht mehr entfernen (Rechtsklick).
+
+Ziel: Rechtsklick auf ein gesetztes Modul entfernt es und erstattet das
+Material zurück.
+
+Abnahme:
+- Test auf Eingabeebene: ein konstruiertes Rechtsklick-Event an den Builder
+  entfernt das Modul unter dem Mauszeiger (nicht nur ein API-Aufruf).
+- Material wird voll erstattet, Vorrat wird nie negativ.
+- Der Rechtsklick im Baumodus verändert die Kamera nicht.
+- Ursache im Bericht nennen (warum es nach T15 nicht mehr ging).
+
+**Umsetzung (T20):** *Ursache (belegt, aber nicht sicher die einzige):* Rechtsklick entfernte über
+`raycast()` das Modul, bei dem der Strahl *zuerst* auftraf — und der Strahl bricht am Gelände ab.
+Böden liegen am Hang bündig bzw. halb eingegraben (Oberkante nur ~0,1 m über dem Gelände,
+an der Bergseite darunter); beim Blick auf den Boden, auf dem man steht oder vor dem man steht,
+trifft der Strahl das Gelände vor dem Boden: Treffer `uid = -1`, `secondary_click(-1)` tut nichts —
+ohne jede Meldung. Der Test gibt genau das aus (raycast-uid -1, Boden-Oberkante 54,50 m, Gelände
+54,36 m). Seit T15 steht man auf Böden und läuft nicht mehr durch Wände, also zielt man öfter auf
+diese flachen, bodennahen Module. Vorher waren alle Tests API-Aufrufe (`remove(uid)`), die diesen
+Weg nie berührten. Was ich *nicht* reproduzieren konnte: eine einzelne frei stehende Wand
+lässt sich per Event (auch in der vollständigen Welt-Szene) problemlos entfernen. Falls bei dir
+auch Wände nicht gingen, ist die Ursache eine andere — bitte mit Position/Modul melden.
+*Fix:* `Builder.pick()` (Strahl gegen jede Quader-Box, Treffer zählt auch bis 1,5 m Strahllänge
+hinter dem Geländetreffer); Rechtsklick nutzt `pick`, Linksklick weiter `raycast` (Setzpunkt).
+*Eingabeebene:* `_test_remove_input` baut Spieler + Builder in den echten Baum, setzt echte
+`InputEventMouseButton`s über `root.push_input` ab: Wand unter dem Fadenkreuz weg, Material voll
+zurück (Holz +3, nie negativ), Kamera-Transform/yaw/pitch unverändert, Klick ins Leere, ohne
+Baumodus und ohne gefangene Maus ändert nichts; Boden unter den Füßen bei 50° Blick nach unten;
+Hütte aus Boden + 2 Wänden: jedes Modul aus vier Richtungen anvisiert und entfernt.
+Dafür nötig: Der Headless-Display-Server meldet nie `MOUSE_MODE_CAPTURED`, deshalb gibt es
+`Builder.force_captured` (nur Tests). Außerdem läuft root in `_initialize` noch nicht im Baum:
+dieser eine Test wartet einen Frame (`await`). Nebenbefund: die Kamera-Neigung (`pitch`) wird nur
+in der Mausbewegung auf die Kamera geschrieben, nicht in `step()` — Tests müssen sie selbst setzen.
+
+## T21 — HUD grafischer (später, noch nicht umsetzen)
+
+Dennis: "Das HUD ist erstmal zum Testen gut, mittelfristig sollte es etwas
+grafischer werden." Nicht jetzt bauen, nur im Blick behalten.
+
+# M5 — Rückmeldung aus der dritten Spielrunde
+
+## T22 — Steine in Haufen, Faser abseits der Bäume
+
+Rückmeldung: Steine sollen immer in Haufen liegen (nicht einzeln verteilt),
+Büsche für Faser in kleinen Gruppen abseits von Bäumen stehen.
+
+Abnahme:
+- Test: Felsen treten in Gruppen auf — mindestens 80 % aller Felsen haben
+  einen Nachbarn im Umkreis von 8 m; Gruppen sind deterministisch.
+- Test: Büsche meiden Baumstandorte (Mindestabstand im Bericht genannt) und
+  bilden selbst Gruppen.
+- Gesamtzahlen bleiben in der bisherigen Grössenordnung, Ernte funktioniert
+  unverändert (T12-Tests grün).
+
+**Umsetzung (T22):** `_scatter_nodes` streut Felsen als Haufen: je Raster-Zelle (10 m) mit
+Wahrscheinlichkeit 0,12 ein Mittelpunkt (Hangbedingungen wie zuvor) plus 2-4 Satelliten im Ring
+1,4-3,5 m (jeder muss selbst Hang/Wasser/Hoehe erfuellen). Buesche: Mittelpunkt (Feuchte wie
+zuvor, P 0,30) plus 1-3 Satelliten im Ring 1,5-3,5 m; jeder Busch haelt `BUSH_TREE_MIN` = 6 m
+zu jedem Baumstandort (Kronenradius bis ~3,7 m). Zufall wird je Zelle in fester Menge gezogen
+(deterministisch); Baeume und Gras unveraendert (443 / 7699). **Messwerte Seed 1337:** Felsen 2840
+(vorher 2763), 97,6 % mit Nachbar < 8 m; Buesche 592 (vorher 579), 94,4 % mit Nachbar < 4 m,
+kleinster Busch-Baum-Abstand 6,02 m. `_test_alignment` pinnt die neuen Zahlen, `_test_clusters`
+neu, T12-Ernte gruen.
+
+## T23 — Dachrichtung kontrollierbar
+
+Problem: Dächer rasten in einer Richtung ein, die sich nicht steuern lässt.
+
+Ziel: Die Ausrichtung des Dachs ist vor dem Setzen sichtbar und wird so
+gesetzt, wie sie angezeigt wird.
+
+Abnahme:
+- Test: R dreht den Dach-Ghost in 90-Grad-Schritten; das gesetzte Modul hat
+  exakt die Ausrichtung des Ghosts (alle vier Richtungen geprüft).
+- Test: Ohne Drehung bleibt das bisherige Verhalten (Dach folgt der Wand).
+- Render `15_roof`: vier Dächer in vier Ausrichtungen nebeneinander, damit die
+  Richtungen vergleichbar sind.
+
+**Umsetzung (T23):** *Befund:* Im Code gab es keinen Mechanismus "Dach folgt der Wand" — `_snap_floor`
+gibt fuer das Dach immer die Drehung `rot` des Builders zurueck (R dreht sie), die Wand-Drehung geht
+nicht ein. Ein Fehler zwischen Geist und gesetztem Modul war nicht zu finden (Test unten ist gruen,
+ohne dass am Setzen etwas zu aendern war). Deshalb: Der Geist-Weg wurde in `Builder.ghost_target(aim)`
+gezogen (Geist und Setzen teilen eine Quelle). Das *bisherige Verhalten* ist damit "Dach ohne
+Drehung = Ausrichtung 0, unabhaengig von der Wand"; das ist im Test festgeschrieben, nicht "folgt
+der Wand". Falls Dennis ein automatisches Mitdrehen mit der Wand will, ist das ein neues Ticket.
+Moegliche Ursache fuer den Eindruck "nicht steuerbar": Der Geist ist einfarbig, die Neigung am
+flachen Prisma ist schwer lesbar; ein Richtungshinweis am Geist waere eine Verbesserung (nicht gebaut).
+*Tests:* `_test_roof_rotation` — Wand Nord und Ost x vier Drehungen: Geist == Plan == gesetztes
+Modul (rot, pos, Node-Drehung); ohne Drehung rot 0. Eingabeebene: echte R-Key-Events drehen, ohne
+Baumodus nicht. *Render:* `15_roof.png`, vier Daecher Drehung 0-3 auf je einem Boden (8 m Abstand,
+Gras ausgeblendet). Dabei aufgefallen: der Render-Helfer `_hut_place` setzte stets Drehung 0 —
+jetzt mit Parameter; die erste Rendervariante zeigte also vier gleich ausgerichtete Daecher.
+
+# M6 — Look (Woche 1, Fahrplan docs/roadmap.md)
 
 Gemeinsam für T24–T27: Abnahme über `tools/render.sh`. Der Render rechnet die Kennzahlen aus
 den Bildern selbst und druckt `CHECK <name> OK|FAIL <Wert>`; ein FAIL beendet den Render mit
