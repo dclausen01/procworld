@@ -47,3 +47,21 @@ Verteilung: nativer Export (T31) für Mac/Windows/Linux. Weitergabe an Dritte
 per Datei, nicht per Link.
 
 **Multiplayer steht ganz am Ende** und ist nicht eingeplant.
+
+
+## M6 — Vierter Spielabend (19.11.2026)
+
+Reihenfolge nach Nutzen, nicht nach Wunschliste:
+
+1. **T40** Schritte auf Gras dumpfer (Klang-Feinschliff, klein)
+2. **T41** Ein Tag dauert 2 Stunden statt 4 Minuten (eine Zahl, grosse Wirkung)
+3. **T42** UI skaliert mit der Fensterhöhe (Retina-Lesbarkeit)
+4. **T43** Gras wächst nicht mehr durch gebaute Böden (Fehler)
+5. **T44** Tisch und Stuhl
+6. **T45** Fackel (1 Holz + 1 Faser), Kerze aus Bienenwachs, Bienenkorb, nachts an / tagsüber aus
+7. **T46** Dynamisches Wetter: Wolken, Regen, Schnee mit liegenbleibender Decke
+8. **T47** Jahreszeiten (Temperatur, Feuchte, Schneegrenze, Tageslänge)
+
+Wetter und Jahreszeiten stehen bewusst am Ende: Sie greifen in Biomasse,
+Vegetation, Licht und Spielstand gleichzeitig ein und brauchen die stabile Basis
+darunter.
