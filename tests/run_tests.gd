@@ -52,6 +52,7 @@ func _initialize() -> void:
 	_test_ruins_mesh()
 	_test_ruins_clear_vegetation()
 	_test_flowers()
+	_test_far_nodes_visible()
 	_test_quest_log()
 	_test_quest_text_compass()
 	# Eingabetests brauchen Nodes im Baum: erst nach dem ersten Frame (root ist in _initialize noch nicht im Baum).
@@ -2766,3 +2767,53 @@ func _test_doorleaf_savegame() -> void:
 	var w3 := _sg_world(1337)
 	var b3: Builder = w3["b"]
 	_expect(Savegame.apply(old, w3["pl"], w3["tod"], w3["inv"], b3, w3["g"]) == "" and b3.piece_by_uid(ua)["open"] == false and b3.piece_by_uid(ub)["open"] == false, "T38: Spielstand ohne open-Feld nicht geschlossen")
+
+
+# ---------------------------------------------------------------- T39 Knoten in der Ferne
+
+## Zwei Teile. (1) Engine-Eigenschaft statt Pixel: ohne visibility_range wird jede Instanz gezeichnet, solange der Knoten im Sichtkegel
+## liegt. (2) Die alten Sichtweiten haetten Instanzen tatsaechlich abgeschnitten: es gibt Instanzen, die weiter von der Mitte der Instanz-
+## Huelle liegen als die alte Sichtweite (aus den eigenen Instanzlisten gerechnet: der Dummy-Renderer liefert headless keine AABB/Transforms).
+## Die echte Sichtbarkeit belegt der Render (tools/render.sh, t39) ueber die Draw-Call-Zaehler der Engine.
+func _test_far_nodes_visible() -> void:
+	var cfg := WorldConfig.new()
+	var f := _field_from(cfg)
+	var veg := Vegetation.new()
+	veg.build(f)
+	var groups := {
+		"Felsen": [veg.variant_nodes[&"stone"], veg.rock_xf, 400.0],
+		"Buesche": [veg.variant_nodes[&"fiber"], veg.bush_xf, 300.0],
+		"Baeume": [veg.variant_nodes[&"wood"], veg.tree_xf, 0.0],
+		"Fern-Gras": [[veg.grass], veg.grass_xf, 160.0],
+	}
+	var far := {}
+	for name in groups:
+		var nodes: Array = groups[name][0]
+		var xf: Array = groups[name][1]
+		var old_range: float = groups[name][2]
+		var total := 0
+		for n: MultiMeshInstance3D in nodes:
+			_expect(n.visibility_range_end == 0.0 and n.visibility_range_begin == 0.0, "T39: %s (%s) hat Sichtweite %.0f/%.0f" % [name, n.name, n.visibility_range_begin, n.visibility_range_end])
+			_expect(n.multimesh.instance_count > 0 and n.visible, "T39: %s (%s) leer/unsichtbar" % [name, n.name])
+			total += n.multimesh.instance_count
+		_expect(total == xf.size(), "T39: %s: %d Instanzen in den Knoten, %d in der Liste" % [name, total, xf.size()])
+		# Mitte der Instanzhuelle (x/z) und weiteste Instanz davon
+		var lo := Vector2(1e9, 1e9)
+		var hi := Vector2(-1e9, -1e9)
+		for t: Transform3D in xf:
+			lo = Vector2(minf(lo.x, t.origin.x), minf(lo.y, t.origin.z))
+			hi = Vector2(maxf(hi.x, t.origin.x), maxf(hi.y, t.origin.z))
+		var c := (lo + hi) * 0.5
+		var worst := 0.0
+		for t: Transform3D in xf:
+			worst = maxf(worst, Vector2(t.origin.x - c.x, t.origin.z - c.y).length())
+		far[name] = snappedf(worst, 1.0)
+		if old_range > 0.0:
+			_expect(worst > old_range, "T39: %s: weiteste Instanz nur %.0f m von der Huellenmitte (alte Sichtweite %.0f): Test aussagelos" % [name, worst, old_range])
+	_expect(veg.grass_near.visibility_range_end == 70.0, "T39: Nah-Gras behaelt seine Sichtweite (Ring um den Spieler)")
+	# Schatten bleiben wie bisher aus (Kosten): Felsen, Buesche, Fern-Gras aus; Baeume werfen Schatten
+	for n: MultiMeshInstance3D in veg.variant_nodes[&"stone"] + veg.variant_nodes[&"fiber"] + [veg.grass]:
+		_expect(n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "T39: %s wirft Schatten (Kosten)" % n.name)
+	for n: MultiMeshInstance3D in veg.variant_nodes[&"wood"]:
+		_expect(n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "T39: Baeume ohne Schatten")
+	print("INFO T39 weiteste Instanz von der AABB-Mitte (m): ", far, " (alte Sichtweiten: Felsen 400, Buesche 300, Fern-Gras 160)")

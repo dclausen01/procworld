@@ -761,6 +761,8 @@ func _render_only(out_dir: String, which: String) -> void:
 			await _render_t33(out_dir)
 		"t34":
 			await _render_t34(out_dir)
+		"t39":
+			await _render_t39(out_dir)
 		_:
 			printerr("unbekannte Serie: ", which)
 			_render_failures += 1
@@ -825,6 +827,7 @@ func _render_all(out_dir: String) -> void:
 	await _render_t29(out_dir)
 	await _render_t33(out_dir)
 	await _render_t34(out_dir)
+	await _render_t39(out_dir, false)   # kurz: nur Randpunkt-Checks (volle Messung: --only t39)
 	get_tree().quit(1 if _render_failures > 0 else 0)
 
 func _mean_luma(img: Image) -> float:
@@ -1593,3 +1596,156 @@ func _render_t34(out_dir: String) -> void:
 			colors_seen += 1
 	_check("T34 mehrere Farben sichtbar", colors_seen >= 2, "%s (>= 10 Pixel je Farbe: %d von 4; vier Farben insgesamt siehe Test)" % [str(tally), colors_seen])
 	_check("T34 Draw-Calls der Blumen", calls_with - calls_without >= 1 and calls_with - calls_without <= 3, "mit %d, ohne %d (Differenz %d, Grenze 3)" % [calls_with, calls_without, calls_with - calls_without])
+
+# ---------------------------------------------------------------- T39: Knoten in der Ferne
+
+func _info_calls() -> int:
+	return RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+
+func _info_prims() -> int:
+	return RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+
+func _info_objs() -> int:
+	return RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
+
+## Mittlere Bildzeit in ms ueber n Bilder (nach 5 Aufwaermbildern). Software-Renderer (llvmpipe): nur relativ vergleichbar.
+func _frame_ms(n: int) -> float:
+	for i in 5:
+		await RenderingServer.frame_post_draw
+	var t0 := Time.get_ticks_usec()
+	for i in n:
+		await RenderingServer.frame_post_draw
+	return float(Time.get_ticks_usec() - t0) / 1000.0 / float(n)
+
+func _median(a: Array) -> float:
+	var b := a.duplicate()
+	b.sort()
+	return b[b.size() / 2]
+
+func _nodes_of(kind: StringName) -> Array:
+	match kind:
+		&"stone":
+			return vegetation.variant_nodes[&"stone"]
+		&"fiber":
+			return vegetation.variant_nodes[&"fiber"]
+		&"wood":
+			return vegetation.variant_nodes[&"wood"]
+	return [vegetation.grass]
+
+## Randpunkt weit von den AABB-Mitten der MultiMeshes, mit Felsen UND Buschwerk in der Naehe.
+func _far_shot() -> Dictionary:
+	var rock_c := (vegetation.variant_nodes[&"stone"][0] as MultiMeshInstance3D).get_aabb().get_center()
+	var bush_c := (vegetation.variant_nodes[&"fiber"][0] as MultiMeshInstance3D).get_aabb().get_center()
+	var best := {}
+	var best_score := -1
+	for bx in vegetation.bush_xf:
+		var o: Vector3 = bx.origin
+		if Vector2(o.x - rock_c.x, o.z - rock_c.z).length() < 430.0 or Vector2(o.x - bush_c.x, o.z - bush_c.z).length() < 330.0:
+			continue
+		var rocks := 0
+		var bushes := 0
+		var cx := 0.0
+		var cz := 0.0
+		for r in vegetation.rock_xf:
+			if Vector2(r.origin.x - o.x, r.origin.z - o.z).length() < 70.0:
+				rocks += 1
+				cx += r.origin.x
+				cz += r.origin.z
+		for b in vegetation.bush_xf:
+			if Vector2(b.origin.x - o.x, b.origin.z - o.z).length() < 70.0:
+				bushes += 1
+				cx += b.origin.x
+				cz += b.origin.z
+		var score := mini(rocks, bushes)
+		if score > best_score:
+			best_score = score
+			var n := float(rocks + bushes)
+			best = {"target": Vector3(cx / n, 0.0, cz / n), "rocks": rocks, "bushes": bushes, "near": o}
+	if best.is_empty():
+		return {}
+	var t: Vector3 = best["target"]
+	t.y = terrain.height_at(t.x, t.z) + 1.0
+	var toward := Vector2(-t.x, -t.z).normalized()
+	var cam := Vector3(t.x + toward.x * 28.0, 0.0, t.z + toward.y * 28.0)
+	cam.y = terrain.height_at(cam.x, cam.z) + 4.0
+	best["cam"] = cam
+	best["look"] = t
+	return best
+
+## Kosten und Sichtbarkeit je Gruppe an einem Punkt: Draw-Calls/Primitive mit allem, dann je Gruppe ausgeblendet (Engine-Zaehler).
+func _t39_probe(label: String, cam: Vector3, look: Vector3, timing := true) -> Dictionary:
+	camera.position = cam
+	camera.look_at(look)
+	for i in 8:
+		await RenderingServer.frame_post_draw
+	var all_calls := _info_calls()
+	var all_prims := _info_prims()
+	var all_objs := _info_objs()
+	var out := {"calls": all_calls, "prims": all_prims, "objs": all_objs}
+	for kind in [&"stone", &"fiber", &"grass", &"wood"]:
+		var nodes := _nodes_of(kind)
+		for n in nodes:
+			(n as Node3D).visible = false
+		for i in 4:
+			await RenderingServer.frame_post_draw
+		out[kind] = {"calls": all_calls - _info_calls(), "prims": all_prims - _info_prims()}
+		for n in nodes:
+			(n as Node3D).visible = true
+	await RenderingServer.frame_post_draw
+	var times := []
+	for rep in (3 if timing else 0):
+		times.append(await _frame_ms(15))
+	out["ms"] = _median(times) if timing else -1.0
+	print("INFO T39 %s: Draw-Calls %d, Objekte %d, Primitive %d, Bildzeit %.0f ms (Median aus 3x15 Bildern, llvmpipe; -1 = nicht gemessen) | Anteil je Gruppe (Calls/Primitive): Felsen %d/%d, Buesche %d/%d, Fern-Gras %d/%d, Baeume %d/%d" % [label, all_calls, all_objs, all_prims, out["ms"],
+			out[&"stone"]["calls"], out[&"stone"]["prims"], out[&"fiber"]["calls"], out[&"fiber"]["prims"], out[&"grass"]["calls"], out[&"grass"]["prims"], out[&"wood"]["calls"], out[&"wood"]["prims"]])
+	return out
+
+## full = false: nur Randpunkt-Checks (fuer den Vollrender); true: zusaetzlich Bildzeit und Vergleichspunkte (Messung).
+func _render_t39(out_dir: String, full := true) -> void:
+	time_of_day.hour = 10.0
+	_set_water("time_override", 0.0)
+	vegetation.grass_material.set_shader_parameter("time_override", 0.0)
+	flowers.visible = false
+	var inst := {}
+	for kind in [&"stone", &"fiber", &"wood"]:
+		var c := 0
+		var ranges := []
+		for n in _nodes_of(kind):
+			c += (n as MultiMeshInstance3D).multimesh.instance_count
+			ranges.append((n as MultiMeshInstance3D).visibility_range_end)
+		inst[kind] = c
+		print("INFO T39 Instanzen %s: %d, visibility_range_end je Variante %s" % [kind, c, str(ranges)])
+	print("INFO T39 Instanzen Fern-Gras: %d (visibility_range_end %s), Nah-Gras max %d (visibility_range_end %s), Gesamt Instanzen sammelbar+Gras: %d" % [vegetation.grass.multimesh.instance_count, str(vegetation.grass.visibility_range_end), Vegetation.NEAR_MAX, str(vegetation.grass_near.visibility_range_end), inst[&"stone"] + inst[&"fiber"] + inst[&"wood"] + vegetation.grass.multimesh.instance_count])
+	var far := _far_shot()
+	if far.is_empty():
+		_check("T39 Randpunkt gefunden", false, "kein Punkt >= 430 m von den AABB-Mitten mit Felsen und Buschwerk")
+		return
+	var rock_c := (vegetation.variant_nodes[&"stone"][0] as MultiMeshInstance3D).get_aabb().get_center()
+	var bush_c := (vegetation.variant_nodes[&"fiber"][0] as MultiMeshInstance3D).get_aabb().get_center()
+	var grass_c := vegetation.grass.get_aabb().get_center()
+	var cam: Vector3 = far["cam"]
+	print("INFO T39 Randpunkt: Kamera %s, Felsen im 70-m-Umkreis %d, Buesche %d; Kamera-Abstand zur AABB-Mitte: Felsen %.0f m, Buesche %.0f m, Fern-Gras %.0f m" % [str(cam), far["rocks"], far["bushes"], cam.distance_to(rock_c), cam.distance_to(bush_c), cam.distance_to(grass_c)])
+	var edge := await _t39_probe("Randpunkt", cam, far["look"], full)
+	var with_all := get_viewport().get_texture().get_image()
+	# Bild mit allem und ohne Felsen/Buesche/Fern-Gras
+	var img_all := await _shot(cam, far["look"])
+	img_all.save_png(out_dir.path_join("24_far_nodes.png"))
+	for kind in [&"stone", &"fiber", &"grass"]:
+		for n in _nodes_of(kind):
+			(n as Node3D).visible = false
+	var img_none := await _shot(cam, far["look"])
+	img_none.save_png(out_dir.path_join("24_far_nodes_none.png"))
+	for kind in [&"stone", &"fiber", &"grass"]:
+		for n in _nodes_of(kind):
+			(n as Node3D).visible = true
+	var changed := _count_diff(img_all, img_none)
+	_check("T39 Felsen am Rand gezeichnet (Draw-Calls der Gruppe)", edge[&"stone"]["calls"] >= 1, "%d Draw-Calls / %d Primitive gehen auf die Felsen (%d im 70-m-Umkreis)" % [edge[&"stone"]["calls"], edge[&"stone"]["prims"], far["rocks"]])
+	_check("T39 Buesche am Rand gezeichnet (Draw-Calls der Gruppe)", edge[&"fiber"]["calls"] >= 1, "%d Draw-Calls / %d Primitive gehen auf die Buesche (%d im 70-m-Umkreis)" % [edge[&"fiber"]["calls"], edge[&"fiber"]["prims"], far["bushes"]])
+	_check("T39 Fern-Gras am Rand gezeichnet (Draw-Calls der Gruppe)", edge[&"grass"]["calls"] >= 1, "%d Draw-Calls / %d Primitive gehen auf das Fern-Gras" % [edge[&"grass"]["calls"], edge[&"grass"]["prims"]])
+	_check("T39 Bild: Felsen, Buesche, Fern-Gras veraendern das Randbild", changed >= 3000, "%d abweichende Pixel gegen das Bild ohne die drei Gruppen" % changed)
+	# Vergleichspunkte: Kartenmitte (Wiese) und Uebersicht
+	if full:
+		var meadow := _meadow_shot()
+		await _t39_probe("Wiese nahe der Mitte", meadow[0], meadow[1])
+		await _t39_probe("Uebersicht (01_overview)", _overview_position(), Vector3(0, 40, 0))
+	flowers.visible = true

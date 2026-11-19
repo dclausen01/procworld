@@ -95,11 +95,14 @@ func build(field: HeightField) -> void:
 	grass_material = ShaderMaterial.new()
 	grass_material.shader = load("res://shaders/grass.gdshader")
 	_scatter()
-	grass = _make_instance("Grass", _grass_mesh(), grass_xf, 160.0)
+	# T39: KEINE visibility_range an kartenweiten MultiMeshes: sie misst zur AABB-Mitte des ganzen MultiMesh, nicht zur Instanz;
+	# weiter als die Sichtweite von der Kartenmitte waere sonst alles weg. Schatten bleiben aus (Kosten wie bisher).
+	# Das Nah-Gras (Ring um den Spieler, folgt ihm) behaelt seine Sichtweite: dort ist die AABB-Mitte der Spieler.
+	grass = _make_instance("Grass", _grass_mesh(), grass_xf, 0.0, true)
 	grass_near = _make_instance("GrassNear", _grass_mesh(), near_xf, 70.0)
 	trees = _make_variants(&"wood", "Trees", [_tree_mesh(0), _tree_mesh(1)], tree_xf, 0.0)
-	rocks = _make_variants(&"stone", "Rocks", [_rock_mesh(0), _rock_mesh(1)], rock_xf, 400.0)
-	bushes = _make_variants(&"fiber", "Bushes", [_bush_mesh(0), _bush_mesh(1)], bush_xf, 300.0)
+	rocks = _make_variants(&"stone", "Rocks", [_rock_mesh(0), _rock_mesh(1)], rock_xf, 0.0, true)
+	bushes = _make_variants(&"fiber", "Bushes", [_bush_mesh(0), _bush_mesh(1)], bush_xf, 0.0, true)
 	_build_tree_grid()
 
 ## Variante deterministisch aus der Weltposition (Zelle 12,5 cm), gleichverteilt.
@@ -110,7 +113,7 @@ func size_jitter(x: float, z: float, salt: int) -> float:
 	return lerpf(SIZE_JITTER_MIN, SIZE_JITTER_MAX, _cell_rand(floori(x * 8.0), floori(z * 8.0), salt, terrain.config.world_seed))
 
 ## Je Variante ein MultiMesh; Reihenfolge der Instanzen je Variante = Reihenfolge in `xf`.
-func _make_variants(kind: StringName, node_name: String, meshes: Array, xf: Array[Transform3D], vis_end: float) -> MultiMeshInstance3D:
+func _make_variants(kind: StringName, node_name: String, meshes: Array, xf: Array[Transform3D], vis_end: float, shadow_off := false) -> MultiMeshInstance3D:
 	var groups: Array = []
 	for v in meshes.size():
 		groups.append([] as Array[Transform3D])
@@ -125,7 +128,7 @@ func _make_variants(kind: StringName, node_name: String, meshes: Array, xf: Arra
 	_loc[kind] = locs
 	var nodes: Array = []
 	for v in meshes.size():
-		nodes.append(_make_instance(node_name if v == 0 else "%s%d" % [node_name, v + 1], meshes[v], groups[v], vis_end))
+		nodes.append(_make_instance(node_name if v == 0 else "%s%d" % [node_name, v + 1], meshes[v], groups[v], vis_end, shadow_off))
 	variant_nodes[kind] = nodes
 	return nodes[0]
 
@@ -429,7 +432,7 @@ func _scatter_type(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: fl
 func rng_height(roll: float) -> float:
 	return 0.9 + 0.3 * fposmod(roll * 13.0, 1.0)
 
-func _make_instance(node_name: String, mesh: Mesh, xforms: Array[Transform3D], vis_end: float) -> MultiMeshInstance3D:
+func _make_instance(node_name: String, mesh: Mesh, xforms: Array[Transform3D], vis_end: float, shadow_off := false) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -441,6 +444,7 @@ func _make_instance(node_name: String, mesh: Mesh, xforms: Array[Transform3D], v
 	inst.multimesh = mm
 	if vis_end > 0.0:
 		inst.visibility_range_end = vis_end
+	if vis_end > 0.0 or shadow_off:
 		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(inst)
 	return inst

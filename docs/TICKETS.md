@@ -1061,3 +1061,29 @@ Abnahme:
   Ferne vorhanden, nicht nur der Nah-Ring.
 - Kosten: Draw-Calls und Instanzzahlen vor/nach im Bericht; wenn die Bildrate
   in der Messung deutlich fällt, Alternative vorschlagen statt still verschlechtern.
+
+**Umsetzung (T39):** `Vegetation`: Felsen, Büsche und Fern-Gras ohne `visibility_range_end` (vorher 400 / 300 / 160 m), Schatten bleiben aus (Kosten wie bisher, jetzt ein eigener Parameter `shadow_off` statt Kopplung an die Sichtweite).
+Bäume hatten nie eine Sichtweite. **Das Nah-Gras behält seine 70 m bewusst:** sein Ring folgt dem Spieler, dort ist die AABB-Mitte der Spieler, die Sichtweite arbeitet korrekt. Messung: `INFO T39 ...`-Zeilen und `CHECK T39 ...` im Render
+(`RENDER_ARGS="--only t39" tools/render.sh`, volle Messung mit Bildzeit; im Vollrender nur die Randpunkt-Checks, sonst sprengt die Bildzeit-Messung das Zeitlimit).
+**Der Fehler vorher (in der echten Szene gemessen):** Randpunkt (357 / 258, Kamera 443 m von den AABB-Mitten, 60 Felsen und 60 Büsche im 70-m-Umkreis): Felsen, Büsche und Fern-Gras trugen **0 Draw-Calls / 0 Primitive** bei, das Randbild
+ohne die drei Gruppen war pixelgleich. Der Fehler ist **alles oder nichts je Kameraposition**: liegt die Kamera in der Sichtweite um die Mitte der Instanzhülle, werden ALLE Instanzen gezeichnet (auch die 700 m entfernten), liegt sie draussen, keine.
+**Kosten vorher -> nachher** (Engine-Zähler, Software-Renderer llvmpipe, Blumen ausgeblendet, Bildzeit = Median aus 3x15 Bildern, 3 getrennte Läufe je Zustand):
+
+| Ansicht | Draw-Calls | Primitive | Bildzeit (ms, 3 Läufe) |
+|---|---|---|---|
+| Randpunkt | 16 -> 21 (+5) | 1 027 780 -> 1 230 388 (+202 608, +19,7 %) | 409 / 409 / 416 -> 487 / 492 / 490 (Mittel 411 -> 490, **+19 %**, Streuung ca. 1 %) |
+| Wiese nahe der Mitte | 44 -> 44 | 1 241 694 -> 1 241 694 | 524 / 537 / 536 -> 534 / 549 / 523 (+-2 %, Rauschen) |
+| Übersicht (01_overview) | 99 -> 104 (+5) | 987 768 -> 1 190 376 (+20,5 %) | 823 / 753 / 749 -> 852 / 813 / 837 (Mittel 775 -> 834, +8 %, Streuung ca. 5 %) |
+
+Anteil je Gruppe (Calls / Primitive): Felsen 2 / 101 928 (2840 Instanzen), Büsche 2 / 24 060 (572), Fern-Gras 1 / 76 620 (7662), Bäume 10 / 133 760 (442, immer gezeichnet). Zusammen +202 608 Primitive und +5 Draw-Calls gegenüber dem alten Randpunkt.
+Vollrender-Draw-Calls vorher (T34-Stand) -> nachher: 01_overview 104 -> 109, 02_summit 72 -> 77, 03_coast 38 -> 39, 04_lakes 40 -> 41, 08_forest 31 -> 36, 10_meadow 46 -> 46.
+**Bewertung der Bildzeit:** Am Randpunkt +19 % (reproduzierbar), in der Übersicht +8 %, in der Wiese nahe der Mitte 0. **Wichtig für die Einordnung:** Die neue Last am Rand (1,23 M Primitive, 21 Calls) entspricht dem, was das Spiel
+vorher schon in der Kartenmitte hatte (1,24 M, 44 Calls): Der Fehler hat nur die Ränder entlastet, indem er sie leer liess. Die Messung ist ein CPU-Rasterizer; auf einer GPU (Mac/Metal) sind 200 000 Dreiecke üblicherweise unkritisch, **gemessen habe ich das nicht**.
+**Alternative, falls die Bildrate auf dem Mac leidet (nicht umgesetzt):** Chunking, also Zellen von ca. 100 m mit je eigenem MultiMesh je Gruppe und eigener Sichtweite je Chunk (Felsen/Büsche ~300 m, Gras ~120 m); die AABB-Mitte liegt dann im Chunk, die Sichtweite arbeitet korrekt, und Ränder/Übersicht
+kosten wieder ungefähr den Ausgangswert. Preis: mehr Draw-Calls (je sichtbarem Chunk 1-2 je Gruppe; Schätzung ca. +40-60 bei 150 m Sicht, **nicht gemessen**) und etwas Aufbaucode. Billiger Zwischenschritt: ein gröberes Mesh (LOD) für Fern-Gras und Felsen. Empfehlung:
+einfache Lösung behalten, auf dem Mac die Bildrate ansehen (dafür fehlt eine FPS-Anzeige, z. B. F3), erst bei Bedarf Chunking.
+**Belegt:** `_test_far_nodes_visible` (alle Variantenknoten von Felsen, Büschen, Bäumen und Fern-Gras ohne Sichtweite; Instanzzahlen passen; es gibt Instanzen 711-745 m von der Hüllenmitte, also weit jenseits der alten 160-400 m, der Test ist nicht aussagelos; Schatten wie bisher; Nah-Gras behält 70 m;
+mit absichtlich zurückgesetzter Felsen-Sichtweite rot). **Grenze des Tests:** Die Sichtbarkeit selbst kann der Headless-Test nicht über die Engine abfragen (Dummy-Renderer liefert keine AABB/Transforms), er prüft die Engine-Eigenschaft; die echte Sichtbarkeit belegt der Render über die Draw-Call-Zähler:
+Randpunkt-Checks 4/4 OK (Felsen 2 Calls, Büsche 2, Fern-Gras 1, 78 132 Pixel gegen das Bild ohne die drei Gruppen; Bilder `renders/24_far_nodes.png`, `24_far_nodes_none.png`). Vollrender 47/47 Checks OK, Exit 0 (T24-Nahbereich 2,5 %, Grenze 3 %).
+**Nicht belegt / Grenzen:** Bildzeiten nur auf llvmpipe; keine FPS-Anzeige im Spiel; Blumen (T34) waren bei der Messung ausgeblendet (1 Call, 3554 Instanzen, ebenfalls überall gezeichnet); Gras-Anteil im Spiel mit Nah-Gras zusätzlich (bis 6000 Instanzen, unverändert); keine Messung mit eingeschalteten Schatten-Kaskaden-Unterschieden
+(Schatten der Gruppen sind aus, Bäume werfen Schatten wie vorher).
