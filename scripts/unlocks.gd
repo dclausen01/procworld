@@ -35,6 +35,38 @@ static func check(r: Dictionary, ctx: Dictionary) -> Dictionary:
 			return {"ok": false, "reason": "Fundstueck fehlt" if fname == "" else "Fundstueck fehlt: " + fname}
 	return {"ok": false, "reason": describe(u)}
 
+## Stufe eines Rezepts im Tech-Tree (T37): 0 start, 1 Werkbank, 2/3 je Fundstueck (`stage` in data/funde.gd), STAGE_OTHER sonst.
+const STAGE_OTHER := 9
+
+static func stage(r: Dictionary) -> int:
+	var u: Variant = r.get("unlock", {})
+	if typeof(u) != TYPE_DICTIONARY:
+		return STAGE_OTHER
+	if (u as Dictionary).is_empty():
+		return 0
+	match StringName(u.get("art", &"")):
+		&"start":
+			return 0
+		&"werkbank":
+			return 1
+		&"fundstueck":
+			return int(Funde.find(StringName(u.get("id", &""))).get("stage", STAGE_OTHER))
+	return STAGE_OTHER
+
+## Titel einer Stufe: "Stufe 2 - Verwitterter Plan".
+static func stage_title(stage_no: int) -> String:
+	match stage_no:
+		0:
+			return "Stufe 0 - Von Anfang an"
+		1:
+			return "Stufe 1 - Werkbank"
+		STAGE_OTHER:
+			return "Weitere"
+	for f: Dictionary in Funde.ALL:
+		if int(f.get("stage", -1)) == stage_no:
+			return "Stufe %d - %s" % [stage_no, f["name"]]
+	return "Stufe %d" % stage_no
+
 ## Steht eine Werkbank in WORKBENCH_R (waagerecht) um ctx["pos"]?
 static func workbench_near(ctx: Dictionary) -> bool:
 	if not ctx.has("pos"):

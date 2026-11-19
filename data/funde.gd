@@ -5,8 +5,8 @@ extends RefCounted
 ## fuehrt sie unter `funde`. Ruine Nr. i traegt das i-te Fundstueck dieser Liste (jedes ist einmalig); Ruinen jenseits
 ## der Liste haben keins. Das Einsammeln schaltet in T33 nichts frei (die Freischaltlogik folgt in T36).
 const ALL := [
-	{"id": &"verwitterter_plan", "name": "Verwitterter Plan"},
-	{"id": &"alte_werkzeugkiste", "name": "Alte Werkzeugkiste"},
+	{"id": &"verwitterter_plan", "name": "Verwitterter Plan", "stage": 2},
+	{"id": &"alte_werkzeugkiste", "name": "Alte Werkzeugkiste", "stage": 3},
 ]
 
 static func find(id: StringName) -> Dictionary:

@@ -1039,6 +1039,18 @@ Abnahme:
   richtigen Grundtext (geprüft über die Knotennamen, nicht über Pixel).
 - Render `23_techtree` des geöffneten Panels.
 
+**Umsetzung (T37):** Das Rezept-Panel ist ein **Tree**: eine Spalte je Stufe, links nach rechts (Stufe 0 „Von Anfang an“, 1 „Werkbank“, 2 „Verwitterter Plan“, 3 „Alte Werkzeugkiste“; Rezepte mit unbekannter Bedingung landen in einer Spalte „Weitere“). Pro Spalte ein Kopf mit Titel und Zustand der Stufe (`frei` / `Werkbank noetig` /
+`Fundstueck fehlt: <Name>`), darunter kompakte Karten (Symbol, Name, Zustand bzw. Grund, Kosten); gesperrte Karten grau mit zweizeiligem Grund, die Zahl der gesammelten Fundstücke im Inventarbereich („Fundstuecke: 1/2“, danach die Namen). `Unlocks.stage`/`stage_title` (Stufe aus `unlock`, bei Fundstücken aus `data/funde.gd`),
+`GameUi._build_tree`/`_make_row`. Das Panel ist 1120 x 520 px und lässt unten 122 px für die Hotbar frei (vorher 760 x 450 mit Liste und Scrollen). **Knotennamen für Tests:** `Stage_<n>`, `GroupHeader_<n>`, `GroupStatus_<n>`, `Row_<id>`, `Name_<id>`, `Reason_<id>`, `FundCount`.
+**Belegt (`_test_techtree_input`, Eingabeebene, geprüft über Knotennamen, nicht über Pixel; `tools/test.sh` grün):** Tab öffnet; vier Spalten in Stufenreihenfolge, Köpfe mit den richtigen Titeln, sichtbar, von links nach rechts und im Panel; Mitgliedschaft je Stufe exakt (Stufe 0: Boden, Wand, Tür-Rahmen, Dach, Türblatt, Werkbank; Stufe 1: Steinboden, Steinwand, Leiter, Fackel; Stufe 2:
+Steinturm-Wand, Schieferdach; Stufe 3: Fachwerkwand, Schräge Wand); Grundtexte je Karte (`Baubar`, `Gesperrt: Werkbank noetig`, `Gesperrt: Fundstueck fehlt: Verwitterter Plan` / `… Alte Werkzeugkiste`) und je Spaltenkopf; Fundzähler `0/2` -> `1/2`; gesperrte Namen grau, freie hell; Pfeil rechts springt in die nächste Stufe, Pfeil runter bleibt in der
+Spalte; Werkbank bauen -> Stufe 1 wird frei, 20 m weggehen -> wieder gesperrt (bei offenem Panel); Fundstück per E (Panel zu), Panel auf: Stufe 2 frei, Stufe 3 weiter gesperrt; Mausklick an der Bildschirmposition auf die freigeschaltete Karte wählt sie und schliesst das Panel. **Die Tests können scheitern:** drei absichtliche Fehler (alle Rezepte
+in Stufe 0, Fundzähler immer 0, Spaltenstatus immer „frei“) wurden jeweils rot. Alle älteren Panel-Tests (T32, T35, T36) liefen mit dem neuen Layout unverändert.
+**Echte Szene (`tools/tree_check.sh`, 10 Checks OK):** Tab (echter Maus-Modus frei), vier Spalten, Köpfe im Panel, Stufe 0 und 1 frei (Werkbank daneben), Stufe 2 frei (Plan gefunden, Zähler 1/2), Stufe 3 gesperrt mit Grund, **alle 14 Karten ohne Scrollen sichtbar** (Scrollbereich 870 x 379 px), Panel-Unterkante 559 gegen Hotbar-Oberkante 602, Esc schliesst und
+fängt die Maus wieder. **Render `renders/23_techtree.png`** (der Dateiname stammt aus dem Ticket; Bilder von T33 tragen ebenfalls das Präfix 23_) zeigt alle drei Zustände in einem Bild; von mir gesehen, dabei ein Mangel behoben (gesperrte Karten schnitten den dreizeiligen Grund ab, jetzt 70 statt 52 px hoch). `ui_check` 14, `bench_check` 9, `fund_check` 12, Vollrender 47/47,
+`door_check` 9/9, `photo_check` 0 Pixel ausserhalb der UI.
+**Nicht belegt / Grenzen:** Das Panel braucht Fensterbreite >= 1120 px (kleinere Fenster schneiden es ab; nicht getestet, Standard ist 1280 x 720); die Hotbar zeigt weiter nur die ersten 9 der 14 Rezepte (Fackel, Stufe 2 und 3 nur über das Panel); mehr Rezepte als Platz scrollen senkrecht (Fokus scrollt mit), die Spalte „Weitere“ ist schmaler; kein Einklappen von Stufen; der Zähler
+„n/2“ zählt die 2 Fundstücke der Liste, nicht die Ruinen (bis 12, siehe T33-Designfrage); echte Tastatur/Maus nicht erprobt; Optik ist Dennis' Urteil.
 
 ## T38 — Türblatt zum Öffnen und Schließen
 

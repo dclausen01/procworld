@@ -16,6 +16,9 @@ const COL_DIM := Color(0.70, 0.72, 0.74)
 const COL_PANEL := Color(0.09, 0.11, 0.14, 0.94)
 const COL_SELECT := Color(1.0, 0.82, 0.30)
 const FLASH_S := 4.0
+## T37: Panel mit einer Spalte je Stufe; unten bleibt Platz fuer die Hotbar (kein Ueberlappen).
+const PANEL_SIZE := Vector2(1120, 520)
+const PANEL_BOTTOM_GAP := 122
 
 var inventory: Inventory
 var builder: Builder
@@ -37,10 +40,10 @@ var _hotbar: HBoxContainer
 var _slot_buttons: Array[Button] = []
 var _backdrop: ColorRect
 var _panel: PanelContainer
-var _panel_wrap: CenterContainer
+var _panel_wrap: MarginContainer
 var _scroll: ScrollContainer
 var _inv_box: VBoxContainer
-var _rows_box: VBoxContainer
+var _rows_box: HBoxContainer
 var _detail: Label
 var _row_buttons := {}   ## Rezept-ID -> Button
 var _flash := ""
@@ -200,13 +203,18 @@ func _build_panel() -> void:
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.visible = false
 	add_child(_backdrop)
-	_panel_wrap = CenterContainer.new()
+	# Aussen: voller Rahmen mit Luft unten fuer die Hotbar; darin zentriert das Panel (T37: breit genug fuer eine Spalte je Stufe)
+	_panel_wrap = MarginContainer.new()
 	_panel_wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_panel_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel_wrap.add_theme_constant_override("margin_bottom", PANEL_BOTTOM_GAP)
 	_panel_wrap.visible = false
 	add_child(_panel_wrap)
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel_wrap.add_child(center)
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(760, 450)
+	_panel.custom_minimum_size = PANEL_SIZE
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = COL_PANEL
@@ -215,7 +223,7 @@ func _build_panel() -> void:
 	sb.border_color = Color(1, 1, 1, 0.12)
 	sb.set_border_width_all(1)
 	_panel.add_theme_stylebox_override("panel", sb)
-	_panel_wrap.add_child(_panel)
+	center.add_child(_panel)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 10)
 	_panel.add_child(outer)
@@ -224,7 +232,7 @@ func _build_panel() -> void:
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(cols)
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(200, 0)
+	left.custom_minimum_size = Vector2(190, 0)
 	left.add_theme_constant_override("separation", 10)
 	cols.add_child(left)
 	var t1 := Label.new()
@@ -239,7 +247,7 @@ func _build_panel() -> void:
 	right.add_theme_constant_override("separation", 8)
 	cols.add_child(right)
 	var t2 := Label.new()
-	t2.text = "Rezepte"
+	t2.text = "Rezepte nach Stufe"
 	_style_label(t2, 22, COL_SELECT)
 	right.add_child(t2)
 	var scroll := ScrollContainer.new()
@@ -252,9 +260,9 @@ func _build_panel() -> void:
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	margin.add_theme_constant_override("margin_right", 16)  # Platz fuer den Scrollbalken
 	scroll.add_child(margin)
-	_rows_box = VBoxContainer.new()
+	_rows_box = HBoxContainer.new()   # eine Spalte je Stufe, links nach rechts
 	_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_rows_box.add_theme_constant_override("separation", 4)
+	_rows_box.add_theme_constant_override("separation", 10)
 	margin.add_child(_rows_box)
 	_detail = Label.new()
 	_detail.custom_minimum_size = Vector2(0, 28)
@@ -444,11 +452,13 @@ func _rebuild_panel() -> void:
 		v.add_child(c)
 		row.add_child(v)
 		_inv_box.add_child(row)
+	if pois != null:
+		var cnt := Label.new()
+		cnt.name = "FundCount"
+		cnt.text = "Fundstuecke: %d/%d" % [pois.funde.size(), Funde.ALL.size()]
+		_style_label(cnt, 15, COL_DIM if pois.funde.is_empty() else COL_SELECT)
+		_inv_box.add_child(cnt)
 	if pois != null and not pois.funde.is_empty():
-		var head := Label.new()
-		head.text = "Fundstuecke"
-		_style_label(head, 15, COL_DIM)
-		_inv_box.add_child(head)
 		for f in Funde.ALL:
 			if pois.funde.has(f["id"]):
 				var lab := Label.new()
@@ -457,20 +467,60 @@ func _rebuild_panel() -> void:
 				_inv_box.add_child(lab)
 	_clear(_rows_box)
 	_row_buttons.clear()
-	var recipes := Recipes.list()
-	for r in recipes:
-		_rows_box.add_child(_make_row(r))
+	_build_tree()
 	if focus_id != &"" and _row_buttons.has(focus_id):
 		(_row_buttons[focus_id] as Button).grab_focus()
 
+## Tech-Tree (T37): eine Spalte je Stufe (Kopf mit Titel und Zustand der Stufe, darunter die Rezepte in Listenreihenfolge).
+## Knotennamen fuer Tests: Stage_<n>, GroupHeader_<n>, GroupStatus_<n>, Row_<id>, Name_<id>, Reason_<id>.
+func _build_tree() -> void:
+	var ctx := _ctx()
+	var groups := {}
+	for r in Recipes.list():
+		var st := Unlocks.stage(r)
+		if not groups.has(st):
+			groups[st] = []
+		(groups[st] as Array).append(r)
+	var order := groups.keys()
+	order.sort()
+	for st: int in order:
+		var col := VBoxContainer.new()
+		col.name = "Stage_%d" % st
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.custom_minimum_size = Vector2(184, 0)
+		col.add_theme_constant_override("separation", 4)
+		var head := Label.new()
+		head.name = "GroupHeader_%d" % st
+		head.text = Unlocks.stage_title(st)
+		_style_label(head, 15, COL_SELECT)
+		head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(head)
+		var status := Label.new()
+		status.name = "GroupStatus_%d" % st
+		var first: Dictionary = groups[st][0]
+		var lock := Unlocks.check(first, ctx)
+		status.text = "frei" if lock["ok"] else str(lock["reason"])
+		if st == Unlocks.STAGE_OTHER:
+			status.text = "" if lock["ok"] else "gesperrt"
+		_style_label(status, 12, COL_TEXT if lock["ok"] else COL_MISSING)
+		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(status)
+		for r: Dictionary in groups[st]:
+			col.add_child(_make_row(r))
+		_rows_box.add_child(col)
+
+## Rezeptkarte im Tech-Tree: Symbol, Name, darunter Zustand (bei gesperrten der Grund, auch zweizeilig) und Kosten.
 func _make_row(r: Dictionary) -> Button:
-	var locked := is_locked(r, _ctx())
+	var ctx := _ctx()
+	var locked := is_locked(r, ctx)
+	var id: StringName = r["id"]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(0, 46)
+	b.name = "Row_%s" % id
+	b.custom_minimum_size = Vector2(0, 70 if locked else 52)   # gesperrte Karten: Platz fuer den dreizeiligen Grund
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.focus_mode = Control.FOCUS_ALL
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var selected: bool = r["id"] == builder.selected
+	b.clip_contents = true
+	var selected: bool = id == builder.selected
 	var st := _slot_style(selected, builder.active, locked)
 	b.add_theme_stylebox_override("normal", st)
 	b.add_theme_stylebox_override("pressed", st)
@@ -483,31 +533,34 @@ func _make_row(r: Dictionary) -> Button:
 	b.add_theme_stylebox_override("focus", fo)
 	var h := HBoxContainer.new()
 	h.set_anchors_preset(Control.PRESET_FULL_RECT)
-	h.add_theme_constant_override("separation", 12)
+	h.add_theme_constant_override("separation", 6)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(h)
-	h.add_child(_piece_icon(r, Vector2(56, 34), locked))
+	h.add_child(_piece_icon(r, Vector2(40, 32), locked))
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 0)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var n := Label.new()
+	n.name = "Name_%s" % id
 	n.text = r["name"]
-	_style_label(n, 19, COL_DIM if locked else COL_TEXT)
+	_style_label(n, 15, COL_DIM if locked else COL_TEXT)
 	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var s := Label.new()
-	s.text = state_text(r, inventory, _ctx())
-	var miss := missing(r, inventory)
-	_style_label(s, 14, COL_DIM if locked else (COL_TEXT if miss.is_empty() else COL_MISSING))
-	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	s.clip_text = true
-	s.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	n.clip_text = true
+	n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	v.add_child(n)
-	v.add_child(s)
-	h.add_child(v)
+	var sl := Label.new()
+	sl.name = "Reason_%s" % id
+	sl.text = state_text(r, inventory, ctx)
+	var miss := missing(r, inventory)
+	_style_label(sl, 11, COL_DIM if locked else (COL_TEXT if miss.is_empty() else COL_MISSING))
+	sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(sl)
 	if not locked:
-		h.add_child(_cost_row(r, 20, 16, true))
-	var id: StringName = r["id"]
+		v.add_child(_cost_row(r, 12, 11, true))
+	h.add_child(v)
 	b.pressed.connect(func(): choose(id))
 	b.focus_entered.connect(func(): _show_detail(id))
 	b.mouse_entered.connect(func(): _show_detail(id))

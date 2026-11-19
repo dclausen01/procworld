@@ -67,6 +67,7 @@ func _initialize() -> void:
 	_test_fundstufe_logic()
 	await _test_fundstufe_input()
 	_test_fundstufe_savegame()
+	await _test_techtree_input()
 	await _test_pois_loot_input()
 	await _test_quest_end_to_end()
 	await _test_quest_no_dead_end_wrapper()
@@ -3259,3 +3260,126 @@ func _test_fundstufe_savegame() -> void:
 	var bad := d.duplicate(true)
 	bad["funde"] = ["gibt_es_nicht", "verwitterter_plan"]
 	_expect(Savegame.apply(bad, w3["pl"], w3["tod"], w3["inv"], b3, w3["g"], pois3) == "" and pois3.funde.keys() == [_PLAN], "T36: fremde ID im Spielstand: %s" % str(pois3.funde.keys()))
+
+
+# ---------------------------------------------------------------- T37 Tech-Tree im Panel
+
+func _text_of(ui: GameUi, node_name: String) -> String:
+	var n := ui._panel.find_child(node_name, true, false)
+	return (n as Label).text if n is Label else "<fehlt: %s>" % node_name
+
+func _row_names(ui: GameUi, stage: int) -> Array:
+	var col := ui._rows_box.find_child("Stage_%d" % stage, false, false)
+	var out := []
+	if col != null:
+		for c in col.get_children():
+			if c is Button:
+				out.append(str(c.name))
+	return out
+
+func _test_techtree_input() -> void:
+	await process_frame
+	root.size = Vector2i(1280, 720)
+	var a := _ruins(1337)
+	var f: HeightField = a["f"]
+	var ru: Ruins = a["r"]
+	var sp := _flat_spot(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var h := f.height_at(ox, oz)
+	var rig := _input_rig(f, ox, oz + 4.0)
+	var player: PlayerController = rig["player"]
+	var b: Builder = rig["builder"]
+	b.player = player
+	b.auto_animate = false
+	b.active = false
+	var inv := b.inventory
+	inv.items = {&"wood": 40, &"stone": 40, &"fiber": 40}
+	var pois := Pois.new()
+	root.add_child(pois)
+	pois.setup(f, ru)
+	pois.player = player
+	b.funde = pois.funde
+	var ui := GameUi.new()
+	root.add_child(ui)
+	ui.setup(inv, b, player, null)
+	ui.pois = pois
+	ui.mouse_captured = true
+	player.position = Vector3(ox, h, oz + 4.0)
+	await _settle()
+	# --- Tab oeffnet; Gruppen als Spalten in Stufenreihenfolge, sichtbar und von links nach rechts
+	_press_key(KEY_TAB)
+	await _settle(2)
+	_expect(ui.panel_open and ui._panel_wrap.visible, "T37: Tab oeffnet das Panel nicht")
+	var cols := ui._rows_box.get_children().map(func(c): return str(c.name))
+	_expect(cols == ["Stage_0", "Stage_1", "Stage_2", "Stage_3"], "T37: Spalten %s" % str(cols))
+	var titles := {0: "Stufe 0 - Von Anfang an", 1: "Stufe 1 - Werkbank", 2: "Stufe 2 - Verwitterter Plan", 3: "Stufe 3 - Alte Werkzeugkiste"}
+	var last_x := -1.0
+	var panel_rect := ui._panel.get_global_rect()
+	for st in titles:
+		var head := ui._panel.find_child("GroupHeader_%d" % st, true, false) as Label
+		_expect(head != null and head.text == titles[st] and head.is_visible_in_tree(), "T37: Gruppenkopf %d: '%s'" % [st, head.text if head != null else "fehlt"])
+		var hx := head.get_global_rect().position.x if head != null else -1.0
+		_expect(hx > last_x and panel_rect.encloses(head.get_global_rect()), "T37: Gruppenkopf %d nicht von links nach rechts im Panel (x %.0f)" % [st, hx])
+		last_x = hx
+	# --- Mitgliedschaft der Rezepte je Stufe (Knotennamen)
+	_expect(_row_names(ui, 0) == ["Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))
+	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))
+	_expect(_row_names(ui, 2) == ["Row_towerwall", "Row_slateroof"] and _row_names(ui, 3) == ["Row_timberwall", "Row_slantwall"], "T37: Stufe 2/3: %s / %s" % [str(_row_names(ui, 2)), str(_row_names(ui, 3))])
+	# --- Grundtexte ueber Knotennamen (nicht ueber Pixel)
+	_expect(_text_of(ui, "Reason_floor") == "Baubar" and _text_of(ui, "Reason_workbench") == "Baubar", "T37: Stufe-0-Karten: '%s'" % _text_of(ui, "Reason_floor"))
+	for id in [&"stonefloor", &"stonewall", &"ladder", &"torch"]:
+		_expect(_text_of(ui, "Reason_%s" % id) == "Gesperrt: Werkbank noetig", "T37: %s ohne Werkbank: '%s'" % [id, _text_of(ui, "Reason_%s" % id)])
+	for id in [&"towerwall", &"slateroof"]:
+		_expect(_text_of(ui, "Reason_%s" % id) == "Gesperrt: Fundstueck fehlt: Verwitterter Plan", "T37: %s: '%s'" % [id, _text_of(ui, "Reason_%s" % id)])
+	for id in [&"timberwall", &"slantwall"]:
+		_expect(_text_of(ui, "Reason_%s" % id) == "Gesperrt: Fundstueck fehlt: Alte Werkzeugkiste", "T37: %s: '%s'" % [id, _text_of(ui, "Reason_%s" % id)])
+	_expect(_text_of(ui, "GroupStatus_0") == "frei" and _text_of(ui, "GroupStatus_1") == "Werkbank noetig" and _text_of(ui, "GroupStatus_2") == "Fundstueck fehlt: Verwitterter Plan" and _text_of(ui, "GroupStatus_3") == "Fundstueck fehlt: Alte Werkzeugkiste", "T37: Gruppenzustaende %s | %s | %s | %s" % [_text_of(ui, "GroupStatus_0"), _text_of(ui, "GroupStatus_1"), _text_of(ui, "GroupStatus_2"), _text_of(ui, "GroupStatus_3")])
+	_expect(_text_of(ui, "FundCount") == "Fundstuecke: 0/2", "T37: Fundzaehler '%s'" % _text_of(ui, "FundCount"))
+	# grau: gesperrte Namen gedaempft, freie hell
+	var nl := ui._panel.find_child("Name_stonefloor", true, false) as Label
+	var nf := ui._panel.find_child("Name_floor", true, false) as Label
+	_expect(nl.get_theme_color("font_color") == GameUi.COL_DIM and nf.get_theme_color("font_color") == GameUi.COL_TEXT, "T37: gesperrte Eintraege nicht grau")
+	# --- Tastatur ueber die Spalten: Rechts springt in die naechste Stufe (Fokus liegt auf der gewaehlten Karte)
+	var f0 := ui.get_viewport().gui_get_focus_owner()
+	_expect(f0 != null and f0.name == "Row_floor", "T37: Fokus startet nicht auf der gewaehlten Karte (%s)" % str(f0.name if f0 != null else "-"))
+	_press_key(KEY_RIGHT)
+	await _settle(1)
+	var f1 := ui.get_viewport().gui_get_focus_owner()
+	_expect(f1 != null and f1.get_parent().name == "Stage_1", "T37: Pfeil rechts: Fokus in %s statt Stufe 1" % str(f1.get_parent().name if f1 != null else "-"))
+	_press_key(KEY_DOWN)
+	await _settle(1)
+	var f2 := ui.get_viewport().gui_get_focus_owner()
+	_expect(f2 != null and f2.get_parent().name == "Stage_1" and f2 != f1, "T37: Pfeil runter bleibt nicht in der Spalte")
+	_press_key(KEY_ESCAPE)
+	await _settle(2)
+	# --- Werkbank bauen und in die Naehe: Stufe 1 und ihr Kopf kippen auf frei, solange das Panel offen ist
+	_expect(b.place(&"workbench", Vector3(ox, h, oz), 0) > 0, "T37: Werkbank nicht gesetzt (%s)" % b.message)
+	_press_key(KEY_TAB)
+	await _settle(2)
+	_expect(_text_of(ui, "Reason_stonefloor") == "Baubar" and _text_of(ui, "GroupStatus_1") == "frei", "T37: Stufe 1 mit Werkbank: '%s' / '%s'" % [_text_of(ui, "Reason_stonefloor"), _text_of(ui, "GroupStatus_1")])
+	player.position = Vector3(ox, h, oz - 20.0)   # ausserhalb 8 m (flache Richtung)
+	await _settle(3)
+	_expect(_text_of(ui, "Reason_stonefloor") == "Gesperrt: Werkbank noetig" and _text_of(ui, "GroupStatus_1") == "Werkbank noetig", "T37: Stufe 1 wieder gesperrt: '%s'" % _text_of(ui, "Reason_stonefloor"))
+	_press_key(KEY_ESCAPE)
+	await _settle(2)
+	# --- Fundstueck per E (Panel zu), Panel wieder auf: Stufe 2 frei, Zaehler 1/2, Stufe 3 weiter gesperrt
+	player.global_position = ru.sites[0]["relic"] + Vector3(0.5, -1.2, 0)
+	_press_key(KEY_E)
+	_expect(pois.funde.size() == 1, "T37: Fundstueck nicht aufgenommen")
+	_press_key(KEY_TAB)
+	await _settle(2)
+	_expect(_text_of(ui, "FundCount") == "Fundstuecke: 1/2" and _text_of(ui, "Reason_towerwall") == "Baubar" and _text_of(ui, "GroupStatus_2") == "frei", "T37: nach dem Plan: '%s' '%s' '%s'" % [_text_of(ui, "FundCount"), _text_of(ui, "Reason_towerwall"), _text_of(ui, "GroupStatus_2")])
+	_expect(_text_of(ui, "Reason_timberwall") == "Gesperrt: Fundstueck fehlt: Alte Werkzeugkiste" and _text_of(ui, "GroupStatus_3") == "Fundstueck fehlt: Alte Werkzeugkiste", "T37: Stufe 3 nach dem Plan")
+	_expect((ui._panel.find_child("Name_towerwall", true, false) as Label).get_theme_color("font_color") == GameUi.COL_TEXT, "T37: freigeschaltete Karte weiter grau")
+	# --- Klick auf die freigeschaltete Karte waehlt sie (Mausklick an der Bildschirmposition)
+	var card: Button = ui._row_buttons[&"towerwall"]
+	ui._scroll.ensure_control_visible(card)
+	await _settle(2)
+	_click_at(card.get_global_rect().get_center())
+	await _settle(2)
+	_expect(b.selected == &"towerwall" and b.active and not ui.panel_open, "T37: Klick auf die Karte: gewaehlt %s, offen %s" % [b.selected, ui.panel_open])
+	ui.queue_free()
+	pois.queue_free()
+	player.queue_free()
+	b.queue_free()
