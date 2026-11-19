@@ -95,6 +95,8 @@ func _initialize() -> void:
 	var locked_img: Image = root.get_viewport().get_texture().get_image()
 	locked_img.save_png("res://renders/22_ui_panel_locked.png")
 	var lrow: Button = ui._row_buttons[&"saege"]
+	ui._scroll.ensure_control_visible(lrow)   # mit 10+ Rezepten scrollt das Panel (T35); die Reihe wird wie per Fokus sichtbar gemacht
+	await frames(3)
 	var lr := Rect2i(lrow.get_global_rect())
 	var sr := Rect2i(ui._scroll.get_global_rect())
 	check("T32 gesperrte Reihe liegt im sichtbaren Scrollbereich", sr.encloses(lr) and ui.panel_open, "Reihe %s in Scrollbereich %s" % [str(lr), str(sr)])

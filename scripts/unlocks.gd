@@ -1,0 +1,56 @@
+class_name Unlocks
+extends RefCounted
+
+## Freischaltung (T35, docs/tech-tree.md): wertet das Feld `unlock` eines Rezepts aus. Rein, ohne Szene.
+##   {"art": &"start"}                       immer frei (leeres {} gilt ebenso)
+##   {"art": &"werkbank"}                    frei, solange eine Werkbank im Umkreis WORKBENCH_R steht
+##   {"art": &"fundstueck", "id": ...}       T36: frei, wenn ctx["funde"] die ID enthaelt; ohne `funde` im Kontext gesperrt
+##   alles andere / unbekannte Art           gesperrt (Grund = die Bedingung als Text)
+## Kontext: {"pos": Vector3 (Bezugspunkt, i. d. R. der Spieler), "pieces": Array (Builder.pieces), "funde": Dictionary (optional)}
+
+const WORKBENCH_R := 8.0
+const WORKBENCH_DY := 4.0   ## Hoehenunterschied, bis zu dem eine Werkbank "in der Naehe" zaehlt (Etagen)
+const WORKBENCH_ID := &"workbench"
+
+## {ok: bool, reason: String} (reason leer, wenn ok).
+static func check(r: Dictionary, ctx: Dictionary) -> Dictionary:
+	var u: Variant = r.get("unlock", {})
+	if typeof(u) != TYPE_DICTIONARY:
+		return {"ok": false, "reason": describe(u)}   # kaputte Daten sperren, sie schalten nichts frei
+	if (u as Dictionary).is_empty():
+		return {"ok": true, "reason": ""}
+	match StringName(u.get("art", &"")):
+		&"start":
+			return {"ok": true, "reason": ""}
+		&"werkbank":
+			if workbench_near(ctx):
+				return {"ok": true, "reason": ""}
+			return {"ok": false, "reason": "Werkbank noetig"}
+		&"fundstueck":
+			var funde: Dictionary = ctx.get("funde", {})
+			if funde.has(StringName(u.get("id", &""))):
+				return {"ok": true, "reason": ""}
+			return {"ok": false, "reason": "Fundstueck fehlt"}
+	return {"ok": false, "reason": describe(u)}
+
+## Steht eine Werkbank in WORKBENCH_R (waagerecht) um ctx["pos"]?
+static func workbench_near(ctx: Dictionary) -> bool:
+	if not ctx.has("pos"):
+		return false
+	var p: Vector3 = ctx["pos"]
+	for pc: Dictionary in ctx.get("pieces", []):
+		if pc["id"] != WORKBENCH_ID:
+			continue
+		var d := Vector2(pc["pos"].x - p.x, pc["pos"].z - p.z).length()
+		if d <= WORKBENCH_R and absf(pc["pos"].y - p.y) <= WORKBENCH_DY:
+			return true
+	return false
+
+## Bedingung als Text (nur Anzeige): "key wert, key wert".
+static func describe(u: Variant) -> String:
+	if typeof(u) != TYPE_DICTIONARY:
+		return str(u)
+	var parts: Array[String] = []
+	for k in u:
+		parts.append("%s %s" % [str(k), str(u[k])] if str(u[k]) != "" else str(k))
+	return ", ".join(parts)

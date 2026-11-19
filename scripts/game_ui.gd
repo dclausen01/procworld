@@ -3,8 +3,8 @@ extends Control
 
 ## Grafische UI (T32): Rohstoffleiste, Hotbar, Panel mit Inventar und Rezeptliste.
 ## Liegt als Kind in der HUD-CanvasLayer, damit die Foto-Taste sie mit ausblendet.
-## Das Feld `unlock` der Rezepte wird nur GELESEN (Anzeige). Die Freischaltlogik ist nicht entschieden;
-## `is_locked` ist die einzige Stelle, an der ein Platzhalter steht (nicht-leer = gesperrt).
+## Freischaltung (T35): `Unlocks.check` wertet `unlock` aus (Bezugspunkt = Spieler); das Panel zeigt gesperrte Rezepte grau mit Grund
+## ("Werkbank noetig"). Durchgesetzt wird es im Builder; die UI waehlt gesperrte Rezepte nicht.
 
 const SLOTS := 9
 const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber"]
@@ -49,17 +49,13 @@ var _sig := ""
 
 # ---------------------------------------------------------------- reine Logik (testbar)
 
-## PLATZHALTER: nicht-leeres `unlock` = gesperrt. Die Bedingung wird nicht interpretiert.
-static func is_locked(r: Dictionary) -> bool:
-	return not (r.get("unlock", {}) as Dictionary).is_empty()
+## Gesperrt unter Kontext ctx (siehe Unlocks). Ohne Kontext zaehlen Werkbank-Rezepte als gesperrt.
+static func is_locked(r: Dictionary, ctx: Dictionary = {}) -> bool:
+	return not Unlocks.check(r, ctx)["ok"]
 
-## Bedingung als Text, wie sie im Datensatz steht (nur Anzeige).
-static func unlock_text(r: Dictionary) -> String:
-	var parts: Array[String] = []
-	var u: Dictionary = r.get("unlock", {})
-	for k in u:
-		parts.append("%s %s" % [str(k), str(u[k])] if str(u[k]) != "" else str(k))
-	return ", ".join(parts)
+## Grund der Sperre als Text ("Werkbank noetig"), leer wenn frei.
+static func unlock_text(r: Dictionary, ctx: Dictionary = {}) -> String:
+	return Unlocks.check(r, ctx)["reason"]
 
 ## Fehlende Menge je Material (leer = bezahlbar).
 static func missing(r: Dictionary, inv: Inventory) -> Dictionary:
@@ -78,9 +74,10 @@ static func missing_text(miss: Dictionary) -> String:
 	return ", ".join(parts)
 
 ## Zustandstext einer Rezeptreihe.
-static func state_text(r: Dictionary, inv: Inventory) -> String:
-	if is_locked(r):
-		return "Gesperrt: " + unlock_text(r)
+static func state_text(r: Dictionary, inv: Inventory, ctx: Dictionary = {}) -> String:
+	var lock := Unlocks.check(r, ctx)
+	if not lock["ok"]:
+		return "Gesperrt: " + lock["reason"]
 	var miss := missing(r, inv)
 	return "Baubar" if miss.is_empty() else "Fehlt: " + missing_text(miss)
 
@@ -328,12 +325,24 @@ func _process(delta: float) -> void:
 		_flash_t -= delta
 	_refresh(false)
 
+## Kontext fuer Unlocks: Spieler und gesetzte Module (aendert sich beim Laufen: Werkbank-Naehe).
+func _ctx() -> Dictionary:
+	var pos := player.global_position if player != null else Vector3.ZERO
+	var ctx := {"pos": pos, "pieces": builder.pieces}
+	if pois != null:
+		ctx["funde"] = pois.funde
+	return ctx
+
 func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
 	var extra := [pois.funde.size() if pois != null else 0]
-	return "%s|%s|%s|%s|%d|%s|%s" % [str(items) + str(extra), str(builder.selected), builder.active, panel_open, Recipes.list().size(), "".join(PackedStringArray(Recipes.list().map(func(r): return str(r["unlock"])))), ""]
+	var locks := ""
+	var ctx := _ctx()
+	for r in Recipes.list():
+		locks += "1" if Unlocks.check(r, ctx)["ok"] else "0"
+	return "%s|%s|%s|%s|%d|%s|%s" % [str(items) + str(extra) + locks, str(builder.selected), builder.active, panel_open, Recipes.list().size(), "".join(PackedStringArray(Recipes.list().map(func(r): return str(r["unlock"])))), ""]
 
 func _refresh(force: bool) -> void:
 	for m in MATERIALS:
@@ -386,7 +395,7 @@ func _rebuild_hotbar() -> void:
 			b.add_theme_stylebox_override("pressed", _slot_style(false, false, true))
 			b.tooltip_text = ""
 			continue
-		locked = is_locked(r)
+		locked = is_locked(r, _ctx())
 		selected = r["id"] == builder.selected
 		var st := _slot_style(selected, builder.active, locked)
 		b.add_theme_stylebox_override("normal", st)
@@ -394,7 +403,7 @@ func _rebuild_hotbar() -> void:
 		var hv := st.duplicate() as StyleBoxFlat
 		hv.bg_color = hv.bg_color.lightened(0.12)
 		b.add_theme_stylebox_override("hover", hv)
-		b.tooltip_text = "%s - %s" % [r["name"], state_text(r, inventory)]
+		b.tooltip_text = "%s - %s" % [r["name"], state_text(r, inventory, _ctx())]
 		var ic := _piece_icon(r, Vector2(0, 34), locked)
 		ic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		vb.add_child(ic)
@@ -455,7 +464,7 @@ func _rebuild_panel() -> void:
 		(_row_buttons[focus_id] as Button).grab_focus()
 
 func _make_row(r: Dictionary) -> Button:
-	var locked := is_locked(r)
+	var locked := is_locked(r, _ctx())
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(0, 46)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -487,7 +496,7 @@ func _make_row(r: Dictionary) -> Button:
 	_style_label(n, 19, COL_DIM if locked else COL_TEXT)
 	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var s := Label.new()
-	s.text = state_text(r, inventory)
+	s.text = state_text(r, inventory, _ctx())
 	var miss := missing(r, inventory)
 	_style_label(s, 14, COL_DIM if locked else (COL_TEXT if miss.is_empty() else COL_MISSING))
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -510,7 +519,7 @@ func _show_detail(id: StringName) -> void:
 	if r.is_empty():
 		_detail.text = ""
 		return
-	_detail.text = "%s - %s" % [r["name"], state_text(r, inventory)]
+	_detail.text = "%s - %s" % [r["name"], state_text(r, inventory, _ctx())]
 
 # ---------------------------------------------------------------- Bedienung
 
@@ -519,8 +528,8 @@ func choose(id: StringName) -> bool:
 	var r := Recipes.find(id)
 	if r.is_empty():
 		return false
-	if is_locked(r):
-		flash("Gesperrt: %s (%s)" % [r["name"], unlock_text(r)])
+	if is_locked(r, _ctx()):
+		flash("Gesperrt: %s (%s)" % [r["name"], unlock_text(r, _ctx())])
 		return false
 	builder.select(id)
 	if not builder.active:
@@ -640,6 +649,22 @@ class PieceIcon extends Control:
 			var pts := PackedVector2Array([Vector2(cx - iw * 0.5, h * 0.92), Vector2(cx + iw * 0.5, h * 0.92), Vector2(cx + iw * 0.5, h * 0.55), Vector2(cx - iw * 0.5, h * 0.1)])
 			draw_colored_polygon(pts, col)
 			draw_polyline(pts + PackedVector2Array([pts[0]]), dark, 2.0)
+		elif place == &"free":
+			# Freistehendes Modul (T35): Vorderansicht aus den Boxen des Rezepts (x gegen y), leuchtende Boxen orange
+			var lo := Vector2(1e9, 1e9)
+			var hi := Vector2(-1e9, -1e9)
+			for b: Dictionary in recipe["boxes"]:
+				lo = Vector2(minf(lo.x, b["c"].x - b["s"].x * 0.5), minf(lo.y, b["c"].y - b["s"].y * 0.5))
+				hi = Vector2(maxf(hi.x, b["c"].x + b["s"].x * 0.5), maxf(hi.y, b["c"].y + b["s"].y * 0.5))
+			var span := hi - lo
+			var k := minf((w * 0.8) / maxf(span.x, 0.01), (h * 0.9) / maxf(span.y, 0.01))
+			var ox := cx - span.x * k * 0.5
+			var oy := h * 0.95
+			for b: Dictionary in recipe["boxes"]:
+				var rc := Rect2(ox + (b["c"].x - b["s"].x * 0.5 - lo.x) * k, oy - (b["c"].y + b["s"].y * 0.5 - lo.y) * k, maxf(b["s"].x * k, 1.5), maxf(b["s"].y * k, 1.5))
+				var bc := Color(1.0, 0.62, 0.2) if b.get("emit", false) and not locked else col
+				draw_rect(rc, bc)
+				draw_rect(rc, dark, false, 1.0)
 		elif place == &"wall":
 			var iw := minf(w * 0.7, h * 1.3)
 			var r := Rect2(cx - iw * 0.5, h * 0.06, iw, h * 0.88)

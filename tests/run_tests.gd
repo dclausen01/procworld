@@ -61,6 +61,9 @@ func _initialize() -> void:
 	await _test_ruins_collision_input()
 	await _test_doorleaf_input()
 	_test_doorleaf_savegame()
+	_test_unlocks_logic()
+	await _test_workbench_input()
+	_test_workbench_savegame()
 	await _test_pois_loot_input()
 	await _test_quest_end_to_end()
 	await _test_quest_no_dead_end_wrapper()
@@ -1752,7 +1755,7 @@ func _test_ui_input() -> void:
 		var t := _label_texts(ui._slot_buttons[i])
 		slot_names.append(t)
 	_expect("Boden" in slot_names[0] and "Wand" in slot_names[1] and "Tuer-Rahmen" in slot_names[2], "T32: Hotbar-Namen: %s" % str(slot_names))
-	_expect(not ("Boden" in slot_names[n_rec]) and slot_names[8] == ["9"], "T32: leerer Hotbar-Platz zeigt Inhalt: %s" % str(slot_names[8]))
+	_expect(GameUi.slot_recipe(9).is_empty() and "Leiter" in slot_names[8] and n_rec > 9, "T32: Hotbar zeigt die ersten 9 von %d Rezepten (Platz 9: %s)" % [n_rec, str(slot_names[8])])
 	var tur_cost_red := false
 	for l in ui._slot_buttons[2].find_children("*", "Label", true, false):
 		if (l as Label).text == "1" and (l as Label).get_theme_color("font_color") == GameUi.COL_MISSING:
@@ -1840,7 +1843,7 @@ func _test_ui_input() -> void:
 	b.toggle_build()
 	b.select(&"floor")
 
-	# --- 5) gesperrte Rezepte (unlock nur gelesen, nicht ausgewertet)
+	# --- 5) gesperrte Rezepte: Steinboden ist ohne Werkbank gesperrt (T35); zwei Testrezepte mit unbekannter Bedingung (Reihe im Panel, jenseits der Hotbar)
 	var locked := {
 		"id": &"saege", "name": "Saegewerk", "place": &"floor", "shape": &"box", "stack": true,
 		"cost": {&"wood": 9}, "unlock": {"tech": "saegewerk"}, "color": Color(0.5, 0.3, 0.2),
@@ -1855,12 +1858,12 @@ func _test_ui_input() -> void:
 	_expect(not GameUi.is_locked(Recipes.find(&"floor")) and GameUi.is_locked(locked) and GameUi.is_locked(odd), "T32: is_locked")
 	var sel_before := b.selected
 	var act_before := b.active
-	_press_key(KEY_6)   # Platz 5 ist das Tuerblatt (T38), das gesperrte Testrezept liegt auf Platz 6
+	_press_key(KEY_7)   # Platz 7 = Steinboden, ohne Werkbank gesperrt (T35)
 	await _settle(2)
 	_expect(b.selected == sel_before and b.active == act_before, "T32: Zifferntaste waehlt gesperrtes Rezept")
 	_expect(ui._status.text.begins_with("Gesperrt"), "T32: keine Sperr-Meldung: '%s'" % ui._status.text)
-	var slot5_texts := _label_texts(ui._slot_buttons[5])
-	_expect("Saegewerk" in slot5_texts and "gesperrt" in slot5_texts, "T32: Hotbar zeigt gesperrtes Rezept nicht als gesperrt: %s" % str(slot5_texts))
+	var slot5_texts := _label_texts(ui._slot_buttons[6])
+	_expect("Steinboden" in slot5_texts and "gesperrt" in slot5_texts, "T32: Hotbar zeigt gesperrtes Rezept nicht als gesperrt: %s" % str(slot5_texts))
 	_press_key(KEY_TAB)
 	await _settle()
 	var lrow: Button = ui._row_buttons[&"saege"]
@@ -2291,6 +2294,7 @@ func _test_quest_end_to_end() -> void:
 	log.setup(Quests.find(&"tutorial"))
 	QuestLog.wire(log, g, b, pois)
 	var unlocks_before := Recipes.list().map(func(r): return str(r["unlock"]))
+	var locks_before := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	# 1) Holz: drei Ernten am selben Baum (3 x 3 = 9 >= 8)
 	var wood := _isolated(g, &"wood")
 	for k in 3:
@@ -2320,9 +2324,10 @@ func _test_quest_end_to_end() -> void:
 		_expect(k in [&"wood", &"stone", &"fiber"], "T33 E2E: '%s' im Inventar (Fundstuecke gehoeren nicht hinein)" % k)
 	# Nichts freigeschaltet: Rezepte unveraendert, kein Rezept gesperrt/entsperrt durch Quest oder Fundstueck
 	_expect(Recipes.list().map(func(r): return str(r["unlock"])) == unlocks_before, "T33 E2E: Rezept-unlock veraendert")
-	for r in Recipes.list():
-		_expect(not GameUi.is_locked(r), "T33 E2E: Rezept %s gesperrt/entsperrt" % r["id"])
-	_expect(Recipes.list().size() == 5, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
+	# Sperrzustand (ohne Werkbank im Kontext) vor und nach dem Quest identisch: Quest und Fundstueck schalten nichts frei
+	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
+	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
+	_expect(Recipes.list().size() == 10, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -2572,7 +2577,7 @@ func _walk_dir(player: PlayerController, dir: Vector2, steps: int) -> void:
 func _test_doorleaf_input() -> void:
 	await process_frame
 	var r := Recipes.find(&"doorleaf")
-	_expect(Recipes.valid(r) and Recipes.has_leaf(r) and (r["unlock"] as Dictionary).is_empty() and not GameUi.is_locked(r), "T38: Rezept Tuerblatt ungueltig/gesperrt (Stufe 0 erwartet)")
+	_expect(Recipes.valid(r) and Recipes.has_leaf(r) and Unlocks.check(r, {})["ok"] and not GameUi.is_locked(r), "T38: Rezept Tuerblatt ungueltig/gesperrt (Stufe 0 erwartet)")
 	_expect(Recipes.list().map(func(x): return x["id"]).slice(0, 5) == [&"floor", &"wall", &"door", &"roof", &"doorleaf"], "T38: Reihenfolge/Hotbar-Platz 5")
 	var f := _field(1337)
 	var sp := _flat_spot(f)
@@ -2817,3 +2822,228 @@ func _test_far_nodes_visible() -> void:
 	for n: MultiMeshInstance3D in veg.variant_nodes[&"wood"]:
 		_expect(n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "T39: Baeume ohne Schatten")
 	print("INFO T39 weiteste Instanz von der AABB-Mitte (m): ", far, " (alte Sichtweiten: Felsen 400, Buesche 300, Fern-Gras 160)")
+
+
+# ---------------------------------------------------------------- T35 Werkbank und Freischaltung
+
+func _test_unlocks_logic() -> void:
+	var start := {"unlock": {"art": &"start"}}
+	var bench := {"unlock": {"art": &"werkbank"}}
+	var bp := {"id": &"workbench", "pos": Vector3(10, 5, 10)}
+	var ctx := {"pos": Vector3(10, 5, 10), "pieces": [bp]}
+	_expect(Unlocks.check(start, {})["ok"] and Unlocks.check({"unlock": {}}, {})["ok"] and Unlocks.check({}, {})["ok"], "T35: start/leer/fehlend nicht frei")
+	_expect(Unlocks.check(bench, {})["ok"] == false and Unlocks.check(bench, {})["reason"] == "Werkbank noetig", "T35: Werkbank-Rezept ohne Kontext")
+	_expect(Unlocks.check(bench, {"pos": Vector3.ZERO, "pieces": []})["reason"] == "Werkbank noetig", "T35: ohne Werkbank")
+	_expect(Unlocks.WORKBENCH_R == 8.0, "T35: Radius %f" % Unlocks.WORKBENCH_R)
+	# Radius: 0, 7,9 ok; 8,1 und 12 gesperrt (waagerecht)
+	for d in [0.0, 7.9, 8.0]:
+		_expect(Unlocks.check(bench, {"pos": Vector3(10 + d, 5, 10), "pieces": [bp]})["ok"], "T35: %.1f m von der Werkbank gesperrt" % d)
+	for d in [8.1, 12.0, 50.0]:
+		_expect(not Unlocks.check(bench, {"pos": Vector3(10 + d, 5, 10), "pieces": [bp]})["ok"], "T35: %.1f m von der Werkbank frei" % d)
+	_expect(Unlocks.check(bench, {"pos": Vector3(10, 8.0, 10), "pieces": [bp]})["ok"] and not Unlocks.check(bench, {"pos": Vector3(10, 10.5, 10), "pieces": [bp]})["ok"], "T35: Hoehenunterschied (Etagen) nicht beachtet")
+	# nur eine Werkbank zaehlt, keine andere Bauart; mehrere: die naechste genuegt
+	_expect(not Unlocks.check(bench, {"pos": Vector3(10, 5, 10), "pieces": [{"id": &"wall", "pos": Vector3(10, 5, 10)}]})["ok"], "T35: Wand zaehlt als Werkbank")
+	_expect(Unlocks.check(bench, {"pos": Vector3(10, 5, 10), "pieces": [{"id": &"workbench", "pos": Vector3(100, 5, 100)}, bp]})["ok"], "T35: zweite, naehere Werkbank zaehlt nicht")
+	# Fundstueck-Art (T36 wertet sie im Spiel aus): ohne `funde` im Kontext gesperrt, mit ID frei
+	var fund := {"unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}}
+	_expect(Unlocks.check(fund, ctx)["reason"] == "Fundstueck fehlt" and Unlocks.check(fund, {"funde": {&"verwitterter_plan": true}})["ok"] and not Unlocks.check(fund, {"funde": {&"anderes": true}})["ok"], "T35: Fundstueck-Art")
+	# unbekannte Bedingungen: gesperrt, Grund = Text
+	var odd := {"unlock": {"tech": "saegewerk"}}
+	_expect(not Unlocks.check(odd, ctx)["ok"] and Unlocks.check(odd, ctx)["reason"] == "tech saegewerk", "T35: unbekannte Art")
+	_expect(not Unlocks.check({"unlock": "kaputt"}, ctx)["ok"], "T35: unlock kein Dictionary")
+	# Daten: alle fuenf alten Rezepte und die Werkbank sind Stufe 0, die vier neuen Stufe 1
+	for id in [&"floor", &"wall", &"door", &"roof", &"doorleaf", &"workbench"]:
+		_expect(Recipes.find(id)["unlock"]["art"] == &"start" and Unlocks.check(Recipes.find(id), {})["ok"], "T35: %s nicht Stufe 0" % id)
+	for id in [&"stonefloor", &"stonewall", &"ladder", &"torch"]:
+		_expect(Recipes.valid(Recipes.find(id)) and Recipes.find(id)["unlock"]["art"] == &"werkbank", "T35: %s nicht Stufe 1" % id)
+	_expect(Recipes.find(&"workbench")["cost"] == {&"wood": 4, &"stone": 4}, "T35: Werkbank kostet %s" % str(Recipes.find(&"workbench")["cost"]))
+	_expect(Recipes.valid(Recipes.find(&"workbench")) and Recipes.find(&"workbench")["place"] == &"free", "T35: Werkbank ungueltig")
+
+func _test_workbench_input() -> void:
+	await process_frame
+	root.size = Vector2i(1280, 720)
+	var f := _field(1337)
+	var sp := _flat_spot(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var rig := _input_rig(f, ox, oz + 6.0)
+	var player: PlayerController = rig["player"]
+	var b: Builder = rig["builder"]
+	b.player = player
+	b.auto_animate = false
+	b.active = false
+	var inv := b.inventory
+	inv.items.clear()
+	var h := f.height_at(ox, oz)
+	# --- ohne Werkbank: alle vier Stufe-1-Rezepte gesperrt (Meldung mit Grund), Stufe 0 frei
+	inv.add(&"wood", 30)
+	inv.add(&"stone", 30)
+	inv.add(&"fiber", 30)
+	for id in [&"stonefloor", &"stonewall", &"ladder", &"torch"]:
+		_expect(b.place(id, Vector3(ox + 6.0, h, oz + 4.0), 0) < 0 and b.message == "Werkbank noetig", "T35: %s ohne Werkbank: '%s'" % [id, b.message])
+	_expect(inv.count(&"wood") == 30 and inv.count(&"stone") == 30, "T35: Fehlversuch zieht Material ab")
+	# --- Werkbank ist immer baubar und kostet genau 4 Holz + 4 Stein
+	inv.items = {&"wood": 4, &"stone": 4}
+	var ub := b.place(&"workbench", Vector3(ox + 0.3, h, oz + 0.2), 0)
+	_expect(ub > 0 and inv.count(&"wood") == 0 and inv.count(&"stone") == 0, "T35: Werkbank (4 Holz + 4 Stein) nicht baubar/Kosten falsch: uid %d, Holz %d, Stein %d (%s)" % [ub, inv.count(&"wood"), inv.count(&"stone"), b.message])
+	inv.items = {&"wood": 3, &"stone": 4}
+	_expect(b.place(&"workbench", Vector3(ox + 20.0, h, oz), 0) < 0 and b.message == "Fehlt: Holz 1", "T35: Werkbank mit zu wenig Holz: '%s'" % b.message)
+	inv.items = {&"wood": 40, &"stone": 40, &"fiber": 40}
+	var bpiece := b.piece_by_uid(ub)
+	var B: Vector3 = bpiece["pos"]
+	_expect(absf(fmod(B.x, 0.5)) < 1e-4 and absf(fmod(B.z, 0.5)) < 1e-4 and absf(B.y - f.height_at(B.x, B.z)) < 0.01, "T35: Werkbank nicht auf dem 0,5-m-Raster/Boden: %s" % str(B))
+	_expect(absf(Recipes.height(Recipes.find(&"workbench")) - 0.91) < 0.01 and absf(Recipes.height(Recipes.find(&"ladder")) - 3.025) < 0.05, "T35: Hoehen")
+	# --- mit Spieler im Radius: alle vier baubar (Kosten), ausserhalb gesperrt
+	var costs := {&"stonefloor": {&"stone": 4}, &"stonewall": {&"stone": 4}, &"ladder": {&"wood": 2}, &"torch": {&"wood": 1, &"fiber": 1}}
+	var aims := {&"stonefloor": Vector3(B.x + 6.0, h, B.z - 6.0), &"stonewall": Vector3(B.x - 6.0, h, B.z + 4.0), &"ladder": Vector3(B.x + 2.5, h, B.z + 2.5), &"torch": Vector3(B.x - 2.5, h, B.z - 2.0)}
+	player.position = Vector3(B.x + 5.0, B.y, B.z + 3.0)
+	var placed := {}
+	for id in costs:
+		var before := inv.items.duplicate()
+		var uid := b.place(id, aims[id], 0)
+		_expect(uid > 0, "T35: %s mit Werkbank in 5,8 m nicht baubar: '%s'" % [id, b.message])
+		placed[id] = uid
+		for m in costs[id]:
+			_expect(inv.count(m) == before.get(m, 0) - costs[id][m], "T35: %s Kosten %s: %d -> %d" % [id, m, before.get(m, 0), inv.count(m)])
+	# Radius 7,9 / 8,1 / 12 m um die Werkbank (Spielerposition)
+	var probe := {"x": Vector3(B.x + 7.9, B.y, B.z), "y": Vector3(B.x + 8.1, B.y, B.z), "z": Vector3(B.x + 12.0, B.y, B.z)}
+	player.position = probe["x"]
+	_expect(b.place(&"torch", Vector3(B.x + 9.0, h, B.z + 5.0), 0) > 0, "T35: 7,9 m von der Werkbank: gesperrt (%s)" % b.message)
+	player.position = probe["y"]
+	_expect(b.place(&"torch", Vector3(B.x + 10.0, h, B.z + 5.0), 0) < 0 and b.message == "Werkbank noetig", "T35: 8,1 m von der Werkbank: frei (%s)" % b.message)
+	player.position = probe["z"]
+	_expect(b.place(&"torch", Vector3(B.x + 11.0, h, B.z + 5.0), 0) < 0 and b.message == "Werkbank noetig", "T35: 12 m von der Werkbank: frei (%s)" % b.message)
+	# --- Fackel: Licht im gesetzten Modul, nicht im Geist; Flamme leuchtet
+	var tn: Node3D = b._nodes[placed[&"torch"]]
+	var lights := tn.find_children("*", "OmniLight3D", false, false)
+	_expect(lights.size() == 1 and absf((lights[0] as OmniLight3D).light_energy - 1.4) < 0.01 and (lights[0] as OmniLight3D).omni_range == 9.0, "T35: Fackellicht fehlt/falsch (%d)" % lights.size())
+	var glow := false
+	for c in tn.get_children():
+		if c is MeshInstance3D and ((c as MeshInstance3D).material_override as StandardMaterial3D).emission_enabled:
+			glow = true
+	_expect(glow, "T35: Flamme leuchtet nicht")
+	var ghost := b._make_node(Recipes.find(&"torch"), Color.GREEN, 0.45)
+	_expect(ghost.find_children("*", "OmniLight3D", false, false).is_empty(), "T35: Geist leuchtet")
+	ghost.free()
+	# --- Belegung: Freies belegt Raum
+	player.position = Vector3(B.x + 3.0, B.y, B.z + 3.0)
+	_expect(b.place(&"ladder", B, 0) < 0 and b.message == "Platz belegt", "T35: Leiter in die Werkbank: '%s'" % b.message)
+	_expect(b.place(&"workbench", B + Vector3(0.5, 0, 0), 0) < 0 and b.message == "Platz belegt", "T35: Werkbank in die Werkbank: '%s'" % b.message)
+	# Boden ueber der Werkbank: Ergebnis folgt der Geometrie (Boden unter dem Fuss der Werkbank ueberschneidet sie nicht)
+	var fsnap := b.snap(&"floor", Vector3(B.x, h, B.z), 0)
+	var overlaps := Builder._boxes_overlap(Recipes.find(&"floor"), fsnap["pos"], fsnap["rot"], Recipes.find(&"workbench"), B, 0)
+	var floor_try := b.place(&"floor", Vector3(B.x, h, B.z), 0)
+	_expect((floor_try < 0) == overlaps, "T35: Boden ueber der Werkbank: Ueberschneidung %s, gesetzt %s (%s)" % [overlaps, floor_try >= 0, b.message])
+	if floor_try > 0:
+		b.remove(floor_try)
+	# Geometrie deterministisch: Boden und Werkbank auf gleicher Hoehe ueberschneiden sich, Werkbank AUF dem Boden nicht
+	var fr := Recipes.find(&"floor")
+	var wr := Recipes.find(&"workbench")
+	_expect(Builder._boxes_overlap(fr, Vector3.ZERO, 0, wr, Vector3.ZERO, 0) and Builder._boxes_overlap(fr, Vector3.ZERO, 0, wr, Vector3(0, 0.2, 0), 0) and not Builder._boxes_overlap(fr, Vector3.ZERO, 0, wr, Vector3(0, 0.25, 0), 0) and not Builder._boxes_overlap(fr, Vector3.ZERO, 0, wr, Vector3(3.0, 0, 0), 0), "T35: Box-Ueberschneidung (Werkbank/Boden) falsch")
+	# Drehung: Werkbank um 90 Grad (Box tauscht Breite/Tiefe)
+	b.remove(placed[&"ladder"])
+	var ur := b.place(&"workbench", Vector3(B.x - 4.0, h, B.z - 6.0), 1)
+	_expect(ur > 0 and b.piece_by_uid(ur)["rot"] == 1, "T35: gedrehte Werkbank (%s)" % b.message)
+	var wb_rot: Array = Builder._world_boxes(Recipes.find(&"workbench"), Vector3.ZERO, 1)[0]
+	_expect(absf(wb_rot[1].x - wb_rot[0].x - 0.8) < 0.001 and absf(wb_rot[1].z - wb_rot[0].z - 1.6) < 0.001, "T35: gedrehte Box-Abmessung")
+	# Werkbank auf einem Holzboden: Fusspunkt = Oberkante des Bodens
+	var ufl := b.place(&"floor", Vector3(B.x - 12.0, h, B.z + 12.0), 0)
+	var flp: Vector3 = b.piece_by_uid(ufl)["pos"]
+	var on := b.place(&"workbench", Vector3(flp.x, flp.y + 0.25, flp.z + 0.5), 0)
+	var want_y := maxf(flp.y + 0.25, f.height_at(b.piece_by_uid(on)["pos"].x, b.piece_by_uid(on)["pos"].z)) if on > 0 else NAN
+	_expect(on > 0 and absf(b.piece_by_uid(on)["pos"].y - want_y) < 0.01 and b.piece_by_uid(on)["pos"].y >= flp.y + 0.25 - 0.01, "T35: Werkbank auf dem Boden: %s, Bodenoberkante %.2f (%s)" % [str(b.piece_by_uid(on).get("pos")), flp.y + 0.25, b.message])
+	# --- Tuer in einer Steinwand
+	player.position = Vector3(B.x - 6.0, B.y, B.z + 3.0)
+	var swp: Vector3 = b.piece_by_uid(placed[&"stonewall"])["pos"]
+	_expect(b.place(&"door", swp + Vector3(0, 1.0, 0), 0) > 0 and b.pieces.any(func(p): return p["id"] == &"door") and not b.pieces.any(func(p): return p["id"] == &"stonewall"), "T35: Tuer ersetzt die Steinwand nicht (%s)" % b.message)
+	# --- Kollision: Werkbank blockiert den Spieler (echte Schritte, von Sueden)
+	var Bn: Vector3 = b.piece_by_uid(ub)["pos"]
+	player.place_at(Bn.x, Bn.z + 3.0)
+	_walk_dir(player, Vector2(0, -1), 90)
+	_expect(player.position.z >= Bn.z + 0.4 + Builder.BODY_RADIUS - 0.04, "T35: Spieler laeuft durch die Werkbank (z %.2f, Werkbankmitte %.2f)" % [player.position.z, Bn.z])
+	# --- Abriss erstattet
+	var torch_before := inv.items.duplicate()
+	_expect(b.remove(placed[&"torch"]) and inv.count(&"wood") == torch_before[&"wood"] + 1 and inv.count(&"fiber") == torch_before[&"fiber"] + 1, "T35: Fackel-Abriss erstattet nicht")
+	# --- ohne Spieler (API): Bezugspunkt = Zielpunkt
+	b.player = null
+	_expect(b.place(&"stonefloor", Vector3(B.x + 2.0, h, B.z + 12.0), 0) < 0 and b.message == "Werkbank noetig", "T35: API ohne Spieler: Zielpunkt in 12 m frei (%s)" % b.message)
+	_expect(b.place(&"stonefloor", Vector3(B.x + 30.0, h, B.z + 30.0), 0) < 0 and b.message == "Werkbank noetig", "T35: API ohne Spieler: Zielpunkt 40 m weit frei (%s)" % b.message)
+	_expect(b.place(&"stonewall", Vector3(B.x + 6.0, h, B.z + 4.0), 0) > 0, "T35: API ohne Spieler: Zielpunkt in 7 m gesperrt (%s)" % b.message)
+	b.player = player
+
+	# --- Panel auf Eingabeebene: Grund sichtbar, Klick gesperrt/frei folgt der Spielerposition
+	var ui := GameUi.new()
+	root.add_child(ui)
+	ui.setup(inv, b, player, null)
+	ui.mouse_captured = true
+	player.position = Vector3(B.x + 20.0, B.y, B.z + 20.0)   # weit weg
+	b.select(&"floor")
+	await _settle()
+	_press_key(KEY_TAB)
+	await _settle()
+	var row: Button = ui._row_buttons[&"stonefloor"]
+	_expect("Gesperrt: Werkbank noetig" in _label_texts(row), "T35: Panelreihe Steinboden ohne Grund: %s" % str(_label_texts(row)))
+	for pid in [&"stonewall", &"ladder", &"torch"]:
+		_expect("Gesperrt: Werkbank noetig" in _label_texts(ui._row_buttons[pid]), "T35: Panelreihe %s ohne Grund" % pid)
+	_expect("Baubar" in _label_texts(ui._row_buttons[&"workbench"]) and "Baubar" in _label_texts(ui._row_buttons[&"floor"]), "T35: Stufe-0-Reihen nicht baubar")
+	_expect("gesperrt" in _label_texts(ui._slot_buttons[6]) and "Steinboden" in _label_texts(ui._slot_buttons[6]), "T35: Hotbar-Platz 7 nicht gesperrt: %s" % str(_label_texts(ui._slot_buttons[6])))
+	var sel := b.selected
+	ui._scroll.ensure_control_visible(row)   # 10 Rezepte: Reihe 7 liegt ausserhalb des Scrollbereichs
+	await _settle(2)
+	_click_at(row.get_global_rect().get_center())
+	await _settle(2)
+	_expect(b.selected == sel and ui.panel_open and ui._status.text.contains("Werkbank noetig"), "T35: Klick auf gesperrte Reihe waehlt (gewaehlt %s, Status '%s')" % [b.selected, ui._status.text])
+	# Spieler tritt in den Radius, waehrend das Panel offen ist: Reihe wird frei (Signatur folgt der Position)
+	player.position = Vector3(B.x, B.y, B.z - 4.0)   # entlang der flachen Richtung (Hoehenunterschied < 4 m)
+	await _settle(3)
+	row = ui._row_buttons[&"stonefloor"]
+	_expect("Baubar" in _label_texts(row) and not ("Gesperrt: Werkbank noetig" in _label_texts(row)), "T35: Reihe wird in Werkbank-Naehe nicht frei: %s" % str(_label_texts(row)))
+	ui._scroll.ensure_control_visible(row)
+	await _settle(2)
+	_click_at(row.get_global_rect().get_center())
+	await _settle(2)
+	_expect(b.selected == &"stonefloor" and b.active and not ui.panel_open, "T35: Klick auf freie Reihe: gewaehlt %s, Bau %s, offen %s" % [b.selected, b.active, ui.panel_open])
+	# Zifferntaste 7 (Steinboden) in der Naehe waehlt, weit weg nicht
+	b.toggle_build()
+	b.select(&"floor")
+	_press_key(KEY_7)
+	_expect(b.selected == &"stonefloor", "T35: Ziffer 7 in Werkbank-Naehe waehlt nicht")
+	b.toggle_build()
+	b.select(&"floor")
+	player.position = Vector3(B.x + 30.0, B.y, B.z + 30.0)
+	await _settle(3)
+	_press_key(KEY_7)
+	_expect(b.selected == &"floor" and not b.active and ui._status.text.contains("Werkbank"), "T35: Ziffer 7 weit weg waehlt (gewaehlt %s)" % b.selected)
+	ui.queue_free()
+	player.queue_free()
+	b.queue_free()
+
+func _test_workbench_savegame() -> void:
+	var w := _sg_world(1337)
+	var b: Builder = w["b"]
+	b.auto_animate = false
+	(w["inv"] as Inventory).items = {&"wood": 50, &"stone": 50, &"fiber": 50}
+	var f: HeightField = w["f"]
+	var sp := _flat_spot(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var h := f.height_at(ox, oz)
+	var ub := b.place(&"workbench", Vector3(ox, h, oz), 0)
+	var ut := b.place(&"torch", Vector3(ox + 3.0, h, oz), 0)   # ohne Spieler: Bezugspunkt = Zielpunkt, 3 m von der Werkbank
+	var us := b.place(&"stonefloor", Vector3(ox + 4.0, h, oz + 4.0), 0)
+	_expect(ub > 0 and ut > 0 and us > 0, "T35: Spielstand-Test: Module nicht gesetzt (%s)" % b.message)
+	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], w["inv"], b, w["g"])
+	var ids := []
+	for p in d["builder"]["pieces"]:
+		ids.append(p["id"])
+	_expect(ids == ["workbench", "torch", "stonefloor"], "T35: gespeicherte Module %s" % str(ids))
+	var text := Savegame.to_text(d)
+	var parsed := Savegame.parse(text)
+	var w2 := _sg_world(1337)
+	var b2: Builder = w2["b"]
+	_expect(parsed["ok"] and Savegame.apply(parsed["data"], w2["pl"], w2["tod"], w2["inv"], b2, w2["g"]) == "", "T35: Spielstand laden")
+	_expect(b2.pieces.size() == 3 and b2.piece_by_uid(ub)["id"] == &"workbench" and b2.piece_by_uid(ub)["pos"] == b.piece_by_uid(ub)["pos"], "T35: Module nach dem Laden")
+	_expect((b2._nodes[ut] as Node3D).find_children("*", "OmniLight3D", false, false).size() == 1, "T35: Fackellicht nach dem Laden fehlt")
+	_expect(Savegame.to_text(Savegame.capture(w2["cfg"], w2["pl"], w2["tod"], w2["inv"], b2, w2["g"])) == text, "T35: Rundlauf veraendert den Zustand")
+	# Werkbank bleibt nach dem Laden wirksam (Unlocks liest die Module)
+	_expect(Unlocks.check(Recipes.find(&"stonewall"), {"pos": Vector3(ox + 4.0, h, oz), "pieces": b2.pieces})["ok"], "T35: Werkbank nach dem Laden ohne Wirkung")

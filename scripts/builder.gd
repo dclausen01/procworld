@@ -117,6 +117,11 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	var plan := {"ok": false, "message": "", "pos": Vector3.ZERO, "rot": 0, "replace_uid": -1}
 	if r.is_empty():
 		return plan
+	# T35: Freischaltung (Unlocks.check); Bezugspunkt = Spieler, ohne Spieler (API/Tests) der Zielpunkt
+	var lock := Unlocks.check(r, unlock_ctx(aim))
+	if not lock["ok"]:
+		plan["message"] = lock["reason"]
+		return plan
 	var s := snap(id, aim, rotation)
 	var refund := {}
 	var must_replace: Array = r.get("replaces", [])
@@ -139,6 +144,10 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 		return plan
 	plan["ok"] = true
 	return plan
+
+## Kontext fuer Unlocks.check: Bezugspunkt (Spieler, sonst `aim`) und alle gesetzten Module.
+func unlock_ctx(aim: Vector3 = Vector3.ZERO) -> Dictionary:
+	return {"pos": player.global_position if player != null else aim, "pieces": pieces}
 
 ## Vorhandenes Modul, das `r` ersetzen soll (Art aus `replaces`), unter dem Zielpunkt.
 func _find_replaceable(r: Dictionary, aim: Vector3) -> Dictionary:
@@ -251,7 +260,7 @@ func _tint(p: Dictionary) -> void:
 		if not mi is MeshInstance3D:
 			continue   # Tuerblatt-Drehpunkt (Node3D) behaelt seine eigene Farbe
 		var mat := (mi as MeshInstance3D).material_override as StandardMaterial3D
-		if mat != null:
+		if mat != null and not (mat.emission_enabled and p["supported"]):
 			mat.albedo_color = col
 
 # ---------------------------------------------------------------- Begehbarkeit
@@ -336,9 +345,23 @@ static func _up_to_grid_y(v: float) -> float:
 ## Ergebnis: {pos: Vector3 (Fußpunkt-Mitte), rot: int 0..3}.
 func snap(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	var r := Recipes.find(id)
+	if r["place"] == &"free":
+		return _snap_free(aim, rotation)
 	if r["place"] == &"wall":
 		return _snap_wall(r, aim, rotation)
 	return _snap_floor(r, aim, rotation)
+
+const FREE_GRID := 0.5
+
+## Freistehendes Modul (T35): 0,5-m-Raster in XZ, Fusspunkt auf Gelaende oder auf dem begehbaren Boden unter dem Zielpunkt.
+func _snap_free(aim: Vector3, rotation: int) -> Dictionary:
+	var x := snappedf(aim.x, FREE_GRID)
+	var z := snappedf(aim.z, FREE_GRID)
+	var y := terrain.height_at(x, z)
+	var surf := surface_at(x, z, aim.y + 0.4)
+	if surf > -INF:
+		y = maxf(y, surf)
+	return {"pos": Vector3(x, y, z), "rot": rotation}
 
 func _snap_wall(r: Dictionary, aim: Vector3, rotation: int) -> Dictionary:
 	var a := Vector2(aim.x, aim.z)
@@ -459,6 +482,11 @@ func _occupied(r: Dictionary, pos: Vector3, rotation: int, ignore_uid: int = -1)
 		if p["uid"] == ignore_uid:
 			continue
 		var pr := Recipes.find(p["id"])
+		if r["place"] == &"free" or pr["place"] == &"free":
+			# T35: freistehende Module belegen ihren Raum: jede Box-Ueberschneidung (nicht blosses Beruehren) zaehlt
+			if _boxes_overlap(r, pos, rotation, pr, p["pos"], p["rot"]):
+				return true
+			continue
 		if pr["place"] != r["place"]:
 			continue
 		var dx: float = absf(pos.x - p["pos"].x)
@@ -470,6 +498,26 @@ func _occupied(r: Dictionary, pos: Vector3, rotation: int, ignore_uid: int = -1)
 				return true
 		elif absf(p["pos"].y - pos.y) <= 0.2 and dx < 0.01 and dz < 0.01 and (p["rot"] - rotation) % 2 == 0:
 			return true
+	return false
+
+## Welt-AABBs der Rezeptboxen bei Position/Viertelturn (Boxen bleiben achsparallel).
+static func _world_boxes(r: Dictionary, pos: Vector3, rotation: int) -> Array:
+	var basis := Basis(Vector3.UP, rotation * PI * 0.5)
+	var out := []
+	for b: Dictionary in r["boxes"]:
+		var c: Vector3 = pos + basis * (b["c"] as Vector3)
+		var s: Vector3 = b["s"]
+		if rotation % 2 != 0:
+			s = Vector3(s.z, s.y, s.x)
+		out.append([c - s * 0.5, c + s * 0.5])
+	return out
+
+static func _boxes_overlap(ar: Dictionary, apos: Vector3, arot: int, br: Dictionary, bpos: Vector3, brot: int) -> bool:
+	var eps := 0.01
+	for a in _world_boxes(ar, apos, arot):
+		for b in _world_boxes(br, bpos, brot):
+			if a[0].x < b[1].x - eps and a[1].x > b[0].x + eps and a[0].y < b[1].y - eps and a[1].y > b[0].y + eps and a[0].z < b[1].z - eps and a[1].z > b[0].z + eps:
+				return true
 	return false
 
 # ---------------------------------------------------------------- Strahl
@@ -591,7 +639,26 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 			mi.mesh = bm
 		mi.position = b["c"]
 		mi.material_override = mat
+		if b.get("emit", false):
+			var em := StandardMaterial3D.new()
+			em.albedo_color = Color(1.0, 0.75, 0.35, alpha)
+			em.emission_enabled = true
+			em.emission = Color(1.0, 0.6, 0.2)
+			em.emission_energy_multiplier = 2.0
+			if alpha < 1.0:
+				em.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mi.material_override = em
 		root.add_child(mi)
+	if r.has("light") and alpha >= 1.0:
+		var lt: Dictionary = r["light"]
+		var ol := OmniLight3D.new()
+		ol.name = "Light"
+		ol.position = lt["c"]
+		ol.light_energy = lt["energy"]
+		ol.omni_range = lt["range"]
+		ol.light_color = lt["color"]
+		ol.shadow_enabled = false
+		root.add_child(ol)
 	if Recipes.has_leaf(r):
 		# Tuerblatt: Drehpunkt an der Angel, Mesh daran (T38). Zustand/Winkel setzt _spawn_node.
 		var leaf: Dictionary = r["leaf"]

@@ -5,10 +5,13 @@ extends RefCounted
 ## einzelnen Module, nur diese Felder; ein weiteres Rezept hier ist sofort baubar.
 ##   id        Kennung
 ##   name      Anzeigename
-##   place     Platzierungsart: &"floor" (Fläche, flächig angrenzend) oder
-##             &"wall" (Kante eines Bodens / Rasterkante)
+##   place     Platzierungsart: &"floor" (Fläche, flächig angrenzend),
+##             &"wall" (Kante eines Bodens / Rasterkante) oder
+##             &"free" (T35: freistehend, 0,5-m-Raster, auf Gelände oder begehbarem Boden)
 ##   cost      Material -> Menge
-##   unlock    Freischaltbedingungen (v1 leer = immer frei; Tech-Tree hängt hier an)
+##   unlock    Freischaltung (T35, docs/tech-tree.md): {"art": &"start"} immer frei, {"art": &"werkbank"} nur mit Werkbank
+##             im Umkreis (Unlocks.WORKBENCH_R), {"art": &"fundstueck", "id": ...} (T36). Leeres {} gilt als start.
+##             Ausgewertet in Unlocks.check; Builder.place setzt es durch, das Panel zeigt den Grund.
 ##   boxes     lokale Quader {c: Mitte, s: Maße}; lokal X = Breite, Z = Tiefe,
 ##             Fußpunkt-Mitte = Ursprung. Daraus entstehen Mesh und Kollision.
 ##   shape     &"box" oder &"slope" (Dachschräge, Mesh als Keil)
@@ -20,17 +23,17 @@ extends RefCounted
 const ALL := [
 	{
 		"id": &"floor", "name": "Boden", "place": &"floor", "shape": &"box", "stack": true,
-		"cost": {&"wood": 4}, "unlock": {}, "color": Color(0.55, 0.40, 0.24),
+		"cost": {&"wood": 4}, "unlock": {"art": &"start"}, "color": Color(0.55, 0.40, 0.24),
 		"boxes": [{"c": Vector3(0, 0.125, 0), "s": Vector3(4, 0.25, 4)}],
 	},
 	{
 		"id": &"wall", "name": "Wand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
-		"cost": {&"wood": 3}, "unlock": {}, "color": Color(0.62, 0.46, 0.28),
+		"cost": {&"wood": 3}, "unlock": {"art": &"start"}, "color": Color(0.62, 0.46, 0.28),
 		"boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(4, 3, 0.25)}],
 	},
 	{
-		"id": &"door", "name": "Tuer-Rahmen", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "replaces": [&"wall"],
-		"cost": {&"wood": 3, &"fiber": 1}, "unlock": {}, "color": Color(0.50, 0.36, 0.20),
+		"id": &"door", "name": "Tuer-Rahmen", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "replaces": [&"wall", &"stonewall"],
+		"cost": {&"wood": 3, &"fiber": 1}, "unlock": {"art": &"start"}, "color": Color(0.50, 0.36, 0.20),
 		"boxes": [
 			{"c": Vector3(-1.75, 1.5, 0), "s": Vector3(0.5, 3, 0.25)},
 			{"c": Vector3(1.75, 1.5, 0), "s": Vector3(0.5, 3, 0.25)},
@@ -39,7 +42,7 @@ const ALL := [
 	},
 	{
 		"id": &"roof", "name": "Dachschraege", "place": &"floor", "shape": &"slope", "stack": false, "support": &"stack",
-		"cost": {&"wood": 2, &"fiber": 2}, "unlock": {}, "color": Color(0.45, 0.22, 0.16),
+		"cost": {&"wood": 2, &"fiber": 2}, "unlock": {"art": &"start"}, "color": Color(0.45, 0.22, 0.16),
 		"boxes": [{"c": Vector3(0, 0.75, 0), "s": Vector3(4, 1.5, 4)}],
 	},
 	{
@@ -47,7 +50,7 @@ const ALL := [
 		# Angel (lokal), Kollisionsbox geschlossen/offen, Oeffnungswinkel um Y. Stufe 0 (`unlock` leer = immer frei).
 		"id": &"doorleaf", "name": "Tuerblatt", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "replaces": [&"door"],
 		"needs": "einen Tuer-Rahmen",
-		"cost": {&"wood": 5, &"fiber": 1}, "unlock": {}, "color": Color(0.50, 0.36, 0.20),
+		"cost": {&"wood": 5, &"fiber": 1}, "unlock": {"art": &"start"}, "color": Color(0.50, 0.36, 0.20),
 		"boxes": [
 			{"c": Vector3(-1.75, 1.5, 0), "s": Vector3(0.5, 3, 0.25)},
 			{"c": Vector3(1.75, 1.5, 0), "s": Vector3(0.5, 3, 0.25)},
@@ -58,6 +61,49 @@ const ALL := [
 			"closed": {"c": Vector3(0, 1.0, 0), "s": Vector3(3.0, 2.0, 0.1)},
 			"open": {"c": Vector3(-1.5, 1.0, 1.5), "s": Vector3(0.1, 2.0, 3.0)},
 		},
+	},
+	{
+		# T35: Werkbank (Stufe 0: immer baubar, oeffnet die handwerkliche Stufe 1 im Umkreis)
+		"id": &"workbench", "name": "Werkbank", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wood": 4, &"stone": 4}, "unlock": {"art": &"start"}, "color": Color(0.46, 0.33, 0.20),
+		"boxes": [
+			{"c": Vector3(0, 0.85, 0), "s": Vector3(1.6, 0.12, 0.8)},
+			{"c": Vector3(-0.68, 0.4, 0), "s": Vector3(0.14, 0.8, 0.7)},
+			{"c": Vector3(0.68, 0.4, 0), "s": Vector3(0.14, 0.8, 0.7)},
+		],
+	},
+	{
+		# Stufe 1 (Werkbank in der Naehe): Steinboden, Steinwand, Leiter, Fackel
+		"id": &"stonefloor", "name": "Steinboden", "place": &"floor", "shape": &"box", "stack": true,
+		"cost": {&"stone": 4}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.50, 0.52),
+		"boxes": [{"c": Vector3(0, 0.125, 0), "s": Vector3(4, 0.25, 4)}],
+	},
+	{
+		"id": &"stonewall", "name": "Steinwand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
+		"cost": {&"stone": 4}, "unlock": {"art": &"werkbank"}, "color": Color(0.56, 0.56, 0.58),
+		"boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(4, 3, 0.3)}],
+	},
+	{
+		"id": &"ladder", "name": "Leiter", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wood": 2}, "unlock": {"art": &"werkbank"}, "color": Color(0.58, 0.42, 0.24),
+		"boxes": [
+			{"c": Vector3(-0.3, 1.5, 0), "s": Vector3(0.07, 3.0, 0.07)},
+			{"c": Vector3(0.3, 1.5, 0), "s": Vector3(0.07, 3.0, 0.07)},
+			{"c": Vector3(0, 0.4, 0), "s": Vector3(0.6, 0.05, 0.05)},
+			{"c": Vector3(0, 1.0, 0), "s": Vector3(0.6, 0.05, 0.05)},
+			{"c": Vector3(0, 1.6, 0), "s": Vector3(0.6, 0.05, 0.05)},
+			{"c": Vector3(0, 2.2, 0), "s": Vector3(0.6, 0.05, 0.05)},
+			{"c": Vector3(0, 2.8, 0), "s": Vector3(0.6, 0.05, 0.05)},
+		],
+	},
+	{
+		"id": &"torch", "name": "Fackel", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wood": 1, &"fiber": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.42, 0.30, 0.18),
+		"boxes": [
+			{"c": Vector3(0, 0.6, 0), "s": Vector3(0.1, 1.2, 0.1)},
+			{"c": Vector3(0, 1.3, 0), "s": Vector3(0.18, 0.22, 0.18), "emit": true},
+		],
+		"light": {"c": Vector3(0, 1.5, 0), "energy": 1.4, "range": 9.0, "color": Color(1.0, 0.72, 0.38)},
 	},
 ]
 
@@ -83,7 +129,7 @@ static func valid(r: Dictionary) -> bool:
 	for key in ["id", "name", "place", "shape", "stack", "cost", "unlock", "color", "boxes"]:
 		if not r.has(key):
 			return false
-	if r["place"] != &"floor" and r["place"] != &"wall":
+	if r["place"] != &"floor" and r["place"] != &"wall" and r["place"] != &"free":
 		return false
 	if (r["boxes"] as Array).is_empty() or (r["cost"] as Dictionary).is_empty():
 		return false
