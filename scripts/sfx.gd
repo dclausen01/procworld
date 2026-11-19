@@ -61,7 +61,10 @@ static func step(surface: StringName, variant: int) -> PackedFloat32Array:
 	var thump := 0.5
 	var thump_f := 70.0
 	var peak := 0.6
+	var rise := 0.003  # Anschlagzeit in s; Gras (T40): weich einsetzend, tief, wenig Hoehen
 	match surface:
+		&"grass":
+			dur = 0.24; fc = 380.0; tau = 0.07; thump = 0.9; thump_f = 55.0; rise = 0.028
 		&"sand":
 			dur = 0.18; fc = 1500.0; tau = 0.05; thump = 0.25
 		&"rock":
@@ -81,9 +84,14 @@ static func step(surface: StringName, variant: int) -> PackedFloat32Array:
 			bubbles.append([0.02 + 0.2 * r.randf(), 600.0 + 700.0 * r.randf()])
 	for i in n:
 		var t := float(i) / float(RATE)
-		var env := minf(t / 0.003, 1.0) * exp(-t / tau)
+		var up := minf(t / rise, 1.0)
+		var tup := 1.0  # Anstieg des Thumps (nur Gras)
+		if rise > 0.01:
+			up = 0.5 - 0.5 * cos(PI * up)  # Cosinus-Anstieg statt Rampe: kein Knick, kein Klick
+			tup = up
+		var env := up * exp(-t / tau)
 		y += a * ((r.randf() * 2.0 - 1.0) - y)
-		var v := y * env + thump * sin(TAU * thump_f * t) * exp(-t / 0.05)
+		var v := y * env + thump * tup * sin(TAU * thump_f * t) * exp(-t / 0.05)
 		for bb in bubbles:
 			var bt: float = t - bb[0]
 			if bt > 0.0:

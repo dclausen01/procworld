@@ -1149,6 +1149,19 @@ Abnahme:
 - Spektraler Schwerpunkt der Gras-Schritte liegt unter dem der Fels-Schritte.
 - Fels-, Sand- und Wasser-Schritte ändern sich nicht (Wellenform-Vergleich).
 
+**Umsetzung (T40):** `Sfx.step`, Zweig Gras: Rauschfilter 900 -> 380 Hz, Thump 70 -> 55 Hz und lauter (0,5 -> 0,9), Cosinus-Anstieg über 28 ms statt 3 ms, 0,24 s statt 0,16 s. Sand/Fels/Wasser laufen unverändert durch denselben Code (`rise` = 3 ms).
+Messung mit `tools/step_check.gd` (naive DFT, Mittel über 4 Varianten):
+
+| | Höhenanteil > 4 kHz | Anschlag | Schwerpunkt |
+|---|---|---|---|
+| Gras vorher | 0,0719 | 5,2 ms | 992 Hz |
+| Gras nachher | 0,0026 (**-96 %**) | 23,5 ms (je Variante >= 20 ms, im Test geprüft) | 93 Hz |
+| Fels | 0,357 | 3,6 ms | 3567 Hz |
+
+Sand, Fels, Wasser: Wellenform-Hash der 4 Varianten vor/nach identisch (im Test festgenagelt). Test `_test_step_grass_soft`, `tools/test.sh` OK.
+**Grenze:** Schwerpunkt 93 Hz heisst: der Klang ist fast nur noch Tiefton-Thump; ob er "weich" statt "dumpf-wummernd" klingt, kann nur Dennis hören (`tools/sounds.sh`). Falls zu wummernd: `thump` oder `fc` anheben, die Tests lassen Spielraum.
+
+
 ## T41 — Ein Tag dauert zwei Stunden
 
 Rückmeldung: Der Tagesablauf ist zu schnell (bisher 4 Minuten pro Tag).

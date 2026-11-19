@@ -43,6 +43,7 @@ func _initialize() -> void:
 	_test_savegame_reject()
 	_test_seed_parse()
 	_test_sfx_waveforms()
+	_test_step_grass_soft()
 	_test_sfx_wind()
 	_test_feedback_logic()
 	_test_harvest_signal()
@@ -3383,3 +3384,29 @@ func _test_techtree_input() -> void:
 	pois.queue_free()
 	player.queue_free()
 	b.queue_free()
+
+
+## T40: Gras-Schritte weicher. Vorher-Werte (Stand T39, gemessen mit tools/step_check.gd):
+## Gras hf=0.07193 (Energieanteil > 4 kHz), Anschlag 5,2 ms; Sand/Fels/Wasser per Hash festgenagelt.
+func _test_step_grass_soft() -> void:
+	var sc = load("res://tools/step_check.gd")
+	var hf := 0.0
+	var cg := 0.0
+	var cr := 0.0
+	for v in Sfx.STEP_VARIANTS:
+		var g := Sfx.step(&"grass", v)
+		var spg: Array = sc.spectrum(g)
+		hf += spg[0]
+		cg += spg[1]
+		cr += sc.spectrum(Sfx.step(&"rock", v))[1]
+		_expect(sc.attack_ms(g) >= 20.0, "T40: Gras-Anschlag Variante %d nur %.1f ms" % [v, sc.attack_ms(g)])
+	hf /= float(Sfx.STEP_VARIANTS)
+	_expect(hf <= 0.07193 * 0.6, "T40: Gras-Hoehenanteil %.5f nicht >= 40 %% unter 0.07193" % hf)
+	_expect(cg < cr, "T40: Gras-Schwerpunkt nicht unter Fels")
+	var expect := {&"sand": 40830490338753, &"rock": 50114508842912, &"water": 34390253200305}
+	for surf in expect:
+		var h := 0
+		for v in Sfx.STEP_VARIANTS:
+			h = h * 31 + hash(Sfx.step(surf, v))
+		_expect(h == expect[surf], "T40: %s-Schritt hat sich geaendert" % surf)
+	print("INFO T40: Gras hf=%.5f (vorher 0.07193), Schwerpunkt %.0f Hz < Fels %.0f Hz" % [hf, cg / 4.0, cr / 4.0])
