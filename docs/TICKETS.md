@@ -1337,8 +1337,28 @@ Ziel: Vier Jahreszeiten verschieben Temperatur und Feuchte: Vegetationsfarbe,
 Schneegrenze, Tageslänge und Niederschlagsart. Ein Jahreszeitenwechsel dauert
 mehrere Spieltage und ist im Spielstand gespeichert.
 
-Abnahme:
-- Test: Sommer und Winter erzeugen messbar unterschiedliche Biomasse-Farben und
-  Schneegrenzen; Tageslänge im Winter kürzer (Sonnenaufgang/Sonnenuntergang).
-- Wechsel deterministisch aus der Spielzeit ableitbar, im Spielstand gesichert.
-- Render je eine Ansicht pro Jahreszeit.
+### Geschärfte Spezifikation (vor der Umsetzung festgelegt)
+
+**Kalender.** Ein Jahr hat 24 Spieltage (4 Jahreszeiten zu 6 Tagen = 12 Echtstunden je Jahreszeit bei 2-h-Tag). `Seasons.season_day(total_hours) = total_hours / 24 + 3`: ein neues Spiel beginnt in der Mitte des Frühlings (Tag 0 = Jahrestag 3), Frühling [0,6), Sommer [6,12), Herbst [12,18), Winter [18,24) (Jahrestag, modulo 24). Der Spielstand sichert nur `day`/`hour` (schon seit T46); die Jahreszeit wird daraus abgeleitet.
+**Jahreskurve** `s = sin(2π (Jahrestag - 3) / 24)`: 0 in der Frühlings- und Herbstmitte, +1 Sommermitte, -1 Wintermitte. Daraus (alles stetig, keine Sprünge an den Jahreszeitgrenzen):
+- Temperatur `10 + 14 s - 0,65 * Höhe/100` in Grad (Meereshöhe: Sommer 24, Winter -4; 100 m höher ist 0,65 Grad kälter).
+- Schneegrenze `165 - 100 * max(0, -s)` m (Sommer/Frühling/Herbst wie bisher 165 m, Winter 65 m). Bisher festes Weiss ab 165 m im Gelände bleibt unverändert; darunter weisst der Gelände-Shader bis zur Schneegrenze.
+- Feuchte-Verschiebung `0,12 * cos(2π (Jahrestag - 3) / 12)` (nass im Frühling/Herbst, trocken im Sommer/Winter). Sie verschiebt den Anteil der Niederschlagsabschnitte im Wettermodell (50 % klar -+ 0,8 * Verschiebung, bedeckt 15 % bleibt).
+- Tageslänge `12 + 24/π * asin(k)` Stunden mit `k = sin(π * 3,5 * s / 24)` (Sommer 15,5 h, Winter 8,5 h, Tagundnachtgleiche 12 h); umgesetzt als Verschiebung der Sonnenbahn (`TimeOfDay.day_shift`), also auch niedrigere Mittagssonne im Winter. Bei k = 0 ist die Sonnenbahn **identisch** zu bisher.
+- Vegetationsfarbe: Tönung (Multiplikator) auf grünen Gelände- und Grasflächen, linear zwischen den Jahreszeitmitten: Frühling weiss (1,1,1) = bisheriges Aussehen, Sommer leicht gelb-satt, Herbst rot-orange, Winter entsättigt. Nadelbäume bleiben grün. Blumen blühen Frühling/Sommer, im Herbst weniger, im Winter keine.
+- Niederschlagsart: Das Wettermodell legt nur noch fest, *ob* und *wie stark* es niederschlägt; Regen oder Schnee entscheidet die Temperatur am Ort (`Weather.at(seed, Zeit, Höhe)`): Schneeanteil `1 - smoothstep(0, 2, Temperatur)` (Schneeregen zwischen 0 und 2 Grad). Der Spieler sieht im Winter Schnee, im Sommer Regen; in den Bergen früher Schnee.
+- Schneedecke taut nach Temperatur: Taurate je Stunde `0,04 * clamp(0,4 + T/10, 0,2, 3)`.
+
+**Zustand in Tests und Renders.** Wie bei T46: läuft die Zeit nicht, gilt die erzwungene Jahreszeit (`Weather.force_season`, Standard Jahrestag 3 = neutral, alle Effekte aus). So bleiben alle bisherigen Bildvergleiche unverändert.
+
+### Abnahme
+
+- Test `Seasons`: Jahreszeitnamen an den Tagen 0/6/12/18/24 (Frühling/Sommer/Herbst/Winter/Frühling); Temperatur Sommer - Winter >= 25 Grad auf gleicher Höhe, mit Höhe kälter; Schneegrenze Winter <= Sommer - 80 m; Feuchte-Verschiebung in +-0,12; Tönung Sommer, Herbst, Winter paarweise deutlich verschieden (Farbabstand > 0,15), Frühling = (1,1,1); **ein Jahreszeitenwechsel dauert mehrere Tage**: Farbabstand der Tönung zwischen aufeinanderfolgenden Tagen <= 0,2, und von der Sommer- zur Herbstmitte braucht sie 6 Tage; alles periodisch mit 24 Tagen.
+- Test Tageslänge: aus der Sonnenbahn gemessen (Sonnenauf-/untergang als Nulldurchgang der Höhe, Zeitschritt 1 Minute): Winter < 9 h, Sommer > 15 h, Tagundnachtgleiche 12 h +- 0,1; Sonnenaufgang im Winter später, Sonnenuntergang früher als im Sommer; Mittagshöhe im Winter niedriger.
+- Test Niederschlagsart: im Hochsommer auf Meereshöhe nie Schnee (über 60 Spieltage Samples), im Hochwinter nie Regen; zwischen Winter und Sommer gleiche Anzahl Niederschlagsabschnitte nur grob (Feuchte-Verschiebung wirkt: Frühling/Herbst haben mehr als Sommer/Winter); in 300 m Höhe fällt im Frühjahr Schnee, auf Meereshöhe Regen. Stetigkeit des Wetters bleibt <= 0,03 je Spielminute.
+- Test Spielstand: ein Spielstand mit `day` im Winter lädt als Winter (gleiche Jahreszeit, gleiche Temperatur, Schneegrenze); älterer Spielstand ohne `day` lädt als Frühling.
+- Render je eine Ansicht pro Jahreszeit (`33_season_{spring,summer,autumn,winter}`), gleiche Kamera, 12:00, klar: mittlere Vegetationsfarbe (Rot/Grün-Verhältnis und Helligkeit) auf einer Grasfläche misst Sommer gegen Winter deutlich verschieden (Farbabstand > 0,08), Herbst hat das höchste Rot/Grün-Verhältnis; Weissanteil an der Bergflanke steigt im Winter (Schneegrenze 65 m) gegenüber Sommer um mindestens 10 Punkte; Blumen im Winter ausgeblendet.
+- Alle bisherigen Tests und Check-Skripte bleiben grün; die T46-Tests werden dort angepasst, wo die Niederschlagsart jetzt von der Temperatur abhängt (und im Bericht benannt).
+
+**Nicht Teil von T47:** Jahreszeitanzeige in der UI, Laubfall oder Laubfarbe der Bäume, Ernteerträge nach Jahreszeit, Kälte-/Hitzeschaden, Wettergeräusche, Eis auf Seen.
+
