@@ -90,3 +90,18 @@ Vorschlag in dieser Reihenfolge:
 5. **Inhalt:** Leiter klettern, Pflanzenwackeln, ein zweiter POI-Typ (Lager) und weitere Quests mit Lohn; Hotbar-Belegung für mehr als 9 Rezepte.
 6. **Roadmap neu schneiden:** Woche 1–3 sind abgeschlossen (T22–T33, dazu T34–T39 als Ergänzungen); `docs/roadmap.md` kennt noch keine Woche 4. Multiplayer bleibt ausdrücklich am Ende
    und nicht eingeplant.
+
+
+## Nachtrag 19.11.2026, spät: Wetter, Jahreszeiten, Schnee auf Vegetation
+
+| Ticket | Inhalt | Belegt durch |
+|---|---|---|
+| T46 | Wetter: klar / Regen / Schnee, Schneedecke wächst und taut, Sichtweite und Helligkeit folgen | 14 Checks (`weather_check`): Teilchen 0/5000/4000, Sicht 700/260/360 m, Weißanteil 0,23/0,75/0,79 |
+| T47 | Jahreszeiten: Kalender, Temperatur, Schneegrenze, Tageslänge, Vegetationsfarbe, Niederschlagsart | `season_check`: Schneegrenze Winter 0,286 gegen Sommer 0,081; Tageslänge 8,5 h gegen 15,5 h |
+| T48 | Schnee auf Vegetation: Gras frostig, Baumkronen oben weiß | `snowveg_check`: Krone oben 0,812 / unten 0,092 (Faktor 8,8), Kosten +1,9 % |
+| T49 | Herbst deutlich sichtbar (nach Abnahme-Befund nachgebessert) | Rot/Grün Herbst 1,070 gegen Sommer 0,677 (Faktor 1,58), 61 % gelb-orange Vegetationspixel |
+
+**Offene Grenzen der Nacht:** Wolken bewegen sich bei 2-Stunden-Tagen kaum sichtbar;
+keine Wettergeräusche, kein Gewitter; Gras wächst bei Wetterwechsel nicht nach;
+Bienenkorb-Wachsrate (1 pro 2 Spielstunden, Kappe 5) ist eine Annahme, keine Vorgabe;
+Builds sind neu und enthalten T0–T49, macOS weiterhin ohne Notarisierung.
