@@ -1234,6 +1234,11 @@ Abnahme:
 - Kollision: Spieler läuft nicht durch, kann aber daran vorbei.
 - Render `29_furniture` mit Tisch und zwei Stühlen in einer Hütte.
 
+**Umsetzung (T44):** Zwei Rezepte in `data/recipes.gd`, reine Daten, kein Bau-Code geändert: **Tisch** (`table`, 6 Holz, Platte 1,6 x 0,9 m, Höhe 0,8 m, 4 Beine) und **Stuhl** (`chair`, 3 Holz, Sitz 0,5 x 0,5 m, Lehne an lokal -Z, Höhe 1,03 m). Beide `place: free`, Stufe 1 (`unlock: werkbank`, wie Leiter/Fackel), nicht begehbar; Kollision läuft über die Boxen (`Builder.push_out`), Drehung wie jedes Modul (`rot` 0..3, Lehne dreht mit). Sie stehen in der Reihenfolge hinter Fackel (Panel Stufe 1, Spalte unter Fackel); **nicht auf der Hotbar** (9 Plätze sind mit Boden...Fackel belegt), Auswahl über das Rezept-Panel. Die Zahlen in zwei alten Tests (Rezeptzahl 14 -> 16, Stufe-1-Reihen) habe ich angepasst.
+**Belegt:** `_test_furniture`: ohne Werkbank "Werkbank noetig"; Kosten exakt 6 / 3 Holz (Inventardifferenz) und Abriss erstattet voll; Stuhl um 90 Grad dreht die Lehne (Abstand der Lehnenmitte stimmt rechnerisch); Punkt auf dem Tisch wird hinausgeschoben, 1,2 m daneben nicht; Spieler läuft von +x gegen den Tisch und bleibt an der Kante, läuft in 3 m Abstand am Tisch vorbei; Stuhlsitz blockiert. `tools/furniture_check.sh` in der echten Szene: Hütte (Boden, 3 Wände, Dach) mit Tisch und zwei Stühlen (einer gedreht), Holzverbrauch exakt (31 von 80), Panel-Reihen vorhanden, echter `PlayerController.step` stoppt am Tisch (Kante +Radius), Bild `renders/29_furniture.png`. Zusätzlich `tree_check`, `ui_check`, `bench_check` grün.
+**Grenzen:** Das Bild ist düster (Dach + Wände werfen Schatten, die Vorderseite ist offen); Möbel sind erkennbar, aber keine schöne Innenaufnahme. Sitzen/Aufstehen gibt es nicht (nur Hindernis wie verlangt). Ein Stuhl "unter" dem Tisch lässt sich nur platzieren, wenn die Boxen sich nicht überschneiden (Abstand wie im Test).
+
+
 ## T45 — Lichtquellen: Fackel, Kerze, Bienenkorb
 
 Rückmeldung: Fackeln und Kerzen fehlen; Fackel soll 1 Holz + 1 Faser kosten,

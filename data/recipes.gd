@@ -106,6 +106,31 @@ const ALL := [
 		"light": {"c": Vector3(0, 1.5, 0), "energy": 1.4, "range": 9.0, "color": Color(1.0, 0.72, 0.38)},
 	},
 	{
+		# T44: Moebel (Stufe 1, Werkbank). Freistehend, Hindernis (Kollision ueber die Boxen), nicht begehbar.
+		"id": &"table", "name": "Tisch", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wood": 6}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.36, 0.20),
+		"boxes": [
+			{"c": Vector3(0, 0.75, 0), "s": Vector3(1.6, 0.1, 0.9)},
+			{"c": Vector3(-0.72, 0.35, -0.37), "s": Vector3(0.1, 0.7, 0.1)},
+			{"c": Vector3(0.72, 0.35, -0.37), "s": Vector3(0.1, 0.7, 0.1)},
+			{"c": Vector3(-0.72, 0.35, 0.37), "s": Vector3(0.1, 0.7, 0.1)},
+			{"c": Vector3(0.72, 0.35, 0.37), "s": Vector3(0.1, 0.7, 0.1)},
+		],
+	},
+	{
+		# T44: Stuhl; Lehne an der lokalen -Z-Seite (drehbar wie jedes Modul: R / Mausrad)
+		"id": &"chair", "name": "Stuhl", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wood": 3}, "unlock": {"art": &"werkbank"}, "color": Color(0.56, 0.40, 0.23),
+		"boxes": [
+			{"c": Vector3(0, 0.45, 0), "s": Vector3(0.5, 0.08, 0.5)},
+			{"c": Vector3(-0.2, 0.205, -0.2), "s": Vector3(0.06, 0.41, 0.06)},
+			{"c": Vector3(0.2, 0.205, -0.2), "s": Vector3(0.06, 0.41, 0.06)},
+			{"c": Vector3(-0.2, 0.205, 0.2), "s": Vector3(0.06, 0.41, 0.06)},
+			{"c": Vector3(0.2, 0.205, 0.2), "s": Vector3(0.06, 0.41, 0.06)},
+			{"c": Vector3(0, 0.78, -0.22), "s": Vector3(0.5, 0.5, 0.06)},
+		],
+	},
+	{
 		# T36: Stufe 2 (Fundstueck "Verwitterter Plan"): Steinturm-Wand, Schieferdach
 		"id": &"towerwall", "name": "Steinturm-Wand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
 		"cost": {&"stone": 6}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.42, 0.42, 0.45),

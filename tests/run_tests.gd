@@ -45,6 +45,7 @@ func _initialize() -> void:
 	_test_sfx_waveforms()
 	_test_step_grass_soft()
 	_test_floor_clears_grass()
+	_test_furniture()
 	_test_sfx_wind()
 	_test_feedback_logic()
 	_test_harvest_signal()
@@ -2355,7 +2356,7 @@ func _test_quest_end_to_end() -> void:
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 14, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() == 16, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -3347,7 +3348,7 @@ func _test_techtree_input() -> void:
 		last_x = hx
 	# --- Mitgliedschaft der Rezepte je Stufe (Knotennamen)
 	_expect(_row_names(ui, 0) == ["Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))
-	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))
+	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))
 	_expect(_row_names(ui, 2) == ["Row_towerwall", "Row_slateroof"] and _row_names(ui, 3) == ["Row_timberwall", "Row_slantwall"], "T37: Stufe 2/3: %s / %s" % [str(_row_names(ui, 2)), str(_row_names(ui, 3))])
 	# --- Grundtexte ueber Knotennamen (nicht ueber Pixel)
 	_expect(_text_of(ui, "Reason_floor") == "Baubar" and _text_of(ui, "Reason_workbench") == "Baubar", "T37: Stufe-0-Karten: '%s'" % _text_of(ui, "Reason_floor"))
@@ -3516,3 +3517,64 @@ func _test_floor_clears_grass() -> void:
 	b.restore(arr, nu)
 	_expect(fl.hidden_count() == want_fl and uid2 >= 0, "T43: restore mit Boden: %d statt %d ausgeblendet" % [fl.hidden_count(), want_fl])
 	print("INFO T43: Boden %s: Fern-Gras %d, Blumen %d, Nah-Gras %d (vorher im Bereich) entfernt; nach Abriss 0 ausgeblendet, Nah-Gras wieder %d" % [str(rect), want_far, want_fl, near_was, veg.near_xf.size()])
+
+
+## T44: Tisch und Stuhl: Rezepte, Kosten, Stufe 1 (Werkbank), Drehung, Kollision (Hindernis, aber umgehbar).
+func _test_furniture() -> void:
+	var f := _field(1337)
+	var sp := _flat_spot(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var h := f.height_at(ox, oz)
+	var inv := Inventory.new()
+	var b := Builder.new()
+	b.setup(f, inv)
+	b.active = true
+	for id in [&"table", &"chair"]:
+		var r := Recipes.find(id)
+		_expect(not r.is_empty() and Recipes.valid(r) and r["place"] == &"free" and not Recipes.walkable(r), "T44: %s ungueltig/begehbar" % id)
+		_expect(r["unlock"] == {"art": &"werkbank"}, "T44: %s nicht Stufe 1 (Werkbank)" % id)
+	_expect(Recipes.find(&"table")["cost"] == {&"wood": 6} and Recipes.find(&"chair")["cost"] == {&"wood": 3}, "T44: Kosten Tisch/Stuhl")
+	inv.items = {&"wood": 40, &"stone": 10}
+	_expect(b.place(&"table", Vector3(ox + 6.0, h, oz), 0) < 0 and b.message == "Werkbank noetig", "T44: Tisch ohne Werkbank: '%s'" % b.message)
+	var ub := b.place(&"workbench", Vector3(ox, h, oz), 0)
+	_expect(ub > 0, "T44: Werkbank (%s)" % b.message)
+	inv.items = {&"wood": 40}
+	var tp := Vector3(ox + 3.0, h, oz + 3.0)
+	var ut := b.place(&"table", tp, 0)
+	_expect(ut > 0 and inv.count(&"wood") == 34, "T44: Tisch baubar, Kosten 6 Holz (uid %d, Holz %d, %s)" % [ut, inv.count(&"wood"), b.message])
+	var T: Vector3 = b.piece_by_uid(ut)["pos"]
+	# zwei Staehle am Tisch, einer gedreht
+	var uc1 := b.place(&"chair", Vector3(T.x - 0.5, h, T.z + 1.3), 0)
+	var uc2 := b.place(&"chair", Vector3(T.x + 0.5, h, T.z - 1.3), 2)
+	_expect(uc1 > 0 and uc2 > 0 and inv.count(&"wood") == 28, "T44: zwei Staehle, 3 Holz je Stuhl (Holz %d, %s)" % [inv.count(&"wood"), b.message])
+	var c0: Array = Builder._world_boxes(Recipes.find(&"chair"), Vector3.ZERO, 0)[5]
+	var c1: Array = Builder._world_boxes(Recipes.find(&"chair"), Vector3.ZERO, 1)[5]
+	var back0: Vector3 = (c0[0] + c0[1]) * 0.5
+	var back1: Vector3 = (c1[0] + c1[1]) * 0.5
+	_expect(back0.z < -0.2 and absf(back1.x) > 0.2 and absf(back1.z) < 0.01 and absf(back0.distance_to(back1) - 0.22 * sqrt(2.0)) < 0.01, "T44: Stuhl-Lehne dreht nicht mit (%s -> %s)" % [str(back0), str(back1)])
+	_expect(b.piece_by_uid(uc2)["rot"] == 2, "T44: Stuhl-Drehung nicht gespeichert")
+	# Kollision: Punkt auf der Tischplatte wird hinausgeschoben, Punkt 1,5 m daneben bleibt, Spieler kommt vorbei
+	var inside := Vector2(T.x + 0.2, T.z + 0.1)
+	var out := b.push_out(inside, T.y, 0.3, 1.7, 0.5)
+	_expect(inside.distance_to(out) > 0.2 and (absf(out.x - T.x) >= 0.8 + 0.3 - 0.01 or absf(out.y - T.z) >= 0.45 + 0.3 - 0.01), "T44: Tisch blockiert nicht (%s -> %s)" % [str(inside), str(out)])
+	var beside := Vector2(T.x + 2.0, T.z + 0.0)
+	_expect(b.push_out(beside, T.y, 0.3, 1.7, 0.5).is_equal_approx(beside), "T44: Tisch blockiert auch 1,2 m daneben")
+	# laufend: von +x her in Richtung Tisch, Hindernis hält an; seitlich daran vorbei geht es durch
+	var pos := Vector2(T.x + 3.0, T.z)
+	for i in 120:
+		pos.x -= 0.05
+		pos = b.push_out(pos, T.y, 0.3, 1.7, 0.5)
+	_expect(pos.x >= T.x + 0.8 + 0.3 - 0.01, "T44: Spieler laeuft durch den Tisch (x %.2f, Kante %.2f)" % [pos.x, T.x + 1.1])
+	pos = Vector2(T.x + 3.0, T.z + 3.0)
+	for i in 120:
+		pos.x -= 0.05
+		pos = b.push_out(pos, T.y, 0.3, 1.7, 0.5)
+	_expect(pos.x < T.x - 1.0, "T44: Spieler kommt am Tisch nicht vorbei (x %.2f)" % pos.x)
+	# Stuhlsitz blockiert ebenfalls
+	var C: Vector3 = b.piece_by_uid(uc1)["pos"]
+	var cp := b.push_out(Vector2(C.x + 0.05, C.z), C.y, 0.3, 1.7, 0.5)
+	_expect(Vector2(C.x + 0.05, C.z).distance_to(cp) > 0.2, "T44: Stuhl blockiert nicht")
+	# Abriss erstattet voll, Spielstand-Roundtrip behaelt Tisch und Drehung
+	_expect(b.remove(uc2) and inv.count(&"wood") == 28 + 3, "T44: Stuhl-Abriss erstattet nicht (Holz %d)" % inv.count(&"wood"))
+	print("INFO T44: Tisch 6 Holz, Stuhl 3 Holz (Stufe 1, Werkbank); Tischplatte %.2f x %.2f m, Hoehe %.2f m, Stuhl %.2f m" % [1.6, 0.9, Recipes.height(Recipes.find(&"table")), Recipes.height(Recipes.find(&"chair"))])
