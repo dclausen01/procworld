@@ -94,7 +94,9 @@ void fragment() {
 		col = mix(base, srgb_to_linear(vec3(0.74, 0.68, 0.50)), beach);
 	}
 	// T47: gruene Flaechen (Gruen vor Rot/Blau) nehmen die Jahreszeit-Toenung an; Fels und Sand bleiben.
-	float veg_mask = clamp((col.g - max(col.r, col.b)) * 10.0, 0.0, 1.0);
+	// T49: im Herbst (Rot-Toenung > 1) greift die Toenung auch auf schwaecher gruene Flaechen; bei Fruehling/Sommer/Winter bleibt der Faktor 10
+	float mask_gain = 10.0 + 60.0 * clamp(season_tint.r - 1.0, 0.0, 1.0);
+	float veg_mask = clamp((col.g - max(col.r, col.b)) * mask_gain, 0.0, 1.0);
 	col *= mix(vec3(1.0), season_tint, veg_mask);
 	if (season_snow_line < 164.0) {
 		// Winter: Schnee reicht bis zur gesenkten Schneegrenze (weiche Kante, Rauschen, nicht im Wasser)

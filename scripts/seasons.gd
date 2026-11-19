@@ -16,7 +16,7 @@ const MOIST_AMP := 0.12
 const DAY_AMP_H := 3.5              ## Tageslaenge 12 +- 3,5 h
 const NAMES := ["Fruehling", "Sommer", "Herbst", "Winter"]
 ## Toenung der gruenen Flaechen in den Jahreszeitmitten (Fruehling, Sommer, Herbst, Winter)
-const TINTS: Array[Color] = [Color(1.0, 1.0, 1.0), Color(1.0, 0.97, 0.80), Color(1.30, 0.80, 0.55), Color(0.88, 0.86, 0.84)]
+const TINTS: Array[Color] = [Color(1.0, 1.0, 1.0), Color(1.0, 0.97, 0.80), Color(1.85, 0.55, 0.36), Color(0.88, 0.86, 0.84)]
 const BLOOM := [1.0, 1.0, 0.35, 0.0]
 
 static func season_day(total_hours: float) -> float:

@@ -41,6 +41,20 @@ func white_frac(img: Image, r: Rect2i) -> float:
 				n += 1
 	return float(n) / float(tot)
 
+## Anteil gelb-orange Vegetationspixel (Rot deutlich ueber Gruen, Blau darunter) in r; Himmel/Schnee/Wasser (Blau vorn) zaehlen nicht.
+func orange_frac(img: Image, r: Rect2i) -> float:
+	var n := 0
+	var tot := 0
+	for y in range(r.position.y, r.end.y, 2):
+		for x in range(r.position.x, r.end.x, 2):
+			var c := img.get_pixel(x, y)
+			if c.b > c.g:
+				continue
+			tot += 1
+			if c.r > c.g + 0.04 and c.r > c.b + 0.08:
+				n += 1
+	return float(n) / float(maxi(tot, 1))
+
 func dist(a: Color, b: Color) -> float:
 	return sqrt((a.r - b.r) * (a.r - b.r) + (a.g - b.g) * (a.g - b.g) + (a.b - b.b) * (a.b - b.b))
 
@@ -118,6 +132,7 @@ func _initialize() -> void:
 			"meadow": col,
 			"rg": col.r / maxf(col.g, 1e-4),
 			"white": white_frac(img, slope),
+			"orange": orange_frac(img, meadow),
 			"bloom": float(w.flowers.material.get_shader_parameter("bloom")),
 			"temp": Seasons.temperature(seasons[name]),
 			"snow_line": Seasons.snow_line(seasons[name]),
@@ -132,6 +147,8 @@ func _initialize() -> void:
 	var rw: Dictionary = res[&"winter"]
 	check("T47 Vegetationsfarbe Sommer gegen Winter deutlich verschieden (Abstand > 0,08)", dist(ru["meadow"], rw["meadow"]) > 0.08, "Abstand %.3f" % dist(ru["meadow"], rw["meadow"]))
 	check("T47 Herbst hat das hoechste Rot/Gruen-Verhaeltnis", ra["rg"] > rs["rg"] and ra["rg"] > ru["rg"] and ra["rg"] > rw["rg"], "Fruehling %.3f, Sommer %.3f, Herbst %.3f, Winter %.3f" % [rs["rg"], ru["rg"], ra["rg"], rw["rg"]])
+	check("T49 Herbst: Rot/Gruen mindestens 1,35-mal so hoch wie im Sommer", ra["rg"] >= 1.35 * ru["rg"], "Herbst %.3f, Sommer %.3f, Faktor %.2f" % [ra["rg"], ru["rg"], ra["rg"] / ru["rg"]])
+	check("T49 Herbst: mindestens 15 % der Vegetationspixel gelb-orange", ra["orange"] >= 0.15 and ru["orange"] < 0.05 and rs["orange"] < 0.05 and rw["orange"] < 0.05, "Herbst %.3f, Fruehling %.3f, Sommer %.3f, Winter %.3f" % [ra["orange"], rs["orange"], ru["orange"], rw["orange"]])
 	check("T47 Schneegrenze: Schneeanteil (blaeulich-hell) an der Bergflanke steigt im Winter um mindestens 10 Punkte", rw["white"] >= ru["white"] + 0.10, "Sommer %.3f, Winter %.3f (Grenze 165 m gegen 65 m)" % [ru["white"], rw["white"]])
 	check("T47 Blumen: Fruehling/Sommer voll, Herbst weniger, Winter keine", rs["bloom"] == 1.0 and ru["bloom"] == 1.0 and ra["bloom"] < 1.0 and ra["bloom"] > 0.0 and rw["bloom"] == 0.0, "%.2f / %.2f / %.2f / %.2f" % [rs["bloom"], ru["bloom"], ra["bloom"], rw["bloom"]])
 	check("T47 Sonnenbahn: Tageslaenge Winter < 9 h, Sommer > 15 h", rw["len"] < 9.0 and ru["len"] > 15.0 and absf(rs["len"] - 12.0) < 0.01, "Winter %.2f, Sommer %.2f, Fruehling %.2f h" % [rw["len"], ru["len"], rs["len"]])

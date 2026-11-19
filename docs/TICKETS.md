@@ -1409,3 +1409,9 @@ Abnahme:
 - Frühling, Sommer und Winter bleiben unverändert (Vergleich gegen die bisherigen
   Bilder derselben Posen).
 - Blumen im Herbst weiterhin reduziert (T47-Check bleibt grün).
+
+### Umsetzung T49 (Stand 19.11.2026)
+
+- Herbsttoenung `Color(1.85, 0.55, 0.36)` (vorher 1.30/0.80/0.55); Gelaende-Shader: Toenungsmaske im Herbst staerker (`mask_gain = 10 + 60 * clamp(tint.r - 1, 0, 1)`, sonst unveraendert 10), damit auch schwaecher gruene Flaechen mitgehen. Grenze: Der T47-Test "Toenung springt" (<= 0,2 je Tag) deckelt die Staerke der Toenung.
+- Messung (`season_check`): Rot/Gruen Herbst 1,070 gegen Sommer 0,677 (Faktor 1,58, Soll 1,35); gelb-orange Vegetationspixel 61 % (Soll 15 %), Fruehling/Sommer/Winter unter 0,2 %.
+- Fruehling, Sommer, Winter: Renders pixelgleich zu vorher. Blumen im Herbst weiter 0,35.
