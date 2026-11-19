@@ -1132,3 +1132,111 @@ mit absichtlich zurückgesetzter Felsen-Sichtweite rot). **Grenze des Tests:** D
 Randpunkt-Checks 4/4 OK (Felsen 2 Calls, Büsche 2, Fern-Gras 1, 78 132 Pixel gegen das Bild ohne die drei Gruppen; Bilder `renders/24_far_nodes.png`, `24_far_nodes_none.png`). Vollrender 47/47 Checks OK, Exit 0 (T24-Nahbereich 2,5 %, Grenze 3 %).
 **Nicht belegt / Grenzen:** Bildzeiten nur auf llvmpipe; keine FPS-Anzeige im Spiel; Blumen (T34) waren bei der Messung ausgeblendet (1 Call, 3554 Instanzen, ebenfalls überall gezeichnet); Gras-Anteil im Spiel mit Nah-Gras zusätzlich (bis 6000 Instanzen, unverändert); keine Messung mit eingeschalteten Schatten-Kaskaden-Unterschieden
 (Schatten der Gruppen sind aus, Bäume werfen Schatten wie vorher).
+
+
+# M6 — Rückmeldung aus der vierten Spielrunde (19.11.2026)
+
+## T40 — Schritte auf Gras dumpfer
+
+Rückmeldung: Schritte klingen auf Gras zu hart.
+
+Ziel: Gras-Schritte deutlich weicher und tiefer, Fels/Sand/Water bleiben wie sie sind.
+
+Abnahme:
+- Vorher/Nachher als Messung an den WAVs: Energieanteil über 4 kHz bei
+  `step_grass_*` mindestens 40 % geringer als vorher; Anschlagzeit (Zeit bis zum
+  Maximum) mindestens 20 ms.
+- Spektraler Schwerpunkt der Gras-Schritte liegt unter dem der Fels-Schritte.
+- Fels-, Sand- und Wasser-Schritte ändern sich nicht (Wellenform-Vergleich).
+
+## T41 — Ein Tag dauert zwei Stunden
+
+Rückmeldung: Der Tagesablauf ist zu schnell (bisher 4 Minuten pro Tag).
+
+Ziel: Ein voller Tag (24 h Spielzeit) dauert 2 Stunden Echtzeit; Start bleibt 09:00.
+
+Abnahme:
+- Test: aus `hours_per_second` folgt eine Tageslänge von 7200 s (±1 %).
+- Startzeit 09:00 unverändert, Sonnenhöchststand um 13:00 plausibel.
+- Render bei 08:00, 13:00, 21:00 bleibt in der bisherigen Helligkeit (T3/T24-Checks grün).
+
+## T42 — UI auf hochauflösenden Bildschirmen lesbar
+
+Problem: Auf einem Retina-Display ist die Schrift zu klein.
+
+Ziel: Die UI skaliert mit der Fensterhöhe (und dem DPI-Faktor), statt in festen Pixeln.
+
+Abnahme:
+- Test bei 1280x720 und 2560x1440: Höhe der Schriftzeile relativ zur Fensterhöhe
+  weicht zwischen den Auflösungen um höchstens 10 % ab.
+- Panel und Hotbar bleiben vollständig im Bild (keine abgeschnittenen Elemente bei
+  1120 px Breite).
+- Render `27_ui_skaliert` in beiden Auflösungen.
+
+## T43 — Gras wächst nicht durch gebaute Böden
+
+Problem: Gras und Blumen stehen durch Bodenplatten hindurch.
+
+Ziel: Nach dem Setzen eines Bodens wächst darunter und darüber kein Gras mehr
+durch die Platte; beim Abriss darf es wiederkommen.
+
+Abnahme:
+- Test: Bodenplatte setzen, Instanzen im Bereich der Platte (Radius + Rand) werden
+  ausgeblendet oder entfernt; nach Abriss sind sie wieder da.
+- Render `28_floor_grass`: Platte im Gras, kein Halm durch die Fläche.
+- Baum-/Busch-Knoten auf dem Platz werden wie bisher behandelt (Sperrzone).
+
+## T44 — Tisch und Stuhl
+
+Rückmeldung: Möbel fehlen.
+
+Ziel: Tisch und Stuhl als baubare Module (Stufe 1, Werkbank), passend zum
+bisherigen Klötzchenstil. Hindernis, nicht begehbar.
+
+Abnahme:
+- Beide Rezepte baubar, Kosten im Bericht; Stuhl lässt sich drehen wie andere Module.
+- Kollision: Spieler läuft nicht durch, kann aber daran vorbei.
+- Render `29_furniture` mit Tisch und zwei Stühlen in einer Hütte.
+
+## T45 — Lichtquellen: Fackel, Kerze, Bienenkorb
+
+Rückmeldung: Fackeln und Kerzen fehlen; Fackel soll 1 Holz + 1 Faser kosten,
+Kerzen aus Bienenwachs entstehen, Bienenkörbe produzieren Wachs.
+
+Ziel:
+- Fackel: 1 Holz + 1 Faser, Lichtschein (OmniLight), an der Wand oder freistehend.
+- Bienenkorb: baubares Objekt, produziert über Zeit Bienenwachs (Sammeln per E).
+- Kerze: 1 Wachs, kleineres Licht als die Fackel, auch auf Tisch stellbar.
+- Lichtquellen sind **nachts an und tagsüber aus** (abhängig von `TimeOfDay`).
+
+Abnahme:
+- Test: Fackelkosten exakt 1 Holz + 1 Faser; Wachs wächst im Bienenkorb über
+  simulierte Zeit und ist begrenzt; Kerze kostet 1 Wachs.
+- Test: um 13:00 ist das Licht aus (Energie 0), um 22:00 an (Energie > 0).
+- Render `30_lights_night`: Hütte bei Nacht mit leuchtender Fackel und Kerze.
+
+## T46 — Dynamisches Wetter (am Ende)
+
+Ziel: Wolken, Regen und Schnee als Zustände mit Übergängen. Schnee bleibt als
+Decke liegen und taut langsam weg. Wetter ist deterministisch aus dem Seed und
+der Spielzeit abgeleitet, nicht zufällig pro Frame.
+
+Abnahme:
+- Drei Zustände (klar, Regen, Schnee) sind im Render unterscheidbar, mit
+  messbaren Kennzahlen (Niederschlagspartikel pro Bild, Helligkeit, Sichtweite).
+- Schneedecke: ein Parameter `snow_cover` wächst bei Schnee, schmilzt danach;
+  Test mit simulierter Zeit.
+- Kosten: Bildzeit im Regen höchstens +30 % gegenüber klar (llvmpipe-Messung).
+- Wetter ändert keine Spielmechanik (Ernte, Bauen bleiben grün).
+
+## T47 — Jahreszeiten (nach T46)
+
+Ziel: Vier Jahreszeiten verschieben Temperatur und Feuchte: Vegetationsfarbe,
+Schneegrenze, Tageslänge und Niederschlagsart. Ein Jahreszeitenwechsel dauert
+mehrere Spieltage und ist im Spielstand gespeichert.
+
+Abnahme:
+- Test: Sommer und Winter erzeugen messbar unterschiedliche Biomasse-Farben und
+  Schneegrenzen; Tageslänge im Winter kürzer (Sonnenaufgang/Sonnenuntergang).
+- Wechsel deterministisch aus der Spielzeit ableitbar, im Spielstand gesichert.
+- Render je eine Ansicht pro Jahreszeit.
