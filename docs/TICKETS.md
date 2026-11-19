@@ -1191,6 +1191,19 @@ Abnahme:
   1120 px Breite).
 - Render `27_ui_skaliert` in beiden Auflösungen.
 
+**Umsetzung (T42):** Keine Code-Änderung an der UI: `project.godot` `window/stretch/mode="canvas_items"`, `aspect="expand"` (Basis 1280x720). Alle UI-Masse sind virtuelle Pixel und wachsen mit dem Fenster; die 3D-Szene rendert weiter in voller Fensterauflösung. Auf Retina greift das über die echte Fensterpixelzahl (Godots hidpi ist Standard an), ein eigener DPI-Faktor ist nicht nötig. `GameUi._fit` nutzt bereits die virtuelle Viewport-Grösse.
+Messung (`tools/ui_scale_check.sh`, je ein Lauf unter Xvfb/Vulkan je Auflösung, Fensterpixel = virtuelle Masse x `root.get_final_transform()`):
+
+| Fenster | Schriftzeile / Fensterhöhe | Panel (Pixel) | Hotbar-Oberkante |
+|---|---|---|---|
+| 1280x720 | 0,03194 | 1120x520 | 602 |
+| 2560x1440 | 0,03194 (**Abweichung 0,0 %**, Grenze 10 %) | 2240x1040 | 1204 |
+| 1120x720 (schmal) | 0,02798 (Skala 0,875 nach Breite, Basis 1280 bleibt sichtbar) | 980x455 | 617 |
+
+Alle Bedienelemente (Hotbar, Rohstoffleiste, Status, Aufgabenkarte, Hinweis, Panel) liegen in allen drei Fenstern vollständig im Bild, Panel überdeckt die Hotbar nicht. Bilder: `renders/27_ui_skaliert_1280x720.png`, `_2560x1440.png`, `_1120x720.png`. `tools/ui_check.sh` (T32/T33) unverändert grün.
+**Grenzen:** Echte Retina-Hardware (macOS, Metal) nicht getestet; Fenster-Resize zur Laufzeit nur über die Startauflösungen belegt. Mit `aspect=expand` sieht ein sehr breites Fenster mehr UI-Fläche (Hotbar mittig, Hinweis rechts), gleiche Schriftgrösse. Beobachtung (nicht neu): Das offene Panel überdeckt links Status/Aufgabenkarte halbtransparent; ist auf 720p genauso.
+
+
 ## T43 — Gras wächst nicht durch gebaute Böden
 
 Problem: Gras und Blumen stehen durch Bodenplatten hindurch.
