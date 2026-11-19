@@ -1272,13 +1272,36 @@ Ziel: Wolken, Regen und Schnee als Zustände mit Übergängen. Schnee bleibt als
 Decke liegen und taut langsam weg. Wetter ist deterministisch aus dem Seed und
 der Spielzeit abgeleitet, nicht zufällig pro Frame.
 
-Abnahme:
-- Drei Zustände (klar, Regen, Schnee) sind im Render unterscheidbar, mit
-  messbaren Kennzahlen (Niederschlagspartikel pro Bild, Helligkeit, Sichtweite).
-- Schneedecke: ein Parameter `snow_cover` wächst bei Schnee, schmilzt danach;
-  Test mit simulierter Zeit.
-- Kosten: Bildzeit im Regen höchstens +30 % gegenüber klar (llvmpipe-Messung).
-- Wetter ändert keine Spielmechanik (Ernte, Bauen bleiben grün).
+### Geschärfte Spezifikation (vor der Umsetzung festgelegt)
+
+**Spielzeit.** `TimeOfDay.day` (ganze Tage, ab 0) wird neu; `total_hours() = day * 24 + hour`. Wird im Spielstand gesichert (optionales Feld, alte Spielstände laden mit 0).
+
+**Modell (`Weather`, reine Funktionen).** Die Zeit ist in Abschnitte von 6 Spielstunden geteilt (4 je Tag, 30 Echtminuten bei 2-h-Tag). Je Abschnitt `k` zieht ein Hash aus (Seed, k) einen Zustand: klar 50 %, bedeckt 15 %, Regen 20 %, Schnee 15 %, dazu eine Stärke 0,5 .. 1,0. Daraus drei Grössen `cloud`, `rain`, `snow` je 0..1 (klar: 0/0/0, bedeckt: 0,7 .. 0,9/0/0, Regen: 0,85 .. 1,0/Stärke/0, Schnee: 0,85 .. 1,0/0/Stärke). In der ersten Stunde eines Abschnitts blendet `smoothstep` vom Vorgänger zum neuen Wert, der Rest ist konstant. `Weather.at(seed, total_hours)` ist eine reine Funktion: gleiche Eingabe = gleiche Ausgabe, kein `randf()`.
+Der Schnee-Regen-Entscheid ist hier eine Zufallszahl; **T47 ersetzt ihn durch die Temperatur** (Jahreszeit, Höhe). Die Schnittstelle bleibt.
+
+**Schneedecke** `snow_cover` 0..1 ist Zustand (im Spielstand): wächst mit `0,5 * snow` je Spielstunde, schmilzt mit 0,04 je Spielstunde (Grundrate, also ~25 h von voll bis weg), bei Regen zusätzlich 0,15 * rain je Spielstunde. Fortschreibung in Schritten von höchstens 0,05 Spielstunden, damit das Ergebnis nicht an der Bildrate hängt.
+
+**Darstellung.**
+- Wolken: eine Wolkenebene (ein Mesh, Rauschen im Shader, folgt der Kamera, aus bei `cloud < 0,02`); dazu Sonnenlicht gedämpft, Himmel und Nebel ergrauen mit `cloud`.
+- Regen/Schnee: ein `MultiMesh` aus Strichen bzw. Flocken in einem Quader um die Kamera, im Vertex-Shader animiert (kein GPUParticles, keine Simulation, daher deterministisch und auf llvmpipe lauffähig). Sichtbare Zahl = `floor(N * Stärke)` über `visible_instance_count`.
+- Sicht: Regen und Schnee verkürzen `fog_depth_end` (700 m klar, bis 260 m im Regen, 360 m im Schnee).
+- Schneedecke: `snow_cover` als Uniform im Gelände-Shader (weiss auf flachem Grund, Rauschkante, höhere Lagen früher) und im Gras-Shader (Halme bleichen). Bäume, Felsen und Bauten bekommen **keine** Schneedecke.
+
+**Zustand in Tests und Renders.** Das Wetter läuft nur, solange die Zeit läuft (`hours_per_second > 0`). Steht die Zeit (alle Render- und Check-Skripte), gilt der erzwungene Zustand (`Weather.force(...)`, Standard: klar). So bleiben alle bisherigen Bildvergleiche unverändert.
+
+**Spielmechanik.** Wetter ändert weder Ernte, Bauen, Kollision noch Freischaltung; es gibt keinen Schaden, keine Verlangsamung.
+
+### Abnahme
+
+- Test `Weather`: Determinismus (gleiche Eingabe = gleiche Werte, anderer Seed = andere Folge); über 60 Spieltage kommen klar, bedeckt, Regen und Schnee je mindestens einmal vor (Anteile grob nach Tabelle +-10 Punkte); Stetigkeit: Änderung je Spielminute höchstens 0,03; Regen und Schnee schliessen sich innerhalb eines Abschnitts aus.
+- Test Schneedecke mit simulierter Zeit: bei Schnee 4 h steigt `snow_cover` von 0 auf mindestens 0,9, danach bei klar schmilzt sie, ist nach 12 h noch über 0,4 und nach 30 h bei 0; Regen taut schneller als klar; Ergebnis mit 1 Schritt und mit 100 Schritten je Stunde gleich (+-0,01); Spielstand-Rundlauf behält `snow_cover` und `day`.
+- Test Spielmechanik: Ernte, Bauen und Abriss unter erzwungenem Regen und Schnee liefern dieselben Ergebnisse wie bei klar.
+- Render `31_weather_clear`, `31_weather_rain`, `31_weather_snow` (gleiche Kamera, gleiche Stunde 12:00, Zeit steht). Kennzahlen im Bericht je Zustand: Niederschlagsteilchen pro Bild (sichtbare Instanzen aus der Engine; dazu Pixelzahl der Streifen/Flocken gegen das Bild ohne Niederschlag), mittlere Helligkeit des Bildes, Sichtweite (`fog_depth_end` und Kontrast eines fernen Geländestreifens). Erwartet: Helligkeit Regen < 85 % von klar, Sichtweite Regen < Sichtweite Schnee < klar, Teilchen klar 0 / Regen > 0 / Schnee > 0, Bildunterschiede klar-Regen und klar-Schnee jeweils deutlich (Pixelanteil > 5 %).
+- Render `32_snow_cover`: dieselbe Wiese bei `snow_cover` 0 / 0,5 / 1,0; Weissanteil im Gelände steigt monoton.
+- Kosten: Bildzeit im Regen höchstens +30 % gegenüber klar (llvmpipe, Median aus 3 x 15 Bildern, 3 Läufe je Zustand); gleiche Messung für Schnee. Wenn die Grenze verfehlt wird, Teilchenzahl/Wolkenshader nachbessern und die Messung wiederholen, nicht die Grenze aufweichen.
+- Alle bisherigen Tests und Check-Skripte bleiben grün.
+
+**Nicht Teil von T46:** Jahreszeiten und temperaturgesteuerter Niederschlag (T47), Wettergeräusche, Blitz/Gewitter, Schnee auf Bäumen, Felsen und Bauten, Pfützen und Nässe.
 
 ## T47 — Jahreszeiten (nach T46)
 
