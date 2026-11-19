@@ -47,6 +47,7 @@ func _initialize() -> void:
 	_test_floor_clears_grass()
 	_test_furniture()
 	_test_lights()
+	_test_weather()
 	_test_sfx_wind()
 	_test_feedback_logic()
 	_test_harvest_signal()
@@ -3676,3 +3677,102 @@ func _test_lights() -> void:
 	_expect(err == "" and absf(float((c["b"] as Builder).piece_by_uid(wh)["wax"]) - 1.5) < 0.001, "T45: Wachs im Spielstand (%s, %s)" % [err, str((c["b"] as Builder).piece_by_uid(wh).get("wax"))])
 	tod.free()
 	print("INFO T45: Fackel 1 Holz + 1 Faser; Wachs 0,5/h (1 je 2 Spielstunden = 10 Echtminuten), Korb fasst 5; Licht 13:00 aus, 22:00 an (Fackel %.1f, Kerze %.1f)" % [1.4, 0.5])
+
+
+## T46: Wettermodell (deterministisch, stetig), Schneedecke (Zeitfortschreibung), Tageszaehler, Bewoelkung im Licht, Spielstand.
+func _test_weather() -> void:
+	# Determinismus
+	var same := true
+	var differs := false
+	for i in 200:
+		var th := i * 1.37
+		var a := Weather.at(1337, th)
+		same = same and a == Weather.at(1337, th)
+		differs = differs or a != Weather.at(42, th)
+	_expect(same, "T46: Weather.at nicht deterministisch")
+	_expect(differs, "T46: anderer Seed liefert dieselbe Folge")
+	# 60 Spieltage: Anteile grob nach Tabelle, alle Zustaende kommen vor
+	for sd in [1337, 42, 7]:
+		var cnt := {&"clear": 0, &"overcast": 0, &"rain": 0, &"snow": 0}
+		var n := 240
+		for k in n:
+			var w := Weather.at(sd, float(k) * Weather.SEG_H + 3.0)   # Mitte des Abschnitts, ausserhalb des Uebergangs
+			cnt[Weather.kind_of(w)] += 1
+			_expect(w["rain"] == 0.0 or w["snow"] == 0.0, "T46: Regen und Schnee gleichzeitig im Abschnitt %d (Seed %d)" % [k, sd])
+		for kind in cnt:
+			_expect(cnt[kind] >= 1, "T46: Seed %d: Zustand %s kommt in 60 Tagen nie vor" % [sd, kind])
+		var share := {&"clear": 0.5, &"overcast": 0.15, &"rain": 0.2, &"snow": 0.15}
+		for kind in share:
+			_expect(absf(float(cnt[kind]) / n - share[kind]) <= 0.10, "T46: Seed %d: Anteil %s %.2f statt %.2f" % [sd, kind, float(cnt[kind]) / n, share[kind]])
+	# Stetigkeit: Aenderung je Spielminute hoechstens 0,03
+	var worst := 0.0
+	var prev := Weather.at(1337, 0.0)
+	var th2 := 1.0 / 60.0
+	while th2 < 240.0:
+		var cur := Weather.at(1337, th2)
+		for key in ["cloud", "rain", "snow"]:
+			worst = maxf(worst, absf(cur[key] - prev[key]))
+		prev = cur
+		th2 += 1.0 / 60.0
+	_expect(worst <= 0.03, "T46: Wetter springt (%.4f je Spielminute)" % worst)
+	# Schneedecke mit simulierter Zeit
+	var c := Weather.advance_cover(0.0, 0.0, 1.0, 4.0)
+	_expect(c >= 0.9, "T46: nach 4 h Schnee nur %.2f Decke" % c)
+	var c12 := Weather.advance_cover(c, 0.0, 0.0, 12.0)
+	var c30 := Weather.advance_cover(c, 0.0, 0.0, 30.0)
+	_expect(c12 > 0.4 and c12 < c, "T46: nach 12 h klar %.2f (erwartet > 0,4 und < %.2f)" % [c12, c])
+	_expect(c30 == 0.0, "T46: nach 30 h klar noch %.2f Decke" % c30)
+	var cr := Weather.advance_cover(c, 1.0, 0.0, 6.0)
+	_expect(cr < Weather.advance_cover(c, 0.0, 0.0, 6.0) - 0.3, "T46: Regen taut nicht deutlich schneller (%.2f)" % cr)
+	var one := Weather.advance_cover(0.5, 0.0, 0.4, 3.0)
+	var many := 0.5
+	for i in 300:
+		many = Weather.advance_cover(many, 0.0, 0.4, 0.01)
+	_expect(absf(one - many) <= 0.01, "T46: Schneedecke haengt an der Schrittweite (%.4f gegen %.4f)" % [one, many])
+	# Tageszaehler und Gesamtstunden
+	var tod := TimeOfDay.new()
+	tod.hour = 23.9
+	tod.hours_per_second = 1.0
+	tod._process(0.5)
+	_expect(tod.day == 1 and absf(tod.hour - 0.4) < 1e-6 and absf(tod.total_hours() - 24.4) < 1e-6, "T46: Tageswechsel (Tag %d, Stunde %.2f)" % [tod.day, tod.hour])
+	# Bewoelkung dimmt Sonne, ergraut Himmel, klar bleibt unveraendert
+	var sun := DirectionalLight3D.new()
+	var env := Environment.new()
+	var sky := ProceduralSkyMaterial.new()
+	var td := TimeOfDay.new()
+	td.setup(sun, env, sky)
+	td.hour = 13.0
+	var e0 := sun.light_energy
+	var top0 := sky.sky_top_color
+	td.overcast = 0.0
+	_expect(is_equal_approx(sun.light_energy, e0) and sky.sky_top_color == top0, "T46: Bewoelkung 0 veraendert das Licht")
+	td.overcast = 1.0
+	_expect(sun.light_energy < e0 * 0.5, "T46: Bewoelkung dimmt die Sonne nicht (%.2f gegen %.2f)" % [sun.light_energy, e0])
+	_expect(sky.sky_top_color.s < top0.s * 0.5, "T46: Himmel ergraut nicht (S %.2f gegen %.2f)" % [sky.sky_top_color.s, top0.s])
+	sun.free()
+	td.free()
+	tod.free()
+	# Spielstand: Tag und Schneedecke bleiben
+	var w1 := _sg_world(1337)
+	var wt1 := Weather.new()
+	wt1.snow_cover = 0.37
+	(w1["tod"] as TimeOfDay).day = 5
+	var d := Savegame.capture(w1["cfg"], w1["pl"], w1["tod"], w1["inv"], w1["b"], w1["g"], null, null, wt1)
+	var parsed := Savegame.parse(Savegame.to_text(d))
+	var w2 := _sg_world(1337)
+	var wt2 := Weather.new()
+	var err := Savegame.apply(parsed["data"], w2["pl"], w2["tod"], w2["inv"], w2["b"], w2["g"], null, null, wt2)
+	_expect(err == "" and (w2["tod"] as TimeOfDay).day == 5 and absf(wt2.snow_cover - 0.37) < 1e-6, "T46: Spielstand Tag/Schneedecke (%s, Tag %d, Decke %.2f)" % [err, (w2["tod"] as TimeOfDay).day, wt2.snow_cover])
+	# alter Spielstand ohne die Felder laedt mit 0
+	var old: Dictionary = parsed["data"].duplicate(true)
+	old.erase("day")
+	old.erase("snow_cover")
+	var w3 := _sg_world(1337)
+	var wt3 := Weather.new()
+	wt3.snow_cover = 0.9
+	(w3["tod"] as TimeOfDay).day = 9
+	_expect(Savegame.apply(old, w3["pl"], w3["tod"], w3["inv"], w3["b"], w3["g"], null, null, wt3) == "" and (w3["tod"] as TimeOfDay).day == 0 and wt3.snow_cover == 0.0, "T46: alter Spielstand ohne Wetterfelder")
+	wt1.free()
+	wt2.free()
+	wt3.free()
+	print("INFO T46: Stetigkeit max %.4f je Spielminute; Schneedecke 4 h Schnee %.2f, +12 h klar %.2f, +30 h klar %.2f, Regen 6 h %.2f" % [worst, c, c12, c30, cr])

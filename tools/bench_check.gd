@@ -148,6 +148,7 @@ func _initialize() -> void:
 	check("T35 Bauten im Bild", changed >= 6000, "%d veraenderte Pixel gegen das Bild ohne gesetzte Module; Draw-Calls %d gegen %d (%d Module, Differenz %d)" % [changed, calls_with, calls_without, b.pieces.size(), calls_with - calls_without])
 	# 7) Fackellicht bei Nacht: Helligkeit rund um die Fackel mit/ohne Licht
 	w.time_of_day.hour = 23.0
+	b.set_daylight(w.time_of_day.daylight())   # Weltschleife ist hier aus: Lichter (T45) folgen der Uhrzeit nur ueber diesen Aufruf
 	var torch_node: Node3D = b._nodes[ids[&"torch"]]
 	var tp := torch_node.global_position
 	player.place_at(B.x - 2.0, B.z + 7.0)

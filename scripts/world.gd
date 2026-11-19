@@ -24,6 +24,7 @@ var builder: Builder
 var feedback: Feedback
 var ruins: Ruins
 var flowers: Flowers
+var weather: Weather
 var pois: Pois
 var quest: QuestLog
 
@@ -142,7 +143,7 @@ func _spawn_player() -> void:
 	_build_hud()
 	player.camera.current = true
 	if not pending_save.is_empty():
-		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest)
+		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest, weather)
 		_toast("Spielstand geladen" if err == "" else "Laden fehlgeschlagen: " + err)
 		pending_save = {}
 	else:
@@ -180,7 +181,7 @@ func save_game() -> bool:
 	_autosave_t = 0.0
 	if player == null:
 		return false
-	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest)
+	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather)
 	var ok := Savegame.write(d)
 	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
 	return ok
@@ -382,6 +383,10 @@ func _build_time_of_day() -> void:
 	time_of_day.name = "TimeOfDay"
 	add_child(time_of_day)
 	time_of_day.setup(sun, env, sky_mat, moon)
+	weather = Weather.new()
+	weather.name = "Weather"
+	add_child(weather)
+	weather.setup(config.world_seed, time_of_day, env, terrain.terrain_material, vegetation.grass_material)
 
 func _build_camera() -> void:
 	camera = Camera3D.new()

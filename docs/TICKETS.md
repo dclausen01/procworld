@@ -1303,6 +1303,34 @@ Der Schnee-Regen-Entscheid ist hier eine Zufallszahl; **T47 ersetzt ihn durch di
 
 **Nicht Teil von T46:** Jahreszeiten und temperaturgesteuerter Niederschlag (T47), Wettergeräusche, Blitz/Gewitter, Schnee auf Bäumen, Felsen und Bauten, Pfützen und Nässe.
 
+**Umsetzung (T46):**
+- `scripts/weather.gd` (`Weather`, Node3D): Modell als statische Funktionen (`at`, `segment`, `kind_of`, `profile`, `advance_cover`) genau nach der Spezifikation oben (6-h-Abschnitte, 1-h-Übergang, Anteile klar 50 / bedeckt 15 / Regen 20 / Schnee 15 %, Hash aus Seed und Abschnitt). Der Knoten setzt `TimeOfDay.overcast`, `fog_depth_end`, Wolkenebene, Regen/Schnee und die Schneedecke. `World` baut ihn nach `TimeOfDay`; `force(kind)` erzwingt einen Zustand.
+- `TimeOfDay`: neu `day`, `total_hours()`, `overcast` (Sonne bis -65 %, Schatten aus ab 0,9, Himmel/Horizont ergrauen, Umgebungslicht -15 %; bei 0 unverändert).
+- Shader: `cloud.gdshader` (Wolkenebene, 1 Mesh), `precip.gdshader` (5000 Regenstriche / 4000 Flocken als MultiMesh, im Vertex-Shader animiert, sichtbare Zahl über `visible_instance_count`), `snow_cover` im Gelände-Shader (flacher Grund und höhere Lagen zuerst, nicht am Wasser/Sandstreifen) und im Gras-Shader. Spielstand: `day` und `snow_cover` (optional, alte Spielstände laden mit 0).
+- **Wichtige Entscheidung beim Bau:** Der Niederschlag nutzt Alpha-Hash (`ALPHA_HASH_SCALE`, opake Pipeline) statt Alpha-Blending. Mit Blending hellte die bloße Anwesenheit sichtbarer Striche **alle opaken Pixel** des Bildes auf (Differenzbild: nur Himmel unberührt; mit Alpha 0 verschwand der Effekt, Helligkeit 0,5085 = ohne Teilchen). Ursache in der Engine nicht geklärt; Alpha-Hash vermeidet es (Niederschlagspixel jetzt 1,5 % statt 91 %).
+**Belegt (Tests und `tools/weather_check.sh`):**
+- Unit (`_test_weather`): deterministisch, anderer Seed andere Folge; über 60 Spieltage und 3 Seeds kommen alle vier Zustände vor, Anteile innerhalb +-10 Punkten; Regen und Schnee nie zugleich im Abschnitt; Übergang höchstens 0,025 je Spielminute (Grenze 0,03); Schneedecke 4 h Schnee 1,00, danach +12 h klar 0,52, +30 h klar 0,00, Regen 6 h 0,00; 1 Schritt gegen 300 Schritte gleich (+-0,01); Tageswechsel; Bewölkung dimmt Sonne und ergraut den Himmel, bei 0 identisch; Spielstand-Rundlauf und alter Spielstand.
+- Szene (Zeit steht, 12:00, gleiche Kamera): 
+
+| | klar | Regen | Schnee |
+|---|---|---|---|
+| Teilchen pro Bild | 0 | 5000 | 4000 |
+| Niederschlags-Pixelanteil | 0,0 % | 1,5 % | 0,35 % |
+| mittlere Helligkeit | 0,655 | 0,525 (80 %) | 0,509 (78 %) |
+| Sichtweite (`fog_depth_end`) | 700 m | 260 m | 360 m |
+| Kontrast der Bergflanke (ohne Teilchen) | 0,068 | 0,049 | 0,049 |
+| Bildunterschied zu klar | | 99 % der Pixel | 100 % der Pixel |
+
+  Weissanteil im Gelände bei `snow_cover` 0 / 0,5 / 1,0: 0,226 / 0,749 / 0,788. Ernte, Bauen und Abriss unter Regen und Schnee liefern dieselben Zahlen wie bei klar. Lebendtest mit laufender Zeit: Weather folgt dem Modell (snow 0,74 = Modell), Schneedecke wächst auf 0,35 in 1,1 Spielstunden. Bilder: `renders/31_weather_{clear,rain,snow}.png`, `32_snow_cover_{0,50,100}.png`, dazu `31_weather_rain_none.png`/`_diff.png` als Beleg zur Alpha-Entscheidung.
+- **Kosten** (llvmpipe, Median aus 15 Bildern, 3 Läufe, Zustände abwechselnd, Spielansicht): klar 780,7 ms (Läufe 783/779/780), Regen 653,8 ms (**-16 %**), Schnee 645,5 ms (**-17 %**). Grenze +30 % eingehalten, das Wetter kostet auf dieser Messung also nichts. **Annahme, nicht geprüft:** der Gewinn kommt davon, dass die Sonnenschatten bei dichter Bewölkung (>= 0,9) abgeschaltet werden; mit Schatten wären Regen und Schnee wahrscheinlich teurer als klar. Der Wolkenshader (4 Oktaven) und die Teilchen sind demnach auf llvmpipe nicht der Engpass.
+- Regression: `tools/test.sh` OK; `weather_check`, `ui_check`, `ui_scale_check`, `tree_check`, `lights_check`, `furniture_check`, `floor_check`, `door_check`, `fund_check`, `photo_check` und `bench_check` grün. `bench_check` (Fackel bei Nacht) musste angepasst werden: die Weltschleife ist dort aus, das Licht folgt der Stunde nur über `Builder.set_daylight`; der Check ruft es jetzt nach dem Setzen der Stunde. Warum er nach T45 noch grün war und erst nach T46 rot wurde, habe ich nicht geklärt.
+**Grenzen:**
+- Nur auf llvmpipe/Xvfb gemessen; wie Wolkenebene und 9000 Teilchen auf einer echten GPU (Mac/Metal) aussehen und kosten, ist nicht gemessen. Wie es sich im Spiel *anfühlt* (Regenstärke, Wolkendichte, Übergangsdauer), muss Dennis beurteilen; alle Konstanten stehen oben in `weather.gd`.
+- Das Wetter läuft nur bei laufender Zeit; es gibt keinen Wetterwechsel zu festen Uhrzeiten außerhalb des Modells und keine Kopplung an Biom oder Höhe (Schnee fällt auch am Strand; T47 koppelt ihn an Temperatur). Schnee/Regen fallen auch im Inneren von Hütten (kein Dach-Test).
+- Schneedecke: nur Gelände und Gras; Bäume, Felsen, Büsche, Blumen, Bauten und Wasser bleiben schneefrei (im Bild: blaue Flecken unter Bäumen, wo Gras/Boden von Schatten blau getönt ist). Kein Gewitter, keine Wettergeräusche, keine Nässe.
+- Die Wolkenebene ist eine Fläche auf 900 m, Wolken ziehen mit der Spielzeit (Drift aus `total_hours`), nicht mit echter Zeit; bei laufender Zeit (2-h-Tag) bewegen sie sich daher kaum sichtbar.
+
+
 ## T47 — Jahreszeiten (nach T46)
 
 Ziel: Vier Jahreszeiten verschieben Temperatur und Feuchte: Vegetationsfarbe,

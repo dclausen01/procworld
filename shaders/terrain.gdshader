@@ -10,6 +10,7 @@ uniform float sand_jitter = 2.0;       // +- Streuung der Grenze (m)
 uniform vec3 sand_color = vec3(0.74, 0.68, 0.50);
 uniform vec3 rock_color = vec3(0.40, 0.37, 0.34);
 uniform float rock_start = 0.30;       // 1 - Normale.y, ab dem Fels beginnt
+uniform float snow_cover : hint_range(0.0, 1.0) = 0.0;   // T46: Schneedecke (Weather)
 uniform float detail_on = 1.0;         // 0 = nur Vertex-Farbe (Vergleichsrender)
 
 uniform int debug_mode = 0;            // 1 = Felsanteil, 2 = Sandanteil als Emission (Abnahme-Render)
@@ -89,6 +90,14 @@ void fragment() {
 		// Altes Verhalten (Vergleichsrender): weicher Strandverlauf, vorher in den Vertex-Farben.
 		float beach = clamp((3.0 - above_water) / 4.0, 0.0, 1.0);
 		col = mix(base, srgb_to_linear(vec3(0.74, 0.68, 0.50)), beach);
+	}
+	if (snow_cover > 0.001) {
+		// T46: Schnee auf flachem Grund zuerst, hoehere Lagen frueher, Rauschkante; nicht im Wasser/Nassbereich.
+		float sn = vnoise(wpos.xz * 0.9 + 133.0) * 0.6 + vnoise(wpos.xz * 0.18 + 71.0) * 0.4;
+		float f = clamp(wnormal.y, 0.0, 1.0) * 0.75 + sn * 0.25 + clamp(wpos.y / 400.0, 0.0, 0.1);
+		float thr = mix(1.04, 0.35, snow_cover);
+		float amt = smoothstep(thr, thr + 0.08, f) * smoothstep(0.15, 0.6, above_water);
+		col = mix(col, vec3(0.80, 0.84, 0.90), amt * 0.96);
 	}
 	ALBEDO = col;
 	ROUGHNESS = 0.95;

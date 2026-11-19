@@ -29,7 +29,7 @@ static func parse_seed(text: String, rng: RandomNumberGenerator = null) -> int:
 # ---------------------------------------------------------------- Erfassen
 
 static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDay, inv: Inventory,
-		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null) -> Dictionary:
+		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null) -> Dictionary:
 	var items := {}
 	for k in inv.items:
 		items[str(k)] = int(inv.items[k])
@@ -54,6 +54,8 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"gen": gen,
 		"player": {"pos": _v3(player.position), "yaw": player.yaw, "pitch": player.pitch},
 		"hour": tod.hour,
+		"day": tod.day,   # T46: ganze Spieltage (Wettermodell); optional, alte Spielstaende laden mit 0
+		"snow_cover": weather.snow_cover if weather != null else 0.0,
 		"inventory": items,
 		"builder": {"pieces": pieces, "next_uid": builder._next_uid},
 		"gathering": {"nodes": gathering.kinds.size(), "regrow": regrow},
@@ -142,7 +144,7 @@ static func read(path: String = PATH) -> Dictionary:
 ## Setzt Inventar, Module, Ernte, Spieler und Zeit. Vorher parse()/gen_mismatch() prüfen;
 ## gibt Fehlertext zurück (leer = ok), bevor etwas verändert wird, wenn die Knotenzahl nicht passt.
 static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: Inventory,
-		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null) -> String:
+		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null) -> String:
 	if int(d["gathering"]["nodes"]) != gathering.kinds.size():
 		return "Ernte-Knoten passen nicht zur Welt (%d gespeichert, %d vorhanden)" % [int(d["gathering"]["nodes"]), gathering.kinds.size()]
 	inv.items.clear()
@@ -171,6 +173,9 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 	if player.camera != null:
 		player.camera.rotation.x = player.pitch
 	tod.hour = float(d["hour"])
+	tod.day = int(d.get("day", 0))
+	if weather != null:
+		weather.set_cover(float(d.get("snow_cover", 0.0)))
 	if pois != null:
 		pois.restore(d["poi"], d["funde"])
 	if quest != null and not (d["quest"] as Dictionary).is_empty():

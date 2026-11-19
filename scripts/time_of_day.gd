@@ -11,6 +11,10 @@ const DAY_SECONDS := 7200.0
 ## Spielstunden pro Echtsekunde (Normalmodus). 0 = Zeit steht.
 @export var hours_per_second := 24.0 / DAY_SECONDS
 @export var hour := 9.0 : set = set_hour
+## Ganze Spieltage seit Spielbeginn (T46, Wetter und spaeter Jahreszeiten); im Spielstand gesichert.
+var day := 0
+## Bewoelkung 0..1 (T46, setzt Weather): daempft Sonne, ergraut Himmel und Nebel. 0 = unveraendertes Verhalten.
+var overcast := 0.0 : set = set_overcast
 
 const SUN_TILT := 0.35  ## Bahnneigung Richtung Süden (z), damit die Sonne nie genau im Zenit steht
 
@@ -32,7 +36,18 @@ func set_hour(h: float) -> void:
 
 func _process(delta: float) -> void:
 	if hours_per_second > 0.0:
-		set_hour(hour + hours_per_second * delta)
+		var h := hour + hours_per_second * delta
+		if h >= 24.0:
+			day += int(floor(h / 24.0))
+		set_hour(h)
+
+## Spielstunden seit Spielbeginn (Eingabe des Wettermodells).
+func total_hours() -> float:
+	return float(day) * 24.0 + hour
+
+func set_overcast(c: float) -> void:
+	overcast = clampf(c, 0.0, 1.0)
+	_apply()
 
 ## Einheitsvektor zur Sonne. 06:00 Osten am Horizont, 12:00 höchster Stand, 18:00 Westen.
 func sun_direction(h: float = hour) -> Vector3:
@@ -85,8 +100,8 @@ func _apply() -> void:
 	# Unter dem Horizont leuchtet die Sonne nicht; Licht zeigt trotzdem sauber nach unten.
 	sun.basis = light_basis(dir)
 	sun.light_color = sun_color()
-	sun.light_energy = sun_energy()
-	sun.shadow_enabled = dir.y > 0.02
+	sun.light_energy = sun_energy() * (1.0 - 0.65 * overcast)
+	sun.shadow_enabled = dir.y > 0.02 and overcast < 0.9
 	# Dämmerung färbt Horizont und Nebel orange, Nacht ist dunkelblau.
 	var dusk := (1.0 - smoothstep(0.1, 0.5, absf(dir.y))) * d
 	var day_top := Color(0.25, 0.45, 0.75)
@@ -94,10 +109,15 @@ func _apply() -> void:
 	var day_hor := Color(0.70, 0.78, 0.86)
 	var night_hor := Color(0.07, 0.10, 0.20)
 	var hor := night_hor.lerp(day_hor, d).lerp(Color(0.95, 0.55, 0.35), dusk * 0.7)
+	# Bewoelkung: Himmel und Horizont ergrauen (Grau skaliert mit dem Tageslicht, nachts bleibt es dunkel)
+	var grey_lum := lerpf(0.05, 0.55, d)
+	var grey := Color(grey_lum * 0.95, grey_lum, grey_lum * 1.05)
+	var top := night_top.lerp(day_top, d).lerp(grey * 0.8, overcast * 0.85)
+	hor = hor.lerp(grey, overcast * 0.8)
 	if sky_mat != null:
-		sky_mat.sky_top_color = night_top.lerp(day_top, d)
+		sky_mat.sky_top_color = top
 		sky_mat.sky_horizon_color = hor
 		sky_mat.ground_horizon_color = hor.darkened(0.1)
 	if env != null:
-		env.ambient_light_energy = lerpf(0.30, 0.55, d)
+		env.ambient_light_energy = lerpf(0.30, 0.55, d) * (1.0 - 0.15 * overcast)
 		env.fog_light_color = hor

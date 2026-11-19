@@ -9,7 +9,8 @@ uniform float wind_strength = 0.22;     // m, Spitzenauslenkung = wind_strength 
 uniform vec2 wind_dir = vec2(0.8, 0.6);
 uniform float wind_speed = 1.6;         // rad/s der Hauptwelle
 uniform float blade_height = 0.95;      // Meshhoehe (lokal, vor Instanzskalierung)
-uniform float time_override = -1.0;     // >= 0: feste Zeit (Render/Tests)
+uniform float time_override = -1.0;
+uniform float snow_cover : hint_range(0.0, 1.0) = 0.0;   // T46: Halme bleichen unter Schnee     // >= 0: feste Zeit (Render/Tests)
 
 void vertex() {
 	float t = time_override >= 0.0 ? time_override : TIME;
@@ -25,6 +26,6 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb;
+	ALBEDO = mix(COLOR.rgb, vec3(0.80, 0.84, 0.90), snow_cover * 0.85);
 	ROUGHNESS = 0.9;
 }
