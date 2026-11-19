@@ -48,6 +48,7 @@ func _initialize() -> void:
 	_test_furniture()
 	_test_lights()
 	_test_weather()
+	_test_snow_vegetation()
 	_test_seasons()
 	_test_sfx_wind()
 	_test_feedback_logic()
@@ -3903,3 +3904,48 @@ func _test_seasons() -> void:
 	var w3 := _sg_world(1337)
 	_expect(Savegame.apply(old, w3["pl"], w3["tod"], w3["inv"], w3["b"], w3["g"]) == "" and Seasons.season_name(Seasons.season_day((w3["tod"] as TimeOfDay).total_hours())) == "Fruehling", "T47: alter Spielstand ohne Tag nicht Fruehling")
 	print("INFO T47: Temperatur Sommer %.1f / Winter %.1f Grad, Schneegrenze %.0f / %.0f m, Tageslaenge %.2f / %.2f / %.2f h (Sommer/Winter/Tagundnachtgleiche), Sonnenaufgang Sommer %.2f Winter %.2f h, Fruehling/Herbst nass %.3f gegen Sommer/Winter %.3f, Toenung max %.3f je Tag, Bergschnee-Faelle %d" % [Seasons.temperature(summer), Seasons.temperature(winter), Seasons.snow_line(summer), Seasons.snow_line(winter), ss["len"], sw["len"], se["len"], ss["rise"], sw["rise"], fa, sw_share, step_max, mountain])
+
+## T48: Schnee auf Vegetation: Baeume/Buesche nutzen den Schnee-Shader, Vertex-Alpha (Schneegewicht) waechst nach oben, Stamm 0; Gras und Baeume bekommen snow_cover.
+func _test_snow_vegetation() -> void:
+	var v := _vegetation(1337)
+	_expect(v.tree_material != null and v.tree_material.shader != null, "T48: kein Baum-Material")
+	for node in [v.trees, v.bushes]:
+		var mm: MultiMesh = node.multimesh
+		var arr: Array = mm.mesh.surface_get_arrays(0)
+		_expect(mm.mesh.surface_get_material(0) == v.tree_material, "T48: %s nicht mit dem Schnee-Shader" % node.name)
+		var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var top_a := 0.0
+		var low_a := 1.0
+		var top_y := -1e9
+		var low_y := 1e9
+		for i in verts.size():
+			if cols[i].a > 0.0 and verts[i].y > top_y:
+				top_y = verts[i].y
+				top_a = cols[i].a
+			if cols[i].a > 0.0 and verts[i].y < low_y:
+				low_y = verts[i].y
+				low_a = cols[i].a
+			_expect(cols[i].a >= 0.0 and cols[i].a <= 1.0, "T48: Schneegewicht ausserhalb 0..1")
+		_expect(top_a > low_a + 0.5, "T48: %s Schneegewicht oben %.2f nicht deutlich ueber unten %.2f" % [node.name, top_a, low_a])
+	# Stamm (unterste Vertices des Baums bis 2 m) traegt kein Schneegewicht
+	var tarr: Array = v.trees.multimesh.mesh.surface_get_arrays(0)
+	var tc: PackedColorArray = tarr[Mesh.ARRAY_COLOR]
+	var tv: PackedVector3Array = tarr[Mesh.ARRAY_VERTEX]
+	var trunk_snow := 0.0
+	for i in tv.size():
+		if tv[i].y < 0.5:
+			trunk_snow = maxf(trunk_snow, tc[i].a)
+	_expect(trunk_snow < 0.01, "T48: Stamm traegt Schneegewicht %.2f" % trunk_snow)
+	# Wetter schreibt snow_cover in Gras und Baeume
+	var wt := Weather.new()
+	wt.grass_material = v.grass_material
+	wt.tree_material = v.tree_material
+	var td := TimeOfDay.new()
+	wt.tod = td
+	wt.snow_cover = 0.6
+	wt._apply()
+	_expect(is_equal_approx(float(v.tree_material.get_shader_parameter("snow_cover")), 0.6) and is_equal_approx(float(v.grass_material.get_shader_parameter("snow_cover")), 0.6), "T48: snow_cover erreicht Gras/Baeume nicht")
+	wt.free()
+	td.free()
+	v.free()

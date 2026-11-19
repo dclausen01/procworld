@@ -9,11 +9,14 @@ uniform float wind_strength = 0.22;     // m, Spitzenauslenkung = wind_strength 
 uniform vec2 wind_dir = vec2(0.8, 0.6);
 uniform float wind_speed = 1.6;         // rad/s der Hauptwelle
 uniform float blade_height = 0.95;      // Meshhoehe (lokal, vor Instanzskalierung)
-uniform float time_override = -1.0;
+uniform float time_override = -1.0;                       // >= 0: feste Zeit (Render/Tests)
 uniform vec3 season_tint = vec3(1.0);                    // T47: Jahreszeit-Toenung der Halme
-uniform float snow_cover : hint_range(0.0, 1.0) = 0.0;   // T46: Halme bleichen unter Schnee     // >= 0: feste Zeit (Render/Tests)
+uniform float snow_cover : hint_range(0.0, 1.0) = 0.0;   // T46/T48: Halme werden frostig (Spitzen zuerst, Fuss bleibt etwas gruen)
+
+varying float v_h;   // T48: Halmhoehe 0 (Fuss) .. 1 (Spitze)
 
 void vertex() {
+	v_h = clamp(VERTEX.y / blade_height, 0.0, 1.0);
 	float t = time_override >= 0.0 ? time_override : TIME;
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	float w = clamp(VERTEX.y / blade_height, 0.0, 1.0);
@@ -27,6 +30,12 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = mix(COLOR.rgb * season_tint, vec3(0.80, 0.84, 0.90), snow_cover * 0.85);
+	vec3 col = COLOR.rgb * season_tint;
+	if (snow_cover > 0.001) {
+		// T48: Frost: Spitzen weiss mit blauem Hauch, am Fuss bleibt Gruen durchscheinen
+		float frost = clamp(snow_cover * mix(0.55, 1.05, v_h), 0.0, 1.0);
+		col = mix(col, vec3(0.84, 0.89, 0.96), frost * 0.9);
+	}
+	ALBEDO = col;
 	ROUGHNESS = 0.9;
 }

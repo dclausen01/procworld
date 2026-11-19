@@ -386,7 +386,7 @@ func _build_time_of_day() -> void:
 	weather = Weather.new()
 	weather.name = "Weather"
 	add_child(weather)
-	weather.setup(config.world_seed, time_of_day, env, terrain.terrain_material, vegetation.grass_material, flowers)
+	weather.setup(config.world_seed, time_of_day, env, terrain.terrain_material, vegetation.grass_material, flowers, vegetation.tree_material)
 
 func _build_camera() -> void:
 	camera = Camera3D.new()

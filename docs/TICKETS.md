@@ -1381,3 +1381,12 @@ Abnahme:
   vollständig weißen Bäume.
 - Kosten: Draw-Calls unverändert, Bildzeit höchstens +10 % (llvmpipe).
 - Render `33_snow_vegetation` (Boden, Gras und Bäume mit voller Deckung).
+
+### Umsetzung T48 (Stand 19.11.2026)
+
+- Gras (`grass.gdshader`): Frost waechst mit der Deckung und mit der Halmhoehe (Spitzen zuerst, am Fuss scheint Gruen durch), leicht blaeulich-weiss.
+- Baeume und Buesche: neuer Shader `tree.gdshader` ersetzt das StandardMaterial3D (gleiche Optik: Burley-Diffus, Rauheit 0,9). Vertex-Alpha traegt das Schneegewicht (Spitze jeder Kronenstufe 1, Kronenfuss 0,15, Stamm 0); mit `snow_cover` waechst die weisse Zone von oben nach unten, gedeckelt bei 0,92 Weiss. Felsen bleiben unveraendert. Ein Material fuer alle Baeume/Buesche: Draw-Calls unveraendert.
+- `Weather.setup(..., tree_mat)` schreibt `snow_cover` auch in das Baummaterial.
+- Check `tools/snowveg_check.sh` (Render `33_snow_vegetation`, bitgleich-Vergleich ueber `--save-base`/`--cmp-base`), Test `T48` in `tests/run_tests.gd`.
+- Messung: snow_cover = 0 bitgleich (0 abweichende Pixel); Baumkrone oben 0,81 gegen unten 0,09 Helligkeit (ohne Schnee 0,51 / 0,08); Bildzeit mit/ohne Schnee im Rahmen der Messstreuung (llvmpipe, Median).
+- Grenze: Bei voller Deckung ist der Boden selbst fast reinweiss; das Gras hebt sich dort nur durch seine Silhouette und die Schattierung ab. Der Weissanteil-Vergleich des Grases misst deshalb gegen den Zustand ohne Schnee.

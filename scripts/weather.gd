@@ -27,6 +27,7 @@ var tod: TimeOfDay
 var env: Environment
 var terrain_material: ShaderMaterial
 var grass_material: ShaderMaterial
+var tree_material: ShaderMaterial   ## T48: Baeume/Buesche (Schneekappe)
 var flowers: Flowers
 ## Erzwungene Jahreszeit (Jahrestag), wenn die Zeit steht (Tests/Renders). 3 = neutral (Mitte Fruehling, alle Effekte aus).
 var season_forced := 3.0
@@ -120,13 +121,14 @@ static func advance_cover(cover: float, rain_v: float, snow_v: float, hours: flo
 
 # ---------------------------------------------------------------- Knoten
 
-func setup(seed_v: int, time_node: TimeOfDay, environment: Environment, terrain_mat: ShaderMaterial, grass_mat: ShaderMaterial, flowers_node: Flowers = null) -> void:
+func setup(seed_v: int, time_node: TimeOfDay, environment: Environment, terrain_mat: ShaderMaterial, grass_mat: ShaderMaterial, flowers_node: Flowers = null, tree_mat: ShaderMaterial = null) -> void:
 	seed_value = seed_v
 	tod = time_node
 	env = environment
 	terrain_material = terrain_mat
 	grass_material = grass_mat
 	flowers = flowers_node
+	tree_material = tree_mat
 	_base_fog_end = env.fog_depth_end
 	_build_visuals()
 	_apply()
@@ -197,6 +199,8 @@ func _apply() -> void:
 		terrain_material.set_shader_parameter("snow_cover", snow_cover)
 	if grass_material != null:
 		grass_material.set_shader_parameter("snow_cover", snow_cover)
+	if tree_material != null:
+		tree_material.set_shader_parameter("snow_cover", snow_cover)
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var cp := cam.global_position if cam != null else Vector3.ZERO
 	var light := lerpf(0.10, 1.0, tod.daylight())

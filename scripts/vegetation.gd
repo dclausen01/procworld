@@ -73,6 +73,8 @@ var _loc := {&"wood": PackedInt32Array(), &"stone": PackedInt32Array(), &"fiber"
 var variant_nodes := {&"wood": [], &"stone": [], &"fiber": []}
 ## T27: Wind-Shader fuer Fern- und Nah-Gras (ein Material, beide MultiMeshes).
 var grass_material: ShaderMaterial
+## T48: Baeume und Buesche (Schneekappe oben, Uniform snow_cover).
+var tree_material: ShaderMaterial
 var near_enabled := true
 ## T43: Grundflaechen gebauter Boeden. Gras darin ist ausgeblendet (Fern-Gras: Nullskala; Nah-Gras: nicht erzeugt).
 var blocked: Array[Rect2] = []
@@ -97,6 +99,8 @@ func build(field: HeightField) -> void:
 	terrain = field
 	grass_material = ShaderMaterial.new()
 	grass_material.shader = load("res://shaders/grass.gdshader")
+	tree_material = ShaderMaterial.new()
+	tree_material.shader = load("res://shaders/tree.gdshader")
 	_scatter()
 	# T39: KEINE visibility_range an kartenweiten MultiMeshes: sie misst zur AABB-Mitte des ganzen MultiMesh, nicht zur Instanz;
 	# weiter als die Sichtweite von der Kartenmitte waere sonst alles weg. Schatten bleiben aus (Kosten wie bisher).
@@ -487,15 +491,15 @@ func _tree_mesh(variant: int = 0) -> ArrayMesh:
 	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
 	if variant == 1:
 		# Breite, buschigere Fichte: kürzerer Stamm, drei flache Stufen, 7 Seiten.
-		_cone(d, 0.0, 2.0, 0.35, 0.28, 6, Color(0.34, 0.22, 0.12))
-		_cone(d, 1.4, 3.0, 2.8, 0.0, 7, Color(0.14, 0.34, 0.12))
-		_cone(d, 3.0, 3.0, 2.2, 0.0, 7, Color(0.18, 0.38, 0.14))
-		_cone(d, 4.8, 3.2, 1.4, 0.0, 7, Color(0.22, 0.42, 0.16))
-		return _commit(d)
-	_cone(d, 0.0, 2.6, 0.35, 0.28, 6, Color(0.30, 0.20, 0.12))
-	_cone(d, 2.0, 4.6, 2.2, 0.0, 8, Color(0.12, 0.30, 0.13))
-	_cone(d, 4.4, 4.6, 1.6, 0.0, 8, Color(0.15, 0.36, 0.15))
-	return _commit(d)
+		_cone(d, 0.0, 2.0, 0.35, 0.28, 6, Color(0.34, 0.22, 0.12), 0.0)
+		_cone(d, 1.4, 3.0, 2.8, 0.0, 7, Color(0.14, 0.34, 0.12), 1.0)
+		_cone(d, 3.0, 3.0, 2.2, 0.0, 7, Color(0.18, 0.38, 0.14), 1.0)
+		_cone(d, 4.8, 3.2, 1.4, 0.0, 7, Color(0.22, 0.42, 0.16), 1.0)
+		return _veg_commit(d)
+	_cone(d, 0.0, 2.6, 0.35, 0.28, 6, Color(0.30, 0.20, 0.12), 0.0)
+	_cone(d, 2.0, 4.6, 2.2, 0.0, 8, Color(0.12, 0.30, 0.13), 1.0)
+	_cone(d, 4.4, 4.6, 1.6, 0.0, 8, Color(0.15, 0.36, 0.15), 1.0)
+	return _veg_commit(d)
 
 ## Felsbrocken: flacher, geschlossener Stumpfkegel in zwei Graustufen.
 func _rock_mesh(variant: int = 0) -> ArrayMesh:
@@ -514,12 +518,12 @@ func _bush_mesh(variant: int = 0) -> ArrayMesh:
 	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
 	if variant == 1:
 		# Hoher, spitzer Strauch in hellerem Grün.
-		_cone(d, 0.0, 0.7, 0.55, 0.45, 6, Color(0.20, 0.34, 0.10))
-		_cone(d, 0.7, 0.8, 0.45, 0.0, 6, Color(0.30, 0.46, 0.14))
-		return _commit(d)
-	_cone(d, 0.0, 0.5, 0.7, 0.55, 8, Color(0.16, 0.28, 0.08))
-	_cone(d, 0.5, 0.6, 0.55, 0.0, 8, Color(0.22, 0.38, 0.10))
-	return _commit(d)
+		_cone(d, 0.0, 0.7, 0.55, 0.45, 6, Color(0.20, 0.34, 0.10), 1.0)
+		_cone(d, 0.7, 0.8, 0.45, 0.0, 6, Color(0.30, 0.46, 0.14), 1.0)
+		return _veg_commit(d)
+	_cone(d, 0.0, 0.5, 0.7, 0.55, 8, Color(0.16, 0.28, 0.08), 1.0)
+	_cone(d, 0.5, 0.6, 0.55, 0.0, 8, Color(0.22, 0.38, 0.10), 1.0)
+	return _veg_commit(d)
 
 ## Grasbüschel: fünf schmale Halm-Dreiecke, jeweils Vorder- und Rückseite mit
 ## gleicher Aufwärtsnormale (sonst wird die Rückseite schwarz); Backface-Culling bleibt an.
@@ -544,7 +548,7 @@ func _grass_mesh() -> ArrayMesh:
 
 ## Geschlossener Kegel(stumpf): Mantel, Bodenkappe und (bei r1 > 0) Deckelkappe.
 ## Wicklung wie Godot sie erwartet (im Uhrzeigersinn von aussen).
-func _cone(d: Dictionary, y0: float, h: float, r0: float, r1: float, sides: int, col: Color) -> void:
+func _cone(d: Dictionary, y0: float, h: float, r0: float, r1: float, sides: int, col: Color, snow_w := -1.0) -> void:
 	var apex := r1 <= 0.0
 	for s in sides:
 		var n := (s + 1) % sides
@@ -557,6 +561,10 @@ func _cone(d: Dictionary, y0: float, h: float, r0: float, r1: float, sides: int,
 		var ts := d0 * r1 + Vector3(0, y0 + h, 0)
 		var tn := d1 * r1 + Vector3(0, y0 + h, 0)
 		var dark := col.darkened(0.25)
+		# T48: Vertex-Alpha = Schneegewicht (snow_w >= 0: Spitze snow_w, Fuss 0,15 * snow_w; Kronenstufen 1, Stamm 0); Felsen bleiben unberuehrt
+		if snow_w >= 0.0:
+			col.a = snow_w
+			dark.a = 0.15 * snow_w   # Kronenfuss: etwas Gewicht, damit Schnee auch auf dem Absatz unter der naechsten Stufe liegt
 		if apex:
 			_tri(d, [bs, bn, ts], [d0, d1, (d0 + d1).normalized()], [dark, dark, col])
 		else:
@@ -574,6 +582,12 @@ func _tri(d: Dictionary, p: Array, n: Array, c: Array) -> void:
 		d["n"].append(n[q])
 		d["c"].append(c[q])
 	d["i"].append_array([b, b + 1, b + 2])
+
+## T48: Baum-/Buschmesh mit Schnee-Shader (Vertex-Alpha = Schneegewicht).
+func _veg_commit(d: Dictionary) -> ArrayMesh:
+	var mesh := _commit(d)
+	mesh.surface_set_material(0, tree_material)
+	return mesh
 
 func _commit(d: Dictionary) -> ArrayMesh:
 	var arrays := []
