@@ -1390,3 +1390,22 @@ Abnahme:
 - Check `tools/snowveg_check.sh` (Render `33_snow_vegetation`, bitgleich-Vergleich ueber `--save-base`/`--cmp-base`), Test `T48` in `tests/run_tests.gd`.
 - Messung: snow_cover = 0 bitgleich (0 abweichende Pixel); Baumkrone oben 0,81 gegen unten 0,09 Helligkeit (ohne Schnee 0,51 / 0,08); Bildzeit mit/ohne Schnee im Rahmen der Messstreuung (llvmpipe, Median).
 - Grenze: Bei voller Deckung ist der Boden selbst fast reinweiss; das Gras hebt sich dort nur durch seine Silhouette und die Schattierung ab. Der Weissanteil-Vergleich des Grases misst deshalb gegen den Zustand ohne Schnee.
+
+
+## T49 — Herbst deutlicher sichtbar
+
+Befund bei der Abnahme von T47: Die Messung zeigt Herbst 0,781 gegen Sommer 0,677
+im Rot/Grün-Verhältnis, im Render wirkt die Herbstansicht aber weiter sommerlich
+(satte Grüntöne, keine Gelb-/Rottöne). Der Unterschied ist zu schwach.
+
+Ziel: Der Herbst ist auf den ersten Blick als Herbst erkennbar, ohne dass die
+Vegetation braun und tot aussieht.
+
+Abnahme:
+- Rot/Grün-Verhältnis im Herbst mindestens 1,35-mal so hoch wie im Sommer
+  (bisher 1,15) — im selben Messfenster wie `season_check`.
+- Im Render `33_season_autumn` sind mindestens 15 % der Vegetationspixel
+  gelb-orange (Rotkanal deutlich über Grünkanal) — Messung, nicht Eindruck.
+- Frühling, Sommer und Winter bleiben unverändert (Vergleich gegen die bisherigen
+  Bilder derselben Posen).
+- Blumen im Herbst weiterhin reduziert (T47-Check bleibt grün).
