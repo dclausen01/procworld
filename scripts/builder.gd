@@ -17,6 +17,7 @@ const FLUSH := 4.0  # Modulbreite: angrenzende Böden haben genau diesen Mittena
 
 signal piece_placed(id: StringName, uid: int)
 signal door_toggled(uid: int, open: bool)
+signal footprint_changed(dirty: Rect2)   ## T43: Grundflaeche gebauter Boeden geaendert (dirty = betroffener xz-Bereich); Gras/Blumen ziehen nach
 signal notice(text: String)   ## kurze Rueckmeldung ausserhalb des Baumodus (z. B. "Tuer klemmt")
 
 ## T38: Tuerblatt. E in DOOR_REACH schaltet das naechste Blatt; das Blatt dreht sich in DOOR_SWING_S, die Kollision
@@ -24,6 +25,7 @@ signal notice(text: String)   ## kurze Rueckmeldung ausserhalb des Baumodus (z. 
 const DOOR_REACH := 3.0
 const DOOR_SWING_S := 0.2
 const BODY_RADIUS := 0.3
+const FOOTPRINT_MARGIN := 0.3   ## Rand um eine Bodenplatte, in dem kein Gras/keine Blume steht (T43)
 
 var terrain: HeightField
 var inventory: Inventory
@@ -59,11 +61,15 @@ func restore(saved: Array[Dictionary], next_uid: int) -> void:
 		_nodes[uid].queue_free()
 	_nodes.clear()
 	_leaves.clear()
+	var old := floor_rects(0.0)
 	pieces = saved
 	_next_uid = next_uid
 	for p in pieces:
 		_spawn_node(p)
 	_refresh_support()
+	var dirty := Rect2(-1e5, -1e5, 2e5, 2e5)   # Spielstand laden: ganze Karte neu bewerten
+	if not old.is_empty() or not floor_rects(0.0).is_empty():
+		footprint_changed.emit(dirty)
 
 func toggle_build() -> void:
 	active = not active
@@ -109,6 +115,7 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 	_spawn_node(piece)
 	_refresh_support()
 	message = ""
+	_emit_footprint(piece)
 	piece_placed.emit(id, piece["uid"])
 	return piece["uid"]
 
@@ -172,10 +179,45 @@ func _find_replaceable(r: Dictionary, aim: Vector3) -> Dictionary:
 
 ## Entfernen gibt das Material voll zurück.
 func remove(uid: int) -> bool:
+	var gone := piece_by_uid(uid)
 	if not _erase(uid):
 		return false
 	_refresh_support()
+	_emit_footprint(gone)
 	return true
+
+## Grundflaechen (xz) aller Boeden, um `margin` vergroessert. Gras und Blumen wachsen dort nicht (T43).
+func floor_rects(margin: float = FOOTPRINT_MARGIN) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for p in pieces:
+		out.append_array(_piece_rects(p, margin))
+	return out
+
+func _piece_rects(p: Dictionary, margin: float) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var r := Recipes.find(p["id"])
+	if r.is_empty() or not Recipes.walkable(r):
+		return out
+	for b in _world_boxes(r, p["pos"], p["rot"]):
+		out.append(Rect2(b[0].x - margin, b[0].z - margin, b[1].x - b[0].x + 2.0 * margin, b[1].z - b[0].z + 2.0 * margin))
+	return out
+
+func _emit_footprint(p: Dictionary) -> void:
+	if p.is_empty():
+		return
+	var rs := _piece_rects(p, FOOTPRINT_MARGIN)
+	if rs.is_empty():
+		return
+	var d := rs[0]
+	for q in rs:
+		d = d.merge(q)
+	footprint_changed.emit(d)
+
+static func covered(rects: Array[Rect2], x: float, z: float) -> bool:
+	for r in rects:
+		if r.has_point(Vector2(x, z)):
+			return true
+	return false
 
 func _erase(uid: int) -> bool:
 	for k in pieces.size():

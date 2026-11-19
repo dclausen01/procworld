@@ -74,6 +74,9 @@ var variant_nodes := {&"wood": [], &"stone": [], &"fiber": []}
 ## T27: Wind-Shader fuer Fern- und Nah-Gras (ein Material, beide MultiMeshes).
 var grass_material: ShaderMaterial
 var near_enabled := true
+## T43: Grundflaechen gebauter Boeden. Gras darin ist ausgeblendet (Fern-Gras: Nullskala; Nah-Gras: nicht erzeugt).
+var blocked: Array[Rect2] = []
+var _hidden := {}   ## Index im Fern-Gras -> true
 ## Wird dieser Node gesetzt, folgt das Nah-Gras ihm (Spieler).
 var follow: Node3D
 var _near_key := Vector2i(1 << 30, 1 << 30)
@@ -197,7 +200,7 @@ func update_near_grass(center: Vector3) -> void:
 			var z := (j + _cell_rand(i, j, 2, seed_v)) * NEAR_SPACING
 			if absf(x) > half or absf(z) > half or Vector2(x, z).distance_squared_to(c) > NEAR_RADIUS * NEAR_RADIUS:
 				continue
-			if _avoided(x, z):
+			if _avoided(x, z) or Builder.covered(blocked, x, z):
 				continue
 			var h := terrain.height_at(x, z)
 			if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > GRASS_MAX_H:
@@ -219,6 +222,30 @@ func update_near_grass(center: Vector3) -> void:
 	mm.instance_count = near_xf.size()
 	for k in near_xf.size():
 		mm.set_instance_transform(k, near_xf[k])
+
+## T43: neue Bodenflaechen setzen. Betrifft nur Instanzen im `dirty`-Bereich; beim Abriss kommen sie zurueck.
+func apply_blocked(rects: Array[Rect2], dirty: Rect2) -> void:
+	blocked = rects
+	var mm := grass.multimesh
+	for k in grass_xf.size():
+		var o := grass_xf[k].origin
+		if not dirty.has_point(Vector2(o.x, o.z)):
+			continue
+		var hide := Builder.covered(rects, o.x, o.z)
+		if hide == _hidden.has(k):
+			continue
+		if hide:
+			_hidden[k] = true
+			mm.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3.ZERO), o))
+		else:
+			_hidden.erase(k)
+			mm.set_instance_transform(k, grass_xf[k])
+	_near_key = Vector2i(1 << 30, 1 << 30)
+	if follow != null:
+		update_near_grass(follow.global_position)
+
+func hidden_far_count() -> int:
+	return _hidden.size()
 
 func grass_total() -> int:
 	return grass_xf.size() + near_xf.size()

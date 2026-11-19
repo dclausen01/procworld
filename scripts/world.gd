@@ -122,6 +122,10 @@ func _spawn_player() -> void:
 	add_child(builder)
 	builder.setup(terrain, inventory, player.camera)
 	player.builder = builder
+	builder.footprint_changed.connect(func(dirty: Rect2):
+		var rs := builder.floor_rects()
+		vegetation.apply_blocked(rs, dirty)
+		flowers.apply_blocked(rs, dirty))
 	builder.player = player
 	builder.funde = pois.funde   # dasselbe Dictionary: gefundene Fundstuecke schalten Rezepte im Builder frei (T36)
 	gathering.builder = builder

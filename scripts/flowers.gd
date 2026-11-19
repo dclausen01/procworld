@@ -27,6 +27,9 @@ var xf: Array[Transform3D] = []
 var color_idx := PackedInt32Array()
 ## Rasterpunkte, die alle Standortfilter bestanden haben (vor dem Fleckenfilter): Bezug fuer die Dichte.
 var eligible := 0
+## T43: Grundflaechen gebauter Boeden; Blumen darin sind ausgeblendet (Nullskala), nach Abriss wieder da.
+var blocked: Array[Rect2] = []
+var _hidden := {}
 var mmi: MultiMeshInstance3D
 var material: ShaderMaterial
 
@@ -51,6 +54,26 @@ func build(field: HeightField) -> void:
 	# ausserhalb von ~140 m um den Ursprung waeren sonst ALLE Blumen weg (im Render gemessen: 0 Draw-Calls).
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
+
+func apply_blocked(rects: Array[Rect2], dirty: Rect2) -> void:
+	blocked = rects
+	var mm := mmi.multimesh
+	for k in xf.size():
+		var o := xf[k].origin
+		if not dirty.has_point(Vector2(o.x, o.z)):
+			continue
+		var hide := Builder.covered(rects, o.x, o.z)
+		if hide == _hidden.has(k):
+			continue
+		if hide:
+			_hidden[k] = true
+			mm.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3.ZERO), o))
+		else:
+			_hidden.erase(k)
+			mm.set_instance_transform(k, xf[k])
+
+func hidden_count() -> int:
+	return _hidden.size()
 
 func _avoided(x: float, z: float) -> bool:
 	for a in avoid:

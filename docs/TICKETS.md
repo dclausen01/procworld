@@ -1217,6 +1217,11 @@ Abnahme:
 - Render `28_floor_grass`: Platte im Gras, kein Halm durch die Fläche.
 - Baum-/Busch-Knoten auf dem Platz werden wie bisher behandelt (Sperrzone).
 
+**Umsetzung (T43):** `Builder.floor_rects()` liefert die xz-Grundflächen aller Böden (`Recipes.walkable`: Boden, Steinboden) plus 0,3 m Rand (`FOOTPRINT_MARGIN`); Signal `footprint_changed(dirty)` bei Setzen, Abriss und `restore` (Spielstand laden = ganze Karte). `World` verdrahtet es an `Vegetation.apply_blocked` und `Flowers.apply_blocked`: Fern-Gras und Blumen bleiben in ihren Arrays (`grass_xf`, `xf` unverändert), die Instanz im MultiMesh bekommt Nullskala und kehrt beim Abriss zurück; es werden nur Instanzen im `dirty`-Bereich neu bewertet. Nah-Gras (wird ohnehin neu erzeugt) überspringt Punkte in den Rechtecken und baut sofort neu. Gras *unter* einer höher gesetzten Platte ist damit ebenfalls weg (Grundfläche, keine Höhenprüfung). Baum-/Busch-/Felsknoten und Ruinen-Sperrzone (`avoid`) unverändert.
+**Belegt:** Test `_test_floor_clears_grass` (Boden mitten in ein Blumenbeet): ausgeblendet = Instanzen im Rechteck (Fern-Gras 1, Blumen 4, Nah-Gras 16 entfernt, Rechteck 4,6 x 4,6 m); keine Blume ausserhalb ausgeblendet; nach Abriss 0 ausgeblendet und Nah-Gras wieder 2472 wie vorher; Spielstand laden mit Boden blendet wieder aus, leer blendet nichts. Render `tools/floor_check.sh`, Bild `renders/28_floor_grass.png` (Gegenbild ohne Sperre: `28_floor_grass_old.png`): Platte im Gras, Bildvergleich in der Plattenmitte (8560 Pixel) **0 abweichende Pixel** gegen das Referenzbild ohne jedes Gras; ohne Sperre 6160 abweichende Pixel (der Test ist also nicht aussagelos); neben der Platte wächst weiter Gras (15 821 Pixel Unterschied).
+**Grenzen:** Gemessen wird die Plattenmitte (halbe Fläche), nicht der Rand; die Gras-Kontrolle gilt für Gras und Blumen, nicht für Büsche. Mehrere eng stehende Rechtecke werden linear durchlaufen (bei sehr vielen Böden + Laden einmalig spürbar; nicht gemessen).
+
+
 ## T44 — Tisch und Stuhl
 
 Rückmeldung: Möbel fehlen.

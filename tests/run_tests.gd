@@ -44,6 +44,7 @@ func _initialize() -> void:
 	_test_seed_parse()
 	_test_sfx_waveforms()
 	_test_step_grass_soft()
+	_test_floor_clears_grass()
 	_test_sfx_wind()
 	_test_feedback_logic()
 	_test_harvest_signal()
@@ -3431,3 +3432,87 @@ func _test_step_grass_soft() -> void:
 			h = h * 31 + hash(Sfx.step(surf, v))
 		_expect(h == expect[surf], "T40: %s-Schritt hat sich geaendert" % surf)
 	print("INFO T40: Gras hf=%.5f (vorher 0.07193), Schwerpunkt %.0f Hz < Fels %.0f Hz" % [hf, cg / 4.0, cr / 4.0])
+
+
+## T43: Bodenplatte blendet Fern-Gras, Nah-Gras und Blumen in ihrer Grundflaeche (+ Rand) aus; Abriss bringt sie zurueck.
+func _test_floor_clears_grass() -> void:
+	var f := _field(1337)
+	var veg := Vegetation.new()
+	veg.build(f)
+	var fl := Flowers.new()
+	fl.build(f)
+	var inv := Inventory.new()
+	inv.add(&"wood", 20)
+	var b := Builder.new()
+	b.setup(f, inv)
+	b.active = true
+	b.footprint_changed.connect(func(d: Rect2):
+		var rs := b.floor_rects()
+		veg.apply_blocked(rs, d)
+		fl.apply_blocked(rs, d))
+	_expect(fl.xf.size() > 100 and veg.grass_xf.size() > 100, "T43: Testwelt ohne Blumen/Gras")
+	var o := fl.xf[fl.xf.size() / 2].origin   # Platte mitten in ein Blumenbeet
+	# Nah-Gras um diese Stelle erzeugen, dabei Zaehler vor dem Bauen
+	veg.follow = null
+	veg.update_near_grass(o)
+	var near_before := veg.near_xf.size()
+	var near_pos: Array[Vector2] = []
+	for t in veg.near_xf:
+		near_pos.append(Vector2(t.origin.x, t.origin.z))
+	var aim := Vector3(o.x, f.height_at(o.x, o.z), o.z)
+	var uid := b.place(&"floor", aim, 0)
+	_expect(uid >= 0, "T43: Boden nicht setzbar (%s)" % b.message)
+	var rects := b.floor_rects()
+	_expect(rects.size() == 1, "T43: %d Rechtecke statt 1" % rects.size())
+	var rect: Rect2 = rects[0]
+	_expect(rect.size.x > 2.0, "T43: Rechteck zu klein %s" % str(rect))
+	# Soll-Zaehlung unabhaengig vom Builder-Zustand: Instanzen im Rechteck
+	var want_far := 0
+	for t in veg.grass_xf:
+		if rect.has_point(Vector2(t.origin.x, t.origin.z)):
+			want_far += 1
+	var want_fl := 0
+	for t in fl.xf:
+		if rect.has_point(Vector2(t.origin.x, t.origin.z)):
+			want_fl += 1
+	_expect(want_fl > 0, "T43: kein Blumenbeet unter dem Boden (Test aussagelos)")
+	_expect(fl.hidden_count() == want_fl, "T43: Blumen ausgeblendet %d, im Bereich %d" % [fl.hidden_count(), want_fl])
+	_expect(veg.hidden_far_count() == want_far, "T43: Fern-Gras ausgeblendet %d, im Bereich %d" % [veg.hidden_far_count(), want_far])
+	# Nah-Gras: nach dem Setzen darf in dem Rechteck nichts mehr stehen
+	veg.update_near_grass(o)
+	var near_in := 0
+	for t in veg.near_xf:
+		if rect.has_point(Vector2(t.origin.x, t.origin.z)):
+			near_in += 1
+	var near_was := 0
+	for q in near_pos:
+		if rect.has_point(q):
+			near_was += 1
+	_expect(near_was > 0, "T43: kein Nah-Gras unter dem Boden (Test aussagelos)")
+	_expect(near_in == 0, "T43: %d Nah-Halme stehen im Boden (vorher %d)" % [near_in, near_was])
+	# Rand: eine Instanz knapp ausserhalb der Platte (> Rand) bleibt sichtbar
+	var plate := Rect2(rect.position + Vector2.ONE * Builder.FOOTPRINT_MARGIN, rect.size - Vector2.ONE * 2.0 * Builder.FOOTPRINT_MARGIN)
+	_expect(is_equal_approx(rect.size.x - plate.size.x, 0.6), "T43: Rand nicht 0,3 m")
+	var outside_hidden := false
+	for k in fl.xf.size():
+		var p2 := Vector2(fl.xf[k].origin.x, fl.xf[k].origin.z)
+		if fl._hidden.has(k) and not rect.has_point(p2):
+			outside_hidden = true
+	_expect(not outside_hidden, "T43: Blume ausserhalb des Bodens ausgeblendet")
+	# Abriss: alles wieder da
+	_expect(b.remove(uid), "T43: Abriss fehlgeschlagen")
+	_expect(fl.hidden_count() == 0 and veg.hidden_far_count() == 0, "T43: nach Abriss noch ausgeblendet (%d / %d)" % [fl.hidden_count(), veg.hidden_far_count()])
+	veg.update_near_grass(o + Vector3(100, 0, 0))
+	veg.update_near_grass(o)
+	_expect(veg.near_xf.size() == near_before, "T43: Nah-Gras nach Abriss %d statt %d" % [veg.near_xf.size(), near_before])
+	# Laden eines Spielstands mit Boden blendet ebenfalls aus
+	var uid2 := b.place(&"floor", aim, 0)
+	var saved := b.pieces.duplicate(true)
+	var nu := b._next_uid
+	b.restore([] as Array[Dictionary], nu)
+	_expect(fl.hidden_count() == 0, "T43: restore leer blendet noch aus")
+	var arr: Array[Dictionary] = []
+	arr.assign(saved)
+	b.restore(arr, nu)
+	_expect(fl.hidden_count() == want_fl and uid2 >= 0, "T43: restore mit Boden: %d statt %d ausgeblendet" % [fl.hidden_count(), want_fl])
+	print("INFO T43: Boden %s: Fern-Gras %d, Blumen %d, Nah-Gras %d (vorher im Bereich) entfernt; nach Abriss 0 ausgeblendet, Nah-Gras wieder %d" % [str(rect), want_far, want_fl, near_was, veg.near_xf.size()])
