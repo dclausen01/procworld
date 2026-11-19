@@ -1362,3 +1362,22 @@ mehrere Spieltage und ist im Spielstand gespeichert.
 
 **Nicht Teil von T47:** Jahreszeitanzeige in der UI, Laubfall oder Laubfarbe der Bäume, Ernteerträge nach Jahreszeit, Kälte-/Hitzeschaden, Wettergeräusche, Eis auf Seen.
 
+
+
+## T48 — Schnee auf Vegetation (Gras frostig, Bäume oben weiß)
+
+Rückmeldung von Dennis (19.11.2026): Bei Schnee soll das Gras weiß/frostig werden
+und die Bäume von oben weiß — bisher wird nur das Gelände weiß.
+
+Ziel: Vegetation folgt der Schneedeckung. Gras wird hell und frostig, Baumkronen
+und Büsche tragen oben eine weiße Kappe, unten bleiben sie grün.
+
+Abnahme:
+- Bei `snow_cover = 0` ist das Bild bitgleich zum Stand vor diesem Ticket.
+- Bei `snow_cover = 1` steigt der Weißanteil der Grasflächen messbar (Vergleich
+  derselben Bildregion mit/ohne Schnee, Anteil heller Pixel > 0,25).
+- Bäume: Pixel oben an der Krone sind heller als unten am Stamm (Verhältnis im
+  Render gemessen, nicht nur beschrieben); Kronenform bleibt erkennbar, keine
+  vollständig weißen Bäume.
+- Kosten: Draw-Calls unverändert, Bildzeit höchstens +10 % (llvmpipe).
+- Render `33_snow_vegetation` (Boden, Gras und Bäume mit voller Deckung).
