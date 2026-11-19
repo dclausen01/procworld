@@ -110,6 +110,8 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 	var piece := {"uid": _next_uid, "id": id, "pos": plan["pos"], "rot": plan["rot"], "supported": true}
 	if Recipes.has_leaf(r):
 		piece["open"] = false
+	if r.has("produces"):
+		piece["wax"] = 0.0
 	_next_uid += 1
 	pieces.append(piece)
 	_spawn_node(piece)
@@ -266,9 +268,13 @@ func _has_support(p: Dictionary) -> bool:
 	var mode: StringName = pr.get("support", &"none")
 	if mode == &"none":
 		return true
-	if mode == &"ground_or_stack":
+	if mode == &"ground_or_stack" or mode == &"ground_or_table":
 		var ground := terrain.height_at(p["pos"].x, p["pos"].z)
 		if p["pos"].y - ground <= GROUND_TOL:
+			return true
+	if mode == &"ground_or_table":
+		var tt := _tabletop_at(p["pos"].x, p["pos"].z, p["pos"].y)
+		if not tt.is_empty() and absf(tt["y"] - p["pos"].y) <= 0.05:
 			return true
 	for o in pieces:
 		if o["uid"] == p["uid"]:
@@ -390,6 +396,10 @@ static func _up_to_grid_y(v: float) -> float:
 func snap(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	var r := Recipes.find(id)
 	if r["place"] == &"free":
+		if r.get("on_table", false):
+			var tt := _tabletop_at(aim.x, aim.z, aim.y)
+			if not tt.is_empty():
+				return {"pos": Vector3(snappedf(tt["x"], 0.05), tt["y"], snappedf(tt["z"], 0.05)), "rot": rotation}
 		return _snap_free(aim, rotation)
 	if r["place"] == &"wall":
 		return _snap_wall(r, aim, rotation)
@@ -406,6 +416,21 @@ func _snap_free(aim: Vector3, rotation: int) -> Dictionary:
 	if surf > -INF:
 		y = maxf(y, surf)
 	return {"pos": Vector3(x, y, z), "rot": rotation}
+
+## T45: Oberkante einer Tischplatte unter (x, z) bei Zielhoehe aim_y (-INF = keine). Liefert {y, x, z} mit auf die Platte geklemmten Koordinaten.
+func _tabletop_at(x: float, z: float, aim_y: float) -> Dictionary:
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		if not pr.get("tabletop", false):
+			continue
+		var box: Array = _world_boxes(pr, p["pos"], p["rot"])[0]
+		var top: float = box[1].y
+		if absf(aim_y - top) > 0.5:
+			continue
+		var m := 0.12
+		if x >= box[0].x - 0.1 and x <= box[1].x + 0.1 and z >= box[0].z - 0.1 and z <= box[1].z + 0.1:
+			return {"y": top, "x": clampf(x, box[0].x + m, box[1].x - m), "z": clampf(z, box[0].z + m, box[1].z - m)}
+	return {}
 
 func _snap_wall(r: Dictionary, aim: Vector3, rotation: int) -> Dictionary:
 	var a := Vector2(aim.x, aim.z)
@@ -657,7 +682,7 @@ func hud_text() -> String:
 	return t
 
 func _cost_text(miss: Dictionary) -> String:
-	var names := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser"}
+	var names := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs"}
 	var parts: Array[String] = []
 	for m: StringName in miss:
 		parts.append("%s %d" % [names.get(m, str(m)), miss[m]])
@@ -702,6 +727,8 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 			if alpha < 1.0:
 				em.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			mi.material_override = em
+			if alpha >= 1.0:
+				mi.set_meta("emit", true)
 		root.add_child(mi)
 	if r.has("light") and alpha >= 1.0:
 		var lt: Dictionary = r["light"]
@@ -742,6 +769,8 @@ func _spawn_node(piece: Dictionary) -> void:
 	n.position = piece["pos"]
 	n.rotation.y = piece["rot"] * PI * 0.5
 	_nodes[piece["uid"]] = n
+	if r.has("light"):
+		_apply_lamp(n, r)
 	if Recipes.has_leaf(r):
 		var target := _leaf_target(piece)
 		_leaves[piece["uid"]] = {"pivot": n.get_node("Leaf"), "angle": target}  # beim Setzen/Laden ohne Animation im Zielzustand
@@ -865,6 +894,12 @@ func _captured() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_E and player != null and not blocked:
+			var hive := nearest_hive(player.global_position)
+			if hive >= 0 and hive_stock(hive) >= 1:
+				var got := collect_hive(hive)
+				notice.emit("+%d Wachs" % got)
+				get_viewport().set_input_as_handled()
+				return
 			var door := nearest_door(player.global_position)
 			if door >= 0:
 				toggle_door(door, player.global_position)
@@ -891,3 +926,69 @@ func _unhandled_input(event: InputEvent) -> void:
 				primary_click(hit["point"])
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			secondary_click(pick(origin, dir))
+
+
+# ---------------------------------------------------------------- Licht und Bienenkoerbe (T45)
+
+const HIVE_REACH := 2.2
+var _night := 1.0   ## 0 = Tag (Lichter aus) .. 1 = Nacht (voll an)
+
+## Tageslichtanteil 0..1 (TimeOfDay.daylight): nachts leuchten Fackel und Kerze, tagsueber sind sie aus.
+func set_daylight(daylight: float) -> void:
+	var n := 1.0 - smoothstep(0.05, 0.55, daylight)
+	if is_equal_approx(n, _night):
+		return
+	_night = n
+	for uid in _nodes:
+		var r := Recipes.find(piece_by_uid(uid).get("id", &""))
+		if r.has("light"):
+			_apply_lamp(_nodes[uid], r)
+
+func _apply_lamp(node: Node3D, r: Dictionary) -> void:
+	var ol := node.get_node_or_null("Light") as OmniLight3D
+	if ol != null:
+		ol.light_energy = float(r["light"]["energy"]) * _night
+		ol.visible = _night > 0.01
+	for c in node.get_children():
+		if c is MeshInstance3D and c.has_meta("emit"):
+			((c as MeshInstance3D).material_override as StandardMaterial3D).emission_energy_multiplier = 2.0 * _night
+
+## Aktuelle Lichtstaerke eines Moduls (0 = aus, NAN = hat kein Licht).
+func light_energy(uid: int) -> float:
+	if not _nodes.has(uid):
+		return NAN
+	var ol := (_nodes[uid] as Node3D).get_node_or_null("Light") as OmniLight3D
+	return ol.light_energy if ol != null else NAN
+
+## Bienenkoerbe sammeln `per_hour` Wachs je Spielstunde bis `cap`.
+func tick_hives(hours: float) -> void:
+	for p in pieces:
+		if p.has("wax"):
+			var pr: Dictionary = Recipes.find(p["id"])["produces"]
+			p["wax"] = minf(float(pr["cap"]), float(p["wax"]) + float(pr["per_hour"]) * hours)
+
+func hive_stock(uid: int) -> int:
+	return int(floor(float(piece_by_uid(uid).get("wax", 0.0)) + 1e-6))
+
+## Nimmt das gesammelte Wachs mit (ganze Stuecke); Rest bleibt im Korb. Gibt die Menge zurueck.
+func collect_hive(uid: int) -> int:
+	var n := hive_stock(uid)
+	if n <= 0:
+		return 0
+	for p in pieces:
+		if p["uid"] == uid:
+			p["wax"] = float(p["wax"]) - n
+	inventory.add(&"wax", n)
+	return n
+
+func nearest_hive(p: Vector3) -> int:
+	var best := -1
+	var best_d := HIVE_REACH * HIVE_REACH
+	for pc in pieces:
+		if not pc.has("wax"):
+			continue
+		var d := Vector2(pc["pos"].x - p.x, pc["pos"].z - p.z).length_squared()
+		if d <= best_d and absf(pc["pos"].y - p.y) <= 2.5:
+			best_d = d
+			best = pc["uid"]
+	return best

@@ -19,6 +19,9 @@ extends RefCounted
 ##             Boden/Wand darunter), &"stack" (nur Boden/Wand darunter)
 ##   replaces  optional: Liste von Rezept-IDs; das Modul wird nur auf ein vorhandenes
 ##             Modul dieser Art gesetzt und tauscht es aus (Tür ersetzt Wand)
+##   produces  optional (T45): {kind, per_hour, cap}: Bienenkorb erzeugt `kind` ueber Spielzeit
+##   light     optional: {c, energy, range, color}: OmniLight, nachts an, tagsueber aus (Builder.set_daylight)
+##   tabletop  optional (T44/45): die erste Box ist eine Tischplatte, auf der `on_table`-Module stehen koennen
 ##   stack     auf dem Oberrand dieses Moduls dürfen weitere gesetzt werden
 const ALL := [
 	{
@@ -107,7 +110,7 @@ const ALL := [
 	},
 	{
 		# T44: Moebel (Stufe 1, Werkbank). Freistehend, Hindernis (Kollision ueber die Boxen), nicht begehbar.
-		"id": &"table", "name": "Tisch", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"table", "name": "Tisch", "place": &"free", "shape": &"box", "stack": false, "tabletop": true, "support": &"ground_or_stack",
 		"cost": {&"wood": 6}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.36, 0.20),
 		"boxes": [
 			{"c": Vector3(0, 0.75, 0), "s": Vector3(1.6, 0.1, 0.9)},
@@ -129,6 +132,28 @@ const ALL := [
 			{"c": Vector3(0.2, 0.205, 0.2), "s": Vector3(0.06, 0.41, 0.06)},
 			{"c": Vector3(0, 0.78, -0.22), "s": Vector3(0.5, 0.5, 0.06)},
 		],
+	},
+	{
+		# T45: Bienenkorb. `produces`: Rohstoff, Menge je Spielstunde, Fassungsvermoegen. Sammeln mit E in der Naehe.
+		"id": &"beehive", "name": "Bienenkorb", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wood": 6, &"fiber": 2}, "unlock": {"art": &"werkbank"}, "color": Color(0.80, 0.62, 0.22),
+		"boxes": [
+			{"c": Vector3(-0.3, 0.3, 0), "s": Vector3(0.08, 0.6, 0.5)},
+			{"c": Vector3(0.3, 0.3, 0), "s": Vector3(0.08, 0.6, 0.5)},
+			{"c": Vector3(0, 0.8, 0), "s": Vector3(0.6, 0.5, 0.55)},
+			{"c": Vector3(0, 1.1, 0), "s": Vector3(0.72, 0.1, 0.65), "color": Color(0.46, 0.30, 0.16)},
+		],
+		"produces": {"kind": &"wax", "per_hour": 0.5, "cap": 5},
+	},
+	{
+		# T45: Kerze aus 1 Wachs, kleines Licht; steht auf dem Boden, dem Gelaende oder auf einem Tisch (`on_table`).
+		"id": &"candle", "name": "Kerze", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_table", "on_table": true,
+		"cost": {&"wax": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.95, 0.90, 0.72),
+		"boxes": [
+			{"c": Vector3(0, 0.07, 0), "s": Vector3(0.08, 0.14, 0.08)},
+			{"c": Vector3(0, 0.165, 0), "s": Vector3(0.04, 0.05, 0.04), "emit": true},
+		],
+		"light": {"c": Vector3(0, 0.25, 0), "energy": 0.5, "range": 4.0, "color": Color(1.0, 0.74, 0.42)},
 	},
 	{
 		# T36: Stufe 2 (Fundstueck "Verwitterter Plan"): Steinturm-Wand, Schieferdach

@@ -46,6 +46,7 @@ func _initialize() -> void:
 	_test_step_grass_soft()
 	_test_floor_clears_grass()
 	_test_furniture()
+	_test_lights()
 	_test_sfx_wind()
 	_test_feedback_logic()
 	_test_harvest_signal()
@@ -2356,7 +2357,7 @@ func _test_quest_end_to_end() -> void:
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 16, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() == 18, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -3296,10 +3297,17 @@ func _row_names(ui: GameUi, stage: int) -> Array:
 	var col := ui._rows_box.find_child("Stage_%d" % stage, false, false)
 	var out := []
 	if col != null:
-		for c in col.get_children():
-			if c is Button:
-				out.append(str(c.name))
+		for c in col.find_children("Row_*", "Button", true, false):   # T45: dichte Stufen liegen in einem Grid unter der Spalte
+			out.append(str(c.name))
 	return out
+
+## Name der Stufen-Spalte ("Stage_n"), in der ein Knoten liegt ("" ausserhalb).
+func _stage_name(n: Node) -> String:
+	while n != null:
+		if str(n.name).begins_with("Stage_"):
+			return str(n.name)
+		n = n.get_parent()
+	return ""
 
 func _test_techtree_input() -> void:
 	await process_frame
@@ -3348,7 +3356,7 @@ func _test_techtree_input() -> void:
 		last_x = hx
 	# --- Mitgliedschaft der Rezepte je Stufe (Knotennamen)
 	_expect(_row_names(ui, 0) == ["Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))
-	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))
+	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair", "Row_beehive", "Row_candle"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))
 	_expect(_row_names(ui, 2) == ["Row_towerwall", "Row_slateroof"] and _row_names(ui, 3) == ["Row_timberwall", "Row_slantwall"], "T37: Stufe 2/3: %s / %s" % [str(_row_names(ui, 2)), str(_row_names(ui, 3))])
 	# --- Grundtexte ueber Knotennamen (nicht ueber Pixel)
 	_expect(_text_of(ui, "Reason_floor") == "Baubar" and _text_of(ui, "Reason_workbench") == "Baubar", "T37: Stufe-0-Karten: '%s'" % _text_of(ui, "Reason_floor"))
@@ -3370,11 +3378,11 @@ func _test_techtree_input() -> void:
 	_press_key(KEY_RIGHT)
 	await _settle(1)
 	var f1 := ui.get_viewport().gui_get_focus_owner()
-	_expect(f1 != null and f1.get_parent().name == "Stage_1", "T37: Pfeil rechts: Fokus in %s statt Stufe 1" % str(f1.get_parent().name if f1 != null else "-"))
+	_expect(f1 != null and _stage_name(f1) == "Stage_1", "T37: Pfeil rechts: Fokus in %s statt Stufe 1" % (_stage_name(f1) if f1 != null else "-"))
 	_press_key(KEY_DOWN)
 	await _settle(1)
 	var f2 := ui.get_viewport().gui_get_focus_owner()
-	_expect(f2 != null and f2.get_parent().name == "Stage_1" and f2 != f1, "T37: Pfeil runter bleibt nicht in der Spalte")
+	_expect(f2 != null and _stage_name(f2) == "Stage_1" and f2 != f1, "T37: Pfeil runter bleibt nicht in der Spalte")
 	_press_key(KEY_ESCAPE)
 	await _settle(2)
 	# --- Werkbank bauen und in die Naehe: Stufe 1 und ihr Kopf kippen auf frei, solange das Panel offen ist
@@ -3578,3 +3586,93 @@ func _test_furniture() -> void:
 	# Abriss erstattet voll, Spielstand-Roundtrip behaelt Tisch und Drehung
 	_expect(b.remove(uc2) and inv.count(&"wood") == 28 + 3, "T44: Stuhl-Abriss erstattet nicht (Holz %d)" % inv.count(&"wood"))
 	print("INFO T44: Tisch 6 Holz, Stuhl 3 Holz (Stufe 1, Werkbank); Tischplatte %.2f x %.2f m, Hoehe %.2f m, Stuhl %.2f m" % [1.6, 0.9, Recipes.height(Recipes.find(&"table")), Recipes.height(Recipes.find(&"chair"))])
+
+
+## T45: Fackel (1 Holz + 1 Faser), Bienenkorb (Wachs ueber Spielzeit, begrenzt), Kerze (1 Wachs, auch auf dem Tisch),
+## Lichter nachts an und tagsueber aus (TimeOfDay.daylight), Spielstand.
+func _test_lights() -> void:
+	var f := _field(1337)
+	var sp := _flat_spot(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var h := f.height_at(ox, oz)
+	var inv := Inventory.new()
+	var b := Builder.new()
+	b.setup(f, inv)
+	b.active = true
+	inv.items = {&"wood": 4, &"stone": 4}
+	_expect(b.place(&"workbench", Vector3(ox, h, oz), 0) > 0, "T45: Werkbank")
+	# Fackel: exakt 1 Holz + 1 Faser
+	_expect(Recipes.find(&"torch")["cost"] == {&"wood": 1, &"fiber": 1}, "T45: Fackelkosten im Rezept %s" % str(Recipes.find(&"torch")["cost"]))
+	inv.items = {&"wood": 1}
+	_expect(b.place(&"torch", Vector3(ox + 3.0, h, oz), 0) < 0 and b.message == "Fehlt: Faser 1", "T45: Fackel ohne Faser: '%s'" % b.message)
+	inv.items = {&"wood": 1, &"fiber": 1}
+	var ut := b.place(&"torch", Vector3(ox + 3.0, h, oz), 0)
+	_expect(ut > 0 and inv.count(&"wood") == 0 and inv.count(&"fiber") == 0, "T45: Fackel kostet nicht exakt 1 Holz + 1 Faser (Holz %d, Faser %d)" % [inv.count(&"wood"), inv.count(&"fiber")])
+	# Bienenkorb: Wachs waechst ueber simulierte Zeit, begrenzt
+	var hr := Recipes.find(&"beehive")
+	_expect(hr["produces"]["kind"] == &"wax" and hr["produces"]["cap"] == 5, "T45: Bienenkorb-Rezept")
+	inv.items = {&"wood": 6, &"fiber": 2}
+	var uh := b.place(&"beehive", Vector3(ox - 3.0, h, oz), 0)
+	_expect(uh > 0 and b.hive_stock(uh) == 0, "T45: Bienenkorb (%s)" % b.message)
+	b.tick_hives(1.0)
+	_expect(b.hive_stock(uh) == 0, "T45: nach 1 h schon Wachs (%.2f)" % float(b.piece_by_uid(uh)["wax"]))
+	b.tick_hives(1.0)
+	_expect(b.hive_stock(uh) == 1, "T45: nach 2 h nicht 1 Wachs (%.2f)" % float(b.piece_by_uid(uh)["wax"]))
+	b.tick_hives(1000.0)
+	_expect(b.hive_stock(uh) == 5 and float(b.piece_by_uid(uh)["wax"]) == 5.0, "T45: Wachs nicht auf 5 begrenzt (%.2f)" % float(b.piece_by_uid(uh)["wax"]))
+	_expect(b.nearest_hive(Vector3(ox - 3.5, h, oz + 1.0)) == uh and b.nearest_hive(Vector3(ox - 3.0, h, oz + 6.0)) < 0, "T45: Sammelreichweite")
+	var got := b.collect_hive(uh)
+	_expect(got == 5 and inv.count(&"wax") == 5 and b.hive_stock(uh) == 0 and b.collect_hive(uh) == 0, "T45: Wachs sammeln (%d, Inventar %d)" % [got, inv.count(&"wax")])
+	# Kerze: 1 Wachs; auf Tisch stellbar
+	_expect(Recipes.find(&"candle")["cost"] == {&"wax": 1}, "T45: Kerzenkosten")
+	inv.items = {&"wood": 6}
+	var utb := b.place(&"table", Vector3(ox, h, oz + 4.0), 0)
+	_expect(utb > 0, "T45: Tisch (%s)" % b.message)
+	var T: Vector3 = b.piece_by_uid(utb)["pos"]
+	var top := T.y + 0.8
+	_expect(b.place(&"candle", Vector3(T.x, top, T.z), 0) < 0 and b.message == "Fehlt: Wachs 1", "T45: Kerze ohne Wachs: '%s'" % b.message)
+	inv.items = {&"wax": 1}
+	var uc := b.place(&"candle", Vector3(T.x + 0.2, top + 0.05, T.z), 0)
+	_expect(uc > 0 and inv.count(&"wax") == 0, "T45: Kerze (1 Wachs) nicht gesetzt: %s" % b.message)
+	var C: Vector3 = b.piece_by_uid(uc)["pos"]
+	_expect(absf(C.y - top) < 0.01 and b.is_supported(uc), "T45: Kerze nicht auf der Tischplatte (y %.2f, Platte %.2f)" % [C.y, top])
+	inv.items = {&"wax": 1}
+	var ug := b.place(&"candle", Vector3(ox + 8.0, h, oz), 0)
+	_expect(ug > 0 and absf(b.piece_by_uid(ug)["pos"].y - f.height_at(b.piece_by_uid(ug)["pos"].x, b.piece_by_uid(ug)["pos"].z)) < 0.01, "T45: Kerze am Boden")
+	# Tag/Nacht
+	var tod := TimeOfDay.new()
+	b.set_daylight(tod.daylight(13.0))
+	var tn: float = b.light_energy(ut)
+	_expect(tn == 0.0 and b.light_energy(uc) == 0.0 and b.light_energy(ug) == 0.0, "T45: um 13:00 Licht nicht aus (Fackel %.2f, Kerze %.2f)" % [tn, b.light_energy(uc)])
+	_expect(not (b._nodes[ut].get_node("Light") as OmniLight3D).visible, "T45: Fackellicht tagsueber sichtbar")
+	b.set_daylight(tod.daylight(22.0))
+	_expect(absf(b.light_energy(ut) - 1.4) < 0.01 and absf(b.light_energy(uc) - 0.5) < 0.01, "T45: um 22:00 Licht nicht an (Fackel %.2f, Kerze %.2f)" % [b.light_energy(ut), b.light_energy(uc)])
+	_expect(b.light_energy(uc) < b.light_energy(ut), "T45: Kerze nicht schwaecher als Fackel")
+	b.set_daylight(tod.daylight(13.0))
+	inv.items = {&"wood": 1, &"fiber": 1}
+	var ut2 := b.place(&"torch", Vector3(ox + 4.5, h, oz + 2.0), 0)
+	_expect(ut2 > 0 and b.light_energy(ut2) == 0.0, "T45: bei Tag neu gesetzte Fackel leuchtet")
+	b.set_daylight(tod.daylight(5.0))
+	var dawn := b.light_energy(ut)
+	b.set_daylight(tod.daylight(6.5))
+	_expect(dawn > b.light_energy(ut) and b.light_energy(ut) >= 0.0, "T45: Licht blendet zum Morgen nicht aus (5:00 %.2f, 6:30 %.2f)" % [dawn, b.light_energy(ut)])
+	# Kerze faellt, wenn der Tisch weg ist
+	b.remove(utb)
+	_expect(not b.is_supported(uc), "T45: Kerze schwebt nach Tisch-Abriss")
+	# Spielstand: Wachs im Korb bleibt
+	var w := _sg_world(1337)
+	var wb: Builder = w["b"]
+	var winv: Inventory = w["inv"]
+	winv.items = {&"wood": 4, &"stone": 4}
+	wb.place(&"workbench", Vector3(ox, h, oz), 0)
+	winv.items = {&"wood": 6, &"fiber": 2}
+	var wh := wb.place(&"beehive", Vector3(ox - 3.0, h, oz), 0)
+	wb.tick_hives(3.0)
+	var d := _sg_capture(w)
+	var parsed := Savegame.parse(Savegame.to_text(d))
+	var c := _sg_world(1337)
+	var err := Savegame.apply(parsed["data"], c["pl"], c["tod"], c["inv"], c["b"], c["g"])
+	_expect(err == "" and absf(float((c["b"] as Builder).piece_by_uid(wh)["wax"]) - 1.5) < 0.001, "T45: Wachs im Spielstand (%s, %s)" % [err, str((c["b"] as Builder).piece_by_uid(wh).get("wax"))])
+	tod.free()
+	print("INFO T45: Fackel 1 Holz + 1 Faser; Wachs 0,5/h (1 je 2 Spielstunden = 10 Echtminuten), Korb fasst 5; Licht 13:00 aus, 22:00 an (Fackel %.1f, Kerze %.1f)" % [1.4, 0.5])

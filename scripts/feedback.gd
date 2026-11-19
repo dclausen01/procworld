@@ -12,8 +12,8 @@ const SHAKE_AMP := 0.03         ## m (Frustum-Versatz der Kamera)
 const POPUP_S := 1.1
 const POPUP_RISE := 1.0
 const WIND_DB := -16.0
-const NAMES := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"fund": "Fundstueck"}
-const COLORS := {&"wood": Color(0.45, 0.30, 0.15), &"stone": Color(0.55, 0.55, 0.57), &"fiber": Color(0.35, 0.62, 0.25), &"fund": Color(0.95, 0.78, 0.25)}
+const NAMES := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"fund": "Fundstueck", &"wax": "Wachs"}
+const COLORS := {&"wood": Color(0.45, 0.30, 0.15), &"stone": Color(0.55, 0.55, 0.57), &"fiber": Color(0.35, 0.62, 0.25), &"fund": Color(0.95, 0.78, 0.25), &"wax": Color(0.95, 0.80, 0.30)}
 
 var terrain: HeightField
 var player: PlayerController

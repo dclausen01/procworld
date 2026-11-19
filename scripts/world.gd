@@ -163,6 +163,9 @@ func _build_hud() -> void:
 	ui.pois = pois
 
 func _process(delta: float) -> void:
+	if builder != null and time_of_day != null:
+		builder.set_daylight(time_of_day.daylight())
+		builder.tick_hives(time_of_day.hours_per_second * delta)   # Wachs waechst mit der Spielzeit
 	if player != null:
 		_autosave_t += delta
 		if _autosave_t >= AUTOSAVE_S:

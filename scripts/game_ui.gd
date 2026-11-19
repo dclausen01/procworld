@@ -7,9 +7,10 @@ extends Control
 ## ("Werkbank noetig"). Durchgesetzt wird es im Builder; die UI waehlt gesperrte Rezepte nicht.
 
 const SLOTS := 9
-const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber"]
-const MAT_NAMES := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser"}
-const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30)}
+const DENSE_STAGE := 6   ## ab so vielen Rezepten je Stufe zweispaltig (T45)
+const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber", &"wax"]
+const MAT_NAMES := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs"}
+const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30), &"wax": Color(0.95, 0.80, 0.30)}
 const COL_MISSING := Color(1.0, 0.38, 0.33)
 const COL_TEXT := Color(0.96, 0.96, 0.94)
 const COL_DIM := Color(0.70, 0.72, 0.74)
@@ -17,7 +18,7 @@ const COL_PANEL := Color(0.09, 0.11, 0.14, 0.94)
 const COL_SELECT := Color(1.0, 0.82, 0.30)
 const FLASH_S := 4.0
 ## T37: Panel mit einer Spalte je Stufe; unten bleibt Platz fuer die Hotbar (kein Ueberlappen).
-const PANEL_SIZE := Vector2(1120, 520)
+const PANEL_SIZE := Vector2(1200, 520)   # T45: breiter, damit die volle Stufe-1-Spalte (8 Karten) zweispaltig ohne Scrollen passt
 const PANEL_BOTTOM_GAP := 122
 
 var inventory: Inventory
@@ -505,8 +506,24 @@ func _build_tree() -> void:
 		_style_label(status, 12, COL_TEXT if lock["ok"] else COL_MISSING)
 		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(status)
-		for r: Dictionary in groups[st]:
-			col.add_child(_make_row(r))
+		if (groups[st] as Array).size() > DENSE_STAGE:
+			# viele Rezepte in einer Stufe: Karten zweispaltig, damit nichts gescrollt werden muss
+			var grid := GridContainer.new()
+			grid.name = "Grid_%d" % st
+			grid.columns = 2
+			grid.add_theme_constant_override("h_separation", 4)
+			grid.add_theme_constant_override("v_separation", 4)
+			grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			for r: Dictionary in groups[st]:
+				var row := _make_row(r)
+				row.custom_minimum_size.x = 150.0
+				grid.add_child(row)
+			col.custom_minimum_size = Vector2(312, 0)
+			col.size_flags_stretch_ratio = 1.6
+			col.add_child(grid)
+		else:
+			for r: Dictionary in groups[st]:
+				col.add_child(_make_row(r))
 		_rows_box.add_child(col)
 
 ## Rezeptkarte im Tech-Tree: Symbol, Name, darunter Zustand (bei gesperrten der Grund, auch zweizeilig) und Kosten.
@@ -676,6 +693,15 @@ class MaterialIcon extends Control:
 				draw_colored_polygon(pts, col)
 				draw_polyline(PackedVector2Array(pts) + PackedVector2Array([pts[0]]), dark, 2.0)
 				draw_line(Vector2(s * 0.52, s * 0.14), Vector2(s * 0.5, s * 0.78), dark, 1.2)
+			&"wax":
+				# Wabe: Sechseck mit Mittellinie
+				var hex := PackedVector2Array()
+				for k in 6:
+					var a := TAU * k / 6.0 + PI / 6.0
+					hex.append(Vector2(s * 0.5 + cos(a) * s * 0.4, s * 0.5 + sin(a) * s * 0.4))
+				draw_colored_polygon(hex, col)
+				draw_polyline(hex + PackedVector2Array([hex[0]]), dark, 2.0)
+				draw_circle(Vector2(s * 0.5, s * 0.5), s * 0.12, dark)
 			_:
 				for k in 3:
 					var x := s * (0.28 + 0.22 * k)

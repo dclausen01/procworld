@@ -38,6 +38,8 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		var sp := {"uid": p["uid"], "id": str(p["id"]), "pos": _v3(p["pos"]), "rot": p["rot"]}
 		if p.has("open"):
 			sp["open"] = bool(p["open"])   # Tuerblatt offen/zu (T38); aeltere Spielstaende ohne Feld laden geschlossen
+		if p.has("wax"):
+			sp["wax"] = float(p["wax"])   # Wachs im Bienenkorb (T45); aeltere Spielstaende ohne Feld: 0
 		pieces.append(sp)
 	var regrow := []
 	for id in gathering.regrow_at.size():
@@ -152,6 +154,8 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 				"rot": int(p["rot"]), "supported": true}
 		if Recipes.has_leaf(Recipes.find(np["id"])):
 			np["open"] = bool(p.get("open", false))
+		if Recipes.find(np["id"]).has("produces"):
+			np["wax"] = float(p.get("wax", 0.0))
 		pieces.append(np)
 	builder.restore(pieces, int(d["builder"]["next_uid"]))
 	var regrow := {}
