@@ -11,6 +11,8 @@ uniform vec3 sand_color = vec3(0.74, 0.68, 0.50);
 uniform vec3 rock_color = vec3(0.40, 0.37, 0.34);
 uniform float rock_start = 0.30;       // 1 - Normale.y, ab dem Fels beginnt
 uniform float snow_cover : hint_range(0.0, 1.0) = 0.0;   // T46: Schneedecke (Weather)
+uniform vec3 season_tint = vec3(1.0);                    // T47: Toenung gruener Flaechen (Seasons.veg_tint)
+uniform float season_snow_line = 1000.0;                 // T47: Schneegrenze (m); >= 164 = Gelaende wie bisher
 uniform float detail_on = 1.0;         // 0 = nur Vertex-Farbe (Vergleichsrender)
 
 uniform int debug_mode = 0;            // 1 = Felsanteil, 2 = Sandanteil als Emission (Abnahme-Render)
@@ -90,6 +92,16 @@ void fragment() {
 		// Altes Verhalten (Vergleichsrender): weicher Strandverlauf, vorher in den Vertex-Farben.
 		float beach = clamp((3.0 - above_water) / 4.0, 0.0, 1.0);
 		col = mix(base, srgb_to_linear(vec3(0.74, 0.68, 0.50)), beach);
+	}
+	// T47: gruene Flaechen (Gruen vor Rot/Blau) nehmen die Jahreszeit-Toenung an; Fels und Sand bleiben.
+	float veg_mask = clamp((col.g - max(col.r, col.b)) * 10.0, 0.0, 1.0);
+	col *= mix(vec3(1.0), season_tint, veg_mask);
+	if (season_snow_line < 164.0) {
+		// Winter: Schnee reicht bis zur gesenkten Schneegrenze (weiche Kante, Rauschen, nicht im Wasser)
+		float sn2 = vnoise(wpos.xz * 0.15 + 311.0);
+		float lined = smoothstep(season_snow_line - 8.0, season_snow_line + 14.0, wpos.y + (sn2 - 0.5) * 18.0);
+		float flat_ = smoothstep(0.08, 0.32, clamp(wnormal.y, 0.0, 1.0) + (sn2 - 0.5) * 0.3);   // haftet auch an steileren Haengen, nicht an Steilwaenden
+		col = mix(col, vec3(0.80, 0.84, 0.90), lined * flat_ * 0.92 * smoothstep(0.15, 0.6, above_water));
 	}
 	if (snow_cover > 0.001) {
 		// T46: Schnee auf flachem Grund zuerst, hoehere Lagen frueher, Rauschkante; nicht im Wasser/Nassbereich.

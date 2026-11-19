@@ -27,6 +27,11 @@ var tod: TimeOfDay
 var env: Environment
 var terrain_material: ShaderMaterial
 var grass_material: ShaderMaterial
+var flowers: Flowers
+## Erzwungene Jahreszeit (Jahrestag), wenn die Zeit steht (Tests/Renders). 3 = neutral (Mitte Fruehling, alle Effekte aus).
+var season_forced := 3.0
+var season_day := 3.0           ## aktueller Jahrestag (aus der Spielzeit oder erzwungen)
+var temperature := 10.0         ## Grad am Standort der Kamera
 var snow_cover := 0.0
 var cloud := 0.0
 var rain := 0.0
@@ -55,29 +60,34 @@ static func _h(seed_v: int, k: int, salt: int) -> float:
 	h = h ^ (h >> 16)
 	return float(h & 0xFFFFFF) / 16777216.0
 
-## Zustand eines Abschnitts: {kind, cloud, rain, snow}.
+## Zustand eines Abschnitts: {kind (clear/overcast/precip), cloud, precip}. Die Feuchte der Jahreszeit (T47) verschiebt den
+## Anteil der Niederschlagsabschnitte; ob Regen oder Schnee faellt, entscheidet erst `at` aus der Temperatur.
 static func segment(seed_v: int, k: int) -> Dictionary:
+	var m := Seasons.moisture_shift(Seasons.season_day((float(k) + 0.5) * SEG_H))
 	var roll := _h(seed_v, k, 1)
 	var s := 0.5 + 0.5 * _h(seed_v, k, 2)
 	var c := _h(seed_v, k, 3)
-	if roll < 0.50:
-		return {"kind": &"clear", "cloud": 0.0, "rain": 0.0, "snow": 0.0}
-	if roll < 0.65:
-		return {"kind": &"overcast", "cloud": 0.7 + 0.2 * c, "rain": 0.0, "snow": 0.0}
-	if roll < 0.85:
-		return {"kind": &"rain", "cloud": 0.85 + 0.15 * c, "rain": s, "snow": 0.0}
-	return {"kind": &"snow", "cloud": 0.85 + 0.15 * c, "rain": 0.0, "snow": s}
+	if roll < 0.50 - 0.8 * m:
+		return {"kind": &"clear", "cloud": 0.0, "precip": 0.0}
+	if roll < 0.65 - 0.8 * m:
+		return {"kind": &"overcast", "cloud": 0.7 + 0.2 * c, "precip": 0.0}
+	return {"kind": &"precip", "cloud": 0.85 + 0.15 * c, "precip": s}
 
-## Wetter zur Spielzeit `th` (Spielstunden seit Beginn): {cloud, rain, snow}. Reine Funktion von (seed, th).
-static func at(seed_v: int, th: float) -> Dictionary:
+## Wetter zur Spielzeit `th` (Spielstunden seit Beginn) auf `height` m Hoehe: {cloud, rain, snow}. Reine Funktion von
+## (seed, th, height). Regen oder Schnee nach Temperatur (Seasons.temperature, Schneeregen 0..2 Grad).
+static func at(seed_v: int, th: float, height: float = 0.0) -> Dictionary:
 	var k := floori(th / SEG_H)
 	var u := (th - float(k) * SEG_H) / TRANS_H
 	var b := segment(seed_v, k)
-	if u >= 1.0:
-		return {"cloud": b["cloud"], "rain": b["rain"], "snow": b["snow"]}
-	var a := segment(seed_v, k - 1)
-	var w := smoothstep(0.0, 1.0, u)
-	return {"cloud": lerpf(a["cloud"], b["cloud"], w), "rain": lerpf(a["rain"], b["rain"], w), "snow": lerpf(a["snow"], b["snow"], w)}
+	var cloud_v: float = b["cloud"]
+	var precip_v: float = b["precip"]
+	if u < 1.0:
+		var a := segment(seed_v, k - 1)
+		var w := smoothstep(0.0, 1.0, u)
+		cloud_v = lerpf(a["cloud"], b["cloud"], w)
+		precip_v = lerpf(a["precip"], b["precip"], w)
+	var f := Seasons.snow_fraction(Seasons.temperature(Seasons.season_day(th), height))
+	return {"cloud": cloud_v, "rain": precip_v * (1.0 - f), "snow": precip_v * f}
 
 ## Beschriftung des Zustands (vorherrschende Grösse).
 static func kind_of(w: Dictionary) -> StringName:
@@ -99,23 +109,24 @@ static func profile(kind: StringName, strength: float = 1.0) -> Dictionary:
 	return {"cloud": 0.0, "rain": 0.0, "snow": 0.0}
 
 ## Schneedecke ueber `hours` Spielstunden fortschreiben (reine Funktion, Schritte <= STEP_H).
-static func advance_cover(cover: float, rain_v: float, snow_v: float, hours: float) -> float:
+static func advance_cover(cover: float, rain_v: float, snow_v: float, hours: float, melt_scale: float = 1.0) -> float:
 	var left := hours
 	while left > 1e-9:
 		var dt := minf(left, STEP_H)
-		cover += (SNOW_GROW * snow_v - SNOW_MELT - RAIN_MELT * rain_v) * dt
+		cover += (SNOW_GROW * snow_v - SNOW_MELT * melt_scale - RAIN_MELT * rain_v) * dt
 		cover = clampf(cover, 0.0, 1.0)
 		left -= dt
 	return cover
 
 # ---------------------------------------------------------------- Knoten
 
-func setup(seed_v: int, time_node: TimeOfDay, environment: Environment, terrain_mat: ShaderMaterial, grass_mat: ShaderMaterial) -> void:
+func setup(seed_v: int, time_node: TimeOfDay, environment: Environment, terrain_mat: ShaderMaterial, grass_mat: ShaderMaterial, flowers_node: Flowers = null) -> void:
 	seed_value = seed_v
 	tod = time_node
 	env = environment
 	terrain_material = terrain_mat
 	grass_material = grass_mat
+	flowers = flowers_node
 	_base_fog_end = env.fog_depth_end
 	_build_visuals()
 	_apply()
@@ -130,6 +141,18 @@ func _set_state(w: Dictionary) -> void:
 	rain = w["rain"]
 	snow = w["snow"]
 
+## Jahreszeit erzwingen (Jahrestag): gilt, solange die Zeit steht.
+func force_season(sd: float) -> void:
+	season_forced = sd
+	_update_season()
+	_apply()
+
+func _update_season() -> void:
+	var running := tod != null and tod.hours_per_second > 0.0
+	season_day = Seasons.season_day(tod.total_hours()) if running else season_forced
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	temperature = Seasons.temperature(season_day, maxf(0.0, cam.global_position.y) if cam != null else 0.0)
+
 func set_cover(c: float) -> void:
 	snow_cover = clampf(c, 0.0, 1.0)
 	_apply()
@@ -138,12 +161,14 @@ func _process(delta: float) -> void:
 	if clock_running:
 		_clock += delta
 	var running := tod != null and tod.hours_per_second > 0.0
+	_update_season()
 	if running and follow_time:
-		_set_state(at(seed_value, tod.total_hours()))
-	elif running and not follow_time:
-		_set_state(forced)
+		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+		_set_state(at(seed_value, tod.total_hours(), maxf(0.0, cam.global_position.y) if cam != null else 0.0))
+	else:
+		_set_state(forced)   # Zeit steht oder Zustand erzwungen: der erzwungene Zustand gilt (Standard klar), kein altes Modellwetter
 	if running:
-		snow_cover = advance_cover(snow_cover, rain, snow, tod.hours_per_second * delta)
+		snow_cover = advance_cover(snow_cover, rain, snow, tod.hours_per_second * delta, clampf(0.4 + temperature / 10.0, 0.2, 3.0))
 	_apply()
 
 ## Schreibt den Zustand in Licht, Nebel, Wolken, Niederschlag und Shader.
@@ -151,6 +176,18 @@ func _apply() -> void:
 	if tod == null:
 		return
 	tod.overcast = cloud
+	var k := Seasons.day_shift(season_day)
+	if not is_equal_approx(tod.day_shift, k):
+		tod.day_shift = k
+	var tint := Seasons.veg_tint(season_day)
+	var tint_v := Vector3(tint.r, tint.g, tint.b)
+	if terrain_material != null:
+		terrain_material.set_shader_parameter("season_tint", tint_v)
+		terrain_material.set_shader_parameter("season_snow_line", Seasons.snow_line(season_day))
+	if grass_material != null:
+		grass_material.set_shader_parameter("season_tint", tint_v)
+	if flowers != null and flowers.material != null:
+		flowers.material.set_shader_parameter("bloom", Seasons.bloom(season_day))
 	var fog_end := _base_fog_end
 	fog_end = lerpf(fog_end, FOG_SNOW, snow)
 	fog_end = lerpf(fog_end, FOG_RAIN, rain)

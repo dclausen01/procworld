@@ -48,6 +48,7 @@ func _initialize() -> void:
 	_test_furniture()
 	_test_lights()
 	_test_weather()
+	_test_seasons()
 	_test_sfx_wind()
 	_test_feedback_logic()
 	_test_harvest_signal()
@@ -3691,19 +3692,24 @@ func _test_weather() -> void:
 		differs = differs or a != Weather.at(42, th)
 	_expect(same, "T46: Weather.at nicht deterministisch")
 	_expect(differs, "T46: anderer Seed liefert dieselbe Folge")
-	# 60 Spieltage: Anteile grob nach Tabelle, alle Zustaende kommen vor
+	# 60 Spieltage (2,5 Jahre): Anteile grob nach Tabelle (Feuchte der Jahreszeit schiebt sie, T47), alle Zustaende kommen vor
 	for sd in [1337, 42, 7]:
 		var cnt := {&"clear": 0, &"overcast": 0, &"rain": 0, &"snow": 0}
 		var n := 240
 		for k in n:
-			var w := Weather.at(sd, float(k) * Weather.SEG_H + 3.0)   # Mitte des Abschnitts, ausserhalb des Uebergangs
+			var th3 := float(k) * Weather.SEG_H + 3.0   # Mitte des Abschnitts, ausserhalb des Uebergangs
+			var w := Weather.at(sd, th3)
 			cnt[Weather.kind_of(w)] += 1
-			_expect(w["rain"] == 0.0 or w["snow"] == 0.0, "T46: Regen und Schnee gleichzeitig im Abschnitt %d (Seed %d)" % [k, sd])
+			var temp := Seasons.temperature(Seasons.season_day(th3))
+			# T47: Regen und Schnee schliessen sich ausser im Schneeregen-Bereich (0..2 Grad) aus
+			if temp >= 2.0:
+				_expect(w["snow"] == 0.0, "T46: Schnee bei %.1f Grad (Abschnitt %d, Seed %d)" % [temp, k, sd])
+			if temp <= 0.0:
+				_expect(w["rain"] == 0.0, "T46: Regen bei %.1f Grad (Abschnitt %d, Seed %d)" % [temp, k, sd])
 		for kind in cnt:
 			_expect(cnt[kind] >= 1, "T46: Seed %d: Zustand %s kommt in 60 Tagen nie vor" % [sd, kind])
-		var share := {&"clear": 0.5, &"overcast": 0.15, &"rain": 0.2, &"snow": 0.15}
-		for kind in share:
-			_expect(absf(float(cnt[kind]) / n - share[kind]) <= 0.10, "T46: Seed %d: Anteil %s %.2f statt %.2f" % [sd, kind, float(cnt[kind]) / n, share[kind]])
+		var wet := float(cnt[&"rain"] + cnt[&"snow"]) / n
+		_expect(absf(float(cnt[&"clear"]) / n - 0.5) <= 0.12 and absf(float(cnt[&"overcast"]) / n - 0.15) <= 0.10 and absf(wet - 0.35) <= 0.12, "T46: Seed %d: Anteile klar %.2f bedeckt %.2f nass %.2f (erwartet 0,50 / 0,15 / 0,35)" % [sd, float(cnt[&"clear"]) / n, float(cnt[&"overcast"]) / n, wet])
 	# Stetigkeit: Aenderung je Spielminute hoechstens 0,03
 	var worst := 0.0
 	var prev := Weather.at(1337, 0.0)
@@ -3776,3 +3782,124 @@ func _test_weather() -> void:
 	wt2.free()
 	wt3.free()
 	print("INFO T46: Stetigkeit max %.4f je Spielminute; Schneedecke 4 h Schnee %.2f, +12 h klar %.2f, +30 h klar %.2f, Regen 6 h %.2f" % [worst, c, c12, c30, cr])
+
+
+static func _col_dist(a: Color, b: Color) -> float:
+	return sqrt((a.r - b.r) * (a.r - b.r) + (a.g - b.g) * (a.g - b.g) + (a.b - b.b) * (a.b - b.b))
+
+## Sonnenauf-/untergang (Stunde) und Mittagshoehe aus der Sonnenbahn, Zeitschritt 1 Minute.
+func _sun_times(sd: float) -> Dictionary:
+	var td := TimeOfDay.new()
+	td.day_shift = Seasons.day_shift(sd)
+	var rise := -1.0
+	var set_h := -1.0
+	var prev := td.elevation(0.0)
+	for i in range(1, 24 * 60 + 1):
+		var h := float(i) / 60.0
+		var e := td.elevation(h)
+		if prev <= 0.0 and e > 0.0 and rise < 0.0:
+			rise = h
+		if prev > 0.0 and e <= 0.0:
+			set_h = h
+		prev = e
+	var noon := td.elevation(12.0)
+	td.free()
+	return {"rise": rise, "set": set_h, "len": set_h - rise, "noon": noon}
+
+## T47: Jahreszeiten (Kalender, Temperatur, Schneegrenze, Feuchte, Tageslaenge, Vegetationsfarbe, Niederschlagsart, Spielstand).
+func _test_seasons() -> void:
+	# Kalender: Tag 0 Fruehling, 6 Sommer, 12 Herbst, 18 Winter, 24 wieder Fruehling
+	var names := []
+	for d in [0, 6, 12, 18, 24]:
+		names.append(Seasons.season_name(Seasons.season_day(float(d) * 24.0 + 12.0)))
+	_expect(names == ["Fruehling", "Sommer", "Herbst", "Winter", "Fruehling"], "T47: Jahreszeitnamen %s" % str(names))
+	_expect(Seasons.season_name(Seasons.season_day(0.0)) == "Fruehling" and absf(Seasons.curve(Seasons.season_day(0.0))) < 1e-9, "T47: Spielbeginn nicht neutral (Mitte Fruehling)")
+	# Temperatur, Hoehe, Schneegrenze, Feuchte
+	var summer := 9.0
+	var winter := 21.0
+	_expect(Seasons.temperature(summer) - Seasons.temperature(winter) >= 25.0, "T47: Temperatur Sommer %.1f Winter %.1f" % [Seasons.temperature(summer), Seasons.temperature(winter)])
+	_expect(is_equal_approx(Seasons.temperature(summer, 200.0), Seasons.temperature(summer) - 1.3), "T47: Hoehenabnahme")
+	_expect(Seasons.snow_line(winter) <= Seasons.snow_line(summer) - 80.0 and Seasons.snow_line(summer) == 165.0 and Seasons.snow_line(3.0) == 165.0, "T47: Schneegrenze Winter %.0f Sommer %.0f" % [Seasons.snow_line(winter), Seasons.snow_line(summer)])
+	var mmax := 0.0
+	for i in 480:
+		mmax = maxf(mmax, absf(Seasons.moisture_shift(float(i) * 0.05)))
+	_expect(mmax <= 0.12 + 1e-9 and Seasons.moisture_shift(3.0) > 0.1 and Seasons.moisture_shift(15.0) > 0.1 and Seasons.moisture_shift(summer) < -0.1 and Seasons.moisture_shift(winter) < -0.1, "T47: Feuchte-Verschiebung (max %.3f)" % mmax)
+	# Vegetationsfarbe
+	var ts := Seasons.veg_tint(3.0)
+	var tu := Seasons.veg_tint(summer)
+	var ta := Seasons.veg_tint(15.0)
+	var tw := Seasons.veg_tint(winter)
+	_expect(ts == Color(1, 1, 1), "T47: Fruehling nicht neutral (%s)" % str(ts))
+	_expect(_col_dist(tu, ta) > 0.15 and _col_dist(ta, tw) > 0.15 and _col_dist(tu, tw) > 0.15 and _col_dist(ts, tu) > 0.15, "T47: Toenungen Sommer/Herbst/Winter nicht deutlich verschieden")
+	var step_max := 0.0
+	for i in 480:
+		step_max = maxf(step_max, _col_dist(Seasons.veg_tint(float(i) * 0.05), Seasons.veg_tint(float(i) * 0.05 + 1.0)))
+	_expect(step_max <= 0.2, "T47: Toenung springt (%.3f je Tag)" % step_max)
+	var half := _col_dist(tu, Seasons.veg_tint(12.0)) / _col_dist(tu, ta)
+	_expect(half > 0.35 and half < 0.65 and Seasons.veg_tint(10.0) != ta and _col_dist(Seasons.veg_tint(15.0), ta) < 1e-6, "T47: Wechsel dauert nicht mehrere Tage (nach 3 von 6 Tagen %.2f des Weges)" % half)
+	var periodic := true
+	for i in 100:
+		var s0 := float(i) * 0.37
+		periodic = periodic and Seasons.veg_tint(s0) == Seasons.veg_tint(s0 + 24.0) and is_equal_approx(Seasons.temperature(s0), Seasons.temperature(s0 + 24.0)) and is_equal_approx(Seasons.bloom(s0), Seasons.bloom(s0 + 24.0))
+	_expect(periodic, "T47: nicht periodisch mit 24 Tagen")
+	_expect(Seasons.bloom(3.0) == 1.0 and Seasons.bloom(winter) == 0.0 and Seasons.bloom(15.0) < Seasons.bloom(summer), "T47: Blumenbluete")
+	# Tageslaenge aus der Sonnenbahn
+	var sw := _sun_times(winter)
+	var ss := _sun_times(summer)
+	var se := _sun_times(3.0)
+	_expect(sw["len"] < 9.0 and ss["len"] > 15.0 and absf(se["len"] - 12.0) <= 0.1, "T47: Tageslaenge Winter %.2f Sommer %.2f Tagundnachtgleiche %.2f h" % [sw["len"], ss["len"], se["len"]])
+	_expect(sw["rise"] > ss["rise"] and sw["set"] < ss["set"] and sw["noon"] < ss["noon"], "T47: Auf-/Untergang/Mittagshoehe (Winter %.2f-%.2f h, %.2f; Sommer %.2f-%.2f h, %.2f)" % [sw["rise"], sw["set"], sw["noon"], ss["rise"], ss["set"], ss["noon"]])
+	var dl_step := 0.0
+	var prev_dl := Seasons.day_length_h(0.0)
+	for i in range(1, 49):
+		var dl := Seasons.day_length_h(float(i) * 0.5)
+		dl_step = maxf(dl_step, absf(dl - prev_dl))
+		prev_dl = dl
+	_expect(dl_step <= 0.6, "T47: Tageslaenge springt (%.2f h je halben Tag)" % dl_step)
+	# Niederschlagsart nach Temperatur, Feuchte
+	var wet_n := {&"fa": 0, &"sw": 0}
+	var tot_n := {&"fa": 0, &"sw": 0}
+	var bad_summer := 0
+	var bad_winter := 0
+	var mountain := 0
+	var plain_snow_in_spring := 0
+	for sd in [1337, 42, 7]:
+		for k in 600:
+			var th := float(k) * Weather.SEG_H + 3.0
+			var yd := Seasons.year_day(Seasons.season_day(th))
+			var grp := &"fa" if (yd < 6.0 or (yd >= 12.0 and yd < 18.0)) else &"sw"
+			tot_n[grp] += 1
+			if Weather.segment(sd, k)["precip"] > 0.0:
+				wet_n[grp] += 1
+			var w0 := Weather.at(sd, th)
+			var w1 := Weather.at(sd, th, 200.0)
+			if yd >= 7.0 and yd < 11.0 and w0["snow"] > 0.0:
+				bad_summer += 1
+			if yd >= 19.0 and yd < 23.0 and w0["rain"] > 0.0:
+				bad_winter += 1
+			if w0["snow"] < 0.05 and w1["snow"] > 0.5:
+				mountain += 1
+			if yd >= 1.0 and yd < 5.0 and w0["snow"] > 0.0:
+				plain_snow_in_spring += 1
+	_expect(bad_summer == 0, "T47: %d Schneeabschnitte im Hochsommer" % bad_summer)
+	_expect(bad_winter == 0, "T47: %d Regenabschnitte im Hochwinter" % bad_winter)
+	_expect(plain_snow_in_spring == 0, "T47: Schnee im Fruehling auf Meereshoehe")
+	_expect(mountain >= 3, "T47: in 200 m Hoehe faellt nie frueher Schnee als unten (%d Faelle)" % mountain)
+	var fa: float = float(wet_n[&"fa"]) / float(tot_n[&"fa"])
+	var sw_share: float = float(wet_n[&"sw"]) / float(tot_n[&"sw"])
+	_expect(fa > sw_share + 0.10, "T47: Fruehling/Herbst nicht nasser als Sommer/Winter (%.3f gegen %.3f)" % [fa, sw_share])
+	# Spielstand: Winter bleibt Winter, alter Spielstand ohne day laedt als Fruehling
+	var w1 := _sg_world(1337)
+	(w1["tod"] as TimeOfDay).day = 20
+	(w1["tod"] as TimeOfDay).hour = 10.0
+	var d := Savegame.capture(w1["cfg"], w1["pl"], w1["tod"], w1["inv"], w1["b"], w1["g"])
+	var parsed := Savegame.parse(Savegame.to_text(d))
+	var w2 := _sg_world(1337)
+	_expect(Savegame.apply(parsed["data"], w2["pl"], w2["tod"], w2["inv"], w2["b"], w2["g"]) == "", "T47: apply")
+	var sd2 := Seasons.season_day((w2["tod"] as TimeOfDay).total_hours())
+	_expect(Seasons.season_name(sd2) == "Winter" and Seasons.snow_line(sd2) < 100.0 and Seasons.temperature(sd2) < 0.0, "T47: Spielstand im Winter laedt als %s (%.1f Grad, Schneegrenze %.0f)" % [Seasons.season_name(sd2), Seasons.temperature(sd2), Seasons.snow_line(sd2)])
+	var old: Dictionary = parsed["data"].duplicate(true)
+	old.erase("day")
+	var w3 := _sg_world(1337)
+	_expect(Savegame.apply(old, w3["pl"], w3["tod"], w3["inv"], w3["b"], w3["g"]) == "" and Seasons.season_name(Seasons.season_day((w3["tod"] as TimeOfDay).total_hours())) == "Fruehling", "T47: alter Spielstand ohne Tag nicht Fruehling")
+	print("INFO T47: Temperatur Sommer %.1f / Winter %.1f Grad, Schneegrenze %.0f / %.0f m, Tageslaenge %.2f / %.2f / %.2f h (Sommer/Winter/Tagundnachtgleiche), Sonnenaufgang Sommer %.2f Winter %.2f h, Fruehling/Herbst nass %.3f gegen Sommer/Winter %.3f, Toenung max %.3f je Tag, Bergschnee-Faelle %d" % [Seasons.temperature(summer), Seasons.temperature(winter), Seasons.snow_line(summer), Seasons.snow_line(winter), ss["len"], sw["len"], se["len"], ss["rise"], sw["rise"], fa, sw_share, step_max, mountain])

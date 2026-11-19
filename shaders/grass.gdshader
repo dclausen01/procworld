@@ -10,6 +10,7 @@ uniform vec2 wind_dir = vec2(0.8, 0.6);
 uniform float wind_speed = 1.6;         // rad/s der Hauptwelle
 uniform float blade_height = 0.95;      // Meshhoehe (lokal, vor Instanzskalierung)
 uniform float time_override = -1.0;
+uniform vec3 season_tint = vec3(1.0);                    // T47: Jahreszeit-Toenung der Halme
 uniform float snow_cover : hint_range(0.0, 1.0) = 0.0;   // T46: Halme bleichen unter Schnee     // >= 0: feste Zeit (Render/Tests)
 
 void vertex() {
@@ -26,6 +27,6 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = mix(COLOR.rgb, vec3(0.80, 0.84, 0.90), snow_cover * 0.85);
+	ALBEDO = mix(COLOR.rgb * season_tint, vec3(0.80, 0.84, 0.90), snow_cover * 0.85);
 	ROUGHNESS = 0.9;
 }

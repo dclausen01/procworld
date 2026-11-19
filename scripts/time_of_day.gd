@@ -15,6 +15,8 @@ const DAY_SECONDS := 7200.0
 var day := 0
 ## Bewoelkung 0..1 (T46, setzt Weather): daempft Sonne, ergraut Himmel und Nebel. 0 = unveraendertes Verhalten.
 var overcast := 0.0 : set = set_overcast
+## Verschiebung der Sonnenbahn (T47, Seasons.day_shift): >0 laengerer Tag, <0 kuerzerer. 0 = Bahn wie bisher.
+var day_shift := 0.0 : set = set_day_shift
 
 const SUN_TILT := 0.35  ## Bahnneigung Richtung Süden (z), damit die Sonne nie genau im Zenit steht
 
@@ -45,6 +47,10 @@ func _process(delta: float) -> void:
 func total_hours() -> float:
 	return float(day) * 24.0 + hour
 
+func set_day_shift(k: float) -> void:
+	day_shift = clampf(k, -0.9, 0.9)
+	_apply()
+
 func set_overcast(c: float) -> void:
 	overcast = clampf(c, 0.0, 1.0)
 	_apply()
@@ -52,7 +58,7 @@ func set_overcast(c: float) -> void:
 ## Einheitsvektor zur Sonne. 06:00 Osten am Horizont, 12:00 höchster Stand, 18:00 Westen.
 func sun_direction(h: float = hour) -> Vector3:
 	var a := (h - 6.0) / 24.0 * TAU
-	return Vector3(cos(a), sin(a), SUN_TILT).normalized()
+	return Vector3(cos(a), sin(a) + day_shift, SUN_TILT).normalized()
 
 ## Sonnenhöhe als sin(Elevation): 1 = Zenit, 0 = Horizont, <0 = Nacht.
 func elevation(h: float = hour) -> float:

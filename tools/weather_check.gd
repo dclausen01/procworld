@@ -115,6 +115,7 @@ func _initialize() -> void:
 	player.pitch = 0.03
 	player.camera.rotation.x = player.pitch
 	player.rotation.y = player.yaw
+	await frames(12)   # Zeit steht jetzt: erzwungener Zustand (klar) gilt, Umgebungslicht aus dem Himmel zieht nach
 	check("T46 Wetter startet bei stehender Zeit klar", wt.cloud == 0.0 and wt.rain == 0.0 and wt.snow == 0.0 and wt.particle_count() == 0, "cloud %.2f rain %.2f snow %.2f, Teilchen %d" % [wt.cloud, wt.rain, wt.snow, wt.particle_count()])
 	var cam_local: Transform3D = player.camera.transform   # Spielansicht, fuer die Kostenmessung wiederherstellen
 	var full := Rect2i(0, 0, 1280, 720)
@@ -123,7 +124,7 @@ func _initialize() -> void:
 	var info := {}
 	for st in [&"clear", &"rain", &"snow"]:
 		wt.force(st, 1.0)
-		await frames(4)
+		await frames(12)   # Himmel-Umgebungslicht (Radiance-Karte) zieht nach Farbwechseln ueber mehrere Bilder nach
 		var img: Image = await shot()
 		imgs[st] = img
 		img.save_png("res://renders/31_weather_%s.png" % st)
@@ -239,8 +240,8 @@ func _initialize() -> void:
 		kinds[Weather.kind_of(Weather.at(seed_v, float(k) * Weather.SEG_H + 3.0))] = true
 	# Lebendtest: Zeit laeuft, Weather folgt dem Modell, Schneedecke waechst in einem Schneeabschnitt
 	var snow_k := -1
-	for k in range(4, 400):
-		if Weather.segment(seed_v, k)["kind"] == &"snow" and Weather.segment(seed_v, k)["snow"] > 0.6:
+	for k in range(4, 2000):
+		if Weather.at(seed_v, float(k) * Weather.SEG_H + 3.0)["snow"] > 0.6:   # T47: Schnee entscheidet die Temperatur, also ein Wintersegment
 			snow_k = k
 			break
 	check("T46 Seed hat einen Schneeabschnitt (Lebendtest)", snow_k > 0, "Abschnitt %d" % snow_k)
