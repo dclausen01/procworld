@@ -29,6 +29,8 @@ var terrain: HeightField
 var inventory: Inventory
 var camera: Camera3D
 var player: Node3D
+## Gefundene Fundstuecke (T36): dasselbe Dictionary wie Pois.funde, vom World gesetzt. Fuer Unlocks.
+var funde := {}
 ## UI offen: E schaltet keine Tuer.
 var blocked := false
 ## Tests/Render koennen die Tuer-Animation selbst mit advance_doors() steuern.
@@ -147,7 +149,7 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 
 ## Kontext fuer Unlocks.check: Bezugspunkt (Spieler, sonst `aim`) und alle gesetzten Module.
 func unlock_ctx(aim: Vector3 = Vector3.ZERO) -> Dictionary:
-	return {"pos": player.global_position if player != null else aim, "pieces": pieces}
+	return {"pos": player.global_position if player != null else aim, "pieces": pieces, "funde": funde}
 
 ## Vorhandenes Modul, das `r` ersetzen soll (Art aus `replaces`), unter dem Zielpunkt.
 func _find_replaceable(r: Dictionary, aim: Vector3) -> Dictionary:
@@ -260,7 +262,7 @@ func _tint(p: Dictionary) -> void:
 		if not mi is MeshInstance3D:
 			continue   # Tuerblatt-Drehpunkt (Node3D) behaelt seine eigene Farbe
 		var mat := (mi as MeshInstance3D).material_override as StandardMaterial3D
-		if mat != null and not (mat.emission_enabled and p["supported"]):
+		if mat != null and not ((mat.emission_enabled or mat.has_meta("keep")) and p["supported"]):
 			mat.albedo_color = col
 
 # ---------------------------------------------------------------- Begehbarkeit
@@ -639,6 +641,16 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 			mi.mesh = bm
 		mi.position = b["c"]
 		mi.material_override = mat
+		if b.has("color"):
+			# Box mit eigener Farbe (z. B. Fachwerk: Gefach hell, Balken dunkel); _tint laesst sie in Ruhe, solange gestuetzt
+			var cm := StandardMaterial3D.new()
+			var bc: Color = b["color"]
+			cm.albedo_color = Color(bc.r, bc.g, bc.b, alpha)
+			cm.roughness = 0.9
+			cm.set_meta("keep", true)
+			if alpha < 1.0:
+				cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mi.material_override = cm
 		if b.get("emit", false):
 			var em := StandardMaterial3D.new()
 			em.albedo_color = Color(1.0, 0.75, 0.35, alpha)

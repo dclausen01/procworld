@@ -64,6 +64,9 @@ func _initialize() -> void:
 	_test_unlocks_logic()
 	await _test_workbench_input()
 	_test_workbench_savegame()
+	_test_fundstufe_logic()
+	await _test_fundstufe_input()
+	_test_fundstufe_savegame()
 	await _test_pois_loot_input()
 	await _test_quest_end_to_end()
 	await _test_quest_no_dead_end_wrapper()
@@ -2324,10 +2327,11 @@ func _test_quest_end_to_end() -> void:
 		_expect(k in [&"wood", &"stone", &"fiber"], "T33 E2E: '%s' im Inventar (Fundstuecke gehoeren nicht hinein)" % k)
 	# Nichts freigeschaltet: Rezepte unveraendert, kein Rezept gesperrt/entsperrt durch Quest oder Fundstueck
 	_expect(Recipes.list().map(func(r): return str(r["unlock"])) == unlocks_before, "T33 E2E: Rezept-unlock veraendert")
-	# Sperrzustand (ohne Werkbank im Kontext) vor und nach dem Quest identisch: Quest und Fundstueck schalten nichts frei
+	# Der Quest selbst schaltet nichts frei: Sperrzustand ohne Werkbank und OHNE Fundstueck-Kontext vor und nach dem Quest identisch
+	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 10, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() == 14, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -2846,7 +2850,7 @@ func _test_unlocks_logic() -> void:
 	_expect(Unlocks.check(bench, {"pos": Vector3(10, 5, 10), "pieces": [{"id": &"workbench", "pos": Vector3(100, 5, 100)}, bp]})["ok"], "T35: zweite, naehere Werkbank zaehlt nicht")
 	# Fundstueck-Art (T36 wertet sie im Spiel aus): ohne `funde` im Kontext gesperrt, mit ID frei
 	var fund := {"unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}}
-	_expect(Unlocks.check(fund, ctx)["reason"] == "Fundstueck fehlt" and Unlocks.check(fund, {"funde": {&"verwitterter_plan": true}})["ok"] and not Unlocks.check(fund, {"funde": {&"anderes": true}})["ok"], "T35: Fundstueck-Art")
+	_expect(Unlocks.check(fund, ctx)["reason"] == "Fundstueck fehlt: Verwitterter Plan" and Unlocks.check({"unlock": {"art": &"fundstueck", "id": &"unbekannt"}}, ctx)["reason"] == "Fundstueck fehlt" and Unlocks.check(fund, {"funde": {&"verwitterter_plan": true}})["ok"] and not Unlocks.check(fund, {"funde": {&"anderes": true}})["ok"], "T35: Fundstueck-Art")
 	# unbekannte Bedingungen: gesperrt, Grund = Text
 	var odd := {"unlock": {"tech": "saegewerk"}}
 	_expect(not Unlocks.check(odd, ctx)["ok"] and Unlocks.check(odd, ctx)["reason"] == "tech saegewerk", "T35: unbekannte Art")
@@ -3047,3 +3051,211 @@ func _test_workbench_savegame() -> void:
 	_expect(Savegame.to_text(Savegame.capture(w2["cfg"], w2["pl"], w2["tod"], w2["inv"], b2, w2["g"])) == text, "T35: Rundlauf veraendert den Zustand")
 	# Werkbank bleibt nach dem Laden wirksam (Unlocks liest die Module)
 	_expect(Unlocks.check(Recipes.find(&"stonewall"), {"pos": Vector3(ox + 4.0, h, oz), "pieces": b2.pieces})["ok"], "T35: Werkbank nach dem Laden ohne Wirkung")
+
+
+# ---------------------------------------------------------------- T36 Fundstuecke und ihre Stufe
+
+const _PLAN := &"verwitterter_plan"
+const _KISTE := &"alte_werkzeugkiste"
+
+func _test_fundstufe_logic() -> void:
+	# Daten: zwei Rezepte je Fundstueck
+	var by_fund := {_PLAN: [], _KISTE: []}
+	for r in Recipes.list():
+		var u: Dictionary = r["unlock"]
+		if u.get("art") == &"fundstueck":
+			(by_fund[u["id"]] as Array).append(r["id"])
+			_expect(Recipes.valid(r), "T36: Rezept %s ungueltig" % r["id"])
+	_expect(by_fund[_PLAN] == [&"towerwall", &"slateroof"] and by_fund[_KISTE] == [&"timberwall", &"slantwall"], "T36: Zuordnung %s" % str(by_fund))
+	_expect(Recipes.find(&"towerwall")["name"] == "Steinturm-Wand" and Recipes.find(&"slateroof")["name"] == "Schieferdach" and Recipes.find(&"timberwall")["name"] == "Fachwerkwand" and Recipes.find(&"slantwall")["name"] == "Schraege Wand", "T36: Namen")
+	_expect(Recipes.height(Recipes.find(&"towerwall")) == 5.0 and Recipes.find(&"slantwall")["shape"] == &"slope" and Recipes.find(&"slantwall")["place"] == &"wall" and Recipes.find(&"slateroof")["place"] == &"floor", "T36: Geometrie-Daten")
+	var tw := Recipes.find(&"timberwall")
+	var colored := 0
+	for bx: Dictionary in tw["boxes"]:
+		if bx.has("color"):
+			colored += 1
+	_expect(tw["boxes"].size() >= 5 and colored == 1, "T36: Fachwerk-Boxen (%d, davon eigene Farbe %d)" % [tw["boxes"].size(), colored])
+	# Auswertung: vor dem Fund gesperrt (Grund nennt das Fundstueck), danach frei; unabhaengig vom Ort
+	var far := Vector3(1e6, 0, -1e6)
+	var none := {"pos": far, "pieces": [], "funde": {}}
+	for id in [&"towerwall", &"slateroof"]:
+		_expect(Unlocks.check(Recipes.find(id), none)["reason"] == "Fundstueck fehlt: Verwitterter Plan", "T36: %s ohne Fund: '%s'" % [id, Unlocks.check(Recipes.find(id), none)["reason"]])
+	for id in [&"timberwall", &"slantwall"]:
+		_expect(Unlocks.check(Recipes.find(id), none)["reason"] == "Fundstueck fehlt: Alte Werkzeugkiste", "T36: %s ohne Fund" % id)
+	var plan := {"pos": far, "pieces": [], "funde": {_PLAN: true}}
+	_expect(Unlocks.check(Recipes.find(&"towerwall"), plan)["ok"] and Unlocks.check(Recipes.find(&"slateroof"), plan)["ok"] and not Unlocks.check(Recipes.find(&"timberwall"), plan)["ok"] and not Unlocks.check(Recipes.find(&"slantwall"), plan)["ok"], "T36: nur der Plan: falsche Freischaltung")
+	var both := {"pos": Vector3.ZERO, "pieces": [], "funde": {_PLAN: true, _KISTE: true}}
+	for id in [&"towerwall", &"slateroof", &"timberwall", &"slantwall"]:
+		_expect(Unlocks.check(Recipes.find(id), both)["ok"], "T36: %s mit beiden Fundstuecken gesperrt" % id)
+	# Stufe 2/3 haengen NICHT an der Werkbank
+	_expect(Unlocks.check(Recipes.find(&"towerwall"), plan)["ok"] and not Unlocks.workbench_near(plan), "T36: Fundstueck-Rezept haengt an der Werkbank")
+
+func _test_fundstufe_input() -> void:
+	await process_frame
+	root.size = Vector2i(1280, 720)
+	var a := _ruins(1337)
+	var f: HeightField = a["f"]
+	var ru: Ruins = a["r"]
+	var sp := _flat_spot(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var h := f.height_at(ox, oz)
+	var rig := _input_rig(f, ox, oz + 4.0)
+	var player: PlayerController = rig["player"]
+	var b: Builder = rig["builder"]
+	b.player = player
+	b.auto_animate = false
+	b.active = false
+	var inv := b.inventory
+	inv.items = {&"wood": 40, &"stone": 40, &"fiber": 40}
+	var pois := Pois.new()
+	root.add_child(pois)
+	pois.setup(f, ru)
+	pois.player = player
+	b.funde = pois.funde
+	var looted := []
+	pois.looted.connect(func(id, fund, pos): looted.append(fund))
+	var ui := GameUi.new()
+	root.add_child(ui)
+	ui.setup(inv, b, player, null)
+	ui.pois = pois
+	ui.mouse_captured = true
+	await _settle()
+	var S0: Dictionary = ru.sites[0]
+	var S1: Dictionary = ru.sites[1]
+	# --- Builder: vor dem Fund gesperrt, mit Meldung und ohne Abzug
+	var names := {&"towerwall": "Verwitterter Plan", &"slateroof": "Verwitterter Plan", &"timberwall": "Alte Werkzeugkiste", &"slantwall": "Alte Werkzeugkiste"}
+	var before := inv.items.duplicate()
+	player.position = Vector3(ox, h, oz + 4.0)
+	for id in names:
+		_expect(b.place(id, Vector3(ox + 6.0, h, oz), 0) < 0 and b.message == "Fundstueck fehlt: " + names[id], "T36: %s vor dem Fund: '%s'" % [id, b.message])
+	_expect(inv.items == before, "T36: Fehlversuch zieht Material ab")
+	# --- Panel (Eingabeebene): Grund sichtbar, Klick waehlt nicht
+	_press_key(KEY_TAB)
+	await _settle()
+	var row: Button = ui._row_buttons[&"towerwall"]
+	ui._scroll.ensure_control_visible(row)
+	await _settle(2)
+	_expect("Gesperrt: Fundstueck fehlt: Verwitterter Plan" in _label_texts(row), "T36: Panelreihe Steinturm-Wand: %s" % str(_label_texts(row)))
+	_expect("Gesperrt: Fundstueck fehlt: Alte Werkzeugkiste" in _label_texts(ui._row_buttons[&"timberwall"]), "T36: Panelreihe Fachwerkwand")
+	var sel := b.selected
+	_click_at(row.get_global_rect().get_center())
+	await _settle(2)
+	_expect(b.selected == sel and ui.panel_open, "T36: Klick auf gesperrte Fundstueck-Reihe waehlt")
+	# --- bei offenem Panel nimmt E nichts mit (Pois.blocked folgt der UI)
+	player.global_position = S0["relic"] + Vector3(0.5, -1.2, 0)
+	_press_key(KEY_E)
+	_expect(pois.funde.is_empty() and looted.is_empty(), "T36: E bei offenem Panel nimmt Fundstueck mit")
+	_press_key(KEY_ESCAPE)
+	await _settle(2)
+	# --- Fundstueck "Verwitterter Plan" per echtem E-Ereignis
+	_press_key(KEY_E)
+	_expect(pois.funde.has(_PLAN) and pois.funde.size() == 1 and looted == [_PLAN], "T36: E nimmt den Plan nicht mit (Funde %s)" % str(pois.funde.keys()))
+	_expect(inv.items == before, "T36: Fundstueck veraendert das Inventar (kein Material)")
+	# nicht doppelt
+	_press_key(KEY_E)
+	_expect(pois.funde.size() == 1 and looted.size() == 1 and pois.try_loot(player.global_position) == &"", "T36: Fundstueck doppelt aufgesammelt (%d Signale)" % looted.size())
+	# --- weit weg vom Fundort: Stufe 2 frei, Stufe 3 noch gesperrt
+	player.position = Vector3(ox, h, oz + 4.0)
+	var dist := Vector2(S0["pos"].x - ox, S0["pos"].z - oz).length()
+	_expect(dist > 20.0, "T36: Teststelle liegt bei der Ruine (%.0f m)" % dist)
+	var tower := b.place(&"towerwall", Vector3(ox + 6.0, h, oz), 0)
+	_expect(tower > 0, "T36: Steinturm-Wand nach dem Fund nicht baubar (%.0f m von der Ruine): '%s'" % [dist, b.message])
+	_expect(b.place(&"timberwall", Vector3(ox - 6.0, h, oz), 0) < 0 and b.message == "Fundstueck fehlt: Alte Werkzeugkiste", "T36: Fachwerkwand mit dem Plan baubar: '%s'" % b.message)
+	var fl := b.place(&"floor", Vector3(ox + 12.0, h, oz - 8.0), 0)
+	var flp: Vector3 = b.piece_by_uid(fl)["pos"]
+	var roof := b.place(&"slateroof", Vector3(flp.x, flp.y + 0.25, flp.z), 0)
+	_expect(roof > 0, "T36: Schieferdach auf dem Boden nicht baubar: '%s'" % b.message)
+	_expect(inv.count(&"stone") == 40 - 6 - 4, "T36: Kosten Steinturm-Wand 6 + Schieferdach 4 Stein (Rest %d)" % inv.count(&"stone"))
+	# --- Panel: Reihe wird frei, solange es offen ist, ohne Neuoeffnen
+	_press_key(KEY_TAB)
+	await _settle()
+	row = ui._row_buttons[&"towerwall"]
+	ui._scroll.ensure_control_visible(row)
+	await _settle(2)
+	_expect("Baubar" in _label_texts(row) and "Gesperrt: Fundstueck fehlt: Alte Werkzeugkiste" in _label_texts(ui._row_buttons[&"timberwall"]), "T36: Panel nach dem Fund: %s / %s" % [str(_label_texts(row)), str(_label_texts(ui._row_buttons[&"timberwall"]))])
+	_click_at(row.get_global_rect().get_center())
+	await _settle(2)
+	_expect(b.selected == &"towerwall" and b.active and not ui.panel_open, "T36: Klick auf freigeschaltete Reihe waehlt nicht (gewaehlt %s)" % b.selected)
+	b.toggle_build()
+	b.select(&"floor")
+	# --- zweites Fundstueck (Ruine 1) -> Stufe 3
+	player.global_position = S1["relic"] + Vector3(0.5, -1.2, 0)
+	_press_key(KEY_E)
+	_expect(pois.funde.has(_KISTE) and pois.funde.size() == 2 and looted == [_PLAN, _KISTE], "T36: Werkzeugkiste nicht aufgenommen (%s)" % str(looted))
+	player.position = Vector3(ox, h, oz + 4.0)
+	var timber := b.place(&"timberwall", Vector3(ox - 6.0, h, oz), 0)
+	var slant := b.place(&"slantwall", Vector3(ox - 6.0, h, oz + 8.0), 0)
+	_expect(timber > 0 and slant > 0, "T36: Stufe 3 nach der Werkzeugkiste nicht baubar (%d/%d): '%s'" % [timber, slant, b.message])
+	_expect(inv.count(&"wood") == 40 - 4 - 3 - 2 and inv.count(&"fiber") == 40 - 1 - 1, "T36: Kosten Boden 4 Holz, Fachwerk 3 Holz + 1 Faser, Schraege 2 Holz + 1 Faser (Holz %d, Faser %d)" % [inv.count(&"wood"), inv.count(&"fiber")])
+	# Fachwerk: Balken behalten ihre Farbe (nicht auf Einheitsfarbe getintet), Gefach hell
+	var tn: Node3D = b._nodes[timber]
+	var colors := {}
+	for c in tn.get_children():
+		if c is MeshInstance3D:
+			colors[((c as MeshInstance3D).material_override as StandardMaterial3D).albedo_color.to_html(false)] = true
+	_expect(colors.size() >= 2, "T36: Fachwerk einfarbig (%s)" % str(colors.keys()))
+	# Keilwand: Prisma statt Quader
+	var sn: Node3D = b._nodes[slant]
+	_expect((sn.get_child(0) as MeshInstance3D).mesh is PrismMesh, "T36: Schraege Wand ist kein Keil")
+	# Kollision: Steinturm-Wand blockiert und ist 5 m hoch (Spieler kommt nicht ueber 5 m Wand)
+	var tp: Vector3 = b.piece_by_uid(tower)["pos"]
+	player.place_at(tp.x, tp.z + 3.0)
+	_walk_dir(player, Vector2(0, -1), 90)
+	_expect(player.position.z >= tp.z + 0.25 + Builder.BODY_RADIUS - 0.04, "T36: Spieler laeuft durch die Steinturm-Wand (z %.2f, Wand %.2f)" % [player.position.z, tp.z])
+	ui.queue_free()
+	pois.queue_free()
+	player.queue_free()
+	b.queue_free()
+
+func _test_fundstufe_savegame() -> void:
+	var cfg := WorldConfig.new()
+	var w := _sg_world(1337)
+	var f: HeightField = w["f"]
+	var ru := Ruins.new()
+	ru.generate(f, 1337)
+	var pois := Pois.new()
+	pois.setup(f, ru)
+	(w["b"] as Builder).funde = pois.funde
+	pois.funde[_PLAN] = true
+	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], w["inv"], w["b"], w["g"], pois)
+	_expect(d["funde"] == ["verwitterter_plan"], "T36: gespeicherte Funde %s" % str(d["funde"]))
+	var parsed := Savegame.parse(Savegame.to_text(d))
+	# frische Welt: vor dem Laden gesperrt, nach dem Laden frei - auch weit weg
+	var w2 := _sg_world(1337)
+	var pois2 := Pois.new()
+	pois2.setup(f, ru)
+	var b2: Builder = w2["b"]
+	b2.funde = pois2.funde
+	(w2["inv"] as Inventory).items = {&"wood": 20, &"stone": 20, &"fiber": 20}
+	var sp := _flat_spot(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var h := f.height_at(ox, oz)
+	_expect(b2.place(&"towerwall", Vector3(ox, h, oz), 0) < 0 and b2.message.begins_with("Fundstueck fehlt"), "T36: vor dem Laden frei: '%s'" % b2.message)
+	_expect(Savegame.apply(parsed["data"], w2["pl"], w2["tod"], w2["inv"], b2, w2["g"], pois2) == "", "T36: apply")
+	_expect(pois2.funde.has(_PLAN) and not pois2.funde.has(_KISTE), "T36: Funde nach dem Laden %s" % str(pois2.funde.keys()))
+	(w2["inv"] as Inventory).items = {&"wood": 20, &"stone": 20, &"fiber": 20}   # apply stellt das Inventar des Spielstands her
+	_expect(b2.place(&"towerwall", Vector3(ox, h, oz), 0) > 0, "T36: nach dem Laden nicht baubar: '%s'" % b2.message)
+	_expect(b2.place(&"timberwall", Vector3(ox - 6.0, h, oz), 0) < 0 and b2.message == "Fundstueck fehlt: Alte Werkzeugkiste", "T36: Stufe 3 nach dem Laden: '%s'" % b2.message)
+	_expect(pois2.is_looted(&"ruin_0") and not (pois2._relic_nodes[&"ruin_0"] as Node3D).visible and pois2.try_loot(ru.sites[0]["relic"]) == &"", "T36: Fundstueck nach dem Laden wieder aufnehmbar")
+	# Rundlauf
+	var d2 := Savegame.capture(w2["cfg"], w2["pl"], w2["tod"], w2["inv"], b2, w2["g"], pois2)
+	_expect(d2["funde"] == d["funde"], "T36: Rundlauf Funde")
+	# alter Spielstand (v1) ohne funde: nichts freigeschaltet
+	var v1 := d.duplicate(true)
+	v1["version"] = 1
+	v1.erase("funde")
+	v1.erase("poi")
+	v1.erase("quest")
+	var m := Savegame.parse(Savegame.to_text(v1))
+	var w3 := _sg_world(1337)
+	var pois3 := Pois.new()
+	pois3.setup(f, ru)
+	var b3: Builder = w3["b"]
+	b3.funde = pois3.funde
+	_expect(m["ok"] and Savegame.apply(m["data"], w3["pl"], w3["tod"], w3["inv"], b3, w3["g"], pois3) == "" and pois3.funde.is_empty() and not Unlocks.check(Recipes.find(&"towerwall"), b3.unlock_ctx())["ok"], "T36: v1-Spielstand schaltet frei")
+	# fremde Fundstueck-ID im Spielstand: ignoriert
+	var bad := d.duplicate(true)
+	bad["funde"] = ["gibt_es_nicht", "verwitterter_plan"]
+	_expect(Savegame.apply(bad, w3["pl"], w3["tod"], w3["inv"], b3, w3["g"], pois3) == "" and pois3.funde.keys() == [_PLAN], "T36: fremde ID im Spielstand: %s" % str(pois3.funde.keys()))

@@ -123,6 +123,7 @@ func _spawn_player() -> void:
 	builder.setup(terrain, inventory, player.camera)
 	player.builder = builder
 	builder.player = player
+	builder.funde = pois.funde   # dasselbe Dictionary: gefundene Fundstuecke schalten Rezepte im Builder frei (T36)
 	gathering.builder = builder
 	player.ruins = ruins
 	pois.player = player

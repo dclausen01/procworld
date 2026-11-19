@@ -105,6 +105,36 @@ const ALL := [
 		],
 		"light": {"c": Vector3(0, 1.5, 0), "energy": 1.4, "range": 9.0, "color": Color(1.0, 0.72, 0.38)},
 	},
+	{
+		# T36: Stufe 2 (Fundstueck "Verwitterter Plan"): Steinturm-Wand, Schieferdach
+		"id": &"towerwall", "name": "Steinturm-Wand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
+		"cost": {&"stone": 6}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.42, 0.42, 0.45),
+		"boxes": [{"c": Vector3(0, 2.5, 0), "s": Vector3(4, 5, 0.5)}],
+	},
+	{
+		"id": &"slateroof", "name": "Schieferdach", "place": &"floor", "shape": &"slope", "stack": false, "support": &"stack",
+		"cost": {&"stone": 4}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.24, 0.29, 0.36),
+		"boxes": [{"c": Vector3(0, 0.75, 0), "s": Vector3(4, 1.5, 4)}],
+	},
+	{
+		# Stufe 3 (Fundstueck "Alte Werkzeugkiste"): Fachwerkwand, Schraege Wand. Boxen mit eigener Farbe (`color`).
+		"id": &"timberwall", "name": "Fachwerkwand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
+		"cost": {&"wood": 3, &"fiber": 1}, "unlock": {"art": &"fundstueck", "id": &"alte_werkzeugkiste"}, "color": Color(0.38, 0.26, 0.15),
+		"boxes": [
+			{"c": Vector3(0, 1.5, 0), "s": Vector3(3.7, 2.7, 0.16), "color": Color(0.86, 0.81, 0.68)},
+			{"c": Vector3(-1.9, 1.5, 0), "s": Vector3(0.2, 3.0, 0.28)},
+			{"c": Vector3(1.9, 1.5, 0), "s": Vector3(0.2, 3.0, 0.28)},
+			{"c": Vector3(0, 1.5, 0), "s": Vector3(0.15, 2.7, 0.28)},
+			{"c": Vector3(0, 2.9, 0), "s": Vector3(4.0, 0.2, 0.28)},
+			{"c": Vector3(0, 0.1, 0), "s": Vector3(4.0, 0.2, 0.28)},
+		],
+	},
+	{
+		# Giebel-/Keilwand: Dreieck statt Rechteck (Anzeige); Kollision wie beim Dach als umschliessende Box
+		"id": &"slantwall", "name": "Schraege Wand", "place": &"wall", "shape": &"slope", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wood": 2, &"fiber": 1}, "unlock": {"art": &"fundstueck", "id": &"alte_werkzeugkiste"}, "color": Color(0.58, 0.44, 0.27),
+		"boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(4, 3, 0.25)}],
+	},
 ]
 
 ## Zusätzliche Rezepte zur Laufzeit (Tech-Tree, Mods, Tests): kommen in dieselbe

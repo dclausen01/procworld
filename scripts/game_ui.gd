@@ -583,6 +583,8 @@ func _set_blocked(b: bool) -> void:
 		gathering.blocked = b
 	if builder != null:
 		builder.blocked = b
+	if pois != null:
+		pois.blocked = b
 
 ## Frueher als der GUI-Fokus (Tab wuerde sonst als Fokuswechsel verbraucht), vor Spieler und Bauer.
 func _input(event: InputEvent) -> void:
@@ -644,7 +646,12 @@ class PieceIcon extends Control:
 		var cx := w * 0.5
 		var shape: StringName = recipe["shape"]
 		var place: StringName = recipe["place"]
-		if shape == &"slope":
+		if shape == &"slope" and place == &"wall":
+			var gw := minf(w * 0.7, h * 1.3)
+			var gp := PackedVector2Array([Vector2(cx - gw * 0.5, h * 0.94), Vector2(cx + gw * 0.5, h * 0.94), Vector2(cx + gw * 0.5, h * 0.08)])
+			draw_colored_polygon(gp, col)
+			draw_polyline(gp + PackedVector2Array([gp[0]]), dark, 2.0)
+		elif shape == &"slope":
 			var iw := minf(w * 0.8, h * 1.7)
 			var pts := PackedVector2Array([Vector2(cx - iw * 0.5, h * 0.92), Vector2(cx + iw * 0.5, h * 0.92), Vector2(cx + iw * 0.5, h * 0.55), Vector2(cx - iw * 0.5, h * 0.1)])
 			draw_colored_polygon(pts, col)

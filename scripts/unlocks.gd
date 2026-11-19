@@ -4,7 +4,7 @@ extends RefCounted
 ## Freischaltung (T35, docs/tech-tree.md): wertet das Feld `unlock` eines Rezepts aus. Rein, ohne Szene.
 ##   {"art": &"start"}                       immer frei (leeres {} gilt ebenso)
 ##   {"art": &"werkbank"}                    frei, solange eine Werkbank im Umkreis WORKBENCH_R steht
-##   {"art": &"fundstueck", "id": ...}       T36: frei, wenn ctx["funde"] die ID enthaelt; ohne `funde` im Kontext gesperrt
+##   {"art": &"fundstueck", "id": ...}       T36: frei, wenn ctx["funde"] die ID enthaelt (dauerhaft, ortsunabhaengig); ohne `funde` im Kontext gesperrt
 ##   alles andere / unbekannte Art           gesperrt (Grund = die Bedingung als Text)
 ## Kontext: {"pos": Vector3 (Bezugspunkt, i. d. R. der Spieler), "pieces": Array (Builder.pieces), "funde": Dictionary (optional)}
 
@@ -28,9 +28,11 @@ static func check(r: Dictionary, ctx: Dictionary) -> Dictionary:
 			return {"ok": false, "reason": "Werkbank noetig"}
 		&"fundstueck":
 			var funde: Dictionary = ctx.get("funde", {})
-			if funde.has(StringName(u.get("id", &""))):
+			var fid := StringName(u.get("id", &""))
+			if funde.has(fid):
 				return {"ok": true, "reason": ""}
-			return {"ok": false, "reason": "Fundstueck fehlt"}
+			var fname := Funde.name_of(fid) if not Funde.find(fid).is_empty() else ""
+			return {"ok": false, "reason": "Fundstueck fehlt" if fname == "" else "Fundstueck fehlt: " + fname}
 	return {"ok": false, "reason": describe(u)}
 
 ## Steht eine Werkbank in WORKBENCH_R (waagerecht) um ctx["pos"]?

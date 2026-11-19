@@ -1016,6 +1016,19 @@ Abnahme:
 - Zwei Rezepte je Fundstück angelegt (Plan: Steinturm-Wand, Schieferdach;
   Werkzeugkiste: Fachwerkwand, Schräge Wand).
 
+**Umsetzung (T36):** Das meiste stand schon aus T33/T35 (Fundstücke in `Pois.funde`, Spielstand-Feld `funde`, `Unlocks` kennt `fundstueck`); T36 verdrahtet und belegt es. `Builder.funde` ist dasselbe Dictionary wie `Pois.funde` (vom World gesetzt) und geht in `unlock_ctx`; der Grund nennt das Fundstück
+(„Fundstueck fehlt: Verwitterter Plan“, enthält den geforderten Text); vier Rezepte in `data/recipes.gd`: **Steinturm-Wand** (6 Stein, 4 x 5 x 0,5 m) und **Schieferdach** (4 Stein, Keildach in Schiefergrau) mit `verwitterter_plan`; **Fachwerkwand** (3 Holz + 1 Faser, helles Gefach, dunkle Balken über neue optionale
+Box-Farbe `color`, `_tint` lässt sie in Ruhe) und **Schraege Wand** (2 Holz + 1 Faser, Keil/Giebelhälfte als Prisma) mit `alte_werkzeugkiste`. Die Kosten habe ich gewählt (im Design stehen keine). Panel-Symbol für die Keilwand. **Fund beim Bau:** `GameUi` setzte `Pois.blocked` bei offenem Panel nicht, E hätte ein
+Fundstück mitgenommen, obwohl das Panel offen ist (jetzt gesperrt, im Test belegt).
+**Belegt (`_test_fundstufe_logic`, `_test_fundstufe_input`, `_test_fundstufe_savegame`, `tools/test.sh` grün):** Zuordnung genau zwei Rezepte je Fundstück; vor dem Fund gesperrt (Builder-Meldung je Rezept mit dem richtigen Fundstück, nichts abgezogen; Panelreihen „Gesperrt: Fundstueck fehlt: …“); **echtes E-Ereignis** an Ruine 0 nimmt den Plan mit, danach
+Steinturm-Wand und Schieferdach baubar **192 m von der Ruine entfernt** (Kosten 6 + 4 Stein), Stufe 3 weiter gesperrt; Ruine 1 liefert die Werkzeugkiste, Stufe 3 baubar (Kosten stimmen); **nicht doppelt aufsammelbar** (zweites E, `try_loot`, nur ein Signal); bei offenem Panel nimmt E nichts mit; das Fundstück ist kein Material (Inventar unverändert);
+Panelreihe wird bei offenem Panel frei und der Klick wählt sie; Fachwerk behält zwei Farben, Keilwand ist ein Prisma, die Steinturm-Wand blockiert den Spieler (echte Schritte). **Spielstand:** Funde gespeichert, nach dem Laden frei und ortsunabhängig, Stufe 3 weiter gesperrt, Fundstück bleibt eingesammelt (Relikt nicht wieder aufnehmbar), Rundlauf stimmt, ein v1-Spielstand
+schaltet nichts frei, eine fremde Fundstück-ID im Spielstand wird ignoriert. **Die Tests können scheitern:** vier absichtliche Fehler (Fundstück-Art immer frei, `funde` nicht an den Builder gereicht, Panel sperrt `Pois` nicht, Fundstück mehrfach aufnehmbar) wurden rot.
+**Echte Szene (`tools/fund_check.sh`, 12 Checks OK):** vor dem Fund gesperrt (Szene, Panel mit Grund), E an der Ruine, kein zweites Mal, kein Material, Stufe 2 **118 m** von der Ruine baubar, Stufe 3 gesperrt bis zur Werkzeugkiste (151 m von Ruine 2), danach baubar, Bild der fünf Module (55627 Pixel gegen das Bild ohne Module,
+`renders/26_fundstufe.png`, `26_ui_funde_locked.png`, `26_ui_funde_open.png`), Spielstand-Rundlauf im Speicher (Funde löschen -> gesperrt, `apply` -> wieder frei, ohne die Spielstand-Datei zu berühren). Vollrender 47/47, `door_check` 9/9, `photo_check` 0 Pixel ausserhalb der UI, `ui_check` 14, `bench_check` 9. Bilder von mir gesehen.
+**Kosten:** 5 Module (Steinturm-Wand 1 Box, Schieferdach 1, Fachwerkwand 6, Schraege Wand 1, Boden 1) kosten +29 Draw-Calls im Render (100 gegen 71); die Fachwerkwand allein hat 6 Boxen (siehe T35: Mesh je Modul wäre die Abhilfe). **Nicht belegt / Grenzen:** Es gibt nur **zwei Fundstücke, aber bis zu 12 Ruinen** (weiter offen, siehe T33); die Keilwand kollidiert wie das Dach als
+umschliessende Box (die leere Ecke blockiert auch); Dach auf Steinturm-Wand/Fachwerk nicht gesondert getestet; mit 14 Rezepten sind nur die ersten 9 auf der Hotbar (Panel scrollt, T37 gruppiert); Optik (Fachwerk, Giebel) nur von mir gesehen; echte Tastatur/Maus nicht erprobt.
+
 ## T37 — Tech-Tree im Panel
 
 Das Rezept-Panel gruppiert nach Stufe (0/1/2/3), zeigt gesperrte Einträge grau
