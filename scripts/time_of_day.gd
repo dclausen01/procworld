@@ -5,8 +5,11 @@ extends Node
 ## und Umgebungslicht nach Sonnenhöhe. Reine Funktion der Uhrzeit (`hour`),
 ## damit Tests und Renders jede Tageszeit direkt setzen können.
 
+## Echtsekunden je 24-h-Spieltag (T41: 2 Stunden; vorher 240 s).
+const DAY_SECONDS := 7200.0
+
 ## Spielstunden pro Echtsekunde (Normalmodus). 0 = Zeit steht.
-@export var hours_per_second := 0.1
+@export var hours_per_second := 24.0 / DAY_SECONDS
 @export var hour := 9.0 : set = set_hour
 
 const SUN_TILT := 0.35  ## Bahnneigung Richtung Süden (z), damit die Sonne nie genau im Zenit steht

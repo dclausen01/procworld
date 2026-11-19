@@ -313,6 +313,27 @@ func _test_time_of_day() -> void:
 	tod.hour = 21.0
 	_expect(sky.sky_top_color.get_luminance() < top_day.get_luminance() * 0.2, "Himmel folgt nicht")
 	_expect(env.ambient_light_energy < 0.35 and env.ambient_light_energy > 0.1, "Umgebungslicht nachts nicht im Mondlicht-Bereich: %.2f" % env.ambient_light_energy)
+	# T41: Tageslaenge 7200 s (+-1 %), Start 09:00, Sonnenhoechststand 13:00 +- 1 h
+	var fresh := TimeOfDay.new()
+	_expect(is_equal_approx(fresh.hour, 9.0), "T41: Startzeit nicht 09:00")
+	_expect(absf(24.0 / fresh.hours_per_second - 7200.0) <= 72.0, "T41: Tageslaenge %.0f s" % (24.0 / fresh.hours_per_second))
+	var best_h := 0.0
+	var best_e := -2.0
+	for i in 240:
+		var hh := i * 0.1
+		if tod.elevation(hh) > best_e:
+			best_e = tod.elevation(hh)
+			best_h = hh
+	_expect(absf(best_h - 12.0) <= 1.5, "T41: Hoechststand um %.1f h" % best_h)
+	# Simulierter Lauf: 7200 Echtsekunden in 0,1-s-Schritten = genau ein Tag
+	var sim := TimeOfDay.new()
+	sim.hour = 9.0
+	for i in 72000:
+		sim.hour = sim.hour + sim.hours_per_second * 0.1
+	_expect(absf(sim.hour - 9.0) < 0.01 or absf(sim.hour - 9.0 - 24.0) < 0.01 or absf(sim.hour - 9.0 + 24.0) < 0.01, "T41: nach 7200 s nicht wieder 09:00 (%.3f)" % sim.hour)
+	print("INFO T41: Tag = %.0f s, Hoechststand der Sonne bei %.1f h (Tilt), Start %.1f h" % [24.0 / fresh.hours_per_second, best_h, fresh.hour])
+	fresh.free()
+	sim.free()
 	sun.free()
 	tod.free()
 

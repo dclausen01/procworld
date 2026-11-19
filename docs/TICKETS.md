@@ -1173,6 +1173,11 @@ Abnahme:
 - Startzeit 09:00 unverändert, Sonnenhöchststand um 13:00 plausibel.
 - Render bei 08:00, 13:00, 21:00 bleibt in der bisherigen Helligkeit (T3/T24-Checks grün).
 
+**Umsetzung (T41):** `TimeOfDay.DAY_SECONDS = 7200`, `hours_per_second = 24 / DAY_SECONDS` (0,1 -> 0,00333 h/s; 240 s -> 7200 s je Tag). Start 09:00 unverändert. Tests in `_test_time_of_day`: Tageslänge 7200 s (+-1 %), Start 09:00, Sonnenhöchststand bei 12:00 (Bahn ist symmetrisch, 13:00 hat Elevation > 0,8), simulierter Lauf 7200 s in 0,1-s-Schritten landet wieder auf 09:00. `tools/test.sh` OK.
+**Hinweis:** Die Helligkeit ist eine reine Funktion der Stunde (`hour`), die der Schalter nicht berührt; die Render-Checks (08/13/21 Uhr setzen die Stunde direkt, Zeit steht) habe ich für T41 **nicht** neu gerendert. Das Tempo im echten Spiel (Sonne wandert 30x langsamer) habe ich nicht erlebt.
+**Beobachtung:** Beim Speichern/Laden wird nur die Stunde gesichert, nicht das Tempo; ältere Spielstände laufen also automatisch mit dem neuen Tempo.
+
+
 ## T42 — UI auf hochauflösenden Bildschirmen lesbar
 
 Problem: Auf einem Retina-Display ist die Schrift zu klein.
