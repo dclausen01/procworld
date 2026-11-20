@@ -252,9 +252,16 @@ func _build_panel() -> void:
 	t1.text = "Inventar"
 	_style_label(t1, 22, COL_SELECT)
 	left.add_child(t1)
+	# T59: die linke Spalte scrollt, damit der Werkzeugblock die Panelhoehe nicht ueber die Hotbar treibt
+	var inv_scroll := ScrollContainer.new()
+	inv_scroll.name = "InvScroll"
+	inv_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	inv_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left.add_child(inv_scroll)
 	_inv_box = VBoxContainer.new()
-	_inv_box.add_theme_constant_override("separation", 10)
-	left.add_child(_inv_box)
+	_inv_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inv_box.add_theme_constant_override("separation", 6)
+	inv_scroll.add_child(_inv_box)
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.add_theme_constant_override("separation", 8)
@@ -456,14 +463,14 @@ func _rebuild_panel() -> void:
 	for m in MATERIALS:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
-		row.add_child(_mat_icon(m, 40))
+		row.add_child(_mat_icon(m, 32))
 		var v := VBoxContainer.new()
 		var n := Label.new()
 		n.text = MAT_NAMES[m]
 		_style_label(n, 15, COL_DIM)
 		var c := Label.new()
 		c.text = str(inventory.count(m))
-		_style_label(c, 26, COL_TEXT)
+		_style_label(c, 22, COL_TEXT)
 		v.add_child(n)
 		v.add_child(c)
 		row.add_child(v)
