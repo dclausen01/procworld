@@ -1,8 +1,8 @@
 # Stand 20.11.2026
 
-Nachtrag zu `docs/stand-19-11.md`: Runde M7 (T50 bis T52), Runde M8 (T53 bis T57 samt T54-Nachtrag) und die Reihe T58 bis T60.
+Nachtrag zu `docs/stand-19-11.md`: Runde M7 (T50 bis T52), Runde M8 (T53 bis T57 samt T54-Nachtrag) die Reihe T58 bis T60 und Runde M10 (T61 bis T63 samt Nachträgen).
 Quellen: `docs/TICKETS.md` (je Ticket Umsetzung, Messwerte
-und Grenzen). Alle Commits sind lokal, **es wurde nichts gepusht**. Alle Tickets bis T60 sind abgenommen.
+und Grenzen). Alle Commits sind lokal, **es wurde nichts gepusht**. Alle Tickets bis T63 sind abgenommen, der T63-Nachtrag ist umgesetzt und wartet auf Rückmeldung.
 
 ## Fertig
 
@@ -46,8 +46,12 @@ Neue Prüfskripte: `rain_cover_check`, `crosshair_check`, `roof_orient_check`, `
 | T58 | `278374b` | Wildtiere: Rehe an Waldrändern, Hasen auf Wiesen, deterministisch aus dem Seed (Seed 1337: 102 Tiere, 67 Rehe, 35 Hasen), Flucht vor dem Spieler, keine Hindernisse, zwei MultiMeshes ohne Sichtweite. | Flucht 6 auf 28 m (Reh) bzw. 21 m (Hase); 10 min im Revier und im Lebensraum; Tier bei 676 m Kartenabstand sichtbar; +2 Draw-Calls; Simulation 0,59 ms je Bild (mit LOD); Renders `42_wildlife*` |
 | T59 | `91b0a4e`, `3524ca8` | Werkzeuge in der Hand: Handplatz mit Q (leer, Axt, Fackel), Ansichtsmodell, Hieb, zeitliches Ernten (leer 1,2 s, Axt Holz 0,4 s, Faser 0,6 s, Stein 0,9 s), Fackel leuchtet nachts, Herstellen im Panel (Axt 3 Holz + 2 Stein, Fackel 1 Holz + 1 Faser, Werkbank), im Spielstand. Panel-Spalte scrollt. | Axt 42 496 Pixel im unteren Drittel, Hieb 29 261 Pixel, Fackel tags 0,00 / nachts 1,40, Luma 0,244 gegen 0,083; Renders `43_tools_hand*` |
 | T60 | `5666cde` | Erster Gegner: eine Kreatur je Ruine (ohne Tutorial-Ruine), Revier 18 m, tags träge, nachts aktiv, meidet Licht (Fackel 5,4 m), 3 Herzen für den Spieler, Ohnmacht statt Tod (Startpunkt, Inventar unverändert). | Revier nie verlassen (18,0 m in 20 min); Nacht 661 m gegen Tag 112 m (5,9×); ohne Licht Ohnmacht, mit Fackel Abstand 5,4 m; 3 Axt-Treffer, leere Hand 0; Renders `44_creature*` |
+| T61 | `4534af3` | Linksklick = Hieb: Axt erntet Baum/Fels/Busch in einem Hieb (0,22 s statt 0,4 s per E), trifft Kreaturen; Fackel schlägt schwächer, leere Hand nichts, E bleibt. Nachtrag Treffer sichtbar: Aufblitzen 0,15 s, Rückstoß 1,5 m, Trefferklang, Lebensanzeige bis 8 m. | Reichweite 3,5 m (Ernte) / 2,6 m und ±37° (Kreatur), Schaden Axt 2 / Fackel 1 (Kreatur 6 HP); Render `46_hit_feedback` |
+| T62 | `9fb4f51` | Eine Fackel, ein Rezept (`torch`): Q stellt sie beim ersten Wechsel her, Bauen setzt sie (steht oder hängt), alte Stände laden unverändert. | Nacht 1,40 / Tag 0 für Hand und gesetzt |
+| T63 | `f048c93` | Schneetreiben: Flocken 4000 → 2000, Fall 1,3 → 0,9 m/s, Decke nach 20 Spielminuten 0,16 → 0,80. Ernte-/Bauzeiten schon vorher wetterunabhängig. | Renders `45_snow_before` / `45_snow_after` |
+| T63-Nachtrag | `5a0a114` | Erntedauer klar gegen Schnee: 3 Läufe je Fall, Abweichung 0,00 %. Ernten (E halten) zeigt Fortschrittsring am Kreuz, Ziel wackelt, Loslassen/Wegsehen bricht sichtbar zurück. | `harvest_check`, Render `47_harvest_progress` |
 
-Neue Prüfskripte: `wildlife_check`, `hand_check`, `creature_check`.
+Neue Prüfskripte: `wildlife_check`, `hand_check`, `creature_check`, `snow_check`, `harvest_check`.
 
 ## Bekannte Grenzen (M8 und T58 bis T60)
 
@@ -57,8 +61,9 @@ Neue Prüfskripte: `wildlife_check`, `hand_check`, `creature_check`.
 - Ernten, Tür und Wachs zielen auf den Strahl; Bäume trifft man am Stamm (3 m Strecke), nicht an der Krone. Erntepunkte werden von Wänden nicht verdeckt.
 - Wandfackel: Setzart allein durch den Zielpunkt, Höhe in 0,25-m-Schritten.
 - Tiere und Kreaturen: Boxen ohne Beinanimation, kein Wegfinden (Sackgasse = Stillstand), nicht gespeichert (neu aus dem Seed). Tiere schlafen nachts nicht.
-- Hand-Modell hängt an der Kamera und kann in Wänden verschwinden; kein Fortschrittsbalken fürs Ernten. Wichtig beim Lesen von Echtzeit: Unter llvmpipe dauert ein Bild ca. 0,6 s,
+- Hand-Modell hängt an der Kamera und kann in Wänden verschwinden. Wichtig beim Lesen von Echtzeit: Unter llvmpipe dauert ein Bild ca. 0,6 s,
   das Ernten „4,4 s“ im Bildcheck ist Echtzeit, die Spieldauer ohne Werkzeug ist 1,2 s.
+- Zeitliches Ernten (E) muss gehalten werden (T63-Nachtrag); Wackeln ist ein Kippen der Instanz, kein Kronenrauschen. Handfackel ist nach dem Herstellen dauerhaft (nicht verbrauchbar).
 - Kreatur: kein Bett-Modul (man wacht immer am Startpunkt auf), Herzen nach dem Laden voll, Sicht nur Entfernung (hinter Mauern bleibt sie hängen), kein Waldstück-Revier.
 - Messwert zur Simulationszeit der Tiere: Doku und Bericht nennen 0,59 ms, die Rückmeldung 0,42 ms; Ursache nicht geklärt, Messung unter llvmpipe schwankt.
 - F12-Foto nimmt das Debug-Menü mit auf, wenn es offen ist (aus T50, unverändert).
@@ -66,5 +71,5 @@ Neue Prüfskripte: `wildlife_check`, `hand_check`, `creature_check`.
 ## Offen
 
 - Nichts begonnen, nichts gepusht. Alle Commits liegen lokal auf `master`.
-- Nächste Schritte entscheidet Dennis: Rückmeldung aus dem Spiel zu T58 bis T60, danach eine neue Runde (Kandidaten aus den Grenzen: Bett-Modul, Fortschrittsbalken am Kreuz,
+- Nächste Schritte entscheidet Dennis: Rückmeldung aus dem Spiel zum T63-Nachtrag (E halten statt tippen), danach eine neue Runde (Kandidaten aus den Grenzen: Bett-Modul,
   Wildtiere speichern, zwei Dachebenen).
