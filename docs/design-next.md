@@ -78,3 +78,16 @@ verdrängen.
    (Speer/Schwert) als neues Rezept?
 4. Soll es **Tod und Wiederbelebung** am Bett geben (verliert Material) oder
    nur „Ohnmacht mit Rückstoß nach Hause"?
+
+
+## 4. Entscheidungen von Dennis (20.11.2026)
+
+1. **Wildtiere zuerst** (T58), danach der Gegner (T60).
+2. Gegner **auch tagsüber, aber örtlich gebunden** — an ein Revier (Ruine,
+   Waldstück), nicht weltweit verstreut.
+3. Kampf **mit Axt und Fackel**, also dem, was man trägt. Zusätzlich: Werkzeuge
+   müssen **sichtbar in der Hand** getragen werden (T59).
+4. Bei Niederlage nur **Ohnmacht** — kein Tod, kein Materialverlust.
+
+Damit ist die Reihenfolge T58 → T59 → T60 festgelegt; T59 ist Voraussetzung für
+den Kampf, weil ohne sichtbares Werkzeug nicht erkennbar ist, womit man schlägt.
