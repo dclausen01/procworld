@@ -9,6 +9,7 @@ uniform float t = 0.0;
 uniform float light : hint_range(0.0, 1.0) = 1.0;
 uniform float alpha_scale : hint_range(0.0, 1.0) = 1.0;   // Diagnose: 0 = Teilchen werden verarbeitet, aber nicht sichtbar
 uniform vec3 box = vec3(36.0, 22.0, 36.0);
+uniform float snow_fall = 0.9;        // m/s (T63; Weather.SNOW_FALL)
 uniform vec2 wind = vec2(2.0, 1.0);   // m/s horizontale Abdrift
 
 // T53: Abdeckungskarte (Hoehe der obersten Dach-/Fensterflaeche je Zelle); Teilchen darunter werden nicht gezeichnet.
@@ -23,7 +24,7 @@ float h1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 void vertex() {
 	float id = float(INSTANCE_ID);
 	vec3 r = vec3(h1(id + 0.1), h1(id * 1.7 + 3.3), h1(id * 2.9 + 8.1));
-	float fall = rain ? 14.0 : 1.3;
+	float fall = rain ? 14.0 : snow_fall;
 	vec3 vel = vec3(wind.x * (rain ? 0.4 : 1.0), -fall, wind.y * (rain ? 0.4 : 1.0));
 	if (!rain) {
 		vel.x += sin(t * 0.8 + id) * 0.5;

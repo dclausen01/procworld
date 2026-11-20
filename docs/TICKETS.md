@@ -1759,6 +1759,19 @@ Abnahme:
   umgewöhnen müssen), aber der Hieb ist der schnellere Weg.
 - Bericht: Reichweite des Hiebs, Schaden je Werkzeug.
 
+**Umsetzung T61 (20.11.2026):**
+- Linksklick (Maus gefangen, kein Baumodus) loest den Hieb aus; in der Hiebmitte (0,2 s von 0,4 s) wirkt er: zuerst auf eine Kreatur in Reichweite (`Creatures.player_strike`), sonst auf den Erntepunkt unter dem Kreuz (`Gathering.strike_harvest`, nur mit der Axt): Baum, Fels, Busch in **einem Hieb**. Gemessen in der echten Welt (Maus-Ereignis -> `HandTool` -> `World._on_strike`): Baum nach **0,22 s** statt 0,4 s per E (Holz 11 -> 14). Fackel: schlaegt, erntet aber nicht (Ernte per E wie bisher); leere Hand: Klick tut nichts. E bleibt unveraendert (Ernte, Tueren, Fundstuecke, Wachs).
+- **Reichweite:** Ernte-Hieb wie das Kreuz, `Aim.REACH` 3,5 m Kamera-Ziel, nur was der Strahl trifft (Baum in 6 m oder seitlich: nichts, getestet). Kreatur: 2,6 m, halber Winkel 37 Grad.
+- **Schaden:** Axt **2**, Fackel **1**, leere Hand 0. Dafuer hat die Kreatur jetzt 6 statt 3 Trefferpunkte (HP-Skala verdoppelt): drei Axt- oder sechs Fackeltreffer, wie bisher drei Axttreffer.
+- Tests: `_test_hand_tool` (echte `InputEventMouseButton` an `HandTool._unhandled_input`; headless meldet nie "gefangen", daher `force_captured` wie beim Builder), `tools/creature_check.sh` (echte Welt, Bildvergleich). Hieb sichtbar: Axt schwingt (T59), Pose unterscheidet sich von Ruhe.
+- Grenze: Der Hieb erntet nur mit der Axt sofort; es gibt keinen Schlag auf Bauteile.
+
+**Umsetzung T61-Nachtrag (20.11.2026):**
+- **Aufblitzen:** Zustand `flash` 0,15 s (`Creatures.FLASH_S`), Koerper-Shader (INSTANCE_CUSTOM) mischt hell und laesst ihn leuchten; klingt linear ab. Test: nach Treffer 1,0, nach 0,05 s dazwischen, nach 0,17 s 0; ein Hieb ins Leere (anderer Blick oder 6 m) setzt **kein** Aufblitzen und kein Signal.
+- **Rueckstoss:** 1,5 m (`KNOCKBACK`), Abstand zum Spieler 1,73 -> 3,23 m; wird an Hindernissen kuerzer.
+- **Klang:** `Sfx.hit()` (dumpfer Schlag + Rauschen, 0,22 s), `Creatures.hit_landed` -> `Feedback.on_creature_hit` mit leichtem Kamerawackeln; WAV in `tools/sounds.sh`.
+- **Lebensanzeige:** Balken ueber der Kreatur (Billboard-Shader, 3 Abschnitte = 3 Axttreffer), sichtbar innerhalb 8 m (`BAR_R`), verschwindet bei Tod. Render `renders/46_hit_feedback.png`: Kreatur im Treffermoment (hell, 2 von 3 Abschnitten), 72727 Pixel Unterschied zur Ruhe.
+
 ## T62 — Eine Fackel, zwei Verwendungen
 
 Befund: Es gibt zwei Fackel-Rezepte — eines als Werkzeug für die Hand und eines
@@ -1776,6 +1789,12 @@ Abnahme:
   dass Module verschwinden (Migration oder Umbenennung, im Bericht erklärt).
 - HUD/Hand-Anzeige nennt weiterhin klar „Fackel".
 
+**Umsetzung T62 (20.11.2026):**
+- Es gibt nur noch das Bau-Rezept `torch` (1 Holz + 1 Faser, Werkbank; `data/recipes.gd`). Die Handfackel hat kein eigenes Rezept mehr: `HandTool.TOOLS[torch]` verweist darauf (`recipe`), Kosten und Freischaltung kommen von dort. Im Panel-Werkzeugblock steht nur noch die Axt (`PANEL_ORDER`), Fackel einmal im Rezeptbaum.
+- **Q** stellt die Fackel beim ersten Wechsel zum Rezeptpreis her (Meldung "Fackel hergestellt ..." oder der Grund, z. B. "Fehlt: Faser 1"/"Werkbank noetig") und nimmt sie in die Hand; danach wie gehabt. **Setzen** im Baumodus (steht, oder haengt per `wall_variant` an der Wand) kostet das Rezept je Stueck. Beide leuchten nachts (Energie 1,40 um 22:00, 0 um 13:00, getestet).
+- **Alte Staende:** Spielstaende speichern Bauteil-IDs `torch`/`walltorch` und `hand.owned` unveraendert; beides bleibt gueltig, `walltorch` ist weiter ein verstecktes Rezept (nur Setzart). Es verschwindet kein Modul, keine Migration noetig. Ein alter Stand mit `owned: torch` behaelt die Handfackel.
+- Grenze: Die Handfackel ist, einmal hergestellt, dauerhaft (nicht verbrauchbar); jede gesetzte Fackel kostet neu.
+
 ## T63 — Schneetreiben abstimmen
 
 Befund: Im Schneetreiben sieht man schlecht (zu viele Flocken), und es dauert
@@ -1792,6 +1811,13 @@ Abnahme:
 - Ernte- und Bauzeiten sind im Schnee **nicht** verändert (Test: gleiche Dauer
   bei klar und bei Schnee) — falls sie es heute sind, ist das der Fehler.
 - Bilder `45_snow_before` / `45_snow_after` im selben Blick.
+
+**Umsetzung T63 (20.11.2026):** (`tools/snow_check.sh --tag before|after`)
+- Flocken **4000 -> 2000** (`SNOW_N`), Fallgeschwindigkeit **1,3 -> 0,9 m/s** (`SNOW_FALL`, Uniform im Shader, CPU-Spiegel gleich), Schneedecke `SNOW_GROW` **0,5 -> 2,4** je Spielstunde bei Schnee 1,0.
+- Decke nach 20 Spielminuten Schneefall: **vorher 0,15 (mild) / 0,16 (kalt), nachher 0,79 / 0,80**; nach 30 Minuten kalt 0,25 -> 1,00. Gilt bei Staerke 1,0; bei schwachem Schnee entsprechend langsamer.
+- Ernte-/Bauzeiten: schon vorher unabhaengig vom Wetter (Fehler lag nicht vor). Test im Check: `harvest_time` fuer alle Arten mit/ohne Axt und echte `begin_work`-Dauer bei klar und Schnee identisch (0,4 s Holz mit Axt).
+- Bilder `45_snow_before.png` / `45_snow_after.png`, gleicher Blick, Decke wie jeweils nach 20 Minuten (vorher 0,16, nachher 0,80).
+- `rain_cover_check`: Schwelle fuer Flockenanteil im Freiland angepasst (0,003 -> 0,0015), weil nur noch halb so viele Flocken fallen.
 
 ### T61-Nachtrag — Treffer müssen sichtbar sein
 

@@ -119,6 +119,6 @@ func _initialize() -> void:
 		var out_off: float = res["out"][1]
 		check("T53 %s: Innenraum ohne Abdeckung nass (Kontrolle)" % kind, in_off > (0.003 if kind == &"rain" else 0.0001), "%.4f" % in_off)
 		check("T53 %s: Innenraum mit Abdeckung trocken" % kind, in_on < 0.1 * in_off + 0.0005, "%.4f gegen %.4f" % [in_on, in_off])
-		check("T53 %s: Freiland unveraendert" % kind, out_on > 0.003 and absf(out_on - out_off) < 0.25 * out_off, "%.4f gegen %.4f" % [out_on, out_off])
+		check("T53 %s: Freiland unveraendert" % kind, out_on > (0.003 if kind == &"rain" else 0.0015) and absf(out_on - out_off) < 0.25 * out_off, "%.4f gegen %.4f" % [out_on, out_off])
 	print("INFO T53 Bildbereich ", inner)
 	quit(1 if fails > 0 else 0)

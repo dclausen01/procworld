@@ -11,14 +11,15 @@ extends Node3D
 
 const SEG_H := 6.0              ## Spielstunden je Wetterabschnitt
 const TRANS_H := 1.0            ## Uebergang am Abschnittsanfang
-const SNOW_GROW := 0.5          ## Schneedecke je Spielstunde bei Schnee 1.0
+const SNOW_GROW := 2.4          ## Schneedecke je Spielstunde bei Schnee 1.0 (T63: vorher 0,5; nach 20 Spielminuten ca. 0,8)
 const SNOW_MELT := 0.04         ## Grundtauen je Spielstunde
 const RAIN_MELT := 0.15         ## zusaetzliches Tauen je Spielstunde bei Regen 1.0
 const STEP_H := 0.05            ## groesster Fortschreibungsschritt der Schneedecke (Spielstunden)
 const FOG_RAIN := 260.0         ## Nebelende (m) bei Regen 1.0; klar: Basiswert der Umgebung
 const FOG_SNOW := 360.0
 const RAIN_N := 5000
-const SNOW_N := 4000
+const SNOW_N := 2000            ## T63: vorher 4000 (bessere Sicht)
+const SNOW_FALL := 0.9          ## T63: Fallgeschwindigkeit der Flocken in m/s, vorher 1,3
 const BOX := Vector3(36.0, 22.0, 36.0)   ## Niederschlagsquader um die Kamera
 const CLOUD_Y := 900.0
 const CLOUD_SPEED_MIN := 4.0     ## T51: Wolkenzug in m/s bei Windstaerke 0 ...
@@ -313,7 +314,7 @@ func covered_at(p: Vector3) -> bool:
 static func particle_pos(id: int, t: float, cam: Vector3, is_rain: bool) -> Vector3:
 	var fid := float(id)
 	var r := Vector3(_h1(fid + 0.1), _h1(fid * 1.7 + 3.3), _h1(fid * 2.9 + 8.1))
-	var fall := 14.0 if is_rain else 1.3
+	var fall := 14.0 if is_rain else SNOW_FALL
 	var k := 0.4 if is_rain else 1.0
 	var vel := Vector3(2.0 * k, -fall, 1.0 * k)
 	var q := r * BOX + vel * t - cam
@@ -355,6 +356,7 @@ func _build_visuals() -> void:
 	_snow_mat = ShaderMaterial.new()
 	_snow_mat.shader = load("res://shaders/precip.gdshader")
 	_snow_mat.set_shader_parameter("rain", false)
+	_snow_mat.set_shader_parameter("snow_fall", SNOW_FALL)
 	_rain_mi = _make_precip("Rain", _rain_mat, RAIN_N)
 	_snow_mi = _make_precip("Snow", _snow_mat, SNOW_N)
 
