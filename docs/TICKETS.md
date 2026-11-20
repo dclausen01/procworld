@@ -1860,3 +1860,11 @@ Abnahme:
 - Wird die Taste losgelassen oder das Ziel verlassen, bricht der Fortschritt
   sichtbar zurück (Test).
 - Mit der Axt (Linksklick) entfällt die Wartezeit — das ist T61 und bleibt so.
+
+**Umsetzung T63-Nachtrag (20.11.2026):** (`tools/harvest_check.sh`, Test `T63n` in `_test_hand_tool`)
+- **Messung klar gegen Schnee:** gemessen am echten Erntevorgang (`advance_work`) bei erzwungenem Wetter, je Fall **drei Laeufe** mit Bildschritt 1/30, 1/60 und 1/144 s. Ergebnis (s, klar = Schnee in jedem Lauf): leere Hand Holz/Stein/Faser 1,200 / 1,200 / 1,201; Axt Holz 0,433 / 0,417 / 0,403, Stein 0,933 / 0,900 / 0,903, Faser 0,633 / 0,600 / 0,604. **Groesste Abweichung klar gegen Schnee 0,00 %** (Grenze 5 %). Die kleinen Unterschiede zwischen den drei Laeufen stammen vom Bildschritt (bis zu einem Schritt Quantisierung), nicht vom Wetter. Messfehler-These: **widerlegt**.
+- **Rueckmeldungs-These bestaetigt, plus eine Fehlerquelle der Messung:** die „4,4 s“ aus dem Ticket sind Echtzeit unter llvmpipe (ein Bild dauert dort ca. 0,6 s), die Spieldauer ohne Werkzeug ist 1,2 s. Beides zusammen fuehlte sich traege an, solange nichts zu sehen war.
+- **Sofortige Rueckmeldung (E halten):** Fortschrittsring um das Kreuz (Gelb, 20 px, im Uhrzeigersinn von oben), Zielobjekt wackelt (`Vegetation.set_node_wobble`, Kippen um den Fusspunkt, 9 Hz, Ausschlag wachsend, Busch bis 0,07 rad, Baum 0,025 rad, Fels 0,03 rad). Bildbeleg (`renders/47_harvest_progress.png`): bei Fortschritt 0,42 sind 212 gelbe Ringpixel da (Ruhe 0); zwei Wackelphasen unterscheiden sich am Objekt in 7855 Pixeln (Ausschlag -0,009 -> 0,023 rad).
+- **Abbruch:** Taste E loslassen oder wegsehen bricht ab; Wackeln endet sofort, der Ring faellt in 0,3 s auf 0 zurueck (Bild: 212 -> 123 -> 0 Ringpixel bei Fortschritt 0,42 -> 0,24 -> 0), das Objekt bleibt unberuehrt. Mit Axt (Linksklick, T61) entfaellt die Wartezeit.
+- **Verhaltensaenderung:** E muss fuer das zeitliche Ernten **gehalten** werden (vorher genuegte ein Tippen). Ohne Halten kein Fortschritt. `hand_check` wurde darauf umgestellt (E gehalten statt gedrueckt-und-losgelassen); Ernten ohne `timed` (API, Tests) bleibt sofort.
+- Grenzen: Wackeln ist ein Kippen der Instanz im MultiMesh (kein Rauschen der Krone, keine Partikel). Der Ring zeigt nur den Erntevorgang, nicht den Hieb auf Kreaturen.

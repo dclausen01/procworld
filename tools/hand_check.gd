@@ -18,8 +18,8 @@ func shot() -> Image:
 	await frames(4)
 	return root.get_viewport().get_texture().get_image()
 
-func key(code: int) -> void:
-	for pressed in [true, false]:
+func key(code: int, release: bool = true) -> void:
+	for pressed in ([true, false] if release else [true]):
 		var ev := InputEventKey.new()
 		ev.keycode = code as Key
 		ev.physical_keycode = code as Key
@@ -153,7 +153,7 @@ func _initialize() -> void:
 	player.camera.look_at(bp + Vector3(0, 0.3, 0))
 	await frames(3)
 	var fiber0: int = w.inventory.count(&"fiber")
-	key(KEY_E)
+	key(KEY_E, false)   # T63-Nachtrag: E gehalten (Loslassen bricht ab)
 	await frames(2)
 	check("T59 E startet den Vorgang (nicht sofort geerntet)", g.is_working() and w.inventory.count(&"fiber") == fiber0, "arbeitet %s" % g.is_working())
 	var t0 := Time.get_ticks_msec()

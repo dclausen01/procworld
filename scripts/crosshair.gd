@@ -18,6 +18,7 @@ var player: Node3D
 var ui: GameUi
 var debug_panel: DebugPanel
 var state: StringName = &"none"   ## off / none / harvest / door / hive / build
+var progress := 0.0                 ## T63-Nachtrag: Ernte-Fortschritt 0..1 als Ring um das Kreuz
 var _drawn: StringName = &""
 var _drawn_size := Vector2.ZERO
 
@@ -59,6 +60,10 @@ static func style_of(s: StringName) -> Dictionary:
 
 func _process(_delta: float) -> void:
 	state = compute_state()
+	var pr := gathering.progress_display() if gathering != null else 0.0
+	if not is_equal_approx(pr, progress):
+		progress = pr
+		queue_redraw()
 	visible = state != &"off"
 	if state != _drawn or size != _drawn_size:
 		_drawn = state
@@ -82,3 +87,7 @@ func _draw() -> void:
 			draw_line(c + o + d * gap, c + o + d * (gap + ln), cc, w)
 		if st["ring"] > 0.0:
 			draw_arc(c + o, st["ring"], 0.0, TAU, 28, cc, w * 0.6)
+	if progress > 0.0:
+		var r := 20.0
+		draw_arc(c + Vector2(1, 1), r, 0.0, TAU, 40, COL_SHADOW, 5.0)
+		draw_arc(c, r, -PI * 0.5, -PI * 0.5 + TAU * clampf(progress, 0.0, 1.0), 40, COL_VALID, 4.0)

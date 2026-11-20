@@ -4332,6 +4332,48 @@ func _test_hand_tool() -> void:
 	player.camera.look_at(feet + Vector3(5, 1.7, 0))
 	click.call()
 	_expect(g.is_ready(nid), "T61: Hieb erntet den Baum neben dem Kreuz")
+	# T63-Nachtrag: Fortschritt, Wackeln, Abbruch beim Loslassen (E halten)
+	hand.select(&"")
+	hand.force_captured = true
+	var wpt := Vector3(feet.x, f.height_at(feet.x, feet.z - 2.5), feet.z - 2.5)
+	g._add(&"fiber", wpt, g.indices[g.kinds.find(&"fiber")])
+	var wid := g.kinds.size() - 1
+	player.camera.look_at(wpt + Vector3(0, 0.5, 0))
+	var e_up := InputEventKey.new()
+	e_up.physical_keycode = KEY_E
+	e_up.pressed = false
+	g.advance_work(0.5)   # Rest eines frueheren Abbruchs auslaufen lassen
+	_expect(g.progress_display() == 0.0 and g.wobble_angle == 0.0, "T63n: Fortschritt in Ruhe nicht 0")
+	g._unhandled_input(e_key)
+	var maxw := 0.0
+	g.advance_work(0.3)
+	maxw = maxf(maxw, absf(g.wobble_angle))
+	g.advance_work(0.03)
+	maxw = maxf(maxw, absf(g.wobble_angle))
+	var p_mid := g.progress_display()
+	_expect(g.is_working() and p_mid > 0.2 and p_mid < 0.5 and maxw > 0.005, "T63n: Fortschritt %.2f und Wackeln %.3f rad sofort nach dem Start (leere Hand 1,2 s)" % [p_mid, maxw])
+	g._unhandled_input(e_up)
+	_expect(not g.is_working() and g.is_ready(wid) and g.wobble_angle == 0.0 and g.progress_display() > 0.9 * p_mid, "T63n: Loslassen bricht nicht ab (Fortschritt %.2f)" % g.progress_display())
+	g.advance_work(0.15)
+	var p_half := g.progress_display()
+	g.advance_work(0.2)
+	_expect(p_half < p_mid * 0.7 and p_half > 0.0 and g.progress_display() == 0.0, "T63n: Fortschritt faellt nicht sichtbar zurueck (%.2f -> %.2f -> %.2f)" % [p_mid, p_half, g.progress_display()])
+	# Weggesehen bricht ebenfalls sichtbar zurueck
+	g._unhandled_input(e_key)
+	g.advance_work(0.3)
+	player.camera.look_at(feet + Vector3(5, 1.7, 0))
+	g.advance_work(0.05)
+	_expect(not g.is_working() and g.progress_display() > 0.0 and g.wobble_angle == 0.0, "T63n: Wegsehen: Fortschritt springt auf 0 (%.2f)" % g.progress_display())
+	g.advance_work(0.4)
+	hand.force_captured = false
+	# Dauer bleibt: vollstaendig halten erntet nach 1,2 s
+	player.camera.look_at(wpt + Vector3(0, 0.5, 0))
+	g._unhandled_input(e_key)
+	var el := 0.0
+	while g.is_working() and el < 3.0:
+		g.advance_work(1.0 / 60.0)
+		el += 1.0 / 60.0
+	_expect(not g.is_ready(wid) and absf(el - 1.2) < 0.05, "T63n: Dauer %.2f s bei gehaltener Taste" % el)
 	# E bleibt: mit Axt in der Hand weiter zeitlich
 	player.camera.look_at(near_pt + Vector3(0, 0.8, 0))
 	g._unhandled_input(e_key)

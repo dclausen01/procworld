@@ -420,6 +420,26 @@ func set_node_active(kind: StringName, idx: int, active: bool) -> void:
 		t = Transform3D(Basis().scaled(Vector3.ZERO), t.origin)
 	slot[0].multimesh.set_instance_transform(slot[1], t)
 
+## T63-Nachtrag: Knoten `idx` kippt um `angle` (rad) um eine waagrechte Achse (Richtung `dir`, xz) durch den Fusspunkt (Wackeln beim Ernten).
+## angle 0 stellt die Ruhelage wieder her. Gibt true, wenn der Knoten aktiv war.
+func set_node_wobble(kind: StringName, idx: int, angle: float, dir: Vector2 = Vector2.RIGHT) -> bool:
+	var xf: Array[Transform3D]
+	match kind:
+		&"wood":
+			xf = tree_xf
+		&"stone":
+			xf = rock_xf
+		_:
+			kind = &"fiber"
+			xf = bush_xf
+	var t := xf[idx]
+	if angle != 0.0:
+		var axis := Vector3(-dir.y, 0.0, dir.x).normalized()
+		t.basis = Basis(axis, angle) * t.basis
+	var slot := slot_of(kind, idx)
+	slot[0].multimesh.set_instance_transform(slot[1], t)
+	return true
+
 ## [MultiMeshInstance3D der Variante, Index darin] für Knoten `idx` (Ernte).
 func slot_of(kind: StringName, idx: int) -> Array:
 	return [variant_nodes[kind][_var[kind][idx]], _loc[kind][idx]]

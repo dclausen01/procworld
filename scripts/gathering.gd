@@ -25,6 +25,13 @@ var camera: Camera3D
 var hand: HandTool
 var timed := false
 var _work := {}
+const BACK_S := 0.3               ## T63-Nachtrag: so lange laeuft der Fortschritt nach Abbruch sichtbar zurueck
+const WOBBLE_HZ := 9.0
+const WOBBLE_AMP := {&"wood": 0.025, &"stone": 0.0, &"fiber": 0.07}   ## rad bei Fortschritt 1 (Felsen: Zittern ueber die Hoehe, siehe `wobble_angle`)
+var _back_from := 0.0             ## Fortschritt beim Abbruch, laeuft in BACK_S auf 0
+var _back_t := 0.0
+var wobble_angle := 0.0           ## aktueller Ausschlag des Zielobjekts (rad), 0 in Ruhe
+var _wob_t := 0.0
 ## Optional (T38): E gehoert einer Tuer in Reichweite; dann erntet Gathering nicht, egal in welcher Reihenfolge die Knoten E bekommen.
 var builder: Builder
 var clock := 0.0
@@ -183,27 +190,64 @@ func work_progress() -> float:
 	return 1.0 - float(_work["left"]) / maxf(float(_work["total"]), 1e-6) if not _work.is_empty() else 0.0
 
 ## Vorgang um dt fortschreiben: Hiebe wiederholen, abbrechen, wenn das Ziel nicht mehr unter dem Kreuz liegt, am Ende ernten.
+## T63-Nachtrag: das Zielobjekt wackelt mit wachsendem Ausschlag; Abbruch laesst den Fortschritt sichtbar zurueckfallen.
 func advance_work(dt: float) -> void:
 	if _work.is_empty():
+		if _back_t > 0.0:
+			_back_t = maxf(_back_t - dt, 0.0)
 		return
 	if camera != null:
 		var tgt := Aim.resolve(camera.global_position, -camera.global_transform.basis.z, self, builder)
 		if tgt["kind"] != &"harvest" or tgt["id"] != _work["id"]:
-			_work = {}
+			cancel_work()
 			return
 	_work["left"] -= dt
 	if _work["left"] <= 0.0:
 		var id: int = _work["id"]
+		_wobble(id, 0.0)
 		_work = {}
 		harvest_id(id)
-	elif hand != null and not hand.is_swinging():
-		hand.swing()
+	else:
+		_wob_t += dt
+		_wobble(_work["id"], work_progress())
+		if hand != null and not hand.is_swinging():
+			hand.swing()
+
+## Erntevorgang abbrechen (Taste losgelassen, weggesehen): Wackeln aus, Fortschritt faellt in BACK_S zurueck.
+func cancel_work() -> void:
+	if _work.is_empty():
+		return
+	_back_from = work_progress()
+	_back_t = BACK_S
+	_wobble(_work["id"], 0.0)
+	_work = {}
+
+## Fortschritt fuer die Anzeige: laufend = work_progress, nach Abbruch auf 0 zurueckfallend.
+func progress_display() -> float:
+	if not _work.is_empty():
+		return work_progress()
+	return _back_from * (_back_t / BACK_S) if _back_t > 0.0 else 0.0
+
+func _wobble(id: int, p: float) -> void:
+	var kind := kinds[id]
+	var a := 0.0
+	if p > 0.0:
+		var amp: float = WOBBLE_AMP.get(kind, 0.03)
+		if kind == &"stone":
+			amp = 0.03
+		a = sin(_wob_t * WOBBLE_HZ * TAU) * amp * (0.4 + 0.6 * p)
+	wobble_angle = a
+	if vegetation != null and regrow_at[id] <= 0.0:
+		vegetation.set_node_wobble(kind, indices[id], a, Vector2(1.0, 0.3))
 
 func _process(delta: float) -> void:
 	advance(delta)
 	advance_work(delta)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and not event.pressed and event.physical_keycode == KEY_E and timed:
+		cancel_work()   # T63-Nachtrag: Taste loslassen bricht ab
+		return
 	if player != null and not blocked and event is InputEventKey and event.pressed and not event.echo \
 			and event.physical_keycode == KEY_E:
 		if camera != null:
