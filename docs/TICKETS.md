@@ -1580,3 +1580,61 @@ Abnahme:
 - Render `41_window_inside`: Blick von innen durch das Fenster nach draußen,
   Landschaft sichtbar.
 - Rezept Stufe 1, Kosten im Bericht; Panel zeigt es korrekt in der Werkbank-Stufe.
+
+
+# M9 — Gegner und Werkzeuge (Entscheidungen Dennis, 20.11.2026)
+
+Entschieden: Wildtiere zuerst; Gegner auch tagsüber, aber **örtlich gebunden**
+(Revier, nicht weltweit); Kampf mit dem, was man trägt (Axt, Fackel);
+Werkzeuge müssen **sichtbar getragen** werden; bei Niederlage nur **Ohnmacht**
+ohne Materialverlust.
+
+## T58 — Wildtiere (Rehe und Hasen)
+
+Ziel: Die Welt wirkt lebendig. Rehe und Hasen halten sich in Wiesen und an
+Waldrändern auf, fliehen vor dem Spieler und richten keinen Schaden an.
+Kein Kampf, kein Loot.
+
+Abnahme:
+- Tiere sind deterministisch aus dem Seed verteilt (Zahl im Bericht), halten sich
+  in geeigneten Biomen auf (nicht im Wasser, nicht auf Schneegipfeln).
+- Fluchtverhalten: Test setzt den Spieler in die Nähe, das Tier entfernt sich
+  messbar (Abstand wächst über N Schritte), ohne durch Wände/Gelände zu laufen.
+- Tiere sind keine Hindernisse und blockieren den Spieler nicht.
+- Kosten: Draw-Calls und Bildzeit im Bericht; Tiere laufen auch weit von der
+  Kartenmitte (kein Sichtweiten-Fehler wie in T39).
+- Render `42_wildlife`.
+
+## T59 — Werkzeuge sichtbar tragen
+
+Ziel: Der Spieler sieht in der Hand, was er benutzt — Axt, Fackel oder nichts.
+Beim Schlagen/Ernten bewegt sich das Werkzeug sichtbar.
+
+Abnahme:
+- Eigener Handplatz (Taste Q oder Rad): leer, Axt, Fackel; Auswahl im HUD sichtbar.
+- Das getragene Werkzeug ist im Bild zu sehen (Render `43_tools_hand`, je eine
+  Aufnahme pro Werkzeug; Fläche im unteren Bilddrittel messbar größer als ohne).
+- Beim Ernten/Schlagen gibt es eine kurze Bewegung (Test: Winkel/Position ändert
+  sich über die Dauer des Hiebs und kehrt zurück).
+- Axt und Fackel sind Rezepte der Werkzeugstufe; ohne Werkzeug bleibt Ernten
+  möglich, aber langsamer (Zahl im Bericht).
+- Fackel in der Hand leuchtet nachts (Energie > 0), tags aus.
+
+## T60 — Örtlich gebundene Kreatur (erster Gegner)
+
+Ziel: Ein Gegnertyp, der an ein Revier gebunden ist (z. B. Ruine oder Waldstück),
+tagsüber träge, nachts aktiv. Er meidet Licht, verfolgt den Spieler in Sichtweite
+und greift im Nahkampf an. Der Spieler hat drei Herzen; drei Treffer erledigen
+den Gegner. Bei Verlust der Herzen wird der Spieler **ohnmächtig**: er wacht am
+Startpunkt (oder am Bett, wenn gebaut) wieder auf, **ohne Materialverlust**.
+
+Abnahme:
+- Test: Kreatur bleibt in ihrem Revier (Radius im Bericht), verlässt es nicht.
+- Test: Nähert sich der Spieler einer brennenden Fackel, hält die Kreatur
+  messbar Abstand (Distanz größer als ohne Licht).
+- Test: drei Treffer mit getragenem Werkzeug erledigen sie; ohne Werkzeug kein
+  Schaden (oder deutlich weniger, Zahl im Bericht).
+- Test: Ohnmacht setzt den Spieler an den Startpunkt zurück, Inventar bleibt
+  unverändert.
+- Nachts häufiger/aktiver als tagsüber (Messung über simulierte Zeit).
+- Render `44_creature`.
