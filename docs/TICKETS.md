@@ -1646,3 +1646,27 @@ Abnahme:
   unverändert.
 - Nachts häufiger/aktiver als tagsüber (Messung über simulierte Zeit).
 - Render `44_creature`.
+
+
+## T54-Nachtrag — Das Kreuz muss das Ziel zeigen, nicht nur die Reichweite
+
+Befund bei der Abnahme: Das Kreuz färbt sich gelb, sobald irgendein Busch in
+Reichweite **um den Spieler** liegt — auch wenn er seitlich oder hinter ihm steht.
+Dennis' Wunsch war „sehen, wo man Aktionen genau ausführt". Das ist mit dem
+Abstands-Radius nicht erfüllt. Meine Abnahmeformulierung („Busch in Reichweite")
+war zu weich; das geht auf mich.
+
+Ziel: Zielbestimmung über den Strahl aus der Bildmitte (Blickrichtung). Ernten,
+Tür öffnen und Wachs sammeln wirken auf das Objekt **unter dem Kreuz**, sofern
+es in Reichweite ist. Das Kreuz zeigt genau dieses Objekt an.
+
+Abnahme:
+- Test mit zwei Büschen: einer unter dem Kreuz, einer seitlich in gleicher
+  Reichweite — E erntet den unter dem Kreuz.
+- Test: nur seitlicher Busch, Blick ins Leere — Kreuz bleibt neutral, E erntet
+  nichts.
+- Test: Busch unter dem Kreuz, aber zu weit weg (z. B. 6 m) — Kreuz neutral,
+  E erntet nichts.
+- Reichweite und Blickrichtungs-Toleranz im Bericht (Winkelgrad), damit klar
+  ist, wie genau man zielen muss.
+- Bestehende T54-Checks (Position, Sichtbarkeit bei offenem Panel) bleiben grün.
