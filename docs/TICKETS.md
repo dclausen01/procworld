@@ -1415,3 +1415,63 @@ Abnahme:
 - Herbsttoenung `Color(1.85, 0.55, 0.36)` (vorher 1.30/0.80/0.55); Gelaende-Shader: Toenungsmaske im Herbst staerker (`mask_gain = 10 + 60 * clamp(tint.r - 1, 0, 1)`, sonst unveraendert 10), damit auch schwaecher gruene Flaechen mitgehen. Grenze: Der T47-Test "Toenung springt" (<= 0,2 je Tag) deckelt die Staerke der Toenung.
 - Messung (`season_check`): Rot/Gruen Herbst 1,070 gegen Sommer 0,677 (Faktor 1,58, Soll 1,35); gelb-orange Vegetationspixel 61 % (Soll 15 %), Fruehling/Sommer/Winter unter 0,2 %.
 - Fruehling, Sommer, Winter: Renders pixelgleich zu vorher. Blumen im Herbst weiter 0,35.
+
+
+# M7 — Fünfte Spielrunde (20.11.2026)
+
+## T50 — Zeit und Jahreszeit im Spiel einstellen (Testwerkzeug)
+
+Dennis will gezielt ausprobieren: Jahreszeit wechseln, Uhrzeit setzen, Wetter
+erzwingen, ohne im Code zu wischen. Das ist ein Werkzeug, kein Spielinhalt —
+es darf die normale Bedienung nicht stören.
+
+Ziel: Ein Debug-Menü (z. B. F3) mit Uhrzeit (Schieber oder +/−), Jahreszeit
+(Frühling/Sommer/Herbst/Winter), Wetter (klar/Regen/Schnee) und einem Schalter
+für freies Wetter. Änderungen wirken sofort im laufenden Spiel.
+
+Abnahme:
+- Eingabetest: F3 öffnet und schließt, Uhrzeit lässt sich auf 2:00 und 22:00
+  setzen (Sonnenstand/Lichter folgen im Test messbar), Jahreszeit wechselt und
+  der Vegetationszustand ändert sich messbar, Wetter erzwingbar.
+- Das Debug-Menü schreibt nichts in den Spielstand (Spielstand bleibt gültig) —
+  außer der geänderten Zeit, die ohnehin gespeichert wird.
+- Normalbetrieb unverändert: ohne F3 sieht und merkt man nichts davon.
+- Render `34_debug_panel`.
+
+## T51 — Wolken: Bewegung, Auflösung, Verdichtung
+
+Rückmeldung: Wolken bewegen sich bei 2-Stunden-Tagen kaum. Bei Wind sollen sie
+schneller ziehen, bei Schönwetter dünner werden und sich auflösen, vor Regen und
+Schnee dichter werden.
+
+Ziel: Wolken sind ein sichtbarer Zustand, der dem Wetter folgt — nicht eine
+statische Textur am Himmel.
+
+Abnahme:
+- Bewegung messbar: zwischen zwei Bildern 20 s auseinander verschiebt sich das
+  Wolkenmuster um eine messbare Strecke; bei dreifacher Windstärke mindestens
+  doppelt so weit.
+- Deckung folgt dem Wetter: klar < 25 %, Regen und Schnee > 60 % (Flächenanteil
+  Wolkenpixel im Himmelsbereich gemessen).
+- Vor einem Wetterwechsel wird es dichter (Messung 3 Spielstunden vor Regen
+  höher als 12 Stunden davor).
+- Kosten: höchstens +5 % Bildzeit; keine neue Texturdatei nötig.
+- Render `35_clouds_clear` und `35_clouds_rain`.
+
+## T52 — Leichte Textur auf den Bauteilen
+
+Rückmeldung: Bau-Module wirken als glatte Flächen. Eine leichte Textur soll sie
+materialiger machen.
+
+Ziel: Prozedurale, sehr zurückhaltende Maserung auf Holz- und Steinbauteilen —
+Holz mit Faserrichtung, Stein mit feinem Korn, Mörtel/Kanten leicht abgedunkelt.
+Kein Fototextur-Look, kein Stilbruch zur übrigen Low-Poly-Welt, keine
+Texturdateien (Shader-Rauschen).
+
+Abnahme:
+- Render-Vergleich `36_modules_plain` gegen `36_modules_textured`: mittlere lokale
+  Kontraststreuung auf Bauteilflächen steigt messbar (mindestens Faktor 1,5),
+  Gesamthelligkeit bleibt ±10 %.
+- Holz und Stein sind unterscheidbar (Farbton/Maserung), Kanten bleiben klar.
+- Draw-Calls unverändert, Bildzeit höchstens +10 %.
+- Möbel, Türblatt und Werkbank nutzen dieselbe Materiallogik.
