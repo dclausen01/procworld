@@ -4011,19 +4011,52 @@ func _test_creatures() -> void:
 	var eye: Vector3 = Vector3(hk.x + 1.8, ek["pos"].y + 1.7, hk.z)
 	var dir: Vector3 = (ek["pos"] + Vector3(0, 0.8, 0) - eye).normalized()
 	_expect(cx.player_strike(eye, dir, 0) == -1 and ek["hp"] == Creatures.HP, "T60: leere Hand (Schaden 0) verletzt")
-	_expect(cx.player_strike(eye, -dir, 1) == -1 and cx.player_strike(eye + Vector3(5, 0, 0), dir, 1) == -1 and ek["hp"] == Creatures.HP, "T60: Hieb trifft hinter dem Spieler oder aus 6 m")
+	_expect(cx.player_strike(eye, -dir, 2) == -1 and cx.player_strike(eye + Vector3(5, 0, 0), dir, 2) == -1 and ek["hp"] == Creatures.HP, "T60: Hieb trifft hinter dem Spieler oder aus 6 m")
 	var p_before: Vector3 = ek["pos"]
-	_expect(cx.player_strike(eye, dir, 1) == 0 and ek["hp"] == 2 and ek["state"] == &"stun", "T60: erster Treffer (hp %d, %s)" % [ek["hp"], ek["state"]])
+	_expect(cx.player_strike(eye, dir, 2) == 0 and ek["hp"] == 4 and ek["state"] == &"stun", "T60: erster Treffer (hp %d, %s)" % [ek["hp"], ek["state"]])
 	_expect(Vector2(ek["pos"].x - p_before.x, ek["pos"].z - p_before.z).length() > 0.5, "T60: kein Rueckstoss")
 	ek["state"] = &"rest"
 	var eye2: Vector3 = Vector3(ek["pos"].x + 1.8, ek["pos"].y + 1.7, ek["pos"].z)
 	var dir2: Vector3 = (ek["pos"] + Vector3(0, 0.8, 0) - eye2).normalized()
-	_expect(cx.player_strike(eye2, dir2, 1) == 0 and ek["hp"] == 1 and ek["state"] == &"stun", "T60: zweiter Treffer (hp %d)" % ek["hp"])
+	_expect(cx.player_strike(eye2, dir2, 2) == 0 and ek["hp"] == 2 and ek["state"] == &"stun", "T60: zweiter Treffer (hp %d)" % ek["hp"])
 	ek["state"] = &"rest"
 	var eye3: Vector3 = Vector3(ek["pos"].x + 1.8, ek["pos"].y + 1.7, ek["pos"].z)
 	var dir3: Vector3 = (ek["pos"] + Vector3(0, 0.8, 0) - eye3).normalized()
 	var alive0 := cx.alive_count()
-	_expect(cx.player_strike(eye3, dir3, 1) == 0 and ek["state"] == &"dead" and cx.alive_count() == alive0 - 1, "T60: dritter Treffer erledigt sie nicht (%s)" % ek["state"])
+	_expect(cx.player_strike(eye3, dir3, 2) == 0 and ek["state"] == &"dead" and cx.alive_count() == alive0 - 1, "T60: dritter Treffer erledigt sie nicht (%s)" % ek["state"])
+	# T61-Nachtrag: Trefferrueckmeldung auf einer frischen Kreatur (Aufblitzen, Rueckstoss, Signal, Lebensanzeige) und Gegenprobe
+	var cf := _make_creatures(f, ru, Vitals.new())
+	cf.night = 0.0
+	var cf_hits := []
+	cf.hit_landed.connect(func(i, killed, _pos): cf_hits.append([i, killed]))
+	var ef := cf.list[0]
+	var hf: Vector3 = ef["home"]
+	ef["pos"] = Vector3(hf.x, f.height_at(hf.x, hf.z), hf.z)
+	ef["state"] = &"rest"
+	ef["t"] = 99.0
+	var eyef := Vector3(hf.x + 1.8, ef["pos"].y + 1.7, hf.z)
+	var dirf: Vector3 = (ef["pos"] + Vector3(0, 0.8, 0) - eyef).normalized()
+	cf.advance(0.05, Vector3(hf.x + 1.8, ef["pos"].y, hf.z), [])
+	_expect(cf.bar_visible(0), "T61: Lebensanzeige nah nicht sichtbar")
+	_expect(is_equal_approx(((cf._bars[0].material_override as ShaderMaterial).get_shader_parameter("frac")), 1.0), "T61: Lebensanzeige voll")
+	cf.player_strike(eyef, -dirf, 2)
+	cf.player_strike(eyef + Vector3(5, 0, 0), dirf, 2)
+	_expect(cf.flash_level(0) == 0.0 and cf_hits.is_empty() and ef["hp"] == Creatures.HP, "T61: Hieb ins Leere blitzt auf (Aufhellung %.2f)" % cf.flash_level(0))
+	var pos_f: Vector3 = ef["pos"]
+	_expect(cf.player_strike(eyef, dirf, 2) == 0, "T61: Rueckmeldungstreffer")
+	var kb := Vector2(ef["pos"].x - pos_f.x, ef["pos"].z - pos_f.z).length()
+	var d_before := Vector2(pos_f.x - eyef.x, pos_f.z - eyef.z).length()
+	var d_after := Vector2(ef["pos"].x - eyef.x, ef["pos"].z - eyef.z).length()
+	_expect(cf.flash_level(0) == 1.0, "T61: Aufhellung nach Treffer nicht gesetzt (%.2f)" % cf.flash_level(0))
+	_expect(d_after > d_before + 0.5 and kb > 0.5, "T61: Rueckstoss %.2f m, Abstand zum Spieler %.2f -> %.2f m" % [kb, d_before, d_after])
+	_expect(cf_hits == [[0, false]], "T61: Treffer-Signal (Klang) %s" % str(cf_hits))
+	cf.advance(0.05, eyef, [])
+	_expect(cf.flash_level(0) > 0.0 and cf.flash_level(0) < 1.0, "T61: Aufhellung klingt nicht ab (%.2f)" % cf.flash_level(0))
+	cf.advance(0.12, eyef, [])
+	_expect(cf.flash_level(0) == 0.0, "T61: Aufhellung laeuft nach 0,15 s nicht ab (%.2f)" % cf.flash_level(0))
+	_expect(is_equal_approx(((cf._bars[0].material_override as ShaderMaterial).get_shader_parameter("frac")), float(Creatures.HP - 2) / Creatures.HP), "T61: Lebensanzeige nach Treffer")
+	print("INFO T61-Nachtrag: Rueckstoss %.2f m (Spieler %.2f -> %.2f m), Aufhellung %.2f s, Lebensanzeige sichtbar bis %.0f m, Trefferklang Sfx.hit (%d Samples)" % [kb, d_before, d_after, Creatures.FLASH_S, Creatures.BAR_R, Sfx.hit().size()])
+	cf.free()
 	# kehrt nach RESPAWN_S im Revier zurueck
 	for k in int(Creatures.RESPAWN_S / 1.0) + 2:
 		cx.advance(1.0, far, [])
@@ -4042,7 +4075,7 @@ func _test_creatures() -> void:
 	hw.swing(true)
 	for k in 30:
 		hw.advance(0.02)
-	_expect(got == [1], "T60: Schlag-Signal %s (Axt: 1 Schaden)" % str(got))
+	_expect(got == [2], "T60: Schlag-Signal %s (Axt: 2 Schaden)" % str(got))
 	hw.select(&"")
 	_expect(hw.attack_damage() == 0, "T60: leere Hand hat Schaden")
 	# --- Ohnmacht: Herzen, Schonzeit, Nachwachsen
@@ -4085,7 +4118,7 @@ func _test_creatures() -> void:
 		if not faints.is_empty() and t_faint < 0.0:
 			t_faint = tcur
 	_expect(faints.size() == 1 and t_faint > 2.0 * Creatures.ATTACK_CD and inv_live == inv_snapshot, "T60: Ohnmacht durch Angriffe (Ohnmachten %d, nach %.1f s)" % [faints.size(), t_faint])
-	print("INFO T60: %d Kreaturen (%d Ruinen, Tutorial-Ruine frei); Revier %.0f m (weitester Abstand %.1f m in 20 min); Nacht %.0f m gegen Tag %.0f m je Kreatur in 10 min (%.1fx); ohne Licht Abstand %.1f m und Herzen %d, mit Fackel Abstand %.1f m (Lichtradius %.1f m) und Herzen %d; Axt 1 von %d Trefferpunkten (3 Treffer), leere Hand 0; erste Ohnmacht nach %.1f s" % [c.list.size(), n_sites, Creatures.REVIER_R, maxd, act[1.0], act[0.0], act[1.0] / maxf(act[0.0], 0.001), dmin[false], hearts_after[false], dmin[true], Creatures.LIGHT_R, hearts_after[true], Creatures.HP, t_faint])
+	print("INFO T60: %d Kreaturen (%d Ruinen, Tutorial-Ruine frei); Revier %.0f m (weitester Abstand %.1f m in 20 min); Nacht %.0f m gegen Tag %.0f m je Kreatur in 10 min (%.1fx); ohne Licht Abstand %.1f m und Herzen %d, mit Fackel Abstand %.1f m (Lichtradius %.1f m) und Herzen %d; Axt 2 von %d Trefferpunkten (3 Treffer), leere Hand 0; erste Ohnmacht nach %.1f s" % [c.list.size(), n_sites, Creatures.REVIER_R, maxd, act[1.0], act[0.0], act[1.0] / maxf(act[0.0], 0.001), dmin[false], hearts_after[false], dmin[true], Creatures.LIGHT_R, hearts_after[true], Creatures.HP, t_faint])
 	for x in [c, c2, cx, cy, hw, hand, bf]:
 		x.free()
 
@@ -4235,6 +4268,82 @@ func _test_hand_tool() -> void:
 	hand.select(&"axe")
 	_expect(day_e == 0.0 and night_e > 1.0 and hand.light_energy() == 0.0, "T59: Fackel in der Hand: tags %.2f, nachts %.2f, Axt %.2f" % [day_e, night_e, hand.light_energy()])
 	tod.free()
+	# T61: Linksklick = Hieb (echtes Maus-Ereignis): Axt erntet sofort, Fackel/leere Hand nicht, zu weit nichts
+	var lmb := InputEventMouseButton.new()
+	lmb.button_index = MOUSE_BUTTON_LEFT
+	lmb.pressed = true
+	var strikes := []
+	hand.struck.connect(func(dmg: int):
+		strikes.append(dmg)
+		g.strike_harvest(player.camera.global_position, -player.camera.global_transform.basis.z))
+	hand.force_captured = true
+	var click := func() -> float:
+		while hand.is_swinging():
+			hand.advance(0.02)
+		hand._unhandled_input(lmb)
+		var tt := 0.0
+		while hand.is_swinging() and tt < 1.0:
+			hand.advance(0.02)
+			tt += 0.02
+		return tt
+	var pt3 := Vector3(feet.x, f.height_at(feet.x, feet.z - 2.5), feet.z - 2.5)
+	g._add(&"wood", pt3, tree_idx)
+	var tid3 := g.kinds.size() - 1
+	player.camera.look_at(pt3 + Vector3(0, 0.8, 0))
+	hand.select(&"")
+	strikes.clear()
+	var w3 := inv.count(&"wood")
+	click.call()
+	_expect(strikes.is_empty() and g.is_ready(tid3) and inv.count(&"wood") == w3 and not hand.is_swinging(), "T61: leere Hand schlaegt per Linksklick zu")
+	hand.select(&"torch")
+	var dur_t: float = click.call()
+	_expect(strikes == [HandTool.DAMAGE[&"torch"]] and g.is_ready(tid3) and inv.count(&"wood") == w3 and dur_t > 0.3, "T61: Fackel schlaegt (Schaden %s), erntet aber nicht" % str(strikes))
+	hand.select(&"axe")
+	strikes.clear()
+	var dur: float = click.call()
+	_expect(strikes == [HandTool.DAMAGE[&"axe"]] and not g.is_ready(tid3) and inv.count(&"wood") == w3 + 3 and dur < 0.6 and not g.is_working(), "T61: Axt-Linksklick erntet sofort (Holz %d -> %d, Hieb %.2f s, Ernte-Wartezeit 0,4 s vorher)" % [w3, inv.count(&"wood"), dur])
+	_expect(HandTool.DAMAGE[&"axe"] > HandTool.DAMAGE[&"torch"], "T61: Fackel nicht schwaecher als Axt")
+	# Fels und Busch ebenfalls in einem Hieb
+	var kinds_hit := {}
+	for kd in [&"stone", &"fiber"]:
+		var any_idx := -1
+		for id in g.kinds.size():
+			if g.kinds[id] == kd:
+				any_idx = g.indices[id]
+				break
+		var pk := Vector3(feet.x, f.height_at(feet.x, feet.z - 2.5), feet.z - 2.5)
+		g._add(kd, pk, any_idx)
+		var kid := g.kinds.size() - 1
+		player.camera.look_at(pk + Vector3(0, 0.5, 0))
+		var c0 := inv.count(kd)
+		click.call()
+		kinds_hit[kd] = not g.is_ready(kid) and inv.count(kd) > c0
+	_expect(kinds_hit[&"stone"] and kinds_hit[&"fiber"], "T61: Fels/Busch per Hieb %s" % str(kinds_hit))
+	# zu weit (6 m) und daneben: nichts
+	var far_pt := Vector3(feet.x, f.height_at(feet.x, feet.z - 6.0), feet.z - 6.0)
+	g._add(&"wood", far_pt, tree_idx)
+	var fid := g.kinds.size() - 1
+	player.camera.look_at(far_pt + Vector3(0, 0.8, 0))
+	click.call()
+	_expect(g.is_ready(fid), "T61: Hieb erntet Baum in 6 m")
+	var near_pt := Vector3(feet.x, f.height_at(feet.x, feet.z - 2.5), feet.z - 2.5)
+	g._add(&"wood", near_pt, tree_idx)
+	var nid := g.kinds.size() - 1
+	player.camera.look_at(feet + Vector3(5, 1.7, 0))
+	click.call()
+	_expect(g.is_ready(nid), "T61: Hieb erntet den Baum neben dem Kreuz")
+	# E bleibt: mit Axt in der Hand weiter zeitlich
+	player.camera.look_at(near_pt + Vector3(0, 0.8, 0))
+	g._unhandled_input(e_key)
+	_expect(g.is_working(), "T61: E mit Axt in der Hand erntet nicht mehr")
+	g._work = {}
+	# Maus nicht gefangen (Panel/Menue): kein Hieb
+	hand.force_captured = false
+	var st0 := strikes.size()
+	hand._unhandled_input(lmb)
+	hand.advance(0.3)
+	_expect(strikes.size() == st0, "T61: Klick bei freier Maus schlaegt zu")
+	print("INFO T61: Hieb erntet Baum/Fels/Busch in Aim.REACH %.1f m (Kamera bis Ziel) mit der Axt, Hieb-Dauer %.1f s, Treffer in der Hiebmitte (%.1f s); Schaden Axt %d, Fackel %d, leere Hand 0 (Kreatur %d Trefferpunkte, Reichweite %.1f m, halber Winkel %.0f Grad)" % [Aim.REACH, HandTool.SWING_S, HandTool.SWING_S * 0.5, HandTool.DAMAGE[&"axe"], HandTool.DAMAGE[&"torch"], Creatures.HP, Creatures.REACH, rad_to_deg(acos(Creatures.REACH_COS))])
 	# Spielstand
 	var sw := _sg_world(1337)
 	var d_empty := Savegame.capture(sw["cfg"], sw["pl"], sw["tod"], sw["inv"], sw["b"], sw["g"], null, null, null, hand)

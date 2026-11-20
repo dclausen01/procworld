@@ -10,5 +10,6 @@ func _initialize() -> void:
 			Sfx.to_stream(Sfx.step(s, v)).save_to_wav(dir.path_join("step_%s_%d.wav" % [s, v]))
 	for k in Sfx.HARVESTS:
 		Sfx.to_stream(Sfx.harvest(k)).save_to_wav(dir.path_join("harvest_%s.wav" % k))
+	Sfx.to_stream(Sfx.hit()).save_to_wav(dir.path_join("hit.wav"))
 	print("WAV nach ", dir)
 	quit(0)

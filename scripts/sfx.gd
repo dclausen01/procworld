@@ -153,6 +153,21 @@ static func harvest(kind: StringName) -> PackedFloat32Array:
 				s[i] = band * env
 			return _normalize(s, 0.7)
 
+## T61: Trefferklang: dumpfer Schlag (tiefer Sinus, schnell abfallend) plus kurzes Rauschen.
+static func hit() -> PackedFloat32Array:
+	var r := _rng("hit", 0)
+	var n := int(RATE * 0.22)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var a := _alpha(2500.0)
+	var y := 0.0
+	for i in n:
+		var t := float(i) / float(RATE)
+		y += a * ((r.randf() * 2.0 - 1.0) - y)
+		var f := 70.0 + 160.0 * exp(-t / 0.025)
+		s[i] = 0.9 * sin(TAU * f * t) * exp(-t / 0.07) + 0.7 * y * exp(-t / 0.02)
+	return _normalize(s, 0.9)
+
 static func to_stream(samples: PackedFloat32Array, loop := false) -> AudioStreamWAV:
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS

@@ -27,6 +27,8 @@ var _variant := 0
 var _step_players: Array[AudioStreamPlayer] = []
 var _step_next := 0
 var _harvest_player := AudioStreamPlayer.new()
+var _hit_player := AudioStreamPlayer.new()
+var hits_played := 0
 var _wind_player := AudioStreamPlayer.new()
 var _steps := {}     ## Untergrund -> Array[AudioStreamWAV]
 var _harvests := {}  ## Sorte -> AudioStreamWAV
@@ -58,6 +60,9 @@ func _build_audio() -> void:
 		_step_players.append(sp)
 	_harvest_player.volume_db = -4.0
 	add_child(_harvest_player)
+	_hit_player.stream = Sfx.to_stream(Sfx.hit())
+	_hit_player.volume_db = -3.0
+	add_child(_hit_player)
 	_wind_player.stream = Sfx.to_stream(Sfx.wind(1), true)
 	_wind_player.volume_db = WIND_DB
 	add_child(_wind_player)
@@ -111,6 +116,14 @@ func on_harvest(_id: int, kind: StringName, amount: int, pos: Vector3) -> void:
 		_harvest_player.stream = _harvests[snd]
 		_harvest_player.pitch_scale = 0.95 + 0.1 * fposmod(_shake_seed * 7.1, 1.0)
 		_harvest_player.play()
+
+## T61: Trefferklang (Kreatur getroffen).
+func on_creature_hit(_i: int, killed: bool, _pos: Vector3) -> void:
+	hits_played += 1
+	_hit_player.pitch_scale = 0.8 if killed else 1.0 + 0.1 * fposmod(float(hits_played) * 0.37, 1.0)
+	_hit_player.play()
+	_shake_t = 0.0
+	_shake_seed += 0.7
 
 func _burst(kind: StringName, pos: Vector3) -> void:
 	var p := CPUParticles3D.new()

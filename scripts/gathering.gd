@@ -163,6 +163,18 @@ func begin_work(id: int) -> float:
 		hand.swing()
 	return d
 
+## T61: Hieb auf den Erntepunkt unter dem Kreuz. Nur mit der Axt: Baum, Fels oder Busch in Aim.REACH werden in einem Hieb geerntet.
+## Gibt die geerntete Knoten-ID oder -1 (kein Ziel / zu weit / keine Axt).
+func strike_harvest(origin: Vector3, dir: Vector3) -> int:
+	if hand == null or hand.current != &"axe":
+		return -1
+	var g := aimed(origin, dir)
+	if g["id"] < 0:
+		return -1
+	if not _work.is_empty() and _work["id"] == g["id"]:
+		_work = {}
+	return harvest_id(g["id"])
+
 func is_working() -> bool:
 	return not _work.is_empty()
 

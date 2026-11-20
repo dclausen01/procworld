@@ -14,6 +14,7 @@ const TOOLS := {
 	&"torch": {"name": "Fackel", "cost": {&"wood": 1, &"fiber": 1}, "unlock": {"art": &"werkbank"}},
 }
 const ORDER: Array[StringName] = [&"axe", &"torch"]
+const DAMAGE := {&"axe": 2, &"torch": 1}   ## T61: Schaden je Hieb (Kreatur: 6 Trefferpunkte)
 const SWING_S := 0.4                 ## Dauer eines Hiebs
 const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5}   ## groesster Ausschlag (rad) um die Querachse
 const HARVEST_BARE_S := 1.2          ## Ernten ohne Werkzeug (und mit der Fackel in der Hand)
@@ -27,6 +28,7 @@ var builder: Builder
 var owned := {}                      ## id -> true
 var current: StringName = &""        ## "" = leere Hand
 var blocked := false
+var force_captured := false          ## nur fuer Tests (headless haelt keinen Mausmodus)
 var message := ""
 var _swing_t := -1.0
 var _strike := false
@@ -117,7 +119,7 @@ func harvest_time(kind: StringName) -> float:
 
 ## Schaden eines Hiebs mit dem Werkzeug in der Hand (leere Hand: 0).
 func attack_damage() -> int:
-	return 1 if current != &"" else 0
+	return DAMAGE.get(current, 0)
 
 ## Hieb beginnen. `strike`: ein Schlag (LMB), der in der Mitte `struck` ausloest; Ernte-Hiebe tun das nicht.
 func swing(strike: bool = false) -> void:
@@ -156,7 +158,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		cycle()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
-			and not (builder != null and builder.active) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			and not (builder != null and builder.active) and (force_captured or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
 		swing(true)
 
 # ---------------------------------------------------------------- Licht

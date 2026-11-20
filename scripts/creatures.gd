@@ -10,7 +10,11 @@ extends Node3D
 ## Gezeichnet als ein MultiMesh (Koerper + leuchtende Augen).
 
 const REVIER_R := 18.0
-const HP := 3
+const HP := 6                    ## Trefferpunkte (Axt 2, Fackel 1 je Treffer: drei Axt- oder sechs Fackeltreffer)
+const FLASH_S := 0.15            ## T61: Aufblitzen nach einem Treffer
+const BAR_R := 8.0               ## T61: Lebensanzeige ueber der Kreatur, solange der Spieler naeher ist
+const BAR_W := 1.0
+const BAR_H := 0.14
 const SIGHT_NIGHT := 22.0        ## nachts: Sichtweite
 const SIGHT_DAY := 5.0           ## tags: bemerkt den Spieler erst hier
 const LOSE := 30.0               ## Verfolgung endet jenseits davon
@@ -40,6 +44,10 @@ var night := 0.0                 ## Dunkelheit 0 (Tag) .. 1 (Nacht), von der Wel
 ## Je Kreatur: {home: Vector3, pos: Vector3, yaw, state (&"rest"/&"patrol"/&"chase"/&"stun"/&"dead"), t (Restzeit), cd (Angriffspause), hp, rng, respawn, moved (Bewegung gesamt), hit_by_light}
 var list: Array[Dictionary] = []
 var _mi: MultiMeshInstance3D
+signal hit_landed(i: int, killed: bool, pos: Vector3)   ## T61: Treffer (fuer Klang)
+
+var _bars: Array[MeshInstance3D] = []
+var _ppos := Vector3(INF, 0, INF)   ## Spielerposition des letzten advance (fuer die Lebensanzeige nach einem Treffer)
 var _sources: Array = []         ## Lichtquellen des letzten Bildes: [{pos: Vector3, r: float}]
 
 func setup(field: HeightField, veg: Vegetation = null, bld: Builder = null, ru: Ruins = null, vit: Vitals = null) -> void:
@@ -63,7 +71,7 @@ func generate(seed_v: int) -> int:
 			var a := rng.randf() * TAU
 			var p := home + Vector3(cos(a) * 5.0, 0, sin(a) * 5.0)
 			p.y = terrain.height_at(p.x, p.z)
-			list.append({"home": home, "pos": p, "yaw": a, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": HP, "rng": rng, "respawn": 0.0, "moved": 0.0})
+			list.append({"home": home, "pos": p, "yaw": a, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": HP, "rng": rng, "respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0})
 	_rebuild()
 	return list.size()
 
@@ -117,8 +125,10 @@ func _walk(cr: Dictionary, ang: float, dist: float) -> bool:
 ## Zeit fortschreiben. `ppos` = Fusspunkt des Spielers (INF = kein Spieler), `sources` = Lichtquellen [{pos, r}].
 func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 	_sources = sources
+	_ppos = ppos
 	var is_night := night >= NIGHT_ACTIVE
 	for cr in list:
+		cr["flash"] = maxf(float(cr["flash"]) - dt, 0.0)
 		if cr["state"] == &"dead":
 			cr["respawn"] -= dt
 			if cr["respawn"] <= 0.0:
@@ -189,11 +199,13 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 			if not _walk(cr, cr["yaw"], sp * dt):
 				cr["yaw"] += 1.9
 	_sync()
+	_update_bars(ppos)
 
 func _revive(cr: Dictionary) -> void:
 	var home: Vector3 = cr["home"]
 	cr["pos"] = Vector3(home.x + 5.0, terrain.height_at(home.x + 5.0, home.z), home.z)
 	cr["hp"] = HP
+	cr["flash"] = 0.0
 	cr["state"] = &"rest"
 	cr["t"] = 2.0
 	cr["cd"] = 1.0
@@ -214,18 +226,45 @@ func hit(i: int, damage: int, from: Vector3 = Vector3(INF, 0, INF)) -> bool:
 	if damage <= 0 or cr["state"] == &"dead":
 		return false
 	cr["hp"] -= damage
+	cr["flash"] = FLASH_S
 	if cr["hp"] <= 0:
 		cr["state"] = &"dead"
 		cr["respawn"] = RESPAWN_S
 		_sync()
+		hit_landed.emit(i, true, cr["pos"])
 		return true
 	# zurueckgestossen und kurz benommen
+	var before: Vector3 = cr["pos"]
 	var away := Vector2(cr["pos"].x - from.x, cr["pos"].z - from.z) if is_finite(from.x) else Vector2.ZERO
 	var ang: float = atan2(away.y, away.x) if away.length() > 0.01 else float(cr["yaw"]) + PI
 	_walk(cr, ang, KNOCKBACK)
 	cr["state"] = &"stun"
 	cr["t"] = STUN_S
+	cr["kb"] = Vector2(cr["pos"].x - before.x, cr["pos"].z - before.z).length()   # tatsaechlicher Rueckstoss (m)
+	_sync()
+	_update_bars(_ppos)
+	hit_landed.emit(i, false, cr["pos"])
 	return false
+
+## Aufhellung 0..1 (1 = gerade getroffen) fuer das Zeichnen.
+func flash_level(i: int) -> float:
+	return clampf(float(list[i]["flash"]) / FLASH_S, 0.0, 1.0)
+
+## Lebensanzeige sichtbar? (lebt und Spieler naeher als BAR_R)
+func bar_visible(i: int) -> bool:
+	return i < _bars.size() and _bars[i].visible
+
+func _update_bars(ppos: Vector3) -> void:
+	for i in list.size():
+		if i >= _bars.size():
+			break
+		var cr := list[i]
+		var b := _bars[i]
+		var near: bool = cr["state"] != &"dead" and is_finite(ppos.x) and Vector2(ppos.x - cr["pos"].x, ppos.z - cr["pos"].z).length() <= BAR_R
+		b.visible = near
+		if near:
+			b.position = (cr["pos"] as Vector3) + Vector3(0, 2.35, 0)
+			(b.material_override as ShaderMaterial).set_shader_parameter("frac", clampf(float(cr["hp"]) / HP, 0.0, 1.0))
 
 ## Hieb des Spielers aus `origin` in Richtung `dir` (normiert): trifft die naechste Kreatur in REACH und im Winkel. Gibt deren Index oder -1.
 func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
@@ -258,6 +297,7 @@ func _rebuild() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = _mesh()
+	mm.use_custom_data = true
 	mm.instance_count = list.size()
 	_mi = MultiMeshInstance3D.new()
 	_mi.name = "Creatures"
@@ -265,6 +305,23 @@ func _rebuild() -> void:
 	_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mi.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
 	add_child(_mi)
+	for b in _bars:
+		b.queue_free()
+	_bars.clear()
+	for i in list.size():
+		var q := QuadMesh.new()
+		q.size = Vector2(BAR_W, BAR_H)
+		var bi := MeshInstance3D.new()
+		bi.name = "Bar%d" % i
+		bi.mesh = q
+		var sm := ShaderMaterial.new()
+		sm.shader = _bar_shader()
+		sm.set_shader_parameter("segs", float(HP) / 2.0)   # ein Abschnitt = ein Axttreffer
+		bi.material_override = sm
+		bi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bi.visible = false
+		add_child(bi)
+		_bars.append(bi)
 	_sync()
 
 func _sync() -> void:
@@ -273,6 +330,7 @@ func _sync() -> void:
 	var mm := _mi.multimesh
 	for i in list.size():
 		var cr := list[i]
+		mm.set_instance_custom_data(i, Color(clampf(float(cr["flash"]) / FLASH_S, 0.0, 1.0), 0, 0, 0))
 		if cr["state"] == &"dead":
 			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), cr["pos"]))
 			continue
@@ -301,9 +359,8 @@ static func _mesh() -> ArrayMesh:
 	arr[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 1.0
+	var mat := ShaderMaterial.new()
+	mat.shader = _body_shader()
 	m.surface_set_material(0, mat)
 	# Augen: leuchtend, unbeleuchtet (zweite Flaeche)
 	var ev := PackedVector3Array()
@@ -324,6 +381,41 @@ static func _mesh() -> ArrayMesh:
 	emat.vertex_color_use_as_albedo = true
 	m.surface_set_material(1, emat)
 	return m
+
+## Koerper: Vertexfarbe, bei einem Treffer (INSTANCE_CUSTOM.x = Aufhellung 0..1) hell und leuchtend.
+static func _body_shader() -> Shader:
+	var sh := Shader.new()
+	sh.code = """shader_type spatial;
+varying float flash;
+void vertex() { flash = INSTANCE_CUSTOM.x; }
+void fragment() {
+	ALBEDO = mix(COLOR.rgb, vec3(0.9, 0.75, 0.65), flash * 0.85);
+	EMISSION = vec3(1.0, 0.7, 0.55) * flash * 0.7;
+	ROUGHNESS = 1.0;
+}
+"""
+	return sh
+
+## Lebensanzeige: Quad, das zur Kamera zeigt; links rot bis `frac`, rechts dunkel, Teilstriche je `segs`.
+static func _bar_shader() -> Shader:
+	var sh := Shader.new()
+	sh.code = """shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform float frac = 1.0;
+uniform float segs = 3.0;
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+}
+void fragment() {
+	float edge = (UV.y < 0.14 || UV.y > 0.86 || UV.x < 0.02 || UV.x > 0.98) ? 1.0 : 0.0;
+	float gap = fract(UV.x * segs);
+	float tick = (gap < 0.03 || gap > 0.97) ? 1.0 : 0.0;
+	vec3 col = UV.x <= frac ? vec3(0.9, 0.12, 0.1) : vec3(0.18, 0.04, 0.04);
+	col = mix(col, vec3(0.02), max(edge, tick));
+	ALBEDO = col;
+}
+"""
+	return sh
 
 ## Lichtquellen aus Spieler (Fackel in der Hand) und gebauten Lampen: [{pos, r}].
 static func light_sources(hand: HandTool, ppos: Vector3, bld: Builder) -> Array:

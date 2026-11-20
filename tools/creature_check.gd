@@ -115,8 +115,70 @@ func _initialize() -> void:
 			hand.advance(0.02)
 		hits += 1
 		if k < 2:
-			check("T60 Axt-Treffer %d: Kreatur lebt mit %d Treffern uebrig" % [k + 1, Creatures.HP - k - 1], cr["state"] != &"dead" and cr["hp"] == Creatures.HP - k - 1, "hp %d, %s" % [cr["hp"], cr["state"]])
+			check("T60 Axt-Treffer %d: Kreatur lebt mit %d Treffern uebrig" % [k + 1, Creatures.HP - 2 * (k + 1)], cr["state"] != &"dead" and cr["hp"] == Creatures.HP - 2 * (k + 1), "hp %d, %s" % [cr["hp"], cr["state"]])
 	check("T60 dritter Axt-Treffer erledigt die Kreatur", cr["state"] == &"dead", "hp %d, %s" % [cr["hp"], cr["state"]])
+	# T61: Trefferrueckmeldung im Bild: Kreatur 2 m vor dem Spieler, Hieb ueber die echte Verdrahtung, Bild im Treffermoment
+	cs._revive(cr)
+	cr["pos"] = Vector3(px - 2.0, f.height_at(px - 2.0, home.z), home.z)
+	cr["state"] = &"rest"
+	cr["t"] = 99.0
+	player.place_at(px, home.z)
+	cam.look_at(cr["pos"] + Vector3(0, 1.0, 0))
+	hand.select(&"axe")
+	cs._ppos = player.global_position
+	cs._update_bars(cs._ppos)
+	cs._sync()
+	await frames(2)
+	var calm_img: Image = await shot()
+	var pos0: Vector3 = cr["pos"]
+	var flashes := []
+	cs.hit_landed.connect(func(i, killed, _p): flashes.append(i))
+	hand.swing(true)
+	for j in 11:
+		hand.advance(0.02)   # bis zur Mitte des Hiebs (0,2 s)
+	var kb_m := Vector2(cr["pos"].x - pos0.x, cr["pos"].z - pos0.z).length()
+	cam.look_at(pos0 + Vector3(0, 1.0, 0))
+	var hit_img: Image = await shot()
+	hit_img.save_png("res://renders/46_hit_feedback.png")
+	var s2 := cam.unproject_position(pos0 + Vector3(0, 1.0, 0))
+	win = Rect2i(int(s2.x) - 150, int(s2.y) - 190, 300, 330).intersection(Rect2i(0, 0, 1280, 720))
+	var dflash := diff_count(calm_img, hit_img)
+	check("T61 Treffer: Kreatur blitzt (Aufhellung %.2f), Rueckstoss, Signal" % cs.flash_level(0), cs.flash_level(0) > 0.9 and kb_m > 0.5 and flashes == [0] and cr["hp"] == Creatures.HP - 2, "Rueckstoss %.2f m, hp %d" % [kb_m, cr["hp"]])
+	check("T61 Treffer im Bild (Differenz Ruhe/Treffer im Fenster)", dflash > 400, "%d Pixel" % dflash)
+	for j in 10:
+		hand.advance(0.02)
+		cs.advance(0.02, player.global_position, [])
+	cs.advance(0.2, Vector3(INF, 0, INF), [])
+	check("T61 Aufhellung nach 0,15 s weg", cs.flash_level(0) == 0.0, "%.2f" % cs.flash_level(0))
+	# T61: Linksklick erntet einen echten Erntepunkt sofort (echte Verdrahtung HandTool -> World._on_strike -> Gathering)
+	var g: Gathering = w.gathering
+	var tid := -1
+	var best := 1e9
+	for id in g.kinds.size():
+		if g.kinds[id] == &"wood" and g.is_ready(id):
+			var dd := Vector2(g.positions[id].x - px, g.positions[id].z - home.z).length()
+			if dd < best:
+				best = dd
+				tid = id
+	var tp: Vector3 = g.positions[tid]
+	player.place_at(tp.x + 2.4, tp.z)
+	cam.look_at(tp + Vector3(0, 0.9, 0))
+	cs.visible = false
+	var wood0: int = w.inventory.count(&"wood")
+	hand.select(&"axe")
+	hand.force_captured = true
+	var lmb := InputEventMouseButton.new()
+	lmb.button_index = MOUSE_BUTTON_LEFT
+	lmb.pressed = true
+	hand._unhandled_input(lmb)
+	var t_click := 0.0
+	while not g.is_ready(tid) == false and t_click < 1.0:
+		hand.advance(0.02)
+		t_click += 0.02
+	check("T61 Linksklick mit Axt erntet Baum sofort (echte Welt)", not g.is_ready(tid) and w.inventory.count(&"wood") == wood0 + 3 and t_click < 0.5, "Holz %d -> %d nach %.2f s (E bruchte 0,4 s)" % [wood0, w.inventory.count(&"wood"), t_click])
+	hand.force_captured = false
+	cs.visible = true
+	w.inventory.items = inv_before.duplicate()
 	hand.select(&"")
 	cr["pos"] = Vector3(px - 2.0, f.height_at(px - 2.0, home.z), home.z)
 	var cr2: Dictionary = cs.list[1] if cs.list.size() > 1 else cr

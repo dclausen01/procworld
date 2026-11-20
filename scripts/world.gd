@@ -146,8 +146,7 @@ func _spawn_player() -> void:
 	gathering.hand = hand
 	gathering.timed = true
 	creatures.hand = hand
-	hand.struck.connect(func(dmg: int):
-		creatures.player_strike(player.camera.global_position, -player.camera.global_transform.basis.z, dmg))
+	hand.struck.connect(_on_strike)
 	builder.gathering = gathering
 	player.ruins = ruins
 	pois.player = player
@@ -164,6 +163,7 @@ func _spawn_player() -> void:
 	feedback.name = "Feedback"
 	add_child(feedback)
 	feedback.setup(player, terrain, vegetation, gathering)
+	creatures.hit_landed.connect(feedback.on_creature_hit)   # T61: Trefferklang
 	pois.looted.connect(func(_id, _fund, pos): feedback.on_harvest(-1, &"fund", 1, pos))
 	_build_hud()
 	player.camera.current = true
@@ -232,6 +232,13 @@ func _on_faint() -> void:
 	creatures.calm()
 	_fade_t = 2.0
 	_toast("Ohnmaechtig geworden - am Startpunkt aufgewacht")
+
+## T61: Hieb (Linksklick). Zuerst die Kreatur in Reichweite, sonst der Erntepunkt unter dem Kreuz (nur mit der Axt, ein Hieb).
+func _on_strike(dmg: int) -> void:
+	var o := player.camera.global_position
+	var d := -player.camera.global_transform.basis.z
+	if creatures.player_strike(o, d, dmg) < 0:
+		gathering.strike_harvest(o, d)
 
 func _toast(msg: String) -> void:
 	if ui != null:
