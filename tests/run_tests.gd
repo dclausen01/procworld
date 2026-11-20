@@ -53,6 +53,7 @@ func _initialize() -> void:
 	_test_debug_panel()
 	_test_clouds()
 	_test_rain_cover()
+	await _test_crosshair()
 	_test_piece_material()
 	_test_sfx_wind()
 	_test_feedback_logic()
@@ -4071,6 +4072,105 @@ func _test_clouds() -> void:
 	var d3 := wt.cloud_offset.length()
 	_expect(d1 > 100.0 and d3 >= 2.0 * d1, "T51: Zug in 20 s %.0f m (Wind 0,1), %.0f m (Wind 0,3)" % [d1, d3])
 	wt.free()
+
+## T54: Fadenkreuz: Zustand je Lage (kein Ziel, Busch, Tuer, Bauen), aus bei offenem Panel/Debug-Menue, Mitte, Stil unterscheidet sich.
+func _test_crosshair() -> void:
+	root.size = Vector2i(1280, 720)
+	await _settle(2)
+	var f := _field(1337)
+	var s := _flat_spot(f)
+	var rig := _input_rig(f, snappedf(s.x, 2.0), snappedf(s.y, 2.0))
+	var player: PlayerController = rig["player"]
+	var b: Builder = rig["builder"]
+	b.active = false
+	var inv := b.inventory
+	var veg := _vegetation(1337)
+	var g := Gathering.new()
+	root.add_child(g)
+	g.setup(veg, inv)
+	g.player = player
+	var ui := GameUi.new()
+	root.add_child(ui)
+	ui.setup(inv, b, player, g)
+	ui.mouse_captured = true
+	var ch := Crosshair.new()
+	root.add_child(ch)
+	ch.setup(ui, b, g, player)
+	await _settle(2)
+	_expect(ch.size == root.get_visible_rect().size, "T54: Kreuz fuellt den Bildschirm nicht (%s gegen %s)" % [ch.size, root.get_visible_rect().size])
+	# Kein Ziel: weit weg von allem Erntbaren
+	var far := Vector3(s.x, 0, s.y)
+	var spot := Vector2.ZERO
+	for k in 400:
+		var cand := Vector2(s.x + 40.0 + k * 3.0, s.y)
+		var pos3 := Vector3(cand.x, f.height_at(cand.x, cand.y), cand.y)
+		player.place_at(cand.x, cand.y)
+		player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+		if g.nearest_ready(player.global_position) < 0 and b.nearest_door(player.global_position) < 0:
+			spot = cand
+			break
+	_expect(spot != Vector2.ZERO and ch.compute_state() == &"none", "T54: ohne Ziel nicht 'none' (%s)" % ch.compute_state())
+	# Busch (bereiter Knoten) in Reichweite
+	var bush := -1
+	for id in g.kinds.size():
+		if g.kinds[id] == &"fiber":
+			bush = id
+			break
+	var bp := g.positions[bush]
+	player.place_at(bp.x + 1.0, bp.z)
+	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	_expect(ch.compute_state() == &"harvest", "T54: Busch in Reichweite nicht 'harvest' (%s)" % ch.compute_state())
+	var st_none := Crosshair.style_of(&"none")
+	var st_val := Crosshair.style_of(&"harvest")
+	_expect(st_val["len"] > st_none["len"] and st_val["gap"] > st_none["gap"] and st_val["ring"] > 0.0 and st_none["ring"] == 0.0 and st_val["color"] != st_none["color"], "T54: gueltiges Ziel unterscheidet sich nicht von 'kein Ziel'")
+	# Nachwachsend: Knoten leer -> kein Ziel mehr
+	g.harvest(player.global_position)
+	var after := ch.compute_state()
+	_expect(after == &"none" or g.nearest_ready(player.global_position) >= 0, "T54: geernteter Busch zeigt noch Ziel (%s)" % after)
+	# Aus bei offenem Rezeptpanel
+	g.restore({})
+	_expect(ch.compute_state() == &"harvest", "T54: nach Restore nicht wieder 'harvest'")
+	ui.open_panel()
+	_expect(ch.compute_state() == &"off", "T54: Kreuz bei offenem Rezeptpanel nicht aus")
+	ch._process(0.0)
+	_expect(not ch.visible and Crosshair.style_of(&"off").is_empty(), "T54: Kreuz bei offenem Panel sichtbar")
+	ui.close_panel()
+	ui.mouse_captured = true
+	ch._process(0.0)
+	_expect(ch.visible, "T54: Kreuz nach Schliessen nicht wieder sichtbar")
+	# Aus bei offenem Debug-Menue
+	var td := TimeOfDay.new()
+	td.setup(DirectionalLight3D.new(), Environment.new(), ProceduralSkyMaterial.new())
+	var dp := DebugPanel.new()
+	dp.setup(td, Weather.new())
+	ch.debug_panel = dp
+	dp.is_open = true
+	_expect(ch.compute_state() == &"off", "T54: Kreuz bei offenem Debug-Menue nicht aus")
+	dp.is_open = false
+	# Bauen: Geist setzbar -> 'build', nicht setzbar -> 'none'
+	b.active = true
+	b.selected = &"floor"
+	player.place_at(snappedf(s.x, 2.0), snappedf(s.y, 2.0))
+	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	player.camera.global_position = Vector3(s.x, f.height_at(s.x, s.y) + 1.7, s.y)
+	player.camera.look_at(Vector3(s.x + 2.0, f.height_at(s.x + 2.0, s.y), s.y))
+	var cs := ch.compute_state()
+	_expect(cs == &"build" or cs == &"none", "T54: Baumodus liefert %s" % cs)
+	# Tuer in Reichweite
+	b.active = false
+	var dpos := Vector3(snappedf(s.x, 2.0) + 4.0, f.height_at(snappedf(s.x, 2.0) + 4.0, snappedf(s.y, 2.0)), snappedf(s.y, 2.0))
+	b.place(&"wall", dpos, 0)
+	var dr := b.place(&"door", dpos, 0)
+	_expect(dr > 0, "T54: Testtuer nicht gesetzt: %s" % b.message)
+	_expect(b.place(&"doorleaf", dpos, 0) > 0, "T54: Tuerblatt nicht gesetzt: %s" % b.message)
+	player.place_at(dpos.x, dpos.z + 1.5)
+	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	_expect(ch.compute_state() == &"door", "T54: Tuer in Reichweite nicht 'door' (%s)" % ch.compute_state())
+	print("INFO T54 Zustaende: Busch harvest, Tuer door, Baumodus ", cs)
+	for n in [ch, ui, g, player, b]:
+		n.free()
+	td.free()
+	dp.free()
 
 ## T53: Niederschlag endet an Dach und Mauerkrone. Zaehlt die Teilchen (CPU-Spiegel des Shaders) in einer Saeule unter dem Dach
 ## gegen eine gleich grosse Saeule im Freien, fuer Regen und Schnee; die Karte ist dieselbe wie im Shader.

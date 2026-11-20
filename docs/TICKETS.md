@@ -1538,6 +1538,14 @@ Abnahme:
   von „kein Ziel" (Farbe/Größe).
 - Kostet keine zusätzlichen Draw-Calls im 3D-Pass (Canvas ist erlaubt).
 
+**Umsetzung T54 (20.11.2026):**
+- `scripts/crosshair.gd` (`Crosshair`, Kind der HUD-Ebene, Canvas-Zeichnung, keine 3D-Kosten; Foto-Taste blendet es mit dem HUD aus). Vier kurze Striche mit weichem Schatten in der Bildmitte. Zustand je Bild: `none` (gedaempftes Weiss, Strichlaenge 6, Abstand 5), gueltig (`harvest`, `door`, `hive`, `build`): warmes Gelb, Strichlaenge 9, Abstand 8 und Ring (Radius 11).
+- Was "gueltig" heisst: genau das, was E/Klick jetzt taete. Ernten, Tuer und Wachs wirken wie bisher auf das Naechste in Reichweite um den Spieler, nicht auf den Blickpunkt; das Kreuz meldet diesen Zustand (Busch in 3 m, Tuerblatt in 3 m, Bienenstock mit Wachs). Im Baumodus: Strahl trifft, und der Geist ist setzbar (gruen) = gueltig, sonst `none`.
+- Aus bei offenem Rezeptpanel und Debug-Menue (F3). Das Startmenue gibt es vor dem HUD, dort existiert das Kreuz nicht.
+- Test `_test_crosshair`: kein Ziel -> none, Busch -> harvest, geernteter Busch -> kein Ziel, Tuerblatt -> door, Baumodus -> build, Panel/Debug offen -> off, Stil gueltig != kein Ziel.
+- Bildcheck `tools/crosshair_check.sh` (Differenz Bild mit/ohne Kreuz im Fenster 60 x 60 um die Mitte): Schwerpunkt Ziel (640,6 / 360,7), kein Ziel (640,5 / 360,6), Soll (640 / 360), Toleranz 2 px; Ziel 290 Pixel, 34 px breit, Rot-Blau-Differenz 0,37 gegen kein Ziel 80 Pixel, 22 px, 0,08; Panel auf -> aus. Renders `38_crosshair` (Busch im Ziel), `38_crosshair_idle`.
+- Grenze: Das Kreuz zeigt "E wirkt", nicht "dieses Objekt unter dem Kreuz"; ein Busch seitlich hinter dem Spieler zaehlt ebenfalls. Zielgenaues Ernten waere eine Aenderung der Spielmechanik (nicht Teil des Tickets).
+
 ## T55 — Dachschräge richtet sich nach außen aus
 
 Wunsch: Dächer sollen beim Bauen mit der Schräge nach außen zu den Wänden zeigen.

@@ -161,6 +161,9 @@ func _build_hud() -> void:
 	ui.name = "GameUi"
 	layer.add_child(ui)
 	ui.setup(inventory, builder, player, gathering)
+	crosshair = Crosshair.new()   # T54: Fadenkreuz, Kind der HUD-Ebene (Foto blendet es aus)
+	layer.add_child(crosshair)
+	crosshair.setup(ui, builder, gathering, player)
 	builder.notice.connect(func(t): ui.flash(t))
 	ui.quest = quest
 	ui.pois = pois
@@ -172,6 +175,7 @@ func _build_hud() -> void:
 	debug_panel.builder = builder
 	debug_panel.pois = pois
 	debug_panel.setup(time_of_day, weather, ui)
+	crosshair.debug_panel = debug_panel
 
 func _process(delta: float) -> void:
 	if builder != null and time_of_day != null:
@@ -205,6 +209,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 var _photo_busy := false
 var _hud_layer: CanvasLayer
+var crosshair: Crosshair
 
 ## T30: Foto der Spielansicht ohne HUD. Gibt den Dateipfad oder "" (Fehler / schon eine Aufnahme aktiv).
 func take_photo() -> String:
