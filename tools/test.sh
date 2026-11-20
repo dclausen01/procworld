@@ -4,6 +4,12 @@
 # Wahrheitsquelle ist die Zeile "TESTS OK" — nicht der Exit-Code von Godot.
 # Ein Parse-Fehler im Testskript beendet Godot mit 0, ohne je einen Test
 # auszuführen; ohne diese Prüfung meldet das Harness dann fälschlich grün.
+#
+# Die Ausgabe geht in eine DATEI, nicht in eine Shell-Variable: Godot schreibt
+# gelegentlich Binärreste (NUL) in die Leak-Warnungen, und Bash verwirft in
+# Kommandosubstitution alles ab dem ersten NUL — dann fehlt "TESTS OK" in der
+# Variablen, obwohl es im Lauf stand (beobachtet: ein Lauf von drei meldete
+# fälschlich rot).
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,21 +18,27 @@ cd "$here"
 export GODOT_SILENCE_ROOT_WARNING=1
 godot --headless --path . --import >/dev/null 2>&1 || true
 
-out=$(godot --headless --path . --script res://tests/run_tests.gd 2>&1)
+log="$(mktemp "${TMPDIR:-/tmp}/procworld-tests.XXXXXX")"
+godot --headless --path . --script res://tests/run_tests.gd >"$log" 2>&1
 rc=$?
-printf '%s\n' "$out" | grep -vE '^(Godot Engine|$)' | grep -vE 'leaked|PagedAllocator|Dependency|at: ' || true
+
+grep -vE '^(Godot Engine|$)' "$log" | grep -vE 'leaked|PagedAllocator|Dependency|at: ' || true
 
 if [ "$rc" -ne 0 ]; then
   echo "TESTS ROT (Exit $rc)"
+  rm -f "$log"
   exit 1
 fi
 # Laufzeit-Skriptfehler brechen einen Test nicht ab (Godot laeuft weiter) und stehen nur im Log: auch das ist rot.
-if printf '%s\n' "$out" | grep -qE 'SCRIPT ERROR|Parse Error'; then
+if grep -qE 'SCRIPT ERROR|Parse Error' "$log"; then
   echo "TESTS ROT (Skriptfehler im Lauf, siehe oben)"
+  rm -f "$log"
   exit 1
 fi
-if ! printf '%s\n' "$out" | grep -qx 'TESTS OK'; then
+if ! grep -qx 'TESTS OK' "$log"; then
   echo "TESTS ROT (kein 'TESTS OK' — Skript nicht gelaufen oder abgebrochen)"
+  rm -f "$log"
   exit 1
 fi
+rm -f "$log"
 exit 0
