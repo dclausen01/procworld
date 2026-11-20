@@ -694,7 +694,11 @@ func rain_cover_into(img: Image, origin: Vector2, cell: float) -> void:
 				for i in range(i0, i1 + 1):
 					var wx := origin.x + (float(i) + 0.5) * cell
 					var wz := origin.y + (float(j) + 0.5) * cell
-					if wx < wb[0].x or wx > wb[1].x or wz < wb[0].z or wz > wb[1].z:
+					if pr.get("seals", false):
+						# duenne Module (Fenster 0,25 m) decken jede Zelle, die sie beruehren, nicht nur Zellmitten
+						if origin.x + float(i) * cell >= wb[1].x or origin.x + float(i + 1) * cell <= wb[0].x or origin.y + float(j) * cell >= wb[1].z or origin.y + float(j + 1) * cell <= wb[0].z:
+							continue
+					elif wx < wb[0].x or wx > wb[1].x or wz < wb[0].z or wz > wb[1].z:
 						continue
 					var y: float = wb[1].y
 					if sl:
@@ -846,7 +850,18 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 			mi.mesh = bm
 		mi.position = b["c"]
 		mi.material_override = mat
-		if b.has("color"):
+		if b.get("glass", false):
+			# T57: Glasscheibe: durchsichtig, leicht bläulich, ohne Maserung, wird von _tint nicht umgefaerbt (keep)
+			var gm := StandardMaterial3D.new()
+			gm.albedo_color = Color(0.62, 0.80, 0.90, 0.22 * alpha)
+			gm.roughness = 0.05
+			gm.metallic_specular = 0.8
+			gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			gm.cull_mode = BaseMaterial3D.CULL_DISABLED
+			gm.set_meta("keep", true)
+			gm.set_meta("glass", true)
+			mi.material_override = gm
+		elif b.has("color"):
 			# Box mit eigener Farbe (z. B. Fachwerk: Gefach hell, Balken dunkel); _tint laesst sie in Ruhe, solange gestuetzt
 			var cm := StandardMaterial3D.new()
 			var bc: Color = b["color"]

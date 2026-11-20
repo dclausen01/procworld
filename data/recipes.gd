@@ -157,6 +157,20 @@ const ALL := [
 		"light": {"c": Vector3(0, 0.25, 0), "energy": 0.5, "range": 4.0, "color": Color(1.0, 0.74, 0.42)},
 	},
 	{
+		# T57: Fenster (Stufe 1, Werkbank). Setzt sich wie eine Wand in die Wandflaeche (4 x 3 m, gleiche Oberkante: Daecher liegen auf).
+		# Rahmen (Holz) und durchsichtige Scheibe (`glass`); alle Boxen blockieren den Spieler, die Scheibe laesst den Blick frei.
+		# `seals`: deckt Regen/Schnee wie ein Dach (Abdeckungskarte, T53).
+		"id": &"window", "name": "Fenster", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "seals": true,
+		"cost": {&"wood": 3, &"stone": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.36, 0.20),
+		"boxes": [
+			{"c": Vector3(0, 0.45, 0), "s": Vector3(4, 0.9, 0.25)},
+			{"c": Vector3(0, 2.7, 0), "s": Vector3(4, 0.6, 0.25)},
+			{"c": Vector3(-1.75, 1.65, 0), "s": Vector3(0.5, 1.5, 0.25)},
+			{"c": Vector3(1.75, 1.65, 0), "s": Vector3(0.5, 1.5, 0.25)},
+			{"c": Vector3(0, 1.65, 0), "s": Vector3(3.0, 1.5, 0.06), "glass": true},
+		],
+	},
+	{
 		# T36: Stufe 2 (Fundstueck "Verwitterter Plan"): Steinturm-Wand, Schieferdach
 		"id": &"towerwall", "name": "Steinturm-Wand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
 		"cost": {&"stone": 6}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.42, 0.42, 0.45),

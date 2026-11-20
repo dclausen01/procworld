@@ -758,6 +758,11 @@ class PieceIcon extends Control:
 			draw_rect(r, dark, false, 2.0)
 			if recipe.has("replaces"):
 				draw_rect(Rect2(cx - iw * 0.2, h * 0.34, iw * 0.4, h * 0.6), Color(0.05, 0.06, 0.08))
+			for gb: Dictionary in recipe["boxes"]:
+				if gb.get("glass", false):
+					# Fenster (T57): Scheibe hell und durchsichtig im Rahmen
+					draw_rect(Rect2(cx - iw * 0.32, h * 0.26, iw * 0.64, h * 0.44), Color(0.62, 0.82, 0.92, 0.55) if not locked else Color(0.5, 0.52, 0.55, 0.6))
+					draw_rect(Rect2(cx - iw * 0.32, h * 0.26, iw * 0.64, h * 0.44), dark, false, 1.5)
 		else:
 			var iw := minf(w * 0.85, h * 2.0)
 			var r := Rect2(cx - iw * 0.5, h * 0.46, iw, h * 0.34)

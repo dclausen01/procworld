@@ -79,6 +79,15 @@ func _initialize() -> void:
 	check("T32 Panel dunkelt die Welt ab", dark < 0.75, "Luma-Verhaeltnis %.2f ausserhalb des Panels" % dark)
 	var pr := Rect2i(ui._panel.get_global_rect())
 	check("T32 Panel im Bildschirm", full.encloses(pr) and pr.size.x >= 700, str(pr))
+	# T57: Fenster-Karte in der Stufe-1-Spalte (zweispaltig, scrollt wie die uebrigen Karten): sichtbar, mit Kosten
+	var wrow: Button = ui._row_buttons[&"window"]
+	ui._scroll.ensure_control_visible(wrow)
+	await frames(3)
+	var wr := Rect2i(wrow.get_global_rect())
+	var win_img: Image = root.get_viewport().get_texture().get_image()
+	win_img.save_png("res://renders/22_ui_panel_window.png")
+	check("T57 Fenster-Karte im sichtbaren Panelbereich", Rect2i(ui._scroll.get_global_rect()).encloses(wr) and wrow.is_visible_in_tree(), "Karte %s in Scrollbereich %s" % [str(wr), str(Rect2i(ui._scroll.get_global_rect()))])
+	check("T57 Fenster-Karte zeigt Stufe-1-Gruppe", ui._panel.find_child("Reason_window", true, false) != null and (ui._panel.find_child("Reason_window", true, false) as Label).text == "Gesperrt: Werkbank noetig", (ui._panel.find_child("Reason_window", true, false) as Label).text)
 	key(KEY_ESCAPE)
 	await frames(3)
 	check("T32 Esc schliesst, Maus wieder gefangen (echter Modus)", not ui.panel_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "offen %s, mouse_mode %d (2 = gefangen)" % [ui.panel_open, Input.mouse_mode])

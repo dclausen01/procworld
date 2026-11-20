@@ -49,6 +49,7 @@ func _initialize() -> void:
 	_test_furniture()
 	_test_lights()
 	_test_walltorch()
+	await _test_window()
 	_test_weather()
 	_test_snow_vegetation()
 	_test_seasons()
@@ -2411,7 +2412,7 @@ func _test_quest_end_to_end() -> void:
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 18, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() == 19, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -3417,11 +3418,11 @@ func _test_techtree_input() -> void:
 		last_x = hx
 	# --- Mitgliedschaft der Rezepte je Stufe (Knotennamen)
 	_expect(_row_names(ui, 0) == ["Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))
-	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair", "Row_beehive", "Row_candle"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))
+	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair", "Row_beehive", "Row_candle", "Row_window"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))
 	_expect(_row_names(ui, 2) == ["Row_towerwall", "Row_slateroof"] and _row_names(ui, 3) == ["Row_timberwall", "Row_slantwall"], "T37: Stufe 2/3: %s / %s" % [str(_row_names(ui, 2)), str(_row_names(ui, 3))])
 	# --- Grundtexte ueber Knotennamen (nicht ueber Pixel)
 	_expect(_text_of(ui, "Reason_floor") == "Baubar" and _text_of(ui, "Reason_workbench") == "Baubar", "T37: Stufe-0-Karten: '%s'" % _text_of(ui, "Reason_floor"))
-	for id in [&"stonefloor", &"stonewall", &"ladder", &"torch"]:
+	for id in [&"stonefloor", &"stonewall", &"ladder", &"torch", &"window"]:
 		_expect(_text_of(ui, "Reason_%s" % id) == "Gesperrt: Werkbank noetig", "T37: %s ohne Werkbank: '%s'" % [id, _text_of(ui, "Reason_%s" % id)])
 	for id in [&"towerwall", &"slateroof"]:
 		_expect(_text_of(ui, "Reason_%s" % id) == "Gesperrt: Fundstueck fehlt: Verwitterter Plan", "T37: %s: '%s'" % [id, _text_of(ui, "Reason_%s" % id)])
@@ -3806,6 +3807,92 @@ func _test_walltorch() -> void:
 	w0 = inv.count(&"wood")
 	_expect(b.remove(uw[0]) and inv.count(&"wood") == w0 + 1, "T56: Wandfackel-Abriss erstattet nicht")
 	print("INFO T56: Wandfackel haengt %.2f / %.2f m ueber dem Wandfuss (Bereich 1,5 bis 2,5 m), Kosten 1 Holz + 1 Faser in beiden Varianten, nachts Energie %.1f" % [heights[0], heights[1], 1.4])
+	b.free()
+
+## T57: Fenster: Rezept (Stufe 1, Kosten), setzt sich wie eine Wand, blockiert den Spieler, Scheibe durchsichtig, deckt Niederschlag.
+func _test_window() -> void:
+	var r := Recipes.find(&"window")
+	_expect(Recipes.valid(r) and Unlocks.stage(r) == 1 and r["place"] == &"wall" and r["cost"] == {&"wood": 3, &"stone": 1} and is_equal_approx(Recipes.height(r), Recipes.height(Recipes.find(&"wall"))), "T57: Rezept Fenster (Stufe %d, Kosten %s, Hoehe %.2f gegen Wand %.2f)" % [Unlocks.stage(r), str(r["cost"]), Recipes.height(r), Recipes.height(Recipes.find(&"wall"))])
+	_expect(not Unlocks.check(r, {})["ok"] and Unlocks.check(r, {})["reason"] == "Werkbank noetig", "T57: Fenster ohne Werkbank nicht gesperrt")
+	var f := _field(1337)
+	var sq := _flat_square(f)
+	var ox := snappedf(sq.x, 2.0)
+	var oz := snappedf(sq.y, 2.0)
+	var h := f.height_at(ox, oz)
+	var b := _builder(f)
+	b.inventory.items = {&"wood": 40, &"stone": 10, &"fiber": 4}
+	_expect(b.place(&"window", Vector3(ox, h, oz), 1) < 0 and b.message == "Werkbank noetig", "T57: Fenster ohne Werkbank gesetzt (%s)" % b.message)
+	_expect(b.place(&"workbench", Vector3(ox - 4.0, h, oz + 3.0), 0) > 0, "T57: Werkbank (%s)" % b.message)
+	var wood0 := b.inventory.count(&"wood")
+	var stone0 := b.inventory.count(&"stone")
+	var uw := b.place(&"window", Vector3(ox, h, oz), 1)
+	_expect(uw > 0, "T57: Fenster nicht gesetzt: %s" % b.message)
+	var wp: Dictionary = b.piece_by_uid(uw)
+	var wall_ref := b.snap(&"wall", Vector3(ox, h, oz), 1)
+	_expect(wp["pos"].is_equal_approx(wall_ref["pos"]) and wp["rot"] == wall_ref["rot"], "T57: Fenster sitzt nicht wie eine Wand (%s gegen %s)" % [wp["pos"], wall_ref["pos"]])
+	_expect(wood0 - b.inventory.count(&"wood") == 3 and stone0 - b.inventory.count(&"stone") == 1, "T57: Kosten (Holz -%d, Stein -%d)" % [wood0 - b.inventory.count(&"wood"), stone0 - b.inventory.count(&"stone")])
+	# gleiche Kante zweimal belegt -> abgelehnt (wie Wand)
+	_expect(b.place(&"wall", Vector3(ox, h, oz), 1) < 0 and b.message == "Platz belegt", "T57: Wand auf Fenster erlaubt (%s)" % b.message)
+	# Dach liegt auf dem Fenster auf (gleiche Oberkante wie Wand)
+	_expect(b.place(&"roof", Vector3(wp["pos"].x - 0.3, wp["pos"].y + 3.0, wp["pos"].z), 1) > 0, "T57: Dach nicht auf Fenster: %s" % b.message)
+	# Material: Rahmen deckend, Scheibe durchsichtig
+	var node: Node3D = b._nodes[uw]
+	var glass := 0
+	var opaque := 0
+	for mi in node.get_children():
+		var m := (mi as MeshInstance3D).material_override as StandardMaterial3D
+		if m.has_meta("glass"):
+			glass += 1
+			_expect(m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and m.albedo_color.a < 0.4 and m.albedo_color.a > 0.05, "T57: Scheibe nicht durchsichtig (a %.2f)" % m.albedo_color.a)
+		else:
+			opaque += 1
+			_expect(m.albedo_color.a == 1.0 and m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED, "T57: Rahmen durchsichtig")
+	_expect(glass == 1 and opaque == 4, "T57: %d Scheiben, %d Rahmenteile" % [glass, opaque])
+	# Spieler wird blockiert, auch in der Mitte der Scheibe (Wand Rot 1: quer zur x-Achse)
+	var P: Vector3 = wp["pos"]
+	var blocked := _player(f, P.x - 6.0, P.z)
+	blocked.builder = b
+	blocked.yaw = -PI * 0.5
+	_walk(blocked, 300, Vector2(0, 1))
+	_expect(blocked.position.x <= P.x - 0.03 - PlayerController.BODY_RADIUS + 0.02 and blocked.position.x > P.x - 1.5, "T57: Fenster durchlaufen (x %.2f, Fenster %.2f)" % [blocked.position.x, P.x])
+	# und seitlich am Rahmen
+	var blocked2 := _player(f, P.x - 6.0, P.z + 1.75)
+	blocked2.builder = b
+	blocked2.yaw = -PI * 0.5
+	_walk(blocked2, 300, Vector2(0, 1))
+	_expect(blocked2.position.x <= P.x - 0.125 - PlayerController.BODY_RADIUS + 0.02 and blocked2.position.x > P.x - 1.5, "T57: Fensterrahmen durchlaufen (x %.2f)" % blocked2.position.x)
+	# Niederschlag: Abdeckung im Fenstervolumen, Teilchen darin fehlen; daneben (freie Luft) unveraendert
+	var wt := Weather.new()
+	wt.cover_builder = b
+	wt.refresh_cover(Vector3(P.x, P.y, P.z), true)
+	_expect(wt.covered_at(Vector3(P.x, P.y + 1.0, P.z)) and wt.covered_at(Vector3(P.x, P.y + 2.9, P.z + 1.0)), "T57: Fenstervolumen deckt nicht")
+	_expect(not wt.covered_at(Vector3(P.x + 1.5, P.y + 1.0, P.z)) and not wt.covered_at(Vector3(P.x, P.y + 3.4, P.z)), "T57: Abdeckung ausserhalb des Fensters")
+	for kind in [true, false]:
+		var in_all := 0
+		var in_vis := 0
+		var out_all := 0
+		var out_vis := 0
+		var cam := Vector3(P.x, P.y + 1.0, P.z)
+		for ti in 120:
+			var t := float(ti) * 1.3
+			for id in (Weather.RAIN_N if kind else Weather.SNOW_N):
+				var q := Weather.particle_pos(id, t, cam, kind)
+				if q.y < P.y + 0.1 or q.y > P.y + 2.9:
+					continue
+				if absf(q.x - P.x) < 0.1 and absf(q.z - P.z) < 2.0:
+					in_all += 1
+					if not wt.covered_at(q):
+						in_vis += 1
+				elif absf(q.x - (P.x + 1.5)) < 0.1 and absf(q.z - P.z) < 2.0:
+					out_all += 1
+					if not wt.covered_at(q):
+						out_vis += 1
+		var nm := "Regen" if kind else "Schnee"
+		print("INFO T57 %s: im Fenstervolumen %d von %d sichtbar, daneben %d von %d" % [nm, in_vis, in_all, out_vis, out_all])
+		_expect(in_all > 5 and in_vis == 0, "T57: %s im Fenster sichtbar (%d von %d)" % [nm, in_vis, in_all])
+		_expect(out_all > 5 and out_vis == out_all, "T57: %s neben dem Fenster veraendert (%d von %d)" % [nm, out_vis, out_all])
+	wt.free()
+	print("INFO T57: Fenster Stufe %d (Werkbank), Kosten Holz 3 + Stein 1, 4 x 3 m wie eine Wand, Scheibe Alpha %.2f" % [Unlocks.stage(r), 0.22])
 	b.free()
 
 ## T46: Wettermodell (deterministisch, stetig), Schneedecke (Zeitfortschreibung), Tageszaehler, Bewoelkung im Licht, Spielstand.
