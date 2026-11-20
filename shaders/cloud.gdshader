@@ -5,7 +5,7 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, fog_disabled;
 
 uniform float coverage : hint_range(0.0, 1.0) = 0.0;
 uniform float brightness : hint_range(0.0, 1.0) = 1.0;
-uniform float drift = 0.0;   // Verschiebung in m (aus der Spielzeit, damit stehende Zeit = stehende Wolken)
+uniform vec2 offset = vec2(0.0);   // Verschiebung des Musters in m (T51: Echtzeit-Zug mit dem Wind, Weather.advance_clouds)
 
 varying vec3 wpos;
 
@@ -27,7 +27,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 p = (wpos.xz + vec2(drift, drift * 0.3)) * 0.0011;
+	vec2 p = (wpos.xz + offset) * 0.0011;
 	float n = 0.55 * vnoise(p) + 0.28 * vnoise(p * 2.3 + 7.0) + 0.12 * vnoise(p * 5.1 + 19.0) + 0.05 * vnoise(p * 11.0 + 3.0);
 	float thr = mix(1.0, 0.25, coverage);
 	float a = smoothstep(thr, thr + 0.22, n);
@@ -38,5 +38,6 @@ void fragment() {
 	float dist = length(wpos.xz - CAMERA_POSITION_WORLD.xz);
 	a *= 1.0 - smoothstep(4500.0, 7000.0, dist);
 	ALBEDO = base * brightness;
-	ALPHA = a * 0.96;
+	// T51: duenne Bewoelkung (Schoenwetter) durchscheinender, dichte undurchsichtig
+	ALPHA = a * 0.96 * mix(0.45, 1.0, smoothstep(0.0, 0.6, coverage));
 }

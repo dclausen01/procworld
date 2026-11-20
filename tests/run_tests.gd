@@ -51,6 +51,7 @@ func _initialize() -> void:
 	_test_snow_vegetation()
 	_test_seasons()
 	_test_debug_panel()
+	_test_clouds()
 	_test_sfx_wind()
 	_test_feedback_logic()
 	_test_harvest_signal()
@@ -4025,3 +4026,46 @@ func _test_debug_panel() -> void:
 	wt.free()
 	td.free()
 	td2.free()
+
+## T51: Wolkenmodell: Verdichtung vor Niederschlag, Stetigkeit, Wind, Zug.
+func _test_clouds() -> void:
+	var near := 0.0
+	var far := 0.0
+	var n := 0
+	var worst := 0.0
+	for sd in [1337, 42, 7, 99, 2026, 5]:
+		for k in range(3, 400):
+			if Weather.segment(sd, k - 3)["precip"] <= 0.0 and Weather.segment(sd, k - 3)["cloud"] < 0.1 and Weather.segment(sd, k)["precip"] > 0.0 and Weather.segment(sd, k - 1)["precip"] <= 0.0 and Weather.segment(sd, k - 1)["cloud"] < 0.1 and Weather.segment(sd, k - 2)["precip"] <= 0.0 and Weather.segment(sd, k - 2)["cloud"] < 0.1:
+				var start := float(k) * Weather.SEG_H
+				near += Weather.at(sd, start - 3.0)["cloud"]
+				far += Weather.at(sd, start - 12.0)["cloud"]
+				n += 1
+	_expect(n >= 10, "T51: zu wenige Regenfronten zum Messen (%d)" % n)
+	_expect(n > 0 and near / n > far / n + 0.15, "T51: 3 h vor Regen nicht dichter als 12 h davor (%.2f gegen %.2f, %d Faelle)" % [near / maxf(n, 1), far / maxf(n, 1), n])
+	for sd in [1337, 42]:
+		var prev: float = Weather.at(sd, 0.0)["cloud"]
+		var th := 0.02
+		while th < 400.0:
+			var c: float = Weather.at(sd, th)["cloud"]
+			worst = maxf(worst, absf(c - prev))
+			prev = c
+			th += 0.02
+	_expect(worst < 0.03, "T51: Bewoelkung springt (%.3f je 0,02 h)" % worst)
+	var lo := 1.0
+	var hi := 0.0
+	for i in 400:
+		var wv := Weather.wind_at(1337, float(i) * 0.7, 0.0)
+		lo = minf(lo, wv)
+		hi = maxf(hi, wv)
+	_expect(lo >= 0.0 and hi <= 1.0 and hi - lo > 0.2, "T51: Windbereich %.2f .. %.2f" % [lo, hi])
+	_expect(Weather.wind_at(1337, 10.0, 1.0) > Weather.wind_at(1337, 10.0, 0.0), "T51: Bewoelkung bringt keinen Wind")
+	var wt := Weather.new()
+	wt.force_wind(0.1)
+	wt.advance_clouds(20.0)
+	var d1 := wt.cloud_offset.length()
+	wt.cloud_offset = Vector2.ZERO
+	wt.force_wind(0.3)
+	wt.advance_clouds(20.0)
+	var d3 := wt.cloud_offset.length()
+	_expect(d1 > 100.0 and d3 >= 2.0 * d1, "T51: Zug in 20 s %.0f m (Wind 0,1), %.0f m (Wind 0,3)" % [d1, d3])
+	wt.free()

@@ -21,6 +21,11 @@ const RAIN_N := 5000
 const SNOW_N := 4000
 const BOX := Vector3(36.0, 22.0, 36.0)   ## Niederschlagsquader um die Kamera
 const CLOUD_Y := 900.0
+const CLOUD_SPEED_MIN := 4.0     ## T51: Wolkenzug in m/s bei Windstaerke 0 ...
+const CLOUD_SPEED_WIND := 56.0   ## ... plus dieser Wert mal Windstaerke (Echtzeit, nicht Spielzeit: ein Spieltag dauert nur 2 Stunden)
+const CLOUD_DIR := Vector2(0.95, 0.31)
+const BUILDUP_H := 6.0           ## T51: so viele Spielstunden vor Niederschlag verdichten sich die Wolken
+const BUILDUP_MAX := 0.9         ## Anteil des Wegs zur Bewoelkung des Niederschlagsabschnitts, der bis zu dessen Beginn erreicht ist
 
 var seed_value := 0
 var tod: TimeOfDay
@@ -37,6 +42,10 @@ var snow_cover := 0.0
 var cloud := 0.0
 var rain := 0.0
 var snow := 0.0
+## Windstaerke 0..1 (T51): treibt den Wolkenzug. Aus dem Modell, solange die Zeit laeuft und das Wetter frei ist; sonst `forced_wind`.
+var wind := 0.3
+var forced_wind := 0.3
+var cloud_offset := Vector2.ZERO   ## Wolkenmuster-Verschiebung in m (Echtzeit-Zug)
 ## Erzwungener Zustand, wenn die Zeit steht (Tests/Renders). Standard: klar.
 var forced := {"cloud": 0.0, "rain": 0.0, "snow": 0.0}
 var follow_time := true          ## false: immer der erzwungene Zustand (Tests)
@@ -80,15 +89,42 @@ static func at(seed_v: int, th: float, height: float = 0.0) -> Dictionary:
 	var k := floori(th / SEG_H)
 	var u := (th - float(k) * SEG_H) / TRANS_H
 	var b := segment(seed_v, k)
-	var cloud_v: float = b["cloud"]
+	var cloud_v: float = _cloud_ahead(seed_v, k, (float(k + 1) * SEG_H - th))
 	var precip_v: float = b["precip"]
 	if u < 1.0:
 		var a := segment(seed_v, k - 1)
 		var w := smoothstep(0.0, 1.0, u)
-		cloud_v = lerpf(a["cloud"], b["cloud"], w)
+		# T51: Der Vorgaenger endete schon verdichtet (Verdichtung am Ende des Abschnitts k-1, t_to = 0): stetiger Uebergang
+		cloud_v = lerpf(_cloud_ahead(seed_v, k - 1, 0.0), cloud_v, w)
 		precip_v = lerpf(a["precip"], b["precip"], w)
 	var f := Seasons.snow_fraction(Seasons.temperature(Seasons.season_day(th), height))
 	return {"cloud": cloud_v, "rain": precip_v * (1.0 - f), "snow": precip_v * f}
+
+## T51: Bewoelkung des Abschnitts k, `t_to` Spielstunden vor dessen Ende. Folgt ein Niederschlagsabschnitt, ziehen die Wolken in den
+## letzten BUILDUP_H Stunden zu (weich, bis BUILDUP_MAX des Wegs zur Bewoelkung des Nachfolgers).
+static func _cloud_ahead(seed_v: int, k: int, t_to: float) -> float:
+	var cur: float = segment(seed_v, k)["cloud"]
+	var nxt := segment(seed_v, k + 1)
+	if nxt["precip"] <= 0.0 or t_to >= BUILDUP_H:
+		return cur
+	var w := BUILDUP_MAX * smoothstep(0.0, 1.0, 1.0 - t_to / BUILDUP_H)
+	return lerpf(cur, maxf(cur, nxt["cloud"]), w)
+
+## T51: Windstaerke 0..1 zur Spielzeit `th`: gleitendes Rauschen (Periode ~4 h) plus ein Zuschlag bei Bewoelkung (Fronten bringen Wind).
+static func wind_at(seed_v: int, th: float, cloud_v: float = 0.0) -> float:
+	var x := th / 4.0
+	var i := floori(x)
+	var w := smoothstep(0.0, 1.0, x - float(i))
+	var n := lerpf(_h(seed_v, i, 11), _h(seed_v, i + 1, 11), w)
+	return clampf(0.10 + 0.55 * n + 0.35 * cloud_v, 0.0, 1.0)
+
+## Wolkenmuster um `dt` Echtsekunden weiterziehen (Windstaerke `wind`).
+func advance_clouds(dt: float) -> void:
+	cloud_offset += CLOUD_DIR.normalized() * (CLOUD_SPEED_MIN + CLOUD_SPEED_WIND * wind) * dt
+
+func force_wind(v: float) -> void:
+	forced_wind = clampf(v, 0.0, 1.0)
+	wind = forced_wind
 
 ## Beschriftung des Zustands (vorherrschende Grösse).
 static func kind_of(w: Dictionary) -> StringName:
@@ -167,8 +203,12 @@ func _process(delta: float) -> void:
 	if running and follow_time:
 		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 		_set_state(at(seed_value, tod.total_hours(), maxf(0.0, cam.global_position.y) if cam != null else 0.0))
+		wind = wind_at(seed_value, tod.total_hours(), cloud)
 	else:
+		wind = forced_wind
 		_set_state(forced)   # Zeit steht oder Zustand erzwungen: der erzwungene Zustand gilt (Standard klar), kein altes Modellwetter
+	if running and clock_running:
+		advance_clouds(delta)   # Echtzeit-Zug; steht die Zeit (Tests, Renders), stehen auch die Wolken
 	if running:
 		snow_cover = advance_cover(snow_cover, rain, snow, tod.hours_per_second * delta, clampf(0.4 + temperature / 10.0, 0.2, 3.0))
 	_apply()
@@ -209,7 +249,7 @@ func _apply() -> void:
 		_cloud_mi.global_position = Vector3(cp.x, CLOUD_Y, cp.z)
 		_cloud_mat.set_shader_parameter("coverage", cloud)
 		_cloud_mat.set_shader_parameter("brightness", light * (1.0 - 0.35 * maxf(rain, snow)))
-		_cloud_mat.set_shader_parameter("drift", tod.total_hours() * 900.0)
+		_cloud_mat.set_shader_parameter("offset", cloud_offset)
 	_precip(_rain_mi, _rain_mat, rain, RAIN_N, cp, light)
 	_precip(_snow_mi, _snow_mat, snow, SNOW_N, cp, light)
 

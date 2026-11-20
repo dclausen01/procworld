@@ -1463,6 +1463,14 @@ Abnahme:
 - Kosten: höchstens +5 % Bildzeit; keine neue Texturdatei nötig.
 - Render `35_clouds_clear` und `35_clouds_rain`.
 
+**Umsetzung T51 (20.11.2026):**
+- Zug: Wolkenmuster wandert in Echtzeit (`Weather.cloud_offset`, `advance_clouds`), Geschwindigkeit `4 + 56 * Wind` m/s (vorher an die Spielzeit gekoppelt und bei 2-Stunden-Tagen kaum sichtbar, ca. 3 m/s im Muster). Steht die Zeit (Tests, Renders), stehen auch die Wolken. Shader-Uniform `drift` ersetzt durch `offset` (vec2).
+- Wind: `Weather.wind_at(seed, spielstunden, bewoelkung)` 0..1 (gleitendes Rauschen, Periode ca. 4 h, plus Zuschlag bei Bewoelkung); `wind` im Knoten, `force_wind` fuer Tests.
+- Verdichtung: `Weather._cloud_ahead`: in den 6 Spielstunden vor einem Niederschlagsabschnitt ziehen die Wolken bis 90 % des Wegs zu dessen Bewoelkung zu; der Uebergang am Abschnittsanfang knuepft stetig an (Test: Sprung < 0,03 je 0,02 h).
+- Aufloesung: Bewoelkung 0 bei klarem Wetter (Blende ueber den bestehenden Uebergang); duenne Wolken zusaetzlich durchscheinender (Alpha-Faktor 0,45..1 nach Deckung). Keine neue Textur.
+- Messung (`tools/cloud_check.sh`, Zenitblick, Wolkenschicht = Bild mit minus ohne Ebene): 6 s bei Wind 0,1: 32 px = 44 m, bei Wind 0,3: 72 px (Faktor 2,25); 20 s bei Wind 0,3: ca. 333 m gemessen (Soll 416 m, Raster 8 px). Deckung im Himmelsbereich: klar 0 %, bedeckt 45 %, Regen 86 %, Schnee 86 %. Bildzeit neuer gegen alter Wolken-Shader (A/B im selben Lauf): -1,0 %. Modelltest: 3 h vor Regen im Mittel deutlich dichter als 12 h davor (208 Faelle, nur Faelle mit klaren Vorabschnitten).
+- Renders `35_clouds_clear`, `35_clouds_rain`. Grenze: Der Zug misst nur in Zugrichtung horizontal und grob (8 px Raster).
+
 ## T52 — Leichte Textur auf den Bauteilen
 
 Rückmeldung: Bau-Module wirken als glatte Flächen. Eine leichte Textur soll sie
