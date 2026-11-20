@@ -695,6 +695,9 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 	mat.roughness = 0.9
 	if alpha < 1.0:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var kind := PieceMaterial.kind_of(r)   # T52: eine Materiallogik fuer Module, Moebel, Tuerblatt, Werkbank
+	if alpha >= 1.0:
+		PieceMaterial.apply(mat, kind)
 	for b: Dictionary in r["boxes"]:
 		var mi := MeshInstance3D.new()
 		if r["shape"] == &"slope":
@@ -717,6 +720,8 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 			cm.set_meta("keep", true)
 			if alpha < 1.0:
 				cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			else:
+				PieceMaterial.apply(cm, kind)
 			mi.material_override = cm
 		if b.get("emit", false):
 			var em := StandardMaterial3D.new()
@@ -752,6 +757,8 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 		lm.roughness = 0.9
 		if alpha < 1.0:
 			lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		else:
+			PieceMaterial.apply(lm, kind)
 		var mi2 := MeshInstance3D.new()
 		var bm2 := BoxMesh.new()
 		bm2.size = leaf["closed"]["s"]
@@ -761,6 +768,18 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 		pivot.add_child(mi2)
 		root.add_child(pivot)
 	return root
+
+## T52: Maserung aller gebauten Teile ein-/ausschalten (Vergleichsrender, Tests). Neue Teile folgen `PieceMaterial.enabled`.
+func set_piece_texture(on: bool) -> void:
+	PieceMaterial.enabled = on
+	for uid in _nodes:
+		for c in (_nodes[uid] as Node3D).get_children():
+			var nodes: Array = [c]
+			if c is Node3D and not c is MeshInstance3D:
+				nodes = c.get_children()   # Tuerblatt-Drehpunkt
+			for mi in nodes:
+				if mi is MeshInstance3D and (mi as MeshInstance3D).material_override is StandardMaterial3D:
+					PieceMaterial.set_textured((mi as MeshInstance3D).material_override as StandardMaterial3D, on)
 
 func _spawn_node(piece: Dictionary) -> void:
 	var r := Recipes.find(piece["id"])

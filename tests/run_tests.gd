@@ -52,6 +52,7 @@ func _initialize() -> void:
 	_test_seasons()
 	_test_debug_panel()
 	_test_clouds()
+	_test_piece_material()
 	_test_sfx_wind()
 	_test_feedback_logic()
 	_test_harvest_signal()
@@ -4069,3 +4070,74 @@ func _test_clouds() -> void:
 	var d3 := wt.cloud_offset.length()
 	_expect(d1 > 100.0 and d3 >= 2.0 * d1, "T51: Zug in 20 s %.0f m (Wind 0,1), %.0f m (Wind 0,3)" % [d1, d3])
 	wt.free()
+
+## T52: Bauteil-Textur: Materialart, Bilder (Mittelwert, nahtlos, Faserrichtung), gleiche Materiallogik fuer alle Rezepte, Tint bleibt.
+func _test_piece_material() -> void:
+	_expect(PieceMaterial.kind_of(Recipes.find(&"stonewall")) == PieceMaterial.STONE and PieceMaterial.kind_of(Recipes.find(&"slateroof")) == PieceMaterial.STONE and PieceMaterial.kind_of(Recipes.find(&"towerwall")) == PieceMaterial.STONE, "T52: Steinrezepte nicht als Stein erkannt")
+	for id in [&"wall", &"floor", &"table", &"chair", &"workbench", &"doorleaf", &"timberwall"]:
+		_expect(PieceMaterial.kind_of(Recipes.find(id)) == PieceMaterial.WOOD, "T52: %s nicht Holz" % id)
+	var stats := {}
+	for kind in [PieceMaterial.WOOD, PieceMaterial.STONE]:
+		var img := PieceMaterial.image(kind)
+		var sum := 0.0
+		var sum2 := 0.0
+		var dx := 0.0
+		var dy := 0.0
+		var n := PieceMaterial.SIZE
+		for y in n:
+			for x in n:
+				var l := img.get_pixel(x, y).g
+				sum += l
+				sum2 += l * l
+				dx += absf(l - img.get_pixel((x + 1) % n, y).g)
+				dy += absf(l - img.get_pixel(x, (y + 1) % n).g)
+		var m := sum / float(n * n)
+		var sd := sqrt(maxf(sum2 / float(n * n) - m * m, 0.0))
+		stats[kind] = {"mean": m, "sd": sd, "dx": dx, "dy": dy}
+		_expect(absf(m - 0.95 * (0.97 if kind == PieceMaterial.WOOD else 0.98)) < 0.02, "T52: %s Mittelwert %.3f" % [kind, m])
+		_expect(sd > 0.02 and sd < 0.12, "T52: %s Streuung %.3f nicht zurueckhaltend/sichtbar" % [kind, sd])
+		_expect(img.get_pixel(0, 5).g > 0.0 and PieceMaterial.image(kind).get_pixel(17, 33) == img.get_pixel(17, 33), "T52: %s nicht deterministisch" % kind)
+		# nahtlos: Sprung ueber den Rand wie im Inneren (gleiche Funktion, periodisch)
+		var edge := 0.0
+		for y in n:
+			edge += absf(img.get_pixel(n - 1, y).g - img.get_pixel(0, y).g)
+		_expect(edge / float(n) < 0.05, "T52: %s Kachelrand springt (%.3f)" % [kind, edge / float(n)])
+	# Faserrichtung: Holz aendert sich viel laengs u, wenig laengs v; Stein gleich in beiden
+	var w: Dictionary = stats[PieceMaterial.WOOD]
+	var st: Dictionary = stats[PieceMaterial.STONE]
+	_expect(w["dx"] > 2.0 * w["dy"], "T52: Holz ohne Faserrichtung (%.1f gegen %.1f)" % [w["dx"], w["dy"]])
+	_expect(st["dx"] < 2.0 * st["dy"] and st["dy"] < 2.0 * st["dx"], "T52: Stein richtungsabhaengig (%.1f gegen %.1f)" % [st["dx"], st["dy"]])
+	# Materiallogik an allen Stellen: Baukasten-Module, Moebel, Tuerblatt, Werkbank
+	var b := Builder.new()
+	PieceMaterial.enabled = true
+	for id in [&"floor", &"stonewall", &"table", &"workbench", &"doorleaf", &"timberwall", &"torch"]:
+		var r := Recipes.find(id)
+		var node := b._make_node(r, r["color"], 1.0)
+		var textured := 0
+		var meshes := 0
+		var stack: Array = node.get_children()
+		while not stack.is_empty():
+			var c: Node = stack.pop_back()
+			stack.append_array(c.get_children())
+			if c is MeshInstance3D:
+				meshes += 1
+				var m := (c as MeshInstance3D).material_override as StandardMaterial3D
+				_expect(m != null, "T52: %s ohne StandardMaterial3D" % id)
+				if m != null and m.albedo_texture != null and m.uv1_triplanar:
+					textured += 1
+		_expect(meshes > 0 and (textured == meshes or id == &"torch"), "T52: %s hat %d von %d Meshes mit Maserung" % [id, textured, meshes])
+		node.free()
+	# Vorschau (alpha < 1) bleibt ohne Textur; Umschalten wirkt; Tint bleibt Rezeptfarbe
+	var ghost := b._make_node(Recipes.find(&"wall"), Color(1, 1, 1), 0.5)
+	_expect(((ghost.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D).albedo_texture == null, "T52: Vorschau texturiert")
+	ghost.free()
+	var rw := Recipes.find(&"wall")
+	var nw := b._make_node(rw, rw["color"], 1.0)
+	var mat := (nw.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D
+	_expect(mat.albedo_color.is_equal_approx(rw["color"]), "T52: Albedofarbe nicht Rezeptfarbe")
+	PieceMaterial.set_textured(mat, false)
+	_expect(mat.albedo_texture == null and not mat.uv1_triplanar, "T52: Ausschalten wirkt nicht")
+	PieceMaterial.set_textured(mat, true)
+	_expect(mat.albedo_texture != null and mat.uv1_triplanar, "T52: Einschalten wirkt nicht")
+	nw.free()
+	b.free()

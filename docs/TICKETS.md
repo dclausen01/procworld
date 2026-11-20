@@ -1488,3 +1488,11 @@ Abnahme:
 - Holz und Stein sind unterscheidbar (Farbton/Maserung), Kanten bleiben klar.
 - Draw-Calls unverändert, Bildzeit höchstens +10 %.
 - Möbel, Türblatt und Werkbank nutzen dieselbe Materiallogik.
+
+**Umsetzung T52 (20.11.2026):**
+- `scripts/piece_material.gd` (`PieceMaterial`): zwei Graustufen-Texturen (Holz, Stein, je 128 x 128, nahtlos, im Code erzeugt, deterministisch, einmal je Spiel; keine Dateien) als Albedo-Textur im bestehenden `StandardMaterial3D`, Objekt-Triplanar mit 0,5 Wiederholungen je Meter (unabhaengig von der Boxgroesse). Mittelwert auf 0,95 festgenagelt. Holz: Fasern entlang v (senkrecht an Waenden), vier Bretter je Kachel mit dunkler Fuge, warmer Stich. Stein: feines Korn plus Flecken, versetzte Quaderfugen (Moertel dunkler), kuehler Stich.
+- Materialart nach Kosten (`kind_of`): nur Stein = Stein (Steinboden, Steinwand, Steinturm-Wand, Schieferdach), sonst Holz. Eine Logik an allen drei Materialstellen in `Builder._make_node`: Modulkoerper, Boxen mit eigener Farbe (Fachwerk), Tuerblatt. Moebel und Werkbank laufen ueber dieselben Rezepte. Lampen-Emission und Vorschau (alpha < 1) bleiben ohne Textur.
+- Albedofarbe bleibt die Rezeptfarbe und multipliziert die Textur: `_tint` (rot bei fehlender Auflage) und `_apply_lamp` unveraendert; Materialzahl und Draw-Calls unveraendert. `Builder.set_piece_texture(on)` und `PieceMaterial.enabled` schalten fuer Vergleichsrender und Tests.
+- Messung (`tools/texture_check.sh`, gleiche Kamera, Maske = Bauteile magenta/unbeleuchtet, 571 000 Pixel): lokale Kontraststreuung (5 x 5) 0,0069 gegen 0,0042 (Faktor 1,65, Soll 1,5); Gesamthelligkeit -7,6 % (Soll +-10 %); Silhouettenkontrast 106 % (Kanten klar); Draw-Calls 131 gegen 131; Bildzeit +1,8 % (Soll +10 %, unter llvmpipe schwankt die Messung um einige Prozent).
+- Renders `36_modules_plain`, `36_modules_textured`. Grenzen: Faktor 1,65 liegt nicht weit ueber der Schwelle (stiefere Maserung wuerde den Stil bruechen); die Helligkeit liegt im unteren Drittel der Toleranz. Ruinen (`ruins.gd`) sind nicht Teil dieses Tickets und bleiben glatt.
+
