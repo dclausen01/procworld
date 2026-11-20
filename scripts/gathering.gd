@@ -18,6 +18,8 @@ var blocked := false
 var vegetation: Vegetation
 var inventory: Inventory
 var player: Node3D
+## Blickstrahl-Quelle (T54-Nachtrag): mit Kamera erntet E das Objekt unter dem Kreuz (Aim), ohne Kamera wie frueher das naechste in Reichweite.
+var camera: Camera3D
 ## Optional (T38): E gehoert einer Tuer in Reichweite; dann erntet Gathering nicht, egal in welcher Reihenfolge die Knoten E bekommen.
 var builder: Builder
 var clock := 0.0
@@ -71,6 +73,39 @@ func nearest_ready(p: Vector3) -> int:
 					best = id
 	return best
 
+## Bereiter Knoten unter dem Kreuz: {id, t}; id = -1, wenn der Strahl keinen trifft oder er weiter als Aim.REACH entfernt ist.
+func aimed(origin: Vector3, dir: Vector3) -> Dictionary:
+	var best := -1
+	var best_t := Aim.REACH
+	var cx := floori(origin.x / GRID_CELL)
+	var cz := floori(origin.z / GRID_CELL)
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var key := Vector2i(cx + dx, cz + dz)
+			if not _grid.has(key):
+				continue
+			for id: int in _grid[key]:
+				if regrow_at[id] > 0.0:
+					continue
+				var body: Dictionary = Aim.BODY[kinds[id]]
+				var r := Aim.ray_segment(origin, dir, positions[id], body["h"])
+				if r["dist"] <= body["r"] and r["t"] <= best_t:
+					best_t = r["t"]
+					best = id
+	return {"id": best, "t": best_t if best >= 0 else 1e9}
+
+## Erntet den Knoten `id` (bereit vorausgesetzt). Gibt die ID oder -1.
+func harvest_id(id: int) -> int:
+	if id < 0 or regrow_at[id] > 0.0:
+		return -1
+	var kind := kinds[id]
+	inventory.add(kind, YIELD[kind])
+	regrow_at[id] = clock + RESPAWN_S
+	_pending.append(id)
+	vegetation.set_node_active(kind, indices[id], false)
+	harvested.emit(id, kind, YIELD[kind], positions[id])
+	return id
+
 ## Erntet am Ort p. Gibt die Knoten-ID zurück oder -1, wenn nichts in Reichweite ist.
 func harvest(p: Vector3) -> int:
 	var id := nearest_ready(p)
@@ -119,6 +154,12 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if player != null and not blocked and event is InputEventKey and event.pressed and not event.echo \
 			and event.physical_keycode == KEY_E:
+		if camera != null:
+			# Ziel per Blickstrahl: nur ein Erntepunkt unter dem Kreuz wird geerntet (Tuer/Wachs gehoeren dem Builder)
+			var tgt := Aim.resolve(camera.global_position, -camera.global_transform.basis.z, self, builder)
+			if tgt["kind"] == &"harvest":
+				harvest_id(tgt["id"])
+			return
 		if builder != null and builder.nearest_door(player.global_position) >= 0:
 			return
 		harvest(player.global_position)

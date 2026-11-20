@@ -2713,6 +2713,8 @@ func _test_doorleaf_input() -> void:
 	g.setup(veg, inv)
 	g.player = player
 	g.builder = b   # E-Prioritaet fuer Tueren (unabhaengig von der Knotenreihenfolge)
+	g.camera = player.camera
+	b.gathering = g
 	g.kinds.clear()
 	g.positions.clear()
 	g.indices.clear()
@@ -2721,12 +2723,15 @@ func _test_doorleaf_input() -> void:
 	g._add(&"wood", Vector3(P.x + 1.0, P.y, P.z + 2.0), 0)
 	var wood_now := inv.count(&"wood")
 	player.place_at(P.x + 0.5, P.z + 1.5)
+	player.camera.look_at(P + Vector3(0, 1.2, 0))   # T54-Nachtrag: E wirkt auf das Objekt unter dem Kreuz
 	_press_key(KEY_E)
 	_expect(b.piece_by_uid(uid)["open"] == true and inv.count(&"wood") == wood_now and g.is_ready(0), "T38: E neben der Tuer erntet statt zu schalten (Holz %d -> %d)" % [wood_now, inv.count(&"wood")])
 	b.toggle_door(uid)   # wieder zu (API), fuer die Gegenprobe
 	g.player = player
 	player.place_at(P.x + 8.0, P.z + 8.0)   # weit von der Tuer
-	g.positions[0] = Vector3(P.x + 8.5, P.y, P.z + 8.5)
+	var tree_y := f.height_at(P.x + 8.5, P.z + 8.5)
+	g.positions[0] = Vector3(P.x + 8.5, tree_y, P.z + 8.5)
+	player.camera.look_at(Vector3(P.x + 8.5, tree_y + 0.5, P.z + 8.5))   # Blick auf den Baum
 	g._grid.clear()
 	g._grid[Vector2i(floori((P.x + 8.5) / Gathering.GRID_CELL), floori((P.z + 8.5) / Gathering.GRID_CELL))] = PackedInt32Array([0])
 	_press_key(KEY_E)
@@ -2739,6 +2744,7 @@ func _test_doorleaf_input() -> void:
 	var P2: Vector3 = b.piece_by_uid(uid2)["pos"]
 	_expect(absf(P2.x - P.x - 4.0) < 0.01 and absf(P2.z - P.z) < 0.01, "T38: Tueren nicht nebeneinander (%s / %s)" % [str(P), str(P2)])
 	player.place_at(P.x, P.z + 1.5)
+	player.camera.look_at(P + Vector3(0, 1.2, 0))
 	b.piece_by_uid(uid)["open"] = false
 	_press_key(KEY_E)
 	_expect(b.piece_by_uid(uid)["open"] == true and b.piece_by_uid(uid2)["open"] == false, "T38: Schalten von Tuer A beruehrt Tuer B (%s/%s)" % [b.piece_by_uid(uid)["open"], b.piece_by_uid(uid2)["open"]])
@@ -2753,6 +2759,7 @@ func _test_doorleaf_input() -> void:
 	var stop_b := player.position.z
 	_expect(pass_a and stop_b >= P2.z + 0.05 + Builder.BODY_RADIUS - 0.03, "T38: A offen/B zu: A passierbar %s, B stoppt bei z %.2f" % [pass_a, stop_b])
 	player.place_at(P2.x, P2.z + 1.5)
+	player.camera.look_at(P2 + Vector3(0, 1.2, 0))
 	_press_key(KEY_E)
 	_expect(b.piece_by_uid(uid2)["open"] == true and b.piece_by_uid(uid)["open"] == true, "T38: Schalten von Tuer B beruehrt Tuer A")
 	# --- Abriss erstattet die Kosten des Tuerblatts
@@ -4073,7 +4080,7 @@ func _test_clouds() -> void:
 	_expect(d1 > 100.0 and d3 >= 2.0 * d1, "T51: Zug in 20 s %.0f m (Wind 0,1), %.0f m (Wind 0,3)" % [d1, d3])
 	wt.free()
 
-## T54: Fadenkreuz: Zustand je Lage (kein Ziel, Busch, Tuer, Bauen), aus bei offenem Panel/Debug-Menue, Mitte, Stil unterscheidet sich.
+## T54: Fadenkreuz und Zielbestimmung per Blickstrahl (T54-Nachtrag): E wirkt nur auf das Objekt UNTER dem Kreuz.
 func _test_crosshair() -> void:
 	root.size = Vector2i(1280, 720)
 	await _settle(2)
@@ -4089,6 +4096,10 @@ func _test_crosshair() -> void:
 	root.add_child(g)
 	g.setup(veg, inv)
 	g.player = player
+	g.camera = player.camera
+	g.builder = b
+	b.gathering = g
+	b.player = player
 	var ui := GameUi.new()
 	root.add_child(ui)
 	ui.setup(inv, b, player, g)
@@ -4098,38 +4109,113 @@ func _test_crosshair() -> void:
 	ch.setup(ui, b, g, player)
 	await _settle(2)
 	_expect(ch.size == root.get_visible_rect().size, "T54: Kreuz fuellt den Bildschirm nicht (%s gegen %s)" % [ch.size, root.get_visible_rect().size])
-	# Kein Ziel: weit weg von allem Erntbaren
-	var far := Vector3(s.x, 0, s.y)
+	# freie Stelle ohne echte Erntepunkte im Umkreis 12 m
 	var spot := Vector2.ZERO
-	for k in 400:
+	for k in 600:
 		var cand := Vector2(s.x + 40.0 + k * 3.0, s.y)
-		var pos3 := Vector3(cand.x, f.height_at(cand.x, cand.y), cand.y)
-		player.place_at(cand.x, cand.y)
-		player.step(1.0 / 60.0, Vector2.ZERO, false, false)
-		if g.nearest_ready(player.global_position) < 0 and b.nearest_door(player.global_position) < 0:
+		var near_node := false
+		for id in g.kinds.size():
+			if Vector2(g.positions[id].x - cand.x, g.positions[id].z - cand.y).length() < 12.0:
+				near_node = true
+				break
+		if not near_node:
 			spot = cand
 			break
-	_expect(spot != Vector2.ZERO and ch.compute_state() == &"none", "T54: ohne Ziel nicht 'none' (%s)" % ch.compute_state())
-	# Busch (bereiter Knoten) in Reichweite
-	var bush := -1
+	_expect(spot != Vector2.ZERO, "T54: keine freie Teststelle")
+	player.place_at(spot.x, spot.y)
+	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	var cam := player.camera
+	var feet := player.global_position
+	# zwei Buesche: A vor dem Spieler (-z), B seitlich (-x), beide 2,5 m entfernt (gleiche Reichweite)
+	var bush_idx := -1
 	for id in g.kinds.size():
 		if g.kinds[id] == &"fiber":
-			bush = id
+			bush_idx = g.indices[id]
 			break
-	var bp := g.positions[bush]
-	player.place_at(bp.x + 1.0, bp.z)
-	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
-	_expect(ch.compute_state() == &"harvest", "T54: Busch in Reichweite nicht 'harvest' (%s)" % ch.compute_state())
+	var pa := Vector3(feet.x, f.height_at(feet.x, feet.z - 2.5), feet.z - 2.5)
+	var pb := Vector3(feet.x - 2.5, f.height_at(feet.x - 2.5, feet.z), feet.z)
+	g._add(&"fiber", pa, bush_idx)
+	g._add(&"fiber", pb, bush_idx)
+	var ida := g.kinds.size() - 2
+	var idb := g.kinds.size() - 1
+	var e_key := InputEventKey.new()
+	e_key.physical_keycode = KEY_E
+	e_key.pressed = true
+	# 1) Blick auf A: Kreuz gueltig, E erntet A, nicht B
+	cam.look_at(pa + Vector3(0, 0.3, 0))
+	_expect(ch.compute_state() == &"harvest", "T54-N: Busch unter dem Kreuz nicht 'harvest' (%s)" % ch.compute_state())
+	var fiber0 := inv.count(&"fiber")
+	g._unhandled_input(e_key)
+	_expect(not g.is_ready(ida) and g.is_ready(idb) and inv.count(&"fiber") == fiber0 + 2, "T54-N: E erntet nicht genau den Busch unter dem Kreuz (A bereit %s, B bereit %s)" % [g.is_ready(ida), g.is_ready(idb)])
+	# 2) Blick ins Leere (weg vom seitlichen Busch B): neutral, E erntet nichts
+	cam.look_at(feet + Vector3(2.0, 1.7, 3.0))
+	_expect(ch.compute_state() == &"none", "T54-N: Blick ins Leere nicht neutral (%s)" % ch.compute_state())
+	var fiber1 := inv.count(&"fiber")
+	g._unhandled_input(e_key)
+	_expect(g.is_ready(idb) and inv.count(&"fiber") == fiber1, "T54-N: E erntet seitlichen Busch bei Blick ins Leere")
+	# hinter dem Spieler liegender Busch zaehlt auch nicht
+	cam.look_at(feet + Vector3(0, 1.7, 5.0))
+	_expect(ch.compute_state() == &"none", "T54-N: Blick weg vom Busch nicht neutral")
+	# 3) Busch unter dem Kreuz, aber zu weit (6 m)
+	var pc := Vector3(feet.x + 6.0, f.height_at(feet.x + 6.0, feet.z), feet.z)
+	g._add(&"fiber", pc, bush_idx)
+	var idc := g.kinds.size() - 1
+	cam.look_at(pc + Vector3(0, 0.3, 0))
+	_expect(ch.compute_state() == &"none", "T54-N: Busch in 6 m zeigt Ziel (%s)" % ch.compute_state())
+	var fiber2 := inv.count(&"fiber")
+	g._unhandled_input(e_key)
+	_expect(g.is_ready(idc) and inv.count(&"fiber") == fiber2, "T54-N: E erntet Busch in 6 m")
+	# 4) zwei Buesche auf dem Strahl: der naechste gewinnt
+	var pd := Vector3(feet.x + 1.2, f.height_at(feet.x + 1.2, feet.z - 0.0), feet.z)
+	g._add(&"fiber", pd, bush_idx)
+	var idd := g.kinds.size() - 1
+	cam.look_at(pd + Vector3(0, 0.3, 0))
+	g._unhandled_input(e_key)
+	_expect(not g.is_ready(idd), "T54-N: naechster Busch auf dem Strahl nicht geerntet")
+	# Zielgenauigkeit: groesster Winkel neben der Mitte, bei dem der Busch noch Ziel ist (2 m und 3 m Abstand)
+	var tol := {}
+	for dist in [2.0, 3.0]:
+		var pe := Vector3(feet.x, f.height_at(feet.x, feet.z + dist), feet.z + dist)
+		g._add(&"fiber", pe, bush_idx)
+		var ide := g.kinds.size() - 1
+		var best_deg := 0.0
+		for deg in range(0, 60):
+			var yaw := deg2rad_(float(deg))
+			var tgt: Vector3 = cam.global_position + Vector3(sin(yaw), 0.0, cos(yaw)) * dist
+			tgt.y = pe.y + 0.3
+			cam.look_at(tgt)
+			var hit := g.aimed(cam.global_position, -cam.global_transform.basis.z)
+			if hit["id"] == ide:
+				best_deg = float(deg)
+		tol[dist] = best_deg
+		g.regrow_at[ide] = 1e9
+	print("INFO T54-N Zielgenauigkeit (Busch, Blick neben die Mitte): Reichweite Kamera-Ziel %.1f m; Toleranz bis %.0f Grad bei 2 m, %.0f Grad bei 3 m" % [Aim.REACH, tol[2.0], tol[3.0]])
+	_expect(tol[2.0] >= 10.0 and tol[3.0] >= 6.0 and tol[2.0] <= 40.0, "T54-N: Zielgenauigkeit unplausibel (%s)" % str(tol))
+	# Stil
 	var st_none := Crosshair.style_of(&"none")
 	var st_val := Crosshair.style_of(&"harvest")
 	_expect(st_val["len"] > st_none["len"] and st_val["gap"] > st_none["gap"] and st_val["ring"] > 0.0 and st_none["ring"] == 0.0 and st_val["color"] != st_none["color"], "T54: gueltiges Ziel unterscheidet sich nicht von 'kein Ziel'")
-	# Nachwachsend: Knoten leer -> kein Ziel mehr
-	g.harvest(player.global_position)
-	var after := ch.compute_state()
-	_expect(after == &"none" or g.nearest_ready(player.global_position) >= 0, "T54: geernteter Busch zeigt noch Ziel (%s)" % after)
+	# Tuer: nur unter dem Kreuz
+	var dpos := Vector3(snappedf(spot.x, 2.0) + 8.0, f.height_at(snappedf(spot.x, 2.0) + 8.0, snappedf(spot.y, 2.0)), snappedf(spot.y, 2.0))
+	b.place(&"wall", dpos, 0)
+	b.place(&"door", dpos, 0)
+	var duid := b.place(&"doorleaf", dpos, 0)
+	_expect(duid > 0, "T54: Tuerblatt nicht gesetzt: %s" % b.message)
+	player.place_at(dpos.x, dpos.z + 2.0)
+	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	var dc := Vector3(dpos.x, dpos.y + 1.2, dpos.z)
+	cam.look_at(dc)
+	_expect(ch.compute_state() == &"door", "T54-N: Tuer unter dem Kreuz nicht 'door' (%s)" % ch.compute_state())
+	var open0: bool = b.piece_by_uid(duid).get("open", false)
+	b._unhandled_input(e_key)
+	_expect(b.piece_by_uid(duid).get("open", false) != open0, "T54-N: E oeffnet die Tuer unter dem Kreuz nicht")
+	cam.look_at(player.global_position + Vector3(6.0, 1.7, 1.0))   # Tuer seitlich, Blick weg
+	_expect(ch.compute_state() == &"none", "T54-N: Tuer seitlich zeigt Ziel (%s)" % ch.compute_state())
+	var open1: bool = b.piece_by_uid(duid).get("open", false)
+	b._unhandled_input(e_key)
+	_expect(b.piece_by_uid(duid).get("open", false) == open1, "T54-N: E oeffnet seitliche Tuer")
 	# Aus bei offenem Rezeptpanel
-	g.restore({})
-	_expect(ch.compute_state() == &"harvest", "T54: nach Restore nicht wieder 'harvest'")
+	cam.look_at(dc)
 	ui.open_panel()
 	_expect(ch.compute_state() == &"off", "T54: Kreuz bei offenem Rezeptpanel nicht aus")
 	ch._process(0.0)
@@ -4147,30 +4233,22 @@ func _test_crosshair() -> void:
 	dp.is_open = true
 	_expect(ch.compute_state() == &"off", "T54: Kreuz bei offenem Debug-Menue nicht aus")
 	dp.is_open = false
-	# Bauen: Geist setzbar -> 'build', nicht setzbar -> 'none'
+	# Bauen: Geist setzbar -> 'build', sonst 'none'
 	b.active = true
 	b.selected = &"floor"
 	player.place_at(snappedf(s.x, 2.0), snappedf(s.y, 2.0))
 	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
-	player.camera.global_position = Vector3(s.x, f.height_at(s.x, s.y) + 1.7, s.y)
-	player.camera.look_at(Vector3(s.x + 2.0, f.height_at(s.x + 2.0, s.y), s.y))
+	cam.global_position = Vector3(s.x, f.height_at(s.x, s.y) + 1.7, s.y)
+	cam.look_at(Vector3(s.x + 2.0, f.height_at(s.x + 2.0, s.y), s.y))
 	var cs := ch.compute_state()
 	_expect(cs == &"build" or cs == &"none", "T54: Baumodus liefert %s" % cs)
-	# Tuer in Reichweite
-	b.active = false
-	var dpos := Vector3(snappedf(s.x, 2.0) + 4.0, f.height_at(snappedf(s.x, 2.0) + 4.0, snappedf(s.y, 2.0)), snappedf(s.y, 2.0))
-	b.place(&"wall", dpos, 0)
-	var dr := b.place(&"door", dpos, 0)
-	_expect(dr > 0, "T54: Testtuer nicht gesetzt: %s" % b.message)
-	_expect(b.place(&"doorleaf", dpos, 0) > 0, "T54: Tuerblatt nicht gesetzt: %s" % b.message)
-	player.place_at(dpos.x, dpos.z + 1.5)
-	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
-	_expect(ch.compute_state() == &"door", "T54: Tuer in Reichweite nicht 'door' (%s)" % ch.compute_state())
-	print("INFO T54 Zustaende: Busch harvest, Tuer door, Baumodus ", cs)
 	for n in [ch, ui, g, player, b]:
 		n.free()
 	td.free()
 	dp.free()
+
+func deg2rad_(d: float) -> float:
+	return d * PI / 180.0
 
 ## T53: Niederschlag endet an Dach und Mauerkrone. Zaehlt die Teilchen (CPU-Spiegel des Shaders) in einer Saeule unter dem Dach
 ## gegen eine gleich grosse Saeule im Freien, fuer Regen und Schnee; die Karte ist dieselbe wie im Shader.

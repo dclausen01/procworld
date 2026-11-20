@@ -31,6 +31,7 @@ var terrain: HeightField
 var inventory: Inventory
 var camera: Camera3D
 var player: Node3D
+var gathering: Gathering   ## optional (T54-Nachtrag): damit das naechste Ziel unter dem Kreuz gewinnt
 ## Gefundene Fundstuecke (T36): dasselbe Dictionary wie Pois.funde, vom World gesetzt. Fuer Unlocks.
 var funde := {}
 ## UI offen: E schaltet keine Tuer.
@@ -860,6 +861,30 @@ func advance_doors(dt: float) -> void:
 		if is_instance_valid(st["pivot"]):
 			(st["pivot"] as Node3D).rotation.y = st["angle"]
 
+## T54-Nachtrag: Modul unter dem Kreuz. Erstes Modul, das der Strahl innerhalb Aim.REACH trifft; zaehlt nur, wenn es ein Tuerblatt
+## ist (Rahmen samt Oeffnung als ein Quader) oder ein Bienenkorb mit mindestens einem Wachs. {uid, kind (door/hive), t}, uid = -1 sonst.
+## Ein Modul davor (Wand, Tisch) verdeckt das Ziel dahinter.
+func aimed_piece(origin: Vector3, dir: Vector3) -> Dictionary:
+	var best := {"uid": -1, "kind": &"none", "t": 1e9}
+	var best_t := Aim.REACH
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		var inv := Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse()
+		var o: Vector3 = inv * (origin - p["pos"])
+		var d: Vector3 = inv * dir
+		var boxes: Array = [Aim.DOOR_BOX] if Recipes.has_leaf(pr) else boxes_of(p)
+		for b: Dictionary in boxes:
+			var t := _ray_box(o - b["c"], d, b["s"] * 0.5)
+			if t >= 0.0 and t <= best_t:
+				best_t = t
+				if Recipes.has_leaf(pr):
+					best = {"uid": p["uid"], "kind": &"door", "t": t}
+				elif p.has("wax") and hive_stock(p["uid"]) >= 1:
+					best = {"uid": p["uid"], "kind": &"hive", "t": t}
+				else:
+					best = {"uid": -1, "kind": &"none", "t": 1e9}   # verdeckt, aber kein Ziel
+	return best
+
 ## Naechstes Tuerblatt in DOOR_REACH (waagerecht zur Rahmenmitte, hoechstens 2,5 m Hoehenunterschied) oder -1.
 func nearest_door(p: Vector3) -> int:
 	var best := -1
@@ -954,17 +979,30 @@ func _captured() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_E and player != null and not blocked:
-			var hive := nearest_hive(player.global_position)
-			if hive >= 0 and hive_stock(hive) >= 1:
-				var got := collect_hive(hive)
-				notice.emit("+%d Wachs" % got)
-				get_viewport().set_input_as_handled()
-				return
-			var door := nearest_door(player.global_position)
-			if door >= 0:
-				toggle_door(door, player.global_position)
-				get_viewport().set_input_as_handled()  # E gehoert der Tuer: kein Ernten daneben
-				return
+			if camera != null:
+				# Ziel per Blickstrahl (T54-Nachtrag): Tuer/Korb nur, wenn sie unter dem Kreuz liegen und das naechste Ziel sind
+				var tgt := Aim.resolve(camera.global_position, -camera.global_transform.basis.z, gathering, self)
+				if tgt["kind"] == &"hive":
+					var got := collect_hive(tgt["id"])
+					notice.emit("+%d Wachs" % got)
+					get_viewport().set_input_as_handled()
+					return
+				if tgt["kind"] == &"door":
+					toggle_door(tgt["id"], player.global_position)
+					get_viewport().set_input_as_handled()
+					return
+			else:
+				var hive := nearest_hive(player.global_position)
+				if hive >= 0 and hive_stock(hive) >= 1:
+					var got2 := collect_hive(hive)
+					notice.emit("+%d Wachs" % got2)
+					get_viewport().set_input_as_handled()
+					return
+				var door := nearest_door(player.global_position)
+				if door >= 0:
+					toggle_door(door, player.global_position)
+					get_viewport().set_input_as_handled()  # E gehoert der Tuer: kein Ernten daneben
+					return
 		match event.physical_keycode:
 			KEY_B:
 				toggle_build()

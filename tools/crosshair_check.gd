@@ -66,7 +66,7 @@ func _initialize() -> void:
 	var bp := g.positions[bush]
 	player.place_at(bp.x + 2.0, bp.z)
 	var cam: Camera3D = player.camera
-	cam.look_at(bp + Vector3(0, 1.0, 0))
+	cam.look_at(bp + Vector3(0, 0.3, 0))
 	await frames(4)
 	ch.state = ch.compute_state()
 	# Zustand 'Ziel'
@@ -78,6 +78,13 @@ func _initialize() -> void:
 	ch.modulate.a = 1.0
 	target_with.save_png("res://renders/38_crosshair.png")
 	var st := diff_stats(target_without, target_with)
+	# Busch weiter in Reichweite, aber Blick zur Seite: Kreuz neutral (T54-Nachtrag)
+	cam.look_at(player.global_position + Vector3(0, 1.7, 6.0))
+	await frames(4)
+	check("T54-N Busch seitlich/hinten, Blick weg -> neutral", ch.compute_state() == &"none" and g.nearest_ready(player.global_position) >= 0, "%s, Busch in Umkreis %s" % [ch.compute_state(), g.nearest_ready(player.global_position) >= 0])
+	(await shot()).save_png("res://renders/38_crosshair_side.png")
+	cam.look_at(bp + Vector3(0, 0.3, 0))
+	await frames(2)
 	# Zustand 'kein Ziel': Spieler weit weg von allem Erntbaren
 	var spot := Vector2(player.position.x, player.position.z)
 	for k in 300:

@@ -1546,6 +1546,14 @@ Abnahme:
 - Bildcheck `tools/crosshair_check.sh` (Differenz Bild mit/ohne Kreuz im Fenster 60 x 60 um die Mitte): Schwerpunkt Ziel (640,6 / 360,7), kein Ziel (640,5 / 360,6), Soll (640 / 360), Toleranz 2 px; Ziel 290 Pixel, 34 px breit, Rot-Blau-Differenz 0,37 gegen kein Ziel 80 Pixel, 22 px, 0,08; Panel auf -> aus. Renders `38_crosshair` (Busch im Ziel), `38_crosshair_idle`.
 - Grenze: Das Kreuz zeigt "E wirkt", nicht "dieses Objekt unter dem Kreuz"; ein Busch seitlich hinter dem Spieler zaehlt ebenfalls. Zielgenaues Ernten waere eine Aenderung der Spielmechanik (nicht Teil des Tickets).
 
+**Umsetzung T54-Nachtrag (20.11.2026):**
+- Zielbestimmung per Strahl aus der Bildmitte: `scripts/aim.gd` (`Aim.resolve`), gemeinsame Quelle fuer Kreuz und E-Taste. Erntepunkte (Baum, Fels, Busch) sind senkrechte Stuetzstrecken mit Radius (Baum 3,0 m / 0,8 m, Fels 0,8 m / 0,9 m, Busch 0,7 m / 0,7 m); Tuerblaetter zaehlen als Rahmenquader samt Oeffnung (4 x 3 x 0,7 m), Bienenkoerbe mit Wachs mit ihren Quadern. Treffer nur, wenn der Strahl die Form trifft und der Treffer vor der Kamera liegt; der naechste Treffer gewinnt, ein Modul davor (Wand) verdeckt das Ziel dahinter.
+- E wirkt nur auf dieses Ziel: `Gathering._unhandled_input` (`aimed`, `harvest_id`) und `Builder._unhandled_input` (`aimed_piece`) rufen beide `Aim.resolve` auf. Seitlich oder hinter dem Spieler liegende Objekte zaehlen nicht. Ohne Kamera (Tests, API) bleibt das alte Verhalten (`harvest(pos)`, naechstes in Reichweite).
+- Reichweite: 3,5 m von der Kamera (Augenhoehe) bis zum Ziel (`Aim.REACH`). Blickrichtungs-Toleranz gemessen am Busch: 20 Grad neben der Mitte bei 2 m Abstand, 13 Grad bei 3 m (rechnerisch atan(Radius / Abstand)). Bei 6 m: nichts.
+- Tests (`_test_crosshair`): zwei Buesche (A unter dem Kreuz, B seitlich, beide 2,5 m) — E erntet A, B bleibt; nur seitlicher Busch, Blick ins Leere — Kreuz neutral, E erntet nichts (auch Blick weg vom Busch); Busch unter dem Kreuz in 6 m — neutral, E erntet nichts; zwei Buesche auf dem Strahl — der naechste wird geerntet; Tuerblatt unter dem Kreuz — `door`, E oeffnet; Tuer seitlich — neutral, E laesst sie zu; Panel/Debug offen — aus. Frueherer T38-Test (E neben der Tuer) auf Zielen per Blick umgestellt: der Test setzte vorher nur die Position.
+- Bildcheck: Busch im Umkreis, Blick zur Seite -> neutral (`38_crosshair_side`); Position, Groesse und Farbe wie vorher (Schwerpunkt 640,6 / 360,7).
+- Grenzen: Baeume werden als Stamm-Strecke von 3 m getroffen (Krone nicht); ein Fels hinter einem Busch wird verdeckt nicht erkannt, es gewinnt nur der naechste Treffer. Eine Wand zwischen Kamera und Busch verdeckt den Busch nicht (nur Module verdecken Module/Tueren, nicht Erntepunkte).
+
 ## T55 — Dachschräge richtet sich nach außen aus
 
 Wunsch: Dächer sollen beim Bauen mit der Schräge nach außen zu den Wänden zeigen.

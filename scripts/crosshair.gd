@@ -4,8 +4,7 @@ extends Control
 ## T54: Fadenkreuz in der Bildmitte. Zeigt, ob E bzw. Klick jetzt etwas bewirkt: ernten, Tuer, Wachs, bauen (Geist setzbar).
 ## Ruhig: kleine Striche in gedaempftem Weiss; bei gueltigem Ziel groesser, warm und mit Ring. Canvas-Zeichnung, keine 3D-Kosten.
 ## Aus bei offenem Rezeptpanel und Debug-Menue (Maus frei). Das Startmenue gibt es vor dem HUD: dort existiert kein Kreuz.
-## Hinweis: Ernten wirkt wie bisher auf den naechsten bereiten Knoten in Reichweite um den Spieler (nicht auf den Blickpunkt);
-## das Kreuz meldet genau diesen Zustand.
+## Ziel per Blickstrahl aus der Bildmitte (Aim): das Kreuz wird nur gelb, wenn E das Objekt UNTER dem Kreuz erreicht.
 
 const COL_IDLE := Color(1.0, 1.0, 1.0, 0.55)
 const COL_VALID := Color(1.0, 0.82, 0.30, 0.95)
@@ -45,16 +44,9 @@ func compute_state() -> StringName:
 		if hit["hit"] and builder.ghost_target(hit["point"])["plan"]["ok"]:
 			return &"build"
 		return &"none"
-	if player != null:
-		var pos := player.global_position
-		if builder != null:
-			if builder.nearest_door(pos) >= 0:
-				return &"door"
-			var hive := builder.nearest_hive(pos)
-			if hive >= 0 and builder.hive_stock(hive) >= 1:
-				return &"hive"
-		if gathering != null and gathering.nearest_ready(pos) >= 0:
-			return &"harvest"
+	if builder != null and builder.camera != null:
+		var cam := builder.camera
+		return Aim.resolve(cam.global_position, -cam.global_transform.basis.z, gathering, builder)["kind"]
 	return &"none"
 
 static func style_of(s: StringName) -> Dictionary:

@@ -132,6 +132,8 @@ func _spawn_player() -> void:
 	builder.player = player
 	builder.funde = pois.funde   # dasselbe Dictionary: gefundene Fundstuecke schalten Rezepte im Builder frei (T36)
 	gathering.builder = builder
+	gathering.camera = player.camera   # T54-Nachtrag: E wirkt auf das Objekt unter dem Kreuz
+	builder.gathering = gathering
 	player.ruins = ruins
 	pois.player = player
 	quest = QuestLog.new()
