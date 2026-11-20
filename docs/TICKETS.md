@@ -1496,3 +1496,79 @@ Abnahme:
 - Messung (`tools/texture_check.sh`, gleiche Kamera, Maske = Bauteile magenta/unbeleuchtet, 571 000 Pixel): lokale Kontraststreuung (5 x 5) 0,0069 gegen 0,0042 (Faktor 1,65, Soll 1,5); Gesamthelligkeit -7,6 % (Soll +-10 %); Silhouettenkontrast 106 % (Kanten klar); Draw-Calls 131 gegen 131; Bildzeit +1,8 % (Soll +10 %, unter llvmpipe schwankt die Messung um einige Prozent).
 - Renders `36_modules_plain`, `36_modules_textured`. Grenzen: Faktor 1,65 liegt nicht weit ueber der Schwelle (stiefere Maserung wuerde den Stil bruechen); die Helligkeit liegt im unteren Drittel der Toleranz. Ruinen (`ruins.gd`) sind nicht Teil dieses Tickets und bleiben glatt.
 
+
+
+# M8 — Sechste Spielrunde (20.11.2026, nachmittags)
+
+## T53 — Regen fällt nicht durchs Dach
+
+Problem: Regen und Schnee fallen durch gebaute Dächer hindurch, auch im Innenraum.
+
+Ziel: Unter einem Dach bleibt es trocken. Der Niederschlag endet an der
+Dachfläche, nicht am Boden darunter.
+
+Abnahme:
+- Test: Spieler unter einem fertigen Dach — Partikel oberhalb seiner Position
+  fehlen (Zählung der Niederschlagsteilchen im Bereich über ihm gegen außerhalb).
+- Außerhalb des Daches bleibt der Niederschlag unverändert (Vergleichszahl).
+- Gilt für Regen und Schnee, für gebaute Dächer und für die Ruine.
+- Render `37_rain_under_roof`.
+
+## T54 — Steuerkreuz in der Bildmitte
+
+Wunsch: Man soll sehen, wo eine Aktion genau hinzielt.
+
+Ziel: Kleines Fadenkreuz in der Bildmitte, ruhig und unaufdringlich. Es zeigt
+an, ob das, was in der Mitte liegt, gerade benutzbar ist (ernten, bauen,
+Tür öffnen) — etwa durch Farbe oder Größe.
+
+Abnahme:
+- Render `38_crosshair` im Spiel, Kreuz sichtbar und mittig (Position im Bild
+  gemessen, Toleranz 2 px).
+- Eingabetest: Kreuz ist aus, wenn das Rezept-Panel oder das Startmenü offen ist.
+- Bei gültigem Ziel (Busch in Reichweite) unterscheidet sich das Kreuz messbar
+  von „kein Ziel" (Farbe/Größe).
+- Kostet keine zusätzlichen Draw-Calls im 3D-Pass (Canvas ist erlaubt).
+
+## T55 — Dachschräge richtet sich nach außen aus
+
+Wunsch: Dächer sollen beim Bauen mit der Schräge nach außen zu den Wänden zeigen.
+
+Ziel: Setzt man ein Dach an eine Wand, zeigt die Schräge automatisch nach außen
+(First innen, Traufe außen). Bei vier Wänden ringsum entsteht ein geschlossenes
+Dach mit gleichmäßiger Neigung nach außen.
+
+Abnahme:
+- Test: vier Wandrichtungen — die Außennormale der Dachschräge zeigt jeweils vom
+  Gebäude weg (Winkel im Bericht); kein Dach „nach innen" gesetzt.
+- R-Taste übersteuert weiterhin bewusst (manuell drehen bleibt möglich).
+- Render `39_roof_orient` mit vier Wänden und außen abfallendem Dach.
+
+## T56 — Fackel stehend und an der Wand
+
+Wunsch: Fackeln kann man in den Raum stellen oder an Wände anbringen.
+
+Ziel: Zwei Setzarten für dieselbe Fackel: freistehend auf dem Boden und an einer
+Wand hängend (mit Halterung, höher angebracht). Beide leuchten nachts.
+
+Abnahme:
+- Test: Fackel freistehend gesetzt bleibt am Boden; an einer Wand gesetzt hängt
+  sie auf Wandhöhe (Höhe im Bericht) und überlappt die Wand nicht.
+- Beide Varianten leuchten nachts (Energie > 0 um 22:00), tags aus.
+- Kosten unverändert 1 Holz + 1 Faser in beiden Varianten.
+- Render `40_torch_wall`.
+
+## T57 — Fenster
+
+Wunsch: Durchsichtige Fenster, durch die man sieht, aber nichts hinein- oder
+hinauskommt.
+
+Ziel: Fenstermodul (Stufe 1, Werkbank), setzt sich wie eine Wand in die Wandfläche,
+ist durchsichtig, blockiert den Spieler und lässt Regen nicht durch.
+
+Abnahme:
+- Test: Spieler wird vom Fenster blockiert (kein Durchlaufen wie bei Wand).
+- Test: Regen endet am Fenster wie am Dach (kein Niederschlag im Innenraum).
+- Render `41_window_inside`: Blick von innen durch das Fenster nach draußen,
+  Landschaft sichtbar.
+- Rezept Stufe 1, Kosten im Bericht; Panel zeigt es korrekt in der Werkbank-Stufe.
