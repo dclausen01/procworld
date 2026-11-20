@@ -11,6 +11,11 @@ uniform float alpha_scale : hint_range(0.0, 1.0) = 1.0;   // Diagnose: 0 = Teilc
 uniform vec3 box = vec3(36.0, 22.0, 36.0);
 uniform vec2 wind = vec2(2.0, 1.0);   // m/s horizontale Abdrift
 
+// T53: Abdeckungskarte (Hoehe der obersten Dach-/Fensterflaeche je Zelle); Teilchen darunter werden nicht gezeichnet.
+uniform sampler2D cover : filter_nearest, repeat_disable;
+uniform vec2 cover_origin = vec2(1e9);
+uniform float cover_size = 40.0;
+
 varying float vfade;
 
 float h1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
@@ -40,6 +45,10 @@ void vertex() {
 	float edge = length(p - cam) / (box.x * 0.5);
 	vfade = 1.0 - smoothstep(0.75, 1.0, edge);
 	vfade *= smoothstep(0.4, 1.2, length(p - cam));          // nicht direkt vor der Linse
+	vec2 cuv = (p.xz - cover_origin) / cover_size;
+	if (cuv.x >= 0.0 && cuv.y >= 0.0 && cuv.x < 1.0 && cuv.y < 1.0 && p.y < textureLod(cover, cuv, 0.0).r) {
+		vfade = 0.0;
+	}
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wv, 1.0);
 }
 

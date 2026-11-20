@@ -124,6 +124,7 @@ func _spawn_player() -> void:
 	add_child(builder)
 	builder.setup(terrain, inventory, player.camera)
 	player.builder = builder
+	weather.cover_builder = builder
 	builder.footprint_changed.connect(func(dirty: Rect2):
 		var rs := builder.floor_rects()
 		vegetation.apply_blocked(rs, dirty)
@@ -396,6 +397,7 @@ func _build_time_of_day() -> void:
 	weather.name = "Weather"
 	add_child(weather)
 	weather.setup(config.world_seed, time_of_day, env, terrain.terrain_material, vegetation.grass_material, flowers, vegetation.tree_material)
+	weather.cover_ruins = ruins
 
 func _build_camera() -> void:
 	camera = Camera3D.new()

@@ -51,6 +51,18 @@ var forced := {"cloud": 0.0, "rain": 0.0, "snow": 0.0}
 var follow_time := true          ## false: immer der erzwungene Zustand (Tests)
 var show_precip := true          ## false: Regen/Schnee nicht zeichnen (Vergleichsbilder)
 var clock_running := true        ## false: Niederschlag steht (Vergleichsbilder)
+## T53: Abdeckung. Hoehenkarte (COVER_N x COVER_N Zellen zu COVER_CELL m um die Kamera) der obersten Dach-/Fensterflaeche;
+## Niederschlag unterhalb dieser Hoehe wird nicht gezeichnet. Quellen: Builder (Daecher, Boeden, Fenster) und Ruins (Mauerkronen).
+const COVER_N := 80
+const COVER_CELL := 0.5
+const COVER_NONE := -1000.0
+var cover_builder: Builder
+var cover_ruins: Ruins
+var cover_enabled := true        ## false: Niederschlag faellt durch alles (Vergleichsbilder)
+var _cover_img: Image
+var _cover_tex: ImageTexture
+var _cover_origin := Vector2(1e9, 1e9)
+var _cover_rev := -1
 var _base_fog_end := 700.0
 var _clock := 0.0
 var _cloud_mi: MeshInstance3D
@@ -250,6 +262,7 @@ func _apply() -> void:
 		_cloud_mat.set_shader_parameter("coverage", cloud)
 		_cloud_mat.set_shader_parameter("brightness", light * (1.0 - 0.35 * maxf(rain, snow)))
 		_cloud_mat.set_shader_parameter("offset", cloud_offset)
+	refresh_cover(cp)
 	_precip(_rain_mi, _rain_mat, rain, RAIN_N, cp, light)
 	_precip(_snow_mi, _snow_mat, snow, SNOW_N, cp, light)
 
@@ -261,6 +274,54 @@ func _precip(mi: MultiMeshInstance3D, mat: ShaderMaterial, amount: float, n: int
 	mi.visible = count > 0
 	mat.set_shader_parameter("t", _clock)
 	mat.set_shader_parameter("light", light)
+	mat.set_shader_parameter("cover_origin", _cover_origin)
+	mat.set_shader_parameter("cover_size", float(COVER_N) * COVER_CELL)
+
+## T53: Abdeckungskarte um `center` neu aufbauen, wenn sich die Kamerazelle oder die Modulmenge geaendert hat (oder `force`).
+func refresh_cover(center: Vector3, force: bool = false) -> void:
+	if _cover_img == null:
+		_cover_img = Image.create(COVER_N, COVER_N, false, Image.FORMAT_RF)
+		_cover_tex = ImageTexture.create_from_image(_cover_img)
+	var origin := Vector2(snappedf(center.x, COVER_CELL), snappedf(center.z, COVER_CELL)) - Vector2.ONE * float(COVER_N) * COVER_CELL * 0.5
+	var rev := cover_builder.revision if cover_builder != null else 0
+	if not force and origin == _cover_origin and rev == _cover_rev:
+		return
+	_cover_origin = origin
+	_cover_rev = rev
+	_cover_img.fill(Color(COVER_NONE, 0, 0, 0))
+	if cover_enabled:
+		if cover_builder != null:
+			cover_builder.rain_cover_into(_cover_img, origin, COVER_CELL)
+		if cover_ruins != null:
+			cover_ruins.rain_cover_into(_cover_img, origin, COVER_CELL)
+	_cover_tex.update(_cover_img)
+	for m in [_rain_mat, _snow_mat]:
+		if m != null:
+			m.set_shader_parameter("cover", _cover_tex)
+
+## Liegt der Punkt unter einer Abdeckung (Dach, Fenster, Mauerkrone)? Gleiche Karte wie im Shader.
+func covered_at(p: Vector3) -> bool:
+	if _cover_img == null:
+		return false
+	var i := int(floor((p.x - _cover_origin.x) / COVER_CELL))
+	var j := int(floor((p.z - _cover_origin.y) / COVER_CELL))
+	if i < 0 or j < 0 or i >= COVER_N or j >= COVER_N:
+		return false
+	return p.y < _cover_img.get_pixel(i, j).r
+
+## Position der Teilchen-Instanz `id` zur Zeit `t` (CPU-Spiegel von shaders/precip.gdshader, ohne Schneeschlingern): fuer Zaehltests.
+static func particle_pos(id: int, t: float, cam: Vector3, is_rain: bool) -> Vector3:
+	var fid := float(id)
+	var r := Vector3(_h1(fid + 0.1), _h1(fid * 1.7 + 3.3), _h1(fid * 2.9 + 8.1))
+	var fall := 14.0 if is_rain else 1.3
+	var k := 0.4 if is_rain else 1.0
+	var vel := Vector3(2.0 * k, -fall, 1.0 * k)
+	var q := r * BOX + vel * t - cam
+	return Vector3(fposmod(q.x, BOX.x), fposmod(q.y, BOX.y), fposmod(q.z, BOX.z)) - BOX * 0.5 + cam
+
+static func _h1(n: float) -> float:
+	var v := sin(n * 12.9898) * 43758.5453
+	return v - floorf(v)
 
 ## Sichtbare Niederschlagsteilchen (Instanzen) im aktuellen Zustand: Kennzahl fuer Tests und Berichte.
 func particle_count() -> int:

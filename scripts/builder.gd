@@ -44,6 +44,7 @@ var rot := 0
 var pieces: Array[Dictionary] = []
 var message := ""
 var _next_uid := 1
+var revision := 0   ## T53: zaehlt jede Aenderung der Modulmenge (Weather baut die Abdeckungskarte neu)
 var _nodes := {}
 var _ghost: Node3D
 var _ghost_key := ""
@@ -63,6 +64,7 @@ func restore(saved: Array[Dictionary], next_uid: int) -> void:
 	_leaves.clear()
 	var old := floor_rects(0.0)
 	pieces = saved
+	revision += 1
 	_next_uid = next_uid
 	for p in pieces:
 		_spawn_node(p)
@@ -113,6 +115,7 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 	if r.has("produces"):
 		piece["wax"] = 0.0
 	_next_uid += 1
+	revision += 1
 	pieces.append(piece)
 	_spawn_node(piece)
 	_refresh_support()
@@ -228,6 +231,7 @@ func _erase(uid: int) -> bool:
 			for m: StringName in r["cost"]:
 				inventory.add(m, r["cost"][m])
 			pieces.remove_at(k)
+			revision += 1
 			if _nodes.has(uid):
 				_nodes[uid].queue_free()
 				_nodes.erase(uid)
@@ -568,6 +572,43 @@ func _occupied(r: Dictionary, pos: Vector3, rotation: int, ignore_uid: int = -1)
 		elif absf(p["pos"].y - pos.y) <= 0.2 and dx < 0.01 and dz < 0.01 and (p["rot"] - rotation) % 2 == 0:
 			return true
 	return false
+
+## T53: Regen-/Schneeabdeckung. Traegt die Oberflaeche aller abdeckenden Module (Flaechenmodule: Boeden, Daecher;
+## Module mit "seals": Fenster) in eine Hoehenkarte ein: Zelle (i, j) deckt xz = origin + (i + 0.5, j + 0.5) * cell.
+## Wert = Oberflaechenhoehe (Schraegen folgen der Dachflaeche), Maximum ueber alle Module; leer = -1000.
+func rain_cover_into(img: Image, origin: Vector2, cell: float) -> void:
+	var n := img.get_width()
+	var ext := float(n) * cell
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		if pr["place"] != &"floor" and not pr.get("seals", false):
+			continue
+		var pp: Vector3 = p["pos"]
+		if pp.x < origin.x - 6.0 or pp.x > origin.x + ext + 6.0 or pp.z < origin.y - 6.0 or pp.z > origin.y + ext + 6.0:
+			continue
+		var inv := Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse()
+		var wbs := _world_boxes(pr, pp, p["rot"])
+		for k in pr["boxes"].size():
+			var b: Dictionary = pr["boxes"][k]
+			var wb: Array = wbs[k]
+			var i0 := clampi(int(floor((wb[0].x - origin.x) / cell)), 0, n - 1)
+			var i1 := clampi(int(floor((wb[1].x - origin.x) / cell)), 0, n - 1)
+			var j0 := clampi(int(floor((wb[0].z - origin.y) / cell)), 0, n - 1)
+			var j1 := clampi(int(floor((wb[1].z - origin.y) / cell)), 0, n - 1)
+			var sl: bool = pr["shape"] == &"slope"
+			for j in range(j0, j1 + 1):
+				for i in range(i0, i1 + 1):
+					var wx := origin.x + (float(i) + 0.5) * cell
+					var wz := origin.y + (float(j) + 0.5) * cell
+					if wx < wb[0].x or wx > wb[1].x or wz < wb[0].z or wz > wb[1].z:
+						continue
+					var y: float = wb[1].y
+					if sl:
+						var q: Vector3 = inv * (Vector3(wx, 0.0, wz) - Vector3(pp.x, 0.0, pp.z))
+						var u := clampf((q.x - b["c"].x) / b["s"].x + 0.5, 0.0, 1.0)   # PrismMesh left_to_right = 1: Grat an der +x-Kante
+						y = wb[0].y + u * (wb[1].y - wb[0].y)
+					if y > img.get_pixel(i, j).r:
+						img.set_pixel(i, j, Color(y, 0, 0))
 
 ## Welt-AABBs der Rezeptboxen bei Position/Viertelturn (Boxen bleiben achsparallel).
 static func _world_boxes(r: Dictionary, pos: Vector3, rotation: int) -> Array:

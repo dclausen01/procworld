@@ -52,6 +52,7 @@ func _initialize() -> void:
 	_test_seasons()
 	_test_debug_panel()
 	_test_clouds()
+	_test_rain_cover()
 	_test_piece_material()
 	_test_sfx_wind()
 	_test_feedback_logic()
@@ -4070,6 +4071,87 @@ func _test_clouds() -> void:
 	var d3 := wt.cloud_offset.length()
 	_expect(d1 > 100.0 and d3 >= 2.0 * d1, "T51: Zug in 20 s %.0f m (Wind 0,1), %.0f m (Wind 0,3)" % [d1, d3])
 	wt.free()
+
+## T53: Niederschlag endet an Dach und Mauerkrone. Zaehlt die Teilchen (CPU-Spiegel des Shaders) in einer Saeule unter dem Dach
+## gegen eine gleich grosse Saeule im Freien, fuer Regen und Schnee; die Karte ist dieselbe wie im Shader.
+func _test_rain_cover() -> void:
+	var f := _field(1337)
+	var s := _flat_spot(f)
+	var ox := snappedf(s.x, 2.0)
+	var oz := snappedf(s.y, 2.0)
+	var b := _builder(f)
+	var fl := b.place(&"floor", Vector3(ox, f.height_at(ox, oz), oz), 0)
+	var fp: Vector3 = b.piece_by_uid(fl)["pos"]
+	var wl := b.place(&"wall", Vector3(fp.x, fp.y, fp.z + 2.2), 0)
+	var wp: Vector3 = b.piece_by_uid(wl)["pos"]
+	var rf := b.place(&"roof", Vector3(fp.x, wp.y + 3.0, wp.z - 0.3), 0)
+	_expect(rf > 0, "T53: Testdach nicht gesetzt: %s" % b.message)
+	var rpc: Dictionary = b.piece_by_uid(rf)
+	var rp: Vector3 = rpc["pos"]
+	var wt := Weather.new()
+	wt.cover_builder = b
+	var center := Vector3(rp.x, rp.y, rp.z)
+	wt.refresh_cover(center, true)
+	# Dachflaeche: Hoehe folgt der Schraege (Grat an der +x-Kante bei Drehung 0), ueber dem Dach und im Freien nichts
+	var lo := Vector3(rp.x - 1.9, rp.y + 0.1, rp.z)
+	var hi := Vector3(rp.x + 1.9, rp.y + 0.1, rp.z)
+	_expect(wt.covered_at(hi) and not wt.covered_at(lo), "T53: Abdeckung folgt der Schraege nicht (niedrige Kante %s, hohe Kante %s)" % [wt.covered_at(lo), wt.covered_at(hi)])
+	_expect(not wt.covered_at(Vector3(rp.x, rp.y + 3.0, rp.z)) and not wt.covered_at(Vector3(rp.x + 12.0, rp.y - 1.0, rp.z)), "T53: Abdeckung ueber dem Dach oder im Freien")
+	# Saeulen zaehlen: unter dem Dach (Kopfhoehe bis Dachflaeche) gegen gleich grosse Saeule im Freien daneben
+	for kind in [true, false]:
+		var under_all := 0
+		var under_vis := 0
+		var out_all := 0
+		var out_vis := 0
+		var above_vis := 0
+		var above_all := 0
+		var cam := center + Vector3(0, 1.0, 0)
+		for ti in 40:
+			var t := float(ti) * 1.7
+			for id in (Weather.RAIN_N if kind else Weather.SNOW_N):
+				var q := Weather.particle_pos(id, t, cam, kind)
+				var dx := q.x - rp.x
+				var dz := q.z - rp.z
+				if absf(dx) < 1.5 and absf(dz) < 1.5:
+					if q.y > fp.y + 0.3 and q.y < rp.y + 0.2:
+						under_all += 1
+						if not wt.covered_at(q):
+							under_vis += 1
+					elif q.y > rp.y + 1.7:
+						above_all += 1
+						if not wt.covered_at(q):
+							above_vis += 1
+				# gleich grosse Saeule im Freien (6 m neben dem Dach in x, nicht abgedeckt)
+				var ex := q.x - (rp.x + 8.0)
+				if absf(ex) < 1.5 and absf(dz) < 1.5 and q.y > fp.y + 0.3 and q.y < rp.y + 0.2:
+					out_all += 1
+					if not wt.covered_at(q):
+						out_vis += 1
+		var nm := "Regen" if kind else "Schnee"
+		print("INFO T53 %s: unter Dach %d von %d sichtbar, ueber Dach %d von %d, im Freien %d von %d" % [nm, under_vis, under_all, above_vis, above_all, out_vis, out_all])
+		_expect(under_all > 15 and under_vis == 0, "T53: %s unter dem Dach sichtbar (%d von %d)" % [nm, under_vis, under_all])
+		_expect(out_all > 15 and out_vis == out_all, "T53: %s im Freien veraendert (%d von %d)" % [nm, out_vis, out_all])
+		_expect(above_all > 5 and above_vis == above_all, "T53: %s ueber dem Dach verschwindet (%d von %d)" % [nm, above_vis, above_all])
+	# Abbau des Dachs hebt die Abdeckung auf (Modulmenge geaendert -> Karte neu)
+	var rev0 := b.revision
+	b.remove(rf)
+	_expect(b.revision != rev0, "T53: Revision aendert sich beim Abbau nicht")
+	wt.refresh_cover(center)
+	_expect(not wt.covered_at(hi), "T53: Abdeckung bleibt nach Abbau des Dachs")
+	# Ruine: Mauerkronen decken, innen bleibt es nass (kein Dach)
+	var ru := Ruins.new()
+	ru.generate(f, 1337)
+	if not ru.sites.is_empty():
+		var site: Dictionary = ru.sites[0]
+		var w: Dictionary = site["walls"][0]
+		var wt2 := Weather.new()
+		wt2.cover_ruins = ru
+		wt2.refresh_cover(Vector3(w["c"].x, w["c"].y, w["c"].z), true)
+		var wtop: float = w["c"].y + w["s"].y * 0.5
+		_expect(wt2.covered_at(Vector3(w["c"].x, wtop - 0.1, w["c"].z)) and not wt2.covered_at(Vector3(w["c"].x, wtop + 0.5, w["c"].z)), "T53: Mauerkrone deckt nicht")
+		print("INFO T53 Ruine: Mauerkronen decken, Innenraum ohne Dach bleibt nass (Ruinen haben kein Dach)")
+	wt.free()
+	b.free()
 
 ## T52: Bauteil-Textur: Materialart, Bilder (Mittelwert, nahtlos, Faserrichtung), gleiche Materiallogik fuer alle Rezepte, Tint bleibt.
 func _test_piece_material() -> void:

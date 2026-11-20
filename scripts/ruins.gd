@@ -167,6 +167,24 @@ func _add(terrain: HeightField, c: Vector2, seed_v: int, tutorial: bool) -> void
 	site["relic"] = Vector3(px, pg + 0.45 + RELIC_HOVER, pz)
 	sites.append(site)
 
+## T53: Mauerkronen als Abdeckung (gleiche Karte wie Builder.rain_cover_into). Ruinen haben kein Dach: innen bleibt es nass.
+func rain_cover_into(img: Image, origin: Vector2, cell: float) -> void:
+	var n := img.get_width()
+	var ext := float(n) * cell
+	for s in sites:
+		if s["pos"].x < origin.x - 12.0 or s["pos"].x > origin.x + ext + 12.0 or s["pos"].z < origin.y - 12.0 or s["pos"].z > origin.y + ext + 12.0:
+			continue
+		for w: Dictionary in s["walls"]:
+			var top: float = w["c"].y + w["s"].y * 0.5
+			var i0 := clampi(int(floor((w["c"].x - w["s"].x * 0.5 - origin.x) / cell)), 0, n - 1)
+			var i1 := clampi(int(floor((w["c"].x + w["s"].x * 0.5 - origin.x) / cell)), 0, n - 1)
+			var j0 := clampi(int(floor((w["c"].z - w["s"].z * 0.5 - origin.y) / cell)), 0, n - 1)
+			var j1 := clampi(int(floor((w["c"].z + w["s"].z * 0.5 - origin.y) / cell)), 0, n - 1)
+			for j in range(j0, j1 + 1):
+				for i in range(i0, i1 + 1):
+					if top > img.get_pixel(i, j).r:
+						img.set_pixel(i, j, Color(top, 0, 0))
+
 ## Sperrzonen fuer die Vegetation: je Ruine (Mitte x, Radius, Mitte z). Radius deckt Grundflaeche samt Truemmern (<= 7 m) plus Rand.
 const AVOID_R := 8.0
 func avoid_zones() -> Array[Vector3]:

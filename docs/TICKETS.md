@@ -1514,6 +1514,14 @@ Abnahme:
 - Gilt für Regen und Schnee, für gebaute Dächer und für die Ruine.
 - Render `37_rain_under_roof`.
 
+**Umsetzung T53 (20.11.2026):**
+- Abdeckungskarte: `Weather.refresh_cover` baut um die Kamera eine Hoehenkarte (80 x 80 Zellen zu 0,5 m, R32F-Textur) der obersten abdeckenden Oberflaeche. Neuaufbau nur, wenn die Kamera in eine neue Zelle kommt oder sich die Modulmenge aendert (`Builder.revision`, bei Setzen/Abbau/Laden). Quellen: `Builder.rain_cover_into` (alle Flaechenmodule: Boeden, Daecher, Schieferdach; Schraegen folgen der Dachflaeche, nicht der Umschliessungsbox; Module mit Rezeptfeld `seals` fuer T57 vorgesehen) und `Ruins.rain_cover_into` (Mauerkronen).
+- Shader `precip.gdshader`: Teilchen unterhalb der Kartenhoehe werden nicht gezeichnet, darueber laufen sie bis zur Dachflaeche. Kein zusaetzlicher Draw-Call, ein Texturzugriff je Instanz im Vertex-Shader. Gilt fuer Regen und Schnee.
+- Test `_test_rain_cover` (CPU-Spiegel der Teilchenbahnen `Weather.particle_pos`, dieselbe Karte): Saeule unter dem Dach Regen 0 von 181 sichtbar, Schnee 0 von 164; gleich grosse Saeule im Freien 204 von 204 bzw. 144 von 144 (unveraendert); ueber dem Dach 660 von 660 bzw. 548 von 548; nach Abbau des Dachs keine Abdeckung mehr; Schraege: hohe Kante gedeckt, niedrige Kante in Hoehe +0,1 m nicht.
+- Bildcheck `tools/rain_cover_check.sh` (Kamera im Innenraum, Bild mit/ohne Niederschlag, Abdeckung an/aus): Regen innen 0,0000 gegen 0,0053 ohne Abdeckung, Freiland 0,0096 gleich; Schnee innen 0,0000 gegen 0,0002, Freiland 0,0041 gleich. Renders `37_rain_under_roof` (innen) und `37_rain_under_roof_outside`.
+- Ruine: Mauerkronen decken, aber Ruinen haben kein Dach: der Innenraum bleibt nass. Das ist so gewollt; ein Dach auf Ruinen waere ein neues Merkmal.
+- Grenzen: eine Hoehe je Zelle (zwei Stockwerke uebereinander: es zaehlt die oberste Flaeche; Regen im Zwischenraum zwischen zwei Dachebenen bleibt weg). Baeume decken nicht. Schnee-Messung im Bild ist wegen winziger Flocken schwach (CPU-Test ist die belastbare Zahl).
+
 ## T54 — Steuerkreuz in der Bildmitte
 
 Wunsch: Man soll sehen, wo eine Aktion genau hinzielt.
