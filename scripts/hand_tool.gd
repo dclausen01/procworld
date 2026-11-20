@@ -1,0 +1,219 @@
+class_name HandTool
+extends Node3D
+
+## T59: Werkzeug in der Hand. Handplatz mit Q: leer -> Axt -> Fackel (nur, was hergestellt wurde). Das Werkzeug haengt als Ansichtsmodell an der
+## Kamera (rechts unten); Hieb (Ernten, LMB ausserhalb des Baumodus) bewegt es kurz und kehrt zurueck. Axt und Fackel sind Rezepte der
+## Werkzeugstufe (= Stufe 1, Werkbank in der Naehe); ohne Werkzeug bleibt Ernten moeglich, dauert aber laenger. Die Fackel in der Hand
+## leuchtet nachts (gleiche Dunkelheitskurve wie gebaute Lampen), tags nicht.
+
+signal changed
+
+const TOOLS := {
+	&"axe": {"name": "Axt", "cost": {&"wood": 3, &"stone": 2}, "unlock": {"art": &"werkbank"}},
+	&"torch": {"name": "Fackel", "cost": {&"wood": 1, &"fiber": 1}, "unlock": {"art": &"werkbank"}},
+}
+const ORDER: Array[StringName] = [&"axe", &"torch"]
+const SWING_S := 0.4                 ## Dauer eines Hiebs
+const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5}   ## groesster Ausschlag (rad) um die Querachse
+const HARVEST_BARE_S := 1.2          ## Ernten ohne Werkzeug (und mit der Fackel in der Hand)
+const HARVEST_AXE_S := {&"wood": 0.4, &"stone": 0.9, &"fiber": 0.6}   ## mit Axt je Art
+const TORCH_ENERGY := 1.4
+const REST_POS := Vector3(0.34, -0.32, -0.6)
+const REST_ROT := Vector3(-0.35, 0.25, 0.0)
+
+var inventory: Inventory
+var builder: Builder
+var owned := {}                      ## id -> true
+var current: StringName = &""        ## "" = leere Hand
+var blocked := false
+var message := ""
+var _swing_t := -1.0
+var _night := 1.0
+var _pivot: Node3D
+var _models := {}
+var _flame_light: OmniLight3D
+
+func setup(inv: Inventory, b: Builder, cam: Camera3D) -> void:
+	inventory = inv
+	builder = b
+	name = "HandTool"
+	if cam != null:
+		cam.add_child(self)
+	_build_models()
+	_apply()
+
+# ---------------------------------------------------------------- Zustand
+
+static func tool_name(id: StringName) -> String:
+	return TOOLS[id]["name"] if TOOLS.has(id) else "leer"
+
+func current_name() -> String:
+	return tool_name(current)
+
+## Naechstes Werkzeug im Handplatz: leer, dann die hergestellten in ORDER, dann wieder leer.
+func cycle() -> StringName:
+	var seq: Array[StringName] = [&""]
+	for id in ORDER:
+		if owned.has(id):
+			seq.append(id)
+	var i := seq.find(current)
+	select(seq[(i + 1) % seq.size()])
+	return current
+
+func select(id: StringName) -> bool:
+	if id != &"" and not owned.has(id):
+		return false
+	current = id
+	_apply()
+	changed.emit()
+	return true
+
+## Rezept der Werkzeugstufe in Rezeptform (fuer Unlocks.check): Kosten, Freischaltung.
+static func recipe(id: StringName) -> Dictionary:
+	return {"id": id, "name": TOOLS[id]["name"], "cost": TOOLS[id]["cost"], "unlock": TOOLS[id]["unlock"]}
+
+## Zustand der Herstellung: {ok, reason}. reason: "" / "Werkbank noetig" / "Fehlt: Holz 2" / "Schon hergestellt".
+func craft_state(id: StringName) -> Dictionary:
+	if not TOOLS.has(id):
+		return {"ok": false, "reason": "unbekannt"}
+	if owned.has(id):
+		return {"ok": false, "reason": "Schon hergestellt"}
+	var ctx: Dictionary = builder.unlock_ctx() if builder != null else {}
+	var lock := Unlocks.check(recipe(id), ctx)
+	if not lock["ok"]:
+		return {"ok": false, "reason": lock["reason"]}
+	var miss := {}
+	for m: StringName in TOOLS[id]["cost"]:
+		var lack: int = TOOLS[id]["cost"][m] - inventory.count(m)
+		if lack > 0:
+			miss[m] = lack
+	if not miss.is_empty():
+		return {"ok": false, "reason": "Fehlt: " + builder._cost_text(miss)}
+	return {"ok": true, "reason": ""}
+
+## Stellt das Werkzeug her (zieht die Kosten ab, nie teilweise) und nimmt es in die Hand.
+func craft(id: StringName) -> bool:
+	var st := craft_state(id)
+	message = st["reason"]
+	if not st["ok"]:
+		return false
+	for m: StringName in TOOLS[id]["cost"]:
+		inventory.items[m] = inventory.count(m) - TOOLS[id]["cost"][m]
+	owned[id] = true
+	message = "%s hergestellt" % TOOLS[id]["name"]
+	select(id)
+	return true
+
+## Dauer des Erntens einer Art (s) mit dem Werkzeug in der Hand.
+func harvest_time(kind: StringName) -> float:
+	if current == &"axe":
+		return HARVEST_AXE_S.get(kind, HARVEST_BARE_S)
+	return HARVEST_BARE_S
+
+# ---------------------------------------------------------------- Hieb
+
+func swing() -> void:
+	if current == &"" or _swing_t >= 0.0:
+		return
+	_swing_t = 0.0
+
+func is_swinging() -> bool:
+	return _swing_t >= 0.0
+
+## Aktueller Ausschlag (rad), 0 in Ruhe; waehrend des Hiebs sin-foermig bis SWING_PEAK und zurueck auf 0.
+func swing_angle() -> float:
+	if _swing_t < 0.0 or current == &"":
+		return 0.0
+	return SWING_PEAK[current] * sin(PI * clampf(_swing_t / SWING_S, 0.0, 1.0))
+
+func advance(dt: float) -> void:
+	if _swing_t >= 0.0:
+		_swing_t += dt
+		if _swing_t >= SWING_S:
+			_swing_t = -1.0
+	_pose()
+
+func _process(delta: float) -> void:
+	advance(delta)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if blocked:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Q:
+		cycle()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+			and not (builder != null and builder.active) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		swing()
+
+# ---------------------------------------------------------------- Licht
+
+func set_daylight(daylight: float) -> void:
+	_night = 1.0 - smoothstep(0.05, 0.55, daylight)
+	_apply()
+
+## Lichtstaerke der Fackel in der Hand (0 = aus oder keine Fackel gehalten).
+func light_energy() -> float:
+	return _flame_light.light_energy if _flame_light != null and current == &"torch" else 0.0
+
+# ---------------------------------------------------------------- Ansichtsmodell
+
+func _box(parent: Node3D, c: Vector3, s: Vector3, col: Color, emit: bool = false) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = s
+	mi.mesh = bm
+	mi.position = c
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 0.9
+	if emit:
+		m.emission_enabled = true
+		m.emission = Color(1.0, 0.6, 0.2)
+		m.emission_energy_multiplier = 2.0
+		m.set_meta("flame", true)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+func _build_models() -> void:
+	_pivot = Node3D.new()
+	_pivot.name = "Pivot"
+	add_child(_pivot)
+	var axe := Node3D.new()
+	axe.name = "Axe"
+	_box(axe, Vector3(0, 0.0, 0), Vector3(0.05, 0.62, 0.05), Color(0.45, 0.30, 0.16))
+	_box(axe, Vector3(0, 0.27, 0), Vector3(0.05, 0.16, 0.3), Color(0.55, 0.57, 0.60))
+	_box(axe, Vector3(0, 0.2, 0.0), Vector3(0.07, 0.05, 0.09), Color(0.30, 0.30, 0.32))
+	_pivot.add_child(axe)
+	_models[&"axe"] = axe
+	var torch := Node3D.new()
+	torch.name = "Torch"
+	_box(torch, Vector3(0, 0.0, 0), Vector3(0.06, 0.56, 0.06), Color(0.42, 0.30, 0.18))
+	_box(torch, Vector3(0, 0.34, 0), Vector3(0.12, 0.16, 0.12), Color(1.0, 0.75, 0.35), true)
+	_flame_light = OmniLight3D.new()
+	_flame_light.name = "Light"
+	_flame_light.position = Vector3(0, 0.45, 0)
+	_flame_light.omni_range = 9.0
+	_flame_light.light_color = Color(1.0, 0.72, 0.38)
+	_flame_light.shadow_enabled = false
+	_flame_light.light_energy = 0.0
+	torch.add_child(_flame_light)
+	_pivot.add_child(torch)
+	_models[&"torch"] = torch
+	_pose()
+
+func _apply() -> void:
+	for id in _models:
+		(_models[id] as Node3D).visible = id == current
+	if _flame_light != null:
+		_flame_light.light_energy = TORCH_ENERGY * _night if current == &"torch" else 0.0
+		_flame_light.visible = current == &"torch" and _night > 0.01
+	_pose()
+
+func _pose() -> void:
+	if _pivot == null:
+		return
+	_pivot.position = REST_POS
+	_pivot.scale = Vector3.ONE * 0.75
+	_pivot.rotation = REST_ROT + Vector3(-swing_angle(), 0.0, 0.0)

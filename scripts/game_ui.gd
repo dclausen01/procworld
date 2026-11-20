@@ -25,6 +25,8 @@ var inventory: Inventory
 var builder: Builder
 var player: PlayerController
 var gathering: Gathering
+var hand: HandTool    ## optional (T59): Handplatz
+var _hand_label: Label
 var quest: QuestLog   ## optional (T33): Aufgabenkarte
 var pois: Pois        ## optional (T33): Richtungshinweis zur Ruine
 var panel_open := false
@@ -118,8 +120,18 @@ func setup(inv: Inventory, b: Builder, p: PlayerController, g: Gathering = null)
 	_build_resource_bar()
 	_build_hotbar()
 	_build_panel()
+	_hand_label = Label.new()   # T59: Handplatz im HUD (unten rechts)
+	_hand_label.name = "HandSlot"
+	_style_label(_hand_label, 20, COL_TEXT)
+	_hand_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hand_label)
+	_hand_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE)
+	_hand_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_hand_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hand_label.offset_right = -24.0
+	_hand_label.offset_bottom = -128.0
 	_hint = Label.new()
-	_hint.text = "Tab Rezepte   B bauen   E ernten   F5 speichern   F12 Foto   M Ton"
+	_hint.text = "Tab Rezepte   B bauen   E ernten   Q Hand   F5 speichern   F12 Foto   M Ton"
 	_style_label(_hint, 13, COL_DIM)
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hint)
@@ -346,7 +358,7 @@ func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
-	var extra := [pois.funde.size() if pois != null else 0]
+	var extra := [pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else ""]
 	var locks := ""
 	var ctx := _ctx()
 	for r in Recipes.list():
@@ -364,6 +376,9 @@ func _refresh(force: bool) -> void:
 	elif builder.active:
 		msg = "Bauen: %s   (LMB setzt, RMB entfernt, R dreht, B beendet)" % Recipes.find(builder.selected).get("name", "?")
 	_status.text = msg
+	if _hand_label != null:
+		_hand_label.text = "[Q] Hand: %s" % (hand.current_name() if hand != null else "leer")
+		_hand_label.add_theme_color_override("font_color", COL_SELECT if hand != null and hand.current != &"" else COL_DIM)
 	var hint := {}
 	if pois != null and player != null:
 		hint = pois.hint_from(player.global_position)
@@ -466,11 +481,53 @@ func _rebuild_panel() -> void:
 				lab.text = f["name"]
 				_style_label(lab, 18, COL_SELECT)
 				_inv_box.add_child(lab)
+	if hand != null:
+		_build_tools_block()
 	_clear(_rows_box)
 	_row_buttons.clear()
 	_build_tree()
 	if focus_id != &"" and _row_buttons.has(focus_id):
 		(_row_buttons[focus_id] as Button).grab_focus()
+
+## T59: Werkzeuge der Werkzeugstufe (Stufe 1, Werkbank): Besitz oder Herstellen-Knopf. Knoten: Tool_<id>, ToolBtn_<id>, ToolReason_<id>.
+func _build_tools_block() -> void:
+	var head := Label.new()
+	head.name = "ToolsHead"
+	head.text = "Werkzeuge"
+	_style_label(head, 15, COL_DIM)
+	_inv_box.add_child(head)
+	for id in HandTool.ORDER:
+		var box := VBoxContainer.new()
+		box.name = "Tool_%s" % id
+		var st := hand.craft_state(id)
+		if hand.owned.has(id):
+			var own := Label.new()
+			own.name = "ToolReason_%s" % id
+			own.text = "%s: im Besitz" % HandTool.tool_name(id)
+			_style_label(own, 16, COL_SELECT if hand.current == id else COL_TEXT)
+			box.add_child(own)
+		else:
+			var btn := Button.new()
+			btn.name = "ToolBtn_%s" % id
+			var parts: Array[String] = []
+			for m: StringName in HandTool.TOOLS[id]["cost"]:
+				parts.append("%d %s" % [HandTool.TOOLS[id]["cost"][m], MAT_NAMES[m]])
+			btn.text = "%s herstellen (%s)" % [HandTool.tool_name(id), ", ".join(parts)]
+			btn.disabled = not st["ok"]
+			btn.focus_mode = Control.FOCUS_NONE
+			var tid: StringName = id
+			btn.pressed.connect(func():
+				if hand.craft(tid):
+					flash(hand.message)
+				_sig = ""
+				_refresh(true))
+			box.add_child(btn)
+			var why := Label.new()
+			why.name = "ToolReason_%s" % id
+			why.text = "Baubar" if st["ok"] else st["reason"]
+			_style_label(why, 13, COL_DIM if st["ok"] else COL_MISSING)
+			box.add_child(why)
+		_inv_box.add_child(box)
 
 ## Tech-Tree (T37): eine Spalte je Stufe (Kopf mit Titel und Zustand der Stufe, darunter die Rezepte in Listenreihenfolge).
 ## Knotennamen fuer Tests: Stage_<n>, GroupHeader_<n>, GroupStatus_<n>, Row_<id>, Name_<id>, Reason_<id>.
@@ -655,6 +712,8 @@ func _set_blocked(b: bool) -> void:
 		builder.blocked = b
 	if pois != null:
 		pois.blocked = b
+	if hand != null:
+		hand.blocked = b
 
 ## Frueher als der GUI-Fokus (Tab wuerde sonst als Fokuswechsel verbraucht), vor Spieler und Bauer.
 func _input(event: InputEvent) -> void:

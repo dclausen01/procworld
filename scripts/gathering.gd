@@ -20,6 +20,11 @@ var inventory: Inventory
 var player: Node3D
 ## Blickstrahl-Quelle (T54-Nachtrag): mit Kamera erntet E das Objekt unter dem Kreuz (Aim), ohne Kamera wie frueher das naechste in Reichweite.
 var camera: Camera3D
+## T59: Werkzeug in der Hand und zeitliches Ernten. Mit `timed` startet E einen Hieb-Vorgang (Dauer je Werkzeug), die Ernte folgt am Ende;
+## Wegsehen vom Ziel bricht ab. Ohne `timed` (Tests, API) erntet E sofort wie vorher.
+var hand: HandTool
+var timed := false
+var _work := {}
 ## Optional (T38): E gehoert einer Tuer in Reichweite; dann erntet Gathering nicht, egal in welcher Reihenfolge die Knoten E bekommen.
 var builder: Builder
 var clock := 0.0
@@ -148,8 +153,43 @@ func advance(dt: float) -> void:
 			still.append(id)
 	_pending = still
 
+## T59: Beginnt das zeitliche Ernten des Knotens `id` (Dauer nach Werkzeug in der Hand). Gibt die Dauer (s) oder -1.
+func begin_work(id: int) -> float:
+	if id < 0 or regrow_at[id] > 0.0 or not _work.is_empty():
+		return -1.0
+	var d := hand.harvest_time(kinds[id]) if hand != null else 0.0
+	_work = {"id": id, "left": d, "total": d}
+	if hand != null:
+		hand.swing()
+	return d
+
+func is_working() -> bool:
+	return not _work.is_empty()
+
+## Fortschritt des Erntevorgangs 0..1 (0 = keiner).
+func work_progress() -> float:
+	return 1.0 - float(_work["left"]) / maxf(float(_work["total"]), 1e-6) if not _work.is_empty() else 0.0
+
+## Vorgang um dt fortschreiben: Hiebe wiederholen, abbrechen, wenn das Ziel nicht mehr unter dem Kreuz liegt, am Ende ernten.
+func advance_work(dt: float) -> void:
+	if _work.is_empty():
+		return
+	if camera != null:
+		var tgt := Aim.resolve(camera.global_position, -camera.global_transform.basis.z, self, builder)
+		if tgt["kind"] != &"harvest" or tgt["id"] != _work["id"]:
+			_work = {}
+			return
+	_work["left"] -= dt
+	if _work["left"] <= 0.0:
+		var id: int = _work["id"]
+		_work = {}
+		harvest_id(id)
+	elif hand != null and not hand.is_swinging():
+		hand.swing()
+
 func _process(delta: float) -> void:
 	advance(delta)
+	advance_work(delta)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if player != null and not blocked and event is InputEventKey and event.pressed and not event.echo \
@@ -158,7 +198,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			# Ziel per Blickstrahl: nur ein Erntepunkt unter dem Kreuz wird geerntet (Tuer/Wachs gehoeren dem Builder)
 			var tgt := Aim.resolve(camera.global_position, -camera.global_transform.basis.z, self, builder)
 			if tgt["kind"] == &"harvest":
-				harvest_id(tgt["id"])
+				if timed and hand != null:
+					begin_work(tgt["id"])
+				else:
+					harvest_id(tgt["id"])
 			return
 		if builder != null and builder.nearest_door(player.global_position) >= 0:
 			return

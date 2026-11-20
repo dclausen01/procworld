@@ -51,6 +51,7 @@ func _initialize() -> void:
 	_test_walltorch()
 	await _test_window()
 	_test_wildlife()
+	await _test_hand_tool()
 	_test_weather()
 	_test_snow_vegetation()
 	_test_seasons()
@@ -3895,6 +3896,202 @@ func _test_window() -> void:
 	wt.free()
 	print("INFO T57: Fenster Stufe %d (Werkbank), Kosten Holz 3 + Stein 1, 4 x 3 m wie eine Wand, Scheibe Alpha %.2f" % [Unlocks.stage(r), 0.22])
 	b.free()
+
+## T59: Werkzeug in der Hand: Herstellen (Werkbank, Kosten), Handplatz (Q), Hieb (Winkel ueber die Dauer, Rueckkehr), Erntedauer ohne/mit Axt,
+## Fackel leuchtet nachts, Spielstand, HUD und Panel.
+func _test_hand_tool() -> void:
+	root.size = Vector2i(1280, 720)
+	await _settle(2)
+	var f := _field(1337)
+	var s := _flat_spot(f)
+	var rig := _input_rig(f, snappedf(s.x, 2.0), snappedf(s.y, 2.0))
+	var player: PlayerController = rig["player"]
+	var b: Builder = rig["builder"]
+	b.active = false
+	b.player = player
+	var inv := b.inventory
+	inv.items = {&"wood": 40, &"stone": 10, &"fiber": 10}
+	var hand := HandTool.new()
+	hand.setup(inv, b, player.camera)
+	_expect(hand.current == &"" and hand.current_name() == "leer" and hand.cycle() == &"", "T59: Start nicht leer / cycle ohne Werkzeug")
+	# Werkzeugstufe: ohne Werkbank gesperrt, Kosten exakt, nie teilweise
+	var w0 := inv.count(&"wood")
+	var s0 := inv.count(&"stone")
+	_expect(not hand.craft(&"axe") and hand.message == "Werkbank noetig" and inv.count(&"wood") == w0, "T59: Axt ohne Werkbank hergestellt (%s)" % hand.message)
+	var ox := player.position.x
+	var oz := player.position.z
+	_expect(b.place(&"workbench", Vector3(ox + 2.0, f.height_at(ox + 2.0, oz), oz), 0) > 0, "T59: Werkbank (%s)" % b.message)
+	inv.items = {&"wood": 3, &"stone": 1, &"fiber": 0}
+	_expect(not hand.craft(&"axe") and hand.message == "Fehlt: Stein 1" and inv.count(&"wood") == 3 and inv.count(&"stone") == 1, "T59: Axt mit zu wenig Stein (%s)" % hand.message)
+	inv.items = {&"wood": 10, &"stone": 5, &"fiber": 3}
+	_expect(hand.craft(&"axe") and inv.count(&"wood") == 7 and inv.count(&"stone") == 3 and hand.owned.has(&"axe") and hand.current == &"axe", "T59: Axt Kosten 3 Holz + 2 Stein (Holz %d, Stein %d)" % [inv.count(&"wood"), inv.count(&"stone")])
+	_expect(not hand.craft(&"axe") and hand.message == "Schon hergestellt", "T59: Axt doppelt hergestellt")
+	_expect(hand.craft(&"torch") and inv.count(&"wood") == 6 and inv.count(&"fiber") == 2, "T59: Fackel Kosten 1 Holz + 1 Faser")
+	# Handplatz: Axt -> Fackel -> leer -> Axt, Modell sichtbar nur fuer das Werkzeug in der Hand
+	hand.select(&"")
+	var order := []
+	for k in 4:
+		order.append(hand.cycle())
+	_expect(order == [&"axe", &"torch", &"", &"axe"], "T59: Handplatz-Reihenfolge %s" % str(order))
+	_expect(hand._models[&"axe"].visible and not hand._models[&"torch"].visible, "T59: Modell nicht nur fuer das Werkzeug in der Hand")
+	hand.select(&"")
+	_expect(not hand._models[&"axe"].visible and not hand._models[&"torch"].visible, "T59: leere Hand zeigt ein Modell")
+	var q := InputEventKey.new()
+	q.physical_keycode = KEY_Q
+	q.pressed = true
+	hand._unhandled_input(q)
+	_expect(hand.current == &"axe", "T59: Q wechselt nicht")
+	hand.blocked = true
+	hand._unhandled_input(q)
+	_expect(hand.current == &"axe", "T59: Q wirkt bei offenem Panel")
+	hand.blocked = false
+	# Hieb: Winkel ueber die Dauer, kehrt zurueck
+	for id in [&"axe", &"torch"]:
+		hand.select(id)
+		var rest := hand._pivot.rotation
+		hand.swing()
+		var peak := 0.0
+		var rot_peak := 0.0
+		var t := 0.0
+		var swung_back := false
+		while t < HandTool.SWING_S + 0.1:
+			hand.advance(0.02)
+			t += 0.02
+			peak = maxf(peak, hand.swing_angle())
+			rot_peak = maxf(rot_peak, absf(hand._pivot.rotation.x - rest.x))
+			if t > HandTool.SWING_S + 0.02 and not hand.is_swinging():
+				swung_back = true
+		_expect(peak >= HandTool.SWING_PEAK[id] * 0.95 and rot_peak > 0.4 * HandTool.SWING_PEAK[id], "T59: %s Hieb ohne Bewegung (Spitze %.2f rad, Pose %.2f)" % [id, peak, rot_peak])
+		_expect(swung_back and hand.swing_angle() == 0.0 and hand._pivot.rotation.is_equal_approx(rest), "T59: %s Hieb kehrt nicht zurueck" % id)
+	hand.select(&"")
+	hand.swing()
+	_expect(not hand.is_swinging(), "T59: leere Hand schlaegt")
+	# Erntedauer: Zahlen
+	_expect(hand.harvest_time(&"wood") == 1.2 and hand.harvest_time(&"stone") == 1.2 and hand.harvest_time(&"fiber") == 1.2, "T59: Erntedauer ohne Werkzeug")
+	hand.select(&"axe")
+	_expect(hand.harvest_time(&"wood") == 0.4 and hand.harvest_time(&"stone") == 0.9 and hand.harvest_time(&"fiber") == 0.6, "T59: Erntedauer mit Axt")
+	hand.select(&"torch")
+	_expect(hand.harvest_time(&"wood") == 1.2, "T59: Fackel in der Hand schneller als leer")
+	# Zeitliches Ernten mit echtem Strahl
+	var veg := _vegetation(1337)
+	var g := Gathering.new()
+	root.add_child(g)
+	g.setup(veg, inv)
+	g.player = player
+	g.camera = player.camera
+	g.builder = b
+	g.hand = hand
+	g.timed = true
+	var spot := Vector2.ZERO
+	for k in 600:
+		var cand := Vector2(s.x + 40.0 + k * 3.0, s.y)
+		var near := false
+		for id in g.kinds.size():
+			if Vector2(g.positions[id].x - cand.x, g.positions[id].z - cand.y).length() < 12.0:
+				near = true
+				break
+		if not near:
+			spot = cand
+			break
+	player.place_at(spot.x, spot.y)
+	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	var feet := player.global_position
+	var tree_idx := -1
+	for id in g.kinds.size():
+		if g.kinds[id] == &"wood":
+			tree_idx = g.indices[id]
+			break
+	var e_key := InputEventKey.new()
+	e_key.physical_keycode = KEY_E
+	e_key.pressed = true
+	var results := {}
+	for mode in [&"", &"axe"]:
+		hand.select(mode)
+		var pt := Vector3(feet.x, f.height_at(feet.x, feet.z - 2.5), feet.z - 2.5)
+		g._add(&"wood", pt, tree_idx)
+		var tid := g.kinds.size() - 1
+		player.camera.look_at(pt + Vector3(0, 0.8, 0))
+		var wood_before := inv.count(&"wood")
+		g._unhandled_input(e_key)
+		_expect(g.is_working() and g.is_ready(tid) and inv.count(&"wood") == wood_before, "T59: E erntet sofort statt zeitlich (%s)" % str(mode))
+		var elapsed := 0.0
+		while g.is_working() and elapsed < 3.0:
+			g.advance_work(0.05)
+			hand.advance(0.05)
+			elapsed += 0.05
+		results[mode] = elapsed
+		_expect(not g.is_ready(tid) and inv.count(&"wood") == wood_before + 3, "T59: Ernte nach Dauer fehlt (%s, Holz %d -> %d)" % [str(mode), wood_before, inv.count(&"wood")])
+	_expect(results[&""] >= 1.15 and results[&""] <= 1.3 and results[&"axe"] >= 0.35 and results[&"axe"] <= 0.5, "T59: Erntedauern %s" % str(results))
+	# Abbruch beim Wegsehen
+	hand.select(&"")
+	var pt2 := Vector3(feet.x, f.height_at(feet.x, feet.z - 2.5), feet.z - 2.5)
+	g._add(&"wood", pt2, tree_idx)
+	var tid2 := g.kinds.size() - 1
+	player.camera.look_at(pt2 + Vector3(0, 0.8, 0))
+	g._unhandled_input(e_key)
+	g.advance_work(0.4)
+	player.camera.look_at(feet + Vector3(5, 1.7, 0))
+	g.advance_work(0.1)
+	_expect(not g.is_working() and g.is_ready(tid2), "T59: Wegsehen bricht den Erntevorgang nicht ab")
+	# Fackel in der Hand leuchtet nachts, tags aus; Axt in der Hand: aus
+	var tod := TimeOfDay.new()
+	hand.select(&"torch")
+	hand.set_daylight(tod.daylight(13.0))
+	var day_e := hand.light_energy()
+	hand.set_daylight(tod.daylight(22.0))
+	var night_e := hand.light_energy()
+	hand.select(&"axe")
+	_expect(day_e == 0.0 and night_e > 1.0 and hand.light_energy() == 0.0, "T59: Fackel in der Hand: tags %.2f, nachts %.2f, Axt %.2f" % [day_e, night_e, hand.light_energy()])
+	tod.free()
+	# Spielstand
+	var sw := _sg_world(1337)
+	var d_empty := Savegame.capture(sw["cfg"], sw["pl"], sw["tod"], sw["inv"], sw["b"], sw["g"], null, null, null, hand)
+	var parsed := Savegame.parse(Savegame.to_text(d_empty))
+	var hand2 := HandTool.new()
+	hand2.setup(Inventory.new(), null, null)
+	var sw2 := _sg_world(1337)
+	_expect(parsed["ok"] and Savegame.apply(parsed["data"], sw2["pl"], sw2["tod"], sw2["inv"], sw2["b"], sw2["g"], null, null, null, hand2) == "", "T59: Spielstand laden")
+	_expect(hand2.owned.has(&"axe") and hand2.owned.has(&"torch") and hand2.current == &"axe", "T59: Werkzeuge im Spielstand (%s, %s)" % [str(hand2.owned), str(hand2.current)])
+	var old := d_empty.duplicate(true)
+	old.erase("hand")
+	var hand3 := HandTool.new()
+	hand3.setup(Inventory.new(), null, null)
+	hand3.owned[&"axe"] = true
+	_expect(Savegame.apply(old, sw2["pl"], sw2["tod"], sw2["inv"], sw2["b"], sw2["g"], null, null, null, hand3) == "" and hand3.owned.is_empty() and hand3.current == &"", "T59: alter Spielstand ohne Werkzeugfeld")
+	# HUD und Panel (Spieler zurueck an die Werkbank)
+	player.place_at(ox, oz)
+	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	var ui := GameUi.new()
+	root.add_child(ui)
+	ui.hand = hand
+	ui.setup(inv, b, player, g)
+	ui.mouse_captured = true
+	hand.select(&"axe")
+	await _settle(2)
+	_expect(ui._hand_label.text == "[Q] Hand: Axt" and ui._hand_label.is_visible_in_tree(), "T59: HUD Handplatz '%s'" % ui._hand_label.text)
+	hand.select(&"")
+	await _settle(2)
+	_expect(ui._hand_label.text == "[Q] Hand: leer", "T59: HUD Handplatz leer '%s'" % ui._hand_label.text)
+	ui.open_panel()
+	await _settle(2)
+	hand.owned.clear()
+	inv.items = {&"wood": 40, &"stone": 0, &"fiber": 10}
+	ui._sig = ""
+	ui._refresh(true)
+	await _settle(2)
+	var btn := ui._panel.find_child("ToolBtn_axe", true, false) as Button
+	var why := ui._panel.find_child("ToolReason_axe", true, false) as Label
+	_expect(btn != null and btn.disabled and why.text == "Fehlt: Stein 2", "T59: Panel Axt ohne Stein: '%s'" % (why.text if why != null else "fehlt"))
+	inv.items[&"stone"] = 4
+	await _settle(2)
+	btn = ui._panel.find_child("ToolBtn_axe", true, false) as Button
+	_expect(btn != null and not btn.disabled, "T59: Panel Axt bezahlbar, Knopf gesperrt")
+	btn.pressed.emit()
+	await _settle(2)
+	_expect(hand.owned.has(&"axe") and hand.current == &"axe" and inv.count(&"stone") == 2 and (ui._panel.find_child("ToolReason_axe", true, false) as Label).text.contains("im Besitz"), "T59: Panel stellt die Axt nicht her")
+	print("INFO T59: Erntedauer ohne Werkzeug 1,2 s; mit Axt Holz 0,4 s (3x schneller), Faser 0,6 s, Stein 0,9 s; Hieb %.1f s, Ausschlag Axt %.1f rad, Fackel %.1f rad; Axt 3 Holz + 2 Stein, Fackel 1 Holz + 1 Faser (Werkbank)" % [HandTool.SWING_S, HandTool.SWING_PEAK[&"axe"], HandTool.SWING_PEAK[&"torch"]])
+	for n in [ui, g, hand, hand2, hand3, player, b]:
+		n.free()
 
 ## T58: Wildtiere: deterministische Verteilung, Lebensraum, Flucht (Abstand waechst, nie im Wasser/in Waenden), keine Hindernisse,
 ## zwei MultiMeshes ohne Sichtweite, auch weit von der Kartenmitte aktiv.

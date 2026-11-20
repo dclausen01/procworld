@@ -29,7 +29,7 @@ static func parse_seed(text: String, rng: RandomNumberGenerator = null) -> int:
 # ---------------------------------------------------------------- Erfassen
 
 static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDay, inv: Inventory,
-		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null) -> Dictionary:
+		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null) -> Dictionary:
 	var items := {}
 	for k in inv.items:
 		items[str(k)] = int(inv.items[k])
@@ -57,6 +57,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"day": tod.day,   # T46: ganze Spieltage (Wettermodell); optional, alte Spielstaende laden mit 0
 		"snow_cover": weather.snow_cover if weather != null else 0.0,
 		"inventory": items,
+		"hand": {"owned": hand.owned.keys().map(func(k): return str(k)), "current": str(hand.current)} if hand != null else {"owned": [], "current": ""},   # T59
 		"builder": {"pieces": pieces, "next_uid": builder._next_uid},
 		"gathering": {"nodes": gathering.kinds.size(), "regrow": regrow},
 		"poi": pois.to_dict() if pois != null else {"discovered": []},
@@ -144,12 +145,19 @@ static func read(path: String = PATH) -> Dictionary:
 ## Setzt Inventar, Module, Ernte, Spieler und Zeit. Vorher parse()/gen_mismatch() prüfen;
 ## gibt Fehlertext zurück (leer = ok), bevor etwas verändert wird, wenn die Knotenzahl nicht passt.
 static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: Inventory,
-		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null) -> String:
+		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null) -> String:
 	if int(d["gathering"]["nodes"]) != gathering.kinds.size():
 		return "Ernte-Knoten passen nicht zur Welt (%d gespeichert, %d vorhanden)" % [int(d["gathering"]["nodes"]), gathering.kinds.size()]
 	inv.items.clear()
 	for k in d["inventory"]:
 		inv.items[StringName(k)] = int(d["inventory"][k])
+	if hand != null:
+		hand.owned.clear()
+		var hd: Dictionary = d.get("hand", {})   # aeltere Spielstaende ohne Feld: keine Werkzeuge
+		for id in hd.get("owned", []):
+			if HandTool.TOOLS.has(StringName(id)):
+				hand.owned[StringName(id)] = true
+		hand.select(StringName(hd.get("current", "")) if hand.owned.has(StringName(hd.get("current", ""))) else &"")
 	var pieces: Array[Dictionary] = []
 	for p in d["builder"]["pieces"]:
 		var np := {"uid": int(p["uid"]), "id": StringName(p["id"]), "pos": _to_v3(p["pos"]),

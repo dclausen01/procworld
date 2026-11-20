@@ -1660,6 +1660,16 @@ Abnahme:
   möglich, aber langsamer (Zahl im Bericht).
 - Fackel in der Hand leuchtet nachts (Energie > 0), tags aus.
 
+**Umsetzung T59 (20.11.2026):**
+- `scripts/hand_tool.gd` (`HandTool`, Kind der Kamera): Handplatz mit **Q** (leer -> Axt -> Fackel -> leer; nur hergestellte Werkzeuge), HUD unten rechts "[Q] Hand: Axt" (gelb, wenn belegt). Ansichtsmodell rechts unten aus Boxen (Axt: Stiel, Blatt, Zwinge; Fackel: Stiel, leuchtende Flamme), Massstab 0,75. Q wirkt nicht bei offenem Panel.
+- Werkzeugstufe: Axt **3 Holz + 2 Stein**, Fackel **1 Holz + 1 Faser**, beide nur mit Werkbank im Umkreis (wie Stufe 1). Hergestellt wird im Panel (linke Spalte "Werkzeuge": Knopf "Axt herstellen (3 Holz, 2 Stein)", Grund darunter: "Werkbank noetig", "Fehlt: Stein 2", dann "Axt: im Besitz"); Kosten nie teilweise. Die Hand-Fackel ist ein eigenes Werkzeug (nicht die gebaute Fackel). Spielstand speichert Besitz und Handplatz (`hand`; aeltere Spielstaende ohne Feld: keine Werkzeuge).
+- Hieb: `swing()` (0,4 s, sin-foermiger Ausschlag um die Querachse, Axt bis 1,2 rad, Fackel bis 0,5 rad, kehrt auf die Ruhepose zurueck; leere Hand schlaegt nicht). Ausgeloest durch Ernten (wiederholt sich waehrend des Vorgangs) und durch LMB ausserhalb des Baumodus.
+- **Erntedauer** (E startet jetzt einen Vorgang, die Ernte kommt am Ende; Wegsehen vom Ziel bricht ab): ohne Werkzeug und mit Fackel in der Hand **1,2 s**; mit Axt Holz **0,4 s** (3-fach schneller), Faser 0,6 s, Stein 0,9 s. Ohne `timed` (Tests, API) erntet E weiter sofort. Ernten bleibt ohne Werkzeug moeglich.
+- Fackel in der Hand: Licht an der Flamme (Energie 1,4, Reichweite 9, gleiche Dunkelheitskurve wie gebaute Lampen): 13:00 aus (0,00), 22:00 an (1,40); mit Axt in der Hand 0.
+- Tests `_test_hand_tool` (Kosten, Werkbankpflicht, Handplatz-Reihenfolge, Q, Hieb-Winkel und Rueckkehr fuer beide Werkzeuge, Erntedauern 1,2 / 0,4 s mit echtem Strahl, Abbruch beim Wegsehen, Licht, Spielstand inkl. altem Format, HUD, Panel-Herstellen). Kleine Reparatur: `Builder.unlock_ctx` liest die Spielerposition auch fuer Knoten ausserhalb des Szenenbaums.
+- Bildcheck `tools/hand_check.sh` (echte Tasten Q und E): Axt im unteren Bilddrittel 42 496 Pixel Unterschied gegen leere Hand, Hieb 29 261 Pixel gegen Ruhe, Fackel (Nacht) 288 369 Pixel (inkl. Lichtwirkung) und Bild mit Fackel 2,9-mal heller (Luma 0,244 gegen 0,083); Ernte per E ohne Werkzeug erst nach der Dauer. Renders `43_tools_hand_empty`, `43_tools_hand_axe`, `43_tools_hand_swing`, `43_tools_hand_torch`.
+- Grenzen: Das Modell haengt an der Kamera und kann in Waenden verschwinden, wenn man direkt davor steht (kein eigener Tiefenpass). Der Hieb schlaegt noch nichts (bis T60 keine Gegner); LMB ist nur die Bewegung. Die Erntedauer hat noch keinen Fortschrittsbalken am Kreuz. Die Axt beschleunigt Holz am staerksten; Hacken von Fels mit der Axt ist nur wenig schneller (0,9 gegen 1,2 s).
+
 ## T60 — Örtlich gebundene Kreatur (erster Gegner)
 
 Ziel: Ein Gegnertyp, der an ein Revier gebunden ist (z. B. Ruine oder Waldstück),

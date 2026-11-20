@@ -250,7 +250,10 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 
 ## Kontext fuer Unlocks.check: Bezugspunkt (Spieler, sonst `aim`) und alle gesetzten Module.
 func unlock_ctx(aim: Vector3 = Vector3.ZERO) -> Dictionary:
-	return {"pos": player.global_position if player != null else aim, "pieces": pieces, "funde": funde}
+	var ppos := aim
+	if player != null:
+		ppos = player.global_position if player.is_inside_tree() else player.position
+	return {"pos": ppos, "pieces": pieces, "funde": funde}
 
 ## Vorhandenes Modul, das `r` ersetzen soll (Art aus `replaces`), unter dem Zielpunkt.
 func _find_replaceable(r: Dictionary, aim: Vector3) -> Dictionary:

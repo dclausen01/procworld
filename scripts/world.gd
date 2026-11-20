@@ -133,6 +133,10 @@ func _spawn_player() -> void:
 	builder.funde = pois.funde   # dasselbe Dictionary: gefundene Fundstuecke schalten Rezepte im Builder frei (T36)
 	gathering.builder = builder
 	gathering.camera = player.camera   # T54-Nachtrag: E wirkt auf das Objekt unter dem Kreuz
+	hand = HandTool.new()   # T59: Werkzeug in der Hand (Ansichtsmodell an der Kamera)
+	hand.setup(inventory, builder, player.camera)
+	gathering.hand = hand
+	gathering.timed = true
 	builder.gathering = gathering
 	player.ruins = ruins
 	pois.player = player
@@ -153,7 +157,7 @@ func _spawn_player() -> void:
 	_build_hud()
 	player.camera.current = true
 	if not pending_save.is_empty():
-		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest, weather)
+		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand)
 		_toast("Spielstand geladen" if err == "" else "Laden fehlgeschlagen: " + err)
 		pending_save = {}
 	else:
@@ -168,6 +172,7 @@ func _build_hud() -> void:
 	ui = GameUi.new()
 	ui.name = "GameUi"
 	layer.add_child(ui)
+	ui.hand = hand
 	ui.setup(inventory, builder, player, gathering)
 	crosshair = Crosshair.new()   # T54: Fadenkreuz, Kind der HUD-Ebene (Foto blendet es aus)
 	layer.add_child(crosshair)
@@ -188,6 +193,8 @@ func _build_hud() -> void:
 func _process(delta: float) -> void:
 	if builder != null and time_of_day != null:
 		builder.set_daylight(time_of_day.daylight())
+		if hand != null:
+			hand.set_daylight(time_of_day.daylight())
 		builder.tick_hives(time_of_day.hours_per_second * delta)   # Wachs waechst mit der Spielzeit
 	if player != null:
 		_autosave_t += delta
@@ -203,7 +210,7 @@ func save_game() -> bool:
 	_autosave_t = 0.0
 	if player == null:
 		return false
-	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather)
+	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand)
 	var ok := Savegame.write(d)
 	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
 	return ok
@@ -219,6 +226,7 @@ var _photo_busy := false
 var _hud_layer: CanvasLayer
 var crosshair: Crosshair
 var wildlife: Wildlife
+var hand: HandTool
 
 ## T30: Foto der Spielansicht ohne HUD. Gibt den Dateipfad oder "" (Fehler / schon eine Aufnahme aktiv).
 func take_photo() -> String:
