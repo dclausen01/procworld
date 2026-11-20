@@ -514,7 +514,7 @@ func _build_tools_block() -> void:
 	head.text = "Werkzeuge"
 	_style_label(head, 15, COL_DIM)
 	_inv_box.add_child(head)
-	for id in HandTool.ORDER:
+	for id in HandTool.PANEL_ORDER:
 		var box := VBoxContainer.new()
 		box.name = "Tool_%s" % id
 		var st := hand.craft_state(id)
@@ -528,8 +528,9 @@ func _build_tools_block() -> void:
 			var btn := Button.new()
 			btn.name = "ToolBtn_%s" % id
 			var parts: Array[String] = []
-			for m: StringName in HandTool.TOOLS[id]["cost"]:
-				parts.append("%d %s" % [HandTool.TOOLS[id]["cost"][m], MAT_NAMES[m]])
+			var tcost: Dictionary = HandTool.recipe(id)["cost"]
+			for m: StringName in tcost:
+				parts.append("%d %s" % [tcost[m], MAT_NAMES[m]])
 			btn.text = "%s herstellen (%s)" % [HandTool.tool_name(id), ", ".join(parts)]
 			btn.disabled = not st["ok"]
 			btn.focus_mode = Control.FOCUS_NONE

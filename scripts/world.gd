@@ -147,6 +147,7 @@ func _spawn_player() -> void:
 	gathering.timed = true
 	creatures.hand = hand
 	hand.struck.connect(_on_strike)
+	hand.notice.connect(_toast)
 	builder.gathering = gathering
 	player.ruins = ruins
 	pois.player = player

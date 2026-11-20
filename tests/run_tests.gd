@@ -4344,6 +4344,45 @@ func _test_hand_tool() -> void:
 	hand.advance(0.3)
 	_expect(strikes.size() == st0, "T61: Klick bei freier Maus schlaegt zu")
 	print("INFO T61: Hieb erntet Baum/Fels/Busch in Aim.REACH %.1f m (Kamera bis Ziel) mit der Axt, Hieb-Dauer %.1f s, Treffer in der Hiebmitte (%.1f s); Schaden Axt %d, Fackel %d, leere Hand 0 (Kreatur %d Trefferpunkte, Reichweite %.1f m, halber Winkel %.0f Grad)" % [Aim.REACH, HandTool.SWING_S, HandTool.SWING_S * 0.5, HandTool.DAMAGE[&"axe"], HandTool.DAMAGE[&"torch"], Creatures.HP, Creatures.REACH, rad_to_deg(acos(Creatures.REACH_COS))])
+	# T62: eine Fackel, ein Rezept, zwei Verwendungen (Hand und Bauen)
+	var torch_recipes := Recipes.list().filter(func(r): return str(r["name"]).contains("Fackel"))
+	_expect(torch_recipes.size() == 1 and torch_recipes[0]["id"] == &"torch", "T62: Fackel-Rezepte im Panel %d (Soll 1)" % torch_recipes.size())
+	_expect(not HandTool.PANEL_ORDER.has(&"torch") and not HandTool.TOOLS[&"torch"].has("cost") and HandTool.recipe(&"torch")["cost"] == Recipes.find(&"torch")["cost"], "T62: Handfackel hat ein eigenes Rezept")
+	player.place_at(ox, oz)   # zurueck an die Werkbank
+	player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	hand.owned.erase(&"torch")
+	hand.select(&"")
+	inv.items = {&"wood": 5, &"stone": 0, &"fiber": 0}
+	var notices := []
+	hand.notice.connect(func(m): notices.append(m))
+	hand.select(&"axe")
+	hand.cycle()
+	_expect(hand.current == &"" and not hand.owned.has(&"torch") and notices.size() == 1 and inv.count(&"wood") == 5, "T62: Q ohne Faser: keine Fackel, Meldung (%s)" % str(notices))
+	inv.items = {&"wood": 5, &"stone": 0, &"fiber": 2}
+	hand.select(&"axe")
+	hand.cycle()
+	_expect(hand.current == &"torch" and hand.owned.has(&"torch") and inv.count(&"wood") == 4 and inv.count(&"fiber") == 1, "T62: Q stellt die Fackel zum Rezeptpreis her (Holz %d, Faser %d)" % [inv.count(&"wood"), inv.count(&"fiber")])
+	var tod2 := TimeOfDay.new()
+	hand.set_daylight(tod2.daylight(13.0))
+	var hd := hand.light_energy()
+	hand.set_daylight(tod2.daylight(22.0))
+	var hn := hand.light_energy()
+	_expect(hd == 0.0 and hn > 1.0, "T62: Handfackel leuchtet tags %.2f / nachts %.2f" % [hd, hn])
+	# dieselbe Fackel setzen: Rezept `torch` im Baumodus, leuchtet nachts, tags nicht
+	var tspot := Vector3(ox - 2.0, f.height_at(ox - 2.0, oz), oz)
+	b.set_daylight(tod2.daylight(22.0))
+	inv.items = {&"wood": 5, &"stone": 0, &"fiber": 2}
+	var tuid := b.place(&"torch", tspot, 0)
+	var e_night := b.light_energy(tuid) if tuid > 0 else -1.0
+	b.set_daylight(tod2.daylight(13.0))
+	var e_day := b.light_energy(tuid) if tuid > 0 else -1.0
+	_expect(tuid > 0 and e_night > 1.0 and e_day == 0.0, "T62: gesetzte Fackel (id %d): nachts %.2f, tags %.2f (%s)" % [tuid, e_night, e_day, b.message])
+	_expect(inv.count(&"wood") == 4 and inv.count(&"fiber") == 1, "T62: Setzen kostet das Rezept (Holz %d, Faser %d)" % [inv.count(&"wood"), inv.count(&"fiber")])
+	# altes Wandfackel-Stueck bleibt in Spielstaenden (Rezept `walltorch` unveraendert, nur versteckt)
+	_expect(not Recipes.find(&"walltorch").is_empty() and not Recipes.list().any(func(r): return r["id"] == &"walltorch"), "T62: Wandfackel-Rezept fehlt/steht im Panel")
+	tod2.free()
+	hand.select(&"axe")
+	print("INFO T62: ein Fackel-Rezept (1 Holz + 1 Faser, Werkbank) fuer Hand (Q stellt beim ersten Wechsel her) und Bauen (steht oder haengt an der Wand, `walltorch` bleibt nur interne Setzart); Nacht 22:00 Hand %.2f / gesetzt %.2f, 13:00 %.2f / %.2f" % [hn, e_night, hd, e_day])
 	# Spielstand
 	var sw := _sg_world(1337)
 	var d_empty := Savegame.capture(sw["cfg"], sw["pl"], sw["tod"], sw["inv"], sw["b"], sw["g"], null, null, null, hand)

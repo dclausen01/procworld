@@ -7,13 +7,15 @@ extends Node3D
 ## leuchtet nachts (gleiche Dunkelheitskurve wie gebaute Lampen), tags nicht.
 
 signal changed
+signal notice(msg: String)   ## T62: Meldung (z. B. Fackel beim Wechsel hergestellt / fehlt)
 signal struck(damage: int)   ## Mitte eines Schlags (LMB): der Hieb trifft jetzt, damage 0 = nichts in der Hand
 
 const TOOLS := {
 	&"axe": {"name": "Axt", "cost": {&"wood": 3, &"stone": 2}, "unlock": {"art": &"werkbank"}},
-	&"torch": {"name": "Fackel", "cost": {&"wood": 1, &"fiber": 1}, "unlock": {"art": &"werkbank"}},
+	&"torch": {"name": "Fackel", "recipe": &"torch"},   ## T62: kein eigenes Rezept, Kosten/Freischaltung kommen vom Bau-Rezept `torch` (data/recipes.gd)
 }
 const ORDER: Array[StringName] = [&"axe", &"torch"]
+const PANEL_ORDER: Array[StringName] = [&"axe"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
 const DAMAGE := {&"axe": 2, &"torch": 1}   ## T61: Schaden je Hieb (Kreatur: 6 Trefferpunkte)
 const SWING_S := 0.4                 ## Dauer eines Hiebs
 const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5}   ## groesster Ausschlag (rad) um die Querachse
@@ -56,13 +58,25 @@ func current_name() -> String:
 	return tool_name(current)
 
 ## Naechstes Werkzeug im Handplatz: leer, dann die hergestellten in ORDER, dann wieder leer.
+## T62: Die Fackel gibt es nur als ein Rezept: beim ersten Q wird sie dazu hergestellt (Kosten des Rezepts `torch`), falls moeglich.
 func cycle() -> StringName:
 	var seq: Array[StringName] = [&""]
 	for id in ORDER:
-		if owned.has(id):
+		if owned.has(id) or id == &"torch":   # die Fackel immer: sie wird beim Wechsel hergestellt
 			seq.append(id)
 	var i := seq.find(current)
-	select(seq[(i + 1) % seq.size()])
+	var nxt := seq[(i + 1) % seq.size()]
+	if nxt != &"" and not owned.has(nxt):
+		if not craft(nxt):
+			notice.emit("%s: %s" % [tool_name(nxt), message])
+			nxt = seq[(i + 2) % seq.size()] if seq.size() > 2 else &""
+			if nxt != &"" and not owned.has(nxt):
+				nxt = &""
+			select(nxt)
+		else:
+			notice.emit("%s hergestellt (Kosten wie beim Bauen, B setzt sie)" % tool_name(nxt))
+		return current
+	select(nxt)
 	return current
 
 func select(id: StringName) -> bool:
@@ -75,6 +89,9 @@ func select(id: StringName) -> bool:
 
 ## Rezept der Werkzeugstufe in Rezeptform (fuer Unlocks.check): Kosten, Freischaltung.
 static func recipe(id: StringName) -> Dictionary:
+	if TOOLS[id].has("recipe"):
+		var r := Recipes.find(TOOLS[id]["recipe"])
+		return {"id": id, "name": TOOLS[id]["name"], "cost": r["cost"], "unlock": r["unlock"]}
 	return {"id": id, "name": TOOLS[id]["name"], "cost": TOOLS[id]["cost"], "unlock": TOOLS[id]["unlock"]}
 
 ## Zustand der Herstellung: {ok, reason}. reason: "" / "Werkbank noetig" / "Fehlt: Holz 2" / "Schon hergestellt".
@@ -88,8 +105,9 @@ func craft_state(id: StringName) -> Dictionary:
 	if not lock["ok"]:
 		return {"ok": false, "reason": lock["reason"]}
 	var miss := {}
-	for m: StringName in TOOLS[id]["cost"]:
-		var lack: int = TOOLS[id]["cost"][m] - inventory.count(m)
+	var cost: Dictionary = recipe(id)["cost"]
+	for m: StringName in cost:
+		var lack: int = cost[m] - inventory.count(m)
 		if lack > 0:
 			miss[m] = lack
 	if not miss.is_empty():
@@ -102,8 +120,9 @@ func craft(id: StringName) -> bool:
 	message = st["reason"]
 	if not st["ok"]:
 		return false
-	for m: StringName in TOOLS[id]["cost"]:
-		inventory.items[m] = inventory.count(m) - TOOLS[id]["cost"][m]
+	var pay: Dictionary = recipe(id)["cost"]
+	for m: StringName in pay:
+		inventory.items[m] = inventory.count(m) - pay[m]
 	owned[id] = true
 	message = "%s hergestellt" % TOOLS[id]["name"]
 	select(id)
