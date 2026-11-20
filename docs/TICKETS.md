@@ -1589,6 +1589,13 @@ Abnahme:
 - Kosten unverändert 1 Holz + 1 Faser in beiden Varianten.
 - Render `40_torch_wall`.
 
+**Umsetzung T56 (20.11.2026):**
+- Eine Fackel, zwei Setzarten, ohne neuen Hotbar-Platz: das Rezept `torch` hat `wall_variant: walltorch`. Zielt man (Zielpunkt hoechstens 0,4 m vor einer Wandflaeche, innerhalb der Wandbreite) an eine Wand, wird daraus die Wandfackel (`Builder.resolve_variant`, in `place` und im Geist), sonst steht die Fackel wie bisher am Boden. `walltorch` steht in `Recipes.HIDDEN` (nicht in Panel/Hotbar, aber bau-, speicher- und ladbar; `Recipes.find` kennt es). Gleiche Kosten (1 Holz + 1 Faser), gleiche Freischaltung (Werkbank), gleiches Licht (Energie 1,4, Reichweite 9).
+- Wandfackel: Halterung (Platte + Arm) auf der Wandflaeche, Flamme 0,27 m vor der Wand; Hoehe 1,5 bis 2,5 m ueber dem Wandfuss (Zielhoehe geklemmt, 0,25-m-Raster), 0,5-m-Raster entlang der Wand, beide Wandseiten, Drehung zeigt von der Wand weg. Halt: `support: wall_mount` — faellt die Wand weg, wird die Fackel rot (wie jedes Modul ohne Auflage). Tuerblaetter und Pfosten/Balken zaehlen nicht als Wand. Ohne Wand ist `walltorch` nicht setzbar ("Wandfackel braucht eine Wand").
+- Test `_test_walltorch`: freistehend `torch` am Boden (y gleich Gelaende); an der Wand (beide Seiten) `walltorch`, Hoehe 1,75 m ueber dem Wandfuss (Bereich 1,5 bis 2,5), Halterung exakt auf der Wandflaeche, keine Boxueberschneidung mit der Wand, Flamme vor der Wand; Kosten je Variante 1 Holz + 1 Faser; tags 0, um 22:00 1,4 (beide Arten); Wand weg -> kein Halt; Abriss erstattet.
+- Bildcheck `tools/torch_check.sh`: Haus mit Rueckwand, stehende Fackel (y am Boden) und Wandfackel (1,75 m); 13:00 beide aus, 22:00 beide 1,40; Nachtbild mit Licht 11-fach heller als ohne; die Wandfackel allein erhellt die Rueckwand (Luma 0,268 gegen 0,045). Render `40_torch_wall`.
+- Grenzen: Die Setzart wird allein durch den Zielpunkt gewaehlt (Wand = haengt); eine stehende Fackel direkt an der Wand geht, indem man den Boden davor anzielt. Die Hoehe ist frei im Bereich waehlbar, aber nicht stufenlos (0,25 m). Halterung und Fackel sind Boxen (Low-Poly), keine geneigte Fackel.
+
 ## T57 — Fenster
 
 Wunsch: Durchsichtige Fenster, durch die man sieht, aber nichts hinein- oder

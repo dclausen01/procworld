@@ -48,6 +48,7 @@ func _initialize() -> void:
 	_test_floor_clears_grass()
 	_test_furniture()
 	_test_lights()
+	_test_walltorch()
 	_test_weather()
 	_test_snow_vegetation()
 	_test_seasons()
@@ -3737,6 +3738,75 @@ func _test_lights() -> void:
 	tod.free()
 	print("INFO T45: Fackel 1 Holz + 1 Faser; Wachs 0,5/h (1 je 2 Spielstunden = 10 Echtminuten), Korb fasst 5; Licht 13:00 aus, 22:00 an (Fackel %.1f, Kerze %.1f)" % [1.4, 0.5])
 
+
+## T56: Fackel stehend und an der Wand (eine Fackel, zwei Setzarten): Hoehe, keine Ueberlappung, Licht nachts, Kosten, Halt.
+func _test_walltorch() -> void:
+	var f := _field(1337)
+	var sp := _flat_square(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var h := f.height_at(ox, oz)
+	var inv := Inventory.new()
+	var b := Builder.new()
+	b.setup(f, inv)
+	b.active = true
+	inv.items = {&"wood": 40, &"stone": 4, &"fiber": 10}
+	_expect(b.place(&"workbench", Vector3(ox, h, oz), 0) > 0, "T56: Werkbank")
+	_expect(Recipes.find(&"walltorch").size() > 0 and Recipes.list().all(func(r): return r["id"] != &"walltorch"), "T56: Wandfackel nicht verborgen (Hotbar/Panel)")
+	_expect(Recipes.find(&"walltorch")["cost"] == Recipes.find(&"torch")["cost"], "T56: Kosten der Varianten verschieden")
+	# Wand 3 m neben der Werkbank
+	var wl := b.place(&"wall", Vector3(ox + 4.0, h, oz + 2.0), 0)
+	_expect(wl > 0, "T56: Testwand: %s" % b.message)
+	var wp: Vector3 = b.piece_by_uid(wl)["pos"]
+	# freistehend: weit von der Wand, am Boden
+	var w0 := inv.count(&"wood")
+	var f0 := inv.count(&"fiber")
+	var us := b.place(&"torch", Vector3(ox + 4.0, h, oz + 6.0), 0)
+	_expect(us > 0 and b.piece_by_uid(us)["id"] == &"torch", "T56: freistehende Fackel nicht als torch gesetzt (%s)" % b.message)
+	var sp_pos: Vector3 = b.piece_by_uid(us)["pos"]
+	_expect(absf(sp_pos.y - f.height_at(sp_pos.x, sp_pos.z)) < 0.01, "T56: freistehende Fackel nicht am Boden (y %.2f, Gelaende %.2f)" % [sp_pos.y, f.height_at(sp_pos.x, sp_pos.z)])
+	_expect(w0 - inv.count(&"wood") == 1 and f0 - inv.count(&"fiber") == 1, "T56: Kosten stehend")
+	# an der Wand: Zielpunkt 0,2 m vor der Wandflaeche (Seite +z und Seite -z), auf Augenhoehe der Wand
+	var heights := []
+	var uw := []
+	for side in [1.0, -1.0]:
+		var aim := Vector3(wp.x + 0.5, wp.y + 1.7, wp.z + side * 0.32)
+		w0 = inv.count(&"wood")
+		f0 = inv.count(&"fiber")
+		var u := b.place(&"torch", aim, 0)
+		_expect(u > 0 and b.piece_by_uid(u)["id"] == &"walltorch", "T56: Fackel an Wand (Seite %.0f) nicht als Wandfackel gesetzt (%s)" % [side, b.message])
+		if u < 0:
+			continue
+		uw.append(u)
+		var tp: Dictionary = b.piece_by_uid(u)
+		var rel: float = tp["pos"].y - wp.y
+		heights.append(rel)
+		_expect(rel >= 1.5 and rel <= 2.5, "T56: Wandfackel nicht auf Wandhoehe (%.2f m ueber dem Wandfuss)" % rel)
+		_expect(w0 - inv.count(&"wood") == 1 and f0 - inv.count(&"fiber") == 1, "T56: Kosten Wand")
+		_expect(absf(tp["pos"].z - (wp.z + side * 0.125)) < 0.01, "T56: Halterung nicht auf der Wandflaeche (z %.3f, Flaeche %.3f)" % [tp["pos"].z, wp.z + side * 0.125])
+		# keine Ueberlappung mit der Wand
+		_expect(not Builder._boxes_overlap(Recipes.find(&"walltorch"), tp["pos"], tp["rot"], Recipes.find(&"wall"), wp, 0), "T56: Wandfackel ueberlappt die Wand (Seite %.0f)" % side)
+		# Flamme liegt vor der Wand (weg von der Wand)
+		var fb: Array = Builder._world_boxes(Recipes.find(&"walltorch"), tp["pos"], tp["rot"])[3]
+		var flame_z: float = (fb[0].z + fb[1].z) * 0.5
+		_expect((flame_z - wp.z) * side > 0.2, "T56: Flamme nicht vor der Wand (%.2f)" % flame_z)
+		_expect(b.is_supported(u), "T56: Wandfackel ohne Halt")
+	# Wand-Variante ohne Wand: nicht setzbar
+	_expect(b.place(&"walltorch", Vector3(ox - 3.0, h + 1.8, oz - 3.0), 0) < 0 and b.message.contains("Wand"), "T56: Wandfackel frei in der Luft gesetzt (%s)" % b.message)
+	# Leuchten: 22:00 an, 13:00 aus, beide Arten
+	var tod := TimeOfDay.new()
+	b.set_daylight(tod.daylight(13.0))
+	_expect(b.light_energy(us) == 0.0 and b.light_energy(uw[0]) == 0.0, "T56: tags leuchtet eine Fackel")
+	b.set_daylight(tod.daylight(22.0))
+	_expect(b.light_energy(us) > 0.0 and b.light_energy(uw[0]) > 0.0 and b.light_energy(uw[1]) > 0.0, "T56: nachts leuchtet nicht jede Fackel (stehend %.2f, Wand %.2f)" % [b.light_energy(us), b.light_energy(uw[0])])
+	tod.free()
+	# Wand weg -> Wandfackel verliert den Halt (rot), Erstattung beim Abriss
+	b.remove(wl)
+	_expect(not b.is_supported(uw[0]) and not b.is_supported(uw[1]), "T56: Wandfackel haelt ohne Wand")
+	w0 = inv.count(&"wood")
+	_expect(b.remove(uw[0]) and inv.count(&"wood") == w0 + 1, "T56: Wandfackel-Abriss erstattet nicht")
+	print("INFO T56: Wandfackel haengt %.2f / %.2f m ueber dem Wandfuss (Bereich 1,5 bis 2,5 m), Kosten 1 Holz + 1 Faser in beiden Varianten, nachts Energie %.1f" % [heights[0], heights[1], 1.4])
+	b.free()
 
 ## T46: Wettermodell (deterministisch, stetig), Schneedecke (Zeitfortschreibung), Tageszaehler, Bewoelkung im Licht, Spielstand.
 func _test_weather() -> void:

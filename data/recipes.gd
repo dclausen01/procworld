@@ -102,6 +102,7 @@ const ALL := [
 	{
 		"id": &"torch", "name": "Fackel", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 1, &"fiber": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.42, 0.30, 0.18),
+		"wall_variant": &"walltorch",   # T56: zielt man an eine Wand, haengt die Fackel dort (Rezept `walltorch`), sonst steht sie
 		"boxes": [
 			{"c": Vector3(0, 0.6, 0), "s": Vector3(0.1, 1.2, 0.1)},
 			{"c": Vector3(0, 1.3, 0), "s": Vector3(0.18, 0.22, 0.18), "emit": true},
@@ -191,6 +192,22 @@ const ALL := [
 ## Liste wie ALL und sind sofort baubar, der Bau-Code bleibt unverändert.
 static var extra: Array[Dictionary] = []
 
+## T56: Rezepte, die nur als Setzart eines anderen Rezepts vorkommen (nicht in Hotbar/Panel, aber bau-, speicher- und ladbar).
+## Ursprung der Wandfackel = Mittelpunkt der Halterung auf der Wandflaeche; lokal +z zeigt von der Wand weg.
+const HIDDEN: Array[Dictionary] = [
+	{
+		"id": &"walltorch", "name": "Wandfackel", "place": &"free", "shape": &"box", "stack": false, "support": &"wall_mount", "wall_mount": true,
+		"cost": {&"wood": 1, &"fiber": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.42, 0.30, 0.18),
+		"boxes": [
+			{"c": Vector3(0, 0, 0.02), "s": Vector3(0.14, 0.34, 0.04)},
+			{"c": Vector3(0, -0.02, 0.15), "s": Vector3(0.05, 0.05, 0.26)},
+			{"c": Vector3(0, 0.28, 0.27), "s": Vector3(0.09, 0.62, 0.09)},
+			{"c": Vector3(0, 0.66, 0.27), "s": Vector3(0.17, 0.22, 0.17), "emit": true},
+		],
+		"light": {"c": Vector3(0, 0.72, 0.3), "energy": 1.4, "range": 9.0, "color": Color(1.0, 0.72, 0.38)},
+	},
+]
+
 static func list() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for r: Dictionary in ALL:
@@ -223,6 +240,9 @@ static func has_leaf(r: Dictionary) -> bool:
 
 static func find(id: StringName) -> Dictionary:
 	for r: Dictionary in list():
+		if r["id"] == id:
+			return r
+	for r: Dictionary in HIDDEN:
 		if r["id"] == id:
 			return r
 	return {}

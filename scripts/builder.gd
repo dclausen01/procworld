@@ -130,6 +130,7 @@ func secondary_click(uid: int) -> bool:
 	return remove(uid)
 
 func place(id: StringName, aim: Vector3, rotation: int) -> int:
+	id = resolve_variant(id, aim)
 	var plan := _plan(id, aim, rotation)
 	message = plan["message"]
 	if not plan["ok"]:
@@ -156,6 +157,59 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 	piece_placed.emit(id, piece["uid"])
 	return piece["uid"]
 
+## T56: Setzart. Rezepte mit `wall_variant` (Fackel) werden zur Variante, wenn der Zielpunkt an einer Wandflaeche liegt.
+func resolve_variant(id: StringName, aim: Vector3) -> StringName:
+	var r := Recipes.find(id)
+	if r.has("wall_variant") and not _wall_mount(aim).is_empty():
+		return r["wall_variant"]
+	return id
+
+const MOUNT_REACH := 0.4     ## Zielpunkt hoechstens so weit vor der Wandflaeche
+const MOUNT_MIN_H := 1.5     ## Wandfackel haengt mindestens so hoch ueber dem Wandfuss ...
+const MOUNT_MAX_H := 2.5     ## ... und hoechstens so hoch
+
+## Wandflaeche vor dem Zielpunkt: {pos, rot, wall_uid} der Halterung (auf der Flaeche, 0,5-m-Raster laengs der Wand, Hoehe 1,5 bis 2,5 m
+## ueber dem Wandfuss, lokal +z von der Wand weg) oder leer. Tuerblaetter zaehlen nicht als Wand.
+func _wall_mount(aim: Vector3) -> Dictionary:
+	var best := {}
+	var best_d := 1e9
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		if pr["place"] != &"wall" or pr["shape"] != &"box" or Recipes.has_leaf(pr) or pr.has("replaces"):
+			continue
+		var basis := Basis(Vector3.UP, p["rot"] * PI * 0.5)
+		var q: Vector3 = basis.inverse() * (aim - p["pos"])
+		for b: Dictionary in pr["boxes"]:
+			if b["s"].z > 0.6 or b["s"].x < 2.0:
+				continue   # nur breite, flache Wandkoerper (nicht Pfosten, Balken)
+			var lz: float = q.z - b["c"].z
+			var dz: float = absf(lz) - b["s"].z * 0.5
+			if dz < -0.05 or dz > MOUNT_REACH:
+				continue
+			if absf(q.x - b["c"].x) > b["s"].x * 0.5 - 0.2 or q.y < b["c"].y - b["s"].y * 0.5 or q.y > b["c"].y + b["s"].y * 0.5:
+				continue
+			if dz < best_d:
+				best_d = dz
+				var side := signf(lz) if lz != 0.0 else 1.0
+				var lx := snappedf(q.x, FREE_GRID)
+				var ly := clampf(q.y, MOUNT_MIN_H, MOUNT_MAX_H)
+				var face := Vector3(lx, ly, b["c"].z + side * b["s"].z * 0.5)
+				var out := basis * Vector3(0, 0, side)
+				var k := 0
+				var kd := -2.0
+				for i in 4:
+					var dd := (Basis(Vector3.UP, i * PI * 0.5) * Vector3(0, 0, 1)).dot(out)
+					if dd > kd:
+						kd = dd
+						k = i
+				best = {"pos": p["pos"] + basis * Vector3(face.x, snappedf(ly, GRID_Y), face.z), "rot": k, "wall_uid": p["uid"]}
+	return best
+
+## Liegt hinter dem Modul an `pos` (Drehung `rot`) eine Wandflaeche? Stuetze der Wandfackel.
+func _wall_behind(pos: Vector3, rot_k: int) -> bool:
+	var back := Basis(Vector3.UP, rot_k * PI * 0.5) * Vector3(0, 0, -0.03)
+	return not _wall_mount(pos + back).is_empty()
+
 ## Prüft ein Setzen, ohne etwas zu ändern: {ok, message, pos, rot, replace_uid}.
 ## Rezepte mit `replaces` (Tür) gehen nur auf ein vorhandenes Modul dieser Art und tauschen es aus.
 func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
@@ -181,6 +235,9 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 		refund = Recipes.find(old["id"])["cost"]
 	plan["pos"] = s["pos"]
 	plan["rot"] = s["rot"]
+	if s.get("no_wall", false):
+		plan["message"] = "%s braucht eine Wand" % r["name"]
+		return plan
 	if _occupied(r, s["pos"], s["rot"], plan["replace_uid"]):
 		plan["message"] = "Platz belegt"
 		return plan
@@ -304,6 +361,8 @@ func _has_support(p: Dictionary) -> bool:
 	var mode: StringName = pr.get("support", &"none")
 	if mode == &"none":
 		return true
+	if mode == &"wall_mount":
+		return _wall_behind(p["pos"], p["rot"])
 	if mode == &"ground_or_stack" or mode == &"ground_or_table":
 		var ground := terrain.height_at(p["pos"].x, p["pos"].z)
 		if p["pos"].y - ground <= GROUND_TOL:
@@ -431,6 +490,9 @@ static func _up_to_grid_y(v: float) -> float:
 ## Ergebnis: {pos: Vector3 (Fußpunkt-Mitte), rot: int 0..3}.
 func snap(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	var r := Recipes.find(id)
+	if r.get("wall_mount", false):
+		var wm := _wall_mount(aim)
+		return wm if not wm.is_empty() else {"pos": aim, "rot": rotation, "no_wall": true}
 	if r["place"] == &"free":
 		if r.get("on_table", false):
 			var tt := _tabletop_at(aim.x, aim.z, aim.y)
@@ -745,7 +807,7 @@ func _piece_at_point(q: Vector3) -> int:
 func hud_text() -> String:
 	var t := ""
 	if active:
-		t = "[BAUEN] %s%s (R dreht, 1-%d waehlt, LMB setzt, RMB entfernt)\nKosten: %s" % [Recipes.find(selected)["name"], " (Schraege nach aussen)" if Recipes.find(selected)["shape"] == &"slope" and Recipes.find(selected)["place"] == &"floor" and not rot_manual else "", mini(Recipes.list().size(), 9), _cost_text(Recipes.find(selected)["cost"])]
+		t = "[BAUEN] %s%s (R dreht, 1-%d waehlt, LMB setzt, RMB entfernt)\nKosten: %s" % [Recipes.find(selected)["name"], (" (Schraege nach aussen)" if Recipes.find(selected)["shape"] == &"slope" and Recipes.find(selected)["place"] == &"floor" and not rot_manual else (" (an Wand zielen: haengt)" if Recipes.find(selected).has("wall_variant") else "")), mini(Recipes.list().size(), 9), _cost_text(Recipes.find(selected)["cost"])]
 		if message != "":
 			t += "\n" + message
 		if unsupported_count() > 0:
@@ -982,9 +1044,9 @@ func _process(delta: float) -> void:
 	var target := ghost_target(hit["point"])
 	var plan: Dictionary = target["plan"]
 	var s: Dictionary = target["snap"]
-	var r := Recipes.find(selected)
+	var r := Recipes.find(target["id"])
 	var ok: bool = plan["ok"]
-	var key := "%s%s" % [selected, ok]
+	var key := "%s%s" % [target["id"], ok]
 	if _ghost == null or _ghost_key != key:
 		_clear_ghost()
 		_ghost = _make_node(r, Color(0.3, 0.9, 0.3) if ok else Color(0.95, 0.2, 0.2), 0.45)
@@ -997,10 +1059,11 @@ func _process(delta: float) -> void:
 ## Was der Geist bei Zielpunkt `aim` zeigt: {plan, snap}. Gesetzt wird genau `plan`
 ## (bzw. `snap`, wenn nicht setzbar) — Geist und gesetztes Modul teilen sich diese Quelle.
 func ghost_target(aim: Vector3) -> Dictionary:
+	var vid := resolve_variant(selected, aim)
 	var rr := effective_rot(selected, aim)
-	var plan := _plan(selected, aim, rr)
-	var s := plan if plan["ok"] or plan["replace_uid"] >= 0 else snap(selected, aim, rr)
-	return {"plan": plan, "snap": s}
+	var plan := _plan(vid, aim, rr)
+	var s := plan if plan["ok"] or plan["replace_uid"] >= 0 else snap(vid, aim, rr)
+	return {"plan": plan, "snap": s, "id": vid}
 
 ## Headless meldet der Display-Server nie "gefangen"; Tests setzen das Flag.
 var force_captured := false
