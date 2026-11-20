@@ -1731,3 +1731,64 @@ Abnahme:
 - **Herzen und Ohnmacht:** 3 Herzen oben in der Mitte (gefuellt/Umriss). Kreatur greift ab 1,7 m an, alle 1,3 s; nach einem Treffer 1 s Schonzeit; Herzen wachsen nach 15 s ohne Treffer alle 20 s um eins nach. Bei 0 Herzen: Ohnmacht, der Spieler wacht am Startpunkt auf (`find_spawn`), Herzen voll, Kreaturen beruhigt, 1,2 s Blende, **Inventar und Bauten unveraendert** (im echten World-Handler geprueft: Inventar vorher/nachher gleich). Erste Ohnmacht in den Tests nach 2,8 bzw. 3,1 s ohne Gegenwehr.
 - Tests `_test_creatures` (Zahl, Determinismus, Revier 20 min, Nacht/Tag, Verfolgung, Licht mit/ohne, Lichtquellen aus gebauter und Hand-Fackel, Treffer 1-3, leere Hand, Winkel/Reichweite, Wiederkehr, Schlag-Signal, Vitals: Schonzeit, Nachwachsen, Ohnmacht, Angriffstakt). Bildcheck `tools/creature_check.sh`: Kreatur im Bild (8826 Pixel im Fenster), Herzen im HUD, Fackel haelt 5,40 m Abstand (Radius 5,4), drei Treffer ueber die echte Verdrahtung `HandTool.struck -> Creatures`, Ohnmacht am Startpunkt mit unveraendertem Inventar. Renders `44_creature`, `44_creature_torch`.
 - Grenzen (ehrlich): **Kein Bett** — es gibt noch kein Bett-Modul, also wacht man immer am Startpunkt auf (Ticket: "oder am Bett, wenn gebaut", spaeterer Fall). Eine Kreatur wird nicht gespeichert (neu aus dem Seed), Herzen auch nicht (nach dem Laden voll). Die Kreatur sieht keine Waende (Sicht ist nur Entfernung) und hat kein Wegfinden: hinter einer Ruinenmauer bleibt sie haengen. Im Licht steht sie nur still, sie flieht nicht weit. Tutorial-Ruine ohne Kreatur, damit der Einstieg nicht stoert; weitere Ruinen koennen nachts ueberraschen (Fackel mitnehmen). Kein Waldstueck-Revier, nur Ruinen.
+
+
+# M10 — Siebte Spielrunde (20.11.2026, nachts)
+
+## T61 — Zuschlagen mit Linksklick, Ernten nach Werkzeug
+
+Befund: Mit der Axt erntet E weiterhin zeitgesteuert — man kann aber nicht
+zuschlagen, auch nicht auf die Kreatur. Kampf war bisher nur über die API
+getestet, nicht über echte Eingabe. Das ist die wichtigste Lücke.
+
+Ziel: Die linke Maustaste ist der Hieb.
+- **Werkzeug in der Hand (Axt):** Linksklick schlägt zu. Trifft Baum, Fels oder
+  Busch → Ernte in einem Hieb. Trifft eine Kreatur in Reichweite → Schaden.
+- **Fackel in der Hand:** Linksklick schlägt ebenfalls zu, schwächer als mit der
+  Axt (Zahl im Bericht).
+- **Leere Hand:** E erntet wie bisher zeitgesteuert; Linksklick tut nichts.
+- E bleibt zusätzlich für Türen, Fundstücke und Wachs zuständig.
+
+Abnahme:
+- Eingabetest (echtes Maus-Event): Linksklick mit Axt erntet einen Busch in
+  Reichweite sofort, ohne die 4,4 s Wartezeit.
+- Eingabetest: Linksklick mit Axt auf eine Kreatur in Reichweite senkt deren
+  Leben; ohne Werkzeug oder außerhalb der Reichweite passiert nichts.
+- Hieb ist sichtbar (Bild ändert sich zwischen Ruhe und Hieb).
+- E mit Axt in der Hand erntet weiterhin (beides muss gehen, niemand soll sich
+  umgewöhnen müssen), aber der Hieb ist der schnellere Weg.
+- Bericht: Reichweite des Hiebs, Schaden je Werkzeug.
+
+## T62 — Eine Fackel, zwei Verwendungen
+
+Befund: Es gibt zwei Fackel-Rezepte — eines als Werkzeug für die Hand und eines
+als Einrichtungsgegenstand. Das ist verwirrend.
+
+Ziel: **Ein** Rezept „Fackel". Dieselbe Fackel kann man in die Hand nehmen (Q,
+leuchtet beim Gehen) oder im Baumodus setzen (steht am Boden oder hängt an der
+Wand, leuchtet dort). Kein zweites Rezept mehr im Panel.
+
+Abnahme:
+- Nur ein Fackel-Eintrag im Rezept-Panel und in der Herstellung.
+- Test: eine hergestellte Fackel lässt sich sowohl in die Hand nehmen als auch
+  setzen; beides leuchtet nachts (Energie > 0 um 22:00, 0 um 13:00).
+- Bestehende Spielstände mit dem alten Wandfackel-Eintrag werden geladen, ohne
+  dass Module verschwinden (Migration oder Umbenennung, im Bericht erklärt).
+- HUD/Hand-Anzeige nennt weiterhin klar „Fackel".
+
+## T63 — Schneetreiben abstimmen
+
+Befund: Im Schneetreiben sieht man schlecht (zu viele Flocken), und es dauert
+lange, bis eine Schneedecke auf Boden und Bäumen liegt.
+
+Ziel: Weniger und langsamer fallende Flocken für bessere Sicht; die Decke baut
+sich schneller auf und ist nach etwa 20–30 Spielminuten deutlich sichtbar.
+
+Abnahme:
+- Flockenzahl im Schnee auf etwa die Hälfte (Zahl vorher/nachher im Bericht),
+  Fallgeschwindigkeit messbar langsamer.
+- Schneedeckung erreicht nach 20 Spielminuten mindestens 0,6 (bisher: Zahl aus
+  dem alten Stand gegenüberstellen).
+- Ernte- und Bauzeiten sind im Schnee **nicht** verändert (Test: gleiche Dauer
+  bei klar und bei Schnee) — falls sie es heute sind, ist das der Fehler.
+- Bilder `45_snow_before` / `45_snow_after` im selben Blick.
