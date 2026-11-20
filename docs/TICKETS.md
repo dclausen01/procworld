@@ -1568,6 +1568,13 @@ Abnahme:
 - R-Taste übersteuert weiterhin bewusst (manuell drehen bleibt möglich).
 - Render `39_roof_orient` mit vier Wänden und außen abfallendem Dach.
 
+**Umsetzung T55 (20.11.2026):**
+- `Builder.effective_rot(id, aim)`: Daecher (Schraege auf Flaeche: `roof`, `slateroof`), die auf einer Wand aufliegen, drehen sich selbst so, dass die niedrige Kante (Traufe) zur Wand zeigt, der First (hohe Kante) nach innen: Aussennormale der Schraege = Richtung Dachmitte -> Wand. Das Prisma steigt zur lokalen +x-Kante; `Builder.roof_outward_dir(k)` liefert die Fallrichtung je Drehung. Geist (`ghost_target`) und Setzen (`primary_click`) nutzen dieselbe Funktion; die HUD-Zeile nennt "(Schraege nach aussen)".
+- R uebersteuert: `rotate_piece()` setzt `rot_manual`, danach gilt die gedrehte Ausrichtung. Die Uebersteuerung bleibt, bis ein anderes Modul gewaehlt wird (`select`, Ziffern 1-9) — also auch fuer mehrere Daecher hintereinander. Ohne Wandauflage (Dach nur auf Boden, Dach neben Dach) gilt weiterhin `rot`; `place()` mit expliziter Drehung (API, Tests, Spielstand) ist unveraendert.
+- Test `_test_roof_orient`: Boden plus eine Wand je Himmelsrichtung, Dach per `primary_click` auf der Innenseite: Winkel zwischen Aussennormale der Schraege und Richtung nach aussen Sued 0 Grad, Ost 0 Grad, Nord 0 Grad, West 0 Grad (kein Dach nach innen); R uebersteuert, Neuauswahl hebt es auf. `_test_roof_rotation` (T23) angepasst: ohne R automatisch nach aussen, mit R genau wie gedreht.
+- Bildcheck `tools/roof_orient_check.sh`: Haus aus 2 x 2 Boeden, acht Waenden ringsum, vier Daechern auf je einer Wandkrone (NW auf Nord, NO auf Ost, SO auf Sued, SW auf West): alle vier 0 Grad nach aussen. Render `39_roof_orient` (Draufsicht, Windradform, Firste innen).
+- Grenzen: Ein Dach ist 4 x 4 m gross; vier Waende ringsum um ein Zimmer tragen daher nicht vier Daecher (sie wuerden sich ueberlappen), sondern ein Dach je Bodenmodul — in Ecken zaehlt die angezielte Wand. Ein Walmdach (Neigung nach allen vier Seiten) ist mit dem Prisma-Modul nicht moeglich. Daecher ohne Wand darunter (nur auf Boden) richten sich nicht aus.
+
 ## T56 — Fackel stehend und an der Wand
 
 Wunsch: Fackeln kann man in den Raum stellen oder an Wände anbringen.

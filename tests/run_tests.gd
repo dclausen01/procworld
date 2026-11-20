@@ -38,6 +38,7 @@ func _initialize() -> void:
 	_test_door_in_wall()
 	_test_clusters()
 	_test_roof_rotation()
+	_test_roof_orient()
 	_test_wind_material()
 	_test_savegame_roundtrip()
 	_test_savegame_reject()
@@ -1411,21 +1412,65 @@ func _test_roof_rotation() -> void:
 			_expect(wp["rot"] == wall_rot, "Testaufbau: Wand rot %d statt %d" % [wp["rot"], wall_rot])
 			b.select(&"roof")
 			var aim: Vector3 = wp["pos"] + Vector3(0, 3.0, 0) + (Vector3(0, 0, -0.3) if wall_rot == 0 else Vector3(-0.3, 0, 0))
-			# Ohne Drehung: Ausrichtung 0, unabhaengig von der Wand (Dach "folgt" nicht automatisch).
-			_expect(b.ghost_target(aim)["snap"]["rot"] == 0, "Dach ohne Drehung nicht rot 0 (Wand %d)" % wall_rot)
+			# Ohne R (T55): automatisch, Schraege faellt zur Wand (nach aussen); mit R: genau die gedrehte Ausrichtung
+			var auto_rot: int = b.ghost_target(aim)["snap"]["rot"]
+			var to_wall := Vector2(0, 1) if wall_rot == 0 else Vector2(1, 0)
+			_expect(Builder.roof_outward_dir(auto_rot).dot(to_wall) > 0.99, "T55: Dach ohne R nicht nach aussen (rot %d, Wand %d)" % [auto_rot, wall_rot])
 			for k in want:
 				b.rotate_piece()
 			var g := b.ghost_target(aim)
-			_expect(g["plan"]["ok"] and g["plan"]["rot"] == want, "Geist-Ausrichtung %d statt %d (Wand %d)" % [g["plan"]["rot"], want, wall_rot])
+			_expect(g["plan"]["ok"] and g["plan"]["rot"] == (want if want > 0 else auto_rot), "Geist-Ausrichtung %d statt %d (Wand %d)" % [g["plan"]["rot"], want, wall_rot])
+			var want_rot: int = want if want > 0 else auto_rot
 			var uid := b.primary_click(aim)
 			_expect(uid > 0, "Dach nicht gesetzt (Wand %d, Drehung %d): %s" % [wall_rot, want, b.message])
 			if uid > 0:
 				var pc: Dictionary = b.piece_by_uid(uid)
 				_expect(pc["rot"] == g["plan"]["rot"] and pc["pos"].is_equal_approx(g["plan"]["pos"]), "gesetztes Dach weicht vom Geist ab: rot %d/%d pos %s/%s" % [pc["rot"], g["plan"]["rot"], pc["pos"], g["plan"]["pos"]])
 				var node: Node3D = b._nodes[uid]
-				_expect(is_equal_approx(node.rotation.y, want * PI * 0.5) or is_equal_approx(absf(node.rotation.y), absf(want * PI * 0.5)), "Node-Drehung %.3f statt %.3f" % [node.rotation.y, want * PI * 0.5])
+				_expect(is_equal_approx(node.rotation.y, want_rot * PI * 0.5) or is_equal_approx(absf(node.rotation.y), absf(want_rot * PI * 0.5)), "Node-Drehung %.3f statt %.3f" % [node.rotation.y, want_rot * PI * 0.5])
 			b.free()
 	print("INFO Dachrichtung: 2 Wandrichtungen x 4 Drehungen, Geist == gesetztes Modul")
+
+## T55: Dachschraege richtet sich an der Wand nach aussen aus: vier Wandrichtungen, Winkel zwischen Schraegen-Aussennormale und Richtung Gebaeudemitte -> Wand;
+## R uebersteuert, Auswahl eines anderen Moduls hebt die Uebersteuerung auf.
+func _test_roof_orient() -> void:
+	var f := _field(1337)
+	var s := _flat_square(f)
+	var ox := snappedf(s.x, 2.0)
+	var oz := snappedf(s.y, 2.0)
+	var report := []
+	for side in 4:
+		var b := _builder(f)
+		var h := f.height_at(ox, oz)
+		var fl := b.place(&"floor", Vector3(ox, h, oz), 0)
+		var fp: Vector3 = b.piece_by_uid(fl)["pos"]
+		# Wand an Seite `side`: 0 = +z (Sued), 1 = +x (Ost), 2 = -z (Nord), 3 = -x (West); outward = Richtung Gebaeudemitte -> Wand
+		var out := [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0)][side] as Vector3
+		var wall_rot := 0 if side % 2 == 0 else 1
+		var wl := b.place(&"wall", Vector3(fp.x, fp.y + 0.25, fp.z) + out * 2.0, wall_rot)
+		_expect(wl > 0, "T55: Wand Seite %d nicht gesetzt: %s" % [side, b.message])
+		var wp: Vector3 = b.piece_by_uid(wl)["pos"]
+		b.select(&"roof")
+		var aim := wp + Vector3(0, 3.0, 0) - out * 0.3   # Zielpunkt auf der Innenseite der Wandkrone
+		var uid := b.primary_click(aim)
+		_expect(uid > 0, "T55: Dach Seite %d nicht gesetzt: %s" % [side, b.message])
+		if uid > 0:
+			var rp: Dictionary = b.piece_by_uid(uid)
+			var d := Builder.roof_outward_dir(rp["rot"])
+			var ang := rad_to_deg(acos(clampf(d.dot(Vector2(out.x, out.z)), -1.0, 1.0)))
+			report.append("%s %.0f Grad" % [["Sued", "Ost", "Nord", "West"][side], ang])
+			_expect(ang < 1.0, "T55: Dach Seite %d zeigt nicht nach aussen (%.0f Grad)" % [side, ang])
+			# Die Schraege steigt zur Gebaeudemitte: Hoehe der Abdeckungskarte innen (Mitte-Seite) hoeher als an der Wand
+			# R uebersteuert: danach wird die gedrehte Ausrichtung benutzt (rot_manual), nicht die automatische
+			var auto_rot: int = rp["rot"]
+			b.remove(uid)
+			b.rotate_piece()
+			var g := b.ghost_target(aim)
+			_expect(b.rot_manual and g["plan"]["rot"] == 1, "T55: R uebersteuert nicht (rot %d)" % g["plan"]["rot"])
+			b.select(&"roof")
+			_expect(not b.rot_manual and b.ghost_target(aim)["plan"]["rot"] == auto_rot, "T55: Auswahl hebt Uebersteuerung nicht auf")
+		b.free()
+	print("INFO T55 Aussennormale der Schraege gegen Richtung Gebaeude -> Wand: ", ", ".join(report))
 
 ## T27: Fern- und Nah-Gras teilen ein Wind-Shader-Material; Spitzenauslenkung ueberschreitet 0,3 m nicht.
 func _test_wind_material() -> void:

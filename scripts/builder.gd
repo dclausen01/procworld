@@ -41,6 +41,7 @@ var auto_animate := true
 var active := false
 var selected: StringName = &"floor"
 var rot := 0
+var rot_manual := false   ## T55: R gedrueckt -> `rot` gilt auch fuer Daecher
 ## Gesetzte Module: {uid, id, pos: Vector3, rot: int}
 var pieces: Array[Dictionary] = []
 var message := ""
@@ -81,16 +82,46 @@ func toggle_build() -> void:
 
 func rotate_piece() -> void:
 	rot = (rot + 1) % 4
+	rot_manual = true   # T55: R uebersteuert die automatische Dachausrichtung (bis ein anderes Modul gewaehlt wird)
 
 func select(id: StringName) -> void:
 	if not Recipes.find(id).is_empty():
 		selected = id
+		rot_manual = false
+
+## T55: Drehung, mit der `id` bei Zielpunkt `aim` gesetzt wird. Daecher (Schraege auf Flaeche) richten sich selbst aus, wenn sie auf einer
+## Wand aufliegen: Traufe (niedrige Kante) zur Wand = nach aussen, First innen. Nach R (`rot_manual`) und ohne Wandauflage gilt `rot`.
+func effective_rot(id: StringName, aim: Vector3) -> int:
+	var r := Recipes.find(id)
+	if rot_manual or r.is_empty() or r["shape"] != &"slope" or r["place"] != &"floor":
+		return rot
+	var sup := _support_piece(aim)
+	if sup.is_empty() or Recipes.find(sup["id"])["place"] != &"wall":
+		return rot
+	var c: Vector3 = snap(id, aim, rot)["pos"]
+	var to_wall := Vector2(sup["pos"].x - c.x, sup["pos"].z - c.z)
+	if to_wall.length() < 0.1:
+		return rot
+	var best := rot
+	var best_dot := -2.0
+	for k in 4:
+		var d := roof_outward_dir(k)
+		var dp := d.dot(to_wall.normalized())
+		if dp > best_dot + 1e-6:
+			best_dot = dp
+			best = k
+	return best
+
+## Waagerechte Richtung, in die die Dachschraege faellt (Traufe, Aussennormale), bei Drehung k. Das Prisma steigt zur lokalen +x-Kante.
+static func roof_outward_dir(k: int) -> Vector2:
+	var v := Basis(Vector3.UP, k * PI * 0.5) * Vector3(-1, 0, 0)
+	return Vector2(snappedf(v.x, 0.001), snappedf(v.z, 0.001))
 
 ## Linksklick: setzt das gewählte Modul an `aim` (nur im Baumodus). Gibt die uid oder -1.
 func primary_click(aim: Vector3) -> int:
 	if not active:
 		return -1
-	return place(selected, aim, rot)
+	return place(selected, aim, effective_rot(selected, aim))
 
 ## Rechtsklick: entfernt das Modul mit der uid (nur im Baumodus).
 func secondary_click(uid: int) -> bool:
@@ -714,7 +745,7 @@ func _piece_at_point(q: Vector3) -> int:
 func hud_text() -> String:
 	var t := ""
 	if active:
-		t = "[BAUEN] %s (R dreht, 1-%d waehlt, LMB setzt, RMB entfernt)\nKosten: %s" % [Recipes.find(selected)["name"], mini(Recipes.list().size(), 9), _cost_text(Recipes.find(selected)["cost"])]
+		t = "[BAUEN] %s%s (R dreht, 1-%d waehlt, LMB setzt, RMB entfernt)\nKosten: %s" % [Recipes.find(selected)["name"], " (Schraege nach aussen)" if Recipes.find(selected)["shape"] == &"slope" and Recipes.find(selected)["place"] == &"floor" and not rot_manual else "", mini(Recipes.list().size(), 9), _cost_text(Recipes.find(selected)["cost"])]
 		if message != "":
 			t += "\n" + message
 		if unsupported_count() > 0:
@@ -966,8 +997,9 @@ func _process(delta: float) -> void:
 ## Was der Geist bei Zielpunkt `aim` zeigt: {plan, snap}. Gesetzt wird genau `plan`
 ## (bzw. `snap`, wenn nicht setzbar) — Geist und gesetztes Modul teilen sich diese Quelle.
 func ghost_target(aim: Vector3) -> Dictionary:
-	var plan := _plan(selected, aim, rot)
-	var s := plan if plan["ok"] or plan["replace_uid"] >= 0 else snap(selected, aim, rot)
+	var rr := effective_rot(selected, aim)
+	var plan := _plan(selected, aim, rr)
+	var s := plan if plan["ok"] or plan["replace_uid"] >= 0 else snap(selected, aim, rr)
 	return {"plan": plan, "snap": s}
 
 ## Headless meldet der Display-Server nie "gefangen"; Tests setzen das Flag.
