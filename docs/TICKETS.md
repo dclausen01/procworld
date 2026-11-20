@@ -1792,3 +1792,21 @@ Abnahme:
 - Ernte- und Bauzeiten sind im Schnee **nicht** verändert (Test: gleiche Dauer
   bei klar und bei Schnee) — falls sie es heute sind, ist das der Fehler.
 - Bilder `45_snow_before` / `45_snow_after` im selben Blick.
+
+### T61-Nachtrag — Treffer müssen sichtbar sein
+
+Befund aus dem Spiel: Man sieht nicht, ob man getroffen hat.
+
+Ziel: Jeder Treffer ist erkennbar, ohne auf Zahlen zu schauen:
+- die Kreatur **blitzt kurz auf** (Farbe heller für ~0,15 s),
+- sie wird **zurückgestoßen** (messbare Positionsänderung vom Spieler weg),
+- ein **Trefferklang** ertönt,
+- ihre **Lebenspunkte** sind sichtbar, solange sie in Reichweite ist (kleine
+  Anzeige über ihr oder im HUD).
+
+Abnahme:
+- Test: nach einem Hieb ist die Position der Kreatur messbar weiter vom Spieler
+  entfernt als davor (Rückstoß in Metern im Bericht).
+- Test: der Aufhellungs-Zustand ist gesetzt und läuft nach ~0,15 s ab.
+- Ein Treffer ohne Wirkung (daneben) erzeugt **kein** Aufblitzen (Gegenprobe).
+- Render `46_hit_feedback`: Kreatur im Moment des Treffers.
