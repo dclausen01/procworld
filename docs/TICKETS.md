@@ -1810,3 +1810,27 @@ Abnahme:
 - Test: der Aufhellungs-Zustand ist gesetzt und läuft nach ~0,15 s ab.
 - Ein Treffer ohne Wirkung (daneben) erzeugt **kein** Aufblitzen (Gegenprobe).
 - Render `46_hit_feedback`: Kreatur im Moment des Treffers.
+
+### T63-Nachtrag — Ernten muss sofort antworten
+
+Beobachtung von Dennis („gefühlt dauert es länger, bis das Ernten reagiert",
+ausdrücklich als vage Vermutung, nicht als Beweis).
+
+Zwei mögliche Ursachen, beide prüfen:
+1. **Messfehler-These:** Die Erntedauer unterscheidet sich im Schnee wirklich.
+   Dann ist es ein Fehler und wird behoben.
+2. **Rückmeldungs-These:** Die Dauer ist gleich, aber man *sieht* nichts während
+   der 4,4 Sekunden. Das fühlt sich wie eine Verzögerung an — besonders bei
+   schlechter Sicht im Schneetreiben.
+
+Ziel: Ernten antwortet sofort sichtbar, und die Dauer hängt nicht vom Wetter ab.
+
+Abnahme:
+- Messung: Erntedauer klar gegen Schnee, je drei Läufe, im Bericht gegenübergestellt.
+  Jede Abweichung über 5 % gilt als Fehler und wird erklärt.
+- **Sofortige Rückmeldung:** Beim Start des Erntens erscheint ein Fortschritt
+  (Ring oder Balken) am Zielobjekt oder in der Bildmitte, und das Objekt selbst
+  reagiert sichtbar (z. B. leichtes Wackeln). Beides messbar im Bild.
+- Wird die Taste losgelassen oder das Ziel verlassen, bricht der Fortschritt
+  sichtbar zurück (Test).
+- Mit der Axt (Linksklick) entfällt die Wartezeit — das ist T61 und bleibt so.
