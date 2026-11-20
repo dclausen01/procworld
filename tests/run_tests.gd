@@ -50,6 +50,7 @@ func _initialize() -> void:
 	_test_lights()
 	_test_walltorch()
 	await _test_window()
+	_test_wildlife()
 	_test_weather()
 	_test_snow_vegetation()
 	_test_seasons()
@@ -3894,6 +3895,129 @@ func _test_window() -> void:
 	wt.free()
 	print("INFO T57: Fenster Stufe %d (Werkbank), Kosten Holz 3 + Stein 1, 4 x 3 m wie eine Wand, Scheibe Alpha %.2f" % [Unlocks.stage(r), 0.22])
 	b.free()
+
+## T58: Wildtiere: deterministische Verteilung, Lebensraum, Flucht (Abstand waechst, nie im Wasser/in Waenden), keine Hindernisse,
+## zwei MultiMeshes ohne Sichtweite, auch weit von der Kartenmitte aktiv.
+func _test_wildlife() -> void:
+	var v := _vegetation(1337)
+	var f := v.terrain
+	var w := Wildlife.new()
+	w.setup(f, v)
+	var n := w.generate(1337)
+	var first := w.animals.map(func(a): return a["pos"])
+	var w2 := Wildlife.new()
+	w2.setup(f, v)
+	w2.generate(1337)
+	_expect(n > 30 and first == w2.animals.map(func(a): return a["pos"]), "T58: Verteilung nicht deterministisch/zu klein (%d)" % n)
+	var w3 := Wildlife.new()
+	w3.setup(f, v)
+	w3.generate(42)
+	_expect(w3.animals.map(func(a): return a["pos"]) != first, "T58: anderer Seed gleiche Tiere")
+	var deer := w.count(&"deer")
+	var hare := w.count(&"hare")
+	_expect(deer > 5 and hare > 5, "T58: Rehe %d, Hasen %d" % [deer, hare])
+	# Lebensraum und Verteilung ueber die ganze Karte
+	var far := 0.0
+	var bad := 0
+	var forest_deer := 0
+	for a in w.animals:
+		var p: Vector3 = a["pos"]
+		if f.above_water_at(p.x, p.z) < Wildlife.MIN_ABOVE_WATER - 0.01 or p.y > f.water_level + Wildlife.MAX_ABOVE_WATER + 0.01 or w._slope(p.x, p.z) > Wildlife.MAX_SLOPE + 0.01:
+			bad += 1
+		far = maxf(far, Vector2(p.x, p.z).length())
+		if a["sp"] == &"deer" and w._trees_near(p.x, p.z):
+			forest_deer += 1
+	_expect(bad == 0, "T58: %d Tiere im falschen Lebensraum (Wasser/Gipfel/Steilhang)" % bad)
+	_expect(far > 300.0, "T58: Tiere nur nahe der Kartenmitte (weitester %.0f m)" % far)
+	_expect(float(forest_deer) / float(maxi(deer, 1)) > 0.5, "T58: Rehe nicht an Waldraendern (%d von %d)" % [forest_deer, deer])
+	# Zwei MultiMeshes, keine Sichtweite, keine Kollision
+	var mms := w.get_children().filter(func(c): return c is MultiMeshInstance3D)
+	_expect(mms.size() == 2 and (mms[0] as MultiMeshInstance3D).multimesh.instance_count + (mms[1] as MultiMeshInstance3D).multimesh.instance_count == n, "T58: MultiMeshes %d" % mms.size())
+	var no_range := true
+	for m in mms:
+		no_range = no_range and (m as GeometryInstance3D).visibility_range_end == 0.0 and (m as MultiMeshInstance3D).custom_aabb.size.x >= 1e5
+	_expect(no_range, "T58: Sichtweite an den Tier-MultiMeshes (T39-Fehler)")
+	_expect(w.find_children("*", "CollisionObject3D", true, false).is_empty(), "T58: Tiere haben Kollision")
+	# Flucht: Rehe, Hasen und das am weitesten entfernte Tier. Spieler 6 m daneben, 40 Schritte a 0,1 s.
+	var tests: Array[int] = []
+	for sp in [&"deer", &"hare"]:
+		for i in w.animals.size():
+			if w.animals[i]["sp"] == sp:
+				tests.append(i)
+				break
+	var far_i := 0
+	var far_d := 0.0
+	for i in w.animals.size():
+		var d2: float = Vector2(w.animals[i]["pos"].x, w.animals[i]["pos"].z).length()
+		if d2 > far_d:
+			far_d = d2
+			far_i = i
+	tests.append(far_i)
+	var report := []
+	for i in tests:
+		var a: Dictionary = w.animals[i]
+		var p0: Vector3 = a["pos"]
+		var pl := Vector3(p0.x + 6.0, p0.y, p0.z)
+		var d0 := Vector2(pl.x - p0.x, pl.z - p0.z).length()
+		var wet := false
+		var inwall := false
+		for k in 40:
+			w.advance(0.1, pl)
+			var q: Vector3 = a["pos"]
+			if f.above_water_at(q.x, q.z) < Wildlife.WATER_MARGIN - 0.01:
+				wet = true
+		var q2: Vector3 = a["pos"]
+		var d1 := Vector2(pl.x - q2.x, pl.z - q2.z).length()
+		report.append("%s %.0f -> %.0f m" % [a["sp"], d0, d1])
+		_expect(d1 >= d0 + 5.0 and not wet, "T58: %s flieht nicht (Abstand %.1f -> %.1f, nass %s)" % [a["sp"], d0, d1, wet])
+		_expect(a["state"] != &"flee" or d1 < Wildlife.SPECIES[a["sp"]]["calm_r"] + 1.0, "T58: Zustand flee trotz Abstand %.1f" % d1)
+	# ruhiger Spieler weit weg: Tiere bleiben im Revier (Radius home_r) und im Lebensraum, auch nach 10 Spielminuten
+	var w4 := Wildlife.new()
+	w4.setup(f, v)
+	w4.generate(1337)
+	for k in 6000:
+		w4.advance(0.1, Vector3(INF, 0, INF))
+	var out := 0
+	var moved := 0
+	for i in w4.animals.size():
+		var a4: Dictionary = w4.animals[i]
+		var h: Vector2 = a4["home"]
+		var q4: Vector3 = a4["pos"]
+		if Vector2(q4.x - h.x, q4.z - h.y).length() > Wildlife.SPECIES[a4["sp"]]["home_r"] + 3.0 or f.above_water_at(q4.x, q4.z) < Wildlife.WATER_MARGIN - 0.01:
+			out += 1
+		if q4.distance_to(w.animals[i]["pos"]) > 1.0:
+			moved += 1
+	_expect(out == 0, "T58: %d Tiere ausserhalb des Reviers oder im Wasser nach 10 min" % out)
+	_expect(moved > w4.animals.size() / 2, "T58: Tiere bewegen sich nicht (%d von %d)" % [moved, w4.animals.size()])
+	# Waende: ein Reh flieht auf eine Wand zu und tritt nicht hinein
+	var sq := Vector2(w.animals[0]["pos"].x, w.animals[0]["pos"].z)   # Tierlebensraum: weit genug ueber dem Wasser
+	var ox := snappedf(sq.x, 2.0)
+	var oz := snappedf(sq.y, 2.0)
+	var h0 := f.height_at(ox, oz)
+	var b := _builder(f)
+	b.place(&"wall", Vector3(ox, h0, oz), 1)   # Wand quer zur x-Achse
+	var wp: Vector3 = b.pieces[0]["pos"]
+	var w5 := Wildlife.new()
+	w5.setup(f, null, b)
+	w5.animals.append({"sp": &"deer", "pos": Vector3(wp.x - 3.0, f.height_at(wp.x - 3.0, wp.z), wp.z), "yaw": 0.0, "state": &"idle", "t": 5.0, "home": Vector2(wp.x - 3.0, wp.z), "rng": RandomNumberGenerator.new(), "phase": 0.0})
+	var a5: Dictionary = w5.animals[0]
+	var max_x := -1e9
+	for k in 80:
+		w5.advance(0.1, Vector3(wp.x - 8.0, a5["pos"].y, wp.z + 0.3))   # Spieler westlich: Flucht Richtung Wand (Ost)
+		max_x = maxf(max_x, a5["pos"].x)
+		var q5: Vector3 = a5["pos"]
+		var pushed := b.push_out(Vector2(q5.x, q5.z), q5.y, Wildlife.BODY_R * 0.98, 0.9, 0.3)
+		_expect(pushed.distance_to(Vector2(q5.x, q5.z)) < 0.02, "T58: Reh in der Wand (Schritt %d, x %.2f, Wand %.2f)" % [k, q5.x, wp.x])
+	_expect(max_x > wp.x - 3.0 + 3.0, "T58: Reh flieht nicht von der Wand weg/auf sie zu (max x %.2f, Start %.2f)" % [max_x, wp.x - 3.0])
+	# Spieler laeuft durch eine Tierposition (kein Hindernis)
+	var pl2 := _player(f, wp.x + 6.0, wp.z + 6.0)
+	var apos := Vector3(wp.x + 6.0, 0, wp.z + 8.0)
+	pl2.yaw = PI
+	_walk(pl2, 90, Vector2(0, 1))
+	_expect(pl2.position.z > apos.z + 0.5, "T58: Spieler am Tier gehindert (z %.2f, Tier bei %.2f)" % [pl2.position.z, apos.z])
+	print("INFO T58: %d Tiere (%d Rehe, %d Hasen) auf 1100 x 1100 m, weitestes %.0f m von der Mitte, Rehe am Wald %d von %d; Flucht: %s; 2 MultiMeshes (2 Draw-Calls)" % [n, deer, hare, far, forest_deer, deer, "; ".join(report)])
+	for x in [w, w2, w3, w4, w5, b]:
+		x.free()
 
 ## T46: Wettermodell (deterministisch, stetig), Schneedecke (Zeitfortschreibung), Tageszaehler, Bewoelkung im Licht, Spielstand.
 func _test_weather() -> void:

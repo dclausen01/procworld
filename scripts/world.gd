@@ -136,6 +136,12 @@ func _spawn_player() -> void:
 	builder.gathering = gathering
 	player.ruins = ruins
 	pois.player = player
+	wildlife = Wildlife.new()   # T58: Rehe und Hasen
+	wildlife.name = "Wildlife"
+	add_child(wildlife)
+	wildlife.setup(terrain, vegetation, builder, ruins)
+	wildlife.player = player
+	wildlife.generate(config.world_seed)
 	quest = QuestLog.new()
 	quest.setup(Quests.find(&"tutorial"))
 	QuestLog.wire(quest, gathering, builder, pois)
@@ -212,6 +218,7 @@ func _unhandled_input(event: InputEvent) -> void:
 var _photo_busy := false
 var _hud_layer: CanvasLayer
 var crosshair: Crosshair
+var wildlife: Wildlife
 
 ## T30: Foto der Spielansicht ohne HUD. Gibt den Dateipfad oder "" (Fehler / schon eine Aufnahme aktiv).
 func take_photo() -> String:

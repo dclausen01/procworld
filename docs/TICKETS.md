@@ -1635,6 +1635,16 @@ Abnahme:
   Kartenmitte (kein Sichtweiten-Fehler wie in T39).
 - Render `42_wildlife`.
 
+**Umsetzung T58 (20.11.2026):**
+- `scripts/wildlife.gd` (`Wildlife`, Kind der Welt): Raster zu 30 m, je Zelle Wuerfel aus (Seed, Zelle, Salz) fuer Ort, Art und Gruppengroesse (Rehe 1-3, Hasen 1-2), kein Zufallsstrom. Lebensraum: Land mindestens 3 m ueber dem Wasser, hoechstens 90 m ueber dem Meer (keine Gipfel), Hangneigung <= 0,45 (das Gelaende ist zerklueftet: bei 0,30 gab es nur 77 geeignete Zellen, bei 0,45 sind es 151). Rehe an Waldraendern (Baeume im 3x3-Zellblock), Hasen auf offenen Wiesen.
+- **Zahl fuer Seed 1337: 102 Tiere (67 Rehe, 35 Hasen)** auf 1100 x 1100 m, weitestes Tier 681 m von der Mitte; 65 von 67 Rehen an Waldraendern. Anderer Seed -> andere Verteilung (Test).
+- Verhalten: Grasen (Stehen 2-7 s), Umherlaufen im Revier (Reh 1,4 m/s, Hase 1,0 m/s, Revierradius 14 bzw. 9 m, bei Verlassen sofort zurueck), Flucht vor dem Spieler: Reh ab 16 m mit 9 m/s (so schnell wie ein Sprint), Hase ab 10 m mit 7,5 m/s (hoppelt), Ende bei 28 bzw. 20 m, dort neues Revier. Schritte werden geprueft: kein Wasser (Boden mind. 0,8 m ueber dem Wasser), Schrittsteigung <= 0,9, Gebaeudewaende, Ruinenmauern und Baumstaemme schieben heraus (Gleiten), bei Hindernis weicht die Flucht in bis zu 9 Winkeln aus.
+- Keine Hindernisse: keine Kollisionsobjekte, der Spieler laeuft durch Tierpositionen (Test). Kein Kampf, kein Loot, kein Savegame (Tiere werden aus dem Seed neu verteilt, Positionen nicht gespeichert).
+- Kosten: zwei MultiMeshes (ein Mesh je Art aus Boxen, Vertexfarben), **+2 Draw-Calls** (33 gegen 31 im Bild mit Tieren), ohne Sichtweite und mit riesiger AABB (T39-Lehre). Simulation aller 102 Tiere: 0,59 ms je Bild (mit LOD: Tiere ueber 120 m vom Spieler nur jedes 4. Bild mit gesammelter Zeit; ohne LOD 1,06 ms). Bildzeit mit/ohne Tiere (llvmpipe, Minimum aus 3 Laeufen, Rauschen +-5 %): -0,1 % bis +4 % je Lauf.
+- Tests `_test_wildlife`: deterministisch, anderer Seed anders, Lebensraum aller 102 Tiere, Verteilung weit ueber 300 m, zwei MultiMeshes ohne Sichtweite, Flucht Reh/Hase/fernstes Tier (Abstand 6 -> 28 / 21 m in 4 s, nie im Wasser), 10 Minuten ohne Spieler: alle im Revier und im Lebensraum, Reh flieht auf eine Wand zu und tritt nie hinein, Spieler laeuft durch Tierposition.
+- Bildcheck `tools/wildlife_check.sh`: Reh, Hase und das am weitesten entfernte Reh (676 m) im Bild (Differenz mit/ohne Tiere im Fenster um das Tier), Flucht in der Szene 6 -> 28,2 m. Renders `42_wildlife` (Reh am Hang), `42_wildlife_hare`, `42_wildlife_far`.
+- Grenzen: Tiere sind Boxen (Low-Poly, wie die Welt) mit Hopsanimation, ohne Beinbewegung; sie ruhen nachts nicht und reagieren nicht auf Lichter oder Geraeusche, nur auf den Spieler. Die Flucht weicht Hindernissen lokal aus (kein Wegfinden): in einer Sackgasse bleibt ein Tier stehen. Wasserbereiche und Steilhaenge ohne Lebensraum bleiben leer; Waldlichtungen im Inneren dichter Waelder koennen Rehe enthalten (Waldrand = Baeume in der Naehe).
+
 ## T59 — Werkzeuge sichtbar tragen
 
 Ziel: Der Spieler sieht in der Hand, was er benutzt — Axt, Fackel oder nichts.

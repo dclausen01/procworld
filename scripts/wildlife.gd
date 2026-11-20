@@ -1,0 +1,298 @@
+class_name Wildlife
+extends Node3D
+
+## T58: Wildtiere (Rehe und Hasen). Rein atmosphaerisch: kein Kampf, kein Loot, keine Kollision mit dem Spieler.
+## Verteilung deterministisch aus Seed und Gelaende: Raster zu CELL m, je Zelle Wuerfel aus (Seed, Zelle) fuer Art, Gruppe und Versatz;
+## Lebensraum = Land mit MIN_ABOVE_WATER m ueber dem Wasser, unter der Baumgrenze, flach (MAX_SLOPE). Rehe an Waldraendern (Baeume im
+## 3x3-Zellblock), Hasen auf offenen Wiesen. Verhalten: Grasen (Stehen), langsames Umherlaufen im Revier, Flucht vor dem Spieler.
+## Gezeichnet als je ein MultiMesh pro Art (zwei Draw-Calls insgesamt), ohne Sichtweite (Lehre aus T39: alle Tiere sind ueberall zu sehen).
+## Alle Tiere werden simuliert, auch weit vom Spieler (Kosten gering, siehe Bericht); die Zeit laeuft nur ueber advance(dt, spieler).
+
+const CELL := 30.0
+const MIN_ABOVE_WATER := 3.0     ## Lebensraum: mindestens so hoch ueber dem Wasser
+const MAX_ABOVE_WATER := 90.0    ## ... und hoechstens so hoch (Schneegipfel, Fels bleiben frei)
+const MAX_SLOPE := 0.45          ## Lebensraum: Hangneigung (Hoehe je Meter, Abstand 2 m)
+const STEP_SLOPE := 0.9          ## ein Schritt darf hoechstens so steil sein
+const WATER_MARGIN := 0.8        ## Tiere betreten nur Boden mit dieser Hoehe ueber dem Wasser (kein Waten)
+const BODY_R := 0.4
+const SPECIES := {
+	&"deer": {"walk": 1.4, "flee": 9.0, "flee_r": 16.0, "calm_r": 28.0, "home_r": 14.0, "hop": 0.0, "scale": 1.0},
+	&"hare": {"walk": 1.0, "flee": 7.5, "flee_r": 10.0, "calm_r": 20.0, "home_r": 9.0, "hop": 0.22, "scale": 1.0},
+}
+const LOD_DIST := 120.0          ## weiter vom Spieler entfernte Tiere werden nur jedes LOD_EVERY-te Mal fortgeschrieben (mit der gesammelten Zeit)
+const LOD_EVERY := 4
+const FLEE_ANGLES := [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4]   ## Ausweichwinkel (rad) um die Wegrichtung
+
+var terrain: HeightField
+var vegetation: Vegetation
+var builder: Builder
+var ruins: Ruins
+var player: Node3D   ## optional: Spieler (sonst Kamera minus Augenhoehe)
+var seed_value := 0
+## Je Tier: {sp, pos: Vector3, yaw (rad, Laufrichtung in der xz-Ebene), state (&"idle"/&"walk"/&"flee"), t (Restzeit des Zustands s),
+##   home: Vector2, rng, phase (Hopsphase)}
+var animals: Array[Dictionary] = []
+var _tree_cells := {}
+var _tick := 0
+var _mm := {}   ## Art -> MultiMeshInstance3D
+var _idx := {}  ## Art -> Array von Tier-Indizes
+
+func setup(field: HeightField, veg: Vegetation = null, bld: Builder = null, ru: Ruins = null) -> void:
+	terrain = field
+	vegetation = veg
+	builder = bld
+	ruins = ru
+
+# ---------------------------------------------------------------- Verteilung
+
+static func _h(seed_v: int, a: int, b: int, salt: int) -> float:
+	var h := (seed_v * 2654435761) ^ (a * 73856093) ^ (b * 19349663) ^ (salt * 83492791)
+	h = (h ^ (h >> 15)) * 2246822519
+	h = (h ^ (h >> 13)) * 3266489917
+	h = h ^ (h >> 16)
+	return float(h & 0xFFFFFF) / 16777216.0
+
+func _slope(x: float, z: float) -> float:
+	var dx := terrain.height_at(x + 1.0, z) - terrain.height_at(x - 1.0, z)
+	var dz := terrain.height_at(x, z + 1.0) - terrain.height_at(x, z - 1.0)
+	return Vector2(dx, dz).length() * 0.5
+
+## Geeigneter Lebensraum an (x, z)?
+func habitat(x: float, z: float) -> bool:
+	var half := terrain.config.size_m * 0.5 - 6.0
+	if absf(x) > half or absf(z) > half:
+		return false
+	var aw := terrain.above_water_at(x, z)
+	if aw < MIN_ABOVE_WATER or terrain.height_at(x, z) > terrain.water_level + MAX_ABOVE_WATER:
+		return false
+	return _slope(x, z) <= MAX_SLOPE
+
+func _trees_near(x: float, z: float) -> bool:
+	var cx := floori(x / CELL)
+	var cz := floori(z / CELL)
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			if _tree_cells.has(Vector2i(cx + dx, cz + dz)):
+				return true
+	return false
+
+## Verteilt die Tiere neu (loescht vorhandene). Gibt die Zahl zurueck.
+func generate(seed_v: int) -> int:
+	seed_value = seed_v
+	animals.clear()
+	_tree_cells.clear()
+	if vegetation != null:
+		for t in vegetation.tree_xf:
+			_tree_cells[Vector2i(floori(t.origin.x / CELL), floori(t.origin.z / CELL))] = true
+	var n := int(floor(terrain.config.size_m / CELL))
+	var c0 := -n / 2
+	for cz in range(c0, c0 + n):
+		for cx in range(c0, c0 + n):
+			var x := (float(cx) + _h(seed_v, cx, cz, 1)) * CELL
+			var z := (float(cz) + _h(seed_v, cx, cz, 2)) * CELL
+			if not habitat(x, z):
+				continue
+			var forest := _trees_near(x, z)
+			var roll := _h(seed_v, cx, cz, 3)
+			var sp: StringName = &""
+			if forest:
+				sp = &"deer" if roll < 0.35 else (&"hare" if roll < 0.50 else &"")
+			else:
+				sp = &"hare" if roll < 0.40 else (&"deer" if roll < 0.46 else &"")
+			if sp == &"":
+				continue
+			var group := 1 + int(_h(seed_v, cx, cz, 4) * (3.0 if sp == &"deer" else 2.0))
+			for k in group:
+				var gx := x + (_h(seed_v, cx, cz, 10 + k) - 0.5) * 6.0 * (1.0 if k > 0 else 0.0)
+				var gz := z + (_h(seed_v, cx, cz, 20 + k) - 0.5) * 6.0 * (1.0 if k > 0 else 0.0)
+				if not habitat(gx, gz):
+					continue
+				var rng := RandomNumberGenerator.new()
+				rng.seed = hash([seed_v, cx, cz, k])
+				animals.append({"sp": sp, "pos": Vector3(gx, terrain.height_at(gx, gz), gz), "yaw": rng.randf() * TAU, "state": &"idle", "t": 1.0 + rng.randf() * 4.0,
+					"home": Vector2(gx, gz), "rng": rng, "phase": rng.randf() * TAU})
+	_rebuild_multimeshes()
+	return animals.size()
+
+func count(sp: StringName) -> int:
+	var c := 0
+	for a in animals:
+		if a["sp"] == sp:
+			c += 1
+	return c
+
+# ---------------------------------------------------------------- Verhalten
+
+## Kann ein Tier von `from` nach `to` (xz) gehen? Wasser, zu steile Schritte, Waende, Ruinenmauern und Staemme sperren;
+## Waende/Staemme schieben das Tier heraus (Gleiten). Gibt die tatsaechliche Zielposition (xz) oder Vector2(INF, INF).
+func try_step(from: Vector3, to: Vector2) -> Vector2:
+	var p := to
+	var y := terrain.height_at(to.x, to.y)
+	if builder != null:
+		p = builder.push_out(p, from.y, BODY_R, 0.9, 0.3)
+	if ruins != null:
+		p = ruins.push_out(p, from.y, BODY_R, 0.9, 0.3)
+	if vegetation != null:
+		p = vegetation.push_out(p, BODY_R)
+	var h := terrain.height_at(p.x, p.y)
+	var d := Vector2(p.x - from.x, p.y - from.z).length()
+	if terrain.above_water_at(p.x, p.y) < WATER_MARGIN or absf(h - from.y) > maxf(d, 0.05) * STEP_SLOPE + 0.05 or h > terrain.water_level + MAX_ABOVE_WATER + 20.0:
+		return Vector2(INF, INF)
+	if absf(y - h) > 5.0:
+		return Vector2(INF, INF)
+	return p
+
+## Laeuft in Richtung `ang` (xz-Winkel) `dist` m; gibt true, wenn der Schritt moeglich war.
+func _walk(a: Dictionary, ang: float, dist: float) -> bool:
+	var pos: Vector3 = a["pos"]
+	var q := try_step(pos, Vector2(pos.x + cos(ang) * dist, pos.z + sin(ang) * dist))
+	if q.x == INF:
+		return false
+	a["pos"] = Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
+	a["yaw"] = ang
+	return true
+
+## Zeit um dt Sekunden fortschreiben; `player` = Fusspunkt des Spielers (INF = kein Spieler).
+func advance(dt_frame: float, player: Vector3) -> void:
+	_tick += 1
+	for i in animals.size():
+		var a: Dictionary = animals[i]
+		var spec: Dictionary = SPECIES[a["sp"]]
+		var pos: Vector3 = a["pos"]
+		var to_pl := Vector2(player.x - pos.x, player.z - pos.z)
+		var dist := to_pl.length() if is_finite(player.x) else 1e9
+		var dt := dt_frame
+		if dist > LOD_DIST:
+			a["acc"] = a.get("acc", 0.0) + dt_frame
+			if (_tick + i) % LOD_EVERY != 0:
+				continue
+			dt = a["acc"]
+			a["acc"] = 0.0
+		else:
+			a["acc"] = 0.0
+		var state: StringName = a["state"]
+		if dist < spec["flee_r"]:
+			state = &"flee"
+		elif state == &"flee" and dist > spec["calm_r"]:
+			state = &"idle"
+			a["t"] = 1.0
+			a["home"] = Vector2(pos.x, pos.z)   # neues Revier dort, wo die Flucht endete
+		a["state"] = state
+		if state == &"flee":
+			var away := atan2(-to_pl.y, -to_pl.x)
+			var moved := false
+			for off in FLEE_ANGLES:
+				if _walk(a, away + off, spec["flee"] * dt):
+					moved = true
+					break
+			if moved:
+				a["phase"] += dt * 14.0
+		else:
+			a["t"] -= dt
+			if a["t"] <= 0.0:
+				var rng: RandomNumberGenerator = a["rng"]
+				if state == &"idle":
+					a["state"] = &"walk"
+					a["t"] = 2.0 + rng.randf() * 3.0
+					var home: Vector2 = a["home"]
+					var off_home := Vector2(pos.x, pos.z) - home
+					if off_home.length() > spec["home_r"]:
+						a["yaw"] = atan2(-off_home.y, -off_home.x)   # zurueck ins Revier
+					else:
+						a["yaw"] = rng.randf() * TAU
+				else:
+					a["state"] = &"idle"
+					a["t"] = 2.0 + rng.randf() * 5.0
+			if a["state"] == &"walk":
+				var hm: Vector2 = a["home"]
+				var oh := Vector2(pos.x, pos.z) - hm
+				if oh.length() > spec["home_r"]:
+					a["yaw"] = atan2(-oh.y, -oh.x)   # Revier verlassen: sofort zurueck
+				if not _walk(a, a["yaw"], spec["walk"] * dt):
+					a["yaw"] += 1.9   # Hindernis: abdrehen
+				a["phase"] += dt * 8.0
+	_sync()
+
+# ---------------------------------------------------------------- Zeichnen
+
+func _rebuild_multimeshes() -> void:
+	for sp in _mm:
+		(_mm[sp] as Node).queue_free()
+	_mm.clear()
+	_idx.clear()
+	for sp in SPECIES:
+		_idx[sp] = []
+	for i in animals.size():
+		_idx[animals[i]["sp"]].append(i)
+	for sp in SPECIES:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _mesh_for(sp)
+		mm.instance_count = _idx[sp].size()
+		var mi := MultiMeshInstance3D.new()
+		mi.name = "Wild_%s" % sp
+		mi.multimesh = mm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))   # kein Sichtweiten-Fehler wie in T39
+		add_child(mi)
+		_mm[sp] = mi
+	_sync()
+
+func _sync() -> void:
+	for sp in _mm:
+		var mm := (_mm[sp] as MultiMeshInstance3D).multimesh
+		var list: Array = _idx[sp]
+		var hop: float = SPECIES[sp]["hop"]
+		for k in list.size():
+			var a: Dictionary = animals[list[k]]
+			var ang: float = a["yaw"]
+			var theta := atan2(-cos(ang), -sin(ang))   # lokale -z-Achse zeigt in Laufrichtung
+			var moving: bool = a["state"] != &"idle"
+			var y_off := absf(sin(a["phase"])) * hop if moving else 0.0
+			var pos: Vector3 = a["pos"]
+			mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, theta), Vector3(pos.x, pos.y + y_off, pos.z)))
+
+static func _mesh_for(sp: StringName) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	if sp == &"deer":
+		var fur := Color(0.30, 0.17, 0.08)
+		var belly := Color(0.45, 0.32, 0.20)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.95, 0), Vector3(0.45, 0.5, 1.1), fur)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.78, 0.0), Vector3(0.40, 0.2, 0.9), belly)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.3, -0.62), Vector3(0.2, 0.5, 0.2), fur)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.58, -0.78), Vector3(0.22, 0.22, 0.38), fur)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.98, 0.62), Vector3(0.12, 0.14, 0.1), belly)
+		for lx in [-0.15, 0.15]:
+			for lz in [-0.4, 0.42]:
+				Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.36, lz), Vector3(0.1, 0.72, 0.1), fur.darkened(0.2))
+	else:
+		var fur2 := Color(0.34, 0.26, 0.17)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.2, 0), Vector3(0.22, 0.24, 0.42), fur2)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.3, -0.26), Vector3(0.16, 0.16, 0.16), fur2)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(-0.04, 0.5, -0.24), Vector3(0.04, 0.22, 0.05), fur2.darkened(0.2))
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0.04, 0.5, -0.24), Vector3(0.04, 0.22, 0.05), fur2.darkened(0.2))
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.22, 0.25), Vector3(0.1, 0.1, 0.1), Color(0.8, 0.78, 0.7))
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.05, 0.12), Vector3(0.18, 0.1, 0.2), fur2.darkened(0.15))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	m.surface_set_material(0, mat)
+	return m
+
+func _process(delta: float) -> void:
+	if player != null:
+		advance(delta, player.global_position)
+		return
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	advance(delta, cam.global_position - Vector3(0, 1.7, 0) if cam != null else Vector3(INF, 0, INF))
