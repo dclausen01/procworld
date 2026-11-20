@@ -26,6 +26,8 @@ var builder: Builder
 var player: PlayerController
 var gathering: Gathering
 var hand: HandTool    ## optional (T59): Handplatz
+var vitals: Vitals    ## optional (T60): Herzen
+var _hearts: Control
 var _hand_label: Label
 var quest: QuestLog   ## optional (T33): Aufgabenkarte
 var pois: Pois        ## optional (T33): Richtungshinweis zur Ruine
@@ -120,6 +122,15 @@ func setup(inv: Inventory, b: Builder, p: PlayerController, g: Gathering = null)
 	_build_resource_bar()
 	_build_hotbar()
 	_build_panel()
+	if vitals != null:
+		_hearts = HeartsBar.new()   # T60: Herzen oben in der Mitte
+		_hearts.name = "Hearts"
+		(_hearts as HeartsBar).vitals = vitals
+		_hearts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_hearts)
+		_hearts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
+		_hearts.offset_top = 12.0
+		vitals.changed.connect(func(): _hearts.queue_redraw())
 	_hand_label = Label.new()   # T59: Handplatz im HUD (unten rechts)
 	_hand_label.name = "HandSlot"
 	_style_label(_hand_label, 20, COL_TEXT)
@@ -738,6 +749,25 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 # ---------------------------------------------------------------- Zeichnen
+
+## T60: Herzen: gefuellt = noch da, Umriss = verloren.
+class HeartsBar extends Control:
+	var vitals: Vitals
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(Vitals.MAX_HEARTS * 34.0, 30.0)
+
+	func _draw() -> void:
+		if vitals == null:
+			return
+		for i in Vitals.MAX_HEARTS:
+			var c := Vector2(17.0 + i * 34.0, 15.0)
+			var pts := PackedVector2Array([c + Vector2(0, 12), c + Vector2(-13, -1), c + Vector2(-13, -7), c + Vector2(-8, -12), c + Vector2(-3, -12), c + Vector2(0, -8), c + Vector2(3, -12), c + Vector2(8, -12), c + Vector2(13, -7), c + Vector2(13, -1)])
+			if i < vitals.hearts:
+				draw_colored_polygon(pts, Color(0.88, 0.18, 0.22))
+				draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.45, 0.05, 0.08), 2.0)
+			else:
+				draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.75, 0.75, 0.78, 0.7), 2.0)
 
 class MaterialIcon extends Control:
 	var material_id: StringName = &"wood"

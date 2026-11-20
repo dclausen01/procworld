@@ -7,6 +7,7 @@ extends Node3D
 ## leuchtet nachts (gleiche Dunkelheitskurve wie gebaute Lampen), tags nicht.
 
 signal changed
+signal struck(damage: int)   ## Mitte eines Schlags (LMB): der Hieb trifft jetzt, damage 0 = nichts in der Hand
 
 const TOOLS := {
 	&"axe": {"name": "Axt", "cost": {&"wood": 3, &"stone": 2}, "unlock": {"art": &"werkbank"}},
@@ -28,6 +29,8 @@ var current: StringName = &""        ## "" = leere Hand
 var blocked := false
 var message := ""
 var _swing_t := -1.0
+var _strike := false
+var _struck := false
 var _night := 1.0
 var _pivot: Node3D
 var _models := {}
@@ -112,10 +115,17 @@ func harvest_time(kind: StringName) -> float:
 
 # ---------------------------------------------------------------- Hieb
 
-func swing() -> void:
+## Schaden eines Hiebs mit dem Werkzeug in der Hand (leere Hand: 0).
+func attack_damage() -> int:
+	return 1 if current != &"" else 0
+
+## Hieb beginnen. `strike`: ein Schlag (LMB), der in der Mitte `struck` ausloest; Ernte-Hiebe tun das nicht.
+func swing(strike: bool = false) -> void:
 	if current == &"" or _swing_t >= 0.0:
 		return
 	_swing_t = 0.0
+	_strike = strike
+	_struck = false
 
 func is_swinging() -> bool:
 	return _swing_t >= 0.0
@@ -129,6 +139,9 @@ func swing_angle() -> float:
 func advance(dt: float) -> void:
 	if _swing_t >= 0.0:
 		_swing_t += dt
+		if _strike and not _struck and _swing_t >= SWING_S * 0.5:
+			_struck = true
+			struck.emit(attack_damage())
 		if _swing_t >= SWING_S:
 			_swing_t = -1.0
 	_pose()
@@ -144,7 +157,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
 			and not (builder != null and builder.active) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		swing()
+		swing(true)
 
 # ---------------------------------------------------------------- Licht
 

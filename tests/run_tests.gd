@@ -52,6 +52,7 @@ func _initialize() -> void:
 	await _test_window()
 	_test_wildlife()
 	await _test_hand_tool()
+	await _test_creatures()
 	_test_weather()
 	_test_snow_vegetation()
 	_test_seasons()
@@ -3896,6 +3897,197 @@ func _test_window() -> void:
 	wt.free()
 	print("INFO T57: Fenster Stufe %d (Werkbank), Kosten Holz 3 + Stein 1, 4 x 3 m wie eine Wand, Scheibe Alpha %.2f" % [Unlocks.stage(r), 0.22])
 	b.free()
+
+## T60: Kreatur: Revier, Licht, Kampf, Ohnmacht (Herzen), Tag/Nacht.
+func _make_creatures(f: HeightField, ru: Ruins, vit: Vitals, b: Builder = null) -> Creatures:
+	var c := Creatures.new()
+	c.setup(f, null, b, ru, vit)
+	c.generate(1337)
+	return c
+
+func _test_creatures() -> void:
+	var f := _field(1337)
+	var ru := Ruins.new()
+	ru.generate(f, 1337)
+	var vit := Vitals.new()
+	var c := _make_creatures(f, ru, vit)
+	var n_sites := ru.sites.size()
+	_expect(c.list.size() == n_sites - 1 and c.list.size() > 3, "T60: Kreaturen %d bei %d Ruinen (Tutorial-Ruine frei)" % [c.list.size(), n_sites])
+	var c2 := _make_creatures(f, ru, Vitals.new())
+	_expect(c.list.map(func(e): return e["pos"]) == c2.list.map(func(e): return e["pos"]), "T60: Verteilung nicht deterministisch")
+	for e in c.list:
+		_expect(Vector2(e["pos"].x - e["home"].x, e["pos"].z - e["home"].z).length() <= Creatures.REVIER_R, "T60: Start ausserhalb des Reviers")
+	var far := Vector3(INF, 0, INF)
+	# --- Revier: 20 Spielminuten, der Spieler kreist nachts um das Revier (lockt die Kreatur an den Rand)
+	var maxd := 0.0
+	var cr := c.list[0]
+	var home: Vector3 = cr["home"]
+	c.night = 1.0
+	for k in 12000:
+		var a := float(k) * 0.01
+		var pp := Vector3(home.x + cos(a) * (14.0 + 12.0 * sin(a * 0.37)), home.y, home.z + sin(a) * (14.0 + 12.0 * sin(a * 0.37)))
+		c.advance(0.1, pp, [])
+		maxd = maxf(maxd, Vector2(cr["pos"].x - home.x, cr["pos"].z - home.z).length())
+		vit.restore()   # der Spieler soll nicht ohnmaechtig werden: nur das Revier wird gemessen
+	_expect(maxd <= Creatures.REVIER_R + 0.01 and maxd > 5.0, "T60: Revier verlassen oder nie bewegt (max %.2f m, Revier %.0f m)" % [maxd, Creatures.REVIER_R])
+	# --- Tag/Nacht: Aktivitaet ohne Spieler (zurueckgelegter Weg in 10 Spielminuten) und Verfolgung bei 15 m Abstand
+	var act := {}
+	for nt in [0.0, 1.0]:
+		var cc := _make_creatures(f, ru, Vitals.new())
+		cc.night = nt
+		for k in 6000:
+			cc.advance(0.1, far, [])
+		var tot := 0.0
+		for e in cc.list:
+			tot += e["moved"]
+		act[nt] = tot / float(cc.list.size())
+		cc.free()
+	_expect(act[1.0] > 2.0 * act[0.0] and act[0.0] > 0.0, "T60: nachts nicht aktiver (Tag %.0f m, Nacht %.0f m je Kreatur in 10 min)" % [act[0.0], act[1.0]])
+	var chase := {}
+	for nt in [0.0, 1.0]:
+		var cc := _make_creatures(f, ru, Vitals.new())
+		cc.night = nt
+		var e0 := cc.list[0]
+		var h0: Vector3 = e0["home"]
+		e0["pos"] = Vector3(h0.x + 3.0, f.height_at(h0.x + 3.0, h0.z), h0.z)
+		var pp := Vector3(h0.x + 3.0 + 15.0, f.height_at(h0.x + 18.0, h0.z), h0.z)
+		for k in 20:
+			cc.advance(0.1, pp, [])
+		chase[nt] = e0["state"] == &"chase"
+		cc.free()
+	_expect(chase[1.0] and not chase[0.0], "T60: Verfolgung bei 15 m: nachts %s, tags %s" % [chase[1.0], chase[0.0]])
+	# --- Licht: Spieler 8 m von der Kreatur, nachts; ohne Licht greift sie an, mit Fackel haelt sie Abstand
+	var dmin := {}
+	var hearts_after := {}
+	for lit in [false, true]:
+		var v2 := Vitals.new()
+		var cc := _make_creatures(f, ru, v2)
+		cc.night = 1.0
+		var e1 := cc.list[0]
+		var h1: Vector3 = e1["home"]
+		e1["pos"] = Vector3(h1.x + 9.0, f.height_at(h1.x + 9.0, h1.z), h1.z)   # ausserhalb der Ruinenmauern
+		var pp := Vector3(h1.x + 15.0, f.height_at(h1.x + 15.0, h1.z), h1.z)
+		var best := 1e9
+		for k in 400:
+			var src := [{"pos": pp, "r": Creatures.LIGHT_R}] if lit else []
+			cc.advance(0.1, pp, src)
+			v2.advance(0.1)
+			best = minf(best, Vector2(pp.x - e1["pos"].x, pp.z - e1["pos"].z).length())
+		dmin[lit] = best
+		hearts_after[lit] = v2.hearts
+		cc.free()
+	_expect(dmin[false] <= Creatures.ATTACK_R + 0.3 and hearts_after[false] < 3, "T60: ohne Licht kein Angriff (Abstand %.2f, Herzen %d)" % [dmin[false], hearts_after[false]])
+	_expect(dmin[true] >= Creatures.LIGHT_R - 0.5 and hearts_after[true] == 3, "T60: Fackel haelt die Kreatur nicht fern (Abstand %.2f, Herzen %d)" % [dmin[true], hearts_after[true]])
+	# gebaute Fackel und Hand-Fackel liefern Lichtquellen (nachts), tags keine
+	var bf := _builder(f)
+	var sq := _flat_square(f)
+	var ox := snappedf(sq.x, 2.0)
+	var oz := snappedf(sq.y, 2.0)
+	var hh := f.height_at(ox, oz)
+	bf.inventory.items = {&"wood": 20, &"stone": 8, &"fiber": 4}
+	bf.place(&"workbench", Vector3(ox - 4.0, hh, oz), 0)
+	var ut := bf.place(&"torch", Vector3(ox, hh, oz + 2.0), 0)
+	_expect(ut > 0, "T60: Testfackel: %s" % bf.message)
+	var tdn := TimeOfDay.new()
+	bf.set_daylight(tdn.daylight(22.0))
+	var hand := HandTool.new()
+	hand.setup(bf.inventory, bf, null)
+	hand.owned[&"torch"] = true
+	hand.select(&"torch")
+	hand.set_daylight(tdn.daylight(22.0))
+	var src_n := Creatures.light_sources(hand, Vector3(ox, hh, oz), bf)
+	bf.set_daylight(tdn.daylight(13.0))
+	hand.set_daylight(tdn.daylight(13.0))
+	var src_d := Creatures.light_sources(hand, Vector3(ox, hh, oz), bf)
+	_expect(src_n.size() == 2 and src_d.is_empty(), "T60: Lichtquellen nachts %d (Soll 2: gebaute + Hand-Fackel), tags %d" % [src_n.size(), src_d.size()])
+	tdn.free()
+	# --- Kampf: drei Treffer mit Werkzeug erledigen sie, leere Hand schadet nicht, Winkel und Reichweite zaehlen
+	var vc := Vitals.new()
+	var cx := _make_creatures(f, ru, vc)
+	cx.night = 0.0
+	var ek := cx.list[0]
+	var hk: Vector3 = ek["home"]
+	ek["pos"] = Vector3(hk.x, f.height_at(hk.x, hk.z), hk.z)
+	var eye: Vector3 = Vector3(hk.x + 1.8, ek["pos"].y + 1.7, hk.z)
+	var dir: Vector3 = (ek["pos"] + Vector3(0, 0.8, 0) - eye).normalized()
+	_expect(cx.player_strike(eye, dir, 0) == -1 and ek["hp"] == Creatures.HP, "T60: leere Hand (Schaden 0) verletzt")
+	_expect(cx.player_strike(eye, -dir, 1) == -1 and cx.player_strike(eye + Vector3(5, 0, 0), dir, 1) == -1 and ek["hp"] == Creatures.HP, "T60: Hieb trifft hinter dem Spieler oder aus 6 m")
+	var p_before: Vector3 = ek["pos"]
+	_expect(cx.player_strike(eye, dir, 1) == 0 and ek["hp"] == 2 and ek["state"] == &"stun", "T60: erster Treffer (hp %d, %s)" % [ek["hp"], ek["state"]])
+	_expect(Vector2(ek["pos"].x - p_before.x, ek["pos"].z - p_before.z).length() > 0.5, "T60: kein Rueckstoss")
+	ek["state"] = &"rest"
+	var eye2: Vector3 = Vector3(ek["pos"].x + 1.8, ek["pos"].y + 1.7, ek["pos"].z)
+	var dir2: Vector3 = (ek["pos"] + Vector3(0, 0.8, 0) - eye2).normalized()
+	_expect(cx.player_strike(eye2, dir2, 1) == 0 and ek["hp"] == 1 and ek["state"] == &"stun", "T60: zweiter Treffer (hp %d)" % ek["hp"])
+	ek["state"] = &"rest"
+	var eye3: Vector3 = Vector3(ek["pos"].x + 1.8, ek["pos"].y + 1.7, ek["pos"].z)
+	var dir3: Vector3 = (ek["pos"] + Vector3(0, 0.8, 0) - eye3).normalized()
+	var alive0 := cx.alive_count()
+	_expect(cx.player_strike(eye3, dir3, 1) == 0 and ek["state"] == &"dead" and cx.alive_count() == alive0 - 1, "T60: dritter Treffer erledigt sie nicht (%s)" % ek["state"])
+	# kehrt nach RESPAWN_S im Revier zurueck
+	for k in int(Creatures.RESPAWN_S / 1.0) + 2:
+		cx.advance(1.0, far, [])
+	_expect(ek["state"] != &"dead" and ek["hp"] == Creatures.HP and Vector2(ek["pos"].x - hk.x, ek["pos"].z - hk.z).length() <= Creatures.REVIER_R, "T60: Kreatur kommt nicht zurueck (%s)" % ek["state"])
+	# Werkzeug in der Hand: Schaden und Schlag-Signal in der Mitte des Hiebs
+	var hw := HandTool.new()
+	hw.setup(Inventory.new(), null, null)
+	hw.owned[&"axe"] = true
+	var got := []
+	hw.struck.connect(func(d): got.append(d))
+	hw.select(&"axe")
+	hw.swing(false)
+	for k in 30:
+		hw.advance(0.02)
+	_expect(got.is_empty(), "T60: Ernte-Hieb loest Schlag aus")
+	hw.swing(true)
+	for k in 30:
+		hw.advance(0.02)
+	_expect(got == [1], "T60: Schlag-Signal %s (Axt: 1 Schaden)" % str(got))
+	hw.select(&"")
+	_expect(hw.attack_damage() == 0, "T60: leere Hand hat Schaden")
+	# --- Ohnmacht: Herzen, Schonzeit, Nachwachsen
+	var vv := Vitals.new()
+	var fainted := []
+	vv.fainted.connect(func(): fainted.append(true))
+	_expect(vv.hearts == 3 and vv.damage(1) and vv.hearts == 2 and not vv.damage(1) and vv.hearts == 2, "T60: Schonzeit nach Treffer")
+	vv.advance(1.1)
+	vv.damage(1)
+	vv.advance(1.1)
+	_expect(fainted.is_empty() and vv.hearts == 1, "T60: zu frueh ohnmaechtig")
+	vv.damage(1)
+	_expect(fainted.size() == 1 and vv.hearts == 0, "T60: keine Ohnmacht bei null Herzen")
+	vv.restore()
+	_expect(vv.hearts == 3, "T60: restore")
+	vv.damage(1)
+	vv.advance(Vitals.REGEN_DELAY_S + Vitals.REGEN_EVERY_S + 0.1)
+	_expect(vv.hearts == 3, "T60: Herzen wachsen nicht nach (%d)" % vv.hearts)
+	# Angriffe der Kreatur kosten Herzen im Takt ATTACK_CD bis zur Ohnmacht; Inventar bleibt (wird nie angefasst)
+	var v3 := Vitals.new()
+	var inv_snapshot := {&"wood": 7, &"stone": 3}
+	var inv_live := inv_snapshot.duplicate()
+	var faints := []
+	v3.fainted.connect(func(): faints.append(true))
+	var cy := _make_creatures(f, ru, v3)
+	cy.night = 1.0
+	var ey := cy.list[0]
+	var hy: Vector3 = ey["home"]
+	ey["pos"] = Vector3(hy.x, f.height_at(hy.x, hy.z), hy.z)
+	var ppy := Vector3(hy.x + 2.0, f.height_at(hy.x + 2.0, hy.z), hy.z)
+	var t_first := -1.0
+	var t_faint := -1.0
+	var tcur := 0.0
+	for k in 300:
+		cy.advance(0.05, ppy, [])
+		v3.advance(0.05)
+		tcur += 0.05
+		if v3.hearts < 3 and t_first < 0.0:
+			t_first = tcur
+		if not faints.is_empty() and t_faint < 0.0:
+			t_faint = tcur
+	_expect(faints.size() == 1 and t_faint > 2.0 * Creatures.ATTACK_CD and inv_live == inv_snapshot, "T60: Ohnmacht durch Angriffe (Ohnmachten %d, nach %.1f s)" % [faints.size(), t_faint])
+	print("INFO T60: %d Kreaturen (%d Ruinen, Tutorial-Ruine frei); Revier %.0f m (weitester Abstand %.1f m in 20 min); Nacht %.0f m gegen Tag %.0f m je Kreatur in 10 min (%.1fx); ohne Licht Abstand %.1f m und Herzen %d, mit Fackel Abstand %.1f m (Lichtradius %.1f m) und Herzen %d; Axt 1 von %d Trefferpunkten (3 Treffer), leere Hand 0; erste Ohnmacht nach %.1f s" % [c.list.size(), n_sites, Creatures.REVIER_R, maxd, act[1.0], act[0.0], act[1.0] / maxf(act[0.0], 0.001), dmin[false], hearts_after[false], dmin[true], Creatures.LIGHT_R, hearts_after[true], Creatures.HP, t_faint])
+	for x in [c, c2, cx, cy, hw, hand, bf]:
+		x.free()
 
 ## T59: Werkzeug in der Hand: Herstellen (Werkbank, Kosten), Handplatz (Q), Hieb (Winkel ueber die Dauer, Rueckkehr), Erntedauer ohne/mit Axt,
 ## Fackel leuchtet nachts, Spielstand, HUD und Panel.

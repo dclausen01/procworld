@@ -133,10 +133,21 @@ func _spawn_player() -> void:
 	builder.funde = pois.funde   # dasselbe Dictionary: gefundene Fundstuecke schalten Rezepte im Builder frei (T36)
 	gathering.builder = builder
 	gathering.camera = player.camera   # T54-Nachtrag: E wirkt auf das Objekt unter dem Kreuz
+	vitals = Vitals.new()   # T60: Herzen, Kreaturen, Ohnmacht
+	creatures = Creatures.new()
+	creatures.name = "Creatures"
+	add_child(creatures)
+	creatures.setup(terrain, vegetation, builder, ruins, vitals)
+	creatures.player = player
+	creatures.generate(config.world_seed)
+	vitals.fainted.connect(_on_faint)
 	hand = HandTool.new()   # T59: Werkzeug in der Hand (Ansichtsmodell an der Kamera)
 	hand.setup(inventory, builder, player.camera)
 	gathering.hand = hand
 	gathering.timed = true
+	creatures.hand = hand
+	hand.struck.connect(func(dmg: int):
+		creatures.player_strike(player.camera.global_position, -player.camera.global_transform.basis.z, dmg))
 	builder.gathering = gathering
 	player.ruins = ruins
 	pois.player = player
@@ -169,10 +180,17 @@ func _build_hud() -> void:
 	layer.name = "Hud"
 	add_child(layer)
 	_hud_layer = layer
+	_fade = ColorRect.new()   # T60: Blende bei Ohnmacht (unter der UI, ueber der Welt)
+	_fade.name = "FaintFade"
+	_fade.color = Color(0, 0, 0, 0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(_fade)
 	ui = GameUi.new()
 	ui.name = "GameUi"
 	layer.add_child(ui)
 	ui.hand = hand
+	ui.vitals = vitals
 	ui.setup(inventory, builder, player, gathering)
 	crosshair = Crosshair.new()   # T54: Fadenkreuz, Kind der HUD-Ebene (Foto blendet es aus)
 	layer.add_child(crosshair)
@@ -191,15 +209,29 @@ func _build_hud() -> void:
 	crosshair.debug_panel = debug_panel
 
 func _process(delta: float) -> void:
+	if _fade != null:
+		_fade_t = maxf(_fade_t - delta, 0.0)
+		_fade.color.a = clampf(_fade_t / 1.2, 0.0, 1.0)   # Ohnmacht: schwarz, blendet in 1,2 s auf
 	if builder != null and time_of_day != null:
 		builder.set_daylight(time_of_day.daylight())
 		if hand != null:
 			hand.set_daylight(time_of_day.daylight())
+		if creatures != null:
+			creatures.night = 1.0 - smoothstep(0.05, 0.55, time_of_day.daylight())
 		builder.tick_hives(time_of_day.hours_per_second * delta)   # Wachs waechst mit der Spielzeit
 	if player != null:
 		_autosave_t += delta
 		if _autosave_t >= AUTOSAVE_S:
 			save_game()
+
+## T60: Ohnmacht: am Startpunkt aufwachen, Herzen voll, Inventar und Bauten bleiben unberuehrt.
+func _on_faint() -> void:
+	var sp := terrain.find_spawn()
+	player.place_at(sp.x, sp.y)
+	vitals.restore()
+	creatures.calm()
+	_fade_t = 2.0
+	_toast("Ohnmaechtig geworden - am Startpunkt aufgewacht")
 
 func _toast(msg: String) -> void:
 	if ui != null:
@@ -227,6 +259,10 @@ var _hud_layer: CanvasLayer
 var crosshair: Crosshair
 var wildlife: Wildlife
 var hand: HandTool
+var vitals: Vitals
+var creatures: Creatures
+var _fade: ColorRect
+var _fade_t := 0.0
 
 ## T30: Foto der Spielansicht ohne HUD. Gibt den Dateipfad oder "" (Fehler / schon eine Aufnahme aktiv).
 func take_photo() -> String:
