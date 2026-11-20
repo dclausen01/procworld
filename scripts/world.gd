@@ -27,6 +27,7 @@ var flowers: Flowers
 var weather: Weather
 var pois: Pois
 var quest: QuestLog
+var debug_panel: DebugPanel
 
 ## T24: Nebel- und Sonnenparameter (Meter, Grad). Tiefennebel: nichts bis FOG_BEGIN, danach
 ## wachsend mit Kruemmung FOG_CURVE (>1 = quadratisch-artig) bis FOG_MAX bei FOG_END.
@@ -162,6 +163,14 @@ func _build_hud() -> void:
 	builder.notice.connect(func(t): ui.flash(t))
 	ui.quest = quest
 	ui.pois = pois
+	debug_panel = DebugPanel.new()
+	debug_panel.name = "DebugPanel"
+	add_child(debug_panel)   # T50: eigene Ebene, F3
+	debug_panel.player = player
+	debug_panel.gathering = gathering
+	debug_panel.builder = builder
+	debug_panel.pois = pois
+	debug_panel.setup(time_of_day, weather, ui)
 
 func _process(delta: float) -> void:
 	if builder != null and time_of_day != null:

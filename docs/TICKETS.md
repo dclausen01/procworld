@@ -1438,6 +1438,11 @@ Abnahme:
 - Normalbetrieb unverändert: ohne F3 sieht und merkt man nichts davon.
 - Render `34_debug_panel`.
 
+**Umsetzung T50 (20.11.2026):**
+- `scripts/debug_panel.gd` (`DebugPanel`, eigene CanvasLayer, F3 oeffnet/schliesst, Esc schliesst): Uhrzeit-Schieber, -1 h/+1 h, 02:00/12:00/22:00, Jahreszeit (setzt `TimeOfDay.day` auf die Jahreszeitmitte des aktuellen Jahres), Wetter klar/bedeckt/Regen/Schnee (`Weather.force`), Schalter "Freies Wetter" (`follow_time`). Offen sperrt es Spieler/Sammeln/Bauen/Forschen und gibt die Maus frei; das Rezeptpanel hat Vorrang.
+- Spielstand: ausser `hour` und `day` aendert sich nichts (Test vergleicht `capture` vorher/nachher). Normalbetrieb ohne F3 unveraendert.
+- Test `_test_debug_panel`, Render-Check `tools/debug_check.sh` (F3 per Eingabeereignis, 2:00/22:00, Herbst, Winter+Schnee), Render `renders/34_debug_panel.png`.
+
 ## T51 — Wolken: Bewegung, Auflösung, Verdichtung
 
 Rückmeldung: Wolken bewegen sich bei 2-Stunden-Tagen kaum. Bei Wind sollen sie
