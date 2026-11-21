@@ -2117,3 +2117,23 @@ Abnahme:
 - Aussteigen setzt den Spieler an Land bzw. ins seichte Wasser, nicht in die Tiefe.
 - Boot ist im Spielstand gesichert (Position, im/ausgestiegen).
 - Render `57_boat` (Boot auf einem See mit Spieler darin).
+
+
+## T75 — Fenster ersetzt eine Wand (wie der Tür-Rahmen)
+
+Befund: Das Fenster (T57) setzt sich bisher wie eine eigene Wand. Es soll
+stattdessen auf eine **bestehende Wand** gesetzt werden und sie ersetzen — genau
+wie der Tür-Rahmen die Wand ersetzt (T19).
+
+Ziel: Zielfunktion wie bei der Tür: Man visiert eine Wand an, wählt das Fenster,
+Linksklick — die Wand wird zum Fenster. Ohne Wand an der Stelle wird abgelehnt
+(HUD nennt den Grund).
+
+Abnahme:
+- Test: Fenster auf eine Wand gesetzt ersetzt genau dieses Modul (Zahl der Module
+  bleibt gleich, kein zweites Modul daneben), Kosten des Fensters werden
+  abgezogen.
+- Test: Fenster ohne Wand an der Stelle → abgelehnt, HUD-Meldung, nichts bezahlt.
+- Test: Abriss des Fensters erstattet die Fensterkosten (nicht die der Wand).
+- Blockieren und Regen-Abdeckung bleiben wie in T57 (Checks grün).
+- Render `58_window_in_wall` von innen und außen.
