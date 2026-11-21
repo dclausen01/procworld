@@ -290,6 +290,17 @@ func floor_rects(margin: float = FOOTPRINT_MARGIN) -> Array[Rect2]:
 		out.append_array(_piece_rects(p, margin))
 	return out
 
+## T66: Grundflaeche (xz) und Oberkante (y) aller begehbaren Boeden: [{rect, top}]. Das Gelaende wird darueber ausgeblendet.
+func floor_clips() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for p in pieces:
+		var r := Recipes.find(p["id"])
+		if r.is_empty() or not Recipes.walkable(r):
+			continue
+		for b in _world_boxes(r, p["pos"], p["rot"]):
+			out.append({"rect": Rect2(b[0].x, b[0].z, b[1].x - b[0].x, b[1].z - b[0].z), "top": b[1].y})
+	return out
+
 func _piece_rects(p: Dictionary, margin: float) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	var r := Recipes.find(p["id"])

@@ -1961,6 +1961,29 @@ Abnahme:
 - Render `48_floor_clip` (Platte am Hang, von der Seite).
 
 
+### T66 — Umsetzung und Bericht
+
+Gelände wird **ausgeblendet** (Entscheidung Hermes), Höhenkarte unverändert. `Builder.floor_clips()` liefert Grundfläche und
+Oberkante aller begehbaren Böden; `world.gd` schreibt sie bei jeder Footprint-Änderung (auch beim Laden) in die Uniforms
+`clip_rect`/`clip_top`/`clip_count`/`clip_bounds` des Gelände-Shaders (höchstens 128 Platten; weitere bleiben ohne
+Ausblendung). Im Shader wird jedes Geländefragment innerhalb einer Plattenfläche verworfen, dessen Höhe über der
+Plattenoberseite liegt; der Umriss aller Platten (`clip_bounds`) lässt die meisten Fragmente die Schleife überspringen.
+Draw-Calls unverändert (kein neuer Mesh). Grenze: nur Anzeige, die Gelände-Kollision bleibt, wo sie ist.
+
+`tools/clip_check.sh` (zwei Platten am Hang, Oberseiten 61,75 m und 56,25 m; Gelände ragt 1,28 m bzw. 1,01 m darüber):
+- Draufsicht, Plattenfläche gegen „nur Platte, Gelände unsichtbar“: 3 von 5041 bzw. 2 von 3025 Pixeln weichen ab
+  (Grenze 0,5 %); ohne Ausblendung 1786 bzw. 639 Pixel → der Test ist nicht aussagelos.
+- Außerhalb der Platten (Bild mit gegen Bild ohne Ausblendung): 0 abweichende Pixel.
+- Platte 0 abgerissen: Platte 1 bleibt frei (2 Pixel), Platte 0 zeigt Gelände wie vorher (0 Pixel). Beide abgerissen: Bild
+  wie vor dem Bauen (0 Pixel, bewegte Tiere im Test ausgeblendet).
+- Draw-Calls 33 gegen 33; Bildzeit +0,5 % (620,6 gegen 617,5 ms, Messrauschen 617,5 gegen 623,8). Ohne `clip_bounds`
+  lag der Aufschlag bei +5 bis +7 %, daher der Umriss-Test.
+- Vergleichsschwelle 0,25 (Summe RGB): die Szene driftet leicht (Wolken/Wind, mittlere Abweichung ~0,07).
+- Renders `48_floor_clip.png` (mit) und `48_floor_clip_old.png` (ohne Ausblendung): das Gelände verdeckt im alten Bild die
+  rechte Plattenhälfte. Die Aufnahmestelle liegt am Kartenrand (-300, -40), die Perspektive ist unschön, der Befund aber klar.
+- Unit-Test `_test_floor_clips`; `tools/test.sh` grün.
+
+
 ## T67 — Jahreszeitwechsel räumt die Schneedecke ab
 
 Befund von Dennis: Wer im Winter war und im Debug-Menü auf Herbst umschaltet,

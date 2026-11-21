@@ -17,6 +17,14 @@ uniform float detail_on = 1.0;         // 0 = nur Vertex-Farbe (Vergleichsrender
 
 uniform int debug_mode = 0;            // 1 = Felsanteil, 2 = Sandanteil als Emission (Abnahme-Render)
 
+// T66: gebaute Bodenplatten blenden das Gelaende darueber aus (Grundflaeche xz in clip_rect = (minx, minz, maxx, maxz),
+// Oberseite in clip_top). Nur Anzeige; die Hoehenkarte bleibt unveraendert, Abriss stellt das Gelaende wieder her.
+const int CLIP_MAX = 128;
+uniform int clip_count = 0;
+uniform vec4 clip_bounds = vec4(0.0);   // Umriss aller Platten (minx, minz, maxx, maxz): die meisten Fragmente ueberspringen die Schleife
+uniform vec4 clip_rect[CLIP_MAX];
+uniform float clip_top[CLIP_MAX];
+
 varying vec3 wpos;
 varying float above_water;  // Hoehe ueber dem Bezugswasser (Meer oder naher See), aus UV2.x
 varying vec3 wnormal;
@@ -53,6 +61,13 @@ void vertex() {
 }
 
 void fragment() {
+	bool in_clip_area = clip_count > 0 && wpos.x > clip_bounds.x && wpos.x < clip_bounds.z && wpos.z > clip_bounds.y && wpos.z < clip_bounds.w;
+	for (int i = 0; in_clip_area && i < clip_count; i++) {
+		vec4 r = clip_rect[i];
+		if (wpos.x > r.x && wpos.x < r.z && wpos.z > r.y && wpos.z < r.w && wpos.y > clip_top[i]) {
+			discard;
+		}
+	}
 	vec3 base = srgb_to_linear(COLOR.rgb);
 	vec3 col = base;
 	float debug_val = -1.0;

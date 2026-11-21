@@ -48,6 +48,7 @@ func _initialize() -> void:
 	_test_floor_clears_grass()
 	_test_furniture()
 	_test_lights()
+	_test_floor_clips()
 	await _test_wax_seasons()
 	_test_walltorch()
 	await _test_window()
@@ -3653,6 +3654,34 @@ func _test_furniture() -> void:
 	_expect(b.remove(uc2) and inv.count(&"wood") == 28 + 3, "T44: Stuhl-Abriss erstattet nicht (Holz %d)" % inv.count(&"wood"))
 	print("INFO T44: Tisch 6 Holz, Stuhl 3 Holz (Stufe 1, Werkbank); Tischplatte %.2f x %.2f m, Hoehe %.2f m, Stuhl %.2f m" % [1.6, 0.9, Recipes.height(Recipes.find(&"table")), Recipes.height(Recipes.find(&"chair"))])
 
+
+## T66: floor_clips liefert Grundflaeche und Oberkante je begehbarem Boden; Mauern/Dach nicht; Abriss entfernt den Eintrag.
+func _test_floor_clips() -> void:
+	var f := _field(1337)
+	var sp := _flat_spot(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var h := f.height_at(ox, oz)
+	var inv := Inventory.new()
+	var b := Builder.new()
+	b.setup(f, inv)
+	b.active = true
+	inv.items = {&"wood": 50}
+	_expect(b.floor_clips().is_empty(), "T66: ohne Boeden keine Eintraege")
+	var u1 := b.place(&"floor", Vector3(ox, h, oz), 0)
+	var u2 := b.place(&"floor", Vector3(ox + 8.0, h + 3.0, oz), 0)
+	var w1 := b.place(&"wall", Vector3(ox, h + 0.2, oz - 2.0), 0)
+	var cl := b.floor_clips()
+	_expect(u1 > 0 and cl.size() >= 1, "T66: Boden gesetzt (%s)" % b.message)
+	if cl.size() >= 1:
+		var r: Rect2 = cl[0]["rect"]
+		var pos: Vector3 = b.piece_by_uid(u1)["pos"]
+		_expect(r.has_point(Vector2(pos.x, pos.z)) and float(cl[0]["top"]) > pos.y and float(cl[0]["top"]) < pos.y + 1.0, "T66: Rechteck %s, Oberkante %.2f (Fusspunkt %.2f)" % [str(r), float(cl[0]["top"]), pos.y])
+	var floors := 1 + (1 if u2 > 0 else 0)
+	_expect(cl.size() == floors, "T66: %d Eintraege, erwartet %d (Wand %d zaehlt nicht)" % [cl.size(), floors, w1])
+	b.remove(u1)
+	_expect(b.floor_clips().size() == floors - 1, "T66: Abriss entfernt den Eintrag")
+	b.free()
 
 ## T65: Wachsrate je Jahreszeit (Winter 0, Fruehling/Herbst Basis, Sommer doppelt), Kappe 5, Winterwachs bleibt sammelbar, HUD-Text.
 func _test_wax_seasons() -> void:

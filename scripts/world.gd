@@ -128,7 +128,8 @@ func _spawn_player() -> void:
 	builder.footprint_changed.connect(func(dirty: Rect2):
 		var rs := builder.floor_rects()
 		vegetation.apply_blocked(rs, dirty)
-		flowers.apply_blocked(rs, dirty))
+		flowers.apply_blocked(rs, dirty)
+		_apply_terrain_clip())
 	builder.player = player
 	builder.funde = pois.funde   # dasselbe Dictionary: gefundene Fundstuecke schalten Rezepte im Builder frei (T36)
 	gathering.builder = builder
@@ -208,6 +209,30 @@ func _build_hud() -> void:
 	debug_panel.pois = pois
 	debug_panel.setup(time_of_day, weather, ui)
 	crosshair.debug_panel = debug_panel
+
+## T66: Bodenplatten an den Gelaende-Shader geben (hoechstens CLIP_MAX = 128; weitere bleiben ohne Ausblendung).
+const CLIP_MAX := 128
+
+func _apply_terrain_clip() -> void:
+	var cl := builder.floor_clips()
+	var n := mini(cl.size(), CLIP_MAX)
+	var rects := PackedVector4Array()
+	var tops := PackedFloat32Array()
+	rects.resize(CLIP_MAX)
+	tops.resize(CLIP_MAX)
+	for i in n:
+		var r: Rect2 = cl[i]["rect"]
+		rects[i] = Vector4(r.position.x, r.position.y, r.end.x, r.end.y)
+		tops[i] = cl[i]["top"]
+	var m := terrain.terrain_material
+	m.set_shader_parameter("clip_rect", rects)
+	m.set_shader_parameter("clip_top", tops)
+	var bounds := Rect2()
+	for i in n:
+		var r: Rect2 = cl[i]["rect"]
+		bounds = r if i == 0 else bounds.merge(r)
+	m.set_shader_parameter("clip_bounds", Vector4(bounds.position.x, bounds.position.y, bounds.end.x, bounds.end.y))
+	m.set_shader_parameter("clip_count", n)
 
 func _process(delta: float) -> void:
 	if _fade != null:
