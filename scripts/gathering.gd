@@ -6,6 +6,7 @@ extends Node
 ## advance(dt), damit Tests sie simulieren können (deterministisch, kein Zufall).
 
 signal harvested(id: int, kind: StringName, amount: int, pos: Vector3)
+signal inventory_full(kind: StringName)   ## T69: Grundlimit erreicht, Ernte abgelehnt
 
 const REACH := 3.0
 const RESPAWN_S := 90.0
@@ -111,6 +112,9 @@ func harvest_id(id: int) -> int:
 	if id < 0 or regrow_at[id] > 0.0:
 		return -1
 	var kind := kinds[id]
+	if inventory.is_full(kind):
+		inventory_full.emit(kind)   # T69: Limit erreicht, der Knoten bleibt stehen
+		return -1
 	inventory.add(kind, YIELD[kind])
 	regrow_at[id] = clock + RESPAWN_S
 	_pending.append(id)
@@ -124,6 +128,9 @@ func harvest(p: Vector3) -> int:
 	if id < 0:
 		return -1
 	var kind := kinds[id]
+	if inventory.is_full(kind):
+		inventory_full.emit(kind)
+		return -1
 	inventory.add(kind, YIELD[kind])
 	regrow_at[id] = clock + RESPAWN_S
 	_pending.append(id)

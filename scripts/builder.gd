@@ -71,6 +71,7 @@ func restore(saved: Array[Dictionary], next_uid: int) -> void:
 	for p in pieces:
 		_spawn_node(p)
 	_refresh_support()
+	_refresh_storage()
 	var dirty := Rect2(-1e5, -1e5, 2e5, 2e5)   # Spielstand laden: ganze Karte neu bewerten
 	if not old.is_empty() or not floor_rects(0.0).is_empty():
 		footprint_changed.emit(dirty)
@@ -152,6 +153,7 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 	pieces.append(piece)
 	_spawn_node(piece)
 	_refresh_support()
+	_refresh_storage()
 	message = ""
 	_emit_footprint(piece)
 	piece_placed.emit(id, piece["uid"])
@@ -280,6 +282,7 @@ func remove(uid: int) -> bool:
 	if not _erase(uid):
 		return false
 	_refresh_support()
+	_refresh_storage()
 	_emit_footprint(gone)
 	return true
 
@@ -295,7 +298,7 @@ func floor_clips() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for p in pieces:
 		var r := Recipes.find(p["id"])
-		if r.is_empty() or not Recipes.walkable(r):
+		if r.is_empty() or not Recipes.is_floor(r):
 			continue
 		for b in _world_boxes(r, p["pos"], p["rot"]):
 			out.append({"rect": Rect2(b[0].x, b[0].z, b[1].x - b[0].x, b[1].z - b[0].z), "top": b[1].y})
@@ -363,6 +366,45 @@ func unsupported_count() -> int:
 	return n
 
 ## Berechnet die Auflage aller Module neu (nach Setzen und Entfernen) und färbt um.
+## T69: Lagerkisten erhoehen das Inventarlimit (Inventory.cap_bonus). Bestand ueber dem Limit bleibt, wenn eine Kiste fehlt.
+func _refresh_storage() -> void:
+	if inventory == null:
+		return
+	var bonus := 0
+	for p in pieces:
+		var r := Recipes.find(p["id"])
+		if r.has("storage"):
+			bonus += int(r["storage"]["bonus"])
+	inventory.cap_bonus = bonus
+
+## T69: Kamin-Waerme (Grad) an Position q: Summe ueber alle Module mit `warms` in Reichweite (waagerecht <= r, Hoehe +-2,5 m),
+## voll unter einem Dach (Boden/Dach ueber dem Kopf), sonst halb; nach aussen linear bis 0 am Radius.
+func warmth_at(q: Vector3) -> float:
+	var total := 0.0
+	for p in pieces:
+		var r := Recipes.find(p["id"])
+		if not r.has("warms"):
+			continue
+		var w: Dictionary = r["warms"]
+		var d := Vector2(p["pos"].x - q.x, p["pos"].z - q.z).length()
+		if d > float(w["r"]) or absf(p["pos"].y - q.y) > 2.5:
+			continue
+		var k := 1.0 - 0.5 * d / float(w["r"])
+		total += float(w["bonus"]) * k * (1.0 if sheltered(q) else 0.5)
+	return total
+
+## Liegt ueber dem Kopf (y + 1,8 m) bei q ein Boden oder Dach? (Grundflaeche aller Flaechenmodule)
+func sheltered(q: Vector3) -> bool:
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		if pr["place"] != &"floor" and not pr.get("seals", false):
+			continue
+		var wbs := _world_boxes(pr, p["pos"], p["rot"])
+		for b in wbs:
+			if b[0].y >= q.y + 1.8 and q.x >= b[0].x and q.x <= b[1].x and q.z >= b[0].z and q.z <= b[1].z:
+				return true
+	return false
+
 func _refresh_support() -> void:
 	for p in pieces:
 		var ok := _has_support(p)
@@ -954,10 +996,51 @@ func _spawn_node(piece: Dictionary) -> void:
 	_nodes[piece["uid"]] = n
 	if r.has("light"):
 		_apply_lamp(n, r)
+	if r.has("smoke"):
+		n.add_child(_make_smoke(r["smoke"]["c"]))
 	if Recipes.has_leaf(r):
 		var target := _leaf_target(piece)
 		_leaves[piece["uid"]] = {"pivot": n.get_node("Leaf"), "angle": target}  # beim Setzen/Laden ohne Animation im Zielzustand
 		(n.get_node("Leaf") as Node3D).rotation.y = target
+
+## T69: Rauchfahne (CPU-Partikel): graue, wachsende, ausblendende Kugeln steigen auf; Vorlauf, damit sie sofort steht.
+func _make_smoke(at: Vector3) -> CPUParticles3D:
+	var sp := CPUParticles3D.new()
+	sp.name = "Smoke"
+	sp.position = at
+	sp.amount = 28
+	sp.lifetime = 5.0
+	sp.preprocess = 5.0
+	sp.local_coords = false
+	sp.direction = Vector3.UP
+	sp.spread = 10.0
+	sp.initial_velocity_min = 0.7
+	sp.initial_velocity_max = 1.1
+	sp.gravity = Vector3(0.12, 0.0, 0.0)   # leichter Wind
+	sp.scale_amount_min = 0.6
+	sp.scale_amount_max = 1.0
+	var curve := Curve.new()
+	curve.add_point(Vector2(0.0, 0.35))
+	curve.add_point(Vector2(1.0, 1.6))
+	sp.scale_amount_curve = curve
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(0.22, 0.22, 0.22, 0.0), Color(0.36, 0.36, 0.37, 0.7), Color(0.45, 0.45, 0.46, 0.0)])
+	grad.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+	sp.color_ramp = grad
+	var sm := SphereMesh.new()
+	sm.radius = 0.25
+	sm.height = 0.5
+	sm.radial_segments = 8
+	sm.rings = 4
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(1, 1, 1, 1)
+	sm.material = mat
+	sp.mesh = sm
+	sp.emitting = true
+	return sp
 
 # ---------------------------------------------------------------- Tuerblatt (T38)
 

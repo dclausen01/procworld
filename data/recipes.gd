@@ -21,6 +21,10 @@ extends RefCounted
 ##             Modul dieser Art gesetzt und tauscht es aus (Tür ersetzt Wand)
 ##   produces  optional (T45): {kind, per_hour, cap}: Bienenkorb erzeugt `kind` ueber Spielzeit
 ##   light     optional: {c, energy, range, color}: OmniLight, nachts an, tagsueber aus (Builder.set_daylight)
+##   walk      optional (T69): begehbar wie ein Boden (Treppe), obwohl freistehend
+##   storage   optional (T69): {bonus}: erhoeht das Inventarlimit je Grundmaterial (Lagerkiste)
+##   smoke     optional (T69): {c}: Rauchfahne an dieser lokalen Stelle (Kamin)
+##   warms     optional (T69): {r, bonus}: waermt im Umkreis (Kamin), unter Dach voll
 ##   tabletop  optional (T44/45): die erste Box ist eine Tischplatte, auf der `on_table`-Module stehen koennen
 ##   stack     auf dem Oberrand dieses Moduls dürfen weitere gesetzt werden
 const ALL := [
@@ -200,6 +204,48 @@ const ALL := [
 		"cost": {&"wood": 2, &"fiber": 1}, "unlock": {"art": &"fundstueck", "id": &"alte_werkzeugkiste"}, "color": Color(0.58, 0.44, 0.27),
 		"boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(4, 3, 0.25)}],
 	},
+	# ---- T69: Zweig BAUEN (Fundstueck "Zimmermannsplan", Werkstatt-Ruine)
+	{
+		# Treppe: sechs Stufen zu je 0,5 m (STEP_UP 0,6), 3 m Anstieg auf 3,6 m Laenge; lokal steigt sie Richtung +z. `walk`: begehbar wie ein Boden.
+		"id": &"stairs", "name": "Treppe", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"ground_or_stack",
+		"cost": {&"wood": 4}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.55, 0.40, 0.24),
+		"boxes": [
+			{"c": Vector3(0, 0.25, -1.5), "s": Vector3(1.2, 0.5, 0.6)},
+			{"c": Vector3(0, 0.5, -0.9), "s": Vector3(1.2, 1.0, 0.6)},
+			{"c": Vector3(0, 0.75, -0.3), "s": Vector3(1.2, 1.5, 0.6)},
+			{"c": Vector3(0, 1.0, 0.3), "s": Vector3(1.2, 2.0, 0.6)},
+			{"c": Vector3(0, 1.25, 0.9), "s": Vector3(1.2, 2.5, 0.6)},
+			{"c": Vector3(0, 1.5, 1.5), "s": Vector3(1.2, 3.0, 0.6)},
+		],
+	},
+	{
+		# Lagerkiste: erhoeht das Limit je Grundmaterial (Inventory.base_cap) um `bonus`; Inhalt = Inventar (bleibt im Spielstand).
+		"id": &"chest", "name": "Lagerkiste", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wood": 3, &"fiber": 1}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.50, 0.34, 0.18),
+		"boxes": [
+			{"c": Vector3(0, 0.25, 0), "s": Vector3(1.1, 0.5, 0.65)},
+			{"c": Vector3(0, 0.57, 0), "s": Vector3(1.16, 0.14, 0.71), "color": Color(0.40, 0.26, 0.13)},
+			{"c": Vector3(0, 0.38, 0.34), "s": Vector3(0.16, 0.18, 0.04), "color": Color(0.30, 0.30, 0.32)},
+		],
+		"storage": {"bonus": 40},
+	},
+	{
+		# Kamin: Stein, raucht (`smoke`), Licht wie die Fackel, waermt (`warms`: Radius m, Grad; unter Dach voll, im Freien halb).
+		"id": &"fireplace", "name": "Kamin", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"stone": 6}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.50, 0.48, 0.46),
+		"boxes": [
+			{"c": Vector3(0, 0.15, 0), "s": Vector3(1.6, 0.3, 1.0)},
+			{"c": Vector3(-0.65, 0.95, 0.05), "s": Vector3(0.3, 1.3, 0.8)},
+			{"c": Vector3(0.65, 0.95, 0.05), "s": Vector3(0.3, 1.3, 0.8)},
+			{"c": Vector3(0, 1.75, 0.05), "s": Vector3(1.6, 0.3, 0.8)},
+			{"c": Vector3(0, 1.2, -0.35), "s": Vector3(1.6, 2.4, 0.3)},
+			{"c": Vector3(0, 2.9, -0.35), "s": Vector3(0.7, 1.0, 0.5)},
+			{"c": Vector3(0, 0.36, 0.0), "s": Vector3(0.8, 0.12, 0.4), "emit": true},
+		],
+		"light": {"c": Vector3(0, 0.8, 0.25), "energy": 1.6, "range": 10.0, "color": Color(1.0, 0.68, 0.34)},
+		"smoke": {"c": Vector3(0, 3.45, -0.35)},
+		"warms": {"r": 5.0, "bonus": 8.0},
+	},
 ]
 
 ## Zusätzliche Rezepte zur Laufzeit (Tech-Tree, Mods, Tests): kommen in dieselbe
@@ -270,4 +316,8 @@ static func height(r: Dictionary) -> float:
 
 ## Begehbar: flache Flächenmodule (Böden). Wände, Dächer usw. sind Hindernisse.
 static func walkable(r: Dictionary) -> bool:
+	return bool(r.get("walk", false)) or is_floor(r)
+
+## Flaechiger Boden (ohne Treppe): Gras sperren, Gelaende ausblenden (T66).
+static func is_floor(r: Dictionary) -> bool:
 	return r["place"] == &"floor" and r["shape"] == &"box"

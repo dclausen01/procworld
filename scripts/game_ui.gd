@@ -376,6 +376,10 @@ func _process(delta: float) -> void:
 
 ## T65: In Reichweite eines Bienenkorbs zeigt das HUD, ob gerade Wachs entsteht.
 func hive_text() -> String:
+	if builder != null and player != null:
+		var wm := builder.warmth_at(player.global_position)   # T69: Kamin
+		if wm >= 1.0:
+			return "Der Kamin waermt: +%d Grad" % roundi(wm)
 	if builder == null or player == null or builder.nearest_hive(player.global_position) < 0:
 		return ""
 	if builder.hive_rate <= 0.0:
@@ -403,7 +407,7 @@ func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
-	var extra := [pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else ""]
+	var extra := [inventory.capacity(), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else ""]
 	var locks := ""
 	var ctx := _ctx()
 	for r in Recipes.list():
@@ -513,6 +517,12 @@ func _rebuild_panel() -> void:
 		v.add_child(c)
 		row.add_child(v)
 		_inv_box.add_child(row)
+	if inventory.capacity() >= 0:
+		var capl := Label.new()
+		capl.name = "CapInfo"
+		capl.text = "Lager je Material: %d" % inventory.capacity()
+		_style_label(capl, 15, COL_DIM)
+		_inv_box.add_child(capl)
 	if pois != null:
 		var cnt := Label.new()
 		cnt.name = "FundCount"

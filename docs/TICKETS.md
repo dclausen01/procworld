@@ -2112,6 +2112,34 @@ Abnahme:
 - Alle drei nur mit Zimmermannsplan verfügbar (ohne gesperrt, Grund im Panel).
 - Render `52_stairs_chest_fireplace`.
 
+### T69 — Umsetzung und Bericht
+
+Drei Rezepte (Stufe 4, Fundstück „Zimmermannsplan“; ohne ihn gesperrt, Grund „Fundstueck fehlt: Zimmermannsplan“, Panel zeigt jetzt die Spalte
+„Stufe 4 - Zimmermannsplan“):
+- **Treppe** (4 Holz): sechs Stufen zu 0,5 m (Steighöhe des Spielers 0,6), 3,0 m Anstieg auf 3,6 m Länge; neues Rezeptfeld `walk` (begehbar
+  wie ein Boden, `Recipes.walkable`; `Recipes.is_floor` trennt flächige Böden für Gras-Sperre und T66-Ausblendung).
+- **Lagerkiste** (3 Holz + 1 Faser), Rezeptfeld `storage {bonus: 40}`.
+- **Kamin** (6 Stein): Licht 1,6 (Fackel 1,4), Rauchfahne (CPU-Partikel, `smoke`), Wärme `warms {r 5 m, bonus 8 Grad}`.
+
+**Designentscheidung zur Lagerkiste:** Das Spiel kannte bisher **kein** Inventarlimit. Ich habe eines eingeführt: `Inventory.BASE_CAP = 60` je
+Grundmaterial (Holz/Stein/Faser, Wachs und künftige Zusatzstoffe zählen nicht), von der Welt gesetzt (`base_cap` < 0 = unbegrenzt in
+Tests/Renders). Jede Kiste +40. Ist ein Material voll, lehnt die Ernte ab (Knoten bleibt stehen, Meldung „Inventar voll: … (Lagerkiste erhoeht das
+Limit)“); Bestand über dem Limit bleibt erhalten (Kiste abgerissen, Spielstand). „Inhalt der Kiste“ ist das Inventar selbst, es liegt im Spielstand;
+die Kiste ist kein eigener Behälter. **Bitte prüfen: 60/+40 sind meine Annahme, nicht deine Vorgabe.**
+**Wärme:** Es gab keine Spielertemperatur. `Builder.warmth_at(pos)` liefert Grad vom Kamin (unter Dach voll, im Freien halb, linear bis 0 am Radius),
+das HUD zeigt „Der Kamin waermt: +N Grad“. Eine Wirkung auf Spielwerte gibt es nicht (keine Kälte-Mechanik).
+
+Tests (`_test_carpenter_branch`, `tools/test.sh` grün): Treppe — Spieler läuft mit Schrittgröße 0,06 von unten über die Treppe auf eine Plattform
+3,0 m höher (Endhöhe = Plattformoberseite ±0,05), ohne Treppe bleibt er unten (Plattform höher als Steighöhe). Kiste — Limit 60 → 100, voll bei 60
+(Aufnahme 0), mit Kiste 43 von 60 aufgenommen, Holz 100 nach Speichern/Laden und Limit 100 wieder da; nach Abriss Limit 60, Bestand 100 bleibt.
+Kamin — Licht nachts 1,60 / tags 0, Rauchknoten vorhanden, Wärme 6,9 Grad unter Dach, 3,4 im Freien, 0 in 8 m. Alle drei vor dem Plan gesperrt, Kosten exakt.
+Ebener Grund war nur mit 0,59 m Spanne zu finden (Gelände zerklüftet).
+
+`tools/branch_check.sh` (Render `52_stairs_chest_fireplace.png`, `_night.png`): Rauch 111 von 13 674 Pixeln im Fenster über dem Schornstein gegen
+das Bild ohne Kamin (klein: Rauch ist dünn, Hintergrund hell; die Grenze im Check ist 80); Kamin nachts Energie 1,60, erhellt die Umgebung (≈ 48 000 Pixel
+Unterschied zur Nacht ohne Kamin).
+
+
 ## T70 — Bett als Wiederaufwachpunkt
 
 Rezept Stufe „Zimmermannsplan" (5 Holz + 3 Faser). Nach einer Ohnmacht wacht der

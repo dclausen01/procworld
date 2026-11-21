@@ -50,6 +50,7 @@ func _initialize() -> void:
 	_test_lights()
 	_test_floor_clips()
 	_test_season_switch_cover()
+	_test_carpenter_branch()
 	await _test_wax_seasons()
 	_test_walltorch()
 	await _test_window()
@@ -2509,7 +2510,7 @@ func _test_quest_end_to_end() -> void:
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 19, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() == 22, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -3245,13 +3246,13 @@ const _KISTE := &"alte_werkzeugkiste"
 
 func _test_fundstufe_logic() -> void:
 	# Daten: zwei Rezepte je Fundstueck
-	var by_fund := {_PLAN: [], _KISTE: []}
+	var by_fund := {_PLAN: [], _KISTE: [], &"zimmermannsplan": []}
 	for r in Recipes.list():
 		var u: Dictionary = r["unlock"]
 		if u.get("art") == &"fundstueck":
 			(by_fund[u["id"]] as Array).append(r["id"])
 			_expect(Recipes.valid(r), "T36: Rezept %s ungueltig" % r["id"])
-	_expect(by_fund[_PLAN] == [&"towerwall", &"slateroof"] and by_fund[_KISTE] == [&"timberwall", &"slantwall"], "T36: Zuordnung %s" % str(by_fund))
+	_expect(by_fund[_PLAN] == [&"towerwall", &"slateroof"] and by_fund[_KISTE] == [&"timberwall", &"slantwall"] and by_fund[&"zimmermannsplan"] == [&"stairs", &"chest", &"fireplace"], "T36: Zuordnung %s" % str(by_fund))
 	_expect(Recipes.find(&"towerwall")["name"] == "Steinturm-Wand" and Recipes.find(&"slateroof")["name"] == "Schieferdach" and Recipes.find(&"timberwall")["name"] == "Fachwerkwand" and Recipes.find(&"slantwall")["name"] == "Schraege Wand", "T36: Namen")
 	_expect(Recipes.height(Recipes.find(&"towerwall")) == 5.0 and Recipes.find(&"slantwall")["shape"] == &"slope" and Recipes.find(&"slantwall")["place"] == &"wall" and Recipes.find(&"slateroof")["place"] == &"floor", "T36: Geometrie-Daten")
 	var tw := Recipes.find(&"timberwall")
@@ -3503,8 +3504,8 @@ func _test_techtree_input() -> void:
 	await _settle(2)
 	_expect(ui.panel_open and ui._panel_wrap.visible, "T37: Tab oeffnet das Panel nicht")
 	var cols := ui._rows_box.get_children().map(func(c): return str(c.name))
-	_expect(cols == ["Stage_0", "Stage_1", "Stage_2", "Stage_3"], "T37: Spalten %s" % str(cols))
-	var titles := {0: "Stufe 0 - Von Anfang an", 1: "Stufe 1 - Werkbank", 2: "Stufe 2 - Verwitterter Plan", 3: "Stufe 3 - Alte Werkzeugkiste"}
+	_expect(cols == ["Stage_0", "Stage_1", "Stage_2", "Stage_3", "Stage_4"], "T37: Spalten %s" % str(cols))
+	var titles := {0: "Stufe 0 - Von Anfang an", 1: "Stufe 1 - Werkbank", 2: "Stufe 2 - Verwitterter Plan", 3: "Stufe 3 - Alte Werkzeugkiste", 4: "Stufe 4 - Zimmermannsplan"}
 	var last_x := -1.0
 	var panel_rect := ui._panel.get_global_rect()
 	for st in titles:
@@ -3746,6 +3747,113 @@ func _test_furniture() -> void:
 	_expect(b.remove(uc2) and inv.count(&"wood") == 28 + 3, "T44: Stuhl-Abriss erstattet nicht (Holz %d)" % inv.count(&"wood"))
 	print("INFO T44: Tisch 6 Holz, Stuhl 3 Holz (Stufe 1, Werkbank); Tischplatte %.2f x %.2f m, Hoehe %.2f m, Stuhl %.2f m" % [1.6, 0.9, Recipes.height(Recipes.find(&"table")), Recipes.height(Recipes.find(&"chair"))])
 
+
+## T69: Zweig BAUEN: Treppe (begehbar auf 3 m Hoehe), Lagerkiste (Inventarlimit), Kamin (Licht, Rauch, Waerme); alles nur mit Zimmermannsplan.
+func _test_carpenter_branch() -> void:
+	var w := _sg_world(1337)
+	var f: HeightField = w["f"]
+	var inv: Inventory = w["inv"]
+	var b: Builder = w["b"]
+	var pl: PlayerController = w["pl"]
+	# Treppe samt Plattform braucht ebenen Grund: 4 m breit, von 4 m vor bis 9 m hinter der Mitte (z) hoechstens 0,8 m Spanne (das Gelaende ist zerklueftet, flacher gibt es nichts)
+	var sp := _flat_spot(f)
+	var best_span := 1e9
+	for gx in range(-200, 201, 4):
+		for gz in range(-200, 201, 4):
+			var lo := 1e9
+			var hi := -1e9
+			for qx in range(-2, 3, 2):
+				for qz in range(-4, 10, 2):
+					var hh := f.height_at(float(gx + qx), float(gz + qz))
+					lo = minf(lo, hh)
+					hi = maxf(hi, hh)
+			if hi - lo < best_span and lo > f.water_level + 3.0:
+				best_span = hi - lo
+				sp = Vector2(gx, gz)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var h := f.height_at(ox, oz)
+	_expect(best_span < 0.8, "T69: kein ebener Grund fuer die Treppe (Spanne %.2f)" % best_span)
+	inv.base_cap = Inventory.BASE_CAP
+	inv.items = {&"wood": 40, &"stone": 40, &"fiber": 10}
+	# gesperrt ohne Zimmermannsplan, Grund im Text
+	for id in [&"stairs", &"chest", &"fireplace"]:
+		_expect(b.place(id, Vector3(ox, h, oz), 0) < 0 and b.message == "Fundstueck fehlt: Zimmermannsplan", "T69: %s ohne Plan: '%s'" % [id, b.message])
+	b.funde[&"zimmermannsplan"] = true
+	_expect(Recipes.find(&"stairs")["cost"] == {&"wood": 4} and Recipes.find(&"chest")["cost"] == {&"wood": 3, &"fiber": 1} and Recipes.find(&"fireplace")["cost"] == {&"stone": 6}, "T69: Kosten")
+	# --- Treppe: aufsteigen auf eine Plattform 3 m hoeher
+	var us := b.place(&"stairs", Vector3(ox, h, oz), 0)
+	_expect(us > 0 and inv.count(&"wood") == 36, "T69: Treppe setzen (%s), Holz %d" % [b.message, inv.count(&"wood")])
+	var sp_pos: Vector3 = b.piece_by_uid(us)["pos"]
+	var top := sp_pos.y + 3.0
+	b.pieces.append({"uid": 900, "id": &"floor", "pos": Vector3(sp_pos.x, top - 0.25, sp_pos.z + 3.8), "rot": 0, "supported": true})
+	b.revision += 1
+	pl.builder = b
+	var start := Vector3(sp_pos.x, f.height_at(sp_pos.x, sp_pos.z - 2.6), sp_pos.z - 2.6)
+	var heights := []
+	for with_stairs in [true, false]:
+		if not with_stairs:
+			b.pieces = b.pieces.filter(func(p): return p["id"] != &"stairs")
+		pl.position = start
+		for i in 110:
+			pl._move_horizontal(Vector2(0, 0.06))
+			pl._push_out_of_pieces()
+			pl.position.y = pl._ground(pl.position.x, pl.position.z)
+		heights.append([pl.position.y, pl.position.z])
+	_expect(absf(heights[0][0] - top) < 0.05 and heights[0][1] > sp_pos.z + 2.0, "T69: Treppe: Hoehe %.2f (Ziel %.2f), z %.1f" % [heights[0][0], top, heights[0][1]])
+	_expect(heights[1][0] < top - 1.0, "T69: Ohne Treppe erreicht man die Plattform (%.2f)" % heights[1][0])
+	_expect(absf(Recipes.height(Recipes.find(&"stairs")) - 3.0) < 1e-6 and Recipes.walkable(Recipes.find(&"stairs")) and not Recipes.is_floor(Recipes.find(&"stairs")), "T69: Treppe Daten")
+	# --- Lagerkiste: Limit steigt, Inhalt bleibt im Spielstand
+	inv.items = {&"wood": 60, &"stone": 0, &"fiber": 5}
+	var cap0 := inv.capacity()
+	var got0 := inv.add(&"wood", 30)
+	_expect(cap0 == 60 and got0 == 0 and inv.count(&"wood") == 60 and inv.is_full(&"wood"), "T69: Limit %d, aufgenommen %d" % [cap0, got0])
+	var uc := b.place(&"chest", Vector3(ox + 6.0, h, oz), 0)
+	_expect(uc > 0 and inv.capacity() == 100 and inv.count(&"wood") == 57 and inv.count(&"fiber") == 4, "T69: Kiste (%s) Limit %d" % [b.message, inv.capacity()])
+	var got1 := inv.add(&"wood", 60)
+	_expect(got1 == 43 and inv.count(&"wood") == 100, "T69: mit Kiste aufgenommen %d, Holz %d" % [got1, inv.count(&"wood")])
+	var wax_before := inv.count(&"wax")
+	inv.add(&"wax", 500)
+	_expect(inv.count(&"wax") == wax_before + 500, "T69: Wachs zaehlt nicht ins Grundlimit")
+	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], inv, b, w["g"])
+	var parsed := Savegame.parse(Savegame.to_text(d))
+	var w2 := _sg_world(1337)
+	(w2["inv"] as Inventory).base_cap = Inventory.BASE_CAP
+	_expect(Savegame.apply(parsed["data"], w2["pl"], w2["tod"], w2["inv"], w2["b"], w2["g"]) == "", "T69: apply")
+	_expect((w2["inv"] as Inventory).count(&"wood") == 100 and (w2["inv"] as Inventory).capacity() == 100, "T69: Inhalt nach dem Laden Holz %d, Limit %d" % [(w2["inv"] as Inventory).count(&"wood"), (w2["inv"] as Inventory).capacity()])
+	b.remove(uc)
+	_expect(inv.capacity() == 60 and inv.count(&"wood") >= 100 and inv.add(&"wood", 5) == 0, "T69: Kiste abgerissen: Limit %d, Holz %d bleibt" % [inv.capacity(), inv.count(&"wood")])
+	# Ernte bei vollem Lager wird abgelehnt (Knoten bleibt)
+	var g: Gathering = w["g"]
+	g.inventory = inv
+	var wood_id := -1
+	for i in g.kinds.size():
+		if g.kinds[i] == &"wood":
+			wood_id = i
+			break
+	var full_sig := []
+	g.inventory_full.connect(func(k): full_sig.append(k))
+	_expect(wood_id >= 0 and g.harvest_id(wood_id) == -1 and full_sig == [&"wood"] and g.is_ready(wood_id), "T69: Ernte bei vollem Lager (%s)" % str(full_sig))
+	# --- Kamin: Licht nachts, Rauch, Waerme (unter Dach voll)
+	inv.items = {&"stone": 20}
+	var uf := b.place(&"fireplace", Vector3(ox - 6.0, h, oz), 0)
+	_expect(uf > 0 and inv.count(&"stone") == 14, "T69: Kamin (%s)" % b.message)
+	b.set_daylight(0.0)
+	var night_e := b.light_energy(uf)
+	b.set_daylight(1.0)
+	var day_e := b.light_energy(uf)
+	_expect(night_e > 0.0 and is_zero_approx(day_e), "T69: Kamin Licht nachts %.2f, tags %.2f" % [night_e, day_e])
+	_expect(is_equal_approx(night_e, 1.6) or night_e > 1.0, "T69: Kamin-Licht mindestens wie die Fackel (%.2f gegen %.2f)" % [night_e, float(Recipes.find(&"torch")["light"]["energy"])])
+	var smoke := (b._nodes[uf] as Node3D).get_node_or_null("Smoke") as CPUParticles3D
+	_expect(smoke != null and smoke.emitting and smoke.preprocess > 0.0, "T69: Rauch fehlt")
+	var fp: Vector3 = b.piece_by_uid(uf)["pos"]
+	var near := Vector3(fp.x + 1.0, fp.y, fp.z + 1.0)
+	var open_w := b.warmth_at(near)
+	b.pieces.append({"uid": 901, "id": &"floor", "pos": Vector3(fp.x, fp.y + 3.0, fp.z), "rot": 0, "supported": true})
+	var roof_w := b.warmth_at(near)
+	var far_w := b.warmth_at(Vector3(fp.x + 8.0, fp.y, fp.z))
+	_expect(roof_w > open_w and open_w > 0.0 and far_w == 0.0 and roof_w > 6.0, "T69: Waerme unter Dach %.1f, im Freien %.1f, fern %.1f Grad" % [roof_w, open_w, far_w])
+	print("INFO T69: Treppe 6 Stufen a 0,5 m (3,0 m), Lager 60 -> 100 je Material mit Kiste (+40), Kamin Licht %.1f (Fackel %.1f), Waerme %.1f Grad unter Dach / %.1f frei" % [night_e, float(Recipes.find(&"torch")["light"]["energy"]), roof_w, open_w])
 
 ## T67: Jahreszeitsprung treibt die Schneedecke zum Zielwert der neuen Jahreszeit (Abtauen 1 -> 0 in 5 Spielminuten, Aufbau im Winter
 ## 0 -> 1 in 15), stetiger Jahreszeitenfortgang loest das nicht aus, Schneefall bleibt unabhaengig, Module bleiben unberuehrt.

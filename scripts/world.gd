@@ -122,6 +122,7 @@ func _spawn_player() -> void:
 	builder = Builder.new()
 	builder.name = "Builder"
 	add_child(builder)
+	inventory.base_cap = Inventory.BASE_CAP   # T69: Grundlimit; Lagerkisten erhoehen es (Builder)
 	builder.setup(terrain, inventory, player.camera)
 	player.builder = builder
 	weather.cover_builder = builder
@@ -198,6 +199,7 @@ func _build_hud() -> void:
 	layer.add_child(crosshair)
 	crosshair.setup(ui, builder, gathering, player)
 	builder.notice.connect(func(t): ui.flash(t))
+	gathering.inventory_full.connect(func(k): ui.flash("Inventar voll: %s (Lagerkiste erhoeht das Limit)" % GameUi.MAT_NAMES.get(k, str(k))))
 	ui.quest = quest
 	ui.pois = pois
 	debug_panel = DebugPanel.new()

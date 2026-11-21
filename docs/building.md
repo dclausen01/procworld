@@ -18,7 +18,7 @@ kommt nach 90 Sekunden wieder — deterministisch, kein Zufall.
 ## Inventar
 
 Einfache Tabelle Material → Anzahl, angezeigt als HUD-Text oben links.
-Kein Gewichtslimit in v1.
+Kein Gewichtslimit in v1. Seit T69 gilt ein Limit je Grundmaterial (Holz, Stein, Faser): 60, mit jeder Lagerkiste +40; Zusatzstoffe wie Wachs zählen nicht dazu.
 
 ## Bauen (Modul-Snap, keine Voxel)
 
