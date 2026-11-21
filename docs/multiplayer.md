@@ -134,3 +134,50 @@ zwei Spieler würden zwei verschiedene Kreaturen schlagen.
 4. Türschlösser
 5. Handel
 6. Gegner-Sync (Server-autoritativ) — erst wenn es mehr als einen Gegnertyp gibt
+
+
+## Gegner-Sync günstiger: vier Ideen, eine Empfehlung (21.11.2026)
+
+Ausgangsproblem: Kreaturen sind heute clientseitig, ohne Wegfindung, nicht
+gespeichert. Server-autoritativ mit 15 Hz für alle wäre teuer. Vier Wege, das zu
+senken — nicht entschieden, nur durchgerechnet.
+
+### A) Revolier-Gating: Kreaturen existieren nur, wenn jemand da ist
+Kreaturen sind **reviergebunden** (T60). Regel: Eine Kreatur wird nur simuliert
+und synchronisiert, solange ein Spieler in ihrem Revier ist. Sonst steht sie still
+und kostet **null** Bandbreite und null Server-CPU.
+Wirkung: In der Praxis sind 0–1 Kreaturen gleichzeitig aktiv, nicht 12.
+Kosten: fast keine. Risiko: keins, außer dass Kreaturen „wieder aufwachen".
+
+### B) Ereignis- statt Zustandssync
+Statt Positionen zu streamen, nur **Ereignisse**: `spawn`, `aggro`, `hit`,
+`death`, `territory_enter`. Clients rechnen die Bewegung lokal aus denselben
+Ereignissen weiter. Bandbreite: wenige Bytes pro Aktion statt 15 Pakete pro Sekunde.
+Risiko: Auseinanderlaufen über lange Sitzungen → braucht eine **Gegenprobe**
+(alle 30 s ein Positions-Checksum; wer zu weit abweicht, springt auf die
+Serverposition).
+
+### C) Besitzübergabe: der nächste Spieler simuliert
+Der Server bestimmt für jede aktive Kreatur einen „Besitzer" (der nächste
+Spieler). Der simuliert, alle anderen interpolieren. Server-CPU: null.
+Risiko: Besitzer verlässt das Spiel → Übergabe mitten im Kampf; Betrug leichter.
+
+### D) Niedrige Serverrate + Vorhersage
+Server simuliert mit 3–5 Hz, Clients rechnen voraus und korrigieren weich.
+Standardlösung, aber es bleibt echte Server-Simulation — also der teure Teil.
+
+### Empfehlung
+**A + B + Gegenprobe**, und erst wenn das nicht reicht, D.
+- Aktivierung nur im Revier (A) — bei reviergebundenen Gegnern fast gratis.
+- Nur Ereignisse übertragen (B) — Bandbreite im Bereich einiger hundert Byte/s.
+- Alle 30 s ein Checksum, damit Drift nicht unbemerkt bleibt.
+Das hält das Koop-Gefühl („wir kämpfen gegen dasselbe Monster"), ohne eine
+ständige Simulation auf dem Server.
+
+### Was auch dann offen bleibt
+- **Wer wird angegriffen**, wenn zwei Spieler nebeneinander stehen? Muss der
+  Server entscheiden (nächster Spieler, sonst Streit um Treffer).
+- **Gleichzeitige Treffer** beider Spieler auf dieselbe Kreatur: letzter Treffer
+  zählt, Lebenspunkte laufen nur beim Besitzer.
+- **Kreaturen hinter Wänden** sehen heute durch Mauern (bekannte Grenze). Im Koop
+  fällt das stärker auf, weil zwei Spieler unterschiedliche Sicht haben.
