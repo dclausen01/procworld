@@ -143,7 +143,7 @@ func setup(inv: Inventory, b: Builder, p: PlayerController, g: Gathering = null)
 	_hand_label.offset_right = -24.0
 	_hand_label.offset_bottom = -128.0
 	_hint = Label.new()
-	_hint.text = "Tab Rezepte   B bauen   E ernten   Q Hand   F5 speichern   F12 Foto   M Ton"
+	_hint.text = "Tab Rezepte   B bauen   E ernten   Q Hand   F5 speichern   F12 Foto   N Ton   M Karte"
 	_style_label(_hint, 13, COL_DIM)
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hint)

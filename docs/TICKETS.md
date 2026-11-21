@@ -2184,6 +2184,26 @@ Abnahme:
 - Kompass zeigt Norden korrekt (Test: Blickrichtung 0°/90°/180° gegen Anzeige).
 - Beides nur mit Verwitterter Karte verfügbar.
 
+### T71 — Umsetzung und Bericht
+
+Gesperrt wird **über das Fundstück**, nicht über Rezepte: Karte und Kompass sind keine Bauteile, also keine Rezepte; beide gelten nur, wenn
+`pois.funde` die „Verwitterte Karte“ enthält (Stufe 5; die Stufe erscheint im Bau-Panel nicht, weil sie kein Rezept hat — Laterne T72 und Ruderboot T74
+hängen dort dran, falls sie Rezepte werden).
+- `ExploreMap` (96 × 96 Aufdeckungszellen, Radius 45 m um den Spieler, die Welt deckt jeden Bildschritt auf, Spielstand als Base64; älterer
+  Spielstand ohne Feld = nichts aufgedeckt). Das Bild (384 px) kommt aus der Höhenkarte: Wasser nach Tiefe, Sand, Land nach Höhe, Fels, Schnee,
+  Hangschattierung; Unaufgedecktes dunkel. Marker: entdeckte POIs (auch Werkstatt/Turm), Bauten (einer je 12-m-Zelle), eigene Position mit Blickstrich.
+- `Compass` (Band oben, unter Herzen/Hinweiszeile): Peilung = −yaw (0° N = −z, 90° O = +x), ±70° sichtbar; gegen den echten Blickvektor des Spielers geprüft.
+- **Tastenbelegung:** M war „Ton aus/an“ (Feedback). Ton liegt jetzt auf **N**, Hinweiszeile „N Ton   M Karte“.
+- UI-Eigenheit: Unter einer CanvasLayer liefern Anker keine Fläche (wie schon `GameUi._fit`), Karte und Kompass positionieren sich daher von Hand.
+
+Test `_test_explore` (`tools/test.sh` grün): Weg von 600 m deckt 468 von 9216 Zellen auf (Weg ja, 200 m daneben nein, erneutes Betreten nichts Neues);
+Rundlauf und Savegame; kaputter/leerer Text = nichts; Marker (1 POI, 2 Bauten bei zwei Teilen in einer Zelle, 1 Spieler); Kartenbild dunkel/hell an den richtigen
+Stellen; Peilung 0/90/180/270° und gegen den Blickvektor; Kompassband (Blick Norden: N in der Mitte, Blick Osten: O Mitte, NO links, SO rechts); ohne Turmfund keine Karte.
+`tools/map_check.sh` (Render `54_map.png`, `54_compass.png`, 7 Prüfungen): ohne Karte öffnet M nichts („Dafuer fehlt die Verwitterte Karte“), mit ihr öffnet und
+schließt M die Ansicht, 3 Marker (POI, Bau, Spieler), Aufdeckung 4,8 % der Zellen nach einem Bogenweg. **Schwach:** die Bildprüfung „helle Pixel“ zählt auch die
+durchscheinende Welt; belastbar sind Anzeige im Bild (visuell geprüft) und der Zellen-Test.
+
+
 ## T72 — Handlaterne
 
 Rezept Stufe „Verwitterte Karte" (2 Holz + 1 Faser + 1 Wachs): tragbares Licht,

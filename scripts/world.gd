@@ -65,6 +65,7 @@ func _ready() -> void:
 	terrain.name = "HeightField"
 	add_child(terrain)
 	terrain.generate(config)
+	explore_map = ExploreMap.new(config.size_m)   # T71
 
 	_build_water()
 	_build_lakes()
@@ -171,7 +172,7 @@ func _spawn_player() -> void:
 	_build_hud()
 	player.camera.current = true
 	if not pending_save.is_empty():
-		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand)
+		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map)
 		_toast("Spielstand geladen" if err == "" else "Laden fehlgeschlagen: " + err)
 		pending_save = {}
 	else:
@@ -195,6 +196,17 @@ func _build_hud() -> void:
 	ui.hand = hand
 	ui.vitals = vitals
 	ui.setup(inventory, builder, player, gathering)
+	compass = Compass.new()   # T71: Kompassband und Karte (nur mit der Verwitterten Karte)
+	compass.name = "Compass"
+	layer.add_child(compass)
+	map_view = MapView.new()
+	layer.add_child(map_view)
+	map_view.map = explore_map
+	map_view.field = terrain
+	map_view.ruins = ruins
+	map_view.pois = pois
+	map_view.builder = builder
+	map_view.player = player
 	crosshair = Crosshair.new()   # T54: Fadenkreuz, Kind der HUD-Ebene (Foto blendet es aus)
 	layer.add_child(crosshair)
 	crosshair.setup(ui, builder, gathering, player)
@@ -253,6 +265,9 @@ func _process(delta: float) -> void:
 		if creatures != null:
 			creatures.night = 1.0 - smoothstep(0.05, 0.55, time_of_day.daylight())
 		builder.tick_hives(time_of_day.hours_per_second * delta, Seasons.wax_factor(Seasons.season_day(time_of_day.total_hours())))   # Wachs waechst mit der Spielzeit
+	if player != null and explore_map != null:
+		explore_map.reveal(player.global_position.x, player.global_position.z)   # T71: Weg aufdecken
+		compass.set_state(player.yaw, has_map())
 	if player != null:
 		_autosave_t += delta
 		if _autosave_t >= AUTOSAVE_S:
@@ -287,7 +302,7 @@ func save_game() -> bool:
 	_autosave_t = 0.0
 	if player == null:
 		return false
-	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand)
+	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map)
 	var ok := Savegame.write(d)
 	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
 	return ok
@@ -296,6 +311,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_F5:
 			save_game()
+		elif event.physical_keycode == KEY_M and not (debug_panel != null and debug_panel.is_open):
+			toggle_map()
 		elif event.keycode == KEY_F12:
 			take_photo()
 
@@ -306,6 +323,23 @@ var wildlife: Wildlife
 var hand: HandTool
 var vitals: Vitals
 var creatures: Creatures
+var explore_map: ExploreMap
+var compass: Compass
+var map_view: MapView
+
+func has_map() -> bool:
+	return pois != null and pois.funde.has(&"verwitterte_karte")
+
+## T71: Karte oeffnen/schliessen (M); ohne Verwitterte Karte nur ein Hinweis.
+func toggle_map() -> void:
+	if map_view.is_open:
+		map_view.close()
+		return
+	if not has_map():
+		_toast("Dafuer fehlt die Verwitterte Karte (Aussichtsturm)")
+		return
+	map_view.open()
+
 var _fade: ColorRect
 var _fade_t := 0.0
 

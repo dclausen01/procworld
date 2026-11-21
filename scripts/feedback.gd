@@ -207,6 +207,6 @@ func _play_step(pos: Vector3) -> void:
 	sp.play()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_N:   # T71: M gehoert der Karte, Ton aus/an liegt jetzt auf N
 		var bus := AudioServer.get_bus_index("Master")
 		AudioServer.set_bus_mute(bus, not AudioServer.is_bus_mute(bus))

@@ -52,6 +52,7 @@ func _initialize() -> void:
 	_test_season_switch_cover()
 	_test_carpenter_branch()
 	_test_bed()
+	_test_explore()
 	await _test_wax_seasons()
 	_test_walltorch()
 	await _test_window()
@@ -3748,6 +3749,81 @@ func _test_furniture() -> void:
 	_expect(b.remove(uc2) and inv.count(&"wood") == 28 + 3, "T44: Stuhl-Abriss erstattet nicht (Holz %d)" % inv.count(&"wood"))
 	print("INFO T44: Tisch 6 Holz, Stuhl 3 Holz (Stufe 1, Werkbank); Tischplatte %.2f x %.2f m, Hoehe %.2f m, Stuhl %.2f m" % [1.6, 0.9, Recipes.height(Recipes.find(&"table")), Recipes.height(Recipes.find(&"chair"))])
 
+
+## T71: Karte (Aufdeckung, Marker, Spielstand) und Kompass (Peilung), beides nur mit der Verwitterten Karte.
+func _test_explore() -> void:
+	var a := _ruins(1337)
+	var f: HeightField = a["f"]
+	var r: Ruins = a["r"]
+	var m := ExploreMap.new(f.config.size_m)
+	_expect(m.revealed_count() == 0 and not m.is_revealed(0, 0), "T71: Karte startet nicht leer")
+	# simulierter Weg: von (-300, 0) nach (300, 0) in 5-m-Schritten
+	var x := -300.0
+	while x <= 300.0:
+		m.reveal(x, 0.0)
+		x += 5.0
+	_expect(m.is_revealed(-300, 0) and m.is_revealed(0, 30) and m.is_revealed(300, 0), "T71: Weg nicht aufgedeckt")
+	_expect(not m.is_revealed(0, 200) and not m.is_revealed(-300, -250) and not m.is_revealed(450, 450), "T71: abseits des Wegs aufgedeckt")
+	var n1 := m.revealed_count()
+	m.reveal(0, 0)
+	_expect(m.revealed_count() == n1, "T71: erneutes Betreten deckt mehr auf")
+	# Spielstand: Rundlauf, fehlerhaft/leer = nichts
+	var m2 := ExploreMap.new(f.config.size_m)
+	m2.restore(m.to_text())
+	_expect(m2.cells == m.cells and m2.revealed_count() == n1, "T71: Aufdeckung nach dem Laden")
+	m2.restore("")
+	_expect(m2.revealed_count() == 0, "T71: leerer Spielstand")
+	m2.restore("kaputt!!")
+	_expect(m2.revealed_count() == 0, "T71: kaputter Spielstand")
+	var w := _sg_world(1337)
+	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], w["inv"], w["b"], w["g"], null, null, null, null, m)
+	var w2 := _sg_world(1337)
+	var m3 := ExploreMap.new(f.config.size_m)
+	_expect(Savegame.apply(Savegame.parse(Savegame.to_text(d))["data"], w2["pl"], w2["tod"], w2["inv"], w2["b"], w2["g"], null, null, null, null, m3) == "" and m3.cells == m.cells, "T71: Karte im Savegame")
+	# Kartenbild: aufgedeckt gezeichnet, Rest dunkel; Marker
+	var disc := {r.sites[0]["id"]: true}
+	var pieces: Array[Dictionary] = [{"pos": Vector3(10, 0, 10), "id": &"floor"}, {"pos": Vector3(11, 0, 11), "id": &"floor"}, {"pos": Vector3(100, 0, 100), "id": &"floor"}]
+	var marks := ExploreMap.markers(r, disc, pieces, Vector3(5, 0, 5), m)
+	var kinds := {}
+	for mk in marks:
+		kinds[mk["kind"]] = int(kinds.get(mk["kind"], 0)) + 1
+	_expect(kinds.get(&"poi", 0) == 1 and kinds.get(&"build", 0) == 2 and kinds.get(&"player", 0) == 1, "T71: Marker %s" % str(kinds))
+	var img := m.render(f, marks, 0.0)
+	var p_lit := m.px_of(0, 0)
+	var p_dark := m.px_of(0, 250)
+	var dark_px := img.get_pixelv(Vector2i(p_dark))
+	var lit_px := img.get_pixelv(Vector2i(p_lit + Vector2(40, 0)))
+	_expect(dark_px.is_equal_approx(ExploreMap.HIDDEN) or absf(dark_px.r - ExploreMap.HIDDEN.r) < 0.01 and not lit_px.is_equal_approx(dark_px) and absf(lit_px.r - ExploreMap.HIDDEN.r) > 0.02, "T71: Kartenbild deckt falsch auf (%s / %s)" % [str(dark_px), str(lit_px)])
+	_expect(img.get_pixelv(Vector2i(m.px_of(5, 5))).r > 0.9 and img.get_pixelv(Vector2i(m.px_of(5, 5))).g < 0.3, "T71: Spielermarker fehlt")
+	# Kompass: Blick 0 = Norden (-z); Linksdrehung (yaw +90 Grad) blickt nach Westen (-x)
+	_expect(is_equal_approx(Compass.bearing_deg(0.0), 0.0) and is_equal_approx(Compass.bearing_deg(-PI * 0.5), 90.0) and is_equal_approx(Compass.bearing_deg(PI), 180.0) and is_equal_approx(Compass.bearing_deg(PI * 0.5), 270.0), "T71: Peilung %s" % str([Compass.bearing_deg(0.0), Compass.bearing_deg(-PI * 0.5), Compass.bearing_deg(PI), Compass.bearing_deg(PI * 0.5)]))
+	# gegen die echte Spielerbewegung: Blickvektor aus yaw
+	var ok := true
+	for yaw_deg in [0.0, 90.0, 180.0, 270.0, -90.0, 45.0]:
+		var yaw := deg_to_rad(yaw_deg)
+		var fwd := Basis(Vector3.UP, yaw) * Vector3(0, 0, -1)
+		var want := fposmod(rad_to_deg(atan2(fwd.x, -fwd.z)), 360.0)
+		ok = ok and absf(angle_difference(deg_to_rad(want), deg_to_rad(Compass.bearing_deg(yaw)))) < 1e-4
+	_expect(ok, "T71: Peilung gegen Blickvektor")
+	var t0 := Compass.ticks(0.0)
+	var north_x := -9.0
+	for t in t0:
+		if t["label"] == "N":
+			north_x = t["x"]
+	_expect(is_zero_approx(north_x), "T71: Norden nicht in der Mitte bei Blick nach Norden (%.2f)" % north_x)
+	var t90 := Compass.ticks(-PI * 0.5)   # Blick nach Osten: O in der Mitte, N links
+	var labels := {}
+	for t in t90:
+		labels[t["label"]] = t["x"]
+	_expect(is_zero_approx(labels.get("O", 9.0)) and labels.get("NO", 9.0) < 0.0 and labels.get("SO", -9.0) > 0.0 and not labels.has("N") and not labels.has("S"), "T71: Kompass bei Blick nach Osten %s" % str(labels))
+	# nur mit Verwitterter Karte: Pois ohne Fund
+	var pois := Pois.new()
+	pois.setup(f, r)
+	_expect(not pois.funde.has(&"verwitterte_karte"), "T71: Karte ohne Fund freigeschaltet")
+	pois.try_loot(r.landmarks[1]["relic"])
+	_expect(pois.funde.has(&"verwitterte_karte"), "T71: Karte nach dem Turmfund nicht freigeschaltet")
+	pois.free()
+	print("INFO T71: Karte %d x %d Zellen, Aufdeckradius %.0f m; Weg von 600 m deckt %d von %d Zellen auf; Marker im Test %s" % [ExploreMap.N, ExploreMap.N, ExploreMap.REVEAL_R, n1, ExploreMap.N * ExploreMap.N, str(kinds)])
 
 ## T70: Bett: Aufwachpunkt nach Ohnmacht (zuletzt benutztes Bett, sonst Startpunkt), Zeit bis 06:00, Spielstand, nur mit Zimmermannsplan.
 func _test_bed() -> void:
