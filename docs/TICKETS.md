@@ -2492,6 +2492,26 @@ Abnahme:
 - Steilflächen über 55° dürfen schneefrei bleiben, aber mit unruhiger Kante.
 - Render `62_snow_patches_before` / `62_snow_patches_after` aus derselben Pose.
 
+### T80 — Umsetzung und Bericht (Teilbefund: die Ticketthese ließ sich nicht wie formuliert messen)
+
+Änderung im Gelände-Shader (`shaders/terrain.gdshader`): Schnee haftet bis ~54° (Normale.y ≥ 0,58) zusammenhängend (`adhere`); darüber bleibt Fels frei, mit unruhiger Kante (niederfrequentes Rauschen mit
+4–11-m-Zellen statt 0,9 Hz-Rauschen), die Deckenformel nutzt eine 0,30 breite statt 0,08 breite smoothstep-Kante. Der alte Zustand ist als `snow_legacy` (Uniform) für den Vergleich erhalten, dazu Debugmodus 3
+(RGB = Schneeanteil, Normale.y, Höhe über Wasser/100) für Messungen ohne Licht, Nebel und Wasser.
+`tools/snow_patch_check.sh` misst in der Draufsicht (Ortho, 0,5 m je Pixel, 640 × 360 m um das höchste Fenster der Karte, Wasser ausgeblendet; erste Messungen waren durch Seeflächen verfälscht):
+
+| Schneedecke | schneefrei unter 53° vorher → nachher | Übergangsbreite (Median) vorher → nachher |
+|---|---|---|
+| 1,00 | 0,00 % → 0,73 % | keine Kanten messbar → 5,5 m |
+| 0,85 | 0,00 % → 1,00 % | keine Kanten messbar → 7,0 m |
+| 0,70 | 0,21 % → 1,04 % | 2,5 m → 8,5 m |
+
+**Ehrlich:** Ein „deutlich sinkender Anteil schneefreier Flächen unter der Schneegrenze“ ist so **nicht** nachweisbar: in diesem Ausschnitt hatte der alte Shader unter 53° praktisch keine schneefreien Flächen (die Rest-Flecken
+von 1 % sind Randstreifen an der 53°-Grenze der neuen Kante). Was messbar besser wurde, sind die **Kanten** (Median unter 3 m → 5,5–8,5 m) und der Charakter der Steilflächen (unruhige statt harter Kante). Die klar
+abgegrenzten schneefreien Flächen auf Dennis' Screenshot kenne ich nicht; Kandidaten sind harte Steilkanten (jetzt weich) und die rechteckig wirkenden Uferstreifen an Seen (`above_water` je Vertex, Zellraster, **nicht verändert**).
+Der Shader lässt steile Flanken (> 54°) jetzt **stärker** schneefrei als vorher (vorher haftete Schnee bis ~70° mit Streifen): im Render `62_snow_patches_after.png` sind die Wände dunkler als in `…_before.png`. Entscheidung bei Dennis,
+ob er das so will (Ticket: „Steilflächen über 55° dürfen schneefrei bleiben“). Draw-Calls/Bildzeit unberührt (nur Shader-Zweige); `tools/test.sh` grün.
+
+
 ## T81 — Werkzeug beim Schwimmen wegpacken
 
 Wunsch: Im Wasser keine Axt und keine Fackel in der Hand — unrealistisch.

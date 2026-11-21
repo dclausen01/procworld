@@ -13,9 +13,10 @@ uniform float rock_start = 0.30;       // 1 - Normale.y, ab dem Fels beginnt
 uniform float snow_cover : hint_range(0.0, 1.0) = 0.0;   // T46: Schneedecke (Weather)
 uniform vec3 season_tint = vec3(1.0);                    // T47: Toenung gruener Flaechen (Seasons.veg_tint)
 uniform float season_snow_line = 1000.0;                 // T47: Schneegrenze (m); >= 164 = Gelaende wie bisher
+uniform bool snow_legacy = false;      // T80: Schneeformeln vor T80 (Vergleichsrender)
 uniform float detail_on = 1.0;         // 0 = nur Vertex-Farbe (Vergleichsrender)
 
-uniform int debug_mode = 0;            // 1 = Felsanteil, 2 = Sandanteil als Emission (Abnahme-Render)
+uniform int debug_mode = 0;            // 1 = Felsanteil, 2 = Sandanteil, 3 (T80) = Schnee/Normale.y/Hoehe ueber Wasser (/100) als RGB-Emission (Abnahme-Render)
 
 // T66: gebaute Bodenplatten blenden das Gelaende darueber aus (Grundflaeche xz in clip_rect = (minx, minz, maxx, maxz),
 // Oberseite in clip_top). Nur Anzeige; die Hoehenkarte bleibt unveraendert, Abriss stellt das Gelaende wieder her.
@@ -117,20 +118,36 @@ void fragment() {
 	float mask_gain = 10.0 + 60.0 * clamp(season_tint.r - 1.0, 0.0, 1.0);
 	float veg_mask = clamp((col.g - max(col.r, col.b)) * mask_gain, 0.0, 1.0);
 	col *= mix(vec3(1.0), season_tint, veg_mask);
+	// T80: Schnee haftet bis ~54 Grad (Normale.y >= 0,58) zusammenhaengend; nur darueber bleibt Fels frei, mit unruhiger Kante. Uebergaenge breit (Rauschen
+	// mit 3-10 m Zellen, weite smoothsteps) statt harter Kanten. `snow_legacy` schaltet die Formeln vor T80 fuer den Vergleichsrender ein.
+	float sn_lo = vnoise(wpos.xz * 0.22 + 311.0) * 0.6 + vnoise(wpos.xz * 0.09 + 71.0) * 0.4;   // 4-11 m
+	float ny_s = clamp(wnormal.y, 0.0, 1.0);
+	float adhere = smoothstep(0.28 + (sn_lo - 0.5) * 0.16, 0.50 + (sn_lo - 0.5) * 0.16, ny_s);   // voll bis ~54 Grad (ny >= 0,58), danach unruhige Kante bis ~78 Grad
+	float snow_a = 0.0;
+	float snow_b = 0.0;
 	if (season_snow_line < 164.0) {
 		// Winter: Schnee reicht bis zur gesenkten Schneegrenze (weiche Kante, Rauschen, nicht im Wasser)
 		float sn2 = vnoise(wpos.xz * 0.15 + 311.0);
 		float lined = smoothstep(season_snow_line - 8.0, season_snow_line + 14.0, wpos.y + (sn2 - 0.5) * 18.0);
-		float flat_ = smoothstep(0.08, 0.32, clamp(wnormal.y, 0.0, 1.0) + (sn2 - 0.5) * 0.3);   // haftet auch an steileren Haengen, nicht an Steilwaenden
-		col = mix(col, vec3(0.80, 0.84, 0.90), lined * flat_ * 0.92 * smoothstep(0.15, 0.6, above_water));
+		float flat_ = snow_legacy ? smoothstep(0.08, 0.32, ny_s + (sn2 - 0.5) * 0.3) : adhere;
+		snow_a = lined * flat_ * 0.92 * smoothstep(0.15, 0.6, above_water);
+		col = mix(col, vec3(0.80, 0.84, 0.90), snow_a);
 	}
 	if (snow_cover > 0.001) {
 		// T46: Schnee auf flachem Grund zuerst, hoehere Lagen frueher, Rauschkante; nicht im Wasser/Nassbereich.
-		float sn = vnoise(wpos.xz * 0.9 + 133.0) * 0.6 + vnoise(wpos.xz * 0.18 + 71.0) * 0.4;
-		float f = clamp(wnormal.y, 0.0, 1.0) * 0.75 + sn * 0.25 + clamp(wpos.y / 400.0, 0.0, 0.1);
-		float thr = mix(1.04, 0.35, snow_cover);
-		float amt = smoothstep(thr, thr + 0.08, f) * smoothstep(0.15, 0.6, above_water);
-		col = mix(col, vec3(0.80, 0.84, 0.90), amt * 0.96);
+		float amt;
+		if (snow_legacy) {
+			float sn = vnoise(wpos.xz * 0.9 + 133.0) * 0.6 + vnoise(wpos.xz * 0.18 + 71.0) * 0.4;
+			float f = clamp(wnormal.y, 0.0, 1.0) * 0.75 + sn * 0.25 + clamp(wpos.y / 400.0, 0.0, 0.1);
+			float thr = mix(1.04, 0.35, snow_cover);
+			amt = smoothstep(thr, thr + 0.08, f) * smoothstep(0.15, 0.6, above_water);
+		} else {
+			float f2 = adhere * 0.70 + sn_lo * 0.30 + clamp(wpos.y / 400.0, 0.0, 0.1);
+			float thr2 = mix(1.04, 0.35, snow_cover);
+			amt = smoothstep(thr2, thr2 + 0.30, f2) * smoothstep(0.15, 0.6, above_water);
+		}
+		snow_b = amt * 0.96;
+		col = mix(col, vec3(0.80, 0.84, 0.90), snow_b);
 	}
 	ALBEDO = col;
 	ROUGHNESS = 0.95;
@@ -139,5 +156,10 @@ void fragment() {
 		ALBEDO = vec3(0.0);
 		SPECULAR = 0.0;
 		EMISSION = vec3(debug_val);
+	}
+	if (debug_mode == 3) {
+		ALBEDO = vec3(0.0);
+		SPECULAR = 0.0;
+		EMISSION = vec3(1.0 - (1.0 - snow_a) * (1.0 - snow_b), ny_s, clamp(above_water / 100.0, 0.0, 1.0));
 	}
 }
