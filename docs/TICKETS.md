@@ -2137,3 +2137,30 @@ Abnahme:
 - Test: Abriss des Fensters erstattet die Fensterkosten (nicht die der Wand).
 - Blockieren und Regen-Abdeckung bleiben wie in T57 (Checks grün).
 - Render `58_window_in_wall` von innen und außen.
+
+
+## T76 — Saisonale Rohstoffe (nur in einer Jahreszeit erntbar)
+
+Idee von Dennis: Spezielle Rohstoffe, die es nur im Frühling, Sommer, Herbst oder
+Winter gibt — nur für besondere Anwendungen, nicht als Grundversorgung.
+
+Vorschlag (kann Dennis ändern):
+| Jahreszeit | Rohstoff | Quelle | wofür |
+|---|---|---|---|
+| Frühling | **Harz** | besondere Bäume (heller Stamm) | wasserfeste Faser, Bootsanstrich |
+| Sommer | **Honig** | Bienenkorb (nur Sommer) | Kerzen heller, Fackel länger |
+| Herbst | **Pilz** | Waldboden | Tinktur, heilt beim Ausruhen |
+| Winter | **Eiskristall** | Fels in Höhenlagen | Fenster klar, Laterne heller |
+
+Ziel: Die Jahreszeit wird spielrelevant, ohne die drei Grundmaterialien zu
+verkomplizieren. Diese vier sind **Zusatzstoffe** für je ein besonderes Rezept.
+
+Abnahme:
+- Jeder der vier Rohstoffe ist **nur** in seiner Jahreszeit erntbar (Test über
+  simulierte Jahreszeiten: außerhalb 0, innerhalb > 0).
+- Sie erscheinen im Inventar getrennt von Holz/Stein/Faser und zählen nicht ins
+  Grundlimit.
+- Je ein Rezept verbraucht genau einen dieser Stoffe (Rezeptliste erweitert,
+  Panel zeigt die Jahreszeit als Grund, wenn nicht verfügbar).
+- Ohne den Stoff bleibt das Grundspiel vollständig (kein Rezept der Stufen 0–3
+  verlangt ihn).
