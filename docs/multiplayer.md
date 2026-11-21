@@ -181,3 +181,31 @@ ständige Simulation auf dem Server.
   zählt, Lebenspunkte laufen nur beim Besitzer.
 - **Kreaturen hinter Wänden** sehen heute durch Mauern (bekannte Grenze). Im Koop
   fällt das stärker auf, weil zwei Spieler unterschiedliche Sicht haben.
+
+
+## Spawn und Gegner-Vielfalt (Nachtrag Dennis, 21.11.2026)
+
+### Spawn beim ersten Beitritt
+- Alle Spieler starten **im selben Gebiet** (gleicher Landstrich, damit man sich
+  findet), aber **nicht auf derselben Position**.
+- Regel: Server verteilt Spawnpunkte auf einem Ring um den Startpunkt, mit
+  Mindestabstand (Vorschlag 12 m) zwischen zwei Spielern; jeder Punkt auf Land
+  über Wasser, begehbar.
+- Wer später beitritt, bekommt seinen eigenen Punkt nach derselben Regel.
+- **Das Bett bestimmt danach jeder selbst** — kein Server-Einfluss.
+
+### Gegner-Vielfalt (später, aber jetzt schon mitdenken)
+A+B+Checksum trägt auch mehr Gegnertypen, weil nur Ereignisse übertragen werden.
+Geplant:
+- **Mehrere Typen** mit eigenen Regeln (Tempo, Sichtweite, Lichtscheu, Lebenspunkte).
+- **Bergriese**: sehr groß, langsam, viele Lebenspunkte, **Flächenschaden** —
+  trifft alles im Umkreis, unabhängig von der Blickrichtung.
+- Flächenschaden braucht eine **Schadensquelle mit Radius** statt eines einzelnen
+  Ziels; das ist auch für Koop wichtig, weil sonst „wer wurde getroffen" wieder
+  verhandelt werden muss. Der Besitzer der Kreatur berechnet den Radius-Treffer
+  und meldet ihn als Ereignis an alle.
+
+**Was der Riese kostet:** Animation und Trefferflächen sind einfach (Boxen), aber
+er braucht eine eigene Zustandsmaschine (Aufstehen, Schreiten, Schlag mit
+Vorwarnung). Der Vorwarnschritt ist Pflicht — Flächenschaden ohne Ankündigung
+fühlt sich unfair an.
