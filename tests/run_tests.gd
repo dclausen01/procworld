@@ -64,6 +64,7 @@ func _initialize() -> void:
 	_test_wildlife()
 	await _test_hand_tool()
 	await _test_lantern()
+	await _test_tool_swimming()
 	await _test_creatures()
 	_test_weather()
 	_test_snow_vegetation()
@@ -5020,6 +5021,66 @@ func _test_creatures() -> void:
 
 ## T59: Werkzeug in der Hand: Herstellen (Werkbank, Kosten), Handplatz (Q), Hieb (Winkel ueber die Dauer, Rueckkehr), Erntedauer ohne/mit Axt,
 ## Fackel leuchtet nachts, Spielstand, HUD und Panel.
+## T81: Werkzeug im tiefen Wasser wegstecken (~0,3 s), an Land dasselbe wieder in der Hand, Fackel im Wasser dunkel, Ernten mit leerer Hand.
+func _test_tool_swimming() -> void:
+	await _settle(2)
+	var f := _field(1337)
+	var s := _flat_spot(f)
+	var rig := _input_rig(f, snappedf(s.x, 2.0), snappedf(s.y, 2.0))
+	var player: PlayerController = rig["player"]
+	var b: Builder = rig["builder"]
+	b.active = false
+	b.player = player
+	var hand := HandTool.new()
+	hand.setup(b.inventory, b, player.camera)
+	hand.player = player
+	hand.owned[&"axe"] = true
+	hand.owned[&"torch"] = true
+	var tod := TimeOfDay.new()
+	for tool in [&"axe", &"torch"]:
+		hand.select(tool)
+		hand.set_daylight(tod.daylight(22.0))
+		var lit_before := hand.light_energy()
+		var dropped := []
+		player.swimming = true
+		for i in 6:
+			hand.advance(0.1)   # 0,6 s im Wasser
+			dropped.append(hand._pivot.position.y)
+		_expect(hand.current == &"" and hand.stowed == tool and hand.current_name() == "leer", "T81: %s im Wasser nicht weggesteckt (Hand '%s', stowed '%s')" % [tool, hand.current, hand.stowed])
+		_expect(is_zero_approx(hand.light_energy()) and (tool != &"torch" or lit_before > 0.0), "T81: Fackel leuchtet im Wasser (%.2f, an Land %.2f)" % [hand.light_energy(), lit_before])
+		# Uebergang: Modell sinkt stetig ueber ~0,3 s (kein Sprung)
+		var max_step := 0.0
+		for i in range(1, 3):
+			max_step = maxf(max_step, absf(float(dropped[i]) - float(dropped[i - 1])))
+		_expect(float(dropped[0]) < HandTool.REST_POS.y - 0.05 and float(dropped[2]) <= float(dropped[0]) and max_step < HandTool.STOW_DROP * 0.8, "T81: Uebergang %s" % str(dropped.map(func(v): return snappedf(v, 0.01))))
+		# Cycle im Wasser tut nichts
+		_expect(hand.cycle() == &"" and hand.current == &"", "T81: Q im Wasser nimmt ein Werkzeug")
+		# Spielstand im Wasser: das weggesteckte Werkzeug zaehlt
+		_expect(hand.current_or_stowed() == tool, "T81: Spielstand-Werkzeug")
+		# an Land: dasselbe Werkzeug zurueck
+		player.swimming = false
+		for i in 6:
+			hand.advance(0.1)
+		_expect(hand.current == tool and hand.stowed == &"" and absf(hand._pivot.position.y - HandTool.REST_POS.y) < 0.001, "T81: %s nach dem Wasser nicht zurueck (Hand '%s')" % [tool, hand.current])
+	# leere Hand bleibt leer
+	hand.select(&"")
+	player.swimming = true
+	for i in 5:
+		hand.advance(0.1)
+	player.swimming = false
+	for i in 5:
+		hand.advance(0.1)
+	_expect(hand.current == &"" and hand.stowed == &"", "T81: leere Hand wurde gefuellt")
+	# Ernten im Wasser: leere Hand, Dauer wie ohne Werkzeug
+	hand.select(&"axe")
+	player.swimming = true
+	for i in 5:
+		hand.advance(0.1)
+	_expect(hand.harvest_time(&"wood") == HandTool.HARVEST_BARE_S and hand.attack_damage() == 0, "T81: Ernten im Wasser (Dauer %.1f s)" % hand.harvest_time(&"wood"))
+	print("INFO T81: Wegstecken in %.1f s (Absenkung %.2f m), Fackel im Wasser Energie 0, Hand nach dem Wasser wieder gefuellt" % [HandTool.STOW_S, HandTool.STOW_DROP])
+	tod.free()
+	hand.free()
+
 ## T72: Handlaterne: Verwitterte Karte noetig, Kosten exakt, leuchtet nachts schwaecher als die Fackel, belegt keinen Handplatz (Axt erntet weiter).
 func _test_lantern() -> void:
 	await _settle(2)

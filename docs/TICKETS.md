@@ -2526,6 +2526,15 @@ Abnahme:
 - Ernten im Wasser ist weiterhin möglich (leere Hand, zeitgesteuert).
 - Kein Sprung im Bild beim Wechsel (Übergang über ~0,3 s).
 
+### T81 — Umsetzung und Bericht
+
+`HandTool.update_water(swimming, dt)` (von `advance`, liest `player.swimming` = tiefes Wasser ab 1,1 m): Beim Schwimmen sinkt das Ansichtsmodell über 0,3 s um 0,55 m, danach ist die Hand leer; das Werkzeug steht in `stowed`.
+Verlässt der Spieler das Wasser, kommt **dasselbe Werkzeug sofort** zurück und hebt sich über 0,3 s. Die Handfackel brennt im Wasser nicht (`light_energy` 0, schon ab Beginn des Schwimmens); Q wechselt im Wasser nichts
+(„Im Wasser bleibt die Hand leer“); Ernten im Wasser läuft mit leerer Hand (1,2 s, Schaden 0); leere Hand bleibt leer. Spielstand: das weggesteckte Werkzeug zählt als in der Hand (`current_or_stowed`).
+Test `_test_tool_swimming` (`tools/test.sh` grün) für Axt und Fackel: nach 0,6 s Hand leer und `stowed` richtig, Fackel dunkel (Energie 0, an Land > 0), Absenkung stetig (kein Sprung), Q ohne Wirkung, an Land dasselbe Werkzeug mit Modell
+in Ruheposition, leere Hand bleibt leer, Ernten mit leerer Hand. **Nicht geprüft:** in der echten Szene (Render); der Test setzt `player.swimming` direkt, die Kopplung läuft über `hand.player` in `world.gd`.
+
+
 ## T82 — Bodenplatten: Dicke und Unterbau
 
 Zwei Befunde: (a) Platten am Hang sind von unten/der Seite durchsichtig, (b) sie

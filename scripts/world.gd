@@ -146,6 +146,7 @@ func _spawn_player() -> void:
 	vitals.fainted.connect(_on_faint)
 	hand = HandTool.new()   # T59: Werkzeug in der Hand (Ansichtsmodell an der Kamera)
 	hand.setup(inventory, builder, player.camera)
+	hand.player = player   # T81: Werkzeug im tiefen Wasser wegstecken
 	gathering.hand = hand
 	gathering.timed = true
 	creatures.hand = hand

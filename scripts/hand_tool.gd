@@ -45,6 +45,13 @@ var _night := 1.0
 var _pivot: Node3D
 var _models := {}
 var _flame_light: OmniLight3D
+## T81: Im tiefen Wasser wird das Werkzeug in ~0,3 s weggesteckt (Hand leer) und beim Verlassen wieder hervorgeholt. `stowed` merkt das Werkzeug.
+const STOW_S := 0.3
+const STOW_DROP := 0.55   ## so weit sinkt das Ansichtsmodell beim Wegstecken (m)
+var player: PlayerController
+var stowed: StringName = &""
+var swimming_now := false
+var _stow_phase := 0.0
 var _lantern: Node3D
 var _lantern_light: OmniLight3D
 
@@ -68,6 +75,9 @@ func current_name() -> String:
 ## Naechstes Werkzeug im Handplatz: leer, dann die hergestellten in ORDER, dann wieder leer.
 ## T62: Die Fackel gibt es nur als ein Rezept: beim ersten Q wird sie dazu hergestellt (Kosten des Rezepts `torch`), falls moeglich.
 func cycle() -> StringName:
+	if swimming_now:
+		notice.emit("Im Wasser bleibt die Hand leer")
+		return current
 	var seq: Array[StringName] = [&""]
 	for id in ORDER:
 		if owned.has(id) or id == &"torch":   # die Fackel immer: sie wird beim Wechsel hergestellt
@@ -169,7 +179,39 @@ func swing_angle() -> float:
 		return 0.0
 	return SWING_PEAK[current] * sin(PI * clampf(_swing_t / SWING_S, 0.0, 1.0))
 
+## T81: Schwimmzustand melden (von der Welt je Bild). Beim Schwimmen sinkt das Modell ueber STOW_S, danach ist die Hand leer (Werkzeug in `stowed`);
+## an Land kommt dasselbe Werkzeug sofort wieder in die Hand und hebt sich ueber STOW_S.
+func update_water(swimming: bool, dt: float) -> void:
+	if swimming != swimming_now:
+		swimming_now = swimming
+		_apply()   # Fackellicht aus/an
+	if swimming:
+		if current != &"" and stowed == &"":
+			stowed = current   # Wegstecken beginnt; die Hand bleibt waehrend des Absenkens belegt
+		if stowed != &"":
+			_stow_phase = minf(_stow_phase + dt / STOW_S, 1.0)
+			if _stow_phase >= 1.0 and current != &"":
+				current = &""
+				_apply()
+				changed.emit()
+	else:
+		if stowed != &"":
+			var back := stowed
+			stowed = &""
+			if current == &"" and owned.has(back):
+				current = back
+				_apply()
+				changed.emit()
+		_stow_phase = maxf(_stow_phase - dt / STOW_S, 0.0)
+	_pose()
+
+## Werkzeug fuer den Spielstand: das weggesteckte zaehlt als in der Hand.
+func current_or_stowed() -> StringName:
+	return stowed if stowed != &"" else current
+
 func advance(dt: float) -> void:
+	if player != null:
+		update_water(player.swimming, dt)
 	if _swing_t >= 0.0:
 		_swing_t += dt
 		if _strike and not _struck and _swing_t >= SWING_S * 0.5:
@@ -204,7 +246,7 @@ func lantern_energy() -> float:
 
 ## Lichtstaerke der Fackel in der Hand (0 = aus oder keine Fackel gehalten).
 func light_energy() -> float:
-	return _flame_light.light_energy if _flame_light != null and current == &"torch" else 0.0
+	return _flame_light.light_energy if _flame_light != null and current == &"torch" and not swimming_now else 0.0
 
 # ---------------------------------------------------------------- Ansichtsmodell
 
@@ -274,8 +316,9 @@ func _apply() -> void:
 	for id in _models:
 		(_models[id] as Node3D).visible = id == current
 	if _flame_light != null:
-		_flame_light.light_energy = TORCH_ENERGY * _night if current == &"torch" else 0.0
-		_flame_light.visible = current == &"torch" and _night > 0.01
+		var lit := current == &"torch" and not swimming_now   # T81: im Wasser brennt die Fackel nicht
+		_flame_light.light_energy = TORCH_ENERGY * _night if lit else 0.0
+		_flame_light.visible = lit and _night > 0.01
 	if _lantern != null:
 		var has := owned.has(&"lantern")
 		_lantern.visible = has
@@ -286,6 +329,6 @@ func _apply() -> void:
 func _pose() -> void:
 	if _pivot == null:
 		return
-	_pivot.position = REST_POS
+	_pivot.position = REST_POS + Vector3(0.0, -STOW_DROP * smoothstep(0.0, 1.0, _stow_phase), 0.0)
 	_pivot.scale = Vector3.ONE * 0.75
 	_pivot.rotation = REST_ROT + Vector3(-swing_angle(), 0.0, 0.0)
