@@ -52,3 +52,49 @@ Desync-Fehler sind die teuerste Fehlerklasse in Spielen: Sie treten selten,
 unregelmäßig und nur bei mehreren Spielern auf — also genau dort, wo unsere
 Prüfautomatik (Tests, Renderchecks) nicht greift. Das ist der Grund, Stufe 2
 hinten anzustellen.
+
+
+## Dennis' Modell (21.11.2026) — „vertrauenswürdiger Client"
+
+Entscheidung: Jeder Client verwaltet **sein Inventar selbst**. Der Server bekommt
+nur Basisdaten. Das ist der Grund, warum das Modell bezahlbar ist.
+
+### Was der Server hält
+| Größe | Rate | Bemerkung |
+|---|---|---|
+| Seed / Welt-ID | einmal | Welt ist deterministisch, jeder Client baut sie selbst |
+| Uhrzeit, Tag, Jahreszeit | 1 Hz | **muss** vom Server kommen, sonst baut einer im Winter |
+| Spielerposition + Blick | 10–15 Hz | reine Anzeige, keine Prüfung |
+| Gesetzte Module | bei Änderung | mit Position, Ausrichtung, **Erbauer-ID** |
+| Türschlösser | bei Änderung | welcher Spieler die Tür öffnen darf |
+| Handelsangebote | bei Aktion | Vermittlung, beide bestätigen |
+
+### Was der Client hält
+- Inventar (client-autoritativ), Materialprüfung lokal beim Bauen.
+- Eigene Erntevorgänge, Tageszeit-Anzeige (vom Server), UI.
+
+### Regeln
+1. Jeder darf bauen, wo frei ist. Zwei gleichzeitig auf dieselbe Zelle: der erste
+   gewinnt, der zweite bekommt „besetzt" — kein Materialverlust.
+2. **Abriss nur eigener Module.** Fremde Module lassen sich nicht entfernen.
+3. **Schloss in der Tür:** Der Erbauer kann sie abschließen; nur er öffnet sie
+   danach. Andere sehen „verschlossen".
+4. Tausch von Ressourcen über ein zweiseitiges Angebot (beide bestätigen).
+
+### Preis dieser Einfachheit
+- **Kein Betrugsschutz.** Ein veränderter Client kann sich Material geben, fliegen
+  oder Module ohne Kosten setzen. Für Freunde, Familie und Unterricht ist das
+  vertretbar; für Fremde im offenen Netz nicht.
+- **Kein Server-Rollback** bei Streit: Wenn jemand Unsinn baut, hilft nur ein
+  Eingriff am Spielstand.
+- **Kreaturen und Tiere** bleiben vorerst lokal — zwei Spieler sehen verschiedene
+  Monster. Das ist die einzige Stelle, an der Koop sich „falsch" anfühlen wird.
+
+### Reihenfolge
+1. **T1: Gemeinsame Welt, abwechselnd** (Server hält nur den Spielstand).
+2. **T2: Gleichzeitig, nur Positionen** — man sieht sich laufen, baut aber lokal.
+   Damit ist die Netzwerkschicht bewiesen, bevor Regeln dazukommen.
+3. **T3: Module mit Erbauer-ID** — gemeinsame Bauten, Abriss nur eigener.
+4. **T4: Türschlösser.**
+5. **T5: Handel.**
+6. Später, wenn gewünscht: Server-autoritative Kreaturen.
