@@ -2434,6 +2434,19 @@ Abnahme:
 - Render `60_climb`: Spieler an einer steilen Flanke.
 
 
+### T78 — Umsetzung und Bericht
+
+`HandTool.TOOLS[&"climbing"]` („Kletterausruestung“, Steigeisen + Seil als ein Tragewerkzeug wie die Laterne; 3 Stein + 4 Faser + 1 Holz; Fundstück Verwitterte Karte; im Werkzeug-Block des Panels).
+`PlayerController`: mit `can_climb` (die Welt setzt es aus dem Besitz) werden Schritte an Flanken bis **65°** (`CLIMB_MAX_SLOPE` = tan 65°) erlaubt, aber nur mit **35 %** der Schrittweite (`CLIMB_FACTOR`);
+steiler bleibt gesperrt, im Wasser und an Bauten ändert sich nichts (die Bauten-Pfade `on_floor`/`push_out` bleiben vor der Kletterregel). Ausdauer gibt es im Spiel nicht, also keine; die Zeit ist das Tempo.
+Test `_test_climbing` (`tools/test.sh` grün; künstliche Rampe als Höhenfeld): Laufen 5,04 m/s; 40°-Hang läuft normal; **55° ohne Ausrüstung gesperrt (0,0 m in 2 s)**, mit Ausrüstung **1,76 m/s (Faktor 0,35)** und
+sie kommt hinauf; 64° geht (3,5 m in 2 s), **70° bleibt gesperrt**; im Wasser kein Klettern; Rezept/Freischaltung („Fundstueck fehlt: Verwitterte Karte“, Stufe 5).
+`tools/climb_check.sh` (Render `60_climb.png`, echte Welt, Flanke mit 52–63° auf den ersten 8 m): ohne Ausrüstung 0,00 m in 2 s, mit Ausrüstung 4,4 m horizontal und 7,5 m höher in 2,5 s.
+**Grenzen:** Der Spieler hat kein Körpermodell, im Bild ist nur die Flanke aus der Kamera zu sehen. **Bekannte Lücke (T2, nicht neu):** An einer **diagonalen** Flanke von ~55° erlaubt die Achsen-Rutschbewegung
+(`_move_horizontal` probiert zuletzt nur x, dann nur z) ein Hochlaufen ohne Ausrüstung, weil die Achsenkomponente der Steigung ≤ 1 ist; die Abnahme ist deshalb an achsparallelen Flanken geprüft. Ein Fix
+(Steigung entlang der Bewegungsrichtung statt je Achse) würde das Laufverhalten insgesamt ändern und wurde nicht angefasst — Entscheidung bei Dennis.
+
+
 # M12 — Achte Spielrunde (21.11.2026, spät)
 
 ## T79 — Textur für Ruinen und alles übrige Bauteile

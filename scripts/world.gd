@@ -280,6 +280,7 @@ func _process(delta: float) -> void:
 	if player != null and explore_map != null:
 		explore_map.reveal(player.global_position.x, player.global_position.z)   # T71: Weg aufdecken
 		compass.set_state(player.yaw, has_map())
+		player.can_climb = hand != null and hand.owned.has(&"climbing")   # T78
 	if player != null:
 		_autosave_t += delta
 		if _autosave_t >= AUTOSAVE_S:

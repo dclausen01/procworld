@@ -14,10 +14,12 @@ const TOOLS := {
 	&"axe": {"name": "Axt", "cost": {&"wood": 3, &"stone": 2}, "unlock": {"art": &"werkbank"}},
 	&"torch": {"name": "Fackel", "recipe": &"torch"},
 	## T72: Handlaterne. `carry`: wird getragen, nicht in die Hand genommen (kein Handplatz, nicht im Q-Wechsel); die Hand bleibt frei fuer die Axt.
+	## T78: Kletterausruestung (Steigeisen + Seil), getragen wie die Laterne: Flanken bis 65 Grad langsam erklimmbar (PlayerController.can_climb).
+	&"climbing": {"name": "Kletterausruestung", "cost": {&"stone": 3, &"fiber": 4, &"wood": 1}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "carry": true},
 	&"lantern": {"name": "Handlaterne", "cost": {&"wood": 2, &"fiber": 1, &"wax": 1}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "carry": true},   ## T62: kein eigenes Rezept, Kosten/Freischaltung kommen vom Bau-Rezept `torch` (data/recipes.gd)
 }
 const ORDER: Array[StringName] = [&"axe", &"torch"]
-const PANEL_ORDER: Array[StringName] = [&"axe", &"lantern"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
+const PANEL_ORDER: Array[StringName] = [&"axe", &"lantern", &"climbing"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
 const DAMAGE := {&"axe": 2, &"torch": 1}   ## T61: Schaden je Hieb (Kreatur: 6 Trefferpunkte)
 const SWING_S := 0.4                 ## Dauer eines Hiebs
 const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5}   ## groesster Ausschlag (rad) um die Querachse

@@ -57,6 +57,7 @@ func _initialize() -> void:
 	_test_boat()
 	_test_seasonal_materials()
 	_test_gentle_terrain()
+	await _test_climbing()
 	await _test_wax_seasons()
 	_test_walltorch()
 	await _test_window()
@@ -3756,6 +3757,67 @@ func _test_furniture() -> void:
 	_expect(b.remove(uc2) and inv.count(&"wood") == 28 + 3, "T44: Stuhl-Abriss erstattet nicht (Holz %d)" % inv.count(&"wood"))
 	print("INFO T44: Tisch 6 Holz, Stuhl 3 Holz (Stufe 1, Werkbank); Tischplatte %.2f x %.2f m, Hoehe %.2f m, Stuhl %.2f m" % [1.6, 0.9, Recipes.height(Recipes.find(&"table")), Recipes.height(Recipes.find(&"chair"))])
 
+
+## T78: Kletterausruestung (Rezept, nur mit Verwitterter Karte) und Klettern: 55-Grad-Flanke ohne Ausruestung gesperrt, mit Ausruestung langsam machbar, > 65 Grad gesperrt.
+func _ramp_field(slope: float) -> HeightField:
+	var cfg := WorldConfig.new()
+	cfg.resolution = 64
+	cfg.size_m = 126.0
+	var f := _field_from(cfg)
+	var n := cfg.resolution
+	for j in n:
+		for i in n:
+			f.heights[j * n + i] = 100.0 + slope * maxf(0.0, (j - n * 0.5) * f.cell)   # steigt nach +z ab Kartenmitte
+	f.water_level = -1000.0
+	f.lake_map.lake_id.fill(-1)
+	return f
+
+func _climb(f: HeightField, with_gear: bool, seconds: float) -> Dictionary:
+	var pl := PlayerController.new()
+	pl.setup(f, null)
+	pl.can_climb = with_gear
+	pl.place_at(0.0, 0.0)
+	pl.yaw = PI   # Blick nach +z (bergauf)
+	var any_climb := false
+	for i in int(seconds * 60.0):
+		pl.step(1.0 / 60.0, Vector2(0, 1), false, false)
+		any_climb = any_climb or pl.climbing
+	var out := {"dz": pl.position.z, "y": pl.position.y, "climbed": any_climb}
+	pl.free()
+	return out
+
+func _test_climbing() -> void:
+	# Rezept: Tragewerkzeug, nur mit Verwitterter Karte, Kosten exakt
+	var r := HandTool.recipe(&"climbing")
+	_expect(HandTool.TOOLS[&"climbing"]["carry"] and r["cost"] == {&"stone": 3, &"fiber": 4, &"wood": 1} and Unlocks.stage(r) == 5, "T78: Rezept (Stufe %d, Kosten %s)" % [Unlocks.stage(r), str(r["cost"])])
+	_expect(not Unlocks.check(r, {"funde": {}})["ok"] and Unlocks.check(r, {"funde": {}})["reason"] == "Fundstueck fehlt: Verwitterte Karte" and Unlocks.check(r, {"funde": {&"verwitterte_karte": true}})["ok"], "T78: Freischaltung")
+	var flat := _climb(_ramp_field(0.0), false, 2.0)
+	var walk_speed: float = (flat["dz"] - 0.0) / 2.0
+	var gentle := _climb(_ramp_field(tan(deg_to_rad(40.0))), false, 2.0)
+	var steep := tan(deg_to_rad(55.0))
+	var no_gear := _climb(_ramp_field(steep), false, 2.0)
+	var gear := _climb(_ramp_field(steep), true, 2.0)
+	var wall := _climb(_ramp_field(tan(deg_to_rad(70.0))), true, 2.0)
+	var edge := _climb(_ramp_field(tan(deg_to_rad(64.0))), true, 2.0)
+	var gear_speed: float = gear["dz"] / 2.0
+	_expect(gentle["dz"] / 2.0 > walk_speed * 0.6 and not gentle["climbed"], "T78: 40-Grad-Hang laeuft normal (%.2f m/s gegen %.2f)" % [gentle["dz"] / 2.0, walk_speed])
+	_expect(absf(no_gear["dz"]) < 0.2 and not no_gear["climbed"], "T78: 55 Grad ohne Ausruestung nicht gesperrt (dz %.2f)" % no_gear["dz"])
+	_expect(gear["climbed"] and gear["dz"] > 1.0 and gear_speed < walk_speed * 0.5 and gear_speed > walk_speed * 0.15, "T78: 55 Grad mit Ausruestung %.2f m/s (Laufen %.2f), dz %.1f" % [gear_speed, walk_speed, gear["dz"]])
+	_expect(gear["y"] > 100.0 + 1.0, "T78: Spieler kam nicht hinauf (y %.2f)" % gear["y"])
+	_expect(edge["climbed"] and edge["dz"] > 1.0, "T78: 64 Grad mit Ausruestung nicht kletterbar (dz %.2f)" % edge["dz"])
+	_expect(absf(wall["dz"]) < 0.2 and not wall["climbed"], "T78: 70 Grad mit Ausruestung nicht gesperrt (dz %.2f)" % wall["dz"])
+	# Wasser: kein Klettern (Ausruestung aendert nichts)
+	var fw := _ramp_field(steep)
+	var pw := PlayerController.new()
+	pw.setup(fw, null)
+	pw.can_climb = true
+	pw.place_at(0.0, 0.0)
+	pw.in_water = true
+	var z0 := pw.position.z
+	pw._move_horizontal(Vector2(0, 0.1))
+	_expect(pw.position.z == z0 and not pw.climbing, "T78: Klettern im Wasser moeglich")
+	pw.free()
+	print("INFO T78: Laufen %.2f m/s, Klettern an 55 Grad %.2f m/s (Faktor %.2f, Ausdauer gibt es nicht), Grenze 65 Grad: 64 Grad geht (%.1f m in 2 s), 70 Grad nicht" % [walk_speed, gear_speed, gear_speed / walk_speed, edge["dz"]])
 
 ## T77: Gelaende sanfter: Anteil > 45 Grad sinkt um mindestens 35 %, echte Waende (> 60 Grad) und Gipfel (> 200 m) bleiben, Sektoren erreichbar, Seed bestimmt weiter alles.
 func _test_gentle_terrain() -> void:

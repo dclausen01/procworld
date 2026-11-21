@@ -15,6 +15,9 @@ const GRAVITY := 20.0
 const MOUSE_SENS := 0.0025
 ## Maximal begehbare Steigung (Höhe pro Meter), 1.0 = 45°. Steilere Flanken sperren.
 const MAX_SLOPE := 1.0
+## T78: Kletterausruestung (Steigeisen + Seil): Flanken bis 65 Grad, dort nur mit CLIMB_FACTOR des Tempos. Steiler bleibt gesperrt.
+const CLIMB_MAX_SLOPE := 2.1445069   # tan(65 Grad)
+const CLIMB_FACTOR := 0.35
 ## Ab dieser Wassertiefe schwimmt man, darunter watet man am Grund.
 const SWIM_DEPTH := 1.1
 const SWIM_SPEED := 2.0
@@ -57,6 +60,9 @@ var _gait_phase := 0.0
 ## T74: Ruderboot. `riding` = uid des Boots, in dem der Spieler sitzt (-1 = keins); Bewegung ersetzt dann step().
 var boats: Boats
 var riding := -1
+## T78: Kletterausruestung im Besitz (von der Welt gesetzt) und: kletterte der letzte Schritt?
+var can_climb := false
+var climbing := false
 
 ## Einsteigen: Boot in Reichweite und im Wasser. true bei Erfolg.
 func board_boat(uid: int) -> bool:
@@ -226,6 +232,7 @@ func _push_out_of_trees() -> void:
 ## als MAX_SLOPE über dem Fußpunkt liegt, wird gesperrt. Dann wird an der Wand
 ## entlang gerutscht (nur x oder nur z), sonst bleibt man stehen.
 func _move_horizontal(d: Vector2) -> void:
+	climbing = false
 	for cand: Vector2 in [d, Vector2(d.x, 0.0), Vector2(0.0, d.y)]:
 		var len := cand.length()
 		if len < 1e-6:
@@ -233,9 +240,16 @@ func _move_horizontal(d: Vector2) -> void:
 		var nx := position.x + cand.x
 		var nz := position.z + cand.y
 		var on_floor := builder != null and builder.surface_at(nx, nz, position.y + STEP_UP) >= terrain.height_at(nx, nz)
-		if on_floor or terrain.height_at(nx, nz) - position.y <= MAX_SLOPE * len + 0.001:
+		var rise := terrain.height_at(nx, nz) - position.y
+		if on_floor or rise <= MAX_SLOPE * len + 0.001:
 			position.x = nx
 			position.z = nz
+			return
+		# T78: mit Ausruestung steile Flanken (bis 65 Grad) langsam erklettern; nicht im Wasser, an Bauten aendert sich nichts (on_floor oben)
+		if can_climb and not in_water and not swimming and rise <= CLIMB_MAX_SLOPE * len + 0.001:
+			position.x += cand.x * CLIMB_FACTOR
+			position.z += cand.y * CLIMB_FACTOR
+			climbing = true
 			return
 
 func _unhandled_input(event: InputEvent) -> void:
