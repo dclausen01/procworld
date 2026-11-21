@@ -2585,6 +2585,16 @@ Abnahme:
 - Im Spiel wird der Pfad einmal kurz eingeblendet (damit man weiß, wo es liegt).
 
 
+### T83 — Umsetzung und Bericht
+
+`Photo.dir()` liefert `<Home>/ProcWorld` (`$HOME`, sonst `%USERPROFILE%`; fehlt beides, bleibt `user://photos`); `Photo.save` legt den Ordner an (`make_dir_recursive`) und überschreibt nie (Zähler `_2`, `_3`).
+Dateiname unverändert `procworld_<Seed>_<JJJJMMTT>_<HHMMSS>.png`. Im Spiel nennt das erste Foto einer Sitzung den Ordner („Foto gespeichert in /root/ProcWorld“), weitere nur „Foto gespeichert“.
+Test `_test_photo_home` (`tools/test.sh` grün): Ordner = `HOME`/ProcWorld (hier `/root/ProcWorld`), Zielordner existiert vorab nicht und wird angelegt, zweites Foto mit gleichem Namen überschreibt nichts, Name enthält Datum und Uhrzeit.
+`photo_check.gd` schreibt über `Photo.home_override` in einen Prüfordner (nicht in das echte `~/ProcWorld`). **Nicht geprüft:** macOS/Windows-Pfade (nur über die Umgebungsvariablen, auf Linux getestet).
+**Vorbestehender Befund:** Die Prüfung „Foto ohne HUD: Abweichung nur in den UI-Rechtecken“ in `tools/photo_check.sh` ist **schon vor T83 rot** (3178 Pixel außerhalb; am HEAD ohne meine Änderung gemessen). Ich habe Handwerkzeug-Anzeige und Fadenkreuz in die
+Rechteckliste aufgenommen (→ 1484 Pixel außerhalb), die restliche Quelle (vermutlich ein später dazugekommenes HUD-Element) aber nicht gefunden; die übrigen Fotoprüfungen laufen grün.
+
+
 ## T84 — Lücken am Rand der Welt (offenes Meer)
 
 Befund: Wer weit hinausschwimmt, sieht „offene Landschaftslücken".

@@ -331,6 +331,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			take_photo()
 
 var _photo_busy := false
+var _photo_path_shown := false
 var _hud_layer: CanvasLayer
 var crosshair: Crosshair
 var wildlife: Wildlife
@@ -367,8 +368,14 @@ func take_photo() -> String:
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	_hud_layer.visible = true
-	var path := Photo.save(img, Photo.DIR, Photo.filename(config.world_seed, Time.get_datetime_dict_from_system()))
-	_toast("Foto gespeichert: " + ProjectSettings.globalize_path(path) if path != "" else "Foto fehlgeschlagen")
+	var path := Photo.save(img, Photo.dir(), Photo.filename(config.world_seed, Time.get_datetime_dict_from_system()))
+	if path == "":
+		_toast("Foto fehlgeschlagen")
+	elif not _photo_path_shown:
+		_photo_path_shown = true   # T83: den Ordner einmal nennen, damit man weiss, wo die Fotos liegen
+		_toast("Foto gespeichert in " + ProjectSettings.globalize_path(path.get_base_dir()))
+	else:
+		_toast("Foto gespeichert")
 	_photo_busy = false
 	return path
 

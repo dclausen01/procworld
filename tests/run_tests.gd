@@ -78,6 +78,7 @@ func _initialize() -> void:
 	_test_feedback_logic()
 	_test_harvest_signal()
 	_test_photo()
+	_test_photo_home()
 	_test_ruins_placement()
 	_test_ruins_walls()
 	_test_landmarks()
@@ -1760,6 +1761,32 @@ func _test_harvest_signal() -> void:
 
 
 # ---------------------------------------------------------------- T30 Foto
+
+func _test_photo_home() -> void:
+	# ohne Override: <Home>/ProcWorld aus der Umgebung
+	Photo.home_override = ""
+	var env_home := OS.get_environment("HOME") if OS.get_environment("HOME") != "" else OS.get_environment("USERPROFILE")
+	_expect(env_home == "" or Photo.dir() == env_home.path_join("ProcWorld"), "T83: Fotoordner '%s' statt '%s/ProcWorld'" % [Photo.dir(), env_home])
+	_expect(Photo.dir().ends_with("/ProcWorld") or Photo.dir() == Photo.FALLBACK_DIR, "T83: Ordnername")
+	# Home-Pfad: Ordner wird angelegt, nie ueberschrieben, Name mit Datum und Uhrzeit
+	var fake_home := ProjectSettings.globalize_path("user://test_home")
+	Photo.home_override = fake_home
+	var dir := Photo.dir()
+	_expect(dir == fake_home + "/ProcWorld" and not DirAccess.dir_exists_absolute(dir), "T83: Zielordner existiert vorab nicht (%s)" % dir)
+	var img := Image.create(32, 24, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.3, 0.5, 0.2))
+	var dt := {"year": 2026, "month": 11, "day": 21, "hour": 18, "minute": 3, "second": 7}
+	var name := Photo.filename(1337, dt)
+	var p1 := Photo.save(img, dir, name)
+	var p2 := Photo.save(img, dir, name)
+	_expect(p1 == dir + "/" + name and DirAccess.dir_exists_absolute(dir) and FileAccess.file_exists(p1), "T83: Foto im Home-Ordner angelegt (%s)" % p1)
+	_expect(p2 != p1 and FileAccess.file_exists(p2) and FileAccess.file_exists(p1) and name.contains("20261121_180307"), "T83: zweites Foto ueberschreibt (%s)" % p2)
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)
+	DirAccess.remove_absolute(fake_home)
+	Photo.home_override = ""
+	print("INFO T83: Fotoordner %s (aus HOME/USERPROFILE), Name %s" % [Photo.dir(), name])
 
 func _test_photo() -> void:
 	var dt := {"year": 2026, "month": 11, "day": 8, "hour": 7, "minute": 5, "second": 9}

@@ -3,7 +3,25 @@ extends RefCounted
 
 ## Foto-Taste: Dateinamen und Speichern. Die Aufnahme selbst (HUD aus, Frame abwarten) macht world.gd.
 
-const DIR := "user://photos"
+## T83: Fotos liegen im Home-Verzeichnis unter ProcWorld (Linux/macOS: $HOME, Windows: %USERPROFILE%), nicht im Spielordner. Fehlt das Home (ungewoehnliche Umgebung),
+## faellt es auf user://photos zurueck. `home_override` nur fuer Tests und Pruefskripte.
+const FOLDER := "ProcWorld"
+const FALLBACK_DIR := "user://photos"
+static var home_override := ""
+
+static func home() -> String:
+	if home_override != "":
+		return home_override
+	for key in ["HOME", "USERPROFILE"]:
+		var h := OS.get_environment(key)
+		if h != "":
+			return h
+	return ""
+
+## Fotoordner: <Home>/ProcWorld (wird beim Speichern angelegt).
+static func dir() -> String:
+	var h := home()
+	return h.path_join(FOLDER) if h != "" else FALLBACK_DIR
 
 ## procworld_<seed>_<JJJJMMTT>_<HHMMSS>.png aus einem Zeitwoerterbuch (Time.get_datetime_dict_from_system).
 static func filename(seed_v: int, dt: Dictionary) -> String:

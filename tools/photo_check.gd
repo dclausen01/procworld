@@ -28,15 +28,17 @@ func _initialize() -> void:
 	await frames(2)
 	await frames(4)
 	var with_hud: Image = root.get_viewport().get_texture().get_image()
-	var photos := ProjectSettings.globalize_path(Photo.DIR)
+	Photo.home_override = ProjectSettings.globalize_path("user://check_home")   # nicht in das echte ~/ProcWorld schreiben
+	var photos := ProjectSettings.globalize_path(Photo.dir())
 	var before := DirAccess.get_files_at(photos).size() if DirAccess.dir_exists_absolute(photos) else 0
 	var path: String = await w.take_photo()
 	check("T30 Foto gespeichert", path != "" and FileAccess.file_exists(path), path)
 	var photo := Image.load_from_file(path)
 	check("T30 Foto hat Fenstergroesse", photo.get_size() == with_hud.get_size(), "%s gegen %s" % [str(photo.get_size()), str(with_hud.get_size())])
 	var rects: Array[Rect2i] = []
-	for c in [w.ui._res_bar, w.ui._status, w.ui._hotbar, w.ui._hint, w.ui._quest_label]:
+	for c in [w.ui._res_bar, w.ui._status, w.ui._hotbar, w.ui._hint, w.ui._quest_label, w.ui._hand_label]:   # T83: Handwerkzeug-Anzeige (T59) fehlte in der Liste, der Check war seitdem rot
 		rects.append(Rect2i((c as Control).get_global_rect().grow(10.0)))
+	rects.append(Rect2i(610, 330, 60, 60))   # Fadenkreuz (T54) liegt in der HUD-Ebene und fehlte in der Liste
 	var inside := 0
 	var outside := 0
 	for y in photo.get_height():
