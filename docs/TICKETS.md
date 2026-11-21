@@ -2467,3 +2467,47 @@ Abnahme:
 - Test: Foto-Taste schreibt in den Home-Pfad; Ordner wird erzeugt.
 - Kein Überschreiben bestehender Bilder.
 - Im Spiel wird der Pfad einmal kurz eingeblendet (damit man weiß, wo es liegt).
+
+
+## T84 — Lücken am Rand der Welt (offenes Meer)
+
+Befund: Wer weit hinausschwimmt, sieht „offene Landschaftslücken".
+
+Verdacht (zu prüfen): Das Gelände ist ein Quadrat von etwa 1,1 km; das Wasser
+reicht 15 km. Am Rand endet das Geländemesh abrupt — man sieht die Schnittkante
+und dahinter nur Wasser. Das liest sich als Loch in der Landschaft.
+
+Ziel: Kein sichtbarer Rand. Das Gelände läuft unter Wasser aus, sodass nur Meer
+zu sehen ist, und der Nebel deckt den Übergang.
+
+Abnahme:
+- Test: Spieler 300 m außerhalb der Geländekante schwimmen — im Bild keine
+  Schnittkante, keine Lücke (Pixelmessung gegen ein reines Wasserbild).
+- Auch aus der Vogelperspektive (Render `65_world_edge`) keine Kante sichtbar.
+- Die Küstenlinie im Inneren bleibt unverändert (T26/T53-Checks grün).
+- Kosten: höchstens +2 % Bildzeit (Zusatzgeometrie nur am Rand).
+
+## T85 — Mehr Vielfalt für wenig Geld: Farbvarianz und weichere Kanten
+
+Wunsch: Landschaften sollen variabler wirken — Farbwerte mit minimalem
+Zufallsfaktor, auch in den Texturen; Ecken runder.
+
+Ziel (drei billige Hebel, keine neuen Assets):
+1. **Instanzfarben:** Bäume, Felsen, Büsche, Blumen bekommen je Instanz eine
+   leichte Farbabweichung (Helligkeit ±8 %, Farbton ±4°) — deterministisch aus dem
+   Seed, pro MultiMesh-Instanz.
+2. **Großflächige Geländefarbe:** Das Gelände bekommt zusätzlich zum feinen
+   Rauschen eine grobe Farbvariation über 80–200 m (Flecken von etwas wärmerem
+   oder kühlerem Grün).
+3. **Weichere Kanten:** Normalen der Bäume und Felsen werden geglättet
+   (Smooth-Shading statt flacher Facetten) und Kanten der Bau-Module leicht
+   angefast — ohne Polygonzahl zu erhöhen.
+
+Abnahme:
+- Test: Streuung der Instanzfarben messbar > 0 (Zahl im Bericht), deterministisch
+  bei gleichem Seed.
+- Render `66_variety_before` / `66_variety_after` derselben Pose: mittlere lokale
+  Farbstreuung steigt, Gesamthelligkeit ±5 %.
+- Draw-Calls unverändert, Bildzeit höchstens +5 %.
+- Die Bau-Module bleiben erkennbar kantig (kein „Gummi-Look"); Sichtprüfung durch
+  Dennis am Render.
