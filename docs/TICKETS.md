@@ -2511,3 +2511,29 @@ Abnahme:
 - Draw-Calls unverändert, Bildzeit höchstens +5 %.
 - Die Bau-Module bleiben erkennbar kantig (kein „Gummi-Look"); Sichtprüfung durch
   Dennis am Render.
+
+
+## T86 — Tiere bewegen sich weich statt abgehackt
+
+Befund: Die Bewegungen der Tiere wirken „extrem abgehackt"; Wunsch nach ein paar
+mehr „Animationsframes".
+
+Ursache-Hypothesen (zu prüfen, nicht zu raten):
+1. Die Position wird nur in Sprüngen gesetzt (z. B. an Gitterzellen gebunden oder
+   in größeren Zeitintervallen), statt weich interpoliert.
+2. Es gibt keine Drehung in Laufrichtung — die Box springt in neue Richtungen.
+3. Ohne Schrittbewegung (Auf/Ab, Neigen) wirkt jede gleichmäßige Bewegung starr.
+
+Ziel: Tiere laufen sichtbar flüssig — ohne echte Skelettanimation, aber mit
+Bewegungslebendigkeit.
+
+Abnahme:
+- Test: Position eines laufenden Tieres ändert sich pro Frame stetig — größter
+  Sprung zwischen zwei Frames unter 0,15 × (Geschwindigkeit × Framedauer × 10),
+  Zahl im Bericht.
+- Die Blickrichtung dreht gedämpft in die Laufrichtung (Winkeländerung pro Frame
+  unter 8°).
+- Beim Laufen gibt es eine leichte Auf-und-Ab-Bewegung (Amplitude im Bericht) und
+  beim Stehen keine.
+- Bei Flucht ist der Takt schneller als beim Gehen (Zahlen im Bericht).
+- Render `67_animal_run` (drei Aufnahmen kurz hintereinander, Bewegung sichtbar).
