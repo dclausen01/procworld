@@ -83,3 +83,25 @@ die Ereignisschicht da, auf der er aufsetzt, und wir wissen, wie Koop sich
 anfühlt. Zwischenlösung, falls du ihn früher willst: **Trefferwurf ohne
 Flugkurve** (kurze Reichweite, sichtbarer Pfeilstrich) — ein Tag, aber es fühlt
 sich deutlich weniger nach Bogen an.
+
+
+## Fernkampf-Block (später, Entscheidung Dennis 21.11.2026)
+
+Bogen **ganz am Ende** — nach Tech-Zweigen und Multiplayer-Stufe 1. Pfeile sind
+Verbrauchsmaterial (2 Holz + 1 Faser → 4 Pfeile), Aufsammeln möglich.
+
+**Schild gehört dazu, nicht danach.** Ohne Schild wäre der Bogen eine
+Einbahnstraße: Man schießt, kommt aber nicht an die Kreatur heran, ohne Schaden
+zu nehmen.
+
+Skizze Schild (noch nicht entschieden):
+- Rezept der Werkzeugstufe (3 Holz + 1 Faser).
+- Rechtsklick bzw. eigene Taste hält es vor den Körper; es blockt **nur den
+  Kegel von vorn** (passt zum Schadensmodell) und bremst das Gehen.
+- Kein Parieren, kein Kontern, keine Ausdauer in v1 — halten, blocken, loslassen.
+- Im Koop: Ein blockender Spieler meldet nur „blockt" als Zustand; die
+  Schadensentscheidung bleibt beim Besitzer der Kreatur.
+
+**Reihenfolge im Fernkampf-Block:** Schild → Bogen → Gegner-Antworten (Deckung,
+schnelle Annäherung, eigene Fernangriffe). Der letzte Punkt ist Designarbeit und
+entscheidet, ob der Bogen das Spiel bereichert oder kaputt macht.
