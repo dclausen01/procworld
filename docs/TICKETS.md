@@ -2592,3 +2592,31 @@ Abnahme:
   Abweichung unter 1 cm über 100 Frames).
 - Ladezeit beim Start unter 10 s, Speicher im Bericht.
 - Render `69_world_far` aus großer Höhe mit mehreren Inseln.
+
+
+## T89 — Tür reagiert sofort und bekommt einen Knauf
+
+Befund: Das Öffnen und Schließen der Tür fühlt sich hakelig an, sie „reagiert oft
+nicht so schnell". Und: Ohne Knauf sieht sie aus wie „ein Stück Holzwand, das
+schwingt".
+
+Ziel:
+1. **Sofortige Reaktion:** Ein Tastendruck schaltet den Türzustand **im selben
+   Bild** um; die Schwenkbewegung ist nur noch Optik, kein Wartezustand.
+2. **Großzügiges Zielen:** Türen lassen sich von beiden Seiten und mit größerer
+   Winkel-/Abstandstoleranz treffen als andere Objekte — Türen sind schmal, man
+   zielt schlecht darauf.
+3. **Kein Flackern:** Zweimal schnell drücken schaltet nicht hin und zurück
+   (Sperrzeit ~0,4 s).
+4. **Knauf:** Ein kleiner Griff auf beiden Seiten der Tür, sichtbar von innen und
+   außen.
+
+Abnahme:
+- Test: Tastendruck ändert den Zustand im selben Frame (Zustand vor/nach dem
+  Aufruf, nicht erst nach der Animation).
+- Test: Tür aus 4 m Entfernung und 20° neben der Mitte lässt sich noch schalten
+  (Toleranzen im Bericht).
+- Test: zwei Eingaben im Abstand von 0,1 s führen zu **einem** Umschalten.
+- Knauf im Render sichtbar (`70_door_knob`, von beiden Seiten), höchstens ein
+  zusätzliches Mesh je Tür.
+- Die Kollision folgt weiterhin dem Zustand (offen passierbar, geschlossen nicht).
