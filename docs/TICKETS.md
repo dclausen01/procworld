@@ -2083,3 +2083,37 @@ Abnahme:
   (Test: Hieb mit Laterne im Gepäck erntet).
 - Lichtradius im Bericht, kleiner als die Fackel.
 - Render `55_lantern_night`.
+
+
+## T73 — Blumen im Winter aus, ungleichmäßiger verteilt
+
+Wunsch: Im Winter sollen keine Blumen stehen, und die Verteilung soll
+ungleichmäßiger sein (Flecken statt gleichmäßigem Teppich).
+
+Ziel: Blumen folgen der Jahreszeit (Winter: keine) und wachsen in Clustern mit
+kahlen Flächen dazwischen.
+
+Abnahme:
+- Test: Winter → 0 Blumen-Instanzen; Frühling/Sommer → wie bisher, Herbst → wie
+  in T47 (reduziert).
+- Verteilung: Anteil kahler Flächen messbar größer als jetzt (Kennzahl im
+  Bericht, z. B. Zellen ohne Blumen); Cluster-Größe im Bericht.
+- Kosten unverändert (höchstens dieselben Draw-Calls wie T34).
+- Renders `56_flowers_spring` und `56_flowers_winter` im selben Blick.
+
+## T74 — Ruderboot (Zweig ERKUNDUNG)
+
+Wunsch: Ein Ruderboot, mit dem man schneller über Seen und ans Meer kommt.
+
+Ziel: Boot als Rezept der Stufe „Verwitterte Karte". Man setzt es am Ufer ab,
+steigt ein (E), rudert mit WASD, steigt aus (E). Auf dem Wasser deutlich
+schneller als Schwimmen, an Land nicht benutzbar.
+
+Abnahme:
+- Test: Einsteigen am Ufer, Rudern — Geschwindigkeit auf dem Wasser mindestens
+  2× Schwimmgeschwindigkeit (Zahlen im Bericht).
+- Test: An Land lässt sich das Boot nicht bewegen (Rudern ohne Wirkung), und der
+  Spieler kann nicht ins Boot steigen, wenn es nicht im Wasser liegt.
+- Aussteigen setzt den Spieler an Land bzw. ins seichte Wasser, nicht in die Tiefe.
+- Boot ist im Spielstand gesichert (Position, im/ausgestiegen).
+- Render `57_boat` (Boot auf einem See mit Spieler darin).
