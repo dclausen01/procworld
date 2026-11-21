@@ -1916,3 +1916,38 @@ dem Server war es nur nicht aufgefallen, weil die Testkameras woanders standen.
 Ziel bleibt: kein Gitter, gleiches Aussehen überall. Der Fix muss den Hash aus
 einem **begrenzten lokalen Bereich** speisen (z. B. `p = mod(p, 64.0)` vor dem
 Hashen oder ein Hash ohne große Multiplikatoren), nicht die Weltkoordinate direkt.
+
+
+## T65 — Bienenkorb folgt den Jahreszeiten
+
+Wunsch: Im Winter wird kein Wachs produziert, im Sommer doppelt so schnell.
+
+Ziel: Die Wachsrate hängt an der Jahreszeit (aus `Seasons`, wie T47):
+Winter 0, Frühling und Herbst normal, Sommer doppelt.
+
+Abnahme:
+- Test über simulierte Zeit je Jahreszeit: Wachsmenge pro Spielstunde
+  Winter 0, Frühling/Herbst = Basis, Sommer = 2 × Basis (Zahlen im Bericht).
+- Die Kappe (höchstens 5 im Korb) gilt weiter; im Winter wächst nichts, das
+  bereits vorhandene Wachs bleibt sammelbar.
+- Kein Wachs-Nachwuchs im Winter ist im HUD erkennbar (Text oder Symbol).
+- Bestehende Bienenkorb-Tests bleiben grün.
+
+## T66 — Gelände verschwindet unter gebauten Bodenplatten
+
+Wunsch: Wo eine Bodenplatte liegt, soll kein Gelände durch die Platte
+erscheinen — entweder eingeebnet oder ausgeblendet.
+
+Entscheidung Hermes: **ausblenden statt einebnen.** Die Höhenkarte ist Quelle
+für Physik, Vegetation, Seen und Wasser — sie zu verändern würde alles
+gleichzeitig verschieben. Ausblenden ist billig, reversibel beim Abriss und
+sieht identisch aus.
+
+Abnahme:
+- Test: Bodenplatte setzen — im Bereich der Platte ist kein Geländepixel über
+  der Plattenoberseite sichtbar (Pixelmessung im Render, Plattenfläche als
+  Maske); außerhalb der Platte bleibt das Gelände unverändert (Differenz 0).
+- Nach dem Abriss ist das Gelände wieder sichtbar wie vorher.
+- Mehrere Platten in unterschiedlicher Höhe funktionieren unabhängig.
+- Kosten: Draw-Calls unverändert, Bildzeit höchstens +3 %.
+- Render `48_floor_clip` (Platte am Hang, von der Seite).
