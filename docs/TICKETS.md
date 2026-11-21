@@ -1868,3 +1868,31 @@ Abnahme:
 - **Abbruch:** Taste E loslassen oder wegsehen bricht ab; Wackeln endet sofort, der Ring faellt in 0,3 s auf 0 zurueck (Bild: 212 -> 123 -> 0 Ringpixel bei Fortschritt 0,42 -> 0,24 -> 0), das Objekt bleibt unberuehrt. Mit Axt (Linksklick, T61) entfaellt die Wartezeit.
 - **Verhaltensaenderung:** E muss fuer das zeitliche Ernten **gehalten** werden (vorher genuegte ein Tippen). Ohne Halten kein Fortschritt. `hand_check` wurde darauf umgestellt (E gehalten statt gedrueckt-und-losgelassen); Ernten ohne `timed` (API, Tests) bleibt sofort.
 - Grenzen: Wackeln ist ein Kippen der Instanz im MultiMesh (kein Rauschen der Krone, keine Partikel). Der Ring zeigt nur den Erntevorgang, nicht den Hieb auf Kreaturen.
+
+
+## T64 — Wassermuster als Kacheln auf NVIDIA
+
+Befund von Dennis (21.11.2026, Arch-PC, NVIDIA RTX 5060 Ti, Treiber 620.73.04):
+Die Wasserfläche zeigt ein deutliches Gittermuster aus Quadraten, als wäre sie
+gekachelt. Auf dem Server (Mesa/llvmpipe) ist dieselbe Stelle glatt — der Fehler
+tritt also treiberabhängig auf.
+
+Verdacht (zu prüfen, nicht zu glauben): `hash21` in `shaders/water.gdshader`
+hasht `wpos.xz * vec2(123.34, 456.21)`. Bei Weltkoordinaten im Kilometerbereich
+werden daraus Werte in der Größenordnung 10^5 bis 10^6, wo `fract()` in
+32-Bit-Fließkomma nur noch grobe Stufen hat. Dann wird aus dem Rauschen ein
+Gitter. Auf anderer Hardware fällt das später oder gar nicht auf.
+
+Ziel: Wasser sieht auf jedem Treiber gleich aus — glatte Wellen, kein Gitter,
+auch weit von der Kartenmitte.
+
+Abnahme:
+- Ursache im Bericht belegt: Zahlen zur Genauigkeit (z. B. `fract`-Werte an einer
+  Weltposition 2000 m entfernt, vorher/nachher), nicht nur „behoben".
+- Render `47_water_far` (Blick auf Wasser bei ~2000 m von der Kartenmitte) und
+  `47_water_near`: kein regelmäßiges Gittermuster; Kennzahl dafür im Bericht
+  (z. B. Anteil quadratischer Kanten oder Periodizität der Helligkeit).
+- Wellen, Schaum, Tiefenfarbe und Deckkraft bleiben unverändert (T26-Checks grün).
+- Gleiches Vorgehen prüfen für andere Shader, die `hash21`/`vnoise` mit
+  Weltkoordinaten füttern (Gelände, Wolken, Vegetation) — kurz im Bericht, ob dort
+  dasselbe Risiko besteht.
