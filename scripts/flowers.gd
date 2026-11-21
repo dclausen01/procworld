@@ -12,9 +12,9 @@ const MAX_H := 100.0              ## unter der Alpin-Toenung (ab 110 m) und weit
 const MAX_SLOPE := 0.28           ## flacher als Fels (ROCK_MIN_SLOPE 0.3)
 const MIN_ABOVE_WATER := 5.0      ## Sandgrenze im Gelaende-Shader: 2,4 m +- 2 m (max. ~4,4 m)
 const PATCH_FREQ := 0.035         ## Fleckengroesse ~ 30 m
-const PATCH_LO := 0.5
-const PATCH_HI := 0.64
-const FILL := 0.9                 ## Dichte im Fleck (Anteil der Rasterpunkte)
+const PATCH_LO := 0.60            ## T73: vorher 0,5 / 0,64: engere Schwelle = kleinere, klar abgegrenzte Flecken mit kahlen Flaechen dazwischen
+const PATCH_HI := 0.68
+const FILL := 1.0                 ## Dichte im Fleck (Anteil der Rasterpunkte)
 const MIXED := 0.2                ## Anteil abweichender Farben im Fleck
 const STEM_H := 0.5
 ## Bluetenfarben (sRGB): weiss, gelb, rosa-rot, blau-violett
@@ -121,6 +121,63 @@ func _scatter() -> void:
 			var h := terrain.height_at(x, z)
 			xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(x, h - 0.03, z)))
 			color_idx.append(ci)
+
+## T73: Verteilungskennzahlen auf 10x10-m-Zellen ueber den geeigneten Standorten (Zellmitte erfuellt site_ok):
+## {cells (geeignete Zellen), bare (davon ohne Blume), bare_share, clusters (4-zusammenhaengende bluehende Zellen), mean_cluster (Zellen je Cluster),
+## max_cluster, mean_diam_m (Durchmesser eines flaechengleichen Kreises)}
+func patch_stats() -> Dictionary:
+	var cs := 10.0
+	var half := terrain.config.size_m * 0.5
+	var n := int(half * 2.0 / cs)
+	var count := {}
+	for t in xf:
+		var key := Vector2i(int(floor((t.origin.x + half) / cs)), int(floor((t.origin.z + half) / cs)))
+		count[key] = int(count.get(key, 0)) + 1
+	var cells := 0
+	var bare := 0
+	for j in n:
+		for i in n:
+			var x := -half + (float(i) + 0.5) * cs
+			var z := -half + (float(j) + 0.5) * cs
+			if not site_ok(terrain, x, z):
+				continue
+			cells += 1
+			if not count.has(Vector2i(i, j)):
+				bare += 1
+	var seen := {}
+	var sizes: Array[int] = []
+	for key in count:
+		if seen.has(key):
+			continue
+		var stack: Array[Vector2i] = [key]
+		seen[key] = true
+		var sz := 0
+		while not stack.is_empty():
+			var c: Vector2i = stack.pop_back()
+			sz += 1
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var q: Vector2i = c + d
+				if count.has(q) and not seen.has(q):
+					seen[q] = true
+					stack.append(q)
+		sizes.append(sz)
+	var total := 0
+	var mx := 0
+	for z in sizes:
+		total += z
+		mx = maxi(mx, z)
+	var mean_cells := float(total) / maxf(float(sizes.size()), 1.0)
+	return {"cells": cells, "bare": bare, "bare_share": float(bare) / maxf(float(cells), 1.0), "clusters": sizes.size(), "mean_cluster": mean_cells,
+		"max_cluster": mx, "mean_diam_m": 2.0 * sqrt(mean_cells * cs * cs / PI)}
+
+## T73: Spiegel des Shader-Filters: wie viele Instanzen bluehen bei Bluetenanteil `bloom` (Hash je Instanz-ID wie in flower.gdshader).
+static func visible_count(instances: int, bloom: float) -> int:
+	var n := 0
+	for k in instances:
+		var v := sin(float(k) * 12.9898) * 43758.5453
+		if v - floor(v) < bloom:
+			n += 1
+	return n
 
 ## Standortfilter (auch fuer Tests): feuchte Wiese ueber dem Sandstreifen, unter der Alpin-Toenung, flach.
 static func site_ok(field: HeightField, x: float, z: float) -> bool:

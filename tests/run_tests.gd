@@ -53,6 +53,7 @@ func _initialize() -> void:
 	_test_carpenter_branch()
 	_test_bed()
 	_test_explore()
+	_test_flower_patches()
 	await _test_wax_seasons()
 	_test_walltorch()
 	await _test_window()
@@ -3750,6 +3751,27 @@ func _test_furniture() -> void:
 	_expect(b.remove(uc2) and inv.count(&"wood") == 28 + 3, "T44: Stuhl-Abriss erstattet nicht (Holz %d)" % inv.count(&"wood"))
 	print("INFO T44: Tisch 6 Holz, Stuhl 3 Holz (Stufe 1, Werkbank); Tischplatte %.2f x %.2f m, Hoehe %.2f m, Stuhl %.2f m" % [1.6, 0.9, Recipes.height(Recipes.find(&"table")), Recipes.height(Recipes.find(&"chair"))])
 
+
+## T73: Blumen: Winter 0, Fruehling/Sommer alle, Herbst reduziert (T47); ungleichmaessig verteilt (Fleckenkennzahlen).
+func _test_flower_patches() -> void:
+	var a := _ruins(1337)
+	var fl := Flowers.new()
+	fl.avoid = a["r"].avoid_zones()
+	fl.terrain = a["f"]
+	fl._scatter()
+	var st := fl.patch_stats()
+	var n := fl.xf.size()
+	var winter := Seasons.bloom(21.0)
+	var v_win := Flowers.visible_count(n, winter)
+	var v_spr := Flowers.visible_count(n, Seasons.bloom(3.0))
+	var v_sum := Flowers.visible_count(n, Seasons.bloom(9.0))
+	var v_aut := Flowers.visible_count(n, Seasons.bloom(15.0))
+	_expect(v_win == 0 and v_spr == n and v_sum == n, "T73: Winter %d, Fruehling %d, Sommer %d von %d" % [v_win, v_spr, v_sum, n])
+	_expect(v_aut > n * 0.2 and v_aut < n * 0.5, "T73: Herbst %d von %d (erwartet ca. 35 %%)" % [v_aut, n])
+	# Verteilung: vorher 30,9 % kahle Zellen (Schwellen 0,5/0,64, Dichte 0,9): jetzt deutlich mehr; Anzahl bleibt im Rahmen von T34
+	_expect(st["bare_share"] >= 0.45 and st["bare_share"] >= 0.309 + 0.15, "T73: kahle Zellen %.1f %% (vorher 30,9 %%)" % (st["bare_share"] * 100.0))
+	_expect(n >= 1500 and st["max_cluster"] >= 3, "T73: Blumen %d, groesster Fleck %d Zellen" % [n, st["max_cluster"]])
+	print("INFO T73 Verteilung: kahle Zellen %.1f %% (vorher 30,9 %%), %d Flecken, mittlere Flecken %.1f Zellen (~%.0f m Durchmesser, vorher 3,5 / 21 m, 142 Flecken), groesster %d Zellen; Blumen %d (vorher 3486); sichtbar Winter %d, Fruehling %d, Sommer %d, Herbst %d" % [st["bare_share"] * 100.0, st["clusters"], st["mean_cluster"], st["mean_diam_m"], st["max_cluster"], n, v_win, v_spr, v_sum, v_aut])
 
 ## T71: Karte (Aufdeckung, Marker, Spielstand) und Kompass (Peilung), beides nur mit der Verwitterten Karte.
 func _test_explore() -> void:

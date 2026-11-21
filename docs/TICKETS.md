@@ -2248,6 +2248,27 @@ Abnahme:
 - Kosten unverändert (höchstens dieselben Draw-Calls wie T34).
 - Renders `56_flowers_spring` und `56_flowers_winter` im selben Blick.
 
+### T73 — Umsetzung und Bericht
+
+**Winter:** Schon seit T47 blenden Instanzen per Hash im Vertex-Shader aus (`bloom` 0 im Winter); die Instanzzahl im MultiMesh bleibt gleich. „0 Blumen-Instanzen“ ist daher
+über `Flowers.visible_count` belegt, einen CPU-Spiegel des Shaderfilters (Sinus-Hash in Doppelter Genauigkeit; der GPU-Hash kann bei Randwerten um Einzelne abweichen):
+Winter 0, Frühling 1854, Sommer 1854, Herbst 621 (≈ 33 %, T47).
+**Verteilung:** Schwellen des Fleckenrauschens `PATCH_LO/HI` 0,5/0,64 → 0,60/0,68, Dichte im Fleck `FILL` 0,9 → 1,0. Kennzahlen (`Flowers.patch_stats`, 10 × 10-m-Zellen
+über geeigneten Standorten, Seed 1337):
+
+| | vorher | jetzt |
+|---|---|---|
+| kahle Zellen | 30,9 % | **51,1 %** |
+| Flecken (4-zusammenhängende Zellen mit Blumen) | 142 | 116 |
+| mittlere Fleckgröße | 3,5 Zellen (≈ 21 m) | 2,7 Zellen (≈ 18 m) |
+| größter Fleck | 22 Zellen | 13 Zellen |
+| Blumen | 3486 | 1854 |
+
+Die Flecken sind also kleiner und klarer abgegrenzt, die Blumenzahl sinkt fast um die Hälfte (T34-Grenze 1500 hält). Test `_test_flower_patches` (`tools/test.sh` grün).
+`tools/flowers_check.sh` (Renders `56_flowers_spring.png`, `56_flowers_winter.png`, derselbe Blick auf ein Beet): Frühling 49 968 Pixel Unterschied zum Bild ohne Blumen,
+Winter 44; Blumen kosten genau einen Draw-Call (59 mit, 58 ohne; im Winter weiterhin 59, da der MultiMesh gezeichnet wird, aber alle Instanzen Nullfläche haben).
+
+
 ## T74 — Ruderboot (Zweig ERKUNDUNG)
 
 Wunsch: Ein Ruderboot, mit dem man schneller über Seen und ans Meer kommt.
