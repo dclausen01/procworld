@@ -4506,7 +4506,21 @@ func _test_window() -> void:
 	_expect(b.place(&"workbench", Vector3(ox - 4.0, h, oz + 3.0), 0) > 0, "T57: Werkbank (%s)" % b.message)
 	var wood0 := b.inventory.count(&"wood")
 	var stone0 := b.inventory.count(&"stone")
+	# T75: ohne Wand an der Stelle abgelehnt, nichts bezahlt; mit Wand ersetzt das Fenster genau diese Wand
+	var pieces0 := b.pieces.size()
+	_expect(b.place(&"window", Vector3(ox, h, oz), 1) < 0 and b.message == "Fenster braucht eine Wand an der Stelle" and b.inventory.count(&"wood") == wood0 and b.inventory.count(&"stone") == stone0 and b.pieces.size() == pieces0, "T75: Fenster ohne Wand: '%s'" % b.message)
+	var uwall := b.place(&"wall", Vector3(ox, h, oz), 1)
+	_expect(uwall > 0 and b.pieces.size() == pieces0 + 1, "T75: Wand fuer das Fenster (%s)" % b.message)
 	var uw := b.place(&"window", Vector3(ox, h, oz), 1)
+	_expect(uw > 0 and b.pieces.size() == pieces0 + 1 and b.piece_by_uid(uwall).is_empty() and b.piece_by_uid(uw)["id"] == &"window", "T75: Fenster ersetzt die Wand (Module %d, vorher %d): %s" % [b.pieces.size(), pieces0 + 1, b.message])
+	_expect(wood0 - b.inventory.count(&"wood") == 3 and stone0 - b.inventory.count(&"stone") == 1, "T75: Nettokosten sind die des Fensters (Holz -%d, Stein -%d; Wand erstattet)" % [wood0 - b.inventory.count(&"wood"), stone0 - b.inventory.count(&"stone")])
+	var after_wood := b.inventory.count(&"wood")
+	var after_stone := b.inventory.count(&"stone")
+	_expect(b.remove(uw) and b.inventory.count(&"wood") == after_wood + 3 and b.inventory.count(&"stone") == after_stone + 1 and b.piece_by_uid(uw).is_empty(), "T75: Abriss erstattet Fensterkosten (Holz +%d, Stein +%d)" % [b.inventory.count(&"wood") - after_wood, b.inventory.count(&"stone") - after_stone])
+	b.place(&"wall", Vector3(ox, h, oz), 1)
+	uw = b.place(&"window", Vector3(ox, h, oz), 1)
+	wood0 = b.inventory.count(&"wood") + 3
+	stone0 = b.inventory.count(&"stone") + 1
 	_expect(uw > 0, "T57: Fenster nicht gesetzt: %s" % b.message)
 	var wp: Dictionary = b.piece_by_uid(uw)
 	var wall_ref := b.snap(&"wall", Vector3(ox, h, oz), 1)

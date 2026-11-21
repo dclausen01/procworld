@@ -2325,6 +2325,16 @@ Abnahme:
 - Render `58_window_in_wall` von innen und außen.
 
 
+### T75 — Umsetzung und Bericht
+
+Das Fenster trägt jetzt `replaces: [wall, stonewall]` und `needs: "eine Wand"` — derselbe Mechanismus wie beim Tür-Rahmen (T19), keine neue Logik. Ohne Wand an der
+Stelle: „Fenster braucht eine Wand an der Stelle“ (Builder-Meldung im HUD), nichts bezahlt. Die ersetzte Wand wird voll erstattet, danach das Fenster bezahlt (Nettokosten = Fenster).
+Test (`tools/test.sh` grün; der T57-Aufbau setzt nun zuerst eine Wand): ohne Wand abgelehnt (Module und Material unverändert); Fenster auf Wand: Modulzahl bleibt gleich, die Wand-uid
+ist weg, Nettokosten 3 Holz + 1 Stein; Abriss des Fensters erstattet 3 Holz + 1 Stein (nicht die der Wand); Blockieren, Scheiben-Material und Regen-Abdeckung (T57-Tests) unverändert grün.
+`tools/window_check.sh` (Renders `58_window_in_wall_inside.png`, `58_window_in_wall_outside.png`, außerdem das bisherige `41_window_inside.png`): Fenster ersetzt die Wand (Module 3 vorher 3),
+Scheibe lässt die Landschaft durch (Abweichung Glas 0,205, Wand 1,011). Hinweis: Ein Fenster auf einer Fachwerk- oder Turmwand ist nicht möglich (wie beim Tür-Rahmen nur Wand/Steinwand).
+
+
 ## T76 — Saisonale Rohstoffe (nur in einer Jahreszeit erntbar)
 
 Idee von Dennis: Spezielle Rohstoffe, die es nur im Frühling, Sommer, Herbst oder

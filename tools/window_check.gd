@@ -70,8 +70,10 @@ func _initialize() -> void:
 	var uf := b.place(&"floor", Vector3(best.x, h, best.y), 0)
 	var F: Vector3 = b.piece_by_uid(uf)["pos"]
 	var top := F.y + 0.25
+	var uwall := b.place(&"wall", Vector3(F.x, top, F.z - 2.0), 0)   # T75: das Fenster ersetzt eine bestehende Wand
+	var n_before := b.pieces.size()
 	var uwin := b.place(&"window", Vector3(F.x, top, F.z - 2.0), 0)
-	check("T57 Fenster gesetzt", uwin > 0, b.message)
+	check("T57 Fenster gesetzt", uwin > 0 and b.pieces.size() == n_before and b.piece_by_uid(uwall).is_empty(), "%s, Module %d (vorher %d)" % [b.message, b.pieces.size(), n_before])
 	b.place(&"wall", Vector3(F.x - 2.0, top, F.z), 1)
 	b.place(&"wall", Vector3(F.x + 2.0, top, F.z), 1)
 	b.place(&"roof", Vector3(F.x, top + 3.0, F.z - 1.7), 0)
@@ -83,6 +85,16 @@ func _initialize() -> void:
 	await frames(4)
 	var with_glass: Image = await shot()
 	with_glass.save_png("res://renders/41_window_inside.png")
+	with_glass.save_png("res://renders/58_window_in_wall_inside.png")
+	# T75: Blick von aussen auf das Fenster in der Wand
+	cam.global_position = Vector3(F.x, top + 1.8, F.z - 7.5)
+	cam.look_at(Vector3(F.x, top + 1.5, F.z - 2.0))
+	await frames(3)
+	var outside: Image = await shot()
+	outside.save_png("res://renders/58_window_in_wall_outside.png")
+	cam.global_position = Vector3(F.x, top + 1.65, F.z + 1.4)
+	cam.look_at(Vector3(F.x, top + 1.65, F.z - 2.0))
+	await frames(3)
 	# Gegenprobe 1: Scheibe ausgeblendet (reine Aussicht), Gegenprobe 2: Wand statt Fenster
 	var node: Node3D = b._nodes[uwin]
 	var gmesh: MeshInstance3D = null
