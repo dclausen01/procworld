@@ -33,3 +33,53 @@ Flächenschaden (Riese) ist derselbe Gedanke mit 360° und größerem Radius.
 ## Nicht geplant
 Fernkampf, fliegende Gegner, Wellen in der Nacht, Loot-Drops. Das verändert das
 Spiel in eine andere Richtung (Kampfspiel statt Erkundung).
+
+
+## Farbvarianten je Typ (Wunsch Dennis, 21.11.2026)
+
+Jeder Gegnertyp bekommt **vier optische Varianten** in unterschiedlicher Färbung,
+jede mit eigenen Werten:
+
+| Variante | Farbe | Leben | Schaden | Rolle |
+|---|---|---|---|---|
+| A | blass / grünlich | ×0,7 | ×0,7 | Jungtier, leicht |
+| B | normal | ×1,0 | ×1,0 | Standard |
+| C | dunkel / rot | ×1,4 | ×1,3 | ausgewachsen |
+| D | fast schwarz, glühende Augen | ×2,0 | ×1,6 | alt / Anführer |
+
+**Warum das billig ist:** Es braucht **kein neues Mesh** — dieselbe Geometrie mit
+vier Materialfarben und einer Wertetabelle. Der Aufwand entsteht nicht beim
+Bauen, sondern beim Balancieren (welche Variante wo auftaucht).
+
+Regel für die Verteilung: Variante A und B nah am Start und häufig, C in der
+Mitte, D nur weit außen und selten. Damit bleibt die Entfernungsregel erhalten.
+
+Aufwand: etwa **ein halber Tag** für alle Typen zusammen, plus Abnahme über
+Farbe und Werte pro Variante.
+
+## Bogen als Fernwaffe — Aufwandsschätzung
+
+**Grundversion (Laden, Vorhalten, Pfeilflug, Treffer, Munition): 2–3 Tage.**
+- Modell und Handhaltung: halber Tag (dieselbe Hand-Ansicht wie Axt).
+- Laden per gedrückter Taste, Zielen, Schuss: ein Tag.
+- Pfeil als Geschoss mit Flugkurve und Trefferprüfung gegen die Kreatur: ein Tag.
+- Pfeile als Verbrauchsmaterial (2 Holz + 1 Faser für 4 Pfeile), Aufsammeln: halber Tag.
+
+**Der teure Teil ist nicht der Bogen, sondern der Koop-Sync:**
+Pfeile sind das klassische Netzwerkproblem. Zwei Clients sehen unterschiedliche
+Flugbahnen. Mit unserem Ereignismodell geht es, aber es kommt ein neuer
+Ereignistyp hinzu („Pfeil hat X getroffen"), und die Trefferentscheidung liegt
+beim Schützen — also client-autoritativ, wie das Inventar. Für Freunde
+vertretbar, im offenen Netz nicht. Zusätzlich: **+1–2 Tage**.
+
+**Der eigentliche Preis ist die Balance.** Ein Bogen macht jeden Nahkämpfer
+nutzlos, solange Gegner keine Antwort darauf haben (Deckung, schnelle Annäherung,
+Fernangriff). Wenn wir den Bogen bauen, müssen die Gegner mitziehen — sonst
+kippt das Spiel in „auf Distanz alles abschießen" und die gebaute Basis wird
+sinnlos.
+
+**Empfehlung:** Bogen erst nach Tech-Zweigen und Multiplayer-Stufe 1. Dann ist
+die Ereignisschicht da, auf der er aufsetzt, und wir wissen, wie Koop sich
+anfühlt. Zwischenlösung, falls du ihn früher willst: **Trefferwurf ohne
+Flugkurve** (kurze Reichweite, sichtbarer Pfeilstrich) — ein Tag, aber es fühlt
+sich deutlich weniger nach Bogen an.
