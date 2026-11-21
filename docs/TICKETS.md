@@ -1896,3 +1896,23 @@ Abnahme:
 - Gleiches Vorgehen prüfen für andere Shader, die `hash21`/`vnoise` mit
   Weltkoordinaten füttern (Gelände, Wolken, Vegetation) — kurz im Bericht, ob dort
   dasselbe Risiko besteht.
+
+### T64 — Messbefund von Hermes (ersetzt den ersten Verdacht)
+
+Mein Precision-Verdacht war falsch: Der Hash liefert auch bei 5000 m noch
+verschiedene Werte. Beim Nachrechnen ist die echte Ursache klarer und schlimmer:
+
+`hash21` rechnet `fract(x * 123.34)`. Bei x = 50, 100, 150 … 2000 wird das
+Produkt eine exakte Ganzzahl, `fract` ist **0**, und der Hash fällt auf **0.0**
+zusammen. Nachgezählt für x = 0…2000 in Metern:
+
+- Skala 123,34 → **41 von 2001** Meterpunkten mit Hash 0 (alle 50 m einer)
+- Skala 456,21 → **78 von 2001** (alle 25 m einer)
+
+Entlang dieser Linien verschwindet das Wellenrauschen. Das erklärt ein
+regelmäßiges Gittermuster im Wasser — auf jedem Treiber, nicht nur NVIDIA; auf
+dem Server war es nur nicht aufgefallen, weil die Testkameras woanders standen.
+
+Ziel bleibt: kein Gitter, gleiches Aussehen überall. Der Fix muss den Hash aus
+einem **begrenzten lokalen Bereich** speisen (z. B. `p = mod(p, 64.0)` vor dem
+Hashen oder ein Hash ohne große Multiplikatoren), nicht die Weltkoordinate direkt.
