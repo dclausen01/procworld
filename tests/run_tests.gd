@@ -51,6 +51,7 @@ func _initialize() -> void:
 	_test_floor_clips()
 	_test_season_switch_cover()
 	_test_carpenter_branch()
+	_test_bed()
 	await _test_wax_seasons()
 	_test_walltorch()
 	await _test_window()
@@ -2510,7 +2511,7 @@ func _test_quest_end_to_end() -> void:
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 22, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() == 23, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -3252,7 +3253,7 @@ func _test_fundstufe_logic() -> void:
 		if u.get("art") == &"fundstueck":
 			(by_fund[u["id"]] as Array).append(r["id"])
 			_expect(Recipes.valid(r), "T36: Rezept %s ungueltig" % r["id"])
-	_expect(by_fund[_PLAN] == [&"towerwall", &"slateroof"] and by_fund[_KISTE] == [&"timberwall", &"slantwall"] and by_fund[&"zimmermannsplan"] == [&"stairs", &"chest", &"fireplace"], "T36: Zuordnung %s" % str(by_fund))
+	_expect(by_fund[_PLAN] == [&"towerwall", &"slateroof"] and by_fund[_KISTE] == [&"timberwall", &"slantwall"] and by_fund[&"zimmermannsplan"] == [&"stairs", &"bed", &"chest", &"fireplace"], "T36: Zuordnung %s" % str(by_fund))
 	_expect(Recipes.find(&"towerwall")["name"] == "Steinturm-Wand" and Recipes.find(&"slateroof")["name"] == "Schieferdach" and Recipes.find(&"timberwall")["name"] == "Fachwerkwand" and Recipes.find(&"slantwall")["name"] == "Schraege Wand", "T36: Namen")
 	_expect(Recipes.height(Recipes.find(&"towerwall")) == 5.0 and Recipes.find(&"slantwall")["shape"] == &"slope" and Recipes.find(&"slantwall")["place"] == &"wall" and Recipes.find(&"slateroof")["place"] == &"floor", "T36: Geometrie-Daten")
 	var tw := Recipes.find(&"timberwall")
@@ -3747,6 +3748,70 @@ func _test_furniture() -> void:
 	_expect(b.remove(uc2) and inv.count(&"wood") == 28 + 3, "T44: Stuhl-Abriss erstattet nicht (Holz %d)" % inv.count(&"wood"))
 	print("INFO T44: Tisch 6 Holz, Stuhl 3 Holz (Stufe 1, Werkbank); Tischplatte %.2f x %.2f m, Hoehe %.2f m, Stuhl %.2f m" % [1.6, 0.9, Recipes.height(Recipes.find(&"table")), Recipes.height(Recipes.find(&"chair"))])
 
+
+## T70: Bett: Aufwachpunkt nach Ohnmacht (zuletzt benutztes Bett, sonst Startpunkt), Zeit bis 06:00, Spielstand, nur mit Zimmermannsplan.
+func _test_bed() -> void:
+	var w := _sg_world(1337)
+	var f: HeightField = w["f"]
+	var inv: Inventory = w["inv"]
+	var b: Builder = w["b"]
+	var sp := _flat_spot(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var h := f.height_at(ox, oz)
+	var spawn := f.find_spawn()
+	var spawn3 := Vector3(spawn.x, f.height_at(spawn.x, spawn.y), spawn.y)
+	inv.items = {&"wood": 20, &"fiber": 10}
+	_expect(Recipes.find(&"bed")["cost"] == {&"wood": 5, &"fiber": 3}, "T70: Kosten")
+	_expect(b.place(&"bed", Vector3(ox, h, oz), 0) < 0 and b.message == "Fundstueck fehlt: Zimmermannsplan", "T70: Bett ohne Plan: '%s'" % b.message)
+	b.funde[&"zimmermannsplan"] = true
+	# ohne Bett: Startpunkt
+	_expect(b.wake_point(spawn3) == spawn3, "T70: ohne Bett nicht der Startpunkt")
+	var u1 := b.place(&"bed", Vector3(ox, h, oz), 0)
+	_expect(u1 > 0 and inv.count(&"wood") == 15 and inv.count(&"fiber") == 7, "T70: Bett (%s)" % b.message)
+	_expect(b.wake_point(spawn3) == spawn3, "T70: gebautes, aber nie benutztes Bett wirkt")
+	var slept := []
+	b.slept.connect(func(uid): slept.append(uid))
+	_expect(not b.sleep_in(9999) and slept.is_empty(), "T70: Schlafen in Nichts")
+	# Zielerfassung: Strahl auf das Bett
+	var bp: Vector3 = b.piece_by_uid(u1)["pos"]
+	var aim := b.aimed_piece(bp + Vector3(0, 1.4, 2.0), Vector3(0, -0.6, -0.8).normalized())
+	_expect(aim["kind"] == &"bed" and aim["uid"] == u1, "T70: Ziel unter dem Kreuz %s" % str(aim))
+	_expect(b.sleep_in(u1) and slept == [u1] and b.spawn_bed == u1, "T70: Schlafen")
+	var wp := b.wake_point(spawn3)
+	_expect(Vector2(wp.x - bp.x, wp.z - bp.z).length() <= 1.5 and Vector2(wp.x - bp.x, wp.z - bp.z).length() >= 0.8 and wp.distance_to(spawn3) > 5.0, "T70: Aufwachpunkt %s, Bett %s, Startpunkt %s" % [str(wp), str(bp), str(spawn3)])
+	# zwei Betten: das zuletzt benutzte zaehlt
+	inv.items = {&"wood": 20, &"fiber": 10}
+	var u2 := b.place(&"bed", Vector3(ox + 6.0, f.height_at(ox + 6.0, oz), oz), 0)
+	_expect(u2 > 0, "T70: zweites Bett (%s)" % b.message)
+	_expect(b.wake_point(spawn3).distance_to(wp) < 0.01, "T70: unbenutztes zweites Bett uebernimmt")
+	b.sleep_in(u2)
+	var bp2: Vector3 = b.piece_by_uid(u2)["pos"]
+	_expect(Vector2(b.wake_point(spawn3).x - bp2.x, b.wake_point(spawn3).z - bp2.z).length() <= 1.5, "T70: zuletzt benutztes Bett zaehlt nicht")
+	# Spielstand
+	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], inv, b, w["g"])
+	_expect(d["spawn_bed"] == u2, "T70: gespeichert %s" % str(d.get("spawn_bed")))
+	var parsed := Savegame.parse(Savegame.to_text(d))
+	var w2 := _sg_world(1337)
+	var b2: Builder = w2["b"]
+	_expect(Savegame.apply(parsed["data"], w2["pl"], w2["tod"], w2["inv"], b2, w2["g"]) == "", "T70: apply")
+	_expect(b2.spawn_bed == u2 and b2.wake_point(spawn3).distance_to(b.wake_point(spawn3)) < 0.01, "T70: Bett nach dem Laden %d" % b2.spawn_bed)
+	# aelterer Spielstand ohne Feld: kein Bett
+	var old: Dictionary = parsed["data"].duplicate(true)
+	old.erase("spawn_bed")
+	var w3 := _sg_world(1337)
+	_expect(Savegame.apply(old, w3["pl"], w3["tod"], w3["inv"], w3["b"], w3["g"]) == "" and (w3["b"] as Builder).spawn_bed == -1, "T70: alter Spielstand")
+	# Bett abgerissen: zurueck zum Startpunkt (oder das andere benutzte? nein: nur das zuletzt benutzte zaehlt)
+	b.remove(u2)
+	_expect(b.wake_point(spawn3) == spawn3, "T70: abgerissenes Bett wirkt weiter")
+	# Zeit: Schlafen legt auf 06:00
+	var cases := [[3, 22.5, 4], [3, 2.0, 3], [3, 6.0, 4], [3, 5.9, 3], [3, 12.0, 4]]
+	var ok := true
+	for c in cases:
+		var m := Builder.morning_after(c[0], c[1])
+		ok = ok and m["day"] == c[2] and is_equal_approx(m["hour"], 6.0)
+	_expect(ok, "T70: Uhrzeit nach dem Schlafen")
+	b.free()
 
 ## T69: Zweig BAUEN: Treppe (begehbar auf 3 m Hoehe), Lagerkiste (Inventarlimit), Kamin (Licht, Rauch, Waerme); alles nur mit Zimmermannsplan.
 func _test_carpenter_branch() -> void:

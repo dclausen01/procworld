@@ -2154,6 +2154,20 @@ Abnahme:
   Schlafen ist 06:00 ± 0,5 h).
 - Render `53_bed_night`.
 
+### T70 — Umsetzung und Bericht (Teilstand: Render offen)
+
+Rezept `bed` (5 Holz + 3 Faser, Stufe 4, nur mit Zimmermannsplan). `Builder.sleep_in(uid)` merkt das Bett (`spawn_bed`) und meldet `slept`;
+die Welt setzt dann die Zeit auf 06:00 (`Builder.morning_after`: vor 06:00 am selben Tag, sonst nächster Tag) und blendet auf.
+`Builder.wake_point(fallback)` liefert den Punkt 1,3 m neben dem zuletzt benutzten Bett, sonst den Startpunkt; `world._on_faint` nutzt ihn.
+`E` auf das Bett läuft über `Aim` (Art `bed`, Kreuz wird gültig). Spielstand: `spawn_bed`; älterer Spielstand ohne Feld: kein Bett.
+
+Test `_test_bed` (`tools/test.sh` grün): ohne Plan gesperrt; ohne Bett und mit nie benutztem Bett bleibt der Startpunkt; Aufwachpunkt 0,8–1,5 m
+vom Bett und > 5 m vom Startpunkt; zwei Betten, das zuletzt benutzte zählt; nach Speichern/Laden gilt es weiter; abgerissenes Bett → Startpunkt;
+Uhrzeit-Fälle (22:30 → nächster Tag 06:00, 02:00 → selber Tag, 06:00 → nächster Tag).
+**Nicht belegt:** Render `53_bed_night` und ein Durchlauf in der echten Szene (E-Taste → Zeit 06:00 ± 0,5 h, Ohnmacht → Bett) fehlen; die Zeitumstellung
+in `world.gd` ist nur über die getestete Funktion `morning_after` abgedeckt, nicht als Szene.
+
+
 ## T71 — Zweig ERKUNDUNG: Karte und Kompass
 
 Rezepte Stufe „Verwitterte Karte":

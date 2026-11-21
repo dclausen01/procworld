@@ -199,6 +199,12 @@ func _build_hud() -> void:
 	layer.add_child(crosshair)
 	crosshair.setup(ui, builder, gathering, player)
 	builder.notice.connect(func(t): ui.flash(t))
+	builder.slept.connect(func(_uid):
+		var m := Builder.morning_after(time_of_day.day, time_of_day.hour)   # T70: Schlafen legt die Zeit auf den Morgen vor
+		time_of_day.day = m["day"]
+		time_of_day.hour = m["hour"]
+		_fade_t = 2.0
+		_toast("Gut geschlafen - Bett als Aufwachpunkt gemerkt"))
 	gathering.inventory_full.connect(func(k): ui.flash("Inventar voll: %s (Lagerkiste erhoeht das Limit)" % GameUi.MAT_NAMES.get(k, str(k))))
 	ui.quest = quest
 	ui.pois = pois
@@ -255,11 +261,15 @@ func _process(delta: float) -> void:
 ## T60: Ohnmacht: am Startpunkt aufwachen, Herzen voll, Inventar und Bauten bleiben unberuehrt.
 func _on_faint() -> void:
 	var sp := terrain.find_spawn()
-	player.place_at(sp.x, sp.y)
+	var wp := builder.wake_point(Vector3(sp.x, 0.0, sp.y))   # T70: zuletzt benutztes Bett, sonst Startpunkt
+	var at_bed := builder.spawn_bed >= 0 and not builder.piece_by_uid(builder.spawn_bed).is_empty()
+	player.place_at(wp.x, wp.z)
+	if at_bed:
+		player.position.y = wp.y
 	vitals.restore()
 	creatures.calm()
 	_fade_t = 2.0
-	_toast("Ohnmaechtig geworden - am Startpunkt aufgewacht")
+	_toast("Ohnmaechtig geworden - am Bett aufgewacht" if at_bed else "Ohnmaechtig geworden - am Startpunkt aufgewacht")
 
 ## T61: Hieb (Linksklick). Zuerst die Kreatur in Reichweite, sonst der Erntepunkt unter dem Kreuz (nur mit der Axt, ein Hieb).
 func _on_strike(dmg: int) -> void:

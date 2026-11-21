@@ -57,6 +57,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"day": tod.day,   # T46: ganze Spieltage (Wettermodell); optional, alte Spielstaende laden mit 0
 		"snow_cover": weather.snow_cover if weather != null else 0.0,
 		"inventory": items,
+		"spawn_bed": builder.spawn_bed,   # T70: zuletzt benutztes Bett (uid), -1 = keines; aeltere Spielstaende ohne Feld: keines
 		"hand": {"owned": hand.owned.keys().map(func(k): return str(k)), "current": str(hand.current)} if hand != null else {"owned": [], "current": ""},   # T59
 		"builder": {"pieces": pieces, "next_uid": builder._next_uid},
 		"gathering": {"nodes": gathering.kinds.size(), "regrow": regrow},
@@ -168,6 +169,7 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 			np["wax"] = float(p.get("wax", 0.0))
 		pieces.append(np)
 	builder.restore(pieces, int(d["builder"]["next_uid"]))
+	builder.spawn_bed = int(d.get("spawn_bed", -1)) if not builder.piece_by_uid(int(d.get("spawn_bed", -1))).is_empty() else -1
 	var regrow := {}
 	for e in d["gathering"]["regrow"]:
 		regrow[int(e[0])] = float(e[1])

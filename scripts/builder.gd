@@ -1086,6 +1086,8 @@ func aimed_piece(origin: Vector3, dir: Vector3) -> Dictionary:
 					best = {"uid": p["uid"], "kind": &"door", "t": t}
 				elif p.has("wax") and hive_stock(p["uid"]) >= 1:
 					best = {"uid": p["uid"], "kind": &"hive", "t": t}
+				elif pr.get("bed", false):
+					best = {"uid": p["uid"], "kind": &"bed", "t": t}
 				else:
 					best = {"uid": -1, "kind": &"none", "t": 1e9}   # verdeckt, aber kein Ziel
 	return best
@@ -1198,6 +1200,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					toggle_door(tgt["id"], player.global_position)
 					get_viewport().set_input_as_handled()
 					return
+				if tgt["kind"] == &"bed":
+					sleep_in(tgt["id"])
+					get_viewport().set_input_as_handled()
+					return
 			else:
 				var hive := nearest_hive(player.global_position)
 				if hive >= 0 and hive_stock(hive) >= 1:
@@ -1264,6 +1270,35 @@ func light_energy(uid: int) -> float:
 		return NAN
 	var ol := (_nodes[uid] as Node3D).get_node_or_null("Light") as OmniLight3D
 	return ol.light_energy if ol != null else NAN
+
+## T70: Bett. Zuletzt benutztes Bett = Aufwachpunkt nach einer Ohnmacht; die Welt legt beim Schlafen die Zeit auf den Morgen.
+signal slept(uid: int)
+const WAKE_OFFSET := 1.3   ## Aufwachpunkt neben dem Bett (lokal +x)
+const MORNING_H := 6.0
+var spawn_bed := -1
+
+## Schlaeft im Bett `uid`: merkt es als Aufwachpunkt und meldet `slept`. false, wenn es kein Bett ist.
+func sleep_in(uid: int) -> bool:
+	var p := piece_by_uid(uid)
+	if p.is_empty() or not Recipes.find(p["id"]).get("bed", false):
+		return false
+	spawn_bed = uid
+	slept.emit(uid)
+	return true
+
+## Aufwachpunkt nach einer Ohnmacht: neben dem zuletzt benutzten Bett (falls es noch steht), sonst `fallback` (Startpunkt).
+func wake_point(fallback: Vector3) -> Vector3:
+	var p := piece_by_uid(spawn_bed) if spawn_bed >= 0 else {}
+	if p.is_empty() or not Recipes.find(p["id"]).get("bed", false):
+		return fallback
+	var off := Basis(Vector3.UP, p["rot"] * PI * 0.5) * Vector3(WAKE_OFFSET, 0, 0)
+	var q: Vector3 = p["pos"] + off
+	q.y = maxf(terrain.height_at(q.x, q.z), surface_at(q.x, q.z, p["pos"].y + 0.6))
+	return q
+
+## Uhrzeit nach dem Schlafen: naechster 06:00-Morgen (vor 06:00 noch am selben Tag). {day, hour}
+static func morning_after(day: int, hour: float) -> Dictionary:
+	return {"day": day + (1 if hour >= MORNING_H else 0), "hour": MORNING_H}
 
 ## Bienenkoerbe sammeln `per_hour` Wachs je Spielstunde bis `cap`. `rate` = Jahreszeitfaktor (T65, Seasons.wax_factor).
 ## `hive_rate` haelt den letzten Faktor fuer das HUD.

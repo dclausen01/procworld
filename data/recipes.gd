@@ -22,6 +22,7 @@ extends RefCounted
 ##   produces  optional (T45): {kind, per_hour, cap}: Bienenkorb erzeugt `kind` ueber Spielzeit
 ##   light     optional: {c, energy, range, color}: OmniLight, nachts an, tagsueber aus (Builder.set_daylight)
 ##   walk      optional (T69): begehbar wie ein Boden (Treppe), obwohl freistehend
+##   bed       optional (T70): Schlafplatz (E): Zeit bis zum Morgen, Aufwachpunkt nach einer Ohnmacht
 ##   storage   optional (T69): {bonus}: erhoeht das Inventarlimit je Grundmaterial (Lagerkiste)
 ##   smoke     optional (T69): {c}: Rauchfahne an dieser lokalen Stelle (Kamin)
 ##   warms     optional (T69): {r, bonus}: waermt im Umkreis (Kamin), unter Dach voll
@@ -216,6 +217,17 @@ const ALL := [
 			{"c": Vector3(0, 1.0, 0.3), "s": Vector3(1.2, 2.0, 0.6)},
 			{"c": Vector3(0, 1.25, 0.9), "s": Vector3(1.2, 2.5, 0.6)},
 			{"c": Vector3(0, 1.5, 1.5), "s": Vector3(1.2, 3.0, 0.6)},
+		],
+	},
+	{
+		# T70: Bett (lokal liegt der Kopf an -z). E schlaeft: Zeit bis 06:00, das Bett wird zum Aufwachpunkt nach einer Ohnmacht.
+		"id": &"bed", "name": "Bett", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "bed": true,
+		"cost": {&"wood": 5, &"fiber": 3}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.52, 0.38, 0.22),
+		"boxes": [
+			{"c": Vector3(0, 0.2, 0), "s": Vector3(1.0, 0.4, 2.0)},
+			{"c": Vector3(0, 0.47, 0.1), "s": Vector3(0.9, 0.14, 1.75), "color": Color(0.80, 0.78, 0.70)},
+			{"c": Vector3(0, 0.6, -0.7), "s": Vector3(0.6, 0.12, 0.35), "color": Color(0.92, 0.90, 0.85)},
+			{"c": Vector3(0, 0.55, -1.02), "s": Vector3(1.0, 0.7, 0.08)},
 		],
 	},
 	{
