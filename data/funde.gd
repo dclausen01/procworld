@@ -7,7 +7,28 @@ extends RefCounted
 const ALL := [
 	{"id": &"verwitterter_plan", "name": "Verwitterter Plan", "stage": 2},
 	{"id": &"alte_werkzeugkiste", "name": "Alte Werkzeugkiste", "stage": 3},
+	## T68: Zweig-Fundstuecke; sie liegen nicht in Ruinen, sondern im eigenen POI-Typ (`poi`).
+	{"id": &"zimmermannsplan", "name": "Zimmermannsplan", "stage": 4, "branch": &"bauen", "poi": &"workshop"},
+	{"id": &"verwitterte_karte", "name": "Verwitterte Karte", "stage": 5, "branch": &"erkundung", "poi": &"tower"},
 ]
+
+## Fundstueck der Ruine Nr. `idx`: Ruinen tragen der Reihe nach die Eintraege ohne `poi`; weitere Ruinen keins.
+static func ruin_fund(idx: int) -> StringName:
+	var k := 0
+	for f: Dictionary in ALL:
+		if f.has("poi"):
+			continue
+		if k == idx:
+			return f["id"]
+		k += 1
+	return &""
+
+## Fundstueck des POI-Typs `poi` (&"workshop", &"tower") oder &"".
+static func poi_fund(poi: StringName) -> StringName:
+	for f: Dictionary in ALL:
+		if f.get("poi", &"") == poi:
+			return f["id"]
+	return &""
 
 static func find(id: StringName) -> Dictionary:
 	for f: Dictionary in ALL:

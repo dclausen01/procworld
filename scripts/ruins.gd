@@ -20,9 +20,24 @@ const RELIC_HOVER := 0.7         ## Fundstueck schwebt so hoch ueber dem Sockel
 ## Je Ruine: {id: StringName, pos: Vector3 (Mitte, Gelaende), size: Vector2 (Grundflaeche x,z), tutorial: bool,
 ##   walls: Array[{c: Vector3, s: Vector3}], rubble: Array[{c, s}], fund: StringName (Fundstueck-ID oder &""), relic: Vector3 (Sockelposition), entrance: Vector2 (Mitte des Eingangs, XZ)}
 var sites: Array[Dictionary] = []
+## T68: weitere POI-Typen mit je einem Fundstueck (Werkstatt-Ruine, Aussichtsturm). Gleiche Felder wie `sites` plus `kind`,
+## Zusatzgeometrie `wood` (Holzteile, nur Optik). Eigene Liste, damit Ruinenzahl und -indizes (Fundstueck i, Kreaturen) unberuehrt bleiben.
+var landmarks: Array[Dictionary] = []
+
+const LANDMARK_SPANS := [3.0, 4.5, 6.0]   ## Gelaendespanne der Grundflaeche; schrittweise lockern, bis es den POI gibt
+const TOWER_LEG_H := 7.0
+const TOWER_PLATFORM := 5.4
+
+## Alle POIs mit Fundstueck/Mesh/Kollision: Ruinen und Landmarken.
+func all_sites() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	out.append_array(sites)
+	out.append_array(landmarks)
+	return out
 
 func generate(terrain: HeightField, seed_v: int) -> void:
 	sites.clear()
+	landmarks.clear()
 	var spawn := terrain.find_spawn()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v * 7919 + 1013
@@ -60,12 +75,139 @@ func generate(terrain: HeightField, seed_v: int) -> void:
 			if c.distance_to(spawn) >= GRID_SPAWN_MIN and _spaced(c) and _span(terrain, c) <= MAX_SPAN:
 				_add(terrain, c, seed_v, false)
 				break
+	_generate_landmarks(terrain, seed_v)
 
 func _spaced(c: Vector2) -> bool:
-	for s in sites:
+	for s in all_sites():
 		if Vector2(s["pos"].x, s["pos"].z).distance_to(c) < MIN_SPACING:
 			return false
 	return true
+
+## T68: je ein Zimmermannsplan-Werkstatt-Ruine und ein Aussichtsturm. Deterministisch aus Seed; Mindestabstand MIN_SPACING zu allem
+## Bisherigen, Abstand zum Spawn, ueber dem Wasser. Der Turm nimmt aus den gueltigen Kandidaten den hoechsten (weithin sichtbar).
+func _generate_landmarks(terrain: HeightField, seed_v: int) -> void:
+	var spawn := terrain.find_spawn()
+	var half := terrain.config.size_m * 0.5 - 90.0
+	for kind: StringName in [&"workshop", &"tower"]:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_v * 65537 + (11 if kind == &"workshop" else 23)
+		var best := Vector2.ZERO
+		var best_score := -INF
+		var best_span := INF
+		for limit: float in LANDMARK_SPANS:
+			for k in 600:
+				var c := Vector2(rng.randf_range(-half, half), rng.randf_range(-half, half))
+				if c.distance_to(spawn) < GRID_SPAWN_MIN or not _spaced(c):
+					continue
+				var sp := _span(terrain, c)
+				if sp > limit:
+					continue
+				var score := terrain.height_at(c.x, c.y) if kind == &"tower" else -float(k)
+				if score > best_score:
+					best_score = score
+					best = c
+					best_span = sp
+				if kind == &"workshop":
+					break   # Werkstatt: erster gueltiger Kandidat
+			if best_score > -INF:
+				break
+		if best_score > -INF:
+			_add_landmark(terrain, best, seed_v, kind, best_span)
+
+func _add_landmark(terrain: HeightField, c: Vector2, seed_v: int, kind: StringName, span: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v * 4099 + (3 if kind == &"workshop" else 5)
+	var gh := terrain.height_at(c.x, c.y)
+	var site := {"id": StringName("%s_0" % kind), "kind": kind, "pos": Vector3(c.x, gh, c.y), "tutorial": false, "span": span,
+		"fund": Funde.poi_fund(kind)}
+	var walls: Array[Dictionary] = []
+	var rubble: Array[Dictionary] = []
+	var wood: Array[Dictionary] = []
+	var relic_xz := c
+	var pedestal_h := 0.6
+	if kind == &"workshop":
+		site["size"] = Vector2(5.0, 4.0)
+		# drei Wandreste (Rueckseite und Seiten), Eingang nach Sueden (+z)
+		var segs := [[Vector2(0, -2.0), Vector2(5.0, WALL_T), 1.9], [Vector2(-2.5, 0), Vector2(WALL_T, 4.0), 1.1], [Vector2(2.5, -0.6), Vector2(WALL_T, 2.8), 0.5]]
+		for sg in segs:
+			var pc: Vector2 = sg[0]
+			var ps: Vector2 = sg[1]
+			var wx: float = c.x + pc.x
+			var wz: float = c.y + pc.y
+			var gmin := 1e9
+			var gmax := -1e9
+			for cx in [-0.5, 0.5]:
+				for cz in [-0.5, 0.5]:
+					var hh := terrain.height_at(wx + cx * ps.x, wz + cz * ps.y)
+					gmin = minf(gmin, hh)
+					gmax = maxf(gmax, hh)
+			var lo := gmin - 0.6
+			var hi := gmax + float(sg[2])
+			walls.append({"c": Vector3(wx, (lo + hi) * 0.5, wz), "s": Vector3(ps.x, hi - lo, ps.y)})
+		site["entrance"] = c + Vector2(0, 2.0)
+		# Werkbank-Reste: Tischplatte auf zwei Boecken, Sagebock, Brettstapel (Holz, nur Optik)
+		var bx := c.x - 0.6
+		var bz := c.y - 1.2
+		var bg := terrain.height_at(bx, bz)
+		wood.append({"c": Vector3(bx, bg + 0.85, bz), "s": Vector3(2.0, 0.12, 0.9)})
+		wood.append({"c": Vector3(bx - 0.8, bg + 0.4, bz), "s": Vector3(0.12, 0.8, 0.8)})
+		wood.append({"c": Vector3(bx + 0.8, bg + 0.4, bz), "s": Vector3(0.12, 0.8, 0.8)})
+		var sx := c.x + 1.6
+		var sz2 := c.y + 0.2
+		var sg2 := terrain.height_at(sx, sz2)
+		wood.append({"c": Vector3(sx, sg2 + 0.35, sz2), "s": Vector3(0.9, 0.1, 0.12)})
+		wood.append({"c": Vector3(sx - 0.35, sg2 + 0.17, sz2), "s": Vector3(0.1, 0.34, 0.5)})
+		wood.append({"c": Vector3(sx + 0.35, sg2 + 0.17, sz2), "s": Vector3(0.1, 0.34, 0.5)})
+		var px := c.x + 1.2
+		var pz := c.y - 1.4
+		var pg := terrain.height_at(px, pz)
+		wood.append({"c": Vector3(px, pg + 0.1, pz), "s": Vector3(1.2, 0.2, 0.5)})
+		wood.append({"c": Vector3(px, pg + 0.3, pz), "s": Vector3(1.1, 0.2, 0.45)})
+		relic_xz = c + Vector2(-1.2, 0.5)
+	else:
+		site["size"] = Vector2(TOWER_PLATFORM, TOWER_PLATFORM)
+		var half := 2.1
+		var gmax_all := -1e9
+		var gmin_all := 1e9
+		for ix in [-1, 1]:
+			for iz in [-1, 1]:
+				var hh := terrain.height_at(c.x + ix * half, c.y + iz * half)
+				gmax_all = maxf(gmax_all, hh)
+				gmin_all = minf(gmin_all, hh)
+		# vier Steinpfeiler (Sockel), darauf die Holzplattform mit Gelaender; unten offen, die Karte liegt auf dem Mittelsockel
+		for ix in [-1, 1]:
+			for iz in [-1, 1]:
+				var wx: float = c.x + ix * half
+				var wz: float = c.y + iz * half
+				var lo := terrain.height_at(wx, wz) - 0.8
+				var hi := gmax_all + TOWER_LEG_H
+				walls.append({"c": Vector3(wx, (lo + hi) * 0.5, wz), "s": Vector3(1.0, hi - lo, 1.0)})
+		var top := gmax_all + TOWER_LEG_H
+		wood.append({"c": Vector3(c.x, top + 0.15, c.y), "s": Vector3(TOWER_PLATFORM, 0.3, TOWER_PLATFORM)})
+		for k in 4:
+			var a := float(k) * PI * 0.5
+			var side := Vector2(cos(a), sin(a))
+			var along := Vector2(-sin(a), cos(a))
+			wood.append({"c": Vector3(c.x + side.x * (TOWER_PLATFORM * 0.5 - 0.1), top + 0.9, c.y + side.y * (TOWER_PLATFORM * 0.5 - 0.1)),
+				"s": Vector3(0.12 if absf(side.x) > 0.5 else TOWER_PLATFORM, 0.12, 0.12 if absf(side.y) > 0.5 else TOWER_PLATFORM)})
+			for e in [-1, 1]:
+				var pp := c + side * (TOWER_PLATFORM * 0.5 - 0.1) + along * (float(e) * (TOWER_PLATFORM * 0.5 - 0.1))
+				wood.append({"c": Vector3(pp.x, top + 0.6, pp.y), "s": Vector3(0.14, 1.2, 0.14)})
+		site["entrance"] = c + Vector2(0, half + 1.0)
+		pedestal_h = 0.9
+		relic_xz = c
+	var pgy := terrain.height_at(relic_xz.x, relic_xz.y)
+	for k in 6:
+		var rx := c.x + (rng.randf() * 2.0 - 1.0) * (float(site["size"].x) * 0.5 + 1.5)
+		var rz := c.y + (rng.randf() * 2.0 - 1.0) * (float(site["size"].y) * 0.5 + 1.5)
+		var sz3 := Vector3(0.3 + rng.randf() * 0.4, 0.25 + rng.randf() * 0.2, 0.3 + rng.randf() * 0.4)
+		rubble.append({"c": Vector3(rx, terrain.height_at(rx, rz) + sz3.y * 0.3, rz), "s": sz3})
+	rubble.append({"c": Vector3(relic_xz.x, pgy + pedestal_h * 0.5 - 0.1, relic_xz.y), "s": Vector3(1.0, pedestal_h, 1.0)})
+	site["walls"] = walls
+	site["rubble"] = rubble
+	site["wood"] = wood
+	site["relic"] = Vector3(relic_xz.x, pgy + pedestal_h - 0.1 + RELIC_HOVER, relic_xz.y)
+	landmarks.append(site)
 
 ## Hoehenspanne der Grundflaeche samt Rand (11x9 m); INF, wenn irgendwo weniger als MIN_ABOVE_WATER ueber Meer/See.
 func _span(terrain: HeightField, c: Vector2) -> float:
@@ -88,7 +230,7 @@ func _add(terrain: HeightField, c: Vector2, seed_v: int, tutorial: bool) -> void
 	rng.seed = seed_v * 104729 + idx * 31 + 5
 	var gh := terrain.height_at(c.x, c.y)
 	var site := {"id": StringName("ruin_%d" % idx), "pos": Vector3(c.x, gh, c.y), "tutorial": tutorial, "span": _span(terrain, c),
-		"fund": (Funde.ALL[idx]["id"] if idx < Funde.ALL.size() else &"")}
+		"fund": Funde.ruin_fund(idx), "kind": &"ruin"}
 	var fx := 8.0
 	var fz := 6.0
 	if rng.randi() % 2 == 1:
@@ -171,7 +313,7 @@ func _add(terrain: HeightField, c: Vector2, seed_v: int, tutorial: bool) -> void
 func rain_cover_into(img: Image, origin: Vector2, cell: float) -> void:
 	var n := img.get_width()
 	var ext := float(n) * cell
-	for s in sites:
+	for s in all_sites():
 		if s["pos"].x < origin.x - 12.0 or s["pos"].x > origin.x + ext + 12.0 or s["pos"].z < origin.y - 12.0 or s["pos"].z > origin.y + ext + 12.0:
 			continue
 		for w: Dictionary in s["walls"]:
@@ -189,7 +331,7 @@ func rain_cover_into(img: Image, origin: Vector2, cell: float) -> void:
 const AVOID_R := 8.0
 func avoid_zones() -> Array[Vector3]:
 	var out: Array[Vector3] = []
-	for s in sites:
+	for s in all_sites():
 		out.append(Vector3(s["pos"].x, AVOID_R, s["pos"].z))
 	return out
 
@@ -197,7 +339,7 @@ func avoid_zones() -> Array[Vector3]:
 
 ## Wie Builder.push_out: Kreis (Radius r) gegen die Mauer-Quader; niedrige Reste (Oberkante <= Fuss + step) sind begehbar.
 func push_out(p: Vector2, y: float, r: float, head: float, step: float) -> Vector2:
-	for s in sites:
+	for s in all_sites():
 		if Vector2(s["pos"].x, s["pos"].z).distance_to(p) > 9.0:
 			continue
 		for w: Dictionary in s["walls"]:
@@ -237,12 +379,14 @@ static func build_mesh(site: Dictionary) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(str(site["id"]))
 	var origin: Vector3 = site["pos"]
-	for list_name in ["walls", "rubble"]:
-		for b: Dictionary in site[list_name]:
+	for list_name in ["walls", "rubble", "wood"]:
+		for b: Dictionary in site.get(list_name, []):
 			var tone := 0.27 + 0.08 * rng.randf()   # Vertexfarben sind linear: 0.3 wirkt als mittleres Grau
 			var col := Color(tone, tone * 0.97, tone * 0.88)
 			if list_name == "rubble":
 				col = col.darkened(0.08)
+			elif list_name == "wood":
+				col = Color(0.22 + 0.04 * rng.randf(), 0.12, 0.05)   # T68: Holzteile (linear), dunkler als Stein, warm
 			_add_box(verts, norms, cols, idx, b["c"] - origin, b["s"], col)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)

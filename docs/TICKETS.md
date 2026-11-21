@@ -2074,6 +2074,28 @@ Abnahme:
 - Panel zeigt die neuen Stufen mit Grund „Fundstück fehlt: …".
 - Render `50_poi_workshop` und `51_poi_tower`.
 
+### T68 — Umsetzung und Bericht
+
+`Ruins.landmarks` (eigene Liste neben `sites`, damit Ruinenzahl, Fundstück-Index und Kreaturen unberührt bleiben; `Ruins.all_sites()`
+für Fundstück, Mesh, Kollision, Sperrzonen, Regenabdeckung und `Pois`). Je Seed genau **ein** Werkstatt-Ruine (`workshop_0`, 5 × 4 m: drei
+Wandreste, Werkbank-Reste aus Holz, Sägebock, Brettstapel, Sockel) und **ein** Aussichtsturm (`tower_0`: vier Steinpfeiler 7 m, Holzplattform
+5,4 m mit Geländer, Mittelsockel am Boden mit der Karte; die Plattform liegt über Kopfhöhe, man geht darunter durch). Funde in
+`data/funde.gd` mit `poi`/`branch`: Zimmermannsplan (Stufe 4, BAUEN), Verwitterte Karte (Stufe 5, ERKUNDUNG); Ruinen tragen weiter die
+beiden alten Funde (`Funde.ruin_fund`). Platzierung deterministisch aus dem Seed, Mindestabstand 100 m zu allen POIs und 60 m zum Spawn,
+mindestens 5 m über Wasser, Geländespanne 3 m (gelockert auf 4,5/6, falls nötig); der Turm nimmt unter 600 Kandidaten den höchsten.
+
+Test `_test_landmarks`/`_test_landmark_loot` (`tools/test.sh` grün): in fünf Seeds (1337, 1, 9001, 7, 42) je ein Werkstatt und ein Turm
+(Abstand vom Spawn 244–406 m bzw. 284–513 m, Turmboden auf 43–58 m Höhe), Mindestabstände eingehalten, deterministisch, anderer Seed
+anderer Ort; einmal einsammelbar (zweites E nichts), Funde und Entdeckung überleben Speichern/Laden. Stufentitel „Stufe 4 - Zimmermannsplan“
+und „Stufe 5 - Verwitterte Karte“, Grund „Fundstueck fehlt: Zimmermannsplan“ / „…: Verwitterte Karte“ (an einem Probe-Rezept geprüft).
+**Offen:** Das Panel zeigt die neuen Stufen erst, wenn T69/T71 Rezepte dafür anlegen; bis dahin gibt es keine Spalte (Spalten kommen aus
+den Rezepten). Drei bestehende Tests mussten auf die vier Fundstücke angepasst werden (Zähler „x/4“, Sperrzonen aller POIs).
+
+`tools/landmark_check.sh` (Render): Werkstatt 25 292 Pixel, Turm 33 212 Pixel Unterschied zum Bild ohne POIs, Fundstück sichtbar (396 bzw. 88
+goldene Pixel), E nimmt es mit, nur einmal; Turm aus 221 m: 348 Pixel (klein, aber erkennbar; das Gelände verdeckt ihn oft früher).
+Renders `50_poi_workshop.png`, `51_poi_tower.png`, `51_poi_tower_far.png`.
+
+
 ## T69 — Zweig BAUEN: Treppe, Lagerkiste, Kamin
 
 Rezepte Stufe „Zimmermannsplan":

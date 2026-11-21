@@ -70,6 +70,8 @@ func _initialize() -> void:
 	_test_photo()
 	_test_ruins_placement()
 	_test_ruins_walls()
+	_test_landmarks()
+	_test_landmark_loot()
 	_test_ruins_mesh()
 	_test_ruins_clear_vegetation()
 	_test_flowers()
@@ -2042,7 +2044,7 @@ func _test_ruins_placement() -> void:
 	# Fundstuecke (docs/tech-tree.md): Ruine i traegt das i-te der Liste, jedes einmalig, weitere Ruinen keins
 	var funds := []
 	for i in r.sites.size():
-		var want: StringName = Funde.ALL[i]["id"] if i < Funde.ALL.size() else &""
+		var want: StringName = Funde.ruin_fund(i)
 		_expect(r.sites[i]["fund"] == want, "T33: Ruine %d traegt Fundstueck '%s' statt '%s'" % [i, r.sites[i]["fund"], want])
 		if r.sites[i]["fund"] != &"":
 			funds.append(r.sites[i]["fund"])
@@ -2060,6 +2062,95 @@ func _test_ruins_placement() -> void:
 		_expect(ok, "T33: Seed %d ohne Tutorial-Ruine in 90..300 m (%.0f)" % [sd, d])
 		infos.append("%d: %d Ruinen, Tutorial %.0f m" % [sd, ro.sites.size(), d])
 	print("INFO Ruinen Seed 1337: ", r.sites.size(), " (Tutorial ", roundi(Vector2(r.sites[0]["pos"].x, r.sites[0]["pos"].z).distance_to(spawn)), " m vom Spawn); weitere Seeds ", infos)
+
+## T68: Werkstatt-Ruine (Zimmermannsplan) und Aussichtsturm (Verwitterte Karte): je einer je Seed, deterministisch, Mindestabstand,
+## einmal einsammelbar, im Spielstand gesichert, Stufen im Tech-Tree mit Grund.
+func _test_landmarks() -> void:
+	var infos := []
+	for sd in [1337, 1, 9001, 7, 42]:
+		var o := _ruins(sd)
+		var f: HeightField = o["f"]
+		var r: Ruins = o["r"]
+		var kinds := r.landmarks.map(func(l): return l["kind"])
+		_expect(kinds == [&"workshop", &"tower"], "T68: Seed %d: Landmarken %s" % [sd, str(kinds)])
+		if kinds != [&"workshop", &"tower"]:
+			continue
+		var all := r.all_sites()
+		for l in r.landmarks:
+			var c := Vector2(l["pos"].x, l["pos"].z)
+			for q in all:
+				if q != l:
+					var d := c.distance_to(Vector2(q["pos"].x, q["pos"].z))
+					_expect(d >= Ruins.MIN_SPACING - 0.001, "T68: Seed %d: %s nur %.0f m von %s" % [sd, l["id"], d, q["id"]])
+			_expect(l["span"] <= 6.0 and absf(l["pos"].y - f.height_at(c.x, c.y)) < 0.01 and f.height_at(c.x, c.y) - f.water_surface_at(c.x, c.y) >= Ruins.MIN_ABOVE_WATER - 0.001, "T68: Seed %d: %s Lage (Spanne %.1f)" % [sd, l["id"], l["span"]])
+		_expect(r.landmarks[0]["fund"] == &"zimmermannsplan" and r.landmarks[1]["fund"] == &"verwitterte_karte", "T68: Fundstuecke der Landmarken")
+		var top: float = -1e9
+		for wd in r.landmarks[1]["wood"]:
+			top = maxf(top, wd["c"].y + wd["s"].y * 0.5)
+		_expect(top - r.landmarks[1]["pos"].y >= 6.0, "T68: Turmplattform %.1f m ueber dem Boden" % (top - r.landmarks[1]["pos"].y))
+		infos.append("%d: Werkstatt %.0f m / Turm %.0f m (Hoehe %.0f m) vom Spawn" % [sd, Vector2(r.landmarks[0]["pos"].x, r.landmarks[0]["pos"].z).distance_to(f.find_spawn()), Vector2(r.landmarks[1]["pos"].x, r.landmarks[1]["pos"].z).distance_to(f.find_spawn()), r.landmarks[1]["pos"].y])
+	print("INFO T68: je ein POI je Typ und Seed; ", " | ".join(infos))
+	var a := _ruins(1337)
+	var b := _ruins(1337)
+	var same := true
+	for i in 2:
+		same = same and a["r"].landmarks[i]["pos"] == b["r"].landmarks[i]["pos"] and a["r"].landmarks[i]["walls"] == b["r"].landmarks[i]["walls"] and a["r"].landmarks[i]["wood"] == b["r"].landmarks[i]["wood"] and a["r"].landmarks[i]["relic"] == b["r"].landmarks[i]["relic"]
+	_expect(same, "T68: Landmarken nicht deterministisch")
+	_expect((_ruins(42)["r"] as Ruins).landmarks[1]["pos"] != a["r"].landmarks[1]["pos"], "T68: anderer Seed, gleicher Turm")
+	# Ruinen unveraendert: Landmarken zaehlen nicht zu den Ruinen
+	_expect(a["r"].sites.size() >= 4 and a["r"].sites.size() <= Ruins.MAX_RUINS and a["r"].sites[0]["kind"] == &"ruin", "T68: Ruinenliste unveraendert")
+	# Mesh mit Holz, Kollision der Turmpfeiler, Platte ueber dem Kopf
+	var tw: Dictionary = a["r"].landmarks[1]
+	var m := Ruins.build_mesh(tw)
+	_expect(m.get_surface_count() == 1 and (m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() > 24 * 10, "T68: Turm-Mesh")
+	var leg: Dictionary = tw["walls"][0]
+	var in_leg := Vector2(leg["c"].x, leg["c"].z)
+	var pushed: Vector2 = a["r"].push_out(in_leg, tw["pos"].y, 0.3, 1.5, 0.6)
+	_expect(pushed.distance_to(in_leg) > 0.3, "T68: Turmpfeiler schiebt nicht hinaus")
+	var centre := Vector2(tw["pos"].x, tw["pos"].z)
+	_expect(a["r"].push_out(centre, tw["pos"].y, 0.3, 1.5, 0.6).distance_to(centre) < 0.01, "T68: Platz unter der Plattform nicht frei")
+
+func _test_landmark_loot() -> void:
+	var a := _ruins(1337)
+	var f: HeightField = a["f"]
+	var r: Ruins = a["r"]
+	var pois := Pois.new()
+	pois.setup(f, r)
+	var ws: Dictionary = r.landmarks[0]
+	var tw: Dictionary = r.landmarks[1]
+	_expect(not pois.is_looted(ws["id"]) and not pois.is_looted(tw["id"]), "T68: Fundstuecke am Anfang geplundert")
+	_expect(pois.try_loot(ws["relic"] + Vector3(0.5, -1.0, 0)) == ws["id"] and pois.funde.has(&"zimmermannsplan"), "T68: Zimmermannsplan nicht einsammelbar")
+	_expect(pois.try_loot(ws["relic"]) == &"" and pois.funde.size() == 1, "T68: Zimmermannsplan zweimal einsammelbar")
+	_expect(pois.try_loot(tw["relic"]) == tw["id"] and pois.funde.has(&"verwitterte_karte") and pois.funde.size() == 2, "T68: Karte nicht einsammelbar")
+	_expect(pois.try_loot(tw["relic"]) == &"", "T68: Karte zweimal einsammelbar")
+	var d := pois.to_dict()
+	var fl := pois.funde_ids()
+	var pois2 := Pois.new()
+	pois2.setup(f, r)
+	pois2.restore(d, fl)
+	_expect(pois2.funde.has(&"zimmermannsplan") and pois2.funde.has(&"verwitterte_karte") and pois2.is_looted(ws["id"]) and not (pois2._relic_nodes[tw["id"]] as Node3D).visible, "T68: Funde nach dem Laden %s" % str(pois2.funde.keys()))
+	# Entdecken einer Landmarke wird gesichert
+	pois2.discovered_ids.clear()
+	pois2.poll_discovery(Vector3(tw["pos"].x + 10.0, tw["pos"].y, tw["pos"].z))
+	var pois3 := Pois.new()
+	pois3.setup(f, r)
+	pois3.restore(pois2.to_dict(), pois2.funde_ids())
+	_expect(pois3.discovered_ids.has(tw["id"]), "T68: Entdeckung der Landmarke nicht gesichert")
+	# Spielstand (Savegame) mit Funden
+	var w := _sg_world(1337)
+	var d2 := Savegame.capture(w["cfg"], w["pl"], w["tod"], w["inv"], w["b"], w["g"], pois)
+	_expect(d2["funde"].has("zimmermannsplan") and d2["funde"].has("verwitterte_karte"), "T68: Savegame-Funde %s" % str(d2["funde"]))
+	# Tech-Tree: Stufentitel und Grund fuer ein Rezept dieser Stufen
+	_expect(Unlocks.stage_title(4) == "Stufe 4 - Zimmermannsplan" and Unlocks.stage_title(5) == "Stufe 5 - Verwitterte Karte", "T68: Stufentitel '%s' / '%s'" % [Unlocks.stage_title(4), Unlocks.stage_title(5)])
+	var probe := {"unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}}
+	var no := Unlocks.check(probe, {"funde": {}})
+	var yes := Unlocks.check(probe, {"funde": {&"zimmermannsplan": true}})
+	_expect(not no["ok"] and no["reason"] == "Fundstueck fehlt: Zimmermannsplan" and yes["ok"] and Unlocks.stage(probe) == 4, "T68: Grund '%s'" % no["reason"])
+	var probe2 := {"unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}}
+	_expect(Unlocks.check(probe2, {"funde": {}})["reason"] == "Fundstueck fehlt: Verwitterte Karte" and Unlocks.stage(probe2) == 5, "T68: Grund Karte")
+	pois.free()
+	pois2.free()
+	pois3.free()
 
 func _test_ruins_walls() -> void:
 	var a := _ruins(1337)
@@ -2502,7 +2593,7 @@ func _test_ruins_clear_vegetation() -> void:
 	var f: HeightField = a["f"]
 	var r: Ruins = a["r"]
 	var zones := r.avoid_zones()
-	_expect(zones.size() == r.sites.size() and zones[0].y == Ruins.AVOID_R, "T33: Sperrzonen")
+	_expect(zones.size() == r.all_sites().size() and zones[0].y == Ruins.AVOID_R, "T33: Sperrzonen")
 	var base := Vegetation.new()
 	base.build(f)
 	var cut := Vegetation.new()
@@ -3435,7 +3526,7 @@ func _test_techtree_input() -> void:
 	for id in [&"timberwall", &"slantwall"]:
 		_expect(_text_of(ui, "Reason_%s" % id) == "Gesperrt: Fundstueck fehlt: Alte Werkzeugkiste", "T37: %s: '%s'" % [id, _text_of(ui, "Reason_%s" % id)])
 	_expect(_text_of(ui, "GroupStatus_0") == "frei" and _text_of(ui, "GroupStatus_1") == "Werkbank noetig" and _text_of(ui, "GroupStatus_2") == "Fundstueck fehlt: Verwitterter Plan" and _text_of(ui, "GroupStatus_3") == "Fundstueck fehlt: Alte Werkzeugkiste", "T37: Gruppenzustaende %s | %s | %s | %s" % [_text_of(ui, "GroupStatus_0"), _text_of(ui, "GroupStatus_1"), _text_of(ui, "GroupStatus_2"), _text_of(ui, "GroupStatus_3")])
-	_expect(_text_of(ui, "FundCount") == "Fundstuecke: 0/2", "T37: Fundzaehler '%s'" % _text_of(ui, "FundCount"))
+	_expect(_text_of(ui, "FundCount") == "Fundstuecke: 0/%d" % Funde.ALL.size() + "", "T37: Fundzaehler '%s'" % _text_of(ui, "FundCount"))
 	# grau: gesperrte Namen gedaempft, freie hell
 	var nl := ui._panel.find_child("Name_stonefloor", true, false) as Label
 	var nf := ui._panel.find_child("Name_floor", true, false) as Label
@@ -3469,7 +3560,7 @@ func _test_techtree_input() -> void:
 	_expect(pois.funde.size() == 1, "T37: Fundstueck nicht aufgenommen")
 	_press_key(KEY_TAB)
 	await _settle(2)
-	_expect(_text_of(ui, "FundCount") == "Fundstuecke: 1/2" and _text_of(ui, "Reason_towerwall") == "Baubar" and _text_of(ui, "GroupStatus_2") == "frei", "T37: nach dem Plan: '%s' '%s' '%s'" % [_text_of(ui, "FundCount"), _text_of(ui, "Reason_towerwall"), _text_of(ui, "GroupStatus_2")])
+	_expect(_text_of(ui, "FundCount") == "Fundstuecke: 1/%d" % Funde.ALL.size() and _text_of(ui, "Reason_towerwall") == "Baubar" and _text_of(ui, "GroupStatus_2") == "frei", "T37: nach dem Plan: '%s' '%s' '%s'" % [_text_of(ui, "FundCount"), _text_of(ui, "Reason_towerwall"), _text_of(ui, "GroupStatus_2")])
 	_expect(_text_of(ui, "Reason_timberwall") == "Gesperrt: Fundstueck fehlt: Alte Werkzeugkiste" and _text_of(ui, "GroupStatus_3") == "Fundstueck fehlt: Alte Werkzeugkiste", "T37: Stufe 3 nach dem Plan")
 	_expect((ui._panel.find_child("Name_towerwall", true, false) as Label).get_theme_color("font_color") == GameUi.COL_TEXT, "T37: freigeschaltete Karte weiter grau")
 	# --- Klick auf die freigeschaltete Karte waehlt sie (Mausklick an der Bildschirmposition)

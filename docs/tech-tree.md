@@ -12,6 +12,8 @@ interessanten Zweige.
 | 1 | **Werkbank** in der Nähe (4 Holz + 4 Stein) | Steinboden, Steinwand, Leiter, Fackel |
 | 2 | **Fundstück "Verwitterter Plan"** (in der Ruine) | Steinturm-Wand, Schieferdach |
 | 3 | **Fundstück "Alte Werkzeugkiste"** (in der Ruine) | Fachwerkwand, Schräge Wand |
+| 4 | **Fundstück "Zimmermannsplan"** (Werkstatt-Ruine, T68) — Zweig BAUEN | (T69/T70: Treppe, Lagerkiste, Kamin, Bett) |
+| 5 | **Fundstück "Verwitterte Karte"** (Aussichtsturm, T68) — Zweig ERKUNDUNG | (T71/T72/T74: Karte, Kompass, Laterne, Ruderboot) |
 
 ## Datenmodell
 

@@ -35,7 +35,7 @@ func setup(field: HeightField, r: Ruins) -> void:
 	gold.emission_energy_multiplier = 0.8
 	gold.metallic = 0.6
 	gold.roughness = 0.35
-	for s in ruins.sites:
+	for s in ruins.all_sites():
 		var mi := MeshInstance3D.new()
 		mi.name = str(s["id"])
 		mi.mesh = Ruins.build_mesh(s)
@@ -68,7 +68,7 @@ func _process(delta: float) -> void:
 			poll_discovery(player.global_position)
 
 func _site(id: StringName) -> Dictionary:
-	for s in ruins.sites:
+	for s in ruins.all_sites():
 		if s["id"] == id:
 			return s
 	return {}
@@ -80,7 +80,7 @@ func is_looted(ruin_id: StringName) -> bool:
 ## Meldet jede Ruine einmal, wenn p (XZ) innerhalb DISCOVER_R ihrer Mitte liegt.
 func poll_discovery(p: Vector3) -> Array[StringName]:
 	var out: Array[StringName] = []
-	for s in ruins.sites:
+	for s in ruins.all_sites():
 		var id: StringName = s["id"]
 		if discovered_ids.has(id):
 			continue
@@ -94,7 +94,7 @@ func poll_discovery(p: Vector3) -> Array[StringName]:
 func try_loot(p: Vector3) -> StringName:
 	var best: StringName = &""
 	var best_d := LOOT_REACH * LOOT_REACH
-	for s in ruins.sites:
+	for s in ruins.all_sites():
 		if is_looted(s["id"]):
 			continue
 		var dh := Vector2(s["relic"].x - p.x, s["relic"].z - p.z).length_squared()
@@ -122,7 +122,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func hint_from(p: Vector3) -> Dictionary:
 	var best := {}
 	var best_d := 1e18
-	for s in ruins.sites:
+	for s in ruins.all_sites():
 		if discovered_ids.has(s["id"]):
 			continue
 		var d := Vector2(s["pos"].x - p.x, s["pos"].z - p.z)
@@ -169,6 +169,6 @@ func restore(d: Dictionary, funde_list: Array) -> void:
 		if Funde.find(f).is_empty():
 			continue
 		funde[f] = true
-		for s in ruins.sites:
+		for s in ruins.all_sites():
 			if s["fund"] == f:
 				_take(f, s["id"])
