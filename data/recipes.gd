@@ -22,6 +22,7 @@ extends RefCounted
 ##   produces  optional (T45): {kind, per_hour, cap}: Bienenkorb erzeugt `kind` ueber Spielzeit
 ##   light     optional: {c, energy, range, color}: OmniLight, nachts an, tagsueber aus (Builder.set_daylight)
 ##   walk      optional (T69): begehbar wie ein Boden (Treppe), obwohl freistehend
+##   vehicle   optional (T74): wird als bewegliche Einheit (Boats) abgesetzt, nicht als Modul; braucht Wasser am Ufer
 ##   bed       optional (T70): Schlafplatz (E): Zeit bis zum Morgen, Aufwachpunkt nach einer Ohnmacht
 ##   storage   optional (T69): {bonus}: erhoeht das Inventarlimit je Grundmaterial (Lagerkiste)
 ##   smoke     optional (T69): {c}: Rauchfahne an dieser lokalen Stelle (Kamin)
@@ -217,6 +218,15 @@ const ALL := [
 			{"c": Vector3(0, 1.0, 0.3), "s": Vector3(1.2, 2.0, 0.6)},
 			{"c": Vector3(0, 1.25, 0.9), "s": Vector3(1.2, 2.5, 0.6)},
 			{"c": Vector3(0, 1.5, 1.5), "s": Vector3(1.2, 3.0, 0.6)},
+		],
+	},
+	{
+		# T74: Ruderboot (Stufe 5, Verwitterte Karte). Kein Bau-Modul: `vehicle` setzt es als bewegliche Einheit (Boats) auf Wasser am Ufer ab.
+		"id": &"boat", "name": "Ruderboot", "place": &"free", "shape": &"box", "stack": false, "vehicle": true, "support": &"water_edge",
+		"cost": {&"wood": 12, &"fiber": 4}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "color": Color(0.45, 0.30, 0.16),
+		"boxes": [
+			{"c": Vector3(0, 0.2, 0), "s": Vector3(1.2, 0.4, 2.6)},
+			{"c": Vector3(0, 0.45, -1.15), "s": Vector3(0.9, 0.5, 0.3)},
 		],
 	},
 	{

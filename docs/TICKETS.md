@@ -2287,6 +2287,24 @@ Abnahme:
 - Render `57_boat` (Boot auf einem See mit Spieler darin).
 
 
+### T74 — Umsetzung und Bericht
+
+Rezept `boat` (12 Holz + 4 Faser, Stufe 5, nur mit Verwitterter Karte) ist ein **Fahrzeug, kein Bau-Modul**: `Builder.place` setzt es nicht in `pieces`, sondern meldet
+`vehicle_placed`; `Boats` (neue Klasse, Node in der Welt) hält die beweglichen Einheiten `{uid, pos auf der Wasserfläche, yaw}`.
+- **Absetzen:** der Zielpunkt muss nicht im Wasser liegen: nächster Wasserpunkt (≥ 0,7 m tief) im Umkreis bis 8 m, sonst „Ruderboot braucht Wasser am Ufer (bis 8 m)“, nichts bezahlt.
+- **Einsteigen (E):** Boot in 3,5 m und in Blickrichtung, **nur wenn es im Wasser liegt** (Tiefe ≥ 0,4 m); sonst Meldung. **Rudern:** WASD in Blickrichtung mit 5,0 m/s (`PlayerController.step`
+  nutzt dann `_step_boat`); jeder Schritt auf Land wird verworfen (erst ganz, dann je Achse). **Aussteigen (E):** nächster Punkt (Ringe 1,5–10 m) an Land oder höchstens 0,6 m tief; gibt es
+  keinen, bleibt man sitzen („Zu weit vom Ufer“). Spielstand: `boats` (uid, Position, Blick) und `riding`; ältere Spielstände ohne Felder: keine Boote.
+- Das Panel zeigt jetzt die Spalte „Stufe 5 - Verwitterte Karte“ (T37-Test erweitert).
+
+Test `_test_boat` (`tools/test.sh` grün): Rudern **5,00 m/s gegen Schwimmen 2,02 m/s (Faktor 2,5)**; Boot ohne Karte gesperrt, im Binnenland und mit zu wenig Holz abgelehnt (nichts bezahlt);
+Absetzen am Ufer (Kosten 12/4, Punkt im Wasser ≤ 8 m); an Land: kein Einsteigen, `row` wirkungslos; Rudern gegen die Küste (4 s) bleibt im Wasser; Aussteigen mitten im Wasser verweigert,
+am Ufer auf ≤ 0,6 m Tiefe; Spielstand-Rundlauf inklusive Sitzen im Boot, alter Spielstand.
+`tools/boat_check.sh` (Render `57_boat.png`): echtes E steigt ein (Boot vom Ufer abgesetzt), 3 s Rudern = 15,0 m, E am Ufer steigt in 0,22 m Wasser aus.
+**Grenzen:** Der Spieler hat kein Körpermodell, im Bild ist daher nur das Boot zu sehen („Spieler darin“ = die Kamera sitzt im Boot); es gibt keine Wellenbewegung des Boots und kein
+Abbauen/Mitnehmen eines abgesetzten Boots; das Boot wird beim Rudern in Bewegungsrichtung gedreht, das Wasser selbst bremst nicht.
+
+
 ## T75 — Fenster ersetzt eine Wand (wie der Tür-Rahmen)
 
 Befund: Das Fenster (T57) setzt sich bisher wie eine eigene Wand. Es soll

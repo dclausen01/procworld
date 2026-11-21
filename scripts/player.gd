@@ -54,6 +54,49 @@ var ui_blocked := false
 var eye_height := EYE_HEIGHT
 var swim_eye_above_water := SWIM_EYE_ABOVE_WATER
 var _gait_phase := 0.0
+## T74: Ruderboot. `riding` = uid des Boots, in dem der Spieler sitzt (-1 = keins); Bewegung ersetzt dann step().
+var boats: Boats
+var riding := -1
+
+## Einsteigen: Boot in Reichweite und im Wasser. true bei Erfolg.
+func board_boat(uid: int) -> bool:
+	if boats == null or riding >= 0 or boats.nearest(position) != uid or not boats.afloat(uid):
+		return false
+	riding = uid
+	var b := boats.by_uid(uid)
+	position = Vector3(b["pos"].x, b["pos"].y, b["pos"].z)
+	velocity = Vector3.ZERO
+	return true
+
+## Aussteigen an Land oder ins seichte Wasser (nie in die Tiefe). false, wenn kein Ufer in Reichweite liegt.
+func leave_boat() -> bool:
+	if riding < 0 or boats == null:
+		return false
+	var b := boats.by_uid(riding)
+	var sp := boats.exit_spot(b["pos"])
+	if sp.is_empty():
+		return false
+	riding = -1
+	place_at(sp["x"], sp["z"])
+	return true
+
+func _step_boat(delta: float, move: Vector2) -> void:
+	var b := boats.by_uid(riding)
+	if b.is_empty():
+		riding = -1
+		return
+	var wish := Basis(Vector3.UP, yaw) * Vector3(move.x, 0.0, -move.y)
+	boats.row(riding, Vector2(wish.x, wish.z), delta)
+	b = boats.by_uid(riding)
+	position = Vector3(b["pos"].x, b["pos"].y, b["pos"].z)
+	velocity = Vector3.ZERO
+	on_ground = false
+	swimming = false
+	in_water = false
+	eye_height = lerpf(eye_height, EYE_HEIGHT - 0.4, minf(1.0, EYE_BLEND * delta))
+	if camera != null:
+		camera.position.y = eye_height
+	rotation.y = yaw
 
 func setup(field: HeightField, veg: Vegetation = null) -> void:
 	terrain = field
@@ -77,6 +120,9 @@ func head_clearance() -> float:
 
 ## move: x = rechts/links, y = vor/zurück (−1..1), Blick nach yaw.
 func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
+	if riding >= 0 and boats != null:
+		_step_boat(delta, move)   # T74
+		return
 	var surface := terrain.water_surface_at(position.x, position.z)
 	var ground := terrain.height_at(position.x, position.z)
 	in_water = ground < surface and position.y < surface

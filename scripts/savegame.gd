@@ -29,7 +29,7 @@ static func parse_seed(text: String, rng: RandomNumberGenerator = null) -> int:
 # ---------------------------------------------------------------- Erfassen
 
 static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDay, inv: Inventory,
-		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null, map: ExploreMap = null) -> Dictionary:
+		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null, map: ExploreMap = null, boats: Boats = null) -> Dictionary:
 	var items := {}
 	for k in inv.items:
 		items[str(k)] = int(inv.items[k])
@@ -58,6 +58,8 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"snow_cover": weather.snow_cover if weather != null else 0.0,
 		"inventory": items,
 		"map": map.to_text() if map != null else "",   # T71: aufgedeckte Kartenzellen (Base64); aeltere Spielstaende ohne Feld: nichts aufgedeckt
+		"boats": boats.to_array() if boats != null else [],   # T74: Boote (uid, Position, Blick); aeltere Spielstaende ohne Feld: keine
+		"riding": player.riding,                               # T74: uid des Boots, in dem der Spieler sitzt (-1 = an Land)
 		"spawn_bed": builder.spawn_bed,   # T70: zuletzt benutztes Bett (uid), -1 = keines; aeltere Spielstaende ohne Feld: keines
 		"hand": {"owned": hand.owned.keys().map(func(k): return str(k)), "current": str(hand.current)} if hand != null else {"owned": [], "current": ""},   # T59
 		"builder": {"pieces": pieces, "next_uid": builder._next_uid},
@@ -147,7 +149,7 @@ static func read(path: String = PATH) -> Dictionary:
 ## Setzt Inventar, Module, Ernte, Spieler und Zeit. Vorher parse()/gen_mismatch() prüfen;
 ## gibt Fehlertext zurück (leer = ok), bevor etwas verändert wird, wenn die Knotenzahl nicht passt.
 static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: Inventory,
-		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null, map: ExploreMap = null) -> String:
+		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null, map: ExploreMap = null, boats: Boats = null) -> String:
 	if int(d["gathering"]["nodes"]) != gathering.kinds.size():
 		return "Ernte-Knoten passen nicht zur Welt (%d gespeichert, %d vorhanden)" % [int(d["gathering"]["nodes"]), gathering.kinds.size()]
 	inv.items.clear()
@@ -172,6 +174,10 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 	builder.restore(pieces, int(d["builder"]["next_uid"]))
 	if map != null:
 		map.restore(str(d.get("map", "")))
+	if boats != null:
+		boats.restore(d.get("boats", []))
+		player.boats = boats
+		player.riding = int(d.get("riding", -1)) if not boats.by_uid(int(d.get("riding", -1))).is_empty() else -1
 	builder.spawn_bed = int(d.get("spawn_bed", -1)) if not builder.piece_by_uid(int(d.get("spawn_bed", -1))).is_empty() else -1
 	var regrow := {}
 	for e in d["gathering"]["regrow"]:

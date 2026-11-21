@@ -172,7 +172,7 @@ func _spawn_player() -> void:
 	_build_hud()
 	player.camera.current = true
 	if not pending_save.is_empty():
-		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map)
+		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats)
 		_toast("Spielstand geladen" if err == "" else "Laden fehlgeschlagen: " + err)
 		pending_save = {}
 	else:
@@ -211,6 +211,14 @@ func _build_hud() -> void:
 	layer.add_child(crosshair)
 	crosshair.setup(ui, builder, gathering, player)
 	builder.notice.connect(func(t): ui.flash(t))
+	boats = Boats.new()   # T74
+	add_child(boats)
+	boats.setup(terrain)
+	boats.player = player
+	player.boats = boats
+	builder.boats = boats
+	boats.notice.connect(func(t): ui.flash(t))
+	builder.vehicle_placed.connect(func(_id, uid, pos, rot): boats.add(uid, pos, rot * PI * 0.5))
 	builder.slept.connect(func(_uid):
 		var m := Builder.morning_after(time_of_day.day, time_of_day.hour)   # T70: Schlafen legt die Zeit auf den Morgen vor
 		time_of_day.day = m["day"]
@@ -302,7 +310,7 @@ func save_game() -> bool:
 	_autosave_t = 0.0
 	if player == null:
 		return false
-	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map)
+	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats)
 	var ok := Savegame.write(d)
 	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
 	return ok
@@ -324,6 +332,7 @@ var hand: HandTool
 var vitals: Vitals
 var creatures: Creatures
 var explore_map: ExploreMap
+var boats: Boats
 var compass: Compass
 var map_view: MapView
 

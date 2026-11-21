@@ -54,6 +54,7 @@ func _initialize() -> void:
 	_test_bed()
 	_test_explore()
 	_test_flower_patches()
+	_test_boat()
 	await _test_wax_seasons()
 	_test_walltorch()
 	await _test_window()
@@ -2514,7 +2515,7 @@ func _test_quest_end_to_end() -> void:
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 23, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() == 24, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -3250,13 +3251,13 @@ const _KISTE := &"alte_werkzeugkiste"
 
 func _test_fundstufe_logic() -> void:
 	# Daten: zwei Rezepte je Fundstueck
-	var by_fund := {_PLAN: [], _KISTE: [], &"zimmermannsplan": []}
+	var by_fund := {_PLAN: [], _KISTE: [], &"zimmermannsplan": [], &"verwitterte_karte": []}
 	for r in Recipes.list():
 		var u: Dictionary = r["unlock"]
 		if u.get("art") == &"fundstueck":
 			(by_fund[u["id"]] as Array).append(r["id"])
 			_expect(Recipes.valid(r), "T36: Rezept %s ungueltig" % r["id"])
-	_expect(by_fund[_PLAN] == [&"towerwall", &"slateroof"] and by_fund[_KISTE] == [&"timberwall", &"slantwall"] and by_fund[&"zimmermannsplan"] == [&"stairs", &"bed", &"chest", &"fireplace"], "T36: Zuordnung %s" % str(by_fund))
+	_expect(by_fund[_PLAN] == [&"towerwall", &"slateroof"] and by_fund[_KISTE] == [&"timberwall", &"slantwall"] and by_fund[&"zimmermannsplan"] == [&"stairs", &"bed", &"chest", &"fireplace"] and by_fund[&"verwitterte_karte"] == [&"boat"], "T36: Zuordnung %s" % str(by_fund))
 	_expect(Recipes.find(&"towerwall")["name"] == "Steinturm-Wand" and Recipes.find(&"slateroof")["name"] == "Schieferdach" and Recipes.find(&"timberwall")["name"] == "Fachwerkwand" and Recipes.find(&"slantwall")["name"] == "Schraege Wand", "T36: Namen")
 	_expect(Recipes.height(Recipes.find(&"towerwall")) == 5.0 and Recipes.find(&"slantwall")["shape"] == &"slope" and Recipes.find(&"slantwall")["place"] == &"wall" and Recipes.find(&"slateroof")["place"] == &"floor", "T36: Geometrie-Daten")
 	var tw := Recipes.find(&"timberwall")
@@ -3508,8 +3509,8 @@ func _test_techtree_input() -> void:
 	await _settle(2)
 	_expect(ui.panel_open and ui._panel_wrap.visible, "T37: Tab oeffnet das Panel nicht")
 	var cols := ui._rows_box.get_children().map(func(c): return str(c.name))
-	_expect(cols == ["Stage_0", "Stage_1", "Stage_2", "Stage_3", "Stage_4"], "T37: Spalten %s" % str(cols))
-	var titles := {0: "Stufe 0 - Von Anfang an", 1: "Stufe 1 - Werkbank", 2: "Stufe 2 - Verwitterter Plan", 3: "Stufe 3 - Alte Werkzeugkiste", 4: "Stufe 4 - Zimmermannsplan"}
+	_expect(cols == ["Stage_0", "Stage_1", "Stage_2", "Stage_3", "Stage_4", "Stage_5"], "T37: Spalten %s" % str(cols))
+	var titles := {0: "Stufe 0 - Von Anfang an", 1: "Stufe 1 - Werkbank", 2: "Stufe 2 - Verwitterter Plan", 3: "Stufe 3 - Alte Werkzeugkiste", 4: "Stufe 4 - Zimmermannsplan", 5: "Stufe 5 - Verwitterte Karte"}
 	var last_x := -1.0
 	var panel_rect := ui._panel.get_global_rect()
 	for st in titles:
@@ -3751,6 +3752,132 @@ func _test_furniture() -> void:
 	_expect(b.remove(uc2) and inv.count(&"wood") == 28 + 3, "T44: Stuhl-Abriss erstattet nicht (Holz %d)" % inv.count(&"wood"))
 	print("INFO T44: Tisch 6 Holz, Stuhl 3 Holz (Stufe 1, Werkbank); Tischplatte %.2f x %.2f m, Hoehe %.2f m, Stuhl %.2f m" % [1.6, 0.9, Recipes.height(Recipes.find(&"table")), Recipes.height(Recipes.find(&"chair"))])
 
+
+## T74: Ruderboot: am Ufer absetzen, einsteigen, rudern (>= 2x Schwimmen), an Land wirkungslos, Aussteigen nie in die Tiefe, Spielstand.
+func _test_boat() -> void:
+	var w := _sg_world(1337)
+	var f: HeightField = w["f"]
+	var inv: Inventory = w["inv"]
+	var b: Builder = w["b"]
+	var pl: PlayerController = w["pl"]
+	var boats := Boats.new()
+	boats.setup(f)
+	b.boats = boats
+	pl.boats = boats
+	# tiefes Wasser mit 30 m freier Strecke nach Osten; Ufer: Landpunkt mit Wasser (>= 1 m tief) in 3 m Naehe
+	var deep := Vector2.ZERO
+	var shore := Vector2.ZERO
+	var land_in := Vector2.ZERO
+	var found_d := false
+	var found_s := false
+	var found_l := false
+	for gx in range(-480, 481, 6):
+		for gz in range(-480, 481, 6):
+			var x := float(gx)
+			var z := float(gz)
+			if not found_d and boats.depth_at(x, z) > 3.0 and boats.depth_at(x + 30.0, z) > 3.0 and boats.depth_at(x + 15.0, z) > 3.0 and boats.exit_spot(Vector3(x, 0.0, z)).is_empty():
+				deep = Vector2(x, z)
+				found_d = true
+			if not found_s and boats.depth_at(x, z) < -1.0 and boats.depth_at(x - 3.0, z) > 0.8 and f.height_at(x, z) > f.water_surface_at(x, z) + 1.0:
+				shore = Vector2(x, z)
+				found_s = true
+			if not found_l and boats.depth_at(x, z) < -30.0 and f.height_at(x, z) > f.water_level + 40.0:
+				land_in = Vector2(x, z)
+				found_l = true
+	_expect(found_d and found_s and found_l, "T74: Testgelaende (tief %s, Ufer %s, Land %s)" % [found_d, found_s, found_l])
+	# --- Rezept, Sperre, Kosten, Absetzen
+	inv.items = {&"wood": 20, &"fiber": 8}
+	var sig := []
+	b.vehicle_placed.connect(func(id, uid, pos, rot): sig.append([id, uid, pos, rot]))
+	_expect(b.place(&"boat", Vector3(shore.x, f.height_at(shore.x, shore.y), shore.y), 0) < 0 and b.message == "Fundstueck fehlt: Verwitterte Karte", "T74: Boot ohne Karte: '%s'" % b.message)
+	b.funde[&"verwitterte_karte"] = true
+	_expect(Recipes.find(&"boat")["cost"] == {&"wood": 12, &"fiber": 4}, "T74: Kosten")
+	var inland := b.place(&"boat", Vector3(land_in.x, f.height_at(land_in.x, land_in.y), land_in.y), 0)
+	_expect(inland < 0 and b.message.begins_with("Ruderboot braucht Wasser") and inv.count(&"wood") == 20, "T74: Boot im Binnenland: '%s'" % b.message)
+	var uid := b.place(&"boat", Vector3(shore.x, f.height_at(shore.x, shore.y), shore.y), 0)
+	_expect(uid > 0 and sig.size() == 1 and inv.count(&"wood") == 8 and inv.count(&"fiber") == 4 and b.pieces.is_empty(), "T74: Boot am Ufer abgesetzt (%s), Holz %d" % [b.message, inv.count(&"wood")])
+	var sp3: Vector3 = sig[0][2] if sig.size() == 1 else Vector3.ZERO
+	_expect(boats.in_water(sp3.x, sp3.z) and absf(sp3.y - f.water_surface_at(sp3.x, sp3.z)) < 0.01 and Vector2(sp3.x - shore.x, sp3.z - shore.y).length() <= Boats.SHORE_SPOT_R + 0.01, "T74: Absetzpunkt %s" % str(sp3))
+	inv.items = {&"wood": 5, &"fiber": 8}
+	_expect(b.place(&"boat", Vector3(shore.x, f.height_at(shore.x, shore.y), shore.y), 0) < 0 and b.message == "Fehlt: Holz 7", "T74: zu wenig Holz '%s'" % b.message)
+	# --- Geschwindigkeit: Schwimmen gegen Rudern (je 3 s Vorwaertslauf nach Osten, Blick yaw = -90 Grad)
+	pl.setup(f, null)
+	var speeds := {}
+	for mode in ["swim", "row"]:
+		pl.riding = -1
+		pl.position = Vector3(deep.x, f.water_surface_at(deep.x, deep.y), deep.y)
+		pl.yaw = -PI * 0.5
+		pl.velocity = Vector3.ZERO
+		pl.eye_height = PlayerController.EYE_HEIGHT
+		boats.boats.clear()
+		if mode == "row":
+			boats.add(77, Vector3(deep.x, f.water_surface_at(deep.x, deep.y), deep.y), 0.0)
+			_expect(pl.board_boat(77) and pl.riding == 77, "T74: Einsteigen im Wasser")
+		var p0 := Vector2(pl.position.x, pl.position.z)
+		for i in 180:
+			pl.step(1.0 / 60.0, Vector2(0, 1), false, false)
+		speeds[mode] = Vector2(pl.position.x, pl.position.z).distance_to(p0) / 3.0
+	_expect(speeds["row"] >= 2.0 * speeds["swim"] and absf(speeds["row"] - Boats.ROW_SPEED) < 0.2, "T74: Rudern %.2f m/s, Schwimmen %.2f m/s (Faktor %.1f)" % [speeds["row"], speeds["swim"], speeds["row"] / speeds["swim"]])
+	# --- Aussteigen: mitten im Wasser nicht, am Ufer in seichtes Wasser/Land
+	pl.riding = -1
+	boats.boats.clear()
+	boats.add(78, Vector3(deep.x, f.water_surface_at(deep.x, deep.y), deep.y), 0.0)
+	pl.position = Vector3(deep.x, f.water_surface_at(deep.x, deep.y), deep.y)
+	_expect(pl.board_boat(78) and not pl.leave_boat() and pl.riding == 78, "T74: Aussteigen in der Tiefe")
+	pl.riding = -1
+	boats.boats.clear()
+	boats.add(79, Vector3(sp3.x, sp3.y, sp3.z), 0.0)
+	pl.position = sp3
+	_expect(pl.board_boat(79), "T74: Einsteigen am Ufer")
+	_expect(pl.leave_boat() and pl.riding == -1, "T74: Aussteigen am Ufer")
+	var out_depth := boats.depth_at(pl.position.x, pl.position.z)
+	_expect(out_depth <= Boats.EXIT_MAX_DEPTH + 0.01 and absf(pl.position.y - f.height_at(pl.position.x, pl.position.z)) < 0.01, "T74: Aussteigepunkt Tiefe %.2f m (hoechstens %.1f)" % [out_depth, Boats.EXIT_MAX_DEPTH])
+	# --- An Land: kein Einsteigen, kein Rudern
+	boats.boats.clear()
+	var land3 := Vector3(land_in.x, f.height_at(land_in.x, land_in.y), land_in.y)
+	boats.add(80, land3, 0.0)
+	pl.position = land3
+	_expect(not boats.afloat(80) and not pl.board_boat(80) and pl.riding == -1, "T74: Einsteigen an Land moeglich")
+	var moved := boats.row(80, Vector2(1, 0), 1.0)
+	_expect(moved == land3, "T74: Boot an Land bewegt sich (%s)" % str(moved))
+	# --- Ufer: Rudern gegen die Kueste bleibt im Wasser
+	boats.boats.clear()
+	boats.add(81, sp3, 0.0)
+	var dir := Vector2(shore.x - sp3.x, shore.y - sp3.z).normalized()
+	for i in 240:
+		boats.row(81, dir, 1.0 / 60.0)
+	var bp: Vector3 = boats.by_uid(81)["pos"]
+	_expect(boats.in_water(bp.x, bp.z), "T74: Boot ist an Land gerudert (%s, Tiefe %.2f)" % [str(bp), boats.depth_at(bp.x, bp.z)])
+	# --- Spielstand
+	boats.boats.clear()
+	boats.add(90, Vector3(deep.x, f.water_surface_at(deep.x, deep.y), deep.y), 1.2)
+	pl.position = Vector3(deep.x, f.water_surface_at(deep.x, deep.y), deep.y)
+	pl.board_boat(90)
+	boats.row(90, Vector2(1, 0), 0.5)
+	pl.step(0.0, Vector2.ZERO, false, false)
+	var d := Savegame.capture(w["cfg"], pl, w["tod"], inv, b, w["g"], null, null, null, null, null, boats)
+	var parsed := Savegame.parse(Savegame.to_text(d))
+	var w2 := _sg_world(1337)
+	var boats2 := Boats.new()
+	boats2.setup(f)
+	var pl2: PlayerController = w2["pl"]
+	pl2.boats = boats2
+	_expect(Savegame.apply(parsed["data"], pl2, w2["tod"], w2["inv"], w2["b"], w2["g"], null, null, null, null, null, boats2) == "", "T74: apply")
+	var b90 := boats2.by_uid(90)
+	_expect(boats2.boats.size() == 1 and not b90.is_empty() and b90["pos"].distance_to(boats.by_uid(90)["pos"]) < 0.001 and is_equal_approx(b90["yaw"], boats.by_uid(90)["yaw"]) and pl2.riding == 90, "T74: Boot nach dem Laden %s, sitzt %d" % [str(b90), pl2.riding])
+	# aelterer Spielstand ohne Felder: keine Boote
+	var old: Dictionary = parsed["data"].duplicate(true)
+	old.erase("boats")
+	old.erase("riding")
+	var w3 := _sg_world(1337)
+	var boats3 := Boats.new()
+	boats3.setup(f)
+	(w3["pl"] as PlayerController).boats = boats3
+	_expect(Savegame.apply(old, w3["pl"], w3["tod"], w3["inv"], w3["b"], w3["g"], null, null, null, null, null, boats3) == "" and boats3.boats.is_empty() and (w3["pl"] as PlayerController).riding == -1, "T74: alter Spielstand")
+	print("INFO T74: Rudern %.2f m/s gegen Schwimmen %.2f m/s (Faktor %.1f); Aussteigen hoechstens %.1f m tief, Suchradius %.0f m" % [speeds["row"], speeds["swim"], speeds["row"] / speeds["swim"], Boats.EXIT_MAX_DEPTH, Boats.EXIT_SEARCH_R])
+	boats.free()
+	boats2.free()
+	boats3.free()
 
 ## T73: Blumen: Winter 0, Fruehling/Sommer alle, Herbst reduziert (T47); ungleichmaessig verteilt (Fleckenkennzahlen).
 func _test_flower_patches() -> void:

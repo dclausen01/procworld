@@ -17,6 +17,7 @@ const FLUSH := 4.0  # Modulbreite: angrenzende Böden haben genau diesen Mittena
 
 signal piece_placed(id: StringName, uid: int)
 signal door_toggled(uid: int, open: bool)
+signal vehicle_placed(id: StringName, uid: int, pos: Vector3, rot: int)   ## T74: Boot abgesetzt
 signal footprint_changed(dirty: Rect2)   ## T43: Grundflaeche gebauter Boeden geaendert (dirty = betroffener xz-Bereich); Gras/Blumen ziehen nach
 signal notice(text: String)   ## kurze Rueckmeldung ausserhalb des Baumodus (z. B. "Tuer klemmt")
 
@@ -143,6 +144,12 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 		_erase(rid)
 	for m: StringName in r["cost"]:
 		inventory.items[m] = inventory.count(m) - r["cost"][m]
+	if r.get("vehicle", false):
+		var vuid := _next_uid   # T74: Boot: uid aus demselben Zaehler, aber kein Modul
+		_next_uid += 1
+		message = ""
+		vehicle_placed.emit(id, vuid, plan["pos"], plan["rot"])
+		return vuid
 	var piece := {"uid": _next_uid, "id": id, "pos": plan["pos"], "rot": plan["rot"], "supported": true}
 	if Recipes.has_leaf(r):
 		piece["open"] = false
@@ -223,6 +230,20 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	var lock := Unlocks.check(r, unlock_ctx(aim))
 	if not lock["ok"]:
 		plan["message"] = lock["reason"]
+		return plan
+	if r.get("vehicle", false):
+		# T74: Boot: Wasserpunkt nahe dem Zielpunkt, kein Platz-/Raster-Test
+		var bs := boat_spot(aim)
+		if bs.is_empty():
+			plan["message"] = "%s braucht Wasser am Ufer (bis %d m)" % [r["name"], int(Boats.SHORE_SPOT_R)]
+			return plan
+		plan["pos"] = bs["pos"]
+		plan["rot"] = rotation
+		var miss_b := missing_for(r, {})
+		if not miss_b.is_empty():
+			plan["message"] = "Fehlt: " + _cost_text(miss_b)
+			return plan
+		plan["ok"] = true
 		return plan
 	var s := snap(id, aim, rotation)
 	var refund := {}
@@ -1270,6 +1291,18 @@ func light_energy(uid: int) -> float:
 		return NAN
 	var ol := (_nodes[uid] as Node3D).get_node_or_null("Light") as OmniLight3D
 	return ol.light_energy if ol != null else NAN
+
+## T74: Wasser am Ufer fuer ein Boot nahe `aim` (Boats.spot_near); ohne Boats-Verwaltung (Tests ohne Szene) direkt aus dem Gelaende.
+var boats: Boats
+
+func boat_spot(aim: Vector3) -> Dictionary:
+	var helper := boats if boats != null else Boats.new()
+	if helper.terrain == null:
+		helper.terrain = terrain
+	var out := helper.spot_near(aim)
+	if boats == null:
+		helper.free()
+	return out
 
 ## T70: Bett. Zuletzt benutztes Bett = Aufwachpunkt nach einer Ohnmacht; die Welt legt beim Schlafen die Zeit auf den Morgen.
 signal slept(uid: int)
