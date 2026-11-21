@@ -11,6 +11,9 @@ extends Resource
 ## Höhe der höchsten Erhebung über dem Meeresspiegel (m).
 @export var max_height_m: float = 240.0
 
+## T77: Staerke der Grate ausserhalb schroffer Zonen (1,0 = Gelaende wie vor T77, kleiner = sanfter).
+@export_range(0.1, 1.0) var ridge_soft: float = 0.30
+
 ## Anteil der Fläche, der unter Wasser liegt (Perzentil, ab dem Land beginnt).
 @export_range(0.0, 0.6) var sea_fraction: float = 0.22
 

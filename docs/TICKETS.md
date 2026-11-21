@@ -2395,6 +2395,28 @@ Abnahme:
 - Biome, Seen und Wasserspiegel unverändert (T1/T25-Checks grün).
 - Render `59_terrain_before` / `59_terrain_after` aus derselben Pose.
 
+### T77 — Umsetzung und Bericht
+
+`HeightField.h_at`: der geridgte Bergterm wird ausserhalb schroffer Zonen auf `WorldConfig.ridge_soft` (0,30; 1,0 = Gelände wie vor T77) skaliert; ein eigenes Rauschen (`_crag`, Schwellen 0,62–0,72)
+lässt in einzelnen Zonen den vollen Grat stehen. Messung (`HeightField.slope_stats`, Gefälle > 1,0 bzw. > tan 60° über alle Landzellen; `tools/terrain_stats.gd` für fünf Seeds):
+
+| Seed 1337 | vorher | nachher |
+|---|---|---|
+| Land > 45° | 55,4 % | **31,4 %** (−43 %) |
+| Land > 60° | 38,6 % | 12,9 % (Wände bleiben) |
+| höchster Punkt | 240,0 m | 240,0 m |
+
+Übrige Seeds nachher: 20,6 % (Seed 1), 36,6 % (7), 32,1 % (42), 36,9 % (9001) gegenüber 41,9 / 62,1 / 58,0 / 59,9 % vorher (−39 … −51 %; Seed 7 −41 %, Seed 9001 −38 %).
+**Wanderbarkeit:** Als Prüfung dient eine Flutung (`WalkProbe.sectors`): erreichbare Landzellen vom Start bei höchstens 45° Steigung je Schritt, in fünf 72°-Sektoren. Der Befund ist ehrlicher als
+die Ticketfrage: **schon vorher** war die ganze Insel in allen Sektoren erreichbar (≥ 614 m); nachher ist es in 20 von 25 Sektor-Seeds der gesamte Landbestand (z. B. 773/773 m statt 722/773 m). Die Probe ist also
+kein scharfer Unterscheider, der Gewinn liegt in den Steigungsanteilen und im Bild, nicht in der bloßen Erreichbarkeit. Ein erster „Wegläufer“ mit Greedy-Lenkung war unbrauchbar (pendelt in Mulden) und wurde verworfen.
+Test `_test_gentle_terrain` (`tools/test.sh` grün): Rückgang ≥ 35 %, Wände > 2 %, Gipfel > 200 m, alle Sektoren ≥ 300 m, deterministisch, Meeresanteil = `sea_fraction` (±1 %).
+Render `tools/terrain_check.sh`: `59_terrain_before.png` / `59_terrain_after.png` aus derselben Pose (Spitzen weicher, Hänge begrünt).
+**Nebenwirkungen, bitte beachten:** (1) Wasserstand 28,1 → 29,9 m (Perzentil-Normierung; Küste/Seen verschieben sich leicht, es sind nicht dieselben Seen); Biome folgen der Höhe. (2) Mehr bewachsbare Fläche:
+Bäume 443 → 700, Gras 7699 → 12 889, Felsen 2840 → 3026, Büsche 592 → 971 (Testpins und Büsche-Spanne angepasst). (3) **Spielstände:** neue Spielstände speichern `ridge_soft`, **alte laden mit 1,0** (altes Gelände),
+damit gebaute Dinge nicht in der Luft stehen; „Neue Welt“ nutzt das sanfte Gelände. (4) Ein T35-Test verglich den Boden nur mit der Werkbank, nicht mit allen Modulen; er wurde auf alle Module erweitert.
+
+
 ## T78 — Bergsteigerausrüstung (überwindet die 45-Grad-Sperre)
 
 Wunsch: Statt alles begehbar zu machen, kann Ausrüstung die Steilsperre

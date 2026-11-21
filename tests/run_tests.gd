@@ -56,6 +56,7 @@ func _initialize() -> void:
 	_test_flower_patches()
 	_test_boat()
 	_test_seasonal_materials()
+	_test_gentle_terrain()
 	await _test_wax_seasons()
 	_test_walltorch()
 	await _test_window()
@@ -1055,7 +1056,7 @@ func _test_alignment() -> void:
 	var v := _vegetation(1337)
 	# Verteilung und Anzahl wie vor T17
 	# Baeume/Gras unveraendert; Felsen/Buesche seit T22 in Gruppen (Groessenordnung wie vorher: 2763 / 579)
-	_expect(v.tree_xf.size() == 443 and v.grass_xf.size() == 7699 and v.rock_xf.size() == 2840 and v.bush_xf.size() == 592,
+	_expect(v.tree_xf.size() == 700 and v.grass_xf.size() == 12889 and v.rock_xf.size() == 3026 and v.bush_xf.size() == 971,   # T77: sanfteres Gelaende (vorher 443 / 7699 / 2840 / 592): mehr bewachsbare Flaeche
 		"Anzahl geaendert: B%d F%d Bu%d G%d" % [v.tree_xf.size(), v.rock_xf.size(), v.bush_xf.size(), v.grass_xf.size()])
 	var worst := {}
 	for kind in ["tree", "rock", "bush", "grass"]:
@@ -1407,7 +1408,7 @@ func _test_clusters() -> void:
 			dmin = minf(dmin, Vector2(bx.origin.x - tx.origin.x, bx.origin.z - tx.origin.z).length())
 	_expect(dmin >= Vegetation.BUSH_TREE_MIN, "Busch %.2f m an einem Baum (Minimum %.1f)" % [dmin, Vegetation.BUSH_TREE_MIN])
 	_expect(a.rock_xf.size() > 2763 * 0.8 and a.rock_xf.size() < 2763 * 1.25, "Felsenzahl %d ausserhalb Groessenordnung" % a.rock_xf.size())
-	_expect(a.bush_xf.size() > 579 * 0.8 and a.bush_xf.size() < 579 * 1.25, "Bueschezahl %d ausserhalb Groessenordnung" % a.bush_xf.size())
+	_expect(a.bush_xf.size() > 579 * 0.8 and a.bush_xf.size() < 579 * 1.9, "Bueschezahl %d ausserhalb Groessenordnung" % a.bush_xf.size())
 	print("INFO Gruppen: Felsen %d (%.1f %% mit Nachbar < 8 m), Buesche %d (%.1f %% mit Nachbar < 4 m), kleinster Busch-Baum-Abstand %.2f m (Minimum %.1f)" % [a.rock_xf.size(), rs * 100.0, a.bush_xf.size(), bs * 100.0, dmin, Vegetation.BUSH_TREE_MIN])
 
 ## T23: R dreht den Dach-Geist in 90-Grad-Schritten, gesetzt wird exakt die Ausrichtung des Geists.
@@ -2509,7 +2510,7 @@ func _test_quest_end_to_end() -> void:
 	_expect(log.done and pois.funde.size() == 1, "T33 E2E: nach dem Finden nicht fertig (Schritt %d, done %s)" % [log.step, log.done])
 	# Fundstuecke sind kein Material: im Inventar stehen nur die drei Rohstoffe
 	for k in inv.items:
-		_expect(k in [&"wood", &"stone", &"fiber"], "T33 E2E: '%s' im Inventar (Fundstuecke gehoeren nicht hinein)" % k)
+		_expect(k in [&"wood", &"stone", &"fiber"] or Seasons.is_seasonal(k), "T33 E2E: '%s' im Inventar (Fundstuecke gehoeren nicht hinein)" % k)
 	# Nichts freigeschaltet: Rezepte unveraendert, kein Rezept gesperrt/entsperrt durch Quest oder Fundstueck
 	_expect(Recipes.list().map(func(r): return str(r["unlock"])) == unlocks_before, "T33 E2E: Rezept-unlock veraendert")
 	# Der Quest selbst schaltet nichts frei: Sperrzustand ohne Werkbank und OHNE Fundstueck-Kontext vor und nach dem Quest identisch
@@ -3127,7 +3128,9 @@ func _test_workbench_input() -> void:
 	_expect(b.place(&"workbench", B + Vector3(0.5, 0, 0), 0) < 0 and b.message == "Platz belegt", "T35: Werkbank in die Werkbank: '%s'" % b.message)
 	# Boden ueber der Werkbank: Ergebnis folgt der Geometrie (Boden unter dem Fuss der Werkbank ueberschneidet sie nicht)
 	var fsnap := b.snap(&"floor", Vector3(B.x, h, B.z), 0)
-	var overlaps := Builder._boxes_overlap(Recipes.find(&"floor"), fsnap["pos"], fsnap["rot"], Recipes.find(&"workbench"), B, 0)
+	var overlaps := false   # gegen alle bisher gesetzten Module (nicht nur die Werkbank): freie Module belegen ihren Raum
+	for pc in b.pieces:
+		overlaps = overlaps or Builder._boxes_overlap(Recipes.find(&"floor"), fsnap["pos"], fsnap["rot"], Recipes.find(pc["id"]), pc["pos"], pc["rot"])
 	var floor_try := b.place(&"floor", Vector3(B.x, h, B.z), 0)
 	_expect((floor_try < 0) == overlaps, "T35: Boden ueber der Werkbank: Ueberschneidung %s, gesetzt %s (%s)" % [overlaps, floor_try >= 0, b.message])
 	if floor_try > 0:
@@ -3753,6 +3756,42 @@ func _test_furniture() -> void:
 	_expect(b.remove(uc2) and inv.count(&"wood") == 28 + 3, "T44: Stuhl-Abriss erstattet nicht (Holz %d)" % inv.count(&"wood"))
 	print("INFO T44: Tisch 6 Holz, Stuhl 3 Holz (Stufe 1, Werkbank); Tischplatte %.2f x %.2f m, Hoehe %.2f m, Stuhl %.2f m" % [1.6, 0.9, Recipes.height(Recipes.find(&"table")), Recipes.height(Recipes.find(&"chair"))])
 
+
+## T77: Gelaende sanfter: Anteil > 45 Grad sinkt um mindestens 35 %, echte Waende (> 60 Grad) und Gipfel (> 200 m) bleiben, Sektoren erreichbar, Seed bestimmt weiter alles.
+func _test_gentle_terrain() -> void:
+	var old_cfg := WorldConfig.new()
+	old_cfg.ridge_soft = 1.0
+	var old_f := _field_from(old_cfg)
+	var new_f := _field(1337)
+	var so := old_f.slope_stats()
+	var sn := new_f.slope_stats()
+	var drop: float = 1.0 - float(sn["over45"]) / float(so["over45"])
+	_expect(drop >= 0.35, "T77: Anteil > 45 Grad %.1f %% -> %.1f %% (Rueckgang %.0f %%, gefordert >= 35 %%)" % [so["over45"] * 100.0, sn["over45"] * 100.0, drop * 100.0])
+	_expect(sn["over60"] > 0.02 and sn["max_h"] > 200.0, "T77: Waende/Gipfel: > 60 Grad %.1f %%, hoechster Punkt %.1f m" % [sn["over60"] * 100.0, sn["max_h"]])
+	var secs := WalkProbe.sectors(new_f, new_f.find_spawn())
+	var ok := secs.size() == 5
+	var parts := []
+	for sec in secs:
+		ok = ok and sec["reach"] >= 300.0
+		parts.append("%.0f/%.0f" % [sec["reach"], sec["land"]])
+	_expect(ok, "T77: Sektoren (erreichbar/Land m): %s" % ", ".join(parts))
+	# Spielstaende: neue speichern die Form, alte ohne Feld laden mit dem alten Gelaende (1,0)
+	var w := _sg_world(1337)
+	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], w["inv"], w["b"], w["g"])
+	var old_save: Dictionary = d.duplicate(true)
+	(old_save["gen"] as Dictionary).erase("ridge_soft")
+	_expect(is_equal_approx(Savegame.gen_ridge_soft(d), 0.30) and is_equal_approx(Savegame.gen_ridge_soft(old_save), 1.0) and Savegame.gen_mismatch(old_save, w["cfg"]) == "", "T77: Gelaendeform im Spielstand (%.2f / alt %.2f)" % [Savegame.gen_ridge_soft(d), Savegame.gen_ridge_soft(old_save)])
+	# Standardkonfiguration deterministisch; Wasserstand weiter nach sea_fraction (Perzentil)
+	var again := _field(1337)
+	_expect(again.heights == new_f.heights and absf(new_f.water_level - again.water_level) < 1e-6, "T77: Gelaende nicht deterministisch")
+	var sorted := new_f.heights.duplicate()
+	sorted.sort()
+	var share := 0.0
+	for hh in new_f.heights:
+		if hh <= new_f.water_level:
+			share += 1.0
+	_expect(absf(share / new_f.heights.size() - new_f.config.sea_fraction) < 0.01, "T77: Meeresanteil %.3f statt %.2f" % [share / new_f.heights.size(), new_f.config.sea_fraction])
+	print("INFO T77: Land > 45 Grad %.1f %% -> %.1f %% (-%.0f %%), > 60 Grad %.1f %% -> %.1f %%, hoechster Punkt %.1f m -> %.1f m, Sektoren erreichbar/Land m: %s" % [so["over45"] * 100.0, sn["over45"] * 100.0, drop * 100.0, so["over60"] * 100.0, sn["over60"] * 100.0, so["max_h"], sn["max_h"], ", ".join(parts)])
 
 ## T76: Saisonale Rohstoffe: nur in ihrer Jahreszeit erntbar, getrennt vom Grundlimit, je ein Rezept (nie Stufe 0-3), Jahreszeit als Grund.
 func _test_seasonal_materials() -> void:

@@ -425,6 +425,7 @@ func _start_menu() -> void:
 	if choice[0] == 2:
 		pending_save = saved["data"]
 		config.world_seed = int(pending_save["seed"])
+		config.ridge_soft = Savegame.gen_ridge_soft(pending_save)   # T77: alte Spielstaende behalten ihr Gelaende
 	else:
 		config.world_seed = Savegame.parse_seed(seed_edit.text)
 	layer.queue_free()

@@ -19,6 +19,7 @@ var lake_map: LakeMap
 var _base: FastNoiseLite
 var _warp: FastNoiseLite
 var _ridge: FastNoiseLite
+var _crag: FastNoiseLite
 var _moist: FastNoiseLite
 
 func generate(cfg: WorldConfig) -> void:
@@ -32,11 +33,16 @@ func generate(cfg: WorldConfig) -> void:
 	_build_mesh()
 	generated.emit()
 
+## T77: Schwellen der Schroffheits-Zonen (Rauschen 0..1); die Gratstaerke ausserhalb liefert WorldConfig.ridge_soft
+const CRAG_LO := 0.62
+const CRAG_HI := 0.72
+
 func _make_noise() -> void:
 	var s := config.world_seed
 	_base = _noise(s, 0.0016, FastNoiseLite.FRACTAL_FBM, 4)
 	_warp = _noise(s + 7, 0.0011, FastNoiseLite.FRACTAL_FBM, 2)
 	_ridge = _noise(s + 91, 0.0026, FastNoiseLite.FRACTAL_RIDGED, 4)
+	_crag = _noise(s + 313, 0.0030, FastNoiseLite.FRACTAL_FBM, 2)
 	_moist = _noise(s + 4242, config.moisture_frequency, FastNoiseLite.FRACTAL_FBM, 3)
 
 func _noise(seed_value: int, freq: float, fractal: int, octaves: int) -> FastNoiseLite:
@@ -58,6 +64,9 @@ func h_at(x: float, z: float) -> float:
 	var cont := _base.get_noise_2d(wx, wz)
 	var rg := 1.0 - absf(_ridge.get_noise_2d(wx, wz))
 	rg = rg * rg
+	# T77: Berge sind ueberwiegend sanfter (Grat-Anteil SOFT_RIDGE); nur in `crag`-Zonen bleibt der volle, schroffe Grat
+	var crag := smoothstep(CRAG_LO, CRAG_HI, _crag.get_noise_2d(wx, wz) * 0.5 + 0.5)
+	rg = rg * lerpf(config.ridge_soft, 1.0, crag)
 	var mask := smoothstep(-0.15, 0.50, cont)
 	return cont * 70.0 + 30.0 + rg * 200.0 * mask
 
@@ -103,6 +112,30 @@ func height_at(x: float, z: float) -> float:
 	var h01 := heights[(j + 1) * n + i]
 	var h11 := heights[(j + 1) * n + i + 1]
 	return lerp(lerp(h00, h10, tx), lerp(h01, h11, tx), tz)
+
+## T77: Steigungskennzahlen ueber alle Landzellen (Hoehe > Wasserstand), Gefaelle aus zentralen Differenzen:
+## {land_cells, over45 (Anteil mit Gefaelle > 1,0), over60 (> tan 60 Grad), max_h}
+func slope_stats() -> Dictionary:
+	var n := config.resolution
+	var land := 0
+	var s45 := 0
+	var s60 := 0
+	var mx := 0.0
+	for j in range(1, n - 1):
+		for i in range(1, n - 1):
+			var h := heights[j * n + i]
+			mx = maxf(mx, h)
+			if h <= water_level:
+				continue
+			land += 1
+			var gx := (heights[j * n + i + 1] - heights[j * n + i - 1]) / (2.0 * cell)
+			var gz := (heights[(j + 1) * n + i] - heights[(j - 1) * n + i]) / (2.0 * cell)
+			var g := sqrt(gx * gx + gz * gz)
+			if g > 1.0:
+				s45 += 1
+			if g > 1.7320508:
+				s60 += 1
+	return {"land_cells": land, "over45": float(s45) / maxf(float(land), 1.0), "over60": float(s60) / maxf(float(land), 1.0), "max_h": mx}
 
 ## Spawn-Punkt (x, z): Land nahe der Kartenmitte, 4-60 m ueber dem Meer. Gemeinsame Quelle fuer Spieler und POI-Platzierung.
 func find_spawn() -> Vector2:
