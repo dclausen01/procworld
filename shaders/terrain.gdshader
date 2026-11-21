@@ -21,10 +21,14 @@ varying vec3 wpos;
 varying float above_water;  // Hoehe ueber dem Bezugswasser (Meer oder naher See), aus UV2.x
 varying vec3 wnormal;
 
+// T64: Hash ohne grosse Multiplikatoren (Hoskins-Stil). Der alte Hash (fract(p*123.34)) fiel an
+// Gitterpunkten, die Vielfache von 50 bzw. 25 sind, exakt auf 0 -> Gittermuster. Eingabe zusaetzlich
+// auf 1024 Gitterzellen begrenzt, damit fract() auch weit von der Kartenmitte fein bleibt.
 float hash21(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
+	p = mod(p, 1024.0);
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031 + 0.0137);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
 }
 
 float vnoise(vec2 p) {
