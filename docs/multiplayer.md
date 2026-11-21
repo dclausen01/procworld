@@ -98,3 +98,39 @@ nur Basisdaten. Das ist der Grund, warum das Modell bezahlbar ist.
 4. **T4: Türschlösser.**
 5. **T5: Handel.**
 6. Später, wenn gewünscht: Server-autoritative Kreaturen.
+
+
+## Chat und Gegner-Sync (Nachtrag Dennis, 21.11.2026)
+
+### Chat
+Gehört zur ersten gleichzeitigen Stufe — ohne Chat ist Koop kein Koop, sondern
+stummes Nebeneinanderbauen.
+
+- **Text-Chat** über den Welt-Server: Taste **T** öffnet die Eingabe, Enter sendet,
+  Esc bricht ab. Anzeige als Verlauf unten links (letzte 6 Zeilen, verblassen).
+- Der Server verteilt nur, er speichert nicht (kein Verlauf nach dem Ausloggen).
+- **Kein Voice-Chat** im Spiel — dafür gibt es Tailscale/Discord; Sprache im Spiel
+  wäre ein eigener Zweig mit Codecs, Push-to-Talk und Moderation.
+- Anzeige, wer spricht: Name vor der Zeile. Kein Flüstern, kein Privatchat in v1.
+
+Aufwand: 1–2 Tage, sobald die Verbindung steht.
+
+### Gegner-Sync (später)
+Sobald mehr Gegner dazukommen, reicht „jeder Client simuliert selbst" nicht mehr —
+zwei Spieler würden zwei verschiedene Kreaturen schlagen.
+
+- **Ab dann muss die Kreatur auf den Server**: Position, Zustand, Lebenspunkte,
+  Ziel. Clients senden nur Aktionen (Hieb in Reichweite, Licht in der Nähe).
+- **Server-Tick 10–20 Hz**, Interpolation auf den Clients, damit es flüssig wirkt.
+- Kreaturen-Zahl muss gedeckelt sein (z. B. 12 gleichzeitig), sonst wird der
+  sparsame Server schnell nicht mehr sparsam.
+- Das ist der teuerste Einzelposten im ganzen Multiplayer — deshalb steht er
+  hinter Chat, Bauten und Schlössern.
+
+### Nachtrag zur Reihenfolge
+1. Gemeinsame Welt, abwechselnd
+2. Gleichzeitig, Positionen **+ Chat**
+3. Module mit Erbauer-ID
+4. Türschlösser
+5. Handel
+6. Gegner-Sync (Server-autoritativ) — erst wenn es mehr als einen Gegnertyp gibt
