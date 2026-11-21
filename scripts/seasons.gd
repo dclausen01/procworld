@@ -19,6 +19,21 @@ const NAMES := ["Fruehling", "Sommer", "Herbst", "Winter"]
 const TINTS: Array[Color] = [Color(1.0, 1.0, 1.0), Color(1.0, 0.97, 0.80), Color(1.85, 0.55, 0.36), Color(0.88, 0.86, 0.84)]
 const BLOOM := [1.0, 1.0, 0.35, 0.0]
 
+## T76: Saisonale Rohstoffe (Zusatzstoffe, zaehlen nicht ins Grundlimit): Stoff -> Jahreszeit (Index 0 Fruehling .. 3 Winter), in der er erntbar ist.
+const SEASONAL := {&"resin": 0, &"honey": 1, &"mushroom": 2, &"ice": 3}
+const SEASONAL_NAMES := {&"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall"}
+
+static func is_seasonal(material: StringName) -> bool:
+	return SEASONAL.has(material)
+
+## Ist der Stoff am Jahrestag-Zaehler `sd` (season_day) erntbar? Nicht saisonale Stoffe: immer.
+static func available(material: StringName, sd: float) -> bool:
+	return not SEASONAL.has(material) or index(sd) == int(SEASONAL[material])
+
+## "(nur Fruehling)" fuer saisonale Stoffe, sonst "".
+static func season_note(material: StringName) -> String:
+	return " (nur %s)" % NAMES[int(SEASONAL[material])] if SEASONAL.has(material) else ""
+
 ## T65: Wachsrate der Bienenkoerbe je Jahreszeit (Fruehling, Sommer, Herbst, Winter): Winter ruht, Sommer doppelt.
 const WAX_RATE := [1.0, 2.0, 1.0, 0.0]
 

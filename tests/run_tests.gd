@@ -55,6 +55,7 @@ func _initialize() -> void:
 	_test_explore()
 	_test_flower_patches()
 	_test_boat()
+	_test_seasonal_materials()
 	await _test_wax_seasons()
 	_test_walltorch()
 	await _test_window()
@@ -2515,7 +2516,7 @@ func _test_quest_end_to_end() -> void:
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 24, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() == 28, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -3257,7 +3258,7 @@ func _test_fundstufe_logic() -> void:
 		if u.get("art") == &"fundstueck":
 			(by_fund[u["id"]] as Array).append(r["id"])
 			_expect(Recipes.valid(r), "T36: Rezept %s ungueltig" % r["id"])
-	_expect(by_fund[_PLAN] == [&"towerwall", &"slateroof"] and by_fund[_KISTE] == [&"timberwall", &"slantwall"] and by_fund[&"zimmermannsplan"] == [&"stairs", &"bed", &"chest", &"fireplace"] and by_fund[&"verwitterte_karte"] == [&"boat"], "T36: Zuordnung %s" % str(by_fund))
+	_expect(by_fund[_PLAN] == [&"towerwall", &"slateroof"] and by_fund[_KISTE] == [&"timberwall", &"slantwall"] and by_fund[&"zimmermannsplan"] == [&"stairs", &"resintorch", &"honeycandle", &"herbbed", &"bed", &"chest", &"fireplace"] and by_fund[&"verwitterte_karte"] == [&"boat", &"icelamp"], "T36: Zuordnung %s" % str(by_fund))
 	_expect(Recipes.find(&"towerwall")["name"] == "Steinturm-Wand" and Recipes.find(&"slateroof")["name"] == "Schieferdach" and Recipes.find(&"timberwall")["name"] == "Fachwerkwand" and Recipes.find(&"slantwall")["name"] == "Schraege Wand", "T36: Namen")
 	_expect(Recipes.height(Recipes.find(&"towerwall")) == 5.0 and Recipes.find(&"slantwall")["shape"] == &"slope" and Recipes.find(&"slantwall")["place"] == &"wall" and Recipes.find(&"slateroof")["place"] == &"floor", "T36: Geometrie-Daten")
 	var tw := Recipes.find(&"timberwall")
@@ -3752,6 +3753,108 @@ func _test_furniture() -> void:
 	_expect(b.remove(uc2) and inv.count(&"wood") == 28 + 3, "T44: Stuhl-Abriss erstattet nicht (Holz %d)" % inv.count(&"wood"))
 	print("INFO T44: Tisch 6 Holz, Stuhl 3 Holz (Stufe 1, Werkbank); Tischplatte %.2f x %.2f m, Hoehe %.2f m, Stuhl %.2f m" % [1.6, 0.9, Recipes.height(Recipes.find(&"table")), Recipes.height(Recipes.find(&"chair"))])
 
+
+## T76: Saisonale Rohstoffe: nur in ihrer Jahreszeit erntbar, getrennt vom Grundlimit, je ein Rezept (nie Stufe 0-3), Jahreszeit als Grund.
+func _test_seasonal_materials() -> void:
+	var mids := {&"resin": 3.0, &"honey": 9.0, &"mushroom": 15.0, &"ice": 21.0}
+	var ok := true
+	for m in mids:
+		for other in mids:
+			ok = ok and (Seasons.available(m, mids[other]) == (m == other))
+	_expect(ok and Seasons.available(&"wood", 21.0) and Seasons.available(&"wax", 21.0), "T76: Verfuegbarkeit je Jahreszeit")
+	# Ernte ueber die vier Jahreszeiten
+	var w := _sg_world(1337)
+	var g: Gathering = w["g"]
+	var inv: Inventory = w["inv"]
+	var cand := {&"resin": -1, &"mushroom": -1, &"ice": -1}
+	var plain := {&"wood": -1, &"fiber": -1, &"stone": -1}
+	for i in g.kinds.size():
+		if g.kinds[i] == &"wood" and i % Gathering.RESIN_EVERY == 0 and cand[&"resin"] < 0:
+			cand[&"resin"] = i
+		elif g.kinds[i] == &"fiber" and i % Gathering.MUSHROOM_EVERY == 0 and cand[&"mushroom"] < 0:
+			cand[&"mushroom"] = i
+		elif g.kinds[i] == &"stone" and g.positions[i].y >= Gathering.ICE_MIN_H and cand[&"ice"] < 0:
+			cand[&"ice"] = i
+		if g.kinds[i] == &"wood" and i % Gathering.RESIN_EVERY != 0 and plain[&"wood"] < 0:
+			plain[&"wood"] = i
+		elif g.kinds[i] == &"fiber" and i % Gathering.MUSHROOM_EVERY != 0 and plain[&"fiber"] < 0:
+			plain[&"fiber"] = i
+		elif g.kinds[i] == &"stone" and g.positions[i].y < Gathering.ICE_MIN_H and plain[&"stone"] < 0:
+			plain[&"stone"] = i
+	_expect(cand[&"resin"] >= 0 and cand[&"mushroom"] >= 0 and cand[&"ice"] >= 0, "T76: keine Kandidatenknoten (%s)" % str(cand))
+	var table := []
+	var right := true
+	for season_m in mids:
+		g.season_day = mids[season_m]
+		var row := [Seasons.season_name(g.season_day)]
+		for src in [&"resin", &"mushroom", &"ice"]:
+			g.regrow_at[cand[src]] = 0.0
+			inv.items = {}
+			g.harvest_id(cand[src])
+			var got := inv.count(src)
+			row.append("%s %d" % [src, got])
+			right = right and got == (1 if src == season_m else 0)
+		for kind in plain:
+			g.regrow_at[plain[kind]] = 0.0
+			inv.items = {}
+			g.harvest_id(plain[kind])
+			right = right and inv.count(&"resin") + inv.count(&"mushroom") + inv.count(&"ice") == 0 and inv.count(kind) > 0
+		table.append(" ".join(row))
+	_expect(right, "T76: Ernte je Jahreszeit %s" % str(table))
+	# Honig vom Bienenkorb, nur im Sommer
+	var b: Builder = w["b"]
+	var f: HeightField = w["f"]
+	var sp := _flat_spot(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var h := f.height_at(ox, oz)
+	b.inventory.items = {&"wood": 4, &"stone": 4}
+	b.place(&"workbench", Vector3(ox, h, oz), 0)
+	b.inventory.items = {&"wood": 10, &"fiber": 4}
+	var uh := b.place(&"beehive", Vector3(ox - 3.0, h, oz), 0)
+	b.tick_hives(8.0, 1.0, false)
+	_expect(b.hive_honey(uh) == 0, "T76: Honig ausserhalb des Sommers")
+	b.tick_hives(8.0, 2.0, true)
+	_expect(b.hive_honey(uh) == 2 and is_equal_approx(float(b.piece_by_uid(uh)["honey"]), 2.0), "T76: Honig nach 8 Sommerstunden %.2f" % float(b.piece_by_uid(uh).get("honey", -1.0)))
+	b.tick_hives(100.0, 2.0, true)
+	_expect(float(b.piece_by_uid(uh)["honey"]) == Builder.HONEY_CAP, "T76: Honigkappe")
+	b.inventory.items = {}
+	b.collect_hive(uh)
+	_expect(b.inventory.count(&"honey") == 3 and b.hive_honey(uh) == 0 and b.inventory.count(&"wax") == 5, "T76: Honig sammeln (Honig %d, Wachs %d)" % [b.inventory.count(&"honey"), b.inventory.count(&"wax")])
+	# Spielstand: Honig im Korb
+	b.tick_hives(4.0, 1.0, true)
+	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], b.inventory, b, g)
+	var w2 := _sg_world(1337)
+	_expect(Savegame.apply(Savegame.parse(Savegame.to_text(d))["data"], w2["pl"], w2["tod"], w2["inv"], w2["b"], w2["g"]) == "" and is_equal_approx(float((w2["b"] as Builder).piece_by_uid(uh)["honey"]), 1.0), "T76: Honig im Spielstand")
+	# getrennt vom Grundlimit
+	var capped := Inventory.new()
+	capped.base_cap = Inventory.BASE_CAP
+	for m in mids:
+		capped.add(m, 500)
+	capped.add(&"wood", 500)
+	_expect(capped.count(&"resin") == 500 and capped.count(&"ice") == 500 and capped.count(&"wood") == 60 and not capped.is_full(&"honey"), "T76: Zusatzstoffe zaehlen ins Grundlimit")
+	# Rezepte: je genau ein saisonaler Stoff, keine in Stufe 0-3, Jahreszeit als Grund
+	var per := {}
+	var low := false
+	for r in Recipes.list():
+		var used := []
+		for mat in r["cost"]:
+			if Seasons.is_seasonal(mat):
+				used.append(mat)
+		if used.is_empty():
+			continue
+		_expect(used.size() == 1, "T76: Rezept %s verbraucht %d saisonale Stoffe" % [r["id"], used.size()])
+		per[used[0]] = r["id"]
+		low = low or Unlocks.stage(r) <= 3
+	_expect(per == {&"resin": &"resintorch", &"honey": &"honeycandle", &"mushroom": &"herbbed", &"ice": &"icelamp"} and not low, "T76: Rezepte je Stoff %s (Stufe <= 3: %s)" % [str(per), low])
+	_expect(GameUi.missing_text({&"resin": 2, &"wood": 1}) == "Holz 1, Harz 2 (nur Fruehling)", "T76: Panel-Grund '%s'" % GameUi.missing_text({&"resin": 2, &"wood": 1}))
+	b.funde[&"zimmermannsplan"] = true
+	b.inventory.items = {&"wood": 5}
+	_expect(b.place(&"resintorch", Vector3(ox + 3.0, h, oz), 0) < 0 and b.message == "Fehlt: Harz 1 (nur Fruehling)", "T76: Meldung beim Bauen '%s'" % b.message)
+	b.inventory.items = {&"wood": 5, &"resin": 1}
+	_expect(b.place(&"resintorch", Vector3(ox + 3.0, h, oz), 0) > 0 and b.inventory.count(&"resin") == 0 and b.inventory.count(&"wood") == 4, "T76: Pechfackel '%s'" % b.message)
+	_expect(Recipes.find(&"herbbed")["bed"] and Recipes.find(&"herbbed")["heals"] and not Recipes.find(&"bed").has("heals"), "T76: Pilzbett heilt, Bett nicht")
+	print("INFO T76: ", " | ".join(table))
 
 ## T74: Ruderboot: am Ufer absetzen, einsteigen, rudern (>= 2x Schwimmen), an Land wirkungslos, Aussteigen nie in die Tiefe, Spielstand.
 func _test_boat() -> void:

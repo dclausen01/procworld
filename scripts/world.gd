@@ -224,6 +224,9 @@ func _build_hud() -> void:
 		time_of_day.day = m["day"]
 		time_of_day.hour = m["hour"]
 		_fade_t = 2.0
+		var slept_in := builder.piece_by_uid(_uid)
+		if not slept_in.is_empty() and Recipes.find(slept_in["id"]).get("heals", false):
+			vitals.restore()   # T76: Pilzbett fuellt die Herzen auf
 		_toast("Gut geschlafen - Bett als Aufwachpunkt gemerkt"))
 	gathering.inventory_full.connect(func(k): ui.flash("Inventar voll: %s (Lagerkiste erhoeht das Limit)" % GameUi.MAT_NAMES.get(k, str(k))))
 	ui.quest = quest
@@ -272,7 +275,8 @@ func _process(delta: float) -> void:
 			hand.set_daylight(time_of_day.daylight())
 		if creatures != null:
 			creatures.night = 1.0 - smoothstep(0.05, 0.55, time_of_day.daylight())
-		builder.tick_hives(time_of_day.hours_per_second * delta, Seasons.wax_factor(Seasons.season_day(time_of_day.total_hours())))   # Wachs waechst mit der Spielzeit
+		builder.tick_hives(time_of_day.hours_per_second * delta, Seasons.wax_factor(Seasons.season_day(time_of_day.total_hours())), Seasons.available(&"honey", Seasons.season_day(time_of_day.total_hours())))   # Wachs waechst mit der Spielzeit, im Sommer auch Honig (T76)
+		gathering.season_day = Seasons.season_day(time_of_day.total_hours())   # T76: saisonale Rohstoffe
 	if player != null and explore_map != null:
 		explore_map.reveal(player.global_position.x, player.global_position.z)   # T71: Weg aufdecken
 		compass.set_state(player.yaw, has_map())

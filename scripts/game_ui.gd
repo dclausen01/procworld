@@ -9,8 +9,9 @@ extends Control
 const SLOTS := 9
 const DENSE_STAGE := 6   ## ab so vielen Rezepten je Stufe zweispaltig (T45)
 const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber", &"wax"]
-const MAT_NAMES := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs"}
-const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30), &"wax": Color(0.95, 0.80, 0.30)}
+const MAT_NAMES := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall"}
+const SEASONAL_MATS: Array[StringName] = [&"resin", &"honey", &"mushroom", &"ice"]   ## T76: Zusatzstoffe, im Panel getrennt von Holz/Stein/Faser
+const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30), &"wax": Color(0.95, 0.80, 0.30), &"resin": Color(0.85, 0.55, 0.15), &"honey": Color(1.0, 0.72, 0.10), &"mushroom": Color(0.72, 0.45, 0.30), &"ice": Color(0.65, 0.88, 1.0)}
 const COL_MISSING := Color(1.0, 0.38, 0.33)
 const COL_TEXT := Color(0.96, 0.96, 0.94)
 const COL_DIM := Color(0.70, 0.72, 0.74)
@@ -77,9 +78,9 @@ static func missing(r: Dictionary, inv: Inventory) -> Dictionary:
 
 static func missing_text(miss: Dictionary) -> String:
 	var parts: Array[String] = []
-	for m: StringName in MATERIALS:
+	for m: StringName in MATERIALS + SEASONAL_MATS:
 		if miss.has(m):
-			parts.append("%s %d" % [MAT_NAMES[m], miss[m]])
+			parts.append("%s %d%s" % [MAT_NAMES[m], miss[m], Seasons.season_note(m)])   # T76: Jahreszeit als Grund
 	return ", ".join(parts)
 
 ## Zustandstext einer Rezeptreihe.
@@ -336,7 +337,7 @@ func _cost_row(r: Dictionary, icon_px: float, font: int, have: bool) -> HBoxCont
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for m: StringName in MATERIALS:
+	for m: StringName in MATERIALS + SEASONAL_MATS:
 		if not r["cost"].has(m):
 			continue
 		var need: int = int(r["cost"][m])
@@ -407,7 +408,7 @@ func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
-	var extra := [inventory.capacity(), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else ""]
+	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else ""]
 	var locks := ""
 	var ctx := _ctx()
 	for r in Recipes.list():
@@ -517,6 +518,16 @@ func _rebuild_panel() -> void:
 		v.add_child(c)
 		row.add_child(v)
 		_inv_box.add_child(row)
+	var seasonal := []
+	for sm in SEASONAL_MATS:
+		if inventory.count(sm) > 0:
+			seasonal.append("%s %d" % [MAT_NAMES[sm], inventory.count(sm)])
+	if not seasonal.is_empty():
+		var sl := Label.new()   # T76: Zusatzstoffe getrennt von Holz/Stein/Faser, ohne Grundlimit
+		sl.name = "SeasonalInv"
+		sl.text = "Saisonal: " + "   ".join(seasonal)
+		_style_label(sl, 15, COL_SELECT)
+		_inv_box.add_child(sl)
 	if inventory.capacity() >= 0:
 		var capl := Label.new()
 		capl.name = "CapInfo"
@@ -836,6 +847,11 @@ class MaterialIcon extends Control:
 				draw_colored_polygon(hex, col)
 				draw_polyline(hex + PackedVector2Array([hex[0]]), dark, 2.0)
 				draw_circle(Vector2(s * 0.5, s * 0.5), s * 0.12, dark)
+			&"resin", &"honey", &"mushroom", &"ice":
+				# T76: Zusatzstoff als Tropfen/Kristall (Kreis mit Glanzpunkt)
+				draw_circle(Vector2(s * 0.5, s * 0.55), s * 0.34, col)
+				draw_arc(Vector2(s * 0.5, s * 0.55), s * 0.34, 0, TAU, 20, dark, 2.0)
+				draw_circle(Vector2(s * 0.4, s * 0.45), s * 0.08, col.lightened(0.5))
 			_:
 				for k in 3:
 					var x := s * (0.28 + 0.22 * k)

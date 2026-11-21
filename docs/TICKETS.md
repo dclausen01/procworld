@@ -2362,6 +2362,22 @@ Abnahme:
   verlangt ihn).
 
 
+### T76 — Umsetzung und Bericht (Vorschlag-Tabelle des Tickets umgesetzt)
+
+Neue Stoffe `resin`, `honey`, `mushroom`, `ice` (`Seasons.SEASONAL`: Frühling/Sommer/Herbst/Winter, `Seasons.available(material, season_day)`). Quellen — das sind **Bonus-Erträge auf vorhandenen
+Quellen**, keine neuen Knotenarten; Harz-Bäume haben **keinen hellen Stamm** (kein Sichtmerkmal umgesetzt):
+- Harz: jeder 10. Baum (nach Knoten-ID) im Frühling +1 beim Ernten; Pilz: jeder 6. Busch (Faser) im Herbst +1 („Waldboden“ nicht modelliert); Eiskristall: Fels ab 80 m Höhe im Winter +1;
+  Honig: Bienenkorb im Sommer 0,25/h, Kappe 3, Sammeln mit E zusammen mit dem Wachs (Honig im Spielstand). `Gathering.season_day` setzt die Welt.
+- Inventar: Zusatzstoffe zählen nicht ins Grundlimit (60), das Panel zeigt sie getrennt („Saisonal: Harz 2 …“); Kosten-Chips mit Icon (Tropfen), Erntepopup mit Name/Farbe.
+- Rezepte (je genau ein Zusatzstoff, alle Stufe 4/5, nie 0–3): **Pechfackel** (Harz; Licht 1,9, 11 m), **Honigkerze** (Honig + Wachs; 0,9, 6 m), **Pilzbett** (Pilz; Bett, Schlafen füllt alle Herzen auf),
+  **Eislampe** (Eiskristall; 1,7, 8 m). Fehlt ein Stoff, nennt Panel und Baumeldung die Jahreszeit: „Fehlt: Harz 1 (nur Fruehling)“. Die Verwendungen aus der Tabelle (wasserfeste Faser/Bootsanstrich,
+  längere Fackel, Tinktur, klares Fenster, hellere Laterne) sind **nicht** umgesetzt; ich habe je ein einfaches Rezept gewählt — bitte prüfen, ob die Richtung passt.
+
+Test `_test_seasonal_materials` (`tools/test.sh` grün): Frühling harz 1 / pilz 0 / eis 0, Sommer 0/0/0 (Honig über den Korb), Herbst pilz 1, Winter eis 1; gewöhnliche Knoten geben nie einen Zusatzstoff;
+Honig 0 außerhalb des Sommers, 2 nach 8 Sommerstunden, Kappe 3, Sammeln, Spielstand; 500 Stück je Zusatzstoff ohne Limit (Holz bei 60 gekappt); jedes Rezept verbraucht genau einen, keines in Stufe ≤ 3.
+**Nicht geprüft:** Pilzbett-Heilung in der echten Szene (nur Rezeptflag und `world.gd`-Weg `vitals.restore()`), kein Render.
+
+
 ## T77 — Gelände insgesamt sanfter, schroffe Grate bleiben
 
 Wunsch: Berge sollen überwiegend begehbarer werden, aber einzelne sehr schroffe

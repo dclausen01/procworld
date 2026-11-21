@@ -230,6 +230,48 @@ const ALL := [
 			{"c": Vector3(0, 0.45, -1.15), "s": Vector3(0.9, 0.5, 0.3)},
 		],
 	},
+	# ---- T76: je ein Rezept pro saisonalem Rohstoff (Stufe 4/5, nie in Stufe 0-3)
+	{
+		# Pechfackel (Harz, Fruehling): heller und weiter als die Fackel
+		"id": &"resintorch", "name": "Pechfackel", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wood": 1, &"resin": 1}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.36, 0.24, 0.12),
+		"boxes": [
+			{"c": Vector3(0, 0.7, 0), "s": Vector3(0.12, 1.4, 0.12)},
+			{"c": Vector3(0, 1.5, 0), "s": Vector3(0.22, 0.26, 0.22), "emit": true},
+		],
+		"light": {"c": Vector3(0, 1.7, 0), "energy": 1.9, "range": 11.0, "color": Color(1.0, 0.62, 0.28)},
+	},
+	{
+		# Honigkerze (Honig, Sommer): heller als die Kerze, steht auch auf dem Tisch
+		"id": &"honeycandle", "name": "Honigkerze", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_table", "on_table": true,
+		"cost": {&"wax": 1, &"honey": 1}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.98, 0.78, 0.30),
+		"boxes": [
+			{"c": Vector3(0, 0.09, 0), "s": Vector3(0.1, 0.18, 0.1)},
+			{"c": Vector3(0, 0.205, 0), "s": Vector3(0.05, 0.06, 0.05), "emit": true},
+		],
+		"light": {"c": Vector3(0, 0.3, 0), "energy": 0.9, "range": 6.0, "color": Color(1.0, 0.78, 0.40)},
+	},
+	{
+		# Pilzbett (Pilz, Herbst): Bett, in dem Ausruhen alle Herzen auffuellt
+		"id": &"herbbed", "name": "Pilzbett", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "bed": true, "heals": true,
+		"cost": {&"wood": 5, &"fiber": 3, &"mushroom": 2}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.52, 0.40, 0.30),
+		"boxes": [
+			{"c": Vector3(0, 0.2, 0), "s": Vector3(1.0, 0.4, 2.0)},
+			{"c": Vector3(0, 0.47, 0.1), "s": Vector3(0.9, 0.14, 1.75), "color": Color(0.62, 0.74, 0.55)},
+			{"c": Vector3(0, 0.6, -0.7), "s": Vector3(0.6, 0.12, 0.35), "color": Color(0.92, 0.90, 0.85)},
+			{"c": Vector3(0, 0.55, -1.02), "s": Vector3(1.0, 0.7, 0.08)},
+		],
+	},
+	{
+		# Eislampe (Eiskristall, Winter): kuehles, helles Licht
+		"id": &"icelamp", "name": "Eislampe", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wood": 1, &"ice": 1}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "color": Color(0.60, 0.80, 0.95),
+		"boxes": [
+			{"c": Vector3(0, 0.5, 0), "s": Vector3(0.1, 1.0, 0.1)},
+			{"c": Vector3(0, 1.15, 0), "s": Vector3(0.26, 0.3, 0.26), "emit": true, "color": Color(0.7, 0.9, 1.0)},
+		],
+		"light": {"c": Vector3(0, 1.3, 0), "energy": 1.7, "range": 8.0, "color": Color(0.7, 0.88, 1.0)},
+	},
 	{
 		# T70: Bett (lokal liegt der Kopf an -z). E schlaeft: Zeit bis 06:00, das Bett wird zum Aufwachpunkt nach einer Ohnmacht.
 		"id": &"bed", "name": "Bett", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "bed": true,

@@ -899,9 +899,10 @@ func hud_text() -> String:
 
 func _cost_text(miss: Dictionary) -> String:
 	var names := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs"}
+	names.merge(Seasons.SEASONAL_NAMES)   # T76
 	var parts: Array[String] = []
 	for m: StringName in miss:
-		parts.append("%s %d" % [names.get(m, str(m)), miss[m]])
+		parts.append("%s %d%s" % [names.get(m, str(m)), miss[m], Seasons.season_note(m)])
 	return ", ".join(parts)
 
 func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
@@ -1105,7 +1106,7 @@ func aimed_piece(origin: Vector3, dir: Vector3) -> Dictionary:
 				best_t = t
 				if Recipes.has_leaf(pr):
 					best = {"uid": p["uid"], "kind": &"door", "t": t}
-				elif p.has("wax") and hive_stock(p["uid"]) >= 1:
+				elif p.has("wax") and (hive_stock(p["uid"]) >= 1 or hive_honey(p["uid"]) >= 1):
 					best = {"uid": p["uid"], "kind": &"hive", "t": t}
 				elif pr.get("bed", false):
 					best = {"uid": p["uid"], "kind": &"bed", "t": t}
@@ -1227,7 +1228,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 			else:
 				var hive := nearest_hive(player.global_position)
-				if hive >= 0 and hive_stock(hive) >= 1:
+				if hive >= 0 and (hive_stock(hive) >= 1 or hive_honey(hive) >= 1):
 					var got2 := collect_hive(hive)
 					notice.emit("+%d Wachs" % got2)
 					get_viewport().set_input_as_handled()
@@ -1337,8 +1338,13 @@ static func morning_after(day: int, hour: float) -> Dictionary:
 ## `hive_rate` haelt den letzten Faktor fuer das HUD.
 var hive_rate := 1.0
 
-func tick_hives(hours: float, rate: float = 1.0) -> void:
+func tick_hives(hours: float, rate: float = 1.0, honey_season: bool = false) -> void:
 	hive_rate = rate
+	if honey_season:
+		# T76: im Sommer sammelt der Korb zusaetzlich Honig (unabhaengig von der Wachsrate)
+		for p in pieces:
+			if p.has("wax"):
+				p["honey"] = minf(HONEY_CAP, float(p.get("honey", 0.0)) + HONEY_PER_HOUR * hours)
 	if rate <= 0.0:
 		return
 	hours *= rate
@@ -1347,18 +1353,30 @@ func tick_hives(hours: float, rate: float = 1.0) -> void:
 			var pr: Dictionary = Recipes.find(p["id"])["produces"]
 			p["wax"] = minf(float(pr["cap"]), float(p["wax"]) + float(pr["per_hour"]) * hours)
 
+const HONEY_PER_HOUR := 0.25   ## T76: Honig je Spielstunde im Sommer (1 je 4 Spielstunden)
+const HONEY_CAP := 3.0
+
+func hive_honey(uid: int) -> int:
+	return int(floor(float(piece_by_uid(uid).get("honey", 0.0)) + 1e-6))
+
 func hive_stock(uid: int) -> int:
 	return int(floor(float(piece_by_uid(uid).get("wax", 0.0)) + 1e-6))
 
 ## Nimmt das gesammelte Wachs mit (ganze Stuecke); Rest bleibt im Korb. Gibt die Menge zurueck.
 func collect_hive(uid: int) -> int:
 	var n := hive_stock(uid)
-	if n <= 0:
+	var hn := hive_honey(uid)
+	if n <= 0 and hn <= 0:
 		return 0
 	for p in pieces:
 		if p["uid"] == uid:
 			p["wax"] = float(p["wax"]) - n
+			if hn > 0:
+				p["honey"] = float(p["honey"]) - hn
 	inventory.add(&"wax", n)
+	if hn > 0:
+		inventory.add(&"honey", hn)   # T76
+		notice.emit("+%d Honig" % hn)
 	return n
 
 func nearest_hive(p: Vector3) -> int:

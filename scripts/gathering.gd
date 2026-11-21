@@ -6,6 +6,11 @@ extends Node
 ## advance(dt), damit Tests sie simulieren können (deterministisch, kein Zufall).
 
 signal harvested(id: int, kind: StringName, amount: int, pos: Vector3)
+## T76: aktuelle Jahreszeit (season_day, von der Welt gesetzt). Sie entscheidet, ob ein geernteter Knoten zusaetzlich einen saisonalen Stoff abwirft.
+var season_day := Seasons.START_OFFSET
+const RESIN_EVERY := 10        ## jeder 10. Baum (nach Knoten-ID) ist ein Harzbaum (nur Fruehling)
+const MUSHROOM_EVERY := 6      ## jeder 6. Busch ist ein Pilzplatz (nur Herbst)
+const ICE_MIN_H := 80.0        ## Fels ab dieser Hoehe traegt Eiskristalle (nur Winter)
 signal inventory_full(kind: StringName)   ## T69: Grundlimit erreicht, Ernte abgelehnt
 
 const REACH := 3.0
@@ -107,6 +112,27 @@ func aimed(origin: Vector3, dir: Vector3) -> Dictionary:
 					best = id
 	return {"id": best, "t": best_t if best >= 0 else 1e9}
 
+## T76: Zusatzstoff, den Knoten `id` jetzt zusaetzlich abwirft (&"" = keiner). Harz: Baeume jeder RESIN_EVERY-ten ID im Fruehling; Pilz: Buesche jeder
+## MUSHROOM_EVERY-ten ID im Herbst; Eiskristall: Fels ab ICE_MIN_H im Winter. (Honig kommt vom Bienenkorb, Builder.)
+func bonus_for(id: int) -> StringName:
+	match kinds[id]:
+		&"wood":
+			if id % RESIN_EVERY == 0 and Seasons.available(&"resin", season_day):
+				return &"resin"
+		&"fiber":
+			if id % MUSHROOM_EVERY == 0 and Seasons.available(&"mushroom", season_day):
+				return &"mushroom"
+		&"stone":
+			if positions[id].y >= ICE_MIN_H and Seasons.available(&"ice", season_day):
+				return &"ice"
+	return &""
+
+func _give_bonus(id: int) -> void:
+	var b := bonus_for(id)
+	if b != &"":
+		inventory.add(b, 1)
+		harvested.emit(id, b, 1, positions[id])
+
 ## Erntet den Knoten `id` (bereit vorausgesetzt). Gibt die ID oder -1.
 func harvest_id(id: int) -> int:
 	if id < 0 or regrow_at[id] > 0.0:
@@ -120,6 +146,7 @@ func harvest_id(id: int) -> int:
 	_pending.append(id)
 	vegetation.set_node_active(kind, indices[id], false)
 	harvested.emit(id, kind, YIELD[kind], positions[id])
+	_give_bonus(id)
 	return id
 
 ## Erntet am Ort p. Gibt die Knoten-ID zurück oder -1, wenn nichts in Reichweite ist.
@@ -136,6 +163,7 @@ func harvest(p: Vector3) -> int:
 	_pending.append(id)
 	vegetation.set_node_active(kind, indices[id], false)
 	harvested.emit(id, kind, YIELD[kind], positions[id])
+	_give_bonus(id)
 	return id
 
 func is_ready(id: int) -> bool:
