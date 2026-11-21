@@ -2537,3 +2537,32 @@ Abnahme:
   beim Stehen keine.
 - Bei Flucht ist der Takt schneller als beim Gehen (Zahlen im Bericht).
 - Render `67_animal_run` (drei Aufnahmen kurz hintereinander, Bewegung sichtbar).
+
+
+## T87 — Chunking-Messblock (Welt in Kacheln, gleiche Größe)
+
+Ziel: Die Welt wird in Kacheln (Vorschlag 250 m) mit LOD gebaut — gleiche
+Weltgröße wie heute, gleiche Optik, aber die Architektur trägt später größere
+Welten. **Noch keine größere Welt**, nur der Unterbau mit Zahlen.
+
+Abnahme:
+- Kacheln sichtbar in der Struktur (Namen/Anzahl im Bericht), LOD-Stufen im
+  Bericht, Umschalten ohne sichtbare Naht (Render `68_chunk_seam`).
+- Bildzeit und Speicher vorher/nachher gemessen (llvmpipe), Vertexzahl der
+  gesamten Welt im Bericht.
+- Optik unverändert: `01_overview` und `18_terrain` gegen den Stand vor dem
+  Umbau verglichen (Kennzahlen im Bericht, kein sichtbarer Unterschied).
+- Alle bestehenden Checks grün.
+
+## T88 — Größere Welt mit mehreren Inseln (nach T87)
+
+Ziel: Weltgröße als Parameter (z. B. 10 km), mehrere Landmassen, Floating Origin
+gegen Flackern. Der Meeresanteil und der Rauschmaßstab erzeugen die Inseln —
+kein Sonderfall im Code.
+
+Abnahme:
+- Test: mindestens drei getrennte Landmassen im Standard-Seed (Zahl im Bericht).
+- Reisen über 5 km ohne Positionsflackern (Test: Objektpositionen bleiben stabil,
+  Abweichung unter 1 cm über 100 Frames).
+- Ladezeit beim Start unter 10 s, Speicher im Bericht.
+- Render `69_world_far` aus großer Höhe mit mehreren Inseln.
