@@ -1970,3 +1970,116 @@ Abnahme:
 - Wetter (Schneefall) bleibt unabhängig: Auch bei aktivem Schneefall taut der
   Schnee im Herbst nicht endlos nach — Dach und Böden bleiben unberührt.
 - Die normale Jahreszeitenfolge ohne Debug-Eingriff bleibt wie bisher (T47 grün).
+
+### T64 — Umsetzung und Bericht
+
+**Ursache (nachgemessen, Korrektur zum Befund oben).** `fract(x * 123.34)` ist bei Gitterindex 50, 100, … tatsächlich 0,
+aber nur diese *Komponente*; der ganze Hash wird wegen `p += dot(p, p + 45.32)` nicht 0.0. Er ist auf diesen Linien trotzdem
+entartet (hängt nur noch von einer Achse ab; Mittelwert 0,464 gegen 0,503 daneben). Entscheidend ist die Wirkung im Bild:
+das Rauschen wiederholt sich im Gitterabstand. Bei Skala 0,40 sind das 125 m (50 Zellen), bei 0,95 rund 53 m.
+
+**Fix.** `hash21` in `water`, `cloud` und `terrain`: `mod(p, 1024)` vor dem Hashen, Hoskins-Hash ohne große Multiplikatoren
+(`fract(vec3(p.xyx) * 0.1031 + 0.0137)`, Mischung mit `dot`). Keine Konstante mit exakter Ganzzahl-Beziehung zum Gitter mehr;
+`fract()` arbeitet immer auf Werten unter ~110, also auch bei 2000 m ohne Genauigkeitsverlust. Wellen, Schaum, Tiefenfarbe,
+Deckkraft sind nicht angefasst (nur die Hash-Funktion).
+
+**Messung** (`tools/water_check.sh`, Draufsicht Ortho 1000 m, feste Wellenzeit, Farbe = Wellenhöhe; Kennzahl = Korrelation
+des Bildes mit sich selbst bei 125 m Versatz minus bei 90 m Versatz, Zufallsrauschen ≈ 0):
+
+| Abstand zur Mitte | alter Hash | neuer Hash |
+|---|---|---|
+| 0 m | 0,436 | 0,001 |
+| 2000 m | 0,883 | 0,003 |
+
+Die Bilder `renders/47_water_far_old.png` (sichtbare Kacheln) und `47_water_far.png` / `47_water_near.png` (glatt) liegen
+lokal in `renders/`. Die Wasser-Prüfung ist Grenze < 0,05.
+
+**Andere Shader.** `terrain` und `cloud` hatten dieselbe Funktion (Kopie) und sind mit korrigiert. Terrain hasht bei Skala
+0,07 bis 11; Gitterlinien lagen dort alle 4,5 bis 700 m. `cloud` lief mit 0,0011 und war praktisch unauffällig, ist aber
+gleich behandelt. `precip` und `flower` nutzen `fract(sin(n) * 43758)` mit Instanz-/Partikel-Index, keine Weltkoordinate,
+daher kein Risiko. `tools/cloud_check.gd` behält den alten Hash absichtlich (Kostenvergleich gegen den Zustand vor T51).
+Das Gelände sieht sich wegen anderer Hashwerte im Detail anders aus (gleiche Statistik, andere Zufallsmuster).
+
+**Hinweis NVIDIA.** Auf dem Server (llvmpipe) war der Effekt messbar (Tabelle), die Treiberabhängigkeit des Berichts ist
+damit nicht der Kern; auf der RTX 5060 Ti ist nach dem Fix zu bestätigen, dass das Gitter weg ist (nicht von hier prüfbar).
+
+
+# M11 — Tech-Zweige Bauen und Erkundung (Entscheidung Dennis, 21.11.2026)
+
+Ziel: Aus einer Stufenliste wird ein Tree mit Richtung. Zwei neue Fundstücke
+öffnen je einen Zweig; jedes Fundstück liegt in einem eigenen POI-Typ, damit
+nicht alles an Ruinen hängt.
+
+## T68 — Zwei neue POI-Typen und zwei Fundstücke
+
+Ziel:
+- **Werkstatt-Ruine** (kleiner Grundriss mit Werkbank-Resten) enthält den
+  **Zimmermannsplan** → öffnet den Zweig BAUEN.
+- **Aussichtsturm** (Steinsockel mit Holzplattform, weithin sichtbar) enthält die
+  **Verwitterte Karte** → öffnet den Zweig ERKUNDUNG.
+
+Abnahme:
+- Beide POI-Typen deterministisch aus dem Seed verteilt, Zahl im Bericht,
+  Mindestabstand zu einander (kein Stapeln).
+- Fundstücke nur einmal einsammelbar, im Spielstand gesichert (Mechanik aus T36).
+- Panel zeigt die neuen Stufen mit Grund „Fundstück fehlt: …".
+- Render `50_poi_workshop` und `51_poi_tower`.
+
+## T69 — Zweig BAUEN: Treppe, Lagerkiste, Kamin
+
+Rezepte Stufe „Zimmermannsplan":
+- **Treppe** (4 Holz): begehbar, verbindet zwei Höhen, Kollision wie Boden.
+- **Lagerkiste** (3 Holz + 1 Faser): erhöht das Inventarlimit; Inhalt bleibt im
+  Spielstand.
+- **Kamin** (6 Stein): raucht sichtbar, wärmt innen, Licht wie Fackel.
+
+Abnahme:
+- Treppe: Test — Spieler steigt über die Treppe auf eine Plattform 3 m höher.
+- Lagerkiste: Limit steigt messbar (Zahl im Bericht), Inhalt überlebt Speichern/Laden.
+- Kamin: Rauch im Render sichtbar (Pixel über dem Kamin gegen Bild ohne Kamin),
+  nachts leuchtend (Energie > 0 um 22:00).
+- Alle drei nur mit Zimmermannsplan verfügbar (ohne gesperrt, Grund im Panel).
+- Render `52_stairs_chest_fireplace`.
+
+## T70 — Bett als Wiederaufwachpunkt
+
+Rezept Stufe „Zimmermannsplan" (5 Holz + 3 Faser). Nach einer Ohnmacht wacht der
+Spieler am **zuletzt benutzten Bett** auf statt am Startpunkt.
+
+Abnahme:
+- Test: Bett bauen, schlafen legen (E), Ohnmacht erzwingen → Aufwachpunkt ist das
+  Bett (± 1 m), nicht der Startpunkt.
+- Ohne Bett bleibt der Startpunkt (T60-Verhalten unverändert).
+- Das Bett ist im Spielstand gesichert; nach dem Laden gilt es weiter.
+- Schlafen legt zusätzlich die Zeit bis zum Morgen vor (Test: Uhrzeit nach dem
+  Schlafen ist 06:00 ± 0,5 h).
+- Render `53_bed_night`.
+
+## T71 — Zweig ERKUNDUNG: Karte und Kompass
+
+Rezepte Stufe „Verwitterte Karte":
+- **Karte** (Taste M): Übersicht aus der Höhenkarte, zeigt aufgedeckte Bereiche,
+  gebaute Bauten, gefundene Ruinen und die eigene Position.
+- **Kompass** (HUD-Band oben): Norden und Blickrichtung.
+
+Abnahme:
+- Karte öffnet per Taste, zeigt die Welt aus der Höhenkarte (Render `54_map`),
+  Marker für Ruinen/Bauten sind vorhanden (Zahl im Bericht).
+- Aufdeckung: Bereiche, die der Spieler betreten hat, sind sichtbar, andere nicht
+  (Test über simulierte Wege).
+- Karte und Aufdeckung überleben Speichern/Laden.
+- Kompass zeigt Norden korrekt (Test: Blickrichtung 0°/90°/180° gegen Anzeige).
+- Beides nur mit Verwitterter Karte verfügbar.
+
+## T72 — Handlaterne
+
+Rezept Stufe „Verwitterte Karte" (2 Holz + 1 Faser + 1 Wachs): tragbares Licht,
+schwächer als die Fackel, leuchtet beim Gehen und bleibt an, ohne die Hand zu
+blockieren (man kann weiter mit der Axt arbeiten).
+
+Abnahme:
+- Handlaterne leuchtet nachts (Energie > 0 um 22:00), tags aus.
+- Beim Tragen bleibt das Axt-Modell sichtbar bzw. die Ernte funktioniert
+  (Test: Hieb mit Laterne im Gepäck erntet).
+- Lichtradius im Bericht, kleiner als die Fackel.
+- Render `55_lantern_night`.
