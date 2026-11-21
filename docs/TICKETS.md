@@ -2311,3 +2311,86 @@ Abnahme:
 - Steiler als 65° bleibt auch mit Ausrüstung gesperrt.
 - Klettern im Wasser oder an Bauten ändert sich nicht.
 - Render `60_climb`: Spieler an einer steilen Flanke.
+
+
+# M12 — Achte Spielrunde (21.11.2026, spät)
+
+## T79 — Textur für Ruinen und alles übrige Bauteile
+
+Rückmeldung: Die Ruine ist noch glatt; „so ganz untexturiert ist es nicht so
+schön". Die Bauteil-Textur aus T52 gefällt ausdrücklich.
+
+Ziel: Ruinen, Steinsockel und alle übrigen gebauten Flächen nutzen dieselbe
+zurückhaltende Maserung wie die Bauteile (Holz/Stein, Shader-Rauschen, keine
+Texturdateien).
+
+Abnahme:
+- Kontraststreuung auf Ruinenflächen steigt um Faktor ≥ 1,5 gegen vorher;
+  Gesamthelligkeit ±10 %.
+- Ruinen bleiben als Ruine erkennbar (Form und Farbe unverändert).
+- Draw-Calls unverändert, Bildzeit höchstens +5 %.
+- Render `61_ruin_textured` gegen `61_ruin_plain`.
+
+## T80 — Schneefreie Flecken im Winter
+
+Befund: Im Winter bleiben im Gebirge klar abgegrenzte schneefreie Flächen
+(Dennis' Screenshot). Sie wirken wie harte Kanten, nicht wie Übergänge.
+
+Ziel: Die Schneedecke bedeckt zusammenhängend, mit weichen Übergängen an der
+Schneegrenze; nur echte Steilflächen (Fels) bleiben schneefrei — und auch die mit
+unruhiger Kante.
+
+Abnahme:
+- Messung: Anteil zusammenhängender schneefreier Flächen unterhalb der
+  Schneegrenze sinkt deutlich (vorher/nachher im Bericht, Kantenlänge je Fläche).
+- Kanten sind weich: Übergangsbreite mindestens 3 m (Messung entlang einer Linie).
+- Steilflächen über 55° dürfen schneefrei bleiben, aber mit unruhiger Kante.
+- Render `62_snow_patches_before` / `62_snow_patches_after` aus derselben Pose.
+
+## T81 — Werkzeug beim Schwimmen wegpacken
+
+Wunsch: Im Wasser keine Axt und keine Fackel in der Hand — unrealistisch.
+
+Ziel: Beim Schwimmen wird das getragene Werkzeug automatisch weggesteckt
+(Hand leer) und beim Verlassen des Wassers wieder hervorgeholt.
+
+Abnahme:
+- Test: Werkzeug in der Hand, ins tiefe Wasser gehen → Hand leer; wieder an Land
+  → dasselbe Werkzeug ist wieder in der Hand.
+- Die Handfackel leuchtet im Wasser nicht.
+- Ernten im Wasser ist weiterhin möglich (leere Hand, zeitgesteuert).
+- Kein Sprung im Bild beim Wechsel (Übergang über ~0,3 s).
+
+## T82 — Bodenplatten: Dicke und Unterbau
+
+Zwei Befunde: (a) Platten am Hang sind von unten/der Seite durchsichtig, (b) sie
+schweben über dem Gelände.
+
+Ziel: (a) Bodenplatten sind **dichte Körper** (mit Dicke, nicht eine Fläche), von
+unten sichtbar und undurchsichtig. (b) Wo eine Platte über dem Gelände steht,
+füllt ein **Unterbau aus Holz** den Abstand bis zum Boden — sichtbar als
+Stützpfeiler oder Sockel, nicht als Schweben.
+
+Abnahme:
+- Test: Blick von unten auf eine Platte am Hang — Pixel der Plattenoberseite
+  nicht durchsehend (Vergleich mit/ohne Platte: der Untergrund scheint nicht
+  durch).
+- Test: Platte an steiler Flanke — Abstand zur Geländeoberkante ist mit Unterbau
+  geschlossen (keine Lücke > 0,05 m an der tiefsten Stelle).
+- Unterbau kostet Material (Zahl im Bericht) oder ist gratis — Entscheidung im
+  Bericht begründen.
+- Render `63_floor_underside` und `64_floor_support`.
+
+## T83 — Fotos landen in ~/ProcWorld
+
+Wunsch: F12-Fotos sollen im Home-Verzeichnis unter „ProcWorld" liegen, nicht im
+schwer erreichbaren Spielordner.
+
+Ziel: Fotos gehen nach `~/ProcWorld/` (unter macOS, Linux und Windows das
+jeweilige Home), Dateiname mit Datum und Uhrzeit, Ordner wird angelegt, wenn er
+fehlt.
+
+Abnahme:
+- Test: Foto-Taste schreibt in den Home-Pfad; Ordner wird erzeugt.
+- Kein Überschreiben bestehender Bilder.
+- Im Spiel wird der Pfad einmal kurz eingeblendet (damit man weiß, wo es liegt).
