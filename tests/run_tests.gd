@@ -58,6 +58,7 @@ func _initialize() -> void:
 	await _test_window()
 	_test_wildlife()
 	await _test_hand_tool()
+	await _test_lantern()
 	await _test_creatures()
 	_test_weather()
 	_test_snow_vegetation()
@@ -4652,6 +4653,73 @@ func _test_creatures() -> void:
 
 ## T59: Werkzeug in der Hand: Herstellen (Werkbank, Kosten), Handplatz (Q), Hieb (Winkel ueber die Dauer, Rueckkehr), Erntedauer ohne/mit Axt,
 ## Fackel leuchtet nachts, Spielstand, HUD und Panel.
+## T72: Handlaterne: Verwitterte Karte noetig, Kosten exakt, leuchtet nachts schwaecher als die Fackel, belegt keinen Handplatz (Axt erntet weiter).
+func _test_lantern() -> void:
+	await _settle(2)
+	var f := _field(1337)
+	var s := _flat_spot(f)
+	var rig := _input_rig(f, snappedf(s.x, 2.0), snappedf(s.y, 2.0))
+	var player: PlayerController = rig["player"]
+	var b: Builder = rig["builder"]
+	b.active = false
+	b.player = player
+	var inv := b.inventory
+	var hand := HandTool.new()
+	hand.setup(inv, b, player.camera)
+	var ox := player.position.x
+	var oz := player.position.z
+	inv.items = {&"wood": 20, &"stone": 10, &"fiber": 10, &"wax": 3}
+	b.place(&"workbench", Vector3(ox + 2.0, f.height_at(ox + 2.0, oz), oz), 0)
+	inv.items = {&"wood": 20, &"stone": 10, &"fiber": 10, &"wax": 3}
+	_expect(HandTool.TOOLS[&"lantern"]["cost"] == {&"wood": 2, &"fiber": 1, &"wax": 1}, "T72: Kosten im Rezept")
+	_expect(not hand.craft(&"lantern") and hand.message == "Fundstueck fehlt: Verwitterte Karte" and not hand.owned.has(&"lantern"), "T72: ohne Karte hergestellt (%s)" % hand.message)
+	b.funde[&"verwitterte_karte"] = true
+	inv.items = {&"wood": 20, &"fiber": 10, &"wax": 0}
+	_expect(not hand.craft(&"lantern") and hand.message == "Fehlt: Wachs 1", "T72: ohne Wachs hergestellt (%s)" % hand.message)
+	inv.items = {&"wood": 20, &"stone": 10, &"fiber": 10, &"wax": 3}
+	hand.owned[&"axe"] = true
+	hand.select(&"axe")
+	_expect(hand.craft(&"lantern") and inv.count(&"wood") == 18 and inv.count(&"fiber") == 9 and inv.count(&"wax") == 2 and inv.count(&"stone") == 10, "T72: Kosten 2 Holz + 1 Faser + 1 Wachs")
+	_expect(hand.current == &"axe" and hand.owned.has(&"lantern"), "T72: Laterne nahm die Hand (aktuell '%s')" % hand.current)
+	# Licht: nachts an, tags aus, schwaecher und kuerzer als die Fackel
+	var tod := TimeOfDay.new()
+	hand.set_daylight(tod.daylight(22.0))
+	var night_e := hand.lantern_energy()
+	hand.set_daylight(tod.daylight(13.0))
+	var day_e := hand.lantern_energy()
+	_expect(night_e > 0.0 and is_zero_approx(day_e), "T72: Energie nachts %.2f, tags %.2f" % [night_e, day_e])
+	_expect(night_e < HandTool.TORCH_ENERGY and HandTool.LANTERN_RANGE < 9.0, "T72: nicht schwaecher als die Fackel (%.2f gegen %.2f, Reichweite %.0f m gegen 9 m)" % [night_e, HandTool.TORCH_ENERGY, HandTool.LANTERN_RANGE])
+	# Hand frei: Q wechselt weiter Axt/Fackel/leer ohne Laterne, Axt hat ihre Erntedauer und schlaegt zu
+	hand.select(&"axe")
+	_expect(hand.harvest_time(&"wood") == HandTool.HARVEST_AXE_S[&"wood"] and hand.attack_damage() == HandTool.DAMAGE[&"axe"], "T72: Axt mit Laterne im Gepaeck")
+	var hits := []
+	hand.struck.connect(func(dmg): hits.append(dmg))
+	hand.force_captured = true
+	hand.swing(true)
+	hand.advance(0.3)
+	_expect(hits == [2], "T72: Hieb mit Laterne im Gepaeck %s" % str(hits))
+	hand.advance(0.3)
+	hand.select(&"")
+	var order := []
+	for k in 3:
+		order.append(hand.cycle())
+	_expect(not order.has(&"lantern"), "T72: Laterne im Handplatz-Wechsel %s" % str(order))
+	_expect(hand._lantern.visible and hand._lantern_light.omni_range == HandTool.LANTERN_RANGE, "T72: Laternenmodell")
+	# Spielstand: Besitz bleibt
+	var w := _sg_world(1337)
+	var h2 := HandTool.new()
+	h2.setup(w["inv"], w["b"], null)
+	h2.owned[&"lantern"] = true
+	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], w["inv"], w["b"], w["g"], null, null, null, h2)
+	var w2 := _sg_world(1337)
+	var h3 := HandTool.new()
+	h3.setup(w2["inv"], w2["b"], null)
+	_expect(Savegame.apply(Savegame.parse(Savegame.to_text(d))["data"], w2["pl"], w2["tod"], w2["inv"], w2["b"], w2["g"], null, null, null, h3) == "" and h3.owned.has(&"lantern"), "T72: Besitz im Spielstand")
+	print("INFO T72: Handlaterne Energie %.2f, Reichweite %.0f m (Fackel %.1f, 9 m)" % [night_e, HandTool.LANTERN_RANGE, HandTool.TORCH_ENERGY])
+	tod.free()
+	for n in [hand, h2, h3]:
+		n.free()
+
 func _test_hand_tool() -> void:
 	root.size = Vector2i(1280, 720)
 	await _settle(2)

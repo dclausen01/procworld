@@ -2218,6 +2218,20 @@ Abnahme:
 - Render `55_lantern_night`.
 
 
+### T72 — Umsetzung und Bericht
+
+`HandTool.TOOLS[&"lantern"]` (2 Holz + 1 Faser + 1 Wachs, Fundstück Verwitterte Karte), Flag `carry`: wird **getragen**, nicht in die Hand genommen — kein
+Handplatz, nicht im Q-Wechsel, `craft` lässt `current` unverändert (die Axt bleibt in der Hand). Im Werkzeug-Block des Panels neben der Axt (mit Grund
+„Fundstueck fehlt: Verwitterte Karte“ / „Fehlt: Wachs 1“). Licht am Gürtel (links unten, kleines Modell), gleiche Dunkelheitskurve wie die Handfackel.
+**Lichtradius 6 m, Energie 0,9** (Fackel 9 m, 1,4). Besitz im Spielstand (`hand.owned`).
+
+Test `_test_lantern` (`tools/test.sh` grün): ohne Karte / ohne Wachs nicht herstellbar, Kosten exakt, Energie 22:00 = 0,90, 13:00 = 0, schwächer und kürzer als die
+Fackel; mit Laterne im Gepäck: Axt bleibt in der Hand, Erntedauer Holz 0,4 s unverändert, Hieb trifft (Schaden 2), Q wechselt ohne Laterne, Spielstand-Rundlauf.
+`tools/lantern_check.sh` (Render `55_lantern_night.png`, `_without.png`): die Axt im Bild ist mit Laterne heller (Helligkeit 0,312 gegen 0,196). Eine erste, zu große
+Modellfassung verdunkelte das Bild (dunkler Quader im Vordergrund); das Modell ist jetzt halb so groß. „Hieb erntet“ ist über Erntedauer und Hieb-Signal geprüft,
+nicht über einen vollständigen Ernteablauf an einem Baum in der Szene.
+
+
 ## T73 — Blumen im Winter aus, ungleichmäßiger verteilt
 
 Wunsch: Im Winter sollen keine Blumen stehen, und die Verteilung soll

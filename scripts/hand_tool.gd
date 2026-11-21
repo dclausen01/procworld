@@ -12,16 +12,20 @@ signal struck(damage: int)   ## Mitte eines Schlags (LMB): der Hieb trifft jetzt
 
 const TOOLS := {
 	&"axe": {"name": "Axt", "cost": {&"wood": 3, &"stone": 2}, "unlock": {"art": &"werkbank"}},
-	&"torch": {"name": "Fackel", "recipe": &"torch"},   ## T62: kein eigenes Rezept, Kosten/Freischaltung kommen vom Bau-Rezept `torch` (data/recipes.gd)
+	&"torch": {"name": "Fackel", "recipe": &"torch"},
+	## T72: Handlaterne. `carry`: wird getragen, nicht in die Hand genommen (kein Handplatz, nicht im Q-Wechsel); die Hand bleibt frei fuer die Axt.
+	&"lantern": {"name": "Handlaterne", "cost": {&"wood": 2, &"fiber": 1, &"wax": 1}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "carry": true},   ## T62: kein eigenes Rezept, Kosten/Freischaltung kommen vom Bau-Rezept `torch` (data/recipes.gd)
 }
 const ORDER: Array[StringName] = [&"axe", &"torch"]
-const PANEL_ORDER: Array[StringName] = [&"axe"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
+const PANEL_ORDER: Array[StringName] = [&"axe", &"lantern"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
 const DAMAGE := {&"axe": 2, &"torch": 1}   ## T61: Schaden je Hieb (Kreatur: 6 Trefferpunkte)
 const SWING_S := 0.4                 ## Dauer eines Hiebs
 const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5}   ## groesster Ausschlag (rad) um die Querachse
 const HARVEST_BARE_S := 1.2          ## Ernten ohne Werkzeug (und mit der Fackel in der Hand)
 const HARVEST_AXE_S := {&"wood": 0.4, &"stone": 0.9, &"fiber": 0.6}   ## mit Axt je Art
 const TORCH_ENERGY := 1.4
+const LANTERN_ENERGY := 0.9      ## T72: schwaecher als die Fackel (1,4)
+const LANTERN_RANGE := 6.0       ## ... und kleinere Reichweite (Fackel 9 m)
 const REST_POS := Vector3(0.34, -0.32, -0.6)
 const REST_ROT := Vector3(-0.35, 0.25, 0.0)
 
@@ -39,6 +43,8 @@ var _night := 1.0
 var _pivot: Node3D
 var _models := {}
 var _flame_light: OmniLight3D
+var _lantern: Node3D
+var _lantern_light: OmniLight3D
 
 func setup(inv: Inventory, b: Builder, cam: Camera3D) -> void:
 	inventory = inv
@@ -125,7 +131,11 @@ func craft(id: StringName) -> bool:
 		inventory.items[m] = inventory.count(m) - pay[m]
 	owned[id] = true
 	message = "%s hergestellt" % TOOLS[id]["name"]
-	select(id)
+	if TOOLS[id].get("carry", false):
+		_apply()   # getragen: die Hand bleibt, wie sie ist
+		changed.emit()
+	else:
+		select(id)
 	return true
 
 ## Dauer des Erntens einer Art (s) mit dem Werkzeug in der Hand.
@@ -186,6 +196,10 @@ func set_daylight(daylight: float) -> void:
 	_night = 1.0 - smoothstep(0.05, 0.55, daylight)
 	_apply()
 
+## T72: Lichtstaerke der getragenen Laterne (0 = nicht im Besitz oder Tag).
+func lantern_energy() -> float:
+	return _lantern_light.light_energy if _lantern_light != null and owned.has(&"lantern") and _lantern_light.visible else 0.0
+
 ## Lichtstaerke der Fackel in der Hand (0 = aus oder keine Fackel gehalten).
 func light_energy() -> float:
 	return _flame_light.light_energy if _flame_light != null and current == &"torch" else 0.0
@@ -235,6 +249,23 @@ func _build_models() -> void:
 	torch.add_child(_flame_light)
 	_pivot.add_child(torch)
 	_models[&"torch"] = torch
+	# T72: Handlaterne am Guertel (links unten im Bild), unabhaengig vom Handplatz
+	_lantern = Node3D.new()
+	_lantern.name = "Lantern"
+	_lantern.position = Vector3(-0.30, -0.30, -0.55)
+	_lantern.scale = Vector3.ONE * 0.5
+	_box(_lantern, Vector3(0, 0, 0), Vector3(0.12, 0.16, 0.12), Color(0.30, 0.30, 0.32))
+	_box(_lantern, Vector3(0, 0.0, 0), Vector3(0.09, 0.13, 0.09), Color(1.0, 0.80, 0.45), true)
+	_box(_lantern, Vector3(0, 0.12, 0), Vector3(0.03, 0.08, 0.03), Color(0.30, 0.30, 0.32))
+	_lantern_light = OmniLight3D.new()
+	_lantern_light.name = "Light"
+	_lantern_light.position = Vector3(0, 0.05, 0.05)
+	_lantern_light.omni_range = LANTERN_RANGE
+	_lantern_light.light_color = Color(1.0, 0.80, 0.50)
+	_lantern_light.shadow_enabled = false
+	_lantern_light.light_energy = 0.0
+	_lantern.add_child(_lantern_light)
+	add_child(_lantern)
 	_pose()
 
 func _apply() -> void:
@@ -243,6 +274,11 @@ func _apply() -> void:
 	if _flame_light != null:
 		_flame_light.light_energy = TORCH_ENERGY * _night if current == &"torch" else 0.0
 		_flame_light.visible = current == &"torch" and _night > 0.01
+	if _lantern != null:
+		var has := owned.has(&"lantern")
+		_lantern.visible = has
+		_lantern_light.light_energy = LANTERN_ENERGY * _night if has else 0.0
+		_lantern_light.visible = has and _night > 0.01
 	_pose()
 
 func _pose() -> void:
