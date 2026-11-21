@@ -2613,6 +2613,18 @@ Abnahme:
 - Die Küstenlinie im Inneren bleibt unverändert (T26/T53-Checks grün).
 - Kosten: höchstens +2 % Bildzeit (Zusatzgeometrie nur am Rand).
 
+### T84 — Umsetzung und Bericht
+
+**Verdacht bestätigt, aber anders als gedacht:** Das Gelände endet nicht nur abrupt, sondern an Bergen am Rand (höchster Randpunkt der Westkante 226 m) sieht man von draußen **durch den abgeschnittenen Berg** (Rückseiten werden weggeschnitten):
+`65_world_edge_before.png` zeigt schwebende Gelände-Fetzen über dem Meer — die „Landschaftslücken“. Fix: `HeightField._add_edge_apron` hängt dem Gelände-Mesh einen **Randring** an (im selben Mesh und Material):
+vom Rand 160 m gleichmäßig nach außen bis 14 m unter den Wasserstand (Ecken diagonal). Die Höhenkarte bleibt **unverändert** (Küste, Seen, Meeresanteil, Vegetation, alle Tests wie vorher); ein erster Versuch,
+die Randhöhen in der Karte abzusenken, hätte den Meeresanteil von 22 % auf 34 % verschoben und wurde verworfen. Ein zweiter Ring mit je Punkt wechselnder Breite (bis 530 m) wurde zu verdrehten Bändern und durch die konstante Breite ersetzt.
+Messung `tools/edge_check.sh` (Schwimmerblick 300 m vor der Westkante auf den höchsten Randpunkt; Messpunkte entlang der Kantenlinie, Vergleich mit dem Wasserbild ohne Gelände): **vorher 54,2 % → nachher 100,0 %** der 120 Punkte zeigen Gelände (kein Durchblick);
+Außenrand des Rings höchstens −14,0 m über Wasser (also 14 m darunter), kleinster Randabstand 111 m. Draw-Calls 89 → 90 (+1, vermutlich durch die vergrößerte Mesh-Hülle im Sichtbereich; kein zusätzliches Objekt).
+Renders `65_world_edge_before.png`, `65_world_edge_after.png` (Schwimmerblick) und `65_world_edge.png` (Vogelperspektive). `tools/test.sh` grün.
+**Grenzen:** Bildzeit nicht gemessen (rund 1200 Zusatzvertices); die Randflanke eines Bergs wirkt gestreckt texturiert (ein Band, keine Gelände-Details); Spieler können weiterhin nicht über den Rand hinaus laufen (Höhenabfrage klemmt am Rand), nur schwimmen.
+
+
 ## T85 — Mehr Vielfalt für wenig Geld: Farbvarianz und weichere Kanten
 
 Wunsch: Landschaften sollen variabler wirken — Farbwerte mit minimalem

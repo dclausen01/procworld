@@ -242,6 +242,9 @@ func _build_mesh() -> void:
 			idxs[k + 5] = c
 			k += 6
 
+	if edge_apron:
+		_add_edge_apron(verts, norms, cols, uvs, uv2s, idxs)
+
 	shore_above.resize(n * n)
 	for q in n * n:
 		shore_above[q] = uv2s[q].x
@@ -266,6 +269,49 @@ func _build_mesh() -> void:
 	mi.mesh = mesh
 	mi.material_override = terrain_material
 	add_child(mi)
+
+## T84: Randschuerze. Das Gelaendequadrat endet sonst abrupt (je nach Randhoehe mit einer Schnittkante ueber dem Wasser). Ein Ring ausserhalb des Gitters laeuft vom Rand
+## nach aussen unter Wasser aus (bis EDGE_DEPTH m unter den Wasserstand, EDGE_LEN m breit), im selben Mesh
+## und Material (kein zusaetzlicher Draw-Call). Die Hoehenkarte bleibt unveraendert (Kueste, Seen, Meeresanteil, Vegetation wie vorher).
+const EDGE_DEPTH := 14.0
+const EDGE_LEN := 160.0   ## konstante Auslaufbreite (gleichmaessiger Streifen; auch ein 220-m-Berg am Rand faellt so mit ~55 Grad ins Meer)
+static var edge_apron := true   ## false: Vergleichsrender ohne Randschuerze (vor T84)
+
+func _add_edge_apron(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, uvs: PackedVector2Array, uv2s: PackedVector2Array, idxs: PackedInt32Array) -> void:
+	var n := config.resolution
+	var ring: Array[Vector2i] = []
+	for i in n:
+		ring.append(Vector2i(i, 0))
+	for j in range(1, n):
+		ring.append(Vector2i(n - 1, j))
+	for i in range(n - 2, -1, -1):
+		ring.append(Vector2i(i, n - 1))
+	for j in range(n - 2, 0, -1):
+		ring.append(Vector2i(0, j))
+	var m := ring.size()
+	var outer_base := verts.size()   # die Aussenvertices werden hier angehaengt
+	var inner_idx: Array[int] = []
+	for q in m:
+		var c: Vector2i = ring[q]
+		var idx := c.y * n + c.x
+		var h := heights[idx]
+		var dir := Vector2(-1.0 if c.x == 0 else (1.0 if c.x == n - 1 else 0.0), -1.0 if c.y == 0 else (1.0 if c.y == n - 1 else 0.0)).normalized()
+		var target := minf(h, water_level - EDGE_DEPTH)
+		var length := EDGE_LEN
+		var p0 := verts[idx]
+		inner_idx.append(idx)
+		verts.append(Vector3(p0.x + dir.x * length, target, p0.z + dir.y * length))
+		norms.append(Vector3.UP)
+		cols.append(_biome_color(target, 0.2, 0.5))
+		uvs.append(uvs[idx])
+		uv2s.append(Vector2(target - water_level, 0.0))
+	for q in m:
+		var q2 := (q + 1) % m
+		var a := inner_idx[q]
+		var b := inner_idx[q2]
+		var c2 := outer_base + q
+		var d := outer_base + q2
+		idxs.append_array([a, c2, b, b, c2, d])
 
 ## Fels an der Steilheit festmachen, nicht an der Höhe — sonst wird das
 ## ganze Gebirge grau.
