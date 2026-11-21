@@ -1171,8 +1171,15 @@ func light_energy(uid: int) -> float:
 	var ol := (_nodes[uid] as Node3D).get_node_or_null("Light") as OmniLight3D
 	return ol.light_energy if ol != null else NAN
 
-## Bienenkoerbe sammeln `per_hour` Wachs je Spielstunde bis `cap`.
-func tick_hives(hours: float) -> void:
+## Bienenkoerbe sammeln `per_hour` Wachs je Spielstunde bis `cap`. `rate` = Jahreszeitfaktor (T65, Seasons.wax_factor).
+## `hive_rate` haelt den letzten Faktor fuer das HUD.
+var hive_rate := 1.0
+
+func tick_hives(hours: float, rate: float = 1.0) -> void:
+	hive_rate = rate
+	if rate <= 0.0:
+		return
+	hours *= rate
 	for p in pieces:
 		if p.has("wax"):
 			var pr: Dictionary = Recipes.find(p["id"])["produces"]

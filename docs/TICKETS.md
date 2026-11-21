@@ -1933,6 +1933,14 @@ Abnahme:
 - Kein Wachs-Nachwuchs im Winter ist im HUD erkennbar (Text oder Symbol).
 - Bestehende Bienenkorb-Tests bleiben grün.
 
+### T65 — Umsetzung und Bericht
+
+`Seasons.wax_factor(sd)` (Frühling 1, Sommer 2, Herbst 1, Winter 0, nach Jahreszeitblock), `Builder.tick_hives(hours, rate)`;
+`world.gd` übergibt den Faktor aus der Spielzeit. HUD: in Reichweite eines Korbs steht „Die Bienen ruhen im Winter - kein neues
+Wachs“ bzw. im Sommer „Bienen fleissig: doppelt so viel Wachs“ (Frühling/Herbst kein Text). Test `_test_wax_seasons`:
+Wachs je Spielstunde Frühling 0,50 / Sommer 1,00 / Herbst 0,50 / Winter 0,00; Kappe 5 gilt im Sommer; Winter lässt den
+Vorrat unverändert und sammelbar; Jahreszeitgrenzen (Tag 17,99 → 1, 18 → 0, 24 → 1). `tools/test.sh` grün.
+
 ## T66 — Gelände verschwindet unter gebauten Bodenplatten
 
 Wunsch: Wo eine Bodenplatte liegt, soll kein Gelände durch die Platte

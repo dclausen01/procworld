@@ -48,6 +48,7 @@ func _initialize() -> void:
 	_test_floor_clears_grass()
 	_test_furniture()
 	_test_lights()
+	await _test_wax_seasons()
 	_test_walltorch()
 	await _test_window()
 	_test_wildlife()
@@ -3652,6 +3653,60 @@ func _test_furniture() -> void:
 	_expect(b.remove(uc2) and inv.count(&"wood") == 28 + 3, "T44: Stuhl-Abriss erstattet nicht (Holz %d)" % inv.count(&"wood"))
 	print("INFO T44: Tisch 6 Holz, Stuhl 3 Holz (Stufe 1, Werkbank); Tischplatte %.2f x %.2f m, Hoehe %.2f m, Stuhl %.2f m" % [1.6, 0.9, Recipes.height(Recipes.find(&"table")), Recipes.height(Recipes.find(&"chair"))])
 
+
+## T65: Wachsrate je Jahreszeit (Winter 0, Fruehling/Herbst Basis, Sommer doppelt), Kappe 5, Winterwachs bleibt sammelbar, HUD-Text.
+func _test_wax_seasons() -> void:
+	var f := _field(1337)
+	var sp := _flat_spot(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var h := f.height_at(ox, oz)
+	var inv := Inventory.new()
+	var b := Builder.new()
+	b.setup(f, inv)
+	b.active = true
+	inv.items = {&"wood": 4, &"stone": 4}
+	b.place(&"workbench", Vector3(ox, h, oz), 0)
+	inv.items = {&"wood": 6, &"fiber": 2}
+	var uh := b.place(&"beehive", Vector3(ox - 3.0, h, oz), 0)
+	_expect(uh > 0, "T65: Bienenkorb (%s)" % b.message)
+	await process_frame   # erst danach liegt root im Baum (global_position, get_viewport)
+	var player := PlayerController.new()
+	root.add_child(player)
+	player.global_position = Vector3(ox - 3.0, h, oz + 1.0)
+	var ui := GameUi.new()
+	root.add_child(ui)
+	ui.setup(inv, b, player, null)
+	var rates := {}
+	var mids := {"Fruehling": 3.0, "Sommer": 9.0, "Herbst": 15.0, "Winter": 21.0}
+	var parts := []
+	for nm in mids:
+		var sd: float = mids[nm]
+		b.piece_by_uid(uh)["wax"] = 0.0
+		for i in 4:   # 4 Spielstunden in Stundenschritten, Faktor aus Seasons wie in world.gd
+			b.tick_hives(1.0, Seasons.wax_factor(sd))
+		rates[nm] = float(b.piece_by_uid(uh)["wax"]) / 4.0
+		parts.append("%s %.2f/h" % [nm, rates[nm]])
+		if nm == "Winter":
+			_expect(ui.hive_text().begins_with("Die Bienen ruhen"), "T65: HUD im Winter: '%s'" % ui.hive_text())
+		if nm == "Sommer":
+			_expect(ui.hive_text().contains("doppelt"), "T65: HUD im Sommer: '%s'" % ui.hive_text())
+		if nm == "Fruehling":
+			_expect(ui.hive_text() == "", "T65: HUD im Fruehling: '%s'" % ui.hive_text())
+	_expect(is_zero_approx(rates["Winter"]) and is_equal_approx(rates["Fruehling"], 0.5) and is_equal_approx(rates["Herbst"], 0.5) and is_equal_approx(rates["Sommer"], 1.0), "T65: Raten %s" % ", ".join(parts))
+	# Jahreszeitgrenzen: letzter Herbsttag 17,99 normal, erster Wintertag 18,0 null
+	_expect(Seasons.wax_factor(17.99) == 1.0 and Seasons.wax_factor(18.0) == 0.0 and Seasons.wax_factor(23.99) == 0.0 and Seasons.wax_factor(24.0) == 1.0, "T65: Jahreszeitgrenzen")
+	# Kappe gilt im Sommer weiter; Winter waechst nichts und nimmt nichts weg
+	b.piece_by_uid(uh)["wax"] = 0.0
+	b.tick_hives(100.0, 2.0)
+	_expect(float(b.piece_by_uid(uh)["wax"]) == 5.0, "T65: Kappe im Sommer (%.2f)" % float(b.piece_by_uid(uh)["wax"]))
+	b.tick_hives(100.0, 0.0)
+	_expect(float(b.piece_by_uid(uh)["wax"]) == 5.0 and b.hive_stock(uh) == 5, "T65: Winter veraendert Vorrat")
+	_expect(b.collect_hive(uh) == 5 and inv.count(&"wax") == 5, "T65: Winterwachs sammelbar")
+	ui.free()
+	player.free()
+	b.free()
+	print("INFO T65: Wachs je Spielstunde: ", ", ".join(parts), " (Kappe 5)")
 
 ## T45: Fackel (1 Holz + 1 Faser), Bienenkorb (Wachs ueber Spielzeit, begrenzt), Kerze (1 Wachs, auch auf dem Tisch),
 ## Lichter nachts an und tagsueber aus (TimeOfDay.daylight), Spielstand.

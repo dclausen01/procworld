@@ -41,6 +41,7 @@ var _res_labels := {}
 var _status: Label
 var _quest_label: Label
 var _hint: Label
+var _hive_label: Label   ## T65: Bienen-Status, nur in Reichweite eines Korbs
 var _hotbar: HBoxContainer
 var _slot_buttons: Array[Button] = []
 var _backdrop: ColorRect
@@ -150,6 +151,14 @@ func setup(inv: Inventory, b: Builder, p: PlayerController, g: Gathering = null)
 	_hint.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_hint.offset_right = -16.0
 	_hint.offset_top = 14.0
+	_hive_label = Label.new()
+	_style_label(_hive_label, 14, COL_DIM)
+	_hive_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hive_label.visible = false
+	add_child(_hive_label)
+	_hive_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
+	_hive_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hive_label.offset_bottom = -150.0
 	_refresh(true)
 
 ## Unter einer CanvasLayer liefern Anker keine Flaeche (gemessen: Groesse 0); die Wurzel nimmt die Viewport-Groesse selbst.
@@ -362,7 +371,25 @@ func flash(msg: String) -> void:
 func _process(delta: float) -> void:
 	if _flash_t > 0.0:
 		_flash_t -= delta
+	_update_hive_label()
 	_refresh(false)
+
+## T65: In Reichweite eines Bienenkorbs zeigt das HUD, ob gerade Wachs entsteht.
+func hive_text() -> String:
+	if builder == null or player == null or builder.nearest_hive(player.global_position) < 0:
+		return ""
+	if builder.hive_rate <= 0.0:
+		return "Die Bienen ruhen im Winter - kein neues Wachs"
+	if builder.hive_rate > 1.0:
+		return "Bienen fleissig: doppelt so viel Wachs"
+	return ""
+
+func _update_hive_label() -> void:
+	if _hive_label == null:
+		return
+	var t := hive_text()
+	_hive_label.text = t
+	_hive_label.visible = t != ""
 
 ## Kontext fuer Unlocks: Spieler und gesetzte Module (aendert sich beim Laufen: Werkbank-Naehe).
 func _ctx() -> Dictionary:

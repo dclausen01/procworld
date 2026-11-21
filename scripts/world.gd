@@ -219,7 +219,7 @@ func _process(delta: float) -> void:
 			hand.set_daylight(time_of_day.daylight())
 		if creatures != null:
 			creatures.night = 1.0 - smoothstep(0.05, 0.55, time_of_day.daylight())
-		builder.tick_hives(time_of_day.hours_per_second * delta)   # Wachs waechst mit der Spielzeit
+		builder.tick_hives(time_of_day.hours_per_second * delta, Seasons.wax_factor(Seasons.season_day(time_of_day.total_hours())))   # Wachs waechst mit der Spielzeit
 	if player != null:
 		_autosave_t += delta
 		if _autosave_t >= AUTOSAVE_S:

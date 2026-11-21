@@ -19,6 +19,12 @@ const NAMES := ["Fruehling", "Sommer", "Herbst", "Winter"]
 const TINTS: Array[Color] = [Color(1.0, 1.0, 1.0), Color(1.0, 0.97, 0.80), Color(1.85, 0.55, 0.36), Color(0.88, 0.86, 0.84)]
 const BLOOM := [1.0, 1.0, 0.35, 0.0]
 
+## T65: Wachsrate der Bienenkoerbe je Jahreszeit (Fruehling, Sommer, Herbst, Winter): Winter ruht, Sommer doppelt.
+const WAX_RATE := [1.0, 2.0, 1.0, 0.0]
+
+static func wax_factor(sd: float) -> float:
+	return WAX_RATE[index(sd)]
+
 static func season_day(total_hours: float) -> float:
 	return total_hours / 24.0 + START_OFFSET
 
