@@ -189,6 +189,7 @@ func _box(parent: Node3D, c: Vector3, s: Vector3, col: Color) -> void:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
 	m.roughness = 0.9
+	PieceMaterial.apply(m, PieceMaterial.WOOD)   # T79
 	mi.material_override = m
 	parent.add_child(mi)
 

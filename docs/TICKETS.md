@@ -2465,6 +2465,17 @@ Abnahme:
 - Draw-Calls unverändert, Bildzeit höchstens +5 %.
 - Render `61_ruin_textured` gegen `61_ruin_plain`.
 
+### T79 — Umsetzung und Bericht
+
+`Pois` hängt dem gemeinsamen Material aller POI-Meshes (Ruinen, Werkstatt, Turm) `PieceMaterial.apply(…, STONE)` an (Objekt-Triplanar, Vertexfarben bleiben) — dieselbe Maserung wie die Bauteile
+(T52, Shader-frei: kleine Graustufen-Textur im Code, keine Dateien). Auch die Boote (T74) nutzen jetzt die Holzmaserung. Andere „übrige gebaute Flächen“ gab es nicht: Bauteile, Möbel, Tür, Werkbank sind seit T52 texturiert.
+Die Holzteile von Werkstatt und Turm teilen sich das Ruinen-Mesh und tragen die Steinmaserung (ein Mesh, ein Material, Draw-Calls unverändert).
+`tools/ruin_tex_check.sh` (Render `61_ruin_textured.png` / `61_ruin_plain.png`, selbe Ruine, Kamera 9 m, Maske = farbarme Pixel, die sich gegen das Bild ohne POIs unterscheiden):
+Streuung der Helligkeit in 6×6-Blöcken (1503 volle Blöcke) **0,0078 → 0,0198 (Faktor 2,53)**; Helligkeit der Maske 0,657 → 0,605 (−7,9 %, Grenze ±10 %); Draw-Calls 58 gegen 58;
+Bildzeit +2,1 % (Median aus 5 Wechseln; Messrauschen auf llvmpipe ≈ ±4 %). Form und Farbe der Ruine unverändert erkennbar (Sichtprüfung). Eine erste Messung über Nachbarpixel mit Schattenwurf in der Maske
+ergab nur Faktor 1,19 und war unbrauchbar (Maske enthielt Schatten auf Gras), deshalb die Steinmaske.
+
+
 ## T80 — Schneefreie Flecken im Winter
 
 Befund: Im Winter bleiben im Gebirge klar abgegrenzte schneefreie Flächen

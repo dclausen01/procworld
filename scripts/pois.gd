@@ -12,6 +12,7 @@ const LOOT_REACH := 2.5
 const DISCOVER_R := 20.0
 
 var ruins: Ruins
+var ruin_material: StandardMaterial3D   ## T79: gemeinsames Material aller POI-Meshes (Maserung ein-/ausschaltbar)
 var terrain: HeightField
 var player: Node3D
 var blocked := false
@@ -28,6 +29,8 @@ func setup(field: HeightField, r: Ruins) -> void:
 	var stone := StandardMaterial3D.new()
 	stone.vertex_color_use_as_albedo = true
 	stone.roughness = 0.95
+	PieceMaterial.apply(stone, PieceMaterial.STONE)   # T79: dieselbe zurueckhaltende Maserung wie die Bauteile (Objekt-Triplanar, Vertexfarben bleiben)
+	ruin_material = stone
 	var gold := StandardMaterial3D.new()
 	gold.albedo_color = Color(0.95, 0.78, 0.25)
 	gold.emission_enabled = true
