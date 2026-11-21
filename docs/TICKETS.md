@@ -2172,3 +2172,37 @@ Abnahme:
   Panel zeigt die Jahreszeit als Grund, wenn nicht verfügbar).
 - Ohne den Stoff bleibt das Grundspiel vollständig (kein Rezept der Stufen 0–3
   verlangt ihn).
+
+
+## T77 — Gelände insgesamt sanfter, schroffe Grate bleiben
+
+Wunsch: Berge sollen überwiegend begehbarer werden, aber einzelne sehr schroffe
+Formationen bleiben (als Grenze und als Ziel für Ausrüstung).
+
+Ziel: Der Anteil unpassierbarer Flanken (über 45°) sinkt deutlich, die höchsten
+Gipfel bleiben erhalten.
+
+Abnahme:
+- Messung vorher/nachher auf dem Standard-Seed: Anteil der Fläche mit Steigung
+  über 45° sinkt um mindestens 35 %, Anteil über 60° bleibt > 0 (es gibt weiter
+  echte Wände), höchster Punkt bleibt über 200 m.
+- Wanderbarkeit: Test — fünf Wege vom Start in verschiedene Richtungen, jeder
+  kommt mindestens 300 m weit, ohne an einer Wand zu enden (Zahl im Bericht).
+- Biome, Seen und Wasserspiegel unverändert (T1/T25-Checks grün).
+- Render `59_terrain_before` / `59_terrain_after` aus derselben Pose.
+
+## T78 — Bergsteigerausrüstung (überwindet die 45-Grad-Sperre)
+
+Wunsch: Statt alles begehbar zu machen, kann Ausrüstung die Steilsperre
+überwinden.
+
+Ziel: Rezept (Stufe „Verwitterte Karte"): Steigeisen + Seil. Damit kann der
+Spieler an Flanken bis 65° langsam klettern (deutlich langsamer als laufen,
+Ausdauer/Zeit im Bericht). Steiler als 65° bleibt gesperrt.
+
+Abnahme:
+- Test: ohne Ausrüstung bleibt eine 55°-Flanke gesperrt (T2-Verhalten), mit
+  Ausrüstung kommt der Spieler hinauf, mit messbar reduziertem Tempo.
+- Steiler als 65° bleibt auch mit Ausrüstung gesperrt.
+- Klettern im Wasser oder an Bauten ändert sich nicht.
+- Render `60_climb`: Spieler an einer steilen Flanke.
