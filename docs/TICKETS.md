@@ -2406,9 +2406,9 @@ lässt in einzelnen Zonen den vollen Grat stehen. Messung (`HeightField.slope_st
 | Land > 60° | 38,6 % | 12,9 % (Wände bleiben) |
 | höchster Punkt | 240,0 m | 240,0 m |
 
-Übrige Seeds nachher: 20,6 % (Seed 1), 36,6 % (7), 32,1 % (42), 36,9 % (9001) gegenüber 41,9 / 62,1 / 58,0 / 59,9 % vorher (−39 … −51 %; Seed 7 −41 %, Seed 9001 −38 %).
+Übrige Seeds nachher: 20,6 % (Seed 1), 36,6 % (7), 32,1 % (42), 36,9 % (9001) gegenüber 41,9 / 62,1 / 58,0 / 59,9 % vorher (−38 … −51 %; Seed 7 −41 %, Seed 9001 −38 %, Seed 42 −45 %).
 **Wanderbarkeit:** Als Prüfung dient eine Flutung (`WalkProbe.sectors`): erreichbare Landzellen vom Start bei höchstens 45° Steigung je Schritt, in fünf 72°-Sektoren. Der Befund ist ehrlicher als
-die Ticketfrage: **schon vorher** war die ganze Insel in allen Sektoren erreichbar (≥ 614 m); nachher ist es in 20 von 25 Sektor-Seeds der gesamte Landbestand (z. B. 773/773 m statt 722/773 m). Die Probe ist also
+die Ticketfrage: **schon vorher** war die ganze Insel in allen Sektoren erreichbar (≥ 614 m); nachher ist es in 21 von 25 Sektoren (5 Seeds × 5) der gesamte Landbestand, vorher in 12 (z. B. 773/773 m statt 722/773 m). Die Probe ist also
 kein scharfer Unterscheider, der Gewinn liegt in den Steigungsanteilen und im Bild, nicht in der bloßen Erreichbarkeit. Ein erster „Wegläufer“ mit Greedy-Lenkung war unbrauchbar (pendelt in Mulden) und wurde verworfen.
 Test `_test_gentle_terrain` (`tools/test.sh` grün): Rückgang ≥ 35 %, Wände > 2 %, Gipfel > 200 m, alle Sektoren ≥ 300 m, deterministisch, Meeresanteil = `sea_fraction` (±1 %).
 Render `tools/terrain_check.sh`: `59_terrain_before.png` / `59_terrain_after.png` aus derselben Pose (Spitzen weicher, Hänge begrünt).
