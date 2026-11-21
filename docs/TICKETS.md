@@ -1951,3 +1951,22 @@ Abnahme:
 - Mehrere Platten in unterschiedlicher Höhe funktionieren unabhängig.
 - Kosten: Draw-Calls unverändert, Bildzeit höchstens +3 %.
 - Render `48_floor_clip` (Platte am Hang, von der Seite).
+
+
+## T67 — Jahreszeitwechsel räumt die Schneedecke ab
+
+Befund von Dennis: Wer im Winter war und im Debug-Menü auf Herbst umschaltet,
+behält die Schneedecke. Sie taut nicht weg.
+
+Ziel: Ein Jahreszeitwechsel wirkt auch auf die Decke — Umschalten aus dem Winter
+lässt den Schnee zügig abschmelzen; Umschalten in den Winter baut ihn auf.
+
+Abnahme:
+- Test: `snow_cover = 1`, dann Wechsel auf Herbst → nach 5 Spielminuten ist
+  `snow_cover` < 0,1; nach 10 Spielminuten 0.
+- Test: Wechsel in den Winter → Decke baut sich innerhalb von 20 Spielminuten
+  wieder auf (kein Sprung von 0 auf 1 in einem Bild).
+- Weißanteil im Render folgt der Zahl (Vergleich `49_season_switch_*`).
+- Wetter (Schneefall) bleibt unabhängig: Auch bei aktivem Schneefall taut der
+  Schnee im Herbst nicht endlos nach — Dach und Böden bleiben unberührt.
+- Die normale Jahreszeitenfolge ohne Debug-Eingriff bleibt wie bisher (T47 grün).
