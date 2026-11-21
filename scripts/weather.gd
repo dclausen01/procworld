@@ -14,6 +14,9 @@ const TRANS_H := 1.0            ## Uebergang am Abschnittsanfang
 const SNOW_GROW := 2.4          ## Schneedecke je Spielstunde bei Schnee 1.0 (T63: vorher 0,5; nach 20 Spielminuten ca. 0,8)
 const SNOW_MELT := 0.04         ## Grundtauen je Spielstunde
 const RAIN_MELT := 0.15         ## zusaetzliches Tauen je Spielstunde bei Regen 1.0
+const SWITCH_MELT := 12.0       ## T67: Schneedecke je Spielstunde beim Abtauen nach Jahreszeitsprung (1 -> 0 in 5 Spielminuten)
+const SWITCH_GROW := 4.0        ## T67: Aufbau beim Sprung in den Winter (0 -> 1 in 15 Spielminuten)
+const SWITCH_JUMP_DAYS := 0.5   ## T67: Aenderung des Jahrestags in einem Bild, ab der von einem Sprung (Debug-Menue, Zeitsprung) die Rede ist
 const STEP_H := 0.05            ## groesster Fortschreibungsschritt der Schneedecke (Spielstunden)
 const FOG_RAIN := 260.0         ## Nebelende (m) bei Regen 1.0; klar: Basiswert der Umgebung
 const FOG_SNOW := 360.0
@@ -40,6 +43,10 @@ var season_forced := 3.0
 var season_day := 3.0           ## aktueller Jahrestag (aus der Spielzeit oder erzwungen)
 var temperature := 10.0         ## Grad am Standort der Kamera
 var snow_cover := 0.0
+## T67: Nach einem Jahreszeitsprung treibt die Decke zum Zielwert der neuen Jahreszeit: -1 abtauen, +1 aufbauen (Winter), 0 = normale
+## Wetterdynamik. Der Modus endet von selbst (Decke bei 0 bzw. 1) oder beim naechsten Sprung; Schneefall bleibt davon unabhaengig.
+var cover_mode := 0
+var _last_sd := NAN
 var cloud := 0.0
 var rain := 0.0
 var snow := 0.0
@@ -158,6 +165,14 @@ static func profile(kind: StringName, strength: float = 1.0) -> Dictionary:
 			return {"cloud": 0.95, "rain": 0.0, "snow": strength}
 	return {"cloud": 0.0, "rain": 0.0, "snow": 0.0}
 
+## T67: Decke im Sprungmodus (mode -1 abtauen, +1 aufbauen) ueber `hours` Spielstunden fortschreiben; Wetter bleibt ausser Acht.
+static func advance_switch(cover: float, mode: int, hours: float) -> float:
+	if mode < 0:
+		return clampf(cover - SWITCH_MELT * hours, 0.0, 1.0)
+	if mode > 0:
+		return clampf(cover + SWITCH_GROW * hours, 0.0, 1.0)
+	return cover
+
 ## Schneedecke ueber `hours` Spielstunden fortschreiben (reine Funktion, Schritte <= STEP_H).
 static func advance_cover(cover: float, rain_v: float, snow_v: float, hours: float, melt_scale: float = 1.0) -> float:
 	var left := hours
@@ -203,6 +218,13 @@ func _update_season() -> void:
 	season_day = Seasons.season_day(tod.total_hours()) if running else season_forced
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	temperature = Seasons.temperature(season_day, maxf(0.0, cam.global_position.y) if cam != null else 0.0)
+	# T67: Sprung in eine andere Jahreszeit (Debug-Menue, Zeitsprung): Decke zum Zielwert der neuen Jahreszeit treiben.
+	# Die normale Jahreszeitenfolge (stetiger Fortgang) loest das nicht aus.
+	if not is_nan(_last_sd):
+		var d := fposmod(season_day - _last_sd + Seasons.YEAR_DAYS * 0.5, Seasons.YEAR_DAYS) - Seasons.YEAR_DAYS * 0.5
+		if absf(d) > SWITCH_JUMP_DAYS and Seasons.index(season_day) != Seasons.index(_last_sd):
+			cover_mode = 1 if Seasons.index(season_day) == 3 else -1
+	_last_sd = season_day
 
 func set_cover(c: float) -> void:
 	snow_cover = clampf(c, 0.0, 1.0)
@@ -222,7 +244,11 @@ func _process(delta: float) -> void:
 		_set_state(forced)   # Zeit steht oder Zustand erzwungen: der erzwungene Zustand gilt (Standard klar), kein altes Modellwetter
 	if running and clock_running:
 		advance_clouds(delta)   # Echtzeit-Zug; steht die Zeit (Tests, Renders), stehen auch die Wolken
-	if running:
+	if running and cover_mode != 0:
+		snow_cover = advance_switch(snow_cover, cover_mode, tod.hours_per_second * delta)
+		if (cover_mode < 0 and snow_cover <= 0.0) or (cover_mode > 0 and snow_cover >= 1.0):
+			cover_mode = 0
+	elif running:
 		snow_cover = advance_cover(snow_cover, rain, snow, tod.hours_per_second * delta, clampf(0.4 + temperature / 10.0, 0.2, 3.0))
 	_apply()
 

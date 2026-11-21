@@ -49,6 +49,7 @@ func _initialize() -> void:
 	_test_furniture()
 	_test_lights()
 	_test_floor_clips()
+	_test_season_switch_cover()
 	await _test_wax_seasons()
 	_test_walltorch()
 	await _test_window()
@@ -3654,6 +3655,109 @@ func _test_furniture() -> void:
 	_expect(b.remove(uc2) and inv.count(&"wood") == 28 + 3, "T44: Stuhl-Abriss erstattet nicht (Holz %d)" % inv.count(&"wood"))
 	print("INFO T44: Tisch 6 Holz, Stuhl 3 Holz (Stufe 1, Werkbank); Tischplatte %.2f x %.2f m, Hoehe %.2f m, Stuhl %.2f m" % [1.6, 0.9, Recipes.height(Recipes.find(&"table")), Recipes.height(Recipes.find(&"chair"))])
 
+
+## T67: Jahreszeitsprung treibt die Schneedecke zum Zielwert der neuen Jahreszeit (Abtauen 1 -> 0 in 5 Spielminuten, Aufbau im Winter
+## 0 -> 1 in 15), stetiger Jahreszeitenfortgang loest das nicht aus, Schneefall bleibt unabhaengig, Module bleiben unberuehrt.
+func _season_wt(day: int) -> Array:
+	var td := TimeOfDay.new()
+	td.hours_per_second = 1.0   # 1 Spielstunde je Sekunde: ein Schritt von 1/60 s = 1 Spielminute
+	td.day = day
+	td.hour = 12.0
+	var wt := Weather.new()
+	wt.tod = td
+	wt.follow_time = false
+	wt._process(0.0)   # merkt sich die Jahreszeit
+	return [wt, td]
+
+func _test_season_switch_cover() -> void:
+	# reine Funktionen
+	_expect(Weather.advance_switch(1.0, -1, 5.0 / 60.0) < 0.1 and Weather.advance_switch(1.0, -1, 10.0 / 60.0) == 0.0, "T67: Abtauen %.2f nach 5 min" % Weather.advance_switch(1.0, -1, 5.0 / 60.0))
+	_expect(Weather.advance_switch(0.0, 1, 20.0 / 60.0) == 1.0 and Weather.advance_switch(0.4, 0, 1.0) == 0.4, "T67: Aufbau/Neutral")
+	# Winter -> Herbst
+	var a := _season_wt(18)   # Tag 18 = Jahrestag 21 = Wintermitte
+	var wt: Weather = a[0]
+	var td: TimeOfDay = a[1]
+	wt.snow_cover = 1.0
+	td.day = 12               # Jahrestag 15 = Herbstmitte
+	var c5 := -1.0
+	for i in 10:
+		wt._process(1.0 / 60.0)
+		if i == 4:
+			c5 = wt.snow_cover
+	_expect(c5 < 0.1 and wt.snow_cover == 0.0 and wt.cover_mode == 0, "T67: Winter -> Herbst: nach 5 min %.3f, nach 10 min %.3f, Modus %d" % [c5, wt.snow_cover, wt.cover_mode])
+	# Herbst -> Winter: stetig aufbauen, kein Sprung von 0 auf 1
+	td.day = 18
+	var last := 0.0
+	var max_step := 0.0
+	var c10 := 0.0
+	var c15 := 0.0
+	var mono := true
+	for i in 20:
+		wt._process(1.0 / 60.0)
+		max_step = maxf(max_step, wt.snow_cover - last)
+		if i < 15:
+			mono = mono and wt.snow_cover >= last
+		last = wt.snow_cover
+		if i == 9:
+			c10 = wt.snow_cover
+		if i == 14:
+			c15 = wt.snow_cover
+	_expect(c15 > 0.999 and wt.snow_cover > 0.99 and mono and max_step < 0.1 and c10 > 0.3 and c10 < 0.9, "T67: Herbst -> Winter: nach 10 min %.2f, nach 15 min %.2f, groesster Schritt %.3f" % [c10, c15, max_step])
+	# Schneefall im Herbst: Decke taut trotzdem in 5 Minuten, Modus endet, danach gilt wieder die Wetterdynamik
+	wt.snow_cover = 1.0
+	wt.force(&"snow", 1.0)
+	td.day = 12
+	var s5 := -1.0
+	for i in 10:
+		wt._process(1.0 / 60.0)
+		if i == 4:
+			s5 = wt.snow_cover
+	_expect(s5 < 0.1 and wt.cover_mode == 0, "T67: Schneefall: nach 5 min %.3f, Modus %d" % [s5, wt.cover_mode])
+	for i in 30:
+		wt._process(1.0 / 60.0)
+	_expect(wt.snow_cover > 0.2, "T67: danach baut Schneefall wieder auf (%.2f)" % wt.snow_cover)
+	wt.free()
+	td.free()
+	# stetiger Fortgang ueber die Grenze Herbst/Winter: kein Sprungmodus
+	var b2 := _season_wt(17)
+	var wt2: Weather = b2[0]
+	var td2: TimeOfDay = b2[1]
+	td2.hour = 23.0
+	wt2._process(0.0)
+	wt2.snow_cover = 0.5
+	var cm := 0
+	for i in 40:
+		td2._process(0.1)   # 0,1 Spielstunden je Schritt: Grenze Tag 17/18 wird ueberschritten
+		wt2._process(0.1)
+		cm += absi(wt2.cover_mode)
+	_expect(cm == 0 and td2.day >= 18, "T67: stetiger Jahreszeitenfortgang loest den Sprungmodus aus (Tag %d)" % td2.day)
+	wt2.free()
+	td2.free()
+	# Module bleiben unberuehrt
+	var f := _field(1337)
+	var sp := _flat_spot(f)
+	var ox := snappedf(sp.x, 2.0)
+	var oz := snappedf(sp.y, 2.0)
+	var inv := Inventory.new()
+	var bd := Builder.new()
+	bd.setup(f, inv)
+	bd.active = true
+	inv.items = {&"wood": 20}
+	var uf := bd.place(&"floor", Vector3(ox, f.height_at(ox, oz), oz), 0)
+	var before: Color = (bd._nodes[uf].get_child(0) as MeshInstance3D).material_override.albedo_color if uf > 0 else Color.BLACK
+	var c3 := _season_wt(18)
+	var wt3: Weather = c3[0]
+	wt3.cover_builder = bd
+	wt3.snow_cover = 1.0
+	(c3[1] as TimeOfDay).day = 12
+	for i in 10:
+		wt3._process(1.0 / 60.0)
+	var after: Color = (bd._nodes[uf].get_child(0) as MeshInstance3D).material_override.albedo_color if uf > 0 else Color.WHITE
+	_expect(uf > 0 and before == after and wt3.snow_cover == 0.0, "T67: Boden veraendert (%s -> %s)" % [str(before), str(after)])
+	wt3.free()
+	(c3[1] as TimeOfDay).free()
+	bd.free()
+	print("INFO T67: Abtauen 1 -> 0 in 5 Spielminuten (12/h), Aufbau im Winter 0 -> 1 in 15 Spielminuten (4/h)")
 
 ## T66: floor_clips liefert Grundflaeche und Oberkante je begehbarem Boden; Mauern/Dach nicht; Abriss entfernt den Eintrag.
 func _test_floor_clips() -> void:

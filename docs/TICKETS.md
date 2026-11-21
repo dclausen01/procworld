@@ -1976,7 +1976,7 @@ Draw-Calls unverändert (kein neuer Mesh). Grenze: nur Anzeige, die Gelände-Kol
 - Außerhalb der Platten (Bild mit gegen Bild ohne Ausblendung): 0 abweichende Pixel.
 - Platte 0 abgerissen: Platte 1 bleibt frei (2 Pixel), Platte 0 zeigt Gelände wie vorher (0 Pixel). Beide abgerissen: Bild
   wie vor dem Bauen (0 Pixel, bewegte Tiere im Test ausgeblendet).
-- Draw-Calls 33 gegen 33; Bildzeit +0,5 % (620,6 gegen 617,5 ms, Messrauschen 617,5 gegen 623,8). Ohne `clip_bounds`
+- Draw-Calls je Lauf gleich mit und ohne (33/33, 29/29 in einem zweiten Lauf); Bildzeit +0,5 % (620,6 gegen 617,5 ms), ein zweiter Lauf -4,6 % — das Messrauschen auf llvmpipe liegt bei etwa ±4 %, die 3-%-Grenze ist hier nur grob prüfbar. Ohne `clip_bounds`
   lag der Aufschlag bei +5 bis +7 %, daher der Umriss-Test.
 - Vergleichsschwelle 0,25 (Summe RGB): die Szene driftet leicht (Wolken/Wind, mittlere Abweichung ~0,07).
 - Renders `48_floor_clip.png` (mit) und `48_floor_clip_old.png` (ohne Ausblendung): das Gelände verdeckt im alten Bild die
@@ -2033,6 +2033,24 @@ Das Gelände sieht sich wegen anderer Hashwerte im Detail anders aus (gleiche St
 
 **Hinweis NVIDIA.** Auf dem Server (llvmpipe) war der Effekt messbar (Tabelle), die Treiberabhängigkeit des Berichts ist
 damit nicht der Kern; auf der RTX 5060 Ti ist nach dem Fix zu bestätigen, dass das Gitter weg ist (nicht von hier prüfbar).
+
+
+### T67 — Umsetzung und Bericht
+
+`Weather` erkennt einen Jahreszeitsprung (Jahrestag ändert sich in einem Bild um mehr als 0,5 Tage und die Jahreszeit wechselt:
+Debug-Menü, Zeitsprung) und setzt `cover_mode`: in den Winter **aufbauen** (4/h, 0 → 1 in 15 Spielminuten), sonst **abtauen**
+(12/h, 1 → 0 in 5 Spielminuten). Der Modus endet von selbst (Decke bei 0 bzw. 1) oder beim nächsten Sprung; danach gilt wieder die
+Wetterdynamik, Schneefall bleibt unabhängig. Der stetige Jahreszeitenfolge löst nichts aus (T47 unverändert). Läuft die Spielzeit
+nicht, ändert sich die Decke nicht (wie alles Wetter).
+
+Tests (`_test_season_switch_cover`, `tools/test.sh` grün): Winter → Herbst: nach 5 min 0,000 (< 0,1), nach 10 min 0; Herbst →
+Winter: nach 10 min 0,67, nach 15 min 1,00, größter Schritt 0,067 je Spielminute (kein Sprung); bei aktivem Schneefall im Herbst
+taut es ebenfalls in 5 min ab, der Modus endet und Schneefall baut danach wieder auf; stetiger Übergang Tag 17 → 18 setzt keinen
+Modus; ein gebauter Boden bleibt unverändert.
+
+`tools/season_switch_check.sh` (Render, `49_season_switch_*.png`): Weißanteil der unteren Bildhälfte
+Winter (Decke 1,00) 38,1 % → Herbst +5 min (0,00) 2,7 % → +10 min (0,00) 2,8 % → Winter +10 min (0,67) 35,0 % → +20 min (1,00) 36,5 %.
+Der Weißanteil ist nicht linear in der Zahl: der Shader deckt schon bei 0,67 fast alles weiß; er folgt ihr aber monoton.
 
 
 # M11 — Tech-Zweige Bauen und Erkundung (Entscheidung Dennis, 21.11.2026)
