@@ -2555,6 +2555,21 @@ Abnahme:
   Bericht begründen.
 - Render `63_floor_underside` und `64_floor_support`.
 
+### T82 — Umsetzung und Bericht
+
+**(a) Durchsichtig:** Die Bodenplatte war schon ein dichter Quader (4 × 0,25 × 4 m, geschlossene Unterseite); in der Szene habe ich **keine** Durchsicht durch die Platte selbst gefunden. Was ich gefunden habe, ist ein
+Nebeneffekt von **T66**: Der Gelände-Shader blendet den Hang innerhalb der Plattenfläche aus; von der Seite sah man dadurch durch den Schnitt in den Himmel (`64_floor_support_old.png`, Loch im Hang). Das ist
+die wahrscheinlichste Ursache des Befunds. Gegenmaßnahme: `Builder.cut_mesh_of` — ein zweiseitiger Erdstreifen (Schnittwand) schließt den Schnitt zwischen Plattenoberseite und Hangoberkante an den Plattenrändern.
+**(b) Unterbau:** `Builder.support_of` — ein massiver Holzsockel (Holzmaserung, 0,1 m eingerückt) von der Plattenunterseite bis 0,3 m **unter** den tiefsten Geländepunkt der Grundfläche, nur wenn die Lücke > 0,05 m ist;
+er ist Teil von `boxes_of` (Kollision, Zielstrahl). **Kosten: gratis** — begründet: kein Rezeptfeld für Zusatzkosten, kein Erstattungsproblem beim Abriss (die Erstattung kennt nur die Rezeptkosten), die Platte selbst
+kostet 4 Holz, und ein Unterbau, den man bezahlen müsste, würde Bauen am Hang bestrafen, wo es eh schwieriger ist. Ändere das, wenn der Unterbau Holz kosten soll (dann braucht das Stück einen gespeicherten Aufpreis).
+Messung `tools/floor_support_check.sh` (Hangplatte, Gelände 2,5 m Spanne unter der Platte): ohne Unterbau schwebt sie an der tiefsten Stelle **1,28 m** über dem Gelände; mit Unterbau endet dessen Unterkante **0,37 m unter** dem
+Gelände (Lücke ≤ 0,05 m erfüllt); von unten ist die Plattenfläche zu **92,3 %** der Pixel anders als im Bild ohne Platte (14 469 Pixel; Vegetation für die Messung ausgeblendet, Felsen verdeckten sonst die Messfläche, erste Messung 51,8 %).
+Renders `63_floor_underside.png`, `64_floor_support.png` (mit Unterbau und Schnittwand) und `64_floor_support_old.png` (Unterbau aus). `tools/test.sh` grün; `clip_check` (T66) hält, die Messfläche wurde um 4 Pixel weiter eingerückt,
+weil die neue Schnittwand an den Plattenrändern sonst einzelne Pixel verändert.
+**Grenzen:** Der Sockel und die Schnittwand werden bei Gelände-Änderungen nicht neu berechnet (das Gelände ist statisch); die Schnittwand ist einfarbig (Erdfarbe, ohne Gelände-Detail).
+
+
 ## T83 — Fotos landen in ~/ProcWorld
 
 Wunsch: F12-Fotos sollen im Home-Verzeichnis unter „ProcWorld" liegen, nicht im

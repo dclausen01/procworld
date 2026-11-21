@@ -544,11 +544,89 @@ func push_out(p: Vector2, y: float, r: float, head: float, step: float) -> Vecto
 ## Kollisions-/Trefferboxen eines Moduls: Rezeptboxen plus Tuerblatt im aktuellen Zustand (offen/zu).
 func boxes_of(piece: Dictionary) -> Array:
 	var r := Recipes.find(piece["id"])
-	if not Recipes.has_leaf(r):
+	var sup := support_of(piece)
+	if not Recipes.has_leaf(r) and sup.is_empty():
 		return r["boxes"]
 	var out: Array = (r["boxes"] as Array).duplicate()
-	out.append(r["leaf"]["open"] if piece.get("open", false) else r["leaf"]["closed"])
+	if Recipes.has_leaf(r):
+		out.append(r["leaf"]["open"] if piece.get("open", false) else r["leaf"]["closed"])
+	if not sup.is_empty():
+		out.append(sup)   # T82: Unterbau ist massiv (Kollision, Zielstrahl)
 	return out
+
+## T82: Schnittwand: wo das Gelaende am Rand der Plattengrundflaeche ueber der Plattenoberseite liegt, blendet der Gelaende-Shader (T66) es innerhalb der Flaeche aus;
+## damit man dort nicht durch den Hang in den Himmel sieht, schliesst ein zweiseitiger Erdstreifen den Schnitt (von der Plattenoberseite bis zur Gelaendehoehe am Rand).
+## Gibt ein Mesh in lokalen Koordinaten oder null (nirgends ueber der Platte).
+func cut_mesh_of(piece: Dictionary) -> ArrayMesh:
+	var r := Recipes.find(piece["id"])
+	if r.is_empty() or not Recipes.is_floor(r) or terrain == null:
+		return null
+	var fb: Dictionary = r["boxes"][0]
+	var top_y: float = piece["pos"].y + float(fb["c"].y) + float(fb["s"].y) * 0.5
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var basis := Basis(Vector3.UP, piece["rot"] * PI * 0.5)
+	var half := Vector2(fb["s"].x, fb["s"].z) * 0.5
+	var corners := [Vector2(-half.x, -half.y), Vector2(half.x, -half.y), Vector2(half.x, half.y), Vector2(-half.x, half.y)]
+	var any := false
+	var steps := 16
+	for e in 4:
+		var a: Vector2 = corners[e]
+		var b: Vector2 = corners[(e + 1) % 4]
+		var out_n := basis * Vector3((b - a).y, 0.0, -(b - a).x).normalized()   # nach aussen
+		var prev_top := -1.0
+		var prev_l := Vector3.ZERO
+		for i in steps + 1:
+			var l := a.lerp(b, float(i) / float(steps))
+			var wl: Vector3 = piece["pos"] + basis * Vector3(l.x + float(fb["c"].x), 0.0, l.y + float(fb["c"].z))
+			var th := terrain.height_at(wl.x, wl.z)
+			var tt := maxf(th, top_y)
+			var local_l := Vector3(l.x + float(fb["c"].x), 0.0, l.y + float(fb["c"].z))
+			if i > 0 and (tt > top_y + 0.02 or prev_top > top_y + 0.02):
+				any = true
+				var v0 := prev_l + Vector3(0, top_y - piece["pos"].y, 0)
+				var v1 := local_l + Vector3(0, top_y - piece["pos"].y, 0)
+				var base := verts.size()
+				verts.append_array([v0, v1, local_l + Vector3(0, tt - piece["pos"].y, 0), prev_l + Vector3(0, prev_top - piece["pos"].y, 0)])
+				for k in 4:
+					norms.append(out_n)
+				idx.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
+			prev_top = tt
+			prev_l = local_l
+	if not any:
+		return null
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+## T82: Unterbau unter einer Bodenplatte, die ueber dem Gelaende steht: massiver Holzsockel (lokal) von der Plattenunterseite bis 0,3 m unter den tiefsten
+## Gelaendepunkt der Grundflaeche, rundum 0,1 m eingerueckt. {c, s} oder leer (Platte liegt auf, Luecke <= SUPPORT_MIN_GAP). Gratis (siehe docs/TICKETS.md T82).
+const SUPPORT_MIN_GAP := 0.05
+const SUPPORT_DEPTH := 0.3
+
+func support_of(piece: Dictionary) -> Dictionary:
+	var r := Recipes.find(piece["id"])
+	if r.is_empty() or not Recipes.is_floor(r) or terrain == null:
+		return {}
+	var tmin := 1e9
+	for b in _world_boxes(r, piece["pos"], piece["rot"]):
+		for iz in 5:
+			for ix in 5:
+				var x: float = lerpf(b[0].x, b[1].x, float(ix) / 4.0)
+				var z: float = lerpf(b[0].z, b[1].z, float(iz) / 4.0)
+				tmin = minf(tmin, terrain.height_at(x, z))
+	var gap: float = piece["pos"].y - tmin
+	if gap <= SUPPORT_MIN_GAP:
+		return {}
+	var fb: Dictionary = r["boxes"][0]
+	var h := gap + SUPPORT_DEPTH
+	return {"c": Vector3(fb["c"].x, -h * 0.5, fb["c"].z), "s": Vector3(fb["s"].x - 0.2, h, fb["s"].z - 0.2), "support": true}
 
 func piece_by_uid(uid: int) -> Dictionary:
 	for p in pieces:
@@ -1020,6 +1098,34 @@ func _spawn_node(piece: Dictionary) -> void:
 		_apply_lamp(n, r)
 	if r.has("smoke"):
 		n.add_child(_make_smoke(r["smoke"]["c"]))
+	var cut := cut_mesh_of(piece)
+	if cut != null:
+		var cm := MeshInstance3D.new()   # T82: Schnittwand: Erdstreifen zwischen Plattenoberseite und Hang (siehe cut_mesh_of)
+		cm.name = "Cut"
+		cm.mesh = cut
+		var cmat := StandardMaterial3D.new()
+		cmat.albedo_color = Color(0.36, 0.29, 0.19)
+		cmat.roughness = 1.0
+		cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		cmat.set_meta("keep", true)
+		cm.material_override = cmat
+		n.add_child(cm)
+	var sup := support_of(piece)
+	if not sup.is_empty():
+		var sm := MeshInstance3D.new()   # T82: Unterbau (Holzsockel) bis zum Gelaende
+		sm.name = "Support"
+		var sb := BoxMesh.new()
+		sb.size = sup["s"]
+		sm.mesh = sb
+		sm.position = sup["c"]
+		var smat := StandardMaterial3D.new()
+		var sc: Color = r["color"]
+		smat.albedo_color = Color(sc.r * 0.78, sc.g * 0.78, sc.b * 0.78)
+		smat.roughness = 0.95
+		smat.set_meta("keep", true)
+		PieceMaterial.apply(smat, PieceMaterial.WOOD)
+		sm.material_override = smat
+		n.add_child(sm)
 	if Recipes.has_leaf(r):
 		var target := _leaf_target(piece)
 		_leaves[piece["uid"]] = {"pivot": n.get_node("Leaf"), "angle": target}  # beim Setzen/Laden ohne Animation im Zielzustand

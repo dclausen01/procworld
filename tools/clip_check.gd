@@ -143,7 +143,7 @@ func _initialize() -> void:
 			var p := cam.unproject_position(Vector3(q.x, t, q.y))
 			lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.y))
 			hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.y))
-		var m := Rect2i(Vector2i(lo), Vector2i(hi - lo)).grow(-6)
+		var m := Rect2i(Vector2i(lo), Vector2i(hi - lo)).grow(-10)
 		masks.append(m)
 		var hr := hrange(f, r.get_center().x, r.get_center().y, 1.9)
 		over.append(hr.y - t)
