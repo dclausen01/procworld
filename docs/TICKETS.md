@@ -2759,3 +2759,16 @@ Abnahme:
 - Knauf im Render sichtbar (`70_door_knob`, von beiden Seiten), höchstens ein
   zusätzliches Mesh je Tür.
 - Die Kollision folgt weiterhin dem Zustand (offen passierbar, geschlossen nicht).
+
+
+### T89 — Umsetzung und Bericht
+
+**Zustand im selben Aufruf:** Das Umschalten setzte `open` schon immer sofort (Kollision und Zielstrahl lesen den Zustand, nicht den Winkel); der Winkel (`door_angle`) ist nur Optik. Neu `Builder.press_door` als Eingabepfad
+(`E` über `Aim` und über die Nähe-Rückfallebene): schaltet im selben Aufruf und **sperrt 0,4 s** (`DOOR_LOCK_S`, gemessen in `advance_doors`-Zeit) gegen Doppeldruck; das API-`toggle_door` bleibt ungesperrt (Tests, Welt).
+Abgelehntes Zumachen im Durchgang („Tuer klemmt“) löst keine Sperre aus.
+**Zielen:** `Builder.door_in_view` — Tür im Kegel **25°** um den Blick und bis **5 m** (Kamera bis Türmitte), von beiden Seiten; vorher Strahl auf eine 4 × 3 × 0,7-m-Box bis 3,5 m. Ein Modul davor verdeckt die Tür; eine
+näher liegende Ernte/Bett/Korb gewinnt gegen die Tür. `Aim.resolve` nutzt den Kegel zusätzlich zum Strahl, damit gelten Kreuz und E-Taste gleich.
+**Knauf:** `Builder._make_node` hängt dem Türblatt einen Messingstab (`Knob`, 0,14 × 0,14 × (Blatttiefe + 0,24) m) an, der auf beiden Seiten 0,12 m herausragt; er schwingt mit dem Blatt mit. Genau **ein** zusätzliches Mesh je Tür.
+Tests (`_test_door_press`, `tools/test.sh` grün): Zustand und Kollisionsbox wechseln im selben Aufruf (Winkel direkt danach 0); Druck nach 0,1 s schaltet **nicht** zurück, nach 0,45 s schon; Tür zielbar aus 4 m bei 0°, ±20° und 24°, von vorn und hinten;
+nicht bei 30° und nicht aus 6 m; durch eine Wand verdeckt nicht; Blatt hat zwei Meshes (Blatt + Knauf). Bestehende T38-Tests mussten die Sperrzeit abwarten (`advance_doors(0,5)` zwischen schnellen Drücken); T52 nimmt den Knauf von der Maserung aus.
+`tools/knob_check.sh` (Renders `70_door_knob_front.png`, `70_door_knob_back.png`): Knauf von außen 3816 und von innen 1436 Pixel Unterschied zum Bild ohne Knauf; 2 Meshes am Blatt. Nicht geprüft: das Spielgefühl (hakelig oder nicht) in der echten Eingabe.
