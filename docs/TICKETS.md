@@ -2785,7 +2785,7 @@ Test `_test_bevel` (`tools/test.sh` grün): gleiche Vertex-/Indexzahl wie `BoxMe
 Eine erste Prüfmetrik (Pixel-zu-Pixel-Gradient) war ungeeignet — sie sinkt, weil die Fase weiche Verläufe erzeugt — und wurde durch den Veränderungsanteil ersetzt. In der Probe fehlten Tür und Dach (Setzen schlug dort fehl), verglichen wurden Boden und drei Wände.
 
 
-## T90 — Ruderboot: Rudergeräusch und höhere Kamera
+## T90 — Ruderboot: Rudergeräusch (offen, bis Dennis gespielt hat)
 
 Befund von Dennis: Beim Rudern fehlt ein Rudergeräusch, und die Kamera sitzt zu
 tief über dem Wasser.
@@ -2801,8 +2801,8 @@ Ziel:
 1. **Rudergeräusch:** Bei jedem Ruderschlag ein kurzes, weiches Geräusch
    (Wasserschlag plus leises Knarren des Ruders). Es läuft im Takt der Bewegung,
    wird schneller wenn man schneller rudert, und ist still, wenn man steht.
-2. **Kamera höher:** im Boot etwa 1,55 m über Wasser (Laufen 1,7) — fast wie
-   gehend, nur etwas tiefer.
+2. **Kamera bleibt bei 1,3 m** — Entscheidung von Dennis (22.11.2026): „ist so
+   gut". Kein Höhenumbau.
 3. **Leichtes Wiegen:** Das Boot schaukelt beim Rudern minimal (Höhe ±3 cm,
    Periode ~1,2 s), damit die Bewegung nicht starr wirkt. Beim Stehen kommt es
    zur Ruhe.
@@ -2812,7 +2812,7 @@ Abnahme:
   Stehen erzeugt 0. (Zählung im Test, kein Höreindruck.)
 - Das Geräusch ist nicht still und nicht übersteuert (Pegel im Bericht), Dauer
   eines Schlags 0,15–0,4 s.
-- Test: Kamerahöhe im Boot 1,55 m ± 0,05 über der Wasseroberfläche; an Land
-  unverändert 1,7 m.
+- Test: Kamerahöhe im Boot bleibt 1,3 m ± 0,05 über der Wasseroberfläche
+  (Absicherung gegen versehentliche Änderung).
 - Wiegen messbar (Amplitude im Bericht), beim Stehen 0.
 - Render `71_boat_rowing` und Hörprobe als WAV (`tools/sounds.sh`).
