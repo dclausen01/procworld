@@ -95,6 +95,21 @@ func _avoided(x: float, z: float) -> bool:
 			return true
 	return false
 
+## T85: Vielfalt fuer wenig Geld. `variety` schaltet (Vergleichsrender "before") Instanzfarben und geglaettete Normalen aus. Je Instanz eine multiplikative Tonung:
+## Helligkeit +-TINT_BRIGHT (8 %), Farbton +-~4 Grad (angenaehert durch warm/kalt: Rot-Anteil +-TINT_WARM, Blau-Anteil gegenlaeufig; auf Gruen wirkt das als Verschiebung
+## Richtung Gelb bzw. Tuerkis). Deterministisch aus Seed und Position (Zelle 12,5 cm), je Art mit eigenem Salz.
+static var variety := true
+const TINT_BRIGHT := 0.08
+const TINT_WARM := 0.035
+
+func instance_tint(origin: Vector3, salt: int) -> Color:
+	var ci := floori(origin.x * 8.0)
+	var cj := floori(origin.z * 8.0)
+	var sd := terrain.config.world_seed
+	var b := 1.0 + (_cell_rand(ci, cj, salt, sd) * 2.0 - 1.0) * TINT_BRIGHT
+	var w := (_cell_rand(ci, cj, salt + 101, sd) * 2.0 - 1.0) * TINT_WARM
+	return Color(b * (1.0 + w), b, b * (1.0 - w), 1.0)
+
 func build(field: HeightField) -> void:
 	terrain = field
 	grass_material = ShaderMaterial.new()
@@ -121,6 +136,7 @@ func size_jitter(x: float, z: float, salt: int) -> float:
 
 ## Je Variante ein MultiMesh; Reihenfolge der Instanzen je Variante = Reihenfolge in `xf`.
 func _make_variants(kind: StringName, node_name: String, meshes: Array, xf: Array[Transform3D], vis_end: float, shadow_off := false) -> MultiMeshInstance3D:
+	var tint_salt := {&"wood": 41, &"stone": 43, &"fiber": 47}.get(kind, -1) as int
 	var groups: Array = []
 	for v in meshes.size():
 		groups.append([] as Array[Transform3D])
@@ -135,7 +151,7 @@ func _make_variants(kind: StringName, node_name: String, meshes: Array, xf: Arra
 	_loc[kind] = locs
 	var nodes: Array = []
 	for v in meshes.size():
-		nodes.append(_make_instance(node_name if v == 0 else "%s%d" % [node_name, v + 1], meshes[v], groups[v], vis_end, shadow_off))
+		nodes.append(_make_instance(node_name if v == 0 else "%s%d" % [node_name, v + 1], meshes[v], groups[v], vis_end, shadow_off, tint_salt))
 	variant_nodes[kind] = nodes
 	return nodes[0]
 
@@ -483,13 +499,17 @@ func _scatter_type(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: fl
 func rng_height(roll: float) -> float:
 	return 0.9 + 0.3 * fposmod(roll * 13.0, 1.0)
 
-func _make_instance(node_name: String, mesh: Mesh, xforms: Array[Transform3D], vis_end: float, shadow_off := false) -> MultiMeshInstance3D:
+func _make_instance(node_name: String, mesh: Mesh, xforms: Array[Transform3D], vis_end: float, shadow_off := false, tint_salt := -1) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var tinted := variety and tint_salt >= 0
+	mm.use_colors = tinted
 	mm.mesh = mesh
 	mm.instance_count = xforms.size()
 	for k in xforms.size():
 		mm.set_instance_transform(k, xforms[k])
+		if tinted:
+			mm.set_instance_color(k, instance_tint(xforms[k].origin, tint_salt))
 	var inst := MultiMeshInstance3D.new()
 	inst.name = node_name
 	inst.multimesh = mm
@@ -609,7 +629,23 @@ func _veg_commit(d: Dictionary) -> ArrayMesh:
 	mesh.surface_set_material(0, tree_material)
 	return mesh
 
+## T85: Normalen an gemeinsamen Eckpunkten mitteln (Smooth-Shading statt flacher Facetten), ohne Polygonzahl zu aendern.
+static func _smooth_normals(d: Dictionary) -> void:
+	var acc := {}
+	var verts: PackedVector3Array = d["v"]
+	var norms: PackedVector3Array = d["n"]
+	for k in verts.size():
+		var key := Vector3i(roundi(verts[k].x * 1000.0), roundi(verts[k].y * 1000.0), roundi(verts[k].z * 1000.0))
+		acc[key] = (acc[key] if acc.has(key) else Vector3.ZERO) + norms[k]
+	for k in verts.size():
+		var key := Vector3i(roundi(verts[k].x * 1000.0), roundi(verts[k].y * 1000.0), roundi(verts[k].z * 1000.0))
+		var sum: Vector3 = acc[key]
+		norms[k] = sum.normalized() if sum.length() > 1e-3 else Vector3.UP   # gegenlaeufige Flaechen (Summe ~0): nach oben
+	d["n"] = norms
+
 func _commit(d: Dictionary) -> ArrayMesh:
+	if variety:
+		_smooth_normals(d)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = d["v"]

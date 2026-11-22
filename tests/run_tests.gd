@@ -57,6 +57,7 @@ func _initialize() -> void:
 	_test_boat()
 	_test_seasonal_materials()
 	_test_gentle_terrain()
+	_test_variety()
 	await _test_climbing()
 	await _test_wax_seasons()
 	_test_walltorch()
@@ -3846,6 +3847,82 @@ func _test_climbing() -> void:
 	_expect(pw.position.z == z0 and not pw.climbing, "T78: Klettern im Wasser moeglich")
 	pw.free()
 	print("INFO T78: Laufen %.2f m/s, Klettern an 55 Grad %.2f m/s (Faktor %.2f, Ausdauer gibt es nicht), Grenze 65 Grad: 64 Grad geht (%.1f m in 2 s), 70 Grad nicht" % [walk_speed, gear_speed, gear_speed / walk_speed, edge["dz"]])
+
+## T85: Instanzfarben (messbare Streuung, deterministisch), geglaettete Normalen, Blumen; Schalter fuer den Vergleichsrender.
+func _test_variety() -> void:
+	var v1 := _vegetation(1337)
+	var v2 := _vegetation(1337)
+	var mm1: MultiMesh = v1.trees.multimesh
+	var mm2: MultiMesh = v2.trees.multimesh
+	_expect(mm1.use_colors and mm1.instance_count > 100, "T85: Baeume ohne Instanzfarben")
+	var same := true
+	var sum := 0.0
+	var sum2 := 0.0
+	var warm_sum := 0.0
+	var mn := 9.0
+	var mx := 0.0
+	var count := 0
+	# Tonung neu berechnet (headless liefert der MultiMesh-Puffer keine Farben zurueck): Salz je Art wie in _make_variants
+	var salts := {&"wood": 41, &"stone": 43, &"fiber": 47}
+	var lists := {&"wood": v1.tree_xf, &"stone": v1.rock_xf, &"fiber": v1.bush_xf}
+	for kind in salts:
+		for node: MultiMeshInstance3D in v1.variant_nodes[kind]:
+			_expect(node.multimesh.use_colors, "T85: %s ohne Instanzfarben" % kind)
+		for t: Transform3D in lists[kind]:
+			var c := v1.instance_tint(t.origin, salts[kind])
+			same = same and c == v2.instance_tint(t.origin, salts[kind])
+			var l := (c.r + c.g + c.b) / 3.0
+			sum += l
+			sum2 += l * l
+			warm_sum += c.r - c.b
+			mn = minf(mn, l)
+			mx = maxf(mx, l)
+			count += 1
+	var mean := sum / count
+	var sd := sqrt(maxf(sum2 / count - mean * mean, 0.0))
+	_expect(same and mm1.instance_count == mm2.instance_count and mm1.use_colors == mm2.use_colors, "T85: Instanzfarben nicht deterministisch")
+	_expect(sd > 0.03 and sd < 0.06 and mn >= 0.91 and mx <= 1.09 and absf(mean - 1.0) < 0.01, "T85: Helligkeitsstreuung %.4f (Mittel %.3f, %.3f..%.3f)" % [sd, mean, mn, mx])
+	_expect(absf(warm_sum / count) < 0.01, "T85: Farbton einseitig verschoben (%.4f)" % (warm_sum / count))
+	# andere Welt: andere Tonung
+	var v3 := _vegetation(42)
+	var differs := false
+	for k in 20:
+		differs = differs or v3.instance_tint(v3.tree_xf[k].origin, 41) != v1.instance_tint(v3.tree_xf[k].origin, 41)
+	_expect(differs, "T85: anderer Seed, gleiche Tonung")
+	# Normalen: an gemeinsamen Eckpunkten gleich und normiert (geglaettet), mit Schalter flach
+	var arr := (v1.trees.multimesh.mesh as ArrayMesh).surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var by_pos := {}
+	var bad := 0
+	var shared := 0
+	for k in verts.size():
+		var key := Vector3i(roundi(verts[k].x * 1000.0), roundi(verts[k].y * 1000.0), roundi(verts[k].z * 1000.0))
+		if by_pos.has(key):
+			shared += 1
+			if not (by_pos[key] as Vector3).is_equal_approx(norms[k]):
+				bad += 1
+		else:
+			by_pos[key] = norms[k]
+		if absf(norms[k].length() - 1.0) > 0.01:
+			bad += 1
+	_expect(shared > 100 and bad == 0, "T85: Normalen nicht geglaettet (%d gemeinsame Punkte, %d abweichend)" % [shared, bad])
+	Vegetation.variety = false
+	var v4 := _vegetation(1337)
+	var flat_arr := (v4.trees.multimesh.mesh as ArrayMesh).surface_get_arrays(0)
+	var flat_norms: PackedVector3Array = flat_arr[Mesh.ARRAY_NORMAL]
+	var differing := 0
+	for k in verts.size():
+		if not norms[k].is_equal_approx(flat_norms[k]):
+			differing += 1
+	_expect(not v4.trees.multimesh.use_colors and differing > verts.size() / 3, "T85: Vergleichsschalter wirkt nicht (Farben %s, %d von %d Normalen anders)" % [v4.trees.multimesh.use_colors, differing, verts.size()])
+	Vegetation.variety = true
+	# Blumen: Tonung je Blume, deterministisch
+	var fl := Flowers.new()
+	fl.terrain = _field(1337)
+	var t0 := fl.flower_tint(Vector3(10.0, 0.0, 20.0))
+	_expect(t0 == fl.flower_tint(Vector3(10.0, 0.0, 20.0)) and t0 != fl.flower_tint(Vector3(10.2, 0.0, 20.0)) and t0.r > 0.9 and t0.r < 1.1, "T85: Blumentonung %s" % str(t0))
+	print("INFO T85: Instanzfarben von %d Baeumen/Felsen/Buesche: Helligkeit Streuung %.4f (Spanne %.3f..%.3f), Normalen an %d gemeinsamen Eckpunkten geglaettet" % [count, sd, mn, mx, shared])
 
 ## T77: Gelaende sanfter: Anteil > 45 Grad sinkt um mindestens 35 %, echte Waende (> 60 Grad) und Gipfel (> 200 m) bleiben, Sektoren erreichbar, Seed bestimmt weiter alles.
 func _test_gentle_terrain() -> void:

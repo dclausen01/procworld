@@ -45,7 +45,11 @@ func build(field: HeightField) -> void:
 	mm.instance_count = xf.size()
 	for k in xf.size():
 		mm.set_instance_transform(k, xf[k])
-		mm.set_instance_custom_data(k, PALETTE[color_idx[k]].srgb_to_linear())
+		var petal := PALETTE[color_idx[k]].srgb_to_linear()
+		if Vegetation.variety:
+			petal = petal * flower_tint(xf[k].origin)   # T85: leichte Helligkeits-/Farbtonabweichung je Blume
+			petal.a = 1.0
+		mm.set_instance_custom_data(k, petal)
 	mmi = MultiMeshInstance3D.new()
 	mmi.name = "Flowers"
 	mmi.multimesh = mm
@@ -54,6 +58,15 @@ func build(field: HeightField) -> void:
 	# ausserhalb von ~140 m um den Ursprung waeren sonst ALLE Blumen weg (im Render gemessen: 0 Draw-Calls).
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
+
+## T85: Tonung einer Blume (Helligkeit +-8 %, warm/kalt +-3,5 %), deterministisch aus Seed und Position.
+func flower_tint(origin: Vector3) -> Color:
+	var ci := floori(origin.x * 8.0)
+	var cj := floori(origin.z * 8.0)
+	var sd := terrain.config.world_seed
+	var b := 1.0 + (Vegetation._cell_rand(ci, cj, 53, sd) * 2.0 - 1.0) * Vegetation.TINT_BRIGHT
+	var w := (Vegetation._cell_rand(ci, cj, 154, sd) * 2.0 - 1.0) * Vegetation.TINT_WARM
+	return Color(b * (1.0 + w), b, b * (1.0 - w), 1.0)
 
 func apply_blocked(rects: Array[Rect2], dirty: Rect2) -> void:
 	blocked = rects

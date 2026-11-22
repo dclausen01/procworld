@@ -2651,6 +2651,21 @@ Abnahme:
   Dennis am Render.
 
 
+### T85 — Umsetzung und Bericht (Hebel 1 und 2 und das Smooth-Shading von Hebel 3; die Bau-Modul-Fase fehlt)
+
+1. **Instanzfarben:** Bäume, Felsen, Büsche (`MultiMesh.use_colors`, `Vegetation.instance_tint`) und Blumen (`Flowers.flower_tint`, auf die Blütenfarbe) bekommen je Instanz eine multiplikative Tönung: Helligkeit ±8 %, Farbton
+   ±~4° — **angenähert** über warm/kalt (Rot-Anteil +x, Blau-Anteil −x mit x ≤ 3,5 %), kein echter HSV-Drehwinkel. Deterministisch aus Seed und Position (Zelle 12,5 cm, Salz je Art). Messung (`_test_variety`, 4697 Instanzen):
+   Helligkeitsstreuung **0,0461** (Spanne 0,920–1,080, Mittel 1,00), Rot−Blau im Mittel ≈ 0, zwei Aufbauten identisch, anderer Seed andere Tönung.
+2. **Grobe Geländefarbe:** `shaders/terrain.gdshader` mischt auf grünen Flächen (`veg_mask`) ein warmes/kühles Grün über ~125 m (ein Rauschzugriff; mit zwei Zugriffen lag die Bildzeit bei +5…7 %).
+3. **Smooth-Shading:** `Vegetation._smooth_normals` mittelt die Normalen an gemeinsamen Eckpunkten (Bäume, Felsen, Büsche; 134 gemeinsame Eckpunkte allein im Baummesh), Polygonzahl gleich.
+   **Nicht umgesetzt: die leichte Fase der Bau-Module.** Dafür müssten die Modulmaterialien (StandardMaterial3D mit Maserung, Emission, Transparenz) durch einen eigenen Shader ersetzt werden; das Risiko für den „Gummi-Look“
+   und für die T52/T57-Pfade war mir für ein „billiges“ Ticket zu hoch. Entscheidung bei Dennis, ob das einen eigenen Auftrag bekommt.
+Vergleichsschalter: `Vegetation.variety` (statisch) und Uniform `variety` am Gelände. `tools/variety_check.sh` (Renders `66_variety_before.png` / `66_variety_after.png`, Spawn-Blick, untere zwei Drittel des Bildes):
+lokale Farbstreuung (8×8-Blöcke) 0,1030 → 0,1067 (**+3,6 %**), großflächige (64×64-Blockmittel) 0,2614 → 0,2624 (**+0,4 %**), Helligkeit −0,2 %, Draw-Calls 46 gegen 46, Bildzeit +2,5 % (Mittel aus je zwei Läufen;
+Messrauschen auf llvmpipe ≈ ±4 %). **Ehrlich:** Der Effekt ist im gewählten Blick klein (viel Wasser und Fels im Bild); die Zahlen steigen, ob es für Dennis „variabler wirkt“, entscheidet die Sichtprüfung. Stellschrauben: `TINT_BRIGHT`, `TINT_WARM`
+und die beiden Vektoren im Terrain-Shader. `tools/test.sh` grün.
+
+
 ## T86 — Tiere bewegen sich weich statt abgehackt
 
 Befund: Die Bewegungen der Tiere wirken „extrem abgehackt"; Wunsch nach ein paar

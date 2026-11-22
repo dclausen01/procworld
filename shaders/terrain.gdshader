@@ -13,6 +13,7 @@ uniform float rock_start = 0.30;       // 1 - Normale.y, ab dem Fels beginnt
 uniform float snow_cover : hint_range(0.0, 1.0) = 0.0;   // T46: Schneedecke (Weather)
 uniform vec3 season_tint = vec3(1.0);                    // T47: Toenung gruener Flaechen (Seasons.veg_tint)
 uniform float season_snow_line = 1000.0;                 // T47: Schneegrenze (m); >= 164 = Gelaende wie bisher
+uniform float variety = 1.0;           // T85: grobe Farbvariation des Gruens (0 = Vergleichsrender vor T85)
 uniform bool snow_legacy = false;      // T80: Schneeformeln vor T80 (Vergleichsrender)
 uniform float detail_on = 1.0;         // 0 = nur Vertex-Farbe (Vergleichsrender)
 
@@ -118,6 +119,9 @@ void fragment() {
 	float mask_gain = 10.0 + 60.0 * clamp(season_tint.r - 1.0, 0.0, 1.0);
 	float veg_mask = clamp((col.g - max(col.r, col.b)) * mask_gain, 0.0, 1.0);
 	col *= mix(vec3(1.0), season_tint, veg_mask);
+	// T85: grobe Farbvariation ueber 90-200 m: Flecken von etwas waermerem oder kuehlerem Gruen (Mittel ~1, Helligkeit bleibt)
+	float cv = vnoise(wpos.xz * 0.008 + 5.0);   // ~125 m; ein Rauschzugriff (Kosten)
+	col *= mix(vec3(1.0), mix(vec3(0.89, 0.99, 1.10), vec3(1.11, 1.03, 0.86), smoothstep(0.30, 0.70, cv)), veg_mask * variety);
 	// T80: Schnee haftet bis ~54 Grad (Normale.y >= 0,58) zusammenhaengend; nur darueber bleibt Fels frei, mit unruhiger Kante. Uebergaenge breit (Rauschen
 	// mit 3-10 m Zellen, weite smoothsteps) statt harter Kanten. `snow_legacy` schaltet die Formeln vor T80 fuer den Vergleichsrender ein.
 	float sn_lo = vnoise(wpos.xz * 0.22 + 311.0) * 0.6 + vnoise(wpos.xz * 0.09 + 71.0) * 0.4;   // 4-11 m
