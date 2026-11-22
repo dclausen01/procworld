@@ -3110,6 +3110,14 @@ Abnahme:
 - Treffer ohne Vorwarnung gibt es nicht (Reihenfolge im Test geprüft).
 - Render `79_creature_attack` im Moment der Ausholbewegung.
 
+### T100 Bericht
+
+**Ursache:** Die Kreatur zog bei Reichweite sofort ein Herz ab (`vitals.damage(1)` in `advance`), ohne Zustand, ohne Modellbewegung.
+**Aenderung (`creatures.gd`):** Angriff in drei Phasen je Kreatur (`atk`/`at`): **Ausholen** 0,5 s (steht, dreht sich zum Spieler, Modell lehnt sich bis 0,5 rad zurueck), **Schlag** (der Treffer faellt genau am Ende des Ausholens, nur wenn der Spieler dann noch hoechstens 1,3 x Angriffsreichweite entfernt und nicht im Licht ist; 0,12 s Nachschwung nach vorn bis −0,75 rad mit 14 % Streckung), **Erholen** 0,25 s, dann Angriffspause. Ein Spielertreffer (Stun), Licht, Tod, Beruhigung und Wiederkehr brechen den Angriff ab (kein Schaden). Signale `attack_started`, `attack_struck(i, hit)`; `attack_pose(i)` liefert Neigung/Streckung, `_sync` setzt sie in die MultiMesh-Transformation.
+**Messung** (`_test_creature_attack`, feste 1/60-s-Schritte, Spieler 1,4 m neben der Kreatur, Nacht): Vorwarnung **0,52 s** (Soll >= 0,5, Ausholen bei 0,02 s, Schlag bei 0,53 s); Neigung vor dem Treffer **0,50 rad** (Soll >= 0,4); ausserhalb eines Angriffs 0,000 rad (nichts bleibt verbogen); jedes abgezogene Herz faellt im Bild eines Schlag-Ereignisses, keines ohne vorheriges Ausholen, Ausholen/Schlag strikt paarweise (2 Treffer / 2 Schlaege in 12 s); Abbruch durch Spielertreffer waehrend des Ausholens: kein Schlag, Herzen voll. Render `79_creature_attack.png` (Ausholen bei 0,45 s, Seitenansicht, Neigung 0,49 rad) gegen `79_creature_calm.png`: 34 113 Pixel Unterschied im Fenster (`tools/creature_attack_check.sh`).
+**Folgen:** Der Angriff trifft 0,5 s spaeter als vorher (man kann jetzt ausweichen: wer in der Vorwarnung 1 m weggeht, wird nicht getroffen); alte Tests (Licht, Revier, Kampf) unveraendert gruen.
+**Grenzen:** Nur Koerperneigung, keine Armanimation (das Modell ist ein starrer Klotz-Koerper). Der nach dem Treffer folgende Nachschwung (0,12 s) ist ebenfalls eine Bewegung, aber nach dem Schaden; die messbare Vorwarnung liegt davor.
+
 ## T101 — Handlampe verschwindet im Fels
 
 Befund: Am Berg verschwindet das getragene Modell (Lampe/Axt) im Gelände.

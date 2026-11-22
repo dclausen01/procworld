@@ -84,6 +84,7 @@ func _initialize() -> void:
 	await _test_lantern()
 	await _test_tool_swimming()
 	await _test_creatures()
+	_test_creature_attack()
 	_test_weather()
 	_test_snow_vegetation()
 	_test_seasons()
@@ -7661,3 +7662,92 @@ func _test_map_live_marker() -> void:
 	print("INFO T102: 3 s Laufen %.1f m = %.2f px (Soll %.2f), groesster Sprung %.2f px/Bild (Grenze %.0f), Aufdeckung %d -> %d Zellen" % [moved_m, moved_px, want_px, worst_jump, ExploreMap.IMG * 0.2, seen0, mv._revealed_seen])
 	mv.queue_free()
 	p.queue_free()
+
+
+## T100: Angriff mit Vorwarnung: Ausholen (Modell neigt sich), dann erst der Treffer; kein Treffer ohne Ausholen; ein Spielertreffer bricht den Angriff ab.
+func _test_creature_attack() -> void:
+	var f := _field(1337)
+	var ru := Ruins.new()
+	ru.generate(f, 1337)
+	var vit := Vitals.new()
+	var c := _make_creatures(f, ru, vit)
+	c.night = 1.0
+	var cr := c.list[0]
+	var h: Vector3 = cr["home"]
+	cr["pos"] = Vector3(h.x + 9.0, f.height_at(h.x + 9.0, h.z), h.z)   # ausserhalb der Mauern
+	var pp := Vector3(h.x + 10.4, f.height_at(h.x + 10.4, h.z), h.z)   # 1,4 m daneben: sofort in Angriffsreichweite
+	var events := []
+	c.attack_started.connect(func(i): events.append(["start", i]))
+	c.attack_struck.connect(func(i, hit): events.append(["strike", i, hit]))
+	var dt := 1.0 / 60.0
+	var t := 0.0
+	var t_start := -1.0
+	var t_tilt := -1.0
+	var t_strike := -1.0
+	var max_tilt_before := 0.0
+	var max_tilt_after := 0.0
+	var hearts_prev := vit.hearts
+	var hurt_frames := 0
+	var hurt_without_strike := 0
+	var strikes_seen := 0
+	for k in 60 * 12:
+		var n_ev := events.size()
+		c.advance(dt, pp, [])
+		vit.advance(dt)
+		t += dt
+		var struck_now := false
+		for q in range(n_ev, events.size()):
+			if events[q][0] == "start" and t_start < 0.0:
+				t_start = t
+			if events[q][0] == "strike":
+				struck_now = true
+				strikes_seen += 1
+				if t_strike < 0.0:
+					t_strike = t
+		var tilt := absf(c.attack_pose(0).x)
+		if t_tilt < 0.0 and tilt > 0.05:
+			t_tilt = t
+		if t_strike < 0.0:
+			max_tilt_before = maxf(max_tilt_before, tilt)
+		if cr["atk"] == &"":
+			max_tilt_after = maxf(max_tilt_after, tilt)   # ausserhalb eines Angriffs gerade
+		if vit.hearts < hearts_prev:
+			hurt_frames += 1
+			if not struck_now:
+				hurt_without_strike += 1
+		hearts_prev = vit.hearts
+		if vit.hearts <= 1:
+			break
+	var starts := events.filter(func(e): return e[0] == "start").size()
+	_expect(t_start > 0.0 and t_strike - t_start >= Creatures.WINDUP_S - 0.02, "T100: Vorwarnung %.2f s (Soll >= %.2f)" % [t_strike - t_start, Creatures.WINDUP_S])
+	_expect(max_tilt_before >= 0.4, "T100: Neigung vor dem Treffer %.2f rad" % max_tilt_before)
+	_expect(hurt_frames >= 1 and hurt_without_strike == 0 and starts >= strikes_seen and starts >= 1, "T100: Treffer ohne Vorwarnung (Treffer %d, davon ohne Schlag-Ereignis %d, Angriffe %d, Schlaege %d)" % [hurt_frames, hurt_without_strike, starts, strikes_seen])
+	_expect(max_tilt_after < 0.001, "T100: Neigung ausserhalb des Angriffs %.3f rad" % max_tilt_after)
+	_expect(events[0][0] == "start", "T100: erstes Ereignis ist nicht das Ausholen")
+	# Wiederholung: Treffer nur nach jeweils eigenem Ausholen (Starts und Schlaege paarweise)
+	var order_ok := true
+	var open_start := false
+	for e in events:
+		if e[0] == "start":
+			order_ok = order_ok and not open_start
+			open_start = true
+		else:
+			order_ok = order_ok and open_start
+			open_start = false
+	_expect(order_ok, "T100: Reihenfolge Ausholen/Schlag verletzt: %s" % str(events.map(func(e): return e[0])))
+	# Spielertreffer waehrend des Ausholens bricht ab, kein Schaden
+	var vit2 := Vitals.new()
+	var c2 := _make_creatures(f, ru, vit2)
+	c2.night = 1.0
+	var e2 := c2.list[0]
+	e2["pos"] = Vector3(h.x + 9.0, f.height_at(h.x + 9.0, h.z), h.z)
+	var ev2 := []
+	c2.attack_struck.connect(func(i, hit): ev2.append(hit))
+	for k in 10:
+		c2.advance(dt, pp, [])
+	var winding: bool = e2["atk"] == &"windup"
+	c2.hit(0, 2, pp)
+	for k in 90:
+		c2.advance(dt, Vector3(INF, 0, INF), [])
+	_expect(winding and ev2.is_empty() and vit2.hearts == Vitals.MAX_HEARTS, "T100: Abbruch durch Treffer (Ausholen %s, Schlaege %d, Herzen %d)" % [winding, ev2.size(), vit2.hearts])
+	print("INFO T100: Ausholen beginnt %.2f s, Schlag %.2f s (Vorwarnung %.2f s), Neigung vor Treffer %.2f rad (Soll >= 0,4), ausserhalb des Angriffs %.3f rad, Treffer %d / Schlaege %d" % [t_start, t_strike, t_strike - t_start, max_tilt_before, max_tilt_after, hurt_frames, strikes_seen])

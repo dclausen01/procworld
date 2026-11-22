@@ -25,6 +25,15 @@ const SPEED_CHASE_DAY := 1.4
 const ATTACK_R := 1.7
 const ATTACK_CD := 1.3
 const STUN_S := 0.6
+## T100: Angriff in drei Phasen: Ausholen (Vorwarnung, Modell lehnt sich zurueck), Zuschlagen (der Treffer faellt am Ende des Ausholens, Modell
+## schnellt nach vorn und streckt sich), Erholen. Ein Treffer des Spielers (Stun) oder Licht bricht den Angriff ab.
+const WINDUP_S := 0.5
+const STRIKE_S := 0.12
+const RECOVER_S := 0.25
+const LEAN_BACK := 0.5           ## Neigung (rad) am Ende des Ausholens (Kopf nach hinten)
+const LEAN_FWD := 0.75           ## Neigung (rad) am Ende des Zuschlagens (nach vorn)
+const STRETCH := 0.14            ## Streckung (Anteil der Hoehe) beim Zuschlagen
+const STRIKE_REACH := 1.3        ## Treffer gilt, wenn der Spieler im Moment des Schlags hoechstens ATTACK_R * das entfernt ist
 const KNOCKBACK := 1.5
 const LIGHT_R := 5.4             ## Lichtradius (m) einer Fackel; Kerzen kleiner (aus der Lampenreichweite)
 const REACH := 2.6               ## Spieler-Hieb: Reichweite
@@ -44,6 +53,8 @@ var night := 0.0                 ## Dunkelheit 0 (Tag) .. 1 (Nacht), von der Wel
 ## Je Kreatur: {home: Vector3, pos: Vector3, yaw, state (&"rest"/&"patrol"/&"chase"/&"stun"/&"dead"), t (Restzeit), cd (Angriffspause), hp, rng, respawn, moved (Bewegung gesamt), hit_by_light}
 var list: Array[Dictionary] = []
 var _mi: MultiMeshInstance3D
+signal attack_started(i: int)                ## T100: Ausholen beginnt
+signal attack_struck(i: int, hit: bool)      ## T100: Schlag; hit = Spieler getroffen (Herz abgezogen)
 signal hit_landed(i: int, killed: bool, pos: Vector3)   ## T61: Treffer (fuer Klang)
 
 var _bars: Array[MeshInstance3D] = []
@@ -71,7 +82,7 @@ func generate(seed_v: int) -> int:
 			var a := rng.randf() * TAU
 			var p := home + Vector3(cos(a) * 5.0, 0, sin(a) * 5.0)
 			p.y = terrain.height_at(p.x, p.z)
-			list.append({"home": home, "pos": p, "yaw": a, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": HP, "rng": rng, "respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0})
+			list.append({"home": home, "pos": p, "yaw": a, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": HP, "rng": rng, "respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0})
 	_rebuild()
 	return list.size()
 
@@ -151,12 +162,16 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 				cr["pos"].y = terrain.height_at(cr["pos"].x, cr["pos"].z)
 				cr["state"] = &"rest"
 				cr["t"] = 0.5
+				cr["atk"] = &""
 				continue
 		if cr["state"] == &"stun":
 			cr["t"] -= dt
 			if cr["t"] <= 0.0:
 				cr["state"] = &"rest"
 				cr["t"] = 1.0
+			continue
+		if cr["atk"] != &"":
+			_attack_step(i_of(cr), cr, dt, ppos)
 			continue
 		var sight := SIGHT_NIGHT if is_night else SIGHT_DAY
 		var chasing: bool = cr["state"] == &"chase"
@@ -173,10 +188,9 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 						moved = true
 						break
 			elif cr["cd"] <= 0.0 and vitals != null and not _in_light(Vector2(ppos.x, ppos.z)):
-				if vitals.damage(1):
-					cr["cd"] = ATTACK_CD
-				else:
-					cr["cd"] = 0.3
+				cr["atk"] = &"windup"   # T100: erst Ausholen, der Treffer kommt am Ende
+				cr["at"] = 0.0
+				attack_started.emit(i_of(cr))
 			continue
 		if chasing:
 			cr["state"] = &"rest"
@@ -201,12 +215,55 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 	_sync()
 	_update_bars(ppos)
 
+func i_of(cr: Dictionary) -> int:
+	return list.find(cr)
+
+## T100: Angriffsphasen fortschreiben. Ausholen: der Gegner bleibt stehen und dreht sich zum Spieler; am Ende faellt der Schlag (Treffer nur, wenn der
+## Spieler dann noch in Reichweite und nicht im Licht ist). Danach Zuschlagen (Nachschwung) und Erholen, dann Angriffspause.
+func _attack_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
+	cr["at"] += dt
+	match cr["atk"]:
+		&"windup":
+			if is_finite(ppos.x):
+				cr["yaw"] = atan2(ppos.z - cr["pos"].z, ppos.x - cr["pos"].x)
+			if cr["at"] >= WINDUP_S:
+				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - cr["pos"].x, ppos.z - cr["pos"].z).length() <= ATTACK_R * STRIKE_REACH and not _in_light(Vector2(ppos.x, ppos.z))
+				var hurt: bool = near and vitals != null and vitals.damage(1)
+				cr["atk"] = &"strike"
+				cr["at"] = 0.0
+				cr["cd"] = ATTACK_CD
+				attack_struck.emit(i, hurt)
+		&"strike":
+			if cr["at"] >= STRIKE_S:
+				cr["atk"] = &"recover"
+				cr["at"] = 0.0
+		&"recover":
+			if cr["at"] >= RECOVER_S:
+				cr["atk"] = &""
+				cr["at"] = 0.0
+
+## Neigung (rad um die Querachse; + = Kopf nach hinten, - = nach vorn) und Streckung der Kreatur i im Angriff.
+func attack_pose(i: int) -> Vector2:
+	var cr := list[i]
+	var at: float = cr["at"]
+	match cr["atk"]:
+		&"windup":
+			return Vector2(LEAN_BACK * smoothstep(0.0, 1.0, at / WINDUP_S), 0.0)
+		&"strike":
+			var k := clampf(at / STRIKE_S, 0.0, 1.0)
+			return Vector2(lerpf(LEAN_BACK, -LEAN_FWD, k), STRETCH * k)
+		&"recover":
+			var k2 := smoothstep(0.0, 1.0, clampf(at / RECOVER_S, 0.0, 1.0))
+			return Vector2(lerpf(-LEAN_FWD, 0.0, k2), STRETCH * (1.0 - k2))
+	return Vector2.ZERO
+
 func _revive(cr: Dictionary) -> void:
 	var home: Vector3 = cr["home"]
 	cr["pos"] = Vector3(home.x + 5.0, terrain.height_at(home.x + 5.0, home.z), home.z)
 	cr["hp"] = HP
 	cr["flash"] = 0.0
 	cr["state"] = &"rest"
+	cr["atk"] = &""
 	cr["t"] = 2.0
 	cr["cd"] = 1.0
 
@@ -215,6 +272,7 @@ func calm() -> void:
 	for cr in list:
 		if cr["state"] != &"dead":
 			cr["state"] = &"rest"
+			cr["atk"] = &""
 			cr["t"] = 3.0
 			cr["cd"] = 2.0
 
@@ -229,6 +287,7 @@ func hit(i: int, damage: int, from: Vector3 = Vector3(INF, 0, INF)) -> bool:
 	cr["flash"] = FLASH_S
 	if cr["hp"] <= 0:
 		cr["state"] = &"dead"
+		cr["atk"] = &""
 		cr["respawn"] = RESPAWN_S
 		_sync()
 		hit_landed.emit(i, true, cr["pos"])
@@ -239,6 +298,7 @@ func hit(i: int, damage: int, from: Vector3 = Vector3(INF, 0, INF)) -> bool:
 	var ang: float = atan2(away.y, away.x) if away.length() > 0.01 else float(cr["yaw"]) + PI
 	_walk(cr, ang, KNOCKBACK)
 	cr["state"] = &"stun"
+	cr["atk"] = &""   # T100: ein Treffer unterbricht den Angriff
 	cr["t"] = STUN_S
 	cr["kb"] = Vector2(cr["pos"].x - before.x, cr["pos"].z - before.z).length()   # tatsaechlicher Rueckstoss (m)
 	_sync()
@@ -337,7 +397,8 @@ func _sync() -> void:
 		var ang: float = cr["yaw"]
 		var theta := atan2(-cos(ang), -sin(ang))
 		var sway := sin(float(Time.get_ticks_msec()) * 0.004 + float(i)) * 0.04 if cr["state"] == &"patrol" or cr["state"] == &"chase" else 0.0
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.BACK, sway), cr["pos"]))
+		var pose := attack_pose(i)
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.BACK, sway) * Basis(Vector3.RIGHT, pose.x) * Basis.from_scale(Vector3(1.0, 1.0 + pose.y, 1.0)), cr["pos"]))
 
 static func _mesh() -> ArrayMesh:
 	var verts := PackedVector3Array()
