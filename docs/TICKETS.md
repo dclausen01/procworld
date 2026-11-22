@@ -2922,3 +2922,27 @@ Abnahme:
 - `Inventory.capacity_for()` = max(Limit, Altbestand beim Laden); `adopt_stock()` in `Savegame.apply`. Altstand Holz 93/Stein 278/Faser 57 -> Kapazitaet 93/278/60, kein Materialverlust, Faser-Ernte funktioniert.
 - `begin_work` meldet bei vollem Material `inventory_full` ohne Animation; HUD: „Inventar voll (60) - Holz: Lagerkiste bauen“.
 - Test `_test_t91_legacy_stock` gruen, T69-Checks gruen. Offen: Axt-Schwung per Linksklick startet weiterhin.
+
+
+## T93 — Kachelweise Vegetation und Höhenfeld (Weg zur 10-km-Welt)
+
+Befund aus T88: Die Weltgröße ist jetzt ein Parameter (klein 1100 m, archipel
+2200 m mit 8 Landmassen), Ladezeit 6–8 s statt 24 s. Die **10-km-Welt ist aber
+nicht erreichbar**, weil Vegetation, Blumen, Höhenfeld und Wasserflächen heute
+über die ganze Karte auf einmal entstehen (gemessen: 4400 m ≈ 97 s, 10 km ≈ 500 s).
+
+Ziel: Vegetation und Höhenfeld entstehen **kachelweise und nach Bedarf**, sodass
+eine 10-km-Welt in unter 10 s startet.
+
+Abnahme:
+- Höhenfeld als Kacheln mit stabilen Kachel-IDs; Ernteknoten behalten ihre IDs
+  über Speichern/Laden (Test: 50 Knoten ernten, speichern, laden, dieselben
+  Knoten sind noch geerntet).
+- Vegetation, Blumen und Gras werden je Kachel erzeugt, wenn der Spieler sich
+  nähert, und entladen, wenn er sich entfernt (Test: Zahl der geladenen Kacheln
+  folgt der Position).
+- Startzeit einer 10-km-Welt (Archipel-Preset mit `size_m = 10000`) unter 10 s
+  (`World.load_ms`, Messung im Bericht); Speicher im Bericht.
+- Optik unverändert bei 1100 m (Vergleich gegen den Stand vor diesem Ticket).
+- Kein Flackern: Objektpositionen bei Kamerafahrt bleiben stabil (Test wie
+  `_test_t88_far_precision`, Grenze 10 mm).
