@@ -4,6 +4,7 @@ config_version=5
 config/name="ProcWorld"
 config/version="0.1.0"
 config/description="Prozedural generierte offene Welt (Höhenkarte, Biome, Meer)"
+config/icon="res://icon.png"
 run/main_scene="res://scenes/world.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 

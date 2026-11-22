@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2b4a7a"/>
+      <stop offset="55%" stop-color="#5d86ad"/>
+      <stop offset="100%" stop-color="#9db9c9"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2f8f96"/>
+      <stop offset="100%" stop-color="#0d3348"/>
+    </linearGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6f8ba4"/>
+      <stop offset="100%" stop-color="#4a6076"/>
+    </linearGradient>
+    <linearGradient id="mid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3f6b58"/>
+      <stop offset="100%" stop-color="#274a3f"/>
+    </linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2e5240"/>
+      <stop offset="100%" stop-color="#1a3228"/>
+    </linearGradient>
+    <clipPath id="round">
+      <rect x="0" y="0" width="1024" height="1024" rx="224" ry="224"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#round)">
+    <rect width="1024" height="1024" fill="url(#sky)"/>
+
+    <!-- Sonne -->
+    <circle cx="742" cy="286" r="86" fill="#f2e2b0" opacity="0.95"/>
+    <circle cx="742" cy="286" r="132" fill="#f2e2b0" opacity="0.14"/>
+
+    <!-- ferne Berge -->
+    <polygon points="0,660 200,430 380,600 520,470 700,660" fill="url(#far)" opacity="0.9"/>
+    <!-- Hauptgipfel mit Schnee -->
+    <polygon points="352,660 604,238 856,660" fill="url(#mid)"/>
+    <polygon points="604,238 690,378 604,352 540,392" fill="#eef3f8"/>
+    <!-- linker Gipfel -->
+    <polygon points="60,660 250,362 440,660" fill="url(#near)"/>
+    <polygon points="250,362 318,470 250,450 196,486" fill="#e7eef6" opacity="0.95"/>
+
+    <!-- Meer -->
+    <rect x="0" y="648" width="1024" height="376" fill="url(#sea)"/>
+    <rect x="0" y="648" width="1024" height="16" fill="#bfe0e2" opacity="0.75"/>
+    <rect x="0" y="700" width="1024" height="6" fill="#bfe0e2" opacity="0.28"/>
+    <rect x="0" y="784" width="1024" height="5" fill="#bfe0e2" opacity="0.16"/>
+    <!-- Ufersaum -->
+    <polygon points="0,648 250,648 250,712 0,672" fill="#d8c9a3" opacity="0.85"/>
+  </g>
+
+  <!-- Randlicht für Tiefe -->
+  <rect x="10" y="10" width="1004" height="1004" rx="216" ry="216"
+        fill="none" stroke="#ffffff" stroke-opacity="0.10" stroke-width="8"/>
+</svg>
