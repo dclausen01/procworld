@@ -494,34 +494,21 @@ func _water_material() -> ShaderMaterial:
 	water_materials.append(m)
 	return m
 
-## Je See eine eigene Fläche auf dessen Überlaufhöhe: ein Quad pro Seezelle.
+## Je See eine eigene Fläche auf dessen Überlaufhöhe, an der Uferlinie ans Gelände geschnitten (T99, vorher ein Quad pro Seezelle).
 func _build_lakes() -> void:
 	lakes_node = Node3D.new()
 	lakes_node.name = "Lakes"
 	add_child(lakes_node)
 	var mat := _water_material()
-	var n := config.resolution
-	var half := terrain.cell * 0.5
-	var k := 0
-	for lake in terrain.lake_map.lakes:
-		var verts := PackedVector3Array()
-		var norms := PackedVector3Array()
-		var idxs := PackedInt32Array()
-		var y: float = lake["level"]
-		for c: int in lake["cells"]:
-			var x := ((c % n) - n * 0.5) * terrain.cell
-			var z := ((c / n) - n * 0.5) * terrain.cell
-			var b := verts.size()
-			verts.append_array([Vector3(x - half, y, z - half), Vector3(x + half, y, z - half),
-				Vector3(x - half, y, z + half), Vector3(x + half, y, z + half)])
-			for q in 4:
-				norms.append(Vector3.UP)
-			idxs.append_array([b, b + 1, b + 2, b + 1, b + 3, b + 2])
+	for k in terrain.lake_map.lakes.size():
+		var surf := terrain.lake_map.surface_arrays(k, terrain.heights)
+		if (surf["idxs"] as PackedInt32Array).is_empty():
+			continue
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = verts
-		arrays[Mesh.ARRAY_NORMAL] = norms
-		arrays[Mesh.ARRAY_INDEX] = idxs
+		arrays[Mesh.ARRAY_VERTEX] = surf["verts"]
+		arrays[Mesh.ARRAY_NORMAL] = surf["norms"]
+		arrays[Mesh.ARRAY_INDEX] = surf["idxs"]
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var mi := MeshInstance3D.new()
@@ -529,7 +516,6 @@ func _build_lakes() -> void:
 		mi.mesh = mesh
 		mi.material_override = mat
 		lakes_node.add_child(mi)
-		k += 1
 
 func _build_environment() -> void:
 	sky_mat = ProceduralSkyMaterial.new()

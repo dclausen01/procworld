@@ -112,6 +112,68 @@ func _label(heights: PackedFloat32Array, water_level: float) -> void:
 func _is_lake_cell(heights: PackedFloat32Array, idx: int, water_level: float) -> bool:
 	return filled[idx] - heights[idx] >= MIN_DEPTH and filled[idx] > water_level
 
+## T99: Seeoberflaeche als an die Uferlinie geschnittene Gelaendedreiecke (gleiche Triangulierung wie das Gelaendemesh: (a,b,c), (b,d,c) je Zelle).
+## Ein Dreieck zaehlt, wenn es einen Seevertex hat; dessen Teil unter dem Seespiegel wird ausgegeben. Das Wasser endet damit genau dort, wo das Gelaende
+## den Spiegel schneidet (kein Quad ueber dem Hang). Liefert {verts, norms, idxs, area}.
+func surface_arrays(id: int, heights: PackedFloat32Array) -> Dictionary:
+	var level: float = lakes[id]["level"]
+	var seen := {}
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var idxs := PackedInt32Array()
+	var area := 0.0
+	for c: int in lakes[id]["cells"]:
+		var ci := c % n
+		var cj := c / n
+		for dj in range(cj - 1, cj + 1):
+			for di in range(ci - 1, ci + 1):
+				if di < 0 or dj < 0 or di >= n - 1 or dj >= n - 1:
+					continue
+				var key := dj * n + di
+				if seen.has(key):
+					continue
+				seen[key] = true
+				var a := dj * n + di
+				var b := a + 1
+				var cc := a + n
+				var d := cc + 1
+				for tri in [[a, b, cc], [b, d, cc]]:
+					var any_lake := false
+					for v: int in tri:
+						if lake_id[v] == id:
+							any_lake = true
+					if not any_lake:
+						continue
+					var poly := _clip_below(tri, heights, level)
+					if poly.size() < 3:
+						continue
+					var base := verts.size()
+					for q in poly:
+						verts.append(q)
+						norms.append(Vector3.UP)
+					for q in range(1, poly.size() - 1):
+						idxs.append_array([base, base + q, base + q + 1])
+						area += absf((poly[q].x - poly[0].x) * (poly[q + 1].z - poly[0].z) - (poly[q + 1].x - poly[0].x) * (poly[q].z - poly[0].z)) * 0.5
+	return {"verts": verts, "norms": norms, "idxs": idxs, "area": area}
+
+## Teil eines Gelaendedreiecks (Vertexindizes) mit Hoehe < level, als Polygon auf Hoehe level (Reihenfolge/Umlaufsinn des Dreiecks bleibt).
+func _clip_below(tri: Array, heights: PackedFloat32Array, level: float) -> Array[Vector3]:
+	var pts: Array[Vector3] = []
+	for v: int in tri:
+		pts.append(Vector3(((v % n) - n * 0.5) * cell, heights[v], ((v / n) - n * 0.5) * cell))
+	var out: Array[Vector3] = []
+	for k in 3:
+		var p := pts[k]
+		var q := pts[(k + 1) % 3]
+		var p_in := p.y < level
+		var q_in := q.y < level
+		if p_in:
+			out.append(Vector3(p.x, level, p.z))
+		if p_in != q_in:
+			var t := (level - p.y) / (q.y - p.y)
+			out.append(Vector3(lerpf(p.x, q.x, t), level, lerpf(p.z, q.z, t)))
+	return out
+
 func total_area() -> float:
 	var a := 0.0
 	for l in lakes:

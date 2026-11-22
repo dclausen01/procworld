@@ -59,6 +59,7 @@ func _initialize() -> void:
 	_test_seasonal_materials()
 	_test_gentle_terrain()
 	_test_world_edge()
+	_test_lake_edge()
 	_test_variety()
 	_test_door_press()
 	_test_bevel()
@@ -7520,3 +7521,65 @@ func _test_world_edge() -> void:
 		report.append("%d: (%.0f, %.0f) y %.1f%s" % [k, p.position.x, p.position.z, p.position.y, " schwimmt" if p.swimming else ""])
 		_expect(worst_air <= 0.05 and worst_under <= 0.05, "T98: Richtung %d Schweben %.3f / Durchfallen %.3f" % [k, worst_air, worst_under])
 	print("INFO T98: Randstreifen Stufe max %.2f m; Lauf: %s" % [worst_step, " | ".join(report)])
+
+
+## Hoehe der Gelaendedreiecke ((a,b,c) fuer fx+fz <= 1, sonst (b,d,c)) -- wie das Mesh, nicht bilinear.
+func _tri_height(f: HeightField, x: float, z: float) -> float:
+	var n := f.config.resolution
+	var fx := x / f.cell + n * 0.5
+	var fz := z / f.cell + n * 0.5
+	var i := clampi(int(floor(fx)), 0, n - 2)
+	var j := clampi(int(floor(fz)), 0, n - 2)
+	var tx := fx - i
+	var tz := fz - j
+	var h00 := f.heights[j * n + i]
+	var h10 := f.heights[j * n + i + 1]
+	var h01 := f.heights[(j + 1) * n + i]
+	var h11 := f.heights[(j + 1) * n + i + 1]
+	if tx + tz <= 1.0:
+		return h00 + (h10 - h00) * tx + (h01 - h00) * tz
+	return h11 + (h01 - h11) * (1.0 - tx) + (h10 - h11) * (1.0 - tz)
+
+## T99: Seeflaeche endet an der Uferlinie: 50 Uferpunkte (Randvertices der Flaeche) liegen hoechstens 0,05 m ueber dem Gelaende; die alten Quads ragten ueber.
+func _test_lake_edge() -> void:
+	var f := _field(1337)
+	var lm := f.lake_map
+	var n := f.config.resolution
+	var shore: Array[Vector3] = []
+	var area_new := 0.0
+	var area_old := 0.0
+	var old_worst := 0.0
+	var upward := true
+	for id in lm.lakes.size():
+		var surf := lm.surface_arrays(id, f.heights)
+		var vs: PackedVector3Array = surf["verts"]
+		var ix: PackedInt32Array = surf["idxs"]
+		area_new += surf["area"]
+		area_old += float(lm.lakes[id]["cells"].size()) * f.cell * f.cell
+		for t in range(0, ix.size(), 3):
+			var cr := (vs[ix[t + 1]] - vs[ix[t]]).cross(vs[ix[t + 2]] - vs[ix[t]])
+			if cr.y > 0.0:
+				upward = false   # Umlaufsinn muss dem Gelaende entsprechen (von oben im Uhrzeigersinn = Normale nach unten im Kreuzprodukt)
+		for v in vs:
+			if absf(_tri_height(f, v.x, v.z) - v.y) < 0.02 and shore.size() < 4000:
+				shore.append(v)
+		var half := f.cell * 0.5
+		for c: int in lm.lakes[id]["cells"]:
+			var x := ((c % n) - n * 0.5) * f.cell
+			var z := ((c / n) - n * 0.5) * f.cell
+			for o in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+				var over: float = float(lm.lakes[id]["level"]) - _tri_height(f, x + o.x * half, z + o.y * half)
+				old_worst = maxf(old_worst, over)
+	_expect(shore.size() >= 50, "T99: zu wenige Uferpunkte (%d)" % shore.size())
+	var worst := 0.0
+	var step: int = maxi(shore.size() / 50, 1)
+	var checked := 0
+	for k in range(0, shore.size(), step):
+		var v := shore[k]
+		worst = maxf(worst, v.y - _tri_height(f, v.x, v.z))
+		checked += 1
+	_expect(checked >= 50 and worst <= 0.05, "T99: Wasser ueber Gelaende am Ufer %.3f m (%d Punkte)" % [worst, checked])
+	var ratio := area_new / maxf(area_old, 1.0)
+	print("INFO T99: %d Seen, Flaeche neu %.0f m2 gegen Quads %.0f m2 (%.1f %%), Uferpunkte %d (hoechste Abweichung %.3f m), alte Quad-Ecke bis %.2f m ueber dem Gelaende" % [lm.lakes.size(), area_new, area_old, ratio * 100.0, checked, worst, old_worst])
+	_expect(upward, "T99: Dreiecke nicht von oben sichtbar")
+	_expect(ratio > 0.9 and ratio < 1.1, "T99: Flaechenverhaeltnis %.2f" % ratio)

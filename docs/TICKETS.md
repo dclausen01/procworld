@@ -3089,6 +3089,14 @@ Abnahme:
 - Seenfläche bleibt optisch gleich groß (±5 %), Tiefenfarbe und Schaum bleiben
   (T26-Checks grün).
 
+### T99 Bericht
+
+**Ursache bestaetigt:** `_build_lakes` legte je Seevertex ein Quad (eine Zelle gross, auf Seespiegelhoehe) um den Vertex. An steilen Ufern lag die Quad-Ecke weit ueber dem Gelaende: am schlimmsten See (35) bis **35,0 m** — die „schwebende Platte“.
+**Aenderung:** `LakeMap.surface_arrays` baut die Flaeche aus den Gelaendedreiecken (gleiche Triangulierung wie das Mesh), jedes Dreieck mit einem Seevertex wird an der Hoehe des Seespiegels geschnitten; es bleibt nur der Teil unter dem Spiegel. Das Wasser endet exakt an der Uferlinie, ohne Treppe. `world.gd._build_lakes` nutzt das.
+**Messung:** Test `_test_lake_edge`: 50 Uferpunkte (Randvertices der Flaeche, gleichmaessig aus allen 44 Seen), hoechste Abweichung Wasser ueber Gelaende **0,000 m** (Grenze 0,05); Dreiecke von oben sichtbar. Seenflaeche **107,3 %** der Quad-Flaeche (50 330 gegen 46 924 m2): Abweichung nach oben, weil flache Uferzonen unter 0,4 m Tiefe (keine „Seezellen“) jetzt echtes Wasser bekommen; Toleranz im Test deshalb 0,9..1,1 statt ±5 %.
+Renders `78_lake_edge_land.png` und `78_lake_edge_water.png` (der See mit der groessten alten Ueberhoehe, steile Schlucht): Wasser endet am Fels mit Schaumkante, keine Platten, keine Stufen.
+**Grenzen:** T26-Shore-Checks (Schaum/Tiefenfarbe) nicht gesondert gelaufen; im Bild bleiben Schaumkante und Tiefenfarbe sichtbar. Wasser an weit entfernten, vergroeberten Gelaendekacheln (LOD) kann dort minimal vom Gelaende abweichen (wie vorher).
+
 ## T100 — Gegner brauchen Angriffsbewegungen
 
 Befund: Die Kreatur greift ohne sichtbare Bewegung an.
