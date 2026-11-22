@@ -66,6 +66,7 @@ func _initialize() -> void:
 	_test_walltorch()
 	await _test_window()
 	await _test_t92_panel_layout()
+	_test_t87_chunks()
 	_test_wildlife()
 	_test_animal_motion()
 	await _test_hand_tool()
@@ -3563,6 +3564,95 @@ func _test_t92_panel_layout() -> void:
 		svp.queue_free()
 		await _settle(2)
 	print("INFO T92: ", " | ".join(report))
+
+
+## T87: Gelaende in Kacheln mit LOD: Struktur, lueckenlose Abdeckung, Hoehenfehler je Stufe, Rocktiefe, Stufenwahl.
+func _test_t87_chunks() -> void:
+	var f := _field(1337)
+	var ch := f.chunks
+	_expect(ch != null and HeightField.chunked, "T87: Kacheln aktiv")
+	var n := f.config.resolution
+	var cells := n - 1
+	var per_axis := ceili(float(cells) / float(TerrainChunks.CHUNK_CELLS))
+	_expect(ch.tiles.size() == per_axis * per_axis and ch.get_node_or_null("Tile_0_0") != null and ch.get_node_or_null("Tile_%d_%d" % [per_axis - 1, per_axis - 1]) != null, "T87: %d Kacheln (%dx%d), Namen Tile_x_z" % [ch.tiles.size(), per_axis, per_axis])
+	var world_area := pow(float(cells) * f.cell, 2.0)
+	var report := []
+	for lod in 3:
+		var area := 0.0
+		var verts := 0
+		var tris := 0
+		var worst := 0.0
+		var err_sum := 0.0
+		var err_n := 0
+		for k in ch.tiles.size():
+			var m := ch.mesh_for(k, lod)
+			var arr := m.surface_get_arrays(0)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			verts += vs.size()
+			tris += ix.size() / 3
+			var t: Dictionary = ch.tiles[k]
+			var grid_n := (ix.size() / 3)
+			# Oberflaeche (Dreiecke, die nicht senkrecht stehen): Projektionsflaeche; Rock steht senkrecht und traegt 0 bei
+			for q in range(0, ix.size(), 3):
+				var a := vs[ix[q]]
+				var b := vs[ix[q + 1]]
+				var c := vs[ix[q + 2]]
+				area += absf((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) * 0.5
+			# Hoehenfehler: Oberflaechenvertices liegen auf der Karte; Abweichung der groeberen Flaeche zur Karte in Zellmitten
+			if lod > 0:
+				var step := TerrainChunks.LOD_STEPS[lod]
+				var i0: int = t["i0"]
+				var j0: int = t["j0"]
+				for jj in range(j0, int(t["j1"]), 3):
+					for ii in range(i0, int(t["i1"]), 3):
+						var x := (ii + 0.5 - n * 0.5) * f.cell
+						var z := (jj + 0.5 - n * 0.5) * f.cell
+						var ax := (ii - i0) / step * step + i0
+						var az := (jj - j0) / step * step + j0
+						var tx := float(ii + 0.5 - ax) / float(step)
+						var tz := float(jj + 0.5 - az) / float(step)
+						if ax + step > int(t["i1"]) or az + step > int(t["j1"]):
+							continue
+						var h := lerpf(lerpf(f.heights[az * n + ax], f.heights[az * n + ax + step], tx), lerpf(f.heights[(az + step) * n + ax], f.heights[(az + step) * n + ax + step], tx), tz)
+						worst = maxf(worst, absf(h - f.height_at(x, z)))
+						err_sum += absf(h - f.height_at(x, z))
+						err_n += 1
+		_expect(absf(area - world_area) / world_area < 1e-3, "T87 Stufe %d: Flaeche %.0f gegen Welt %.0f m2 (lueckenlos)" % [lod, area, world_area])
+		var mean_err := err_sum / float(maxi(err_n, 1))
+		report.append("Stufe %d: %d Vertices, %d Dreiecke, Hoehenfehler mittel %.2f / max %.1f m" % [lod, verts, tris, mean_err, worst])
+		_expect(verts > 0 and (lod == 0 or mean_err < 2.5), "T87 Stufe %d: mittlerer Hoehenfehler %.2f m" % [lod, mean_err])
+	var apron := f.get_node_or_null("EdgeApron") as MeshInstance3D
+	_expect(apron != null and apron.mesh.surface_get_array_len(0) == 8 * cells and not f.has_node("TerrainMesh"), "T87: Randschuerze als eigenes kompaktes Mesh (%d Vertices, erwartet %d)" % [apron.mesh.surface_get_array_len(0) if apron != null else -1, 8 * cells])
+	# Stufe 0 deckt jeden Gitterpunkt mit der Kartenhoehe ab
+	var seen := {}
+	for k in ch.tiles.size():
+		for v in (ch.mesh_for(k, 0).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+			var gi := int(roundf(v.x / f.cell + n * 0.5))
+			var gj := int(roundf(v.z / f.cell + n * 0.5))
+			if v.y > f.heights[gj * n + gi] - 0.001:
+				seen[gj * n + gi] = true
+	_expect(seen.size() == n * n, "T87: Stufe 0 deckt %d von %d Gitterpunkten" % [seen.size(), n * n])
+	# Naht: Rocktiefe (aus den Daten gemessen) deckt den Hoehenunterschied zweier Kanten verschiedener Stufe
+	var e1 := ch.edge_error(1)
+	var e2 := ch.edge_error(2)
+	_expect(ch.skirt_depth(2) >= e2 + e1 and ch.skirt_depth(2) >= 2.0 * e2 and ch.skirt_depth(1) >= 2.0 * e1, "T87: Rocktiefe Stufe 2 %.1f m (Sehnenfehler %.1f), Stufe 1 %.1f m (Sehnenfehler %.1f)" % [ch.skirt_depth(2), e2, ch.skirt_depth(1), e1])
+	var worst_chord := e2
+	# Stufenwahl und Hysterese
+	_expect(TerrainChunks.lod_for(100.0) == 0 and TerrainChunks.lod_for(600.0) == 1 and TerrainChunks.lod_for(1500.0) == 2, "T87: Stufenwahl")
+	_expect(TerrainChunks.lod_for(460.0, 0) == 0 and TerrainChunks.lod_for(520.0, 0) == 1 and TerrainChunks.lod_for(440.0, 1) == 1 and TerrainChunks.lod_for(380.0, 1) == 0, "T87: Hysterese (kein Flackern an der Grenze)")
+	ch.update_lods()
+	_expect(ch.lod_counts() == {0: ch.tiles.size()}, "T87: ohne Kamera alles Stufe 0 (%s)" % str(ch.lod_counts()))
+	ch.force_lod = 2
+	ch.update_lods()
+	_expect(ch.lod_counts() == {2: ch.tiles.size()}, "T87: erzwungene Stufe 2")
+	var at2 := ch.current_totals()
+	ch.force_lod = 0
+	ch.update_lods()
+	var at0 := ch.current_totals()
+	_expect(at2["verts"] < at0["verts"] / 4 and at2["tris"] < at0["tris"] / 8, "T87: Stufe 2 spart Vertices %d -> %d, Dreiecke %d -> %d" % [at0["verts"], at2["verts"], at0["tris"], at2["tris"]])
+	print("INFO T87: %d Kacheln a %d Zellen (%.0f m), %s | gesamt Stufe 0: %d Vertices (Einzelmesh vorher %d), Rock/Naht-Sehnenfehler %.1f m" % [ch.tiles.size(), TerrainChunks.CHUNK_CELLS, TerrainChunks.CHUNK_CELLS * f.cell, " | ".join(report), at0["verts"], n * n, worst_chord])
+	f.free()
 
 # ---------------------------------------------------------------- T37 Tech-Tree im Panel
 

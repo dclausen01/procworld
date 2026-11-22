@@ -2719,6 +2719,24 @@ Abnahme:
   Umbau verglichen (Kennzahlen im Bericht, kein sichtbarer Unterschied).
 - Alle bestehenden Checks grün.
 
+### T87 Bericht
+**Umbau:** `TerrainChunks` (neu, `scripts/terrain_chunks.gd`) ersetzt den Einzelmesh: **25 Kacheln** (5x5, `Tile_x_z`, je 64 Zellen = 235 m; die letzte Reihe 43 Zellen) unter `HeightField/Chunks`, dazu `EdgeApron` (Randschuerze T84 als eigenes kompaktes Mesh, 2392 Vertices, gleiches Material). Vertexdaten (Normalen, Farbe, UV) kommen unveraendert aus den globalen Feldern; Hoehenkarte bleibt einzige Wahrheit (Laufen/Bauen/Vegetation unberuehrt).
+**LOD:** Stufe 0/1/2 = Schritt 1/2/4 Zellen, gewaehlt nach Abstand der Kamera zur Kachel (< 450 m / < 900 m / darueber, Hysterese 10 %, Aktualisierung alle 0,25 s, Meshes lazy gebaut und gecacht). **Naht:** Rock (senkrechte Flaeche unter der Kachelkante, beidseitig sichtbar), Tiefe aus den Daten = 2 x groesster Sehnenfehler der Stufe + 1 m (Stufe 1 und 2 siehe Test). Schalter `HeightField.chunked=false` liefert den alten Einzelmesh fuer Vergleiche.
+**Zahlen (Seed 1337, 1100 m, 300x300):** Stufe 0 gesamt 98 496 Vertices / 202 722 Dreiecke (alt: 90 000 / ~179 000 plus Schuerze; der Rock kostet ~9 %), Stufe 1 27 125 / 57 000, Stufe 2 8 000 / 17 250. Hoehenfehler gegen die Karte: Stufe 1 mittel 0,40 m (max 13,4), Stufe 2 mittel 1,33 m (max 40,7 an Klippen).
+**Messung llvmpipe 1280x720 (`tools/chunk_check.sh`, ein Lauf, Bildzeit streut stark: ~1 s/Bild ist Software-Rendering):**
+| | Einzelmesh | Kacheln |
+|---|---|---|
+| Aufbau Welt (ms) | 12 072 | 11 826 |
+| Speicher statisch / Video (MB) | 86,8 / 237,6 | 94,3 / 235,2 |
+| Uebersicht: Bild ms / Dreiecke / Draw-Calls | 1050 / 587 110 / 311 | 872 / 458 924 / 336 |
+| Bodenansicht | 791 / 1 480 666 / 259 | 721 / 795 056 / 285 |
+| Nahtansicht | 896 / 1 478 996 / 268 | 844 / 781 010 / 291 |
+LOD-Verteilung Uebersicht (Kamera 700 m hoch): 3x Stufe 0, 10x Stufe 1, 12x Stufe 2 (24 143 Vertices im Bild); Bodenansicht 20/4/1. Mehr Draw-Calls (+25 bis +25) durch die Kacheln, weniger Dreiecke durch Kachel-Culling und LOD.
+**Optik unveraendert:** Vergleich Einzelmesh gegen Kacheln gleiche Kamera: Uebersicht mittlere Luma-Abweichung 0,0001 (0,01 % der Pixel > 0,02), Boden 0,0000, Naht 0,0000. (Die Bodenansicht liegt in Stufe 0; die Uebersicht nutzt LOD und weicht trotzdem kaum ab.) Hinweis: die Referenz sind `68_legacy_*` / `68_chunked_*` statt `01_overview`/`18_terrain`, weil die Kameras fest und reproduzierbar sein muessen.
+**Naht:** Render `68_chunk_seam.png` (Kachel 2,2 Stufe 0, Nachbarn schachbrettartig Stufe 1/2) gegen alles Stufe 0: mittlere Abweichung 0,0004, 3 von 230 400 Pixeln mit hartem Farbsprung (> 0,15), also keine Risse; Bild ohne sichtbare Naht.
+**Tests:** `_test_t87_chunks` (in `tools/test.sh`, gruen): 25 Kacheln und Namen, Flaechenabdeckung je Stufe = Weltflaeche (1e-3, lueckenlos), alle 90 000 Gitterpunkte in Stufe 0, Rocktiefe deckt Sehnenfehler, Stufenwahl und Hysterese, ohne Kamera alles Stufe 0, Schuerze 2392 Vertices. `edge_check` (laeuft jetzt mit `chunked=false`, liest `TerrainMesh`) und `terrain_check` gruen.
+**Ehrlich:** In einer 1100-m-Welt greifen Stufe 1/2 nur fuer Kacheln > 450 m Abstand; der Gewinn (weniger Dreiecke) zeigt sich vor allem in der Uebersicht, der Bodenansicht hilft das Kachel-Culling. Echter Nutzen kommt erst mit T88. Die Schuerze mit Kachel-LOD ist nicht gesondert gerendert (nur Vertexzahl und `edge_check` im Legacy-Pfad); an Stufenwechseln zwischen Rand-Kacheln deckt sie der Rock der Kacheln.
+
 ## T88 — Größere Welt mit mehreren Inseln (nach T87)
 
 Ziel: Weltgröße als Parameter (z. B. 10 km), mehrere Landmassen, Floating Origin

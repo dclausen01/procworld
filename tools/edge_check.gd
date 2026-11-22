@@ -116,6 +116,7 @@ func measure(apron: bool, tag: String) -> Dictionary:
 	return out
 
 func _initialize() -> void:
+	HeightField.chunked = false   # T87: diese Pruefung liest das Einzelmesh "TerrainMesh" (Zustand vor T87)
 	var before: Dictionary = await measure(false, "before")
 	var after: Dictionary = await measure(true, "after")
 	HeightField.edge_apron = true

@@ -178,6 +178,9 @@ func above_water_at(x: float, z: float) -> float:
 
 ## T25: Gelaende-Shader-Material (Uniforms: water_level, detail_on, ...).
 var terrain_material: ShaderMaterial
+## T87: Gelaende als Kacheln mit LOD (true) oder wie vor T87 ein Einzelmesh (false, Vergleichsmessung).
+static var chunked := true
+var chunks: TerrainChunks
 
 func _build_mesh() -> void:
 	var n := config.resolution
@@ -224,23 +227,24 @@ func _build_mesh() -> void:
 			cols[idx] = _biome_color(h, 1.0 - nr.y, moisture_at(x, z))
 
 	var idxs := PackedInt32Array()
-	idxs.resize((n - 1) * (n - 1) * 6)
-	var k := 0
-	for j in n - 1:
-		for i in n - 1:
-			var a := j * n + i
-			var b := a + 1
-			var c := a + n
-			var d := c + 1
-			# Godot: Vorderseite = Uhrzeigersinn (von oben, +y). Sonst wird die
-			# Oberseite weggeschnitten und man sieht das Gelände von innen.
-			idxs[k] = a
-			idxs[k + 1] = b
-			idxs[k + 2] = c
-			idxs[k + 3] = b
-			idxs[k + 4] = d
-			idxs[k + 5] = c
-			k += 6
+	if not chunked:
+		idxs.resize((n - 1) * (n - 1) * 6)
+		var k := 0
+		for j in n - 1:
+			for i in n - 1:
+				var a := j * n + i
+				var b := a + 1
+				var c := a + n
+				var d := c + 1
+				# Godot: Vorderseite = Uhrzeigersinn (von oben, +y). Sonst wird die
+				# Oberseite weggeschnitten und man sieht das Gelände von innen.
+				idxs[k] = a
+				idxs[k + 1] = b
+				idxs[k + 2] = c
+				idxs[k + 3] = b
+				idxs[k + 4] = d
+				idxs[k + 5] = c
+				k += 6
 
 	if edge_apron:
 		_add_edge_apron(verts, norms, cols, uvs, uv2s, idxs)
@@ -258,17 +262,64 @@ func _build_mesh() -> void:
 	arrays[Mesh.ARRAY_INDEX] = idxs
 
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if chunked:
+		if edge_apron:
+			mesh = _compact_mesh(arrays)
+	else:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
 	terrain_material = ShaderMaterial.new()
 	terrain_material.shader = load("res://shaders/terrain.gdshader")
 	terrain_material.set_shader_parameter("water_level", water_level)
 
 	var mi := MeshInstance3D.new()
-	mi.name = "TerrainMesh"
 	mi.mesh = mesh
 	mi.material_override = terrain_material
-	add_child(mi)
+	if chunked:
+		# T87: Kacheln mit LOD; die Randschuerze (Gitterrand voller Aufloesung) ist ein eigenes Mesh im selben Material
+		mi.name = "EdgeApron"
+		add_child(mi)
+		chunks = TerrainChunks.new()
+		add_child(chunks)
+		chunks.build(self, terrain_material, verts, norms, cols, uvs, uv2s)
+	else:
+		mi.name = "TerrainMesh"
+		add_child(mi)
+
+## T87: Mesh nur aus den vom Index benutzten Vertices (der Randstreifen braucht nicht das ganze Gitter im Puffer).
+func _compact_mesh(arrays: Array) -> ArrayMesh:
+	var old_idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var remap := {}
+	var order: Array[int] = []
+	for v in old_idx:
+		if not remap.has(v):
+			remap[v] = order.size()
+			order.append(v)
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	var nv := PackedVector3Array()
+	var nn := PackedVector3Array()
+	var nc := PackedColorArray()
+	var nu := PackedVector2Array()
+	var nu2 := PackedVector2Array()
+	for v in order:
+		nv.append(arrays[Mesh.ARRAY_VERTEX][v])
+		nn.append(arrays[Mesh.ARRAY_NORMAL][v])
+		nc.append(arrays[Mesh.ARRAY_COLOR][v])
+		nu.append(arrays[Mesh.ARRAY_TEX_UV][v])
+		nu2.append(arrays[Mesh.ARRAY_TEX_UV2][v])
+	var ni := PackedInt32Array()
+	for v in old_idx:
+		ni.append(remap[v])
+	out[Mesh.ARRAY_VERTEX] = nv
+	out[Mesh.ARRAY_NORMAL] = nn
+	out[Mesh.ARRAY_COLOR] = nc
+	out[Mesh.ARRAY_TEX_UV] = nu
+	out[Mesh.ARRAY_TEX_UV2] = nu2
+	out[Mesh.ARRAY_INDEX] = ni
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return m
 
 ## T84: Randschuerze. Das Gelaendequadrat endet sonst abrupt (je nach Randhoehe mit einer Schnittkante ueber dem Wasser). Ein Ring ausserhalb des Gitters laeuft vom Rand
 ## nach aussen unter Wasser aus (bis EDGE_DEPTH m unter den Wasserstand, EDGE_LEN m breit), im selben Mesh
