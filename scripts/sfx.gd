@@ -8,6 +8,7 @@ const RATE := 22050
 const WIND_SECONDS := 12.0
 const STEP_VARIANTS := 4
 const SURFACES: Array[StringName] = [&"grass", &"sand", &"rock", &"water"]
+const ROW_VARIANTS := 3
 const HARVESTS: Array[StringName] = [&"wood", &"stone", &"fiber"]
 
 static func _rng(salt: String, variant: int) -> RandomNumberGenerator:
@@ -219,3 +220,21 @@ static func is_finite_all(s: PackedFloat32Array) -> bool:
 		if is_nan(v) or is_inf(v):
 			return false
 	return true
+
+## T90: Ruderschlag (0,3 s): weicher Wasserschlag (tiefpassgefiltertes Rauschen plus tiefer Plopp) und leises Knarren des Ruders.
+static func row_stroke(variant: int) -> PackedFloat32Array:
+	var r := _rng("row", variant)
+	var n := int(RATE * 0.3)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var a := _alpha(900.0 + 250.0 * float(variant))
+	var y := 0.0
+	var creak_f := 380.0 + 40.0 * float(variant)
+	for i in n:
+		var t := float(i) / float(RATE)
+		y += a * ((r.randf() * 2.0 - 1.0) - y)
+		var splash := 0.9 * y * minf(t / 0.012, 1.0) * exp(-t / 0.07)
+		var plop := 0.5 * sin(TAU * (160.0 - 70.0 * minf(t / 0.12, 1.0)) * t) * exp(-t / 0.06)
+		var creak := 0.12 * sin(TAU * creak_f * t + 6.0 * sin(TAU * 11.0 * t)) * sin(PI * clampf(t / 0.22, 0.0, 1.0))
+		s[i] = splash + plop + creak
+	return _normalize(s, 0.5)

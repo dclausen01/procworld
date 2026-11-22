@@ -11,6 +11,12 @@ const MIN_DEPTH := 0.4        ## Mindesttiefe unter dem Boot (m)
 const SHORE_SPOT_R := 8.0     ## Absetzen: Wasser hoechstens so weit vom Zielpunkt
 const EXIT_MAX_DEPTH := 0.6   ## Aussteigen: hoechstens so tief (Waten), darunter Schwimmtiefe
 const EXIT_SEARCH_R := 10.0
+const STROKE_RATE := 1.8      ## T90: Ruderschlaege je Sekunde bei voller Fahrt (skaliert mit der Fahrt)
+const SWAY_AMP := 0.03        ## T90: Wiegen: Hoehe +-3 cm
+const SWAY_PERIOD := 1.2      ## s
+const SWAY_RATE := 2.0        ## Ein-/Ausblenden der Amplitude je Sekunde (Stand: nach 0,5 s ruhig)
+
+signal stroke(uid: int, pos: Vector3)   ## T90: ein Ruderschlag (Ton)
 
 var terrain: HeightField
 var boats: Array[Dictionary] = []
@@ -46,7 +52,7 @@ func spot_near(aim: Vector3) -> Dictionary:
 # ---------------------------------------------------------------- Boote
 
 func add(uid: int, pos: Vector3, yaw: float = 0.0) -> void:
-	boats.append({"uid": uid, "pos": pos, "yaw": yaw})
+	boats.append({"uid": uid, "pos": pos, "yaw": yaw, "stroke": 0.0, "sway": 0.0, "sway_t": 0.0})
 	_spawn(boats[boats.size() - 1])
 
 func by_uid(uid: int) -> Dictionary:
@@ -85,11 +91,14 @@ func afloat(uid: int) -> bool:
 func row(uid: int, wish: Vector2, dt: float) -> Vector3:
 	var b := by_uid(uid)
 	if b.is_empty() or not afloat(uid) or wish.length() < 1e-4:
+		if not b.is_empty():
+			_settle(b, dt, false)
 		return b.get("pos", Vector3.ZERO)
 	if wish.length() > 1.0:
 		wish = wish.normalized()
 	var d := wish * ROW_SPEED * dt
 	var p: Vector3 = b["pos"]
+	var moved := false
 	for cand: Vector2 in [d, Vector2(d.x, 0.0), Vector2(0.0, d.y)]:
 		if cand.length() < 1e-6:
 			continue
@@ -98,9 +107,32 @@ func row(uid: int, wish: Vector2, dt: float) -> Vector3:
 		if in_water(nx, nz):
 			b["pos"] = Vector3(nx, terrain.water_surface_at(nx, nz), nz)
 			b["yaw"] = lerp_angle(float(b["yaw"]), atan2(-cand.x, -cand.y), minf(1.0, 6.0 * dt))
+			moved = true
 			break
+	_settle(b, dt, moved)
+	if moved:
+		b["stroke"] += STROKE_RATE * wish.length() * dt
+		if b["stroke"] >= 1.0:
+			b["stroke"] = fposmod(b["stroke"], 1.0)
+			stroke.emit(uid, b["pos"])
 	_sync(b)
 	return b["pos"]
+
+## T90: Wiegen ein-/ausblenden (rudernd an, stehend aus); beim Stehen ruht auch der Schlagtakt.
+func _settle(b: Dictionary, dt: float, rowing: bool) -> void:
+	b["sway"] = move_toward(float(b["sway"]), 1.0 if rowing else 0.0, SWAY_RATE * dt)
+	if rowing:
+		b["sway_t"] = fposmod(float(b["sway_t"]) + dt, SWAY_PERIOD)
+	else:
+		b["stroke"] = 0.0
+	_sync(b)
+
+## T90: aktueller Hoehenversatz durch das Wiegen (m).
+func sway_offset(uid: int) -> float:
+	var b := by_uid(uid)
+	if b.is_empty():
+		return 0.0
+	return SWAY_AMP * float(b["sway"]) * sin(TAU * float(b["sway_t"]) / SWAY_PERIOD)
 
 ## Aussteigepunkt: naechster Punkt (Ringe 1,5 .. EXIT_SEARCH_R) an Land oder mit Wassertiefe <= EXIT_MAX_DEPTH, sonst leer.
 func exit_spot(pos: Vector3) -> Dictionary:
@@ -196,5 +228,5 @@ func _box(parent: Node3D, c: Vector3, s: Vector3, col: Color) -> void:
 func _sync(b: Dictionary) -> void:
 	if _nodes.has(b["uid"]):
 		var n := _nodes[b["uid"]] as Node3D
-		n.position = Vector3(b["pos"].x, b["pos"].y - 0.12, b["pos"].z)
+		n.position = Vector3(b["pos"].x, b["pos"].y - 0.12 + sway_offset(b["uid"]), b["pos"].z)
 		n.rotation.y = b["yaw"]

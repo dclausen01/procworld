@@ -219,6 +219,7 @@ func _build_hud() -> void:
 	player.boats = boats
 	builder.boats = boats
 	boats.notice.connect(func(t): ui.flash(t))
+	boats.stroke.connect(feedback.on_stroke)   # T90
 	builder.vehicle_placed.connect(func(_id, uid, pos, rot): boats.add(uid, pos, rot * PI * 0.5))
 	builder.slept.connect(func(_uid):
 		var m := Builder.morning_after(time_of_day.day, time_of_day.hour)   # T70: Schlafen legt die Zeit auf den Morgen vor

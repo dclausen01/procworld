@@ -2818,6 +2818,14 @@ Abnahme:
 - Render `71_boat_rowing` und Hörprobe als WAV (`tools/sounds.sh`).
 
 
+### T90 Bericht
+- `Sfx.row_stroke(variant)` (3 Varianten): Wasserschlag + Plopp + leises Knarren, 0,30 s, Spitze 0,50, RMS 0,103, deterministisch. WAVs: `tools/sounds.sh` -> `renders/sounds/row_0..2.wav` (Hoerprobe liegt bereit, ich habe sie nicht gehoert).
+- `Boats.row()` zaehlt einen Schlagtakt (1,8/s bei voller Fahrt, proportional zur Fahrt) und sendet `stroke`; `world` verbindet es mit `Feedback.on_stroke` (2 Player, Tonhoehe/Variante wechselt). Stehen: Takt aus, 0 Schlaege.
+- Wiegen: Hoehe +-3 cm, Periode 1,2 s, wirkt auf Boot und Kamera; nach dem Stoppen in 0,5 s exakt 0.
+- Kamera bleibt: im Test 1,326 m ueber Wasser (Soll 1,3 +- 0,05; Wiegen eingerechnet).
+- Test (gruen): 5 s Vollfahrt 1,80 Schlaege/s; 3 s Stehen 0 Schlaege, Wiegen 0; halbe Fahrt 1-2 Schlaege in 2 s. `boat_check`: im echten Spiel 5 Schlaege in 3 s (1,7/s); Render `renders/71_boat_rowing.png`.
+- Hinweis: Der erste Schlag nach einem Halt kommt erst nach ~0,55 s (Takt startet bei 0).
+
 ## T91 — Ernten geht mit alten Spielständen nicht mehr (Ursache gefunden)
 
 Befund: Nach Laden eines Spielstands aus der Schnitt-Version verschwinden keine

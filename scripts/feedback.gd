@@ -29,6 +29,10 @@ var _step_next := 0
 var _harvest_player := AudioStreamPlayer.new()
 var _hit_player := AudioStreamPlayer.new()
 var hits_played := 0
+var strokes_played := 0
+var _row_streams: Array[AudioStreamWAV] = []
+var _row_players: Array[AudioStreamPlayer] = []
+var _row_next := 0
 var _wind_player := AudioStreamPlayer.new()
 var _steps := {}     ## Untergrund -> Array[AudioStreamWAV]
 var _harvests := {}  ## Sorte -> AudioStreamWAV
@@ -60,6 +64,13 @@ func _build_audio() -> void:
 		_step_players.append(sp)
 	_harvest_player.volume_db = -4.0
 	add_child(_harvest_player)
+	for v in Sfx.ROW_VARIANTS:
+		_row_streams.append(Sfx.to_stream(Sfx.row_stroke(v)))
+	for i in 2:
+		var rp := AudioStreamPlayer.new()
+		rp.volume_db = -6.0
+		add_child(rp)
+		_row_players.append(rp)
 	_hit_player.stream = Sfx.to_stream(Sfx.hit())
 	_hit_player.volume_db = -3.0
 	add_child(_hit_player)
@@ -116,6 +127,15 @@ func on_harvest(_id: int, kind: StringName, amount: int, pos: Vector3) -> void:
 		_harvest_player.stream = _harvests[snd]
 		_harvest_player.pitch_scale = 0.95 + 0.1 * fposmod(_shake_seed * 7.1, 1.0)
 		_harvest_player.play()
+
+## T90: Ruderschlag-Ton (Boats.stroke), leicht wechselnde Variante und Tonhoehe.
+func on_stroke(_uid: int, _pos: Vector3) -> void:
+	strokes_played += 1
+	var rp := _row_players[_row_next]
+	_row_next = (_row_next + 1) % _row_players.size()
+	rp.stream = _row_streams[strokes_played % _row_streams.size()]
+	rp.pitch_scale = 0.94 + 0.12 * fposmod(float(strokes_played) * 0.618, 1.0)
+	rp.play()
 
 ## T61: Trefferklang (Kreatur getroffen).
 func on_creature_hit(_i: int, killed: bool, _pos: Vector3) -> void:

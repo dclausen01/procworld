@@ -78,6 +78,10 @@ func _initialize() -> void:
 		player.step(1.0 / 60.0, Vector2(0, 1), false, false)
 	var dist := Vector2(player.position.x, player.position.z).distance_to(p0)
 	check("T74 rudert (Strecke in 3 s)", dist > 13.0 and boats.in_water(player.position.x, player.position.z), "%.1f m, %.1f m/s" % [dist, dist / 3.0])
+	# T90: Ruderschlaege im echten Spiel (Boats.stroke -> Feedback) und Blick aus dem Boot
+	check("T90 Ruderschlaege hoerbar verdrahtet (3 s Fahrt)", w.feedback.strokes_played >= 5, "%d Schlaege (%.1f/s)" % [w.feedback.strokes_played, w.feedback.strokes_played / 3.0])
+	await frames(3)
+	root.get_viewport().get_texture().get_image().save_png("res://renders/71_boat_rowing.png")
 	# Bild: Kamera 6 m hinter dem Boot, 3 m hoch
 	var cam: Camera3D = player.camera
 	var bpos: Vector3 = boats.by_uid(uid)["pos"]

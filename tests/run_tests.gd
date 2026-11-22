@@ -4394,6 +4394,44 @@ func _test_boat() -> void:
 			pl.step(1.0 / 60.0, Vector2(0, 1), false, false)
 		speeds[mode] = Vector2(pl.position.x, pl.position.z).distance_to(p0) / 3.0
 	_expect(speeds["row"] >= 2.0 * speeds["swim"] and absf(speeds["row"] - Boats.ROW_SPEED) < 0.2, "T74: Rudern %.2f m/s, Schwimmen %.2f m/s (Faktor %.1f)" % [speeds["row"], speeds["swim"], speeds["row"] / speeds["swim"]])
+	# --- T90: Ruderschlaege, Wiegen, Kamerahoehe, Klang
+	pl.riding = -1
+	boats.boats.clear()
+	var ssurf := f.water_surface_at(deep.x, deep.y)
+	boats.add(91, Vector3(deep.x, ssurf, deep.y), 0.0)
+	pl.position = Vector3(deep.x, ssurf, deep.y)
+	pl.yaw = -PI * 0.5
+	pl.eye_height = PlayerController.EYE_HEIGHT
+	_expect(pl.board_boat(91), "T90: Einsteigen")
+	var strokes := [0]
+	boats.stroke.connect(func(_u, _p): strokes[0] += 1)
+	var lo := 0.0
+	var hi := 0.0
+	for i in 300:   # 5 s volle Fahrt
+		pl.step(1.0 / 60.0, Vector2(0, 1), false, false)
+		var so := boats.sway_offset(91)
+		lo = minf(lo, so)
+		hi = maxf(hi, so)
+	var cam_h := pl.position.y + pl.camera.position.y - f.water_surface_at(pl.position.x, pl.position.z)
+	var rate := float(strokes[0]) / 5.0
+	_expect(rate >= 1.5, "T90: Schlagrate %.2f/s (mind. 1,5)" % rate)
+	_expect(hi <= Boats.SWAY_AMP + 1e-4 and lo >= -Boats.SWAY_AMP - 1e-4 and hi - lo > 0.04, "T90: Wiegen %.3f..%.3f m (Amplitude %.1f cm)" % [lo, hi, (hi - lo) * 50.0])
+	_expect(absf(cam_h - 1.3) <= 0.05, "T90: Kamerahoehe im Boot %.3f m ueber Wasser" % cam_h)
+	var n_before: int = strokes[0]
+	var p_stand := pl.position
+	for i in 180:   # 3 s stehen
+		pl.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	_expect(strokes[0] == n_before and boats.sway_offset(91) == 0.0 and Vector2(pl.position.x - p_stand.x, pl.position.z - p_stand.z).length() < 0.01, "T90: Stehen: %d Schlaege, Wiegen %.4f" % [strokes[0] - n_before, boats.sway_offset(91)])
+	for i in 120:   # halbe Fahrt, 2 s: Takt 0,9/s, erster Schlag nach ~1,1 s
+		pl.step(1.0 / 60.0, Vector2(0, 0.5), false, false)
+	var n_half: int = strokes[0] - n_before
+	_expect(n_half >= 1 and n_half <= 2, "T90: halbe Fahrt %d Schlaege in 2 s" % n_half)
+	var rs := Sfx.row_stroke(0)
+	var dur := float(rs.size()) / float(Sfx.RATE)
+	_check_wave("row_stroke", rs, 0.03, 0.6)
+	_expect(dur >= 0.15 and dur <= 0.4 and Sfx.peak(rs) <= 0.6 and rs == Sfx.row_stroke(0) and rs != Sfx.row_stroke(1), "T90: Ruderschlag %.2f s, Spitze %.2f, RMS %.3f" % [dur, Sfx.peak(rs), Sfx.rms(rs)])
+	pl.riding = -1
+	print("INFO T90: Schlagrate %.2f/s, Wiegen %.3f..%.3f m, Kamera %.3f m, Ton %.2f s Spitze %.2f RMS %.3f" % [rate, lo, hi, cam_h, dur, Sfx.peak(rs), Sfx.rms(rs)])
 	# --- Aussteigen: mitten im Wasser nicht, am Ufer in seichtes Wasser/Land
 	pl.riding = -1
 	boats.boats.clear()
