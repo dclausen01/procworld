@@ -2871,7 +2871,11 @@ Abnahme:
 - Test bei 1120 × 720 und 1280 × 720: Panel vollständig im Bild, kein horizontaler
   Überlauf (`rect.right <= innerWidth`, Zahlen im Bericht).
 - Test: Mit 20+ Rezepten (Testrezept-Daten) ist jede Karte per Scrollen
-  erreichbar.
+  erreichbar — **ausdrücklich auch das Boot** (Stufe „Verwitterte Karte", letzte
+  Spalte rechts). Befund von Dennis (22.11.2026): Das Boot war nicht anwählbar,
+  vermutlich weil es rechts aus dem Panel lief.
+- Das Boot ist **auswählbar und setzbar**, sobald die Verwitterte Karte gefunden
+  ist (Eingabetest: im Panel anwählen, im Baumodus setzen).
 - Render `72_panel_layout` bei beiden Auflösungen.
 
 ### T91 Bericht
