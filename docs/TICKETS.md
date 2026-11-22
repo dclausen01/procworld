@@ -2816,3 +2816,60 @@ Abnahme:
   (Absicherung gegen versehentliche Änderung).
 - Wiegen messbar (Amplitude im Bericht), beim Stehen 0.
 - Render `71_boat_rowing` und Hörprobe als WAV (`tools/sounds.sh`).
+
+
+## T91 — Ernten geht mit alten Spielständen nicht mehr (Ursache gefunden)
+
+Befund: Nach Laden eines Spielstands aus der Schnitt-Version verschwinden keine
+Ernteknoten mehr, die Axt wirkt nicht, bei E zittert das Objekt nur.
+
+**Ursache (im Code belegt):** T69 hat ein Inventarlimit eingeführt
+(`Inventory.BASE_CAP = 60`). `is_full()` meldet voll, sobald der Bestand das Limit
+erreicht. In `Gathering.harvest()` und `harvest_id()` steht ganz am Anfang:
+
+```
+if inventory.is_full(kind): inventory_full.emit(kind); return -1
+```
+
+Ein Spielstand aus der Zeit **vor** dem Limit enthält aber weit mehr als 60
+(Holz 93, Stein 278, Faser 57) — damit gilt jedes Material dauerhaft als voll und
+Ernten ist unmöglich. Die Wackel-Animation startet vor dieser Prüfung, daher sieht
+es aus, als würde etwas passieren.
+
+Ziel:
+1. **Altbestand nie in eine Sackgasse führen:** Beim Laden gilt als Kapazität
+   mindestens der vorhandene Bestand (`cap = max(Limit, Bestand)`). Man kann
+   weiter ernten, sobald man unter das Limit kommt.
+2. **Klarer Hinweis statt Stille:** Ist das Inventar voll, sagt das HUD es
+   deutlich („Inventar voll (60) — Lagerkiste bauen") und die Animation startet
+   gar nicht erst.
+3. **Limit bleibt spürbar:** Neue Welten starten wie bisher bei 60.
+
+Abnahme:
+- Test: Spielstand mit Holz 93 laden → Ernten funktioniert (Faser +2), kein
+  Dauerblock; Kapazität im Bericht (mindestens 93).
+- Test: Frische Welt, Holz auf 60 → Ernten blockiert, HUD-Grund gesetzt, keine
+  Animation.
+- Test: Lagerkiste erhöht die Kapazität wie bisher (T69-Checks grün).
+- Kein Materialverlust beim Laden; `add()` schneidet weiterhin bei der Kapazität.
+
+## T92 — Rezept-Panel: Layout und Scrollen
+
+Befund: Das Panel ist zu breit und lässt sich nicht nach links scrollen; bei
+vielen Rezepten wird es unübersichtlich.
+
+Ziel: Ein Layout, das mit der Rezeptzahl wächst, ohne seitlich aus dem Bild zu
+laufen.
+
+Vorgehen (Vorschlag, im Bericht zu belegen):
+- **Zwei bis drei Spalten mit vertikalem Scrollen je Stufe** statt immer mehr
+  Spalten nebeneinander.
+- Panelbreite fest an die Fensterbreite gebunden (max. 90 %), Höhe 80 %.
+- Mausrad und Pfeiltasten scrollen; die gewählte Karte bleibt sichtbar.
+
+Abnahme:
+- Test bei 1120 × 720 und 1280 × 720: Panel vollständig im Bild, kein horizontaler
+  Überlauf (`rect.right <= innerWidth`, Zahlen im Bericht).
+- Test: Mit 20+ Rezepten (Testrezept-Daten) ist jede Karte per Scrollen
+  erreichbar.
+- Render `72_panel_layout` bei beiden Auflösungen.
