@@ -51,6 +51,7 @@ func _initialize() -> void:
 	_test_floor_clips()
 	_test_season_switch_cover()
 	_test_carpenter_branch()
+	_test_t91_legacy_stock()
 	_test_bed()
 	_test_explore()
 	_test_flower_patches()
@@ -4541,6 +4542,49 @@ func _test_bed() -> void:
 		ok = ok and m["day"] == c[2] and is_equal_approx(m["hour"], 6.0)
 	_expect(ok, "T70: Uhrzeit nach dem Schlafen")
 	b.free()
+
+## T91: Altbestand ueber dem Limit blockiert das Ernten nicht dauerhaft; frische Welt bleibt bei 60.
+func _test_t91_legacy_stock() -> void:
+	var w := _sg_world(1337)
+	var inv: Inventory = w["inv"]
+	var g: Gathering = w["g"]
+	inv.base_cap = Inventory.BASE_CAP
+	inv.items = {&"wood": 93, &"stone": 278, &"fiber": 57}
+	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], inv, w["b"], g)
+	var w2 := _sg_world(1337)
+	var inv2: Inventory = w2["inv"]
+	inv2.base_cap = Inventory.BASE_CAP
+	_expect(Savegame.apply(Savegame.parse(Savegame.to_text(d))["data"], w2["pl"], w2["tod"], inv2, w2["b"], w2["g"]) == "", "T91: apply")
+	_expect(inv2.count(&"wood") == 93 and inv2.count(&"stone") == 278 and inv2.count(&"fiber") == 57, "T91: kein Materialverlust")
+	_expect(inv2.capacity_for(&"wood") >= 93 and inv2.capacity_for(&"stone") >= 278 and inv2.capacity_for(&"fiber") == 60, "T91: Kapazitaet Holz %d Stein %d Faser %d" % [inv2.capacity_for(&"wood"), inv2.capacity_for(&"stone"), inv2.capacity_for(&"fiber")])
+	var g2: Gathering = w2["g"]
+	g2.inventory = inv2
+	var fid := -1
+	for i in g2.kinds.size():
+		if g2.kinds[i] == &"fiber":
+			fid = i
+			break
+	var f0 := inv2.count(&"fiber")
+	_expect(fid >= 0 and g2.harvest_id(fid) == fid and inv2.count(&"fiber") == f0 + Gathering.YIELD[&"fiber"], "T91: Ernte mit Altbestand (Faser %d -> %d)" % [f0, inv2.count(&"fiber")])
+	_expect(inv2.add(&"wood", 5) == 0 and inv2.count(&"wood") == 93, "T91: add schneidet bei Kapazitaet")
+	inv2.items[&"wood"] = 80
+	_expect(inv2.add(&"wood", 30) == 13 and inv2.count(&"wood") == 93, "T91: nach Verbrauch bis zur alten Kapazitaet auffuellbar")
+	# frische Welt: 60 blockiert, Signal, keine Animation (begin_work liefert -1, kein _work)
+	var w3 := _sg_world(1337)
+	var inv3: Inventory = w3["inv"]
+	inv3.base_cap = Inventory.BASE_CAP
+	inv3.items = {&"wood": 60}
+	var g3: Gathering = w3["g"]
+	g3.inventory = inv3
+	var sig := []
+	g3.inventory_full.connect(func(k): sig.append(k))
+	var wid := -1
+	for i in g3.kinds.size():
+		if g3.kinds[i] == &"wood":
+			wid = i
+			break
+	_expect(inv3.capacity_for(&"wood") == 60 and g3.begin_work(wid) < 0.0 and not g3.is_working() and sig == [&"wood"] and g3.harvest_id(wid) == -1, "T91: frische Welt, Holz 60 blockiert (%s)" % str(sig))
+	print("INFO T91: Altbestand Holz 93/Stein 278/Faser 57 -> Kapazitaet %d/%d/%d" % [inv2.capacity_for(&"wood"), inv2.capacity_for(&"stone"), inv2.capacity_for(&"fiber")])
 
 ## T69: Zweig BAUEN: Treppe (begehbar auf 3 m Hoehe), Lagerkiste (Inventarlimit), Kamin (Licht, Rauch, Waerme); alles nur mit Zimmermannsplan.
 func _test_carpenter_branch() -> void:

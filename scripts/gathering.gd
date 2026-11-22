@@ -199,6 +199,9 @@ func advance(dt: float) -> void:
 func begin_work(id: int) -> float:
 	if id < 0 or regrow_at[id] > 0.0 or not _work.is_empty():
 		return -1.0
+	if inventory != null and inventory.is_full(kinds[id]):
+		inventory_full.emit(kinds[id])   # T91: Grund melden, keine Animation
+		return -1.0
 	var d := hand.harvest_time(kinds[id]) if hand != null else 0.0
 	_work = {"id": id, "left": d, "total": d}
 	if hand != null:

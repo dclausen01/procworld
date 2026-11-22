@@ -12,11 +12,26 @@ const CAPPED: Array[StringName] = [&"wood", &"stone", &"fiber"]
 var base_cap := -1
 var cap_bonus := 0
 
+## T91: Bestand aus Spielstaenden vor dem Limit (z. B. Holz 93) -> je Material mindestens dieser Bestand als Kapazitaet.
+var legacy_cap := {}
+
 func capacity() -> int:
 	return -1 if base_cap < 0 else base_cap + cap_bonus
 
+## Kapazitaet fuer ein Material: max(Limit, beim Laden vorgefundener Altbestand).
+func capacity_for(material: StringName) -> int:
+	var c := capacity()
+	return c if c < 0 else maxi(c, int(legacy_cap.get(material, 0)))
+
+## Nach dem Laden aufrufen: merkt Bestand ueber dem Limit als Kapazitaet, es geht nichts verloren.
+func adopt_stock() -> void:
+	legacy_cap.clear()
+	for m in CAPPED:
+		if capacity() >= 0 and count(m) > capacity():
+			legacy_cap[m] = count(m)
+
 func is_full(material: StringName) -> bool:
-	return capacity() >= 0 and material in CAPPED and count(material) >= capacity()
+	return capacity() >= 0 and material in CAPPED and count(material) >= capacity_for(material)
 
 func count(material: StringName) -> int:
 	return items.get(material, 0)
@@ -25,7 +40,7 @@ func count(material: StringName) -> int:
 func add(material: StringName, amount: int) -> int:
 	var n := maxi(amount, 0)
 	if capacity() >= 0 and material in CAPPED:
-		n = clampi(capacity() - count(material), 0, n)
+		n = clampi(capacity_for(material) - count(material), 0, n)
 	items[material] = count(material) + n
 	return n
 

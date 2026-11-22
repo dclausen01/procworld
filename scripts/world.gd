@@ -229,7 +229,7 @@ func _build_hud() -> void:
 		if not slept_in.is_empty() and Recipes.find(slept_in["id"]).get("heals", false):
 			vitals.restore()   # T76: Pilzbett fuellt die Herzen auf
 		_toast("Gut geschlafen - Bett als Aufwachpunkt gemerkt"))
-	gathering.inventory_full.connect(func(k): ui.flash("Inventar voll: %s (Lagerkiste erhoeht das Limit)" % GameUi.MAT_NAMES.get(k, str(k))))
+	gathering.inventory_full.connect(func(k): ui.flash("Inventar voll (%d) - %s: Lagerkiste bauen" % [inventory.capacity_for(k), GameUi.MAT_NAMES.get(k, str(k))]))
 	ui.quest = quest
 	ui.pois = pois
 	debug_panel = DebugPanel.new()

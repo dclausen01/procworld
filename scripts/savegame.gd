@@ -161,6 +161,7 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 	inv.items.clear()
 	for k in d["inventory"]:
 		inv.items[StringName(k)] = int(d["inventory"][k])
+	inv.adopt_stock()   # T91: Altbestand ueber dem Limit bleibt Kapazitaet
 	if hand != null:
 		hand.owned.clear()
 		var hd: Dictionary = d.get("hand", {})   # aeltere Spielstaende ohne Feld: keine Werkzeuge

@@ -2873,3 +2873,8 @@ Abnahme:
 - Test: Mit 20+ Rezepten (Testrezept-Daten) ist jede Karte per Scrollen
   erreichbar.
 - Render `72_panel_layout` bei beiden Auflösungen.
+
+### T91 Bericht
+- `Inventory.capacity_for()` = max(Limit, Altbestand beim Laden); `adopt_stock()` in `Savegame.apply`. Altstand Holz 93/Stein 278/Faser 57 -> Kapazitaet 93/278/60, kein Materialverlust, Faser-Ernte funktioniert.
+- `begin_work` meldet bei vollem Material `inventory_full` ohne Animation; HUD: „Inventar voll (60) - Holz: Lagerkiste bauen“.
+- Test `_test_t91_legacy_stock` gruen, T69-Checks gruen. Offen: Axt-Schwung per Linksklick startet weiterhin.
