@@ -138,15 +138,32 @@ func _initialize() -> void:
 	check("T63n Fortschrittsring im Bild", pr > 0.3 and d_ring > 100 and ring_px(rest) == 0, "Fortschritt %.2f, %d Ringpixel (Ruhe %d)" % [pr, d_ring, ring_px(rest)])
 	var sc := cam.unproject_position(tp + Vector3(0, 0.5, 0))
 	var obj := Rect2i(int(sc.x) - 70, int(sc.y) - 70, 140, 140).intersection(Rect2i(0, 0, 1280, 720))
-	# Wackeln: zwei Bilder bei verschiedener Wackelphase unterscheiden sich am Objekt
+	# Wackeln: T94 misst die Bewegung selbst (Neigung des Instanz-Transforms im MultiMesh), Pixel sind nur Zusatzbeleg.
+	var slot: Array = w.vegetation.slot_of(&"fiber", g.indices[best])
+	var rest_up: Vector3 = (slot[0].multimesh.get_instance_transform(slot[1]) as Transform3D).basis.y.normalized()
+	var tilt := func() -> float:
+		var up: Vector3 = (slot[0].multimesh.get_instance_transform(slot[1]) as Transform3D).basis.y.normalized()
+		return acos(clampf(up.dot(rest_up), -1.0, 1.0))
 	g.advance_work(0.03)
 	var wob_a := g.wobble_angle
+	var tilt_a: float = tilt.call()
 	var w1: Image = await shot()
 	g.advance_work(0.05)
 	var wob_b := g.wobble_angle
+	var tilt_b: float = tilt.call()
 	var w2: Image = await shot()
 	var d_obj := diff_count(w1, w2, obj)
-	check("T63n Zielobjekt wackelt im Bild", absf(wob_a - wob_b) > 0.01 and d_obj > 30, "Ausschlag %.3f -> %.3f rad, %d Pixel am Objekt" % [wob_a, wob_b, d_obj])
+	var swing := absf(tilt_a - tilt_b)
+	check("T63n Zielobjekt wackelt (Neigung des Objekts)", absf(wob_a - wob_b) > 0.01 and swing > 0.01 and maxf(tilt_a, tilt_b) > 0.01, "Ausschlag %.3f -> %.3f rad (Eingabe), Neigung im Bild-Objekt %.4f -> %.4f rad, Schwingung %.4f rad; Zusatzbeleg %d Pixel am Objekt" % [wob_a, wob_b, tilt_a, tilt_b, swing, d_obj])
+	# Gegenprobe: ist die Weitergabe des Wackelns an die Vegetation abgeschaltet, muss dieselbe Pruefung rot werden
+	var veg_saved: Vegetation = g.vegetation
+	g.vegetation = null
+	g.advance_work(0.04)
+	var off_a: float = tilt.call()
+	g.advance_work(0.05)
+	var off_b: float = tilt.call()
+	g.vegetation = veg_saved
+	check("T94 Gegenprobe: Pruefung erkennt abgeschaltetes Wackeln", absf(off_a - off_b) <= 0.01 and not (absf(off_a - off_b) > 0.01 and maxf(off_a, off_b) > 0.01), "Schwingung ohne Weitergabe %.5f rad (Grenze 0,01)" % absf(off_a - off_b))
 	g._unhandled_input(InputEventKey.new())   # (kein Effekt: Taste unbestimmt)
 	var e_up := InputEventKey.new()
 	e_up.physical_keycode = KEY_E
