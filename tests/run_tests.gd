@@ -61,6 +61,7 @@ func _initialize() -> void:
 	_test_world_edge()
 	_test_lake_edge()
 	_test_hand_view_shader()
+	await _test_map_live_marker()
 	_test_variety()
 	_test_door_press()
 	_test_bevel()
@@ -7606,3 +7607,57 @@ func _test_hand_view_shader() -> void:
 				other += 1
 	_expect(meshes >= 8 and other == 0, "T101: Handmodell-Teile ohne Ansichts-Shader: %d von %d" % [other, meshes])
 	cam.queue_free()
+
+
+## T102: Karte offen, 3 s laufen: der Spielerpunkt folgt in Echtzeit (Pixel = Weg des Spielers auf der Karte), ohne Spruenge ueber 20 % der Kartengroesse je Bild;
+## das Kartenbild frischt gedrosselt auf, wenn sich die Aufdeckung aendert (auch ueber Aufdeckzellen- und Kachelgrenzen hinweg).
+func _test_map_live_marker() -> void:
+	var f := _field(1337)
+	var sp := f.find_spawn()
+	var p := _player(f, sp.x, sp.y)
+	var em := ExploreMap.new(f.config.size_m)
+	em.reveal(sp.x, sp.y)
+	var mv := MapView.new()
+	mv.map = em
+	mv.field = f
+	mv.player = p
+	root.add_child(p)
+	root.add_child(mv)
+	await process_frame
+	mv.open()
+	var start := mv.player_px()
+	var prev := start
+	var worst_jump := 0.0
+	var seen0 := mv._revealed_seen
+	# Richtung mit dem laengsten Weg in 3 s (an Land, ohne Hang/Wasser)
+	var best_yaw := 0.0
+	var best_len := -1.0
+	for d in 8:
+		var probe := _player(f, sp.x, sp.y)
+		probe.yaw = d * PI / 4.0
+		for k in 180:
+			probe.step(1.0 / 60.0, Vector2(0, 1), false, false)
+		var l := Vector2(probe.position.x - sp.x, probe.position.z - sp.y).length()
+		if l > best_len:
+			best_len = l
+			best_yaw = probe.yaw
+	p.yaw = best_yaw
+	var consistent := true
+	for k in 180:
+		p.step(1.0 / 60.0, Vector2(0, 1), false, false)
+		em.reveal(p.global_position.x, p.global_position.z)
+		mv._process(1.0 / 60.0)
+		var q := mv.player_px()
+		worst_jump = maxf(worst_jump, q.distance_to(prev))
+		prev = q
+		if q.distance_to(em.px_of(p.global_position.x, p.global_position.z)) > 0.001:
+			consistent = false
+	var moved_m := Vector2(p.global_position.x - sp.x, p.global_position.z - sp.y).length()
+	var moved_px := prev.distance_to(start)
+	var want_px := moved_m / f.config.size_m * ExploreMap.IMG
+	_expect(moved_m > 3.0 and absf(moved_px - want_px) < 0.5 and consistent, "T102: Punkt %.2f px, Spielerweg %.1f m = %.2f px" % [moved_px, moved_m, want_px])
+	_expect(worst_jump <= ExploreMap.IMG * 0.2, "T102: groesster Sprung %.2f px je Bild" % worst_jump)
+	_expect(mv._revealed_seen != seen0 and mv._revealed_seen == em.revealed_count(), "T102: Kartenbild nicht aufgefrischt (%d gegen %d)" % [mv._revealed_seen, em.revealed_count()])
+	print("INFO T102: 3 s Laufen %.1f m = %.2f px (Soll %.2f), groesster Sprung %.2f px/Bild (Grenze %.0f), Aufdeckung %d -> %d Zellen" % [moved_m, moved_px, want_px, worst_jump, ExploreMap.IMG * 0.2, seen0, mv._revealed_seen])
+	mv.queue_free()
+	p.queue_free()

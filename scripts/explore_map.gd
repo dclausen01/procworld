@@ -77,7 +77,7 @@ func px_of(x: float, z: float) -> Vector2:
 	return Vector2((x / size_m + 0.5) * IMG, (z / size_m + 0.5) * IMG)
 
 ## Kartenbild aus der Hoehenkarte. Aufgedeckt: Wasser (blau, tiefer dunkler), Land nach Hoehe (gruen, braun, Fels, Schnee) mit Hangschattierung.
-func render(field: HeightField, marks: Array[Dictionary], yaw: float = 0.0) -> Image:
+func render(field: HeightField, marks: Array[Dictionary], yaw: float = 0.0, draw_player: bool = true) -> Image:
 	var img := Image.create(IMG, IMG, false, Image.FORMAT_RGBA8)
 	var step := size_m / IMG
 	for py in IMG:
@@ -106,6 +106,8 @@ func render(field: HeightField, marks: Array[Dictionary], yaw: float = 0.0) -> I
 			&"build":
 				_dot(img, p, 3, Color(0.95, 0.45, 0.15), Color(0.2, 0.08, 0.0))
 			&"player":
+				if not draw_player:
+					continue   # T102: MapView zeichnet den Punkt live als eigenes Overlay
 				_dot(img, p, 5, Color(0.95, 0.15, 0.15), Color.WHITE)
 				# Blickrichtung: Strich in Blickrichtung (Norden = -z, yaw wie PlayerController)
 				var f := Vector2(-sin(yaw), -cos(yaw))

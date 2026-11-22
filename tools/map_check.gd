@@ -22,6 +22,18 @@ func key(code: Key) -> void:
 	Input.parse_input_event(ev)
 	await frames(3)
 
+## Schwerpunkt der roten Pixel (Spielerpunkt) im Bild, (-1, -1) wenn keiner.
+func red_center(img: Image) -> Vector2:
+	var sum := Vector2.ZERO
+	var n := 0
+	for y in range(0, img.get_height()):
+		for x in range(0, img.get_width()):
+			var c := img.get_pixel(x, y)
+			if c.r > 0.9 and c.g < 0.25 and c.b < 0.25:
+				sum += Vector2(x, y)
+				n += 1
+	return sum / float(n) if n > 0 else Vector2(-1, -1)
+
 func _initialize() -> void:
 	var w = load("res://scenes/world.tscn").instantiate()
 	root.add_child(w)
@@ -73,6 +85,16 @@ func _initialize() -> void:
 				dark += 1
 	check("T71 Karte zeigt aufgedeckte Gegend (Bildanteil heller Pixel)", lit > 2500, "%d helle von %d Stichproben, %.1f %% der Zellen aufgedeckt" % [lit, lit + dark, frac * 100.0])
 	check("T71 Marker: POI, Bau, Spieler", w.map_view.marker_count >= 3, "%d Marker" % w.map_view.marker_count)
+	# T102: Punkt folgt live. Spieler (Physik laeuft nicht) versetzen, Karte bleibt offen: roter Punkt im Bild wandert mit
+	var red0 := red_center(img)
+	var before := player.global_position
+	player.place_at(before.x + 60.0, before.z + 40.0)
+	await frames(4)
+	var img2: Image = root.get_viewport().get_texture().get_image()
+	img2.save_png("res://renders/81_map_live.png")
+	var red1 := red_center(img2)
+	var want: Vector2 = Vector2(60.0, 40.0) / w.terrain.config.size_m * float(ExploreMap.IMG)
+	check("T102 roter Punkt folgt dem Spieler bei offener Karte", red0.x >= 0.0 and red1.x >= 0.0 and ((red1 - red0) - want).length() < 3.0, "Bild %s -> %s (Soll Versatz %s)" % [str(red0), str(red1), str(want)])
 	await key(KEY_M)
 	check("T71 M schliesst die Karte", not w.map_view.is_open, "")
 	quit(1 if fails > 0 else 0)

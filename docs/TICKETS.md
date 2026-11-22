@@ -3146,6 +3146,13 @@ Abnahme:
 - Läuft man über eine Kachelgrenze, bleibt die Karte korrekt ausgerichtet.
 - Karte bleibt bedienbar (Scrollen/Zoomen unverändert).
 
+### T102 Bericht
+
+**Ursache:** `MapView.refresh()` lief nur in `open()`. Der rote Punkt war als Pixel ins Kartenbild gezeichnet; bei offener Karte (Bewegung ist dabei nicht gesperrt) blieb er auf der Position vom Oeffnen stehen.
+**Aenderung:** `ExploreMap.render(..., draw_player)`: `MapView` laesst den Spielermarker aus dem Bild weg und zeichnet Punkt + Blickstrich als eigenes Overlay (`_you`, `_draw_you`), jedes Bild neu aus `player.global_position` / `yaw`. Das Kartenbild (Aufdeckung, Bauten) wird hoechstens 1 x je Sekunde und nur bei geaenderter Aufdeckung neu gerendert (`_process`). Scrollen/Zoomen gibt es in der Karte nicht, daran aendert sich nichts; Kartenbild und Punkt teilen dieselbe Abbildung `px_of`, es gibt keine Kachelgrenzen zu beruecksichtigen.
+**Messung:** Test `_test_map_live_marker` (Karte offen, 3 s Laufen, Richtung mit dem laengsten Weg): 15,2 m Weg = **5,29 px** auf der Karte (Soll 5,29, gleich), groesster Sprung 0,04 px je Bild (Grenze 77 px = 20 %), Aufdeckung 52 -> 60 Zellen, Kartenbild aufgefrischt. Echtbild `tools/map_check.sh` (`81_map_live.png`): Spieler um (60, 40) m versetzt, roter Punkt im Screenshot wandert von (640,7 / 359,6) nach (662,3 / 373,5) = Versatz (21,6 / 13,9) gegen Soll (20,9 / 14,0). `tools/test.sh` gruen.
+**Grenzen:** Das Kartenbild frischt mit bis zu 1 s Verzug auf (neu aufgedeckte Gegend erscheint erst dann); der Punkt selbst ist ohne Verzug.
+
 ## T103 — Gipfel runder, weniger Schroffgrate
 
 Wunsch: Die Anzahl echt schroffer Gipfel etwas reduzieren, mehr abgerundete
