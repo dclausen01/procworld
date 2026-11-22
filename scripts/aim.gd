@@ -55,4 +55,8 @@ static func resolve(origin: Vector3, dir: Vector3, gathering: Gathering, builder
 		var p := builder.aimed_piece(origin, dir)
 		if p["uid"] >= 0 and p["t"] < best["t"]:
 			best = {"kind": p["kind"], "id": p["uid"], "t": p["t"]}
+		# T89: Tueren zusaetzlich im Zielkegel (schmal und schwer zu treffen); die naechste Tuer im Kegel gewinnt gegen weiter entfernte Ziele
+		var dv := builder.door_in_view(origin, dir)
+		if dv["uid"] >= 0 and (best["kind"] != &"door" or dv["t"] < best["t"]) and dv["t"] <= best["t"]:
+			best = {"kind": &"door", "id": dv["uid"], "t": dv["t"]}
 	return best

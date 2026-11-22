@@ -58,6 +58,7 @@ func _initialize() -> void:
 	_test_seasonal_materials()
 	_test_gentle_terrain()
 	_test_variety()
+	_test_door_press()
 	await _test_climbing()
 	await _test_wax_seasons()
 	_test_walltorch()
@@ -2870,10 +2871,12 @@ func _test_doorleaf_input() -> void:
 	_press_key(KEY_E)
 	_expect(b.piece_by_uid(uid)["open"] == true and toggled.size() == 1, "T38: E ausser Reichweite schaltet")
 	# --- Zumachen im Durchgang wird abgelehnt
+	b.advance_doors(0.5)   # T89: Sperrzeit nach dem Oeffnen (0,4 s) verstreichen lassen
 	player.place_at(P.x, P.z)
 	_press_key(KEY_E)
 	_expect(b.piece_by_uid(uid)["open"] == true and notices.size() == 1 and "klemmt" in notices[0] and toggled.size() == 1, "T38: Zumachen im Durchgang nicht abgelehnt (Meldungen %s)" % str(notices))
 	player.place_at(P.x, P.z + 1.2)
+	b.advance_doors(0.5)
 	_press_key(KEY_E)
 	_expect(b.piece_by_uid(uid)["open"] == false and toggled.size() == 2, "T38: E schliesst nicht (nach Verlassen des Durchgangs)")
 	for k in 15:
@@ -2907,6 +2910,7 @@ func _test_doorleaf_input() -> void:
 	var wood_now := inv.count(&"wood")
 	player.place_at(P.x + 0.5, P.z + 1.5)
 	player.camera.look_at(P + Vector3(0, 1.2, 0))   # T54-Nachtrag: E wirkt auf das Objekt unter dem Kreuz
+	b.advance_doors(0.5)   # T89: Sperrzeit
 	_press_key(KEY_E)
 	_expect(b.piece_by_uid(uid)["open"] == true and inv.count(&"wood") == wood_now and g.is_ready(0), "T38: E neben der Tuer erntet statt zu schalten (Holz %d -> %d)" % [wood_now, inv.count(&"wood")])
 	b.toggle_door(uid)   # wieder zu (API), fuer die Gegenprobe
@@ -2929,6 +2933,7 @@ func _test_doorleaf_input() -> void:
 	player.place_at(P.x, P.z + 1.5)
 	player.camera.look_at(P + Vector3(0, 1.2, 0))
 	b.piece_by_uid(uid)["open"] = false
+	b.advance_doors(0.5)
 	_press_key(KEY_E)
 	_expect(b.piece_by_uid(uid)["open"] == true and b.piece_by_uid(uid2)["open"] == false, "T38: Schalten von Tuer A beruehrt Tuer B (%s/%s)" % [b.piece_by_uid(uid)["open"], b.piece_by_uid(uid2)["open"]])
 	for k in 15:
@@ -3848,6 +3853,64 @@ func _test_climbing() -> void:
 	_expect(pw.position.z == z0 and not pw.climbing, "T78: Klettern im Wasser moeglich")
 	pw.free()
 	print("INFO T78: Laufen %.2f m/s, Klettern an 55 Grad %.2f m/s (Faktor %.2f, Ausdauer gibt es nicht), Grenze 65 Grad: 64 Grad geht (%.1f m in 2 s), 70 Grad nicht" % [walk_speed, gear_speed, gear_speed / walk_speed, edge["dz"]])
+
+## T89: Tuer reagiert sofort (Zustand im selben Aufruf), Zielkegel (4 m, 20 Grad, beide Seiten), Sperrzeit 0,4 s, Knauf (ein Mesh).
+func _test_door_press() -> void:
+	var f := _field(1337)
+	var sq := _flat_square(f)
+	var ox := snappedf(sq.x, 2.0)
+	var oz := snappedf(sq.y, 2.0)
+	var h := f.height_at(ox, oz)
+	var b := _builder(f)
+	b.inventory.items = {&"wood": 80, &"fiber": 10}
+	var uw := b.place(&"wall", Vector3(ox, h, oz), 0)
+	var ud := b.place(&"door", Vector3(ox, h, oz), 0)
+	var ul := b.place(&"doorleaf", Vector3(ox, h, oz), 0)
+	_expect(uw > 0 and ul > 0, "T89: Tuer aufgebaut (%s)" % b.message)
+	var dp: Vector3 = b.piece_by_uid(ul)["pos"]
+	# 1) Zustand im selben Aufruf, Kollision folgt ohne Animation
+	_expect(not bool(b.piece_by_uid(ul).get("open", false)), "T89: Tuer startet offen")
+	var closed_box: Dictionary = b.boxes_of(b.piece_by_uid(ul)).back()
+	var pressed := b.press_door(ul)
+	var now_open := bool(b.piece_by_uid(ul).get("open", false))
+	var open_box: Dictionary = b.boxes_of(b.piece_by_uid(ul)).back()
+	_expect(pressed and now_open and open_box != closed_box, "T89: Zustand nicht im selben Aufruf (offen %s, Kollisionsbox gewechselt %s)" % [now_open, open_box != closed_box])
+	_expect(is_zero_approx(float(b.door_angle(ul))), "T89: Drehung springt statt zu animieren (Winkel %.2f direkt nach dem Druck)" % float(b.door_angle(ul)))   # Zustand sofort, Winkel nur Optik
+	# 2) Sperrzeit: Doppeldruck im Abstand 0,1 s schaltet einmal, nach 0,4 s wieder
+	b.advance_doors(0.1)
+	var second := b.press_door(ul)
+	_expect(not second and bool(b.piece_by_uid(ul).get("open", false)), "T89: zweiter Druck nach 0,1 s schaltet zurueck")
+	b.advance_doors(0.35)
+	var third := b.press_door(ul)
+	_expect(third and not bool(b.piece_by_uid(ul).get("open", false)), "T89: Druck nach 0,45 s schaltet nicht")
+	b.advance_doors(0.5)
+	# 3) Zielkegel: 4 m und 20 Grad neben der Mitte, von vorn und hinten
+	var center := dp + Vector3(0, 1.5, 0)
+	var seen := []
+	for side in [1.0, -1.0]:
+		var cam := center + Vector3(0.0, 0.2, 4.0 * side)
+		var to_c := (center - cam).normalized()
+		for dev in [0.0, 20.0, -20.0, 24.0]:
+			var dir := to_c.rotated(Vector3.UP, deg_to_rad(dev))
+			seen.append(Aim.resolve(cam, dir, null, b)["kind"] == &"door")
+	_expect(seen.all(func(x): return x), "T89: Tuer aus 4 m / bis 24 Grad nicht zielbar %s" % str(seen))
+	var cam2 := center + Vector3(0.0, 0.2, 4.0)
+	var to2 := (center - cam2).normalized()
+	_expect(Aim.resolve(cam2, to2.rotated(Vector3.UP, deg_to_rad(30.0)), null, b)["kind"] != &"door", "T89: Tuer bei 30 Grad zielbar")
+	var cam_far := center + Vector3(0.0, 0.2, 6.0)
+	_expect(Aim.resolve(cam_far, (center - cam_far).normalized(), null, b)["kind"] != &"door", "T89: Tuer aus 6 m zielbar")
+	# verdeckt: ein Modul zwischen Kamera und Tuer
+	b.inventory.items = {&"wood": 80, &"fiber": 10}
+	var occ := b.place(&"wall", Vector3(dp.x, dp.y, dp.z + 2.0), 0)
+	var behind := Aim.resolve(cam2, to2, null, b)
+	_expect(occ > 0 and behind["kind"] != &"door", "T89: Tuer durch eine Wand zielbar (%s, %s)" % [str(behind["kind"]), b.message])
+	# 4) Knauf: ein zusaetzliches Mesh am Blatt, ragt auf beiden Seiten heraus
+	var leaf := (b._nodes[ul] as Node3D).get_node("Leaf") as Node3D
+	var meshes := leaf.get_children().filter(func(c): return c is MeshInstance3D)
+	var knob := leaf.get_node_or_null("Knob") as MeshInstance3D
+	var leaf_d: float = float(Recipes.find(&"doorleaf")["leaf"]["closed"]["s"].z)
+	_expect(meshes.size() == 2 and knob != null and (knob.mesh as BoxMesh).size.z >= leaf_d + 0.2, "T89: Knauf (Meshes am Blatt %d)" % meshes.size())
+	print("INFO T89: Zielkegel %d Grad bis %.1f m (vorher: Strahl auf 4 x 3 x 0,7 m, Kamera bis 3,5 m), Sperrzeit %.1f s, Knauf ein Mesh (%.2f m durch das Blatt)" % [int(Builder.DOOR_AIM_ANGLE), Builder.DOOR_AIM_REACH, Builder.DOOR_LOCK_S, (knob.mesh as BoxMesh).size.z])
 
 ## T86: Tierbewegung weich: stetige Position, gedaempfte Drehung, Auf-und-Ab nur beim Laufen, Flucht mit schnellerem Takt.
 func _test_animal_motion() -> void:
@@ -6507,7 +6570,7 @@ func _test_piece_material() -> void:
 				_expect(m != null, "T52: %s ohne StandardMaterial3D" % id)
 				if m != null and m.albedo_texture != null and m.uv1_triplanar:
 					textured += 1
-		_expect(meshes > 0 and (textured == meshes or id == &"torch"), "T52: %s hat %d von %d Meshes mit Maserung" % [id, textured, meshes])
+		_expect(meshes > 0 and (textured == meshes or id == &"torch" or (id == &"doorleaf" and textured == meshes - 1)), "T52: %s hat %d von %d Meshes mit Maserung" % [id, textured, meshes])
 		node.free()
 	# Vorschau (alpha < 1) bleibt ohne Textur; Umschalten wirkt; Tint bleibt Rezeptfarbe
 	var ghost := b._make_node(Recipes.find(&"wall"), Color(1, 1, 1), 0.5)

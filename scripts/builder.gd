@@ -1072,6 +1072,23 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 		mi2.position = leaf["closed"]["c"] - leaf["hinge"]
 		mi2.material_override = lm
 		pivot.add_child(mi2)
+		# T89: Knauf: ein Messingstab quer durch das Blatt, ragt auf beiden Seiten heraus (ein zusaetzliches Mesh je Tuer)
+		var knob := MeshInstance3D.new()
+		knob.name = "Knob"
+		var kb := BoxMesh.new()
+		var ls: Vector3 = leaf["closed"]["s"]
+		kb.size = Vector3(0.14, 0.14, ls.z + 0.24)
+		knob.mesh = kb
+		knob.position = leaf["closed"]["c"] - leaf["hinge"] + Vector3(ls.x * 0.5 - 0.3, -0.1, 0.0)
+		var km := StandardMaterial3D.new()
+		km.albedo_color = Color(0.78, 0.60, 0.22, alpha)
+		km.metallic = 0.6
+		km.roughness = 0.35
+		km.set_meta("keep", true)
+		if alpha < 1.0:
+			km.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		knob.material_override = km
+		pivot.add_child(knob)
 		root.add_child(pivot)
 	return root
 
@@ -1183,6 +1200,7 @@ func door_angle(uid: int) -> float:
 
 ## Dreht alle Blaetter um dt Sekunden auf ihren Zielwinkel (gleichmaessig, DOOR_SWING_S fuer den vollen Weg).
 func advance_doors(dt: float) -> void:
+	_door_clock += dt
 	for uid in _leaves:
 		var p := piece_by_uid(uid)
 		if p.is_empty():
@@ -1219,6 +1237,61 @@ func aimed_piece(origin: Vector3, dir: Vector3) -> Dictionary:
 				else:
 					best = {"uid": -1, "kind": &"none", "t": 1e9}   # verdeckt, aber kein Ziel
 	return best
+
+## T89: Grosszuegiges Zielen auf Tueren: Tuer im Kegel um den Blick (DOOR_AIM_ANGLE Grad) und bis DOOR_AIM_REACH m (Kamera bis Tuermitte), von beiden Seiten.
+## Eine Wand/ein Modul, das der Strahl vorher trifft, verdeckt die Tuer. {uid, t} (t = Abstand zur Tuermitte) oder uid -1.
+const DOOR_AIM_REACH := 5.0
+const DOOR_AIM_ANGLE := 25.0
+const DOOR_LOCK_S := 0.4   ## Sperrzeit nach dem Umschalten per Eingabe (kein Hin-und-Her bei Doppeldruck)
+
+func door_in_view(origin: Vector3, dir: Vector3) -> Dictionary:
+	var best := {"uid": -1, "t": 1e9}
+	var cos_lim := cos(deg_to_rad(DOOR_AIM_ANGLE))
+	for p in pieces:
+		if not Recipes.has_leaf(Recipes.find(p["id"])):
+			continue
+		var center: Vector3 = p["pos"] + Vector3(0, 1.5, 0)
+		var to: Vector3 = center - origin
+		var dist := to.length()
+		if dist > DOOR_AIM_REACH or dist < 0.05:
+			continue
+		if dir.dot(to / dist) < cos_lim:
+			continue
+		if dist < best["t"] and not _occluded_to(origin, to / dist, dist, p["uid"]):
+			best = {"uid": p["uid"], "t": dist}
+	return best
+
+## Trifft der Strahl vor `dist` ein anderes Modul (nicht das Tuer-Stueck `except_uid`)?
+func _occluded_to(origin: Vector3, dir: Vector3, dist: float, except_uid: int) -> bool:
+	for p in pieces:
+		if p["uid"] == except_uid:
+			continue
+		var pr := Recipes.find(p["id"])
+		var inv := Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse()
+		var o: Vector3 = inv * (origin - p["pos"])
+		var d: Vector3 = inv * dir
+		for b: Dictionary in boxes_of(p):
+			if b.get("glass", false):
+				continue
+			var t := _ray_box(o - b["c"], d, b["s"] * 0.5)
+			if t >= 0.0 and t < dist - 0.6:
+				return true
+	return false
+
+var _door_clock := 0.0
+var _door_last := {}   ## uid -> Zeitpunkt (_door_clock) des letzten Umschaltens per Eingabe
+
+## T89: Umschalten per Taste: wirkt im selben Aufruf (Zustand `open` und damit Kollision sofort; die Drehung ist nur Optik) und sperrt DOOR_LOCK_S lang gegen Doppeldruck.
+## Gibt true, wenn umgeschaltet wurde (nicht bei Sperrzeit / Klemmen).
+func press_door(uid: int, body: Vector3 = Vector3(INF, INF, INF)) -> bool:
+	if _door_last.has(uid) and _door_clock - float(_door_last[uid]) < DOOR_LOCK_S:
+		return false
+	var before := bool(piece_by_uid(uid).get("open", false))
+	toggle_door(uid, body)
+	var changed := bool(piece_by_uid(uid).get("open", false)) != before
+	if changed:
+		_door_last[uid] = _door_clock
+	return changed
 
 ## Naechstes Tuerblatt in DOOR_REACH (waagerecht zur Rahmenmitte, hoechstens 2,5 m Hoehenunterschied) oder -1.
 func nearest_door(p: Vector3) -> int:
@@ -1325,7 +1398,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 					return
 				if tgt["kind"] == &"door":
-					toggle_door(tgt["id"], player.global_position)
+					press_door(tgt["id"], player.global_position)
 					get_viewport().set_input_as_handled()
 					return
 				if tgt["kind"] == &"bed":
@@ -1341,7 +1414,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 				var door := nearest_door(player.global_position)
 				if door >= 0:
-					toggle_door(door, player.global_position)
+					press_door(door, player.global_position)
 					get_viewport().set_input_as_handled()  # E gehoert der Tuer: kein Ernten daneben
 					return
 		match event.physical_keycode:
