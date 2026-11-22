@@ -2946,3 +2946,27 @@ Abnahme:
 - Optik unverändert bei 1100 m (Vergleich gegen den Stand vor diesem Ticket).
 - Kein Flackern: Objektpositionen bei Kamerafahrt bleiben stabil (Test wie
   `_test_t88_far_precision`, Grenze 10 mm).
+
+
+## T94 — Wackel-Prüfung im Ernte-Check ist zu streng (Prüfstand, nicht Spiel)
+
+Befund bei der Abnahme von T87: `tools/harvest_check.sh` meldet seit einiger Zeit
+„T63n Zielobjekt wackelt im Bild" als FAIL.
+
+Nachgemessen (HEAD `8c6e8e6`): Die Neigung des Zielobjekts ändert sich **messbar**
+(-0,009 → 0,023 rad, also 0,032 rad Ausschlag), aber es ändern sich nur **23
+Pixel** im Bild — vorher waren es 7855. Die Prüfung schlägt auf die Pixelzahl an,
+nicht auf die Bewegung.
+
+Ursache: Die Prüfung hängt davon ab, **welcher** Busch getroffen wird und wie weit
+er weg ist. Ein weit entfernter Busch wackelt korrekt, belegt aber kaum Pixel.
+Das ist ein Prüfstand-Fehler, kein Spiel-Fehler.
+
+Ziel: Die Prüfung misst die Bewegung selbst (Neigung/Ausschlag des Objekts) und
+nutzt die Pixelzahl nur als Zusatzbeleg, nicht als Schwelle.
+
+Abnahme:
+- `harvest_check` grün, mit ausgegebenem Ausschlag in rad.
+- Gegenprobe: Wird das Wackeln im Code abgeschaltet, muss die Prüfung rot werden
+  (Pixelzahl allein reicht dafür nicht mehr).
+- Kein Spiel-Code geändert, nur der Prüfstand (`tools/harvest_check.gd`).
