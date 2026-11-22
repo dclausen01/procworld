@@ -65,6 +65,7 @@ func _initialize() -> void:
 	await _test_wax_seasons()
 	_test_walltorch()
 	await _test_window()
+	await _test_t92_panel_layout()
 	_test_wildlife()
 	_test_animal_motion()
 	await _test_hand_tool()
@@ -3494,6 +3495,75 @@ func _test_fundstufe_savegame() -> void:
 	_expect(Savegame.apply(bad, w3["pl"], w3["tod"], w3["inv"], b3, w3["g"], pois3) == "" and pois3.funde.keys() == [_PLAN], "T36: fremde ID im Spielstand: %s" % str(pois3.funde.keys()))
 
 
+## T92: Panel an Fenstergroesse gebunden, kein Ueberlauf, auch mit 20+ Rezepten ist jede Karte per Scrollen erreichbar.
+func _test_t92_panel_layout() -> void:
+	for i in 24:
+		Recipes.register({"id": StringName("t92_%d" % i), "name": "Testrezept %d" % i, "place": &"floor", "shape": &"box", "stack": true,
+			"cost": {&"wood": 1}, "unlock": {}, "color": Color(0.5, 0.3, 0.2), "boxes": [{"c": Vector3(0, 0.5, 0), "s": Vector3(1, 1, 1)}]})
+	var report := []
+	for res in [Vector2i(1120, 720), Vector2i(1280, 720)]:
+		var svp := SubViewport.new()   # headless-Fenster laesst sich nicht verkleinern: Panel in einem Viewport der Zielgroesse pruefen
+		svp.size = res
+		root.add_child(svp)
+		await process_frame
+		var a := _ruins(1337)
+		var f: HeightField = a["f"]
+		var sp := _flat_spot(f)
+		var rig := _input_rig(f, snappedf(sp.x, 2.0), snappedf(sp.y, 2.0) + 4.0)
+		var b: Builder = rig["builder"]
+		var player: PlayerController = rig["player"]
+		b.active = false
+		var ui := GameUi.new()
+		svp.add_child(ui)
+		ui.setup(b.inventory, b, player, null)
+		ui.mouse_captured = true
+		await _settle()
+		ui.open_panel()
+		await _settle(3)
+		var pr := ui._panel.get_global_rect()
+		var tag := "%dx%d" % [res.x, res.y]
+		_expect(ui.panel_open and pr.position.x >= 0.0 and pr.end.x <= float(res.x) and pr.position.y >= 0.0 and pr.end.y <= float(res.y), "T92 %s: Panel im Bild %s" % [tag, str(pr)])
+		_expect(pr.size.x <= float(res.x) * 0.9 + 1.0 and ui._scroll.get_h_scroll_bar().max_value <= ui._scroll.size.x + 1.0, "T92 %s: Breite %.0f (max %.0f), kein horizontaler Ueberlauf" % [tag, pr.size.x, res.x * 0.9])
+		var sr := ui._scroll.get_global_rect()
+		var unreachable := []
+		var count := 0
+		for id in ui._row_buttons:
+			var btn := ui._row_buttons[id] as Button
+			count += 1
+			ui._scroll.ensure_control_visible(btn)
+			await process_frame
+			var r := btn.get_global_rect()
+			if not (r.position.y >= sr.position.y - 1.0 and r.end.y <= sr.end.y + 1.0 and r.position.x >= sr.position.x - 1.0 and r.end.x <= sr.end.x + 1.0):
+				unreachable.append(str(id))
+		_expect(count >= 20 and unreachable.is_empty(), "T92 %s: %d Karten, nicht erreichbar: %s" % [tag, count, str(unreachable)])
+		# Boot: Fundstueck da -> Karte per Scrollen erreichbar, Klick waehlt es und schaltet den Baumodus ein
+		var pois2 := Pois.new()
+		svp.add_child(pois2)
+		pois2.setup(f, a["r"])
+		pois2.player = player
+		pois2.funde[&"verwitterte_karte"] = true
+		ui.pois = pois2
+		b.funde = pois2.funde
+		b.inventory.items = {&"wood": 20, &"fiber": 8}
+		ui.close_panel()
+		ui.open_panel()
+		await _settle(3)
+		var boat_btn := ui._row_buttons.get(&"boat") as Button
+		_expect(boat_btn != null, "T92 %s: Boot-Karte vorhanden" % tag)
+		if boat_btn != null:
+			ui._scroll.ensure_control_visible(boat_btn)
+			await process_frame
+			var br := boat_btn.get_global_rect()
+			var sr2 := ui._scroll.get_global_rect()
+			_expect(br.position.x >= sr2.position.x - 1.0 and br.end.x <= sr2.end.x + 1.0 and br.position.y >= sr2.position.y - 1.0 and br.end.y <= sr2.end.y + 1.0, "T92 %s: Boot-Karte sichtbar %s in %s" % [tag, str(br), str(sr2)])
+			boat_btn.pressed.emit()
+			_expect(b.selected == &"boat" and b.active and not ui.panel_open, "T92 %s: Boot gewaehlt (selected %s, Baumodus %s)" % [tag, b.selected, b.active])
+		report.append("%s Panel %s rechts %.0f/%d, %d Karten" % [tag, str(pr.size), pr.end.x, res.x, count])
+		ui.close_panel()
+		svp.queue_free()
+		await _settle(2)
+	print("INFO T92: ", " | ".join(report))
+
 # ---------------------------------------------------------------- T37 Tech-Tree im Panel
 
 func _text_of(ui: GameUi, node_name: String) -> String:
@@ -3559,8 +3629,10 @@ func _test_techtree_input() -> void:
 		var head := ui._panel.find_child("GroupHeader_%d" % st, true, false) as Label
 		_expect(head != null and head.text == titles[st] and head.is_visible_in_tree(), "T37: Gruppenkopf %d: '%s'" % [st, head.text if head != null else "fehlt"])
 		var hx := head.get_global_rect().position.x if head != null else -1.0
-		_expect(hx > last_x and panel_rect.encloses(head.get_global_rect()), "T37: Gruppenkopf %d nicht von links nach rechts im Panel (x %.0f)" % [st, hx])
-		last_x = hx
+		var hy := head.get_global_rect().position.y if head != null else -1.0
+		var order_key := hy * 10000.0 + hx   # T92: Stufen in 3 Spalten, Zeile fuer Zeile
+		_expect(order_key > last_x and panel_rect.position.x <= hx and head.get_global_rect().end.x <= panel_rect.end.x, "T37: Gruppenkopf %d nicht in Leserichtung im Panel (x %.0f y %.0f)" % [st, hx, hy])
+		last_x = order_key
 	# --- Mitgliedschaft der Rezepte je Stufe (Knotennamen)
 	_expect(_row_names(ui, 0) == ["Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))
 	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair", "Row_beehive", "Row_candle", "Row_window"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))

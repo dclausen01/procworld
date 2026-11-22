@@ -7,7 +7,6 @@ extends Control
 ## ("Werkbank noetig"). Durchgesetzt wird es im Builder; die UI waehlt gesperrte Rezepte nicht.
 
 const SLOTS := 9
-const DENSE_STAGE := 6   ## ab so vielen Rezepten je Stufe zweispaltig (T45)
 const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber", &"wax"]
 const MAT_NAMES := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall"}
 const SEASONAL_MATS: Array[StringName] = [&"resin", &"honey", &"mushroom", &"ice"]   ## T76: Zusatzstoffe, im Panel getrennt von Holz/Stein/Faser
@@ -19,7 +18,9 @@ const COL_PANEL := Color(0.09, 0.11, 0.14, 0.94)
 const COL_SELECT := Color(1.0, 0.82, 0.30)
 const FLASH_S := 4.0
 ## T37: Panel mit einer Spalte je Stufe; unten bleibt Platz fuer die Hotbar (kein Ueberlappen).
-const PANEL_SIZE := Vector2(1200, 520)   # T45: breiter, damit die volle Stufe-1-Spalte (8 Karten) zweispaltig ohne Scrollen passt
+const PANEL_W_FRAC := 0.9    # T92: Panelbreite = 90 % der Fensterbreite, Hoehe 80 % (ohne die Hotbar zu ueberlappen)
+const PANEL_H_FRAC := 0.8
+const TREE_COLUMNS := 3      # T92: Stufen in 3 Spalten, bei mehr Stufen/Rezepten waechst das Panel nach unten (vertikales Scrollen)
 const PANEL_BOTTOM_GAP := 122
 
 var inventory: Inventory
@@ -50,7 +51,7 @@ var _panel: PanelContainer
 var _panel_wrap: MarginContainer
 var _scroll: ScrollContainer
 var _inv_box: VBoxContainer
-var _rows_box: HBoxContainer
+var _rows_box: GridContainer
 var _detail: Label
 var _row_buttons := {}   ## Rezept-ID -> Button
 var _flash := ""
@@ -230,6 +231,17 @@ func _build_hotbar() -> void:
 		_hotbar.add_child(b)
 		_slot_buttons.append(b)
 
+## T92: Panelgroesse an die Fensterbreite binden (max. 90 %), Hoehe 80 %, nie unter die Hotbar.
+func panel_size_for(vp: Vector2) -> Vector2:
+	return Vector2(floorf(vp.x * PANEL_W_FRAC), floorf(minf(vp.y * PANEL_H_FRAC, vp.y - PANEL_BOTTOM_GAP - 8.0)))
+
+func _fit_panel() -> void:
+	if _panel == null:
+		return
+	var sz := panel_size_for(get_viewport().get_visible_rect().size)
+	_panel.custom_minimum_size = sz
+	_panel.size = sz
+
 func _build_panel() -> void:
 	_backdrop = ColorRect.new()
 	_backdrop.color = Color(0, 0, 0, 0.5)
@@ -248,7 +260,8 @@ func _build_panel() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel_wrap.add_child(center)
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = PANEL_SIZE
+	_fit_panel()
+	get_viewport().size_changed.connect(_fit_panel)
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = COL_PANEL
@@ -301,9 +314,11 @@ func _build_panel() -> void:
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	margin.add_theme_constant_override("margin_right", 16)  # Platz fuer den Scrollbalken
 	scroll.add_child(margin)
-	_rows_box = HBoxContainer.new()   # eine Spalte je Stufe, links nach rechts
+	_rows_box = GridContainer.new()   # T92: Stufen in TREE_COLUMNS Spalten, Zeilenumbruch nach unten
+	_rows_box.columns = TREE_COLUMNS
 	_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_rows_box.add_theme_constant_override("separation", 10)
+	_rows_box.add_theme_constant_override("h_separation", 10)
+	_rows_box.add_theme_constant_override("v_separation", 14)
 	margin.add_child(_rows_box)
 	_detail = Label.new()
 	_detail.custom_minimum_size = Vector2(0, 28)
@@ -612,7 +627,7 @@ func _build_tree() -> void:
 		var col := VBoxContainer.new()
 		col.name = "Stage_%d" % st
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.custom_minimum_size = Vector2(184, 0)
+		col.custom_minimum_size = Vector2(150, 0)
 		col.add_theme_constant_override("separation", 4)
 		var head := Label.new()
 		head.name = "GroupHeader_%d" % st
@@ -630,24 +645,8 @@ func _build_tree() -> void:
 		_style_label(status, 12, COL_TEXT if lock["ok"] else COL_MISSING)
 		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(status)
-		if (groups[st] as Array).size() > DENSE_STAGE:
-			# viele Rezepte in einer Stufe: Karten zweispaltig, damit nichts gescrollt werden muss
-			var grid := GridContainer.new()
-			grid.name = "Grid_%d" % st
-			grid.columns = 2
-			grid.add_theme_constant_override("h_separation", 4)
-			grid.add_theme_constant_override("v_separation", 4)
-			grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			for r: Dictionary in groups[st]:
-				var row := _make_row(r)
-				row.custom_minimum_size.x = 150.0
-				grid.add_child(row)
-			col.custom_minimum_size = Vector2(312, 0)
-			col.size_flags_stretch_ratio = 1.6
-			col.add_child(grid)
-		else:
-			for r: Dictionary in groups[st]:
-				col.add_child(_make_row(r))
+		for r: Dictionary in groups[st]:
+			col.add_child(_make_row(r))
 		_rows_box.add_child(col)
 
 ## Rezeptkarte im Tech-Tree: Symbol, Name, darunter Zustand (bei gesperrten der Grund, auch zweizeilig) und Kosten.
@@ -738,6 +737,7 @@ func choose_slot(i: int) -> bool:
 
 func open_panel() -> void:
 	panel_open = true
+	_fit_panel()
 	_backdrop.visible = true
 	_panel_wrap.visible = true
 	_set_mouse(false)

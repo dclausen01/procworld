@@ -2878,6 +2878,12 @@ Abnahme:
   ist (Eingabetest: im Panel anwählen, im Baumodus setzen).
 - Render `72_panel_layout` bei beiden Auflösungen.
 
+### T92 Bericht
+- `GameUi.panel_size_for()`: Breite 90 %, Hoehe 80 % der Fensterbreite/-hoehe (nie unter die Hotbar), `_fit_panel()` bei Oeffnen und `size_changed`. Stufen liegen in einem 3-spaltigen Grid (`TREE_COLUMNS`), das nach unten waechst; vertikales Scrollen (Mausrad/Pfeiltasten, Fokus scrollt mit). Die alte Zweispalten-Sonderregel (`DENSE_STAGE`) entfaellt.
+- Test `_test_t92_panel_layout` (24 Testrezepte, 52 Karten): 1120x720 Panel 1008x576, rechts 1064/1120; 1280x720 Panel 1152x576, rechts 1216/1280; kein horizontaler Ueberlauf, alle Karten per Scrollen erreichbar. Boot-Karte (Stufe 5) mit Verwitterter Karte sichtbar, Klick waehlt `boat` und schaltet den Baumodus ein. T37-Reihenfolgetest auf Leserichtung angepasst. Tests gruen.
+- `tools/panel_layout_check.sh` (echte Szene): 1280x720 Boot sichtbar (Karte x 970..1174 im Scrollbereich 540..1198) und waehlbar; Renders `renders/72_panel_layout_*.png`.
+- Einschraenkung: Das echte Fenster liess sich in Xvfb nicht auf 1120 Breite bringen (lief als 1280x822, ebenfalls OK); 1120x720 ist nur ueber den SubViewport-Test belegt. Das Setzen des Boots im Wasser bleibt durch T74 abgedeckt, hier nicht per Mausklick im Baumodus. Offen: Kompass-HUD ragt oben ueber das Panel.
+
 ### T91 Bericht
 - `Inventory.capacity_for()` = max(Limit, Altbestand beim Laden); `adopt_stock()` in `Savegame.apply`. Altstand Holz 93/Stein 278/Faser 57 -> Kapazitaet 93/278/60, kein Materialverlust, Faser-Ernte funktioniert.
 - `begin_work` meldet bei vollem Material `inventory_full` ohne Animation; HUD: „Inventar voll (60) - Holz: Lagerkiste bauen“.
