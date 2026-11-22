@@ -67,6 +67,9 @@ func _initialize() -> void:
 	await _test_window()
 	await _test_t92_panel_layout()
 	_test_t87_chunks()
+	_test_t88_archipelago()
+	_test_t88_parscatter()
+	_test_t88_far_precision()
 	_test_wildlife()
 	_test_animal_motion()
 	await _test_hand_tool()
@@ -3653,6 +3656,133 @@ func _test_t87_chunks() -> void:
 	_expect(at2["verts"] < at0["verts"] / 4 and at2["tris"] < at0["tris"] / 8, "T87: Stufe 2 spart Vertices %d -> %d, Dreiecke %d -> %d" % [at0["verts"], at2["verts"], at0["tris"], at2["tris"]])
 	print("INFO T87: %d Kacheln a %d Zellen (%.0f m), %s | gesamt Stufe 0: %d Vertices (Einzelmesh vorher %d), Rock/Naht-Sehnenfehler %.1f m" % [ch.tiles.size(), TerrainChunks.CHUNK_CELLS, TerrainChunks.CHUNK_CELLS * f.cell, " | ".join(report), at0["verts"], n * n, worst_chord])
 	f.free()
+
+
+## T88: Landmassen (4-zusammenhaengende Zellen ueber dem Wasserstand), Flaeche in m2.
+func _landmasses(f: HeightField) -> Array:
+	var n := f.config.resolution
+	var seen := PackedByteArray()
+	seen.resize(n * n)
+	var out := []
+	for s0 in n * n:
+		if seen[s0] == 1 or f.heights[s0] <= f.water_level:
+			continue
+		var stack: Array[int] = [s0]
+		seen[s0] = 1
+		var cnt := 0
+		while not stack.is_empty():
+			var c: int = stack.pop_back()
+			cnt += 1
+			var x := c % n
+			var y := c / n
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var nx: int = x + d.x
+				var ny: int = y + d.y
+				if nx < 0 or ny < 0 or nx >= n or ny >= n:
+					continue
+				var q := ny * n + nx
+				if seen[q] == 0 and f.heights[q] > f.water_level:
+					seen[q] = 1
+					stack.append(q)
+		out.append(float(cnt) * f.cell * f.cell)
+	out.sort()
+	out.reverse()
+	return out
+
+## T88: Weltgroesse als Parameter: Voreinstellung "archipel" zerfaellt in mehrere Landmassen, "klein" bleibt wie vor T88; der Spielstand traegt die Weltform.
+func _test_t88_archipelago() -> void:
+	var base := WorldConfig.new()
+	_expect(base.size_m == 1100.0 and base.resolution == 300 and is_equal_approx(base.sea_fraction, 0.22), "T88: Standardwelt unveraendert")
+	_expect(not base.apply_preset(&"gibtsnicht") and base.apply_preset(&"klein") and base.size_m == 1100.0, "T88: Voreinstellung klein / unbekannt")
+	var report := []
+	for sd in [1337, 7, 2024]:
+		var cfg := WorldConfig.new()
+		cfg.apply_preset(&"archipel")
+		cfg.world_seed = sd
+		var f := _field_from(cfg)
+		var lm := _landmasses(f)
+		var big := lm.filter(func(a): return a >= 50000.0)
+		var ch := f.chunks
+		_expect(big.size() >= 3, "T88 Seed %d: %d Landmassen >= 5 ha (gesamt %d)" % [sd, big.size(), lm.size()])
+		_expect(ch.tiles.size() == int(pow(ceili(float(cfg.resolution - 1) / TerrainChunks.CHUNK_CELLS), 2.0)) and f.cell < 4.0, "T88 Seed %d: %d Kacheln, Zelle %.2f m" % [sd, ch.tiles.size(), f.cell])
+		report.append("Seed %d: %d >= 5 ha (%s km2), %d insgesamt, Wasserstand %.1f m" % [sd, big.size(), ", ".join(big.slice(0, 5).map(func(a): return "%.2f" % (a / 1e6))), lm.size(), f.water_level])
+		f.free()
+	# Spielstand traegt die Weltform und stellt sie wieder her
+	var d: Dictionary = {"gen": {"size_m": 2200.0, "resolution": 598, "max_height_m": 240.0, "sea_fraction": 0.5}}
+	var back := WorldConfig.new()
+	_expect(Savegame.adopt_gen(d, back) and back.size_m == 2200.0 and back.resolution == 598 and is_equal_approx(back.sea_fraction, 0.5) and Savegame.gen_mismatch(d, back) == "", "T88: Spielstand uebernimmt Weltform")
+	_expect(not Savegame.adopt_gen({"gen": {"size_m": 2200.0}}, WorldConfig.new()), "T88: unvollstaendiger Spielstand abgelehnt")
+	print("INFO T88: ", " | ".join(report))
+
+
+## T88: Streuung auf mehreren Kernen ist bitgleich zur sequentiellen Version (Vegetation, Blumen), RNG-Sprung stimmt, kein Sicherheits-Rueckfall.
+func _test_t88_parscatter() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 4711
+	var s0 := r.state
+	for i in 5000:
+		r.randf()
+		r.randi()
+		r.randf_range(0.8, 1.4)
+	_expect(ParScatter.jump(s0, 5000 * 5) == r.state, "T88: RNG-Sprung (5 Schritte je Dreierzug)")
+	var a := _ruins(1337)
+	var f: HeightField = a["f"]
+	var avoid: Array[Vector3] = a["r"].avoid_zones()
+	var fb0 := ParScatter.fallbacks
+	var results := {}
+	var ms := {}
+	for par in [false, true]:
+		ParScatter.enabled = par
+		var t0 := Time.get_ticks_msec()
+		var v := Vegetation.new()
+		v.avoid = avoid
+		v.terrain = f
+		v._scatter()
+		var t1 := Time.get_ticks_msec()
+		var fl := Flowers.new()
+		fl.avoid = avoid
+		fl.terrain = f
+		fl._scatter()
+		var t2 := Time.get_ticks_msec()
+		results[par] = [v.tree_xf, v.grass_xf, v.rock_xf, v.bush_xf, fl.xf, fl.color_idx, fl.eligible]
+		ms[par] = [t1 - t0, t2 - t1]
+		_expect(not par or ParScatter.last_parallel, "T88: Flowers laufen parallel")
+		v.free()
+		fl.free()
+	ParScatter.enabled = true
+	var names := ["Baeume", "Gras", "Felsen", "Buesche", "Blumen", "Blumenfarben", "geeignete Punkte"]
+	for k in names.size():
+		_expect(results[false][k] == results[true][k], "T88: %s bitgleich parallel/sequentiell (%s)" % [names[k], str(results[true][k].size() if results[true][k] is Array or results[true][k] is PackedInt32Array else results[true][k])])
+	_expect(results[true][0].size() > 100 and results[true][4].size() > 100, "T88: Testwelt nicht leer")
+	_expect(ParScatter.fallbacks == fb0, "T88: kein Sicherheits-Rueckfall (%d)" % (ParScatter.fallbacks - fb0))
+	print("INFO T88 Streuung: Vegetation %d ms sequentiell / %d ms parallel, Blumen %d ms / %d ms (Seed 1337, %d Baeume, %d Gras, %d Felsen, %d Buesche, %d Blumen)" % [ms[false][0], ms[true][0], ms[false][1], ms[true][1], results[true][0].size(), results[true][1].size(), results[true][2].size(), results[true][3].size(), results[true][4].size()])
+
+
+## T88: Positionsstabilitaet fern vom Ursprung. Kamera faehrt 100 Bilder lang 0,1 m je Bild; Objekt steht fest. Gemessen wird die kamerarelative
+## Position (so rechnet der Renderer, Einfachgenauigkeit) gegen die exakte Rechnung in Doppelgenauigkeit. Ein Floating Origin (Welt zurueckschieben)
+## lohnt sich erst, wenn dieser Fehler 1 cm erreicht: float32 hat bei |x| in [4096, 8192) eine Aufloesung von 0,49 mm, bei 65-131 km 7,8 mm.
+func _test_t88_far_precision() -> void:
+	var report := []
+	for base_x in [0.0, 5000.0, 10000.0, 50000.0]:
+		var scene := Node3D.new()
+		root.add_child(scene)
+		var cam := Camera3D.new()
+		scene.add_child(cam)
+		var obj := Node3D.new()
+		scene.add_child(obj)
+		var obj_pos := Vector3(base_x + 3.3, 41.7, base_x * 0.5 + 8.9)
+		obj.global_position = obj_pos
+		var worst := 0.0
+		for frame in 100:
+			var cx: float = base_x + frame * 0.1
+			cam.global_position = Vector3(cx, 42.0, base_x * 0.5)
+			var rel := cam.global_transform.affine_inverse() * obj.global_position
+			var exact := Vector3(float(obj_pos.x) - cx, float(obj_pos.y) - 42.0, float(obj_pos.z) - base_x * 0.5)
+			worst = maxf(worst, (rel - exact).length())
+		_expect(worst < 0.01, "T88: kamerarelative Abweichung bei %.0f km: %.2f mm (Grenze 10 mm)" % [base_x / 1000.0, worst * 1000.0])
+		report.append("%.0f km: %.2f mm" % [base_x / 1000.0, worst * 1000.0])
+		scene.free()
+	print("INFO T88 Positionsstabilitaet (max. kamerarelativer Fehler ueber 100 Bilder): ", " | ".join(report), " -> Floating Origin erst jenseits ~260 km noetig")
 
 # ---------------------------------------------------------------- T37 Tech-Tree im Panel
 

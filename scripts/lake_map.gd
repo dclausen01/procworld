@@ -33,11 +33,19 @@ func _fill(heights: PackedFloat32Array, water_level: float) -> void:
 	done.resize(total)
 	var heap_h := PackedFloat32Array()
 	var heap_i := PackedInt32Array()
+	# T88: Startzellen sind Rand und Meer. Eine Startzelle, deren vier Nachbarn ebenfalls Startzellen sind (offenes Meer), loest nie etwas aus:
+	# nur die Kuestenfront kommt in den Heap. Die gefuellte Oberflaeche ist eindeutig, das Ergebnis bleibt bitgleich, der Heap deutlich kleiner.
 	for j in n:
 		for i in n:
 			var idx := j * n + i
 			if i == 0 or j == 0 or i == n - 1 or j == n - 1 or heights[idx] <= water_level:
 				done[idx] = 1
+	for j in n:
+		for i in n:
+			var idx := j * n + i
+			if done[idx] == 0:
+				continue
+			if i == 0 or j == 0 or i == n - 1 or j == n - 1 or done[idx - 1] == 0 or done[idx + 1] == 0 or done[idx - n] == 0 or done[idx + n] == 0:
 				_push(heap_h, heap_i, heights[idx], idx)
 	while heap_i.size() > 0:
 		var top_i := heap_i[0]

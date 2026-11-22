@@ -23,3 +23,21 @@ extends Resource
 ## Augenhöhe über der Wasseroberfläche beim Schwimmen (m). Klein = tief im Wasser;
 ## über 0 halten, sonst gerät die Kamera unter die Wasserfläche.
 @export_range(0.02, 0.12) var swim_eye_above_water: float = 0.08
+
+## T88: Welt-Voreinstellungen. "klein" ist die Welt wie bisher (eine Hauptinsel); "archipel" ist doppelt so breit mit hohem Meeresanteil:
+## der niederfrequente Kontinent-Rauschwert zerfaellt dann von selbst in mehrere Landmassen (kein Sonderfall im Code, nur Parameter).
+const PRESETS := {
+	&"klein": {"size_m": 1100.0, "resolution": 300, "sea_fraction": 0.22},
+	&"archipel": {"size_m": 2200.0, "resolution": 598, "sea_fraction": 0.5},
+}
+
+func apply_preset(id: StringName) -> bool:
+	if not PRESETS.has(id):
+		return false
+	for k in PRESETS[id]:
+		set(k, PRESETS[id][k])
+	return true
+
+## Zellgroesse in Metern (Gelaendegitter).
+func cell_m() -> float:
+	return size_m / float(resolution - 1)

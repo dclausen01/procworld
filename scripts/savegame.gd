@@ -127,6 +127,16 @@ static func _migrate(d: Dictionary, from: int) -> Dictionary:
 static func gen_ridge_soft(d: Dictionary) -> float:
 	return float((d.get("gen", {}) as Dictionary).get("ridge_soft", 1.0))
 
+## T88: Spielstand bestimmt die Weltform (Groesse, Aufloesung, Meeresanteil, Hoehe): uebernimmt die Parameter in `config`. false, wenn ein Schluessel fehlt.
+static func adopt_gen(d: Dictionary, config: WorldConfig) -> bool:
+	var gen: Dictionary = d.get("gen", {})
+	for k in GEN_KEYS:
+		if not gen.has(k):
+			return false
+	for k in GEN_KEYS:
+		config.set(k, int(gen[k]) if k == "resolution" else float(gen[k]))
+	return true
+
 static func gen_mismatch(d: Dictionary, config: WorldConfig) -> String:
 	var gen: Dictionary = d["gen"]
 	for k in GEN_KEYS:

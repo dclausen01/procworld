@@ -326,7 +326,23 @@ func _scatter_nodes(seed_v: int, half: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v * 104729 + 31
 	var steps := int(half * 2.0 / ROCK_SPACING)
-	for j in steps:
+	# T88: Zeilenbaender wie _scatter_type; je Felszelle 22 Ziehungen = 44 RNG-Schritte (immer gleich viele)
+	var rres := ParScatter.run(rng, steps, steps, 44, func(r: RandomNumberGenerator, j0: int, j1: int, out: Dictionary) -> void:
+		_rock_band(r, half, steps, j0, j1, out))
+	for out: Dictionary in rres:
+		for t: Transform3D in out.get("xf", []):
+			rock_xf.append(t)
+	_tree_cells()
+	steps = int(half * 2.0 / BUSH_SPACING)
+	var bres := ParScatter.run(rng, steps, steps, 36, func(r: RandomNumberGenerator, j0: int, j1: int, out: Dictionary) -> void:
+		_bush_band(r, half, steps, j0, j1, out))
+	for out: Dictionary in bres:
+		for t: Transform3D in out.get("xf", []):
+			bush_xf.append(t)
+
+func _rock_band(rng: RandomNumberGenerator, half: float, steps: int, j0: int, j1: int, out: Dictionary) -> void:
+	var xfs: Array[Transform3D] = []
+	for j in range(j0, j1):
 		for i in steps:
 			var x := -half + (i + rng.randf()) * ROCK_SPACING
 			var z := -half + (j + rng.randf()) * ROCK_SPACING
@@ -340,16 +356,18 @@ func _scatter_nodes(seed_v: int, half: float) -> void:
 				sats.append(Vector4(rng.randf() * TAU, lerpf(ROCK_SAT_R0, ROCK_SAT_R1, rng.randf()), rng.randf() * TAU, rng.randf_range(0.6, 1.3)))
 			if roll > ROCK_CLUSTER_P or _avoided(x, z) or not _rock_ok(x, z):
 				continue
-			_add_rock(x, z, yaw, sc)
+			xfs.append(_rock_xf(x, z, yaw, sc))
 			for q in n_sat:
 				var s4 := sats[q]
 				var sx := x + cos(s4.x) * s4.y
 				var sz := z + sin(s4.x) * s4.y
 				if absf(sx) < half and absf(sz) < half and not _avoided(sx, sz) and _rock_ok(sx, sz):
-					_add_rock(sx, sz, s4.z, s4.w)
-	_tree_cells()
-	steps = int(half * 2.0 / BUSH_SPACING)
-	for j in steps:
+					xfs.append(_rock_xf(sx, sz, s4.z, s4.w))
+	out["xf"] = xfs
+
+func _bush_band(rng: RandomNumberGenerator, half: float, steps: int, j0: int, j1: int, out: Dictionary) -> void:
+	var xfs: Array[Transform3D] = []
+	for j in range(j0, j1):
 		for i in steps:
 			var x := -half + (i + rng.randf()) * BUSH_SPACING
 			var z := -half + (j + rng.randf()) * BUSH_SPACING
@@ -365,13 +383,14 @@ func _scatter_nodes(seed_v: int, half: float) -> void:
 			var m := terrain.moisture_at(x, z)
 			if roll > smoothstep(0.4, 0.6, m) * BUSH_CLUSTER_P:
 				continue
-			_add_bush(x, z, yaw, sc)
+			xfs.append(_bush_xf(x, z, yaw, sc))
 			for q in n_sat:
 				var s4 := sats[q]
 				var sx := x + cos(s4.x) * s4.y
 				var sz := z + sin(s4.x) * s4.y
 				if absf(sx) < half and absf(sz) < half and not _avoided(sx, sz) and _bush_ok(sx, sz):
-					_add_bush(sx, sz, s4.z, s4.w)
+					xfs.append(_bush_xf(sx, sz, s4.z, s4.w))
+	out["xf"] = xfs
 
 func _rock_ok(x: float, z: float) -> bool:
 	var h := terrain.height_at(x, z)
@@ -379,10 +398,10 @@ func _rock_ok(x: float, z: float) -> bool:
 		return false
 	return slope_at(x, z) >= ROCK_MIN_SLOPE
 
-func _add_rock(x: float, z: float, yaw: float, sc0: float) -> void:
+func _rock_xf(x: float, z: float, yaw: float, sc0: float) -> Transform3D:
 	var sc := sc0 * size_jitter(x, z, 31)
 	var rb := aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc * 0.8, sc), ROCK_ALIGN, ROCK_MAX_TILT_DEG)
-	rock_xf.append(Transform3D(rb, rock_origin(x, z, rb)))
+	return Transform3D(rb, rock_origin(x, z, rb))
 
 func _bush_ok(x: float, z: float) -> bool:
 	var h := terrain.height_at(x, z)
@@ -392,9 +411,9 @@ func _bush_ok(x: float, z: float) -> bool:
 		return false
 	return not _near_tree(x, z, BUSH_TREE_MIN)
 
-func _add_bush(x: float, z: float, yaw: float, sc0: float) -> void:
+func _bush_xf(x: float, z: float, yaw: float, sc0: float) -> Transform3D:
 	var sc := sc0 * size_jitter(x, z, 32)
-	bush_xf.append(Transform3D(aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc, sc), BUSH_ALIGN), Vector3(x, terrain.height_at(x, z) - 0.05, z)))
+	return Transform3D(aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc, sc), BUSH_ALIGN), Vector3(x, terrain.height_at(x, z) - 0.05, z))
 
 ## Baumstandorte in 8-m-Zellen für den Abstandstest der Büsche.
 var _bush_tree_cells := {}
@@ -462,7 +481,19 @@ func slot_of(kind: StringName, idx: int) -> Array:
 
 func _scatter_type(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: float, is_tree: bool, half: float) -> void:
 	var steps := int(half * 2.0 / spacing)
-	for j in steps:
+	# T88: Zeilenbaender auf mehreren Kernen (ParScatter), 5 Ziehungen = 10 RNG-Schritte je Zelle; Ergebnis bitgleich zur sequentiellen Version
+	var res := ParScatter.run(rng, steps, steps, 10, func(r: RandomNumberGenerator, j0: int, j1: int, out: Dictionary) -> void:
+		_type_band(r, clump, spacing, is_tree, half, steps, j0, j1, out))
+	for out: Dictionary in res:
+		for t: Transform3D in out.get("xf", []):
+			if is_tree:
+				tree_xf.append(t)
+			else:
+				grass_xf.append(t)
+
+func _type_band(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: float, is_tree: bool, half: float, steps: int, j0: int, j1: int, out: Dictionary) -> void:
+	var xfs: Array[Transform3D] = []
+	for j in range(j0, j1):
 		for i in steps:
 			# Zufallszahlen immer in gleicher Reihenfolge ziehen -> deterministisch.
 			var x := -half + (i + rng.randf()) * spacing
@@ -487,14 +518,15 @@ func _scatter_type(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: fl
 					continue
 				var tsc := sc * size_jitter(x, z, 33)
 				var b := aligned_basis(_grad_at(x, z), yaw, Vector3(tsc, tsc * rng_height(roll), tsc), TREE_ALIGN)
-				tree_xf.append(Transform3D(b, Vector3(x, h - 0.2, z)))
+				xfs.append(Transform3D(b, Vector3(x, h - 0.2, z)))
 			else:
 				if h > GRASS_MAX_H or sl > GRASS_MAX_SLOPE or m < 0.3:
 					continue
 				if roll > smoothstep(0.3, 0.6, m) * 0.85:
 					continue
 				var b := aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc, sc), GRASS_ALIGN)
-				grass_xf.append(Transform3D(b, Vector3(x, h - 0.05, z)))
+				xfs.append(Transform3D(b, Vector3(x, h - 0.05, z)))
+	out["xf"] = xfs
 
 func rng_height(roll: float) -> float:
 	return 0.9 + 0.3 * fposmod(roll * 13.0, 1.0)

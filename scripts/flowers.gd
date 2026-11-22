@@ -33,11 +33,43 @@ var _hidden := {}
 var mmi: MultiMeshInstance3D
 var material: ShaderMaterial
 
+## T88: ab dieser Weltkantenlaenge (m) erzeugt die Welt die Blumen im Hintergrund (build_async), damit der Start nicht auf rein Dekoratives wartet.
+const ASYNC_MIN_SIZE := 1500.0
+
+var _task := -1
+var done := false   ## Streuung und MultiMesh fertig
+
 func build(field: HeightField) -> void:
 	terrain = field
 	_scatter()
+	_make_material()
+	_make_multimesh()
+
+## T88: Streuung auf einem Arbeits-Thread (nur Lesezugriffe auf die Hoehenkarte, eigener Zufallsstrom -> gleiches Ergebnis wie build()),
+## MultiMesh danach im Hauptthread (_process). Das Material steht sofort (Wetter/Jahreszeit setzen Parameter darauf).
+func build_async(field: HeightField) -> void:
+	terrain = field
+	_make_material()
+	_task = WorkerThreadPool.add_task(_scatter, false, "Flowers")
+
+func _process(_delta: float) -> void:
+	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+		_make_multimesh()
+		if not blocked.is_empty():
+			apply_blocked(blocked, Rect2(-1.0e9, -1.0e9, 2.0e9, 2.0e9))
+
+func _exit_tree() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+
+func _make_material() -> void:
 	material = ShaderMaterial.new()
 	material.shader = load("res://shaders/flower.gdshader")
+
+func _make_multimesh() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -58,6 +90,7 @@ func build(field: HeightField) -> void:
 	# ausserhalb von ~140 m um den Ursprung waeren sonst ALLE Blumen weg (im Render gemessen: 0 Draw-Calls).
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
+	done = true
 
 ## T85: Tonung einer Blume (Helligkeit +-8 %, warm/kalt +-3,5 %), deterministisch aus Seed und Position.
 func flower_tint(origin: Vector3) -> Color:
@@ -70,6 +103,8 @@ func flower_tint(origin: Vector3) -> Color:
 
 func apply_blocked(rects: Array[Rect2], dirty: Rect2) -> void:
 	blocked = rects
+	if mmi == null:   # T88: noch im Hintergrund; _process wendet `blocked` nach dem Bau an
+		return
 	var mm := mmi.multimesh
 	for k in xf.size():
 		var o := xf[k].origin
@@ -110,7 +145,20 @@ func _scatter() -> void:
 	tone.frequency = 0.018
 	var half := terrain.config.size_m * 0.5 - 8.0
 	var steps := int(half * 2.0 / SPACING)
-	for j in steps:
+	# T88: Zeilenbaender auf mehreren Kernen (ParScatter): 7 Ziehungen = 13 RNG-Schritte je Zelle; Ergebnis bitgleich zur sequentiellen Version
+	var res := ParScatter.run(rng, steps, steps, 13, func(r: RandomNumberGenerator, j0: int, j1: int, out: Dictionary) -> void:
+		_band(r, patch, tone, half, steps, j0, j1, out))
+	for out: Dictionary in res:
+		eligible += int(out.get("eligible", 0))
+		for t: Transform3D in out.get("xf", []):
+			xf.append(t)
+		color_idx.append_array(out.get("ci", PackedInt32Array()))
+
+func _band(rng: RandomNumberGenerator, patch: FastNoiseLite, tone: FastNoiseLite, half: float, steps: int, j0: int, j1: int, out: Dictionary) -> void:
+	var xfs: Array[Transform3D] = []
+	var cis := PackedInt32Array()
+	var elig := 0
+	for j in range(j0, j1):
 		for i in steps:
 			# Zufallszahlen immer in gleicher Reihenfolge ziehen -> deterministisch.
 			var x := -half + (i + rng.randf()) * SPACING
@@ -122,7 +170,7 @@ func _scatter() -> void:
 			var sc := rng.randf_range(0.8, 1.35)
 			if _avoided(x, z) or not site_ok(terrain, x, z):
 				continue
-			eligible += 1
+			elig += 1
 			var c := patch.get_noise_2d(x, z) * 0.5 + 0.5
 			if roll > smoothstep(PATCH_LO, PATCH_HI, c) * FILL:
 				continue
@@ -132,8 +180,11 @@ func _scatter() -> void:
 			if mix_roll < MIXED:
 				ci = alt
 			var h := terrain.height_at(x, z)
-			xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(x, h - 0.03, z)))
-			color_idx.append(ci)
+			xfs.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(x, h - 0.03, z)))
+			cis.append(ci)
+	out["xf"] = xfs
+	out["ci"] = cis
+	out["eligible"] = elig
 
 ## T73: Verteilungskennzahlen auf 10x10-m-Zellen ueber den geeigneten Standorten (Zellmitte erfuellt site_ok):
 ## {cells (geeignete Zellen), bare (davon ohne Blume), bare_share, clusters (4-zusammenhaengende bluehende Zellen), mean_cluster (Zellen je Cluster),

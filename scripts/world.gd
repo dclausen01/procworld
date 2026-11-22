@@ -24,6 +24,7 @@ var builder: Builder
 var feedback: Feedback
 var ruins: Ruins
 var flowers: Flowers
+var load_ms := 0   ## T88: Dauer von Terrain bis Spieler bereit (ms), ohne Menue und Bildausgabe
 var weather: Weather
 var pois: Pois
 var quest: QuestLog
@@ -56,11 +57,15 @@ func _ready() -> void:
 	var cli := OS.get_cmdline_user_args()
 	if not cli.has("--render"):
 		var si := cli.find("--seed")
+		var wi := cli.find("--world")   # T88: Voreinstellung (klein, archipel)
+		if wi >= 0 and cli.size() > wi + 1:
+			config.apply_preset(StringName(cli[wi + 1]))
 		if si >= 0 and cli.size() > si + 1:
 			config.world_seed = Savegame.parse_seed(cli[si + 1])
 		else:
 			await _start_menu()
 
+	var t_load := Time.get_ticks_msec()   # T88: Generierungszeit ohne Menue und ohne die ersten Bilder
 	terrain = HeightField.new()
 	terrain.name = "HeightField"
 	add_child(terrain)
@@ -80,7 +85,10 @@ func _ready() -> void:
 	flowers.name = "Flowers"
 	flowers.avoid = ruins.avoid_zones()
 	add_child(flowers)
-	flowers.build(terrain)
+	if config.size_m > Flowers.ASYNC_MIN_SIZE:
+		flowers.build_async(terrain)   # T88: grosse Welten: Blumen im Hintergrund
+	else:
+		flowers.build(terrain)
 	pois = Pois.new()
 	pois.name = "Pois"
 	add_child(pois)
@@ -95,6 +103,7 @@ func _ready() -> void:
 	var at := args.find("--render")
 	if at < 0:
 		_spawn_player()
+		load_ms = Time.get_ticks_msec() - t_load
 	else:
 		var out := "res://renders"
 		if args.size() > at + 1:
@@ -409,12 +418,18 @@ func _start_menu() -> void:
 	var new_btn := Button.new()
 	new_btn.text = "Neue Welt"
 	box.add_child(new_btn)
+	var preset := OptionButton.new()   # T88
+	preset.add_item("Welt: Klein (1,1 km)")
+	preset.add_item("Welt: Archipel (2,2 km, mehrere Inseln)")
+	box.add_child(preset)
+	box.move_child(preset, new_btn.get_index())
 	var cont_btn := Button.new()
 	var info := Label.new()
 	var saved := Savegame.read()
 	var mismatch := ""
 	if saved["ok"]:
-		mismatch = Savegame.gen_mismatch(saved["data"], config)
+		var probe := WorldConfig.new()   # T88: der Spielstand bringt seine Weltform mit; unvollstaendig -> nicht fortsetzbar
+		mismatch = "" if Savegame.adopt_gen(saved["data"], probe) else "Spielstand ohne Welt-Parameter"
 	if saved["ok"] and mismatch == "":
 		cont_btn.text = "Fortsetzen (Seed %d)" % int(saved["data"]["seed"])
 	else:
@@ -434,9 +449,11 @@ func _start_menu() -> void:
 		await get_tree().process_frame
 	if choice[0] == 2:
 		pending_save = saved["data"]
+		Savegame.adopt_gen(pending_save, config)   # T88
 		config.world_seed = int(pending_save["seed"])
 		config.ridge_soft = Savegame.gen_ridge_soft(pending_save)   # T77: alte Spielstaende behalten ihr Gelaende
 	else:
+		config.apply_preset(&"archipel" if preset.selected == 1 else &"klein")   # T88
 		config.world_seed = Savegame.parse_seed(seed_edit.text)
 	layer.queue_free()
 
