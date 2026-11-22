@@ -3164,13 +3164,19 @@ Griff am Körper); das Boot lässt sich mit E aufnehmen und wieder absetzen.
 Abnahme:
 - Render `82_boat_oars`: Ruder seitlich, Blätter im Wasser, keine freistehenden
   Leisten.
-- **Tastenbelegung (wichtig, Rückfrage von Dennis):** **E = einsteigen** wie
-  bisher. **Rechtsklick = aufnehmen** — dieselbe Geste, mit der Module abgerissen
-  werden. Damit gibt es keinen Konflikt: E steigt ein, Rechtsklick nimmt mit.
-  Aufnehmen nur, wenn man **nicht** im Boot sitzt.
-- Test: Rechtsklick auf ein Boot in Reichweite nimmt es auf (verschwindet aus der
-  Welt, liegt im Gepäck); E am selben Boot steigt weiterhin ein.
-- Absetzen aus dem Gepäck über den Baumodus am Ufer, setzt es ins Wasser.
+- **Tastenbelegung (Entscheidung von Dennis, 22.11.2026):**
+  **E = einsteigen / aussteigen** (unverändert).
+  **Shift+E = aufnehmen**, wenn man neben dem Boot steht und nicht drin sitzt.
+  **Absetzen über das Tab-Menü**, nicht über den Baumodus — am Ufer will man
+  oft etwas anderes bauen, und der Baumodus ist dort belegt.
+- Tab-Menü bekommt einen Bereich **„Gepäck"**: listet getragene Dinge (Boot,
+  später Werkzeuge), das Boot hat dort die Aktion **„Ins Wasser setzen"**
+  (setzt es auf den nächsten Wasserpunkt vor dem Spieler, sonst Meldung).
+- Test: Shift+E neben dem Boot nimmt auf; E am selben Boot steigt ein
+  (beide Tasten getrennt geprüft, kein Konflikt).
+- Test: „Ins Wasser setzen" aus dem Tab-Menü setzt das Boot an der nächsten
+  Wasserstelle ab; ohne Wasser in Reichweite kommt eine Meldung, das Boot bleibt
+  im Gepäck.
 - Nur ein Boot gleichzeitig tragbar; im Spielstand gesichert (getragenes Boot).
 - Einsteigen/Rudern/Aussteigen unverändert (T74-Checks grün).
 
