@@ -128,6 +128,9 @@ func _spawn_player() -> void:
 	add_child(player)
 	player.setup(terrain, vegetation)
 	player.swim_eye_above_water = clampf(config.swim_eye_above_water, 0.02, 0.12)
+	if not pending_save.is_empty():   # T95: Fortsetzen: gleich an der gespeicherten Stelle starten, damit Kacheln/Tierfenster dort entstehen (apply setzt die exakte Position)
+		var sp: Array = pending_save["player"]["pos"]
+		best = Vector2(float(sp[0]), float(sp[2]))
 	player.place_at(best.x, best.y)
 	vegetation.follow = player
 	if terrain.lazy and terrain.chunks != null:

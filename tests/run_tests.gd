@@ -73,6 +73,7 @@ func _initialize() -> void:
 	_test_t93_stable_keys()
 	_test_t93_tiles()
 	_test_t93_lazy_field()
+	_test_t95_big_world_save()
 	_test_wildlife()
 	_test_animal_motion()
 	await _test_hand_tool()
@@ -4093,6 +4094,159 @@ func _test_t93_lazy_field() -> void:
 	_expect(h1 == h2 and h1 > -1.0 and bf.height_at(spawn.x, spawn.y) >= bf.water_level + 4.0, "T93 lazy: Hoehe stabil, Spawn %s auf Land (%.1f m ueber dem Meer)" % [str(spawn), bf.height_at(spawn.x, spawn.y) - bf.water_level])
 	print("INFO T93.3: lazy gegen Gesamtfeld max. %.6f m (Einzelabfragen %.6f), Wasserstand Stichprobe %+.2f m daneben, 10-km-Feld in %d ms, Cache %d Kacheln" % [worst, worst_pt, dm, gen_ms, bf._tiles_h.size()])
 	bf.free()
+
+
+## T95: Speichern/Laden in der 10-km-Welt (Lazy-Hoehenfeld + Kachelvegetation): Spieler 3 km vom Start, 20 Knoten geerntet, 5 Module gebaut,
+## dazu Erntezustand in einer NICHT geladenen Kachel; Rundlauf in eine neue Welt, in der anfangs nur die Kacheln am Start geladen sind.
+func _big_world() -> Dictionary:
+	var cfg := WorldConfig.new()
+	cfg.apply_preset(&"archipel_gross")
+	cfg.world_seed = 1337
+	var f := _field_from(cfg)
+	var t := _tiled_veg(f, [] as Array[Vector3])
+	var v: Vegetation = t["v"]
+	var inv := Inventory.new()
+	var g := Gathering.new()
+	g.setup(v, inv)
+	var b := Builder.new()
+	b.setup(f, inv)
+	b.active = true
+	var pl := PlayerController.new()
+	pl.setup(f, v)
+	return {"cfg": cfg, "f": f, "v": v, "fl": t["fl"], "inv": inv, "g": g, "b": b, "pl": pl, "tod": TimeOfDay.new()}
+
+func _test_t95_big_world_save() -> void:
+	var a := _big_world()
+	var f: HeightField = a["f"]
+	var v: Vegetation = a["v"]
+	var g: Gathering = a["g"]
+	var inv: Inventory = a["inv"]
+	var b: Builder = a["b"]
+	# flacher Landpunkt ~3 km vom Start
+	var spot := Vector2.ZERO
+	var found := false
+	for r in range(0, 1500, 40):
+		for k in 24:
+			var x := 3000.0 + cos(k / 24.0 * TAU) * r
+			var z := -1500.0 + sin(k / 24.0 * TAU) * r
+			x = snappedf(x, 2.0)
+			z = snappedf(z, 2.0)
+			var ok := f.height_at(x, z) > f.water_level + 5.0
+			for dx in range(0, 12, 2):
+				for dz in range(0, 8, 2):
+					ok = ok and absf(f.height_at(x + dx, z + dz) - f.height_at(x, z)) < 0.8 and f.height_at(x + dx, z + dz) > f.water_level + 4.0
+			if ok:
+				spot = Vector2(x, z)
+				found = true
+				break
+		if found:
+			break
+	_expect(found and spot.length() > 2500.0, "T95: Bauplatz 3 km vom Start gefunden %s (%.0f m)" % [str(spot), spot.length()])
+	var pl: PlayerController = a["pl"]
+	pl.place_at(spot.x, spot.y)
+	pl.yaw = 0.75
+	v.update_tiles(pl.position, true)
+	var far_tiles := v.loaded_tiles().size()
+	inv.add(&"wood", 50)
+	inv.add(&"stone", 40)
+	inv.add(&"fiber", 40)
+	var aim := Vector3(spot.x, f.height_at(spot.x, spot.y), spot.y)
+	var placed := 0
+	for q in 3:
+		var at := aim + Vector3(4.0 * q, 0, 0)
+		at.y = f.height_at(at.x, at.z)
+		placed += 1 if b.place(&"floor", at, 0) >= 0 else 0
+	for q in 2:
+		var at := aim + Vector3(4.0 * q, 0.3, 2.0)
+		placed += 1 if b.place(&"wall", at, 1) >= 0 else 0
+	_expect(placed == 5, "T95: 5 Module gebaut (%d)" % placed)
+	# 20 Knoten in Spielernaehe ernten
+	var near: Array[int] = []
+	for id in g.kinds.size():
+		if g.kinds[id] != &"" and g.positions[id].distance_to(pl.position) < 120.0:
+			near.append(id)
+	var picked := {}
+	for id in near:
+		if picked.size() >= 20:
+			break
+		inv.items = {&"wood": 10, &"stone": 10, &"fiber": 10}
+		if g.harvest_id(id) >= 0:
+			picked[g.keys[id]] = true
+	g.advance(12.0)
+	inv.items = {&"wood": 17, &"stone": 9, &"fiber": 3}
+	# dazu: Knoten am Start ernten und deren Kachel ENTLADEN (Zustand in nicht geladener Kachel)
+	v.update_tiles(Vector3(0, 0, 0), true)
+	var start_picked := {}
+	for id in g.kinds.size():
+		if start_picked.size() >= 5:
+			break
+		if g.kinds[id] != &"" and g.positions[id].distance_to(Vector3.ZERO) < 100.0:
+			inv.items = {}
+			if g.harvest_id(id) >= 0:
+				start_picked[g.keys[id]] = true
+	g.advance(8.0)
+	v.update_tiles(pl.position, true)   # Start-Kacheln liegen > 950 m entfernt: entladen
+	var parked := 0
+	for key in start_picked:
+		parked += 1 if g._parked.has(key) else 0
+	_expect(picked.size() == 20 and start_picked.size() == 5 and parked == 5, "T95: 20 Knoten geerntet, 5 weitere am Start in entladener Kachel geparkt (%d)" % parked)
+	inv.items = {&"wood": 17, &"stone": 9, &"fiber": 3}
+	pl.position = Vector3(spot.x + 1.3, f.height_at(spot.x + 1.3, spot.y + 0.7) + 0.0, spot.y + 0.7)
+	var d1 := Savegame.capture(a["cfg"], pl, a["tod"], inv, b, g)
+	var text := Savegame.to_text(d1)
+	var parsed := Savegame.parse(text)
+	_expect(parsed["ok"] and parsed["data"]["gathering"]["regrow_keys"].size() == 25, "T95: Spielstand traegt 25 Nachwuchs-Eintraege (%d)" % (parsed["data"]["gathering"]["regrow_keys"].size() if parsed["ok"] else -1))
+	_expect(Savegame.gen_mismatch(parsed["data"], a["cfg"]) == "" and int(parsed["data"]["gen"]["size_m"]) == 10000, "T95: Weltform 10 km im Spielstand")
+	# neue Welt: anfangs nur Start-Kacheln geladen (wie beim Programmstart), dann Spielstand, dann Kacheln am Spieler
+	var c := _big_world()
+	var cv: Vegetation = c["v"]
+	var cg: Gathering = c["g"]
+	var t0 := Time.get_ticks_msec()
+	var err := Savegame.apply(parsed["data"], c["pl"], c["tod"], c["inv"], c["b"], cg)
+	cv.update_tiles((c["pl"] as PlayerController).position, true)
+	var apply_ms := Time.get_ticks_msec() - t0
+	_expect(err == "", "T95: apply in grosser Welt ('%s')" % err)
+	var cpl: PlayerController = c["pl"]
+	_expect(cpl.position.distance_to(pl.position) <= 0.5, "T95: Position auf %.3f m genau" % cpl.position.distance_to(pl.position))
+	_expect((c["inv"] as Inventory).items == inv.items, "T95: Inventar identisch %s" % str((c["inv"] as Inventory).items))
+	var cb: Builder = c["b"]
+	var same_pieces := cb.pieces.size() == 5
+	for i in mini(cb.pieces.size(), b.pieces.size()):
+		same_pieces = same_pieces and cb.pieces[i]["id"] == b.pieces[i]["id"] and cb.pieces[i]["pos"].is_equal_approx(b.pieces[i]["pos"]) and cb.pieces[i]["rot"] == b.pieces[i]["rot"]
+	_expect(same_pieces, "T95: 5 Module identisch (%d)" % cb.pieces.size())
+	var back := {}
+	var left_ok := true
+	for i in cg.kinds.size():
+		if cg.kinds[i] != &"" and cg.regrow_at[i] > 0.0:
+			back[cg.keys[i]] = true
+			left_ok = left_ok and cg.regrow_at[i] - cg.clock <= Gathering.RESPAWN_S - 8.0 + 0.01 and cg.regrow_at[i] - cg.clock > 0.0
+	_expect(back.size() == 20 and cg._parked.size() == 5, "T95: 20 Knoten am Spieler im Nachwuchs, 5 am Start geparkt (%d / %d)" % [back.size(), cg._parked.size()])
+	# Start-Kachel spaeter laden: die 5 wachsen weiter nach (Restzeit), wenn sie noch nicht fertig sind
+	cv.update_tiles(Vector3(0, 0, 0), true)
+	var late := 0
+	for key in start_picked:
+		var id := cg.id_of_key(key)
+		if id >= 0 and cg.regrow_at[id] > cg.clock:
+			late += 1
+	var still_parked := 0
+	for key in start_picked:
+		still_parked += 1 if cg._parked.has(key) else 0
+	_expect(late == 5 and still_parked == 0 and cg._parked.size() == 20, "T95: spaeter geladene Kachel: 5 Knoten wachsen nach (%d), die 20 am (jetzt entladenen) Spieler bleiben geparkt (%d)" % [late, cg._parked.size()])
+	cv.update_tiles(cpl.position, true)
+	var back3 := 0
+	for i in cg.kinds.size():
+		back3 += 1 if cg.kinds[i] != &"" and cg.regrow_at[i] > cg.clock and picked.has(cg.keys[i]) else 0
+	_expect(back3 == 20 and cg._parked.size() == 5, "T95: Rueckkehr zum Spieler: die 20 wachsen weiter nach (%d), Start-Knoten wieder geparkt (%d)" % [back3, cg._parked.size()])
+	cv.update_tiles(Vector3(0, 0, 0), true)
+	cg.advance(Gathering.RESPAWN_S)
+	var all_ready := true
+	for i in cg.kinds.size():
+		all_ready = all_ready and (cg.kinds[i] == &"" or cg.regrow_at[i] == 0.0)
+	_expect(all_ready, "T95: nach Ablauf der Zeit alle Knoten wieder bereit")
+	# Erneut erfasst: der Spielstand der geladenen Welt ist wieder gueltig (kein Verlust beim Weiterreichen)
+	var d3 := Savegame.parse(Savegame.to_text(Savegame.capture(c["cfg"], cpl, c["tod"], c["inv"], cb, cg)))
+	_expect(d3["ok"], "T95: erneutes Speichern moeglich")
+	print("INFO T95: %d Vegetationskacheln am Spieler (3 km vom Start), 20+5 Nachwuchs-Knoten, 5 Module, Laden+Kacheln %d ms" % [far_tiles, apply_ms])
 
 # ---------------------------------------------------------------- T37 Tech-Tree im Panel
 
