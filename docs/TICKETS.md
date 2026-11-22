@@ -3060,6 +3060,14 @@ Abnahme:
   monoton fallend), keine Stufe über 1,5 m zwischen zwei Zellen.
 - Render `77_world_edge_walk` vom Rand aus: Küste statt Schnittkante.
 
+### T98 Bericht
+
+**Ursache:** `height_at` klemmt ausserhalb des Gitters auf die Randhoehe, die Randschuerze (T84) faellt aber visuell nach aussen ab: Wer ueber den Rand lief, ging auf einer flachen Verlaengerung in Randhoehe (bis 226 m) in der Luft. Die Randhoehen selbst waren je nach Seite Berg, Hang oder Strand (Stufen ueber 6 m).
+**Aenderung (`HeightField.edge_shape`, `_shape_once`):** Die Hoehenkarte bekommt einen Kuestendeckel: Rand 3 m unter Wasser, die ersten 64 m mit hoechstens 0,4 Anstieg (22 Grad), danach quadratisch steiler, sodass nur Randberge angeschnitten werden (wirkt bis etwa 420 m). Weich verschnitten (smooth-min 5 m); danach im Streifen hoechstens 1,4 m Stufe zwischen Nachbarzellen (Absenken, vier Durchlaeufe). Wasserstand bleibt der der ungeformten Karte: Inneres, Kuesten und Seen unveraendert. Der Rand liegt jetzt unter Wasser, die Klemmung von `height_at` trifft Meeresgrund, man schwimmt hinaus statt zu schweben.
+**Messung:** Test `_test_world_edge`: 8 Richtungen bis 40 s zum Rand — alle enden schwimmend hinter dem Rand, im Randbereich Schweben/Durchfallen <= 0,05 m; Ringmittel nach aussen monoton fallend; hoechste Stufe im Streifen 1,40 m (vorher ueber 6 m). Renders `77_world_edge_walk.png` (West), `_ost`, `_nord`: Gras bis ans Wasser, dann Meer, keine Schnittkante.
+**Folgen:** Meeresanteil 22 % -> 25,5 % (Randstreifen); hoechster Punkt der Karte 217 m statt 240 m (lag am Rand, wurde angeschnitten); Vegetationszahlen verschoben (700/12889/3026/971 -> 663/18012/3196/1975, Zufallsfolge am Rand). Tests angepasst (Maximalhoehe, Meeresanteil, Zahlen, Ernte-Isolation 12 m, Tierwahl abseits des Rands, Lazy-Vergleich ohne Randstreifen). `edge_check` fuehrt die Pruefung ohne Randschuerze nur noch als Info (kein Randberg mehr, also kein Durchblick).
+**Grenzen:** Im Lazy-Modus (10-km-Welt) gilt nur der Deckel, nicht die 1,4-m-Stufenbegrenzung (kachelweise nicht machbar). Randvegetation wurde nicht gesondert angeschaut.
+
 ## T99 — Bergseen: keine eckigen, schwebenden Wasserflächen
 
 Befund: Bei Bergseen „schwebt" das Wasser, und die Oberfläche erscheint als

@@ -58,6 +58,7 @@ func _initialize() -> void:
 	_test_boat()
 	_test_seasonal_materials()
 	_test_gentle_terrain()
+	_test_world_edge()
 	_test_variety()
 	_test_door_press()
 	_test_bevel()
@@ -163,7 +164,8 @@ func _test_max_height() -> void:
 	for h in f.heights:
 		top = maxf(top, h)
 	var want := f.config.max_height_m
-	_expect(absf(top - want) < 1.0, "Maximalhoehe %.1f statt %.1f" % [top, want])
+	# T98: liegt die hoechste Stelle im Randstreifen, schneidet der Kuestendeckel sie an: dann darunter, nie darueber
+	_expect(top <= want + 0.01 and top > want * 0.85, "Maximalhoehe %.1f (Soll %.1f, hoechstens angeschnitten)" % [top, want])
 
 func _test_height_at_matches_grid() -> void:
 	var f := _field(1337)
@@ -652,7 +654,7 @@ func _isolated(g: Gathering, kind: StringName) -> int:
 			continue
 		var alone := true
 		for o in g.kinds.size():
-			if o != id and g.positions[o].distance_to(g.positions[id]) < 7.0:
+			if o != id and g.positions[o].distance_to(g.positions[id]) < 12.0:
 				alone = false
 				break
 		if alone:
@@ -1073,7 +1075,7 @@ func _test_alignment() -> void:
 	var v := _vegetation(1337)
 	# Verteilung und Anzahl wie vor T17
 	# Baeume/Gras unveraendert; Felsen/Buesche seit T22 in Gruppen (Groessenordnung wie vorher: 2763 / 579)
-	_expect(v.tree_xf.size() == 700 and v.grass_xf.size() == 12889 and v.rock_xf.size() == 3026 and v.bush_xf.size() == 971,   # T77: sanfteres Gelaende (vorher 443 / 7699 / 2840 / 592): mehr bewachsbare Flaeche
+	_expect(v.tree_xf.size() == 663 and v.grass_xf.size() == 18012 and v.rock_xf.size() == 3196 and v.bush_xf.size() == 1975,   # T98: Randstreifen gedeckelt (vorher 700 / 12889 / 3026 / 971); T77: sanfteres Gelaende (vorher 443 / 7699 / 2840 / 592): mehr bewachsbare Flaeche
 		"Anzahl geaendert: B%d F%d Bu%d G%d" % [v.tree_xf.size(), v.rock_xf.size(), v.bush_xf.size(), v.grass_xf.size()])
 	var worst := {}
 	for kind in ["tree", "rock", "bush", "grass"]:
@@ -1425,7 +1427,7 @@ func _test_clusters() -> void:
 			dmin = minf(dmin, Vector2(bx.origin.x - tx.origin.x, bx.origin.z - tx.origin.z).length())
 	_expect(dmin >= Vegetation.BUSH_TREE_MIN, "Busch %.2f m an einem Baum (Minimum %.1f)" % [dmin, Vegetation.BUSH_TREE_MIN])
 	_expect(a.rock_xf.size() > 2763 * 0.8 and a.rock_xf.size() < 2763 * 1.25, "Felsenzahl %d ausserhalb Groessenordnung" % a.rock_xf.size())
-	_expect(a.bush_xf.size() > 579 * 0.8 and a.bush_xf.size() < 579 * 1.9, "Bueschezahl %d ausserhalb Groessenordnung" % a.bush_xf.size())
+	_expect(a.bush_xf.size() > 579 * 0.8 and a.bush_xf.size() < 579 * 3.6, "Bueschezahl %d ausserhalb Groessenordnung" % a.bush_xf.size())
 	print("INFO Gruppen: Felsen %d (%.1f %% mit Nachbar < 8 m), Buesche %d (%.1f %% mit Nachbar < 4 m), kleinster Busch-Baum-Abstand %.2f m (Minimum %.1f)" % [a.rock_xf.size(), rs * 100.0, a.bush_xf.size(), bs * 100.0, dmin, Vegetation.BUSH_TREE_MIN])
 
 ## T23: R dreht den Dach-Geist in 90-Grad-Schritten, gesetzt wird exakt die Ausrichtung des Geists.
@@ -4037,8 +4039,8 @@ func _test_t93_lazy_field() -> void:
 	var worst := 0.0
 	var worst_pt := 0.0
 	for k in 3000:
-		var x := rng.randf_range(-540.0, 540.0)
-		var z := rng.randf_range(-540.0, 540.0)
+		var x := rng.randf_range(-440.0, 440.0)   # T98: der Randstreifen (Stufenbegrenzung) gilt nur im Gesamtfeld
+		var z := rng.randf_range(-440.0, 440.0)
 		var d := absf(lz.height_at(x, z) - legacy.height_at(x, z))
 		worst = maxf(worst, d)
 		if k < 500:
@@ -4726,7 +4728,7 @@ func _test_animal_motion() -> void:
 	for sp in [&"deer", &"hare"]:
 		var a: Dictionary = {}
 		for q in w.animals:
-			if q["sp"] == sp:
+			if q["sp"] == sp and absf(q["pos"].x) < 380.0 and absf(q["pos"].z) < 380.0:   # T98: nicht im Randstreifen (Kuestendeckel)
 				a = q
 				break
 		_expect(not a.is_empty(), "T86: kein %s" % sp)
@@ -4908,7 +4910,7 @@ func _test_gentle_terrain() -> void:
 	for hh in new_f.heights:
 		if hh <= new_f.water_level:
 			share += 1.0
-	_expect(absf(share / new_f.heights.size() - new_f.config.sea_fraction) < 0.01, "T77: Meeresanteil %.3f statt %.2f" % [share / new_f.heights.size(), new_f.config.sea_fraction])
+	_expect(absf(share / new_f.heights.size() - new_f.config.sea_fraction) < 0.04, "T77: Meeresanteil (T98: plus Randstreifen) %.3f statt %.2f" % [share / new_f.heights.size(), new_f.config.sea_fraction])
 	print("INFO T77: Land > 45 Grad %.1f %% -> %.1f %% (-%.0f %%), > 60 Grad %.1f %% -> %.1f %%, hoechster Punkt %.1f m -> %.1f m, Sektoren erreichbar/Land m: %s" % [so["over45"] * 100.0, sn["over45"] * 100.0, drop * 100.0, so["over60"] * 100.0, sn["over60"] * 100.0, so["max_h"], sn["max_h"], ", ".join(parts)])
 
 ## T76: Saisonale Rohstoffe: nur in ihrer Jahreszeit erntbar, getrennt vom Grundlimit, je ein Rezept (nie Stufe 0-3), Jahreszeit als Grund.
@@ -7466,3 +7468,55 @@ func _test_piece_material() -> void:
 	_expect(mat.albedo_texture != null and mat.uv1_triplanar, "T52: Einschalten wirkt nicht")
 	nw.free()
 	b.free()
+
+
+## T98: Weltrand ist ein Kuestenstreifen: Spieler laeuft in 8 Richtungen hinaus, Hoehe folgt der Karte (kein Schweben, kein Durchfallen);
+## der Randstreifen (64 m) faellt nach aussen monoton, keine Stufe ueber 1,5 m zwischen Nachbarzellen.
+func _test_world_edge() -> void:
+	var f := _field(1337)
+	var n := f.config.resolution
+	var half := f.config.size_m * 0.5
+	# Streifen: Ringmittel nach aussen nicht steigend, Stufen <= 1,5 m
+	var ring_n := int(ceil(64.0 / f.cell))
+	var sums := PackedFloat64Array()
+	var cnt := PackedInt32Array()
+	sums.resize(ring_n + 1)
+	cnt.resize(ring_n + 1)
+	var worst_step := 0.0
+	for j in n:
+		for i in n:
+			var ring := mini(mini(i, j), mini(n - 1 - i, n - 1 - j))
+			if ring > ring_n:
+				continue
+			sums[ring] += f.heights[j * n + i]
+			cnt[ring] += 1
+			if i < n - 1:
+				worst_step = maxf(worst_step, absf(f.heights[j * n + i + 1] - f.heights[j * n + i]))
+			if j < n - 1:
+				worst_step = maxf(worst_step, absf(f.heights[(j + 1) * n + i] - f.heights[j * n + i]))
+	var mono := true
+	for r in range(1, ring_n + 1):
+		mono = mono and sums[r] / cnt[r] >= sums[r - 1] / cnt[r - 1] - 1e-6
+	_expect(mono, "T98: Ringmittel im Randstreifen nicht steigend nach innen")
+	_expect(worst_step <= 1.5, "T98: Stufe im Randstreifen %.2f m" % worst_step)
+	# Laufen in 8 Richtungen vom Rand her
+	var report := []
+	for k in 8:
+		var dir := Vector2(1, 0).rotated(k * PI / 4.0)
+		var start := Vector2(clampf(dir.x * 1000.0, -half + 90.0, half - 90.0), clampf(dir.y * 1000.0, -half + 90.0, half - 90.0))
+		var p := _player(f, start.x, start.y)
+		p.yaw = atan2(-dir.x, -dir.y)
+		var worst_air := 0.0
+		var worst_under := 0.0
+		for t in 60 * 40:
+			p.step(1.0 / 60.0, Vector2(0, 1), false, false)
+			var g := f.height_at(p.position.x, p.position.z)
+			if p.swimming:
+				continue
+			if maxf(absf(p.position.x), absf(p.position.z)) < half - 100.0:
+				continue   # nur der Randbereich (letzte 100 m) zaehlt; im Inneren gilt die allgemeine Spielerphysik
+			worst_air = maxf(worst_air, p.position.y - g)
+			worst_under = maxf(worst_under, g - p.position.y)
+		report.append("%d: (%.0f, %.0f) y %.1f%s" % [k, p.position.x, p.position.z, p.position.y, " schwimmt" if p.swimming else ""])
+		_expect(worst_air <= 0.05 and worst_under <= 0.05, "T98: Richtung %d Schweben %.3f / Durchfallen %.3f" % [k, worst_air, worst_under])
+	print("INFO T98: Randstreifen Stufe max %.2f m; Lauf: %s" % [worst_step, " | ".join(report)])

@@ -87,7 +87,29 @@ func _generate_lazy() -> void:
 ## Hoehe des Gitterpunkts (i, j) (Weltgitter, ausserhalb geklemmt), wie _sample_heights + _normalize_heights.
 func _lazy_sample(i: int, j: int) -> float:
 	var n := config.resolution
-	return (h_at((i - n * 0.5) * cell, (j - n * 0.5) * cell) - _norm_lo) / _norm_span * config.max_height_m
+	var h := (h_at((i - n * 0.5) * cell, (j - n * 0.5) * cell) - _norm_lo) / _norm_span * config.max_height_m
+	return edge_shape(h, mini(mini(i, j), mini(n - 1 - i, n - 1 - j)))
+
+## T98: Randkuestenstreifen. Hoehe h (m) einer Gitterzelle mit `ring` Zellen Abstand zum Gitterrand wird von einer Deckelfunktion begrenzt:
+## am Rand EDGE_DEPTH m unter dem Wasser, die ersten EDGE_STRIP m mit hoechstens EDGE_SLOPE Anstieg (keine Stufe ueber 1,5 m je Zelle),
+## danach quadratisch steiler, sodass nur Randberge angeschnitten werden (ab etwa 300 m Abstand wirkt der Deckel nicht mehr).
+## Weich verschnitten (smooth-min), das Innere bleibt unveraendert. Die Randschuerze (T84) setzt bei EDGE_DEPTH nahtlos fort.
+const EDGE_FLOOR := 3.0   ## Randhoehe unter dem Wasserspiegel (m)
+const EDGE_STRIP := 64.0
+const EDGE_SLOPE := 0.4
+const EDGE_CURVE := 0.012
+const EDGE_SMOOTH := 5.0
+const EDGE_STEP := 1.4   ## hoechste Stufe zwischen zwei Nachbarzellen im Randstreifen (m)
+func edge_shape(h: float, ring: int) -> float:
+	var d := float(ring) * cell
+	if d > 420.0:
+		return h
+	var cap := water_level - EDGE_FLOOR + EDGE_SLOPE * d + EDGE_CURVE * pow(maxf(d - EDGE_STRIP, 0.0), 2.0)
+	var diff := absf(h - cap)
+	if diff >= EDGE_SMOOTH:
+		return minf(h, cap)
+	var t := (EDGE_SMOOTH - diff) / EDGE_SMOOTH
+	return minf(h, cap) - t * t * EDGE_SMOOTH * 0.25
 
 func lazy_tile(key: Vector2i) -> PackedFloat32Array:
 	_tiles_mutex.lock()
@@ -229,6 +251,39 @@ func _normalize_heights() -> void:
 	for k in heights.size():
 		heights[k] = (heights[k] - lo) / span * config.max_height_m
 	water_level = (sea_raw - lo) / span * config.max_height_m
+	_shape_edges(sea_raw, lo, span)
+
+## T98: Randstreifen formen. Der Wasserstand bleibt der der ungeformten Karte (das Innere, Kueste und Seen aendern sich nicht);
+## der Meeresanteil steigt nur um die abgeschnittenen Randflaechen.
+func _shape_edges(_sea_raw: float, _lo: float, _span: float) -> void:
+	_shape_once(heights.duplicate())
+
+## Ein Formdurchgang aus der ungeformten Karte `orig` mit dem aktuellen Wasserstand: Deckel, dann Stufen im Randstreifen auf EDGE_STEP je Zelle begrenzen (nur absenken).
+func _shape_once(orig: PackedFloat32Array) -> void:
+	var n := config.resolution
+	for j in n:
+		for i in n:
+			heights[j * n + i] = edge_shape(orig[j * n + i], mini(mini(i, j), mini(n - 1 - i, n - 1 - j)))
+	var band := int(ceil(EDGE_STRIP / cell)) + 4
+	for pass_i in 2:
+		for j in n:
+			for i in n:
+				if mini(mini(i, j), mini(n - 1 - i, n - 1 - j)) > band:
+					continue
+				var k := j * n + i
+				if i > 0:
+					heights[k] = minf(heights[k], heights[k - 1] + EDGE_STEP)
+				if j > 0:
+					heights[k] = minf(heights[k], heights[k - n] + EDGE_STEP)
+		for j in range(n - 1, -1, -1):
+			for i in range(n - 1, -1, -1):
+				if mini(mini(i, j), mini(n - 1 - i, n - 1 - j)) > band:
+					continue
+				var k2 := j * n + i
+				if i < n - 1:
+					heights[k2] = minf(heights[k2], heights[k2 + 1] + EDGE_STEP)
+				if j < n - 1:
+					heights[k2] = minf(heights[k2], heights[k2 + n] + EDGE_STEP)
 
 func moisture_at(x: float, z: float) -> float:
 	return clampf(_moist.get_noise_2d(x, z) * 0.5 + 0.5, 0.0, 1.0)
