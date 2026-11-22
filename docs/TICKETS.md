@@ -2731,7 +2731,7 @@ Abnahme:
 | Uebersicht: Bild ms / Dreiecke / Draw-Calls | 1050 / 587 110 / 311 | 872 / 458 924 / 336 |
 | Bodenansicht | 791 / 1 480 666 / 259 | 721 / 795 056 / 285 |
 | Nahtansicht | 896 / 1 478 996 / 268 | 844 / 781 010 / 291 |
-LOD-Verteilung Uebersicht (Kamera 700 m hoch): 3x Stufe 0, 10x Stufe 1, 12x Stufe 2 (24 143 Vertices im Bild); Bodenansicht 20/4/1. Mehr Draw-Calls (+25 bis +25) durch die Kacheln, weniger Dreiecke durch Kachel-Culling und LOD.
+LOD-Verteilung Uebersicht (Kamera 700 m hoch): 3x Stufe 0, 10x Stufe 1, 12x Stufe 2 (24 143 Vertices im Bild); Bodenansicht 20/4/1. Mehr Draw-Calls (+25, +26, +23) durch die Kacheln, weniger Dreiecke durch Kachel-Culling und LOD.
 **Optik unveraendert:** Vergleich Einzelmesh gegen Kacheln gleiche Kamera: Uebersicht mittlere Luma-Abweichung 0,0001 (0,01 % der Pixel > 0,02), Boden 0,0000, Naht 0,0000. (Die Bodenansicht liegt in Stufe 0; die Uebersicht nutzt LOD und weicht trotzdem kaum ab.) Hinweis: die Referenz sind `68_legacy_*` / `68_chunked_*` statt `01_overview`/`18_terrain`, weil die Kameras fest und reproduzierbar sein muessen.
 **Naht:** Render `68_chunk_seam.png` (Kachel 2,2 Stufe 0, Nachbarn schachbrettartig Stufe 1/2) gegen alles Stufe 0: mittlere Abweichung 0,0004, 3 von 230 400 Pixeln mit hartem Farbsprung (> 0,15), also keine Risse; Bild ohne sichtbare Naht.
 **Tests:** `_test_t87_chunks` (in `tools/test.sh`, gruen): 25 Kacheln und Namen, Flaechenabdeckung je Stufe = Weltflaeche (1e-3, lueckenlos), alle 90 000 Gitterpunkte in Stufe 0, Rocktiefe deckt Sehnenfehler, Stufenwahl und Hysterese, ohne Kamera alles Stufe 0, Schuerze 2392 Vertices. `edge_check` (laeuft jetzt mit `chunked=false`, liest `TerrainMesh`) und `terrain_check` gruen.
