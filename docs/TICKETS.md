@@ -3127,6 +3127,13 @@ Abnahme:
 - Kein Flackern beim Bewegen entlang einer Wand (drei Aufnahmen, gleiche Fläche).
 - Optik im Freien unverändert.
 
+### T101 Bericht
+
+**Ursache bestaetigt, aber erst an sehr steilen Flanken:** Das Handmodell liegt als normales Objekt 0,6 m vor der Kamera und wird vom Gelaende per Tiefentest verdeckt, sobald eine Wand naeher als das Modell steht. An 76 Grad (3. Stelle der Karte) war das Modell noch voll sichtbar; an der **steilsten Stelle der Karte (84,6 Grad, bei (221, −294))** mit Blick zur Wand waren es **0 Pixel gegen 15 247 im Freien**. Mit dem Ruecken zur Wand (Blick weg) war das Modell immer sichtbar (15 036).
+**Aenderung:** neuer Shader `shaders/hand_view.gdshader`: die Tiefe des Handmodells wird in eine 0,1-%-Schicht direkt an der Kamera gedrueckt (Reihenfolge der Modellteile untereinander bleibt), Licht und Nebel rechnen mit der echten Position. `HandTool._box` benutzt ihn statt `StandardMaterial3D` (Axt, Fackel mit Flammenleuchten, Laterne).
+**Messung** (`tools/hand_wall_check.sh`, Pixel im unteren Drittel gegen leere Hand): frei 15 247 · zur Wand an 84,6 Grad **15 243** (vorher 0) · Ruecken zur Wand 15 106 · entlang der Wand drei Aufnahmen 15 242 / 15 283 / 15 240 (Abweichung 0,3 %, kein Flackern). Optik im Freien: Vergleich der `43_tools_hand_*`-Renders vor/nach: 267 (Axt), 3 (Fackel nachts), 525 (Hieb), 0 (leer) von 921 600 Pixeln weichen um mehr als 16/255 ab. `tools/hand_check.sh` und `tools/test.sh` gruen; neuer Test `_test_hand_view_shader` (alle Modellteile nutzen den Shader).
+**Grenzen:** Das Modell kann jetzt auch durch eine Wand „ragen“, die es sonst verdeckt haette (typisch fuer Ansichtsmodelle). Ein Sichtbarkeitsfehler an Bauten/Ruinenwaenden vor der Nase wurde nicht gesondert geprueft, der Shader wirkt dort gleich.
+
 ## T102 — Minimap: Positionspunkt bewegt sich live
 
 Befund: Bei geöffneter Karte bleibt der rote Punkt stehen, während man läuft.

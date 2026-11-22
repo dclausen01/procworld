@@ -60,6 +60,7 @@ func _initialize() -> void:
 	_test_gentle_terrain()
 	_test_world_edge()
 	_test_lake_edge()
+	_test_hand_view_shader()
 	_test_variety()
 	_test_door_press()
 	_test_bevel()
@@ -7583,3 +7584,25 @@ func _test_lake_edge() -> void:
 	print("INFO T99: %d Seen, Flaeche neu %.0f m2 gegen Quads %.0f m2 (%.1f %%), Uferpunkte %d (hoechste Abweichung %.3f m), alte Quad-Ecke bis %.2f m ueber dem Gelaende" % [lm.lakes.size(), area_new, area_old, ratio * 100.0, checked, worst, old_worst])
 	_expect(upward, "T99: Dreiecke nicht von oben sichtbar")
 	_expect(ratio > 0.9 and ratio < 1.1, "T99: Flaechenverhaeltnis %.2f" % ratio)
+
+
+## T101: Alle Teile des Handmodells (Axt, Fackel, Laterne) nutzen den Ansichts-Shader (Tiefe an der Kamera): nahes Gelaende verdeckt sie nie.
+## Die Pixelprobe an der steilen Flanke macht tools/hand_wall_check.sh (braucht Bild).
+func _test_hand_view_shader() -> void:
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	var h := HandTool.new()
+	h.setup(Inventory.new(), null, cam)
+	var meshes := 0
+	var other := 0
+	var stack: Array[Node] = [h]
+	while not stack.is_empty():
+		var nd: Node = stack.pop_back()
+		stack.append_array(nd.get_children())
+		if nd is MeshInstance3D:
+			meshes += 1
+			var m: Material = (nd as MeshInstance3D).material_override
+			if not (m is ShaderMaterial and (m as ShaderMaterial).shader.resource_path == "res://shaders/hand_view.gdshader"):
+				other += 1
+	_expect(meshes >= 8 and other == 0, "T101: Handmodell-Teile ohne Ansichts-Shader: %d von %d" % [other, meshes])
+	cam.queue_free()

@@ -256,13 +256,13 @@ func _box(parent: Node3D, c: Vector3, s: Vector3, col: Color, emit: bool = false
 	bm.size = s
 	mi.mesh = bm
 	mi.position = c
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.roughness = 0.9
+	var m := ShaderMaterial.new()   # T101: Tiefe an die Kamera gedrueckt, Modell nie im Fels
+	m.shader = load("res://shaders/hand_view.gdshader")
+	m.set_shader_parameter("albedo_color", col)
+	m.set_shader_parameter("roughness", 0.9)
 	if emit:
-		m.emission_enabled = true
-		m.emission = Color(1.0, 0.6, 0.2)
-		m.emission_energy_multiplier = 2.0
+		m.set_shader_parameter("emission_color", Color(1.0, 0.6, 0.2))
+		m.set_shader_parameter("emission_energy", 2.0)
 		m.set_meta("flame", true)
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
