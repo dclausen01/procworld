@@ -86,8 +86,16 @@ func _trees_near(x: float, z: float) -> bool:
 	return false
 
 ## Verteilt die Tiere neu (loescht vorhandene). Gibt die Zahl zurueck.
-func generate(seed_v: int) -> int:
+## T93: `window_r` > 0 (grosse Welten): nur Zellen im Umkreis um `center` (xz); Tiere ausserhalb gibt es erst, wenn der Spieler dort hinkommt
+## (Wildlife._process zentriert das Fenster neu, sobald der Spieler WINDOW_RECENTER vom Mittelpunkt entfernt ist).
+const WINDOW_RECENTER := 700.0
+var window_center := Vector2.ZERO
+var window_r := 0.0
+
+func generate(seed_v: int, center := Vector2.ZERO, radius := 0.0) -> int:
 	seed_value = seed_v
+	window_center = center
+	window_r = radius
 	animals.clear()
 	_tree_cells.clear()
 	if vegetation != null:
@@ -95,8 +103,13 @@ func generate(seed_v: int) -> int:
 			_tree_cells[Vector2i(floori(t.origin.x / CELL), floori(t.origin.z / CELL))] = true
 	var n := int(floor(terrain.config.size_m / CELL))
 	var c0 := -n / 2
-	for cz in range(c0, c0 + n):
-		for cx in range(c0, c0 + n):
+	var zr := Vector2i(c0, c0 + n)
+	var xr := Vector2i(c0, c0 + n)
+	if radius > 0.0:
+		xr = Vector2i(maxi(c0, floori((center.x - radius) / CELL)), mini(c0 + n, ceili((center.x + radius) / CELL)))
+		zr = Vector2i(maxi(c0, floori((center.y - radius) / CELL)), mini(c0 + n, ceili((center.y + radius) / CELL)))
+	for cz in range(zr.x, zr.y):
+		for cx in range(xr.x, xr.y):
 			var x := (float(cx) + _h(seed_v, cx, cz, 1)) * CELL
 			var z := (float(cz) + _h(seed_v, cx, cz, 2)) * CELL
 			if not habitat(x, z):
@@ -318,6 +331,8 @@ static func _mesh_for(sp: StringName) -> ArrayMesh:
 
 func _process(delta: float) -> void:
 	if player != null:
+		if window_r > 0.0 and Vector2(player.global_position.x, player.global_position.z).distance_to(window_center) > WINDOW_RECENTER:
+			generate(seed_value, Vector2(player.global_position.x, player.global_position.z), window_r)   # T93: Fenster folgt dem Spieler
 		advance(delta, player.global_position)
 		return
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null

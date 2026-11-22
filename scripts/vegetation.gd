@@ -82,7 +82,7 @@ var _hidden := {}   ## Index im Fern-Gras -> true
 ## Wird dieser Node gesetzt, folgt das Nah-Gras ihm (Spieler).
 var follow: Node3D
 var _near_key := Vector2i(1 << 30, 1 << 30)
-var _tree_grid := {}
+var _tree_grid := {}   ## Zelle -> PackedInt64Array von Baum-Handles ((Kachel << 24) | Index; Kachel 0 = ganze Welt, eager)
 var _tree_radius := PackedFloat32Array()
 
 ## Sperrzonen (x = Mitte x, y = Radius, z = Mitte z): dort entstehen keine Baeume, Felsen, Buesche und kein Gras (z. B. Ruinen, T33).
@@ -158,6 +158,10 @@ func _make_variants(kind: StringName, node_name: String, meshes: Array, xf: Arra
 func _process(_delta: float) -> void:
 	if follow != null:
 		update_near_grass(follow.global_position)
+		if tiled:
+			update_tiles(follow.global_position)
+	if tiled:
+		_poll_tile_tasks()
 
 ## Stammkreise in ein Raster (Zelle -> Baumindizes): billige Kollision ohne Physik-Nodes.
 func _build_tree_grid() -> void:
@@ -168,7 +172,7 @@ func _build_tree_grid() -> void:
 		_tree_radius[k] = TRUNK_RADIUS * tree_xf[k].basis.x.length()
 		var key := Vector2i(floori(o.x / GRID_CELL), floori(o.z / GRID_CELL))
 		if not _tree_grid.has(key):
-			_tree_grid[key] = PackedInt32Array()
+			_tree_grid[key] = PackedInt64Array()
 		_tree_grid[key].append(k)
 
 ## Schiebt einen Kreis (Mittelpunkt p, Radius r) aus allen Stämmen heraus.
@@ -180,12 +184,17 @@ func push_out(p: Vector2, r: float) -> Vector2:
 			var key := Vector2i(cx + dx, cz + dz)
 			if not _tree_grid.has(key):
 				continue
-			for k: int in _tree_grid[key]:
-				var o := tree_xf[k].origin
+			for h: int in _tree_grid[key]:
+				var k := h & HANDLE_MASK
+				var tile: Dictionary = {} if h >> TILE_SHIFT == 0 else _by_idx.get(h >> TILE_SHIFT, {})
+				if h >> TILE_SHIFT != 0 and tile.is_empty():
+					continue
+				var o: Vector3 = tree_xf[k].origin if h >> TILE_SHIFT == 0 else (tile["xf"][&"wood"] as Array)[k].origin
+				var rad: float = _tree_radius[k] if h >> TILE_SHIFT == 0 else (tile["radius"] as PackedFloat32Array)[k]
 				var d := p - Vector2(o.x, o.z)
-				var need := _tree_radius[k] + r
+				var need := rad + r
 				var len2 := d.length_squared()
-				if _tree_radius[k] <= 0.0:
+				if rad <= 0.0:
 					continue  # geerntet: kein Stamm mehr
 				if len2 < need * need:
 					var len := sqrt(len2)
@@ -246,6 +255,13 @@ func update_near_grass(center: Vector3) -> void:
 ## T43: neue Bodenflaechen setzen. Betrifft nur Instanzen im `dirty`-Bereich; beim Abriss kommen sie zurueck.
 func apply_blocked(rects: Array[Rect2], dirty: Rect2) -> void:
 	blocked = rects
+	if tiled:
+		for t: Dictionary in _by_idx.values():
+			_tile_apply_blocked(t, rects, dirty)
+		_near_key = Vector2i(1 << 30, 1 << 30)
+		if follow != null:
+			update_near_grass(follow.global_position)
+		return
 	var mm := grass.multimesh
 	for k in grass_xf.size():
 		var o := grass_xf[k].origin
@@ -265,10 +281,16 @@ func apply_blocked(rects: Array[Rect2], dirty: Rect2) -> void:
 		update_near_grass(follow.global_position)
 
 func hidden_far_count() -> int:
-	return _hidden.size()
+	var n := _hidden.size()
+	for t: Dictionary in _by_idx.values():
+		n += (t["hidden"] as Dictionary).size()
+	return n
 
 func grass_total() -> int:
-	return grass_xf.size() + near_xf.size()
+	var n := grass_xf.size() + near_xf.size()
+	for t: Dictionary in _by_idx.values():
+		n += (t["xf"][&"grass"] as Array).size()
+	return n
 
 func slope_at(x: float, z: float) -> float:
 	return _grad_at(x, z).length()
@@ -344,53 +366,61 @@ func _rock_band(rng: RandomNumberGenerator, half: float, steps: int, j0: int, j1
 	var xfs: Array[Transform3D] = []
 	for j in range(j0, j1):
 		for i in steps:
-			var x := -half + (i + rng.randf()) * ROCK_SPACING
-			var z := -half + (j + rng.randf()) * ROCK_SPACING
-			var roll := rng.randf()
-			var yaw := rng.randf() * TAU
-			var sc := rng.randf_range(0.8, 1.5)
-			# Satelliten-Zufall immer in gleicher Menge ziehen (stabile Reihenfolge).
-			var n_sat := ROCK_SAT_MIN + int(rng.randf() * float(ROCK_SAT_MAX - ROCK_SAT_MIN + 1))
-			var sats: Array[Vector4] = []
-			for q in ROCK_SAT_MAX:
-				sats.append(Vector4(rng.randf() * TAU, lerpf(ROCK_SAT_R0, ROCK_SAT_R1, rng.randf()), rng.randf() * TAU, rng.randf_range(0.6, 1.3)))
-			if roll > ROCK_CLUSTER_P or _avoided(x, z) or not _rock_ok(x, z):
-				continue
-			xfs.append(_rock_xf(x, z, yaw, sc))
-			for q in n_sat:
-				var s4 := sats[q]
-				var sx := x + cos(s4.x) * s4.y
-				var sz := z + sin(s4.x) * s4.y
-				if absf(sx) < half and absf(sz) < half and not _avoided(sx, sz) and _rock_ok(sx, sz):
-					xfs.append(_rock_xf(sx, sz, s4.z, s4.w))
+			_rock_cell(rng, half, i, j, xfs)
 	out["xf"] = xfs
+
+## Eine Felszelle: 22 Ziehungen (44 RNG-Schritte), Satelliten gehoeren zur Zelle des Mittelpunkts.
+func _rock_cell(rng: RandomNumberGenerator, half: float, i: int, j: int, xfs: Array[Transform3D]) -> void:
+	var x := -half + (i + rng.randf()) * ROCK_SPACING
+	var z := -half + (j + rng.randf()) * ROCK_SPACING
+	var roll := rng.randf()
+	var yaw := rng.randf() * TAU
+	var sc := rng.randf_range(0.8, 1.5)
+	# Satelliten-Zufall immer in gleicher Menge ziehen (stabile Reihenfolge).
+	var n_sat := ROCK_SAT_MIN + int(rng.randf() * float(ROCK_SAT_MAX - ROCK_SAT_MIN + 1))
+	var sats: Array[Vector4] = []
+	for q in ROCK_SAT_MAX:
+		sats.append(Vector4(rng.randf() * TAU, lerpf(ROCK_SAT_R0, ROCK_SAT_R1, rng.randf()), rng.randf() * TAU, rng.randf_range(0.6, 1.3)))
+	if roll > ROCK_CLUSTER_P or _avoided(x, z) or not _rock_ok(x, z):
+		return
+	xfs.append(_rock_xf(x, z, yaw, sc))
+	for q in n_sat:
+		var s4 := sats[q]
+		var sx := x + cos(s4.x) * s4.y
+		var sz := z + sin(s4.x) * s4.y
+		if absf(sx) < half and absf(sz) < half and not _avoided(sx, sz) and _rock_ok(sx, sz):
+			xfs.append(_rock_xf(sx, sz, s4.z, s4.w))
 
 func _bush_band(rng: RandomNumberGenerator, half: float, steps: int, j0: int, j1: int, out: Dictionary) -> void:
 	var xfs: Array[Transform3D] = []
 	for j in range(j0, j1):
 		for i in steps:
-			var x := -half + (i + rng.randf()) * BUSH_SPACING
-			var z := -half + (j + rng.randf()) * BUSH_SPACING
-			var roll := rng.randf()
-			var yaw := rng.randf() * TAU
-			var sc := rng.randf_range(0.8, 1.3)
-			var n_sat := 1 + int(rng.randf() * float(BUSH_SAT_MAX))
-			var sats: Array[Vector4] = []
-			for q in BUSH_SAT_MAX:
-				sats.append(Vector4(rng.randf() * TAU, lerpf(BUSH_SAT_R0, BUSH_SAT_R1, rng.randf()), rng.randf() * TAU, rng.randf_range(0.7, 1.2)))
-			if _avoided(x, z) or not _bush_ok(x, z):
-				continue
-			var m := terrain.moisture_at(x, z)
-			if roll > smoothstep(0.4, 0.6, m) * BUSH_CLUSTER_P:
-				continue
-			xfs.append(_bush_xf(x, z, yaw, sc))
-			for q in n_sat:
-				var s4 := sats[q]
-				var sx := x + cos(s4.x) * s4.y
-				var sz := z + sin(s4.x) * s4.y
-				if absf(sx) < half and absf(sz) < half and not _avoided(sx, sz) and _bush_ok(sx, sz):
-					xfs.append(_bush_xf(sx, sz, s4.z, s4.w))
+			_bush_cell(rng, half, i, j, xfs, _bush_tree_cells)
 	out["xf"] = xfs
+
+## Eine Buschzelle: 18 Ziehungen (36 RNG-Schritte). `tree_cells`: Baumstandorte in 8-m-Zellen fuer den Abstandstest.
+func _bush_cell(rng: RandomNumberGenerator, half: float, i: int, j: int, xfs: Array[Transform3D], tree_cells: Dictionary) -> void:
+	var x := -half + (i + rng.randf()) * BUSH_SPACING
+	var z := -half + (j + rng.randf()) * BUSH_SPACING
+	var roll := rng.randf()
+	var yaw := rng.randf() * TAU
+	var sc := rng.randf_range(0.8, 1.3)
+	var n_sat := 1 + int(rng.randf() * float(BUSH_SAT_MAX))
+	var sats: Array[Vector4] = []
+	for q in BUSH_SAT_MAX:
+		sats.append(Vector4(rng.randf() * TAU, lerpf(BUSH_SAT_R0, BUSH_SAT_R1, rng.randf()), rng.randf() * TAU, rng.randf_range(0.7, 1.2)))
+	if _avoided(x, z) or not _bush_ok(x, z, tree_cells):
+		return
+	var m := terrain.moisture_at(x, z)
+	if roll > smoothstep(0.4, 0.6, m) * BUSH_CLUSTER_P:
+		return
+	xfs.append(_bush_xf(x, z, yaw, sc))
+	for q in n_sat:
+		var s4 := sats[q]
+		var sx := x + cos(s4.x) * s4.y
+		var sz := z + sin(s4.x) * s4.y
+		if absf(sx) < half and absf(sz) < half and not _avoided(sx, sz) and _bush_ok(sx, sz, tree_cells):
+			xfs.append(_bush_xf(sx, sz, s4.z, s4.w))
 
 func _rock_ok(x: float, z: float) -> bool:
 	var h := terrain.height_at(x, z)
@@ -403,13 +433,13 @@ func _rock_xf(x: float, z: float, yaw: float, sc0: float) -> Transform3D:
 	var rb := aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc * 0.8, sc), ROCK_ALIGN, ROCK_MAX_TILT_DEG)
 	return Transform3D(rb, rock_origin(x, z, rb))
 
-func _bush_ok(x: float, z: float) -> bool:
+func _bush_ok(x: float, z: float, tree_cells: Dictionary) -> bool:
 	var h := terrain.height_at(x, z)
 	if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > TREE_MAX_H:
 		return false
 	if terrain.moisture_at(x, z) < 0.4 or slope_at(x, z) > 0.4:
 		return false
-	return not _near_tree(x, z, BUSH_TREE_MIN)
+	return not _near_tree(x, z, BUSH_TREE_MIN, tree_cells)
 
 func _bush_xf(x: float, z: float, yaw: float, sc0: float) -> Transform3D:
 	var sc := sc0 * size_jitter(x, z, 32)
@@ -425,13 +455,13 @@ func _tree_cells() -> void:
 			_bush_tree_cells[key] = []
 		_bush_tree_cells[key].append(Vector2(t.origin.x, t.origin.z))
 
-func _near_tree(x: float, z: float, r: float) -> bool:
+func _near_tree(x: float, z: float, r: float, tree_cells: Dictionary) -> bool:
 	var cx := floori(x / GRID_CELL)
 	var cz := floori(z / GRID_CELL)
 	var rr := r * r
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
-			for o: Vector2 in _bush_tree_cells.get(Vector2i(cx + dx, cz + dz), []):
+			for o: Vector2 in tree_cells.get(Vector2i(cx + dx, cz + dz), []):
 				if o.distance_squared_to(Vector2(x, z)) < rr:
 					return true
 	return false
@@ -439,6 +469,9 @@ func _near_tree(x: float, z: float, r: float) -> bool:
 ## Knoten ein-/ausblenden (Ernte/Nachwachsen): Instanz auf Nullgröße schrumpfen
 ## bzw. Originaltransform zurücksetzen; geerntete Bäume haben keinen Stamm mehr.
 func set_node_active(kind: StringName, idx: int, active: bool) -> void:
+	if idx >> TILE_SHIFT != 0:
+		_tile_set_active(kind, idx, active)
+		return
 	var xf: Array[Transform3D]
 	match kind:
 		&"wood":
@@ -458,6 +491,8 @@ func set_node_active(kind: StringName, idx: int, active: bool) -> void:
 ## T63-Nachtrag: Knoten `idx` kippt um `angle` (rad) um eine waagrechte Achse (Richtung `dir`, xz) durch den Fusspunkt (Wackeln beim Ernten).
 ## angle 0 stellt die Ruhelage wieder her. Gibt true, wenn der Knoten aktiv war.
 func set_node_wobble(kind: StringName, idx: int, angle: float, dir: Vector2 = Vector2.RIGHT) -> bool:
+	if idx >> TILE_SHIFT != 0:
+		return _tile_wobble(kind, idx, angle, dir)
 	var xf: Array[Transform3D]
 	match kind:
 		&"wood":
@@ -495,38 +530,42 @@ func _type_band(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: float
 	var xfs: Array[Transform3D] = []
 	for j in range(j0, j1):
 		for i in steps:
-			# Zufallszahlen immer in gleicher Reihenfolge ziehen -> deterministisch.
-			var x := -half + (i + rng.randf()) * spacing
-			var z := -half + (j + rng.randf()) * spacing
-			var roll := rng.randf()
-			var yaw := rng.randf() * TAU
-			var sc := rng.randf_range(0.8, 1.4)
-			if _avoided(x, z):
-				continue
-			var h := terrain.height_at(x, z)
-			var surface := terrain.water_surface_at(x, z)
-			if h < surface + SHORE_MARGIN:
-				continue
-			var m := terrain.moisture_at(x, z)
-			var cl := clump.get_noise_2d(x, z) * 0.5 + 0.5
-			var sl := slope_at(x, z)
-			if is_tree:
-				if h > TREE_MAX_H or sl > TREE_MAX_SLOPE or m < 0.42:
-					continue
-				# Gruppen: Cluster-Rauschen und Feuchte bestimmen die Dichte.
-				if roll > smoothstep(0.50, 0.62, cl) * smoothstep(0.42, 0.6, m):
-					continue
-				var tsc := sc * size_jitter(x, z, 33)
-				var b := aligned_basis(_grad_at(x, z), yaw, Vector3(tsc, tsc * rng_height(roll), tsc), TREE_ALIGN)
-				xfs.append(Transform3D(b, Vector3(x, h - 0.2, z)))
-			else:
-				if h > GRASS_MAX_H or sl > GRASS_MAX_SLOPE or m < 0.3:
-					continue
-				if roll > smoothstep(0.3, 0.6, m) * 0.85:
-					continue
-				var b := aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc, sc), GRASS_ALIGN)
-				xfs.append(Transform3D(b, Vector3(x, h - 0.05, z)))
+			_type_cell(rng, clump, spacing, is_tree, half, i, j, xfs)
 	out["xf"] = xfs
+
+## Eine Rasterzelle: 5 Ziehungen (10 RNG-Schritte), haengt hoechstens eine Instanz an.
+func _type_cell(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: float, is_tree: bool, half: float, i: int, j: int, xfs: Array[Transform3D]) -> void:
+	# Zufallszahlen immer in gleicher Reihenfolge ziehen -> deterministisch.
+	var x := -half + (i + rng.randf()) * spacing
+	var z := -half + (j + rng.randf()) * spacing
+	var roll := rng.randf()
+	var yaw := rng.randf() * TAU
+	var sc := rng.randf_range(0.8, 1.4)
+	if _avoided(x, z):
+		return
+	var h := terrain.height_at(x, z)
+	var surface := terrain.water_surface_at(x, z)
+	if h < surface + SHORE_MARGIN:
+		return
+	var m := terrain.moisture_at(x, z)
+	var cl := clump.get_noise_2d(x, z) * 0.5 + 0.5
+	var sl := slope_at(x, z)
+	if is_tree:
+		if h > TREE_MAX_H or sl > TREE_MAX_SLOPE or m < 0.42:
+			return
+		# Gruppen: Cluster-Rauschen und Feuchte bestimmen die Dichte.
+		if roll > smoothstep(0.50, 0.62, cl) * smoothstep(0.42, 0.6, m):
+			return
+		var tsc := sc * size_jitter(x, z, 33)
+		var b := aligned_basis(_grad_at(x, z), yaw, Vector3(tsc, tsc * rng_height(roll), tsc), TREE_ALIGN)
+		xfs.append(Transform3D(b, Vector3(x, h - 0.2, z)))
+	else:
+		if h > GRASS_MAX_H or sl > GRASS_MAX_SLOPE or m < 0.3:
+			return
+		if roll > smoothstep(0.3, 0.6, m) * 0.85:
+			return
+		var b := aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc, sc), GRASS_ALIGN)
+		xfs.append(Transform3D(b, Vector3(x, h - 0.05, z)))
 
 func rng_height(roll: float) -> float:
 	return 0.9 + 0.3 * fposmod(roll * 13.0, 1.0)
@@ -688,3 +727,326 @@ func _commit(d: Dictionary) -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, _material())
 	return mesh
+
+# ---------------------------------------------------------------- T93: Kachelmodus (Laden/Entladen nach Spielerposition)
+## Statt einer Liste/einem MultiMesh fuer die ganze Karte entsteht die Vegetation kachelweise (TILE_M) um den Spieler: Baeume, Felsen, Buesche,
+## Fern-Gras und Blumen je Kachel, erzeugt aus demselben Jitter-Raster (Zellursprung in der Kachel; RNG-Sprung je Zeile): alle Kacheln zusammen
+## ergeben exakt die Instanzen des Gesamtaufbaus. Knoten-Handles: (Kachel << 24) | Index; Kachel 0 ist der Gesamtaufbau (Spielstand-/Testkompatibel).
+const TILE_M := 400.0
+const TILE_MIN_WORLD := 2000.0   ## ab dieser Weltkante baut die Welt automatisch im Kachelmodus (kleinere: Schalter --veg-tiles)
+const TILE_SHIFT := 24
+const HANDLE_MASK := (1 << 24) - 1
+const TREE_MARGIN_CELLS := 3   ## Baeume der Nachbarschaft fuer den Busch-Abstandstest (Busch + Satellit liegen bis ~12 m ausserhalb der Kachel)
+signal tile_loaded(tile: Dictionary)
+signal tile_unloaded(tile: Dictionary)
+
+var tiled := false
+var flowers: Flowers
+var load_radius := 800.0     ## Kacheln, deren naechster Punkt naeher liegt, werden geladen (Nebelende 700 m)
+var unload_radius := 950.0   ## und erst jenseits davon entladen (Hysterese)
+var max_pending := 4
+var _by_idx := {}            ## Kachelnummer -> Kachel
+var _by_key := {}            ## Vector2i -> Kachel
+var _next_idx := 1
+var _pending := {}           ## Vector2i -> Task-ID
+var _pending_data := {}
+var tiles_generated := 0
+
+## Rasterzellen [lo, hi) mit Ursprung -half + i*sp im Intervall [a0, a1).
+static func cell_range(a0: float, a1: float, half: float, sp: float, steps: int) -> Vector2i:
+	return Vector2i(clampi(ceili((a0 + half) / sp), 0, steps), clampi(ceili((a1 + half) / sp), 0, steps))
+
+func build_tiled(field: HeightField, flowers_node: Flowers = null) -> void:
+	terrain = field
+	tiled = true
+	flowers = flowers_node
+	grass_material = ShaderMaterial.new()
+	grass_material.shader = load("res://shaders/grass.gdshader")
+	tree_material = ShaderMaterial.new()
+	tree_material.shader = load("res://shaders/tree.gdshader")
+	grass_near = _make_instance("GrassNear", _grass_mesh(), near_xf, 70.0)
+
+func tile_range() -> Vector4i:
+	var half := terrain.config.size_m * 0.5
+	return Vector4i(floori(-half / TILE_M), floori(-half / TILE_M), floori((half - 0.001) / TILE_M), floori((half - 0.001) / TILE_M))
+
+func tile_rect(key: Vector2i) -> Rect2:
+	return Rect2(key.x * TILE_M, key.y * TILE_M, TILE_M, TILE_M)
+
+func tile_distance(key: Vector2i, p: Vector3) -> float:
+	var r := tile_rect(key)
+	var dx := maxf(maxf(r.position.x - p.x, p.x - r.end.x), 0.0)
+	var dz := maxf(maxf(r.position.y - p.z, p.z - r.end.y), 0.0)
+	return sqrt(dx * dx + dz * dz)
+
+func loaded_tiles() -> Array:
+	return _by_key.keys()
+
+func pending_tiles() -> int:
+	return _pending.size()
+
+## Reine Erzeugung einer Kachel (kein Zugriff auf Szenenbaum, thread-sicher): {wood, stone, fiber, grass: Transform3D-Listen, flowers_xf, flowers_ci}.
+func generate_tile(key: Vector2i) -> Dictionary:
+	var seed_v := terrain.config.world_seed
+	var half := terrain.config.size_m * 0.5 - 8.0
+	var rect := tile_rect(key)
+	var x0 := rect.position.x
+	var x1 := rect.end.x
+	var z0 := rect.position.y
+	var z1 := rect.end.y
+	var clump := FastNoiseLite.new()
+	clump.seed = seed_v + 4242
+	clump.frequency = 0.012
+	clump.fractal_type = FastNoiseLite.FRACTAL_FBM
+	var rng := RandomNumberGenerator.new()
+	var base := RandomNumberGenerator.new()
+	base.seed = seed_v * 7919 + 17
+	var out := {}
+	# Baeume (Stream beginnt bei base), Gras (Stream beginnt nach allen Baumzellen)
+	var st := int(half * 2.0 / TREE_SPACING)
+	var sg := int(half * 2.0 / GRASS_SPACING)
+	var grass_base := ParScatter.jump(base.state, st * st * 10)
+	out[&"wood"] = _tile_type(rng, base.state, clump, TREE_SPACING, true, half, st, x0, x1, z0, z1)
+	out[&"grass"] = _tile_type(rng, grass_base, clump, GRASS_SPACING, false, half, sg, x0, x1, z0, z1)
+	# Felsen und Buesche: eigener Strom (Felsen zuerst, Buesche danach)
+	var rbase := RandomNumberGenerator.new()
+	rbase.seed = seed_v * 104729 + 31
+	var sr := int(half * 2.0 / ROCK_SPACING)
+	var sb := int(half * 2.0 / BUSH_SPACING)
+	var bush_base := ParScatter.jump(rbase.state, sr * sr * 44)
+	var rocks: Array[Transform3D] = []
+	var rr := cell_range(x0, x1, half, ROCK_SPACING, sr)
+	var rq := cell_range(z0, z1, half, ROCK_SPACING, sr)
+	for j in range(rq.x, rq.y):
+		rng.state = ParScatter.jump(rbase.state, (j * sr + rr.x) * 44)
+		for i in range(rr.x, rr.y):
+			_rock_cell(rng, half, i, j, rocks)
+	out[&"stone"] = rocks
+	# Baeume der Nachbarschaft (Rand von TREE_MARGIN_CELLS Zellen) fuer den Abstandstest der Buesche
+	var m := TREE_MARGIN_CELLS * TREE_SPACING
+	var near_trees := _tile_type(rng, base.state, clump, TREE_SPACING, true, half, st, x0 - m, x1 + m, z0 - m, z1 + m)
+	var cells := {}
+	for t in near_trees:
+		var ck := Vector2i(floori(t.origin.x / GRID_CELL), floori(t.origin.z / GRID_CELL))
+		if not cells.has(ck):
+			cells[ck] = []
+		cells[ck].append(Vector2(t.origin.x, t.origin.z))
+	var bushes: Array[Transform3D] = []
+	var br := cell_range(x0, x1, half, BUSH_SPACING, sb)
+	var bq := cell_range(z0, z1, half, BUSH_SPACING, sb)
+	for j in range(bq.x, bq.y):
+		rng.state = ParScatter.jump(bush_base, (j * sb + br.x) * 36)
+		for i in range(br.x, br.y):
+			_bush_cell(rng, half, i, j, bushes, cells)
+	out[&"fiber"] = bushes
+	if flowers != null:
+		var f := flowers.gen_rect(x0, z0, x1, z1)
+		out["flowers_xf"] = f["xf"]
+		out["flowers_ci"] = f["ci"]
+	return out
+
+func _tile_type(rng: RandomNumberGenerator, base_state: int, clump: FastNoiseLite, spacing: float, is_tree: bool, half: float, steps: int, x0: float, x1: float, z0: float, z1: float) -> Array[Transform3D]:
+	var xfs: Array[Transform3D] = []
+	var r := cell_range(x0, x1, half, spacing, steps)
+	var q := cell_range(z0, z1, half, spacing, steps)
+	for j in range(q.x, q.y):
+		rng.state = ParScatter.jump(base_state, (j * steps + r.x) * 10)
+		for i in range(r.x, r.y):
+			_type_cell(rng, clump, spacing, is_tree, half, i, j, xfs)
+	return xfs
+
+## Haupt-Thread: Kachel aus erzeugten Daten aufbauen (MultiMeshes, Kollisionsraster) und melden.
+func _finalize_tile(key: Vector2i, data: Dictionary) -> Dictionary:
+	var idx := _next_idx
+	_next_idx += 1
+	var tile := {"idx": idx, "key": key, "xf": {}, "var": {}, "loc": {}, "nodes": [], "hidden": {}, "radius": PackedFloat32Array(), "gids": PackedInt32Array(), "fl_hidden": {}}
+	var tag := "_%d_%d" % [key.x, key.y]
+	var tint_salt := {&"wood": 41, &"stone": 43, &"fiber": 47}
+	var nodes: Array = []
+	for kind in [&"wood", &"stone", &"fiber"]:
+		var xf: Array[Transform3D] = data[kind]
+		tile["xf"][kind] = xf
+		var meshes: Array = {&"wood": [_tree_mesh(0), _tree_mesh(1)], &"stone": [_rock_mesh(0), _rock_mesh(1)], &"fiber": [_bush_mesh(0), _bush_mesh(1)]}[kind]
+		var groups: Array = []
+		for v in meshes.size():
+			groups.append([] as Array[Transform3D])
+		var vars := PackedInt32Array()
+		var locs := PackedInt32Array()
+		for k in xf.size():
+			var v := variant_at(xf[k].origin, 21)
+			vars.append(v)
+			locs.append(groups[v].size())
+			groups[v].append(xf[k])
+		tile["var"][kind] = vars
+		tile["loc"][kind] = locs
+		var mm_nodes: Array = []
+		for v in meshes.size():
+			var inst := _make_instance("%s%s%d" % [String(kind), tag, v], meshes[v], groups[v], 0.0, kind != &"wood", tint_salt[kind])
+			mm_nodes.append(inst)
+			nodes.append(inst)
+		tile["nodes_" + String(kind)] = mm_nodes
+	var gxf: Array[Transform3D] = data[&"grass"]
+	tile["xf"][&"grass"] = gxf
+	var gnode := _make_instance("Grass" + tag, _grass_mesh(), gxf, 0.0, true)
+	tile["grass_mmi"] = gnode
+	nodes.append(gnode)
+	tile["nodes"] = nodes
+	# Stammkreise
+	var wood: Array[Transform3D] = tile["xf"][&"wood"]
+	var rad := PackedFloat32Array()
+	rad.resize(wood.size())
+	for k in wood.size():
+		var o := wood[k].origin
+		rad[k] = TRUNK_RADIUS * wood[k].basis.x.length()
+		var ck := Vector2i(floori(o.x / GRID_CELL), floori(o.z / GRID_CELL))
+		if not _tree_grid.has(ck):
+			_tree_grid[ck] = PackedInt64Array()
+		_tree_grid[ck].append((idx << TILE_SHIFT) | k)
+	tile["radius"] = rad
+	if flowers != null and data.has("flowers_xf"):
+		tile["fl_xf"] = data["flowers_xf"]
+		tile["fl_ci"] = data["flowers_ci"]
+		tile["fl_mmi"] = flowers.make_tile_mmi(data["flowers_xf"], data["flowers_ci"], blocked)
+	if not blocked.is_empty():
+		_tile_apply_blocked(tile, blocked, Rect2(-1.0e9, -1.0e9, 2.0e9, 2.0e9))
+	_by_idx[idx] = tile
+	_by_key[key] = tile
+	tiles_generated += 1
+	tile_loaded.emit(tile)
+	return tile
+
+func load_tile(key: Vector2i) -> Dictionary:
+	if _by_key.has(key):
+		return _by_key[key]
+	return _finalize_tile(key, generate_tile(key))
+
+func unload_tile(key: Vector2i) -> void:
+	if not _by_key.has(key):
+		return
+	var tile: Dictionary = _by_key[key]
+	tile_unloaded.emit(tile)
+	var idx: int = tile["idx"]
+	var wood: Array = tile["xf"][&"wood"]
+	for k in wood.size():
+		var o: Vector3 = wood[k].origin
+		var ck := Vector2i(floori(o.x / GRID_CELL), floori(o.z / GRID_CELL))
+		if _tree_grid.has(ck):
+			var arr: PackedInt64Array = _tree_grid[ck]
+			var at := arr.find((idx << TILE_SHIFT) | k)
+			if at >= 0:
+				arr.remove_at(at)
+				if arr.is_empty():
+					_tree_grid.erase(ck)
+				else:
+					_tree_grid[ck] = arr
+	for n: Node in tile["nodes"]:
+		n.queue_free()
+	if tile.has("fl_mmi"):
+		(tile["fl_mmi"] as Node).queue_free()
+	_by_idx.erase(idx)
+	_by_key.erase(key)
+
+## Gewuenschte Kacheln um `center`: fehlende laden (im Hintergrund, hoechstens max_pending gleichzeitig), ferne entladen. sync = Kacheln bis sync_radius sofort.
+func update_tiles(center: Vector3, sync := false, sync_radius := INF) -> void:
+	if not tiled:
+		return
+	var rng_t := tile_range()
+	var want: Array[Vector2i] = []
+	var reach := int(ceil(load_radius / TILE_M)) + 1
+	var c := Vector2i(floori(center.x / TILE_M), floori(center.z / TILE_M))
+	for tz in range(maxi(c.y - reach, rng_t.y), mini(c.y + reach, rng_t.w) + 1):
+		for tx in range(maxi(c.x - reach, rng_t.x), mini(c.x + reach, rng_t.z) + 1):
+			var key := Vector2i(tx, tz)
+			if tile_distance(key, center) <= load_radius:
+				want.append(key)
+	want.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return tile_distance(a, center) < tile_distance(b, center))
+	for key in want:
+		if _by_key.has(key) or _pending.has(key):
+			continue
+		if sync and tile_distance(key, center) <= sync_radius:
+			load_tile(key)
+		elif _pending.size() < max_pending:
+			_pending[key] = WorkerThreadPool.add_task(func() -> void: _pending_data[key] = generate_tile(key), false, "VegTile")
+	for key: Vector2i in _by_key.keys():
+		if tile_distance(key, center) > unload_radius:
+			unload_tile(key)
+
+func _poll_tile_tasks() -> void:
+	for key: Vector2i in _pending.keys():
+		if WorkerThreadPool.is_task_completed(_pending[key]):
+			WorkerThreadPool.wait_for_task_completion(_pending[key])
+			_pending.erase(key)
+			var data: Dictionary = _pending_data.get(key, {})
+			_pending_data.erase(key)
+			if follow == null or tile_distance(key, follow.global_position) <= unload_radius:
+				_finalize_tile(key, data)
+			break   # eine Kachel je Bild: kein Ruckeln
+
+func _exit_tree() -> void:
+	for key: Vector2i in _pending.keys():
+		WorkerThreadPool.wait_for_task_completion(_pending[key])
+	_pending.clear()
+
+func _tile_set_active(kind: StringName, handle: int, active: bool) -> void:
+	var tile: Dictionary = _by_idx.get(handle >> TILE_SHIFT, {})
+	if tile.is_empty():
+		return
+	var k := handle & HANDLE_MASK
+	var kk: StringName = kind if kind == &"wood" or kind == &"stone" else &"fiber"
+	var xf: Array = tile["xf"][kk]
+	if kk == &"wood":
+		(tile["radius"] as PackedFloat32Array)[k] = TRUNK_RADIUS * (xf[k] as Transform3D).basis.x.length() if active else 0.0
+	var t: Transform3D = xf[k]
+	if not active:
+		t = Transform3D(Basis().scaled(Vector3.ZERO), t.origin)
+	var v: int = (tile["var"][kk] as PackedInt32Array)[k]
+	(tile["nodes_" + String(kk)][v] as MultiMeshInstance3D).multimesh.set_instance_transform((tile["loc"][kk] as PackedInt32Array)[k], t)
+
+func _tile_wobble(kind: StringName, handle: int, angle: float, dir: Vector2) -> bool:
+	var tile: Dictionary = _by_idx.get(handle >> TILE_SHIFT, {})
+	if tile.is_empty():
+		return false
+	var k := handle & HANDLE_MASK
+	var kk: StringName = kind if kind == &"wood" or kind == &"stone" else &"fiber"
+	var t: Transform3D = (tile["xf"][kk] as Array)[k]
+	if angle != 0.0:
+		var axis := Vector3(-dir.y, 0.0, dir.x).normalized()
+		t.basis = Basis(axis, angle) * t.basis
+	var v: int = (tile["var"][kk] as PackedInt32Array)[k]
+	(tile["nodes_" + String(kk)][v] as MultiMeshInstance3D).multimesh.set_instance_transform((tile["loc"][kk] as PackedInt32Array)[k], t)
+	return true
+
+func _tile_apply_blocked(tile: Dictionary, rects: Array[Rect2], dirty: Rect2) -> void:
+	var gx: Array = tile["xf"][&"grass"]
+	var mm := (tile["grass_mmi"] as MultiMeshInstance3D).multimesh
+	var hidden: Dictionary = tile["hidden"]
+	for k in gx.size():
+		var o: Vector3 = gx[k].origin
+		if not dirty.has_point(Vector2(o.x, o.z)):
+			continue
+		var hide := Builder.covered(rects, o.x, o.z)
+		if hide == hidden.has(k):
+			continue
+		if hide:
+			hidden[k] = true
+			mm.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3.ZERO), o))
+		else:
+			hidden.erase(k)
+			mm.set_instance_transform(k, gx[k])
+	if tile.has("fl_mmi"):
+		var fx: Array = tile["fl_xf"]
+		var fm := (tile["fl_mmi"] as MultiMeshInstance3D).multimesh
+		var fh: Dictionary = tile["fl_hidden"]
+		for k in fx.size():
+			var o: Vector3 = fx[k].origin
+			if not dirty.has_point(Vector2(o.x, o.z)):
+				continue
+			var hide := Builder.covered(rects, o.x, o.z)
+			if hide == fh.has(k):
+				continue
+			if hide:
+				fh[k] = true
+				fm.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3.ZERO), o))
+			else:
+				fh.erase(k)
+				fm.set_instance_transform(k, fx[k])

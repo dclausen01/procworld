@@ -24,6 +24,7 @@ var builder: Builder
 var feedback: Feedback
 var ruins: Ruins
 var flowers: Flowers
+const SPAWN_SYNC_R := 150.0   ## T93: Kacheln in diesem Umkreis des Spielers werden beim Start sofort gebaut
 var load_ms := 0   ## T88: Dauer von Terrain bis Spieler bereit (ms), ohne Menue und Bildausgabe
 var weather: Weather
 var pois: Pois
@@ -80,15 +81,20 @@ func _ready() -> void:
 	vegetation.name = "Vegetation"
 	vegetation.avoid = ruins.avoid_zones()
 	add_child(vegetation)
-	vegetation.build(terrain)
 	flowers = Flowers.new()
 	flowers.name = "Flowers"
 	flowers.avoid = ruins.avoid_zones()
 	add_child(flowers)
-	if config.size_m > Flowers.ASYNC_MIN_SIZE:
-		flowers.build_async(terrain)   # T88: grosse Welten: Blumen im Hintergrund
+	if config.size_m >= Vegetation.TILE_MIN_WORLD or OS.get_cmdline_user_args().has("--veg-tiles"):
+		# T93: Vegetation und Blumen kachelweise nach Spielerposition (Laden/Entladen); Kacheln um den Spieler entstehen beim Spawn
+		flowers.build_tiled(terrain)
+		vegetation.build_tiled(terrain, flowers)
 	else:
-		flowers.build(terrain)
+		vegetation.build(terrain)
+		if config.size_m > Flowers.ASYNC_MIN_SIZE:
+			flowers.build_async(terrain)   # T88: grosse Welten: Blumen im Hintergrund
+		else:
+			flowers.build(terrain)
 	pois = Pois.new()
 	pois.name = "Pois"
 	add_child(pois)
@@ -124,6 +130,9 @@ func _spawn_player() -> void:
 	player.swim_eye_above_water = clampf(config.swim_eye_above_water, 0.02, 0.12)
 	player.place_at(best.x, best.y)
 	vegetation.follow = player
+	if terrain.lazy and terrain.chunks != null:
+		terrain.chunks.update_lazy(player.position, 9)   # T93: Gelaendekacheln direkt um den Spieler sofort, der Rest folgt nach Kameraabstand
+	vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)   # T93: Kacheln direkt um den Spieler stehen sofort, der Rest laedt im Hintergrund
 	gathering = Gathering.new()
 	gathering.name = "Gathering"
 	add_child(gathering)
@@ -169,7 +178,10 @@ func _spawn_player() -> void:
 	add_child(wildlife)
 	wildlife.setup(terrain, vegetation, builder, ruins)
 	wildlife.player = player
-	wildlife.generate(config.world_seed)
+	if terrain.lazy:
+		wildlife.generate(config.world_seed, Vector2(player.position.x, player.position.z), 1500.0)   # T93: grosse Welt: Tiere nur im Umkreis des Spielers
+	else:
+		wildlife.generate(config.world_seed)
 	quest = QuestLog.new()
 	quest.setup(Quests.find(&"tutorial"))
 	QuestLog.wire(quest, gathering, builder, pois)
@@ -183,6 +195,7 @@ func _spawn_player() -> void:
 	player.camera.current = true
 	if not pending_save.is_empty():
 		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats)
+		vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)   # T93: gespeicherte Position kann weit vom Spawn liegen
 		_toast("Spielstand geladen" if err == "" else "Laden fehlgeschlagen: " + err)
 		pending_save = {}
 	else:
@@ -421,6 +434,7 @@ func _start_menu() -> void:
 	var preset := OptionButton.new()   # T88
 	preset.add_item("Welt: Klein (1,1 km)")
 	preset.add_item("Welt: Archipel (2,2 km, mehrere Inseln)")
+	preset.add_item("Welt: Archipel gross (10 km)")
 	box.add_child(preset)
 	box.move_child(preset, new_btn.get_index())
 	var cont_btn := Button.new()
@@ -453,7 +467,7 @@ func _start_menu() -> void:
 		config.world_seed = int(pending_save["seed"])
 		config.ridge_soft = Savegame.gen_ridge_soft(pending_save)   # T77: alte Spielstaende behalten ihr Gelaende
 	else:
-		config.apply_preset(&"archipel" if preset.selected == 1 else &"klein")   # T88
+		config.apply_preset([&"klein", &"archipel", &"archipel_gross"][preset.selected])   # T88
 		config.world_seed = Savegame.parse_seed(seed_edit.text)
 	layer.queue_free()
 

@@ -54,9 +54,17 @@ var _parked := {}                      ## Schluessel -> absolute Nachwachszeit (
 var _grid := {}
 var _pending: Array[int] = []
 
+var _free_ids: Array[int] = []
+
 func setup(veg: Vegetation, inv: Inventory) -> void:
 	vegetation = veg
 	inventory = inv
+	if veg.tiled:   # T93: Knoten entstehen und verschwinden mit den Kacheln
+		veg.tile_loaded.connect(_on_tile_loaded)
+		veg.tile_unloaded.connect(_on_tile_unloaded)
+		for t: Dictionary in veg._by_idx.values():
+			_on_tile_loaded(t)
+		return
 	for k in veg.tree_xf.size():
 		_add(&"wood", veg.tree_xf[k].origin, k)
 	for k in veg.rock_xf.size():
@@ -91,21 +99,74 @@ static func key_roll(key: int) -> int:
 func bonus_roll(id: int) -> int:
 	return key_roll(keys[id])
 
-func _add(kind: StringName, pos: Vector3, idx: int) -> void:
-	var id := kinds.size()
+func _add(kind: StringName, pos: Vector3, idx: int) -> int:
 	var key := make_key(kind, pos)
 	while _key_id.has(key):   # zwei Knoten derselben Art in einer 1/32-m-Zelle: deterministisch weiterzaehlen
 		key += 1
-	keys.append(key)
+	var id: int
+	if not _free_ids.is_empty():   # T93: freigewordene Laufzeit-ID (entladene Kachel) wiederverwenden
+		id = _free_ids.pop_back()
+		keys[id] = key
+		kinds[id] = kind
+		positions[id] = pos
+		indices[id] = idx
+		regrow_at[id] = 0.0
+	else:
+		id = kinds.size()
+		keys.append(key)
+		kinds.append(kind)
+		positions.append(pos)
+		indices.append(idx)
+		regrow_at.append(0.0)
 	_key_id[key] = id
-	kinds.append(kind)
-	positions.append(pos)
-	indices.append(idx)
-	regrow_at.append(0.0)
 	var gk := Vector2i(floori(pos.x / GRID_CELL), floori(pos.z / GRID_CELL))
 	if not _grid.has(gk):
 		_grid[gk] = PackedInt32Array()
 	_grid[gk].append(id)
+	return id
+
+## T93: Kachel geladen: Knoten anlegen; geparkter Nachwachs-Zustand (Spielstand oder frueher entladen) wird wieder angewendet.
+func _on_tile_loaded(tile: Dictionary) -> void:
+	var gids := PackedInt32Array()
+	for kind in [&"wood", &"stone", &"fiber"]:
+		var xf: Array = tile["xf"][kind]
+		for k in xf.size():
+			var id := _add(kind, xf[k].origin, (int(tile["idx"]) << Vegetation.TILE_SHIFT) | k)
+			gids.append(id)
+			var parked: float = _parked.get(keys[id], 0.0)
+			if parked > 0.0:
+				_parked.erase(keys[id])
+				if parked > clock:
+					regrow_at[id] = parked
+					_pending.append(id)
+					vegetation.set_node_active(kind, indices[id], false)
+			elif _parked.has(keys[id]):
+				_parked.erase(keys[id])
+	tile["gids"] = gids
+
+## T93: Kachel entladen: Knoten entfernen, laufender Nachwuchs wird unter dem Schluessel geparkt.
+func _on_tile_unloaded(tile: Dictionary) -> void:
+	for id: int in tile["gids"]:
+		if kinds[id] == &"":
+			continue
+		if regrow_at[id] > 0.0:
+			_parked[keys[id]] = regrow_at[id]
+			regrow_at[id] = 0.0
+			_pending.erase(id)
+		_key_id.erase(keys[id])
+		var gk := Vector2i(floori(positions[id].x / GRID_CELL), floori(positions[id].z / GRID_CELL))
+		if _grid.has(gk):
+			var arr: PackedInt32Array = _grid[gk]
+			var at := arr.find(id)
+			if at >= 0:
+				arr.remove_at(at)
+			if arr.is_empty():
+				_grid.erase(gk)
+			else:
+				_grid[gk] = arr
+		kinds[id] = &""
+		keys[id] = 0
+		_free_ids.append(id)
 
 ## Nächster bereiter Knoten innerhalb REACH (horizontal), sonst -1.
 func nearest_ready(p: Vector3) -> int:
@@ -209,7 +270,7 @@ func is_ready(id: int) -> bool:
 ## Stellt nachwachsende Knoten aus einem Spielstand wieder her: {id: Restzeit in s}. Alle anderen sind bereit.
 func restore(remaining: Dictionary) -> void:
 	for id in kinds.size():
-		if regrow_at[id] > 0.0:
+		if regrow_at[id] > 0.0 and kinds[id] != &"":
 			regrow_at[id] = 0.0
 			vegetation.set_node_active(kinds[id], indices[id], true)
 	_pending.clear()
@@ -227,7 +288,8 @@ func regrow_state() -> Array:
 		if regrow_at[id] > 0.0:
 			out.append([keys[id], regrow_at[id] - clock])
 	for key in _parked:
-		out.append([key, float(_parked[key]) - clock])
+		if float(_parked[key]) > clock:
+			out.append([key, float(_parked[key]) - clock])
 	return out
 
 ## T93: wie restore(), aber nach Schluessel: {Schluessel: Restzeit}. Schluessel ohne geladenen Knoten werden vorgemerkt und beim Laden der Kachel angewendet.

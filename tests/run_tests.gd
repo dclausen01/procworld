@@ -71,6 +71,8 @@ func _initialize() -> void:
 	_test_t88_parscatter()
 	_test_t88_far_precision()
 	_test_t93_stable_keys()
+	_test_t93_tiles()
+	_test_t93_lazy_field()
 	_test_wildlife()
 	_test_animal_motion()
 	await _test_hand_tool()
@@ -3846,6 +3848,251 @@ func _test_t93_stable_keys() -> void:
 		same = same and rolls.get(gb.keys[i], -1) == gb.bonus_roll(i)
 	_expect(same, "T93: Zusatzstoff-Wurf haengt nur am Schluessel")
 	print("INFO T93.1: %d Knoten, %d Schluessel eindeutig, 50 Nachwachs-Knoten ueber Speichern/Laden und aus altem Stand erhalten" % [ga.kinds.size(), ga._key_id.size()])
+
+
+## T93.2: Kachelweise Vegetation. Alle Kacheln zusammen = Gesamtaufbau (bitgleiche Instanzen), Laden/Entladen folgt der Position,
+## Ernte-Zustand ueberlebt Entladen und Speichern, Baumkollision arbeitet ueber Kacheln.
+func _tiled_veg(f: HeightField, avoid: Array[Vector3]) -> Dictionary:
+	var fl := Flowers.new()
+	fl.avoid = avoid
+	fl.build_tiled(f)
+	var v := Vegetation.new()
+	v.avoid = avoid
+	v.build_tiled(f, fl)
+	return {"v": v, "fl": fl}
+
+func _test_t93_tiles() -> void:
+	var a := _ruins(1337)
+	var f: HeightField = a["f"]
+	var avoid: Array[Vector3] = a["r"].avoid_zones()
+	# --- Aequivalenz: Gesamtaufbau gegen Vereinigung aller Kacheln
+	var eager := Vegetation.new()
+	eager.avoid = avoid
+	eager.terrain = f
+	eager._scatter()
+	var efl := Flowers.new()
+	efl.avoid = avoid
+	efl.terrain = f
+	efl._scatter()
+	var t := _tiled_veg(f, avoid)
+	var v: Vegetation = t["v"]
+	var rng_t := v.tile_range()
+	var t0 := Time.get_ticks_msec()
+	for tz in range(rng_t.y, rng_t.w + 1):
+		for tx in range(rng_t.x, rng_t.z + 1):
+			v.load_tile(Vector2i(tx, tz))
+	var gen_ms := Time.get_ticks_msec() - t0
+	var names := {&"wood": "Baeume", &"stone": "Felsen", &"fiber": "Buesche", &"grass": "Gras"}
+	var eager_lists := {&"wood": eager.tree_xf, &"stone": eager.rock_xf, &"fiber": eager.bush_xf, &"grass": eager.grass_xf}
+	for kind in names:
+		var e := {}
+		for x in eager_lists[kind]:
+			e[x.origin] = x
+		var n := 0
+		var same := true
+		for tile: Dictionary in v._by_idx.values():
+			for x in tile["xf"][kind]:
+				n += 1
+				same = same and e.has(x.origin) and e[x.origin] == x
+		_expect(n == e.size() and same, "T93 %s: %d Kacheln-Instanzen = %d im Gesamtaufbau, bitgleich" % [names[kind], n, e.size()])
+	var fe := {}
+	for k in efl.xf.size():
+		fe[efl.xf[k].origin] = efl.color_idx[k]
+	var fn := 0
+	var fsame := true
+	for tile: Dictionary in v._by_idx.values():
+		for k in (tile["fl_xf"] as Array).size():
+			fn += 1
+			var o: Vector3 = tile["fl_xf"][k].origin
+			fsame = fsame and fe.get(o, -1) == tile["fl_ci"][k]
+	_expect(fn == fe.size() and fsame, "T93 Blumen: %d Kacheln-Instanzen = %d, gleiche Farben" % [fn, fe.size()])
+	# --- Ernte ueber Kacheln: Knoten, Schluessel gleich wie im Gesamtaufbau
+	var inv := Inventory.new()
+	var g := Gathering.new()
+	g.setup(v, inv)
+	var ge := Gathering.new()
+	ge.setup(eager, Inventory.new())
+	var ek := {}
+	for i in ge.kinds.size():
+		ek[ge.keys[i]] = ge.kinds[i]
+	var tk := {}
+	for i in g.kinds.size():
+		if g.kinds[i] != &"":
+			tk[g.keys[i]] = g.kinds[i]
+	_expect(tk == ek, "T93: Knoten-Schluessel der Kacheln = Gesamtaufbau (%d)" % tk.size())
+	# --- 50 Knoten ernten, Kachel entladen und wieder laden: Nachwuchs bleibt
+	var ids: Array[int] = []
+	var stride := g.kinds.size() / 50
+	for q in 50:
+		inv.items.clear()
+		var id := q * stride + 3
+		if g.kinds[id] != &"" and g.harvest_id(id) >= 0:
+			ids.append(id)
+	_expect(ids.size() == 50, "T93: 50 Knoten in %d Kacheln geerntet" % v._by_idx.size())
+	g.advance(25.0)
+	var picked := {}
+	for id in ids:
+		picked[g.keys[id]] = true
+	var d := Savegame.parse(Savegame.to_text(Savegame.capture(WorldConfig.new(), PlayerController.new(), TimeOfDay.new(), inv, Builder.new(), g)))
+	_expect(d["ok"] and d["data"]["gathering"]["regrow_keys"].size() == 50, "T93: Stand traegt 50 Nachwuchs-Eintraege (Kacheln)")
+	for key in v.loaded_tiles():
+		v.unload_tile(key)
+	_expect(v._by_idx.is_empty() and g._parked.size() == 50 and g.regrow_state().size() == 50, "T93: alle Kacheln entladen: %d Knoten geparkt, Stand haelt sie" % g._parked.size())
+	for key in [Vector2i(rng_t.x, rng_t.y)]:
+		pass
+	for tz in range(rng_t.y, rng_t.w + 1):
+		for tx in range(rng_t.x, rng_t.z + 1):
+			v.load_tile(Vector2i(tx, tz))
+	var back := {}
+	var left_ok := true
+	for i in g.kinds.size():
+		if g.kinds[i] != &"" and g.regrow_at[i] > 0.0:
+			back[g.keys[i]] = true
+			left_ok = left_ok and absf(g.regrow_at[i] - g.clock - (Gathering.RESPAWN_S - 25.0)) < 0.01
+	_expect(back == picked and left_ok and g._parked.is_empty(), "T93: nach dem Wiederladen dieselben 50 Knoten im Nachwuchs (%d, Rest %.0f s)" % [back.size(), Gathering.RESPAWN_S - 25.0])
+	# --- Spielstand in eine NEUE Welt, in der zunaechst nur eine Kachel geladen ist
+	var t2 := _tiled_veg(f, avoid)
+	var v2: Vegetation = t2["v"]
+	v2.load_radius = 300.0
+	v2.update_tiles(Vector3(-450, 0, -450), true)
+	var g2 := Gathering.new()
+	g2.setup(v2, Inventory.new())
+	var inv2 := Inventory.new()
+	var pl2 := PlayerController.new()
+	var err := Savegame.apply(d["data"], pl2, TimeOfDay.new(), inv2, Builder.new(), g2)
+	_expect(err == "", "T93: Spielstand laedt in Welt mit teilweise geladenen Kacheln ('%s')" % err)
+	var loaded_n := 0
+	var parked_n := g2._parked.size()
+	for i in g2.kinds.size():
+		if g2.kinds[i] != &"" and g2.regrow_at[i] > 0.0:
+			loaded_n += 1
+	_expect(loaded_n + parked_n == 50 and parked_n > 0 and loaded_n > 0, "T93: %d Knoten sofort im Nachwuchs, %d geparkt bis ihre Kachel laedt" % [loaded_n, parked_n])
+	for tz in range(rng_t.y, rng_t.w + 1):
+		for tx in range(rng_t.x, rng_t.z + 1):
+			v2.load_tile(Vector2i(tx, tz))
+	var back2 := {}
+	for i in g2.kinds.size():
+		if g2.kinds[i] != &"" and g2.regrow_at[i] > 0.0:
+			back2[g2.keys[i]] = true
+	_expect(back2 == picked and g2._parked.is_empty(), "T93: nach dem Nachladen aller Kacheln dieselben 50 Knoten (%d)" % back2.size())
+	# --- Baumkollision ueber Kachelgrenzen
+	var tree_tile: Dictionary = {}
+	for tile: Dictionary in v2._by_idx.values():
+		if (tile["xf"][&"wood"] as Array).size() > 0:
+			tree_tile = tile
+			break
+	var tr: Transform3D = tree_tile["xf"][&"wood"][0]
+	var out := v2.push_out(Vector2(tr.origin.x + 0.05, tr.origin.z), 0.3)
+	_expect(Vector2(out.x - tr.origin.x, out.y - tr.origin.z).length() >= Vegetation.TRUNK_RADIUS * tr.basis.x.length() + 0.3 - 0.01, "T93: Baumstamm in Kachel schiebt Kreis hinaus")
+	# --- Laden/Entladen folgt der Position (Archipel, 36 Kacheln)
+	var cfg := WorldConfig.new()
+	cfg.apply_preset(&"archipel")
+	var f2 := _field_from(cfg)
+	var t3 := _tiled_veg(f2, [] as Array[Vector3])
+	var v3: Vegetation = t3["v"]
+	var checks := []
+	for p in [Vector3(-900, 0, -900), Vector3(900, 0, 900), Vector3(0, 0, 0)]:
+		v3.update_tiles(p, true)
+		var want := 0
+		var r3 := v3.tile_range()
+		for tz in range(r3.y, r3.w + 1):
+			for tx in range(r3.x, r3.z + 1):
+				var key := Vector2i(tx, tz)
+				var near := v3.tile_distance(key, p) <= v3.load_radius
+				var far := v3.tile_distance(key, p) > v3.unload_radius
+				want += 1 if near else 0
+				_expect(not near or v3._by_key.has(key), "T93: Kachel %s nahe %s geladen" % [str(key), str(p)])
+				_expect(not far or not v3._by_key.has(key), "T93: Kachel %s fern von %s entladen" % [str(key), str(p)])
+		checks.append("%s: %d/%d geladen" % [str(p), v3._by_key.size(), (r3.z - r3.x + 1) * (r3.w - r3.y + 1)])
+	_expect(v3._by_key.size() < 36 and v3._by_key.size() >= 9, "T93: nicht die ganze Welt geladen (%d von 36)" % v3._by_key.size())
+	print("INFO T93.2: alle Kacheln der kleinen Welt in %d ms erzeugt (%d Kacheln); Archipel Laden folgt Position: %s" % [gen_ms, v._by_idx.size(), " | ".join(checks)])
+
+
+## T93.3: Lazy-Hoehenfeld. Mit der exakten Normierung des Gesamtfelds liefert es dieselben Hoehen/Vertexdaten; mit der Stichproben-Normierung ist der
+## Fehler klein; Gelaendekacheln folgen der Kamera; eine 10-km-Welt startet sofort und braucht kein Gesamtarray.
+func _test_t93_lazy_field() -> void:
+	var cfg := WorldConfig.new()
+	cfg.world_seed = 1337
+	var legacy := _field_from(cfg)
+	# exakte Normierung des Gesamtfelds nachrechnen (gleiche Formeln wie _normalize_heights)
+	var n := cfg.resolution
+	var raw := PackedFloat32Array()
+	raw.resize(n * n)
+	for j in n:
+		for i in n:
+			raw[j * n + i] = legacy.h_at((i - n * 0.5) * legacy.cell, (j - n * 0.5) * legacy.cell)
+	var sorted := raw.duplicate()
+	sorted.sort()
+	var lo: float = sorted[0]
+	var span: float = sorted[sorted.size() - 1] - lo
+	var sea_raw: float = sorted[int(sorted.size() * cfg.sea_fraction)]
+	HeightField.lazy_min_size = 0.0
+	var lz := HeightField.new()
+	lz.lazy_norm_override = Vector3(lo, span, sea_raw)
+	lz.generate(cfg)
+	_expect(lz.lazy and absf(lz.water_level - legacy.water_level) < 1e-3, "T93 lazy: Wasserstand %.4f gegen %.4f" % [lz.water_level, legacy.water_level])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var worst := 0.0
+	var worst_pt := 0.0
+	for k in 3000:
+		var x := rng.randf_range(-540.0, 540.0)
+		var z := rng.randf_range(-540.0, 540.0)
+		var d := absf(lz.height_at(x, z) - legacy.height_at(x, z))
+		worst = maxf(worst, d)
+		if k < 500:
+			worst_pt = maxf(worst_pt, d)
+	_expect(worst < 1e-3, "T93 lazy: Hoehe an 3000 Punkten gleich dem Gesamtfeld (max. Abweichung %.6f m; erste 500 als Einzelabfragen %.6f)" % [worst, worst_pt])
+	# Vertexdaten einer Kachel: Lazy gegen Gesamtfeld (Positionen, Normalen, Farben)
+	var lc := lz.chunks
+	var k_mid := 2 * legacy.chunks.tiles_x + 2
+	var tinfo: Dictionary = legacy.chunks.tiles[k_mid]
+	var lm: ArrayMesh = lc._build_tile(int(tinfo["i0"]), int(tinfo["j0"]), int(tinfo["i1"]), int(tinfo["j1"]), 1)
+	var la := lm.surface_get_arrays(0)
+	var ga := legacy.chunks.mesh_for(k_mid, 0).surface_get_arrays(0)
+	var nv := ((int(tinfo["i1"]) - int(tinfo["i0"])) + 1) * ((int(tinfo["j1"]) - int(tinfo["j0"])) + 1)
+	var vmax := 0.0
+	var nmax := 0.0
+	var cmax := 0.0
+	for q in nv:
+		vmax = maxf(vmax, ((la[Mesh.ARRAY_VERTEX] as PackedVector3Array)[q] - (ga[Mesh.ARRAY_VERTEX] as PackedVector3Array)[q]).length())
+		nmax = maxf(nmax, ((la[Mesh.ARRAY_NORMAL] as PackedVector3Array)[q] - (ga[Mesh.ARRAY_NORMAL] as PackedVector3Array)[q]).length())
+		var c1: Color = (la[Mesh.ARRAY_COLOR] as PackedColorArray)[q]
+		var c2: Color = (ga[Mesh.ARRAY_COLOR] as PackedColorArray)[q]
+		cmax = maxf(cmax, absf(c1.r - c2.r) + absf(c1.g - c2.g) + absf(c1.b - c2.b))
+	_expect(vmax < 1e-3 and nmax < 1e-4 and cmax < 1e-4, "T93 lazy: Kachel %d: %d Vertices gleich (Position %.5f, Normale %.6f, Farbe %.6f)" % [k_mid, nv, vmax, nmax, cmax])
+	lz.free()
+	legacy.free()
+	# Stichproben-Normierung (ohne Override): Fehler gegen die exakte Normierung
+	var ls := HeightField.new()
+	ls.generate(cfg)
+	var dm := ls.water_level - (sea_raw - lo) / span * cfg.max_height_m
+	ls.free()
+	HeightField.lazy_min_size = 3000.0
+	# 10-km-Welt: Start sofort, kein Gesamtarray, Hoehen an weit entfernten Punkten stabil
+	var big := WorldConfig.new()
+	big.apply_preset(&"archipel_gross")
+	var t0 := Time.get_ticks_msec()
+	var bf := HeightField.new()
+	bf.generate(big)
+	var gen_ms := Time.get_ticks_msec() - t0
+	_expect(bf.lazy and bf.heights.is_empty() and gen_ms < 3000, "T93 lazy: 10-km-Feld in %d ms erzeugt, Gesamtarray leer (%d Werte)" % [gen_ms, bf.heights.size()])
+	# Gelaendekacheln folgen der Kamera
+	var ch := bf.chunks
+	ch.load_r = 600.0
+	ch.unload_r = 700.0
+	ch.update_lazy(Vector3(-3500, 0, -3500), -1)
+	var near_a := ch._lazy_tiles.size()
+	var corner_a := ch._lazy_tiles.has(Vector2i(ch.tiles_x - 1, ch.tiles_x - 1))
+	var first_key: Vector2i = ch._lazy_tiles.keys()[0]
+	ch.update_lazy(Vector3(3500, 0, 3500), -1)
+	_expect(near_a >= 15 and near_a < 60 and not corner_a and not ch._lazy_tiles.has(first_key) and ch._lazy_tiles.size() >= 15, "T93 lazy: Gelaendekacheln folgen der Kamera (%d bei A, %d bei B, alte Kachel %s entladen)" % [near_a, ch._lazy_tiles.size(), str(first_key)])
+	var h1 := bf.height_at(4321.0, -3987.0)
+	var h2 := bf.height_at(4321.0, -3987.0)
+	var spawn := bf.find_spawn()
+	_expect(h1 == h2 and h1 > -1.0 and bf.height_at(spawn.x, spawn.y) >= bf.water_level + 4.0, "T93 lazy: Hoehe stabil, Spawn %s auf Land (%.1f m ueber dem Meer)" % [str(spawn), bf.height_at(spawn.x, spawn.y) - bf.water_level])
+	print("INFO T93.3: lazy gegen Gesamtfeld max. %.6f m (Einzelabfragen %.6f), Wasserstand Stichprobe %+.2f m daneben, 10-km-Feld in %d ms, Cache %d Kacheln" % [worst, worst_pt, dm, gen_ms, bf._tiles_h.size()])
+	bf.free()
 
 # ---------------------------------------------------------------- T37 Tech-Tree im Panel
 

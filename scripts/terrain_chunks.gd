@@ -20,6 +20,13 @@ var tiles: Array[Dictionary] = []   ## {name, i0, j0, i1, j1, node, lod, meshes:
 var tiles_x := 0
 var tiles_z := 0
 var force_lod := -1                  ## >= 0: alle Kacheln erzwingen diese Stufe (Tests/Renders)
+## T93: Lazy-Modus (Hoehenfeld ohne Gesamtarray): Kacheln entstehen nach Kameraabstand und verschwinden wieder.
+var load_r := 2400.0     ## Lazy: Kacheln bis zu diesem Kameraabstand (Nebelende 700 m; weiter sieht man nur Dunst)
+var unload_r := 2700.0
+const LAZY_BUDGET := 6               ## neue Kacheln je Aktualisierung (Aufbau im Hauptthread)
+var lazy := false
+var _lazy_tiles := {}                ## Vector2i -> Kachel (wie in `tiles`)
+var focus := Vector3.ZERO            ## Mittelpunkt fuer das Laden, wenn keine Kamera da ist (Tests/kopflos)
 var lod_switches := 0
 var _edge_err := {}                  ## Stufe -> groesster Sehnenfehler an Kachelkanten (m)
 var _acc := 0.0
@@ -57,11 +64,84 @@ func build(f: HeightField, mat: ShaderMaterial, verts: PackedVector3Array, norms
 			tiles.append(t)
 			set_tile_lod(tiles.size() - 1, 0)
 
+func build_lazy(f: HeightField, mat: ShaderMaterial) -> void:
+	name = "Chunks"
+	field = f
+	material = mat
+	lazy = true
+	tiles_x = ceili(float(f.config.resolution - 1) / float(CHUNK_CELLS))
+	tiles_z = tiles_x
+
+func _lazy_tile_info(key: Vector2i) -> Dictionary:
+	var cells := field.config.resolution - 1
+	var n := field.config.resolution
+	var t := {"name": "Tile_%d_%d" % [key.x, key.y], "i0": key.x * CHUNK_CELLS, "j0": key.y * CHUNK_CELLS,
+		"i1": mini((key.x + 1) * CHUNK_CELLS, cells), "j1": mini((key.y + 1) * CHUNK_CELLS, cells), "lod": -1, "meshes": {}}
+	var x0: float = (int(t["i0"]) - n * 0.5) * field.cell
+	var z0: float = (int(t["j0"]) - n * 0.5) * field.cell
+	t["rect"] = Rect2(x0, z0, (int(t["i1"]) - int(t["i0"])) * field.cell, (int(t["j1"]) - int(t["j0"])) * field.cell)
+	return t
+
+## Lazy: Kacheln um `p` laden (hoechstens `budget`), ferne entladen, Stufen nach Abstand. budget < 0: alles Faellige sofort.
+func update_lazy(p: Vector3, budget := LAZY_BUDGET) -> void:
+	var built := 0
+	var tiles_per_axis := tiles_x
+	var cx := floori((p.x / field.cell + field.config.resolution * 0.5) / CHUNK_CELLS)
+	var cz := floori((p.z / field.cell + field.config.resolution * 0.5) / CHUNK_CELLS)
+	var reach := int(ceil(load_r / (CHUNK_CELLS * field.cell))) + 1
+	var wanted: Array = []
+	for tz in range(maxi(cz - reach, 0), mini(cz + reach, tiles_per_axis - 1) + 1):
+		for tx in range(maxi(cx - reach, 0), mini(cx + reach, tiles_per_axis - 1) + 1):
+			var key := Vector2i(tx, tz)
+			var info: Dictionary = _lazy_tiles[key] if _lazy_tiles.has(key) else _lazy_tile_info(key)
+			var d := _rect_distance(info["rect"], p)
+			if d <= load_r:
+				wanted.append([d, key, info])
+	wanted.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for w: Array in wanted:
+		var key: Vector2i = w[1]
+		var info: Dictionary = w[2]
+		var lod := force_lod if force_lod >= 0 else lod_for(w[0], int(info["lod"]))
+		if not _lazy_tiles.has(key):
+			if budget >= 0 and built >= budget:
+				continue
+			var mi := MeshInstance3D.new()
+			mi.name = info["name"]
+			mi.material_override = material
+			add_child(mi)
+			info["node"] = mi
+			_lazy_tiles[key] = info
+			built += 1
+		var t: Dictionary = _lazy_tiles[key]
+		if int(t["lod"]) != lod:
+			if int(t["lod"]) != -1:
+				lod_switches += 1
+			t["lod"] = lod
+			var meshes: Dictionary = t["meshes"]
+			if not meshes.has(lod):
+				meshes.clear()   # nur die aktuelle Stufe halten (Speicher)
+				meshes[lod] = _build_tile(int(t["i0"]), int(t["j0"]), int(t["i1"]), int(t["j1"]), LOD_STEPS[lod])
+			(t["node"] as MeshInstance3D).mesh = meshes[lod]
+	for key: Vector2i in _lazy_tiles.keys():
+		var t: Dictionary = _lazy_tiles[key]
+		if _rect_distance(t["rect"], p) > unload_r:
+			(t["node"] as Node).queue_free()
+			_lazy_tiles.erase(key)
+
+static func _rect_distance(r: Rect2, p: Vector3) -> float:
+	var dx := maxf(maxf(r.position.x - p.x, p.x - r.end.x), 0.0)
+	var dz := maxf(maxf(r.position.y - p.z, p.z - r.end.y), 0.0)
+	return sqrt(dx * dx + dz * dz)
+
 func _process(delta: float) -> void:
 	_acc += delta
 	if _acc < UPDATE_S:
 		return
 	_acc = 0.0
+	if lazy:
+		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+		update_lazy(cam.global_position if cam != null else focus)
+		return
 	update_lods()
 
 ## Stufe je Kachel nach Abstand der Kamera (oder erzwungen). Ohne Kamera (kopflos) bleibt es bei Stufe 0.
@@ -127,7 +207,7 @@ func _build_tile(i0: int, j0: int, i1: int, j1: int, step: int) -> ArrayMesh:
 	var zs := _samples(j0, j1, step)
 	var nx := xs.size()
 	var nz := zs.size()
-	var skirt_d := skirt_depth(LOD_STEPS.find(step))
+	var skirt_d := skirt_depth(LOD_STEPS.find(step)) if not lazy else 4.0 * float(step) * field.cell + 1.0
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
@@ -136,6 +216,9 @@ func _build_tile(i0: int, j0: int, i1: int, j1: int, step: int) -> ArrayMesh:
 	var idxs := PackedInt32Array()
 	for b in nz:
 		for a in nx:
+			if lazy:
+				_lazy_vertex(xs[a], zs[b], verts, norms, cols, uvs, uv2s)
+				continue
 			var g := zs[b] * n + xs[a]
 			verts.append(_verts[g])
 			norms.append(_norms[g])
@@ -212,6 +295,24 @@ func edge_error(lod: int) -> float:
 
 func skirt_depth(lod: int) -> float:
 	return 2.0 * edge_error(lod) + 1.0
+
+## Lazy: Vertexdaten eines Gitterpunkts, gleiche Formeln wie HeightField._build_mesh (Bezugswasser = Meeresspiegel, keine Binnenseen).
+func _lazy_vertex(i: int, j: int, verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, uvs: PackedVector2Array, uv2s: PackedVector2Array) -> void:
+	var f := field
+	var n := f.config.resolution
+	var x := (i - n * 0.5) * f.cell
+	var z := (j - n * 0.5) * f.cell
+	var h := f.grid_height(i, j)
+	var hl := f.grid_height(maxi(i - 1, 0), j)
+	var hr := f.grid_height(mini(i + 1, n - 1), j)
+	var hd := f.grid_height(i, maxi(j - 1, 0))
+	var hu := f.grid_height(i, mini(j + 1, n - 1))
+	var nr := Vector3(hl - hr, 2.0 * f.cell, hd - hu).normalized()
+	verts.append(Vector3(x, h, z))
+	norms.append(nr)
+	cols.append(f._biome_color(h, 1.0 - nr.y, f.moisture_at(x, z)))
+	uvs.append(Vector2(float(i) / float(n - 1), float(j) / float(n - 1)) * 40.0)
+	uv2s.append(Vector2(h - f.water_level, 0.0))
 
 # ---------------------------------------------------------------- Kennzahlen
 

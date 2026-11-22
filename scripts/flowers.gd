@@ -45,6 +45,12 @@ func build(field: HeightField) -> void:
 	_make_material()
 	_make_multimesh()
 
+## T93: Kachelmodus: nur Material und Gelaende; die Blumen kommen kachelweise (gen_rect / make_tile_mmi) von Vegetation.
+func build_tiled(field: HeightField) -> void:
+	terrain = field
+	_make_material()
+	done = true
+
 ## T88: Streuung auf einem Arbeits-Thread (nur Lesezugriffe auf die Hoehenkarte, eigener Zufallsstrom -> gleiches Ergebnis wie build()),
 ## MultiMesh danach im Hauptthread (_process). Das Material steht sofort (Wetter/Jahreszeit setzen Parameter darauf).
 func build_async(field: HeightField) -> void:
@@ -157,34 +163,95 @@ func _scatter() -> void:
 func _band(rng: RandomNumberGenerator, patch: FastNoiseLite, tone: FastNoiseLite, half: float, steps: int, j0: int, j1: int, out: Dictionary) -> void:
 	var xfs: Array[Transform3D] = []
 	var cis := PackedInt32Array()
-	var elig := 0
+	var counts := [0]
 	for j in range(j0, j1):
 		for i in steps:
-			# Zufallszahlen immer in gleicher Reihenfolge ziehen -> deterministisch.
-			var x := -half + (i + rng.randf()) * SPACING
-			var z := -half + (j + rng.randf()) * SPACING
-			var roll := rng.randf()
-			var mix_roll := rng.randf()
-			var alt := rng.randi() % PALETTE.size()
-			var yaw := rng.randf() * TAU
-			var sc := rng.randf_range(0.8, 1.35)
-			if _avoided(x, z) or not site_ok(terrain, x, z):
-				continue
-			elig += 1
-			var c := patch.get_noise_2d(x, z) * 0.5 + 0.5
-			if roll > smoothstep(PATCH_LO, PATCH_HI, c) * FILL:
-				continue
-			var t := tone.get_noise_2d(x, z) * 0.5 + 0.5
-			# Rauschwert periodisch auf die Palette abbilden: gleichmaessige Farbanteile unabhaengig von der Rauschverteilung
-			var ci := int(floorf(fposmod(t * 3.0, 1.0) * float(PALETTE.size()))) % PALETTE.size()
-			if mix_roll < MIXED:
-				ci = alt
-			var h := terrain.height_at(x, z)
-			xfs.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(x, h - 0.03, z)))
-			cis.append(ci)
+			_cell(rng, patch, tone, half, i, j, xfs, cis, counts)
 	out["xf"] = xfs
 	out["ci"] = cis
-	out["eligible"] = elig
+	out["eligible"] = counts[0]
+
+## Eine Rasterzelle: 7 Ziehungen (13 RNG-Schritte). counts[0] zaehlt die geeigneten Standorte.
+func _cell(rng: RandomNumberGenerator, patch: FastNoiseLite, tone: FastNoiseLite, half: float, i: int, j: int, xfs: Array[Transform3D], cis: PackedInt32Array, counts: Array) -> void:
+	# Zufallszahlen immer in gleicher Reihenfolge ziehen -> deterministisch.
+	var x := -half + (i + rng.randf()) * SPACING
+	var z := -half + (j + rng.randf()) * SPACING
+	var roll := rng.randf()
+	var mix_roll := rng.randf()
+	var alt := rng.randi() % PALETTE.size()
+	var yaw := rng.randf() * TAU
+	var sc := rng.randf_range(0.8, 1.35)
+	if _avoided(x, z) or not site_ok(terrain, x, z):
+		return
+	counts[0] += 1
+	var c := patch.get_noise_2d(x, z) * 0.5 + 0.5
+	if roll > smoothstep(PATCH_LO, PATCH_HI, c) * FILL:
+		return
+	var t := tone.get_noise_2d(x, z) * 0.5 + 0.5
+	# Rauschwert periodisch auf die Palette abbilden: gleichmaessige Farbanteile unabhaengig von der Rauschverteilung
+	var ci := int(floorf(fposmod(t * 3.0, 1.0) * float(PALETTE.size()))) % PALETTE.size()
+	if mix_roll < MIXED:
+		ci = alt
+	var h := terrain.height_at(x, z)
+	xfs.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc)), Vector3(x, h - 0.03, z)))
+	cis.append(ci)
+
+## T93: Blumen einer Kachel [x0,x1) x [z0,z1) (Zellen, deren Ursprung darin liegt) aus dem RNG-Sprung: gleiche Instanzen wie _scatter().
+func gen_rect(x0: float, z0: float, x1: float, z1: float) -> Dictionary:
+	var seed_v := terrain.config.world_seed
+	var base := RandomNumberGenerator.new()
+	base.seed = seed_v * 15485863 + 977
+	var patch := FastNoiseLite.new()
+	patch.seed = seed_v + 91
+	patch.frequency = PATCH_FREQ
+	patch.fractal_type = FastNoiseLite.FRACTAL_FBM
+	var tone := FastNoiseLite.new()
+	tone.seed = seed_v + 173
+	tone.frequency = 0.018
+	var half := terrain.config.size_m * 0.5 - 8.0
+	var steps := int(half * 2.0 / SPACING)
+	var r := Vegetation.cell_range(x0, x1, half, SPACING, steps)
+	var q := Vegetation.cell_range(z0, z1, half, SPACING, steps)
+	var xfs: Array[Transform3D] = []
+	var cis := PackedInt32Array()
+	var counts := [0]
+	var rng := RandomNumberGenerator.new()
+	for j in range(q.x, q.y):
+		rng.state = ParScatter.jump(base.state, (j * steps + r.x) * 13)
+		for i in range(r.x, r.y):
+			_cell(rng, patch, tone, half, i, j, xfs, cis, counts)
+	return {"xf": xfs, "ci": cis, "eligible": counts[0]}
+
+## T93: MultiMeshInstance fuer eine Kachel (haengt an dieses Node); `blocked` blendet Blumen unter Boeden aus.
+func make_tile_mmi(xfs: Array[Transform3D], cis: PackedInt32Array, rects: Array[Rect2]) -> MultiMeshInstance3D:
+	if material == null:
+		_make_material()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = _flower_mesh_cached()
+	mm.instance_count = xfs.size()
+	for k in xfs.size():
+		var o := xfs[k].origin
+		mm.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3.ZERO), o) if Builder.covered(rects, o.x, o.z) else xfs[k])
+		var petal := PALETTE[cis[k]].srgb_to_linear()
+		if Vegetation.variety:
+			petal = petal * flower_tint(xfs[k].origin)
+			petal.a = 1.0
+		mm.set_instance_custom_data(k, petal)
+	var inst := MultiMeshInstance3D.new()
+	inst.name = "FlowersTile"
+	inst.multimesh = mm
+	inst.material_override = material
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(inst)
+	return inst
+
+var _mesh_cache: ArrayMesh
+func _flower_mesh_cached() -> ArrayMesh:
+	if _mesh_cache == null:
+		_mesh_cache = _mesh()
+	return _mesh_cache
 
 ## T73: Verteilungskennzahlen auf 10x10-m-Zellen ueber den geeigneten Standorten (Zellmitte erfuellt site_ok):
 ## {cells (geeignete Zellen), bare (davon ohne Blume), bare_share, clusters (4-zusammenhaengende bluehende Zellen), mean_cluster (Zellen je Cluster),

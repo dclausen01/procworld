@@ -29,6 +29,7 @@ extends Resource
 const PRESETS := {
 	&"klein": {"size_m": 1100.0, "resolution": 300, "sea_fraction": 0.22},
 	&"archipel": {"size_m": 2200.0, "resolution": 598, "sea_fraction": 0.5},
+	&"archipel_gross": {"size_m": 10000.0, "resolution": 2711, "sea_fraction": 0.5},   # T93: 3,69-m-Zelle wie bisher; Hoehenfeld kachelweise (HeightField.lazy)
 }
 
 func apply_preset(id: StringName) -> bool:

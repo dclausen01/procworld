@@ -22,16 +22,151 @@ var _ridge: FastNoiseLite
 var _crag: FastNoiseLite
 var _moist: FastNoiseLite
 
+## T93: ab dieser Kantenlaenge (m) wird das Hoehenfeld nicht mehr als ein Array fuer die ganze Karte gebaut, sondern kachelweise bei Bedarf
+## aus demselben Rauschen berechnet (Normierung aus einer groben Stichprobe, keine Binnenseen). Test-Schalter: kleiner setzen.
+static var lazy_min_size := 3000.0
+const LAZY_TILE := 64          ## Zellen je Hoehen-Kachel (gleich TerrainChunks.CHUNK_CELLS)
+const LAZY_COARSE := 400       ## Stichprobenraster fuer Normierung und Meeresspiegel
+const LAZY_MAX_TILES := 2500   ## Zwischenspeicher (je (65)^2 Floats = 17 KB)
+var lazy := false
+var _norm_lo := 0.0
+var _norm_span := 1.0
+var _tiles_h := {}             ## Vector2i -> PackedFloat32Array((LAZY_TILE+1)^2)
+var _tiles_mutex := Mutex.new()
+var lazy_norm_override := Vector3.ZERO   ## (lo, span, sea_raw) fuer Tests: erzwingt die exakte Normierung des Gesamtfeldes
+
 func generate(cfg: WorldConfig) -> void:
 	config = cfg
 	cell = cfg.size_m / float(cfg.resolution - 1)
 	_make_noise()
+	lazy = cfg.size_m >= lazy_min_size
+	if lazy:
+		_generate_lazy()
+		generated.emit()
+		return
 	_sample_heights()
 	_normalize_heights()
 	lake_map = LakeMap.new()
 	lake_map.compute(heights, config.resolution, cell, water_level)
 	_build_mesh()
 	generated.emit()
+
+
+## T93: Normierung aus einem groben Raster (LAZY_COARSE^2 Proben). Spitze/Meeresspiegel sind damit Schaetzungen der Gesamtwerte
+## (Perzentil des Meeresanteils statistisch gleich); es gibt keine Binnenseen (kein globaler Senkenfuellalgorithmus).
+func _generate_lazy() -> void:
+	var raw := PackedFloat32Array()
+	var sea_raw := 0.0
+	if lazy_norm_override != Vector3.ZERO:
+		_norm_lo = lazy_norm_override.x
+		_norm_span = lazy_norm_override.y
+		sea_raw = lazy_norm_override.z
+	else:
+		raw.resize(LAZY_COARSE * LAZY_COARSE)
+		var step := config.size_m / float(LAZY_COARSE - 1)
+		for j in LAZY_COARSE:
+			for i in LAZY_COARSE:
+				raw[j * LAZY_COARSE + i] = h_at(-config.size_m * 0.5 + i * step, -config.size_m * 0.5 + j * step)
+		var sorted := raw.duplicate()
+		sorted.sort()
+		_norm_lo = sorted[0]
+		_norm_span = maxf(sorted[sorted.size() - 1] - _norm_lo, 1.0)
+		sea_raw = sorted[int(sorted.size() * config.sea_fraction)]
+	water_level = (sea_raw - _norm_lo) / _norm_span * config.max_height_m
+	lake_map = LakeMap.new()   # leer: keine Binnenseen
+	lake_map.n = 0
+	_tiles_h.clear()
+	terrain_material = ShaderMaterial.new()
+	terrain_material.shader = load("res://shaders/terrain.gdshader")
+	terrain_material.set_shader_parameter("water_level", water_level)
+	if chunked:
+		chunks = TerrainChunks.new()
+		add_child(chunks)
+		chunks.build_lazy(self, terrain_material)
+
+## Hoehe des Gitterpunkts (i, j) (Weltgitter, ausserhalb geklemmt), wie _sample_heights + _normalize_heights.
+func _lazy_sample(i: int, j: int) -> float:
+	var n := config.resolution
+	return (h_at((i - n * 0.5) * cell, (j - n * 0.5) * cell) - _norm_lo) / _norm_span * config.max_height_m
+
+func lazy_tile(key: Vector2i) -> PackedFloat32Array:
+	_tiles_mutex.lock()
+	var hit: Variant = _tiles_h.get(key)
+	_tiles_mutex.unlock()
+	if hit != null:
+		return hit
+	var arr := PackedFloat32Array()
+	arr.resize((LAZY_TILE + 1) * (LAZY_TILE + 1))
+	var i0 := key.x * LAZY_TILE
+	var j0 := key.y * LAZY_TILE
+	for b in LAZY_TILE + 1:
+		for a in LAZY_TILE + 1:
+			arr[b * (LAZY_TILE + 1) + a] = _lazy_sample(i0 + a, j0 + b)
+	_tiles_mutex.lock()
+	if _tiles_h.size() >= LAZY_MAX_TILES:
+		for k in _tiles_h.keys().slice(0, LAZY_MAX_TILES / 4):
+			_tiles_h.erase(k)
+	_tiles_h[key] = arr
+	_tiles_mutex.unlock()
+	return arr
+
+## Hoehe am Gitterpunkt (i, j) aus den Kacheln (fuer Normalen/Mesh), Indizes auf 0..n-1 geklemmt.
+func grid_height(i: int, j: int) -> float:
+	var n := config.resolution
+	i = clampi(i, 0, n - 1)
+	j = clampi(j, 0, n - 1)
+	var ti := mini(i / LAZY_TILE, (n - 2) / LAZY_TILE)
+	var tj := mini(j / LAZY_TILE, (n - 2) / LAZY_TILE)
+	var t := lazy_tile(Vector2i(ti, tj))
+	return t[(j - tj * LAZY_TILE) * (LAZY_TILE + 1) + (i - ti * LAZY_TILE)]
+
+const LAZY_PROMOTE := 24       ## Einzelabfragen in einer nicht geladenen Kachel, ab denen die ganze Kachel berechnet wird
+var _tile_misses := {}
+
+func _lazy_height_at(x: float, z: float) -> float:
+	var n := config.resolution
+	var fx := x / cell + n * 0.5
+	var fz := z / cell + n * 0.5
+	var i := clampi(int(floor(fx)), 0, n - 2)
+	var j := clampi(int(floor(fz)), 0, n - 2)
+	var tx := clampf(fx - float(i), 0.0, 1.0)
+	var tz := clampf(fz - float(j), 0.0, 1.0)
+	var ti := i / LAZY_TILE
+	var tj := j / LAZY_TILE
+	var key := Vector2i(ti, tj)
+	_tiles_mutex.lock()
+	var cached := _tiles_h.has(key)
+	var promote := false
+	if not cached:
+		var m: int = int(_tile_misses.get(key, 0)) + 1
+		_tile_misses[key] = m
+		promote = m >= LAZY_PROMOTE
+	_tiles_mutex.unlock()
+	if not cached and not promote:
+		# Streuabfragen (z. B. Ruinensuche): vier Gitterpunkte direkt rechnen statt einer ganzen Kachel (4 us statt 4 ms)
+		return lerp(lerp(_lazy_sample(i, j), _lazy_sample(i + 1, j), tx), lerp(_lazy_sample(i, j + 1), _lazy_sample(i + 1, j + 1), tx), tz)
+	var t := lazy_tile(key)
+	var w := LAZY_TILE + 1
+	var o := (j - tj * LAZY_TILE) * w + (i - ti * LAZY_TILE)
+	return lerp(lerp(t[o], t[o + 1], tx), lerp(t[o + w], t[o + w + 1], tx), tz)
+
+func _lazy_find_spawn() -> Vector2:
+	var best := Vector2.ZERO
+	var best_d := 1e18
+	var step := 8.0 * cell
+	var r := 6
+	while r < int(config.size_m * 0.5 / step):
+		for k in range(-r, r + 1):
+			for edge in [Vector2(k, -r), Vector2(k, r), Vector2(-r, k), Vector2(r, k)]:
+				var p: Vector2 = edge * step
+				var h := _lazy_height_at(p.x, p.y)
+				if h >= water_level + 4.0 and h <= water_level + 60.0 and p.length_squared() < best_d:
+					best_d = p.length_squared()
+					best = p
+		if best_d < 1e17:
+			break
+		r += 1
+	return best
 
 ## T77: Schwellen der Schroffheits-Zonen (Rauschen 0..1); die Gratstaerke ausserhalb liefert WorldConfig.ridge_soft
 const CRAG_LO := 0.62
@@ -100,6 +235,8 @@ func moisture_at(x: float, z: float) -> float:
 
 ## Bilineare Höhe an einer Weltposition — Basis für Lauf-Controller u.ä.
 func height_at(x: float, z: float) -> float:
+	if lazy:
+		return _lazy_height_at(x, z)
 	var n := config.resolution
 	var fx := x / cell + n * 0.5
 	var fz := z / cell + n * 0.5
@@ -139,6 +276,8 @@ func slope_stats() -> Dictionary:
 
 ## Spawn-Punkt (x, z): Land nahe der Kartenmitte, 4-60 m ueber dem Meer. Gemeinsame Quelle fuer Spieler und POI-Platzierung.
 func find_spawn() -> Vector2:
+	if lazy:
+		return _lazy_find_spawn()
 	var best := Vector2.ZERO
 	var best_d := 1e18
 	var n := config.resolution
@@ -155,6 +294,8 @@ func find_spawn() -> Vector2:
 
 ## Höhe der Wasseroberfläche an einer Position: Seespiegel, sonst Meeresspiegel.
 func water_surface_at(x: float, z: float) -> float:
+	if lazy:
+		return water_level
 	var n := config.resolution
 	var i := clampi(roundi(x / cell + n * 0.5), 0, n - 1)
 	var j := clampi(roundi(z / cell + n * 0.5), 0, n - 1)
@@ -167,6 +308,8 @@ func water_surface_at(x: float, z: float) -> float:
 var shore_above := PackedFloat32Array()
 
 func above_water_at(x: float, z: float) -> float:
+	if lazy:
+		return _lazy_height_at(x, z) - water_level
 	var n := config.resolution
 	var fx := x / cell + n * 0.5
 	var fz := z / cell + n * 0.5
