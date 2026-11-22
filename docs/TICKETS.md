@@ -2783,3 +2783,36 @@ Test `_test_bevel` (`tools/test.sh` grün): gleiche Vertex-/Indexzahl wie `BoxMe
 `tools/bevel_check.sh` (Renders `71_bevel_before.png` / `71_bevel_after.png`, Hütte aus Boden und drei Wänden): Silhouette 101 378 gegen 101 366 Pixel (**0,01 %** Unterschied), Helligkeit der Module **−0,9 %**, Draw-Calls 53 gegen 53;
 22,1 % der Modulpixel ändern ihre Helligkeit um mehr als 0,02 (mittlere Änderung 0,026). **Ehrlich:** Der Effekt ist dezent; ob er für dich „angefast“ wirkt, entscheidet die Sichtprüfung der Renders. Stärke über `BEVEL_K`.
 Eine erste Prüfmetrik (Pixel-zu-Pixel-Gradient) war ungeeignet — sie sinkt, weil die Fase weiche Verläufe erzeugt — und wurde durch den Veränderungsanteil ersetzt. In der Probe fehlten Tür und Dach (Setzen schlug dort fehl), verglichen wurden Boden und drei Wände.
+
+
+## T90 — Ruderboot: Rudergeräusch und höhere Kamera
+
+Befund von Dennis: Beim Rudern fehlt ein Rudergeräusch, und die Kamera sitzt zu
+tief über dem Wasser.
+
+Stand heute (aus dem Code, nicht aus dem Gedächtnis):
+- **Kein Rudergeräusch.** `Sfx` kennt Wind, Schritte, Ernte und Treffer — nichts
+  für das Boot.
+- **Kamera 1,3 m über der Wasseroberfläche** (`EYE_HEIGHT − 0,4`), Laufen ist 1,7 m.
+  Gefühlt zu tief, vermutlich weil das Boot selbst flach liegt und der Horizont
+  dadurch nah wirkt.
+
+Ziel:
+1. **Rudergeräusch:** Bei jedem Ruderschlag ein kurzes, weiches Geräusch
+   (Wasserschlag plus leises Knarren des Ruders). Es läuft im Takt der Bewegung,
+   wird schneller wenn man schneller rudert, und ist still, wenn man steht.
+2. **Kamera höher:** im Boot etwa 1,55 m über Wasser (Laufen 1,7) — fast wie
+   gehend, nur etwas tiefer.
+3. **Leichtes Wiegen:** Das Boot schaukelt beim Rudern minimal (Höhe ±3 cm,
+   Periode ~1,2 s), damit die Bewegung nicht starr wirkt. Beim Stehen kommt es
+   zur Ruhe.
+
+Abnahme:
+- Test: Rudern bei voller Fahrt erzeugt mindestens 1,5 Schläge pro Sekunde,
+  Stehen erzeugt 0. (Zählung im Test, kein Höreindruck.)
+- Das Geräusch ist nicht still und nicht übersteuert (Pegel im Bericht), Dauer
+  eines Schlags 0,15–0,4 s.
+- Test: Kamerahöhe im Boot 1,55 m ± 0,05 über der Wasseroberfläche; an Land
+  unverändert 1,7 m.
+- Wiegen messbar (Amplitude im Bericht), beim Stehen 0.
+- Render `71_boat_rowing` und Hörprobe als WAV (`tools/sounds.sh`).
