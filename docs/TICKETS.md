@@ -3040,3 +3040,151 @@ Abnahme:
   fortgeschritten, Kacheln sind geladen (keine Lücke im Bild).
 - Segelschiff im Spielstand gesichert (Position, Ziel, an Bord).
 - Render `76_sailboat`.
+
+
+# M14 — Neunte Spielrunde (22.11.2026, abends)
+
+## T98 — Weltrand: kein Laufen in der Luft, keine harte Kante
+
+Befunde: Am Rand läuft man teilweise **in der Luft**, die Abstufungen wirken
+künstlich (nicht so weich wie im Inneren), und ganz am Rand „fliegt" man aufs
+Meer hinaus statt auf Boden oder Wasser zu bleiben.
+
+Ziel: Der Rand ist ein normaler Küstenstreifen — man läuft bis ans Wasser, das
+Gelände läuft weich aus, und es gibt keine Stelle, an der man ohne Grund schwebt.
+
+Abnahme:
+- Test: Spieler läuft in 8 Richtungen bis zum Rand — die Höhe folgt überall der
+  Höhenkarte (±0,05 m), kein Schweben, kein Durchfallen (Positionen im Bericht).
+- Am Rand ist das Gelände abgeschrägt (Randstreifen mind. 40 m breit, Neigung
+  monoton fallend), keine Stufe über 1,5 m zwischen zwei Zellen.
+- Render `77_world_edge_walk` vom Rand aus: Küste statt Schnittkante.
+
+## T99 — Bergseen: keine eckigen, schwebenden Wasserflächen
+
+Befund: Bei Bergseen „schwebt" das Wasser, und die Oberfläche erscheint als
+quadratische Platten statt als zusammenhängende Fläche.
+
+Ursache-Vermutung (zu prüfen): Die Seefläche besteht aus **Quads je Gitterzelle**.
+Wo eine Zelle nur teilweise unter dem Seespiegel liegt (Ufer, steiles Becken),
+steht das Quad über dem Gelände — von der Seite sieht es wie eine schwebende
+Platte aus.
+
+Ziel: Wasser nur dort, wo es wirklich Wasser gibt; der Übergang zum Ufer ist eine
+weiche Kante, keine Treppe aus Quadraten.
+
+Abnahme:
+- Test: Für 50 Seeufer-Punkte liegt die Wasserfläche nirgends mehr als 0,05 m über
+  dem umgebenden Gelände (Messung im Bericht).
+- Sichtprobe: Render `78_lake_edge` aus dem Wasser heraus und vom Ufer — keine
+  freistehenden Platten, keine quadratischen Stufen.
+- Seenfläche bleibt optisch gleich groß (±5 %), Tiefenfarbe und Schaum bleiben
+  (T26-Checks grün).
+
+## T100 — Gegner brauchen Angriffsbewegungen
+
+Befund: Die Kreatur greift ohne sichtbare Bewegung an.
+
+Ziel: Vor jedem Treffer eine erkennbare Ausholbewegung (Vorwarnung ~0,5 s), dann
+ein Zuschlagen; das Modell neigt/streckt sich dabei sichtbar.
+
+Abnahme:
+- Test: Während eines Angriffs ändert sich die Neigung des Gegnermodells messbar
+  (Ausschlag in rad im Bericht), vor dem Treffer, nicht danach.
+- Treffer ohne Vorwarnung gibt es nicht (Reihenfolge im Test geprüft).
+- Render `79_creature_attack` im Moment der Ausholbewegung.
+
+## T101 — Handlampe verschwindet im Fels
+
+Befund: Am Berg verschwindet das getragene Modell (Lampe/Axt) im Gelände.
+
+Ursache-Vermutung: Das Handmodell sitzt dicht vor der Kamera; bei steilen Flanken
+ragt das Gelände zwischen Kamera und Modell.
+
+Ziel: Das getragene Werkzeug bleibt sichtbar, auch wenn man mit dem Rücken an
+einer Wand steht.
+
+Abnahme:
+- Test: Spieler steht mit dem Rücken an einer steilen Flanke, Blick nach vorn —
+  das Handmodell ist sichtbar (Pixel im unteren Drittel wie im Freien, Abweichung
+  unter 20 %).
+- Kein Flackern beim Bewegen entlang einer Wand (drei Aufnahmen, gleiche Fläche).
+- Optik im Freien unverändert.
+
+## T102 — Minimap: Positionspunkt bewegt sich live
+
+Befund: Bei geöffneter Karte bleibt der rote Punkt stehen, während man läuft.
+
+Ziel: Der Punkt folgt der Bewegung in Echtzeit, auch während die Karte offen ist.
+
+Abnahme:
+- Test: Karte offen, 3 s laufen — der Punkt bewegt sich um die erwartete Strecke
+  (Pixel im Bericht), ohne Sprünge über mehr als 20 % der Kartengröße pro Bild.
+- Läuft man über eine Kachelgrenze, bleibt die Karte korrekt ausgerichtet.
+- Karte bleibt bedienbar (Scrollen/Zoomen unverändert).
+
+## T103 — Gipfel runder, weniger Schroffgrate
+
+Wunsch: Die Anzahl echt schroffer Gipfel etwas reduzieren, mehr abgerundete
+Gipfel.
+
+Ziel: Die Höhenkarte erzeugt überwiegend gerundete Kuppen; schroffe Grate bleiben
+als Ausnahme (etwa ein Drittel der Hochlagen).
+
+Abnahme:
+- Messung auf dem Standard-Seed: Anteil der Fläche über 55° in Hochlagen
+  (> 140 m) sinkt um mindestens 30 %, bleibt aber > 0 (es gibt weiter Schroffes).
+- Mittlere Krümmung der Gipfelregionen nimmt messbar ab (Zahl im Bericht).
+- Wanderbarkeit aus T77 bleibt mindestens gleich (WalkProbe grün).
+- Render `80_peaks_before` / `80_peaks_after`.
+
+## T104 — Sonderressourcen sichtbar machen
+
+Befund: Gesammelte Sonderstoffe (Harz, Honig, Pilz, Eiskristall) sind nirgends
+zu sehen.
+
+Ziel: Eine eigene Zeile im HUD und im Inventar-Panel, die nur erscheint, wenn man
+etwas davon hat — mit Symbol und Menge.
+
+Abnahme:
+- Test: Nach dem Ernten eines Eiskristalls erscheint die Zeile mit Menge 1;
+  ohne Sonderstoffe ist sie ausgeblendet.
+- Das Rezept-Panel nennt bei Bedarf „fehlt: Eiskristall 1".
+- HUD bleibt bei 1120 px Breite vollständig im Bild.
+- Render `81_hud_specials`.
+
+## T105 — Boot: Ruder seitlich und aufnehmbar
+
+Befund: Zwei Leisten schweben parallel zum Bootskörper (sollen Ruder sein), und
+das Boot lässt sich nicht aufnehmen.
+
+Ziel: Zwei sichtbare Ruder an den Seiten, die zum Boot gehören (Blatt im Wasser,
+Griff am Körper); das Boot lässt sich mit E aufnehmen und wieder absetzen.
+
+Abnahme:
+- Render `82_boat_oars`: Ruder seitlich, Blätter im Wasser, keine freistehenden
+  Leisten.
+- Test: Boot aufnehmen (E am Boot, ohne Einsteigen) — es verschwindet aus der
+  Welt und liegt im Gepäck; absetzen am Ufer setzt es wieder ins Wasser.
+- Nur ein Boot gleichzeitig tragbar; im Spielstand gesichert (getragenes Boot).
+- Einsteigen/Rudern/Aussteigen unverändert (T74-Checks grün).
+
+## T106 — Zweite Etage: Deckenplatte mit Treppenloch
+
+Wunsch: Über der Treppe eine Bodenplatte, damit man in Häusern eine zweite Ebene
+einziehen kann; die Platte braucht ein Loch für den Treppenaufgang, oben müssen
+Wände darauf gebaut werden können.
+
+Ziel (Vorschlag): Neues Modul **„Decke"** — setzt sich wie ein Boden, aber auf die
+**Oberkante der Wände** (3 m über dem Fußboden), mit zwei Varianten: geschlossen
+und mit **Treppenloch** (2 × 2 m). Auf der Decke rasten Wände und weitere Böden
+wie auf normalem Boden ein.
+
+Abnahme:
+- Test: Decke auf vier Wände gesetzt sitzt auf deren Oberkante (±0,05 m); eine
+  Wand auf der Decke lässt sich setzen und trägt.
+- Test: Variante mit Loch — der Spieler kann durch das Loch die Treppe
+  hochsteigen und steht auf der Decke (Höhe im Bericht); die Decke trägt ihn
+  außerhalb des Lochs.
+- Statik: Decke ohne Wand darunter wird abgelehnt (Meldung im HUD).
+- Render `83_two_floors` (Haus mit zwei Ebenen, Treppe durch das Loch).
