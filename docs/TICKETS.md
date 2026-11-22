@@ -2772,3 +2772,14 @@ näher liegende Ernte/Bett/Korb gewinnt gegen die Tür. `Aim.resolve` nutzt den 
 Tests (`_test_door_press`, `tools/test.sh` grün): Zustand und Kollisionsbox wechseln im selben Aufruf (Winkel direkt danach 0); Druck nach 0,1 s schaltet **nicht** zurück, nach 0,45 s schon; Tür zielbar aus 4 m bei 0°, ±20° und 24°, von vorn und hinten;
 nicht bei 30° und nicht aus 6 m; durch eine Wand verdeckt nicht; Blatt hat zwei Meshes (Blatt + Knauf). Bestehende T38-Tests mussten die Sperrzeit abwarten (`advance_doors(0,5)` zwischen schnellen Drücken); T52 nimmt den Knauf von der Maserung aus.
 `tools/knob_check.sh` (Renders `70_door_knob_front.png`, `70_door_knob_back.png`): Knauf von außen 3816 und von innen 1436 Pixel Unterschied zum Bild ohne Knauf; 2 Meshes am Blatt. Nicht geprüft: das Spielgefühl (hakelig oder nicht) in der echten Eingabe.
+
+
+### T85 — Nachtrag: Fase der Bau-Module (22.11.)
+
+`Builder.bevel_box`: Die Bau-Module nutzen statt `BoxMesh` einen `ArrayMesh` mit **denselben 24 Vertices und 12 Dreiecken**, dessen Vertexnormalen an den Ecken um 0,45 zur Ecke hin geneigt sind
+(`BEVEL_K`); über die Fläche interpoliert wirkt das wie eine kleine Rundung der Randzonen im Licht. Das ist **Schattierung, keine Geometrie**: Silhouette, Kollision und Zielstrahl bleiben exakt kantig
+(deshalb kein „Gummi-Look“ in der Form). Schalter `Builder.bevel` für den Vergleich; Neigungen/Dach (`PrismMesh`), Glas, Knauf und Fenster-Scheibe sind unverändert.
+Test `_test_bevel` (`tools/test.sh` grün): gleiche Vertex-/Indexzahl wie `BoxMesh`, gleiche Hülle, alle 12 Dreiecke richtig herum, Normalen normiert und keine mehr achsparallel, Module und Vergleichsschalter benutzen das richtige Mesh.
+`tools/bevel_check.sh` (Renders `71_bevel_before.png` / `71_bevel_after.png`, Hütte aus Boden und drei Wänden): Silhouette 101 378 gegen 101 366 Pixel (**0,01 %** Unterschied), Helligkeit der Module **−0,9 %**, Draw-Calls 53 gegen 53;
+22,1 % der Modulpixel ändern ihre Helligkeit um mehr als 0,02 (mittlere Änderung 0,026). **Ehrlich:** Der Effekt ist dezent; ob er für dich „angefast“ wirkt, entscheidet die Sichtprüfung der Renders. Stärke über `BEVEL_K`.
+Eine erste Prüfmetrik (Pixel-zu-Pixel-Gradient) war ungeeignet — sie sinkt, weil die Fase weiche Verläufe erzeugt — und wurde durch den Veränderungsanteil ersetzt. In der Probe fehlten Tür und Dach (Setzen schlug dort fehl), verglichen wurden Boden und drei Wände.

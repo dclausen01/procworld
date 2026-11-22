@@ -59,6 +59,7 @@ func _initialize() -> void:
 	_test_gentle_terrain()
 	_test_variety()
 	_test_door_press()
+	_test_bevel()
 	await _test_climbing()
 	await _test_wax_seasons()
 	_test_walltorch()
@@ -3853,6 +3854,47 @@ func _test_climbing() -> void:
 	_expect(pw.position.z == z0 and not pw.climbing, "T78: Klettern im Wasser moeglich")
 	pw.free()
 	print("INFO T78: Laufen %.2f m/s, Klettern an 55 Grad %.2f m/s (Faktor %.2f, Ausdauer gibt es nicht), Grenze 65 Grad: 64 Grad geht (%.1f m in 2 s), 70 Grad nicht" % [walk_speed, gear_speed, gear_speed / walk_speed, edge["dz"]])
+
+## T85/Fase: gleiche Polygonzahl wie BoxMesh, gleiche Huellkoerper, richtig herum (Vorderseite aussen), Normalen geneigt aber normiert; Module nutzen es.
+func _test_bevel() -> void:
+	var size := Vector3(4.0, 3.0, 0.25)
+	var bm := BoxMesh.new()
+	bm.size = size
+	var ref := bm.get_mesh_arrays()
+	var bv := Builder.bevel_box(size)
+	var arr := bv.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	_expect(verts.size() == (ref[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() and idx.size() == (ref[Mesh.ARRAY_INDEX] as PackedInt32Array).size(), "Fase: Polygonzahl %d/%d gegen %d/%d" % [verts.size(), idx.size(), (ref[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), (ref[Mesh.ARRAY_INDEX] as PackedInt32Array).size()])
+	_expect(bv.get_aabb().is_equal_approx(bm.get_aabb()), "Fase: Huellkoerper %s gegen %s" % [str(bv.get_aabb()), str(bm.get_aabb())])
+	var wrong := 0
+	var unit_bad := 0
+	for t in range(0, idx.size(), 3):
+		var a0 := verts[idx[t]]
+		var cr := (verts[idx[t + 1]] - a0).cross(verts[idx[t + 2]] - a0)
+		var mean_n := (norms[idx[t]] + norms[idx[t + 1]] + norms[idx[t + 2]])
+		if cr.dot(mean_n) >= 0.0:
+			wrong += 1   # Godot: Vorderseite = Uhrzeigersinn, geometrische Normale zeigt nach innen
+	for n in norms:
+		if absf(n.length() - 1.0) > 1e-4:
+			unit_bad += 1
+	var axis_aligned := 0
+	for n in norms:
+		if (absf(n.x) > 0.999 or absf(n.y) > 0.999 or absf(n.z) > 0.999):
+			axis_aligned += 1
+	_expect(wrong == 0 and unit_bad == 0 and axis_aligned == 0, "Fase: %d Dreiecke verkehrt, %d Normalen nicht normiert, %d unveraendert" % [wrong, unit_bad, axis_aligned])
+	var f := _field(1337)
+	var b := _builder(f)
+	var node := b._make_node(Recipes.find(&"wall"), Color.WHITE, 1.0)
+	var m0 := (node.get_child(0) as MeshInstance3D).mesh
+	_expect(m0 is ArrayMesh and Builder.bevel, "Fase: Module nutzen die Fase nicht (%s)" % m0.get_class())
+	node.free()
+	Builder.bevel = false
+	var node2 := b._make_node(Recipes.find(&"wall"), Color.WHITE, 1.0)
+	_expect((node2.get_child(0) as MeshInstance3D).mesh is BoxMesh, "Fase: Vergleichsschalter wirkt nicht")
+	node2.free()
+	Builder.bevel = true
 
 ## T89: Tuer reagiert sofort (Zustand im selben Aufruf), Zielkegel (4 m, 20 Grad, beide Seiten), Sperrzeit 0,4 s, Knauf (ein Mesh).
 func _test_door_press() -> void:

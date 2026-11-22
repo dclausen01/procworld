@@ -983,6 +983,59 @@ func _cost_text(miss: Dictionary) -> String:
 		parts.append("%s %d%s" % [names.get(m, str(m)), miss[m], Seasons.season_note(m)])
 	return ", ".join(parts)
 
+## T85/Fase: Box mit "angefasten" Kanten im Licht, ohne Polygone: gleiche 24 Vertices und 12 Dreiecke wie BoxMesh, aber die Vertexnormalen sind an den Ecken
+## um BEVEL_K zur Ecke hin geneigt; ueber die Flaeche interpoliert hellt/dunkelt das die Randzonen wie eine kleine Rundung. Silhouette und Kollision bleiben exakt kantig.
+## `bevel` schaltet den Vergleichsrender (vor der Fase).
+static var bevel := true
+const BEVEL_K := 0.45
+
+static func _plain_box(size: Vector3) -> BoxMesh:
+	var bm := BoxMesh.new()
+	bm.size = size
+	return bm
+
+static func bevel_box(size: Vector3, k: float = BEVEL_K) -> ArrayMesh:
+	var h := size * 0.5
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var faces := [
+		[Vector3.UP, Vector3.RIGHT, Vector3.BACK],
+		[Vector3.DOWN, Vector3.RIGHT, Vector3.FORWARD],
+		[Vector3.RIGHT, Vector3.BACK, Vector3.UP],
+		[Vector3.LEFT, Vector3.FORWARD, Vector3.UP],
+		[Vector3.BACK, Vector3.LEFT, Vector3.UP],
+		[Vector3.FORWARD, Vector3.RIGHT, Vector3.UP],
+	]
+	for f in faces:
+		var n: Vector3 = f[0]
+		var u: Vector3 = f[1]
+		var v: Vector3 = f[2]
+		var base := verts.size()
+		for su in [-1.0, 1.0]:
+			for sv in [-1.0, 1.0]:
+				var corner_dir: Vector3 = u * su + v * sv   # Richtung zur Ecke in der Flaechenebene
+				var p: Vector3 = n * (h * n.abs()).length() + u * (h * u.abs()).length() * su + v * (h * v.abs()).length() * sv
+				verts.append(p)
+				norms.append((n + corner_dir * k).normalized())
+				uvs.append(Vector2(su * 0.5 + 0.5, sv * 0.5 + 0.5))
+		# Reihenfolge der vier Ecken (su,sv): (-,-) (-,+) (+,-) (+,+); Dreiecke im Uhrzeigersinn von aussen
+		var flip := (u.cross(v)).dot(n) > 0.0
+		if flip:
+			idx.append_array([base, base + 1, base + 2, base + 1, base + 3, base + 2])
+		else:
+			idx.append_array([base, base + 2, base + 1, base + 1, base + 2, base + 3])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
 func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 	var root := Node3D.new()
 	var mat := StandardMaterial3D.new()
@@ -1001,9 +1054,7 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 			pm.left_to_right = 1.0
 			mi.mesh = pm
 		else:
-			var bm := BoxMesh.new()
-			bm.size = b["s"]
-			mi.mesh = bm
+			mi.mesh = bevel_box(b["s"]) if bevel else _plain_box(b["s"])
 		mi.position = b["c"]
 		mi.material_override = mat
 		if b.get("glass", false):
