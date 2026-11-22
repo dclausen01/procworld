@@ -8,7 +8,7 @@ extends Node
 signal harvested(id: int, kind: StringName, amount: int, pos: Vector3)
 ## T76: aktuelle Jahreszeit (season_day, von der Welt gesetzt). Sie entscheidet, ob ein geernteter Knoten zusaetzlich einen saisonalen Stoff abwirft.
 var season_day := Seasons.START_OFFSET
-const RESIN_EVERY := 10        ## jeder 10. Baum (nach Knoten-ID) ist ein Harzbaum (nur Fruehling)
+const RESIN_EVERY := 10        ## jeder 10. Baum (nach stabilem Schluessel-Hash, T93) ist ein Harzbaum (nur Fruehling)
 const MUSHROOM_EVERY := 6      ## jeder 6. Busch ist ein Pilzplatz (nur Herbst)
 const ICE_MIN_H := 80.0        ## Fels ab dieser Hoehe traegt Eiskristalle (nur Winter)
 signal inventory_full(kind: StringName)   ## T69: Grundlimit erreicht, Ernte abgelehnt
@@ -46,6 +46,11 @@ var kinds: Array[StringName] = []
 var positions := PackedVector3Array()
 var indices := PackedInt32Array()
 var regrow_at := PackedFloat64Array()  # 0 = bereit
+## T93: stabiler Schluessel je Knoten (Art + Position auf 1/32 m), unabhaengig von der Reihenfolge der Erzeugung und davon, welche Kacheln gerade
+## geladen sind. Spielstaende speichern Nachwachs-Zustaende unter diesem Schluessel; die Knoten-ID bleibt ein reiner Laufzeit-Handle.
+var keys := PackedInt64Array()
+var _key_id := {}                      ## Schluessel -> Knoten-ID (nur geladene Knoten)
+var _parked := {}                      ## Schluessel -> absolute Nachwachszeit (clock) fuer Knoten, die gerade nicht geladen sind
 var _grid := {}
 var _pending: Array[int] = []
 
@@ -59,16 +64,48 @@ func setup(veg: Vegetation, inv: Inventory) -> void:
 	for k in veg.bush_xf.size():
 		_add(&"fiber", veg.bush_xf[k].origin, k)
 
+const KIND_CODE := {&"wood": 1, &"stone": 2, &"fiber": 3}
+const KEY_Q := 32.0
+const KEY_OFF := 1 << 21
+
+## Stabiler Schluessel: Art (2 Bit) | x (22 Bit) | z (22 Bit), Position auf 1/32 m. Gleiche Welt -> gleiche Schluessel, egal wie erzeugt.
+static func make_key(kind: StringName, pos: Vector3) -> int:
+	var qx := roundi(pos.x * KEY_Q) + KEY_OFF
+	var qz := roundi(pos.z * KEY_Q) + KEY_OFF
+	return (int(KIND_CODE.get(kind, 0)) << 44) | (qx << 22) | qz
+
+func key_of(id: int) -> int:
+	return keys[id]
+
+## Laufzeit-ID zu einem Schluessel, -1 wenn der Knoten nicht geladen ist.
+func id_of_key(key: int) -> int:
+	return int(_key_id.get(key, -1))
+
+## Wurf 0..2^31 aus dem Schluessel (Zusatzstoffe: jeder N-te Knoten, aber unabhaengig von Ladereihenfolge).
+static func key_roll(key: int) -> int:
+	var h := key * 2654435761
+	h = (h ^ (h >> 29)) * 1274126177
+	h = h ^ (h >> 32)
+	return h & 0x7fffffff
+
+func bonus_roll(id: int) -> int:
+	return key_roll(keys[id])
+
 func _add(kind: StringName, pos: Vector3, idx: int) -> void:
 	var id := kinds.size()
+	var key := make_key(kind, pos)
+	while _key_id.has(key):   # zwei Knoten derselben Art in einer 1/32-m-Zelle: deterministisch weiterzaehlen
+		key += 1
+	keys.append(key)
+	_key_id[key] = id
 	kinds.append(kind)
 	positions.append(pos)
 	indices.append(idx)
 	regrow_at.append(0.0)
-	var key := Vector2i(floori(pos.x / GRID_CELL), floori(pos.z / GRID_CELL))
-	if not _grid.has(key):
-		_grid[key] = PackedInt32Array()
-	_grid[key].append(id)
+	var gk := Vector2i(floori(pos.x / GRID_CELL), floori(pos.z / GRID_CELL))
+	if not _grid.has(gk):
+		_grid[gk] = PackedInt32Array()
+	_grid[gk].append(id)
 
 ## Nächster bereiter Knoten innerhalb REACH (horizontal), sonst -1.
 func nearest_ready(p: Vector3) -> int:
@@ -117,10 +154,10 @@ func aimed(origin: Vector3, dir: Vector3) -> Dictionary:
 func bonus_for(id: int) -> StringName:
 	match kinds[id]:
 		&"wood":
-			if id % RESIN_EVERY == 0 and Seasons.available(&"resin", season_day):
+			if bonus_roll(id) % RESIN_EVERY == 0 and Seasons.available(&"resin", season_day):
 				return &"resin"
 		&"fiber":
-			if id % MUSHROOM_EVERY == 0 and Seasons.available(&"mushroom", season_day):
+			if bonus_roll(id) % MUSHROOM_EVERY == 0 and Seasons.available(&"mushroom", season_day):
 				return &"mushroom"
 		&"stone":
 			if positions[id].y >= ICE_MIN_H and Seasons.available(&"ice", season_day):
@@ -182,6 +219,28 @@ func restore(remaining: Dictionary) -> void:
 		regrow_at[id] = clock + maxf(float(remaining[id]), 0.001)
 		_pending.append(id)
 		vegetation.set_node_active(kinds[id], indices[id], false)
+
+## T93: Nachwachs-Zustaende fuer den Spielstand: [[Schluessel, Restzeit s], ...], geladene und (T93.2) gerade entladene Knoten.
+func regrow_state() -> Array:
+	var out := []
+	for id in regrow_at.size():
+		if regrow_at[id] > 0.0:
+			out.append([keys[id], regrow_at[id] - clock])
+	for key in _parked:
+		out.append([key, float(_parked[key]) - clock])
+	return out
+
+## T93: wie restore(), aber nach Schluessel: {Schluessel: Restzeit}. Schluessel ohne geladenen Knoten werden vorgemerkt und beim Laden der Kachel angewendet.
+func restore_keys(remaining: Dictionary) -> void:
+	var by_id := {}
+	_parked.clear()
+	for key: int in remaining:
+		var id := id_of_key(key)
+		if id >= 0:
+			by_id[id] = remaining[key]
+		else:
+			_parked[key] = clock + maxf(float(remaining[key]), 0.001)
+	restore(by_id)
 
 ## Lässt die simulierte Zeit laufen und lässt fällige Knoten nachwachsen.
 func advance(dt: float) -> void:

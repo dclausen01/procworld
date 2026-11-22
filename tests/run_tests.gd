@@ -70,6 +70,7 @@ func _initialize() -> void:
 	_test_t88_archipelago()
 	_test_t88_parscatter()
 	_test_t88_far_precision()
+	_test_t93_stable_keys()
 	_test_wildlife()
 	_test_animal_motion()
 	await _test_hand_tool()
@@ -1636,6 +1637,7 @@ func _test_savegame_reject() -> void:
 	# Knotenzahl passt nicht: Fehler, Zustand unveraendert.
 	var bad := good.duplicate(true)
 	bad["gathering"]["nodes"] = 5
+	bad["gathering"].erase("regrow_keys")   # T93: die Knotenzahl-Pruefung gilt nur fuer Staende der alten Version (Ordnungszahlen)
 	(a["inv"] as Inventory).add(&"wood", 7)
 	var err := Savegame.apply(bad, a["pl"], a["tod"], a["inv"], a["b"], a["g"])
 	_expect(err != "" and (a["inv"] as Inventory).count(&"wood") == 7, "T28: apply bei Knotenzahl-Abweichung veraendert Zustand")
@@ -3784,6 +3786,67 @@ func _test_t88_far_precision() -> void:
 		scene.free()
 	print("INFO T88 Positionsstabilitaet (max. kamerarelativer Fehler ueber 100 Bilder): ", " | ".join(report), " -> Floating Origin erst jenseits ~260 km noetig")
 
+
+## T93.1: Ernteknoten haben stabile Schluessel (Art + Position); Nachwachs-Zustaende ueberleben Speichern/Laden, auch aus einem Stand der alten Version.
+func _test_t93_stable_keys() -> void:
+	var a := _sg_world(1337)
+	var ga: Gathering = a["g"]
+	var inv: Inventory = a["inv"]
+	_expect(ga.keys.size() == ga.kinds.size() and ga._key_id.size() == ga.kinds.size(), "T93: ein eindeutiger Schluessel je Knoten (%d)" % ga.keys.size())
+	var bumped := 0
+	for id in ga.kinds.size():
+		if ga.keys[id] != Gathering.make_key(ga.kinds[id], ga.positions[id]):
+			bumped += 1
+	_expect(bumped == 0, "T93: Schluesselkollisionen (1/32-m-Zelle): %d von %d" % [bumped, ga.keys.size()])
+	# 50 Knoten ernten (jede 7. ID, damit alle Arten dabei sind)
+	var picked: Array[int] = []
+	var kinds_seen := {}
+	var stride := ga.kinds.size() / 50
+	for q in 50:
+		var id := q * stride + 3
+		inv.items.clear()
+		if ga.harvest_id(id) >= 0:
+			picked.append(id)
+			kinds_seen[ga.kinds[id]] = true
+	_expect(picked.size() == 50 and kinds_seen.size() == 3, "T93: 50 Knoten geerntet (%d Arten)" % kinds_seen.size())
+	ga.advance(30.0)
+	var picked_keys := {}
+	for pid in picked:
+		picked_keys[ga.keys[pid]] = true
+	var d := Savegame.parse(Savegame.to_text(_sg_capture(a)))
+	_expect(d["ok"] and d["data"]["gathering"]["regrow_keys"].size() == 50, "T93: Spielstand traegt 50 Nachwachs-Eintraege")
+	# neue Welt, gleicher Seed: dieselben Knoten wachsen nach, mit der Restzeit
+	var b := _sg_world(1337)
+	var gb: Gathering = b["g"]
+	var err := Savegame.apply(d["data"], b["pl"], b["tod"], b["inv"], b["b"], gb)
+	var again := {}
+	var left_ok := true
+	for i in gb.kinds.size():
+		if gb.regrow_at[i] > 0.0:
+			again[gb.keys[i]] = true
+			left_ok = left_ok and absf((gb.regrow_at[i] - gb.clock) - (Gathering.RESPAWN_S - 30.0)) < 0.01
+	_expect(err == "" and again == picked_keys and left_ok, "T93: nach dem Laden dieselben 50 Knoten im Nachwuchs (%d, Restzeit %.0f s, Fehler '%s')" % [again.size(), Gathering.RESPAWN_S - 30.0, err])
+	# aelterer Stand (nur Ordnungszahlen, ohne regrow_keys) laedt gleich
+	var old: Dictionary = d["data"].duplicate(true)
+	old["gathering"].erase("regrow_keys")
+	var c := _sg_world(1337)
+	var gc: Gathering = c["g"]
+	var err2 := Savegame.apply(old, c["pl"], c["tod"], c["inv"], c["b"], gc)
+	var again2 := {}
+	for i in gc.kinds.size():
+		if gc.regrow_at[i] > 0.0:
+			again2[gc.keys[i]] = true
+	_expect(err2 == "" and again2 == picked_keys, "T93: Stand der alten Version (Ordnungszahlen) laedt dieselben Knoten (%d, '%s')" % [again2.size(), err2])
+	# Schluessel unabhaengig von der Erzeugungsreihenfolge: gleicher Knoten, gleicher Schluessel; Zusatzstoff haengt am Schluessel
+	var rolls := {}
+	for i in ga.kinds.size():
+		rolls[ga.keys[i]] = ga.bonus_roll(i)
+	var same := true
+	for i in gb.kinds.size():
+		same = same and rolls.get(gb.keys[i], -1) == gb.bonus_roll(i)
+	_expect(same, "T93: Zusatzstoff-Wurf haengt nur am Schluessel")
+	print("INFO T93.1: %d Knoten, %d Schluessel eindeutig, 50 Nachwachs-Knoten ueber Speichern/Laden und aus altem Stand erhalten" % [ga.kinds.size(), ga._key_id.size()])
+
 # ---------------------------------------------------------------- T37 Tech-Tree im Panel
 
 func _text_of(ui: GameUi, node_name: String) -> String:
@@ -4462,15 +4525,15 @@ func _test_seasonal_materials() -> void:
 	var cand := {&"resin": -1, &"mushroom": -1, &"ice": -1}
 	var plain := {&"wood": -1, &"fiber": -1, &"stone": -1}
 	for i in g.kinds.size():
-		if g.kinds[i] == &"wood" and i % Gathering.RESIN_EVERY == 0 and cand[&"resin"] < 0:
+		if g.kinds[i] == &"wood" and g.bonus_roll(i) % Gathering.RESIN_EVERY == 0 and cand[&"resin"] < 0:
 			cand[&"resin"] = i
-		elif g.kinds[i] == &"fiber" and i % Gathering.MUSHROOM_EVERY == 0 and cand[&"mushroom"] < 0:
+		elif g.kinds[i] == &"fiber" and g.bonus_roll(i) % Gathering.MUSHROOM_EVERY == 0 and cand[&"mushroom"] < 0:
 			cand[&"mushroom"] = i
 		elif g.kinds[i] == &"stone" and g.positions[i].y >= Gathering.ICE_MIN_H and cand[&"ice"] < 0:
 			cand[&"ice"] = i
-		if g.kinds[i] == &"wood" and i % Gathering.RESIN_EVERY != 0 and plain[&"wood"] < 0:
+		if g.kinds[i] == &"wood" and g.bonus_roll(i) % Gathering.RESIN_EVERY != 0 and plain[&"wood"] < 0:
 			plain[&"wood"] = i
-		elif g.kinds[i] == &"fiber" and i % Gathering.MUSHROOM_EVERY != 0 and plain[&"fiber"] < 0:
+		elif g.kinds[i] == &"fiber" and g.bonus_roll(i) % Gathering.MUSHROOM_EVERY != 0 and plain[&"fiber"] < 0:
 			plain[&"fiber"] = i
 		elif g.kinds[i] == &"stone" and g.positions[i].y < Gathering.ICE_MIN_H and plain[&"stone"] < 0:
 			plain[&"stone"] = i

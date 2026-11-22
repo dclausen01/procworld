@@ -65,7 +65,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"spawn_bed": builder.spawn_bed,   # T70: zuletzt benutztes Bett (uid), -1 = keines; aeltere Spielstaende ohne Feld: keines
 		"hand": {"owned": hand.owned.keys().map(func(k): return str(k)), "current": str(hand.current_or_stowed())} if hand != null else {"owned": [], "current": ""},   # T59
 		"builder": {"pieces": pieces, "next_uid": builder._next_uid},
-		"gathering": {"nodes": gathering.kinds.size(), "regrow": regrow},
+		"gathering": {"nodes": gathering.kinds.size(), "regrow": regrow, "regrow_keys": gathering.regrow_state()},   # T93: Schluessel statt Reihenfolge; "regrow" (Ordnungszahl) bleibt fuer aeltere Staende lesbar
 		"poi": pois.to_dict() if pois != null else {"discovered": []},
 		"funde": pois.funde_ids() if pois != null else [],
 		"quest": quest.to_dict() if quest != null else {},
@@ -166,7 +166,7 @@ static func read(path: String = PATH) -> Dictionary:
 ## gibt Fehlertext zurück (leer = ok), bevor etwas verändert wird, wenn die Knotenzahl nicht passt.
 static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: Inventory,
 		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null, map: ExploreMap = null, boats: Boats = null) -> String:
-	if int(d["gathering"]["nodes"]) != gathering.kinds.size():
+	if not d["gathering"].has("regrow_keys") and int(d["gathering"]["nodes"]) != gathering.kinds.size():
 		return "Ernte-Knoten passen nicht zur Welt (%d gespeichert, %d vorhanden)" % [int(d["gathering"]["nodes"]), gathering.kinds.size()]
 	inv.items.clear()
 	for k in d["inventory"]:
@@ -198,9 +198,14 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 		player.riding = int(d.get("riding", -1)) if not boats.by_uid(int(d.get("riding", -1))).is_empty() else -1
 	builder.spawn_bed = int(d.get("spawn_bed", -1)) if not builder.piece_by_uid(int(d.get("spawn_bed", -1))).is_empty() else -1
 	var regrow := {}
-	for e in d["gathering"]["regrow"]:
-		regrow[int(e[0])] = float(e[1])
-	gathering.restore(regrow)
+	if d["gathering"].has("regrow_keys"):   # T93: stabile Schluessel (Spielstand-Version ab T93)
+		for e in d["gathering"]["regrow_keys"]:
+			regrow[int(e[0])] = float(e[1])
+		gathering.restore_keys(regrow)
+	else:   # aelterer Stand: Ordnungszahlen in der damaligen Erzeugungsreihenfolge (Baeume, Felsen, Buesche)
+		for e in d["gathering"]["regrow"]:
+			regrow[int(e[0])] = float(e[1])
+		gathering.restore(regrow)
 	var pl: Dictionary = d["player"]
 	player.position = _to_v3(pl["pos"])
 	player.velocity = Vector3.ZERO
