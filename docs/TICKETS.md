@@ -2998,3 +2998,36 @@ Abnahme:
 - Ein alter Spielstand aus der 1100-m-Welt lädt in der 1100-m-Welt unverändert
   (Regression T93.1).
 - `World.load_ms` beim Laden unter 10 s, Speicher im Bericht.
+
+
+# M13 — Inselvielfalt und Segelschiff (nach Multiplayer-Stufe 1)
+
+## T96 — Insel-Klimazonen (Südsee, gemäßigt, nordisch)
+
+Ziel: Jede Landmasse hat ein Klimaprofil; Vegetation und Farben folgen ihm.
+Palmen im Süden, Laubwald in der Mitte, Nadelwald und Fels im Norden.
+
+Abnahme:
+- Test: In einer Archipelwelt haben mindestens drei Landmassen unterschiedliche
+  Profile (Zahl und Verteilung im Bericht); dieselbe Insel hat bei gleichem Seed
+  immer dasselbe Profil.
+- Palmen und Laubbäume existieren als eigene Meshes (mindestens zwei neue
+  Baumformen), Zuweisung deterministisch.
+- Renders `73_island_south`, `74_island_temperate`, `75_island_north`.
+- Kosten: Draw-Calls steigen nur um die Zahl der Baumarten (im Bericht).
+
+## T97 — Segelschiff mit Karte und Überfahrt
+
+Ziel: Großes Boot (Stufe „Verwitterte Karte"), das auf offener See deutlich
+schneller ist als das Ruderboot und beim Besteigen die Karte öffnet. Angeklickte
+**entdeckte** Inseln werden als Überfahrt im Zeitraffer angesteuert.
+
+Abnahme:
+- Test: Auf offener See mindestens 1,6× Ruderbootgeschwindigkeit; Wenden
+  langsamer (Zahl im Bericht).
+- Test: Beim Besteigen öffnet sich die Karte; nur entdeckte Inseln sind
+  anklickbar (nicht entdeckte liefern eine Meldung).
+- Test: Überfahrt setzt den Spieler an der Zielküste ab, Spielzeit ist
+  fortgeschritten, Kacheln sind geladen (keine Lücke im Bild).
+- Segelschiff im Spielstand gesichert (Position, Ziel, an Bord).
+- Render `76_sailboat`.
