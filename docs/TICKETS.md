@@ -2978,3 +2978,23 @@ Abnahme:
 **Messung 10-km-Welt (Archipel-gross-Voreinstellung 10 000 m, 2711 Gitter, 3,69-m-Zelle; `tools/world_load_check.sh archipel_gross`):** `World.load_ms` **6,5-7,0 s** (Ziel < 10 s), statischer Speicher **94 MB** (kleine Welt 95-99 MB, Archipel 2,2 km vorher 126 MB), Hoehenfeld 186-215 ms, 6 Vegetationskacheln und ~2950 Ernteknoten beim Start, Gelaendekacheln 363 in 3,96 s (11 ms je Kachel) bei der Fernansicht; Render `renders/69_world_far.png`. Positionsstabilitaet: `_test_t88_far_precision` (bis 50 km, 1,56 mm; Grenze 10 mm) gilt unveraendert. Aufwaendig gewesen und angepasst: Ruinensuche (4 s -> Einzelpunkt-Abfragen), Wildtiere (7,6 s -> Fenster um den Spieler, `Wildlife.window_r`, Mitfuehren ab 700 m).
 **Einschraenkungen (ehrlich):** (1) In Lazy-Welten gibt es **keine Binnenseen** und **keine Randschuerze** am Weltrand (Senkenfuellung ist global). (2) Wildtiere erscheinen nur im 1,5-km-Fenster, und im Kachelmodus fehlt ihnen die Baumnaehe ("Wald") als Kriterium. (3) Die Spitze/Normierung im Lazy-Modus ist eine Schaetzung (Wasserstand 0,03 m, Gipfelhoehe kann `max_height_m` leicht ueber-/unterschreiten). (4) Nicht getestet: Spielen/Reisen ueber mehrere Kilometer am Stueck in der echten Szene (Ruckeln beim Nachladen auf einer echten GPU), Speichern/Laden eines Spielstands in der 10-km-Welt, Karte/Minimap in der 10-km-Welt. (5) `harvest_check` "Zielobjekt wackelt" bleibt aus T87-Zeit rot (nicht von diesem Ticket). (6) Kachelzeit: alle 16 Kacheln der kleinen Welt hintereinander ~5,3-5,9 s (0,35 s je Kachel auf einem Thread), im Spiel parallel auf 4 Threads.
 
+
+
+## T95 — Speichern und Laden in der 10-km-Welt
+
+Befund aus T93: Die 10-km-Welt startet in ~7 s, aber Speichern/Laden wurde dort
+**nicht** getestet — und dort greifen Lazy-Höhenfeld und Kachelvegetation zum
+ersten Mal gleichzeitig mit dem Spielstand.
+
+Ziel: Ein Spielstand in der großen Welt lädt fehlerfrei, inklusive Erntezustand,
+Bauten, Fundstücken, Boot und Jahreszeit.
+
+Abnahme:
+- Test: 10-km-Welt (Preset `archipel_gross`), Spieler 3 km vom Start entfernt,
+  20 Knoten geerntet, 5 Module gebaut, speichern → laden: Position (±0,5 m),
+  Bauten, Erntezustand und Inventar identisch.
+- Ein Spielstand mit Erntezustand in einer **nicht geladenen** Kachel bleibt
+  gültig (Knoten wachsen korrekt nach, wenn die Kachel später geladen wird).
+- Ein alter Spielstand aus der 1100-m-Welt lädt in der 1100-m-Welt unverändert
+  (Regression T93.1).
+- `World.load_ms` beim Laden unter 10 s, Speicher im Bericht.
