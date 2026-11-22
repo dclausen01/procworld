@@ -19,6 +19,15 @@ const SPECIES := {
 	&"deer": {"walk": 1.4, "flee": 9.0, "flee_r": 16.0, "calm_r": 28.0, "home_r": 14.0, "hop": 0.0, "scale": 1.0},
 	&"hare": {"walk": 1.0, "flee": 7.5, "flee_r": 10.0, "calm_r": 20.0, "home_r": 9.0, "hop": 0.22, "scale": 1.0},
 }
+## T86: Weiche Bewegung. `facing` dreht gedaempft zur Laufrichtung (TURN_RATE rad/s; bei 60 Bildern/s ~4,8 Grad je Bild), gelaufen wird entlang `facing`.
+## Beim Laufen hebt und senkt sich der Koerper (BOB m, Hase: `hop`) und neigt sich leicht (PITCH rad) im Schritttakt `phase`; `bob` blendet in BOB_BLEND s ein/aus, im Stand ist alles 0.
+## Takt (Schritte je Sekunde) = Phasenrate / PI (|sin| hat die Periode PI): Gehen 8 rad/s, Flucht 14 rad/s.
+const TURN_RATE := 5.0
+const BOB := {&"deer": 0.05, &"hare": 0.0}
+const PITCH := {&"deer": 0.05, &"hare": 0.0}
+const BOB_BLEND := 0.25
+const GAIT_WALK := 8.0
+const GAIT_FLEE := 14.0
 const LOD_DIST := 120.0          ## weiter vom Spieler entfernte Tiere werden nur jedes LOD_EVERY-te Mal fortgeschrieben (mit der gesammelten Zeit)
 const LOD_EVERY := 4
 const FLEE_ANGLES := [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4]   ## Ausweichwinkel (rad) um die Wegrichtung
@@ -143,13 +152,21 @@ func try_step(from: Vector3, to: Vector2) -> Vector2:
 	return p
 
 ## Laeuft in Richtung `ang` (xz-Winkel) `dist` m; gibt true, wenn der Schritt moeglich war.
-func _walk(a: Dictionary, ang: float, dist: float) -> bool:
+## T86: `ang` ist die gewuenschte Richtung; der Schritt geht entlang `facing`, das hoechstens um TURN_RATE * dt dorthin dreht.
+func _walk(a: Dictionary, ang: float, dist: float, dt: float = 0.0) -> bool:
 	var pos: Vector3 = a["pos"]
-	var q := try_step(pos, Vector2(pos.x + cos(ang) * dist, pos.z + sin(ang) * dist))
+	var facing: float = a.get("facing", a["yaw"])
+	var use := facing
+	if dt > 0.0:
+		use = facing + clampf(angle_difference(facing, ang), -TURN_RATE * dt, TURN_RATE * dt)
+	else:
+		use = ang
+	var q := try_step(pos, Vector2(pos.x + cos(use) * dist, pos.z + sin(use) * dist))
 	if q.x == INF:
 		return false
 	a["pos"] = Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
-	a["yaw"] = ang
+	a["yaw"] = ang if dt <= 0.0 else a["yaw"]
+	a["facing"] = use
 	return true
 
 ## Zeit um dt Sekunden fortschreiben; `player` = Fusspunkt des Spielers (INF = kein Spieler).
@@ -178,15 +195,17 @@ func advance(dt_frame: float, player: Vector3) -> void:
 			a["t"] = 1.0
 			a["home"] = Vector2(pos.x, pos.z)   # neues Revier dort, wo die Flucht endete
 		a["state"] = state
+		var moving_now := state == &"flee" or state == &"walk"
+		a["bob"] = move_toward(float(a.get("bob", 0.0)), 1.0 if moving_now else 0.0, dt / BOB_BLEND)
 		if state == &"flee":
 			var away := atan2(-to_pl.y, -to_pl.x)
 			var moved := false
 			for off in FLEE_ANGLES:
-				if _walk(a, away + off, spec["flee"] * dt):
+				if _walk(a, away + off, spec["flee"] * dt, dt):
 					moved = true
 					break
 			if moved:
-				a["phase"] += dt * 14.0
+				a["phase"] += dt * GAIT_FLEE
 		else:
 			a["t"] -= dt
 			if a["t"] <= 0.0:
@@ -208,9 +227,9 @@ func advance(dt_frame: float, player: Vector3) -> void:
 				var oh := Vector2(pos.x, pos.z) - hm
 				if oh.length() > spec["home_r"]:
 					a["yaw"] = atan2(-oh.y, -oh.x)   # Revier verlassen: sofort zurueck
-				if not _walk(a, a["yaw"], spec["walk"] * dt):
-					a["yaw"] += 1.9   # Hindernis: abdrehen
-				a["phase"] += dt * 8.0
+				if not _walk(a, a["yaw"], spec["walk"] * dt, dt):
+					a["yaw"] += 1.9   # Hindernis: abdrehen (Ziel; das Gesicht dreht gedaempft nach)
+				a["phase"] += dt * GAIT_WALK
 	_sync()
 
 # ---------------------------------------------------------------- Zeichnen
@@ -242,15 +261,22 @@ func _sync() -> void:
 	for sp in _mm:
 		var mm := (_mm[sp] as MultiMeshInstance3D).multimesh
 		var list: Array = _idx[sp]
-		var hop: float = SPECIES[sp]["hop"]
 		for k in list.size():
-			var a: Dictionary = animals[list[k]]
-			var ang: float = a["yaw"]
-			var theta := atan2(-cos(ang), -sin(ang))   # lokale -z-Achse zeigt in Laufrichtung
-			var moving: bool = a["state"] != &"idle"
-			var y_off := absf(sin(a["phase"])) * hop if moving else 0.0
-			var pos: Vector3 = a["pos"]
-			mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, theta), Vector3(pos.x, pos.y + y_off, pos.z)))
+			mm.set_instance_transform(k, pose_of(animals[list[k]]))
+
+## T86: Pose eines Tiers: Blickrichtung `facing`, Auf-und-Ab (Hase: hop, Reh: BOB) und leichte Neigung im Schritttakt, mal `bob` (0 im Stand).
+static func pose_of(a: Dictionary) -> Transform3D:
+	var sp: StringName = a["sp"]
+	var ang: float = a.get("facing", a["yaw"])
+	var theta := atan2(-cos(ang), -sin(ang))   # lokale -z-Achse zeigt in Laufrichtung
+	var bob: float = a.get("bob", 1.0 if a["state"] != &"idle" else 0.0)
+	var amp: float = float(SPECIES[sp]["hop"]) + float(BOB[sp])
+	var wave: float = absf(sin(a["phase"]))
+	var y_off := wave * amp * bob
+	var pitch := sin(a["phase"]) * float(PITCH[sp]) * bob
+	var pos: Vector3 = a["pos"]
+	var basis := Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, pitch)
+	return Transform3D(basis, Vector3(pos.x, pos.y + y_off, pos.z))
 
 static func _mesh_for(sp: StringName) -> ArrayMesh:
 	var verts := PackedVector3Array()

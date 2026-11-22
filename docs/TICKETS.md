@@ -2692,6 +2692,18 @@ Abnahme:
 - Render `67_animal_run` (drei Aufnahmen kurz hintereinander, Bewegung sichtbar).
 
 
+### T86 — Umsetzung und Bericht
+
+**Hypothesen geprüft:** (1) Position nur in Sprüngen: im Nahbereich **nein** (stetig, v·dt je Bild), aber Tiere **weiter als 120 m** (`LOD_DIST`) werden nur jedes 4. Bild mit gesammelter Zeit fortgeschrieben (4-fache Sprünge, 19°-Drehsprünge im ersten Testlauf);
+das ist auf die Entfernung nicht sichtbar und bleibt. (2) Keine Drehung in Laufrichtung: **ja** — `yaw` sprang auf die neue Richtung (Zufallswinkel, Flucht-Ausweichwinkel pro Bild). (3) Keine Schrittbewegung: **ja** — Rehe hatten `hop` 0 (nur Hasen hüpften), Rehe glitten starr.
+**Fix (`scripts/wildlife.gd`):** `facing` dreht gedämpft zur gewünschten Richtung (`TURN_RATE` 5 rad/s = 4,8°/Bild bei 60 Bildern/s), gelaufen wird entlang `facing`; `pose_of` liefert Auf-und-Ab (Reh `BOB` 0,05 m, Hase Hop 0,22 m) und leichte Neigung (Reh 0,05 rad)
+im Schritttakt, mal `bob` (blendet in 0,25 s ein/aus; im Stand 0). Takt: Gehen Phase 8 rad/s = **2,5 Schritte/s**, Flucht 14 rad/s = **4,5 Schritte/s**.
+Test `_test_animal_motion` (`tools/test.sh` grün; Spieler 60 m daneben, 600 Bilder zu 1/60 s, Richtungswechsel um 120° je Sekunde): Reh größter Sprung **0,0234 m/Bild** (v·dt 0,0233; Grenze 0,15 × (v·dt × 10) = 0,035), Hase 0,0167 (Grenze 0,025);
+Drehung **4,8°/Bild** (Grenze 8°) beim Gehen und in der Flucht; Auf-und-Ab 0,050 m (Reh) / 0,220 m (Hase), im Stand Höhe +0,0000 und unverändertes Blickrichtungs-Basis; Flucht erkannt, Takt 14 gegen 8 rad/s.
+`tools/animal_check.sh`: `67_animal_run.png` (Streifen aus drei Aufnahmen, `67_animal_run_1..3.png`): Reh flieht von x −45,1 über −48,2 nach −51,3 (3,1 m je 0,35 s), Zustand `flee`. **Grenzen:** Eine Flucht um 180° braucht jetzt ~0,6 s zum Wenden (läuft dabei in einem Bogen);
+Auf-und-Ab und Neigung sind reine Pose, keine Beinanimation; Tiere in der Ferne (> 120 m) laufen weiter in 4-fachen Sprüngen.
+
+
 ## T87 — Chunking-Messblock (Welt in Kacheln, gleiche Größe)
 
 Ziel: Die Welt wird in Kacheln (Vorschlag 250 m) mit LOD gebaut — gleiche

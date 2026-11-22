@@ -63,6 +63,7 @@ func _initialize() -> void:
 	_test_walltorch()
 	await _test_window()
 	_test_wildlife()
+	_test_animal_motion()
 	await _test_hand_tool()
 	await _test_lantern()
 	await _test_tool_swimming()
@@ -3847,6 +3848,94 @@ func _test_climbing() -> void:
 	_expect(pw.position.z == z0 and not pw.climbing, "T78: Klettern im Wasser moeglich")
 	pw.free()
 	print("INFO T78: Laufen %.2f m/s, Klettern an 55 Grad %.2f m/s (Faktor %.2f, Ausdauer gibt es nicht), Grenze 65 Grad: 64 Grad geht (%.1f m in 2 s), 70 Grad nicht" % [walk_speed, gear_speed, gear_speed / walk_speed, edge["dz"]])
+
+## T86: Tierbewegung weich: stetige Position, gedaempfte Drehung, Auf-und-Ab nur beim Laufen, Flucht mit schnellerem Takt.
+func _test_animal_motion() -> void:
+	var v := _vegetation(1337)
+	var f := v.terrain
+	var w := Wildlife.new()
+	w.setup(f, v)
+	w.generate(1337)
+	var dt := 1.0 / 60.0
+	var report := []
+	# Spieler 60 m neben dem Tier: ausserhalb der Fluchtreichweite, innerhalb von LOD_DIST (ferne Tiere werden nur jedes 4. Bild fortgeschrieben)
+	var near_player := func(an: Dictionary) -> Vector3:
+		return Vector3(an["pos"].x + 60.0, an["pos"].y, an["pos"].z)
+	for sp in [&"deer", &"hare"]:
+		var a: Dictionary = {}
+		for q in w.animals:
+			if q["sp"] == sp:
+				a = q
+				break
+		_expect(not a.is_empty(), "T86: kein %s" % sp)
+		var spec: Dictionary = Wildlife.SPECIES[sp]
+		# Gehen mit Richtungswechseln um 120 Grad jede Sekunde (Hindernisse drehen zusaetzlich ab)
+		a["state"] = &"walk"
+		a["t"] = 1000.0
+		a["facing"] = a["yaw"]
+		var prev: Transform3D = Wildlife.pose_of(a)
+		var prev_facing: float = a["facing"]
+		var max_jump := 0.0
+		var max_turn := 0.0
+		var max_y := 0.0
+		var min_y := 1e9
+		var walked := 0.0
+		for i in 600:
+			if i % 60 == 0:
+				a["yaw"] = float(a["yaw"]) + deg_to_rad(120.0)
+			w.advance(dt, near_player.call(a))
+			if a["state"] != &"walk":
+				a["state"] = &"walk"
+				a["t"] = 1000.0
+			var pose: Transform3D = Wildlife.pose_of(a)
+			var step := Vector2(pose.origin.x - prev.origin.x, pose.origin.z - prev.origin.z).length()
+			walked += step
+			max_jump = maxf(max_jump, step)
+			max_turn = maxf(max_turn, absf(rad_to_deg(angle_difference(prev_facing, a["facing"]))))
+			prev_facing = a["facing"]
+			var gy := f.height_at(pose.origin.x, pose.origin.z)
+			if i > 20:
+				max_y = maxf(max_y, pose.origin.y - gy)
+				min_y = minf(min_y, pose.origin.y - gy)
+			prev = pose
+		var limit: float = 0.15 * (float(spec["walk"]) * dt * 10.0)
+		_expect(max_jump <= limit and max_jump <= float(spec["walk"]) * dt * 1.01 + 1e-4, "T86: %s groesster Sprung %.4f m/Bild (Grenze %.4f, v*dt %.4f)" % [sp, max_jump, limit, float(spec["walk"]) * dt])
+		_expect(max_turn < 8.0 and max_turn > 0.5, "T86: %s Drehung %.2f Grad/Bild" % [sp, max_turn])
+		var amp: float = float(Wildlife.BOB[sp]) + float(spec["hop"])
+		_expect(max_y > amp * 0.5 and max_y <= amp + 0.35, "T86: %s Auf-und-Ab %.3f m (Soll %.2f m)" % [sp, max_y, amp])
+		# Stand: keine Bewegung der Pose
+		a["state"] = &"idle"
+		a["t"] = 1000.0
+		for i in 40:
+			w.advance(dt, near_player.call(a))
+		var still: Transform3D = Wildlife.pose_of(a)
+		var gy2 := f.height_at(still.origin.x, still.origin.z)
+		_expect(absf(still.origin.y - gy2) < 1e-4 and still.basis.is_equal_approx(Basis(Vector3.UP, atan2(-cos(a["facing"]), -sin(a["facing"])))), "T86: %s bewegt sich im Stand (Hoehe +%.4f)" % [sp, still.origin.y - gy2])
+		# Flucht: Spieler 6 m neben dem Tier; Takt schneller als beim Gehen, Drehung < 8 Grad/Bild, Sprung stetig
+		var pos: Vector3 = a["pos"]
+		var ph0: float = a["phase"]
+		var pf: Vector3 = Vector3(pos.x + 6.0, pos.y, pos.z)
+		var fl_prev: Vector3 = pos
+		var fl_turn := 0.0
+		var fl_jump := 0.0
+		var fl_prev_f: float = a["facing"]
+		var moved_frames := 0
+		for i in 120:
+			w.advance(dt, pf)
+			var p2: Vector3 = a["pos"]
+			var st := Vector2(p2.x - fl_prev.x, p2.z - fl_prev.z).length()
+			fl_jump = maxf(fl_jump, st)
+			if st > 1e-5:
+				moved_frames += 1
+			fl_turn = maxf(fl_turn, absf(rad_to_deg(angle_difference(fl_prev_f, a["facing"]))))
+			fl_prev_f = a["facing"]
+			fl_prev = p2
+		var gait_flee := (float(a["phase"]) - ph0) / (moved_frames * dt) if moved_frames > 0 else 0.0
+		_expect(a["state"] == &"flee" and moved_frames > 60 and fl_turn < 8.0 and fl_jump <= float(spec["flee"]) * dt * 1.01 + 1e-4, "T86: %s Flucht (Zustand %s, Bilder in Bewegung %d, Drehung %.2f, Sprung %.4f)" % [sp, a["state"], moved_frames, fl_turn, fl_jump])
+		_expect(absf(gait_flee - Wildlife.GAIT_FLEE) < 0.5 and Wildlife.GAIT_FLEE > Wildlife.GAIT_WALK * 1.5, "T86: %s Fluchttakt %.1f gegen Gehen %.1f rad/s" % [sp, gait_flee, Wildlife.GAIT_WALK])
+		report.append("%s: Sprung %.4f m/Bild (v*dt %.4f), Drehung %.1f / Flucht %.1f Grad/Bild, Auf-und-Ab %.3f m" % [sp, max_jump, float(spec["walk"]) * dt, max_turn, fl_turn, max_y])
+	print("INFO T86: ", " | ".join(report), " | Takt Gehen %.1f, Flucht %.1f Schritte/s (Phase %.0f / %.0f rad/s)" % [Wildlife.GAIT_WALK / PI, Wildlife.GAIT_FLEE / PI, Wildlife.GAIT_WALK, Wildlife.GAIT_FLEE])
+	w.free()
 
 ## T85: Instanzfarben (messbare Streuung, deterministisch), geglaettete Normalen, Blumen; Schalter fuer den Vergleichsrender.
 func _test_variety() -> void:
