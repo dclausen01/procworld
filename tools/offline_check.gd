@@ -148,6 +148,20 @@ func _initialize() -> void:
 			note = str(l)
 	check("Meldung: 2 uebernommen, 1 abgelehnt, Material zurueck (Holz 4)", "2 uebernommen" in note and "1 abgelehnt" in note and "wood 4" in note, note)
 	check("Journal-Datei nach Nachspielen entfernt", not journal_exists(), "")
+	# T123: ein langes Journal (70 Eintraege) wird getaktet nachgespielt und vom Hub NICHT als Flut getrennt
+	for i in 70:
+		w.builder.journal.append({"op": "place", "local_uid": 900 + i, "id": "floor", "pos": [600.0 + 4.0 * i, 5.0, 600.0], "rot": 0, "cell": "floor:%d:20:1200:0" % (1200 + 8 * i)})
+	var t_burst := Time.get_ticks_msec()
+	var conns: int = w.hub.connects
+	w._replay_journal()
+	var done: bool = await wait_until(func(): return w.builder.journal.is_empty() and w._replay_pending.is_empty(), 40.0)
+	var dt := Time.get_ticks_msec() - t_burst
+	var far := 0
+	for p in w.builder.pieces:
+		if p["pos"].x >= 599.0 and p["pos"].z == 600.0:
+			far += 1
+	print("METRIC nachspielen_70_ms ", dt, " verbindungen_neu ", w.hub.connects - conns)
+	check("70 Journal-Eintraege: alle vom Hub angenommen, nicht getrennt", done and far == 70 and w.hub.online and w.hub.connects == conns, "%d Module in %d ms (~%.1f Nachrichten/s), Neuverbindungen %d" % [far, dt, 70.0 * 1000.0 / maxf(dt, 1), w.hub.connects - conns])
 	# zweiter Client sieht beide
 	var ben := HubLink.new()
 	root.add_child(ben)
@@ -158,7 +172,7 @@ func _initialize() -> void:
 		for m in r2["welcome"]["modules"]:
 			if str(m.get("by", "")).begins_with("Anna#"):
 				seen += 1
-	check("zweiter Client (Ben) sieht beide nachgespielten Boeden von Anna", r2["ok"] and seen == 2, "%d Boeden von Anna" % seen)
+	check("zweiter Client (Ben) sieht alle nachgespielten Boeden von Anna (2 + 70)", r2["ok"] and seen == 72, "%d Boeden von Anna (2 + 70 aus dem langen Journal)" % seen)
 	ben.close()
 	touch("a_done")
 	print("ALLES OK" if fails == 0 else "FEHLER %d" % fails)

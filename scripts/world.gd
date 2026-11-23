@@ -666,6 +666,9 @@ func _journal_load() -> void:
 
 ## Nach `welcome` (und nach einem Neustart): offline Gebautes als normale module-Nachrichten senden. Der Hub prueft jede einzeln
 ## (Zelle, Statik, Erbauer); bestaetigte ziehen das Material ab wie immer, abgelehnte kosten nichts (Material war zurueckgegeben).
+const REPLAY_GAP_S := 0.15   ## T123: der Hub trennt Clients ueber 20 Nachrichten/s (Spitze 50); das Nachspielen bleibt mit ~7/s weit darunter
+var _replay_gen := 0   ## jedes neue Nachspielen (z. B. nach erneutem welcome) beendet ein noch laufendes
+
 func _replay_journal() -> void:
 	if builder.journal.is_empty() or hub == null:
 		return
@@ -678,7 +681,11 @@ func _replay_journal() -> void:
 	_replay_ok = 0
 	_replay_bad = 0
 	_replay_refund.clear()
-	for e in builder.journal:
+	_replay_gen += 1
+	var gen := _replay_gen
+	for e in builder.journal.duplicate():
+		if hub == null or gen != _replay_gen:
+			return   # ein neueres Nachspielen hat uebernommen; der Rest steht noch im Journal
 		_rid += 1
 		_replay_pending[_rid] = e
 		match e["op"]:
@@ -688,6 +695,7 @@ func _replay_journal() -> void:
 				hub.send({"t": "module", "op": "replace", "uid": int(e["rep"]), "id": e["id"], "cell": e["cell"], "rid": _rid})
 			"remove":
 				hub.send({"t": "module", "op": "remove", "uid": int(e["uid"]), "rid": _rid})
+		await get_tree().create_timer(REPLAY_GAP_S).timeout
 
 ## Antwort des Hubs auf eine nachgespielte Anfrage. true = verbucht (Rest der Meldungsbehandlung laeuft weiter).
 func _replay_answer(d: Dictionary) -> void:

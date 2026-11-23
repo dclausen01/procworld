@@ -194,3 +194,11 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
   Bei gleicher Revision bleibt der alte Wortlaut („Lokaler Stand ist neuer …").
 - Test: `tools/join_check.sh` (Abschnitt g), `LOCAL_SERVER=1` fährt einen eigenen Welt-Server mit Wegwerf-Daten: Marke Basis 3, Server 4, Text nennt „rev 4",
   Vorgabe „Serverstand laden"; gleiche Revision: alter Wortlaut.
+
+## Stand T123 (23.11.2026) — Lastgrenzen
+- **Hub:** Token-Eimer je Client (`RATE_PER_S = 20`, `RATE_BURST = 50`, in `hub.py`). Wer darüber geht, bekommt `reject` („Zu viele Nachrichten …") und wird getrennt — der
+  **Absender**, nicht die Empfänger. Ein normaler Client liegt bei ~12/s (Position 10 Hz + gelegentlich Chat/Module). **Der Hub-Dienst muss neu gestartet werden.**
+  Test: `procworld-server/tools/t123_test.py` (5 000 Chatzeilen: getrennt nach 52 ms, Nachbar bekommt 49 Zeilen und bleibt verbunden; normales Spielen ~19/s und eine Spitze von 40 auf einmal werden nicht getrennt).
+- **HubLink:** Die Neuverbindungsuhr läuft ab dem Verbindungsaufbau, nicht erst ab `welcome`: nimmt der Hub an und schweigt (oder hängt der TLS-Handshake), wird nach `OFFLINE_MS` (5 s) neu verbunden.
+  `tools/hub_silent_check.sh`: schweigender Hub, 13,5 s → 3 Versuche (Client zählt 3, der Server sieht 3); vorher 1.
+- **Nachspielen (T121)** ist auf eine Nachricht je 0,15 s getaktet (~6,6/s), damit ein langes Journal die Grenze nicht auslöst: `offline_check.sh` spielt 70 Einträge in 10,7 s nach, ohne Neuverbindung.

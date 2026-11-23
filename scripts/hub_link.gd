@@ -37,6 +37,7 @@ var _out: Array = []
 var _run := false
 var _welcomed_once := false
 var _stopped := true
+var connects := 0          ## T123: Zahl der TCP-Verbindungsversuche (Pruefstand)
 
 ## Name, gegen den das Zertifikat geprueft wird: ein Hostname gilt selbst, bei einer IP-Adresse (Tailnet-IP zum Funnel) der Funnel-Name.
 static func cert_name_for(h: String) -> String:
@@ -123,6 +124,7 @@ func _net_loop() -> void:
 	var started := false
 	var tls: StreamPeerTLS = null
 	var io: StreamPeer = null
+	var conn_ms := Time.get_ticks_msec()   # T123: Uhr ab dem Verbindungsaufbau (nicht erst ab welcome)
 	while _run:
 		var now := Time.get_ticks_msec()
 		if not started or (tcp.get_status() in [StreamPeerTCP.STATUS_NONE, StreamPeerTCP.STATUS_ERROR] and now >= next_try) \
@@ -139,6 +141,8 @@ func _net_loop() -> void:
 			_out.clear()   # Anfragen aus der Offline-Zeit nicht nachtraeglich senden
 			_mutex.unlock()
 			next_try = now + RETRY_MS
+			conn_ms = now
+			connects += 1
 			started = true
 			tcp.connect_to_host(host, port)
 		tcp.poll()
@@ -217,9 +221,12 @@ func _net_loop() -> void:
 						_push({"ev": "msg", "d": d})
 			if buf.size() > MAX_LINE:
 				tcp.disconnect_from_host()
-			if my >= 0 and Time.get_ticks_msec() - last_rx > OFFLINE_MS:
+			if Time.get_ticks_msec() - maxi(last_rx, conn_ms) > OFFLINE_MS:
 				tcp.disconnect_from_host()   # Hub antwortet nicht mehr: neu verbinden
 				next_try = Time.get_ticks_msec()
+		elif tcp.get_status() == StreamPeerTCP.STATUS_CONNECTED and Time.get_ticks_msec() - conn_ms > OFFLINE_MS:
+			tcp.disconnect_from_host()   # T123: TCP steht, aber TLS-Handshake haengt / nie ein welcome: auch das ist "keine Antwort"
+			next_try = Time.get_ticks_msec()
 		if on and Time.get_ticks_msec() - last_rx > OFFLINE_MS:
 			on = false
 			_push({"ev": "online", "on": false})
@@ -260,6 +267,7 @@ func wait_welcome(timeout_s: float = 6.0) -> Dictionary:
 		res["done"] = true
 		res["ok"] = true
 		res["welcome"] = d
+		res["reason"] = ""   # bei Erfolg kein Fehlertext stehen lassen
 	var on_r := func(reason: String):
 		res["done"] = true
 		res["reason"] = reason
