@@ -626,6 +626,9 @@ func _on_hub_message(d: Dictionary) -> void:
 			chat.add_line(str(d["name"]), str(d["text"]))
 		"time":
 			_sync_time(d)
+		"resync":   # T114: der Hub hat save.json neu gelesen (externe Aenderung) und schickt den gueltigen Stand
+			_apply_hub_state(d)
+			_toast("Hub-Stand wurde neu geladen")
 		"module":
 			if not d.get("ok", false):
 				var why := str(d.get("reason", "abgelehnt"))

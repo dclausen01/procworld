@@ -96,3 +96,11 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
   zusammenhängende Fläche ≥ 300 px, Farbton passend), Gegenprobe mit 8 m im Boden versenkter Figur (0 Pixel), und
   `MP_HIDE=1 tools/mp_check.sh` versenkt Cleo absichtlich: der Lauf wird rot. Render und Hilfsspieler stehen auf ebenem Grund
   (größte Neigung im 24-m-Quadrat 14,2°).
+
+## Stand T114 (23.11.2026) — eine Wahrheit je Welt
+- `lease.json` ist die einzige Sperr-Wahrheit; Hub und HTTP-Dienst lesen sie bei jedem Zugriff und schreiben unter `flock`.
+- Der Hub hält die Sperre `name = "Hub"` (60 s, alle 15 s erneuert, beim Beenden freigegeben, nach einem Absturz läuft sie ab).
+  `POST /lease` → 409 „Welt läuft im Hub – bitte über Mitspielen verbinden"; `GET /save` bleibt erlaubt.
+- Hub liest `save.json` beim Übergang 0 → 1 Spieler neu (Hash-Vergleich) und prüft den Hash vor **jedem** Schreiben: weicht er ab,
+  wird nicht überschrieben, `FREMDER SCHREIBZUGRIFF` im Log, Stand neu geladen und per `resync` an die Clients geschickt.
+- Test: `procworld-server/tools/cross_write_test.py` (13 Prüfungen). **Beide Dienste müssen neu gestartet werden** (`server.py` und `hub.py`).

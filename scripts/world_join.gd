@@ -53,6 +53,8 @@ static func describe(r: Dictionary) -> String:
 	var st := int(r["status"])
 	if st == 409 or (st == 200 and typeof(r["data"]) == TYPE_DICTIONARY and r["data"].get("gesperrt", false)):
 		var d: Dictionary = r["data"]
+		if d.get("gesperrt_von", "") == "Hub":   # T114
+			return "Die Welt laeuft im Hub - bitte mit dem Haekchen 'Gleichzeitig spielen' verbinden."
 		return "Welt ist besetzt: %s spielt (noch %s). Lokal weiterspielen ist moeglich." % [d.get("gesperrt_von", "?"), fmt_rest(int(d.get("sperre_rest_s", 0)))]
 	if st == 401:
 		return "Passwort falsch."
