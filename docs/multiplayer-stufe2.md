@@ -59,8 +59,7 @@ Revier-Gating und Server-Tick sind Stufe 3.
 - **Kein** gemeinsames Inventar, **kein** Handel, **keine** Kreaturen-Sync.
 - Chat ohne Verlauf (letzte 6 Zeilen, wie entschieden).
 - Wer die Verbindung verliert, spielt lokal weiter; beim Wiederverbinden wird
-  der Hub-Stand übernommen (lokale Bauten dieser Zeit gehen verloren — Hinweis im
-  Menü).
+  der Hub-Stand übernommen; lokale Bauten dieser Zeit werden seit T121 nachgespielt (siehe unten).
 
 ## Stand T109–T111 (23.11.2026)
 
@@ -158,6 +157,20 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
 - **T120:** Fehlt `cell`, bildet der Hub den Schlüssel selbst (`hub.cell_key`: Art aus `modules.json`, Zelle in 0,5/0,25 m, Drehung mod 2 nur bei Wänden, Rundung „halbe Werte weg von Null" wie GDScript
   `roundi`); bei `replace` aus Stelle und Drehung des alten Moduls. Ein vorhandenes, aber ungültiges `cell` bleibt ein Fehler. `tools/cell_key_check.sh` (Spiel) vergleicht
   `Builder.cell_key` mit `hub.cell_key` an 64 Fällen inklusive Rundungskanten: keine Abweichung.
+
+## Stand T121 (23.11.2026) — Offline-Bauten gehen nicht verloren
+- **Journal** (`Builder.journal`, nur in Hub-Welten): offline gesetzte/ersetzte/abgerissene Module als Einträge (`place`/`replace`/`remove`) plus
+  `journal_delta` (Summe der lokalen Bestandsänderungen). Setzen und Abreißen desselben Offline-Moduls hebt sich auf.
+  Datei `user://journal_<server>_<welt>.json` (Journal **und** Inventar-Abbild in einer Datei, damit beides zusammenpasst); wird bei jeder Änderung
+  geschrieben, beim Start eingelesen (Absturz) und nach dem Nachspielen gelöscht.
+- **Nachspielen** nach `welcome` (und beim Start): erst werden die lokalen Materialänderungen zurückgenommen (der Hub-Stand kennt die Bauten nicht),
+  dann gehen die Einträge als normale `module`-Nachrichten raus. Bestätigte ziehen das Material wie immer ab, abgelehnte kosten nichts.
+  Zusammenfassung im HUD und im Chat: „Offline-Bauten: 2 uebernommen, 1 abgelehnt - Material zurueck (wood 4)".
+- **Grenzen:** Türen/Wachs/Honig offline (`set`) werden nicht nachgespielt. Reißt die Verbindung mitten im Nachspielen ab, werden unbeantwortete
+  Einträge beim nächsten `welcome` erneut gesendet (war eine Bestätigung unterwegs verloren, kann ein Modul doppelt als „belegt" abgelehnt werden).
+- **Test:** `tools/offline_check.sh` (echter Hub, Port 18767): Hub weg, 3 Böden offline (Holz 40 → 28, Abzug genau 3 × 4), Journal-Datei da und
+  wieder einlesbar, Bot belegt die Zelle des dritten Bodens, Wiederverbinden: 2 Böden im Hub-Stand, Holz 32 (nur 2 × 4 weg), Meldung nennt
+  1 abgelehnt/Holz 4, Datei gelöscht, zweiter Client sieht beide Böden von Anna.
 
 ## Stand T129 (23.11.2026) — Hub über TLS (Tailscale-Funnel)
 - **Funnel:** `tcp://hermes-server.tail471c97.ts.net:10000`, TLS-terminiert, weiter auf `100.73.221.90:8766` (der Hub selbst bleibt Klartext).

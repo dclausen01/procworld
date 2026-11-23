@@ -597,8 +597,12 @@ func _setup_mp() -> void:
 	hub.message.connect(_on_hub_message)
 	hub.welcomed.connect(_on_hub_welcomed)
 	hub.online_changed.connect(_on_hub_online)
+	builder.journaling = true
+	_journal_load()
+	builder.journal_changed.connect(_journal_save)
 	_apply_hub_state(_hub_welcome)
 	_on_hub_online(hub.online)
+	_replay_journal()   # Absturz in der Offline-Zeit: das Journal der letzten Sitzung geht jetzt an den Hub
 	chat.add_note("Hub: T = Chat, Enter sendet, Esc schliesst")
 
 func _on_hub_online(on: bool) -> void:
@@ -611,9 +615,109 @@ func _on_hub_online(on: bool) -> void:
 func _on_hub_welcomed(d: Dictionary, again: bool) -> void:
 	_hub_welcome = d
 	_apply_hub_state(d)
-	if again:
-		_toast("Wieder verbunden - Hub-Stand uebernommen (lokale Bauten der Offline-Zeit sind weg)")
 	_on_hub_online(true)
+	if again:
+		if builder.journal.is_empty():
+			_toast("Wieder verbunden - Hub-Stand uebernommen")
+		else:
+			_toast("Wieder verbunden - %d Offline-Bauten gehen an den Hub" % builder.journal.size())
+	_replay_journal()
+
+# ---------------------------------------------------------------- T121: Offline-Journal
+
+var _replay_pending := {}   ## rid -> Eintrag, auf dessen Antwort des Hubs gewartet wird
+var _replay_ok := 0
+var _replay_bad := 0
+var _replay_refund := {}
+
+func _journal_file() -> String:
+	return WorldJoin.journal_path("%s:%d" % [hub.host, hub.port], hub.welt)
+
+## Journal samt Inventar-Abbild in EINE Datei (Absturz in der Offline-Zeit); Delta und Inventar bleiben so immer zueinander passend.
+func _journal_save() -> void:
+	if hub == null:
+		return
+	if builder.journal.is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(_journal_file()))
+		return
+	var f := FileAccess.open(_journal_file(), FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"version": 1, "inventory": inventory.items, "delta": builder.journal_delta, "entries": builder.journal}))
+		f.close()
+
+func _journal_load() -> void:
+	var path := _journal_file()
+	if not FileAccess.file_exists(path):
+		return
+	var p: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(p) != TYPE_DICTIONARY or typeof(p.get("entries")) != TYPE_ARRAY:
+		return
+	builder.journal.clear()
+	for e in p["entries"]:
+		if typeof(e) == TYPE_DICTIONARY:
+			builder.journal.append(e)
+	builder.journal_delta = {}
+	for k in p.get("delta", {}):
+		builder.journal_delta[k] = int(p["delta"][k])
+	if typeof(p.get("inventory")) == TYPE_DICTIONARY:   # Stand zum Zeitpunkt des letzten Journal-Eintrags (passt zum Delta)
+		inventory.items.clear()
+		for k in p["inventory"]:
+			inventory.items[StringName(k)] = int(p["inventory"][k])
+
+## Nach `welcome` (und nach einem Neustart): offline Gebautes als normale module-Nachrichten senden. Der Hub prueft jede einzeln
+## (Zelle, Statik, Erbauer); bestaetigte ziehen das Material ab wie immer, abgelehnte kosten nichts (Material war zurueckgegeben).
+func _replay_journal() -> void:
+	if builder.journal.is_empty() or hub == null:
+		return
+	for m in builder.journal_delta:   # lokale Offline-Aenderungen am Bestand zuruecknehmen: der Hub-Stand kennt die Bauten nicht
+		var key := StringName(m)
+		builder.inventory.items[key] = maxi(0, builder.inventory.count(key) - int(builder.journal_delta[m]))
+	builder.journal_delta.clear()   # ab jetzt zaehlt nur, was ERNEUT offline geaendert wird
+	_journal_save()
+	_replay_pending.clear()
+	_replay_ok = 0
+	_replay_bad = 0
+	_replay_refund.clear()
+	for e in builder.journal:
+		_rid += 1
+		_replay_pending[_rid] = e
+		match e["op"]:
+			"place":
+				hub.send({"t": "module", "op": "place", "id": e["id"], "pos": e["pos"], "rot": int(e["rot"]), "cell": e["cell"], "rid": _rid})
+			"replace":
+				hub.send({"t": "module", "op": "replace", "uid": int(e["rep"]), "id": e["id"], "cell": e["cell"], "rid": _rid})
+			"remove":
+				hub.send({"t": "module", "op": "remove", "uid": int(e["uid"]), "rid": _rid})
+
+## Antwort des Hubs auf eine nachgespielte Anfrage. true = verbucht (Rest der Meldungsbehandlung laeuft weiter).
+func _replay_answer(d: Dictionary) -> void:
+	if not d.has("rid") or d["rid"] == null or not _replay_pending.has(int(d["rid"])):
+		return
+	var ok: bool = d.get("ok", false)
+	if ok and int(d.get("by_id", -1)) != hub.my_id:
+		return
+	var e: Dictionary = _replay_pending[int(d["rid"])]
+	_replay_pending.erase(int(d["rid"]))
+	builder.journal.erase(e)
+	if ok:
+		_replay_ok += 1
+	else:
+		_replay_bad += 1
+		if e["op"] == "place":
+			for m: StringName in Recipes.find(StringName(e["id"]))["cost"]:
+				_replay_refund[m] = int(_replay_refund.get(m, 0)) + int(Recipes.find(StringName(e["id"]))["cost"][m])
+	if _replay_pending.is_empty():
+		builder.journal_changed.emit()   # leer: Datei weg
+		var msg := "Offline-Bauten: %d uebernommen" % _replay_ok
+		if _replay_bad > 0:
+			var parts := []
+			for m in _replay_refund:
+				parts.append("%s %d" % [str(m), _replay_refund[m]])
+			msg += ", %d abgelehnt - Material zurueck%s" % [_replay_bad, (" (" + ", ".join(parts) + ")") if not parts.is_empty() else ""]
+		_toast(msg)
+		chat.add_note(msg)
+	else:
+		_journal_save()
 
 ## Hub ist massgeblich: Module, Mitspieler und Uhr uebernehmen.
 func _apply_hub_state(d: Dictionary) -> void:
@@ -649,6 +753,7 @@ func _on_hub_message(d: Dictionary) -> void:
 			_apply_hub_state(d)
 			_toast("Hub-Stand wurde neu geladen")
 		"module":
+			_replay_answer(d)
 			if not d.get("ok", false):
 				var why := str(d.get("reason", "abgelehnt"))
 				if d.get("retracted", false):   # T118: bestaetigtes Modul kollidierte nach einem Konflikt: zurueck, Material zurueck ins Inventar

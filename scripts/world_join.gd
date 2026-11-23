@@ -10,6 +10,10 @@ static func cache_path(url: String, welt: String) -> String:
 	var key := url.strip_edges().rstrip("/").to_lower().md5_text().substr(0, 8)
 	return "user://welt_%s_%s.json" % [key, welt.validate_filename()]
 
+## T121: Offline-Journal einer Hub-Welt (eigene Datei neben dem Spielerstand).
+static func journal_path(url: String, welt: String) -> String:
+	return cache_path(url, welt).replace("user://welt_", "user://journal_")
+
 ## Weicht die Weltform (Seed, gen) zweier Staende ab? "" = gleich, sonst Text fuers Menue. Felder, die ein Altstand nicht hat, zaehlen nicht.
 static func world_differs(local: Dictionary, server: Dictionary) -> String:
 	if int(local.get("seed", -1)) != int(server.get("seed", -2)):
@@ -90,15 +94,17 @@ static func describe(r: Dictionary) -> String:
 		return "Server nicht erreichbar. Lokal spielen ist moeglich."
 	return "Verbinden fehlgeschlagen: %s" % str(r["error"])
 
-## Hub-Adresse (T110): "host:port" gilt wie angegeben; eine http(s)-Adresse des Welt-Servers liefert dessen Host mit Port 8766.
-static func hub_endpoint(text: String) -> Array:
-	var t := text.strip_edges()
-	var has_scheme := t.contains("://")
 ## T129: Port des Tailscale-Funnels (TLS-terminiert); dieser Port und das Schema tls:// bedeuten verschluesselt.
 const TLS_PORT := 10000
 
-	if has_scheme:
+## Hub-Adresse (T110): "host:port" gilt wie angegeben; eine http(s)-Adresse des Welt-Servers liefert dessen Host mit Port 8766.
 ## T129: "tls://host[:port]" (Port ohne Angabe 10000) und jede Adresse mit Port 10000 sind verschluesselt. Rueckgabe [host, port, tls].
+static func hub_endpoint(text: String) -> Array:
+	var t := text.strip_edges()
+	var has_scheme := t.contains("://")
+	var scheme := ""
+	if has_scheme:
+		scheme = t.substr(0, t.find("://")).to_lower()
 		t = t.substr(t.find("://") + 3)
 	t = t.split("/")[0]
 	var host := t

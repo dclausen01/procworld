@@ -84,6 +84,39 @@ var net_place := Callable()      ## (id, pos, rot, replace_uid)
 var net_remove := Callable()     ## (uid)
 var net_set_open := Callable()   ## (uid, open)
 
+## T121: Offline-Journal. In einer Hub-Welt (`journaling`) werden Bauten, die ohne Verbindung lokal entstehen, vermerkt, damit sie beim
+## Wiederverbinden nachgespielt werden statt still zu verfallen. Eintraege (in Reihenfolge): {op: place, local_uid, id, pos, rot, cell},
+## {op: replace, local_uid, rep (Hub-uid), id, pos, rot, cell}, {op: remove, uid (Hub-uid)}. Modul, das offline gesetzt und offline wieder
+## abgerissen wird, hebt sich auf. `journal_delta` ist die Summe aller lokalen Bestandsaenderungen (Material -> Menge, vorzeichenbehaftet).
+signal journal_changed
+var journaling := false
+var journal: Array[Dictionary] = []
+var journal_delta := {}
+
+func _journal_entry_of(local_uid: int) -> int:
+	for i in journal.size():
+		if journal[i].get("local_uid", -1) == local_uid and journal[i]["op"] != "remove":
+			return i
+	return -1
+
+func _journal_add_delta(before: Dictionary) -> void:
+	var keys := {}
+	for k in before:
+		keys[k] = true
+	for k in inventory.items:
+		keys[k] = true
+	for k in keys:
+		var d := int(inventory.items.get(k, 0)) - int(before.get(k, 0))
+		if d != 0:
+			journal_delta[k] = int(journal_delta.get(k, 0)) + d
+			if journal_delta[k] == 0:
+				journal_delta.erase(k)
+
+func journal_clear() -> void:
+	journal.clear()
+	journal_delta.clear()
+	journal_changed.emit()
+
 ## T117: Zellschluessel fuer den Hub: Art (place) + gerundete Gitterzelle (x, z in 0,5 m, y in 0,25 m) + Drehung modulo 2 (nur Waende: rot 0 und 2 teilen
 ## sich dieselbe Kante). Zwei Module mit gleichem Schluessel passen nicht an dieselbe Stelle; der Hub lehnt den zweiten ab.
 static func cell_key(id: StringName, pos: Vector3, rot: int) -> String:
@@ -204,6 +237,7 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 		message = ""
 		return 0
 	var rid: int = plan["replace_uid"]
+	var inv_before := inventory.items.duplicate()
 	if rid >= 0:
 		# Ersetzen: das alte Modul wird voll erstattet (Wand -> Tür), dann die neuen Kosten bezahlt.
 		_erase(rid)
@@ -227,9 +261,29 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 	_refresh_support()
 	_refresh_storage()
 	message = ""
+	if journaling:
+		_journal_place(piece, rid, inv_before)
 	_emit_footprint(piece)
 	piece_placed.emit(id, piece["uid"])
 	return piece["uid"]
+
+## T121: Offline gesetztes Modul vermerken (rid = ersetztes Modul oder -1).
+func _journal_place(piece: Dictionary, rid: int, inv_before: Dictionary) -> void:
+	_journal_add_delta(inv_before)
+	var e := {"op": "place", "local_uid": int(piece["uid"]), "id": str(piece["id"]), "pos": [piece["pos"].x, piece["pos"].y, piece["pos"].z],
+		"rot": int(piece["rot"]), "cell": cell_key(piece["id"], piece["pos"], int(piece["rot"]))}
+	if rid >= 0:
+		var k := _journal_entry_of(rid)
+		if k >= 0:
+			if journal[k]["op"] == "replace":   # ersetztes Modul war selbst ein Ersatz: das Original bleibt das Ziel
+				e["op"] = "replace"
+				e["rep"] = journal[k]["rep"]
+			journal.remove_at(k)
+		else:
+			e["op"] = "replace"
+			e["rep"] = rid
+	journal.append(e)
+	journal_changed.emit()
 
 ## T56: Setzart. Rezepte mit `wall_variant` (Fackel) werden zur Variante, wenn der Zielpunkt an einer Wandflaeche liegt.
 func resolve_variant(id: StringName, aim: Vector3) -> StringName:
@@ -387,12 +441,28 @@ func remove(uid: int) -> bool:
 		net_remove.call(uid)   # T110: der Hub prueft den Erbauer und bestaetigt an alle
 		return true
 	var gone := piece_by_uid(uid)
+	var inv_before := inventory.items.duplicate()
 	if not _erase(uid):
 		return false
+	if journaling:
+		_journal_remove(uid, inv_before)
 	_refresh_support()
 	_refresh_storage()
 	_emit_footprint(gone)
 	return true
+
+## T121: Offline abgerissen: ein offline gesetztes Modul hebt seinen Eintrag auf, ein Hub-Modul wird zum remove-Eintrag.
+func _journal_remove(uid: int, inv_before: Dictionary) -> void:
+	_journal_add_delta(inv_before)
+	var k := _journal_entry_of(uid)
+	if k >= 0:
+		var e := journal[k]
+		journal.remove_at(k)
+		if e["op"] == "replace":   # das Original, das der Ersatz verdraengt hatte, soll weg
+			journal.append({"op": "remove", "uid": int(e["rep"])})
+	else:
+		journal.append({"op": "remove", "uid": uid})
+	journal_changed.emit()
 
 ## Grundflaechen (xz) aller Boeden, um `margin` vergroessert. Gras und Blumen wachsen dort nicht (T43).
 func floor_rects(margin: float = FOOTPRINT_MARGIN) -> Array[Rect2]:
