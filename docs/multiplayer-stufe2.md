@@ -125,3 +125,16 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
 - **Tests:** `procworld-server/tools/t117_test.py` (35 Prüfungen, u. a. zwei Sockets im selben Takt → genau ein OK; Statik nach replace mit einer Testliste, in der
   das Ersatzmodul keine Wand ist), `tools/mp_check.sh` (A ersetzt eine Wand durch einen Türrahmen, B sieht es). Beide Dienste neu starten; `modules.json` muss im
   Server-Verzeichnis liegen.
+
+## Stand T118 (23.11.2026) — pending_ops und Ticker-Härtung
+- **pending_ops:** Der Hub merkt sich jede bestätigte Modul-Operation bis zum nächsten Schreiben. Weicht `save.json` dann ab (`FREMDER SCHREIBZUGRIFF`), wird
+  neu geladen, die Operationen laufen mit denselben Prüfungen (`HubWorld.apply_op`, `replay=True`) erneut über den fremden Stand, dann wird geschrieben (die fremde
+  Fassung bleibt in `history/`) und `resync` an alle geschickt. **Das ersetzt das Verhalten aus T114** („nicht überschreiben, nur neu laden"): jetzt wird zusammengeführt.
+  Kollidiert eine Operation (z. B. dieselbe Zelle), geht an den Erbauer `{ok:false, retracted:true, uid, reason}` — der Client nimmt das Modul zurück und
+  bekommt das Material ins lokale Inventar; erst danach kommt `resync`. Fehlt das Ziel von `remove`/`set`, gilt es als erledigt. Ist `save.json` unlesbar, bleibt der
+  Hub-Stand im Speicher und es wird nicht überschrieben (Fehler im Log, neuer Versuch nach 5 s).
+- **Speichern gehärtet:** Fehler in `save()` beenden den Timer-Thread nicht mehr; geloggt, Stand bleibt im Speicher, Wiederholung nach 5 s.
+- **Ticker:** der ganze Schleifenrumpf in `try/except Exception` (Zähler, Log der ersten 3 und jedes 100. Fehlers); Fehler in `ensure_lease()` werden gezählt, nach 3 in Folge
+  laute Warnung (`WARNUNG … KEINE neuen Joins mehr`) und Joins werden abgelehnt, bis die Sperre wieder geschrieben werden kann (`PW_LEASE_REFRESH` kürzt das Intervall für Tests).
+- **Tests:** `procworld-server/tools/t118_test.py` (14 Prüfungen: Annas Modul + fremder Stand beide enthalten, Kollision mit Rückzug, Ticker lebt trotz erzwungenem
+  `atomic_write`-Fehler — `lease.json` wird zum Verzeichnis), `tools/retract_check.sh` (Client: Rückzug mit Materialrückgabe), `cross_write_test.py` angepasst.

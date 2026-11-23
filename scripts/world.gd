@@ -651,6 +651,8 @@ func _on_hub_message(d: Dictionary) -> void:
 		"module":
 			if not d.get("ok", false):
 				var why := str(d.get("reason", "abgelehnt"))
+				if d.get("retracted", false):   # T118: bestaetigtes Modul kollidierte nach einem Konflikt: zurueck, Material zurueck ins Inventar
+					builder.apply_net_remove(int(d["uid"]), true)
 				ui.flash(why)
 				chat.add_note("(Bauen) " + why)
 				return
