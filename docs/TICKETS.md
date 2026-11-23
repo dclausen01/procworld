@@ -3850,3 +3850,85 @@ Abnahme:
   absteigen und Position vergleichen; Speichern/Laden und Werte erneut prüfen
   (alle Zahlen im Bericht).
 - Render `90_reiten` (Spieler im Sattel, Herde im Hintergrund).
+
+
+## T129-Nachtrag — TLS-Handshake scheitert an der Zertifikatsprüfung
+
+Befund der Abnahme (23.11., 19:15): Der Test aus T129 ist **aussagelos** — er
+akzeptiert „Hub nicht erreichbar" als Beleg. Im Log steht der echte Fehler:
+
+```
+TLS handshake error: -9984   (mbedtls stream_peer_mbedtls.cpp:89)
+mbedtls error: returned -0x2700   → X509: Zertifikatsprüfung fehlgeschlagen
+METRIC tls_antwort_ms 87
+```
+
+Der Handshake zum Funnel scheitert also an der **Zertifikatskette**, nicht am
+Netz (Python mit derselben Adresse kommt durch und bekommt `welcome`). Godots
+mbedtls-Bündel kennt die Kette (Let's Encrypt über ISRG Root X1) offenbar nicht.
+
+Abnahme:
+- Der Test gilt nur als grün, wenn **`welcome`** oder ein **`reject` des Hubs**
+  ankommt. „Hub nicht erreichbar" ist ein **FAIL**, nicht ein OK.
+- Der Client prüft das Zertifikat weiterhin; `client_unsafe` ist **tabu** (sonst
+  ist die Verschlüsselung ohne Authentizität und das Passwort MITM-bar).
+- Lösung: die Wurzel (ISRG Root X1, PEM) im Projekt mitliefern und als CA an
+  `TLSOptions.client(...)` geben; Kette und Hostname (`hermes-server.tail471c97.ts.net`)
+  müssen passen.
+- Test: Handshake gegen `100.73.221.90:10000` mit SNI → `welcome` (Welt/Passwort
+  gesetzt) bzw. `reject` mit Hub-Grund; im Log **kein** `-0x2700` mehr.
+- Gegenprobe: falscher Hostname → weiterhin klare Meldung, kein `welcome`.
+- `mp_check` mit `TLS=1` einmal komplett grün (Positionen, Chat, Module).
+
+# M22 — Stufe 3: Kreaturen und Ponys gemeinsam (Dennis, 23.11.2026)
+
+Wunsch: Die Grenze „Ponys und Kreaturen sind lokal" soll verschwinden. Bauform
+steht in `docs/multiplayer.md` (Revier-Gating A, Ereignis-Sync + Checksum B).
+
+## T133 — Kreaturen im Hub (Revier-Gating)
+
+Ziel: Wer im selben Revier ist, sieht dieselbe Kreatur an derselben Stelle.
+
+Abnahme:
+- Der Hub führt Kreaturen **revierweise**: Position, Zustand, Trefferpunkte.
+  Simuliert wird ein Revier nur, solange mindestens ein Spieler darin ist.
+- Tick 10 Hz, Clients interpolieren zwischen den Ständen (keine Sprünge > 0,5 m
+  zwischen zwei Bildern).
+- Treffer laufen über den Hub: wer zuhaut, sendet den Treffer; der Hub entscheidet
+  (Reichweite, Werkzeug) und verteilt HP sowie das Erlegen an alle.
+- Test: zwei Clients im selben Revier → Kreatur an beiden innerhalb 0,3 m, gleiche
+  HP nach einem Treffer (Zahlen im Bericht).
+- Test: Revier ohne Spieler → Hub sendet dafür nichts (Nachrichtenzahl 0 über 10 s).
+- Test: Client tritt bei, während die Kreatur verfolgt → Zustand wird übernommen,
+  keine Teleportation (Position im Bericht).
+
+## T134 — Ponys über den Hub
+
+Ziel: Herden, Zutraulichkeit und Reiten sind gemeinsam — einer reitet, alle sehen es.
+
+Abnahme:
+- Der Hub führt je Pony: Position, Zustand, Zutraulichkeit, Futterzähler, Reiter.
+- Zutraulichkeit steigt **einmal** (nicht pro Client): Nähe eines Spielers zählt,
+  der Hub rechnet die Kurve aus T130.
+- Füttern ist eine Hub-Operation: `fiber` bleibt lokal, der Hub bestätigt die Gabe
+  (bei Ablehnung kein Verbrauch), Futterzähler steigt für alle sichtbar.
+- **Reiten ist exklusiv:** der erste Aufsteigende belegt das Pony; ein zweiter
+  bekommt „Pony ist schon besetzt". Beim Absteigen wird es frei, Position bleibt.
+- Test: A steigt auf, B sieht das Pony mit A darauf und an dessen Position
+  (±0,3 m) mitfahren; B versucht aufzusteigen → abgelehnt mit Grund.
+- Test: A füttert 5× (Futterzähler bei B 5), nach Absteigen kann B aufsteigen.
+- Test: Pony-Zutraulichkeit nach 120 s Nähe bei beiden gleich (±0,02).
+- Spielstand: Herden im Hub-Stand, nicht im lokalen Spielerstand.
+
+## T135 — Grenzen und Kosten der Stufe 3
+
+Abnahme:
+- Mit 3 Clients und 2 bespielten Revieren bleibt der Hub unter 5 % CPU auf dem
+  Host (Messung über 60 s, Zahl im Bericht) und die Nachrichtenrate unter
+  200/s (Zählung im Hub-Log).
+- Verliert ein Client die Verbindung, bleiben Kreaturen/Ponys für die anderen
+  konsistent (kein Einfrieren, kein Doppel).
+- Reconnect übernimmt den Hub-Zustand (Positionen, HP, Reiter) — Test mit
+  geändertem Stand während der Trennung.
+- Doku in `docs/multiplayer.md`: was synchron ist und was bewusst nicht
+  (Wetter bleibt deterministisch, keine Client-Vorhersage).
