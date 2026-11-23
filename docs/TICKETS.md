@@ -3940,3 +3940,19 @@ Abnahme:
   geändertem Stand während der Trennung.
 - Doku in `docs/multiplayer.md`: was synchron ist und was bewusst nicht
   (Wetter bleibt deterministisch, keine Client-Vorhersage).
+
+
+# Arbeitsreihenfolge (Dennis, 23.11.2026, 19:20)
+
+Verbindlich bis auf Widerruf. Grund: erst die Tür für Mitspieler öffnen, dann die
+Fehler aus dem Review, dann die Synchronität — und **Ponys erst, wenn der Hub
+Kreaturen führt** (T133), damit sie nicht zweimal gebaut werden müssen.
+
+1. **T129-Nachtrag** — TLS mit ISRG Root X1 als CA (Dennis wartet darauf, um mit
+   Till zu testen; ohne Build kein Test).
+2. **T122, T123, T124, T125** — Restpunkte aus Sammel-Issue #5.
+3. **T133, T134, T135** — Stufe 3: Kreaturen, dann Ponys, dann Lastgrenzen.
+4. **T130, T131, T132** — Ponys (Herde, Füttern, Reiten) auf dem neuen Fundament.
+5. **T127** (große Welt als Vorgabe), **T128** (Hochhaus-Probe).
+6. Offen ohne Termin: Issue #3 Punkt 5 (Offline-Journal im Hub) ist mit T121
+   erledigt; Doku-Grenzen siehe `docs/stand-23-11.md`.
