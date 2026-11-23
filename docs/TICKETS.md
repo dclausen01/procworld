@@ -3774,3 +3774,79 @@ Abnahme:
   („Zertifikat passt nicht zu …"), kein stiller Abbruch, Spiel bleibt startbar.
 - Doku: In `docs/multiplayer-stufe2.md` steht, wie man die Funnel-Adresse einträgt
   und wie man den Funnel abschaltet (`tailscale funnel --tls-terminated-tcp=10000 off`).
+
+
+# M21 — Pony-Herden (Dennis, 23.11.2026)
+
+Drei Tickets, aufeinander aufbauend: Herde und Zutraulichkeit, Füttern, Reiten.
+Grundlage ist `wildlife.gd` (Rehe/Hasen haben schon Lebensraum, Grasen, Flucht) —
+Ponys bekommen dieselbe Struktur plus Zutraulichkeit. Flachs ist die vorhandene
+Ressource `fiber`.
+
+**Bewusste Grenze (wie bei den Kreaturen):** Ponys sind im Mehrspieler **lokal** —
+zwei Spieler sehen sie an verschiedenen Stellen. Zutraulichkeit und Futterstand
+sind Spieler-Zustand, kein Welt-Zustand. Kommt mit dem Kreaturen-Sync (Stufe 3).
+
+## T130 — Herden und Zutraulichkeit
+
+Ziel: Kleine Herden weiden in der Landschaft; wer ruhig in der Nähe bleibt, darf
+näher heran.
+
+Abnahme:
+- **Lebensraum:** Gras/Steppe, Neigung < 12°, über Wasser, unter der Baumgrenze,
+  mindestens 40 m von Ruinen und 120 m vom Startpunkt. 3–6 Ponys je Herde,
+  2–4 Herden in der 1,1-km-Welt (mit der Fläche skalierend), Herden mindestens
+  150 m auseinander.
+- **Verhalten:** grasen (stehen, Kopf unten), umherwandern im Heimradius 20 m,
+  fliehen (wenn Zutraulichkeit < 0,6 und Spieler schneller als 3 m/s innerhalb
+  16 m), zutraulich (ab 0,6: bleibt stehen, lässt bis 1,5 m heran).
+- **Zutraulichkeit je Pony 0..1, im Spielstand gesichert:**
+  `+0,15/min` bei Aufenthalt < 8 m und Tempo < 2,5 m/s; `−0,30` bei Sprint
+  innerhalb 5 m; `−0,50` bei Treffer mit einem Werkzeug; `−0,10` je 60 s
+  jenseits 20 m. **Ohne Füttern höchstens 0,65** — Nähe allein schafft Vertrauen,
+  die Bindung kommt vom Futter.
+- Test: 120 s ruhig in 8 m → Zutraulichkeit 0,60 ± 0,05 (Verlauf im Bericht);
+  Sprint in 5 m → Abfall ≥ 0,25 innerhalb 1 s; bei 0,6 lässt das Pony 1,5 m
+  heran, bei 0,3 flieht es (Distanz im Bericht).
+- Render `88_pony_herde` (Herde auf der Weide, mindestens drei Tiere sichtbar).
+
+## T131 — Füttern mit Flachs, nach fünf Gaben die Wahl
+
+Ziel: Wer nah genug darf, füttert; nach fünf Gaben darf man füttern oder reiten.
+
+Abnahme:
+- **E** an einem Pony in 2,5 m mit Zutraulichkeit ≥ 0,55: Aktion „Pony füttern
+  (1 Flachs)". Eine Gabe kostet genau 1 `fiber`, Zutraulichkeit `+0,10`,
+  Futterzähler `+1`.
+- Ab dem **fünften** Futter öffnet **E** eine Auswahl: **„Füttern (1 Flachs)"**
+  und **„Aufsteigen"**. Vorher gibt es nur Füttern.
+- Zielanzeige im HUD: „Pony: 3/5 gefüttert" (nur wenn man darauf zielt).
+- Ohne Flachs: Aktion gesperrt mit Meldung „Kein Flachs", Zähler unverändert.
+- Futterzähler und Zutraulichkeit überleben Speichern/Laden.
+- Test: 5× füttern → `fiber` genau um 5 gesunken, nach der fünften Gabe erscheint
+  die Auswahl mit beiden Einträgen (Texte im Bericht); 6. Versuch ohne Flachs
+  ändert nichts.
+- Render `89_pony_fuettern` (Pony nah, Aktion im HUD).
+
+## T132 — Reiten über Land
+
+Ziel: Reiten funktioniert wie das Boot — einsteigen, fahren, aussteigen — nur über
+Land und mit einem Tier, das stehen bleibt, wo man absteigt.
+
+Abnahme:
+- **E** an einem Pony mit Zutraulichkeit ≥ 0,6 und Futterzähler ≥ 5 steigt auf.
+  Kamera wie beim Boot angehoben (rund 2,2 m), Werkzeuge weggepackt (kein Bauen,
+  kein Ernten im Sattel), Sicht nach vorn.
+- **Tempo:** 7,0 ± 0,3 m/s auf flachem Grund über 100 m gemessen (Gehen ist
+  5 m/s). Kurven sind träger als zu Fuß.
+- **Gelände:** Neigung über 35° wird nicht betreten (Position bleibt davor stehen),
+  Wasser tiefer als 0,5 m wird nicht betreten, Module und Bäume blockieren wie
+  zu Fuß. Kein Durchrutschen durch den Boden (Höhe folgt dem Gelände ± 0,05 m).
+- **Absteigen** mit E: Pony bleibt an der Stelle stehen (± 0,2 m), Zutraulichkeit
+  unverändert, Futterzähler unverändert. Es folgt nicht von selbst.
+- Nur ein Pony gleichzeitig geritten; im Spielstand stehen Zutraulichkeit,
+  Futterzähler und Position je Pony.
+- Test: 100 m geradeaus messen; 40°-Hang anfahren; 0,6 m tiefes Wasser anfahren;
+  absteigen und Position vergleichen; Speichern/Laden und Werte erneut prüfen
+  (alle Zahlen im Bericht).
+- Render `90_reiten` (Spieler im Sattel, Herde im Hintergrund).
