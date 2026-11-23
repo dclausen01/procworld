@@ -39,3 +39,10 @@ weitergespielt und beim nächsten Verbinden hochgeladen.
 - **Letzter gewinnt** beim Hochladen. Deshalb die Sperre: sie verhindert das
   Überschreiben durch einen zweiten Spieler, nicht durch eigene Fehler.
 - Kein Chat, keine Positionen, kein gemeinsames Bauen — das ist Stufe 2.
+
+## Stand T108 (Vorarbeit, 23.11.2026)
+- `scripts/world_link.gd` (`WorldLink`): meta / acquire / renew / download / upload / release, gegen den
+  echten Server geprueft mit `tools/world_link_check.gd` (`-- <url> <welt> <passwort>`).
+- Server-API: Welt als `?welt=<name>`, Passwort als `Authorization: Bearer`, Sperre als `X-Lease-Token`.
+- **Noch offen** (Menue/Verdrahtung): Feld „Mit Welt verbinden" in `_start_menu`, `--join <url>`,
+  Upload in `save_game()` und beim Beenden, Besetzt-Anzeige, Nachfrage nach Offline-Spiel, Render `84_join_menu`.
