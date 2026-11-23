@@ -4027,3 +4027,40 @@ Abnahme:
   bei allen Mitspielern; Abriss nur durch den Erbauer.
 - Test (Gegenprobe): `verwitterter_plan` als Modul setzen → weiter abgelehnt
   („Unbekanntes Modul"), damit der Filter nicht zu weit aufgeht.
+
+
+## T138 — Gipfelgeheimnis: Fernrohr auf dem höchsten Gipfel (Dennis, 23.11.2026)
+
+Wunsch: Auf einem oder zwei hohen Gipfeln liegt etwas Geheimes, das man zufällig
+findet. Inhalt war offen — Vorschlag unten, mit Begründung.
+
+**Warum ein Fernrohr.** Es ist die Belohnung, die zur Handlung passt: Man steigt
+auf, *um zu sehen*. Es verstärkt das, was das Spiel schon belohnt (Erkunden,
+Orientierung), ohne Kampf oder Wirtschaft zu verschieben. Und es ist billig: eine
+Kamera mit kleinerem Blickwinkel, kein neues System.
+
+Abnahme:
+- **Platzierung deterministisch aus dem Seed:** genau **ein** Fernrohr je Welt, auf
+  dem höchsten Gipfel (höchster Punkt der Höhenkarte, mindestens 40 m über der
+  Baumgrenze, mindestens 250 m vom Startpunkt). Kein zweites auf einem Nachbargipfel
+  im selben Massiv.
+- **Auffindbar, aber nicht angeschrieben:** ein kleiner Steinhaufen mit einem
+  gläsernen Aufsatz, der bei Sonne **auf 40 m** als Glitzern auffällt (Pixelprobe im
+  Render), keine Questmarkierung, kein HUD-Hinweis. Aufnehmen mit **E** in 2,5 m.
+- **Wirkung:** Taste **R** hält das Fernrohr vors Auge (Blickwinkel 70° → 22°,
+  weiches Ein-/Ausblenden 0,2 s), Zielentfernung wird eingeblendet („312 m").
+  Während des Zielens: kein Bauen, kein Ernten, Bewegung auf Gehtempo begrenzt.
+- **Einmalig, nicht herstellbar, nicht handelbar:** das Fernrohr steht im Inventar
+  als eigenes Fundstück (`gipfelfernrohr`), nicht im Rezept-Panel, und überlebt
+  Speichern/Laden.
+- **Mehrspieler:** wie die übrigen Fundstücke **je Spieler** (lokal) — bewusste
+  Grenze, steht in `docs/multiplayer-stufe2.md`.
+- Tests: Gipfelwahl für zwei Seeds (Position und Höhe im Bericht); Aufnahme bei
+  2,4 m gelingt, bei 3 m nicht; Zoom ändert den Blickwinkel messbar (Winkel im
+  Bericht); Render `93_gipfel_geheimnis` (Steinhaufen mit Glitzern) und
+  `94_fernrohr_blick` (gezoomte Sicht von der Spitze).
+
+**Zweiter Gipfel (später, optional):** ein „Windstein" — ein kleiner Quarz, der im
+Inventar einen zweiten Anzeiger freischaltet (Windrichtung und -stärke im HUD, für
+Wetterflaute/Sturm). Passt thematisch auf einen Grat, ist aber ein eigenes Ticket,
+wenn der Fernrohr-Teil sitzt.
