@@ -65,6 +65,7 @@ func _initialize() -> void:
 	_test_round_peaks()
 	await _test_special_hud()
 	await _test_boat_carry()
+	_test_ceiling()
 	_test_variety()
 	_test_door_press()
 	_test_bevel()
@@ -2587,7 +2588,7 @@ func _test_quest_end_to_end() -> void:
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 28, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() == 30, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -4345,7 +4346,7 @@ func _test_techtree_input() -> void:
 		last_x = order_key
 	# --- Mitgliedschaft der Rezepte je Stufe (Knotennamen)
 	_expect(_row_names(ui, 0) == ["Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))
-	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair", "Row_beehive", "Row_candle", "Row_window"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))
+	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair", "Row_beehive", "Row_candle", "Row_window", "Row_ceiling", "Row_ceiling_hole"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))
 	_expect(_row_names(ui, 2) == ["Row_towerwall", "Row_slateroof"] and _row_names(ui, 3) == ["Row_timberwall", "Row_slantwall"], "T37: Stufe 2/3: %s / %s" % [str(_row_names(ui, 2)), str(_row_names(ui, 3))])
 	# --- Grundtexte ueber Knotennamen (nicht ueber Pixel)
 	_expect(_text_of(ui, "Reason_floor") == "Baubar" and _text_of(ui, "Reason_workbench") == "Baubar", "T37: Stufe-0-Karten: '%s'" % _text_of(ui, "Reason_floor"))
@@ -8010,3 +8011,92 @@ func _test_boat_carry() -> void:
 	svp.queue_free()
 	boats.queue_free()
 	pl.queue_free()
+
+
+## T106: Haus (Boden + vier Waende) fuer die Deckentests: gibt {b, floor_pos} zurueck; Werkbank daneben (Decke ist ab Stufe 1 baubar).
+func _house(f: HeightField, cx: float, cz: float) -> Dictionary:
+	var b := _builder(f)
+	b.funde[&"zimmermannsplan"] = true
+	var h := f.height_at(cx, cz)
+	var fl := b.place(&"floor", Vector3(cx, h, cz), 0)
+	var fp: Vector3 = b.piece_by_uid(fl)["pos"]
+	var wb := b.place(&"workbench", Vector3(fp.x + 6.0, f.height_at(fp.x + 6.0, fp.z), fp.z), 0)
+	var y := fp.y + 0.25
+	var walls := [b.place(&"wall", Vector3(fp.x, y + 1.0, fp.z + 2.0), 0), b.place(&"wall", Vector3(fp.x, y + 1.0, fp.z - 2.0), 0),
+		b.place(&"wall", Vector3(fp.x + 2.0, y + 1.0, fp.z), 0), b.place(&"wall", Vector3(fp.x - 2.0, y + 1.0, fp.z), 0)]
+	return {"b": b, "fp": fp, "floor": fl, "walls": walls, "wb": wb}
+
+## T106: Decke auf der Oberkante der Waende, Waende/Boeden darauf, Variante mit Treppenloch (Treppe hinauf, Decke traegt), ohne Wand abgelehnt.
+func _test_ceiling() -> void:
+	var f := _field(1337)
+	var sq := _flat_square(f)
+	var house := _house(f, sq.x, sq.y)
+	var b: Builder = house["b"]
+	var fp: Vector3 = house["fp"]
+	_expect(house["floor"] > 0 and house["wb"] > 0 and (house["walls"] as Array).all(func(u): return u > 0), "T106: Haus nicht gebaut (%s)" % b.message)
+	var wall_top := fp.y + 0.25 + 3.0
+	# --- Decke ohne Wand darunter: abgelehnt, Meldung, nichts bezahlt
+	var wood0 := b.inventory.count(&"wood")
+	var lone := b.place(&"ceiling", Vector3(fp.x + 12.0, f.height_at(fp.x + 12.0, fp.z) + 3.0, fp.z), 0)
+	_expect(lone < 0 and b.message == "Decke braucht Waende darunter" and b.inventory.count(&"wood") == wood0, "T106: Decke ohne Wand (%d, '%s')" % [lone, b.message])
+	var on_floor := b.place(&"ceiling", Vector3(fp.x, fp.y + 0.25, fp.z), 0)   # auf dem Boden (keine Wand mit passender Oberkante)
+	_expect(on_floor < 0 and b.message == "Decke braucht Waende darunter", "T106: Decke auf blossem Boden (%d, '%s')" % [on_floor, b.message])
+	# --- Decke auf vier Waenden
+	var c := b.place(&"ceiling", Vector3(fp.x, wall_top, fp.z + 1.8), 0)
+	_expect(c > 0, "T106: Decke nicht gesetzt (%s)" % b.message)
+	var cp: Vector3 = b.piece_by_uid(c).get("pos", Vector3.ZERO)
+	_expect(absf(cp.y - wall_top) <= 0.05 and absf(cp.x - fp.x) < 0.01 and absf(cp.z - fp.z) < 0.01 and b.is_supported(c), "T106: Decke sitzt auf (%.3f, %.3f, %.3f) statt y %.3f, Mitte (%.1f, %.1f)" % [cp.x, cp.y, cp.z, wall_top, fp.x, fp.z])
+	_expect(b.support_of(b.piece_by_uid(c)).is_empty() and b.floor_clips().filter(func(r): return absf(r["top"] - (wall_top + 0.25)) < 0.01).is_empty(), "T106: Decke mit Sockel/Gelaendeausschnitt")
+	# --- Wand auf der Decke setzt sich und traegt; Boden daneben rastet ein
+	var uw := b.place(&"wall", Vector3(fp.x, wall_top + 1.5, fp.z + 2.0), 0)
+	var uwp: Vector3 = b.piece_by_uid(uw).get("pos", Vector3.ZERO)
+	_expect(uw > 0 and absf(uwp.y - (wall_top + 0.25)) <= 0.05 and b.is_supported(uw), "T106: Wand auf Decke (%s) y %.3f statt %.3f" % [b.message, uwp.y, wall_top + 0.25])
+	var uf := b.place(&"floor", Vector3(fp.x, wall_top + 0.25, fp.z - 0.5), 0)
+	var ufp: Vector3 = b.piece_by_uid(uf).get("pos", Vector3.ZERO)
+	_expect(uf > 0 and absf(ufp.y - (wall_top + 0.25)) <= 0.05, "T106: Boden auf Decke (%s) y %.3f" % [b.message, ufp.y])
+	# Statik: Wand unter der Decke weg -> Decke markiert; alle vier weg -> ungestuetzt
+	var removed := 0
+	for u in house["walls"]:
+		if b.remove(u):
+			removed += 1
+	_expect(removed == 4 and not b.is_supported(c), "T106: Decke ohne Waende bleibt gestuetzt")
+	# --- Variante mit Treppenloch: Treppe hinauf, Decke traegt
+	var house2 := _house(f, sq.x, sq.y)
+	var b2: Builder = house2["b"]
+	var fp2: Vector3 = house2["fp"]
+	var ch := b2.place(&"ceiling_hole", Vector3(fp2.x, wall_top, fp2.z + 1.8), 0)
+	_expect(ch > 0, "T106: Decke mit Loch nicht gesetzt (%s)" % b2.message)
+	var st := b2.place(&"stairs", Vector3(fp2.x, fp2.y + 0.25, fp2.z), 0)
+	_expect(st > 0, "T106: Treppe nicht gesetzt (%s)" % b2.message)
+	var p := _player(f, fp2.x + 1.1, fp2.z - 1.5)   # neben der Treppe (im 4-m-Raum bleibt vor der ersten Stufe kein Platz): seitlich auf Stufe 1 gehen
+	p.builder = b2
+	p.yaw = PI * 0.5   # Blick nach -x
+	for k in 60:
+		p.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	var y_start := p.position.y
+	var guard := 0
+	while p.position.x > fp2.x + 0.1 and guard < 300:
+		p.step(1.0 / 60.0, Vector2(0, 1), false, false)
+		guard += 1
+	p.yaw = PI   # Blick nach +z: die Treppe hinauf
+	guard = 0
+	while p.position.y < fp2.y + 0.25 + 3.2 and guard < 900:
+		p.step(1.0 / 60.0, Vector2(0, 1), false, false)
+		guard += 1
+	for k in 60:
+		p.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	var deck_y: float = wall_top + 0.25
+	_expect(absf(p.position.y - deck_y) < 0.03 and p.on_ground, "T106: Treppe -> Decke: y %.3f statt %.3f (Start %.3f, nach %d Bildern, z %.2f)" % [p.position.y, deck_y, y_start, guard, p.position.z - fp2.z])
+	# die Decke traegt ausserhalb des Lochs (aus 1 m Hoehe), im Loch faellt man auf den Boden darunter
+	var q := _player(f, fp2.x + 1.6, fp2.z)
+	q.builder = b2
+	q.position.y = deck_y + 1.0
+	for k in 120:
+		q.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	var r := _player(f, fp2.x - 0.9, fp2.z + 0.5)   # im Loch (x -1..1, z -0,4..1,6), neben der Treppe (x -0,6..0,6)
+	r.builder = b2
+	r.position.y = deck_y + 1.0
+	for k in 120:
+		r.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	_expect(absf(q.position.y - deck_y) < 0.03 and r.position.y < fp2.y + 1.0, "T106: Decke traegt %.3f (Soll %.3f), im Loch y %.3f (Boden %.3f)" % [q.position.y, deck_y, r.position.y, fp2.y + 0.25])
+	print("INFO T106: Decke sitzt auf y %.3f (Wandoberkante %.3f), Treppe hinauf: Start y %.3f -> Decke y %.3f (Soll %.3f), nach %d Bildern (%.1f s); traegt aussen y %.3f, im Loch y %.3f" % [cp.y, wall_top, y_start, p.position.y, deck_y, guard, float(guard) / 60.0, q.position.y, r.position.y])

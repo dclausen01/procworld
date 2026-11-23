@@ -261,6 +261,9 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	if s.get("no_wall", false):
 		plan["message"] = "%s braucht eine Wand" % r["name"]
 		return plan
+	if r.get("needs", &"") == &"wall_below" and not _wall_below(r, s["pos"], s["rot"]):
+		plan["message"] = "%s braucht Waende darunter" % r["name"]   # T106 Statik
+		return plan
 	if _occupied(r, s["pos"], s["rot"], plan["replace_uid"]):
 		plan["message"] = "Platz belegt"
 		return plan
@@ -270,6 +273,19 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 		return plan
 	plan["ok"] = true
 	return plan
+
+## T106: Steht unter der Platte (Rezept r an pos/rot) mindestens eine Wand, deren Oberkante an der Plattenunterseite liegt (+-0,1 m) und deren Grundflaeche die Platte beruehrt?
+func _wall_below(r: Dictionary, pos: Vector3, rot_k: int) -> bool:
+	var probe := {"pos": pos, "rot": rot_k, "uid": -1}
+	for o in pieces:
+		var orr := Recipes.find(o["id"])
+		if orr["place"] != &"wall":
+			continue
+		if absf(o["pos"].y + Recipes.height(orr) - pos.y) > 0.1:
+			continue
+		if _footprints_touch(r, probe, orr, o):
+			return true
+	return false
 
 ## Kontext fuer Unlocks.check: Bezugspunkt (Spieler, sonst `aim`) und alle gesetzten Module.
 func unlock_ctx(aim: Vector3 = Vector3.ZERO) -> Dictionary:
@@ -319,7 +335,7 @@ func floor_clips() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for p in pieces:
 		var r := Recipes.find(p["id"])
-		if r.is_empty() or not Recipes.is_floor(r):
+		if r.is_empty() or not Recipes.is_floor(r) or r.get("elevated", false):   # T106: Decken schneiden kein Gelaende aus
 			continue
 		for b in _world_boxes(r, p["pos"], p["rot"]):
 			out.append({"rect": Rect2(b[0].x, b[0].z, b[1].x - b[0].x, b[1].z - b[0].z), "top": b[1].y})
@@ -559,7 +575,7 @@ func boxes_of(piece: Dictionary) -> Array:
 ## Gibt ein Mesh in lokalen Koordinaten oder null (nirgends ueber der Platte).
 func cut_mesh_of(piece: Dictionary) -> ArrayMesh:
 	var r := Recipes.find(piece["id"])
-	if r.is_empty() or not Recipes.is_floor(r) or terrain == null:
+	if r.is_empty() or not Recipes.is_floor(r) or terrain == null or r.get("elevated", false):
 		return null
 	var fb: Dictionary = r["boxes"][0]
 	var top_y: float = piece["pos"].y + float(fb["c"].y) + float(fb["s"].y) * 0.5
@@ -612,7 +628,7 @@ const SUPPORT_DEPTH := 0.3
 
 func support_of(piece: Dictionary) -> Dictionary:
 	var r := Recipes.find(piece["id"])
-	if r.is_empty() or not Recipes.is_floor(r) or terrain == null:
+	if r.is_empty() or not Recipes.is_floor(r) or terrain == null or r.get("elevated", false):   # T106: Decke ohne Sockel
 		return {}
 	var tmin := 1e9
 	for b in _world_boxes(r, piece["pos"], piece["rot"]):

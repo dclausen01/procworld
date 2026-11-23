@@ -28,6 +28,8 @@ extends RefCounted
 ##   smoke     optional (T69): {c}: Rauchfahne an dieser lokalen Stelle (Kamin)
 ##   warms     optional (T69): {r, bonus}: waermt im Umkreis (Kamin), unter Dach voll
 ##   tabletop  optional (T44/45): die erste Box ist eine Tischplatte, auf der `on_table`-Module stehen koennen
+##   needs     optional (T106): &"wall_below": nur auf den Oberkanten von Waenden (Decke); ohne Wand darunter wird das Setzen abgelehnt
+##   elevated  optional (T106): liegt ueber einer Ebene (Decke): kein Sockel bis zum Gelaende (T82), kein Gelaendeausschnitt (T66)
 ##   stack     auf dem Oberrand dieses Moduls dürfen weitere gesetzt werden
 const ALL := [
 	{
@@ -310,6 +312,26 @@ const ALL := [
 		"light": {"c": Vector3(0, 0.8, 0.25), "energy": 1.6, "range": 10.0, "color": Color(1.0, 0.68, 0.34)},
 		"smoke": {"c": Vector3(0, 3.45, -0.35)},
 		"warms": {"r": 5.0, "bonus": 8.0},
+	},
+	{
+		# T106: Decke. Setzt sich wie ein Boden (4 x 4 m, 0,25 m dick), liegt aber auf der Oberkante der Waende (3 m ueber dem Fussboden) und
+		# braucht mindestens eine Wand darunter (`needs`). Waende und Boeden rasten darauf wie auf einem Boden ein (`stack`).
+		"id": &"ceiling", "name": "Decke", "place": &"floor", "shape": &"box", "stack": true, "support": &"stack", "needs": &"wall_below", "elevated": true,
+		"cost": {&"wood": 5}, "unlock": {"art": &"werkbank"}, "color": Color(0.58, 0.43, 0.26),
+		"boxes": [{"c": Vector3(0, 0.125, 0), "s": Vector3(4, 0.25, 4)}],
+	},
+	{
+		# T106: Decke mit Treppenloch 2 x 2 m (x -1..1, z -0,4..1,6 lokal). Die Treppe (3,6 m lang, steigt nach +z, Ursprung in der Raummitte) laeuft unter dem
+		# Loch hinauf (0,4 m Luft zu den Plattenraendern, der Spieler hat 0,3 m Radius); am oberen Ende (z 1,6..2) liegt Decke auf Stufenhoehe + 0,25 m:
+		# man tritt von der letzten Stufe auf den Streifen und geht seitlich weiter.
+		"id": &"ceiling_hole", "name": "Decke mit Treppenloch", "place": &"floor", "shape": &"box", "stack": true, "support": &"stack", "needs": &"wall_below", "elevated": true,
+		"cost": {&"wood": 5}, "unlock": {"art": &"werkbank"}, "color": Color(0.58, 0.43, 0.26),
+		"boxes": [
+			{"c": Vector3(0, 0.125, -1.2), "s": Vector3(4, 0.25, 1.6)},
+			{"c": Vector3(-1.5, 0.125, 0.6), "s": Vector3(1, 0.25, 2)},
+			{"c": Vector3(1.5, 0.125, 0.6), "s": Vector3(1, 0.25, 2)},
+			{"c": Vector3(0, 0.125, 1.8), "s": Vector3(4, 0.25, 0.4)},
+		],
 	},
 ]
 
