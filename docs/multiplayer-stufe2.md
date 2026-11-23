@@ -138,3 +138,16 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
   laute Warnung (`WARNUNG … KEINE neuen Joins mehr`) und Joins werden abgelehnt, bis die Sperre wieder geschrieben werden kann (`PW_LEASE_REFRESH` kürzt das Intervall für Tests).
 - **Tests:** `procworld-server/tools/t118_test.py` (14 Prüfungen: Annas Modul + fremder Stand beide enthalten, Kollision mit Rückzug, Ticker lebt trotz erzwungenem
   `atomic_write`-Fehler — `lease.json` wird zum Verzeichnis), `tools/retract_check.sh` (Client: Rückzug mit Materialrückgabe), `cross_write_test.py` angepasst.
+
+## Stand T119 (23.11.2026) — Hub-Identität am Token
+- Der Hub erkennt **seine** Sperre am Token (`ensure_lease`, `join`, `release_lease`), nicht am Namen. Seine Sperre trägt `owner: "hub"`. Ein zweiter Hub auf denselben Daten
+  bekommt keine eigene Sperre (Token bleibt unverändert) und lehnt Joins mit „Welt ist belegt: sie läuft schon in einem anderen Hub" ab; gibt der erste Hub die Sperre
+  beim Beenden frei, übernimmt der zweite sie.
+- `server.py`: `POST /lease` lehnt den Namen „Hub" (in jeder Schreibweise) mit 400 ab; der 409-Text hängt am Feld `owner`, nicht am Namen. `GET /meta` liefert `hub: true`,
+  wenn der Hub die Welt hält.
+- Menü: statt „Welt ist besetzt: Hub spielt (noch 1 Min.)" jetzt „Welt läuft im Hub - ueber Mitspielen verbinden (Haekchen 'Gleichzeitig spielen')." ohne Minutenzahl.
+- Der Hub schreibt `meta.json` bei jedem Speichern fort (`zuletzt_von = "Hub"`, `zuletzt_zeit`, `rev`).
+- **Folge, bewusst:** Nach einem harten Abbruch des Hubs (kill -9, Absturz) hat ein neu gestarteter Hub ein neues Token und wartet, bis die alte Sperre abläuft
+  (höchstens 60 s, `LEASE_TTL_S`); in der Zeit lehnt er Joins mit der Restzeit ab. Ein sauberes Beenden (SIGTERM, systemd stop) gibt die Sperre sofort frei.
+- Tests: `procworld-server/tools/t119_test.py` (13 Prüfungen), `tools/hub_world_check.sh` (Stufe-1-Client gegen Hub-Welt: Meldung enthält „Mitspielen", keine Zahl).
+  Die Test-Hubs warten jetzt auf den Port (`wait_listening`) statt fest zu schlafen — unter Last starteten sie sonst zu langsam.
