@@ -3976,10 +3976,20 @@ Ruinen tragen etwas, die übrigen zehn sind Kulisse). Der Fehler ist die
 **Erwartung**: Das Tutorial schickt einen „zur Ruine", und zehn von vierzehn sind
 leer — der Spieler sucht an der falschen Stelle und hält es für einen Bug.
 
+**Ursache gefunden (23.11., 21:00 — Dennis hat den Plan an der Ruine im Osten
+gefunden, nicht an der empfohlenen im Westen):**
+`Pois.hint_from()` nimmt die **nächstgelegene unentdeckte Ruine** und fragt
+`is_looted`/`fund` gar nicht. Bei Seed 1337 liegt die nächste Ruine im Westen und
+ist leer; der „verwitterte Plan" liegt bei `ruin_0` im Osten. Der Hinweis schickt
+den Spieler also systematisch zur falschen Ruine. Einzeiler-Kandidat: in der
+Schleife `if is_looted(s["id"]): continue` — dann zeigt der Hinweis nur auf
+Ruinen, an denen es etwas zu holen gibt.
+
 Abnahme:
-- **Zielgerichtet:** Der Tutorial-Schritt „Finde die Rune" nennt eine Richtung und
-  Entfernung zur Ruine **mit** Fundstück (vorhanden: `pois.hint_from`,
-  `pois.compass`), nicht zu irgendeiner Ruine.
+- **Zielgerichtet:** `hint_from()` überspringt Ruinen ohne Fundstück (oder schon
+  geleerte) und nennt Richtung und Entfernung zur nächsten Ruine **mit**
+  Fundstück. Test mit Seed 1337: der Hinweis zielt auf `ruin_0` (Osten) und nicht
+  auf die leere Ruine im Westen (Positionen im Bericht).
 - **Leere Ruine wird erklärt:** Kommt man einer Ruine ohne Fundstück auf < 12 m,
   erscheint einmalig „Hier ist nichts zu holen — das Fundstück liegt woanders"
   (kein Dauertext, keine Wiederholung in derselben Sitzung).
