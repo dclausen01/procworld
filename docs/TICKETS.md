@@ -3270,3 +3270,41 @@ Abnahme:
 **Messung:** `_test_ceiling` (Unit): Decke auf vier Waenden sitzt bei **y 41,750 = Wandoberkante 41,750** (Abweichung 0,000, Mitte exakt auf der Raummitte); Wand auf der Decke setzt sich auf Plattenoberkante (±0,05) und ist gestuetzt; Boden auf der Decke rastet auf Plattenoberkante ein; Decke ohne Wand (frei / auf blossem Boden) abgelehnt mit Meldung, Holz unveraendert; alle vier Waende entfernt -> Decke ungestuetzt. **Treppe hinauf:** Spieler geht seitlich auf Stufe 1, dreht zur Treppe und steht nach **37 Bildern (0,6 s) auf der Decke, y 42,000 = Plattenoberkante** (Boden unten 38,750, Aufstieg 3,25 m); die Decke traegt ausserhalb des Lochs (y 42,000), im Loch faellt man auf den Boden (y 38,750). Echt in der Szene (`tools/two_floors_check.sh`): Haus mit drei Waenden unten, Decke mit Loch, Treppe, drei obere Waende und Dach; Spieler steigt hinauf und steht auf y 137,000 = Decke 137,000. Renders `83_two_floors.png` (Aussenansicht, Vorderwand offen) und `83_two_floors_inside.png` (Blick von der Treppe durch das Loch). `tools/test.sh` gruen (Rezeptzahl 28 -> 30, Stufenliste Stufe 1 um die zwei Decken erweitert).
 **Fund beim Bau:** Im ersten Lauf blieb der Spieler vor Stufe 6 haengen: Die Plattenkante lag genau 0,3 m (= Spielerradius) vor dem Stufenwechsel, und die Aufwaertsbewegung wurde je nach Rundung gesperrt. Loch deshalb um 0,1 m verschoben (0,4 m Luft).
 **Grenzen:** In einem einzelnen 4-m-Raum bleibt vor der ersten Stufe kein Platz (Treppe 3,6 m, Rauminnenmass 3,75 m): man betritt sie von der Seite. Das Treppenloch sitzt fest in der Plattenmitte (z −0,4..1,6) und dreht nur mit `rot`; die Treppe muss mit Ursprung in der Raummitte stehen (Raster 0,5 m, kein automatisches Einrasten). Die Decke zeigt keine Unterseiten-Textur eigener Art (gleiches Holz wie der Boden). Hotbar/Panel: die zwei Decken stehen am Ende der Rezeptliste (Stufe 1), nicht auf einem Hotbarplatz.
+
+
+# M15 — Multiplayer Stufe 1 (gemeinsame Welt, abwechselnd)
+
+## T107 — Welt-Server (Python + systemd)
+
+Ziel: Kleiner Dienst auf dem Hermes-Host, der **einen Spielstand je Welt** hält
+und eine **Sperre** vergibt. Bauform und Endpunkte: `docs/multiplayer-stufe1.md`.
+
+Abnahme:
+- `GET /health` antwortet mit Version und Weltnamen.
+- `POST /lease` vergibt eine Sperre (Name, Ablaufzeit); ein zweiter Aufruf
+  innerhalb der Laufzeit wird mit 409 und Restzeit abgelehnt.
+- `PUT /save` ohne gültige Sperre → 403, mit Sperre → Datei geschrieben und
+  **vorher** eine Kopie in `history/` (höchstens 10, älteste fällt raus).
+- `GET /save` liefert exakt die zuletzt hochgeladene Datei (Byte-Vergleich).
+- Ein Test-Skript (`tools/world_server_test.sh`) fährt den ganzen Ablauf gegen den
+  laufenden Dienst: health → lease → upload → download → Vergleich → lease weg →
+  zweiter Versuch abgelehnt.
+- Dienst läuft als systemd-Unit, Log unter `/var/log/procworld-server.log`,
+  gebunden an das Tailscale-Interface (nicht 0.0.0.0).
+
+## T108 — Client: verbinden, laden, hochladen
+
+Ziel: Im Startmenü „Mit Welt verbinden" (Adresse + Passwort), dazu `--join <url>`.
+Ablauf: Sperre → Spielstand laden → spielen. Beim Speichern (F5) und beim
+Beenden wird hochgeladen, danach die Sperre freigegeben.
+
+Abnahme:
+- Test (headless, gegen den echten Server): verbinden lädt den Serverstand; nach
+  einer Änderung (ein Modul gebaut) und F5 liegt der neue Stand auf dem Server
+  (Server-Datei enthält das Modul).
+- Ist die Welt besetzt, zeigt das Spiel das **im Menü** an (Name des Spielers,
+  Restzeit) und lässt lokales Weiterspielen zu.
+- Ist der Server nicht erreichbar, startet das Spiel normal lokal, mit Hinweis;
+  beim nächsten Verbinden wird nachgefragt, ob hochgeladen werden soll.
+- Beim sauberen Beenden wird die Sperre freigegeben (Server meldet frei).
+- Render `84_join_menu`.
