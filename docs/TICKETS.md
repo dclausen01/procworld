@@ -3997,3 +3997,33 @@ Abnahme:
   der Unterschied (goldener Sockel) muss auf 5 m erkennbar sein.
 - Test: Für Seed 1337 liefert der Hinweis die Position von `ruin_0`
   (±1 m), und der leere Hinweis erscheint genau einmal je Ruine.
+
+
+## T137 — Wandfackel wird vom Hub abgelehnt („Unbekanntes Modul")
+
+Befund aus dem Spiel (23.11., 20:55): Eine Fackel an die eigene Wand setzen →
+„(Bauen) Unbekanntes Modul".
+
+Ursache, gemessen (Diff Rezeptliste gegen `procworld-server/modules.json`):
+
+```
+Rezepte: 35 | modules.json: 30
+fehlen im Hub: alte_werkzeugkiste, verwitterte_karte, verwitterter_plan,
+               zimmermannsplan, walltorch
+```
+
+Vier davon sind **Fundstücke** (keine Baumodule — richtig, dass sie fehlen).
+**`walltorch` ist ein echtes Modul** und fehlt: Das Rezept `torch` hat
+`wall_variant: &"walltorch"`, zielt man an eine Wand, schickt der Client
+`walltorch` — der Hub kennt die ID nicht und weist ab. Lokal (ohne Hub) geht es,
+deshalb fällt es erst jetzt auf.
+
+Abnahme:
+- Der Modulexport nimmt **alle** Baumodule mit, auch Varianten (`wall_variant`),
+  und lässt nur die Fundstücke weg.
+- Test (Server): Diff Rezeptliste ↔ `modules.json` ist **genau** die vier
+  Fundstücke — jede andere Abweichung lässt den Test rot werden.
+- Test (Hub): `walltorch` an eine bestehende Wand setzen → `ok: true`, erscheint
+  bei allen Mitspielern; Abriss nur durch den Erbauer.
+- Test (Gegenprobe): `verwitterter_plan` als Modul setzen → weiter abgelehnt
+  („Unbekanntes Modul"), damit der Filter nicht zu weit aufgeht.
