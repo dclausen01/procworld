@@ -3274,10 +3274,13 @@ Abnahme:
 
 # M15 — Multiplayer Stufe 1 (gemeinsame Welt, abwechselnd)
 
-## T107 — Welt-Server (Python + systemd)
+## T107 — Welt-Server (Python-Standardbibliothek + systemd)
 
 Ziel: Kleiner Dienst auf dem Hermes-Host, der **einen Spielstand je Welt** hält
 und eine **Sperre** vergibt. Bauform und Endpunkte: `docs/multiplayer-stufe1.md`.
+
+**Ohne Fremdpakete** — nur Python-Standardbibliothek (`http.server`,
+`json`, `hashlib`), damit kein venv und kein Paket-Update den Dienst bricht.
 
 Abnahme:
 - `GET /health` antwortet mit Version und Weltnamen.

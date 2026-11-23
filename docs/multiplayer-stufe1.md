@@ -12,7 +12,11 @@ abwechselnd. Kein Echtzeit-Sync, keine Positionen (das ist Stufe 2).
 
 ## Bauform
 
-**Server** (`/root/Projekte/procworld-server`, Python + FastAPI, systemd):
+**Server** (`/root/Projekte/procworld-server`, **Python-Standardbibliothek**
+(`http.server`), systemd). Bewusst ohne Fremdpakete: keine venv-Pflege, kein
+Upgrade-Risiko für einen Dienst, der ohnehin nur eine Datei hält. Auf diesem Host
+sind weder FastAPI noch Flask installiert — und für fünf Endpunkte braucht es sie
+nicht.
 | Endpunkt | Zweck |
 |---|---|
 | `GET /health` | lebt er? Version, aktive Welt |
