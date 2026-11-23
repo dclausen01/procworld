@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# T138: Gipfelgeheimnis (Gipfelwahl, Aufnahme, Zoom, Entfernung, Spielstand). Exit 1 bei FAIL.
+set -uo pipefail
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export GODOT_SILENCE_ROOT_WARNING=1
+godot --headless --path . --import >/dev/null 2>&1 || true
+out=$(timeout 400 godot --headless --path . --script res://tools/summit_check.gd 2>&1)
+rc=$?
+printf '%s\n' "$out" | grep -E "CHECK|INFO|METRIC|SCRIPT ERROR|Parse Error"
+[ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL" || { echo "SUMMIT-CHECK ROT (Exit $rc)"; exit 1; }
+echo "SUMMIT-CHECK OK"

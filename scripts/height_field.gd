@@ -34,6 +34,7 @@ var _norm_lo := 0.0
 var _norm_span := 1.0
 var _tiles_h := {}             ## Vector2i -> PackedFloat32Array((LAZY_TILE+1)^2)
 var _tiles_mutex := Mutex.new()
+var _coarse_raw := PackedFloat32Array()   ## T138: das grobe Stichprobenraster (LAZY_COARSE^2) bleibt fuer die Gipfelsuche erhalten
 var lazy_norm_override := Vector3.ZERO   ## (lo, span, sea_raw) fuer Tests: erzwingt die exakte Normierung des Gesamtfeldes
 
 func generate(cfg: WorldConfig) -> void:
@@ -68,6 +69,7 @@ func _generate_lazy() -> void:
 		for j in LAZY_COARSE:
 			for i in LAZY_COARSE:
 				raw[j * LAZY_COARSE + i] = h_at(-config.size_m * 0.5 + i * step, -config.size_m * 0.5 + j * step)
+		_coarse_raw = raw
 		var sorted := raw.duplicate()
 		sorted.sort()
 		_norm_lo = sorted[0]
@@ -111,6 +113,55 @@ func edge_shape(h: float, ring: int) -> float:
 		return minf(h, cap)
 	var t := (EDGE_SMOOTH - diff) / EDGE_SMOOTH
 	return minf(h, cap) - t * t * EDGE_SMOOTH * 0.25
+
+## T138: Gipfel der Welt, hoechster zuerst: {pos: Vector3, h: float}. Je Massiv EIN Eintrag (Nicht-Maximum-Unterdrueckung im Abstand `sep` m), nur ab `min_h` m Hoehe.
+## `limit`: hoechstens so viele Gipfel liefern. Kleine Welten lesen das Hoehenfeld, grosse (lazy) das grobe Stichprobenraster der Normierung; die Position wird danach auf dem echten Feld bergauf verfeinert.
+func summits(min_h: float, sep: float, limit := 1000) -> Array[Dictionary]:
+	var cand: Array = []   # [-h, x, z]; nur lokale Maxima (8 Nachbarn) ab min_h, sonst waeren es Hunderttausende Zellen
+	var n := LAZY_COARSE if lazy else config.resolution
+	var gh := PackedFloat32Array()
+	gh.resize(n * n)
+	for k in n * n:
+		gh[k] = (_coarse_raw[k] - _norm_lo) / _norm_span * config.max_height_m if lazy else heights[k]
+	var step := (config.size_m / float(n - 1)) if lazy else cell
+	var origin := -config.size_m * 0.5 if lazy else -n * 0.5 * cell
+	for j in range(1, n - 1):
+		for i in range(1, n - 1):
+			var h := gh[j * n + i]
+			if h < min_h:
+				continue
+			if h >= gh[j * n + i - 1] and h >= gh[j * n + i + 1] and h >= gh[(j - 1) * n + i] and h >= gh[(j + 1) * n + i] \
+					and h >= gh[(j - 1) * n + i - 1] and h >= gh[(j - 1) * n + i + 1] and h >= gh[(j + 1) * n + i - 1] and h >= gh[(j + 1) * n + i + 1]:
+				cand.append([-h, origin + i * step, origin + j * step])
+	cand.sort()   # nativer Arrayvergleich: hoechster zuerst
+	var out: Array[Dictionary] = []
+	for c in cand:
+		if out.size() >= limit:
+			break   # nur die `limit` hoechsten Massive (die Verfeinerung erzeugt Hoehenkacheln und ist der teure Teil)
+		var ok := true
+		for o in out:
+			if Vector2(c[1] - o["pos"].x, c[2] - o["pos"].z).length() < sep:
+				ok = false
+				break
+		if not ok:
+			continue
+		var x: float = c[1]
+		var z: float = c[2]
+		var best := height_at(x, z)
+		var st := maxf(cell, 4.0)
+		for it in 120:   # bergauf verfeinern (Raster der groben Probe kann den Scheitel um bis zu einer Maschenweite verfehlen)
+			var moved := false
+			for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1)]:
+				var h2 := height_at(x + d.x * st, z + d.y * st)
+				if h2 > best + 1e-4:
+					best = h2
+					x += d.x * st
+					z += d.y * st
+					moved = true
+			if not moved:
+				break
+		out.append({"pos": Vector3(x, best, z), "h": best})
+	return out
 
 func lazy_tile(key: Vector2i) -> PackedFloat32Array:
 	_tiles_mutex.lock()

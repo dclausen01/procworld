@@ -224,3 +224,6 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
 - Test: `procworld-server/tools/t125_test.py`. Der Fremdstand legt ein Gemeinschaftsmodul mit **genau Annas alter uid** (0) auf die Platte.
   `[place A, set A, remove A]` → Platte: nur das Fremdmodul (uid 0), von A nichts. `[place A, set A(wax 0,5)]` → A hat die neue uid 1 und wax 0,5, Fremdmodul unverändert.
   Mit dem alten Code: Fremdmodul gelöscht, A bleibt stehen (3 rote Prüfungen). **Der Hub-Dienst muss neu gestartet werden.**
+
+## Stand T138 (23.11.2026) — Gipfel-Fernrohr bleibt lokal
+Das Fernrohr (`gipfelfernrohr`) liegt im lokalen Inventar jedes Spielers; Aufnehmen und Zielen laufen nicht über den Hub, jeder Spieler findet „sein" Fernrohr auf demselben Gipfel (der Platz folgt aus dem gemeinsamen Seed). Bewusste Grenze, wie bei den übrigen Fundstücken.

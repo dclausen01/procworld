@@ -124,8 +124,11 @@ func place_at(x: float, z: float) -> void:
 func head_clearance() -> float:
 	return position.y + eye_height - terrain.height_at(position.x, position.z)
 
+var scoping := false   ## T138: Fernrohr vor dem Auge: Gehtempo, Maus langsamer
+
 ## move: x = rechts/links, y = vor/zurück (−1..1), Blick nach yaw.
 func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
+	sprint = sprint and not scoping
 	if riding >= 0 and boats != null:
 		_step_boat(delta, move)   # T74
 		return
@@ -258,8 +261,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= event.relative.x * MOUSE_SENS
-		pitch = clampf(pitch - event.relative.y * MOUSE_SENS, -1.5, 1.5)
+		var sens := MOUSE_SENS * camera.fov / 70.0   # T138: gezoomt dreht die Maus entsprechend weniger
+		yaw -= event.relative.x * sens
+		pitch = clampf(pitch - event.relative.y * sens, -1.5, 1.5)
 		camera.rotation.x = pitch
 
 ## Bewegungseingabe (WASD); bei offener UI immer Null.

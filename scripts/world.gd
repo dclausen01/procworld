@@ -215,6 +215,7 @@ func _spawn_player() -> void:
 		pending_save = {}
 	else:
 		_toast("Neue Welt, Seed %d" % config.world_seed)
+	_setup_summit()   # T138
 	if hub != null:
 		_setup_mp()
 	if _join_note != "":
@@ -223,6 +224,28 @@ func _spawn_player() -> void:
 		save_game()   # T108: lokaler Stand soll auf den Server (Nachfrage im Menue bejaht)
 
 ## HUD: Rohstoffleiste, Hotbar, Rezept-Panel (T32), alles in einer CanvasLayer, damit die Foto-Taste es ausblendet.
+var summit: SummitSecret
+var scope: Scope
+
+## T138: Fernrohr auf dem hoechsten Gipfel + Zielen mit R. Nach dem Laden des Spielstands (das Inventar entscheidet, ob es schon aufgenommen ist).
+func _setup_summit() -> void:
+	summit = SummitSecret.new()
+	summit.name = "SummitSecret"
+	add_child(summit)
+	summit.setup(terrain, inventory, player)
+	scope = Scope.new()
+	scope.name = "Scope"
+	scope.player = player
+	scope.inventory = inventory
+	scope.builder = builder
+	scope.gathering = gathering
+	scope.hand = hand
+	scope.pois = pois
+	scope.secret = summit
+	add_child(scope)
+	scope.setup(_hud_layer)
+	summit.picked.connect(func(): _toast("Ein Fernrohr! Taste R haelt es vors Auge."))
+
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "Hud"
