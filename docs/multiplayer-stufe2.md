@@ -179,9 +179,9 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
   - Funnel (ohne Tailnet): `tls://hermes-server.tail471c97.ts.net` (Port ohne Angabe 10000). Jede Adresse mit Port 10000 gilt ebenfalls als TLS.
   - Tailnet, unverändert Klartext: `100.73.221.90:8766` (oder `host:8766`).
 - **Client:** `HubLink` wickelt den Socket in `StreamPeerTLS` (SNI und Namensprüfung = Hostname, bei einer IP-Adresse der Funnel-Name
-  `hermes-server.tail471c97.ts.net`). Das Zertifikat wird immer geprüft (System-/Godot-Zertifizierungsstellen), nichts ist abgeschaltet.
+  `hermes-server.tail471c97.ts.net`). Das Zertifikat wird immer geprüft, nichts ist abgeschaltet. Vertrauensanker ist `assets/ca/isrg-root-x1.pem` (ISRG Root X1, gültig bis 2035; Godots mbedtls-Bündel kennt die Kette Let's Encrypt → ISRG Root X2 → X1 nicht, Fehler -0x2700); `TLSOptions.client(cert)` ersetzt den Standardspeicher. Die Datei steht im Exportfilter (`include_filter`).
   Passt der Name nicht (oder ist das Zertifikat nicht vertrauenswürdig): Menümeldung „Hub: Zertifikat passt nicht zu <Name> (oder ist nicht vertrauenswuerdig)";
   das Spiel bleibt startbar (Einzelspieler, anderes Ziel). Godots mbedtls meldet Namens- und Vertrauensfehler beide als `STATUS_ERROR`, daher der Doppeltext.
 - **Prüfstand:** `PROCWORLD_TLS_CA=<datei>` fügt eine zusätzliche Zertifizierungsstelle hinzu (nur dafür gedacht, die Prüfung bleibt an).
   `TLS=1 tools/mp_check.sh` fährt `mp_check` über `tools/tls_proxy.py` (TLS-Terminator wie der Funnel) mit eigener Test-CA und Zertifikat für den Funnel-Namen.
-  `tools/tls_check.gd` (`godot --headless --script res://tools/tls_check.gd`) macht Handshake + `join` gegen den echten Funnel.
+  `tools/tls_check.sh` macht Handshake + `join` gegen den echten Funnel; grün nur bei `welcome` oder einem `reject` des Hubs (nie bei „Hub nicht erreichbar"), rot bei mehr als dem einen erwarteten Handshake-Fehler der Gegenprobe (falscher Hostname).

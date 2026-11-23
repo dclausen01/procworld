@@ -28,8 +28,14 @@ func _initialize() -> void:
 	var r: Dictionary = await h.wait_welcome(8.0)
 	var ms := Time.get_ticks_msec() - t0
 	print("METRIC tls_antwort_ms ", ms)
-	var got: bool = r["ok"] or r["reason"] in ["Unbekannte Welt", "Passwort falsch"] or "Welt ist noch leer" in str(r["reason"])
-	check("Handshake + join durch den Funnel beantwortet (welcome oder reject des Hubs)", got, "ok=%s Grund=%s" % [r["ok"], r["reason"]])
+	# Gilt NUR bei welcome oder einer echten Absage des Hubs; "Hub nicht erreichbar", Zertifikats- oder Zeitfehler sind FAIL.
+	const HUB_REJECTS := ["Unbekannte Welt", "Passwort falsch", "Name fehlt", "Protokollversion", "Welt ist noch leer", "Welt ist belegt", "Diese Kennung"]
+	var from_hub: bool = r["ok"]
+	for k in HUB_REJECTS:
+		if str(r["reason"]).begins_with(k):
+			from_hub = true
+	check("Handshake + join durch den Funnel: welcome oder reject DES HUBS", from_hub, "ok=%s Grund=%s" % [r["ok"], r["reason"]])
+	check("kein TLS-Fehler gemeldet", h.tls_error == "", h.tls_error)
 	h.close()
 	# Fehlerfall: falscher Name im Zertifikat
 	var bad := HubLink.new()

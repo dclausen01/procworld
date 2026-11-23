@@ -42,17 +42,29 @@ var _stopped := true
 static func cert_name_for(h: String) -> String:
 	return FUNNEL_NAME if h.is_valid_ip_address() else h
 
+## T129-Nachtrag: Vertrauensanker. Godots mbedtls-Bündel kennt die Kette des Funnels nicht (Let's Encrypt -> ISRG Root X2 -> ISRG Root X1, Fehler -0x2700),
+## darum liegt ISRG Root X1 im Projekt. `TLSOptions.client(cert)` ERSETZT den Standardspeicher, die Pruefung bleibt voll an (client_unsafe ist tabu).
+## Pruefstand: PROCWORLD_TLS_CA (Datei) wird als zusaetzlicher Anker angehaengt.
+const CA_PATH := "res://assets/ca/isrg-root-x1.pem"
+static func _trust_anchors() -> X509Certificate:
+	var pem := FileAccess.get_file_as_string(CA_PATH)
+	var extra := OS.get_environment("PROCWORLD_TLS_CA")
+	if extra != "" and FileAccess.file_exists(extra):
+		pem += "\n" + FileAccess.get_file_as_string(extra)
+	var ca := X509Certificate.new()
+	if pem == "" or ca.load_from_string(pem) != OK:
+		push_error("HubLink: Vertrauensanker %s nicht lesbar" % CA_PATH)
+		return null   # dann gilt der Standardspeicher von Godot (Pruefung bleibt an)
+	return ca
+
 func open(h: String, p: int, who: String, world: String, pw: String, create_args: Dictionary, player_pid: String = "", tls := false, cert_name := "") -> void:
 	close()
 	use_tls = tls
 	tls_name = cert_name if cert_name != "" else cert_name_for(h)
 	tls_error = ""
 	_tls_ca = null
-	var ca_path := OS.get_environment("PROCWORLD_TLS_CA")
-	if tls and ca_path != "":
-		var ca := X509Certificate.new()
-		if ca.load(ca_path) == OK:
-			_tls_ca = ca
+	if tls:
+		_tls_ca = _trust_anchors()
 	host = h
 	port = p
 	player_name = who
