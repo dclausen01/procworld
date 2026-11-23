@@ -94,6 +94,40 @@ func _initialize() -> void:
 			brightest = maxf(brightest, a.get_luminance())
 	print("METRIC glitzer_pixel_40m ", n, " hellster_pixel ", snappedf(brightest, 0.01))
 	check("Glitzern auf 40 m: mindestens 30 Pixel anders als ohne Fernrohr (Farbabstand > 0,3)", n >= 30, "%d Pixel (Haufen bei Bildpunkt %.0f, %.0f)" % [n, c.x, c.y])
+	# T139: Windstein, gleiche Auffindbarkeit (Glitzern auf 40 m)
+	var wsn: SummitSecret = w.windstone
+	var wp: Vector3 = wsn.site["pos"]
+	# Der Windstein-Gipfel ist eine schmale Platte (Hoehenkappe): aus 40 m Abstand auf dem Boden sieht man sie nicht. Beobachter daher in Hoehe des Haufens (Gleitflieger, T140)
+	var wbest := Vector3(wp.x + 40.0, 0, wp.z)
+	var wbest_dy := 0.0
+	w.player.place_at(wbest.x, wbest.z)
+	w.player.position.y = wp.y + 1.0
+	var weye: float = w.player.position.y + 1.7
+	var wd2 := Vector2(wp.x - wbest.x, wp.z - wbest.z)
+	w.player.yaw = atan2(-wd2.x, -wd2.y)
+	w.player.pitch = atan2((wp.y + 0.6) - weye, wd2.length())
+	w.player.rotation.y = w.player.yaw
+	w.player.camera.rotation.x = w.player.pitch
+	w.vegetation.update_tiles(w.player.position, true, 80.0)
+	await frames(4)
+	print("INFO Windstein: Standpunkt 40 m, Hoehenunterschied %.1f m" % wbest_dy)
+	var w_with := await shot()
+	w_with.save_png("res://renders/95_windstein.png")
+	wsn._glint.visible = false
+	wsn._glass.visible = false
+	var w_without := await shot()
+	wsn._glint.visible = true
+	wsn._glass.visible = true
+	var wc: Vector2 = w.player.camera.unproject_position(wp + Vector3(0, 0.7, 0))
+	var wn := 0
+	for y in range(maxi(int(wc.y) - 60, 0), mini(int(wc.y) + 60, H)):
+		for x in range(maxi(int(wc.x) - 60, 0), mini(int(wc.x) + 60, W)):
+			var pa := w_with.get_pixel(x, y)
+			var pb := w_without.get_pixel(x, y)
+			if absf(pa.r - pb.r) + absf(pa.g - pb.g) + absf(pa.b - pb.b) > 0.3:
+				wn += 1
+	print("METRIC glitzer_pixel_windstein_40m ", wn)
+	check("Windstein: Glitzern auf 40 m (mindestens 30 Pixel anders als ohne Aufsatz)", wn >= 30, "%d Pixel" % wn)
 	# 94: gezoomte Sicht von der Spitze (R gehalten, Fernrohr im Inventar)
 	w.inventory.items[SummitSecret.ITEM] = 1
 	sm.visible = false

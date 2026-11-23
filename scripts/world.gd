@@ -225,6 +225,8 @@ func _spawn_player() -> void:
 
 ## HUD: Rohstoffleiste, Hotbar, Rezept-Panel (T32), alles in einer CanvasLayer, damit die Foto-Taste es ausblendet.
 var summit: SummitSecret
+var windstone: SummitSecret
+var wind_gauge: WindGauge
 var scope: Scope
 
 ## T138: Fernrohr auf dem hoechsten Gipfel + Zielen mit R. Nach dem Laden des Spielstands (das Inventar entscheidet, ob es schon aufgenommen ist).
@@ -233,6 +235,17 @@ func _setup_summit() -> void:
 	summit.name = "SummitSecret"
 	add_child(summit)
 	summit.setup(terrain, inventory, player)
+	windstone = SummitSecret.new()   # T139
+	windstone.name = "Windstone"
+	add_child(windstone)
+	windstone.setup(terrain, inventory, player, &"windstone")
+	windstone.picked.connect(func(): _toast("Ein Windstein. Oben rechts zeigt er Windrichtung und Staerke."))
+	wind_gauge = WindGauge.new()
+	wind_gauge.inventory = inventory
+	wind_gauge.weather = weather
+	wind_gauge.player = player
+	_hud_layer.add_child(wind_gauge)
+	wind_gauge.position = Vector2(get_viewport().get_visible_rect().size.x - 86.0, 52.0)
 	scope = Scope.new()
 	scope.name = "Scope"
 	scope.player = player
@@ -242,6 +255,7 @@ func _setup_summit() -> void:
 	scope.hand = hand
 	scope.pois = pois
 	scope.secret = summit
+	scope.secret2 = windstone
 	add_child(scope)
 	scope.setup(_hud_layer)
 	summit.picked.connect(func(): _toast("Ein Fernrohr! Taste R haelt es vors Auge."))

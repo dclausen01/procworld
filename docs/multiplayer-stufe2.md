@@ -227,3 +227,4 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
 
 ## Stand T138 (23.11.2026) — Gipfel-Fernrohr bleibt lokal
 Das Fernrohr (`gipfelfernrohr`) liegt im lokalen Inventar jedes Spielers; Aufnehmen und Zielen laufen nicht über den Hub, jeder Spieler findet „sein" Fernrohr auf demselben Gipfel (der Platz folgt aus dem gemeinsamen Seed). Bewusste Grenze, wie bei den übrigen Fundstücken.
+Ebenso der **Windstein** (T139, `windstein` im Inventar): lokal je Spieler.

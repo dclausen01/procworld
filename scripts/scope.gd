@@ -16,6 +16,7 @@ var gathering: Gathering
 var hand: HandTool
 var pois: Pois
 var secret: SummitSecret
+var secret2: SummitSecret   ## T139: auch der Windstein wird beim Zielen gesperrt
 var aiming := false
 var distance := -1.0          ## Zielentfernung (m), -1 = nichts getroffen
 var _t := 0.0                 ## Blende 0..1
@@ -91,7 +92,7 @@ func set_aim(on: bool) -> void:
 		return
 	aiming = on
 	player.scoping = on
-	for n in [gathering, builder, hand, pois, secret]:
+	for n in [gathering, builder, hand, pois, secret, secret2]:
 		if n != null:
 			n.blocked = on or player.ui_blocked
 

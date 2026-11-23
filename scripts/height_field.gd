@@ -136,8 +136,9 @@ func summits(min_h: float, sep: float, limit := 1000) -> Array[Dictionary]:
 	cand.sort()   # nativer Arrayvergleich: hoechster zuerst
 	var out: Array[Dictionary] = []
 	for c in cand:
-		if out.size() >= limit:
-			break   # nur die `limit` hoechsten Massive (die Verfeinerung erzeugt Hoehenkacheln und ist der teure Teil)
+		if out.size() >= limit * 2:
+			break   # nur die hoechsten Massive (die Verfeinerung erzeugt Hoehenkacheln und ist der teure Teil); doppelt so viele wie gewuenscht,
+			        # weil die Reihenfolge nach der groben Probe von der verfeinerten Hoehe um wenige Meter abweichen kann
 		var ok := true
 		for o in out:
 			if Vector2(c[1] - o["pos"].x, c[2] - o["pos"].z).length() < sep:
@@ -161,7 +162,8 @@ func summits(min_h: float, sep: float, limit := 1000) -> Array[Dictionary]:
 			if not moved:
 				break
 		out.append({"pos": Vector3(x, best, z), "h": best})
-	return out
+	out.sort_custom(func(p, q): return p["h"] > q["h"])   # endgueltig nach der verfeinerten Hoehe
+	return out.slice(0, limit)
 
 func lazy_tile(key: Vector2i) -> PackedFloat32Array:
 	_tiles_mutex.lock()
