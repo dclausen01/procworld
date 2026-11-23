@@ -369,7 +369,7 @@ func _process(delta: float) -> void:
 		if _pos_t >= 0.1:   # T110: Position 10 Hz
 			_pos_t = 0.0
 			var st := "boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk"))
-			hub.send({"t": "pos", "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st})
+			hub.send({"t": "pos", "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0})
 	if player != null:
 		_autosave_t += delta
 		if _autosave_t >= AUTOSAVE_S:
@@ -556,10 +556,12 @@ var _hub_welcome := {}
 
 ## Verbinden mit dem Hub (vor dem Bau der Welt): bei Erfolg gehoert die Weltform dem Hub, der lokale Spielerstand
 ## (Inventar, Position) wird aus der eigenen Datei der Welt geladen, wenn er zu dessen Seed passt. {ok, msg}.
+var _join_pid := ""   ## Pruefstand: --join-pid ueberschreibt die Spielerkennung (zwei Welten in einem Prozess)
+
 func _hub_connect(host: String, port: int, who: String, welt: String, pw: String, tls := false) -> Dictionary:
 	var h := HubLink.new()
 	add_child(h)
-	h.open(host, port, who, welt, pw, {"seed": config.world_seed, "gen": Savegame.gen_of(config)}, WorldJoin.player_id(), tls)
+	h.open(host, port, who, welt, pw, {"seed": config.world_seed, "gen": Savegame.gen_of(config)}, _join_pid if _join_pid != "" else WorldJoin.player_id(), tls)
 	var r: Dictionary = await h.wait_welcome(8.0 if tls else 6.0)
 	if not r["ok"]:
 		h.queue_free()
@@ -582,6 +584,7 @@ func _hub_connect(host: String, port: int, who: String, welt: String, pw: String
 
 func _hub_cli(cli: PackedStringArray, hi: int) -> bool:
 	var cfg := WorldJoin.load_cfg()
+	_join_pid = _cli_val(cli, "--join-pid", "")
 	var ep: Array
 	if cli.size() > hi + 1 and not cli[hi + 1].begins_with("--"):
 		ep = WorldJoin.hub_endpoint(cli[hi + 1])
@@ -635,17 +638,21 @@ func _setup_mp() -> void:
 		hub.send({"t": "module", "op": "set", "uid": uid, "open": open, "rid": _rid})
 	hub.message.connect(_on_hub_message)
 	hub.welcomed.connect(_on_hub_welcomed)
+	creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": i, "dmg": dmg}))   # T133
 	hub.online_changed.connect(_on_hub_online)
 	builder.journaling = true
 	_journal_load()
 	builder.journal_changed.connect(_journal_save)
 	_apply_hub_state(_hub_welcome)
+	_apply_hub_creatures(_hub_welcome)
 	_on_hub_online(hub.online)
 	_replay_journal()   # Absturz in der Offline-Zeit: das Journal der letzten Sitzung geht jetzt an den Hub
 	chat.add_note("Hub: T = Chat, Enter sendet, Esc schliesst")
 
 func _on_hub_online(on: bool) -> void:
 	builder.net_active = on
+	if creatures != null and not on:
+		creatures.hub_mode = false   # T133: Hub weg: die lokale KI uebernimmt vom letzten Stand
 	if not on:
 		builder.clear_reservations()   # T124: ohne Hub kommen keine Antworten mehr
 	_net_label.text = "Hub: online (%d Spieler)" % (remote.figures.size() + 1) if on else "Hub: offline"
@@ -656,6 +663,7 @@ func _on_hub_online(on: bool) -> void:
 func _on_hub_welcomed(d: Dictionary, again: bool) -> void:
 	_hub_welcome = d
 	_apply_hub_state(d)
+	_apply_hub_creatures(d)
 	_on_hub_online(true)
 	if again:
 		if builder.journal.is_empty():
@@ -768,6 +776,19 @@ func _replay_answer(d: Dictionary) -> void:
 	else:
 		_journal_save()
 
+## T133: Kreaturen im Hub. Kennt der Hub noch keine (None), schickt dieser Client seine (deterministisch aus dem Seed erzeugten) Kreaturen mit Begehbarkeitsraster;
+## sonst wird der Stand des Hubs uebernommen. Ab dann fuehrt der Hub die Kreaturen; bei Verbindungsverlust laeuft die lokale KI weiter.
+func _apply_hub_creatures(d: Dictionary) -> void:
+	if creatures == null or hub == null:
+		return
+	var c: Variant = d.get("creatures")
+	if c == null:
+		hub.send({"t": "creature_init", "list": creatures.export_for_hub()})
+		creatures.hub_mode = false   # bis der Hub den Stand bestaetigt (creatures full)
+	else:
+		creatures.hub_mode = true
+		creatures.apply_hub(c, true)
+
 ## Hub ist massgeblich: Module, Mitspieler und Uhr uebernehmen.
 func _apply_hub_state(d: Dictionary) -> void:
 	builder.restore(Savegame.pieces_of(d["modules"]), int(d["next_uid"]))
@@ -796,6 +817,16 @@ func _on_hub_message(d: Dictionary) -> void:
 			_on_hub_online(true)
 		"chat":
 			chat.add_line(str(d["name"]), str(d["text"]))
+		"creatures":   # T133: Stand der Kreaturen vom Hub (nur die geweckten Reviere in der Naehe)
+			creatures.hub_mode = true
+			creatures.apply_hub(d["list"], bool(d.get("full", false)))
+		"chit":
+			if d.get("ok", false):
+				creatures.on_hub_hit(int(d["i"]), int(d["hp"]), bool(d["killed"]), float(d["x"]), float(d["z"]))
+			else:
+				ui.flash(str(d.get("reason", "Treffer abgelehnt")))
+		"cdamage":
+			creatures.on_hub_damage(int(d["i"]), player.global_position)
 		"time":
 			_sync_time(d)
 		"resync":   # T114: der Hub hat save.json neu gelesen (externe Aenderung) und schickt den gueltigen Stand

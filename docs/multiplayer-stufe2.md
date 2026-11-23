@@ -228,3 +228,18 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
 ## Stand T138 (23.11.2026) — Gipfel-Fernrohr bleibt lokal
 Das Fernrohr (`gipfelfernrohr`) liegt im lokalen Inventar jedes Spielers; Aufnehmen und Zielen laufen nicht über den Hub, jeder Spieler findet „sein" Fernrohr auf demselben Gipfel (der Platz folgt aus dem gemeinsamen Seed). Bewusste Grenze, wie bei den übrigen Fundstücken.
 Ebenso der **Windstein** (T139, `windstein` im Inventar): lokal je Spieler.
+
+## Stand T133 (23.11.2026) — Kreaturen im Hub (Revier-Gating)
+- **Wer führt:** Der Hub (`procworld-server/creature_sim.py`), **zweidimensional** (x, z): er kennt kein Gelände. Beim ersten Beitritt schickt ein Client (`welcome.creatures == null`) `creature_init`:
+  je Kreatur Heimat, Startpunkt, Blick und ein **Begehbarkeitsraster** (19 × 19 Zellen à 2 m um die Heimat: Land über Wasser, nicht steiler als 45°, nicht in Ruinenmauern). Der erste gewinnt, spätere Zeilen werden ignoriert.
+  Die Höhe setzt jeder Client aus seinem Gelände. Die Kreaturen sind nicht im Spielstand (Hub-Neustart = neu von den Clients).
+- **Revier-Gating:** Eine Kreatur wird nur simuliert, solange ein Spieler im Abstand ≤ 60 m von ihrer Heimat ist (Sicht 22 m nachts / 30 m Verfolgung + Revier 18 m). Sonst steht sie still und es wird **nichts** gesendet
+  (Wiederbelebung nach 300 s läuft mit der Uhr weiter). Gemessen: Spieler fern von allen Revieren → **0** Nachrichten in 10 s (Hub-Test) und in 6 s (zwei Godot-Clients).
+- **Takt und Verteilung:** 10 Hz (`creatures` = `[i, x, z, yaw, Zustand, Angriffsphase, hp]`), nur an Spieler in 150 m um die Kreatur. Die Clients gleiten zu den gemeldeten Stellen (höchstens 6 m/s), größter Sprung zwischen zwei Bildern gemessen **0,057 m** (Verfolgung), 0,100 m (Beitritt).
+- **Angriff:** Ziel ist der nächste Spieler. Am Ende des Ausholens meldet der Hub `cdamage` an **genau diesen** Client; der zieht das Herz ab (Licht und Lebenspunkte kennt nur er). Alle sehen die Angriffsanimation aus dem Zustandsstrom.
+- **Treffer über den Hub:** `chit {i, dmg}`; der Hub prüft Schaden (1–2) und Reichweite (4,1 m zur zuletzt gemeldeten Position) und verteilt `chit {hp, killed, x, z}` an alle in der Nähe. Der Client trifft **nicht** vorab lokal. Ein Beitritt mitten in der Verfolgung übernimmt den Zustand aus `welcome`.
+- **Licht:** `pos` trägt `lr` (Fackelradius der Hand, 0–12 m); Kreaturen weichen Fackeln der Spieler aus und greifen im Licht nicht an. **Gebaute Lampen** kennt der Hub nicht (Grenze).
+- **Nacht** rechnet der Hub aus der Spielzeit mit derselben Sonnenformel wie das Spiel (Sicht 22 m statt 5 m).
+- **Offline:** Fällt der Hub weg, läuft die lokale KI vom letzten Stand weiter (`hub_mode = false`).
+- **Grenzen:** Der Hub kennt weder Bäume noch Bauten noch Hangneigung unterhalb der 2-m-Zellen; Kreaturen können durch Bäume und gebaute Wände laufen (lokal verhindern das `vegetation.push_out`/`builder.push_out`).
+- **Tests:** `procworld-server/tools/t133_test.py` (Hub: 20 Prüfungen), `tools/creature_hub_check.sh` (zwei Welten + später Beitritt gegen den echten Hub): Kreatur bei Anna und Ben **0,000 m** auseinander, Treffer (Axt 2) → **HP 6 → 4 bei allen drei** Clients, kein Vorab-Treffer lokal, Cleo gleitet nach dem Beitritt in 1,5 s von 1,05 m auf 0,000 m.

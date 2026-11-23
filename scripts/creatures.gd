@@ -57,6 +57,13 @@ signal attack_started(i: int)                ## T100: Ausholen beginnt
 signal attack_struck(i: int, hit: bool)      ## T100: Schlag; hit = Spieler getroffen (Herz abgezogen)
 signal hit_landed(i: int, killed: bool, pos: Vector3)   ## T61: Treffer (fuer Klang)
 
+## T133: Hub-Betrieb. Ist der Hub verbunden und fuehrt die Kreaturen (hub_mode), laeuft die KI im Hub (revierweise, 10 Hz); der Client zeigt nur an: er gleitet
+## zu den gemeldeten Stellen (HUB_SPEED m/s hoechstens), setzt die Hoehe aus dem Gelaende und spielt die Angriffsanimation nach. Zuhauen wird beim Hub angefragt.
+signal strike_request(i: int, damage: int)
+const HUB_SPEED := 6.0
+var hub_mode := false
+var _dmg_ts := {}           ## i -> Zeit (ms) der letzten cdamage-Meldung (kann dem Zustandsstrom um einen Takt vorauslaufen)
+var _strike_pending := {}   ## i -> Sekunden seit Beginn des Schlags ohne cdamage (dann "daneben")
 var _bars: Array[MeshInstance3D] = []
 var _ppos := Vector3(INF, 0, INF)   ## Spielerposition des letzten advance (fuer die Lebensanzeige nach einem Treffer)
 var _sources: Array = []         ## Lichtquellen des letzten Bildes: [{pos: Vector3, r: float}]
@@ -85,6 +92,89 @@ func generate(seed_v: int) -> int:
 			list.append({"home": home, "pos": p, "yaw": a, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": HP, "rng": rng, "respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0})
 	_rebuild()
 	return list.size()
+
+## T133: Daten fuer den Hub (creature_init): je Kreatur Heimat, Startpunkt, Blick und ein Begehbarkeitsraster (19 x 19 Zellen a 2 m um die Heimat: Land ueber Wasser,
+## ebenes Gelaende, nicht in Ruinenmauern). Der Hub kennt kein Gelaende und bewegt die Kreaturen darauf.
+const GRID_N := 19
+const GRID_CELL := 2.0
+
+func export_for_hub() -> Array:
+	var out := []
+	for cr in list:
+		var home: Vector3 = cr["home"]
+		var pos: Vector3 = cr["pos"]
+		out.append({"hx": snappedf(home.x, 0.01), "hz": snappedf(home.z, 0.01), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(float(cr["yaw"]), 0.001), "grid": _walk_grid(home)})
+	return out
+
+func _walk_grid(home: Vector3) -> String:
+	var s := ""
+	for cz in GRID_N:
+		for cx in GRID_N:
+			var x := home.x + (float(cx) + 0.5 - GRID_N / 2.0) * GRID_CELL
+			var z := home.z + (float(cz) + 0.5 - GRID_N / 2.0) * GRID_CELL
+			var ok := terrain.above_water_at(x, z) >= 0.5
+			if ok:
+				var h := terrain.height_at(x, z)
+				for d in [Vector2(GRID_CELL, 0), Vector2(-GRID_CELL, 0), Vector2(0, GRID_CELL), Vector2(0, -GRID_CELL)]:
+					if absf(terrain.height_at(x + d.x, z + d.y) - h) > GRID_CELL * 1.0:
+						ok = false   # steiler als 45 Grad
+						break
+			if ok and ruins != null:
+				var q := ruins.push_out(Vector2(x, z), terrain.height_at(x, z), BODY_R, 1.0, 0.3)
+				ok = q.distance_to(Vector2(x, z)) < 0.01
+			s += "1" if ok else "0"
+	return s
+
+## T133: Stand vom Hub: Eintraege [i, x, z, yaw, state, atk, hp]. `full`: alle sofort an die Stelle setzen (Beitritt, Wiederverbinden); sonst gleiten.
+func apply_hub(entries: Array, full: bool = false) -> void:
+	for e in entries:
+		var i := int(e[0])
+		if i < 0 or i >= list.size():
+			continue
+		var cr := list[i]
+		var st := StringName(str(e[4]))
+		var atk := StringName(str(e[5]))
+		cr["tx"] = float(e[1])
+		cr["tz"] = float(e[2])
+		cr["yaw"] = float(e[3])
+		if atk != cr["atk"]:
+			cr["at"] = 0.0
+			if atk == &"windup":
+				attack_started.emit(i)
+			elif atk == &"strike" and Time.get_ticks_msec() - int(_dmg_ts.get(i, -10000)) > 400:
+				_strike_pending[i] = 0.0
+		cr["state"] = st
+		cr["atk"] = atk
+		cr["hp"] = int(e[6])
+		if full or st == &"dead":
+			cr["pos"] = Vector3(float(e[1]), terrain.height_at(float(e[1]), float(e[2])), float(e[2]))
+	_sync()
+
+## T133: Treffer-Ergebnis vom Hub (an alle in der Naehe): HP uebernehmen, Aufblitzen und Klang.
+func on_hub_hit(i: int, hp: int, killed: bool, x: float, z: float) -> void:
+	if i < 0 or i >= list.size():
+		return
+	var cr := list[i]
+	cr["hp"] = hp
+	cr["flash"] = FLASH_S
+	if killed:
+		cr["state"] = &"dead"
+		cr["atk"] = &""
+	else:
+		cr["state"] = &"stun"
+		cr["atk"] = &""
+	cr["tx"] = x
+	cr["tz"] = z
+	_sync()
+	_update_bars(_ppos)
+	hit_landed.emit(i, killed, Vector3(x, terrain.height_at(x, z), z))
+
+## T133: Der Hub meldet: Kreatur i hat MICH getroffen. Herz abziehen (Licht und Lebenspunkte kennt nur der Client).
+func on_hub_damage(i: int, ppos: Vector3) -> void:
+	_strike_pending.erase(i)
+	_dmg_ts[i] = Time.get_ticks_msec()
+	var hurt: bool = vitals != null and not _in_light(Vector2(ppos.x, ppos.z)) and vitals.damage(1)
+	attack_struck.emit(i, hurt)
 
 func alive_count() -> int:
 	var c := 0
@@ -137,6 +227,9 @@ func _walk(cr: Dictionary, ang: float, dist: float) -> bool:
 func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 	_sources = sources
 	_ppos = ppos
+	if hub_mode:
+		_advance_hub(dt, ppos)
+		return
 	var is_night := night >= NIGHT_ACTIVE
 	for cr in list:
 		cr["flash"] = maxf(float(cr["flash"]) - dt, 0.0)
@@ -212,6 +305,30 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 			var sp := SPEED_NIGHT if is_night else SPEED_DAY
 			if not _walk(cr, cr["yaw"], sp * dt):
 				cr["yaw"] += 1.9
+	_sync()
+	_update_bars(ppos)
+
+## T133: Anzeige im Hub-Betrieb: zu den vom Hub gemeldeten Stellen gleiten (kein Sprung groesser als HUB_SPEED * dt), Angriffsphasen laufen mit.
+func _advance_hub(dt: float, ppos: Vector3) -> void:
+	for i in list.size():
+		var cr := list[i]
+		cr["flash"] = maxf(float(cr["flash"]) - dt, 0.0)
+		if cr["state"] == &"dead":
+			continue
+		if cr.has("tx"):
+			var pos: Vector3 = cr["pos"]
+			var to := Vector2(float(cr["tx"]) - pos.x, float(cr["tz"]) - pos.z)
+			var step := minf(to.length(), HUB_SPEED * dt)
+			if to.length() > 0.001:
+				var q := Vector2(pos.x, pos.z) + to.normalized() * step
+				cr["pos"] = Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
+		if cr["atk"] != &"":
+			cr["at"] += dt
+	for i in _strike_pending.keys():
+		_strike_pending[i] += dt
+		if _strike_pending[i] > 0.25:   # der Hub hat keinen Treffer auf mich gemeldet: daneben (oder ein anderer Spieler war das Ziel)
+			_strike_pending.erase(i)
+			attack_struck.emit(i, false)
 	_sync()
 	_update_bars(ppos)
 
@@ -346,7 +463,10 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 		best = i
 		best_d = d
 	if best >= 0:
-		hit(best, damage, origin)
+		if hub_mode:
+			strike_request.emit(best, damage)   # T133: der Hub entscheidet (Reichweite, Schaden) und verteilt HP und Erlegen an alle
+		else:
+			hit(best, damage, origin)
 	return best
 
 # ---------------------------------------------------------------- Zeichnen
