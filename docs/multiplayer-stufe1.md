@@ -56,3 +56,14 @@ weitergespielt und beim nächsten Verbinden hochgeladen.
   Der `_offline_try`-Zweig entfällt: Offline-Spiel ohne Verbindung schreibt den Einzelspieler-Stand und wird nie hochgeladen.
 - `tools/join_check.sh` (24 Prüfungen) prüft Fremd-Seed, savegame.json mit passendem Seed, Marke bei Autosave/F5 und getrennte Dateien je Server/Welt.
   Hinweis: Mit laufendem Hub hält dieser die Sperre der Welt (T114) — `join_check` deshalb gegen einen eigenen Server (`PROCWORLD_URL=...`) fahren.
+
+## Nachtrag T116 (23.11.2026) — Revision statt Vertrauen
+- Server: `rev` je Welt (0 = leer, +1 bei jedem Schreiben, auch durch den Hub), in `GET /meta` und als Header `X-Rev` bei `GET /save`.
+  `PUT /save` verlangt `If-Match: <rev>`: fehlt er → 428, weicht er ab → 409 „Stand veraltet" (Server-Stand bleibt).
+- `POST /lease` holt nur (nie ein stilles Verlängern, auch nicht mit eigenem Token → 409); `POST /lease/renew` verlängert nur mit gültigem Token,
+  sonst 410 „Sperre abgelaufen". Ein neues Token gibt es nur über meta → Sperre → Stand laden.
+- Client: `WorldLink.rev` (bei Download/Upload nachgeführt, If-Match), bei 403/409/410 Sperre freigeben, Token löschen und „Verbindung zur Welt verloren -
+  lokal weiter" zeigen; Dirty-Marke bleibt.
+- `history/` wird zeitbasiert ausgedünnt (höchstens 10, je Kalenderstunde bleibt nach Möglichkeit einer; ältester Stand einer mehrfach vertretenen Stunde fällt zuerst).
+- Tests: `procworld-server/tools/rev_test.py` (A/B-Szenario, renew, history), `world_server_test.sh` (jetzt mit If-Match, 24 Prüfungen), `tools/join_check.sh` (31 Prüfungen).
+  **Beide Dienste neu starten.** Alte Clients ohne `If-Match` bekommen 428.

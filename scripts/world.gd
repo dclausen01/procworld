@@ -400,8 +400,12 @@ func _upload(d: Dictionary) -> bool:
 	while true:
 		var r: Dictionary = await link.upload(d)
 		ok = r["ok"]
-		_toast("Auf Server hochgeladen" if ok else "Hochladen fehlgeschlagen: " + str(r["error"]))
-		WorldJoin.mark_dirty(link.base_url, link.welt, not ok)
+		if ok:
+			_toast("Auf Server hochgeladen")
+			WorldJoin.mark_dirty(link.base_url, link.welt, false)
+		else:
+			await _connection_lost(r)
+			_up_next = {}
 		if _up_next.is_empty():
 			break
 		d = _up_next
@@ -409,10 +413,22 @@ func _upload(d: Dictionary) -> bool:
 	_up_busy = false
 	return ok
 
+## T116: 403 (keine Sperre), 409 (Stand veraltet), 410 (Sperre abgelaufen): die Verbindung zur Welt ist weg. Sperre freigeben (falls es noch
+## geht), Token loeschen, lokal weiterspielen. Die Dirty-Marke bleibt, damit beim naechsten Verbinden nachgefragt wird.
+func _connection_lost(r: Dictionary) -> void:
+	var st := int(r["status"])
+	if st == 403 or st == 409 or st == 410:
+		var why := "Stand veraltet" if st == 409 else str(r["error"])
+		_toast("Verbindung zur Welt verloren - lokal weiter (%s)" % why)
+		await link.release()   # best effort; setzt token = ""
+		link.token = ""
+	else:
+		_toast("Hochladen fehlgeschlagen: " + str(r["error"]))
+
 func _renew_lease() -> void:
 	var r: Dictionary = await link.renew()
 	if not r["ok"]:
-		_toast("Sperre verloren (%s) - Hochladen nicht mehr moeglich" % str(r["error"]))
+		await _connection_lost(r)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:

@@ -75,6 +75,8 @@ func _initialize() -> void:
 	root.add_child(seeder)
 	seeder.configure(url, welt, pw, "Vorbereitung")
 	var sa: Dictionary = await seeder.acquire()
+	var sm: Dictionary = await seeder.meta()
+	seeder.rev = int(sm["data"].get("rev", 0)) if sm["ok"] else 0   # T116: Revision des vorhandenen Standes
 	var su: Dictionary = await seeder.upload(d0)
 	await seeder.release()
 	check("Basisstand auf dem Server", sa["ok"] and su["ok"], str(su["error"]))
@@ -180,6 +182,19 @@ func _initialize() -> void:
 	check("F5 mit Upload loescht sie wieder", not WorldJoin.is_dirty(url, welt), "")
 	# e) Dateiname haengt an URL und Welt
 	check("Welt-Datei je Server und Welt getrennt", WorldJoin.cache_path("http://a:1", "x") != WorldJoin.cache_path("http://b:1", "x") and WorldJoin.cache_path("http://a:1", "x") != WorldJoin.cache_path("http://a:1", "y"), WorldJoin.cache_path(url, welt))
+	# f) T116: veraltete Revision -> 409, Verbindung gilt als verloren (Sperre frei, Token weg), Server-Stand bleibt
+	var srv_before: Dictionary = await ctrl.download()
+	w3.link.rev -= 1
+	await w3.save_game()
+	await settle(w3)
+	var srv_after: Dictionary = await ctrl.download()
+	check("veraltete Revision: Upload abgelehnt, HUD meldet es", not w3.link.has_lease() and "verloren" in w3.ui._flash and "veraltet" in w3.ui._flash, w3.ui._flash)
+	check("Server-Stand unveraendert (Revision und Bytes)", srv_before["ok"] and srv_after["ok"] and ctrl.rev >= 1 and (srv_before["raw"] as PackedByteArray) == (srv_after["raw"] as PackedByteArray), "rev %d" % ctrl.rev)
+	var rn: Dictionary = await w3.link.renew()
+	check("renew ohne Token -> 410", int(rn["status"]) == 410, str(rn["error"]))
+	check("Sperre ist frei (Client hat sie abgegeben)", not (await ctrl.meta())["data"]["gesperrt"], "")
+	check("Dirty-Marke bleibt (lokaler Stand ungesichert)", WorldJoin.is_dirty(url, welt), "")
+	WorldJoin.mark_dirty(url, welt, false)
 	await w3.quit_clean()
 	m = await ctrl.meta()
 	check("am Ende frei", m["ok"] and not m["data"]["gesperrt"], "")
