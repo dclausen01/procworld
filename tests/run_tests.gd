@@ -63,6 +63,7 @@ func _initialize() -> void:
 	_test_hand_view_shader()
 	await _test_map_live_marker()
 	_test_round_peaks()
+	await _test_special_hud()
 	_test_variety()
 	_test_door_press()
 	_test_bevel()
@@ -7803,3 +7804,69 @@ func _test_round_peaks() -> void:
 	(old_save["gen"] as Dictionary).erase("peak_round")
 	_expect(is_equal_approx(Savegame.gen_peak_round(d), 1.0) and is_equal_approx(Savegame.gen_peak_round(old_save), 0.0), "T103: Gipfelform im Spielstand (%.1f / alt %.1f)" % [Savegame.gen_peak_round(d), Savegame.gen_peak_round(old_save)])
 	print("INFO T103: Hochlagen %d -> %d Zellen, > 55 Grad %.1f %% -> %.1f %% (%.0f %%), Gipfelkruemmung %.3f -> %.3f /m, Gipfel %d -> %d" % [so["high_cells"], sn["high_cells"], so["over55"] * 100.0, sn["over55"] * 100.0, drop * 100.0, so["curvature"], sn["curvature"], so["peaks"], sn["peaks"]])
+
+
+## T104: Sonderstoffe im HUD und Panel: Zeile nur mit Bestand, Eiskristall aus echter Ernte erscheint mit Menge 1, Rezept nennt "Eiskristall 1" bei Bedarf,
+## HUD bleibt bei 1120 px Breite im Bild.
+func _test_special_hud() -> void:
+	var svp := SubViewport.new()
+	svp.size = Vector2i(1120, 720)
+	root.add_child(svp)
+	await process_frame
+	var w := _sg_world(1337)
+	var g: Gathering = w["g"]
+	var inv: Inventory = w["inv"]
+	var b: Builder = w["b"]
+	var player: PlayerController = w["pl"]
+	var ui := GameUi.new()
+	svp.add_child(ui)
+	ui.setup(inv, b, player, g)
+	await _settle(3)
+	inv.items = {}
+	ui._refresh(true)
+	_expect(not ui._special_bar.visible, "T104: Sonderzeile ohne Sonderstoffe sichtbar")
+	# echte Ernte: Fels in der Hoehe im Winter
+	var winter := -1.0
+	for d in range(0, 100):
+		if Seasons.available(&"ice", float(d)):
+			winter = float(d)
+			break
+	var stone := -1
+	for i in g.kinds.size():
+		if g.kinds[i] == &"stone" and g.positions[i].y >= Gathering.ICE_MIN_H:
+			stone = i
+			break
+	_expect(winter >= 0.0 and stone >= 0, "T104: kein Winter/Eisfels gefunden")
+	g.season_day = winter
+	g.regrow_at[stone] = 0.0
+	g.harvest_id(stone)
+	ui._refresh(false)
+	var box := ui._special_boxes[&"ice"] as Control
+	_expect(inv.count(&"ice") == 1 and ui._special_bar.visible and box.visible and (ui._special_labels[&"ice"] as Label).text == "1", "T104: Eiskristall %d, Zeile sichtbar %s, Text '%s'" % [inv.count(&"ice"), ui._special_bar.visible, (ui._special_labels[&"ice"] as Label).text])
+	_expect(not (ui._special_boxes[&"resin"] as Control).visible and not (ui._special_boxes[&"honey"] as Control).visible, "T104: Zeilen ohne Bestand sichtbar")
+	# alle vier: im HUD vollstaendig im Bild (1120 px)
+	inv.items = {&"resin": 12, &"honey": 3, &"mushroom": 25, &"ice": 7, &"wood": 40, &"stone": 40, &"fiber": 40, &"wax": 9}
+	ui._refresh(false)
+	await _settle(2)
+	var br := ui._special_bar.get_global_rect()
+	var rr := ui._res_bar.get_global_rect()
+	_expect(br.position.x >= 0.0 and br.end.x <= 1120.0 and rr.end.x <= 1120.0 and br.size.x > 100.0, "T104: Sonderzeile %s, Grundstoffzeile %s bei 1120 px" % [str(br), str(rr)])
+	var sr := ui._status.get_global_rect()
+	_expect(sr.position.y >= br.end.y - 1.0, "T104: Status ueberlappt Sonderzeile (%s / %s)" % [str(sr), str(br)])
+	# Panel: Zeile je Sonderstoff mit Menge
+	ui.open_panel()
+	await _settle(3)
+	var found := 0
+	for sm in GameUi.SEASONAL_MATS:
+		var row := ui._inv_box.get_node_or_null("Special_" + String(sm))
+		if row != null:
+			found += 1
+	_expect(found == 4, "T104: Panelzeilen fuer Sonderstoffe %d von 4" % found)
+	inv.items = {&"wood": 5}
+	ui._refresh(true)
+	_expect(ui._inv_box.get_node_or_null("Special_ice") == null and not ui._special_bar.visible, "T104: Panelzeile ohne Bestand sichtbar")
+	# Rezept mit Sonderstoff: "Fehlt: Eiskristall 1"
+	var rec := {"id": &"t104", "cost": {&"ice": 1}, "unlock": {}}
+	_expect(GameUi.state_text(rec, inv) == "Fehlt: Eiskristall 1" + Seasons.season_note(&"ice"), "T104: Rezepttext '%s'" % GameUi.state_text(rec, inv))
+	print("INFO T104: Sonderzeile %s bei 1120 px (Grundstoffzeile endet bei %.0f), Rezepttext '%s'" % [str(br), rr.end.x, GameUi.state_text(rec, inv)])
+	svp.queue_free()

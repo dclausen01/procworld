@@ -3199,6 +3199,13 @@ Abnahme:
 - HUD bleibt bei 1120 px Breite vollständig im Bild.
 - Render `81_hud_specials`.
 
+### T104 Bericht
+
+**Ursache:** Im HUD gab es nur Holz/Stein/Faser/Wachs; die Sonderstoffe (`SEASONAL_MATS`: Harz, Honig, Pilz, Eiskristall) standen nirgends, im Panel nur als Textzeile „Saisonal: …“ ohne Symbol.
+**Aenderung (`game_ui.gd`):** (1) HUD: eigene Zeile `SpecialBar` unter den Grundstoffen (Symbol 24 px + Menge, gleiche Symbole wie in den Kostenzeilen); je Stoff nur sichtbar, wenn Bestand > 0, die ganze Zeile nur, wenn es irgendeinen gibt; Status und Aufgabenkarte ruecken dann um 34 px nach unten. (2) Panel: statt der Textzeile eine Zeile je Sonderstoff (`Special_<id>`, Symbol 32 px, Name, Menge), nur mit Bestand. (3) Rezepte: `missing_text` nannte Sonderstoffe schon („Fehlt: Eiskristall 1 (nur Winter)“), geprueft und im Test festgehalten.
+**Messung** (`_test_special_hud`, SubViewport 1120 x 720): ohne Sonderstoffe Zeile unsichtbar; echte Ernte eines Eisfelses im Winter (`harvest_id`) -> Eiskristall 1, Zeile sichtbar, Text „1“, andere Stoffe unsichtbar; alle vier: Sonderzeile (16, 46) 234 x 28, Grundstoffzeile endet bei x = 309, beide innerhalb 1120 px; Status ueberlappt die Zeile nicht; Panelzeilen 4 von 4, ohne Bestand weg; Rezepttext „Fehlt: Eiskristall 1 (nur Winter)“. Echtbild `tools/hud_specials_check.sh` -> `81_hud_specials.png` (1120 x 720; Harz 2, Honig 3, Pilz 5, Eiskristall 1; Zeile 2144 Pixel verschieden von `81_hud_specials_none.png`). `tools/test.sh` gruen.
+**Grenzen:** Die Symbole der Sonderstoffe sind kleine Kugeln (Harz orange, Honig gelb, Pilz braun, Eis hellblau) und nur ueber die Farbe zu unterscheiden; keine Namen im HUD (Name steht im Panel).
+
 ## T105 — Boot: Ruder seitlich und aufnehmbar
 
 Befund: Zwei Leisten schweben parallel zum Bootskörper (sollen Ruder sein), und

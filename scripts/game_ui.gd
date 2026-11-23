@@ -40,6 +40,9 @@ var mouse_captured := true
 
 var _res_bar: HBoxContainer
 var _res_labels := {}
+var _special_bar: HBoxContainer   ## T104: Sonderstoffe (Harz, Honig, Pilz, Eiskristall) in einer eigenen Zeile, nur mit Bestand
+var _special_labels := {}
+var _special_boxes := {}
 var _status: Label
 var _quest_label: Label
 var _hint: Label
@@ -190,6 +193,26 @@ func _build_resource_bar() -> void:
 		box.add_child(l)
 		_res_labels[m] = l
 		_res_bar.add_child(box)
+	_special_bar = HBoxContainer.new()   # T104: unter den Grundstoffen, nur sichtbar, wenn etwas davon im Besitz ist
+	_special_bar.name = "SpecialBar"
+	_special_bar.position = Vector2(16, 46)
+	_special_bar.add_theme_constant_override("separation", 16)
+	_special_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_special_bar.visible = false
+	add_child(_special_bar)
+	for sm in SEASONAL_MATS:
+		var sbox := HBoxContainer.new()
+		sbox.name = String(sm)
+		sbox.add_theme_constant_override("separation", 5)
+		sbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sbox.add_child(_mat_icon(sm, 24))
+		var sl := Label.new()
+		_style_label(sl, 20, COL_SELECT)
+		sbox.add_child(sl)
+		sbox.visible = false
+		_special_labels[sm] = sl
+		_special_boxes[sm] = sbox
+		_special_bar.add_child(sbox)
 	_status = Label.new()
 	_style_label(_status, 16, COL_TEXT)
 	_status.position = Vector2(16, 52)
@@ -433,6 +456,16 @@ func _signature() -> String:
 func _refresh(force: bool) -> void:
 	for m in MATERIALS:
 		(_res_labels[m] as Label).text = str(inventory.count(m))
+	var any_special := false
+	for sm in SEASONAL_MATS:
+		var cnt := inventory.count(sm)
+		(_special_labels[sm] as Label).text = str(cnt)
+		(_special_boxes[sm] as Control).visible = cnt > 0
+		any_special = any_special or cnt > 0
+	_special_bar.visible = any_special
+	var drop := 34.0 if any_special else 0.0   # Status und Aufgabe ruecken eine Zeile nach unten
+	_status.position.y = 52.0 + drop
+	_quest_label.position.y = 84.0 + drop
 	var msg := ""
 	if builder.active and builder.message != "":
 		msg = builder.message
@@ -533,16 +566,24 @@ func _rebuild_panel() -> void:
 		v.add_child(c)
 		row.add_child(v)
 		_inv_box.add_child(row)
-	var seasonal := []
-	for sm in SEASONAL_MATS:
-		if inventory.count(sm) > 0:
-			seasonal.append("%s %d" % [MAT_NAMES[sm], inventory.count(sm)])
-	if not seasonal.is_empty():
-		var sl := Label.new()   # T76: Zusatzstoffe getrennt von Holz/Stein/Faser, ohne Grundlimit
-		sl.name = "SeasonalInv"
-		sl.text = "Saisonal: " + "   ".join(seasonal)
-		_style_label(sl, 15, COL_SELECT)
-		_inv_box.add_child(sl)
+	for sm in SEASONAL_MATS:   # T104: Zusatzstoffe mit Symbol und Menge, nur mit Bestand (ohne Grundlimit, getrennt von Holz/Stein/Faser)
+		if inventory.count(sm) <= 0:
+			continue
+		var srow := HBoxContainer.new()
+		srow.name = "Special_" + String(sm)
+		srow.add_theme_constant_override("separation", 10)
+		srow.add_child(_mat_icon(sm, 32))
+		var sv := VBoxContainer.new()
+		var sn := Label.new()
+		sn.text = MAT_NAMES[sm]
+		_style_label(sn, 15, COL_DIM)
+		var sc := Label.new()
+		sc.text = str(inventory.count(sm))
+		_style_label(sc, 22, COL_SELECT)
+		sv.add_child(sn)
+		sv.add_child(sc)
+		srow.add_child(sv)
+		_inv_box.add_child(srow)
 	if inventory.capacity() >= 0:
 		var capl := Label.new()
 		capl.name = "CapInfo"
