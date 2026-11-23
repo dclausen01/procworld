@@ -158,3 +158,17 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
 - **T120:** Fehlt `cell`, bildet der Hub den Schlüssel selbst (`hub.cell_key`: Art aus `modules.json`, Zelle in 0,5/0,25 m, Drehung mod 2 nur bei Wänden, Rundung „halbe Werte weg von Null" wie GDScript
   `roundi`); bei `replace` aus Stelle und Drehung des alten Moduls. Ein vorhandenes, aber ungültiges `cell` bleibt ein Fehler. `tools/cell_key_check.sh` (Spiel) vergleicht
   `Builder.cell_key` mit `hub.cell_key` an 64 Fällen inklusive Rundungskanten: keine Abweichung.
+
+## Stand T129 (23.11.2026) — Hub über TLS (Tailscale-Funnel)
+- **Funnel:** `tcp://hermes-server.tail471c97.ts.net:10000`, TLS-terminiert, weiter auf `100.73.221.90:8766` (der Hub selbst bleibt Klartext).
+  Abschalten: `tailscale funnel --tls-terminated-tcp=10000 off`. Status: `tailscale funnel status`.
+- **Adresse im Menü** (Feld „Adresse" bei „Gleichzeitig spielen (Hub)"):
+  - Funnel (ohne Tailnet): `tls://hermes-server.tail471c97.ts.net` (Port ohne Angabe 10000). Jede Adresse mit Port 10000 gilt ebenfalls als TLS.
+  - Tailnet, unverändert Klartext: `100.73.221.90:8766` (oder `host:8766`).
+- **Client:** `HubLink` wickelt den Socket in `StreamPeerTLS` (SNI und Namensprüfung = Hostname, bei einer IP-Adresse der Funnel-Name
+  `hermes-server.tail471c97.ts.net`). Das Zertifikat wird immer geprüft (System-/Godot-Zertifizierungsstellen), nichts ist abgeschaltet.
+  Passt der Name nicht (oder ist das Zertifikat nicht vertrauenswürdig): Menümeldung „Hub: Zertifikat passt nicht zu <Name> (oder ist nicht vertrauenswuerdig)";
+  das Spiel bleibt startbar (Einzelspieler, anderes Ziel). Godots mbedtls meldet Namens- und Vertrauensfehler beide als `STATUS_ERROR`, daher der Doppeltext.
+- **Prüfstand:** `PROCWORLD_TLS_CA=<datei>` fügt eine zusätzliche Zertifizierungsstelle hinzu (nur dafür gedacht, die Prüfung bleibt an).
+  `TLS=1 tools/mp_check.sh` fährt `mp_check` über `tools/tls_proxy.py` (TLS-Terminator wie der Funnel) mit eigener Test-CA und Zertifikat für den Funnel-Namen.
+  `tools/tls_check.gd` (`godot --headless --script res://tools/tls_check.gd`) macht Handshake + `join` gegen den echten Funnel.

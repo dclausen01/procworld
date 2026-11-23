@@ -94,13 +94,17 @@ static func describe(r: Dictionary) -> String:
 static func hub_endpoint(text: String) -> Array:
 	var t := text.strip_edges()
 	var has_scheme := t.contains("://")
+## T129: Port des Tailscale-Funnels (TLS-terminiert); dieser Port und das Schema tls:// bedeuten verschluesselt.
+const TLS_PORT := 10000
+
 	if has_scheme:
+## T129: "tls://host[:port]" (Port ohne Angabe 10000) und jede Adresse mit Port 10000 sind verschluesselt. Rueckgabe [host, port, tls].
 		t = t.substr(t.find("://") + 3)
 	t = t.split("/")[0]
 	var host := t
-	var port := 8766
+	var port := TLS_PORT if scheme == "tls" else 8766
 	if t.contains(":"):
 		host = t.get_slice(":", 0)
-		if not has_scheme:
+		if not has_scheme or scheme == "tls":
 			port = int(t.get_slice(":", 1))
-	return [host, port]
+	return [host, port, scheme == "tls" or port == TLS_PORT]

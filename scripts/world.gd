@@ -518,11 +518,11 @@ var _hub_welcome := {}
 
 ## Verbinden mit dem Hub (vor dem Bau der Welt): bei Erfolg gehoert die Weltform dem Hub, der lokale Spielerstand
 ## (Inventar, Position) wird aus der eigenen Datei der Welt geladen, wenn er zu dessen Seed passt. {ok, msg}.
-func _hub_connect(host: String, port: int, who: String, welt: String, pw: String) -> Dictionary:
+func _hub_connect(host: String, port: int, who: String, welt: String, pw: String, tls := false) -> Dictionary:
 	var h := HubLink.new()
 	add_child(h)
-	h.open(host, port, who, welt, pw, {"seed": config.world_seed, "gen": Savegame.gen_of(config)}, WorldJoin.player_id())
-	var r: Dictionary = await h.wait_welcome(6.0)
+	h.open(host, port, who, welt, pw, {"seed": config.world_seed, "gen": Savegame.gen_of(config)}, WorldJoin.player_id(), tls)
+	var r: Dictionary = await h.wait_welcome(8.0 if tls else 6.0)
 	if not r["ok"]:
 		h.queue_free()
 		return {"ok": false, "msg": "Hub: %s" % r["reason"]}
@@ -554,7 +554,7 @@ func _hub_cli(cli: PackedStringArray, hi: int) -> bool:
 	var welt := _cli_val(cli, "--join-welt", cfg["welt"])
 	var pw := _cli_val(cli, "--join-pw", OS.get_environment("PROCWORLD_PW"))
 	var who := _cli_val(cli, "--join-name", cfg["name"])
-	var r: Dictionary = await _hub_connect(ep[0], ep[1], who, welt, pw)
+	var r: Dictionary = await _hub_connect(ep[0], ep[1], who, welt, pw, ep[2])
 	_join_note = r["msg"]
 	if not r["ok"]:
 		_menu_msg = r["msg"]
@@ -845,7 +845,7 @@ func _start_menu() -> void:
 			config.apply_preset([&"klein", &"archipel", &"archipel_gross"][preset.selected])   # falls die Hub-Welt noch leer ist: diese Form und dieser Seed
 			config.world_seed = Savegame.parse_seed(seed_edit.text)
 			var ep := WorldJoin.hub_endpoint(url_edit.text)
-			r = await _hub_connect(ep[0], ep[1], name_edit.text.strip_edges(), welt_edit.text.strip_edges(), pw_edit.text)
+			r = await _hub_connect(ep[0], ep[1], name_edit.text.strip_edges(), welt_edit.text.strip_edges(), pw_edit.text, ep[2])
 		else:
 			r = await _join_connect(url_edit.text, welt_edit.text.strip_edges(), pw_edit.text, name_edit.text.strip_edges(), ask)
 		join_btn.disabled = false

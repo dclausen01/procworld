@@ -12,7 +12,7 @@ godot --headless --path . --import >/dev/null 2>&1 || true
 exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"; flock 9
 D=$(mktemp -d); S=$D/sync; mkdir -p "$S" "$D/data" "$D/ua" "$D/ub"
 START=$(date +%s); PIDS=()
-cleanup() { for p in "${PIDS[@]}" ${HUBPID:-}; do kill "$p" 2>/dev/null; done; }
+cleanup() { for p in "${PIDS[@]}" ${HUBPID:-} ${PROXYPID:-}; do kill "$p" 2>/dev/null; done; }
 trap cleanup EXIT
 fail() { echo "MP FEHLER: $1"; for f in a b; do echo "--- Client $f (Auszug)"; grep -E 'CHECK|SCRIPT ERROR|Parse Error|FEHLER' "$D/$f.log" | tail -25; done; tail -8 "$D/hub.log"; exit 1; }
 wait_mark() { local n=$1 lim=${2:-60}; while [ ! -e "$S/$n" ]; do sleep 0.2; [ $(( $(date +%s) - START )) -gt 115 ] && fail "Zeitueberschreitung (115 s) bei $n"; done; }
@@ -21,9 +21,20 @@ client() { # rolle name datadir; A laeuft ohne Bildschirm (headless), B mit Bild
   local run=(xvfb-run -a -s "-screen 0 960x540x24" godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 960x540)
   [ "$1" = a ] && run=(godot --headless --path . --audio-driver Dummy)
   LP_NUM_THREADS=3 XDG_DATA_HOME=$2 timeout 110 "${run[@]}" \
-    --script res://tools/mp_check.gd -- --seed 1337 --role "$1" --hub 127.0.0.1:$PORT --join-welt testwelt --join-pw test --join-name "$3" --sync "$S" > "$D/$1.log" 2>&1 &
+    --script res://tools/mp_check.gd -- --seed 1337 --role "$1" --hub $HUBADDR --join-welt testwelt --join-pw test --join-name "$3" --sync "$S" > "$D/$1.log" 2>&1 &
   PIDS+=($!); }
 
+HUBADDR=127.0.0.1:$PORT
+if [ "${TLS:-0}" = 1 ]; then   # T129: Clients A und B sprechen TLS ueber einen Terminator (wie der Funnel); Zertifikat fuer den Funnel-Namen, eigene CA nur hier
+  TP=$((PORT+1))
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$D/ca.key" -out "$D/ca.pem" -subj "/CN=procworld-test-ca" -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" >/dev/null 2>&1
+  openssl req -newkey rsa:2048 -nodes -keyout "$D/srv.key" -out "$D/srv.csr" -subj "/CN=hermes-server.tail471c97.ts.net" >/dev/null 2>&1
+  printf 'subjectAltName=DNS:hermes-server.tail471c97.ts.net\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n' > "$D/ext.cnf"
+  openssl x509 -req -in "$D/srv.csr" -CA "$D/ca.pem" -CAkey "$D/ca.key" -CAcreateserial -days 2 -extfile "$D/ext.cnf" -out "$D/srv.pem" >/dev/null 2>&1
+  python3 tools/tls_proxy.py $TP $PORT "$D/srv.pem" "$D/srv.key" 2>>"$D/proxy.log" & PROXYPID=$!
+  export PROCWORLD_TLS_CA="$D/ca.pem"
+  HUBADDR=tls://127.0.0.1:$TP
+fi
 start_hub
 client a "$D/ua" Anna
 client b "$D/ub" Ben

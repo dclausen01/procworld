@@ -24,6 +24,12 @@ var create := {}          ## {seed, gen} fuer eine noch leere Welt
 var my_id := -1
 var online := false
 var last_welcome := {}
+## T129: TLS (Tailscale-Funnel). Das Zertifikat wird immer geprueft; Namensprobe gegen `tls_name`.
+const FUNNEL_NAME := "hermes-server.tail471c97.ts.net"
+var use_tls := false
+var tls_name := ""         ## Name fuer SNI und Zertifikatspruefung (leer: der Host, bei einer IP-Adresse der Funnel-Name)
+var _tls_ca: X509Certificate = null   ## nur Pruefstand: PROCWORLD_TLS_CA (Datei) fuegt eine eigene Zertifizierungsstelle HINZU; die Pruefung bleibt an
+var tls_error := ""        ## letzter TLS-Fehler (Text fuers Menue), leer = keiner
 var _thread: Thread
 var _mutex := Mutex.new()
 var _in: Array = []
@@ -32,8 +38,21 @@ var _run := false
 var _welcomed_once := false
 var _stopped := true
 
-func open(h: String, p: int, who: String, world: String, pw: String, create_args: Dictionary, player_pid: String = "") -> void:
+## Name, gegen den das Zertifikat geprueft wird: ein Hostname gilt selbst, bei einer IP-Adresse (Tailnet-IP zum Funnel) der Funnel-Name.
+static func cert_name_for(h: String) -> String:
+	return FUNNEL_NAME if h.is_valid_ip_address() else h
+
+func open(h: String, p: int, who: String, world: String, pw: String, create_args: Dictionary, player_pid: String = "", tls := false, cert_name := "") -> void:
 	close()
+	use_tls = tls
+	tls_name = cert_name if cert_name != "" else cert_name_for(h)
+	tls_error = ""
+	_tls_ca = null
+	var ca_path := OS.get_environment("PROCWORLD_TLS_CA")
+	if tls and ca_path != "":
+		var ca := X509Certificate.new()
+		if ca.load(ca_path) == OK:
+			_tls_ca = ca
 	host = h
 	port = p
 	player_name = who
@@ -90,6 +109,8 @@ func _net_loop() -> void:
 	var last_rx := Time.get_ticks_msec()
 	var next_try := Time.get_ticks_msec()
 	var started := false
+	var tls: StreamPeerTLS = null
+	var io: StreamPeer = null
 	while _run:
 		var now := Time.get_ticks_msec()
 		if not started or (tcp.get_status() in [StreamPeerTCP.STATUS_NONE, StreamPeerTCP.STATUS_ERROR] and now >= next_try) \
@@ -97,6 +118,8 @@ func _net_loop() -> void:
 			if started:
 				tcp.disconnect_from_host()
 			tcp = StreamPeerTCP.new()
+			tls = null
+			io = null
 			buf = PackedByteArray()
 			joined = false
 			my = -1
@@ -107,7 +130,32 @@ func _net_loop() -> void:
 			started = true
 			tcp.connect_to_host(host, port)
 		tcp.poll()
+		io = null
 		if tcp.get_status() == StreamPeerTCP.STATUS_CONNECTED:
+			if use_tls:
+				if tls == null:
+					tcp.set_no_delay(true)
+					tls = StreamPeerTLS.new()
+					if tls.connect_to_stream(tcp, tls_name, TLSOptions.client(_tls_ca)) != OK:
+						tls_error = "TLS-Handshake nicht moeglich"
+						tls = null
+						tcp.disconnect_from_host()
+				if tls != null:
+					tls.poll()
+					match tls.get_status():
+						StreamPeerTLS.STATUS_CONNECTED:
+							io = tls
+						StreamPeerTLS.STATUS_ERROR_HOSTNAME_MISMATCH:
+							tls_error = "Zertifikat passt nicht zu %s" % tls_name
+							tls = null
+							tcp.disconnect_from_host()
+						StreamPeerTLS.STATUS_ERROR:
+							tls_error = "Zertifikat passt nicht zu %s (oder ist nicht vertrauenswuerdig)" % tls_name   # mbedtls meldet beides als STATUS_ERROR
+							tls = null
+							tcp.disconnect_from_host()
+			else:
+				io = tcp
+		if io != null:
 			if not joined:
 				joined = true
 				tcp.set_no_delay(true)
@@ -116,17 +164,17 @@ func _net_loop() -> void:
 					j["pid"] = pid
 				if not create.is_empty():
 					j["create"] = create
-				tcp.put_data((JSON.stringify(j) + "\n").to_utf8_buffer())
+				io.put_data((JSON.stringify(j) + "\n").to_utf8_buffer())
 			_mutex.lock()
 			var outgoing := _out.duplicate()
 			_out.clear()
 			_mutex.unlock()
 			if my >= 0:
 				for line in outgoing:
-					tcp.put_data(line)
-			var n := tcp.get_available_bytes()
+					io.put_data(line)
+			var n := io.get_available_bytes()
 			if n > 0:
-				var r := tcp.get_data(n)
+				var r := io.get_data(n)
 				if r[0] == OK:
 					buf.append_array(r[1])
 			while true:
@@ -207,6 +255,9 @@ func wait_welcome(timeout_s: float = 6.0) -> Dictionary:
 	rejected.connect(on_r)
 	var t0 := Time.get_ticks_msec()
 	while not res["done"] and Time.get_ticks_msec() - t0 < int(timeout_s * 1000.0):
+		if tls_error != "":
+			res["reason"] = tls_error   # klare Meldung statt stillem Abbruch (T129)
+			break
 		await get_tree().process_frame
 	welcomed.disconnect(on_w)
 	rejected.disconnect(on_r)
