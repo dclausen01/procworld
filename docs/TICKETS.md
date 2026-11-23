@@ -3746,3 +3746,31 @@ Abnahme:
 - Render `87_tower` (vier Ebenen, Blick von außen, Treppenlöcher sichtbar).
 - Wird ein echtes Hindernis gefunden (z. B. Zielen springt auf Ebene 1 zurück),
   wird es als eigenes Ticket beschrieben, nicht im Test umgangen.
+
+
+## T129 — HubLink über TLS (Funnel-Betrieb, 23.11.2026)
+
+Hintergrund: Für Mitspieler **ohne** eigenes Tailnet steht der Hub jetzt hinter
+einem Tailscale-Funnel: `tcp://hermes-server.tail471c97.ts.net:10000`,
+TLS-terminiert, weiter auf `100.73.221.90:8766`. Ein TLS-Handshake und ein
+`join` durch den Funnel sind bereits belegt (TLS 1.3, Zertifikat
+`hermes-server.tail471c97.ts.net`, `welcome` kam an) — **aber nur mit einem
+Python-Client.** `hub_link.gd` spricht reines TCP und kann dort nicht verbinden.
+
+Ziel: Der Client verbindet wahlweise unverschlüsselt (Tailnet) **oder** über TLS
+(Funnel), ohne dass der Spieler etwas anderes tun muss als die Adresse eintragen.
+
+Abnahme:
+- `HubLink` erkennt `tls://host:port` oder einen Port 10000 als TLS; Handshake
+  über `StreamPeerTLS` mit SNI `hermes-server.tail471c97.ts.net` (Zertifikat wird
+  geprüft, keine Abschaltung der Prüfung).
+- Menü-Feld „Adresse" akzeptiert beide Formen; die Klartext-Route im Tailnet
+  (`100.73.221.90:8766`) funktioniert unverändert.
+- Test 1 (lokal): Handshake gegen `100.73.221.90:10000` mit SNI → `welcome` kommt,
+  Spieler erscheint im Hub-Log.
+- Test 2 (Ende-zu-Ende): `mp_check` einmal über TLS gefahren, gleiche Prüfungen
+  wie über TCP (Positionen, Chat, Module) — Zahlen im Bericht.
+- Fehlerfall: falscher Hostname im Zertifikat → klare Meldung im Menü
+  („Zertifikat passt nicht zu …"), kein stiller Abbruch, Spiel bleibt startbar.
+- Doku: In `docs/multiplayer-stufe2.md` steht, wie man die Funnel-Adresse einträgt
+  und wie man den Funnel abschaltet (`tailscale funnel --tls-terminated-tcp=10000 off`).
