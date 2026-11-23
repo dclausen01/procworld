@@ -55,7 +55,7 @@ func _ready() -> void:
 		config = WorldConfig.new()
 	get_tree().set_auto_accept_quit(false)
 
-	var cli := OS.get_cmdline_user_args()
+	var cli := cli_args if not cli_args.is_empty() else OS.get_cmdline_user_args()   # cli_args: Tests setzen eigene Argumente je Instanz
 	if not cli.has("--render"):
 		var si := cli.find("--seed")
 		var wi := cli.find("--world")   # T88: Voreinstellung (klein, archipel)
@@ -63,6 +63,14 @@ func _ready() -> void:
 			config.apply_preset(StringName(cli[wi + 1]))
 		if si >= 0 and cli.size() > si + 1:
 			config.world_seed = Savegame.parse_seed(cli[si + 1])
+		var joined_ok := false
+		var ji := cli.find("--join")   # T108: --join <url> [--join-welt <name>] [--join-pw <pw>] [--join-name <name>] [--join-local]
+		if ji >= 0 and cli.size() > ji + 1:
+			joined_ok = await _join_cli(cli, ji)
+		if joined_ok:
+			pass
+		elif si >= 0 and cli.size() > si + 1:
+			pass
 		else:
 			await _start_menu()
 
@@ -203,6 +211,10 @@ func _spawn_player() -> void:
 		pending_save = {}
 	else:
 		_toast("Neue Welt, Seed %d" % config.world_seed)
+	if _join_note != "":
+		_toast(_join_note)
+	if _upload_on_start:
+		save_game()   # T108: lokaler Stand soll auf den Server (Nachfrage im Menue bejaht)
 
 ## HUD: Rohstoffleiste, Hotbar, Rezept-Panel (T32), alles in einer CanvasLayer, damit die Foto-Taste es ausblendet.
 func _build_hud() -> void:
@@ -312,7 +324,7 @@ func _process(delta: float) -> void:
 	if player != null:
 		_autosave_t += delta
 		if _autosave_t >= AUTOSAVE_S:
-			save_game()
+			save_game(false)
 
 ## T60: Ohnmacht: am Startpunkt aufwachen, Herzen voll, Inventar und Bauten bleiben unberuehrt.
 func _on_faint() -> void:
@@ -338,15 +350,57 @@ func _toast(msg: String) -> void:
 	if ui != null:
 		ui.flash(msg)
 
-## Speichert den Spielstand. Gibt true bei Erfolg zurueck.
-func save_game() -> bool:
+## Speichert den Spielstand. Gibt true bei Erfolg zurueck. Mit Welt-Verbindung (T108) wird danach
+## hochgeladen (ohne zu warten); `upload=false` (Autosave) verlaengert nur die Sperre.
+func save_game(upload := true) -> bool:
 	_autosave_t = 0.0
 	if player == null:
 		return false
 	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats)
-	var ok := Savegame.write(d)
+	var ok := Savegame.write(d, _local_save_path())
 	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
+	if link != null and link.has_lease():
+		if upload:
+			_upload(d)
+		else:
+			_renew_lease()
+	elif link == null and _offline_try.size() > 0:
+		WorldJoin.mark_dirty(_offline_try["url"], _offline_try["welt"], true)   # lokal weitergespielt, Server war nicht da
 	return ok
+
+## T108: Lokaler Stand: mit Welt eigene Datei (der Einzelspieler-Stand bleibt unberuehrt).
+func _local_save_path() -> String:
+	return Savegame.PATH if link == null else WorldJoin.cache_path(link.welt)
+
+var link: WorldLink
+var _join_note := ""
+var _upload_on_start := false
+var _offline_try := {}   # {url, welt}, wenn Verbinden scheiterte und lokal gespielt wird
+var _up_busy := false
+var _up_next := {}
+
+func _upload(d: Dictionary) -> bool:
+	if _up_busy:
+		_up_next = d
+		return false
+	_up_busy = true
+	var ok := false
+	while true:
+		var r: Dictionary = await link.upload(d)
+		ok = r["ok"]
+		_toast("Auf Server hochgeladen" if ok else "Hochladen fehlgeschlagen: " + str(r["error"]))
+		WorldJoin.mark_dirty(link.base_url, link.welt, not ok)
+		if _up_next.is_empty():
+			break
+		d = _up_next
+		_up_next = {}
+	_up_busy = false
+	return ok
+
+func _renew_lease() -> void:
+	var r: Dictionary = await link.renew()
+	if not r["ok"]:
+		_toast("Sperre verloren (%s) - Hochladen nicht mehr moeglich" % str(r["error"]))
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -409,7 +463,88 @@ func take_photo() -> String:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		save_game()
+		await quit_clean()
 		get_tree().quit()
+
+## T108: Beim Beenden: laufenden Upload abwarten, dann Sperre freigeben (Fehler egal, sie laeuft sonst ab).
+func quit_clean() -> void:
+	if link == null:
+		return
+	var t := 0
+	while _up_busy and t < 900:   # hoechstens ~15 s
+		await get_tree().process_frame
+		t += 1
+	await link.release()
+
+## T108: Verbinden: meta -> Sperre -> Stand laden. Gibt {ok, data, msg}; bei ok ist `link` gesetzt und
+## haelt die Sperre (data leer = Welt noch ohne Stand). `ask` (Callable -> bool, awaitbar) beantwortet
+## "lokalen Stand hochladen?" (nur gefragt, wenn der letzte Upload fehlschlug oder der Server weg war).
+func _join_connect(url: String, welt: String, pw: String, who: String, ask: Callable) -> Dictionary:
+	var l := WorldLink.new()
+	l.configure(url, welt, pw, who)
+	add_child(l)
+	var m: Dictionary = await l.meta()
+	if not m["ok"]:
+		l.queue_free()
+		if int(m["status"]) == 0:
+			_offline_try = {"url": l.base_url, "welt": welt}
+		return {"ok": false, "data": {}, "msg": WorldJoin.describe(m)}
+	if m["data"].get("gesperrt", false):
+		l.queue_free()
+		return {"ok": false, "data": {}, "msg": WorldJoin.describe(m)}
+	var a: Dictionary = await l.acquire()
+	if not a["ok"]:
+		l.queue_free()
+		return {"ok": false, "data": {}, "msg": WorldJoin.describe(a) if int(a["status"]) != 409 else WorldJoin.describe({"status": 409, "data": a["data"], "error": ""})}
+	var data := {}
+	var use_local := false
+	if WorldJoin.is_dirty(l.base_url, welt):
+		var loc := Savegame.read()
+		if loc["ok"] and await ask.call():
+			use_local = true
+			data = loc["data"]
+	if not use_local and m["data"].get("hat_stand", false):
+		var g: Dictionary = await l.download()
+		if not g["ok"]:
+			await l.release()
+			l.queue_free()
+			return {"ok": false, "data": {}, "msg": "Serverstand nicht lesbar: %s" % str(g["error"])}
+		data = g["data"]
+	if link != null:
+		link.queue_free()
+	link = l
+	_offline_try = {}
+	_upload_on_start = use_local
+	if not use_local:
+		WorldJoin.mark_dirty(l.base_url, welt, false)
+	WorldJoin.save_cfg(l.base_url, welt, who)
+	if not data.is_empty():
+		_adopt_save(data)
+	return {"ok": true, "data": data, "msg": "Verbunden mit %s" % welt}
+
+func _adopt_save(d: Dictionary) -> void:
+	pending_save = d
+	Savegame.adopt_gen(pending_save, config)   # T88
+	config.world_seed = int(pending_save["seed"])
+	config.ridge_soft = Savegame.gen_ridge_soft(pending_save)   # T77: alte Spielstaende behalten ihr Gelaende
+	config.peak_round = Savegame.gen_peak_round(pending_save)   # T103: ebenso die Gipfelform
+
+var _menu_msg := ""
+
+## --join <url>: ohne Menue verbinden. false = nicht verbunden (Hinweis steht in _menu_msg / _join_note).
+func _join_cli(cli: PackedStringArray, ji: int) -> bool:
+	var cfg := WorldJoin.load_cfg()
+	var welt: String = cli[cli.find("--join-welt") + 1] if cli.find("--join-welt") >= 0 and cli.size() > cli.find("--join-welt") + 1 else cfg["welt"]
+	var pw: String = cli[cli.find("--join-pw") + 1] if cli.find("--join-pw") >= 0 and cli.size() > cli.find("--join-pw") + 1 else OS.get_environment("PROCWORLD_PW")
+	var who: String = cli[cli.find("--join-name") + 1] if cli.find("--join-name") >= 0 and cli.size() > cli.find("--join-name") + 1 else cfg["name"]
+	var local := cli.has("--join-local")
+	var r: Dictionary = await _join_connect(cli[ji + 1], welt, pw, who, func(): return local)
+	if r["ok"]:
+		_join_note = r["msg"]
+	else:
+		_menu_msg = r["msg"]
+		_join_note = r["msg"]
+	return r["ok"]
 
 ## Startmenue: Seed-Feld, "Neue Welt", "Fortsetzen" (nur mit gueltigem Spielstand). Kehrt zurueck, wenn gewaehlt.
 func _start_menu() -> void:
@@ -419,12 +554,13 @@ func _start_menu() -> void:
 	bg.color = Color(0.08, 0.10, 0.13)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(bg)
+	var centered := CenterContainer.new()   # T108: Menue waechst mit den Verbinden-Feldern, bleibt mittig
+	centered.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.add_child(centered)
 	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_CENTER)
 	box.custom_minimum_size = Vector2(380, 0)
-	box.position = Vector2(-190, -140)
-	box.add_theme_constant_override("separation", 12)
-	bg.add_child(box)
+	box.add_theme_constant_override("separation", 8)
+	centered.add_child(box)
 	var title := Label.new()
 	title.text = "ProcWorld"
 	title.add_theme_font_size_override("font_size", 40)
@@ -458,23 +594,89 @@ func _start_menu() -> void:
 			info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	box.add_child(cont_btn)
 	box.add_child(info)
+	var cfg := WorldJoin.load_cfg()   # T108: Mit Welt verbinden
+	var sep := HSeparator.new()
+	box.add_child(sep)
+	var join_title := Label.new()
+	join_title.text = "Mit Welt verbinden"
+	box.add_child(join_title)
+	var url_edit := _menu_edit(box, "Adresse (http://...)", cfg["url"])
+	var welt_edit := _menu_edit(box, "Welt", cfg["welt"])
+	var pw_edit := _menu_edit(box, "Passwort", "")
+	pw_edit.secret = true
+	var name_edit := _menu_edit(box, "Dein Name", cfg["name"])
+	var join_btn := Button.new()
+	join_btn.text = "Verbinden"
+	box.add_child(join_btn)
+	var join_info := Label.new()
+	join_info.autowrap_mode = TextServer.AUTOWRAP_WORD
+	join_info.text = _menu_msg
+	box.add_child(join_info)
+	menu_nodes = {"url": url_edit, "welt": welt_edit, "pw": pw_edit, "name": name_edit, "join": join_btn, "info": join_info}
 	var choice := [0]
 	new_btn.pressed.connect(func(): choice[0] = 1)
 	seed_edit.text_submitted.connect(func(_t): choice[0] = 1)
 	cont_btn.pressed.connect(func(): choice[0] = 2)
+	join_btn.pressed.connect(func(): choice[0] = 3)
 	seed_edit.grab_focus()
-	while choice[0] == 0:
-		await get_tree().process_frame
-	if choice[0] == 2:
-		pending_save = saved["data"]
-		Savegame.adopt_gen(pending_save, config)   # T88
-		config.world_seed = int(pending_save["seed"])
-		config.ridge_soft = Savegame.gen_ridge_soft(pending_save)   # T77: alte Spielstaende behalten ihr Gelaende
-		config.peak_round = Savegame.gen_peak_round(pending_save)   # T103: ebenso die Gipfelform
+	while true:
+		while choice[0] == 0:
+			await get_tree().process_frame
+		if choice[0] != 3:
+			break
+		choice[0] = 0
+		join_btn.disabled = true
+		join_info.text = "Verbinde ..."
+		var ask := func() -> bool:
+			return await _menu_ask(box, "Lokaler Stand ist neuer als der Server (ungesichert). Hochladen und den Serverstand ersetzen?", "Lokalen Stand hochladen", "Serverstand laden")
+		var r: Dictionary = await _join_connect(url_edit.text, welt_edit.text.strip_edges(), pw_edit.text, name_edit.text.strip_edges(), ask)
+		join_btn.disabled = false
+		join_info.text = r["msg"]
+		if r["ok"]:
+			choice[0] = 4
+			break
+	if choice[0] == 4:
+		if not pending_save.is_empty():
+			pass   # Serverstand bzw. lokaler Stand: _adopt_save lief schon
+		else:
+			config.apply_preset([&"klein", &"archipel", &"archipel_gross"][preset.selected])   # leere Welt auf dem Server: neue Welt, Upload beim ersten Speichern
+			config.world_seed = Savegame.parse_seed(seed_edit.text)
+	elif choice[0] == 2:
+		_adopt_save(saved["data"])
 	else:
 		config.apply_preset([&"klein", &"archipel", &"archipel_gross"][preset.selected])   # T88
 		config.world_seed = Savegame.parse_seed(seed_edit.text)
 	layer.queue_free()
+
+var cli_args := PackedStringArray()   # T108: ersetzt die Kommandozeile (nur Tests)
+var menu_nodes := {}   # T108: fuer Tests/Render
+
+func _menu_edit(box: VBoxContainer, hint: String, text: String) -> LineEdit:
+	var e := LineEdit.new()
+	e.placeholder_text = hint
+	e.text = text
+	box.add_child(e)
+	return e
+
+## Zwei-Knopf-Frage im Menue; true = erster Knopf.
+func _menu_ask(box: VBoxContainer, text: String, yes: String, no: String) -> bool:
+	var lab := Label.new()
+	lab.text = text
+	lab.autowrap_mode = TextServer.AUTOWRAP_WORD
+	var b1 := Button.new()
+	b1.text = yes
+	var b2 := Button.new()
+	b2.text = no
+	for n in [lab, b1, b2]:
+		box.add_child(n)
+	var res := [0]
+	b1.pressed.connect(func(): res[0] = 1)
+	b2.pressed.connect(func(): res[0] = 2)
+	while res[0] == 0:
+		await get_tree().process_frame
+	for n in [lab, b1, b2]:
+		n.queue_free()
+	return res[0] == 1
 
 func _build_water() -> void:
 	var plane := PlaneMesh.new()

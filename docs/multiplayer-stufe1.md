@@ -40,9 +40,10 @@ weitergespielt und beim nächsten Verbinden hochgeladen.
   Überschreiben durch einen zweiten Spieler, nicht durch eigene Fehler.
 - Kein Chat, keine Positionen, kein gemeinsames Bauen — das ist Stufe 2.
 
-## Stand T108 (Vorarbeit, 23.11.2026)
-- `scripts/world_link.gd` (`WorldLink`): meta / acquire / renew / download / upload / release, gegen den
-  echten Server geprueft mit `tools/world_link_check.gd` (`-- <url> <welt> <passwort>`).
-- Server-API: Welt als `?welt=<name>`, Passwort als `Authorization: Bearer`, Sperre als `X-Lease-Token`.
-- **Noch offen** (Menue/Verdrahtung): Feld „Mit Welt verbinden" in `_start_menu`, `--join <url>`,
-  Upload in `save_game()` und beim Beenden, Besetzt-Anzeige, Nachfrage nach Offline-Spiel, Render `84_join_menu`.
+## Stand T108 (fertig, 23.11.2026)
+- `scripts/world_link.gd` (`WorldLink`) spricht den Server; `scripts/world_join.gd` (`WorldJoin`) hält
+  Hilfen (Ablage `user://welt_<welt>.json`, „ungesichert"-Marke, zuletzt benutzte Adresse ohne Passwort).
+- Startmenü: „Mit Welt verbinden" (Adresse, Welt, Passwort, Name). CLI: `--join <url> [--join-welt] [--join-pw|PROCWORLD_PW] [--join-name] [--join-local]`.
+- F5 lädt hoch, Autosave verlängert nur die Sperre, Beenden lädt hoch und gibt die Sperre frei.
+- Besetzt/Server weg: Meldung im Menü, lokal weiterspielen. Eigene Datei je Welt, der Einzelspieler-Stand bleibt unberührt.
+- Tests gegen den echten Dienst (testwelt): `tools/join_check.sh` (19 Prüfungen), `tools/join_menu_check.sh` (Render `84_join_menu`).

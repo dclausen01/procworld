@@ -1,0 +1,158 @@
+extends SceneTree
+
+## T108: Mit Welt verbinden gegen den ECHTEN Server (Welt testwelt). Aufruf ueber tools/join_check.sh:
+##   -- --seed 1337 --url <server>
+## Prueft: Serverstand laden, F5 laedt hoch, Beenden gibt die Sperre frei, besetzt, Server weg, ungesicherter lokaler Stand.
+var fails := 0
+var url := ""
+var welt := "testwelt"
+var pw := "test"
+
+func check(name: String, ok: bool, value: String) -> void:
+	print("CHECK ", name, " ", "OK " if ok else "FAIL ", value)
+	if not ok:
+		fails += 1
+
+func frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+func key(code: Key) -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = code
+	ev.keycode = code
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await frames(3)
+
+## join=true: mit den Join-Argumenten (Welt wird erst nach dem Server-Aufruf gebaut, also auf den Spieler warten).
+func new_world(join := true) -> Node:
+	var w = load("res://scenes/world.tscn").instantiate()
+	w.cli_args = PackedStringArray(["--seed", "1337"]) + (PackedStringArray(["--join", url, "--join-welt", welt, "--join-pw", pw, "--join-name", "Tester"]) if join else PackedStringArray())
+	root.add_child(w)
+	var t := 0
+	while w.player == null and t < 3000:
+		await process_frame
+		t += 1
+	for i in 5:
+		await process_frame
+	return w
+
+func settle(w: Node) -> void:
+	var t := 0
+	while w._up_busy and t < 600:
+		await process_frame
+		t += 1
+	await frames(3)
+
+func pieces(w: Node) -> int:
+	return (Savegame.capture(w.config, w.player, w.time_of_day, w.inventory, w.builder, w.gathering, w.pois, w.quest, w.weather, w.hand, w.explore_map, w.boats)["builder"]["pieces"] as Array).size()
+
+func _initialize() -> void:
+	await process_frame
+	var a := OS.get_cmdline_user_args()
+	url = a[a.find("--url") + 1]
+	var ctrl := WorldLink.new()
+	root.add_child(ctrl)
+	ctrl.configure(url, welt, pw, "Kontrolle")
+	var user_save := Savegame.PATH
+	var backup: PackedByteArray = FileAccess.get_file_as_bytes(user_save) if FileAccess.file_exists(user_save) else PackedByteArray()
+	var had_save := FileAccess.file_exists(user_save)
+	WorldJoin.mark_dirty(url, welt, false)
+
+	var m: Dictionary = await ctrl.meta()
+	check("Server erreichbar, Welt frei", m["ok"] and not m["data"]["gesperrt"], str(m["data"]) if m["ok"] else m["error"])
+	if not m["ok"] or m["data"]["gesperrt"]:
+		quit(1)
+		return
+
+	# 0. Der Server haelt evtl. nur einen Platzhalter (Test world_server_test.sh): gueltigen Stand der Basiswelt einspielen.
+	var w0 = await new_world(false)
+	var d0 := Savegame.capture(w0.config, w0.player, w0.time_of_day, w0.inventory, w0.builder, w0.gathering, w0.pois, w0.quest, w0.weather, w0.hand, w0.explore_map, w0.boats)
+	w0.queue_free()
+	await frames(3)
+	var seeder := WorldLink.new()
+	root.add_child(seeder)
+	seeder.configure(url, welt, pw, "Vorbereitung")
+	var sa: Dictionary = await seeder.acquire()
+	var su: Dictionary = await seeder.upload(d0)
+	await seeder.release()
+	check("Basisstand auf dem Server", sa["ok"] and su["ok"], str(su["error"]))
+
+	# 1. Verbinden, bauen, F5
+	var w1 = await new_world()
+	check("verbunden, Sperre gehalten", w1.link != null and w1.link.has_lease(), w1._join_note)
+	m = await ctrl.meta()
+	check("Server meldet Sperre von Tester", m["data"]["gesperrt_von"] == "Tester", str(m["data"]["gesperrt_von"]))
+	var before := pieces(w1)
+	w1.player.set_physics_process(false)
+	var sp: Vector2 = w1.terrain.find_spawn()
+	w1.inventory.add(&"wood", 20)
+	var uid: int = w1.builder.place(&"floor", Vector3(sp.x + 6.0, w1.terrain.height_at(sp.x + 6.0, sp.y), sp.y), 0)
+	check("Modul gebaut", uid >= 0 and pieces(w1) == before + 1, "uid %d, Teile %d -> %d" % [uid, before, pieces(w1)])
+	var n1 := pieces(w1)
+	await key(KEY_F5)
+	await settle(w1)
+	var g: Dictionary = await ctrl.download()
+	check("F5: Server-Datei enthaelt das Modul", g["ok"] and (g["data"]["builder"]["pieces"] as Array).size() == n1, "%d Teile auf dem Server" % ((g["data"]["builder"]["pieces"] as Array).size() if g["ok"] else -1))
+	var local_txt := FileAccess.get_file_as_string(WorldJoin.cache_path(welt))
+	check("Server-Datei == lokale Datei (Byte-Vergleich)", g["ok"] and (g["raw"] as PackedByteArray).get_string_from_utf8() == local_txt, "%d Bytes" % local_txt.length())
+	check("Einzelspieler-Stand unberuehrt", (FileAccess.file_exists(user_save) == had_save) and (not had_save or FileAccess.get_file_as_bytes(user_save) == backup), "user://savegame.json")
+
+	# 2. sauberes Beenden gibt die Sperre frei
+	await w1.quit_clean()
+	m = await ctrl.meta()
+	check("Beenden: Server meldet frei", m["ok"] and not m["data"]["gesperrt"], str(m["data"]["gesperrt"]))
+	w1.queue_free()
+	await frames(3)
+
+	# 3. neu verbinden: Serverstand wird geladen
+	var w2 = await new_world()
+	check("neu verbunden: Modul vom Server da", pieces(w2) == n1, "%d Teile (erwartet %d)" % [pieces(w2), n1])
+	check("Weltform/Seed vom Server", w2.link != null and w2.link.has_lease(), "Seed %d" % w2.config.world_seed)
+
+	# 4. besetzt: zweiter Spieler sieht Name und Restzeit, Spiel startet lokal weiter
+	var argv_busy := PackedStringArray(["--join", url, "--join-welt", welt, "--join-pw", pw, "--join-name", "Zweiter"])
+	var lk: Variant = w2.link
+	var ok_busy: bool = await w2._join_cli(argv_busy, 0)
+	check("besetzt: Verbinden abgelehnt", not ok_busy, w2._menu_msg)
+	check("besetzt: Meldung nennt Tester und Restzeit", "Tester" in w2._menu_msg and "Min." in w2._menu_msg and "besetzt" in w2._menu_msg, w2._menu_msg)
+	check("besetzt: eigene Verbindung bleibt", w2.link == lk and w2.link.has_lease(), "")
+
+	# 5. Server weg
+	var argv_off := PackedStringArray(["--join", "http://127.0.0.1:1", "--join-welt", welt, "--join-pw", pw])
+	var ok_off: bool = await w2._join_cli(argv_off, 0)
+	check("Server weg: kein Absturz, Hinweis", not ok_off and "nicht erreichbar" in w2._menu_msg and w2._offline_try.has("url"), w2._menu_msg)
+	await w2.quit_clean()
+	w2.queue_free()
+	await frames(3)
+
+	# 6. ungesicherter lokaler Stand: Nachfrage; --join-local nimmt den lokalen Stand
+	var w3 = await new_world()
+	await w3.link.release()
+	var d := Savegame.capture(w3.config, w3.player, w3.time_of_day, w3.inventory, w3.builder, w3.gathering, w3.pois, w3.quest, w3.weather, w3.hand, w3.explore_map, w3.boats)
+	d["inventory"]["items"] = {"wood": 4242} if d["inventory"].has("items") else d["inventory"]
+	Savegame.write(d, user_save)
+	WorldJoin.mark_dirty(url, welt, true)
+	var r_srv: Dictionary = await w3._join_connect(url, welt, pw, "Tester", func(): return false)
+	check("Nachfrage 'Serverstand laden' -> kein Upload noetig", r_srv["ok"] and not w3._upload_on_start and not WorldJoin.is_dirty(url, welt), r_srv["msg"])
+	await w3.link.release()
+	WorldJoin.mark_dirty(url, welt, true)
+	var r_loc: Dictionary = await w3._join_connect(url, welt, pw, "Tester", func(): return true)
+	check("Nachfrage 'lokal hochladen' -> Upload beim Start", r_loc["ok"] and w3._upload_on_start and WorldJoin.is_dirty(url, welt), r_loc["msg"])
+	await w3.save_game()
+	await settle(w3)
+	check("Hochladen loescht die Marke", not WorldJoin.is_dirty(url, welt), "")
+	await w3.quit_clean()
+	m = await ctrl.meta()
+	check("am Ende frei", m["ok"] and not m["data"]["gesperrt"], "")
+
+	# Aufraeumen
+	if had_save:
+		var f := FileAccess.open(user_save, FileAccess.WRITE)
+		f.store_buffer(backup)
+		f.close()
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(user_save))
+	WorldJoin.mark_dirty(url, welt, false)
+	quit(1 if fails > 0 else 0)

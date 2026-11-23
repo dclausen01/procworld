@@ -1,0 +1,63 @@
+class_name WorldJoin
+extends RefCounted
+## T108: Kleinkram rund ums Verbinden: lokale Ablage, "ungesichert"-Marke, zuletzt benutzte Adresse.
+
+const STATE_PATH := "user://join_state.json"
+const CFG_PATH := "user://join.cfg"
+
+static func cache_path(welt: String) -> String:
+	return "user://welt_%s.json" % welt.validate_filename()
+
+static func _read_state() -> Dictionary:
+	if not FileAccess.file_exists(STATE_PATH):
+		return {}
+	var p: Variant = JSON.parse_string(FileAccess.get_file_as_string(STATE_PATH))
+	return p if typeof(p) == TYPE_DICTIONARY else {}
+
+## Marke: lokaler Stand ist neuer als der Serverstand (Upload fehlgeschlagen oder Server war weg).
+static func mark_dirty(url: String, welt: String, dirty: bool) -> void:
+	var st := _read_state()
+	var key := "%s|%s" % [url.strip_edges().rstrip("/"), welt]
+	if dirty:
+		st[key] = true
+	else:
+		st.erase(key)
+	var f := FileAccess.open(STATE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(st))
+
+static func is_dirty(url: String, welt: String) -> bool:
+	return _read_state().has("%s|%s" % [url.strip_edges().rstrip("/"), welt])
+
+static func load_cfg() -> Dictionary:
+	var c := ConfigFile.new()
+	var out := {"url": "http://", "welt": "hauptwelt", "name": OS.get_environment("USER") if OS.get_environment("USER") != "" else "Spieler"}
+	if c.load(CFG_PATH) == OK:
+		for k in out:
+			out[k] = str(c.get_value("join", k, out[k]))
+	return out
+
+## Das Passwort wird bewusst nicht gespeichert.
+static func save_cfg(url: String, welt: String, who: String) -> void:
+	var c := ConfigFile.new()
+	c.set_value("join", "url", url)
+	c.set_value("join", "welt", welt)
+	c.set_value("join", "name", who)
+	c.save(CFG_PATH)
+
+static func fmt_rest(sec: int) -> String:
+	return "%d Min." % ceili(sec / 60.0) if sec >= 60 else "%d Sek." % sec
+
+## Menuetext fuer eine abgelehnte oder gescheiterte Verbindung.
+static func describe(r: Dictionary) -> String:
+	var st := int(r["status"])
+	if st == 409 or (st == 200 and typeof(r["data"]) == TYPE_DICTIONARY and r["data"].get("gesperrt", false)):
+		var d: Dictionary = r["data"]
+		return "Welt ist besetzt: %s spielt (noch %s). Lokal weiterspielen ist moeglich." % [d.get("gesperrt_von", "?"), fmt_rest(int(d.get("sperre_rest_s", 0)))]
+	if st == 401:
+		return "Passwort falsch."
+	if st == 404:
+		return "Unbekannte Welt auf dem Server."
+	if st == 0:
+		return "Server nicht erreichbar. Lokal spielen ist moeglich."
+	return "Verbinden fehlgeschlagen: %s" % str(r["error"])
