@@ -8,7 +8,11 @@ func _initialize() -> void:
 	if a.size() > 0:
 		out = a[0]
 	var mods := {}
-	for r in Recipes.list():
+	# T137: ALLE Baumodule, auch Varianten, die nur als Setzart eines anderen Rezepts vorkommen (Recipes.HIDDEN, z. B. walltorch). Fundstuecke (Funde) sind keine Module.
+	var all: Array[Dictionary] = Recipes.list()
+	for r: Dictionary in Recipes.HIDDEN:
+		all.append(r)
+	for r in all:
 		var boxes := []
 		for b: Dictionary in r["boxes"]:
 			boxes.append({"c": [b["c"].x, b["c"].y, b["c"].z], "s": [b["s"].x, b["s"].y, b["s"].z]})
