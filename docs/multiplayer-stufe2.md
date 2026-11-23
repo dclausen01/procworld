@@ -85,3 +85,14 @@ Wiederverbinden verworfen. Spielerstand (Inventar, Position) liegt lokal in `use
 **Tests** (`tools/mp_check.sh`: eigener Hub auf 127.0.0.1:18766 mit Wegwerf-Daten, Welt testwelt/test): zwei Clients (A ohne
 Bildschirm, B mit Bild), zwei Hilfsspieler, Hub-Ausfall und Wiederverbinden mitten im Lauf; Render `85_multiplayer_zwei_spieler`.
 Server-Seite: `tools/hub_test.sh` im Server-Repo.
+
+## Stand T113 und T110-Nachtrag (23.11.2026)
+- **T113:** `HubLink` liest und schreibt in einem eigenen Thread; der Hauptthread holt in `_process` ab (`_rx_ms` = Ankunft am Socket).
+  `tools/net_rate_check.sh`: ein Client mit 5 fps und einer absichtlichen 1,5-s-Pause, 20 Module + 20 Chatzeilen von einem Hilfsspieler.
+  Ergebnis: nichts verloren oder doppelt; Netz max ~3 ms; Absenden → angewendet bei 5 fps Median 140–170 ms, Max < 300 ms;
+  während der Pause angekommene Module sind direkt danach da. Die 150 ms des Tickets sind bei 200-ms-Bildern nicht für jede
+  Nachricht möglich (Anwenden geschieht im Hauptthread, also frühestens im nächsten Bild).
+- **T110-Nachtrag:** `mp_check.gd` zählt Farbpixel je Figur (Bild mit allen Figuren aus gegen Bild mit nur dieser Figur, größte
+  zusammenhängende Fläche ≥ 300 px, Farbton passend), Gegenprobe mit 8 m im Boden versenkter Figur (0 Pixel), und
+  `MP_HIDE=1 tools/mp_check.sh` versenkt Cleo absichtlich: der Lauf wird rot. Render und Hilfsspieler stehen auf ebenem Grund
+  (größte Neigung im 24-m-Quadrat 14,2°).

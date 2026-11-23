@@ -5,6 +5,7 @@ extends Node3D
 const SMOOTH := 14.0
 var figures := {}   # id -> {node, target, yaw, name}
 var terrain: HeightField
+var frozen := false   ## Tests: keine Positionsupdates und kein Glaetten (Figur gezielt verdecken)
 
 func set_roster(players: Array, my_id: int) -> void:
 	var keep := {}
@@ -60,9 +61,11 @@ func _make(id: int, pname: String, color: String) -> void:
 	tag.position.y = 2.0
 	root.add_child(tag)
 	add_child(root)
-	figures[id] = {"node": root, "target": Vector3.ZERO, "yaw": 0.0, "name": pname, "seen": false, "state": "walk", "tag": tag}
+	figures[id] = {"node": root, "target": Vector3.ZERO, "yaw": 0.0, "name": pname, "seen": false, "state": "walk", "tag": tag, "color": color}
 
 func apply_pos(p: Dictionary) -> void:
+	if frozen:
+		return
 	var id := int(p["id"])
 	if not figures.has(id):
 		return
@@ -76,6 +79,8 @@ func apply_pos(p: Dictionary) -> void:
 		f["node"].rotation.y = f["yaw"]
 
 func _process(delta: float) -> void:
+	if frozen:
+		return
 	var k := 1.0 - exp(-SMOOTH * delta)
 	for id in figures:
 		var f: Dictionary = figures[id]

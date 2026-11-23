@@ -62,6 +62,118 @@ func chat_has(text: String) -> bool:
 			return true
 	return false
 
+## Mittlere Hangneigung-Maximum (Grad) im Quadrat +-half um (x, z).
+func patch_slope_deg(x: float, z: float, half: float) -> float:
+	var worst := 0.0
+	var f: HeightField = w.terrain
+	var gx := -half
+	while gx <= half:
+		var gz := -half
+		while gz <= half:
+			var dx := (f.height_at(x + gx + 1.0, z + gz) - f.height_at(x + gx - 1.0, z + gz)) * 0.5
+			var dz := (f.height_at(x + gx, z + gz + 1.0) - f.height_at(x + gx, z + gz - 1.0)) * 0.5
+			worst = maxf(worst, rad_to_deg(atan(sqrt(dx * dx + dz * dz))))
+			gz += 2.0
+		gx += 2.0
+	return worst
+
+## Naechster ebener Grund (Quadrat 24 x 24 m, Neigung < 15 Grad, ueber dem Wasser) um `from`.
+func flat_site(from: Vector2) -> Vector3:
+	var r := 0.0
+	while r <= 400.0:
+		var steps := maxi(1, int(r / 6.0) * 2)
+		for k in steps:
+			var ang := TAU * k / steps
+			var x := from.x + cos(ang) * r
+			var z := from.y + sin(ang) * r
+			if w.terrain.height_at(x, z) > w.terrain.water_level + 1.5 and patch_slope_deg(x, z, 12.0) < 15.0:
+				return Vector3(x, 0.0, z)
+		r += 6.0
+	return Vector3(from.x, 0.0, from.y)
+
+func shot() -> Image:
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	return root.get_viewport().get_texture().get_image()
+
+## Sichtbarkeit einer Figur ueber ihre FARBPIXEL: Bild mit allen Figuren ausgeblendet gegen Bild mit nur dieser Figur (ohne Namensschild);
+## gezaehlt wird die groesste zusammenhaengende Flaeche geaenderter Pixel, deren Farbton zur Spielerfarbe passt. {px, hue_ok, hue}
+func figure_pixels(id: int) -> Dictionary:
+	var rp: RemotePlayers = w.remote
+	var tags := {}
+	for fid in rp.figures:
+		tags[fid] = rp.figures[fid]["tag"].visible
+		rp.figures[fid]["tag"].visible = false
+		rp.figures[fid]["node"].visible = false
+	await shot()
+	var base: Image = await shot()
+	rp.figures[id]["node"].visible = true
+	var with: Image = await shot()
+	with = await shot()
+	for fid in rp.figures:
+		rp.figures[fid]["node"].visible = true
+		rp.figures[fid]["tag"].visible = tags[fid]
+	var cam: Camera3D = w.player.camera
+	var res := {"px": 0, "hue_ok": false, "hue": -1.0}
+	var fp: Vector3 = rp.position_of(id) + Vector3(0, 0.9, 0)
+	if cam.is_position_behind(fp):
+		return res
+	var c := cam.unproject_position(fp)
+	var W := with.get_width()
+	var H := with.get_height()
+	var x0 := clampi(int(c.x) - 220, 0, W - 1)
+	var x1 := clampi(int(c.x) + 220, 1, W)
+	var y0 := clampi(int(c.y) - 220, 0, H - 1)
+	var y1 := clampi(int(c.y) + 220, 1, H)
+	var bw := x1 - x0
+	var mask := PackedByteArray()
+	mask.resize(bw * (y1 - y0))
+	for y in range(y0, y1):
+		for x in range(x0, x1):
+			var a := base.get_pixel(x, y)
+			var b := with.get_pixel(x, y)
+			if absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > 0.18:
+				mask[(y - y0) * bw + (x - x0)] = 1
+	var best: Array[int] = []
+	for i in mask.size():
+		if mask[i] != 1:
+			continue
+		var comp: Array[int] = []
+		var stack: Array[int] = [i]
+		mask[i] = 2
+		while not stack.is_empty():
+			var cur: int = stack.pop_back()
+			comp.append(cur)
+			var cx := cur % bw
+			var cy := cur / bw
+			for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+				var nx: int = cx + d[0]
+				var ny: int = cy + d[1]
+				if nx >= 0 and nx < bw and ny >= 0 and ny < (y1 - y0) and mask[ny * bw + nx] == 1:
+					mask[ny * bw + nx] = 2
+					stack.append(ny * bw + nx)
+		if comp.size() > best.size():
+			best = comp
+	res["px"] = best.size()
+	if best.size() > 0:
+		var sum := Vector3.ZERO
+		for i in best:
+			var px := with.get_pixel(x0 + i % bw, y0 + i / bw)
+			sum += Vector3(px.r, px.g, px.b)
+		sum /= best.size()
+		var avg := Color(sum.x, sum.y, sum.z)
+		var want := Color.html(rp.figures[id]["color"])
+		var dh := absf(avg.h - want.h)
+		dh = minf(dh, 1.0 - dh)
+		res["hue"] = avg.h
+		res["hue_ok"] = dh < 0.08
+	return res
+
+func bury(id: int, on: bool) -> void:
+	var rp: RemotePlayers = w.remote
+	rp.frozen = on
+	rp.figures[id]["node"].position.y += -8.0 if on else 8.0
+
 func find_piece(uid: int) -> Dictionary:
 	return w.builder.piece_by_uid(uid)
 
@@ -94,8 +206,10 @@ func _initialize() -> void:
 
 func run_a() -> void:
 	var sp: Vector2 = w.terrain.find_spawn()
-	w.player.place_at(sp.x + 2.0, sp.y + 2.0)
+	var site := flat_site(sp)
+	w.player.place_at(site.x, site.z)
 	await frames(20)   # landen
+	metric("hang_max_grad", patch_slope_deg(site.x, site.z, 12.0))
 	var p0: Vector3 = w.player.position
 	touch("a_pos", "%f %f %f" % [p0.x, p0.y, p0.z])
 	# gehen: A laeuft langsam in x, die Position muss bei B ankommen
@@ -205,17 +319,28 @@ func run_b() -> void:
 	w.player.pitch = clampf(atan2(dv.y, Vector2(dv.x, dv.z).length()), -1.0, 1.0)
 	w.player.camera.rotation.x = w.player.pitch
 	await frames(20)
-	var view := root.get_viewport().get_visible_rect()
-	var seen := 0
-	for fid in [aid, cid]:
-		var fp: Vector3 = w.remote.position_of(fid) + Vector3(0, 1.0, 0)
-		if not w.player.camera.is_position_behind(fp) and view.has_point(w.player.camera.unproject_position(fp)):
-			seen += 1
-	check("beide Figuren im Blickfeld (Kamera)", seen == 2, "%d von 2" % seen)
-	var img: Image = root.get_viewport().get_texture().get_image()
+	w.player.set_physics_process(false)
+	if OS.get_environment("MP_HIDE") == "1":
+		bury(cid, true)   # Gegenprobe von aussen: der Lauf muss rot werden
+	for who in [["Anna", aid], ["Cleo", cid]]:
+		var r: Dictionary = await figure_pixels(who[1])
+		check("Figur %s im Bild: Farbpixel (>= 300 zusammenhaengend, passender Farbton)" % who[0], r["px"] >= 300 and r["hue_ok"], "%d Pixel, Farbton %.2f" % [r["px"], r["hue"]])
+		metric("figur_pixel_" + who[0].to_lower(), r["px"])
+	if OS.get_environment("MP_HIDE") == "1":
+		bury(cid, false)
+	# Gegenprobe im Lauf: Figur hinter dem Hang (8 m im Boden) darf NICHT als sichtbar zaehlen
+	bury(aid, true)
+	var rg: Dictionary = await figure_pixels(aid)
+	check("Gegenprobe: verdeckte Figur zaehlt nicht als sichtbar", rg["px"] < 300, "%d Pixel" % rg["px"])
+	bury(aid, false)
+	w.player.set_physics_process(true)
+	w.hub.send({"t": "chat", "text": "Schoen hier!"})   # frische Chatzeile fuer das Bild
+	await wait_until(func(): return chat_has("Ben: Schoen hier!"), 5.0)
+	await frames(10)
+	var img: Image = await shot()
 	img.save_png("res://renders/85_multiplayer_zwei_spieler.png")
 	print("RENDER 85_multiplayer_zwei_spieler ", img.get_size(), " Figuren ", w.remote.figures.size())
-	check("zwei Figuren im Bild", w.remote.figures.size() >= 2, "%d" % w.remote.figures.size())
+	check("Chatzeile im Bild", w.chat.lines.size() > 0 and w.chat._label.visible, str(w.chat.lines.size()))
 	touch("b_phase1")
 	# --- Hub faellt aus: nach 5 s offline, Spiel laeuft weiter ---
 	var t_kill := float(await wait_file("hub_killed", 60.0))
@@ -239,7 +364,11 @@ func run_b() -> void:
 	check("Wiederverbinden: online", await wait_until(func(): return w.hub.online, 20.0), w._net_label.text)
 	var zoe: bool = await wait_until(func(): return _has_by("Zoe"), 5.0)
 	check("Hub-Stand uebernommen (neues Modul von Zoe da)", zoe, "")
-	check("lokales Offline-Modul ist weg", w.builder.pieces.size() == w.hub.last_welcome["modules"].size(), "%d Module, Hub %d" % [w.builder.pieces.size(), w.hub.last_welcome["modules"].size()])
+	var local_left := 0
+	for p in w.builder.pieces:
+		if p.get("by", "") == "":
+			local_left += 1   # nur das Offline-Modul hat keinen Erbauer
+	check("lokales Offline-Modul ist weg (alle Module stammen vom Hub)", local_left == 0 and w.builder.pieces.size() >= 2, "%d Module, ohne Erbauer %d" % [w.builder.pieces.size(), local_left])
 	touch("b_done")
 	await wait_file("all_done", 60.0)
 	await w.quit_clean()
