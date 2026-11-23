@@ -3311,3 +3311,52 @@ Abnahme:
   beim nächsten Verbinden wird nachgefragt, ob hochgeladen werden soll.
 - Beim sauberen Beenden wird die Sperre freigegeben (Server meldet frei).
 - Render `84_join_menu`.
+
+
+# M16 — Multiplayer Stufe 2 (gleichzeitig)
+
+## T109 — Hub: Anwesenheit, Positionen, Chat, Module
+
+Ziel: Zweiter Dienst (Port 8766, TCP, JSON-Zeilen) nach
+`docs/multiplayer-stufe2.md`. Der Hub ist Autorität über die Module und schreibt
+den Spielstand fort.
+
+Abnahme (alles gegen den laufenden Dienst, mit Python-Testclient):
+- `join` mit richtigem Passwort → `welcome` enthält Spieler-ID, Seed, Module,
+  Mitspieler; falsches Passwort → Ablehnung mit Grund, Verbindung zu.
+- Zwei Clients: A bekommt B in `players`, B bekommt A; Austritt wird gemeldet.
+- Positionen: 10 Hz von A kommen bei B an, höchstens 150 ms Verzögerung im
+  Test (gemessen, Zahl im Bericht).
+- Chat von A erscheint bei B mit Name und Zeit; 200-Zeichen-Grenze greift.
+- Modul setzen: A setzt, B bekommt es mit Erbauer-ID; Zelle doppelt → Ablehnung.
+- **Abriss:** B versucht A's Modul zu entfernen → abgelehnt mit Grund; A selbst
+  darf.
+- Spielzeit: `time` geht 1 Hz an alle, Abweichung zwischen Clients < 1 s.
+- Nach dem letzten Austritt liegt der Stand in `save.json` und enthält A's Modul.
+
+## T110 — Client: mitspielen
+
+Ziel: Verbindung zum Hub im Menü (`--join` erweitert um Hub-Adresse), Mitspieler
+sichtbar, Chat mit T, Module aus dem Hub anwenden.
+
+Abnahme:
+- Test: zwei headless Clients — B sieht A's Figur an der erwarteten Position
+  (±0,3 m), inklusive Namensschild.
+- Chat: A schreibt, B sieht die Zeile unten links; Esc schließt, Enter sendet.
+- A baut ein Modul → es erscheint bei B innerhalb 300 ms mit richtiger Zelle und
+  Ausrichtung; B sieht es als **fremdes** Modul (Abriss abgelehnt, Meldung im HUD).
+- Verbindungsabbruch: nach 5 s ohne Hub zeigt das HUD „offline", das Spiel läuft
+  weiter; Wiederverbinden übernimmt den Hub-Stand (Test mit geändertem Stand).
+- Render `85_multiplayer_zwei_spieler` (zwei Figuren, Namensschilder, Chatzeile).
+
+## T111 — Abnahme zu zweit auf dem Host (Ende-zu-Ende)
+
+Ziel: Der ganze Weg ohne Handarbeit: Hub starten, zwei Clients, spielen, prüfen.
+
+Abnahme:
+- Ein Skript `tools/mp_check.sh` startet Hub und zwei headless Clients, lässt A
+  laufen und bauen, B beobachten und schreiben, und prüft am Ende: Positionen
+  angekommen, Chat angekommen, Modul bei beiden vorhanden, Abriss korrekt
+  abgelehnt, Spielstand auf der Platte.
+- Ausgabe endet mit `MP OK` und N Messwerten; Exit 0.
+- Abbruchkriterium: Skript beendet sich in unter 120 s, sonst Fehler.
