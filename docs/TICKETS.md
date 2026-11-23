@@ -3591,3 +3591,90 @@ Abnahme:
 - Test: alte und neue Nachricht auf dieselbe Zelle im selben Takt → genau ein OK.
 - Ungültiges `cell` (falsches Format) bleibt ein Fehler — nur **fehlend** wird
   ersetzt, nicht kaputt.
+
+
+# M20 — Sammel-Issue #5 (23.11.2026, Abend)
+
+Nachgeprüft am Code: alle fünf Punkte gelten. Sortiert nach Schwere.
+
+## T121 — Offline-Bauten: Material darf nicht verschwinden (Issue #5.1)
+
+Befund bestätigt: `_on_hub_online(false)` setzt `builder.net_active = false`, es
+wird lokal gebaut und Material abgezogen; beim Wiederverbinden ersetzt
+`_apply_hub_state` → `builder.restore()` die Module **ohne Rückerstattung**. Die
+Meldung sagt „weg", verschweigt aber das Material.
+
+Ziel: Offline Gebautes wird beim Wiederverbinden **nachgespielt**, nicht
+stillschweigend verworfen.
+
+Abnahme:
+- Journal der eigenen Offline-Operationen (`place`/`remove`/`replace`) seit dem
+  letzten Hub-Stand, im Spielstand gesichert.
+- Nach `welcome`: Journal als normale `module`-Nachrichten senden. Der Hub prüft
+  jede (Zelle, Statik, Erbauer). Angenommene erscheinen bei allen; abgelehnte
+  erstatten **das Material** und melden den Grund.
+- Test: Hub trennen, zwei Module bauen (Material sinkt um die Rezeptkosten),
+  wieder verbinden → beide Module sind da und bei einem zweiten Client sichtbar;
+  Material ist um genau die Kosten gesunken (Zahlen im Bericht).
+- Test: Offline-Modul auf einer Zelle, die inzwischen belegt ist → abgelehnt,
+  Material **vollständig zurück**, Meldung im HUD.
+- Test: Journal überlebt Speichern/Laden und einen Absturz (Datei vorhanden).
+
+## T122 — Nachfrage nach 409 sagt die Unwahrheit (Issue #5.2)
+
+Befund bestätigt: Nach `409 Stand veraltet` bleibt die Dirty-Marke, und das Menü
+fragt „Lokaler Stand ist **neuer** als der Server … Hochladen und den Serverstand
+ersetzen?". Der lokale Stand ist aber **älter bzw. abgezweigt** — ein Klick
+überschreibt fremde Arbeit, also genau das, was T116 verhindern soll.
+
+Abnahme:
+- Die Marke speichert die **Revision**, auf der der lokale Stand aufbaut.
+- Ist die Server-`rev` höher: andere Frage — „Auf dem Server hat inzwischen jemand
+  gespielt (rev N). Hochladen überschreibt das." — und **„Serverstand laden" ist
+  die Vorgabe** (Vorauswahl, erster Knopf).
+- Ist die `rev` gleich: Wortlaut wie bisher (dann ist „neuer" richtig).
+- Test: A lädt (rev 1), B lädt und speichert (rev 2), A speichert → 409. Beim
+  nächsten Verbinden nennt der Text die fremde Revision, und die Vorgabe ist
+  „Serverstand laden" (Text und Vorauswahl im Bericht).
+
+## T123 — Lastgrenzen (Issue #5.4)
+
+Abnahme:
+- **Ratenbegrenzung je Client** im Hub (Token-Bucket: 20 Nachrichten/s, Spitze 50).
+  Bei Überschreitung wird **der Absender** getrennt (`reject` mit Grund), nicht
+  die Empfänger.
+- Test: ein Client sendet 5 000 Chatzeilen/s → er wird getrennt, die anderen
+  bleiben verbunden und bekommen keine Flut (Zahlen im Bericht: getrennt nach
+  X ms, Y Nachrichten beim Nachbarn).
+- **HubLink:** Neuverbindung auch **ohne** `welcome` (Uhr ab dem Verbindungsaufbau,
+  nicht ab `my >= 0`). Test: Hub nimmt an, antwortet nicht → Client versucht nach
+  `OFFLINE_MS` erneut (Zählung im Bericht).
+
+## T124 — Kleinigkeiten mit Wirkung (Issue #5.5)
+
+Abnahme:
+- `protocol` ist **Pflicht**: fehlt es oder ist `null` → sauberes `reject`
+  („Protokoll fehlt"), kein Traceback im Log.
+- **Gemeinschaftsbau abreißen erstattet nichts:** `apply_net_remove(..., mine)`
+  darf bei Modulen ohne `by` kein Material gutschreiben (sonst lassen sich
+  Altbauten „ernten"). Test: Gemeinschaftsmodul abreißen → Inventar unverändert.
+- **Material-Reservierung:** Mehrere schnelle Bauaufträge vor der Bestätigung
+  dürfen kein Modul ohne Material entstehen lassen. Test: Inventar reicht für
+  genau ein Modul, zwei Aufträge schnell hintereinander → genau einer wird
+  bestätigt, der zweite abgelehnt.
+- **Doku:** Die Grenze der Kennung `name#kurzid` (anderes Gerät oder neuer Name =
+  Eigentum weg) steht in `docs/multiplayer-stufe2.md`.
+
+## T125 — Replay nach Konflikt: uids abbilden (Issue #5.3)
+
+Befund bestätigt: `replay_pending()` vergibt beim erneuten Anwenden **neue** uids;
+ein späteres `remove`/`set` mit der alten uid zeigt ins Leere oder auf ein fremdes
+Modul.
+
+Abnahme:
+- Beim Replay Abbildung alte → neue uid führen und auf alle Folgeoperationen im
+  Journal anwenden.
+- Test: Konflikt, Journal `[place A, set A(open), remove A]` → am Ende ist nichts
+  von A da, und kein fremdes Modul wurde verändert (uids im Bericht).
+- Test: `[place A, set A]` → das `set` landet auf dem neuen A (uid-Abbildung im
+  Bericht).
