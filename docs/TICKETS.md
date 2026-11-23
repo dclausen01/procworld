@@ -3956,3 +3956,34 @@ Kreaturen führt** (T133), damit sie nicht zweimal gebaut werden müssen.
 5. **T127** (große Welt als Vorgabe), **T128** (Hochhaus-Probe).
 6. Offen ohne Termin: Issue #3 Punkt 5 (Offline-Journal im Hub) ist mit T121
    erledigt; Doku-Grenzen siehe `docs/stand-23-11.md`.
+
+
+## T136 — Leere Ruinen dürfen nicht wie ein Fehler wirken (Befund 23.11., 20:50)
+
+Befund aus dem Spiel: Dennis geht laut Tutorial zur Ruine und findet **kein**
+Fundstück. Nachgemessen am Hub-Seed 1337:
+
+```
+Ruinen: 14, davon mit Fundstück: 4
+ruin_0  tutorial=true   verwitterter_plan    Sockel 1,15 m über Gelände
+ruin_1                  alte_werkzeugkiste   Sockel 1,15 m
+workshop_0              zimmermannsplan      Sockel 1,20 m
+tower_0                 verwitterte_karte    Sockel 1,50 m
+```
+
+Das ist **kein Fehler, sondern Absicht** (`Funde.ruin_fund(idx)`: nur die ersten
+Ruinen tragen etwas, die übrigen zehn sind Kulisse). Der Fehler ist die
+**Erwartung**: Das Tutorial schickt einen „zur Ruine", und zehn von vierzehn sind
+leer — der Spieler sucht an der falschen Stelle und hält es für einen Bug.
+
+Abnahme:
+- **Zielgerichtet:** Der Tutorial-Schritt „Finde die Rune" nennt eine Richtung und
+  Entfernung zur Ruine **mit** Fundstück (vorhanden: `pois.hint_from`,
+  `pois.compass`), nicht zu irgendeiner Ruine.
+- **Leere Ruine wird erklärt:** Kommt man einer Ruine ohne Fundstück auf < 12 m,
+  erscheint einmalig „Hier ist nichts zu holen — das Fundstück liegt woanders"
+  (kein Dauertext, keine Wiederholung in derselben Sitzung).
+- **Sichtbarkeit im Bild:** Render `91_ruine_leer` und `92_ruine_mit_fund` —
+  der Unterschied (goldener Sockel) muss auf 5 m erkennbar sein.
+- Test: Für Seed 1337 liefert der Hinweis die Position von `ruin_0`
+  (±1 m), und der leere Hinweis erscheint genau einmal je Ruine.
