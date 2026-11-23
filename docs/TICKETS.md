@@ -3421,3 +3421,89 @@ Abnahme:
   Ankunft-zu-Anwenden; beide im Bericht.
 - Kein Verlust und keine Verdopplung von Nachrichten bei 5 fps (Zählung im Test).
 - Spiel bleibt bedienbar (keine Blockade, längste Bildpause wächst nicht).
+
+
+# M18 — Befunde aus dem externen Review (Issues #1–#4, 23.11.2026)
+
+Alle vier sind am Code nachgeprüft (nicht nur gelesen): #3 `hub.py:60` liest
+`save.json` einmal beim Start, #1 `world.gd:671` liest `Savegame.read()` ohne
+Pfad, #2 `server.py:229` vergibt nach Ablauf ein neues Token an jeden, #4
+`hub.py:317` prüft enger als `builder.gd:817 _occupied`. Alle vier gelten.
+
+Reihenfolge nach Schaden: **T114 (#3), T115 (#1), T116 (#2), T117 (#4)**.
+
+## T114 — Eine Wahrheit je Welt zur Laufzeit (Issue #3)
+
+Ziel: Hub und HTTP-Dienst schreiben nie mehr über Kreuz.
+
+Abnahme:
+- Solange der Hub läuft, hält er die Stufe-1-Sperre (`name = "Hub"`); `POST /lease`
+  antwortet 409 mit „Welt läuft im Hub – bitte über Mitspielen verbinden".
+  `GET /save` bleibt erlaubt (Backup).
+- Beim Übergang 0 → 1 Spieler liest der Hub `save.json` **neu** (Hash-Vergleich mit
+  zuletzt gelesenem Stand) und übernimmt fremde Änderungen.
+- Vor jedem Schreiben wird der Hash der Datei geprüft; weicht er ab, wird **nicht**
+  überschrieben, sondern laut geloggt (`/var/log/procworld-hub.log`) und der Stand
+  neu geladen.
+- Test: Stufe-1-Upload bei laufendem Hub → 409; nach Hub-Neustart enthält
+  `welcome` die Module des externen Uploads (Namen im Bericht).
+- Test: Hub mit 0 Spielern, externer Upload, dann Client verbindet → Module da.
+
+## T115 — Kein Hochladen des Einzelspieler-Stands (Issue #1)
+
+Ziel: Beim Verbinden wird nur die Datei angeboten, die zu **dieser** Welt gehört,
+und nur wenn sie zum Server passt.
+
+Abnahme:
+- `world.gd` liest im „ungesichert"-Zweig `Savegame.read(WorldJoin.cache_path(welt))`,
+  nie `savegame.json`.
+- Vor dem Anbieten wird `seed` und `gen` gegen das Server-`meta` geprüft; passt es
+  nicht, wird **nicht** angeboten (Meldung im Menü).
+- Dirty-Marke nur für die Welt-Datei, gesetzt bei jedem lokalen Speichern mit
+  Verbindung (auch Autosave) und gelöscht erst nach erfolgreichem Upload. Der
+  Zweig `_offline_try` in `save_game()` entfällt.
+- Cache-Pfad an **URL und Welt** gebunden (zwei Server mit gleichem Weltnamen
+  teilen keine Datei).
+- Test: Einzelspieler-Stand Seed 42 vorhanden, Server-Welt Seed 7 → Verbinden
+  bietet **nicht** an, 42 hochzuladen (Meldung im Bericht).
+- `join_check.gd` prüft zusätzlich, dass ein fremder Seed nicht angeboten wird.
+
+## T116 — Revision statt Vertrauen (Issue #2)
+
+Ziel: Ein veralteter Client kann fremden Fortschritt nicht mehr überschreiben.
+
+Abnahme:
+- Server führt `rev` je Welt, erhöht bei jedem PUT, liefert sie bei GET `/save`
+  und `/meta` mit.
+- PUT akzeptiert `If-Match: <rev>`; passt nicht → 409 „Stand veraltet" (Meldung
+  im HUD, kein stiller Verlust).
+- Verlängern ≠ Holen: `renew` ohne gültiges Token → 410 „Sperre abgelaufen"; ein
+  neues Token nur über den vollen Ablauf meta → Sperre → Stand.
+- Client setzt bei 403/409/410 `token = ""` und zeigt „Verbindung zur Welt
+  verloren – lokal weiter".
+- `history/` wird **zeitbasiert** ausgedünnt: mindestens ein Stand pro Stunde
+  bleibt, höchstens 10 Stände.
+- Test: A lädt Stand (rev 1), B lädt und speichert (rev 2), A speichert mit
+  `If-Match: 1` → 409, B's Stand bleibt unverändert (Modul-Zahl im Bericht).
+
+## T117 — Belegung, Ersetzen, Feldtypen, Eigentum (Issue #4)
+
+Ziel: Der Hub prüft so streng wie das Spiel – an genau einer Stelle.
+
+Abnahme:
+- **Belegung:** Der Client schickt einen Zellschlüssel (`place`-Art + gerundete
+  Gitterzelle + `rot % 2`); der Hub lehnt gleiche Schlüssel ab. Test: zwei Sockets
+  senden im selben Takt `wall_wood` rot 0 und `wall_stone` rot 0 an dieselbe
+  Stelle → genau **ein** OK.
+- **Ersetzen** ist **eine** Nachricht (`op: "replace", uid, id`) und wird atomar
+  geprüft (Erbauer, Ziel existiert, Statik danach gültig).
+- **Statik:** Der Hub lehnt Module ab, deren Auflage nach dem Setzen fehlt
+  (`needs: wall_below`), damit keine schwebende Decke entsteht.
+- **Feldtypen:** `open` bool, `wax`/`honey` Zahl in festem Bereich, `id` aus einer
+  beim Start geladenen Modulliste; Unbekanntes → `refuse` mit Grund.
+- **Eigentum:** `by` ist eine stabile Kennung `name#kurzid`, die der Client beim
+  ersten Join erzeugt und im Spielstand behält. Module **ohne** `by` (aus
+  Stufe-1-Ständen) gelten als **Gemeinschaftsbau**: jeder darf sie abreißen, das
+  HUD nennt sie so. Zwei Spieler mit gleichem Anzeigenamen bleiben unterscheidbar.
+- Test: Client ohne `by`-Kennung kann fremdes neues Modul nicht abreißen; zwei
+  Clients mit gleichem Namen („Spieler") aber verschiedenen Kennungen auch nicht.
