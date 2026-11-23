@@ -209,3 +209,26 @@ Geplant:
 er braucht eine eigene Zustandsmaschine (Aufstehen, Schreiten, Schlag mit
 Vorwarnung). Der Vorwarnschritt ist Pflicht — Flächenschaden ohne Ankündigung
 fühlt sich unfair an.
+
+
+## Stufe 3 — was synchron ist und was bewusst nicht (T133–T135, 23.11.2026)
+
+**Synchron (der Hub führt):**
+- **Module** (Setzen, Ersetzen, Abriss, Türen, Wachs/Honig) mit Erbauer-Kennung `name#kurzid`; Offline-Bauten werden beim Wiederverbinden nachgespielt (T121).
+- **Spielerpositionen** (10 Hz vom Client, gebündelt mit 20 Hz) und **Chat**; Spielzeit (1 Hz).
+- **Kreaturen** (T133): revierweise im Hub, 10 Hz, nur mit einem Spieler im Umkreis von 60 m; Treffer, HP und Erlegen laufen über den Hub; Angriffsschaden meldet der Hub dem getroffenen Client.
+- **Ponys** (T134, Hub-Seite): Zutraulichkeit (einmal gezählt), Futterzähler, exklusiver Reiter; im Hub-Stand `save.json` unter `ponies`.
+- Beim **Wiederverbinden** übernimmt `welcome` den Hub-Zustand: Module, Mitspieler, Uhr, Kreaturen (Position, Zustand, HP), Ponys (Position, Zutraulichkeit, Futter, **Reiter**). Geprüft mit geändertem Stand während der Trennung.
+
+**Bewusst nicht synchron:**
+- **Wetter und Jahreszeit** bleiben deterministisch aus Seed und Spielzeit (jeder Client rechnet dasselbe); es gibt keine Wetterereignisse im Strom.
+- **Keine Client-Vorhersage:** Treffer wirken erst mit der Antwort des Hubs (Latenz ~ Netzzeit), Bauen erst bei der Bestätigung; die Clients gleiten nur zu den gemeldeten Stellen.
+- **Inventar, Hunger/Herzen, Fundstücke, Fernrohr und Windstein** sind je Spieler lokal.
+- **Kreaturen und Ponys sind nicht im Spielstand der Clients**; die Kreaturen sind auch nicht im Hub-Stand (nach einem Hub-Neustart schickt der erste Client sie neu aus dem Seed). Ponys schon.
+- **Der Hub kennt kein Gelände:** zweidimensionale Bewegung mit einem 2-m-Begehbarkeitsraster der Clients; Bäume, Bauten und gebaute Lampen ignoriert er (Fackeln der Spieler kennt er).
+
+**Grenzen und Kosten (gemessen, `procworld-server/tools/t135_test.py`):**
+- **Drei Clients, zwei bespielte Reviere (Kreaturen jagen laufende Spieler), ein Pony-Revier, 60 s:** Hub-CPU **1,90 %** eines Kerns (0,47 % des 4-Kern-Hosts, Grenze 5 %); Nachrichten aus dem Hub **91–94/s** (Grenze 200/s, Zählung in den `STAT`-Zeilen des Hub-Logs: `STAT testwelt: 3 Spieler, ein 33/s, aus 93/s`), ein 32–33/s. Je Client in 60 s: ~600 `creatures`, ~600 `pos`.
+- Ratenbegrenzung je Client 20/s (Spitze 50) schützt den Hub vor einem Sender (T123); `PW_STAT_S` stellt den Abstand der Logzeilen ein.
+- Verbindungsverlust eines Clients (abrupt, ohne `leave`): die anderen laufen weiter (20 `creatures`-Meldungen in 2 s), keine doppelten Einträge, ein Reiter gibt sein Pony frei.
+- Reconnect mit geändertem Stand während der Trennung: Kreatur HP 4 (nach Treffer) bei Anna im `welcome`, Position 0,00 m von der Live-Stelle; Pony mit Reiter Ben, Futterzähler 5 und Stelle (106,0 / 110,0) wie live. Ein Godot-Reconnect-Test fehlt (Hub-Protokoll-Ebene geprüft; die Client-Seite nutzt dasselbe `welcome`).
