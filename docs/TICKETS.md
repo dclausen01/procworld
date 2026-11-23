@@ -4064,3 +4064,52 @@ Abnahme:
 Inventar einen zweiten Anzeiger freischaltet (Windrichtung und -stärke im HUD, für
 Wetterflaute/Sturm). Passt thematisch auf einen Grat, ist aber ein eigenes Ticket,
 wenn der Fernrohr-Teil sitzt.
+
+
+## T139 — Windstein auf dem zweithöchsten Gipfel
+
+Wunsch (Dennis): Der Windstein zeigt nicht nur Windrichtung, sondern verlängert
+auch die Gleitstrecke — er ist der Schlüssel zum Drachen (T140).
+
+Abnahme:
+- **Platzierung:** genau **ein** Windstein je Welt, auf dem **zweit**höchsten
+  Gipfel (mindestens 30 m über der Baumgrenze, mindestens 200 m vom Start weg und
+  mindestens 300 m vom Fernrohr-Gipfel entfernt). Gleiche Auffindbarkeit wie T138:
+  Steinhaufen mit Glitzern, **E** in 2,5 m, keine Questmarkierung.
+- **HUD:** mit Windstein im Gepäck zeigt eine kleine Anzeige oben rechts
+  Windrichtung (Pfeil) und Stärke (1–3 Striche). Ohne Windstein: keine Anzeige.
+- **Wirkung aufs Gleiten:** die Gleitzahl (Strecke je Höhenmeter) ist mit
+  Windstein **1,5×** so groß wie ohne (Messung in T140, Zahl im Bericht).
+- Einmalig, nicht herstellbar, überlebt Speichern/Laden; je Spieler (lokal).
+
+## T140 — Flugdrachen (Gleitflug) — dritte Fortbewegung
+
+Wunsch (Dennis): Pony auf dem Land, Boot im Wasser, **Drachen in der Luft**.
+
+Abnahme:
+- **Bauen:** Rezept „Flugdrachen" (Stufe 2, Werkbank): 6 Holz, 4 Faser, 2 Harz.
+  Wird im Gepäck getragen (wie das Boot), nicht als Modul gesetzt.
+- **Start:** von erhöhtem Grund (mindestens 8 m über der Umgebung) mit **E**;
+  darunter erscheint „Zu niedrig zum Starten" (kein Start vom Flachland).
+- **Flug:** Vorwärts 12 m/s, Sinkrate 1,5 m/s → **Gleitzahl 8** (Strecke je
+  Höhenmeter). Mit Windstein (T139): Sinkrate 1,0 m/s → **Gleitzahl 12**, also
+  1,5× so weit. Steuerung: A/D kurvt (Kurvenradius 40 m), W beschleunigt auf
+  15 m/s (Sinkrate steigt auf 1,8), S bremst auf 8 m/s (Sinkrate 1,2).
+  **Kein Aufsteigen durch Thermik** — der Drachen gleitet nur, sonst wird das
+  Fliegen zum Selbstläufer.
+- **Wind:** Windrichtung/-stärke aus dem Wettersystem verschiebt die Bahn
+  seitlich (bei Stärke 3 bis 3 m/s Abdrift). Mit Windstein sichtbar (HUD).
+- **Ende:** Landung auf Grund (E zum Absteigen, Drachen bleibt liegen und ist
+  wieder aufnehmbar), auf Wasser (schwimmen, Drachen sinkt und treibt an der
+  Oberfläche — aufnehmbar), an Steilwand (Absturz = Ohnmacht wie sonst, **kein**
+  Materialverlust, Drachen bleibt an der Fundstelle).
+- **Technische Grenze, die geprüft werden muss:** Bei 15 m/s über die 10-km-Welt
+  muss das Gelände **rechtzeitig** nachgeladen sein. Test: 60 s Geradeausflug bei
+  15 m/s, in jedem Bild muss der Boden unter dem Spieler existieren (kein Loch,
+  keine Nullhöhe); Messung der Nachladezeit je Kachel im Bericht. Schlägt das
+  fehl, wird die Höchstgeschwindigkeit gesenkt, nicht die Kachelgröße erhöht.
+- **Mehrspieler:** Der Flug ist über die vorhandene Positionssynchronisation
+  sichtbar (y ist Teil der Position) — Test: B sieht A in 40 m Höhe fliegen
+  (±0,5 m). Drachen selbst ist Gepäck (lokal).
+- Render `95_drachen_flug` (Spieler im Drachen über einem Tal, HUD mit
+  Windanzeige).
