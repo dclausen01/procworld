@@ -3511,3 +3511,44 @@ Abnahme:
   HUD nennt sie so. Zwei Spieler mit gleichem Anzeigenamen bleiben unterscheidbar.
 - Test: Client ohne `by`-Kennung kann fremdes neues Modul nicht abreißen; zwei
   Clients mit gleichem Namen („Spieler") aber verschiedenen Kennungen auch nicht.
+
+
+# M19 — Zweite Review-Runde (Issue #3 nach T114, 23.11.2026)
+
+Der Reviewer hat Issue #3 nach dem T114-Fix neu geschrieben: der ursprüngliche
+Kern ist behoben, übrig sind vier Ränder. Am Code nachgesehen — alle vier gelten.
+
+## T118 — Bestätigte Module überleben einen Konflikt, Ticker stirbt nicht
+
+Zwei Sachen, die zusammengehören: der Hub darf im Konfliktfall nichts verlieren,
+und er darf nicht still aufhören zu ticken.
+
+Abnahme:
+- **pending_ops:** Der Hub merkt sich die Operationen seit dem letzten Schreiben.
+  Weicht `save.json` beim Schreiben ab, wird neu geladen, die Operationen werden
+  darauf **erneut angewandt** (gleiche Prüfungen), dann geschrieben; `resync`
+  enthält sie. Kollidiert eine, geht sie als `ok:false` mit Grund an den Erbauer
+  zurück (Material zurück ins lokale Inventar).
+- Test (wie im Issue nachgestellt): Anna setzt Modul bei [9,3,9], `save.json`
+  wird innerhalb der 2-s-Verzögerung von außen geändert → nach dem Schreiben ist
+  Annas Modul **enthalten** (Zelle im Bericht), und der fremde Stand ebenso.
+- **Ticker:** Schleifenrumpf in `try/except Exception` mit Log. Fehler in
+  `ensure_lease()` werden gezählt; nach 3 Fehlschlägen laute Warnung im Log und
+  keine neuen Joins mehr. Test: `atomic_write` einmal zum Scheitern bringen
+  (Platte/Rechte simuliert) → Ticker läuft weiter, Log enthält die Warnung,
+  Positionen werden weiter verteilt.
+
+## T119 — Hub-Identität am Token, ehrliche Meldung im Menü
+
+Abnahme:
+- `ensure_lease()` und `join()` erkennen die eigene Sperre am **Token**
+  (`cur["token"] == self.lease_token`), nicht am Namen „Hub".
+- `POST /lease` in `server.py` lehnt den Namen „Hub" ab (400) bzw. setzt ein
+  eigenes Feld `owner: "hub"`; der 409-Text bleibt.
+- `/meta` liefert `hub: true`, wenn der Hub die Welt hält; das Menü sagt dann
+  „Welt läuft im Hub – über Mitspielen verbinden" statt „Welt ist besetzt: Hub
+  spielt (noch 1 Min.)".
+- Test: Client verbindet in Stufe 1 gegen eine Hub-Welt → Meldung enthält
+  „Mitspielen" und keine Minutenzahl; zweiter Hub auf denselben Daten bekommt
+  keine eigene Sperre, sondern meldet belegt.
+- Der Hub schreibt `meta.json` fort (`zuletzt_von`, `zuletzt_zeit` aktuell).
