@@ -202,3 +202,17 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
 - **HubLink:** Die Neuverbindungsuhr läuft ab dem Verbindungsaufbau, nicht erst ab `welcome`: nimmt der Hub an und schweigt (oder hängt der TLS-Handshake), wird nach `OFFLINE_MS` (5 s) neu verbunden.
   `tools/hub_silent_check.sh`: schweigender Hub, 13,5 s → 3 Versuche (Client zählt 3, der Server sieht 3); vorher 1.
 - **Nachspielen (T121)** ist auf eine Nachricht je 0,15 s getaktet (~6,6/s), damit ein langes Journal die Grenze nicht auslöst: `offline_check.sh` spielt 70 Einträge in 10,7 s nach, ohne Neuverbindung.
+
+## Stand T124 (23.11.2026) — Kleinigkeiten mit Wirkung
+- **`protocol` ist Pflicht** im `join`: fehlt es oder ist es `null`, antwortet der Hub `reject` „Protokoll fehlt (protocol: 1 erwartet)"; ein Text, Wahrheitswert,
+  eine Kommazahl oder eine falsche Zahl ergibt „Protokollversion passt nicht". Kein Traceback im Hub-Log (`procworld-server/tools/t124_test.py`, 8 Prüfungen).
+  Eigene Testclients müssen `protocol: 1` mitschicken (`hub_test.C.send` ergänzt es bei `join`).
+- **Gemeinschaftsbau abreißen erstattet nichts:** `Builder.apply_net_remove` schreibt nur Material gut, wenn das Modul einen Erbauer (`by`) hat. Module ohne `by`
+  (Altbestand aus Stufe 1) lassen sich sonst „ernten"; die HUD-Meldung sagt jetzt „kein Material zurueck".
+- **Material-Reservierung:** `net_place` gibt die `rid` zurück, der Builder reserviert die Kosten (`reserve`) bis zur Antwort des Hubs (bestätigt oder abgelehnt, bei
+  Bestätigungen anderer Spieler nur mit eigener `by_id`), spätestens nach 10 s, und beim Offline-Gehen. `missing_for` zieht Reserviertes ab, ein zweiter schneller
+  Auftrag mit zu wenig Material scheitert sofort mit „Fehlt: …", nicht erst beim Hub. Test: `offline_check.sh` (Holz für genau einen Boden, zwei Aufträge: 1 → gesendet, 2 → abgelehnt, am Ende 1 neues Modul, Holz 0).
+- **Kennung `name#kurzid` und ihre Grenze:** Eigentum an einem Modul hängt an der Erbauer-Kennung `Name#kurzid` (Name + 8 Hex-Zeichen aus `join.cfg`, `pid`). Die
+  Kennung gehört dem **Gerät/der Konfiguration**, nicht der Person: Wer auf einem anderen Gerät spielt (neue `join.cfg`), `join.cfg` löscht oder den **Namen ändert**,
+  bekommt eine andere Kennung und kann eigene frühere Module weder abreißen noch ersetzen (sie gelten als fremd; abreißen darf dann nur der alte Erbauer).
+  Wer die `pid` kennt, kann sich als dieser Spieler ausgeben (kein Betrugsschutz, wie entschieden). Umziehen auf ein anderes Gerät: `pid` aus `join.cfg` mitnehmen und denselben Namen verwenden.

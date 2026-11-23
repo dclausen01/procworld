@@ -80,7 +80,7 @@ func restore(saved: Array[Dictionary], next_uid: int) -> void:
 ## T110: Mehrspieler. Mit `net_active` schickt das Bauen Anfragen an den Hub (Callables, von der Welt gesetzt) statt lokal zu aendern;
 ## der Hub bestaetigt an alle, die Bestaetigungen laufen durch apply_net_*. Offline (net_active = false) wird lokal gebaut.
 var net_active := false
-var net_place := Callable()      ## (id, pos, rot, replace_uid)
+var net_place := Callable()      ## (id, pos, rot, replace_uid) -> rid der Anfrage (T124: dafuer wird das Material reserviert)
 var net_remove := Callable()     ## (uid)
 var net_set_open := Callable()   ## (uid, open)
 
@@ -111,6 +111,35 @@ func _journal_add_delta(before: Dictionary) -> void:
 			journal_delta[k] = int(journal_delta.get(k, 0)) + d
 			if journal_delta[k] == 0:
 				journal_delta.erase(k)
+
+## T124: Material-Reservierung. Im Mehrspielerbetrieb wird erst bei der Bestaetigung bezahlt; schnelle Bauauftraege vor der Antwort duerfen dasselbe
+## Material nicht doppelt verplanen. rid -> {Material: Menge, "_t": Ticks}; die Antwort des Hubs (ok oder abgelehnt) gibt frei, nach RESERVE_MS auch ohne Antwort.
+const RESERVE_MS := 10000
+var _reserved := {}
+
+func reserve(rid: int, cost: Dictionary) -> void:
+	var e := {"_t": Time.get_ticks_msec()}
+	for m in cost:
+		e[m] = int(cost[m])
+	_reserved[rid] = e
+
+func release_reservation(rid: int) -> void:
+	_reserved.erase(rid)
+
+func clear_reservations() -> void:
+	_reserved.clear()
+
+func reserved(m: StringName) -> int:
+	var n := 0
+	for rid in _reserved:
+		n += int(_reserved[rid].get(m, 0))
+	return n
+
+func _expire_reservations() -> void:
+	var now := Time.get_ticks_msec()
+	for rid in _reserved.keys():
+		if now - int(_reserved[rid]["_t"]) > RESERVE_MS:
+			_reserved.erase(rid)
 
 func journal_clear() -> void:
 	journal.clear()
@@ -154,7 +183,7 @@ func apply_net_remove(uid: int, mine: bool) -> void:
 	var saved_items := inventory.items.duplicate()
 	if not _erase(uid):
 		return
-	if not mine:
+	if not mine or str(gone.get("by", "")) == "":   # T124: Gemeinschaftsbau (ohne Erbauer) erstattet nichts, sonst lassen sich Altbauten "ernten"
 		inventory.items = saved_items
 	_refresh_support()
 	_refresh_storage()
@@ -233,7 +262,10 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 		return -1
 	var r := Recipes.find(id)
 	if net_active and not r.get("vehicle", false) and net_place.is_valid():
-		net_place.call(id, plan["pos"], plan["rot"], plan["replace_uid"])   # T110: der Hub entscheidet; gesetzt wird bei seiner Bestaetigung
+		var req: Variant = net_place.call(id, plan["pos"], plan["rot"], plan["replace_uid"])
+		if typeof(req) == TYPE_INT:
+			reserve(int(req), r["cost"])   # T124: bis zur Antwort des Hubs ist dieses Material vergeben
+		# T110: der Hub entscheidet; gesetzt wird bei seiner Bestaetigung
 		message = ""
 		return 0
 	var rid: int = plan["replace_uid"]
@@ -526,8 +558,9 @@ func _erase(uid: int) -> bool:
 ## Fehlende Menge je Material für ein Rezept (leer = bezahlbar).
 func missing_for(r: Dictionary, refund: Dictionary = {}) -> Dictionary:
 	var miss := {}
+	_expire_reservations()
 	for m: StringName in r["cost"]:
-		var lack: int = r["cost"][m] - inventory.count(m) - int(refund.get(m, 0))
+		var lack: int = r["cost"][m] - (inventory.count(m) - reserved(m)) - int(refund.get(m, 0))
 		if lack > 0:
 			miss[m] = lack
 	return miss

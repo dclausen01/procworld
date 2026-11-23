@@ -588,6 +588,7 @@ func _setup_mp() -> void:
 			hub.send({"t": "module", "op": "replace", "uid": rep, "id": str(id), "cell": cell, "rid": _rid})
 		else:
 			hub.send({"t": "module", "op": "place", "id": str(id), "pos": [pos.x, pos.y, pos.z], "rot": rot, "cell": cell, "rid": _rid})
+		return _rid   # T124: Builder reserviert das Material unter dieser rid
 	builder.net_remove = func(uid):
 		_rid += 1
 		hub.send({"t": "module", "op": "remove", "uid": uid, "rid": _rid})
@@ -607,6 +608,8 @@ func _setup_mp() -> void:
 
 func _on_hub_online(on: bool) -> void:
 	builder.net_active = on
+	if not on:
+		builder.clear_reservations()   # T124: ohne Hub kommen keine Antworten mehr
 	_net_label.text = "Hub: online (%d Spieler)" % (remote.figures.size() + 1) if on else "Hub: offline"
 	_net_label.modulate = Color(0.7, 1, 0.7) if on else Color(1, 0.6, 0.5)
 	if not on:
@@ -761,6 +764,8 @@ func _on_hub_message(d: Dictionary) -> void:
 			_apply_hub_state(d)
 			_toast("Hub-Stand wurde neu geladen")
 		"module":
+			if d.get("rid") != null and (not d.get("ok", false) or int(d.get("by_id", -1)) == my):
+				builder.release_reservation(int(d["rid"]))   # T124: Antwort auf EINE meiner Anfragen (Bestaetigungen anderer tragen deren rid)
 			_replay_answer(d)
 			if not d.get("ok", false):
 				var why := str(d.get("reason", "abgelehnt"))
@@ -783,7 +788,7 @@ func _on_hub_message(d: Dictionary) -> void:
 				"remove":
 					builder.apply_net_remove(int(d["uid"]), mine)
 					if mine and d.get("community", false):
-						ui.flash("Gemeinschaftsbau abgerissen (ohne Erbauer)")
+						ui.flash("Gemeinschaftsbau abgerissen (ohne Erbauer) - kein Material zurueck")
 				"set":
 					builder.apply_net_set(int(d["uid"]), d["set"])
 		"error":

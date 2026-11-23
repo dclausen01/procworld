@@ -162,6 +162,31 @@ func _initialize() -> void:
 			far += 1
 	print("METRIC nachspielen_70_ms ", dt, " verbindungen_neu ", w.hub.connects - conns)
 	check("70 Journal-Eintraege: alle vom Hub angenommen, nicht getrennt", done and far == 70 and w.hub.online and w.hub.connects == conns, "%d Module in %d ms (~%.1f Nachrichten/s), Neuverbindungen %d" % [far, dt, 70.0 * 1000.0 / maxf(dt, 1), w.hub.connects - conns])
+	# T124: Material-Reservierung. Material fuer genau EINEN Boden, zwei Bauauftraege direkt hintereinander (vor der Bestaetigung).
+	w.inventory.items.clear()
+	w.inventory.add(&"wood", int(cost[&"wood"]))
+	var n_before: int = w.builder.pieces.size()
+	var x1 := site.x + 24.0
+	var x2 := site.x + 32.0
+	var q1: int = w.builder.place(&"floor", Vector3(x1, w.terrain.height_at(x1, site.z), site.z), 0)
+	var q2: int = w.builder.place(&"floor", Vector3(x2, w.terrain.height_at(x2, site.z), site.z), 0)
+	var msg2: String = w.builder.message
+	check("zweiter schneller Auftrag wird sofort abgelehnt (Material reserviert)", q1 == 0 and q2 == -1 and "Fehlt" in msg2, "Auftrag 1 -> %d, Auftrag 2 -> %d, Meldung '%s'" % [q1, q2, msg2])
+	await wait_until(func(): return w.builder.pieces.size() > n_before and w.builder._reserved.is_empty(), 6.0)
+	await frames(5)
+	print("METRIC reservierung_module_neu ", w.builder.pieces.size() - n_before, " holz ", w.inventory.count(&"wood"))
+	check("genau ein Modul bestaetigt, Holz 0, nie Modul ohne Material", w.builder.pieces.size() - n_before == 1 and w.inventory.count(&"wood") == 0 and w.builder._reserved.is_empty(), "%d neu, Holz %d, offene Reservierungen %d" % [w.builder.pieces.size() - n_before, w.inventory.count(&"wood"), w.builder._reserved.size()])
+	# T124: Gemeinschaftsbau (ohne Erbauer) abreissen erstattet nichts; eigenes Modul erstattet
+	var by_other: int = w.hub.my_id + 1
+	var cp := {"uid": 7001, "id": "floor", "pos": [x1 + 100.0, 5.0, site.z], "rot": 0}
+	w._on_hub_message({"t": "module", "ok": true, "op": "place", "by_id": by_other, "by": "", "piece": cp})
+	var inv_c: Dictionary = w.inventory.items.duplicate()
+	w._on_hub_message({"t": "module", "ok": true, "op": "remove", "uid": 7001, "by_id": w.hub.my_id, "community": true})
+	check("Gemeinschaftsbau weg, Inventar unveraendert (kein Material erstattet)", w.builder.piece_by_uid(7001).is_empty() and w.inventory.items == inv_c, "Holz %d -> %d" % [int(inv_c.get(&"wood", 0)), w.inventory.count(&"wood")])
+	var own: Dictionary = w.builder.pieces[w.builder.pieces.size() - 1]
+	var wood_own: int = w.inventory.count(&"wood")
+	w._on_hub_message({"t": "module", "ok": true, "op": "remove", "uid": own["uid"], "by_id": w.hub.my_id})
+	check("Gegenprobe: eigenes Modul abreissen erstattet die Kosten", w.inventory.count(&"wood") == wood_own + int(cost[&"wood"]), "Holz %d -> %d" % [wood_own, w.inventory.count(&"wood")])
 	# zweiter Client sieht beide
 	var ben := HubLink.new()
 	root.add_child(ben)
@@ -172,7 +197,7 @@ func _initialize() -> void:
 		for m in r2["welcome"]["modules"]:
 			if str(m.get("by", "")).begins_with("Anna#"):
 				seen += 1
-	check("zweiter Client (Ben) sieht alle nachgespielten Boeden von Anna (2 + 70)", r2["ok"] and seen == 72, "%d Boeden von Anna (2 + 70 aus dem langen Journal)" % seen)
+	check("zweiter Client (Ben) sieht alle nachgespielten Boeden von Anna (2 + 70 + 1)", r2["ok"] and seen == 73, "%d Boeden von Anna (2 + 70 aus dem langen Journal + 1 Reservierungstest)" % seen)
 	ben.close()
 	touch("a_done")
 	print("ALLES OK" if fails == 0 else "FEHLER %d" % fails)
