@@ -124,10 +124,66 @@ func place_at(x: float, z: float) -> void:
 func head_clearance() -> float:
 	return position.y + eye_height - terrain.height_at(position.x, position.z)
 
+## T140: Gleitflug. Vorwaerts GLIDE_SPEED m/s (W bis GLIDE_FAST, S bis GLIDE_SLOW), Sinkrate je Tempo (Gleitzahl 8; mit Windstein 12), A/D kurvt mit Radius GLIDE_TURN_R,
+## Wind verschiebt die Bahn seitlich. KEINE Thermik: die Hoehe sinkt immer. Landung/Wasser/Absturz beenden den Flug (Signal glide_ended).
+signal glide_ended(kind: StringName, pos: Vector3)   ## kind: landed | water | crashed
+const GLIDE_SPEED := 12.0
+const GLIDE_FAST := 15.0
+const GLIDE_SLOW := 8.0
+const GLIDE_ACCEL := 3.0         ## m/s^2 zum Zieltempo
+const GLIDE_TURN_R := 40.0       ## Kurvenradius (m): Drehrate = Tempo / Radius
+const GLIDE_CRASH_SLOPE := 0.84  ## tan(40 Grad): steiler beim Aufsetzen = Absturz
+var gliding := false
+var glide_heading := 0.0         ## Flugrichtung (rad, wie yaw: 0 = -Z, positiv nach links)
+var glide_speed := GLIDE_SPEED
+var glide_sink_factor := 1.0     ## 1 / Gleitzahlfaktor (Windstein: 1/1,5)
+var glide_wind := Vector2.ZERO   ## Abdrift (m/s, Welt x/z), vom Wetter gesetzt
+var glide_sink := 0.0            ## aktuelle Sinkrate (m/s), zur Anzeige
+
+## Sinkrate (m/s) bei Tempo v ohne Windstein: 12 -> 1,5 (Gleitzahl 8), 15 -> 1,8, 8 -> 1,2.
+static func glide_sink_rate(v: float) -> float:
+	return 1.5 + (v - GLIDE_SPEED) * 0.1 if v >= GLIDE_SPEED else 1.5 - (GLIDE_SPEED - v) * 0.075
+
+func start_glide() -> void:
+	gliding = true
+	glide_heading = yaw
+	glide_speed = GLIDE_SPEED
+	velocity = Vector3.ZERO
+	on_ground = false
+	swimming = false
+
+func _step_glide(delta: float, move: Vector2) -> void:
+	var target := GLIDE_FAST if move.y > 0.1 else (GLIDE_SLOW if move.y < -0.1 else GLIDE_SPEED)
+	glide_speed = move_toward(glide_speed, target, GLIDE_ACCEL * delta)
+	glide_heading -= move.x * (glide_speed / GLIDE_TURN_R) * delta   # D = rechts = Yaw kleiner
+	var fwd := Vector2(-sin(glide_heading), -cos(glide_heading))
+	var step := fwd * glide_speed * delta + glide_wind * delta
+	glide_sink = glide_sink_rate(glide_speed) * glide_sink_factor
+	position.x += step.x
+	position.z += step.y
+	position.y -= glide_sink * delta
+	velocity = Vector3(step.x, -glide_sink * delta, step.y) / maxf(delta, 1e-6)
+	var ground := terrain.height_at(position.x, position.z)
+	if position.y <= ground + 0.05:
+		var slope := Vector2(terrain.height_at(position.x + 2.0, position.z) - terrain.height_at(position.x - 2.0, position.z), terrain.height_at(position.x, position.z + 2.0) - terrain.height_at(position.x, position.z - 2.0)).length() / 4.0
+		var kind := &"landed"
+		if terrain.water_surface_at(position.x, position.z) > ground + 0.3:
+			kind = &"water"
+		elif slope > GLIDE_CRASH_SLOPE:
+			kind = &"crashed"
+		gliding = false
+		position.y = ground if kind != &"water" else terrain.water_surface_at(position.x, position.z)
+		velocity = Vector3.ZERO
+		on_ground = true
+		glide_ended.emit(kind, position)
+
 var scoping := false   ## T138: Fernrohr vor dem Auge: Gehtempo, Maus langsamer
 
 ## move: x = rechts/links, y = vor/zurück (−1..1), Blick nach yaw.
 func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
+	if gliding:
+		_step_glide(delta, move)   # T140
+		return
 	sprint = sprint and not scoping
 	if riding >= 0 and boats != null:
 		_step_boat(delta, move)   # T74

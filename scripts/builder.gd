@@ -301,6 +301,10 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 		_erase(rid)
 	for m: StringName in r["cost"]:
 		inventory.items[m] = inventory.count(m) - r["cost"][m]
+	if r.has("carry_item"):   # T140: ins Gepaeck statt in die Welt
+		inventory.items[r["carry_item"]] = 1
+		message = ""
+		return 0
 	if r.get("vehicle", false):
 		var vuid := _next_uid   # T74: Boot: uid aus demselben Zaehler, aber kein Modul
 		_next_uid += 1
@@ -407,6 +411,18 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	var lock := Unlocks.check(r, unlock_ctx(aim))
 	if not lock["ok"]:
 		plan["message"] = lock["reason"]
+		return plan
+	if r.has("carry_item"):
+		# T140: Gepaeckstueck (Flugdrachen): kein Platz, kein Wasser; nur eines zugleich
+		if inventory.count(r["carry_item"]) > 0:
+			plan["message"] = "Du hast schon einen %s" % r["name"]
+			return plan
+		var miss_c := missing_for(r, {})
+		if not miss_c.is_empty():
+			plan["message"] = "Fehlt: " + _cost_text(miss_c)
+			return plan
+		plan["pos"] = aim
+		plan["ok"] = true
 		return plan
 	if r.get("vehicle", false):
 		# T74: Boot: Wasserpunkt nahe dem Zielpunkt, kein Platz-/Raster-Test

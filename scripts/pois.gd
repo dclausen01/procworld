@@ -21,6 +21,7 @@ var player: Node3D
 var blocked := false
 var funde := {}            ## Fundstueck-ID -> true (einmalig, dauerhaft)
 var discovered_ids := {}
+var glider_drops: Array[Vector3] = []   ## T140: liegengebliebene Flugdrachen (landen/Wasser/Absturz), im Spielstand
 var _relic_nodes := {}     ## Ruinen-ID -> Node3D (nur Ruinen mit Fundstueck)
 var _time := 0.0
 var _poll := 0.0
@@ -173,11 +174,18 @@ func to_dict() -> Dictionary:
 	for id in discovered_ids:
 		d.append(str(id))
 	d.sort()
-	return {"discovered": d}
+	var gl := []
+	for g in glider_drops:
+		gl.append([snappedf(g.x, 0.01), snappedf(g.y, 0.01), snappedf(g.z, 0.01)])
+	return {"discovered": d, "gliders": gl}
 
 ## Unbekannte IDs (andere Welt, andere Fundstueck-Liste) werden ignoriert.
 func restore(d: Dictionary, funde_list: Array) -> void:
 	discovered_ids.clear()
+	glider_drops.clear()
+	for g in d.get("gliders", []):
+		if typeof(g) == TYPE_ARRAY and g.size() == 3:
+			glider_drops.append(Vector3(float(g[0]), float(g[1]), float(g[2])))
 	funde.clear()
 	for n in _relic_nodes:
 		(_relic_nodes[n] as Node3D).visible = true

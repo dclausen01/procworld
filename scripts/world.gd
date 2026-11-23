@@ -224,6 +224,7 @@ func _spawn_player() -> void:
 		save_game()   # T108: lokaler Stand soll auf den Server (Nachfrage im Menue bejaht)
 
 ## HUD: Rohstoffleiste, Hotbar, Rezept-Panel (T32), alles in einer CanvasLayer, damit die Foto-Taste es ausblendet.
+var glider: Glider
 var summit: SummitSecret
 var windstone: SummitSecret
 var wind_gauge: WindGauge
@@ -259,6 +260,17 @@ func _setup_summit() -> void:
 	add_child(scope)
 	scope.setup(_hud_layer)
 	summit.picked.connect(func(): _toast("Ein Fernrohr! Taste R haelt es vors Auge."))
+	glider = Glider.new()   # T140
+	glider.name = "Glider"
+	glider.player = player
+	glider.inventory = inventory
+	glider.weather = weather
+	glider.terrain = terrain
+	glider.pois = pois
+	add_child(glider)
+	glider.setup(_hud_layer)
+	glider.notice.connect(_toast)
+	glider.crashed.connect(_on_faint)   # Absturz = Ohnmacht wie sonst, der Drachen bleibt an der Stelle, kein Materialverlust
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -368,7 +380,7 @@ func _process(delta: float) -> void:
 		_pos_t += delta
 		if _pos_t >= 0.1:   # T110: Position 10 Hz
 			_pos_t = 0.0
-			var st := "boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk"))
+			var st := "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk")))
 			hub.send({"t": "pos", "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0})
 	if player != null:
 		_autosave_t += delta

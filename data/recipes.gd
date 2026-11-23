@@ -232,6 +232,15 @@ const ALL := [
 			{"c": Vector3(0, 0.45, -1.15), "s": Vector3(0.9, 0.5, 0.3)},
 		],
 	},
+	{
+		# T140: Flugdrachen (Stufe 2, Verwitterter Plan). Kein Bau-Modul und kein Boot: `carry_item` legt ihn als Gepaeckstueck ins Inventar (nur einer).
+		"id": &"glider", "name": "Flugdrachen", "place": &"free", "shape": &"box", "stack": false, "vehicle": true, "carry_item": &"drachen", "support": &"ground_or_stack",
+		"cost": {&"wood": 6, &"fiber": 4, &"resin": 2}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.85, 0.75, 0.55),
+		"boxes": [
+			{"c": Vector3(0, 0.1, 0), "s": Vector3(3.2, 0.1, 1.4)},
+			{"c": Vector3(0, 0.4, 0), "s": Vector3(0.1, 0.8, 0.1)},
+		],
+	},
 	# ---- T76: je ein Rezept pro saisonalem Rohstoff (Stufe 4/5, nie in Stufe 0-3)
 	{
 		# Pechfackel (Harz, Fruehling): heller und weiter als die Fackel

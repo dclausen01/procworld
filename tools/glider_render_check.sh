@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# T138: T140: Render 95 (Drachen im Flug mit Windanzeige). Exit 1 bei FAIL.
+set -uo pipefail
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export GODOT_SILENCE_ROOT_WARNING=1
+mkdir -p renders
+godot --headless --path . --import >/dev/null 2>&1 || true
+exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"
+flock 9
+out=$(timeout 400 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 --script res://tools/glider_render_check.gd 2>&1)
+rc=$?
+printf '%s\n' "$out" | grep -E "CHECK|INFO|METRIC|SCRIPT ERROR|Parse Error"
+[ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL" || { echo "GLIDER-RENDER ROT (Exit $rc)"; exit 1; }
+echo "GLIDER-RENDER OK"
