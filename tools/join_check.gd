@@ -194,6 +194,22 @@ func _initialize() -> void:
 	check("renew ohne Token -> 410", int(rn["status"]) == 410, str(rn["error"]))
 	check("Sperre ist frei (Client hat sie abgegeben)", not (await ctrl.meta())["data"]["gesperrt"], "")
 	check("Dirty-Marke bleibt (lokaler Stand ungesichert)", WorldJoin.is_dirty(url, welt), "")
+	# g) T122: die Marke kennt die Basisrevision; beim naechsten Verbinden sagt die Nachfrage die Wahrheit
+	var srv_rev: int = ctrl.rev
+	var base := WorldJoin.dirty_base(url, welt)
+	check("Marke speichert die Basisrevision (aelter als der Server)", base >= 0 and base < srv_rev, "Basis %d, Server %d" % [base, srv_rev])
+	var seen := {}
+	var ask_probe := func() -> bool:
+		seen["ctx"] = w3._ask_ctx.duplicate()
+		return false
+	var r_g: Dictionary = await w3._join_connect(url, welt, pw, "Tester", ask_probe)
+	var ctx: Dictionary = seen.get("ctx", {})
+	print("INFO Nachfrage bei fremder Revision: ", ctx)
+	check("Nachfrage nennt die fremde Revision (rev %d)" % srv_rev, r_g["ok"] and ("rev %d" % srv_rev) in str(ctx.get("text", "")) and "inzwischen jemand gespielt" in str(ctx.get("text", "")), str(ctx.get("text", "")))
+	check("Vorgabe ist 'Serverstand laden'", ctx.get("load_default", false) == true, str(ctx.get("load_default")))
+	check("gleiche Revision: alter Wortlaut ('neuer'), Hochladen ist die Vorgabe", WorldJoin.ask_text(srv_rev, srv_rev)["load_default"] == false and "neuer" in WorldJoin.ask_text(srv_rev, srv_rev)["text"], WorldJoin.ask_text(srv_rev, srv_rev)["text"])
+	check("alte Marke (true, Basis unbekannt) auf beschriebenem Server: Warnung", WorldJoin.ask_text(-1, srv_rev)["load_default"] == true, "")
+	await w3.link.release()
 	WorldJoin.mark_dirty(url, welt, false)
 	await w3.quit_clean()
 	m = await ctrl.meta()

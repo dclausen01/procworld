@@ -31,17 +31,30 @@ static func _read_state() -> Dictionary:
 	var p: Variant = JSON.parse_string(FileAccess.get_file_as_string(STATE_PATH))
 	return p if typeof(p) == TYPE_DICTIONARY else {}
 
-## Marke: lokaler Stand ist neuer als der Serverstand (Upload fehlgeschlagen oder Server war weg).
-static func mark_dirty(url: String, welt: String, dirty: bool) -> void:
+## Marke: lokaler Stand ist ungesichert (Upload fehlgeschlagen oder Server war weg). T122: `base_rev` = Server-Revision, auf der der lokale Stand
+## aufbaut (-1 = unbekannt, auch bei Marken aus aelteren Versionen: dort steht `true`).
+static func mark_dirty(url: String, welt: String, dirty: bool, base_rev := -1) -> void:
 	var st := _read_state()
 	var key := "%s|%s" % [url.strip_edges().rstrip("/"), welt]
 	if dirty:
-		st[key] = true
+		st[key] = base_rev
 	else:
 		st.erase(key)
 	var f := FileAccess.open(STATE_PATH, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(st))
+
+## Revision, auf der der ungesicherte lokale Stand aufbaut (-1 = unbekannt).
+static func dirty_base(url: String, welt: String) -> int:
+	var v: Variant = _read_state().get("%s|%s" % [url.strip_edges().rstrip("/"), welt], -1)
+	return int(v) if typeof(v) == TYPE_FLOAT or typeof(v) == TYPE_INT else -1
+
+## T122: Wortlaut und Vorgabe der Nachfrage. {text, load_default}: Ist die Server-Revision hoeher (oder die Basis unbekannt, der Server aber
+## schon beschrieben), hat dort jemand gespielt: Hochladen wuerde fremde Arbeit ueberschreiben, "Serverstand laden" ist die Vorgabe.
+static func ask_text(base_rev: int, server_rev: int) -> Dictionary:
+	if server_rev > base_rev and server_rev > 0:
+		return {"text": "Auf dem Server hat inzwischen jemand gespielt (rev %d). Hochladen ueberschreibt das." % server_rev, "load_default": true}
+	return {"text": "Lokaler Stand ist neuer als der Server (ungesichert). Hochladen und den Serverstand ersetzen?", "load_default": false}
 
 static func is_dirty(url: String, welt: String) -> bool:
 	return _read_state().has("%s|%s" % [url.strip_edges().rstrip("/"), welt])

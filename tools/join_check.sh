@@ -7,6 +7,15 @@ mkdir -p renders
 godot --headless --path . --import >/dev/null 2>&1 || true
 exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"
 flock 9
+# LOCAL_SERVER=1: eigener Welt-Server mit Wegwerf-Daten (Welt testwelt, Passwort test) statt des echten Servers.
+if [ "${LOCAL_SERVER:-0}" = 1 ]; then
+  SD=$(mktemp -d)
+  PW_BIND=127.0.0.1 PW_PORT=18765 PW_DATA=$SD WORLD_testwelt=test python3 "${SRV:-/root/Projekte/procworld-server}/server.py" 2>"$SD/server.log" &
+  SRVPID=$!
+  trap 'kill $SRVPID 2>/dev/null' EXIT
+  sleep 0.8
+  export PROCWORLD_URL=http://127.0.0.1:18765
+fi
 out=$(timeout "${RENDER_TIMEOUT:-600}" xvfb-run -a -s "-screen 0 1280x720x24" \
   godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 \
   --script res://tools/join_check.gd -- --seed 1337 --url "${PROCWORLD_URL:-http://100.73.221.90:8765}" 2>&1)

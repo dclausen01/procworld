@@ -371,7 +371,7 @@ func save_game(upload := true) -> bool:
 	var ok := Savegame.write(d, _local_save_path())
 	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
 	if link != null:
-		WorldJoin.mark_dirty(link.base_url, link.welt, true)   # T115: ungesichert, bis ein Upload geklappt hat (auch Autosave)
+		WorldJoin.mark_dirty(link.base_url, link.welt, true, link.rev)   # T122: Basisrevision merken. T115: ungesichert, bis ein Upload geklappt hat (auch Autosave)
 		if link.has_lease():
 			if upload:
 				_upload(d)
@@ -817,9 +817,11 @@ func _join_connect(url: String, welt: String, pw: String, who: String, ask: Call
 			var why := WorldJoin.world_differs(loc["data"], server_data) if not server_data.is_empty() else ""
 			if why != "":
 				note = "Lokaler Stand wird nicht hochgeladen: " + why
-			elif await ask.call():
-				use_local = true
-				data = loc["data"]
+			else:
+				_ask_ctx = WorldJoin.ask_text(WorldJoin.dirty_base(l.base_url, welt), l.rev if not server_data.is_empty() else int(m["data"].get("rev", 0)))
+				if await ask.call():
+					use_local = true
+					data = loc["data"]
 	if not use_local:
 		data = server_data
 	if link != null:
@@ -834,6 +836,8 @@ func _join_connect(url: String, welt: String, pw: String, who: String, ask: Call
 	if note != "":
 		_join_note = note
 	return {"ok": true, "data": data, "msg": "Verbunden mit %s" % welt if note == "" else "Verbunden mit %s. %s" % [welt, note], "note": note}
+
+var _ask_ctx := {}   ## T122: Text und Vorgabe der Nachfrage "lokalen Stand hochladen?" (WorldJoin.ask_text)
 
 func _adopt_save(d: Dictionary) -> void:
 	pending_save = d
@@ -944,7 +948,9 @@ func _start_menu() -> void:
 		join_btn.disabled = true
 		join_info.text = "Verbinde ..."
 		var ask := func() -> bool:
-			return await _menu_ask(box, "Lokaler Stand ist neuer als der Server (ungesichert). Hochladen und den Serverstand ersetzen?", "Lokalen Stand hochladen", "Serverstand laden")
+			if _ask_ctx.get("load_default", false):   # T122: fremde Arbeit auf dem Server -> "Serverstand laden" ist der erste, vorgewaehlte Knopf
+				return not await _menu_ask(box, _ask_ctx["text"], "Serverstand laden", "Trotzdem hochladen (ueberschreibt)")
+			return await _menu_ask(box, _ask_ctx["text"], "Lokalen Stand hochladen", "Serverstand laden")
 		var r: Dictionary
 		if hub_check.button_pressed:
 			config.apply_preset([&"klein", &"archipel", &"archipel_gross"][preset.selected])   # falls die Hub-Welt noch leer ist: diese Form und dieser Seed
@@ -996,6 +1002,7 @@ func _menu_ask(box: VBoxContainer, text: String, yes: String, no: String) -> boo
 	for n in [lab, b1, b2]:
 		box.add_child(n)
 	var res := [0]
+	b1.grab_focus()   # erster Knopf ist die Vorgabe (Enter)
 	b1.pressed.connect(func(): res[0] = 1)
 	b2.pressed.connect(func(): res[0] = 2)
 	while res[0] == 0:

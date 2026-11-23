@@ -185,3 +185,12 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
 - **Prüfstand:** `PROCWORLD_TLS_CA=<datei>` fügt eine zusätzliche Zertifizierungsstelle hinzu (nur dafür gedacht, die Prüfung bleibt an).
   `TLS=1 tools/mp_check.sh` fährt `mp_check` über `tools/tls_proxy.py` (TLS-Terminator wie der Funnel) mit eigener Test-CA und Zertifikat für den Funnel-Namen.
   `tools/tls_check.sh` macht Handshake + `join` gegen den echten Funnel; grün nur bei `welcome` oder einem `reject` des Hubs (nie bei „Hub nicht erreichbar"), rot bei mehr als dem einen erwarteten Handshake-Fehler der Gegenprobe (falscher Hostname).
+
+## Stand T122 (23.11.2026) — Nachfrage nach „Stand veraltet" sagt die Wahrheit
+- Die Dirty-Marke (`join_state.json`) speichert statt `true` die **Revision**, auf der der lokale Stand aufbaut (`WorldJoin.mark_dirty(..., base_rev)`,
+  `dirty_base`); Marken aus älteren Versionen (`true`) gelten als „Basis unbekannt".
+- Beim Verbinden vergleicht `WorldJoin.ask_text` Basis und Server-`rev`: ist die Server-Revision höher, lautet die Frage „Auf dem Server hat inzwischen jemand gespielt
+  (rev N). Hochladen überschreibt das." mit **„Serverstand laden" als erstem, vorgewähltem Knopf** (zweiter: „Trotzdem hochladen (ueberschreibt)").
+  Bei gleicher Revision bleibt der alte Wortlaut („Lokaler Stand ist neuer …").
+- Test: `tools/join_check.sh` (Abschnitt g), `LOCAL_SERVER=1` fährt einen eigenen Welt-Server mit Wegwerf-Daten: Marke Basis 3, Server 4, Text nennt „rev 4",
+  Vorgabe „Serverstand laden"; gleiche Revision: alter Wortlaut.
