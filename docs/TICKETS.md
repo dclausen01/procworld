@@ -3360,3 +3360,24 @@ Abnahme:
   abgelehnt, Spielstand auf der Platte.
 - Ausgabe endet mit `MP OK` und N Messwerten; Exit 0.
 - Abbruchkriterium: Skript beendet sich in unter 120 s, sonst Fehler.
+
+
+## T112 — Welt-Server portabel machen (für Till)
+
+Hintergrund: Dennis 23.11.2026 — „wir werden bestimmt später auch mehr Server
+haben, z. B. wenn Till einen eigenen Server machen möchte".
+
+Ziel: Wer den Server auf einem eigenen Rechner betreiben will, kommt ohne
+Nachfragen aus: `.env` ausfüllen, Dienst starten, Mitspieler einladen.
+
+Abnahme:
+- `README.md` im Server-Repo mit drei Abschnitten: Voraussetzungen (Python 3.11+,
+  keine Pakete), Start (`.env`, systemd oder `python3 server.py`), Mitspieler
+  einladen (Tailscale-Freigabe, Adresse im Spiel eintragen).
+- Keine fest verdrahteten Pfade, Rechnernamen oder IPs im Code (Prüfung: `grep`
+  nach `100.73.221.90`, `/root/` liefert nur Treffer in Doku/Unit-Beispielen).
+- Startet auf einem Rechner ohne systemd (direkter Aufruf) und auf einem mit
+  (Unit-Vorlage), ohne dass Daten im Repo landen (`.gitignore` geprüft).
+- Ein zweiter Server kann eine Kopie einer Welt übernehmen: Spielstand nach
+  `data/<welt>/save.json` legen, Server starten, Client verbindet sich, Welt ist
+  identisch (Seed, Module, Spielzeit — Zahlen im Bericht).
