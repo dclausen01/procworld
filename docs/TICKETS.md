@@ -4113,3 +4113,37 @@ Abnahme:
   (±0,5 m). Drachen selbst ist Gepäck (lokal).
 - Render `95_drachen_flug` (Spieler im Drachen über einem Tal, HUD mit
   Windanzeige).
+
+
+## T141 — Gebautes verschieben statt abreißen und neu bauen (Dennis, 23.11.2026)
+
+Wunsch: Ein Objekt lässt sich an eine andere Stelle **verschieben**, ohne es zu
+löschen und mit Material neu zu bauen.
+
+**Bauform (Vorschlag):** Im Baumodus mit **F** das Zielmodul aufnehmen — es
+verschwindet nicht, sondern folgt als Geist am Fadenkreuz, **R** dreht es, Klick
+setzt es ab, **Esc** bricht ab (dann steht es wieder am alten Platz). Kein
+Material wird abgezogen oder erstattet, weil es dasselbe Modul bleibt.
+
+Abnahme:
+- **Gleiche uid:** Nach dem Verschieben hat das Modul dieselbe uid, denselben
+  Erbauer und denselben Zustand (`open` am Türen, `wax`/`honey` am Bienenkorb,
+  **Inhalt einer Lagerkiste**). Test: Kiste mit 3 Holz füllen, verschieben,
+  Inhalt ist noch da (Anzahl im Bericht).
+- **Zustand in einer Nachricht:** Im Hub ist das Verschieben **eine** Operation
+  (`op: "move", uid, pos, rot, cell`) — nicht „remove + place". Test: Verbindung
+  mitten im Verschieben kappen → das Modul steht **entweder** alt **oder** neu,
+  nie weg (beide Fälle im Bericht).
+- **Regeln:** nur eigene Module (Gemeinschaftsbau: jeder, wie beim Abriss);
+  Zielzelle muss frei sein; Fahrzeuge (Boot) nicht verschiebbar; Statik danach
+  muss halten — ein Modul, dessen Verschieben eine Decke zum Schweben brächte,
+  wird **abgelehnt** mit Grund („Die Decke darüber verliert ihre Wand").
+- **Mehrspieler:** alle sehen dieselbe Verschiebung mit derselben uid; ein
+  zweiter Spieler kann mein Modul nicht verschieben (Ablehnung mit Grund).
+- **Abbruch ohne Verlust:** Esc, Absturz oder Verbindungsabbruch beim Aufnehmen
+  hinterlassen das Modul am alten Platz.
+- Test: Wand 4 m verschieben → gleiche uid, Material unverändert (Vorher/Nachher
+  im Inventar identisch); Deckenstütze verschieben → abgelehnt; zweiter Client
+  versucht mein Modul zu verschieben → abgelehnt.
+- Render `96_modul_verschoben` (Geist am Fadenkreuz, altes Modul noch sichtbar
+  als Umriss).
