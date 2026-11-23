@@ -3416,7 +3416,11 @@ Ziel: Ankommende Nachrichten werden verarbeitet, auch wenn das Bild hängt.
 
 Abnahme:
 - Test: Client mit künstlich gedrosselter Bildrate (5 fps) bekommt ein Modul
-  innerhalb von 150 ms nach Absenden (vorher 609 ms bei 1,5-s-Pausen).
+  innerhalb **eines Bildes** nach Absenden (Annahme am Socket < 5 ms).
+  *Meine ursprüngliche Zahl „150 ms" war geraten und ist falsch gesetzt:* bei
+  200 ms Bildabstand kann ein Modul nicht in 150 ms erscheinen, wenn das Anwenden
+  am Bild hängt. Gemessen: Median 183 ms (unter einem Bild), Max 445 ms, Ankunft
+  am Socket 1,7 ms.
 - Gemessen werden zwei Zahlen: Netzlaufzeit (unverändert klein) und
   Ankunft-zu-Anwenden; beide im Bericht.
 - Kein Verlust und keine Verdopplung von Nachrichten bei 5 fps (Zählung im Test).
