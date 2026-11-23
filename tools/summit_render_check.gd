@@ -26,13 +26,12 @@ func aim_at(w: Node, from: Vector3, to: Vector3) -> void:
 	w.player.camera.rotation.x = w.player.pitch
 
 func _initialize() -> void:
+	ToolGuard.watch(self, 280.0)
 	var w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(["--seed", "1337", "--world", "archipel_gross"])
 	root.add_child(w)
-	var t := 0
-	while w.player == null and t < 6000:
-		await process_frame
-		t += 1
+	if not await ToolGuard.await_world(self, w):
+		return
 	for i in 3:
 		await process_frame
 	w.player.set_physics_process(false)

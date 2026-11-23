@@ -21,6 +21,7 @@ func key(code: Key, pressed: bool) -> void:
 	await frames(2)
 
 func _initialize() -> void:
+	ToolGuard.watch(self, 300.0)
 	await process_frame
 	# 1) Gipfelwahl fuer zwei Seeds und zwei Weltformen (ohne Szene)
 	for sd in [1337, 42]:
@@ -53,10 +54,8 @@ func _initialize() -> void:
 	var w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(["--seed", "1337", "--world", "archipel_gross"])
 	root.add_child(w)
-	var t := 0
-	while w.player == null and t < 6000:
-		await process_frame
-		t += 1
+	if not await ToolGuard.await_world(self, w):
+		return
 	await frames(5)
 	var sm: SummitSecret = w.summit
 	check("genau ein Fernrohr in der Welt", sm != null and not sm.site.is_empty() and sm.visible and sm.inventory.count(SummitSecret.ITEM) == 0, str(sm.site.get("pos")))

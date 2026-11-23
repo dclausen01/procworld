@@ -9,14 +9,13 @@ func check(name: String, ok: bool, value: String = "") -> void:
 		fails += 1
 
 func _initialize() -> void:
+	ToolGuard.watch(self, 280.0)
 	await process_frame
 	var w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(["--seed", "1337", "--world", "archipel_gross"])
 	root.add_child(w)
-	var t := 0
-	while w.player == null and t < 6000:
-		await process_frame
-		t += 1
+	if not await ToolGuard.await_world(self, w):
+		return
 	var pois: Pois = w.pois
 	var sites: Array[Dictionary] = pois.ruins.all_sites()
 	var with_fund := sites.filter(func(s): return s["fund"] != &"")

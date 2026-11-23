@@ -64,16 +64,15 @@ func journal_exists() -> bool:
 	return FileAccess.file_exists(w._journal_file())
 
 func _initialize() -> void:
+	ToolGuard.watch(self, 90.0)
 	await process_frame
 	var a := OS.get_cmdline_user_args()
 	sync = a[a.find("--sync") + 1]
 	w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(a)
 	root.add_child(w)
-	var t := 0
-	while w.player == null and t < 3000:
-		await process_frame
-		t += 1
+	if not await ToolGuard.await_world(self, w):
+		return
 	await frames(5)
 	check("mit Hub verbunden", w.hub != null and w.hub.online, w._join_note)
 	if w.hub == null:

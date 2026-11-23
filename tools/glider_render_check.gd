@@ -13,13 +13,12 @@ func frames(n: int) -> void:
 		await RenderingServer.frame_post_draw
 
 func _initialize() -> void:
+	ToolGuard.watch(self, 280.0)
 	var w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(["--seed", "1337"])
 	root.add_child(w)
-	var t := 0
-	while w.player == null and t < 3000:
-		await process_frame
-		t += 1
+	if not await ToolGuard.await_world(self, w):
+		return
 	for i in 3:
 		await process_frame
 	w.time_of_day.hours_per_second = 0.0

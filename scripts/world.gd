@@ -374,7 +374,8 @@ func _process(delta: float) -> void:
 		gathering.season_day = Seasons.season_day(time_of_day.total_hours())   # T76: saisonale Rohstoffe
 	if player != null and explore_map != null:
 		explore_map.reveal(player.global_position.x, player.global_position.z)   # T71: Weg aufdecken
-		compass.set_state(player.yaw, has_map())
+		if compass != null:   # Guard: ohne HUD (Aufbau unvollstaendig, Pruefskripte) nicht jedes Bild einen Fehler werfen
+			compass.set_state(player.yaw, has_map())
 		player.can_climb = hand != null and hand.owned.has(&"climbing")   # T78
 	if hub != null and hub.online and player != null:
 		_pos_t += delta

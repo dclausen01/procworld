@@ -13,6 +13,7 @@ func frames(n: int) -> void:
 		await process_frame
 
 func _initialize() -> void:
+	ToolGuard.watch(self, 300.0)
 	await process_frame
 	# 1) Platzierung fuer zwei Seeds und zwei Weltformen
 	for sd in [1337, 42]:
@@ -44,10 +45,8 @@ func _initialize() -> void:
 	var w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(["--seed", "1337", "--world", "archipel_gross"])
 	root.add_child(w)
-	var t := 0
-	while w.player == null and t < 6000:
-		await process_frame
-		t += 1
+	if not await ToolGuard.await_world(self, w):
+		return
 	await frames(5)
 	var ws_node: SummitSecret = w.windstone
 	var tel_node: SummitSecret = w.summit

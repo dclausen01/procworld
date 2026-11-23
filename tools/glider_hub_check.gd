@@ -17,15 +17,14 @@ func new_world(who: String, pid: String) -> Node:
 	var w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = base_args + PackedStringArray(["--join-name", who, "--join-pid", pid])
 	root.add_child(w)
-	var t := 0
-	while w.player == null and t < 3000:
-		await process_frame
-		t += 1
+	if not await ToolGuard.await_world(self, w):
+		return w
 	await frames(5)
 	w.player.set_physics_process(false)
 	return w
 
 func _initialize() -> void:
+	ToolGuard.watch(self, 180.0)
 	await process_frame
 	base_args = OS.get_cmdline_user_args()
 	var a = await new_world("Anna", "aaaa1111")

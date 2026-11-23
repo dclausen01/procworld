@@ -45,14 +45,13 @@ func circumradius(a: Vector2, b: Vector2, c: Vector2) -> float:
 	return ab * bc * ca / (4.0 * maxf(area, 1e-6))
 
 func _initialize() -> void:
+	ToolGuard.watch(self, 220.0)
 	await process_frame
 	w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(["--seed", "1337"])
 	root.add_child(w)
-	var t := 0
-	while w.player == null and t < 3000:
-		await process_frame
-		t += 1
+	if not await ToolGuard.await_world(self, w):
+		return
 	await frames(5)
 	var p: PlayerController = w.player
 	var inv: Inventory = w.inventory

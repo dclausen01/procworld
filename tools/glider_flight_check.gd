@@ -27,14 +27,13 @@ func tile_loaded(chunks: TerrainChunks, field: HeightField, x: float, z: float) 
 	return node != null and (node as MeshInstance3D).mesh != null
 
 func _initialize() -> void:
+	ToolGuard.watch(self, 280.0)
 	await process_frame
 	var w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(["--seed", "1337", "--world", "archipel_gross"])
 	root.add_child(w)
-	var t := 0
-	while w.player == null and t < 6000:
-		await process_frame
-		t += 1
+	if not await ToolGuard.await_world(self, w):
+		return
 	for i in 30:
 		await process_frame
 	var p: PlayerController = w.player

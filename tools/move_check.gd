@@ -13,14 +13,13 @@ func frames(n: int) -> void:
 		await process_frame
 
 func _initialize() -> void:
+	ToolGuard.watch(self, 180.0)
 	await process_frame
 	var w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(["--seed", "1337"])
 	root.add_child(w)
-	var t := 0
-	while w.player == null and t < 3000:
-		await process_frame
-		t += 1
+	if not await ToolGuard.await_world(self, w):
+		return
 	await frames(5)
 	var b: Builder = w.builder
 	var inv: Inventory = w.inventory
