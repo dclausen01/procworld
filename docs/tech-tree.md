@@ -43,3 +43,11 @@ unter `funde` gespeichert. Sie sind kein Material und zählen nicht ins Inventar
 Keine Punktleiste, keine Forschung mit Zeit, keine linearen Ketten von zwanzig
 Rezepten. Wenn später mehr Inhalte dazukommen, hängen sie als weitere Stufe an
 dieselbe Liste — der Bau-Code ändert sich dafür nicht.
+
+## T136 — Hinweis auf Ruinen MIT Fundstück (23.11.2026)
+Nur die ersten Ruinen tragen ein Fundstück (`Funde.ruin_fund`), bei Seed 1337 sind es 4 von 14 (ruin_0 verwitterter Plan, ruin_1 alte Werkzeugkiste, workshop_0, tower_0);
+die übrigen zehn sind Kulisse. `Pois.hint_from()` (Quest-Zeile „Finde die Ruine - ca. N m nach <Richtung>") überspringt jetzt Ruinen ohne Fundstück und schon geleerte (`is_looted`),
+vorher zeigte es auf die nächste Ruine überhaupt (bei Dennis eine leere im Westen, der Plan lag bei ruin_0 im Osten). Kommt man einer leeren Ruine auf < 12 m, erscheint
+einmal je Ruine und Sitzung „Hier ist nichts zu holen - das Fundstueck liegt woanders" (`Pois.empty_ruin_near`, nicht gespeichert).
+Tests: `tools/ruin_hint_check.sh` (Hinweis == nächste Ruine mit Fundstück ±1 m, nennt nie eine leere, überspringt geleerte, leere Ruine meldet sich genau einmal),
+`tools/ruin_render_check.sh` (Renders `91_ruine_leer`, `92_ruine_mit_fund`: 0 gegen 1733 goldene Pixel aus 5 m).

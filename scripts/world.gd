@@ -205,6 +205,7 @@ func _spawn_player() -> void:
 	feedback.setup(player, terrain, vegetation, gathering)
 	creatures.hit_landed.connect(feedback.on_creature_hit)   # T61: Trefferklang
 	pois.looted.connect(func(_id, _fund, pos): feedback.on_harvest(-1, &"fund", 1, pos))
+	pois.empty_ruin_near.connect(func(_id): _toast("Hier ist nichts zu holen - das Fundstueck liegt woanders"))   # T136
 	_build_hud()
 	player.camera.current = true
 	if not pending_save.is_empty():

@@ -7,9 +7,12 @@ extends Node3D
 
 signal discovered(poi_id: StringName)
 signal looted(poi_id: StringName, fund_id: StringName, pos: Vector3)
+signal empty_ruin_near(poi_id: StringName)   ## T136: erstmals nahe an einer Ruine ohne Fundstueck (einmal je Ruine und Sitzung)
 
 const LOOT_REACH := 2.5
 const DISCOVER_R := 20.0
+const EMPTY_R := 12.0
+var _told_empty := {}      ## Ruinen-ID -> true: der Hinweis "hier ist nichts" kam in dieser Sitzung schon (nicht gespeichert)
 
 var ruins: Ruins
 var ruin_material: StandardMaterial3D   ## T79: gemeinsames Material aller POI-Meshes (Maserung ein-/ausschaltbar)
@@ -69,6 +72,7 @@ func _process(delta: float) -> void:
 		if _poll >= POLL_S:
 			_poll = 0.0
 			poll_discovery(player.global_position)
+			poll_empty(player.global_position)
 
 func _site(id: StringName) -> Dictionary:
 	for s in ruins.all_sites():
@@ -91,6 +95,19 @@ func poll_discovery(p: Vector3) -> Array[StringName]:
 			discovered_ids[id] = true
 			out.append(id)
 			discovered.emit(id)
+	return out
+
+## T136: Ruinen OHNE Fundstueck (Kulisse) innerhalb EMPTY_R: melden, jede nur einmal je Sitzung. Gibt die neu gemeldeten IDs.
+func poll_empty(p: Vector3) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for s in ruins.all_sites():
+		var id: StringName = s["id"]
+		if s["fund"] != &"" or _told_empty.has(id):
+			continue
+		if Vector2(s["pos"].x, s["pos"].z).distance_to(Vector2(p.x, p.z)) <= EMPTY_R:
+			_told_empty[id] = true
+			out.append(id)
+			empty_ruin_near.emit(id)
 	return out
 
 ## Nimmt das naechste Fundstueck in Reichweite mit (einmal). Gibt die Ruinen-ID oder &"".
@@ -121,17 +138,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			and event.physical_keycode == KEY_E:
 		try_loot(player.global_position)
 
-## Naechste unentdeckte Ruine: {id, dist, dir (Text)} oder leer. Norden = -Z, Osten = +X.
+## Naechste unentdeckte Ruine MIT noch nicht eingesammeltem Fundstueck: {id, dist, dir (Text), pos} oder leer. Norden = -Z, Osten = +X.
+## T136: Ruinen ohne Fundstueck (Kulisse) und schon geleerte werden uebersprungen (`is_looted`), sonst schickt der Hinweis zur falschen Ruine.
 func hint_from(p: Vector3) -> Dictionary:
 	var best := {}
 	var best_d := 1e18
 	for s in ruins.all_sites():
-		if discovered_ids.has(s["id"]):
+		if discovered_ids.has(s["id"]) or is_looted(s["id"]):
 			continue
 		var d := Vector2(s["pos"].x - p.x, s["pos"].z - p.z)
 		if d.length() < best_d:
 			best_d = d.length()
-			best = {"id": s["id"], "dist": d.length(), "dir": compass(d)}
+			best = {"id": s["id"], "dist": d.length(), "dir": compass(d), "pos": s["pos"]}
 	return best
 
 ## Himmelsrichtung eines XZ-Vektors (Norden = -Z, Osten = +X).
