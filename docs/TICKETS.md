@@ -3570,3 +3570,24 @@ Abnahme:
 - `wall_wood` rot 1 auf derselben Zelle → **beide** erlaubt, verschiedene Schlüssel
   (die Gegenprobe zur Gegenprobe: sonst wäre die Regel zu grob und blockiert
   rechtwinklige Wände).
+
+
+## T120 — Hub verträgt Clients ohne Zellschlüssel (Versionsversatz)
+
+Hintergrund: T117 hat das Protokoll geändert — `module`-Nachrichten brauchen jetzt
+`cell`. Ein Client von vorher bekommt „cell fehlt oder ist ungueltig" und kann
+nicht bauen. Heute unkritisch (der ausgelieferte Build kennt den Hub noch gar
+nicht), aber sobald zwei Builds im Umlauf sind, ist das genau Fall 7 aus dem
+Review-Brief.
+
+Ziel: Der Hub rechnet den Schlüssel selbst, wenn er fehlt — er hat `modules.json`
+mit `place` je Modul und die Position in der Nachricht.
+
+Abnahme:
+- Fehlt `cell`, bildet der Hub ihn identisch zur Client-Formel
+  (`place:round(x*2):round(y*4):round(z*2):rot%2 bei walls, sonst 0`).
+- Test: alte Nachricht (ohne `cell`) auf freie Zelle → `ok: true`; danach
+  dieselbe Stelle mit neuem Client → abgelehnt (gleicher Schlüssel, wie erwartet).
+- Test: alte und neue Nachricht auf dieselbe Zelle im selben Takt → genau ein OK.
+- Ungültiges `cell` (falsches Format) bleibt ein Fehler — nur **fehlend** wird
+  ersetzt, nicht kaputt.
