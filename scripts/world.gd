@@ -64,7 +64,10 @@ func _ready() -> void:
 		if si >= 0 and cli.size() > si + 1:
 			config.world_seed = Savegame.parse_seed(cli[si + 1])
 		var joined_ok := false
-		var ji := cli.find("--join")   # T108: --join <url> [--join-welt <name>] [--join-pw <pw>] [--join-name <name>] [--join-local]
+		var hi := cli.find("--hub")   # T110: --hub [host:port] --join-welt <w> --join-pw <pw> --join-name <n>; ohne Wert: Host aus --join
+		if hi >= 0:
+			joined_ok = await _hub_cli(cli, hi)
+		var ji := cli.find("--join") if hi < 0 else -1   # T108: --join <url> [--join-welt <name>] [--join-pw <pw>] [--join-name <name>] [--join-local]
 		if ji >= 0 and cli.size() > ji + 1:
 			joined_ok = await _join_cli(cli, ji)
 		if joined_ok:
@@ -211,6 +214,8 @@ func _spawn_player() -> void:
 		pending_save = {}
 	else:
 		_toast("Neue Welt, Seed %d" % config.world_seed)
+	if hub != null:
+		_setup_mp()
 	if _join_note != "":
 		_toast(_join_note)
 	if _upload_on_start:
@@ -321,6 +326,12 @@ func _process(delta: float) -> void:
 		explore_map.reveal(player.global_position.x, player.global_position.z)   # T71: Weg aufdecken
 		compass.set_state(player.yaw, has_map())
 		player.can_climb = hand != null and hand.owned.has(&"climbing")   # T78
+	if hub != null and hub.online and player != null:
+		_pos_t += delta
+		if _pos_t >= 0.1:   # T110: Position 10 Hz
+			_pos_t = 0.0
+			var st := "boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk"))
+			hub.send({"t": "pos", "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st})
 	if player != null:
 		_autosave_t += delta
 		if _autosave_t >= AUTOSAVE_S:
@@ -364,12 +375,14 @@ func save_game(upload := true) -> bool:
 			_upload(d)
 		else:
 			_renew_lease()
-	elif link == null and _offline_try.size() > 0:
+	elif link == null and hub == null and _offline_try.size() > 0:
 		WorldJoin.mark_dirty(_offline_try["url"], _offline_try["welt"], true)   # lokal weitergespielt, Server war nicht da
 	return ok
 
 ## T108: Lokaler Stand: mit Welt eigene Datei (der Einzelspieler-Stand bleibt unberuehrt).
 func _local_save_path() -> String:
+	if hub != null:
+		return WorldJoin.cache_path(hub.welt)   # T110: Spielerstand (Inventar, Position) lokal; Module liefert der Hub
 	return Savegame.PATH if link == null else WorldJoin.cache_path(link.welt)
 
 var link: WorldLink
@@ -468,6 +481,8 @@ func _notification(what: int) -> void:
 
 ## T108: Beim Beenden: laufenden Upload abwarten, dann Sperre freigeben (Fehler egal, sie laeuft sonst ab).
 func quit_clean() -> void:
+	if hub != null:
+		hub.close()
 	if link == null:
 		return
 	var t := 0
@@ -475,6 +490,160 @@ func quit_clean() -> void:
 		await get_tree().process_frame
 		t += 1
 	await link.release()
+
+# ---------------------------------------------------------------- Mehrspieler Stufe 2 (T110)
+
+var hub: HubLink
+var remote: RemotePlayers
+var chat: ChatBox
+var _pos_t := 0.0
+var _rid := 0
+var _net_label: Label
+var _hub_welcome := {}
+
+## Verbinden mit dem Hub (vor dem Bau der Welt): bei Erfolg gehoert die Weltform dem Hub, der lokale Spielerstand
+## (Inventar, Position) wird aus der eigenen Datei der Welt geladen, wenn er zu dessen Seed passt. {ok, msg}.
+func _hub_connect(host: String, port: int, who: String, welt: String, pw: String) -> Dictionary:
+	var h := HubLink.new()
+	add_child(h)
+	h.open(host, port, who, welt, pw, {"seed": config.world_seed, "gen": Savegame.gen_of(config)})
+	var r: Dictionary = await h.wait_welcome(6.0)
+	if not r["ok"]:
+		h.queue_free()
+		return {"ok": false, "msg": "Hub: %s" % r["reason"]}
+	if hub != null:
+		hub.queue_free()
+	hub = h
+	_hub_welcome = r["welcome"]
+	var hd := {"gen": _hub_welcome["gen"], "seed": _hub_welcome["seed"]}
+	Savegame.adopt_gen(hd, config)
+	config.world_seed = int(_hub_welcome["seed"])
+	config.ridge_soft = Savegame.gen_ridge_soft(hd)
+	config.peak_round = Savegame.gen_peak_round(hd)
+	pending_save = {}
+	var loc := Savegame.read(WorldJoin.cache_path(welt))
+	if loc["ok"] and int(loc["data"]["seed"]) == config.world_seed:
+		pending_save = loc["data"]
+	WorldJoin.save_cfg("%s:%d" % [host, port], welt, who)
+	return {"ok": true, "msg": "Hub verbunden: %s (%d Mitspieler)" % [welt, (_hub_welcome["players"] as Array).size()]}
+
+func _hub_cli(cli: PackedStringArray, hi: int) -> bool:
+	var cfg := WorldJoin.load_cfg()
+	var ep: Array
+	if cli.size() > hi + 1 and not cli[hi + 1].begins_with("--"):
+		ep = WorldJoin.hub_endpoint(cli[hi + 1])
+	elif cli.find("--join") >= 0 and cli.size() > cli.find("--join") + 1:
+		ep = WorldJoin.hub_endpoint(cli[cli.find("--join") + 1])
+	else:
+		ep = WorldJoin.hub_endpoint(cfg["url"])
+	var welt := _cli_val(cli, "--join-welt", cfg["welt"])
+	var pw := _cli_val(cli, "--join-pw", OS.get_environment("PROCWORLD_PW"))
+	var who := _cli_val(cli, "--join-name", cfg["name"])
+	var r: Dictionary = await _hub_connect(ep[0], ep[1], who, welt, pw)
+	_join_note = r["msg"]
+	if not r["ok"]:
+		_menu_msg = r["msg"]
+	return r["ok"]
+
+func _cli_val(cli: PackedStringArray, key: String, fallback: String) -> String:
+	var i := cli.find(key)
+	return cli[i + 1] if i >= 0 and cli.size() > i + 1 else fallback
+
+## Nach dem Bau der Welt: Figuren, Chat, Statusanzeige, Hub-Nachrichten, Bau-Haken.
+func _setup_mp() -> void:
+	remote = RemotePlayers.new()
+	remote.name = "RemotePlayers"
+	remote.terrain = terrain
+	add_child(remote)
+	chat = ChatBox.new()
+	chat.player = player
+	_hud_layer.add_child(chat)
+	chat.submitted.connect(func(t): hub.send({"t": "chat", "text": t}))
+	_net_label = Label.new()
+	_net_label.name = "NetStatus"
+	_net_label.position = Vector2(get_viewport().get_visible_rect().size.x * 0.5 - 70.0, 40)   # mittig oben, unter den Anzeigen
+	_net_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_net_label.add_theme_constant_override("outline_size", 6)
+	_net_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_layer.add_child(_net_label)
+	builder.net_place = func(id, pos, rot, rep):
+		_rid += 1
+		hub.send({"t": "module", "op": "place", "id": str(id), "pos": [pos.x, pos.y, pos.z], "rot": rot, "replaces": rep, "rid": _rid})
+	builder.net_remove = func(uid):
+		_rid += 1
+		hub.send({"t": "module", "op": "remove", "uid": uid, "rid": _rid})
+	builder.net_set_open = func(uid, open):
+		_rid += 1
+		hub.send({"t": "module", "op": "set", "uid": uid, "open": open, "rid": _rid})
+	hub.message.connect(_on_hub_message)
+	hub.welcomed.connect(_on_hub_welcomed)
+	hub.online_changed.connect(_on_hub_online)
+	_apply_hub_state(_hub_welcome)
+	_on_hub_online(hub.online)
+	chat.add_note("Hub: T = Chat, Enter sendet, Esc schliesst")
+
+func _on_hub_online(on: bool) -> void:
+	builder.net_active = on
+	_net_label.text = "Hub: online (%d Spieler)" % (remote.figures.size() + 1) if on else "Hub: offline"
+	_net_label.modulate = Color(0.7, 1, 0.7) if on else Color(1, 0.6, 0.5)
+	if not on:
+		_toast("Hub offline - lokal weiterspielen, Bauen wirkt nur hier")
+
+func _on_hub_welcomed(d: Dictionary, again: bool) -> void:
+	_hub_welcome = d
+	_apply_hub_state(d)
+	if again:
+		_toast("Wieder verbunden - Hub-Stand uebernommen (lokale Bauten der Offline-Zeit sind weg)")
+	_on_hub_online(true)
+
+## Hub ist massgeblich: Module, Mitspieler und Uhr uebernehmen.
+func _apply_hub_state(d: Dictionary) -> void:
+	builder.restore(Savegame.pieces_of(d["modules"]), int(d["next_uid"]))
+	remote.set_roster(d["players"], hub.my_id)
+	_sync_time(d["time"], true)
+
+func _sync_time(t: Dictionary, force := false) -> void:
+	if time_of_day == null:
+		return
+	var target := float(t["day"]) * 24.0 + float(t["hour"])
+	if force or absf(target - time_of_day.total_hours()) > 0.01:
+		time_of_day.day = int(t["day"])
+		time_of_day.hour = float(t["hour"])
+
+func _on_hub_message(d: Dictionary) -> void:
+	var my := hub.my_id
+	match d.get("t", ""):
+		"pos":
+			for p in d["players"]:
+				remote.apply_pos(p)
+		"players":
+			remote.set_roster(d["players"], my)
+			var who := str(d["player"]["name"])
+			if int(d["player"]["id"]) != my:
+				chat.add_note("%s %s" % [who, "ist beigetreten" if d["event"] == "join" else "ging"])
+			_on_hub_online(true)
+		"chat":
+			chat.add_line(str(d["name"]), str(d["text"]))
+		"time":
+			_sync_time(d)
+		"module":
+			if not d.get("ok", false):
+				var why := str(d.get("reason", "abgelehnt"))
+				ui.flash(why)
+				chat.add_note("(Bauen) " + why)
+				return
+			var mine := int(d.get("by_id", -1)) == my
+			match d["op"]:
+				"place":
+					var pc: Dictionary = (d["piece"] as Dictionary).duplicate()
+					pc["pos"] = Vector3(pc["pos"][0], pc["pos"][1], pc["pos"][2])
+					builder.apply_net_place(pc, mine)
+				"remove":
+					builder.apply_net_remove(int(d["uid"]), mine)
+				"set":
+					builder.apply_net_set(int(d["uid"]), d["set"])
+		"error":
+			ui.flash(str(d.get("reason", "Fehler")))
 
 ## T108: Verbinden: meta -> Sperre -> Stand laden. Gibt {ok, data, msg}; bei ok ist `link` gesetzt und
 ## haelt die Sperre (data leer = Welt noch ohne Stand). `ask` (Callable -> bool, awaitbar) beantwortet
@@ -605,6 +774,9 @@ func _start_menu() -> void:
 	var pw_edit := _menu_edit(box, "Passwort", "")
 	pw_edit.secret = true
 	var name_edit := _menu_edit(box, "Dein Name", cfg["name"])
+	var hub_check := CheckBox.new()   # T110
+	hub_check.text = "Gleichzeitig spielen (Hub, Port 8766)"
+	box.add_child(hub_check)
 	var join_btn := Button.new()
 	join_btn.text = "Verbinden"
 	box.add_child(join_btn)
@@ -612,7 +784,7 @@ func _start_menu() -> void:
 	join_info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	join_info.text = _menu_msg
 	box.add_child(join_info)
-	menu_nodes = {"url": url_edit, "welt": welt_edit, "pw": pw_edit, "name": name_edit, "join": join_btn, "info": join_info}
+	menu_nodes = {"url": url_edit, "welt": welt_edit, "pw": pw_edit, "name": name_edit, "join": join_btn, "info": join_info, "hub": hub_check}
 	var choice := [0]
 	new_btn.pressed.connect(func(): choice[0] = 1)
 	seed_edit.text_submitted.connect(func(_t): choice[0] = 1)
@@ -629,14 +801,24 @@ func _start_menu() -> void:
 		join_info.text = "Verbinde ..."
 		var ask := func() -> bool:
 			return await _menu_ask(box, "Lokaler Stand ist neuer als der Server (ungesichert). Hochladen und den Serverstand ersetzen?", "Lokalen Stand hochladen", "Serverstand laden")
-		var r: Dictionary = await _join_connect(url_edit.text, welt_edit.text.strip_edges(), pw_edit.text, name_edit.text.strip_edges(), ask)
+		var r: Dictionary
+		if hub_check.button_pressed:
+			config.apply_preset([&"klein", &"archipel", &"archipel_gross"][preset.selected])   # falls die Hub-Welt noch leer ist: diese Form und dieser Seed
+			config.world_seed = Savegame.parse_seed(seed_edit.text)
+			var ep := WorldJoin.hub_endpoint(url_edit.text)
+			r = await _hub_connect(ep[0], ep[1], name_edit.text.strip_edges(), welt_edit.text.strip_edges(), pw_edit.text)
+		else:
+			r = await _join_connect(url_edit.text, welt_edit.text.strip_edges(), pw_edit.text, name_edit.text.strip_edges(), ask)
 		join_btn.disabled = false
 		join_info.text = r["msg"]
 		if r["ok"]:
 			choice[0] = 4
 			break
 	if choice[0] == 4:
-		if not pending_save.is_empty():
+		if hub != null:
+			if not pending_save.is_empty():
+				_adopt_save(pending_save)   # eigener Spielerstand dieser Hub-Welt (Seed passt)
+		elif not pending_save.is_empty():
 			pass   # Serverstand bzw. lokaler Stand: _adopt_save lief schon
 		else:
 			config.apply_preset([&"klein", &"archipel", &"archipel_gross"][preset.selected])   # leere Welt auf dem Server: neue Welt, Upload beim ersten Speichern

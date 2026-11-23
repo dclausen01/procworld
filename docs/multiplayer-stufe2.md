@@ -61,3 +61,27 @@ Revier-Gating und Server-Tick sind Stufe 3.
 - Wer die Verbindung verliert, spielt lokal weiter; beim Wiederverbinden wird
   der Hub-Stand übernommen (lokale Bauten dieser Zeit gehen verloren — Hinweis im
   Menü).
+
+## Stand T109–T111 (23.11.2026)
+
+**Hub** (`/root/Projekte/procworld-server/hub.py`, Unit `deploy/procworld-hub.service`, Port 8766, `PW_HUB_PORT`):
+Nachrichten wie oben, dazu `reject` (Beitritt abgelehnt, mit Grund), `error`, `ping`/`pong`. `join` darf bei einer
+noch leeren Welt `create {seed, gen}` mitschicken. `module`: `place` (optional `replaces` = Tür ersetzt Wand, atomar),
+`remove`, `set` (Tür offen, Wachs, Honig); Antwort geht an alle, eine Ablehnung nur an den Absender (`rid` wird
+zurückgegeben). Erbauer = Spielername (`by` im Modul, steht auch im Spielstand). Positionen werden mit 20 Hz gebündelt.
+Der Stand wird 2 s nach der letzten Änderung und nach dem letzten Austritt als `save.json` (Stufe-1-Format) geschrieben.
+
+**Bekannte Grenzen**
+- Der Hub kennt Stufe 1 nur über `lease.json`: ist eine Sperre aktiv und keiner im Hub, lehnt er ab. Umgekehrt weiß der
+  HTTP-Dienst nichts vom Hub — **eine Welt nie gleichzeitig mit Stufe 1 und Hub spielen.**
+- „Zelle belegt" heißt: gleiches Modul, gleiche Drehung, Abstand < 5 cm. Überlappungen anderer Art prüft weiter der Client.
+- Kein Betrugsschutz (wie entschieden).
+
+**Client**: `--hub [host:port]` (ohne Wert: Host aus `--join`, Port 8766) mit `--join-welt/--join-pw/--join-name`, im Menü das
+Häkchen „Gleichzeitig spielen (Hub)". `HubLink` (TCP), `RemotePlayers` (Figuren + Namensschilder), `ChatBox` (T, Enter, Esc).
+Bauen geht mit Hub über Anfragen (`Builder.net_*`), gesetzt wird bei der Bestätigung; offline wird lokal gebaut und beim
+Wiederverbinden verworfen. Spielerstand (Inventar, Position) liegt lokal in `user://welt_<welt>.json`.
+
+**Tests** (`tools/mp_check.sh`: eigener Hub auf 127.0.0.1:18766 mit Wegwerf-Daten, Welt testwelt/test): zwei Clients (A ohne
+Bildschirm, B mit Bild), zwei Hilfsspieler, Hub-Ausfall und Wiederverbinden mitten im Lauf; Render `85_multiplayer_zwei_spieler`.
+Server-Seite: `tools/hub_test.sh` im Server-Repo.

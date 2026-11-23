@@ -61,3 +61,18 @@ static func describe(r: Dictionary) -> String:
 	if st == 0:
 		return "Server nicht erreichbar. Lokal spielen ist moeglich."
 	return "Verbinden fehlgeschlagen: %s" % str(r["error"])
+
+## Hub-Adresse (T110): "host:port" gilt wie angegeben; eine http(s)-Adresse des Welt-Servers liefert dessen Host mit Port 8766.
+static func hub_endpoint(text: String) -> Array:
+	var t := text.strip_edges()
+	var has_scheme := t.contains("://")
+	if has_scheme:
+		t = t.substr(t.find("://") + 3)
+	t = t.split("/")[0]
+	var host := t
+	var port := 8766
+	if t.contains(":"):
+		host = t.get_slice(":", 0)
+		if not has_scheme:
+			port = int(t.get_slice(":", 1))
+	return [host, port]

@@ -77,6 +77,61 @@ func restore(saved: Array[Dictionary], next_uid: int) -> void:
 	if not old.is_empty() or not floor_rects(0.0).is_empty():
 		footprint_changed.emit(dirty)
 
+## T110: Mehrspieler. Mit `net_active` schickt das Bauen Anfragen an den Hub (Callables, von der Welt gesetzt) statt lokal zu aendern;
+## der Hub bestaetigt an alle, die Bestaetigungen laufen durch apply_net_*. Offline (net_active = false) wird lokal gebaut.
+var net_active := false
+var net_place := Callable()      ## (id, pos, rot, replace_uid)
+var net_remove := Callable()     ## (uid)
+var net_set_open := Callable()   ## (uid, open)
+
+## Bestaetigtes Setzen (`mine`: eigenes, dann werden die Kosten abgezogen). piece: {uid, id, pos: Vector3, rot, by?, open?, wax?, honey?}.
+func apply_net_place(piece: Dictionary, mine: bool) -> void:
+	var r := Recipes.find(piece["id"])
+	if r.is_empty() or not piece_by_uid(piece["uid"]).is_empty():
+		return
+	if mine:
+		for m: StringName in r["cost"]:
+			inventory.items[m] = maxi(0, inventory.count(m) - int(r["cost"][m]))
+	var np := {"uid": int(piece["uid"]), "id": StringName(piece["id"]), "pos": piece["pos"], "rot": int(piece["rot"]), "supported": true, "by": str(piece.get("by", ""))}
+	if Recipes.has_leaf(r):
+		np["open"] = bool(piece.get("open", false))
+	if r.has("produces"):
+		np["wax"] = float(piece.get("wax", 0.0))
+		np["honey"] = float(piece.get("honey", 0.0))
+	_next_uid = maxi(_next_uid, np["uid"] + 1)
+	revision += 1
+	pieces.append(np)
+	_spawn_node(np)
+	_refresh_support()
+	_refresh_storage()
+	_emit_footprint(np)
+	piece_placed.emit(np["id"], np["uid"])
+
+## Bestaetigter Abriss; `mine`: Material zurueck (wie remove()). Ohne `mine` kein Erstatten (der Erbauer hat es zurueckbekommen).
+func apply_net_remove(uid: int, mine: bool) -> void:
+	var gone := piece_by_uid(uid)
+	if gone.is_empty():
+		return
+	var saved_items := inventory.items.duplicate()
+	if not _erase(uid):
+		return
+	if not mine:
+		inventory.items = saved_items
+	_refresh_support()
+	_refresh_storage()
+	_emit_footprint(gone)
+
+func apply_net_set(uid: int, changes: Dictionary) -> void:
+	for pc in pieces:
+		if pc["uid"] == uid:
+			if changes.has("open") and Recipes.has_leaf(Recipes.find(pc["id"])):
+				pc["open"] = bool(changes["open"])
+				door_toggled.emit(uid, pc["open"])
+			for k in ["wax", "honey"]:
+				if changes.has(k):
+					pc[k] = float(changes[k])
+			return
+
 func toggle_build() -> void:
 	active = not active
 	message = ""
@@ -138,6 +193,10 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 	if not plan["ok"]:
 		return -1
 	var r := Recipes.find(id)
+	if net_active and not r.get("vehicle", false) and net_place.is_valid():
+		net_place.call(id, plan["pos"], plan["rot"], plan["replace_uid"])   # T110: der Hub entscheidet; gesetzt wird bei seiner Bestaetigung
+		message = ""
+		return 0
 	var rid: int = plan["replace_uid"]
 	if rid >= 0:
 		# Ersetzen: das alte Modul wird voll erstattet (Wand -> Tür), dann die neuen Kosten bezahlt.
@@ -315,6 +374,12 @@ func _find_replaceable(r: Dictionary, aim: Vector3) -> Dictionary:
 
 ## Entfernen gibt das Material voll zurück.
 func remove(uid: int) -> bool:
+	if net_active and net_remove.is_valid():
+		var pc := piece_by_uid(uid)
+		if pc.is_empty():
+			return false
+		net_remove.call(uid)   # T110: der Hub prueft den Erbauer und bestaetigt an alle
+		return true
 	var gone := piece_by_uid(uid)
 	if not _erase(uid):
 		return false
@@ -1398,6 +1463,9 @@ func toggle_door(uid: int, body: Vector3 = Vector3(INF, INF, INF), r: float = BO
 			message = "Tuer klemmt: erst aus dem Durchgang treten"
 			notice.emit(message)
 			return true
+		if net_active and net_set_open.is_valid():
+			net_set_open.call(uid, not pc.get("open", false))   # T110: Zustand kommt mit der Hub-Bestaetigung zurueck
+			return pc.get("open", false)
 		pc["open"] = not pc.get("open", false)
 		message = ""
 		door_toggled.emit(uid, pc["open"])

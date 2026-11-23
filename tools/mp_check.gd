@@ -1,0 +1,251 @@
+extends SceneTree
+
+## T110/T111: ein Mitspieler-Client (Rolle a oder b) gegen den ECHTEN Hub. Gesteuert von tools/mp_check.sh.
+## Argumente: -- --seed 1337 --role a|b --hub host:port --join-welt testwelt --join-pw test --join-name Name --sync <ordner>
+## Die Rollen verstaendigen sich ueber Marken-Dateien im Sync-Ordner; Messwerte erscheinen als "METRIC <name> <wert>".
+var fails := 0
+var sync := ""
+var role := ""
+var w: Node
+
+func check(name: String, ok: bool, value: String = "") -> void:
+	print("CHECK [", role, "] ", name, " ", "OK " if ok else "FAIL ", value)
+	if not ok:
+		fails += 1
+
+func metric(name: String, v: float) -> void:
+	print("METRIC ", name, " ", "%.3f" % v)
+
+func frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+func now_ms() -> float:
+	return Time.get_unix_time_from_system() * 1000.0
+
+func touch(name: String, text := "1") -> void:
+	var f := FileAccess.open(sync.path_join(name), FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+func wait_file(name: String, timeout_s := 60.0) -> String:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < timeout_s * 1000.0:
+		if FileAccess.file_exists(sync.path_join(name)):
+			await process_frame
+			return FileAccess.get_file_as_string(sync.path_join(name))
+		await process_frame
+	return ""
+
+func wait_until(cond: Callable, timeout_s := 6.0) -> bool:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < timeout_s * 1000.0:
+		if cond.call():
+			return true
+		await process_frame
+	return cond.call()
+
+func key(code: Key, physical := true) -> void:
+	for pressed in [true, false]:
+		var ev := InputEventKey.new()
+		if physical:
+			ev.physical_keycode = code
+		ev.keycode = code
+		ev.pressed = pressed
+		Input.parse_input_event(ev)
+		await process_frame
+	await frames(2)
+
+func chat_has(text: String) -> bool:
+	for l in w.chat.lines:
+		if text in l:
+			return true
+	return false
+
+func find_piece(uid: int) -> Dictionary:
+	return w.builder.piece_by_uid(uid)
+
+func _initialize() -> void:
+	await process_frame
+	var a := OS.get_cmdline_user_args()
+	role = a[a.find("--role") + 1]
+	sync = a[a.find("--sync") + 1]
+	w = load("res://scenes/world.tscn").instantiate()
+	w.cli_args = PackedStringArray(a)
+	root.add_child(w)
+	var t := 0
+	while w.player == null and t < 3000:
+		await process_frame
+		t += 1
+	await frames(5)
+	metric("bereit_nach_s", Time.get_ticks_msec() / 1000.0)
+	check("mit Hub verbunden", w.hub != null and w.hub.online and w.remote != null, w._join_note)
+	if w.hub == null:
+		quit(1)
+		return
+	if role == "a":
+		await run_a()
+	else:
+		await run_b()
+	print("ALLES OK" if fails == 0 else "FEHLER %d" % fails)
+	quit(1 if fails > 0 else 0)
+
+# ---------------------------------------------------------------- Rolle A: laufen, bauen
+
+func run_a() -> void:
+	var sp: Vector2 = w.terrain.find_spawn()
+	w.player.place_at(sp.x + 2.0, sp.y + 2.0)
+	await frames(20)   # landen
+	var p0: Vector3 = w.player.position
+	touch("a_pos", "%f %f %f" % [p0.x, p0.y, p0.z])
+	# gehen: A laeuft langsam in x, die Position muss bei B ankommen
+	touch("a_ready")
+	check("B und Bot sichtbar bei A", await wait_until(func(): return w.remote.figures.size() >= 2, 20.0), "%d Mitspieler" % w.remote.figures.size())
+	check("Chat von B angekommen", await wait_until(func(): return chat_has("Ben: hallo von Ben"), 30.0), str(w.chat.lines))
+	w.hub.send({"t": "chat", "text": "Hallo Ben, ich baue jetzt"})
+	# bauen (der Hub entscheidet; gesetzt wird bei der Bestaetigung)
+	w.inventory.add(&"wood", 20)
+	var before: int = w.builder.pieces.size()
+	var bp := Vector3(p0.x + 6.0, w.terrain.height_at(p0.x + 6.0, p0.z), p0.z)
+	var t_call := now_ms()
+	var r: int = w.builder.place(&"floor", bp, 1)
+	check("Bauen geht an den Hub (nicht lokal)", r == 0 and w.builder.pieces.size() == before, "place -> %d" % r)
+	check("Modul bei A nach Bestaetigung da", await wait_until(func(): return w.builder.pieces.size() == before + 1, 5.0), "")
+	var pc: Dictionary = w.builder.pieces[w.builder.pieces.size() - 1]
+	check("eigenes Modul mit Erbauer, Kosten abgezogen", pc.get("by", "") == "Anna" and w.inventory.count(&"wood") < 20, "by=%s, Holz %d" % [pc.get("by", ""), w.inventory.count(&"wood")])
+	touch("a_module", "%d %f %f %f %d %f" % [pc["uid"], pc["pos"].x, pc["pos"].y, pc["pos"].z, pc["rot"], t_call])
+	await wait_file("b_saw_module", 30.0)   # B soll das Modul erst sehen, dann reisse ich es ab
+	var wood_before: int = w.inventory.count(&"wood")
+	w.builder.remove(pc["uid"])
+	check("A reisst eigenes Modul ab", await wait_until(func(): return w.builder.pieces.size() == before, 5.0) and w.inventory.count(&"wood") > wood_before, "Holz %d -> %d" % [wood_before, w.inventory.count(&"wood")])
+	var bp2 := Vector3(p0.x - 6.0, w.terrain.height_at(p0.x - 6.0, p0.z), p0.z)
+	w.builder.place(&"floor", bp2, 0)
+	await wait_until(func(): return w.builder.pieces.size() == before + 1, 5.0)
+	var final_piece: Dictionary = w.builder.pieces[w.builder.pieces.size() - 1]
+	touch("a_final", "%d" % final_piece["uid"])
+	await wait_file("b_done", 60.0)
+	check("A: Modul am Ende noch da", not find_piece(final_piece["uid"]).is_empty(), "uid %d" % final_piece["uid"])
+	touch("a_quit")
+	await wait_file("all_done", 60.0)
+	await w.quit_clean()
+
+# ---------------------------------------------------------------- Rolle B: beobachten, schreiben
+
+func run_b() -> void:
+	await wait_file("a_ready", 60.0)
+	var ap := (await wait_file("a_pos")).split(" ")
+	var apos := Vector3(float(ap[0]), float(ap[1]), float(ap[2]))
+	w.player.place_at(apos.x, apos.z + 6.0)
+	w.player.yaw = 0.0
+	w.player.pitch = -0.05
+	w.player.camera.rotation.x = w.player.pitch
+	var base: int = w.builder.pieces.size()
+	var t_arrive := [0.0]
+	var rx := [0.0, 0.0]   # Ankunft der ersten place-Bestaetigung, Zeit bis zur Anwendung
+	w.hub.message.connect(func(d: Dictionary):
+		if d.get("t") == "module" and d.get("op") == "place" and d.get("ok", false) and rx[0] == 0.0:
+			rx[0] = d["_rx_ms"]
+			rx[1] = now_ms() - d["_rx_ms"])   # dieser Handler laeuft nach dem der Welt: alles angewendet
+	var gap := [0.0]
+	var watch := func():
+		var last := Time.get_ticks_msec()
+		while t_arrive[0] == 0.0:
+			await process_frame
+			gap[0] = maxf(gap[0], float(Time.get_ticks_msec() - last))
+			last = Time.get_ticks_msec()
+			if w.builder.pieces.size() > base:
+				t_arrive[0] = now_ms()
+	watch.call()
+	check("A's Figur ist da", await wait_until(func(): return w.remote.id_by_name("Anna") >= 0, 10.0), str(w.remote.figures.keys()))
+	var aid: int = w.remote.id_by_name("Anna")
+	check("Position +-0,3 m (Figur gegen A)", await wait_until(func(): return w.remote.position_of(aid).distance_to(apos) <= 0.3, 5.0), "Abstand %.3f m" % w.remote.position_of(aid).distance_to(apos))
+	metric("figur_abweichung_m", w.remote.position_of(aid).distance_to(apos))
+	var tag: Label3D = w.remote.figures[aid]["node"].get_node("Nametag")
+	check("Namensschild", tag.text == "Anna" and tag.visible, tag.text)
+	# Chat per echten Tasten: T oeffnet, Esc schliesst ohne zu senden, T + Enter sendet
+	await key(KEY_T)
+	check("T oeffnet die Chat-Eingabe", w.chat.is_typing and w.player.ui_blocked, "")
+	await key(KEY_ESCAPE, false)
+	check("Esc schliesst die Eingabe", not w.chat.is_typing and not w.player.ui_blocked, "")
+	await key(KEY_T)
+	w.chat._edit.text = "hallo von Ben"
+	await key(KEY_ENTER, false)
+	check("Enter sendet und schliesst", not w.chat.is_typing, "")
+	check("eigene Zeile erscheint unten links", await wait_until(func(): return chat_has("Ben: hallo von Ben"), 3.0), str(w.chat.lines))
+	check("Chat von A angekommen", await wait_until(func(): return chat_has("Anna: Hallo Ben"), 30.0), str(w.chat.lines))
+	# Modul von A
+	var mod := (await wait_file("a_module", 30.0)).split(" ")
+	var uid := int(mod[0])
+	await wait_until(func(): return t_arrive[0] > 0.0, 5.0)
+	check("Modul von A bei B da (richtige Zelle, Ausrichtung)", not find_piece(uid).is_empty() and find_piece(uid)["pos"].distance_to(Vector3(float(mod[1]), float(mod[2]), float(mod[3]))) < 0.01 and find_piece(uid)["rot"] == int(mod[4]), str(find_piece(uid)))
+	var lat: float = rx[0] - float(mod[5])   # Hub -> Netz -> B (bis zum Eintreffen der Nachricht)
+	metric("modul_latenz_ms", lat)
+	metric("modul_anwenden_ms", rx[1])
+	metric("laengste_bildpause_ms", gap[0])
+	# Die 300 ms (Anfrage -> Ankunft) misst mp_check.sh am Hilfsspieler Cleo, ohne Bildabhaengigkeit. B liest nur einmal je Bild:
+	# hier auf Software-Rendering (llvmpipe) gilt nur die Grobgrenze.
+	check("Modul bei B (Bild-gebunden, Grobgrenze 2 s)", lat <= 2000.0 and lat > -50.0, "%.0f ms, Anwenden %.0f ms, laengste Bildpause %.0f ms" % [lat, rx[1], gap[0]])
+	# A reisst sein erstes Modul erst ab, wenn B es gesehen hat; die Probe "fremd" ist das zweite (a_final).
+	touch("b_saw_module")
+	var fin := int(await wait_file("a_final", 30.0))
+	check("zweites Modul von A bei B", await wait_until(func(): return not find_piece(fin).is_empty(), 5.0), "uid %d" % fin)
+	check("Modul gilt als fremd", find_piece(fin).get("by", "") == "Anna", str(find_piece(fin).get("by", "")))
+	w.ui.flash("")
+	var ok_rm: bool = w.builder.remove(fin)
+	check("B: Abriss wird gesendet", ok_rm, "")
+	check("Abriss abgelehnt, Meldung im HUD", await wait_until(func(): return "Fremdes Modul" in w.ui._flash, 3.0) and not find_piece(fin).is_empty(), w.ui._flash)
+	# Render zwei Figuren + Chatzeile (A im Bild, Bot Cleo daneben)
+	await wait_until(func(): return w.remote.figures.size() >= 2, 10.0)
+	var cid: int = w.remote.id_by_name("Cleo")
+	var mid: Vector3 = (w.remote.position_of(aid) + w.remote.position_of(cid)) * 0.5
+	w.player.place_at(mid.x - 1.0, mid.z + 4.5)   # 4,5 m vor den beiden, Blick auf die Mitte
+	await frames(15)
+	var dv: Vector3 = mid + Vector3(0, 1.0, 0) - w.player.camera.global_position
+	w.player.yaw = atan2(-dv.x, -dv.z)
+	w.player.pitch = clampf(atan2(dv.y, Vector2(dv.x, dv.z).length()), -1.0, 1.0)
+	w.player.camera.rotation.x = w.player.pitch
+	await frames(20)
+	var view := root.get_viewport().get_visible_rect()
+	var seen := 0
+	for fid in [aid, cid]:
+		var fp: Vector3 = w.remote.position_of(fid) + Vector3(0, 1.0, 0)
+		if not w.player.camera.is_position_behind(fp) and view.has_point(w.player.camera.unproject_position(fp)):
+			seen += 1
+	check("beide Figuren im Blickfeld (Kamera)", seen == 2, "%d von 2" % seen)
+	var img: Image = root.get_viewport().get_texture().get_image()
+	img.save_png("res://renders/85_multiplayer_zwei_spieler.png")
+	print("RENDER 85_multiplayer_zwei_spieler ", img.get_size(), " Figuren ", w.remote.figures.size())
+	check("zwei Figuren im Bild", w.remote.figures.size() >= 2, "%d" % w.remote.figures.size())
+	touch("b_phase1")
+	# --- Hub faellt aus: nach 5 s offline, Spiel laeuft weiter ---
+	var t_kill := float(await wait_file("hub_killed", 60.0))
+	var p_before: Vector3 = w.player.position
+	var went_off: bool = await wait_until(func(): return not w.hub.online, 12.0)
+	var off_s: float = (now_ms() - t_kill) / 1000.0
+	check("Hub weg: HUD zeigt offline", went_off and "offline" in w._net_label.text, "%.1f s nach dem Ausfall" % off_s)
+	metric("offline_nach_s", off_s)
+	check("offline erst nach ~5 s (nicht sofort)", off_s >= 4.0, "%.1f s" % off_s)
+	var f0 := Engine.get_process_frames()
+	w.player.place_at(w.player.position.x + 1.0, w.player.position.z)
+	await frames(10)
+	check("Spiel laeuft offline weiter", Engine.get_process_frames() > f0 + 5 and w.player.position.distance_to(p_before) > 0.5, "")
+	w.inventory.add(&"wood", 20)
+	var n_off: int = w.builder.pieces.size()
+	w.builder.place(&"floor", Vector3(apos.x + 12.0, w.terrain.height_at(apos.x + 12.0, apos.z + 6.0), apos.z + 6.0), 0)
+	check("offline wird lokal gebaut", w.builder.pieces.size() == n_off + 1, "")
+	touch("b_offline")
+	# --- Hub wieder da, im Stand hat sich etwas geaendert (Bot Zoe) ---
+	await wait_file("hub_back", 60.0)
+	check("Wiederverbinden: online", await wait_until(func(): return w.hub.online, 20.0), w._net_label.text)
+	var zoe: bool = await wait_until(func(): return _has_by("Zoe"), 5.0)
+	check("Hub-Stand uebernommen (neues Modul von Zoe da)", zoe, "")
+	check("lokales Offline-Modul ist weg", w.builder.pieces.size() == w.hub.last_welcome["modules"].size(), "%d Module, Hub %d" % [w.builder.pieces.size(), w.hub.last_welcome["modules"].size()])
+	touch("b_done")
+	await wait_file("all_done", 60.0)
+	await w.quit_clean()
+
+func _has_by(who: String) -> bool:
+	for p in w.builder.pieces:
+		if p.get("by", "") == who:
+			return true
+	return false

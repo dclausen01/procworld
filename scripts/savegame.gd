@@ -36,6 +36,8 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 	var pieces := []
 	for p in builder.pieces:
 		var sp := {"uid": p["uid"], "id": str(p["id"]), "pos": _v3(p["pos"]), "rot": p["rot"]}
+		if p.get("by", "") != "":
+			sp["by"] = str(p["by"])   # T110: Erbauer (Mehrspieler)
 		if p.has("open"):
 			sp["open"] = bool(p["open"])   # Tuerblatt offen/zu (T38); aeltere Spielstaende ohne Feld laden geschlossen
 		if p.has("wax"):
@@ -46,11 +48,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 	for id in gathering.regrow_at.size():
 		if gathering.regrow_at[id] > 0.0:
 			regrow.append([id, gathering.regrow_at[id] - gathering.clock])
-	var gen := {}
-	for k in GEN_KEYS:
-		gen[k] = config.get(k)
-	gen["peak_round"] = config.peak_round   # T103: Gipfelrundung; aeltere Spielstaende ohne Feld haben spitze Gipfel (0)
-	gen["ridge_soft"] = config.ridge_soft   # T77: Gelaendeform; aeltere Spielstaende ohne Feld stammen von der steileren Welt (1,0)
+	var gen := gen_of(config)
 	return {
 		"version": SAVE_VERSION,
 		"seed": config.world_seed,
@@ -72,6 +70,15 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"funde": pois.funde_ids() if pois != null else [],
 		"quest": quest.to_dict() if quest != null else {},
 	}
+
+## Weltform fuers Speichern und fuer den Hub (T110).
+static func gen_of(config: WorldConfig) -> Dictionary:
+	var gen := {}
+	for k in GEN_KEYS:
+		gen[k] = config.get(k)
+	gen["peak_round"] = config.peak_round   # T103: Gipfelrundung; aeltere Spielstaende ohne Feld haben spitze Gipfel (0)
+	gen["ridge_soft"] = config.ridge_soft   # T77: Gelaendeform; aeltere Spielstaende ohne Feld stammen von der steileren Welt (1,0)
+	return gen
 
 static func _v3(v: Vector3) -> Array:
 	return [v.x, v.y, v.z]
@@ -168,6 +175,23 @@ static func read(path: String = PATH) -> Dictionary:
 
 # ---------------------------------------------------------------- Anwenden
 
+## Module aus der gespeicherten Form (Spielstand, Hub-welcome) in Bauer-Form.
+static func pieces_of(arr: Array) -> Array[Dictionary]:
+	var pieces: Array[Dictionary] = []
+	for p in arr:
+		var np := {"uid": int(p["uid"]), "id": StringName(p["id"]), "pos": _to_v3(p["pos"]),
+				"rot": int(p["rot"]), "supported": true}
+		if p.get("by", "") != "":
+			np["by"] = str(p["by"])
+		if Recipes.has_leaf(Recipes.find(np["id"])):
+			np["open"] = bool(p.get("open", false))
+		if Recipes.find(np["id"]).has("produces"):
+			np["wax"] = float(p.get("wax", 0.0))
+			np["honey"] = float(p.get("honey", 0.0))
+		pieces.append(np)
+	return pieces
+
+
 ## Setzt Inventar, Module, Ernte, Spieler und Zeit. Vorher parse()/gen_mismatch() prüfen;
 ## gibt Fehlertext zurück (leer = ok), bevor etwas verändert wird, wenn die Knotenzahl nicht passt.
 static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: Inventory,
@@ -185,16 +209,7 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 			if HandTool.TOOLS.has(StringName(id)):
 				hand.owned[StringName(id)] = true
 		hand.select(StringName(hd.get("current", "")) if hand.owned.has(StringName(hd.get("current", ""))) else &"")
-	var pieces: Array[Dictionary] = []
-	for p in d["builder"]["pieces"]:
-		var np := {"uid": int(p["uid"]), "id": StringName(p["id"]), "pos": _to_v3(p["pos"]),
-				"rot": int(p["rot"]), "supported": true}
-		if Recipes.has_leaf(Recipes.find(np["id"])):
-			np["open"] = bool(p.get("open", false))
-		if Recipes.find(np["id"]).has("produces"):
-			np["wax"] = float(p.get("wax", 0.0))
-			np["honey"] = float(p.get("honey", 0.0))
-		pieces.append(np)
+	var pieces := pieces_of(d["builder"]["pieces"])
 	builder.restore(pieces, int(d["builder"]["next_uid"]))
 	if map != null:
 		map.restore(str(d.get("map", "")))

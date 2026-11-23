@@ -1,0 +1,96 @@
+class_name RemotePlayers
+extends Node3D
+## T110: Figuren der Mitspieler mit Namensschild. Position/Blick kommen mit `pos` (10 Hz) und werden geglaettet.
+
+const SMOOTH := 14.0
+var figures := {}   # id -> {node, target, yaw, name}
+var terrain: HeightField
+
+func set_roster(players: Array, my_id: int) -> void:
+	var keep := {}
+	for p in players:
+		var id := int(p["id"])
+		if id == my_id:
+			continue
+		keep[id] = true
+		if not figures.has(id):
+			_make(id, str(p["name"]), str(p.get("color", "#ffffff")))
+	for id in figures.keys():
+		if not keep.has(id):
+			figures[id]["node"].queue_free()
+			figures.erase(id)
+
+func _make(id: int, pname: String, color: String) -> void:
+	var root := Node3D.new()
+	root.name = "Remote%d" % id
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color.html(color)
+	var body := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.3
+	cap.height = 1.4
+	body.mesh = cap
+	body.material_override = mat
+	body.position.y = 0.7
+	root.add_child(body)
+	var head := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 0.2
+	sph.height = 0.4
+	head.mesh = sph
+	head.material_override = mat
+	head.position.y = 1.55
+	root.add_child(head)
+	var nose := MeshInstance3D.new()   # zeigt die Blickrichtung (lokal -z)
+	var nb := BoxMesh.new()
+	nb.size = Vector3(0.08, 0.08, 0.2)
+	nose.mesh = nb
+	nose.material_override = mat
+	nose.position = Vector3(0, 1.55, -0.22)
+	root.add_child(nose)
+	var tag := Label3D.new()
+	tag.name = "Nametag"
+	tag.text = pname
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.fixed_size = false
+	tag.pixel_size = 0.009
+	tag.font_size = 48
+	tag.outline_size = 12
+	tag.position.y = 2.0
+	root.add_child(tag)
+	add_child(root)
+	figures[id] = {"node": root, "target": Vector3.ZERO, "yaw": 0.0, "name": pname, "seen": false, "state": "walk", "tag": tag}
+
+func apply_pos(p: Dictionary) -> void:
+	var id := int(p["id"])
+	if not figures.has(id):
+		return
+	var f: Dictionary = figures[id]
+	f["target"] = Vector3(float(p["x"]), float(p["y"]), float(p["z"]))
+	f["yaw"] = float(p.get("yaw", 0.0))
+	f["state"] = str(p.get("st", "walk"))
+	if not f["seen"]:
+		f["seen"] = true
+		f["node"].position = f["target"]   # erstes Mal: kein Fliegen von (0,0,0)
+		f["node"].rotation.y = f["yaw"]
+
+func _process(delta: float) -> void:
+	var k := 1.0 - exp(-SMOOTH * delta)
+	for id in figures:
+		var f: Dictionary = figures[id]
+		if not f["seen"]:
+			continue
+		var n: Node3D = f["node"]
+		n.position = n.position.lerp(f["target"], k)
+		n.rotation.y = lerp_angle(n.rotation.y, f["yaw"], k)
+		n.get_node("Nametag").visible = true
+
+func position_of(id: int) -> Vector3:
+	return figures[id]["node"].position if figures.has(id) else Vector3(INF, INF, INF)
+
+func id_by_name(pname: String) -> int:
+	for id in figures:
+		if figures[id]["name"] == pname:
+			return id
+	return -1
