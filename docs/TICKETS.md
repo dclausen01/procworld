@@ -3678,3 +3678,25 @@ Abnahme:
   von A da, und kein fremdes Modul wurde verändert (uids im Bericht).
 - Test: `[place A, set A]` → das `set` landet auf dem neuen A (uid-Abbildung im
   Bericht).
+
+
+## T126 — „Kleine Welt" aus dem Menü nehmen (Dennis, 23.11.2026)
+
+Wunsch: Die Voreinstellung „Klein (1,1 km)" verschwindet, weil das große
+Weltmodell mit Kacheln und Nachladen im Betrieb gut funktioniert.
+
+Abnahme:
+- Das Startmenü bietet **zwei** Formen: **„Archipel groß (10 km)"** (Vorgabe,
+  vorausgewählt) und **„Archipel (2,2 km)"**. „Klein" ist nicht mehr wählbar.
+- Die Index-Zuordnung (`[&"klein", &"archipel", &"archipel_gross"]` an drei
+  Stellen) hängt nicht mehr an der Position im Menü — Zuordnung über den Namen,
+  damit ein späteres Umsortieren nicht stillschweigend die falsche Welt baut.
+- **Alte Spielstände mit „klein" laden weiter** (die Weltform steht im
+  Spielstand, nicht in der Voreinstellung) — Test mit einem gespeicherten
+  Klein-Stand.
+- Das Preset `klein` bleibt **intern** erhalten (Tests und Prüfskripte nutzen es:
+  `tests/run_tests.gd`, `tools/*_check.gd`, `--world klein`), ist aber im Menü
+  nicht sichtbar. Grund: die Prüfungen laufen auf 1,1 km in Sekunden; auf 10 km
+  würden sie um ein Vielfaches länger dauern.
+- Kein Test und kein Werkzeug bricht: `./tools/test.sh` und `./tools/mp_check.sh`
+  grün, Render `86_startmenu` zeigt zwei Formen.
