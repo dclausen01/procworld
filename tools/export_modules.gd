@@ -1,0 +1,29 @@
+extends SceneTree
+
+## T117: Schreibt die Modulliste fuer den Hub (procworld-server/modules.json): je Rezept-ID Art (place), Hoehe, Grundflaechen-Quader, needs, replaces,
+## und welche Felder es gibt (open: Tuerblatt, produces: Wachs/Honig). Aufruf: godot --headless --script res://tools/export_modules.gd -- <ausgabedatei>
+func _initialize() -> void:
+	var out := "res://modules.json"
+	var a := OS.get_cmdline_user_args()
+	if a.size() > 0:
+		out = a[0]
+	var mods := {}
+	for r in Recipes.list():
+		var boxes := []
+		for b: Dictionary in r["boxes"]:
+			boxes.append({"c": [b["c"].x, b["c"].y, b["c"].z], "s": [b["s"].x, b["s"].y, b["s"].z]})
+		var needs := ""
+		if r.get("needs", &"") == &"wall_below":
+			needs = "wall_below"
+		mods[str(r["id"])] = {
+			"place": str(r["place"]), "shape": str(r["shape"]), "height": Recipes.height(r), "boxes": boxes,
+			"needs": needs, "elevated": bool(r.get("elevated", false)),
+			"replaces": (r.get("replaces", []) as Array).map(func(x): return str(x)),
+			"vehicle": bool(r.get("vehicle", false)),
+			"leaf": Recipes.has_leaf(r), "produces": r.has("produces"),
+		}
+	var f := FileAccess.open(out, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"version": 1, "modules": mods}, "\t"))
+	f.close()
+	print("EXPORT ", mods.size(), " Module -> ", out)
+	quit(0)

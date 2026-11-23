@@ -53,10 +53,23 @@ static func load_cfg() -> Dictionary:
 ## Das Passwort wird bewusst nicht gespeichert.
 static func save_cfg(url: String, welt: String, who: String) -> void:
 	var c := ConfigFile.new()
+	c.load(CFG_PATH)   # vorhandene Werte (z. B. die Spieler-Kennung) behalten
 	c.set_value("join", "url", url)
 	c.set_value("join", "welt", welt)
 	c.set_value("join", "name", who)
 	c.save(CFG_PATH)
+
+## T117: Stabile Kurzkennung dieses Spielers (8 Hex-Zeichen), beim ersten Verbinden erzeugt und in join.cfg behalten.
+## Zusammen mit dem Namen bildet sie die Erbauer-Kennung name#kurzid im Hub.
+static func player_id() -> String:
+	var c := ConfigFile.new()
+	c.load(CFG_PATH)
+	var pid := str(c.get_value("join", "pid", ""))
+	if pid.length() < 4:
+		pid = Crypto.new().generate_random_bytes(4).hex_encode()
+		c.set_value("join", "pid", pid)
+		c.save(CFG_PATH)
+	return pid
 
 static func fmt_rest(sec: int) -> String:
 	return "%d Min." % ceili(sec / 60.0) if sec >= 60 else "%d Sek." % sec

@@ -226,7 +226,7 @@ func run_a() -> void:
 	check("Bauen geht an den Hub (nicht lokal)", r == 0 and w.builder.pieces.size() == before, "place -> %d" % r)
 	check("Modul bei A nach Bestaetigung da", await wait_until(func(): return w.builder.pieces.size() == before + 1, 5.0), "")
 	var pc: Dictionary = w.builder.pieces[w.builder.pieces.size() - 1]
-	check("eigenes Modul mit Erbauer, Kosten abgezogen", pc.get("by", "") == "Anna" and w.inventory.count(&"wood") < 20, "by=%s, Holz %d" % [pc.get("by", ""), w.inventory.count(&"wood")])
+	check("eigenes Modul mit Erbauer, Kosten abgezogen", pc.get("by", "").begins_with("Anna#") and w.inventory.count(&"wood") < 20, "by=%s, Holz %d" % [pc.get("by", ""), w.inventory.count(&"wood")])
 	touch("a_module", "%d %f %f %f %d %f" % [pc["uid"], pc["pos"].x, pc["pos"].y, pc["pos"].z, pc["rot"], t_call])
 	await wait_file("b_saw_module", 30.0)   # B soll das Modul erst sehen, dann reisse ich es ab
 	var wood_before: int = w.inventory.count(&"wood")
@@ -237,6 +237,19 @@ func run_a() -> void:
 	await wait_until(func(): return w.builder.pieces.size() == before + 1, 5.0)
 	var final_piece: Dictionary = w.builder.pieces[w.builder.pieces.size() - 1]
 	touch("a_final", "%d" % final_piece["uid"])
+	# Wand setzen und per Tuer-Rahmen ersetzen: EINE replace-Nachricht (T117)
+	w.inventory.add(&"wood", 30)
+	w.inventory.add(&"fiber", 5)   # Tuer-Rahmen kostet 3 Holz + 1 Faser
+	var wp := Vector3(p0.x, w.terrain.height_at(p0.x, p0.z - 8.0), p0.z - 8.0)
+	var n_before: int = w.builder.pieces.size()
+	w.builder.place(&"wall", wp, 0)
+	await wait_until(func(): return w.builder.pieces.size() == n_before + 1, 5.0)
+	var wall_pc: Dictionary = w.builder.pieces[w.builder.pieces.size() - 1]
+	var t_rep := now_ms()
+	var door_r: int = w.builder.place(&"door", wall_pc["pos"] + Vector3(0, 1.0, 0), wall_pc["rot"])
+	var replaced: bool = await wait_until(func(): return w.builder.piece_by_uid(wall_pc["uid"]).is_empty() and _count_id(&"door") == 1, 5.0)
+	check("A: Wand durch Tuer-Rahmen ersetzt (eine Nachricht, Wand weg, Rahmen da)", replaced and w.builder.pieces.size() == n_before + 1, "Module %d (erwartet %d), place -> %d, Baumeldung '%s'" % [w.builder.pieces.size(), n_before + 1, door_r, w.builder.message])
+	touch("a_replace", "%f %f %f %d" % [wall_pc["pos"].x, wall_pc["pos"].y, wall_pc["pos"].z, wall_pc["uid"]])
 	await wait_file("b_done", 60.0)
 	check("A: Modul am Ende noch da", not find_piece(final_piece["uid"]).is_empty(), "uid %d" % final_piece["uid"])
 	touch("a_quit")
@@ -303,11 +316,16 @@ func run_b() -> void:
 	touch("b_saw_module")
 	var fin := int(await wait_file("a_final", 30.0))
 	check("zweites Modul von A bei B", await wait_until(func(): return not find_piece(fin).is_empty(), 5.0), "uid %d" % fin)
-	check("Modul gilt als fremd", find_piece(fin).get("by", "") == "Anna", str(find_piece(fin).get("by", "")))
+	check("Modul gilt als fremd (Erbauer Anna#kurzid)", find_piece(fin).get("by", "").begins_with("Anna#"), str(find_piece(fin).get("by", "")))
 	w.ui.flash("")
 	var ok_rm: bool = w.builder.remove(fin)
 	check("B: Abriss wird gesendet", ok_rm, "")
 	check("Abriss abgelehnt, Meldung im HUD", await wait_until(func(): return "Fremdes Modul" in w.ui._flash, 3.0) and not find_piece(fin).is_empty(), w.ui._flash)
+	# Ersetzen bei A (Wand -> Tuer-Rahmen): bei B gleiche Stelle, Wand weg
+	var rp := (await wait_file("a_replace", 30.0)).split(" ")
+	var rpos := Vector3(float(rp[0]), float(rp[1]), float(rp[2]))
+	var seen_door: bool = await wait_until(func(): return _door_at(rpos) and w.builder.piece_by_uid(int(rp[3])).is_empty(), 5.0)
+	check("Ersetzen bei B angekommen: Tuer-Rahmen an der Stelle, Wand weg", seen_door, "Stelle %s" % str(rpos))
 	# Render zwei Figuren + Chatzeile (A im Bild, Bot Cleo daneben)
 	await wait_until(func(): return w.remote.figures.size() >= 2, 10.0)
 	var cid: int = w.remote.id_by_name("Cleo")
@@ -373,8 +391,21 @@ func run_b() -> void:
 	await wait_file("all_done", 60.0)
 	await w.quit_clean()
 
+func _door_at(pos: Vector3) -> bool:
+	for p in w.builder.pieces:
+		if p["id"] == &"door" and p["pos"].distance_to(pos) < 0.05:
+			return true
+	return false
+
+func _count_id(id: StringName) -> int:
+	var n := 0
+	for p in w.builder.pieces:
+		if p["id"] == id:
+			n += 1
+	return n
+
 func _has_by(who: String) -> bool:
 	for p in w.builder.pieces:
-		if p.get("by", "") == who:
+		if str(p.get("by", "")).begins_with(who + "#"):
 			return true
 	return false

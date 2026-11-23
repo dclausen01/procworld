@@ -104,3 +104,24 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
 - Hub liest `save.json` beim Übergang 0 → 1 Spieler neu (Hash-Vergleich) und prüft den Hash vor **jedem** Schreiben: weicht er ab,
   wird nicht überschrieben, `FREMDER SCHREIBZUGRIFF` im Log, Stand neu geladen und per `resync` an die Clients geschickt.
 - Test: `procworld-server/tools/cross_write_test.py` (13 Prüfungen). **Beide Dienste müssen neu gestartet werden** (`server.py` und `hub.py`).
+
+## Stand T117 (23.11.2026) — Belegung, Ersetzen, Feldtypen, Eigentum
+- **Modulliste:** `modules.json` (im Server-Repo) wird vom Spiel erzeugt: `godot --headless --path . --script res://tools/export_modules.gd -- <pfad>`.
+  Der Hub lädt sie beim Start (`PW_MODULES` überschreibt den Pfad) und kennt daraus `id`, Art, Höhe, Grundfläche, `needs`, `replaces`, `leaf`, `produces`.
+  **Ändert sich ein Rezept im Spiel, muss die Datei neu erzeugt und der Hub neu gestartet werden.**
+- **Belegung:** Der Client schickt `cell` (`Builder.cell_key`: Art + Zelle in 0,5 m/0,25 m + Drehung mod 2); der Hub lehnt gleiche Schlüssel ab. Die Drehung
+  gehört nur bei Wänden dazu (rot 0 und 2 teilen sich eine Kante); bei Böden und Freistehendem zählt sie nicht, damit sich zwei Böden in derselben Zelle
+  auch bei verschiedener Drehung ausschließen. Altstände ohne `cell` blockieren nichts (das prüft weiter der Client lokal).
+- **Ersetzen** ist eine Nachricht `{op:"replace", uid, id, cell}`: Erbauer, Ziel, `replaces`-Liste, Belegung und Statik werden atomar geprüft; das neue Modul
+  übernimmt Stelle und Drehung des alten und bekommt eine neue uid. Der Client wendet `remove` + `place` aus einer Bestätigung an.
+- **Statik:** `needs: wall_below` wird wie im Spiel geprüft (Wand, Oberkante an der Plattenunterseite ±0,1 m, Grundflächen berühren sich) — beim Setzen und
+  nach einem Ersetzen für **alle** Decken. Abriss einer tragenden Wand bleibt wie im Spiel erlaubt (die Decke wird rot markiert), der Hub verbietet ihn nicht.
+- **Feldtypen:** `open` nur bool und nur bei Modulen mit Tuerblatt, `wax`/`honey` nur Zahl 0..1000 und nur bei Bienenkörben, `id` aus der Liste (Fahrzeuge zählen
+  nicht), `rot` 0..3, `pos` drei Zahlen; sonst `refuse` mit Grund (`Ungueltig: …`).
+- **Eigentum:** Erbauer = `name#kurzid`; die Kurzkennung (8 Hex) erzeugt der Client beim ersten Verbinden und behält sie in `user://join.cfg` (nicht im Spielstand —
+  sie gehört dem Spieler, nicht der Welt). Ohne Kennung bekommt der Hub eine Sitzungskennung `s…`: solche Module kann nach dem Neustart niemand (auch nicht der
+  Spieler selbst) abreißen. Gleiche Anzeigenamen werden als „Name (2)" unterscheidbar; dieselbe Kennung zweimal gleichzeitig wird abgelehnt.
+  Module **ohne** `by` (Stufe-1-Altstand) sind Gemeinschaftsbau: jeder darf sie abreißen, das HUD meldet „Gemeinschaftsbau abgerissen".
+- **Tests:** `procworld-server/tools/t117_test.py` (35 Prüfungen, u. a. zwei Sockets im selben Takt → genau ein OK; Statik nach replace mit einer Testliste, in der
+  das Ersatzmodul keine Wand ist), `tools/mp_check.sh` (A ersetzt eine Wand durch einen Türrahmen, B sieht es). Beide Dienste neu starten; `modules.json` muss im
+  Server-Verzeichnis liegen.

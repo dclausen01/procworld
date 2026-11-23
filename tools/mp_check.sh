@@ -53,7 +53,7 @@ python3 - "$D/data/testwelt/save.json" <<'PY' || RC=1
 import json, sys
 d = json.load(open(sys.argv[1]))
 mods = d["builder"]["pieces"]
-by = sorted(m.get("by", "") for m in mods)
+by = sorted(m.get("by", "").split("#")[0] for m in mods)
 ok = "Anna" in by and "Zoe" in by and all(k in d for k in ["seed", "gen", "player", "hour", "inventory", "builder"])
 print("CHECK [platte] save.json mit Modulen von Anna und Zoe, Stufe-1-Format %s %s" % ("OK" if ok else "FAIL", by))
 sys.exit(0 if ok else 1)

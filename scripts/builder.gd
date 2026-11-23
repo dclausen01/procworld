@@ -84,6 +84,12 @@ var net_place := Callable()      ## (id, pos, rot, replace_uid)
 var net_remove := Callable()     ## (uid)
 var net_set_open := Callable()   ## (uid, open)
 
+## T117: Zellschluessel fuer den Hub: Art (place) + gerundete Gitterzelle (x, z in 0,5 m, y in 0,25 m) + Drehung modulo 2 (nur Waende: rot 0 und 2 teilen
+## sich dieselbe Kante). Zwei Module mit gleichem Schluessel passen nicht an dieselbe Stelle; der Hub lehnt den zweiten ab.
+static func cell_key(id: StringName, pos: Vector3, rot: int) -> String:
+	var kind := str(Recipes.find(id).get("place", &"free"))
+	return "%s:%d:%d:%d:%d" % [kind, roundi(pos.x * 2.0), roundi(pos.y * 4.0), roundi(pos.z * 2.0), (rot % 2) if kind == "wall" else 0]
+
 ## Bestaetigtes Setzen (`mine`: eigenes, dann werden die Kosten abgezogen). piece: {uid, id, pos: Vector3, rot, by?, open?, wax?, honey?}.
 func apply_net_place(piece: Dictionary, mine: bool) -> void:
 	var r := Recipes.find(piece["id"])

@@ -17,6 +17,7 @@ const MAX_LINE := 4 * 1024 * 1024
 var host := ""
 var port := 8766
 var player_name := ""
+var pid := ""              # T117: stabile Kurzkennung (Erbauer-Kennung name#pid im Hub)
 var welt := ""
 var password := ""
 var create := {}          ## {seed, gen} fuer eine noch leere Welt
@@ -31,11 +32,12 @@ var _run := false
 var _welcomed_once := false
 var _stopped := true
 
-func open(h: String, p: int, who: String, world: String, pw: String, create_args: Dictionary) -> void:
+func open(h: String, p: int, who: String, world: String, pw: String, create_args: Dictionary, player_pid: String = "") -> void:
 	close()
 	host = h
 	port = p
 	player_name = who
+	pid = player_pid
 	welt = world
 	password = pw
 	create = create_args
@@ -110,6 +112,8 @@ func _net_loop() -> void:
 				joined = true
 				tcp.set_no_delay(true)
 				var j := {"t": "join", "name": player_name, "welt": welt, "passwort": password, "protocol": 1}
+				if pid != "":
+					j["pid"] = pid
 				if not create.is_empty():
 					j["create"] = create
 				tcp.put_data((JSON.stringify(j) + "\n").to_utf8_buffer())

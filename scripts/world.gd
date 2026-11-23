@@ -521,7 +521,7 @@ var _hub_welcome := {}
 func _hub_connect(host: String, port: int, who: String, welt: String, pw: String) -> Dictionary:
 	var h := HubLink.new()
 	add_child(h)
-	h.open(host, port, who, welt, pw, {"seed": config.world_seed, "gen": Savegame.gen_of(config)})
+	h.open(host, port, who, welt, pw, {"seed": config.world_seed, "gen": Savegame.gen_of(config)}, WorldJoin.player_id())
 	var r: Dictionary = await h.wait_welcome(6.0)
 	if not r["ok"]:
 		h.queue_free()
@@ -583,7 +583,11 @@ func _setup_mp() -> void:
 	_hud_layer.add_child(_net_label)
 	builder.net_place = func(id, pos, rot, rep):
 		_rid += 1
-		hub.send({"t": "module", "op": "place", "id": str(id), "pos": [pos.x, pos.y, pos.z], "rot": rot, "replaces": rep, "rid": _rid})
+		var cell := Builder.cell_key(id, pos, rot)
+		if rep >= 0:   # T117: Ersetzen ist EINE Nachricht (Hub prueft Erbauer, Ziel, Art und Statik atomar)
+			hub.send({"t": "module", "op": "replace", "uid": rep, "id": str(id), "cell": cell, "rid": _rid})
+		else:
+			hub.send({"t": "module", "op": "place", "id": str(id), "pos": [pos.x, pos.y, pos.z], "rot": rot, "cell": cell, "rid": _rid})
 	builder.net_remove = func(uid):
 		_rid += 1
 		hub.send({"t": "module", "op": "remove", "uid": uid, "rid": _rid})
@@ -656,8 +660,15 @@ func _on_hub_message(d: Dictionary) -> void:
 					var pc: Dictionary = (d["piece"] as Dictionary).duplicate()
 					pc["pos"] = Vector3(pc["pos"][0], pc["pos"][1], pc["pos"][2])
 					builder.apply_net_place(pc, mine)
+				"replace":
+					var rp: Dictionary = (d["piece"] as Dictionary).duplicate()
+					rp["pos"] = Vector3(rp["pos"][0], rp["pos"][1], rp["pos"][2])
+					builder.apply_net_remove(int(d["uid"]), mine)
+					builder.apply_net_place(rp, mine)
 				"remove":
 					builder.apply_net_remove(int(d["uid"]), mine)
+					if mine and d.get("community", false):
+						ui.flash("Gemeinschaftsbau abgerissen (ohne Erbauer)")
 				"set":
 					builder.apply_net_set(int(d["uid"]), d["set"])
 		"error":
