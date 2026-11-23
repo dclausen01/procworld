@@ -3682,6 +3682,8 @@ Abnahme:
 
 ## T126 — ENTFALLEN (Dennis, 23.11.2026): „kleine Welt" bleibt
 
+**ENTFÄLLT (23.11.2026): Die kleine Welt bleibt im Menü. Nicht umsetzen.** Der Text darunter ist nur noch Verlauf.
+
 Entscheidung: Die Voreinstellung „Klein (1,1 km)" **bleibt im Menü und im Code**,
 so wie sie ist. Der Nutzen (schnelles Testgelände, kleine Welt für schwache
 Rechner) wiegt mehr als ein aufgeräumtes Menü. Keine Umsetzung.
@@ -3706,3 +3708,41 @@ Abnahme:
   würden sie um ein Vielfaches länger dauern.
 - Kein Test und kein Werkzeug bricht: `./tools/test.sh` und `./tools/mp_check.sh`
   grün, Render `86_startmenu` zeigt zwei Formen.
+
+
+## T127 — Große Welt als Vorgabe im Menü (Dennis, 23.11.2026)
+
+Wunsch: „Archipel groß (10 km)" ist die vorausgewählte Weltform — für
+Netzwerkspiele ohnehin der erwartete Standard.
+
+Abnahme:
+- Startmenü: „Archipel groß (10 km)" ist **vorausgewählt** (Index 0), „Archipel
+  (2,2 km)" und „Klein (1,1 km)" bleiben wählbar.
+- Die Zuordnung Auswahl → Voreinstellung läuft über den **Namen**, nicht über die
+  Listenposition (sonst baut ein Umsortieren stillschweigend die falsche Welt).
+- Alte Spielstände unverändert ladbar (Weltform steht im Spielstand).
+- Render `86_startmenu` zeigt die Vorauswahl.
+
+## T128 — Hochhaus-Probe: trägt der Bau Stück für Stück nach oben? (Dennis, 23.11.2026)
+
+Frage: Lässt sich mit Boden, Wänden, Treppe, Decke mit Loch beliebig in die Höhe
+bauen — Decke, Wände darauf, wieder Decke, wieder Treppe?
+
+Nach Code-Analyse **sollte** es gehen (die Auflagekette ist generisch:
+`_has_support` nimmt jedes `stack`-Modul als Auflage, `_wall_below` nimmt jede
+Wand als Auflage für die nächste Decke). Ungeprüft sind das Zielen auf höhere
+Ebenen (`elevated`) und ob die Treppe die nächste Decke genau trifft.
+
+Abnahme:
+- Prüfskript `tools/tower_check.sh` baut headless ein **viergeschossiges** Haus:
+  Boden → 4 Wände → Decke mit Loch → 4 Wände → Decke mit Loch → 4 Wände →
+  Decke mit Loch → 4 Wände → Decke, Treppe je Geschoss durch das Loch.
+- Jede Ebene wird geprüft: Modul sitzt auf der erwarteten Höhe (±0,05 m), ist
+  `supported`, und der Spieler steht nach dem Treppenaufstieg auf der Decke
+  (Y-Werte im Bericht, je Geschoss).
+- Gegenprobe: Decke **ohne** Wand darunter wird abgelehnt (Meldung im HUD).
+- Gegenprobe: Wand auf einer Decke ohne Wand darunter in der nächsten Ebene →
+  Decke darüber wird abgelehnt (keine schwebende Etage).
+- Render `87_tower` (vier Ebenen, Blick von außen, Treppenlöcher sichtbar).
+- Wird ein echtes Hindernis gefunden (z. B. Zielen springt auf Ebene 1 zurück),
+  wird es als eigenes Ticket beschrieben, nicht im Test umgangen.
