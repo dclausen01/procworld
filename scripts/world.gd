@@ -370,25 +370,24 @@ func save_game(upload := true) -> bool:
 	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats)
 	var ok := Savegame.write(d, _local_save_path())
 	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
-	if link != null and link.has_lease():
-		if upload:
-			_upload(d)
-		else:
-			_renew_lease()
-	elif link == null and hub == null and _offline_try.size() > 0:
-		WorldJoin.mark_dirty(_offline_try["url"], _offline_try["welt"], true)   # lokal weitergespielt, Server war nicht da
+	if link != null:
+		WorldJoin.mark_dirty(link.base_url, link.welt, true)   # T115: ungesichert, bis ein Upload geklappt hat (auch Autosave)
+		if link.has_lease():
+			if upload:
+				_upload(d)
+			else:
+				_renew_lease()
 	return ok
 
 ## T108: Lokaler Stand: mit Welt eigene Datei (der Einzelspieler-Stand bleibt unberuehrt).
 func _local_save_path() -> String:
 	if hub != null:
-		return WorldJoin.cache_path(hub.welt)   # T110: Spielerstand (Inventar, Position) lokal; Module liefert der Hub
-	return Savegame.PATH if link == null else WorldJoin.cache_path(link.welt)
+		return WorldJoin.cache_path("%s:%d" % [hub.host, hub.port], hub.welt)   # T110: Spielerstand (Inventar, Position) lokal; Module liefert der Hub
+	return Savegame.PATH if link == null else WorldJoin.cache_path(link.base_url, link.welt)
 
 var link: WorldLink
 var _join_note := ""
 var _upload_on_start := false
-var _offline_try := {}   # {url, welt}, wenn Verbinden scheiterte und lokal gespielt wird
 var _up_busy := false
 var _up_next := {}
 
@@ -521,7 +520,7 @@ func _hub_connect(host: String, port: int, who: String, welt: String, pw: String
 	config.ridge_soft = Savegame.gen_ridge_soft(hd)
 	config.peak_round = Savegame.gen_peak_round(hd)
 	pending_save = {}
-	var loc := Savegame.read(WorldJoin.cache_path(welt))
+	var loc := Savegame.read(WorldJoin.cache_path("%s:%d" % [host, port], welt))
 	if loc["ok"] and int(loc["data"]["seed"]) == config.world_seed:
 		pending_save = loc["data"]
 	WorldJoin.save_cfg("%s:%d" % [host, port], welt, who)
@@ -658,8 +657,6 @@ func _join_connect(url: String, welt: String, pw: String, who: String, ask: Call
 	var m: Dictionary = await l.meta()
 	if not m["ok"]:
 		l.queue_free()
-		if int(m["status"]) == 0:
-			_offline_try = {"url": l.base_url, "welt": welt}
 		return {"ok": false, "data": {}, "msg": WorldJoin.describe(m)}
 	if m["data"].get("gesperrt", false):
 		l.queue_free()
@@ -670,29 +667,39 @@ func _join_connect(url: String, welt: String, pw: String, who: String, ask: Call
 		return {"ok": false, "data": {}, "msg": WorldJoin.describe(a) if int(a["status"]) != 409 else WorldJoin.describe({"status": 409, "data": a["data"], "error": ""})}
 	var data := {}
 	var use_local := false
-	if WorldJoin.is_dirty(l.base_url, welt):
-		var loc := Savegame.read()
-		if loc["ok"] and await ask.call():
-			use_local = true
-			data = loc["data"]
-	if not use_local and m["data"].get("hat_stand", false):
+	var note := ""
+	var server_data := {}
+	if m["data"].get("hat_stand", false):
 		var g: Dictionary = await l.download()
 		if not g["ok"]:
 			await l.release()
 			l.queue_free()
 			return {"ok": false, "data": {}, "msg": "Serverstand nicht lesbar: %s" % str(g["error"])}
-		data = g["data"]
+		server_data = g["data"]
+	if WorldJoin.is_dirty(l.base_url, welt):
+		# T115: nur die Datei DIESER Welt (nie der Einzelspieler-Stand) und nur, wenn Seed und Weltform zum Server passen
+		var loc := Savegame.read(WorldJoin.cache_path(l.base_url, welt))
+		if loc["ok"]:
+			var why := WorldJoin.world_differs(loc["data"], server_data) if not server_data.is_empty() else ""
+			if why != "":
+				note = "Lokaler Stand wird nicht hochgeladen: " + why
+			elif await ask.call():
+				use_local = true
+				data = loc["data"]
+	if not use_local:
+		data = server_data
 	if link != null:
 		link.queue_free()
 	link = l
-	_offline_try = {}
 	_upload_on_start = use_local
 	if not use_local:
 		WorldJoin.mark_dirty(l.base_url, welt, false)
 	WorldJoin.save_cfg(l.base_url, welt, who)
 	if not data.is_empty():
 		_adopt_save(data)
-	return {"ok": true, "data": data, "msg": "Verbunden mit %s" % welt}
+	if note != "":
+		_join_note = note
+	return {"ok": true, "data": data, "msg": "Verbunden mit %s" % welt if note == "" else "Verbunden mit %s. %s" % [welt, note], "note": note}
 
 func _adopt_save(d: Dictionary) -> void:
 	pending_save = d

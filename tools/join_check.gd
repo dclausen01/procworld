@@ -95,7 +95,7 @@ func _initialize() -> void:
 	await settle(w1)
 	var g: Dictionary = await ctrl.download()
 	check("F5: Server-Datei enthaelt das Modul", g["ok"] and (g["data"]["builder"]["pieces"] as Array).size() == n1, "%d Teile auf dem Server" % ((g["data"]["builder"]["pieces"] as Array).size() if g["ok"] else -1))
-	var local_txt := FileAccess.get_file_as_string(WorldJoin.cache_path(welt))
+	var local_txt := FileAccess.get_file_as_string(WorldJoin.cache_path(url, welt))
 	check("Server-Datei == lokale Datei (Byte-Vergleich)", g["ok"] and (g["raw"] as PackedByteArray).get_string_from_utf8() == local_txt, "%d Bytes" % local_txt.length())
 	check("Einzelspieler-Stand unberuehrt", (FileAccess.file_exists(user_save) == had_save) and (not had_save or FileAccess.get_file_as_bytes(user_save) == backup), "user://savegame.json")
 
@@ -122,30 +122,68 @@ func _initialize() -> void:
 	# 5. Server weg
 	var argv_off := PackedStringArray(["--join", "http://127.0.0.1:1", "--join-welt", welt, "--join-pw", pw])
 	var ok_off: bool = await w2._join_cli(argv_off, 0)
-	check("Server weg: kein Absturz, Hinweis", not ok_off and "nicht erreichbar" in w2._menu_msg and w2._offline_try.has("url"), w2._menu_msg)
+	check("Server weg: kein Absturz, Hinweis", not ok_off and "nicht erreichbar" in w2._menu_msg, w2._menu_msg)
 	await w2.quit_clean()
 	w2.queue_free()
 	await frames(3)
 
-	# 6. ungesicherter lokaler Stand: Nachfrage; --join-local nimmt den lokalen Stand
+	# 6. ungesicherter lokaler Stand (T115): nur die Datei DIESER Welt, nur wenn Seed/Weltform zum Server passen
 	var w3 = await new_world()
 	await w3.link.release()
+	var cpath := WorldJoin.cache_path(url, welt)
 	var d := Savegame.capture(w3.config, w3.player, w3.time_of_day, w3.inventory, w3.builder, w3.gathering, w3.pois, w3.quest, w3.weather, w3.hand, w3.explore_map, w3.boats)
-	d["inventory"]["items"] = {"wood": 4242} if d["inventory"].has("items") else d["inventory"]
-	Savegame.write(d, user_save)
+	d["inventory"] = {"wood": 4242}
+	var asked := [0]
+	var ask_yes := func() -> bool:
+		asked[0] += 1
+		return true
+	var ask_no := func() -> bool:
+		asked[0] += 1
+		return false
+	# a) Fremder Seed in der Welt-Datei: wird nicht angeboten
+	var d42 := d.duplicate(true)
+	d42["seed"] = 42
+	Savegame.write(d42, cpath)
 	WorldJoin.mark_dirty(url, welt, true)
-	var r_srv: Dictionary = await w3._join_connect(url, welt, pw, "Tester", func(): return false)
-	check("Nachfrage 'Serverstand laden' -> kein Upload noetig", r_srv["ok"] and not w3._upload_on_start and not WorldJoin.is_dirty(url, welt), r_srv["msg"])
+	var r_seed: Dictionary = await w3._join_connect(url, welt, pw, "Tester", ask_yes)
+	print("INFO Fremder Seed: ", r_seed["msg"])
+	check("fremder Seed (42 gegen Server) wird NICHT angeboten", r_seed["ok"] and asked[0] == 0 and not w3._upload_on_start and "Seed 42" in str(r_seed.get("note", "")), str(r_seed.get("note", "")))
+	check("danach: Server-Stand geladen, Marke weg", w3.pending_save.get("seed", 0) == w3.config.world_seed and not WorldJoin.is_dirty(url, welt), "Seed %d" % w3.config.world_seed)
+	await w3.link.release()
+	# b) Einzelspieler-Stand mit passendem Seed, aber keine Welt-Datei: nie savegame.json lesen
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(cpath))
+	var solo := d.duplicate(true)
+	solo["inventory"] = {"wood": 9999}
+	Savegame.write(solo, user_save)
+	WorldJoin.mark_dirty(url, welt, true)
+	asked[0] = 0
+	var r_solo: Dictionary = await w3._join_connect(url, welt, pw, "Tester", ask_yes)
+	check("Einzelspieler-Stand (savegame.json, passender Seed) wird nie angeboten", r_solo["ok"] and asked[0] == 0 and not w3._upload_on_start, "gefragt %d x" % asked[0])
+	await w3.link.release()
+	# c) passende Welt-Datei: Nachfrage; 'Serverstand' -> kein Upload, 'lokal' -> Upload beim Start
+	Savegame.write(d, cpath)
+	WorldJoin.mark_dirty(url, welt, true)
+	var r_srv: Dictionary = await w3._join_connect(url, welt, pw, "Tester", ask_no)
+	check("Nachfrage 'Serverstand laden' -> kein Upload noetig", r_srv["ok"] and asked[0] == 1 and not w3._upload_on_start and not WorldJoin.is_dirty(url, welt), r_srv["msg"])
 	await w3.link.release()
 	WorldJoin.mark_dirty(url, welt, true)
-	var r_loc: Dictionary = await w3._join_connect(url, welt, pw, "Tester", func(): return true)
+	var r_loc: Dictionary = await w3._join_connect(url, welt, pw, "Tester", ask_yes)
 	check("Nachfrage 'lokal hochladen' -> Upload beim Start", r_loc["ok"] and w3._upload_on_start and WorldJoin.is_dirty(url, welt), r_loc["msg"])
 	await w3.save_game()
 	await settle(w3)
 	check("Hochladen loescht die Marke", not WorldJoin.is_dirty(url, welt), "")
+	# d) Marke bei jedem lokalen Speichern mit Verbindung (auch Autosave), erst nach geklapptem Upload weg
+	w3.save_game(false)
+	check("Autosave setzt die Marke (kein Upload)", WorldJoin.is_dirty(url, welt), "")
+	await w3.save_game()
+	await settle(w3)
+	check("F5 mit Upload loescht sie wieder", not WorldJoin.is_dirty(url, welt), "")
+	# e) Dateiname haengt an URL und Welt
+	check("Welt-Datei je Server und Welt getrennt", WorldJoin.cache_path("http://a:1", "x") != WorldJoin.cache_path("http://b:1", "x") and WorldJoin.cache_path("http://a:1", "x") != WorldJoin.cache_path("http://a:1", "y"), WorldJoin.cache_path(url, welt))
 	await w3.quit_clean()
 	m = await ctrl.meta()
 	check("am Ende frei", m["ok"] and not m["data"]["gesperrt"], "")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(cpath))
 
 	# Aufraeumen
 	if had_save:

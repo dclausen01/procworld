@@ -47,3 +47,12 @@ weitergespielt und beim nächsten Verbinden hochgeladen.
 - F5 lädt hoch, Autosave verlängert nur die Sperre, Beenden lädt hoch und gibt die Sperre frei.
 - Besetzt/Server weg: Meldung im Menü, lokal weiterspielen. Eigene Datei je Welt, der Einzelspieler-Stand bleibt unberührt.
 - Tests gegen den echten Dienst (testwelt): `tools/join_check.sh` (19 Prüfungen), `tools/join_menu_check.sh` (Render `84_join_menu`).
+
+## Nachtrag T115 (23.11.2026) — nur die Welt-Datei, nur bei passendem Seed
+- Der „ungesichert"-Zweig liest `WorldJoin.cache_path(url, welt)` (`user://welt_<url-hash>_<welt>.json`), nie `savegame.json`.
+- Angeboten wird nur, wenn Seed und Weltform (`gen`) zum Serverstand passen; sonst Meldung („Lokaler Stand wird nicht hochgeladen: Seed 42 passt nicht
+  zur Server-Welt (Seed …)") und der Serverstand wird geladen. Verglichen wird mit dem vom Server geladenen Stand (nicht nur mit `meta`).
+- Die Dirty-Marke wird bei **jedem** lokalen Speichern mit Verbindung gesetzt (auch Autosave) und erst nach geklapptem Upload gelöscht.
+  Der `_offline_try`-Zweig entfällt: Offline-Spiel ohne Verbindung schreibt den Einzelspieler-Stand und wird nie hochgeladen.
+- `tools/join_check.sh` (24 Prüfungen) prüft Fremd-Seed, savegame.json mit passendem Seed, Marke bei Autosave/F5 und getrennte Dateien je Server/Welt.
+  Hinweis: Mit laufendem Hub hält dieser die Sperre der Welt (T114) — `join_check` deshalb gegen einen eigenen Server (`PROCWORLD_URL=...`) fahren.

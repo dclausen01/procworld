@@ -5,8 +5,21 @@ extends RefCounted
 const STATE_PATH := "user://join_state.json"
 const CFG_PATH := "user://join.cfg"
 
-static func cache_path(welt: String) -> String:
-	return "user://welt_%s.json" % welt.validate_filename()
+## Eigene Datei je Server UND Welt (zwei Server mit gleichem Weltnamen teilen keine Datei, T115).
+static func cache_path(url: String, welt: String) -> String:
+	var key := url.strip_edges().rstrip("/").to_lower().md5_text().substr(0, 8)
+	return "user://welt_%s_%s.json" % [key, welt.validate_filename()]
+
+## Weicht die Weltform (Seed, gen) zweier Staende ab? "" = gleich, sonst Text fuers Menue. Felder, die ein Altstand nicht hat, zaehlen nicht.
+static func world_differs(local: Dictionary, server: Dictionary) -> String:
+	if int(local.get("seed", -1)) != int(server.get("seed", -2)):
+		return "Seed %d passt nicht zur Server-Welt (Seed %d)" % [int(local.get("seed", -1)), int(server.get("seed", -2))]
+	var lg: Dictionary = local.get("gen", {})
+	var sg: Dictionary = server.get("gen", {})
+	for k in lg:
+		if sg.has(k) and absf(float(lg[k]) - float(sg[k])) > 1e-6:
+			return "Weltform (%s) passt nicht zur Server-Welt" % k
+	return ""
 
 static func _read_state() -> Dictionary:
 	if not FileAccess.file_exists(STATE_PATH):
