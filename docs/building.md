@@ -51,3 +51,10 @@ Jedes Modul ist ein `Recipe`-Datensatz: Kennung, Name, Kosten, Freischaltung.
 Ein Tech-Tree hängt später nur weitere Rezepte an dieselbe Liste und schaltet
 sie über Bedingungen frei (Material, Erkundung, Bau-Meilenstein). Rezepte
 liegen in einer eigenen Datei, zum Beispiel `data/recipes.gd`, nicht im Bau-Code.
+
+## T141 — Gebautes verschieben (23.11.2026)
+Im Baumodus nimmt **F** das Modul unter dem Fadenkreuz auf: es bleibt in den Daten (alter Platz, gleiche uid), das echte Modell wird ausgeblendet, ein **gelber Umriss** zeigt den alten Platz, ein **grüner/roter Geist** folgt dem Fadenkreuz. **R** dreht, **Klick** setzt ab, **Esc** (oder Baumodus beenden, Verbindungsabbruch, Abriss durch einen anderen) stellt es unverändert zurück. Es wird **kein Material** abgezogen oder erstattet, uid, Erbauer und Zustand (Tür `open`, Bienenkorb `wax`/`honey`, Lagerkiste mit Lagerbonus) bleiben.
+- **Regeln:** nur eigene Module (Gemeinschaftsbau ohne Erbauer: jeder), Zielzelle frei, Fahrzeuge nicht, **Statik danach**: eine Decke, die durch das Verschieben ihre Wand verlöre, wird abgelehnt („Die Decke darueber verliert ihre Wand"); schon vorher schwebende Decken zählen nicht.
+- **Hub:** EINE Operation `{"t":"module","op":"move","uid","pos","rot","cell","rid"}` (kein remove + place); Bestätigung `op:"move"` mit dem ganzen `piece` an alle. Verbindungsabbruch mitten in der Zeile: Modul steht am alten Platz; nach dem Senden: genau einmal, alt oder neu, nie weg.
+- **Offline:** Das Verschieben landet im Journal (T121) als `move`-Eintrag (mehrere Züge = einer, ein offline gesetztes Modul behält seinen `place`-Eintrag mit neuer Stelle) und wird beim Wiederverbinden nachgespielt.
+- **Tests:** `procworld-server/tools/t141_test.py` (17 Prüfungen), `tools/move_check.sh` (lokal: Wand 4 m, Material vorher = nachher `wood 57 → 57`, Kiste mit 3 Holz und Lagerbonus 40 → 40, Bienenkorb-Wachs, Deckenstütze abgelehnt, fremdes Modul, Platz belegt, Esc, Journal), `tools/offline_check.sh` (online verschieben und offline verschieben + nachspielen), Render `96_modul_verschoben` (`tools/move_render_check.sh`: grüner Geist 1164 Pixel).

@@ -630,6 +630,10 @@ func _setup_mp() -> void:
 		else:
 			hub.send({"t": "module", "op": "place", "id": str(id), "pos": [pos.x, pos.y, pos.z], "rot": rot, "cell": cell, "rid": _rid})
 		return _rid   # T124: Builder reserviert das Material unter dieser rid
+	builder.net_move = func(uid, pos, rot):   # T141: Verschieben ist EINE Hub-Operation
+		_rid += 1
+		hub.send({"t": "module", "op": "move", "uid": uid, "pos": [pos.x, pos.y, pos.z], "rot": rot, "cell": Builder.cell_key(builder.piece_by_uid(uid)["id"], pos, rot), "rid": _rid})
+	builder.my_by = str(_hub_welcome.get("by", ""))
 	builder.net_remove = func(uid):
 		_rid += 1
 		hub.send({"t": "module", "op": "remove", "uid": uid, "rid": _rid})
@@ -651,6 +655,8 @@ func _setup_mp() -> void:
 
 func _on_hub_online(on: bool) -> void:
 	builder.net_active = on
+	if not on and builder != null:
+		builder.cancel_move()   # T141: Verbindungsabbruch beim Tragen: das Modul steht am alten Platz
 	if creatures != null and not on:
 		creatures.hub_mode = false   # T133: Hub weg: die lokale KI uebernimmt vom letzten Stand
 	if not on:
@@ -662,6 +668,7 @@ func _on_hub_online(on: bool) -> void:
 
 func _on_hub_welcomed(d: Dictionary, again: bool) -> void:
 	_hub_welcome = d
+	builder.my_by = str(d.get("by", builder.my_by))
 	_apply_hub_state(d)
 	_apply_hub_creatures(d)
 	_on_hub_online(true)
@@ -744,6 +751,8 @@ func _replay_journal() -> void:
 				hub.send({"t": "module", "op": "replace", "uid": int(e["rep"]), "id": e["id"], "cell": e["cell"], "rid": _rid})
 			"remove":
 				hub.send({"t": "module", "op": "remove", "uid": int(e["uid"]), "rid": _rid})
+			"move":   # T141
+				hub.send({"t": "module", "op": "move", "uid": int(e["uid"]), "pos": e["pos"], "rot": int(e["rot"]), "cell": e["cell"], "rid": _rid})
 		await get_tree().create_timer(REPLAY_GAP_S).timeout
 
 ## Antwort des Hubs auf eine nachgespielte Anfrage. true = verbucht (Rest der Meldungsbehandlung laeuft weiter).
@@ -854,6 +863,10 @@ func _on_hub_message(d: Dictionary) -> void:
 					rp["pos"] = Vector3(rp["pos"][0], rp["pos"][1], rp["pos"][2])
 					builder.apply_net_remove(int(d["uid"]), mine)
 					builder.apply_net_place(rp, mine)
+				"move":   # T141: dieselbe uid, nur die Stelle (und Drehung) aendert sich
+					var mp: Dictionary = (d["piece"] as Dictionary).duplicate()
+					mp["pos"] = Vector3(mp["pos"][0], mp["pos"][1], mp["pos"][2])
+					builder.apply_net_move(mp)
 				"remove":
 					builder.apply_net_remove(int(d["uid"]), mine)
 					if mine and d.get("community", false):

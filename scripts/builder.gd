@@ -83,12 +83,15 @@ var net_active := false
 var net_place := Callable()      ## (id, pos, rot, replace_uid) -> rid der Anfrage (T124: dafuer wird das Material reserviert)
 var net_remove := Callable()     ## (uid)
 var net_set_open := Callable()   ## (uid, open)
+var net_move := Callable()       ## T141: (uid, pos, rot): EINE Hub-Operation op=move
+var my_by := ""                  ## T141: eigene Erbauer-Kennung (aus dem welcome), "" ohne Hub
 
 ## T121: Offline-Journal. In einer Hub-Welt (`journaling`) werden Bauten, die ohne Verbindung lokal entstehen, vermerkt, damit sie beim
 ## Wiederverbinden nachgespielt werden statt still zu verfallen. Eintraege (in Reihenfolge): {op: place, local_uid, id, pos, rot, cell},
 ## {op: replace, local_uid, rep (Hub-uid), id, pos, rot, cell}, {op: remove, uid (Hub-uid)}. Modul, das offline gesetzt und offline wieder
 ## abgerissen wird, hebt sich auf. `journal_delta` ist die Summe aller lokalen Bestandsaenderungen (Material -> Menge, vorzeichenbehaftet).
 signal journal_changed
+signal piece_moved(uid: int)   ## T141: Modul verschoben (gleiche uid)
 var journaling := false
 var journal: Array[Dictionary] = []
 var journal_delta := {}
@@ -141,6 +144,23 @@ func _expire_reservations() -> void:
 		if now - int(_reserved[rid]["_t"]) > RESERVE_MS:
 			_reserved.erase(rid)
 
+## T141: Offline verschoben: ein offline gesetztes Modul behaelt seinen Eintrag (neue Stelle), ein Hub-Modul bekommt einen move-Eintrag (mehrere Zuege des
+## selben Moduls zaehlen als einer). Kein Materialdelta: es bleibt dasselbe Modul.
+func _journal_move(uid: int, pos: Vector3, rot_k: int) -> void:
+	var cell := cell_key(piece_by_uid(uid)["id"], pos, rot_k)
+	var k := _journal_entry_of(uid)
+	if k >= 0:
+		journal[k]["pos"] = [pos.x, pos.y, pos.z]
+		journal[k]["rot"] = rot_k
+		journal[k]["cell"] = cell
+	else:
+		for i in journal.size():
+			if journal[i]["op"] == "move" and int(journal[i]["uid"]) == uid:
+				journal.remove_at(i)
+				break
+		journal.append({"op": "move", "uid": uid, "pos": [pos.x, pos.y, pos.z], "rot": rot_k, "cell": cell})
+	journal_changed.emit()
+
 func journal_clear() -> void:
 	journal.clear()
 	journal_delta.clear()
@@ -180,6 +200,8 @@ func apply_net_remove(uid: int, mine: bool) -> void:
 	var gone := piece_by_uid(uid)
 	if gone.is_empty():
 		return
+	if uid == moving_uid:
+		cancel_move()   # T141: der getragene Bau wurde von jemandem abgerissen
 	var saved_items := inventory.items.duplicate()
 	if not _erase(uid):
 		return
@@ -201,6 +223,8 @@ func apply_net_set(uid: int, changes: Dictionary) -> void:
 			return
 
 func toggle_build() -> void:
+	if moving_uid >= 0:
+		cancel_move()
 	active = not active
 	message = ""
 	_clear_ghost()
@@ -246,6 +270,8 @@ static func roof_outward_dir(k: int) -> Vector2:
 func primary_click(aim: Vector3) -> int:
 	if not active:
 		return -1
+	if moving_uid >= 0:
+		return confirm_move(aim)
 	return place(selected, aim, effective_rot(selected, aim))
 
 ## Rechtsklick: entfernt das Modul mit der uid (nur im Baumodus).
@@ -463,6 +489,140 @@ func _find_replaceable(r: Dictionary, aim: Vector3) -> Dictionary:
 			best = p
 			best_d = d
 	return best
+
+# ---------------------------------------------------------------- Verschieben (T141)
+
+var moving_uid := -1          ## getragenes Modul (-1 = keins)
+var _old_ghost: Node3D        ## Umriss am alten Platz, solange getragen wird
+
+## F im Baumodus: das Modul aufnehmen. Es bleibt in den Daten (alter Platz, gleiche uid) und folgt nur als Geist; erst der Klick aendert etwas.
+func begin_move(uid: int) -> bool:
+	var p := piece_by_uid(uid)
+	if p.is_empty():
+		return false
+	var r := Recipes.find(p["id"])
+	if r.get("vehicle", false):
+		message = "Fahrzeuge lassen sich nicht verschieben"
+		return false
+	var owner := str(p.get("by", ""))
+	if owner != "" and my_by != "" and owner != my_by:
+		message = "Fremdes Modul von %s - nur der Erbauer darf es verschieben" % owner.get_slice("#", 0)
+		return false
+	moving_uid = uid
+	rot = int(p["rot"])
+	rot_manual = true
+	_clear_ghost()
+	if _nodes.has(uid):
+		(_nodes[uid] as Node3D).visible = false
+	_old_ghost = _make_node(r, Color(0.95, 0.85, 0.25), 0.28)
+	_old_ghost.position = p["pos"]
+	_old_ghost.rotation.y = int(p["rot"]) * PI * 0.5
+	add_child(_old_ghost)
+	message = "Verschieben: Klick setzt, R dreht, Esc bricht ab"
+	return true
+
+## Esc, Baumodus beenden, Verbindungsabbruch: das Modul steht wieder (unveraendert) am alten Platz.
+func cancel_move() -> void:
+	if moving_uid < 0:
+		return
+	if _nodes.has(moving_uid):
+		(_nodes[moving_uid] as Node3D).visible = true
+	if _old_ghost != null:
+		_old_ghost.queue_free()
+		_old_ghost = null
+	moving_uid = -1
+	_clear_ghost()
+	message = ""
+
+## Pruefung fuer das Absetzen: {ok, message, pos, rot}. Statik danach: die Decke darueber darf ihre Wand nicht verlieren.
+func _move_plan(aim: Vector3, rotation: int) -> Dictionary:
+	var p := piece_by_uid(moving_uid)
+	var r := Recipes.find(p["id"])
+	var s := snap(p["id"], aim, rotation)
+	var plan := {"ok": false, "message": "", "pos": s["pos"], "rot": s["rot"], "replace_uid": -1, "move": true}
+	if s.get("no_wall", false):
+		plan["message"] = "%s braucht eine Wand" % r["name"]
+		return plan
+	if r.get("needs", &"") == &"wall_below" and not _wall_below(r, s["pos"], s["rot"]):
+		plan["message"] = "%s braucht Waende darunter" % r["name"]
+		return plan
+	if _occupied(r, s["pos"], s["rot"], moving_uid):
+		plan["message"] = "Platz belegt"
+		return plan
+	var lost := _ceilings_losing_wall(moving_uid, s["pos"], s["rot"])
+	if lost > 0:
+		plan["message"] = "Die Decke darueber verliert ihre Wand"
+		return plan
+	plan["ok"] = true
+	return plan
+
+## Zahl der Decken, die DURCH das Verschieben von `uid` nach (pos, rot) ihre Wand verlieren (schon vorher schwebende zaehlen nicht).
+func _ceilings_losing_wall(uid: int, pos: Vector3, rot_k: int) -> int:
+	var mv := piece_by_uid(uid)
+	var before := {}
+	for q in pieces:
+		var qr := Recipes.find(q["id"])
+		if q["uid"] != uid and qr.get("needs", &"") == &"wall_below" and not _wall_below(qr, q["pos"], q["rot"]):
+			before[q["uid"]] = true
+	var old_pos: Vector3 = mv["pos"]
+	var old_rot: int = mv["rot"]
+	mv["pos"] = pos
+	mv["rot"] = rot_k
+	var n := 0
+	for q in pieces:
+		var qr2 := Recipes.find(q["id"])
+		if q["uid"] != uid and qr2.get("needs", &"") == &"wall_below" and not before.has(q["uid"]) and not _wall_below(qr2, q["pos"], q["rot"]):
+			n += 1
+	mv["pos"] = old_pos
+	mv["rot"] = old_rot
+	return n
+
+## Klick: Modul absetzen. Mit Hub EINE Anfrage (op=move), gesetzt wird bei der Bestaetigung; ohne Hub lokal (und im Journal). Gibt die uid oder -1.
+func confirm_move(aim: Vector3) -> int:
+	var plan := _move_plan(aim, rot)
+	message = plan["message"]
+	if not plan["ok"]:
+		return -1
+	var uid := moving_uid
+	if net_active and net_move.is_valid():
+		net_move.call(uid, plan["pos"], plan["rot"])
+		cancel_move()
+		message = ""
+		return uid
+	cancel_move()
+	_apply_move(uid, plan["pos"], plan["rot"])
+	if journaling:
+		_journal_move(uid, plan["pos"], plan["rot"])
+	message = ""
+	return uid
+
+## Bestaetigtes Verschieben (vom Hub): dieselbe uid, Zustand bleibt, kein Material.
+func apply_net_move(piece: Dictionary) -> void:
+	var uid := int(piece["uid"])
+	if piece_by_uid(uid).is_empty():
+		return
+	if uid == moving_uid:
+		cancel_move()
+	_apply_move(uid, piece["pos"], int(piece["rot"]))
+
+func _apply_move(uid: int, pos: Vector3, rot_k: int) -> void:
+	var p := piece_by_uid(uid)
+	if p.is_empty():
+		return
+	var old := p.duplicate()
+	p["pos"] = pos
+	p["rot"] = rot_k
+	revision += 1
+	if _nodes.has(uid):
+		_nodes[uid].queue_free()
+		_nodes.erase(uid)
+	_leaves.erase(uid)
+	_spawn_node(p)
+	_refresh_support()
+	_refresh_storage()
+	_emit_footprint(old)
+	_emit_footprint(p)
+	piece_moved.emit(uid)
 
 ## Entfernen gibt das Material voll zurück.
 func remove(uid: int) -> bool:
@@ -1618,6 +1778,10 @@ func _process(delta: float) -> void:
 ## Was der Geist bei Zielpunkt `aim` zeigt: {plan, snap}. Gesetzt wird genau `plan`
 ## (bzw. `snap`, wenn nicht setzbar) — Geist und gesetztes Modul teilen sich diese Quelle.
 func ghost_target(aim: Vector3) -> Dictionary:
+	if moving_uid >= 0:   # T141: der getragene Bau
+		var mp := piece_by_uid(moving_uid)
+		var mplan := _move_plan(aim, rot)
+		return {"plan": mplan, "snap": {"pos": mplan["pos"], "rot": mplan["rot"]}, "id": mp["id"]}
 	var vid := resolve_variant(selected, aim)
 	var rr := effective_rot(selected, aim)
 	var plan := _plan(vid, aim, rr)
@@ -1667,6 +1831,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if active:
 					rotate_piece()
+			KEY_F:   # T141: Modul unter dem Fadenkreuz aufnehmen, zum Verschieben
+				if active and moving_uid < 0 and camera != null and not blocked:
+					var fuid := pick(camera.global_position, -camera.global_transform.basis.z)
+					if fuid >= 0:
+						begin_move(fuid)
+			KEY_ESCAPE:
+				if moving_uid >= 0:
+					cancel_move()
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				var all := Recipes.list()
 				var idx: int = event.physical_keycode - KEY_1

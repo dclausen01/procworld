@@ -83,6 +83,21 @@ func _initialize() -> void:
 	var site := flat_site(w.terrain.find_spawn())
 	w.player.place_at(site.x, site.z)
 	await frames(20)
+	# T141: eine Wand online bauen; sie wird offline verschoben (Journal-Eintrag move) und beim Wiederverbinden als EINE Operation nachgespielt
+	w.inventory.add(&"wood", 10)
+	w.builder.place(&"wall", Vector3(site.x + 60.0, w.terrain.height_at(site.x + 60.0, site.z), site.z), 0)
+	await wait_until(func(): return w.builder.pieces.size() == 1, 6.0)
+	var wall_uid: int = w.builder.pieces[0]["uid"]
+	var wall_pos0: Vector3 = w.builder.pieces[0]["pos"]
+	# online verschieben: geht an den Hub (lokal noch der alte Platz), erst die Bestaetigung setzt um
+	w.builder.active = true
+	var okb: bool = w.builder.begin_move(wall_uid)
+	var imm: int = w.builder.primary_click(Vector3(wall_pos0.x + 2.0, wall_pos0.y, wall_pos0.z))
+	var still_old: bool = w.builder.piece_by_uid(wall_uid)["pos"] == wall_pos0
+	var arrived: bool = await wait_until(func(): return absf(w.builder.piece_by_uid(wall_uid)["pos"].x - wall_pos0.x - 2.0) < 0.01, 5.0)
+	check("online verschieben: Anfrage an den Hub (lokal noch alt), nach Bestaetigung 2 m weiter, gleiche uid", okb and imm == wall_uid and still_old and arrived and w.builder.pieces.size() == 1, "uid %d" % wall_uid)
+	w.builder.active = false
+	wall_pos0 = w.builder.piece_by_uid(wall_uid)["pos"]
 	w.inventory.items.clear()
 	w.inventory.add(&"wood", 40)
 	w.inventory.add(&"stone", 40)
@@ -118,6 +133,12 @@ func _initialize() -> void:
 	w.inventory.items.clear()
 	w._journal_load()
 	check("Journal nach Neueinlesen unveraendert (3 Eintraege, Inventar zurueck)", w.builder.journal.size() == 3 and w.inventory.count(&"wood") == int(saved_inv.get(&"wood", -1)) and w.builder.journal_delta.size() == cost.size(), "%d Eintraege" % w.builder.journal.size())
+	# T141: die online gebaute Wand offline 4 m verschieben (kein Material)
+	var inv_pre_move: Dictionary = w.inventory.items.duplicate()
+	w.builder.active = true
+	check("offline: Wand aufnehmen und 4 m weiter absetzen (gleiche uid, Material unveraendert)", w.builder.begin_move(wall_uid) and w.builder.primary_click(Vector3(wall_pos0.x + 4.0, wall_pos0.y, wall_pos0.z)) == wall_uid and w.inventory.items == inv_pre_move and absf(w.builder.piece_by_uid(wall_uid)["pos"].x - wall_pos0.x - 4.0) < 0.01, "uid %d" % wall_uid)
+	w.builder.active = false
+	check("Journal hat die Wand als move-Eintrag (4 Eintraege)", w.builder.journal.size() == 4 and w.builder.journal[3]["op"] == "move" and int(w.builder.journal[3]["uid"]) == wall_uid, str(w.builder.journal.size()))
 	var p3: Dictionary = w.builder.piece_by_uid(ids[2])
 	touch("a_offline", "%f %f %f %d" % [p3["pos"].x, p3["pos"].y, p3["pos"].z, p3["rot"]])
 	await wait_file("hub_back", 40.0)   # Hub laeuft wieder, der Bot hat die Zelle des dritten Bodens belegt
@@ -129,7 +150,7 @@ func _initialize() -> void:
 	var mine := 0
 	var ids_now := []
 	for p in w.builder.pieces:
-		if str(p.get("by", "")).begins_with("Anna#"):
+		if str(p.get("by", "")).begins_with("Anna#") and p["id"] == &"floor":
 			mine += 1
 			ids_now.append("%s@%.1f,%.1f" % [p["id"], p["pos"].x, p["pos"].z])
 	check("zwei von drei Offline-Boeden stehen im Hub-Stand (dritte Zelle war belegt)", mine == 2, str(ids_now))
@@ -146,7 +167,7 @@ func _initialize() -> void:
 	for l in w.chat.lines:
 		if "Offline-Bauten" in l:
 			note = str(l)
-	check("Meldung: 2 uebernommen, 1 abgelehnt, Material zurueck (Holz 4)", "2 uebernommen" in note and "1 abgelehnt" in note and "wood 4" in note, note)
+	check("Meldung: 3 uebernommen (2 Boeden + Verschiebung), 1 abgelehnt, Material zurueck (Holz 4)", "3 uebernommen" in note and "1 abgelehnt" in note and "wood 4" in note, note)
 	check("Journal-Datei nach Nachspielen entfernt", not journal_exists(), "")
 	# T123: ein langes Journal (70 Eintraege) wird getaktet nachgespielt und vom Hub NICHT als Flut getrennt
 	for i in 70:
@@ -193,10 +214,16 @@ func _initialize() -> void:
 	ben.open("127.0.0.1", port, "Ben", "testwelt", "test", {}, "bbbb2222")
 	var r2: Dictionary = await ben.wait_welcome(6.0)
 	var seen := 0
+	var wall_seen: Array = []
+	var seen_wall_count := 0
 	if r2["ok"]:
 		for m in r2["welcome"]["modules"]:
-			if str(m.get("by", "")).begins_with("Anna#"):
+			if int(m["uid"]) == wall_uid:
+				wall_seen = m["pos"]
+				seen_wall_count += 1
+			elif str(m.get("by", "")).begins_with("Anna#"):
 				seen += 1
+	check("zweiter Client (Ben): die Wand steht GENAU EINMAL (gleiche uid) an der neuen Stelle, nachgespielt als move", seen_wall_count == 1 and wall_seen.size() == 3 and absf(float(wall_seen[0]) - (wall_pos0.x + 4.0)) < 0.01, "uid %d bei %s" % [wall_uid, str(wall_seen)])
 	check("zweiter Client (Ben) sieht alle nachgespielten Boeden von Anna (2 + 70 + 1)", r2["ok"] and seen == 73, "%d Boeden von Anna (2 + 70 aus dem langen Journal + 1 Reservierungstest)" % seen)
 	ben.close()
 	touch("a_done")
