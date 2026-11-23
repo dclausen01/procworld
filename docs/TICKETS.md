@@ -3552,3 +3552,21 @@ Abnahme:
   „Mitspielen" und keine Minutenzahl; zweiter Hub auf denselben Daten bekommt
   keine eigene Sperre, sondern meldet belegt.
 - Der Hub schreibt `meta.json` fort (`zuletzt_von`, `zuletzt_zeit` aktuell).
+
+
+## T117-Nachtrag — der Fall aus dem Review fehlt als Test
+
+`cell_key()` bildet den Schlüssel über die **place-Art**, also fallen `wall_wood`
+und `wall_stone` auf denselben Schlüssel — richtig gedacht. Geprüft wird es aber
+nicht: `hub_test.py` prüft „Zelle doppelt" mit **demselben** Modul
+(`floor` gegen `floor`). Der Fall, den der Reviewer beschrieben hat, ist damit
+nicht abgedeckt, und ein grüner Test sagt nichts über ihn.
+
+Abnahme:
+- Test in `hub_test.py`: A sendet `wall_wood` rot 0, B im **selben `sendall`-Takt**
+  `wall_stone` rot 0 auf dieselbe Zelle → genau **ein** `ok: true`.
+- Gegenprobe im selben Test: `wall_wood` rot 0 und `wall_wood` rot 2 (gleiche
+  Kante) → ebenfalls genau eins.
+- `wall_wood` rot 1 auf derselben Zelle → **beide** erlaubt, verschiedene Schlüssel
+  (die Gegenprobe zur Gegenprobe: sonst wäre die Regel zu grob und blockiert
+  rechtwinklige Wände).
