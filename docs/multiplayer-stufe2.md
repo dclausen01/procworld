@@ -216,3 +216,11 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
   Kennung gehört dem **Gerät/der Konfiguration**, nicht der Person: Wer auf einem anderen Gerät spielt (neue `join.cfg`), `join.cfg` löscht oder den **Namen ändert**,
   bekommt eine andere Kennung und kann eigene frühere Module weder abreißen noch ersetzen (sie gelten als fremd; abreißen darf dann nur der alte Erbauer).
   Wer die `pid` kennt, kann sich als dieser Spieler ausgeben (kein Betrugsschutz, wie entschieden). Umziehen auf ein anderes Gerät: `pid` aus `join.cfg` mitnehmen und denselben Namen verwenden.
+
+## Stand T125 (23.11.2026) — Replay nach Konflikt bildet uids ab
+- `Hub.replay_pending()` führt eine Abbildung **alte uid → neue uid** (place/replace bekommen beim erneuten Anwenden neue uids, der Zähler der Platte ist ein anderer)
+  und wendet sie auf alle Folgeoperationen (`remove`, `set`, `replace`-Ziel) an. Operationen auf ein Modul, das den Konflikt nicht überlebt hat (Rückzug an den Erbauer),
+  entfallen still, statt ein fremdes Modul mit derselben Nummer zu treffen. Die vorgemerkten Nachrichten behalten die neuen uids (ein zweiter Konflikt arbeitet damit weiter).
+- Test: `procworld-server/tools/t125_test.py`. Der Fremdstand legt ein Gemeinschaftsmodul mit **genau Annas alter uid** (0) auf die Platte.
+  `[place A, set A, remove A]` → Platte: nur das Fremdmodul (uid 0), von A nichts. `[place A, set A(wax 0,5)]` → A hat die neue uid 1 und wax 0,5, Fremdmodul unverändert.
+  Mit dem alten Code: Fremdmodul gelöscht, A bleibt stehen (3 rote Prüfungen). **Der Hub-Dienst muss neu gestartet werden.**
