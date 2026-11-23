@@ -26,10 +26,8 @@ func new_world(who: String, pid: String) -> Node:
 	var w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = base_args + PackedStringArray(["--join-name", who, "--join-pid", pid])
 	root.add_child(w)
-	var t := 0
-	while w.player == null and t < 3000:
-		await process_frame
-		t += 1
+	if not await ToolGuard.await_world(self, w):
+		return w
 	await frames(5)
 	w.player.set_physics_process(false)
 	return w
@@ -41,6 +39,7 @@ func cpos(w: Node, i: int) -> Vector3:
 	return w.creatures.list[i]["pos"]
 
 func _initialize() -> void:
+	ToolGuard.watch(self, 140.0)
 	await process_frame
 	base_args = OS.get_cmdline_user_args()
 	var a = await new_world("Anna", "aaaa1111")
@@ -49,6 +48,14 @@ func _initialize() -> void:
 	check("Ben: mit Hub verbunden", b.hub != null and b.hub.online, "")
 	var ok_mode: bool = await wait_until(func(): return a.creatures.hub_mode and b.creatures.hub_mode, 6.0)
 	check("beide Clients im Hub-Betrieb (Hub fuehrt die Kreaturen, Anna hat creature_init geschickt)", ok_mode, "")
+	# T130/T134: Ponys im Hub: Anna hat pony_init geschickt (Herden, Zutraulichkeit), beide zeigen denselben Stand
+	var pok: bool = await wait_until(func(): return a.ponies.hub_mode and b.ponies.hub_mode, 6.0)
+	var pd := 0.0
+	if pok:
+		for i in a.ponies.list.size():
+			pd = maxf(pd, a.ponies.list[i]["pos"].distance_to(b.ponies.list[i]["pos"]))
+	print("METRIC ponys_im_hub %d groesster_abstand_a_b_m %.3f zutraulichkeit_a %.2f b %.2f" % [a.ponies.list.size(), pd, a.ponies.list[0]["trust"], b.ponies.list[0]["trust"]])
+	check("Ponys: beide Clients im Hub-Betrieb, gleiche Stellen (<= 0,3 m), gleiche Zutraulichkeit", pok and a.ponies.list.size() > 0 and pd <= 0.3 and absf(float(a.ponies.list[0]["trust"]) - float(b.ponies.list[0]["trust"])) < 0.001, "%d Ponys" % a.ponies.list.size())
 	var home: Vector3 = a.creatures.list[0]["home"]
 	print("INFO Kreatur 0: Heimat (%.1f, %.1f), %d Kreaturen insgesamt" % [home.x, home.z, a.creatures.list.size()])
 	# --- weit weg: Nachrichtenzahl 0 ---

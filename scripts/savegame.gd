@@ -29,7 +29,7 @@ static func parse_seed(text: String, rng: RandomNumberGenerator = null) -> int:
 # ---------------------------------------------------------------- Erfassen
 
 static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDay, inv: Inventory,
-		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null, map: ExploreMap = null, boats: Boats = null) -> Dictionary:
+		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null, map: ExploreMap = null, boats: Boats = null, ponies: Ponies = null) -> Dictionary:
 	var items := {}
 	for k in inv.items:
 		items[str(k)] = int(inv.items[k])
@@ -69,6 +69,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"poi": pois.to_dict() if pois != null else {"discovered": []},
 		"funde": pois.funde_ids() if pois != null else [],
 		"quest": quest.to_dict() if quest != null else {},
+		"ponies": ponies.to_dict() if ponies != null and not ponies.hub_mode else {},   # T130: Zutraulichkeit je Pony; im Hub-Betrieb gehoeren die Herden dem Hub-Stand
 	}
 
 ## Weltform fuers Speichern und fuer den Hub (T110).
@@ -195,7 +196,9 @@ static func pieces_of(arr: Array) -> Array[Dictionary]:
 ## Setzt Inventar, Module, Ernte, Spieler und Zeit. Vorher parse()/gen_mismatch() prüfen;
 ## gibt Fehlertext zurück (leer = ok), bevor etwas verändert wird, wenn die Knotenzahl nicht passt.
 static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: Inventory,
-		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null, map: ExploreMap = null, boats: Boats = null) -> String:
+		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null, map: ExploreMap = null, boats: Boats = null, ponies: Ponies = null) -> String:
+	if ponies != null and not ponies.hub_mode and d.has("ponies"):
+		ponies.restore(d["ponies"])   # T130
 	if not d["gathering"].has("regrow_keys") and int(d["gathering"]["nodes"]) != gathering.kinds.size():
 		return "Ernte-Knoten passen nicht zur Welt (%d gespeichert, %d vorhanden)" % [int(d["gathering"]["nodes"]), gathering.kinds.size()]
 	inv.items.clear()

@@ -1,0 +1,442 @@
+class_name Ponies
+extends Node3D
+
+## T130: Pony-Herden. Kleine Herden weiden in der Landschaft; wer ruhig in der Naehe bleibt, darf naeher heran. Gebaut auf Wildlife (Lebensraum, Grasen, Flucht).
+## Lebensraum: Gras ueber dem Wasser, unter der Baumgrenze, Neigung < 12 Grad, >= 40 m von Ruinen, >= 120 m vom Start, kein Wald; 3-6 Ponys je Herde, Herden >= 150 m auseinander
+## (in der 1,1-km-Welt 2-4, sonst mit der Flaeche, hoechstens MAX_HERDS wegen der Hub-Grenze von 64 Ponys).
+## Verhalten: grasen (Kopf unten), umherwandern im Heimradius HOME_R, fliehen (Zutraulichkeit < FLEE_TRUST und Spieler schneller als FLEE_SPEED innerhalb FLEE_R),
+## zutraulich (ab FLEE_TRUST: bleibt stehen, laesst bis ~1,5 m heran).
+## Zutraulichkeit je Pony 0..1 (Start 0,30, im Spielstand): +0,15/min bei < 8 m und Tempo < 2,5 m/s, -0,30 bei Sprint innerhalb 5 m (Abklingzeit 3 s), -0,50 bei Treffer mit einem
+## Werkzeug, -0,10 je 60 s jenseits 20 m. Ohne Fuettern hoechstens 0,65. Dieselben Zahlen rechnet im Mehrspielerbetrieb der Hub (procworld-server/pony_sim.py): hub_mode = nur Anzeige.
+
+signal hit_landed(i: int, pos: Vector3)
+
+const HOME_R := 20.0
+const MIN_RUIN := 40.0
+const MIN_SPAWN := 120.0
+const MAX_SLOPE := 0.2126            ## tan(12 Grad)
+const MIN_ABOVE_WATER := 2.0
+const HERD_SEP := 150.0
+const MAX_HERDS := 12                ## 12 x 5 = 60 <= 64 (Hub-Grenze)
+const BODY_R := 0.5
+const STEP_SLOPE := 0.9
+const TRUST_START := 0.30
+const TRUST_CAP_UNFED := 0.65
+const TRUST_RATE_NEAR := 0.15 / 60.0
+const NEAR_R := 8.0
+const NEAR_SPEED := 2.5
+const SPRINT_R := 5.0
+const SPRINT_SPEED := 6.5
+const SPRINT_DROP := 0.30
+const SPRINT_COOLDOWN := 3.0
+const HIT_DROP := 0.50
+const FAR_R := 20.0
+const FAR_RATE := 0.10 / 60.0
+const FLEE_TRUST := 0.6
+const FLEE_R := 16.0
+const FLEE_SPEED := 3.0
+const FLEE_PACE := 5.0
+const WANDER_PACE := 0.8
+const ACTIVE_R := 120.0              ## nur Ponys in diesem Abstand zum Spieler werden fortgeschrieben (lokal)
+const HIT_REACH := 2.6
+const HIT_COS := 0.80
+const HUB_SPEED := 6.0
+const GRID_N := 19
+const GRID_CELL := 2.0
+
+var terrain: HeightField
+var vegetation: Vegetation
+var builder: Builder
+var ruins: Ruins
+var player: Node3D
+var hub_mode := false
+var list: Array[Dictionary] = []     ## je Pony: {home: Vector3, pos, yaw, state, trust, feeds, rider, t, cd, rng, color, head, grazing}
+var herds: Array[Dictionary] = []    ## {home: Vector3, first, count}
+var _body: MultiMeshInstance3D
+var _head: MultiMeshInstance3D
+var _pspeed := 0.0
+var _plast := Vector3(INF, 0, INF)
+var _hidden := false
+
+func setup(field: HeightField, veg: Vegetation = null, bld: Builder = null, ru: Ruins = null) -> void:
+	terrain = field
+	vegetation = veg
+	builder = bld
+	ruins = ru
+
+# ---------------------------------------------------------------- Verteilung
+
+func _slope(x: float, z: float) -> float:
+	var dx := terrain.height_at(x + 1.0, z) - terrain.height_at(x - 1.0, z)
+	var dz := terrain.height_at(x, z + 1.0) - terrain.height_at(x, z - 1.0)
+	return Vector2(dx, dz).length() * 0.5
+
+func _tree_close(x: float, z: float, r: float) -> bool:
+	if vegetation == null:
+		return false
+	for t in vegetation.tree_xf:
+		if absf(t.origin.x - x) < r and absf(t.origin.z - z) < r:
+			return true
+	return false
+
+## Lebensraum an (x, z) fuer die Herdenmitte? `spawn` = Startpunkt (xz).
+func habitat(x: float, z: float, spawn: Vector2) -> bool:
+	var half := terrain.config.size_m * 0.5 - 40.0
+	if absf(x) > half or absf(z) > half:
+		return false
+	var h := terrain.height_at(x, z)
+	if terrain.above_water_at(x, z) < MIN_ABOVE_WATER or h > Vegetation.TREE_MAX_H:
+		return false
+	if _slope(x, z) > MAX_SLOPE:
+		return false
+	if Vector2(x - spawn.x, z - spawn.y).length() < MIN_SPAWN:
+		return false
+	if ruins != null:
+		for s in ruins.all_sites():
+			if Vector2(x - s["pos"].x, z - s["pos"].z).length() < MIN_RUIN:
+				return false
+	return not _tree_close(x, z, 14.0)
+
+## Verteilt die Herden neu (deterministisch aus Seed und Gelaende). `radius` > 0 (grosse Welten): nur im Umkreis um `center`. Gibt die Zahl der Ponys.
+func generate(seed_v: int, spawn: Vector2, center := Vector2.ZERO, radius := 0.0) -> int:
+	list.clear()
+	herds.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_v, 130])
+	var span := terrain.config.size_m if radius <= 0.0 else radius * 2.0
+	var area_km2 := (span / 1000.0) * (span / 1000.0)
+	var target := clampi(2 + rng.randi() % 3 if span <= 1500.0 else roundi(3.0 * area_km2 / 1.21), 2, MAX_HERDS)
+	var x0 := -terrain.config.size_m * 0.5 if radius <= 0.0 else center.x - radius
+	var z0 := -terrain.config.size_m * 0.5 if radius <= 0.0 else center.y - radius
+	var attempts := 0
+	while herds.size() < target and attempts < 2500:
+		attempts += 1
+		var x := x0 + rng.randf() * span
+		var z := z0 + rng.randf() * span
+		if not habitat(x, z, spawn):
+			continue
+		var ok := true
+		for hd in herds:
+			if Vector2(x - hd["home"].x, z - hd["home"].z).length() < HERD_SEP:
+				ok = false
+				break
+		if not ok:
+			continue
+		var home := Vector3(x, terrain.height_at(x, z), z)
+		var n := 3 + rng.randi() % 4
+		var first := list.size()
+		for k in n:
+			var a := rng.randf() * TAU
+			var d := 2.0 + rng.randf() * 5.0
+			var px := x + cos(a) * d
+			var pz := z + sin(a) * d
+			if terrain.above_water_at(px, pz) < 0.8 or _slope(px, pz) > MAX_SLOPE * 1.8:
+				px = x
+				pz = z
+			var pr := RandomNumberGenerator.new()
+			pr.seed = hash([seed_v, 130, herds.size(), k])
+			list.append({"home": home, "pos": Vector3(px, terrain.height_at(px, pz), pz), "yaw": pr.randf() * TAU, "state": &"graze", "trust": TRUST_START, "feeds": 0,
+				"rider": 0, "t": 1.0 + pr.randf() * 4.0, "cd": 0.0, "rng": pr, "color": _coat(pr), "head": 1.0, "tx": INF, "tz": INF})
+		herds.append({"home": home, "first": first, "count": n})
+	_rebuild()
+	return list.size()
+
+static func _coat(r: RandomNumberGenerator) -> Color:
+	var coats := [Color(0.42, 0.28, 0.16), Color(0.55, 0.40, 0.25), Color(0.20, 0.17, 0.15), Color(0.72, 0.66, 0.55), Color(0.50, 0.50, 0.50), Color(0.62, 0.36, 0.20)]
+	return coats[r.randi() % coats.size()]
+
+# ---------------------------------------------------------------- Bewegung
+
+func _try_step(p: Dictionary, to: Vector2) -> Vector2:
+	var from: Vector3 = p["pos"]
+	var home: Vector3 = p["home"]
+	var q := to
+	if builder != null:
+		q = builder.push_out(q, from.y, BODY_R, 1.2, 0.4)
+	if ruins != null:
+		q = ruins.push_out(q, from.y, BODY_R, 1.2, 0.4)
+	if vegetation != null:
+		q = vegetation.push_out(q, BODY_R)
+	var off := q - Vector2(home.x, home.z)
+	if off.length() > HOME_R:
+		q = Vector2(home.x, home.z) + off.normalized() * HOME_R
+	var h := terrain.height_at(q.x, q.y)
+	var d := Vector2(q.x - from.x, q.y - from.z).length()
+	if terrain.above_water_at(q.x, q.y) < 0.8 or absf(h - from.y) > maxf(d, 0.05) * STEP_SLOPE + 0.05:
+		return Vector2(INF, INF)
+	return q
+
+func _walk(p: Dictionary, ang: float, dist: float) -> bool:
+	var pos: Vector3 = p["pos"]
+	var q := _try_step(p, Vector2(pos.x + cos(ang) * dist, pos.z + sin(ang) * dist))
+	if q.x == INF:
+		return false
+	p["pos"] = Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
+	p["yaw"] = ang
+	return true
+
+func _cap(p: Dictionary) -> float:
+	return 1.0 if int(p["feeds"]) > 0 else TRUST_CAP_UNFED
+
+## Zeit fortschreiben. `ppos` = Fusspunkt des Spielers (INF = keiner); `pspeed` >= 0 setzt das Tempo des Spielers vor (Tests), sonst wird es aus der Bewegung gemessen.
+func advance(dt: float, ppos: Vector3, pspeed := -1.0) -> void:
+	if pspeed >= 0.0:
+		_pspeed = pspeed
+	elif is_finite(ppos.x) and is_finite(_plast.x) and dt > 0.0:
+		_pspeed = clampf(0.6 * Vector2(ppos.x - _plast.x, ppos.z - _plast.z).length() / dt + 0.4 * _pspeed, 0.0, 30.0)
+	_plast = ppos
+	if hub_mode:
+		_advance_hub(dt)
+		return
+	for p in list:
+		if p["state"] == &"ridden":
+			continue
+		var pos: Vector3 = p["pos"]
+		var to_pl := Vector2(ppos.x - pos.x, ppos.z - pos.z)
+		var dist := to_pl.length() if is_finite(ppos.x) else 1e9
+		if dist > ACTIVE_R:
+			continue
+		_step(p, dt, to_pl, dist)
+	_sync()
+
+func _step(p: Dictionary, dt: float, to_pl: Vector2, dist: float) -> void:
+	p["cd"] = maxf(float(p["cd"]) - dt, 0.0)
+	var v: float = p["trust"]
+	if dist < NEAR_R and _pspeed < NEAR_SPEED:
+		v += TRUST_RATE_NEAR * dt
+	if p["cd"] <= 0.0 and dist < SPRINT_R and _pspeed > SPRINT_SPEED:
+		v -= SPRINT_DROP
+		p["cd"] = SPRINT_COOLDOWN
+	if dist > FAR_R and dist < 1e8:
+		v -= FAR_RATE * dt
+	p["trust"] = clampf(v, 0.0, _cap(p))
+	if float(p["trust"]) < FLEE_TRUST and dist < FLEE_R and _pspeed > FLEE_SPEED:
+		p["state"] = &"flee"
+		p["head"] = 1.0
+		_walk(p, atan2(-to_pl.y, -to_pl.x), FLEE_PACE * dt)
+		return
+	if float(p["trust"]) >= FLEE_TRUST:
+		if p["state"] != &"calm":
+			p["state"] = &"calm"
+		p["head"] = move_toward(float(p["head"]), 0.0, dt * 2.0)   # zutraulich: Kopf oben
+		return
+	p["t"] -= dt
+	var rng: RandomNumberGenerator = p["rng"]
+	if p["t"] <= 0.0:
+		if p["state"] == &"wander":
+			p["state"] = &"graze"
+			p["t"] = 4.0 + rng.randf() * 6.0
+		else:
+			p["state"] = &"wander"
+			p["t"] = 2.0 + rng.randf() * 3.0
+			var off := Vector2(p["pos"].x - p["home"].x, p["pos"].z - p["home"].z)
+			p["yaw"] = atan2(-off.y, -off.x) if off.length() > HOME_R * 0.8 else rng.randf() * TAU
+	if p["state"] == &"wander":
+		p["head"] = move_toward(float(p["head"]), 0.0, dt * 2.0)
+		if not _walk(p, p["yaw"], WANDER_PACE * dt):
+			p["yaw"] += 1.9
+	else:
+		p["head"] = move_toward(float(p["head"]), 1.0, dt * 2.0)   # grasen: Kopf unten
+
+## Treffer mit einem Werkzeug (Hieb): -0,50. Gibt den Index des getroffenen Ponys oder -1. Im Hub-Betrieb wird `strike_request` gesendet.
+signal strike_request(i: int)
+
+func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
+	if damage <= 0:
+		return -1
+	var best := -1
+	var best_d := HIT_REACH
+	for i in list.size():
+		var c: Vector3 = (list[i]["pos"] as Vector3) + Vector3(0, 0.8, 0)
+		var to := c - origin
+		var d := to.length()
+		if d > best_d or d < 0.01 or to.normalized().dot(dir) < HIT_COS:
+			continue
+		best = i
+		best_d = d
+	if best >= 0:
+		if hub_mode:
+			strike_request.emit(best)
+		else:
+			var p := list[best]
+			p["trust"] = clampf(float(p["trust"]) - HIT_DROP, 0.0, _cap(p))
+			hit_landed.emit(best, p["pos"])
+	return best
+
+# ---------------------------------------------------------------- Spielstand
+
+func to_dict() -> Dictionary:
+	var out := []
+	for p in list:
+		out.append({"x": snappedf(p["pos"].x, 0.01), "z": snappedf(p["pos"].z, 0.01), "trust": snappedf(float(p["trust"]), 0.0001), "feeds": int(p["feeds"])})
+	return {"list": out}
+
+## Nach generate(): gespeicherte Zutraulichkeit, Futter und Stellen auf die (deterministisch erzeugten) Ponys legen; passt die Zahl nicht, wird nichts uebernommen.
+func restore(d: Dictionary) -> void:
+	var saved: Array = d.get("list", [])
+	if saved.size() != list.size():
+		return
+	for i in list.size():
+		var s: Dictionary = saved[i]
+		list[i]["trust"] = clampf(float(s.get("trust", TRUST_START)), 0.0, 1.0)
+		list[i]["feeds"] = int(s.get("feeds", 0))
+		var x := float(s.get("x", list[i]["pos"].x))
+		var z := float(s.get("z", list[i]["pos"].z))
+		list[i]["pos"] = Vector3(x, terrain.height_at(x, z), z)
+	_sync()
+
+# ---------------------------------------------------------------- Mehrspieler (T134-Protokoll)
+
+func export_for_hub() -> Array:
+	var out := []
+	for p in list:
+		var home: Vector3 = p["home"]
+		var pos: Vector3 = p["pos"]
+		out.append({"hx": snappedf(home.x, 0.01), "hz": snappedf(home.z, 0.01), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(float(p["yaw"]), 0.001),
+			"trust": snappedf(float(p["trust"]), 0.0001), "feeds": int(p["feeds"]), "grid": _walk_grid(home)})
+	return out
+
+func _walk_grid(home: Vector3) -> String:
+	var s := ""
+	for cz in GRID_N:
+		for cx in GRID_N:
+			var x := home.x + (float(cx) + 0.5 - GRID_N / 2.0) * GRID_CELL
+			var z := home.z + (float(cz) + 0.5 - GRID_N / 2.0) * GRID_CELL
+			var ok := terrain.above_water_at(x, z) >= 0.8
+			if ok:
+				var h := terrain.height_at(x, z)
+				for dd in [Vector2(GRID_CELL, 0), Vector2(-GRID_CELL, 0), Vector2(0, GRID_CELL), Vector2(0, -GRID_CELL)]:
+					if absf(terrain.height_at(x + dd.x, z + dd.y) - h) > GRID_CELL * 1.0:
+						ok = false
+						break
+			if ok and ruins != null:
+				ok = ruins.push_out(Vector2(x, z), terrain.height_at(x, z), BODY_R, 1.2, 0.4).distance_to(Vector2(x, z)) < 0.01
+			s += "1" if ok else "0"
+	return s
+
+## Stand vom Hub: [i, x, z, yaw, state, trust, feeds, rider]. `full`: sofort an die Stelle.
+func apply_hub(entries: Array, full: bool = false) -> void:
+	for e in entries:
+		var i := int(e[0])
+		if i < 0 or i >= list.size():
+			continue
+		var p := list[i]
+		p["tx"] = float(e[1])
+		p["tz"] = float(e[2])
+		p["yaw"] = float(e[3])
+		p["state"] = StringName(str(e[4]))
+		p["trust"] = float(e[5])
+		p["feeds"] = int(e[6])
+		p["rider"] = int(e[7])
+		if full:
+			p["pos"] = Vector3(float(e[1]), terrain.height_at(float(e[1]), float(e[2])), float(e[2]))
+	_sync()
+
+func _advance_hub(dt: float) -> void:
+	for p in list:
+		if p["tx"] != INF:
+			var pos: Vector3 = p["pos"]
+			var to := Vector2(float(p["tx"]) - pos.x, float(p["tz"]) - pos.z)
+			if to.length() > 0.001:
+				var q := Vector2(pos.x, pos.z) + to.normalized() * minf(to.length(), HUB_SPEED * dt)
+				p["pos"] = Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
+		var grazing: bool = p["state"] == &"graze"
+		p["head"] = move_toward(float(p["head"]), 1.0 if grazing else 0.0, dt * 2.0)
+	_sync()
+
+# ---------------------------------------------------------------- Zeichnen
+
+func set_shown(on: bool) -> void:
+	_hidden = not on
+	_sync()
+
+func _rebuild() -> void:
+	if _body != null:
+		_body.queue_free()
+		_head.queue_free()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.9
+	for part in 2:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = _body_mesh() if part == 0 else _head_mesh()
+		mm.mesh.surface_set_material(0, mat)
+		mm.instance_count = list.size()
+		var mi := MultiMeshInstance3D.new()
+		mi.name = "PonyBody" if part == 0 else "PonyHead"
+		mi.multimesh = mm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mi.custom_aabb = AABB(Vector3(-1e5, -1e3, -1e5), Vector3(2e5, 2e3, 2e5))
+		add_child(mi)
+		if part == 0:
+			_body = mi
+		else:
+			_head = mi
+	_sync()
+
+const HEAD_PIVOT := Vector3(0.0, 1.25, -0.55)   ## Ansatz des Halses am Koerper (lokal, Pony blickt nach -Z)
+
+func _sync() -> void:
+	if _body == null:
+		return
+	var mb := _body.multimesh
+	var mh := _head.multimesh
+	for i in list.size():
+		var p := list[i]
+		if _hidden:
+			mb.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), p["pos"]))
+			mh.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), p["pos"]))
+			continue
+		var theta := atan2(-cos(float(p["yaw"])), -sin(float(p["yaw"])))   # Blickrichtung (xz-Winkel yaw) -> Drehung um Y, Pony schaut nach -Z
+		var tb := Transform3D(Basis(Vector3.UP, theta), p["pos"])
+		mb.set_instance_transform(i, tb)
+		mb.set_instance_color(i, p["color"])
+		var pitch := float(p["head"]) * 0.95    # 1 = Kopf unten (grasen), 0 = Kopf oben
+		var th := tb * Transform3D(Basis.IDENTITY, HEAD_PIVOT) * Transform3D(Basis(Vector3.RIGHT, -pitch), Vector3.ZERO)
+		mh.set_instance_transform(i, th)
+		mh.set_instance_color(i, p["color"])
+
+static func _body_mesh() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var white := Color(1, 1, 1)
+	var dark := Color(0.55, 0.55, 0.55)
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.95, 0), Vector3(0.55, 0.62, 1.25), white)            # Rumpf
+	for lx in [-0.18, 0.18]:
+		for lz in [-0.45, 0.45]:
+			Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.30, lz), Vector3(0.14, 0.60, 0.14), dark)    # Beine
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.05, 0.68), Vector3(0.10, 0.10, 0.45), dark)          # Schweif
+	return _mesh_of(verts, norms, cols, idx)
+
+static func _head_mesh() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var white := Color(1, 1, 1)
+	var dark := Color(0.55, 0.55, 0.55)
+	# lokal um den Halsansatz (0,0,0): Hals schraeg nach vorn-oben, Kopf davor
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.22, -0.12), Vector3(0.22, 0.5, 0.26), white)         # Hals
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.45, -0.34), Vector3(0.20, 0.22, 0.40), white)        # Kopf
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.40, 0.00), Vector3(0.07, 0.34, 0.07), dark)          # Maehne
+	return _mesh_of(verts, norms, cols, idx)
+
+static func _mesh_of(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, idx: PackedInt32Array) -> ArrayMesh:
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+func _process(delta: float) -> void:
+	if player == null:
+		return
+	advance(delta, player.global_position)

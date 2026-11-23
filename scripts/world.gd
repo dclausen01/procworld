@@ -196,6 +196,16 @@ func _spawn_player() -> void:
 		wildlife.generate(config.world_seed, Vector2(player.position.x, player.position.z), 1500.0)   # T93: grosse Welt: Tiere nur im Umkreis des Spielers
 	else:
 		wildlife.generate(config.world_seed)
+	ponies = Ponies.new()   # T130: Pony-Herden
+	ponies.name = "Ponies"
+	add_child(ponies)
+	ponies.setup(terrain, vegetation, builder, ruins)
+	ponies.player = player
+	var spawn_xz := terrain.find_spawn()
+	if terrain.lazy:
+		ponies.generate(config.world_seed, spawn_xz, Vector2(player.position.x, player.position.z), 1500.0)
+	else:
+		ponies.generate(config.world_seed, spawn_xz)
 	quest = QuestLog.new()
 	quest.setup(Quests.find(&"tutorial"))
 	QuestLog.wire(quest, gathering, builder, pois)
@@ -209,7 +219,7 @@ func _spawn_player() -> void:
 	_build_hud()
 	player.camera.current = true
 	if not pending_save.is_empty():
-		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats)
+		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
 		vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)   # T93: gespeicherte Position kann weit vom Spawn liegen
 		_toast("Spielstand geladen" if err == "" else "Laden fehlgeschlagen: " + err)
 		pending_save = {}
@@ -224,6 +234,7 @@ func _spawn_player() -> void:
 		save_game()   # T108: lokaler Stand soll auf den Server (Nachfrage im Menue bejaht)
 
 ## HUD: Rohstoffleiste, Hotbar, Rezept-Panel (T32), alles in einer CanvasLayer, damit die Foto-Taste es ausblendet.
+var ponies: Ponies
 var glider: Glider
 var summit: SummitSecret
 var windstone: SummitSecret
@@ -405,7 +416,7 @@ func _on_faint() -> void:
 func _on_strike(dmg: int) -> void:
 	var o := player.camera.global_position
 	var d := -player.camera.global_transform.basis.z
-	if creatures.player_strike(o, d, dmg) < 0:
+	if creatures.player_strike(o, d, dmg) < 0 and ponies.player_strike(o, d, dmg) < 0:   # T130: Pony getroffen = Zutraulichkeit -0,50
 		gathering.strike_harvest(o, d)
 
 func _toast(msg: String) -> void:
@@ -418,7 +429,7 @@ func save_game(upload := true) -> bool:
 	_autosave_t = 0.0
 	if player == null:
 		return false
-	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats)
+	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
 	var ok := Savegame.write(d, _local_save_path())
 	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
 	if link != null:
@@ -662,6 +673,8 @@ func _setup_mp() -> void:
 	builder.journal_changed.connect(_journal_save)
 	_apply_hub_state(_hub_welcome)
 	_apply_hub_creatures(_hub_welcome)
+	_apply_hub_ponies(_hub_welcome)
+	ponies.strike_request.connect(func(i): hub.send({"t": "phit", "i": i}))   # T130
 	_on_hub_online(hub.online)
 	_replay_journal()   # Absturz in der Offline-Zeit: das Journal der letzten Sitzung geht jetzt an den Hub
 	chat.add_note("Hub: T = Chat, Enter sendet, Esc schliesst")
@@ -670,6 +683,8 @@ func _on_hub_online(on: bool) -> void:
 	builder.net_active = on
 	if not on and builder != null:
 		builder.cancel_move()   # T141: Verbindungsabbruch beim Tragen: das Modul steht am alten Platz
+	if ponies != null and not on:
+		ponies.hub_mode = false   # T130: Hub weg: die lokale Ponysimulation uebernimmt vom letzten Stand
 	if creatures != null and not on:
 		creatures.hub_mode = false   # T133: Hub weg: die lokale KI uebernimmt vom letzten Stand
 	if not on:
@@ -684,6 +699,7 @@ func _on_hub_welcomed(d: Dictionary, again: bool) -> void:
 	builder.my_by = str(d.get("by", builder.my_by))
 	_apply_hub_state(d)
 	_apply_hub_creatures(d)
+	_apply_hub_ponies(d)
 	_on_hub_online(true)
 	if again:
 		if builder.journal.is_empty():
@@ -800,6 +816,18 @@ func _replay_answer(d: Dictionary) -> void:
 
 ## T133: Kreaturen im Hub. Kennt der Hub noch keine (None), schickt dieser Client seine (deterministisch aus dem Seed erzeugten) Kreaturen mit Begehbarkeitsraster;
 ## sonst wird der Stand des Hubs uebernommen. Ab dann fuehrt der Hub die Kreaturen; bei Verbindungsverlust laeuft die lokale KI weiter.
+## T130/T134: Ponys im Hub. Wie bei den Kreaturen: null = dieser Client schickt pony_init (mit Zutraulichkeit/Futter aus dem lokalen Stand), sonst Hub-Stand uebernehmen.
+func _apply_hub_ponies(d: Dictionary) -> void:
+	if ponies == null or hub == null or ponies.list.is_empty():
+		return
+	var c: Variant = d.get("ponies")
+	if c == null:
+		hub.send({"t": "pony_init", "list": ponies.export_for_hub()})
+		ponies.hub_mode = false
+	else:
+		ponies.hub_mode = true
+		ponies.apply_hub(c, true)
+
 func _apply_hub_creatures(d: Dictionary) -> void:
 	if creatures == null or hub == null:
 		return
@@ -842,6 +870,12 @@ func _on_hub_message(d: Dictionary) -> void:
 		"creatures":   # T133: Stand der Kreaturen vom Hub (nur die geweckten Reviere in der Naehe)
 			creatures.hub_mode = true
 			creatures.apply_hub(d["list"], bool(d.get("full", false)))
+		"ponies":   # T130: Stand der Ponys vom Hub
+			ponies.hub_mode = true
+			ponies.apply_hub(d["list"], bool(d.get("full", false)))
+		"phit":
+			if not d.get("ok", false):
+				ui.flash(str(d.get("reason", "Treffer abgelehnt")))
 		"chit":
 			if d.get("ok", false):
 				creatures.on_hub_hit(int(d["i"]), int(d["hp"]), bool(d["killed"]), float(d["x"]), float(d["z"]))

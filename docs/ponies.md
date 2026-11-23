@@ -1,0 +1,12 @@
+# Ponys (T130–T132, T134)
+
+Gebaut auf `Wildlife` (Lebensraum, Grasen, Flucht) und, im Mehrspielerbetrieb, auf dem Hub (`procworld-server/pony_sim.py`, T134).
+
+## T130 — Herden und Zutraulichkeit (23.11.2026)
+- **Lebensraum:** Gras über dem Wasser (≥ 2 m), Neigung < 12°, unter der Baumgrenze (140 m), kein Wald im Umkreis 14 m, ≥ 40 m von Ruinen, ≥ 120 m vom Start. **3–6 Ponys je Herde**, Herden ≥ 150 m auseinander, **2–4 Herden** in der 1,1-km-Welt (Seed 1337: 2 Herden mit 4 und 6 Ponys, kleinster Herdenabstand 925 m); größere Welten skalieren mit der Fläche, höchstens `MAX_HERDS = 12` (12 × 5 ≤ 64 Ponys, die Grenze des Hubs), erzeugt nur im Umkreis von 1500 m um den Start. Deterministisch aus dem Seed.
+- **Verhalten:** grasen (Kopf unten), umherwandern im Heimradius 20 m, fliehen (Zutraulichkeit < 0,6 und Spieler schneller als 3 m/s innerhalb 16 m), zutraulich (ab 0,6: bleibt stehen, Kopf oben, lässt bis ~1,5 m heran).
+- **Zutraulichkeit je Pony 0..1** (Start 0,30, im Spielstand unter `ponies`): +0,15/min bei < 8 m und Tempo < 2,5 m/s, −0,30 bei Sprint (> 6,5 m/s) innerhalb 5 m (Abklingzeit 3 s), −0,50 bei Treffer mit einem Werkzeug, −0,10 je 60 s jenseits 20 m; **ohne Füttern höchstens 0,65**. Das Tempo misst der Client aus der Bewegung des Spielers.
+- **Gemessen** (`tools/pony_check.sh`, 18 Prüfungen): 120 s ruhig → **0,375 / 0,450 / 0,525 / 0,600** nach 30/60/90/120 s; nach 6 min Nähe ohne Futter **0,650** (Deckel); Sprint in 4 m: **0,650 → 0,350** in 1,0 s; bei 0,6 bleibt das Pony stehen (Zustand `calm`) und der Spieler kommt bis **1,20 m** heran; bei 0,3 flieht es (**4,80 m** weit, Zustand `flee`); Treffer −0,50 (0,65 → 0,15), leere Hand schlägt nicht; Spielstand-Rundlauf (Zutraulichkeit 0,42/0,77, Futter 3).
+- **Render** `88_pony_herde` (`tools/pony_render_check.sh`): alle 4 Ponys der Herde im Bild (je ~1700 Pixel gegen das Bild ohne Ponys).
+- **Mehrspieler:** `hub_mode`: der Hub rechnet dieselben Zahlen (T134), der Client zeigt nur an und schickt `pony_init` (Herden samt Zutraulichkeit/Futter und Begehbarkeitsraster) und `phit`; im Hub-Betrieb stehen die Herden im Hub-Stand, **nicht** im lokalen Spielerstand. Test: `creature_hub_check.sh` (Ponys bei Anna und Ben an denselben Stellen, gleiche Zutraulichkeit).
+- **Grenzen:** Ponys laufen nur in einer Zone von 120 m um den Spieler (lokal); der Hub kennt kein Gelände (2-m-Raster); gebaute Wände und Bäume beachten nur die lokale Simulation.
