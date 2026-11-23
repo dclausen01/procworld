@@ -3233,6 +3233,15 @@ Abnahme:
 - Nur ein Boot gleichzeitig tragbar; im Spielstand gesichert (getragenes Boot).
 - Einsteigen/Rudern/Aussteigen unverändert (T74-Checks grün).
 
+### T105 Bericht
+
+**Ruder:** Die zwei Leisten (0,06 x 0,06 x 1,3 m parallel zum Rumpf, frei schwebend) sind durch zwei echte Ruder ersetzt (`Boats._oar`, Kindknoten `OarL`/`OarR` des Boots): Dolle auf dem Bootsrand (x = ±0,62), Schaft vom **Griff im Boot** (x = ±0,35, y 0,66) durch die Dolle schraeg nach aussen unten, **Blatt** (0,36 x 0,2 m) bei x = ±1,50 an der Wasserlinie (lokal y 0,10, Wasserlinie 0,12). Test: Griff innerhalb des Rumpfes, Blatt ausserhalb (> 1,2 m) mit y 0,0..0,12, die Dolle liegt auf der Linie Griff–Blatt (±0,05), keine Leiste der alten Form uebrig. Render `82_boat_oars.png`.
+**Tasten (wie entschieden):** **E** steigt ein/aus (unveraendert). **Shift+E** nimmt das Boot in Reichweite (3,5 m) auf, nur zu Fuss; im Boot loest Shift+E weiter das Aussteigen aus (nie Aufnehmen). Ohne Boot in Reichweite wird Shift+E nicht verbraucht (Ernten greift). Ein zweites Boot bleibt liegen, Meldung „Du traegst schon ein Boot“.
+**Absetzen ueber das Tab-Menue:** neuer Bereich **„Gepaeck“** im Inventar-Panel (direkt unter den Materialien, ohne Scrollen sichtbar): „nichts getragen“ oder „Boot“ mit Knopf **„Ins Wasser setzen“**. Der Knopf setzt das Boot an die naechste Wasserstelle vor dem Spieler (3 m voraus, dann `spot_near`, bis 8 m Suche) und schliesst das Panel; ohne Wasser Meldung „Kein Wasser in Reichweite - das Boot bleibt im Gepaeck“, Panel bleibt offen. Der Baumodus ist nicht beteiligt.
+**Spielstand:** `carried_boat` (uid, −1 = keins); ohne Feld (aeltere Staende) kein Boot getragen. Nur ein Boot gleichzeitig.
+**Messung:** `_test_boat_carry` (Logik, beide Tasten getrennt, Tab-Knopf, Meldung ohne Wasser, Spielstand hin und zurueck, alter Spielstand) und `tools/boat_oars_check.sh` mit **echten Tasten ueber `push_input`** in der echten Szene: Shift+E nimmt auf (Boot weg, Holz bleibt 0 -> 0, also kein zusaetzliches Ernten), Tab oeffnet das Gepaeck, Knopf setzt ab, Panel schliesst, E steigt ein (`riding` = Boot); Renders `82_boat_oars.png`, `82_boat_luggage.png`. `tools/test.sh` und T74-Check (`boat_check.sh`) gruen.
+**Grenzen:** Die Ruder bewegen sich beim Rudern nicht (starr am Boot, T90 animiert nur Wiegen und Ton). Ein getragenes Boot ist im Spiel nicht sichtbar (kein Modell in der Hand).
+
 ## T106 — Zweite Etage: Deckenplatte mit Treppenloch
 
 Wunsch: Über der Treppe eine Bodenplatte, damit man in Häusern eine zweite Ebene

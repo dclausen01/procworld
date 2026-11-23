@@ -64,6 +64,7 @@ func _initialize() -> void:
 	await _test_map_live_marker()
 	_test_round_peaks()
 	await _test_special_hud()
+	await _test_boat_carry()
 	_test_variety()
 	_test_door_press()
 	_test_bevel()
@@ -7870,3 +7871,142 @@ func _test_special_hud() -> void:
 	_expect(GameUi.state_text(rec, inv) == "Fehlt: Eiskristall 1" + Seasons.season_note(&"ice"), "T104: Rezepttext '%s'" % GameUi.state_text(rec, inv))
 	print("INFO T104: Sonderzeile %s bei 1120 px (Grundstoffzeile endet bei %.0f), Rezepttext '%s'" % [str(br), rr.end.x, GameUi.state_text(rec, inv)])
 	svp.queue_free()
+
+
+func _key_e(shift: bool) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_E
+	ev.physical_keycode = KEY_E
+	ev.pressed = true
+	ev.shift_pressed = shift
+	return ev
+
+## T105: Ruder am Boot (Griff im Boot, Dolle am Rand, Blatt an der Wasserlinie), Shift+E nimmt auf (E steigt weiter ein), Absetzen ueber das Tab-Menue (Gepaeck),
+## nur ein Boot tragbar, Spielstand sichert das getragene Boot.
+func _test_boat_carry() -> void:
+	var svp := SubViewport.new()
+	svp.size = Vector2i(1120, 720)
+	root.add_child(svp)
+	await process_frame
+	var w := _sg_world(1337)
+	var f: HeightField = w["f"]
+	var inv: Inventory = w["inv"]
+	var b: Builder = w["b"]
+	var pl: PlayerController = w["pl"]
+	var boats := Boats.new()
+	boats.setup(f)
+	root.add_child(boats)
+	root.add_child(pl)
+	b.boats = boats
+	pl.boats = boats
+	boats.player = pl
+	var shore := Vector2.ZERO
+	var land_in := Vector2.ZERO
+	var found_s := false
+	var found_l := false
+	for gx in range(-480, 481, 6):
+		for gz in range(-480, 481, 6):
+			var x := float(gx)
+			var z := float(gz)
+			if not found_s and boats.depth_at(x, z) < -1.0 and boats.depth_at(x - 3.0, z) > 0.8 and f.height_at(x, z) > f.water_surface_at(x, z) + 1.0 and boats.depth_at(x - 6.0, z) > 0.8:
+				shore = Vector2(x, z)
+				found_s = true
+			if not found_l and boats.depth_at(x, z) < -30.0 and f.height_at(x, z) > f.water_level + 40.0:
+				land_in = Vector2(x, z)
+				found_l = true
+	_expect(found_s and found_l, "T105: Testgelaende (Ufer %s, Land %s)" % [found_s, found_l])
+	pl.setup(f, null)
+	pl.place_at(shore.x, shore.y)
+	pl.yaw = PI * 0.5   # Blick nach Westen (zum Wasser)
+	pl.rotation.y = pl.yaw
+	var msgs := []
+	boats.notice.connect(func(t): msgs.append(t))
+	var wp := Vector3(shore.x - 3.0, f.water_surface_at(shore.x - 3.0, shore.y), shore.y)
+	boats.add(777, wp, 0.0)
+	# --- Ruder: zwei, am Boot befestigt, Blatt an der Wasserlinie, keine freistehenden Leisten
+	var bn := boats.get_node("Boat_777") as Node3D
+	var oars := [bn.get_node_or_null("OarL"), bn.get_node_or_null("OarR")]
+	_expect(oars[0] != null and oars[1] != null, "T105: Ruder fehlen")
+	var oar_ok := true
+	var oar_txt := ""
+	for o in oars:
+		if o == null:
+			continue
+		var grip: Vector3 = o.get_meta("grip")
+		var blade: Vector3 = o.get_meta("blade")
+		var side := signf(blade.x)
+		# Dolle (|x| = 0,62) muss auf der Linie Griff - Blatt liegen (Schaft laeuft durch die Dolle)
+		var t := (0.62 * side - grip.x) / (blade.x - grip.x)
+		var on_line := absf(grip.y + (blade.y - grip.y) * t - 0.53) < 0.05
+		oar_ok = oar_ok and absf(grip.x) < 0.6 and absf(blade.x) > 1.2 and blade.y <= 0.12 and blade.y >= 0.0 and on_line and signf(grip.x) == side
+		oar_txt += "%s Griff x %.2f y %.2f, Blatt x %.2f y %.2f, Dolle auf Linie %s; " % [o.name, grip.x, grip.y, blade.x, blade.y, on_line]
+	var loose := 0
+	for c in bn.get_children():
+		if c is MeshInstance3D and (c.mesh as BoxMesh).size.is_equal_approx(Vector3(0.06, 0.06, 1.3)):
+			loose += 1
+	_expect(oar_ok and loose == 0, "T105: Ruder %s, freistehende Leisten %d" % [oar_txt, loose])
+	# --- Shift+E nimmt auf, E steigt ein (getrennt)
+	boats._unhandled_input(_key_e(false))
+	_expect(pl.riding == 777 and boats.carried < 0, "T105: E steigt nicht ein (riding %d, getragen %d)" % [pl.riding, boats.carried])
+	boats._unhandled_input(_key_e(true))   # im Boot mit Shift: aussteigen (nie aufnehmen)
+	_expect(pl.riding < 0 and boats.carried < 0 and not boats.by_uid(777).is_empty(), "T105: Shift+E im Boot nimmt auf statt auszusteigen (riding %d, getragen %d)" % [pl.riding, boats.carried])
+	pl.place_at(shore.x, shore.y)
+	pl.yaw = PI * 0.5
+	pl.rotation.y = pl.yaw
+	boats._unhandled_input(_key_e(true))
+	_expect(boats.carried == 777 and boats.by_uid(777).is_empty(), "T105: Shift+E nimmt nicht auf (getragen %d)" % boats.carried)
+	_expect(pl.riding < 0, "T105: Shift+E steigt ein")
+	# Shift+E ohne Boot in Reichweite: nicht verbraucht (Ernten darf greifen)
+	_expect(not boats.pick_up(), "T105: Shift+E ohne Boot verbraucht")
+	# --- nur ein Boot gleichzeitig: zweites Boot bleibt liegen
+	boats.add(778, wp, 0.0)
+	var before := msgs.size()
+	boats._unhandled_input(_key_e(true))
+	_expect(boats.carried == 777 and not boats.by_uid(778).is_empty() and msgs.size() > before and msgs[msgs.size() - 1] == "Du traegst schon ein Boot", "T105: zweites Boot aufgenommen / keine Meldung (getragen %d)" % boats.carried)
+	boats.remove(778)
+	# --- Tab-Menue: Gepaeck, Ins Wasser setzen
+	var ui := GameUi.new()
+	svp.add_child(ui)
+	ui.boats = boats
+	ui.setup(inv, b, pl, null)
+	await _settle(3)
+	ui.open_panel()
+	await _settle(3)
+	var btn := ui._inv_box.find_child("LuggageBtn_boat", true, false) as Button
+	_expect(ui._inv_box.find_child("LuggageHead", true, false) != null and btn != null and btn.text == "Ins Wasser setzen", "T105: Gepaeck-Bereich/Knopf fehlt")
+	# ohne Wasser in Reichweite: Meldung, Boot bleibt im Gepaeck
+	var pos_save := pl.global_position
+	pl.place_at(land_in.x, land_in.y)
+	msgs.clear()
+	if btn != null:
+		btn.pressed.emit()
+	_expect(boats.carried == 777 and boats.by_uid(777).is_empty() and msgs.size() == 1 and msgs[0].begins_with("Kein Wasser") and ui.panel_open, "T105: ohne Wasser (getragen %d, Meldungen %s, Panel offen %s)" % [boats.carried, str(msgs), ui.panel_open])
+	# am Ufer, Blick zum Wasser: wird abgesetzt, Panel schliesst, Boot liegt im Wasser vor dem Spieler
+	pl.place_at(shore.x, shore.y)
+	pl.yaw = PI * 0.5
+	pl.rotation.y = pl.yaw
+	if btn != null:
+		btn.pressed.emit()
+	var nb := boats.by_uid(777)
+	var placed_ok := not nb.is_empty() and boats.in_water(nb["pos"].x, nb["pos"].z) and Vector2(nb["pos"].x - shore.x, nb["pos"].z - shore.y).length() <= Boats.PLACE_AHEAD + Boats.SHORE_SPOT_R
+	_expect(placed_ok and boats.carried < 0 and not ui.panel_open, "T105: Absetzen (Boot %s, getragen %d, Panel offen %s)" % [str(nb.get("pos", "-")), boats.carried, ui.panel_open])
+	ui.open_panel()
+	await _settle(3)
+	_expect(ui._inv_box.find_child("LuggageBtn_boat", true, false) == null and ui._inv_box.find_child("LuggageEmpty", true, false) != null, "T105: Knopf nach dem Absetzen noch da")
+	ui.close_panel()
+	# --- Spielstand: getragenes Boot gesichert
+	boats.pick_up()
+	var d := Savegame.capture(w["cfg"], pl, w["tod"], inv, b, w["g"], null, null, null, null, null, boats)
+	var boats2 := Boats.new()
+	boats2.setup(f)
+	boats2.restore(d["boats"], int(d["carried_boat"]))
+	_expect(d["carried_boat"] == 777 and boats2.carried == 777 and boats2.boats.is_empty(), "T105: Spielstand (getragen %s, nach Laden %d)" % [str(d["carried_boat"]), boats2.carried])
+	var old := d.duplicate(true)
+	old.erase("carried_boat")
+	boats2.restore(old.get("boats", []), int(old.get("carried_boat", -1)))
+	_expect(boats2.carried < 0, "T105: alter Spielstand traegt kein Boot")
+	print("INFO T105: %s" % oar_txt)
+	boats2.free()
+	svp.queue_free()
+	boats.queue_free()
+	pl.queue_free()

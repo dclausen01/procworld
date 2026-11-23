@@ -244,6 +244,7 @@ func _build_hud() -> void:
 	player.boats = boats
 	builder.boats = boats
 	boats.notice.connect(func(t): ui.flash(t))
+	ui.boats = boats   # T105: Gepaeck im Tab-Menue
 	boats.stroke.connect(feedback.on_stroke)   # T90
 	builder.vehicle_placed.connect(func(_id, uid, pos, rot): boats.add(uid, pos, rot * PI * 0.5))
 	builder.slept.connect(func(_uid):

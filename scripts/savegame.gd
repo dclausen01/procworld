@@ -61,6 +61,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"snow_cover": weather.snow_cover if weather != null else 0.0,
 		"inventory": items,
 		"map": map.to_text() if map != null else "",   # T71: aufgedeckte Kartenzellen (Base64); aeltere Spielstaende ohne Feld: nichts aufgedeckt
+		"carried_boat": boats.carried if boats != null else -1,   # T105: getragenes Boot (uid, -1 = keins; aeltere Spielstaende ohne Feld: keins)
 		"boats": boats.to_array() if boats != null else [],   # T74: Boote (uid, Position, Blick); aeltere Spielstaende ohne Feld: keine
 		"riding": player.riding,                               # T74: uid des Boots, in dem der Spieler sitzt (-1 = an Land)
 		"spawn_bed": builder.spawn_bed,   # T70: zuletzt benutztes Bett (uid), -1 = keines; aeltere Spielstaende ohne Feld: keines
@@ -198,7 +199,7 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 	if map != null:
 		map.restore(str(d.get("map", "")))
 	if boats != null:
-		boats.restore(d.get("boats", []))
+		boats.restore(d.get("boats", []), int(d.get("carried_boat", -1)))
 		player.boats = boats
 		player.riding = int(d.get("riding", -1)) if not boats.by_uid(int(d.get("riding", -1))).is_empty() else -1
 	builder.spawn_bed = int(d.get("spawn_bed", -1)) if not builder.piece_by_uid(int(d.get("spawn_bed", -1))).is_empty() else -1

@@ -21,6 +21,9 @@ signal stroke(uid: int, pos: Vector3)   ## T90: ein Ruderschlag (Ton)
 var terrain: HeightField
 var boats: Array[Dictionary] = []
 var _nodes := {}
+## T105: getragenes Boot (uid, -1 = keins). Nur eins gleichzeitig; Shift+E nimmt auf, Tab-Menue (Gepaeck) setzt es ins Wasser.
+var carried := -1
+const PLACE_AHEAD := 3.0      ## T105: Absetzen: Zielpunkt so weit vor dem Spieler, dann naechste Wasserstelle (spot_near)
 
 func setup(field: HeightField) -> void:
 	terrain = field
@@ -176,8 +179,45 @@ func interact() -> bool:
 		notice.emit("Das Boot liegt nicht im Wasser")
 	return true
 
+## T105: Shift+E: das Boot neben dem Spieler aufnehmen (nur zu Fuss). true, wenn die Taste verbraucht wurde (sonst darf z. B. das Ernten greifen).
+func pick_up() -> bool:
+	if player == null or player.riding >= 0:
+		return false
+	var uid := nearest(player.global_position)
+	if uid < 0:
+		return false
+	if carried >= 0:
+		notice.emit("Du traegst schon ein Boot")
+		return true
+	remove(uid)
+	carried = uid
+	notice.emit("Boot aufgenommen (Tab: Gepaeck - Ins Wasser setzen)")
+	return true
+
+## T105: Getragenes Boot an der naechsten Wasserstelle vor dem Spieler absetzen (Tab-Menue, Gepaeck). false mit Meldung, wenn kein Wasser in Reichweite ist.
+func place_carried() -> bool:
+	if carried < 0 or player == null:
+		return false
+	var fwd := -player.global_transform.basis.z
+	var aim := player.global_position + Vector3(fwd.x, 0.0, fwd.z).normalized() * PLACE_AHEAD
+	var spot := spot_near(aim)
+	if spot.is_empty():
+		notice.emit("Kein Wasser in Reichweite - das Boot bleibt im Gepaeck")
+		return false
+	add(carried, spot["pos"], player.yaw)
+	carried = -1
+	notice.emit("Boot abgesetzt")
+	return true
+
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and interact():
+	if not (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E):
+		return
+	var done := false
+	if (event as InputEventKey).shift_pressed and (player == null or player.riding < 0):
+		done = pick_up()   # T105: Shift+E nimmt auf (nicht im Boot)
+	elif not (event as InputEventKey).shift_pressed or (player != null and player.riding >= 0):
+		done = interact()  # E (im Boot auch mit Shift): ein-/aussteigen
+	if done:
 		get_viewport().set_input_as_handled()
 
 # ---------------------------------------------------------------- Spielstand
@@ -188,7 +228,8 @@ func to_array() -> Array:
 		out.append({"uid": b["uid"], "pos": [b["pos"].x, b["pos"].y, b["pos"].z], "yaw": b["yaw"]})
 	return out
 
-func restore(list: Array) -> void:
+func restore(list: Array, carried_uid: int = -1) -> void:
+	carried = carried_uid
 	for uid in _nodes.keys():
 		(_nodes[uid] as Node3D).queue_free()
 	_nodes.clear()
@@ -206,11 +247,35 @@ func _spawn(b: Dictionary) -> void:
 	_box(n, Vector3(0, 0.45, -1.15), Vector3(0.9, 0.5, 0.3), Color(0.42, 0.28, 0.15))   # Bug
 	_box(n, Vector3(0, 0.45, 1.15), Vector3(0.9, 0.3, 0.3), Color(0.42, 0.28, 0.15))
 	_box(n, Vector3(0, 0.42, 0.0), Vector3(1.0, 0.06, 0.4), Color(0.62, 0.46, 0.26))    # Ruderbank
-	_box(n, Vector3(-0.75, 0.55, 0.0), Vector3(0.06, 0.06, 1.3), Color(0.55, 0.40, 0.22))   # Ruder
-	_box(n, Vector3(0.75, 0.55, 0.0), Vector3(0.06, 0.06, 1.3), Color(0.55, 0.40, 0.22))
+	for side in [-1.0, 1.0]:
+		_oar(n, side)
 	add_child(n)
 	_nodes[b["uid"]] = n
 	_sync(b)
+
+## T105: Ruder: Dollen auf dem Bootsrand, Schaft vom Griff im Boot (innen ueber der Ruderbank) durch die Dolle schraeg nach aussen unten,
+## Blatt am Ende knapp unter der Wasserlinie (Wasserlinie = lokal y 0,12). Gehoert zum Boot (Kindknoten), keine freistehenden Leisten.
+const OAR_GRIP := Vector2(0.35, 0.66)    ## (x, y) des Griffs, Seite +1 (Spiegel fuer -1)
+const OAR_BLADE := Vector2(1.5, 0.10)    ## Mitte des Blatts
+func _oar(parent: Node3D, side: float) -> void:
+	var oar := Node3D.new()
+	oar.name = "OarR" if side > 0.0 else "OarL"
+	var a := Vector3(OAR_GRIP.x * side, OAR_GRIP.y, 0.1)
+	var z := Vector3(OAR_BLADE.x * side, OAR_BLADE.y, 0.1)
+	var dir := z - a
+	var len := dir.length()
+	var ang := atan2(-dir.y, absf(dir.x))   # Neigung nach unten (rad)
+	var shaft := Node3D.new()
+	shaft.name = "Shaft"
+	shaft.position = (a + z) * 0.5
+	shaft.rotation.z = -ang * side
+	oar.add_child(shaft)
+	_box(shaft, Vector3.ZERO, Vector3(len + 0.2, 0.05, 0.05), Color(0.55, 0.40, 0.22))      # Schaft (laeuft ueber den Griff hinaus)
+	_box(shaft, Vector3((len * 0.5 - 0.12) * side, 0.0, 0.0), Vector3(0.36, 0.035, 0.2), Color(0.62, 0.46, 0.26))   # Blatt am Aussenende
+	_box(oar, Vector3(0.62 * side, 0.45, 0.1), Vector3(0.08, 0.1, 0.08), Color(0.3, 0.3, 0.32))   # Dolle am Bootsrand
+	oar.set_meta("grip", a)
+	oar.set_meta("blade", z)
+	parent.add_child(oar)
 
 func _box(parent: Node3D, c: Vector3, s: Vector3, col: Color) -> void:
 	var mi := MeshInstance3D.new()

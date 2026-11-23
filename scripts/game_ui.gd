@@ -28,6 +28,7 @@ var builder: Builder
 var player: PlayerController
 var gathering: Gathering
 var hand: HandTool    ## optional (T59): Handplatz
+var boats: Boats      ## optional (T105): getragenes Boot im Bereich Gepaeck
 var vitals: Vitals    ## optional (T60): Herzen
 var _hearts: Control
 var _hand_label: Label
@@ -446,7 +447,7 @@ func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
-	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else ""]
+	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1]
 	var locks := ""
 	var ctx := _ctx()
 	for r in Recipes.list():
@@ -584,6 +585,7 @@ func _rebuild_panel() -> void:
 		sv.add_child(sc)
 		srow.add_child(sv)
 		_inv_box.add_child(srow)
+	_build_luggage_block()   # T105: gleich unter den Materialien, ohne Scrollen sichtbar
 	if inventory.capacity() >= 0:
 		var capl := Label.new()
 		capl.name = "CapInfo"
@@ -610,6 +612,38 @@ func _rebuild_panel() -> void:
 	_build_tree()
 	if focus_id != &"" and _row_buttons.has(focus_id):
 		(_row_buttons[focus_id] as Button).grab_focus()
+
+## T105: Bereich Gepaeck: getragene Dinge (heute das Boot) mit Aktion. Knoten: LuggageHead, Luggage_boat, LuggageBtn_boat.
+func _build_luggage_block() -> void:
+	var head := Label.new()
+	head.name = "LuggageHead"
+	head.text = "Gepaeck"
+	_style_label(head, 15, COL_DIM)
+	_inv_box.add_child(head)
+	if boats == null or boats.carried < 0:
+		var none := Label.new()
+		none.name = "LuggageEmpty"
+		none.text = "nichts getragen"
+		_style_label(none, 16, COL_DIM)
+		_inv_box.add_child(none)
+		return
+	var box := VBoxContainer.new()
+	box.name = "Luggage_boat"
+	var lab := Label.new()
+	lab.text = "Boot"
+	_style_label(lab, 16, COL_TEXT)
+	box.add_child(lab)
+	var btn := Button.new()
+	btn.name = "LuggageBtn_boat"
+	btn.text = "Ins Wasser setzen"
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.pressed.connect(_on_place_boat)
+	box.add_child(btn)
+	_inv_box.add_child(box)
+
+func _on_place_boat() -> void:
+	if boats != null and boats.place_carried():
+		close_panel()
 
 ## T59: Werkzeuge der Werkzeugstufe (Stufe 1, Werkbank): Besitz oder Herstellen-Knopf. Knoten: Tool_<id>, ToolBtn_<id>, ToolReason_<id>.
 func _build_tools_block() -> void:
