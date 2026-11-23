@@ -3872,9 +3872,17 @@ Abnahme:
   ankommt. „Hub nicht erreichbar" ist ein **FAIL**, nicht ein OK.
 - Der Client prüft das Zertifikat weiterhin; `client_unsafe` ist **tabu** (sonst
   ist die Verschlüsselung ohne Authentizität und das Passwort MITM-bar).
-- Lösung: die Wurzel (ISRG Root X1, PEM) im Projekt mitliefern und als CA an
-  `TLSOptions.client(...)` geben; Kette und Hostname (`hermes-server.tail471c97.ts.net`)
-  müssen passen.
+- Lösung (am 23.11. **nachgemessen**, bevor sie gebaut wird): die Wurzel
+  **ISRG Root X1** liegt jetzt im Projekt als `assets/ca/isrg-root-x1.pem`
+  (CN=ISRG Root X1, gültig bis 04.06.2035). Mit genau dieser Datei als einziger
+  Vertrauensanker verbindet ein TLS-Client erfolgreich und bekommt `welcome`
+  — geprüft mit Python gegen `100.73.221.90:10000`. Gegenprobe: auch X2 allein
+  genügt; ohne eigenen Anker schlägt es fehl. In Godot:
+  `X509Certificate.load_from_string(FileAccess.get_file_as_string("res://assets/ca/isrg-root-x1.pem"))`
+  und dieses Zertifikat an `TLSOptions.client(cert)` — Prüfung bleibt an,
+  `client_unsafe` ist tabu.
+- Der gesendete Kettenverlauf (Beleg): leaf → Let's Encrypt YE1 → ISRG Root YE →
+  ISRG Root X2 → ISRG Root X1.
 - Test: Handshake gegen `100.73.221.90:10000` mit SNI → `welcome` (Welt/Passwort
   gesetzt) bzw. `reject` mit Hub-Grund; im Log **kein** `-0x2700` mehr.
 - Gegenprobe: falscher Hostname → weiterhin klare Meldung, kein `welcome`.
