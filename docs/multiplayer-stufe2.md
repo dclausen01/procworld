@@ -151,3 +151,10 @@ Server-Seite: `tools/hub_test.sh` im Server-Repo.
   (höchstens 60 s, `LEASE_TTL_S`); in der Zeit lehnt er Joins mit der Restzeit ab. Ein sauberes Beenden (SIGTERM, systemd stop) gibt die Sperre sofort frei.
 - Tests: `procworld-server/tools/t119_test.py` (13 Prüfungen), `tools/hub_world_check.sh` (Stufe-1-Client gegen Hub-Welt: Meldung enthält „Mitspielen", keine Zahl).
   Die Test-Hubs warten jetzt auf den Port (`wait_listening`) statt fest zu schlafen — unter Last starteten sie sonst zu langsam.
+
+## Stand T117-Nachtrag und T120 (23.11.2026)
+- `hub_test.py` prüft jetzt den Fall aus dem Review: `wall` gegen `stonewall` auf derselben Zelle (rot 0, selber Takt) → genau ein ok; `wall` rot 0 gegen rot 2 → genau ein ok;
+  `wall` rot 0 gegen rot 1 → beide ok (verschiedene Schlüssel). Die Ids sind die echten aus `modules.json` (`wall`, `stonewall`), nicht `wall_wood`/`wall_stone`.
+- **T120:** Fehlt `cell`, bildet der Hub den Schlüssel selbst (`hub.cell_key`: Art aus `modules.json`, Zelle in 0,5/0,25 m, Drehung mod 2 nur bei Wänden, Rundung „halbe Werte weg von Null" wie GDScript
+  `roundi`); bei `replace` aus Stelle und Drehung des alten Moduls. Ein vorhandenes, aber ungültiges `cell` bleibt ein Fehler. `tools/cell_key_check.sh` (Spiel) vergleicht
+  `Builder.cell_key` mit `hub.cell_key` an 64 Fällen inklusive Rundungskanten: keine Abweichung.

@@ -40,3 +40,59 @@ Alles ist committet, `tools/test.sh` ist grün (`TESTS OK`). Messzahlen und Einz
 ## Reihenfolge für Multiplayer
 
 Unverändert gegenüber `docs/stand-22-11-abend.md`. Eine Ergänzung aus dieser Runde: **Geländeänderungen brechen Spielstände und damit die Synchronisation** (T98 war nicht versioniert). Vor T2 sollte jede weitere Änderung an `h_at`, am Rand oder an den Seen entweder ein Versionsfeld im Spielstand bekommen (wie `ridge_soft`, `peak_round`) oder unterbleiben. Das getragene Boot (`carried_boat`) und die zwei Decken-Module sind Spielstand-Zustand ohne Erbauer-ID und müssten bei T3 mit abgebildet werden.
+
+---
+
+# Nachtrag: Multiplayer Stufe 1 und 2 (T107–T120)
+
+Zwei Repos: das Spiel (`/root/Projekte/procworld`) und der Server (`/root/Projekte/procworld-server`, nur Python-Standardbibliothek). Bauform und Einzelheiten:
+`docs/multiplayer-stufe1.md`, `docs/multiplayer-stufe2.md` (jeweils mit einem „Stand"-Abschnitt je Ticket). Der Review-Brief steht in `docs/REVIEW-BRIEF.md`.
+
+## Fertig
+
+| Ticket | Inhalt | Beleg |
+|---|---|---|
+| T107 | Welt-Server (HTTP, Port 8765): Spielstand und Sperre je Welt, `history/`, systemd-Unit | `tools/world_server_test.sh` (24 Prüfungen, jetzt mit `If-Match`) |
+| T108 | Client Stufe 1: „Mit Welt verbinden" im Menü, `--join`, Upload bei F5/Beenden, Sperre | `tools/join_check.sh` (31 Prüfungen), Render `84_join_menu` |
+| T109 | Hub (TCP, JSON-Zeilen, Port 8766): Anwesenheit, Positionen, Chat, Module, Spielzeit; schreibt `save.json` im Stufe-1-Format | `procworld-server/tools/hub_test.sh` |
+| T110/T111 | Client Stufe 2: `HubLink`, Mitspieler-Figuren mit Namensschild, Chat (T), Bauen über den Hub, offline/Wiederverbinden; Ende-zu-Ende zu zweit | `tools/mp_check.sh` (`MP OK`, 11 Messwerte, ~104 s), Render `85_multiplayer_zwei_spieler` |
+| T110-Nachtrag | Sichtbarkeit über Farbpixel (Bild mit/ohne Figur), Gegenprobe versenkte Figur, `MP_HIDE=1` muss rot werden; Render auf ebenem Grund (14,2°) | `mp_check.sh` |
+| T113 | Netz-Lesen im eigenen Thread, unabhängig von der Bildrate | `tools/net_rate_check.sh` (5 fps + 1,5-s-Pause: nichts verloren/doppelt, Netz ≤ 3 ms, angewendet Median 140–170 ms) |
+| T114 | Eine Wahrheit je Welt: `lease.json`, der Hub hält die Stufe-1-Sperre, Hash-Prüfung vor jedem Schreiben | `cross_write_test.py` |
+| T115 | Verbinden bietet nur die Datei dieser Welt an (Seed/Weltform geprüft), Dirty-Marke bei jedem Speichern, Datei je Server und Welt | `join_check.sh` |
+| T116 | `rev` je Welt, `If-Match`, `renew` ohne Token = 410, `history/` zeitbasiert ausgedünnt | `rev_test.py`, `join_check.sh` |
+| T117 | Zellschlüssel vom Client, `replace` atomar, Statik (`wall_below`), Feldtypen, Eigentum `name#kurzid`, Gemeinschaftsbau; `modules.json` aus dem Spiel | `t117_test.py` (~35 Prüfungen), `mp_check.sh` (Ersetzen bei A und B) |
+| T117-Nachtrag | `hub_test.py` prüft verschiedene Module gleicher Art auf einer Zelle: `wall` gegen `stonewall` rot 0 → ein ok; rot 0 gegen rot 2 → ein ok; rot 0 und rot 1 → beide ok | `hub_test.sh` |
+| T118 | `pending_ops`: bestätigte Module überleben einen Konflikt (erneut angewandt, bei Kollision Rückzug mit Materialrückgabe); Ticker und Speichern gehärtet (Fehlerzähler, nach 3 Fehlern keine neuen Joins) | `t118_test.py`, `tools/retract_check.sh` |
+| T119 | Hub-Identität am Token (`owner: "hub"`), Name „Hub" reserviert, `/meta` liefert `hub: true`, Menümeldung „über Mitspielen verbinden" | `t119_test.py`, `tools/hub_world_check.sh` |
+| T120 | Fehlt `cell`, rechnet der Hub den Schlüssel selbst (Versionsversatz); ungültiges `cell` bleibt ein Fehler | `t117_test.py`, `tools/cell_key_check.sh` (64 Fälle, Spiel == Hub, auch Rundungskanten) |
+
+Tests im Server-Repo: `tools/hub_test.sh`, `cross_write_test.py`, `rev_test.py`, `t117_test.py`, `t118_test.py`, `t119_test.py` (alle starten eigene Dienste auf Wegwerf-Daten, Welt testwelt/test).
+
+## Betrieb (wichtig vor dem Spielen mit Mitspielern)
+
+- **Beide Dienste neu starten** (`server.py` und `hub.py`), sobald sich der Server-Code ändert. `modules.json` muss im Server-Verzeichnis liegen. Ändert sich ein Rezept im Spiel:
+  `godot --headless --path . --script res://tools/export_modules.gd -- <pfad>/modules.json`, Datei ins Server-Repo, Hub neu starten.
+- **Alte Clients ohne `If-Match` bekommen beim Hochladen 428** (T116); Clients ohne `cell` gehen dank T120 weiter.
+- **Eine Welt nie zugleich in Stufe 1 und im Hub spielen:** solange der Hub läuft, hält er die Sperre (T114/T119). `tools/join_check.sh` deshalb gegen einen eigenen Server fahren
+  (`PROCWORLD_URL=http://127.0.0.1:<port>`), nicht gegen die Welt, die der Hub hält.
+- Nach hartem Abbruch des Hubs wartet ein neuer Hub bis zu 60 s auf die alte Sperre (neues Token), danach geht es; `systemctl stop` gibt sie sofort frei.
+
+## Grenzen (bewusst oder gemessen)
+
+- **Latenz am Bild-Client:** angewendet wird im Hauptthread, also frühestens im nächsten Bild; bei 5 fps (200 ms) sind 150 ms nicht für jede Nachricht möglich. Netzlaufzeit selbst: ~1–5 ms (Loopback gemessen, nicht über Tailscale).
+- **Laufzeit von `mp_check.sh`:** 102–104 s bei einer Grenze von 120 s (T111). Bei gleichzeitiger fremder CPU-Last (ein parallel laufendes `tests/run_tests.gd`) riss ein Lauf die Zeitgrenze; kein Fehler im Code, aber wenig Luft.
+- **Test-Umgebung:** alles lief auf 127.0.0.1 mit Software-Rendering (llvmpipe), die Hub-Läufe gegen Wegwerf-Daten. Nicht gemessen: echtes Netz (Tailscale), echte Grafikhardware, mehr als zwei Clients im Spiel.
+- **Statik:** nur `needs: wall_below`, beim Setzen und nach `replace`. Der Abriss einer tragenden Wand bleibt wie im Spiel erlaubt. Mit den echten Rezepten lässt sich „replace lässt die Decke schweben" nicht auslösen (Tür/Fenster sind Wandmodule); der Test nimmt dafür eine Testliste mit einem Ersatzmodul ohne Wand-Art.
+- **Zellschlüssel:** `rot % 2` gilt nur bei Wänden (bei Böden würde sonst dieselbe Zelle mit anderer Drehung zweimal belegbar); das weicht vom Wortlaut von T117 ab. Altstände ohne `cell` blockieren im Hub nichts (der Client prüft lokal).
+- **Eigentum:** die Kurzkennung liegt in `user://join.cfg`, nicht im Spielstand. Gehen die Datei oder der Rechner verloren, sind eigene Module nicht mehr abreißbar. Clients ohne Kennung bekommen eine Sitzungskennung (`s…`).
+- **Kreaturen, Inventar, Karte, Wetter** sind nicht synchronisiert (wie in `docs/multiplayer-stufe2.md` entschieden); Stufe 3 ist nicht begonnen.
+- **Offline-Spiel im Hub:** lokale Bauten der Offline-Zeit gehen beim Wiederverbinden verloren (Hinweis im HUD, nicht im Menü).
+- T118 ersetzt das Verhalten aus T114: bei abweichender `save.json` wird jetzt **zusammengeführt**, nicht verworfen; kollidierende Operationen werden zurückgenommen.
+
+## Offen
+
+- **Dennis' Abnahme von T114–T120** (er prüft T119 gerade), insbesondere im Betrieb auf 100.73.221.90 mit echten Mitspielern über Tailscale.
+- Noch nicht geprüft: lange Sitzungen (Speicher des Hubs, Größe von `save.json`), drei und mehr gleichzeitige Spieler im Spiel (der Test fährt zwei Godot-Clients plus zwei Hilfsspieler), Verhalten bei Paketverlust/Verbindungsabbruch mitten in einem `replace`.
+- Der `reconnect`-Pfad verwirft lokale Offline-Bauten ohne Rückfrage (siehe Grenzen).
+- Vorschläge, noch ohne Ticket: Hinweis „lokale Bauten gehen verloren" vor dem Wiederverbinden im Menü; Hub-Metriken (Spieler, Module, Speicherfehler) auf `/health`; Zellschlüssel für Altmodule beim Laden nachrechnen.
