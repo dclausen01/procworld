@@ -3680,7 +3680,13 @@ Abnahme:
   Bericht).
 
 
-## T126 — „Kleine Welt" aus dem Menü nehmen (Dennis, 23.11.2026)
+## T126 — ENTFALLEN (Dennis, 23.11.2026): „kleine Welt" bleibt
+
+Entscheidung: Die Voreinstellung „Klein (1,1 km)" **bleibt im Menü und im Code**,
+so wie sie ist. Der Nutzen (schnelles Testgelände, kleine Welt für schwache
+Rechner) wiegt mehr als ein aufgeräumtes Menü. Keine Umsetzung.
+
+Ursprünglicher Text zur Nachvollziehbarkeit:
 
 Wunsch: Die Voreinstellung „Klein (1,1 km)" verschwindet, weil das große
 Weltmodell mit Kacheln und Nachladen im Betrieb gut funktioniert.
