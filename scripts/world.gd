@@ -469,6 +469,7 @@ func _start_menu() -> void:
 		Savegame.adopt_gen(pending_save, config)   # T88
 		config.world_seed = int(pending_save["seed"])
 		config.ridge_soft = Savegame.gen_ridge_soft(pending_save)   # T77: alte Spielstaende behalten ihr Gelaende
+		config.peak_round = Savegame.gen_peak_round(pending_save)   # T103: ebenso die Gipfelform
 	else:
 		config.apply_preset([&"klein", &"archipel", &"archipel_gross"][preset.selected])   # T88
 		config.world_seed = Savegame.parse_seed(seed_edit.text)

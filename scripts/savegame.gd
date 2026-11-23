@@ -49,6 +49,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 	var gen := {}
 	for k in GEN_KEYS:
 		gen[k] = config.get(k)
+	gen["peak_round"] = config.peak_round   # T103: Gipfelrundung; aeltere Spielstaende ohne Feld haben spitze Gipfel (0)
 	gen["ridge_soft"] = config.ridge_soft   # T77: Gelaendeform; aeltere Spielstaende ohne Feld stammen von der steileren Welt (1,0)
 	return {
 		"version": SAVE_VERSION,
@@ -126,6 +127,10 @@ static func _migrate(d: Dictionary, from: int) -> Dictionary:
 ## T77: Gratstaerke, mit der die Welt des Spielstands erzeugt wurde (fehlt = 1,0: Gelaende wie vor T77, damit alte Bauten auf dem alten Gelaende stehen).
 static func gen_ridge_soft(d: Dictionary) -> float:
 	return float((d.get("gen", {}) as Dictionary).get("ridge_soft", 1.0))
+
+## T103: Gipfelrundung der Welt des Spielstands (fehlt = 0: Gelaende wie vor T103).
+static func gen_peak_round(d: Dictionary) -> float:
+	return float((d.get("gen", {}) as Dictionary).get("peak_round", 0.0))
 
 ## T88: Spielstand bestimmt die Weltform (Groesse, Aufloesung, Meeresanteil, Hoehe): uebernimmt die Parameter in `config`. false, wenn ein Schluessel fehlt.
 static func adopt_gen(d: Dictionary, config: WorldConfig) -> bool:

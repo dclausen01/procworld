@@ -19,6 +19,7 @@ var lake_map: LakeMap
 var _base: FastNoiseLite
 var _warp: FastNoiseLite
 var _ridge: FastNoiseLite
+var _ridge_soft: FastNoiseLite   ## T103: gleiches Gratrauschen mit nur 2 Oktaven (keine feinen Schneiden), fuer gerundete Kuppen
 var _crag: FastNoiseLite
 var _moist: FastNoiseLite
 
@@ -191,14 +192,17 @@ func _lazy_find_spawn() -> Vector2:
 	return best
 
 ## T77: Schwellen der Schroffheits-Zonen (Rauschen 0..1); die Gratstaerke ausserhalb liefert WorldConfig.ridge_soft
-const CRAG_LO := 0.62
-const CRAG_HI := 0.72
+const CRAG_LO := 0.66
+const CRAG_HI := 0.76
+const PEAK_CRAG_KEEP := 0.5   ## T103: in vollen Schroffzonen bleibt die Haelfte der Rundung aus
+const PEAK_DOME_AMP := 0.36   ## T103: Gratanteil gerundeter Kuppen ausserhalb schroffer Zonen (T77: 0,30)
 
 func _make_noise() -> void:
 	var s := config.world_seed
 	_base = _noise(s, 0.0016, FastNoiseLite.FRACTAL_FBM, 4)
 	_warp = _noise(s + 7, 0.0011, FastNoiseLite.FRACTAL_FBM, 2)
 	_ridge = _noise(s + 91, 0.0026, FastNoiseLite.FRACTAL_RIDGED, 4)
+	_ridge_soft = _noise(s + 91, 0.0026, FastNoiseLite.FRACTAL_RIDGED, 2)
 	_crag = _noise(s + 313, 0.0030, FastNoiseLite.FRACTAL_FBM, 2)
 	_moist = _noise(s + 4242, config.moisture_frequency, FastNoiseLite.FRACTAL_FBM, 3)
 
@@ -219,11 +223,17 @@ func h_at(x: float, z: float) -> float:
 	var wx := x + ox
 	var wz := z + oz
 	var cont := _base.get_noise_2d(wx, wz)
-	var rg := 1.0 - absf(_ridge.get_noise_2d(wx, wz))
-	rg = rg * rg
+	# T103: ausserhalb schroffer Zonen wird der Betrag |n| des Gratrauschens am Nulldurchgang gerundet (sqrt(n^2 + e^2) - e): Kuppen statt Gratschneiden
+	var rn := _ridge.get_noise_2d(wx, wz)
+	var crag := smoothstep(lerpf(0.62, CRAG_LO, config.peak_round), lerpf(0.72, CRAG_HI, config.peak_round), _crag.get_noise_2d(wx, wz) * 0.5 + 0.5)
+	var rn_soft := _ridge_soft.get_noise_2d(wx, wz)
+	var round_w := config.peak_round * (1.0 - PEAK_CRAG_KEEP * crag)   # in schroffen Zonen nur teilweise gerundet
+	var an := absf(lerpf(rn, rn_soft, round_w))
+	var rg := 1.0 - an
+	# T103: Profil quer zum Grat: spitz (rg^2, steilste Stelle oben) gegen Kuppe (1-(1-rg)^2, flach oben, steil am Fuss)
+	rg = lerpf(rg * rg, 1.0 - (1.0 - rg) * (1.0 - rg), round_w)
 	# T77: Berge sind ueberwiegend sanfter (Grat-Anteil SOFT_RIDGE); nur in `crag`-Zonen bleibt der volle, schroffe Grat
-	var crag := smoothstep(CRAG_LO, CRAG_HI, _crag.get_noise_2d(wx, wz) * 0.5 + 0.5)
-	rg = rg * lerpf(config.ridge_soft, 1.0, crag)
+	rg = rg * lerpf(lerpf(config.ridge_soft, maxf(config.ridge_soft, PEAK_DOME_AMP), config.peak_round), 1.0, crag)   # T103: gerundete Kuppen duerfen hoeher werden als die Gratreste von T77
 	var mask := smoothstep(-0.15, 0.50, cont)
 	return cont * 70.0 + 30.0 + rg * 200.0 * mask
 
@@ -307,6 +317,37 @@ func height_at(x: float, z: float) -> float:
 
 ## T77: Steigungskennzahlen ueber alle Landzellen (Hoehe > Wasserstand), Gefaelle aus zentralen Differenzen:
 ## {land_cells, over45 (Anteil mit Gefaelle > 1,0), over60 (> tan 60 Grad), max_h}
+## T103: Hochlagen (> min_h): Anteil der Flaeche mit Gefaelle > 55 Grad und mittlere Kruemmung (|Laplace| in 1/m) an den Gipfeln (lokale Maxima im 7x7-Fenster).
+func highland_stats(min_h: float = 140.0) -> Dictionary:
+	var n := config.resolution
+	var high := 0
+	var steep := 0
+	var peaks := 0
+	var curv := 0.0
+	var tan55 := tan(deg_to_rad(55.0))
+	for j in range(3, n - 3):
+		for i in range(3, n - 3):
+			var h := heights[j * n + i]
+			if h <= min_h:
+				continue
+			high += 1
+			var gx := (heights[j * n + i + 1] - heights[j * n + i - 1]) / (2.0 * cell)
+			var gz := (heights[(j + 1) * n + i] - heights[(j - 1) * n + i]) / (2.0 * cell)
+			if sqrt(gx * gx + gz * gz) > tan55:
+				steep += 1
+			var is_peak := true
+			for dj in range(-3, 4):
+				for di in range(-3, 4):
+					if heights[(j + dj) * n + i + di] > h:
+						is_peak = false
+						break
+				if not is_peak:
+					break
+			if is_peak:
+				peaks += 1
+				curv += absf(heights[j * n + i - 1] + heights[j * n + i + 1] + heights[(j - 1) * n + i] + heights[(j + 1) * n + i] - 4.0 * h) / (cell * cell)
+	return {"high_cells": high, "over55": float(steep) / maxf(float(high), 1.0), "peaks": peaks, "curvature": curv / maxf(float(peaks), 1.0)}
+
 func slope_stats() -> Dictionary:
 	var n := config.resolution
 	var land := 0

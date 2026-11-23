@@ -62,6 +62,7 @@ func _initialize() -> void:
 	_test_lake_edge()
 	_test_hand_view_shader()
 	await _test_map_live_marker()
+	_test_round_peaks()
 	_test_variety()
 	_test_door_press()
 	_test_bevel()
@@ -298,11 +299,12 @@ func _test_player_slope_limit() -> void:
 	for j in range(8, n - 8, 3):
 		for i in range(8, n - 8, 3):
 			var h := f.heights[j * n + i]
-			if h < f.water_level + 2.0:
-				continue
+			if h < f.water_level + 2.0 or f.lake_map.lake_id[j * n + i] >= 0 or f.water_surface_at((i - n * 0.5) * f.cell, (j - n * 0.5) * f.cell) > h - 2.0:
+				continue   # T103: nicht in/an einem Bergsee (Auftrieb wuerde den Spieler hochtragen)
 			for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 				var s := (f.heights[(j + int(d.y) * 2) * n + i + int(d.x) * 2] - h) / (2.0 * f.cell)
-				if s > 1.5 and s < 4.0 and s > best_s:
+				var far_s := (f.heights[(j + int(d.y) * 8) * n + i + int(d.x) * 8] - h) / (8.0 * f.cell)   # T103: Wand muss auf 8 Zellen anhalten (gerundete Kuppen laufen oben flach aus)
+				if s > 1.5 and s < 4.0 and far_s > 1.2 and s > best_s:
 					best_s = s
 					best = Vector2((i - n * 0.5) * f.cell, (j - n * 0.5) * f.cell)
 					dir = d
@@ -310,7 +312,7 @@ func _test_player_slope_limit() -> void:
 	var p := _player(f, best.x, best.y)
 	var h_start := p.position.y
 	# Blick in Wandrichtung: wish = Basis(UP, yaw) * (0,0,-1)
-	p.yaw = atan2(-dir.x, dir.y)
+	p.yaw = atan2(-dir.x, -dir.y)   # T103: Vorzeichen (vorher lief der Spieler bei z-Waenden von der Wand weg)
 	for k in 240:
 		p.step(1.0 / 60.0, Vector2(0, 1), false, true)
 	var climbed := p.position.y - h_start
@@ -472,6 +474,22 @@ func _flat_spot(f: HeightField) -> Vector2:
 			if ok:
 				return Vector2(x, z)
 	return Vector2(50, -80)
+
+## T103: ebene Stelle fuer Tests mit Zielen vor (+z) und neben dem Spieler (z -2..+5 m, x +-5 m, hoechstens 0,5 m Hoehenunterschied).
+func _flat_spot_wide(f: HeightField) -> Vector2:
+	for r in range(0, 500, 10):
+		for a in 16:
+			var x := snappedf(cos(a / 16.0 * TAU) * r, 2.0)
+			var z := snappedf(sin(a / 16.0 * TAU) * r, 2.0)
+			var ok := f.height_at(x, z) > f.water_level + 4.0
+			for dz in range(-2, 6, 1):
+				for dx in range(-5, 6, 1):
+					if not ok:
+						break
+					ok = absf(f.height_at(x + dx, z + dz) - f.height_at(x, z)) < 0.5
+			if ok:
+				return Vector2(x, z)
+	return _flat_spot(f)
 
 func _test_gait() -> void:
 	var f := _field(1337)
@@ -656,9 +674,9 @@ func _isolated(g: Gathering, kind: StringName) -> int:
 	for id in g.kinds.size():
 		if g.kinds[id] != kind:
 			continue
-		var alone := true
+		var alone := true   # T103: Abstand in der Ebene (wie nearest_ready), an Steilwaenden liegen Knoten uebereinander
 		for o in g.kinds.size():
-			if o != id and g.positions[o].distance_to(g.positions[id]) < 12.0:
+			if o != id and Vector2(g.positions[o].x - g.positions[id].x, g.positions[o].z - g.positions[id].z).length() < 12.0:
 				alone = false
 				break
 		if alone:
@@ -1079,7 +1097,7 @@ func _test_alignment() -> void:
 	var v := _vegetation(1337)
 	# Verteilung und Anzahl wie vor T17
 	# Baeume/Gras unveraendert; Felsen/Buesche seit T22 in Gruppen (Groessenordnung wie vorher: 2763 / 579)
-	_expect(v.tree_xf.size() == 663 and v.grass_xf.size() == 18012 and v.rock_xf.size() == 3196 and v.bush_xf.size() == 1975,   # T98: Randstreifen gedeckelt (vorher 700 / 12889 / 3026 / 971); T77: sanfteres Gelaende (vorher 443 / 7699 / 2840 / 592): mehr bewachsbare Flaeche
+	_expect(v.tree_xf.size() == 583 and v.grass_xf.size() == 15714 and v.rock_xf.size() == 3311 and v.bush_xf.size() == 1899,   # T103: gerundete Gipfel (vorher 663 / 18012 / 3196 / 1975); T98: Randstreifen gedeckelt (vorher 700 / 12889 / 3026 / 971); T77: sanfteres Gelaende (vorher 443 / 7699 / 2840 / 592): mehr bewachsbare Flaeche
 		"Anzahl geaendert: B%d F%d Bu%d G%d" % [v.tree_xf.size(), v.rock_xf.size(), v.bush_xf.size(), v.grass_xf.size()])
 	var worst := {}
 	for kind in ["tree", "rock", "bush", "grass"]:
@@ -4885,6 +4903,7 @@ func _test_variety() -> void:
 func _test_gentle_terrain() -> void:
 	var old_cfg := WorldConfig.new()
 	old_cfg.ridge_soft = 1.0
+	old_cfg.peak_round = 0.0   # T103: Gelaende wie vor T77 (spitz, steil)
 	var old_f := _field_from(old_cfg)
 	var new_f := _field(1337)
 	var so := old_f.slope_stats()
@@ -7156,7 +7175,7 @@ func _test_crosshair() -> void:
 	root.size = Vector2i(1280, 720)
 	await _settle(2)
 	var f := _field(1337)
-	var s := _flat_spot(f)
+	var s := _flat_spot_wide(f)
 	var rig := _input_rig(f, snappedf(s.x, 2.0), snappedf(s.y, 2.0))
 	var player: PlayerController = rig["player"]
 	var b: Builder = rig["builder"]
@@ -7245,6 +7264,9 @@ func _test_crosshair() -> void:
 	_expect(not g.is_ready(idd), "T54-N: naechster Busch auf dem Strahl nicht geerntet")
 	# Zielgenauigkeit: groesster Winkel neben der Mitte, bei dem der Busch noch Ziel ist (2 m und 3 m Abstand)
 	var tol := {}
+	for nid in g.kinds.size():   # T103: echte Knoten in der Naehe (Gelaende bestimmt, wo welche stehen) stoeren die Winkelmessung nicht
+		if Vector2(g.positions[nid].x - feet.x, g.positions[nid].z - feet.z).length() < 10.0:
+			g.regrow_at[nid] = 1e9
 	for dist in [2.0, 3.0]:
 		var pe := Vector3(feet.x, f.height_at(feet.x, feet.z + dist), feet.z + dist)
 		g._add(&"fiber", pe, bush_idx)
@@ -7751,3 +7773,33 @@ func _test_creature_attack() -> void:
 		c2.advance(dt, Vector3(INF, 0, INF), [])
 	_expect(winding and ev2.is_empty() and vit2.hearts == Vitals.MAX_HEARTS, "T100: Abbruch durch Treffer (Ausholen %s, Schlaege %d, Herzen %d)" % [winding, ev2.size(), vit2.hearts])
 	print("INFO T100: Ausholen beginnt %.2f s, Schlag %.2f s (Vorwarnung %.2f s), Neigung vor Treffer %.2f rad (Soll >= 0,4), ausserhalb des Angriffs %.3f rad, Treffer %d / Schlaege %d" % [t_start, t_strike, t_strike - t_start, max_tilt_before, max_tilt_after, hurt_frames, strikes_seen])
+
+
+## T103: gerundete Gipfel: Anteil > 55 Grad in Hochlagen (> 140 m) sinkt um mindestens 30 %, bleibt > 0; Kruemmung der Gipfel nimmt ab; Wanderbarkeit (T77) mindestens gleich;
+## Spielstaende ohne Feld behalten spitze Gipfel.
+func _test_round_peaks() -> void:
+	var old_cfg := WorldConfig.new()
+	old_cfg.peak_round = 0.0
+	var old_f := _field_from(old_cfg)
+	var new_f := _field(1337)
+	var so := old_f.highland_stats()
+	var sn := new_f.highland_stats()
+	var drop: float = 1.0 - float(sn["over55"]) / float(so["over55"])
+	_expect(drop >= 0.30 and sn["over55"] > 0.0, "T103: Anteil > 55 Grad in Hochlagen %.1f %% -> %.1f %% (Rueckgang %.0f %%, gefordert >= 30 %%, > 0)" % [so["over55"] * 100.0, sn["over55"] * 100.0, drop * 100.0])
+	_expect(sn["curvature"] < so["curvature"] * 0.8, "T103: Gipfelkruemmung %.3f -> %.3f /m" % [so["curvature"], sn["curvature"]])
+	var sec_old := WalkProbe.sectors(old_f, old_f.find_spawn())
+	var sec_new := WalkProbe.sectors(new_f, new_f.find_spawn())
+	var walk_ok := sec_new.size() == 5
+	var parts := []
+	for k in sec_new.size():
+		walk_ok = walk_ok and float(sec_new[k]["reach"]) >= float(sec_old[k]["reach"]) - 1.0 and float(sec_new[k]["reach"]) >= 300.0
+		parts.append("%.0f/%.0f" % [sec_old[k]["reach"], sec_new[k]["reach"]])
+	_expect(walk_ok, "T103: Wanderbarkeit (vorher/nachher je Sektor, m): %s" % ", ".join(parts))
+	_expect(old_f.heights != new_f.heights and new_f.highland_stats()["high_cells"] > 0, "T103: Gelaende unveraendert")
+	# Spielstand: neu speichert die Rundung, alt (ohne Feld) = 0
+	var w := _sg_world(1337)
+	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], w["inv"], w["b"], w["g"])
+	var old_save: Dictionary = d.duplicate(true)
+	(old_save["gen"] as Dictionary).erase("peak_round")
+	_expect(is_equal_approx(Savegame.gen_peak_round(d), 1.0) and is_equal_approx(Savegame.gen_peak_round(old_save), 0.0), "T103: Gipfelform im Spielstand (%.1f / alt %.1f)" % [Savegame.gen_peak_round(d), Savegame.gen_peak_round(old_save)])
+	print("INFO T103: Hochlagen %d -> %d Zellen, > 55 Grad %.1f %% -> %.1f %% (%.0f %%), Gipfelkruemmung %.3f -> %.3f /m, Gipfel %d -> %d" % [so["high_cells"], sn["high_cells"], so["over55"] * 100.0, sn["over55"] * 100.0, drop * 100.0, so["curvature"], sn["curvature"], so["peaks"], sn["peaks"]])
