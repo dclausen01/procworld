@@ -3381,3 +3381,43 @@ Abnahme:
 - Ein zweiter Server kann eine Kopie einer Welt übernehmen: Spielstand nach
   `data/<welt>/save.json` legen, Server starten, Client verbindet sich, Welt ist
   identisch (Seed, Module, Spielzeit — Zahlen im Bericht).
+
+
+# M17 — Nachträge aus der Abnahme von T110/T111 (23.11.2026)
+
+## T110-Nachtrag — Sichtbarkeit statt Blickfeld
+
+Befund der Abnahme: Der Test meldet „beide Figuren im Blickfeld (2 von 2)", aber
+im Render `85_multiplayer_zwei_spieler.png` ist **nur eine** Figur zu sehen —
+Cleos Körper steckt im Hang, nur das Namensschild schwebt davor. Der Test prüft
+die Projektion, nicht das Bild, und ist damit an dieser Stelle aussagelos.
+
+Ziel: Zwei Mitspieler sind im Bild als **Figuren** erkennbar, nicht nur als
+Namensschild.
+
+Abnahme:
+- Test zählt **Farbpixel der Figur** im Bild (je Spieler eine eigene Farbe,
+  mindestens 300 Pixel zusammenhängend) — nicht Frustum-Mitgliedschaft.
+- Gegenprobe: Figur hinter dem Hang → Test muss rot werden (er wird einmal mit
+  absichtlich verdeckter Figur gefahren).
+- Neuer Render `85_multiplayer_zwei_spieler.png` mit **beiden** Figuren sichtbar
+  auf gangbarem Grund, Namensschilder lesbar, Chatzeile im Bild.
+- Der Spawnpunkt für den Render liegt auf flachem Grund (Neigung < 15°), nicht am
+  Steilhang.
+
+## T113 — Netz-Lesen unabhängig von der Bildrate
+
+Befund: Bei Client B (Software-Rendering, ~1,5 s längste Bildpause) kam ein Modul
+erst nach **609 ms** an, während die reine Netzlaufzeit **0,7 ms** beträgt. Der
+Client liest den Socket nur einmal pro Bild — auf schwacher Hardware wird die
+Verzögerung damit von der Framerate bestimmt, nicht vom Netz.
+
+Ziel: Ankommende Nachrichten werden verarbeitet, auch wenn das Bild hängt.
+
+Abnahme:
+- Test: Client mit künstlich gedrosselter Bildrate (5 fps) bekommt ein Modul
+  innerhalb von 150 ms nach Absenden (vorher 609 ms bei 1,5-s-Pausen).
+- Gemessen werden zwei Zahlen: Netzlaufzeit (unverändert klein) und
+  Ankunft-zu-Anwenden; beide im Bericht.
+- Kein Verlust und keine Verdopplung von Nachrichten bei 5 fps (Zählung im Test).
+- Spiel bleibt bedienbar (keine Blockade, längste Bildpause wächst nicht).
