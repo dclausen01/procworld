@@ -72,7 +72,7 @@ func _initialize() -> void:
 	var calls_off := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 	var spring_off: Image = await shot()
 	fl.visible = true
-	wt.force_season(21.0)
+	wt.force_season(Seasons.mid(3))
 	await frames(3)
 	var winter: Image = await shot()
 	winter.save_png("res://renders/56_flowers_winter.png")

@@ -371,10 +371,10 @@ func _test_time_of_day() -> void:
 	tod.hour = 21.0
 	_expect(sky.sky_top_color.get_luminance() < top_day.get_luminance() * 0.2, "Himmel folgt nicht")
 	_expect(env.ambient_light_energy < 0.35 and env.ambient_light_energy > 0.1, "Umgebungslicht nachts nicht im Mondlicht-Bereich: %.2f" % env.ambient_light_energy)
-	# T41: Tageslaenge 7200 s (+-1 %), Start 09:00, Sonnenhoechststand 13:00 +- 1 h
+	# T41/T147: Tageslaenge 3600 s (+-1 %), Start 09:00, Sonnenhoechststand 13:00 +- 1 h
 	var fresh := TimeOfDay.new()
 	_expect(is_equal_approx(fresh.hour, 9.0), "T41: Startzeit nicht 09:00")
-	_expect(absf(24.0 / fresh.hours_per_second - 7200.0) <= 72.0, "T41: Tageslaenge %.0f s" % (24.0 / fresh.hours_per_second))
+	_expect(absf(24.0 / fresh.hours_per_second - 3600.0) <= 36.0, "T41: Tageslaenge %.0f s" % (24.0 / fresh.hours_per_second))
 	var best_h := 0.0
 	var best_e := -2.0
 	for i in 240:
@@ -383,12 +383,12 @@ func _test_time_of_day() -> void:
 			best_e = tod.elevation(hh)
 			best_h = hh
 	_expect(absf(best_h - 12.0) <= 1.5, "T41: Hoechststand um %.1f h" % best_h)
-	# Simulierter Lauf: 7200 Echtsekunden in 0,1-s-Schritten = genau ein Tag
+	# Simulierter Lauf: 3600 Echtsekunden in 0,1-s-Schritten = genau ein Tag
 	var sim := TimeOfDay.new()
 	sim.hour = 9.0
-	for i in 72000:
+	for i in 36000:
 		sim.hour = sim.hour + sim.hours_per_second * 0.1
-	_expect(absf(sim.hour - 9.0) < 0.01 or absf(sim.hour - 9.0 - 24.0) < 0.01 or absf(sim.hour - 9.0 + 24.0) < 0.01, "T41: nach 7200 s nicht wieder 09:00 (%.3f)" % sim.hour)
+	_expect(absf(sim.hour - 9.0) < 0.01 or absf(sim.hour - 9.0 - 24.0) < 0.01 or absf(sim.hour - 9.0 + 24.0) < 0.01, "T41: nach 3600 s nicht wieder 09:00 (%.3f)" % sim.hour)
 	print("INFO T41: Tag = %.0f s, Hoechststand der Sonne bei %.1f h (Tilt), Start %.1f h" % [24.0 / fresh.hours_per_second, best_h, fresh.hour])
 	fresh.free()
 	sim.free()
@@ -4941,12 +4941,12 @@ func _test_gentle_terrain() -> void:
 
 ## T76: Saisonale Rohstoffe: nur in ihrer Jahreszeit erntbar, getrennt vom Grundlimit, je ein Rezept (nie Stufe 0-3), Jahreszeit als Grund.
 func _test_seasonal_materials() -> void:
-	var mids := {&"resin": 3.0, &"honey": 9.0, &"mushroom": 15.0, &"ice": 21.0}
+	var mids := {&"resin": Seasons.mid(0), &"honey": Seasons.mid(1), &"mushroom": Seasons.mid(2), &"ice": Seasons.mid(3)}
 	var ok := true
 	for m in mids:
 		for other in mids:
 			ok = ok and (Seasons.available(m, mids[other]) == (m == other))
-	_expect(ok and Seasons.available(&"wood", 21.0) and Seasons.available(&"wax", 21.0), "T76: Verfuegbarkeit je Jahreszeit")
+	_expect(ok and Seasons.available(&"wood", Seasons.mid(3)) and Seasons.available(&"wax", Seasons.mid(3)), "T76: Verfuegbarkeit je Jahreszeit")
 	# Ernte ueber die vier Jahreszeiten
 	var w := _sg_world(1337)
 	var g: Gathering = w["g"]
@@ -4999,15 +4999,15 @@ func _test_seasonal_materials() -> void:
 	var uh := b.place(&"beehive", Vector3(ox - 3.0, h, oz), 0)
 	b.tick_hives(8.0, 1.0, false)
 	_expect(b.hive_honey(uh) == 0, "T76: Honig ausserhalb des Sommers")
-	b.tick_hives(8.0, 2.0, true)
-	_expect(b.hive_honey(uh) == 2 and is_equal_approx(float(b.piece_by_uid(uh)["honey"]), 2.0), "T76: Honig nach 8 Sommerstunden %.2f" % float(b.piece_by_uid(uh).get("honey", -1.0)))
+	b.tick_hives(16.0, 2.0, true)
+	_expect(b.hive_honey(uh) == 2 and is_equal_approx(float(b.piece_by_uid(uh)["honey"]), 2.0), "T76/T147: Honig nach 16 Sommerstunden %.2f" % float(b.piece_by_uid(uh).get("honey", -1.0)))
 	b.tick_hives(100.0, 2.0, true)
 	_expect(float(b.piece_by_uid(uh)["honey"]) == Builder.HONEY_CAP, "T76: Honigkappe")
 	b.inventory.items = {}
 	b.collect_hive(uh)
 	_expect(b.inventory.count(&"honey") == 3 and b.hive_honey(uh) == 0 and b.inventory.count(&"wax") == 5, "T76: Honig sammeln (Honig %d, Wachs %d)" % [b.inventory.count(&"honey"), b.inventory.count(&"wax")])
 	# Spielstand: Honig im Korb
-	b.tick_hives(4.0, 1.0, true)
+	b.tick_hives(8.0, 1.0, true)
 	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], b.inventory, b, g)
 	var w2 := _sg_world(1337)
 	_expect(Savegame.apply(Savegame.parse(Savegame.to_text(d))["data"], w2["pl"], w2["tod"], w2["inv"], w2["b"], w2["g"]) == "" and is_equal_approx(float((w2["b"] as Builder).piece_by_uid(uh)["honey"]), 1.0), "T76: Honig im Spielstand")
@@ -5216,11 +5216,11 @@ func _test_flower_patches() -> void:
 	fl._scatter()
 	var st := fl.patch_stats()
 	var n := fl.xf.size()
-	var winter := Seasons.bloom(21.0)
+	var winter := Seasons.bloom(Seasons.mid(3))
 	var v_win := Flowers.visible_count(n, winter)
-	var v_spr := Flowers.visible_count(n, Seasons.bloom(3.0))
-	var v_sum := Flowers.visible_count(n, Seasons.bloom(9.0))
-	var v_aut := Flowers.visible_count(n, Seasons.bloom(15.0))
+	var v_spr := Flowers.visible_count(n, Seasons.bloom(Seasons.mid(0)))
+	var v_sum := Flowers.visible_count(n, Seasons.bloom(Seasons.mid(1)))
+	var v_aut := Flowers.visible_count(n, Seasons.bloom(Seasons.mid(2)))
 	_expect(v_win == 0 and v_spr == n and v_sum == n, "T73: Winter %d, Fruehling %d, Sommer %d von %d" % [v_win, v_spr, v_sum, n])
 	_expect(v_aut > n * 0.2 and v_aut < n * 0.5, "T73: Herbst %d von %d (erwartet ca. 35 %%)" % [v_aut, n])
 	# Verteilung: vorher 30,9 % kahle Zellen (Schwellen 0,5/0,64, Dichte 0,9): jetzt deutlich mehr; Anzahl bleibt im Rahmen von T34
@@ -5535,11 +5535,11 @@ func _test_season_switch_cover() -> void:
 	_expect(Weather.advance_switch(1.0, -1, 5.0 / 60.0) < 0.1 and Weather.advance_switch(1.0, -1, 10.0 / 60.0) == 0.0, "T67: Abtauen %.2f nach 5 min" % Weather.advance_switch(1.0, -1, 5.0 / 60.0))
 	_expect(Weather.advance_switch(0.0, 1, 20.0 / 60.0) == 1.0 and Weather.advance_switch(0.4, 0, 1.0) == 0.4, "T67: Aufbau/Neutral")
 	# Winter -> Herbst
-	var a := _season_wt(18)   # Tag 18 = Jahrestag 21 = Wintermitte
+	var a := _season_wt(9)   # Tag 9 = Jahrestag 10,5 = Wintermitte (T147)
 	var wt: Weather = a[0]
 	var td: TimeOfDay = a[1]
 	wt.snow_cover = 1.0
-	td.day = 12               # Jahrestag 15 = Herbstmitte
+	td.day = 6                # Jahrestag 7,5 = Herbstmitte (T147)
 	var c5 := -1.0
 	for i in 10:
 		wt._process(1.0 / 60.0)
@@ -5547,7 +5547,7 @@ func _test_season_switch_cover() -> void:
 			c5 = wt.snow_cover
 	_expect(c5 < 0.1 and wt.snow_cover == 0.0 and wt.cover_mode == 0, "T67: Winter -> Herbst: nach 5 min %.3f, nach 10 min %.3f, Modus %d" % [c5, wt.snow_cover, wt.cover_mode])
 	# Herbst -> Winter: stetig aufbauen, kein Sprung von 0 auf 1
-	td.day = 18
+	td.day = 9
 	var last := 0.0
 	var max_step := 0.0
 	var c10 := 0.0
@@ -5672,7 +5672,7 @@ func _test_wax_seasons() -> void:
 	root.add_child(ui)
 	ui.setup(inv, b, player, null)
 	var rates := {}
-	var mids := {"Fruehling": 3.0, "Sommer": 9.0, "Herbst": 15.0, "Winter": 21.0}
+	var mids := {"Fruehling": Seasons.mid(0), "Sommer": Seasons.mid(1), "Herbst": Seasons.mid(2), "Winter": Seasons.mid(3)}
 	var parts := []
 	for nm in mids:
 		var sd: float = mids[nm]
@@ -5687,9 +5687,9 @@ func _test_wax_seasons() -> void:
 			_expect(ui.hive_text().contains("doppelt"), "T65: HUD im Sommer: '%s'" % ui.hive_text())
 		if nm == "Fruehling":
 			_expect(ui.hive_text() == "", "T65: HUD im Fruehling: '%s'" % ui.hive_text())
-	_expect(is_zero_approx(rates["Winter"]) and is_equal_approx(rates["Fruehling"], 0.5) and is_equal_approx(rates["Herbst"], 0.5) and is_equal_approx(rates["Sommer"], 1.0), "T65: Raten %s" % ", ".join(parts))
-	# Jahreszeitgrenzen: letzter Herbsttag 17,99 normal, erster Wintertag 18,0 null
-	_expect(Seasons.wax_factor(17.99) == 1.0 and Seasons.wax_factor(18.0) == 0.0 and Seasons.wax_factor(23.99) == 0.0 and Seasons.wax_factor(24.0) == 1.0, "T65: Jahreszeitgrenzen")
+	_expect(is_zero_approx(rates["Winter"]) and is_equal_approx(rates["Fruehling"], 0.25) and is_equal_approx(rates["Herbst"], 0.25) and is_equal_approx(rates["Sommer"], 0.5), "T65: Raten %s" % ", ".join(parts))
+	# Jahreszeitgrenzen: letzter Herbsttag 8,99 normal, erster Wintertag 9,0 null
+	_expect(Seasons.wax_factor(8.99) == 1.0 and Seasons.wax_factor(9.0) == 0.0 and Seasons.wax_factor(11.99) == 0.0 and Seasons.wax_factor(12.0) == 1.0, "T65: Jahreszeitgrenzen")
 	# Kappe gilt im Sommer weiter; Winter waechst nichts und nimmt nichts weg
 	b.piece_by_uid(uh)["wax"] = 0.0
 	b.tick_hives(100.0, 2.0)
@@ -5729,10 +5729,10 @@ func _test_lights() -> void:
 	inv.items = {&"wood": 6, &"fiber": 2}
 	var uh := b.place(&"beehive", Vector3(ox - 3.0, h, oz), 0)
 	_expect(uh > 0 and b.hive_stock(uh) == 0, "T45: Bienenkorb (%s)" % b.message)
+	b.tick_hives(3.0)
+	_expect(b.hive_stock(uh) == 0, "T147: nach 3 h schon Wachs (%.2f)" % float(b.piece_by_uid(uh)["wax"]))
 	b.tick_hives(1.0)
-	_expect(b.hive_stock(uh) == 0, "T45: nach 1 h schon Wachs (%.2f)" % float(b.piece_by_uid(uh)["wax"]))
-	b.tick_hives(1.0)
-	_expect(b.hive_stock(uh) == 1, "T45: nach 2 h nicht 1 Wachs (%.2f)" % float(b.piece_by_uid(uh)["wax"]))
+	_expect(b.hive_stock(uh) == 1, "T147: nach 4 Spielstunden (10 Echtminuten) nicht 1 Wachs (%.2f)" % float(b.piece_by_uid(uh)["wax"]))
 	b.tick_hives(1000.0)
 	_expect(b.hive_stock(uh) == 5 and float(b.piece_by_uid(uh)["wax"]) == 5.0, "T45: Wachs nicht auf 5 begrenzt (%.2f)" % float(b.piece_by_uid(uh)["wax"]))
 	_expect(b.nearest_hive(Vector3(ox - 3.5, h, oz + 1.0)) == uh and b.nearest_hive(Vector3(ox - 3.0, h, oz + 6.0)) < 0, "T45: Sammelreichweite")
@@ -5782,14 +5782,14 @@ func _test_lights() -> void:
 	wb.place(&"workbench", Vector3(ox, h, oz), 0)
 	winv.items = {&"wood": 6, &"fiber": 2}
 	var wh := wb.place(&"beehive", Vector3(ox - 3.0, h, oz), 0)
-	wb.tick_hives(3.0)
+	wb.tick_hives(6.0)   # T147: 0,25 Wachs je Spielstunde -> 1,5
 	var d := _sg_capture(w)
 	var parsed := Savegame.parse(Savegame.to_text(d))
 	var c := _sg_world(1337)
 	var err := Savegame.apply(parsed["data"], c["pl"], c["tod"], c["inv"], c["b"], c["g"])
 	_expect(err == "" and absf(float((c["b"] as Builder).piece_by_uid(wh)["wax"]) - 1.5) < 0.001, "T45: Wachs im Spielstand (%s, %s)" % [err, str((c["b"] as Builder).piece_by_uid(wh).get("wax"))])
 	tod.free()
-	print("INFO T45: Fackel 1 Holz + 1 Faser; Wachs 0,5/h (1 je 2 Spielstunden = 10 Echtminuten), Korb fasst 5; Licht 13:00 aus, 22:00 an (Fackel %.1f, Kerze %.1f)" % [1.4, 0.5])
+	print("INFO T45: Fackel 1 Holz + 1 Faser; Wachs 0,25/h (1 je 4 Spielstunden = 10 Echtminuten, T147), Korb fasst 5; Licht 13:00 aus, 22:00 an (Fackel %.1f, Kerze %.1f)" % [1.4, 0.5])
 
 
 ## T56: Fackel stehend und an der Wand (eine Fackel, zwei Setzarten): Hoehe, keine Ueberlappung, Licht nachts, Kosten, Halt.
@@ -6916,54 +6916,54 @@ func _sun_times(sd: float) -> Dictionary:
 
 ## T47: Jahreszeiten (Kalender, Temperatur, Schneegrenze, Feuchte, Tageslaenge, Vegetationsfarbe, Niederschlagsart, Spielstand).
 func _test_seasons() -> void:
-	# Kalender: Tag 0 Fruehling, 6 Sommer, 12 Herbst, 18 Winter, 24 wieder Fruehling
+	# Kalender (T147): Tag 0 Fruehling, 3 Sommer, 6 Herbst, 9 Winter, 12 wieder Fruehling
 	var names := []
-	for d in [0, 6, 12, 18, 24]:
+	for d in [0, 3, 6, 9, 12]:
 		names.append(Seasons.season_name(Seasons.season_day(float(d) * 24.0 + 12.0)))
 	_expect(names == ["Fruehling", "Sommer", "Herbst", "Winter", "Fruehling"], "T47: Jahreszeitnamen %s" % str(names))
 	_expect(Seasons.season_name(Seasons.season_day(0.0)) == "Fruehling" and absf(Seasons.curve(Seasons.season_day(0.0))) < 1e-9, "T47: Spielbeginn nicht neutral (Mitte Fruehling)")
 	# Temperatur, Hoehe, Schneegrenze, Feuchte
-	var summer := 9.0
-	var winter := 21.0
+	var summer := Seasons.mid(1)
+	var winter := Seasons.mid(3)
 	_expect(Seasons.temperature(summer) - Seasons.temperature(winter) >= 25.0, "T47: Temperatur Sommer %.1f Winter %.1f" % [Seasons.temperature(summer), Seasons.temperature(winter)])
 	_expect(is_equal_approx(Seasons.temperature(summer, 200.0), Seasons.temperature(summer) - 1.3), "T47: Hoehenabnahme")
-	_expect(Seasons.snow_line(winter) <= Seasons.snow_line(summer) - 80.0 and Seasons.snow_line(summer) == 165.0 and Seasons.snow_line(3.0) == 165.0, "T47: Schneegrenze Winter %.0f Sommer %.0f" % [Seasons.snow_line(winter), Seasons.snow_line(summer)])
+	_expect(Seasons.snow_line(winter) <= Seasons.snow_line(summer) - 80.0 and Seasons.snow_line(summer) == 165.0 and Seasons.snow_line(Seasons.mid(0)) == 165.0, "T47: Schneegrenze Winter %.0f Sommer %.0f" % [Seasons.snow_line(winter), Seasons.snow_line(summer)])
 	var mmax := 0.0
-	for i in 480:
+	for i in 240:
 		mmax = maxf(mmax, absf(Seasons.moisture_shift(float(i) * 0.05)))
-	_expect(mmax <= 0.12 + 1e-9 and Seasons.moisture_shift(3.0) > 0.1 and Seasons.moisture_shift(15.0) > 0.1 and Seasons.moisture_shift(summer) < -0.1 and Seasons.moisture_shift(winter) < -0.1, "T47: Feuchte-Verschiebung (max %.3f)" % mmax)
+	_expect(mmax <= 0.12 + 1e-9 and Seasons.moisture_shift(Seasons.mid(0)) > 0.1 and Seasons.moisture_shift(Seasons.mid(2)) > 0.1 and Seasons.moisture_shift(summer) < -0.1 and Seasons.moisture_shift(winter) < -0.1, "T47: Feuchte-Verschiebung (max %.3f)" % mmax)
 	# Vegetationsfarbe
-	var ts := Seasons.veg_tint(3.0)
+	var ts := Seasons.veg_tint(Seasons.mid(0))
 	var tu := Seasons.veg_tint(summer)
-	var ta := Seasons.veg_tint(15.0)
+	var ta := Seasons.veg_tint(Seasons.mid(2))
 	var tw := Seasons.veg_tint(winter)
 	_expect(ts == Color(1, 1, 1), "T47: Fruehling nicht neutral (%s)" % str(ts))
 	_expect(_col_dist(tu, ta) > 0.15 and _col_dist(ta, tw) > 0.15 and _col_dist(tu, tw) > 0.15 and _col_dist(ts, tu) > 0.15, "T47: Toenungen Sommer/Herbst/Winter nicht deutlich verschieden")
 	var step_max := 0.0
-	for i in 480:
-		step_max = maxf(step_max, _col_dist(Seasons.veg_tint(float(i) * 0.05), Seasons.veg_tint(float(i) * 0.05 + 1.0)))
-	_expect(step_max <= 0.2, "T47: Toenung springt (%.3f je Tag)" % step_max)
-	var half := _col_dist(tu, Seasons.veg_tint(12.0)) / _col_dist(tu, ta)
-	_expect(half > 0.35 and half < 0.65 and Seasons.veg_tint(10.0) != ta and _col_dist(Seasons.veg_tint(15.0), ta) < 1e-6, "T47: Wechsel dauert nicht mehrere Tage (nach 3 von 6 Tagen %.2f des Weges)" % half)
+	for i in 240:
+		step_max = maxf(step_max, _col_dist(Seasons.veg_tint(float(i) * 0.05), Seasons.veg_tint(float(i) * 0.05 + 0.5)))
+	_expect(step_max <= 0.2, "T47: Toenung springt (%.3f je halben Tag)" % step_max)
+	var half := _col_dist(tu, Seasons.veg_tint(6.0)) / _col_dist(tu, ta)
+	_expect(half > 0.35 and half < 0.65 and Seasons.veg_tint(5.0) != ta and _col_dist(Seasons.veg_tint(Seasons.mid(2)), ta) < 1e-6, "T47: Wechsel dauert nicht mehrere Tage (nach 1,5 von 3 Tagen %.2f des Weges)" % half)
 	var periodic := true
 	for i in 100:
 		var s0 := float(i) * 0.37
-		periodic = periodic and Seasons.veg_tint(s0) == Seasons.veg_tint(s0 + 24.0) and is_equal_approx(Seasons.temperature(s0), Seasons.temperature(s0 + 24.0)) and is_equal_approx(Seasons.bloom(s0), Seasons.bloom(s0 + 24.0))
-	_expect(periodic, "T47: nicht periodisch mit 24 Tagen")
-	_expect(Seasons.bloom(3.0) == 1.0 and Seasons.bloom(winter) == 0.0 and Seasons.bloom(15.0) < Seasons.bloom(summer), "T47: Blumenbluete")
+		periodic = periodic and Seasons.veg_tint(s0) == Seasons.veg_tint(s0 + 12.0) and is_equal_approx(Seasons.temperature(s0), Seasons.temperature(s0 + 12.0)) and is_equal_approx(Seasons.bloom(s0), Seasons.bloom(s0 + 12.0))
+	_expect(periodic, "T47: nicht periodisch mit 12 Tagen")
+	_expect(Seasons.bloom(Seasons.mid(0)) == 1.0 and Seasons.bloom(winter) == 0.0 and Seasons.bloom(Seasons.mid(2)) < Seasons.bloom(summer), "T47: Blumenbluete")
 	# Tageslaenge aus der Sonnenbahn
 	var sw := _sun_times(winter)
 	var ss := _sun_times(summer)
-	var se := _sun_times(3.0)
+	var se := _sun_times(Seasons.mid(0))
 	_expect(sw["len"] < 9.0 and ss["len"] > 15.0 and absf(se["len"] - 12.0) <= 0.1, "T47: Tageslaenge Winter %.2f Sommer %.2f Tagundnachtgleiche %.2f h" % [sw["len"], ss["len"], se["len"]])
 	_expect(sw["rise"] > ss["rise"] and sw["set"] < ss["set"] and sw["noon"] < ss["noon"], "T47: Auf-/Untergang/Mittagshoehe (Winter %.2f-%.2f h, %.2f; Sommer %.2f-%.2f h, %.2f)" % [sw["rise"], sw["set"], sw["noon"], ss["rise"], ss["set"], ss["noon"]])
 	var dl_step := 0.0
 	var prev_dl := Seasons.day_length_h(0.0)
 	for i in range(1, 49):
-		var dl := Seasons.day_length_h(float(i) * 0.5)
+		var dl := Seasons.day_length_h(float(i) * 0.25)
 		dl_step = maxf(dl_step, absf(dl - prev_dl))
 		prev_dl = dl
-	_expect(dl_step <= 0.6, "T47: Tageslaenge springt (%.2f h je halben Tag)" % dl_step)
+	_expect(dl_step <= 0.6, "T47: Tageslaenge springt (%.2f h je Vierteltag)" % dl_step)
 	# Niederschlagsart nach Temperatur, Feuchte
 	var wet_n := {&"fa": 0, &"sw": 0}
 	var tot_n := {&"fa": 0, &"sw": 0}
@@ -6975,19 +6975,19 @@ func _test_seasons() -> void:
 		for k in 600:
 			var th := float(k) * Weather.SEG_H + 3.0
 			var yd := Seasons.year_day(Seasons.season_day(th))
-			var grp := &"fa" if (yd < 6.0 or (yd >= 12.0 and yd < 18.0)) else &"sw"
+			var grp := &"fa" if (yd < 3.0 or (yd >= 6.0 and yd < 9.0)) else &"sw"
 			tot_n[grp] += 1
 			if Weather.segment(sd, k)["precip"] > 0.0:
 				wet_n[grp] += 1
 			var w0 := Weather.at(sd, th)
 			var w1 := Weather.at(sd, th, 200.0)
-			if yd >= 7.0 and yd < 11.0 and w0["snow"] > 0.0:
+			if yd >= 3.5 and yd < 5.5 and w0["snow"] > 0.0:
 				bad_summer += 1
-			if yd >= 19.0 and yd < 23.0 and w0["rain"] > 0.0:
+			if yd >= 9.5 and yd < 11.5 and w0["rain"] > 0.0:
 				bad_winter += 1
 			if w0["snow"] < 0.05 and w1["snow"] > 0.5:
 				mountain += 1
-			if yd >= 1.0 and yd < 5.0 and w0["snow"] > 0.0:
+			if yd >= 0.5 and yd < 2.5 and w0["snow"] > 0.0:
 				plain_snow_in_spring += 1
 	_expect(bad_summer == 0, "T47: %d Schneeabschnitte im Hochsommer" % bad_summer)
 	_expect(bad_winter == 0, "T47: %d Regenabschnitte im Hochwinter" % bad_winter)

@@ -152,7 +152,7 @@ const ALL := [
 			{"c": Vector3(0, 0.8, 0), "s": Vector3(0.6, 0.5, 0.55)},
 			{"c": Vector3(0, 1.1, 0), "s": Vector3(0.72, 0.1, 0.65), "color": Color(0.46, 0.30, 0.16)},
 		],
-		"produces": {"kind": &"wax", "per_hour": 0.5, "cap": 5},
+		"produces": {"kind": &"wax", "per_hour": 0.25, "cap": 5},
 	},
 	{
 		# T45: Kerze aus 1 Wachs, kleines Licht; steht auf dem Boden, dem Gelaende oder auf einem Tisch (`on_table`).

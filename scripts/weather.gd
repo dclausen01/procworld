@@ -26,7 +26,7 @@ const SNOW_FALL := 0.9          ## T63: Fallgeschwindigkeit der Flocken in m/s, 
 const BOX := Vector3(36.0, 22.0, 36.0)   ## Niederschlagsquader um die Kamera
 const CLOUD_Y := 900.0
 const CLOUD_SPEED_MIN := 4.0     ## T51: Wolkenzug in m/s bei Windstaerke 0 ...
-const CLOUD_SPEED_WIND := 56.0   ## ... plus dieser Wert mal Windstaerke (Echtzeit, nicht Spielzeit: ein Spieltag dauert nur 2 Stunden)
+const CLOUD_SPEED_WIND := 56.0   ## ... plus dieser Wert mal Windstaerke (Echtzeit, nicht Spielzeit: ein Spieltag dauert nur 1 Stunde)
 const CLOUD_DIR := Vector2(0.95, 0.31)
 const BUILDUP_H := 6.0           ## T51: so viele Spielstunden vor Niederschlag verdichten sich die Wolken
 const BUILDUP_MAX := 0.9         ## Anteil des Wegs zur Bewoelkung des Niederschlagsabschnitts, der bis zu dessen Beginn erreicht ist
@@ -39,7 +39,7 @@ var grass_material: ShaderMaterial
 var tree_material: ShaderMaterial   ## T48: Baeume/Buesche (Schneekappe)
 var flowers: Flowers
 ## Erzwungene Jahreszeit (Jahrestag), wenn die Zeit steht (Tests/Renders). 3 = neutral (Mitte Fruehling, alle Effekte aus).
-var season_forced := 3.0
+var season_forced := Seasons.START_OFFSET
 var season_day := 3.0           ## aktueller Jahrestag (aus der Spielzeit oder erzwungen)
 var temperature := 10.0         ## Grad am Standort der Kamera
 var snow_cover := 0.0

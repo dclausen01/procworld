@@ -188,7 +188,7 @@ const PONY_TURN := 1.6           ## A/D: Drehrate des Blicks (rad/s)
 const PONY_HEADING_RATE := 1.8   ## die Laufrichtung folgt dem Blick hoechstens so schnell (rad/s): Kurven sind traeger als zu Fuss
 const PONY_MAX_SLOPE := 0.7002   ## tan(35 Grad)
 const PONY_MAX_DEPTH := 0.5
-const PONY_EYE := 2.2
+const PONY_EYE := 2.0             ## T148: Ruecken 1,05 m + 0,95 m Augenhoehe des Reiters (vorher Ruecken 1,26 + 0,94)
 const PONY_DISMOUNT_SIDE := 1.6
 var ponies: Ponies
 var riding_pony := -1

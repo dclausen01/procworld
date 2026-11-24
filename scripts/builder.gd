@@ -2011,7 +2011,7 @@ func tick_hives(hours: float, rate: float = 1.0, honey_season: bool = false) -> 
 			var pr: Dictionary = Recipes.find(p["id"])["produces"]
 			p["wax"] = minf(float(pr["cap"]), float(p["wax"]) + float(pr["per_hour"]) * hours)
 
-const HONEY_PER_HOUR := 0.25   ## T76: Honig je Spielstunde im Sommer (1 je 4 Spielstunden)
+const HONEY_PER_HOUR := 0.125   ## T76/T147: Honig je Spielstunde im Sommer (1 je 8 Spielstunden = 20 Echtminuten, wie vor dem Zeitraffer)
 const HONEY_CAP := 3.0
 
 func hive_honey(uid: int) -> int:

@@ -54,7 +54,7 @@ func _initialize() -> void:
 	player.pitch = 0.05
 	player.camera.rotation.x = player.pitch
 	player.rotation.y = player.yaw
-	td.day = 18   # Wintermitte
+	td.day = 9    # Wintermitte (T147)
 	wt._process(0.0)
 	wt.set_cover(1.0)
 	await frames(4)
@@ -65,14 +65,14 @@ func _initialize() -> void:
 		img.save_png("res://renders/49_season_switch_%s.png" % tag)
 		rows.append([tag, wt.snow_cover, white_frac(img)])
 	await shot.call("winter")
-	td.day = 12   # Herbst
+	td.day = 6    # Herbst (T147)
 	for m in 5:
 		wt._process(1.0 / 60.0)
 	await shot.call("autumn5")
 	for m in 5:
 		wt._process(1.0 / 60.0)
 	await shot.call("autumn10")
-	td.day = 18   # zurueck in den Winter
+	td.day = 9    # zurueck in den Winter
 	for m in 10:
 		wt._process(1.0 / 60.0)
 	await shot.call("winter10")

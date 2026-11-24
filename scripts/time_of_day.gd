@@ -6,7 +6,7 @@ extends Node
 ## damit Tests und Renders jede Tageszeit direkt setzen können.
 
 ## Echtsekunden je 24-h-Spieltag (T41: 2 Stunden; vorher 240 s).
-const DAY_SECONDS := 7200.0
+const DAY_SECONDS := 3600.0   # T147: Tag = 60 min Realzeit
 
 ## Spielstunden pro Echtsekunde (Normalmodus). 0 = Zeit steht.
 @export var hours_per_second := 24.0 / DAY_SECONDS

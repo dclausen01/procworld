@@ -123,7 +123,7 @@ func _initialize() -> void:
 		tf2 += 1
 	print("METRIC reiten_100m_aus_dem_stand_in_%.2f_s mittleres_tempo %.2f m/s" % [float(tf2) / 60.0, 100.0 / (float(tf2) / 60.0)])
 	check("Hoehe folgt dem Gelaende (+-0,05 m)", hmax_dev <= 0.05, "%.4f m" % hmax_dev)
-	check("Kamera angehoben (rund 2,2 m)", absf(p.camera.position.y - 2.2) < 0.1, "%.2f" % p.camera.position.y)
+	check("Kamera angehoben (rund 2,0 m, T148)", absf(p.camera.position.y - 2.0) < 0.1, "%.2f" % p.camera.position.y)
 	check("Pony folgt dem Reiter (gleiche Stelle)", pony["pos"].distance_to(p.position) < 0.01 and pony["state"] == &"ridden", "")
 	# --- Kurven sind traeger ---
 	p.ride_speed = 7.0

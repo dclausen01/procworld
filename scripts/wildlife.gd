@@ -14,7 +14,7 @@ const MAX_ABOVE_WATER := 90.0    ## ... und hoechstens so hoch (Schneegipfel, Fe
 const MAX_SLOPE := 0.45          ## Lebensraum: Hangneigung (Hoehe je Meter, Abstand 2 m)
 const STEP_SLOPE := 0.9          ## ein Schritt darf hoechstens so steil sein
 const WATER_MARGIN := 0.8        ## Tiere betreten nur Boden mit dieser Hoehe ueber dem Wasser (kein Waten)
-const BODY_R := 0.4
+const BODY_R := 0.3              ## T148: kleinere Form (Schulter 0,72 m)
 const SPECIES := {
 	&"deer": {"walk": 1.4, "flee": 9.0, "flee_r": 16.0, "calm_r": 28.0, "home_r": 14.0, "hop": 0.0, "scale": 1.0},
 	&"hare": {"walk": 1.0, "flee": 7.5, "flee_r": 10.0, "calm_r": 20.0, "home_r": 9.0, "hop": 0.22, "scale": 1.0},
@@ -299,14 +299,15 @@ static func _mesh_for(sp: StringName) -> ArrayMesh:
 	if sp == &"deer":
 		var fur := Color(0.30, 0.17, 0.08)
 		var belly := Color(0.45, 0.32, 0.20)
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.95, 0), Vector3(0.45, 0.5, 1.1), fur)
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.78, 0.0), Vector3(0.40, 0.2, 0.9), belly)
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.3, -0.62), Vector3(0.2, 0.5, 0.2), fur)
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.58, -0.78), Vector3(0.22, 0.22, 0.38), fur)
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.98, 0.62), Vector3(0.12, 0.14, 0.1), belly)
-		for lx in [-0.15, 0.15]:
-			for lz in [-0.4, 0.42]:
-				Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.36, lz), Vector3(0.1, 0.72, 0.1), fur.darkened(0.2))
+		# T148: schlank und niedrig: Schulter 0,72 m, Kopf 1,15 m, Rumpflaenge 1,3 m
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.55, 0), Vector3(0.30, 0.34, 1.30), fur)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.44, 0.0), Vector3(0.26, 0.14, 1.05), belly)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.90, -0.62), Vector3(0.14, 0.42, 0.14), fur)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.075, -0.78), Vector3(0.15, 0.15, 0.30), fur)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.62, 0.70), Vector3(0.09, 0.11, 0.08), belly)
+		for lx in [-0.10, 0.10]:
+			for lz in [-0.48, 0.50]:
+				Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.22, lz), Vector3(0.07, 0.44, 0.07), fur.darkened(0.2))
 	else:
 		var fur2 := Color(0.34, 0.26, 0.17)
 		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.2, 0), Vector3(0.22, 0.24, 0.42), fur2)

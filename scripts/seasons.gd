@@ -1,12 +1,12 @@
 class_name Seasons
 extends RefCounted
 
-## T47: Jahreszeiten, reine Funktionen der Spielzeit. Ein Jahr = 24 Spieltage (4 x 6). Neues Spiel = Tag 0 = Jahrestag 3
-## (Mitte Fruehling, alle Effekte neutral). Jahreskurve s = sin(2 pi (Jahrestag - 3) / 24): 0 Fruehling/Herbst, +1 Sommer, -1 Winter.
+## T47: Jahreszeiten, reine Funktionen der Spielzeit. T147: Ein Jahr = 12 Spieltage (4 x 3) = 12 h Realzeit. Neues Spiel = Tag 0 = Jahrestag 1,5
+## (Mitte Fruehling, alle Effekte neutral). Jahreskurve s = sin(2 pi (Jahrestag - 1,5) / 12): 0 Fruehling/Herbst, +1 Sommer, -1 Winter.
 
-const YEAR_DAYS := 24.0
-const SEASON_DAYS := 6.0
-const START_OFFSET := 3.0           ## Jahrestag bei Spielzeit 0 (Mitte Fruehling)
+const YEAR_DAYS := 12.0
+const SEASON_DAYS := 3.0
+const START_OFFSET := 1.5           ## Jahrestag bei Spielzeit 0 (Mitte Fruehling)
 const T_MEAN := 10.0                ## Grad auf Meereshoehe im Mittel
 const T_AMP := 14.0                 ## Jahresamplitude (Grad)
 const LAPSE := 0.65                 ## Grad je 100 m Hoehe
@@ -40,6 +40,10 @@ const WAX_RATE := [1.0, 2.0, 1.0, 0.0]
 static func wax_factor(sd: float) -> float:
 	return WAX_RATE[index(sd)]
 
+## Jahrestag der Mitte der Jahreszeit i (0 Fruehling .. 3 Winter).
+static func mid(i: int) -> float:
+	return (float(i) + 0.5) * SEASON_DAYS
+
 static func season_day(total_hours: float) -> float:
 	return total_hours / 24.0 + START_OFFSET
 
@@ -48,7 +52,7 @@ static func year_day(sd: float) -> float:
 
 ## Jahreskurve -1 (Wintermitte) .. +1 (Sommermitte)
 static func curve(sd: float) -> float:
-	return sin(TAU * (sd - 3.0) / YEAR_DAYS)
+	return sin(TAU * (sd - START_OFFSET) / YEAR_DAYS)
 
 static func index(sd: float) -> int:
 	return int(floor(year_day(sd) / SEASON_DAYS)) % 4
@@ -64,7 +68,7 @@ static func snow_line(sd: float) -> float:
 
 ## Verschiebung der Feuchte (+ nass): Fruehling und Herbst nass, Sommer und Winter trocken.
 static func moisture_shift(sd: float) -> float:
-	return MOIST_AMP * cos(TAU * (sd - 3.0) / (YEAR_DAYS * 0.5))
+	return MOIST_AMP * cos(TAU * (sd - START_OFFSET) / (YEAR_DAYS * 0.5))
 
 ## Verschiebung der Sonnenbahn k (TimeOfDay.day_shift): Tageslaenge = 12 + 24/pi * asin(k)
 static func day_shift(sd: float) -> float:
@@ -77,9 +81,9 @@ static func day_length_h(sd: float) -> float:
 static func snow_fraction(temp_c: float) -> float:
 	return 1.0 - smoothstep(0.0, 2.0, temp_c)
 
-## Zwischen den Jahreszeitmitten (Jahrestag 3, 9, 15, 21) linear verlaufender Wert aus einer Viererliste.
+## Zwischen den Jahreszeitmitten (Jahrestag 1,5 / 4,5 / 7,5 / 10,5) linear verlaufender Wert aus einer Viererliste.
 static func _blend_idx(sd: float) -> Array:
-	var y := year_day(sd - 3.0)             # 0 = Fruehlingsmitte
+	var y := year_day(sd - START_OFFSET)             # 0 = Fruehlingsmitte
 	var i := int(floor(y / SEASON_DAYS)) % 4
 	return [i, (i + 1) % 4, (y - float(i) * SEASON_DAYS) / SEASON_DAYS]
 

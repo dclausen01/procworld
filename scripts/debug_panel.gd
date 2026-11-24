@@ -5,7 +5,7 @@ extends CanvasLayer
 ## Aenderungen wirken sofort. Das Menue schreibt nichts in den Spielstand ausser der ohnehin gesicherten Zeit
 ## (TimeOfDay.hour/day). Geschlossen ist es unsichtbar und verbraucht keine Eingabe ausser F3.
 
-const SEASON_MID := [3.0, 9.0, 15.0, 21.0]   ## Jahrestag der Jahreszeitmitten (Fruehling, Sommer, Herbst, Winter)
+const SEASON_MID := [1.5, 4.5, 7.5, 10.5]   ## Jahrestag der Jahreszeitmitten (Fruehling, Sommer, Herbst, Winter)
 const WEATHERS := [&"clear", &"overcast", &"rain", &"snow"]
 const WEATHER_NAMES := ["Klar", "Bedeckt", "Regen", "Schnee"]
 

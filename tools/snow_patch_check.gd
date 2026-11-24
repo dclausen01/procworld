@@ -122,7 +122,7 @@ func _initialize() -> void:
 	w.vegetation.visible = false
 	var f: HeightField = w.terrain
 	var wt: Weather = w.weather
-	wt.force_season(21.0)
+	wt.force_season(Seasons.mid(3))
 	wt.set_cover(1.0)
 	wt.clock_running = false
 	var tm: ShaderMaterial = f.terrain_material

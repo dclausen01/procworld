@@ -120,7 +120,7 @@ func _initialize() -> void:
 	var meadow := Rect2i(0, 520, 1280, 200)
 	var slope := Rect2i(0, 80, 1280, 300)
 	var res := {}
-	var seasons := {&"spring": 3.0, &"summer": 9.0, &"autumn": 15.0, &"winter": 21.0}
+	var seasons := {&"spring": Seasons.mid(0), &"summer": Seasons.mid(1), &"autumn": Seasons.mid(2), &"winter": Seasons.mid(3)}
 	for name in seasons:
 		wt.force_season(seasons[name])
 		await frames(3)
@@ -154,10 +154,10 @@ func _initialize() -> void:
 	check("T47 Sonnenbahn: Tageslaenge Winter < 9 h, Sommer > 15 h", rw["len"] < 9.0 and ru["len"] > 15.0 and absf(rs["len"] - 12.0) < 0.01, "Winter %.2f, Sommer %.2f, Fruehling %.2f h" % [rw["len"], ru["len"], rs["len"]])
 	check("T47 neutraler Fruehling: Toenung weiss, Sonnenbahn unveraendert", rs["tint"] == Vector3(1, 1, 1) and rs["shift"] == 0.0, "%s, day_shift %.3f" % [str(rs["tint"]), rs["shift"]])
 	# Sonne im Bild: Mittagshoehe Winter niedriger (aus der Szene, nicht nur der Formel)
-	wt.force_season(9.0)
+	wt.force_season(Seasons.mid(1))
 	await frames(2)
 	var elev_summer: float = w.time_of_day.elevation(12.0)
-	wt.force_season(21.0)
+	wt.force_season(Seasons.mid(3))
 	await frames(2)
 	var elev_winter: float = w.time_of_day.elevation(12.0)
 	check("T47 Mittagssonne im Winter niedriger (Szene)", elev_winter < elev_summer - 0.1, "Hoehe %.3f gegen %.3f" % [elev_winter, elev_summer])

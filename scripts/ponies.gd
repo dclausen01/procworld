@@ -19,7 +19,12 @@ const MAX_SLOPE := 0.2126            ## tan(12 Grad)
 const MIN_ABOVE_WATER := 2.0
 const HERD_SEP := 150.0
 const MAX_HERDS := 12                ## 12 x 5 = 60 <= 64 (Hub-Grenze)
-const BODY_R := 0.5
+const BODY_R := 0.6              ## T148: groesserer Rumpf (1,9 x 0,7 m)
+const MID_H := 0.95              ## T148: Mitte des Ponys ueber dem Boden (Trefferpruefung/Zielen)
+const HIT_RAD := 0.42            ## T148: Abstand der Mitte von der Blicklinie, bis zu dem ein Hieb trifft (auf Kniehoehe daneben)
+const HERD_GAP := 2.6            ## T148: Mindestabstand der Tiere einer Herde beim Aufstellen
+const SHOULDER_H := 1.05
+const HEAD_H := 1.50
 const STEP_SLOPE := 0.9
 const TRUST_START := 0.30
 const TRUST_CAP_UNFED := 0.65
@@ -138,6 +143,18 @@ func generate(seed_v: int, spawn: Vector2, center := Vector2.ZERO, radius := 0.0
 			var d := 2.0 + rng.randf() * 5.0
 			var px := x + cos(a) * d
 			var pz := z + sin(a) * d
+			for _try in 12:   # T148: groessere Ponys duerfen sich nicht ueberlappen (Mindestabstand HERD_GAP in der Herde)
+				var clash := false
+				for j in range(first, list.size()):
+					if Vector2(px - list[j]["pos"].x, pz - list[j]["pos"].z).length() < HERD_GAP:
+						clash = true
+						break
+				if not clash:
+					break
+				a = rng.randf() * TAU
+				d = 2.0 + rng.randf() * 6.0
+				px = x + cos(a) * d
+				pz = z + sin(a) * d
 			if terrain.above_water_at(px, pz) < 0.8 or _slope(px, pz) > MAX_SLOPE * 1.8:
 				px = x
 				pz = z
@@ -255,10 +272,10 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 	var best := -1
 	var best_d := HIT_REACH
 	for i in list.size():
-		var c: Vector3 = (list[i]["pos"] as Vector3) + Vector3(0, 0.8, 0)
+		var c: Vector3 = (list[i]["pos"] as Vector3) + Vector3(0, MID_H, 0)
 		var to := c - origin
 		var d := to.length()
-		if d > best_d or d < 0.01 or to.normalized().dot(dir) < HIT_COS:
+		if d > best_d or d < 0.01 or to.normalized().dot(dir) < HIT_COS or (to - dir * to.dot(dir)).length() > HIT_RAD:
 			continue
 		best = i
 		best_d = d
@@ -278,7 +295,7 @@ func aimed(origin: Vector3, dir: Vector3, reach: float) -> int:
 	var best := -1
 	var best_d := reach
 	for i in list.size():
-		var c: Vector3 = (list[i]["pos"] as Vector3) + Vector3(0, 0.8, 0)
+		var c: Vector3 = (list[i]["pos"] as Vector3) + Vector3(0, MID_H, 0)
 		var to := c - origin
 		var d := to.length()
 		if d > best_d or d < 0.01 or to.normalized().dot(dir) < AIM_COS:
@@ -418,7 +435,7 @@ func _rebuild() -> void:
 			_head = mi
 	_sync()
 
-const HEAD_PIVOT := Vector3(0.0, 1.25, -0.55)   ## Ansatz des Halses am Koerper (lokal, Pony blickt nach -Z)
+const HEAD_PIVOT := Vector3(0.0, 0.95, -0.80)   ## Ansatz des Halses am Koerper (lokal, Pony blickt nach -Z)
 
 func _sync() -> void:
 	if _body == null:
@@ -447,11 +464,12 @@ static func _body_mesh() -> ArrayMesh:
 	var idx := PackedInt32Array()
 	var white := Color(1, 1, 1)
 	var dark := Color(0.55, 0.55, 0.55)
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.95, 0), Vector3(0.55, 0.62, 1.25), white)            # Rumpf
-	for lx in [-0.18, 0.18]:
-		for lz in [-0.45, 0.45]:
-			Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.30, lz), Vector3(0.14, 0.60, 0.14), dark)    # Beine
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.05, 0.68), Vector3(0.10, 0.10, 0.45), dark)          # Schweif
+	# T148: Schulterhoehe 1,05 m (Oberkante Rumpf), Rumpflaenge 1,9 m
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.74, 0), Vector3(0.70, 0.62, 1.90), white)            # Rumpf
+	for lx in [-0.24, 0.24]:
+		for lz in [-0.65, 0.65]:
+			Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.27, lz), Vector3(0.17, 0.56, 0.17), dark)    # Beine
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.90, 1.15), Vector3(0.13, 0.13, 0.55), dark)          # Schweif
 	return _mesh_of(verts, norms, cols, idx)
 
 static func _head_mesh() -> ArrayMesh:
@@ -462,9 +480,10 @@ static func _head_mesh() -> ArrayMesh:
 	var white := Color(1, 1, 1)
 	var dark := Color(0.55, 0.55, 0.55)
 	# lokal um den Halsansatz (0,0,0): Hals schraeg nach vorn-oben, Kopf davor
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.22, -0.12), Vector3(0.22, 0.5, 0.26), white)         # Hals
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.45, -0.34), Vector3(0.20, 0.22, 0.40), white)        # Kopf
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.40, 0.00), Vector3(0.07, 0.34, 0.07), dark)          # Maehne
+	# T148: Kopf oben 0,95 + 0,56 = 1,51 m
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.22, -0.12), Vector3(0.30, 0.5, 0.36), white)         # Hals
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.43, -0.42), Vector3(0.26, 0.26, 0.50), white)        # Kopf
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.40, 0.04), Vector3(0.08, 0.34, 0.10), dark)          # Maehne
 	return _mesh_of(verts, norms, cols, idx)
 
 static func _mesh_of(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, idx: PackedInt32Array) -> ArrayMesh:
