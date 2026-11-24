@@ -34,7 +34,7 @@ Diese Datei ist reine Doku; seit dem Build wurde am Client nichts mehr geändert
 - Die Sicherung `MAX_PUSH` ist nur über den Wandlauf geprüft; den alten Ketten-Fall (Vollkörper-Treppen übereinander) gibt es seit den dünnen Stufen nicht mehr.
 
 ## Betrieb
-- **Der laufende Produktions-Hub wurde seit T131 nicht neu gestartet.** Ihm fehlt der Zustand `ride` (T132); harmlos, der Neustart braucht Dennis' OK. Auch der Hub-Stand zu T140 (`glide`, 32 Module inkl. Drachen) ist nur im Repo, falls er davor gestartet wurde. Vor dem Neustart `tools/modules_check.sh` im Client laufen lassen.
+- **Der laufende Produktions-Hub wurde seit T131 nicht neu gestartet.** Ihm fehlt der Zustand `ride` (T132); harmlos, der Neustart braucht Dennis' OK. Ob der laufende Hub `glide` (T140) und den Drachen in `modules.json` kennt, habe ich nicht geprüft. Vor dem Neustart `tools/modules_check.sh` im Client laufen lassen.
 - Der Dienst-Unit im System (`/etc/systemd/system/procworld-hub.service`) ist unverändert; nur die Vorlagen im Repo wurden auf `@INSTALL_DIR@` umgestellt.
 - Regression: `tools/test.sh` grün nach T143 und nach T144; `tower_check.sh` ohne offene Befunde.
 
