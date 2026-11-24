@@ -4202,3 +4202,56 @@ Gemessen: Ausstieg Y 137,75 / 141,00 / 144,25 (Soll ±0), Spieler bleibt im Haus
 T142: Treppen (`walk`) lesen die Ebene des Zielpunkts (`Builder._storey_top_at`: Deckenplatte, deren 4×4-m-Grundfläche den Punkt enthält und deren Oberkante höchstens 0,4 m über / 0,6 m unter dem Zielpunkt liegt). Gemessen: Treppe 2 und 3 auf Y 137,75 / 141,00 per Zielpunkt; Gegenprobe Zielpunkt auf Erdgeschosshöhe bleibt bei Y 134,50.
 T144: Neues Bauen auf einer nicht tragenden Platte wird abgelehnt (`_rests_on_floating_only`; die Statik v1 bleibt unmittelbar: bereits stehende Module über einer Wand ohne Auflage bleiben wie in tests/run_tests.gd festgelegt gestützt): HUD „Darunter fehlt die Stuetze (Decke ohne Waende)". Gemessen: Wand auf schwebender Decke abgelehnt (Decke darüber damit nicht erreichbar). Offene Grenze: bereits Gebautes darüber wird nicht rot (Statik v1 unmittelbar, per Test festgelegt); falls gewünscht, eigenes Ticket "transitive Auflage".
 
+
+
+# M23 — Bedienung im Alltag (Dennis, 24.11.2026)
+
+## T145 — Hub ist der Standard, Passwort merken, Stufe 1 nur noch für Experten
+
+Wunsch: „Gleichzeitiges Spielen" ist ab jetzt der Normalfall; das Passwort soll auf
+Wunsch gespeichert werden; der asynchrone Modus (Stufe 1) wird nicht mehr gebraucht.
+
+**Einschätzung:** Stufe 1 bleibt **im Code** (Sperre, Hochladen, Revisionsprüfung
+sind die Basis, auf der der Hub aufsetzt, und der Weg, eine Welt ohne laufenden Hub
+zu sichern). Aus dem **Menü** verschwindet es aber — es ist kein Alltagsweg mehr.
+
+Abnahme:
+- Startmenü: Häkchen „Gleichzeitig spielen (Hub, Port 8766)" ist **vorausgewählt**
+  und heißt künftig „Mit anderen spielen (Hub)". Das Feld „Adresse" zeigt beim
+  ersten Start bereits `tls://hermes-server.tail471c97.ts.net` als Vorschlag.
+- Ohne Häkchen kommt man über **„Erweitert"** (aufklappbar) an den alten Stufe-1-Weg
+  (Adresse mit `http://`, Sperre); er ist nicht mehr der Standardpfad.
+- **Passwort merken:** Häkchen „Passwort merken". Ist es gesetzt, liegt das Passwort
+  in der Konfigurationsdatei des Spielers (`user://world_cfg.json`) und wird beim
+  nächsten Verbinden eingesetzt. Ohne Häkchen wird es nicht geschrieben.
+- Ehrlich in der Oberfläche vermerkt (kleiner Hinweis am Häkchen): „wird im
+  Klartext im Spielordner gespeichert" — kein Schlüsselbund, keine Verschlüsselung.
+- Test: Verbinden mit Häkchen → Datei enthält das Passwort; Spiel neu starten →
+  Feld ist vorbelegt, Verbindung klappt ohne Tippen. Ohne Häkchen → Feld leer.
+- Test: Stufe-1-Weg ist über „Erweitert" erreichbar und funktioniert wie bisher
+  (Sperre, Revisionsprüfung, `join_check` grün).
+- Render `97_startmenu_hub_standard`.
+
+## T146 — Weltregie: Änderungen nur mit Zustimmung aller Spieler
+
+Wunsch: Das Debug-Menü (Zeit, Jahreszeit, Wetter) funktioniert im Hub nicht mehr,
+weil der Hub die Spielzeit führt. Statt es abzuschalten: **alle werden gefragt.**
+
+Abnahme:
+- Das Debug-Menü bleibt im Einzelspiel unverändert. Im Hub wird eine Änderung zur
+  **Anfrage**: Der Client schickt `world_request` (Zeit, Jahreszeit oder Wetter),
+  der Hub verteilt sie an **alle** verbundenen Spieler als `world_vote`.
+- Jeder Client zeigt eine Rückfrage: „Anna möchte die Zeit auf 20:00 setzen —
+  zustimmen?" mit **Ja/Nein** und einem Countdown von 30 s.
+- Angenommen wird nur bei **Einstimmigkeit**; dann setzt der Hub die Änderung und
+  verteilt sie wie gewohnt (Zeit 1 Hz, Wetter deterministisch neu berechnet).
+  Eine Gegenstimme oder Ablauf des Countdowns lehnt ab; der Antragsteller bekommt
+  den Grund („Ben hat abgelehnt" / „keine Antwort von Cleo").
+- Wer allein verbunden ist, bekommt die Änderung sofort (keine Rückfrage an sich
+  selbst) — das Debug-Menü bleibt so benutzbar wie vorher.
+- Missbrauchsschutz: höchstens eine offene Anfrage je Welt; weitere werden
+  abgelehnt („Es läuft schon eine Abstimmung").
+- Test mit drei Clients: zwei Ja, einer Nein → abgelehnt, Zeit unverändert; drei Ja
+  → geändert bei allen (Zeit im Bericht); ein Client antwortet nicht → nach 30 s
+  abgelehnt. Test allein verbunden → sofort geändert.
+- Der Vorgang wird im Hub-Log mit Namen festgehalten (wer beantragt, wer stimmt zu).
