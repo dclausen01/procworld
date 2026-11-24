@@ -4487,3 +4487,12 @@ Abnahme:
 
 ### T148 — Umsetzung (24.11.2026)
 Pony: Schulter 1,05 m, Kopf 1,52 m, Rumpf 1,9 × 0,7 m, `BODY_R` 0,6; Reh: Schulter 0,72 m, Kopf 1,15 m, Rumpf 1,3 m, `BODY_R` 0,3. Trefferpunkt Pony-Mitte +0,95 m (`MID_H`), Hieb zusätzlich nur, wenn die Mitte höchstens `HIT_RAD` 0,42 m von der Blicklinie entfernt ist (Kniehöhe trifft nicht mehr); `HIT_REACH` unverändert 2,6 m (Hub 4,5 m mit Netzschlupf). Reitkamera 2,0 m (Rücken + 0,95 m wie vorher). Herde: Mindestabstand `HERD_GAP` 2,6 m beim Aufstellen (`HERD_SEP` 150 m gilt zwischen Herden). `tools/size_check.sh`: Pixelprobe 10 m frontal Pony 228 px / Reh 165 px = **1,38×** hoch (Breite 104 / 44 px), Maße aus den Laufzeit-Meshes, Axt Mitte trifft (−0,50), Knie nicht, Rücken ja; Render `99_groessenvergleich`. Hinweis: Das Reh (Wildlife) hat im Spiel keinen Trefferpfad (nur Umgebung), „Reh-Schaden“ entfällt; Kreaturen (creatures.gd) sind unverändert.
+
+
+### T149 — Umsetzung (Schild)
+- Rezept `shield` (3 Holz + 1 Faser, ohne Werkbank) in `HandTool.TOOLS`, getragen wie Laterne/Kletterausruestung (kein Handplatz), im Werkzeug-Block des Panels.
+- **Halten mit rechter Maustaste** (`HandTool.set_shield`); **Q ist bereits der Werkzeugwechsel** und bleibt es, daher keine Q-Belegung (Abweichung vom Ticket). Schild geht automatisch runter bei Wasser, Sattel, Gleiter, Boot, offener UI.
+- Tempo: `PlayerController.SHIELD_SPEED` 2,0 m/s ohne Schrittrhythmus, Rennen gesperrt (gemessen 2,00 m/s, ohne Schild 5,04). Axt/Fackel-Hieb und Ernten gesperrt, Meldung „Schild oben - Werkzeug gesperrt“.
+- Block: Kegel halber Winkel 15° vor dem Blick (`Creatures.shield_blocks`, gleiche Formel im Hub `creature_sim.shield_blocks`). Hub entscheidet: Client meldet nur `sh` im `pos`; bei Block sendet der Hub **kein** `cdamage`, das Log hat `SCHILD <Name> hebt/senkt das Schild` und `SCHILD <Name> blockt Kreatur <i> (kein Schaden)`. Nur `sh: true` (bool) zaehlt.
+- Pruefung: `tools/shield_check.sh` (22 Pruefungen: Rezept, RMB, frontal 3 Herzen / ohne Schild 2 / Seite 60° 2 / 10° blockt, 20° nicht / von hinten 2, Tempo, Sperre, Render `renders/100_schild.png`), `procworld-server/tools/t149_test.py` (Hub: frontal 0 Schaden in 8 s mit 5 Block-Zeilen, Gegenproben ohne Schild, 60° und 20°; zwei Clients Anna 0 / Ben 5 Schaden; Log).
+- Grenzen: Schildzustand geht im 10-Hz-Takt zum Hub (bis 0,1 s Verzug); andere Spieler sehen das Schild nicht (kein Avatar-Modell).

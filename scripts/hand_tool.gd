@@ -16,10 +16,12 @@ const TOOLS := {
 	## T72: Handlaterne. `carry`: wird getragen, nicht in die Hand genommen (kein Handplatz, nicht im Q-Wechsel); die Hand bleibt frei fuer die Axt.
 	## T78: Kletterausruestung (Steigeisen + Seil), getragen wie die Laterne: Flanken bis 65 Grad langsam erklimmbar (PlayerController.can_climb).
 	&"climbing": {"name": "Kletterausruestung", "cost": {&"stone": 3, &"fiber": 4, &"wood": 1}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "carry": true},
+	## T149: Schild. Getragen (kein Handplatz); mit der rechten Maustaste gehalten, steht es vor dem Koerper (blockt nur den Kegel von vorn).
+	&"shield": {"name": "Schild", "cost": {&"wood": 3, &"fiber": 1}, "unlock": {"art": &"start"}, "carry": true},
 	&"lantern": {"name": "Handlaterne", "cost": {&"wood": 2, &"fiber": 1, &"wax": 1}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "carry": true},   ## T62: kein eigenes Rezept, Kosten/Freischaltung kommen vom Bau-Rezept `torch` (data/recipes.gd)
 }
 const ORDER: Array[StringName] = [&"axe", &"torch"]
-const PANEL_ORDER: Array[StringName] = [&"axe", &"lantern", &"climbing"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
+const PANEL_ORDER: Array[StringName] = [&"axe", &"shield", &"lantern", &"climbing"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
 const DAMAGE := {&"axe": 2, &"torch": 1}   ## T61: Schaden je Hieb (Kreatur: 6 Trefferpunkte)
 const SWING_S := 0.4                 ## Dauer eines Hiebs
 const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5}   ## groesster Ausschlag (rad) um die Querachse
@@ -54,6 +56,9 @@ var swimming_now := false
 var _stow_phase := 0.0
 var _lantern: Node3D
 var _lantern_light: OmniLight3D
+## T149: Schild oben (RMB gehalten). Gesperrt: Werkzeugbenutzung, Rennen; Gehtempo SHIELD_SPEED (PlayerController).
+var shield_up := false
+var _shield: Node3D
 
 func setup(inv: Inventory, b: Builder, cam: Camera3D) -> void:
 	inventory = inv
@@ -164,11 +169,28 @@ func attack_damage() -> int:
 
 ## Hieb beginnen. `strike`: ein Schlag (LMB), der in der Mitte `struck` ausloest; Ernte-Hiebe tun das nicht.
 func swing(strike: bool = false) -> void:
+	if shield_up:
+		notice.emit("Schild oben - Werkzeug gesperrt")
+		return
 	if current == &"" or _swing_t >= 0.0:
 		return
 	_swing_t = 0.0
 	_strike = strike
 	_struck = false
+
+## T149: Schild heben/senken. Nur mit Schild im Besitz; nicht im Wasser, nicht im Sattel, nicht im Baumodus.
+func set_shield(on: bool) -> void:
+	if on and (not owned.has(&"shield") or swimming_now or blocked or (builder != null and builder.active) \
+			or (player != null and (player.riding_pony >= 0 or player.gliding or player.riding >= 0))):
+		on = false
+	if on == shield_up:
+		return
+	shield_up = on
+	if _shield != null:
+		_shield.visible = on
+	if player != null:
+		player.shielding = on
+	changed.emit()
 
 func is_swinging() -> bool:
 	return _swing_t >= 0.0
@@ -210,6 +232,8 @@ func current_or_stowed() -> StringName:
 	return stowed if stowed != &"" else current
 
 func advance(dt: float) -> void:
+	if shield_up and (swimming_now or blocked or (player != null and (player.riding_pony >= 0 or player.gliding or player.riding >= 0))):
+		set_shield(false)
 	if player != null:
 		update_water(player.swimming or (player.get("riding_pony") != null and player.riding_pony >= 0), dt)   # T132: im Sattel sind die Werkzeuge weggepackt wie beim Schwimmen
 	if _swing_t >= 0.0:
@@ -226,10 +250,17 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if blocked:
+		if shield_up:
+			set_shield(false)
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Q:
 		cycle()
 		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		if not event.pressed:
+			set_shield(false)
+		elif owned.has(&"shield") and not (builder != null and builder.active) and (force_captured or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
+			set_shield(true)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
 			and not (builder != null and builder.active) and (force_captured or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
 		swing(true)
@@ -310,6 +341,17 @@ func _build_models() -> void:
 	_lantern_light.light_energy = 0.0
 	_lantern.add_child(_lantern_light)
 	add_child(_lantern)
+	# T149: Schild vor dem Koerper (Mitte unten im Bild), nur sichtbar, solange es gehalten wird
+	_shield = Node3D.new()
+	_shield.name = "Shield"
+	_shield.position = Vector3(0.0, -0.30, -0.7)
+	_shield.rotation = Vector3(0.18, 0.0, 0.0)
+	_box(_shield, Vector3(0, 0, 0), Vector3(0.42, 0.50, 0.04), Color(0.78, 0.56, 0.32))
+	_box(_shield, Vector3(0, 0, 0.03), Vector3(0.12, 0.12, 0.04), Color(0.75, 0.77, 0.80))
+	_box(_shield, Vector3(0, 0.0, 0.025), Vector3(0.44, 0.05, 0.03), Color(0.50, 0.50, 0.54))
+	_box(_shield, Vector3(0, 0.0, 0.025), Vector3(0.05, 0.52, 0.03), Color(0.50, 0.50, 0.54))
+	_shield.visible = false
+	add_child(_shield)
 	_pose()
 
 func _apply() -> void:

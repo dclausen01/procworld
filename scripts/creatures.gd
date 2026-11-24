@@ -40,6 +40,7 @@ const REACH := 2.6               ## Spieler-Hieb: Reichweite
 const REACH_COS := 0.80          ## Spieler-Hieb: halber Winkel (cos 37 Grad)
 const RESPAWN_S := 300.0
 const BODY_R := 0.45
+const SHIELD_HALF_DEG := 15.0    ## T149: das Schild blockt nur den Kegel von vorn (halber Winkel)
 const NIGHT_ACTIVE := 0.5        ## ab dieser Dunkelheit (0..1) gilt "Nacht"
 
 var terrain: HeightField
@@ -49,6 +50,8 @@ var ruins: Ruins
 var vitals: Vitals
 var player: Node3D
 var hand: HandTool               ## fuer die Fackel in der Hand (Lichtquelle)
+var shield_up := false           ## T149: Schild des Spielers oben (setzt die Welt je Bild)
+var player_yaw := 0.0
 var night := 0.0                 ## Dunkelheit 0 (Tag) .. 1 (Nacht), von der Welt gesetzt
 ## Je Kreatur: {home: Vector3, pos: Vector3, yaw, state (&"rest"/&"patrol"/&"chase"/&"stun"/&"dead"), t (Restzeit), cd (Angriffspause), hp, rng, respawn, moved (Bewegung gesamt), hit_by_light}
 var list: Array[Dictionary] = []
@@ -173,8 +176,19 @@ func on_hub_hit(i: int, hp: int, killed: bool, x: float, z: float) -> void:
 func on_hub_damage(i: int, ppos: Vector3) -> void:
 	_strike_pending.erase(i)
 	_dmg_ts[i] = Time.get_ticks_msec()
-	var hurt: bool = vitals != null and not _in_light(Vector2(ppos.x, ppos.z)) and vitals.damage(1)
+	var blocked := i >= 0 and i < list.size() and shield_blocks(shield_up, player_yaw, ppos, list[i]["pos"])   # T149: die Entscheidung liegt beim Hub; das hier faengt nur eine Meldung ab, die vor dem Heben unterwegs war
+	var hurt: bool = vitals != null and not blocked and not _in_light(Vector2(ppos.x, ppos.z)) and vitals.damage(1)
 	attack_struck.emit(i, hurt)
+
+## T149: Blockt das Schild den Schlag einer Kreatur an `cpos`? Nur mit Schild oben und nur im Kegel vor dem Spieler (Blick = -Z, um yaw gedreht).
+static func shield_blocks(up: bool, yaw: float, ppos: Vector3, cpos: Vector3) -> bool:
+	if not up:
+		return false
+	var d := Vector2(cpos.x - ppos.x, cpos.z - ppos.z)
+	if d.length() < 0.001:
+		return true
+	var f := Vector2(-sin(yaw), -cos(yaw))
+	return d.normalized().dot(f) >= cos(deg_to_rad(SHIELD_HALF_DEG))
 
 func alive_count() -> int:
 	var c := 0
@@ -345,7 +359,8 @@ func _attack_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 				cr["yaw"] = atan2(ppos.z - cr["pos"].z, ppos.x - cr["pos"].x)
 			if cr["at"] >= WINDUP_S:
 				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - cr["pos"].x, ppos.z - cr["pos"].z).length() <= ATTACK_R * STRIKE_REACH and not _in_light(Vector2(ppos.x, ppos.z))
-				var hurt: bool = near and vitals != null and vitals.damage(1)
+				var blocked := near and shield_blocks(shield_up, player_yaw, ppos, cr["pos"])   # T149
+				var hurt: bool = near and not blocked and vitals != null and vitals.damage(1)
 				cr["atk"] = &"strike"
 				cr["at"] = 0.0
 				cr["cd"] = ATTACK_CD

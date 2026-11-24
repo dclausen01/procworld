@@ -7,6 +7,7 @@ extends CharacterBody3D
 ## Der Node-Ursprung ist der Fußpunkt, die Kamera sitzt EYE_HEIGHT darüber.
 
 const EYE_HEIGHT := 1.7
+const SHIELD_SPEED := 2.0   ## T149: Gehtempo mit erhobenem Schild (Rennen nicht moeglich)
 const WALK_SPEED := 5.0
 const SPRINT_SPEED := 9.0
 const WADE_FACTOR := 0.45
@@ -269,6 +270,7 @@ func _step_pony(delta: float, move: Vector2) -> void:
 	p["tx"] = position.x
 	p["tz"] = position.z
 
+var shielding := false   ## T149: Schild oben (setzt HandTool)
 var scoping := false   ## T138: Fernrohr vor dem Auge: Gehtempo, Maus langsamer
 
 ## move: x = rechts/links, y = vor/zurück (−1..1), Blick nach yaw.
@@ -277,7 +279,7 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	if gliding:
 		_step_glide(delta, move)   # T140
 		return
-	sprint = sprint and not scoping
+	sprint = sprint and not scoping and not shielding
 	if riding_pony >= 0 and ponies != null:
 		_step_pony(delta, move)   # T132
 		return
@@ -294,7 +296,10 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 		speed = SWIM_SPRINT_SPEED if sprint else SWIM_SPEED
 	elif in_water:
 		speed = WALK_SPEED * WADE_FACTOR
-	speed *= _gait_factor(delta, move, sprint)
+	if shielding and not swimming:
+		speed = minf(speed, SHIELD_SPEED)   # T149: gleichmaessig 2,0 m/s, kein Schrittrhythmus
+	else:
+		speed *= _gait_factor(delta, move, sprint)
 	# Augenhöhe: an Land 1,7 m, beim Schwimmen knapp über der Oberfläche; weicher Übergang.
 	var eye_target := EYE_HEIGHT
 	if swimming:

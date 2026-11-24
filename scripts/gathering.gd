@@ -318,6 +318,9 @@ func advance(dt: float) -> void:
 
 ## T59: Beginnt das zeitliche Ernten des Knotens `id` (Dauer nach Werkzeug in der Hand). Gibt die Dauer (s) oder -1.
 func begin_work(id: int) -> float:
+	if hand != null and hand.shield_up:
+		hand.notice.emit("Schild oben - Werkzeug gesperrt")   # T149
+		return -1.0
 	if id < 0 or regrow_at[id] > 0.0 or not _work.is_empty():
 		return -1.0
 	if inventory != null and inventory.is_full(kinds[id]):

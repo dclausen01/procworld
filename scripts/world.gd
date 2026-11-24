@@ -440,12 +440,15 @@ func _process(delta: float) -> void:
 		if compass != null:   # Guard: ohne HUD (Aufbau unvollstaendig, Pruefskripte) nicht jedes Bild einen Fehler werfen
 			compass.set_state(player.yaw, has_map())
 		player.can_climb = hand != null and hand.owned.has(&"climbing")   # T78
+	if hand != null and player != null:   # T149: Schildzustand an die Kreaturen (lokal) und den Hub (pos "sh")
+		creatures.shield_up = hand.shield_up
+		creatures.player_yaw = player.yaw
 	if hub != null and hub.online and player != null:
 		_pos_t += delta
 		if _pos_t >= 0.1:   # T110: Position 10 Hz
 			_pos_t = 0.0
 			var st := "ride" if player.riding_pony >= 0 else "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk")))
-			hub.send({"t": "pos", "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0})
+			hub.send({"t": "pos", "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up})
 	if player != null:
 		_autosave_t += delta
 		if _autosave_t >= AUTOSAVE_S:
