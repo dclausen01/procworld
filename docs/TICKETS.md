@@ -4294,3 +4294,26 @@ Abnahme:
 - Alle Prüfskripte, die „Tag 2 h" annehmen, sind angepasst — `./tools/test.sh`
   grün, kein Test schlägt wegen der neuen Zahlen fehl.
 - Render `98_jahreszeiten_tempo` (gleiche Stelle in vier Jahreszeiten).
+
+
+### T146-Nachtrag (24.11.2026) — der Test fasst nur den Glücksfall an
+
+`world_vote_check` meldet WORLD-VOTE OK, prüft aber ausschließlich den Fall
+„alle stimmen zu". Damit ist er nicht aussagend: Die drei Wege, auf denen die
+Weltregie **scheitern** muss, kommen im Test nicht vor — obwohl der Hub sie im
+Code hat (`hub.py:451` zweite Abstimmung, `:476` Ablehnung, `end_vote` bei Ablauf).
+
+Nachzutragen, jeweils mit Gegenprobe:
+1. **Gegenstimme:** Zwei Clients, einer stimmt zu, einer lehnt ab → Zeit bleibt
+   **unverändert** (Wert vor/nach im Bericht), der Antragsteller bekommt den Grund
+   mit dem **Namen** des Ablehnenden, die Abstimmung ist danach zu (nächste
+   Anfrage geht wieder).
+2. **Ablauf:** Niemand antwortet; Countdown auf 2 s gesetzt (`PW_VOTE_S=2`) →
+   abgelehnt mit „keine Antwort von …", Zeit unverändert, Abstimmung zu.
+3. **Allein verbunden:** ein Client, Antrag → sofort geändert, **keine**
+   Rückfrage an sich selbst, Log-Zeile „setzt allein".
+4. **Doppelter Antrag:** während einer offenen Abstimmung ein zweiter Antrag →
+   abgelehnt mit „Es laeuft schon eine Abstimmung", die offene bleibt bestehen
+   und wird danach normal entschieden.
+Verlangt: `world_vote_check` endet mit rc=0 nur, wenn **alle vier** Fälle
+nachgewiesen sind; die Zahl der Prüfungen steht im Bericht.
