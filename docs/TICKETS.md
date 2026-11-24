@@ -4185,3 +4185,16 @@ selbst trägt.
 - Erwartung: Wand auf einer nicht tragenden Decke wird abgelehnt (Meldung im HUD,
   z. B. „Decke darunter hat keine Stütze"), alternativ die Decke darüber.
 - Test: OFFEN-Marker T144 in tower_check wird CHECK.
+
+### T143 — Nachtrag Umsetzung (Ursache nachgemessen)
+Die Ursache war nicht allein die Lochgrösse: Die Vollkörper-Stufen der Treppe des
+Geschosses darüber (Körper vom Fussboden bis zur Trittfläche) hingen über dem
+Ausstieg der Treppe darunter; die Ketten-Auflösung in `push_out` schob den Spieler
+dann um 4 × 0,6 m durch die Wand (Messung: Treppe uid 9001 und Wand uid 3).
+Behoben: (1) Stufen sind 0,25 m dicke Platten (Trittflächen unverändert), (2)
+Treppenloch endet bei z 1,55 statt 1,6 (Wandinnenkante 1,875 − Radius 0,3 = 1,575, vorher
+war die Hinterkante nicht erreichbar), (3) Sicherung im Spieler: eine Auflösung
+über 0,6 m wird verworfen (`MAX_PUSH`). Treppen übereinander laufen gleichsinnig
+(Wendeltreppe mit Seitenweg, Fluege gegenläufig kollidieren am Ausstieg).
+Gemessen: Ausstieg Y 137,75 / 141,00 / 144,25 (Soll ±0), Spieler bleibt im Haus.
+

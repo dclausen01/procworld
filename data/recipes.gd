@@ -212,15 +212,17 @@ const ALL := [
 	# ---- T69: Zweig BAUEN (Fundstueck "Zimmermannsplan", Werkstatt-Ruine)
 	{
 		# Treppe: sechs Stufen zu je 0,5 m (STEP_UP 0,6), 3 m Anstieg auf 3,6 m Laenge; lokal steigt sie Richtung +z. `walk`: begehbar wie ein Boden.
+		# T143: Stufen sind duenne Platten (0,25 m) statt Vollkoerper bis zum Boden: darunter bleibt Kopffreiheit, damit eine zweite Treppe im selben Treppenhaus
+		# (naechstes Geschoss) die Treppe darunter nicht blockiert. Die Trittflaechen (Oberkanten 0,5 .. 3,0 m) sind unveraendert.
 		"id": &"stairs", "name": "Treppe", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"ground_or_stack",
 		"cost": {&"wood": 4}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.55, 0.40, 0.24),
 		"boxes": [
-			{"c": Vector3(0, 0.25, -1.5), "s": Vector3(1.2, 0.5, 0.6)},
-			{"c": Vector3(0, 0.5, -0.9), "s": Vector3(1.2, 1.0, 0.6)},
-			{"c": Vector3(0, 0.75, -0.3), "s": Vector3(1.2, 1.5, 0.6)},
-			{"c": Vector3(0, 1.0, 0.3), "s": Vector3(1.2, 2.0, 0.6)},
-			{"c": Vector3(0, 1.25, 0.9), "s": Vector3(1.2, 2.5, 0.6)},
-			{"c": Vector3(0, 1.5, 1.5), "s": Vector3(1.2, 3.0, 0.6)},
+			{"c": Vector3(0, 0.375, -1.5), "s": Vector3(1.2, 0.25, 0.6)},
+			{"c": Vector3(0, 0.875, -0.9), "s": Vector3(1.2, 0.25, 0.6)},
+			{"c": Vector3(0, 1.375, -0.3), "s": Vector3(1.2, 0.25, 0.6)},
+			{"c": Vector3(0, 1.875, 0.3), "s": Vector3(1.2, 0.25, 0.6)},
+			{"c": Vector3(0, 2.375, 0.9), "s": Vector3(1.2, 0.25, 0.6)},
+			{"c": Vector3(0, 2.875, 1.5), "s": Vector3(1.2, 0.25, 0.6)},
 		],
 	},
 	{
@@ -337,9 +339,9 @@ const ALL := [
 		"cost": {&"wood": 5}, "unlock": {"art": &"werkbank"}, "color": Color(0.58, 0.43, 0.26),
 		"boxes": [
 			{"c": Vector3(0, 0.125, -1.2), "s": Vector3(4, 0.25, 1.6)},
-			{"c": Vector3(-1.5, 0.125, 0.6), "s": Vector3(1, 0.25, 2)},
-			{"c": Vector3(1.5, 0.125, 0.6), "s": Vector3(1, 0.25, 2)},
-			{"c": Vector3(0, 0.125, 1.8), "s": Vector3(4, 0.25, 0.4)},
+			{"c": Vector3(-1.5, 0.125, 0.575), "s": Vector3(1, 0.25, 1.95)},
+			{"c": Vector3(1.5, 0.125, 0.575), "s": Vector3(1, 0.25, 1.95)},
+			{"c": Vector3(0, 0.125, 1.775), "s": Vector3(4, 0.25, 0.45)},
 		],
 	},
 ]

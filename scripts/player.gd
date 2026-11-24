@@ -273,6 +273,7 @@ var scoping := false   ## T138: Fernrohr vor dem Auge: Gehtempo, Maus langsamer
 
 ## move: x = rechts/links, y = vor/zurück (−1..1), Blick nach yaw.
 func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
+	_pos_before_step = position
 	if gliding:
 		_step_glide(delta, move)   # T140
 		return
@@ -360,10 +361,19 @@ func _ground(x: float, z: float) -> float:
 		return t
 	return maxf(t, builder.surface_at(x, z, position.y + STEP_UP))
 
+## T143: Position vor dem Schritt; eine Aufloesung, die weiter schiebt als eine echte Beruehrung (Radius + Schritt), wird verworfen.
+var _pos_before_step := Vector3.ZERO
+const MAX_PUSH := 0.6
+
 func _push_out_of_pieces() -> void:
 	if builder == null or builder.pieces.is_empty():
 		return
 	var q := builder.push_out(Vector2(position.x, position.z), position.y, BODY_RADIUS, EYE_HEIGHT - 0.2, STEP_UP)
+	if q.distance_to(Vector2(position.x, position.z)) > MAX_PUSH:
+		# Ketten-Aufloesung (mehrere Koerper hintereinander) wuerde den Spieler durch eine Wand auf die Aussenseite schieben: Schritt zuruecknehmen.
+		position.x = _pos_before_step.x
+		position.z = _pos_before_step.z
+		return
 	position.x = q.x
 	position.z = q.y
 

@@ -67,7 +67,7 @@ func put(id: StringName, aim: Vector3, rot: int, want: Vector3, label: String) -
 	return uid
 
 ## Geht in Richtung dir (Welt) bis max_frames oder bis Y >= stop_y; die Blickrichtung wird gesucht (Yaw-Konvention des Spielers).
-func go(dir: Vector3, max_frames: int, stop_y: float = INF) -> void:
+func go(dir: Vector3, max_frames: int, stop_y: float = INF, until: float = INF) -> void:
 	var best_yaw := 0.0
 	var best := -1e9
 	var p0: Vector3 = w.player.position
@@ -85,7 +85,7 @@ func go(dir: Vector3, max_frames: int, stop_y: float = INF) -> void:
 	w.player.rotation.y = best_yaw
 	for i in max_frames:
 		w.player.step(1.0 / 60.0, Vector2(0, 1), false, false)
-		if w.player.position.y >= stop_y:
+		if w.player.position.y >= stop_y or w.player.position.dot(dir) >= until:
 			return
 
 ## Render 87: Haus an der Suedseite aufgeschnitten (nur fuer das Bild, nach allen Pruefungen), Blick von aussen.
@@ -149,7 +149,7 @@ func _initialize() -> void:
 	for k in 4:
 		var y0: float = level_top[k]
 		stand_on(Vector3(cx - 1.4, y0, cz - 1.4))
-		var bench: int = b.place(&"workbench", Vector3(cx + 1.0, y0 + 0.05, cz), 1)   # Ostbucht neben der Treppe (Werkbank-Etagenregel: je Ebene eine)
+		var bench: int = b.place(&"workbench", Vector3(cx - 1.0, y0 + 0.05, cz - 1.0), 1)   # Westecke vorn, die Ostseite bleibt als Weg zur naechsten Treppe frei
 		if bench < 0:
 			check("Werkbank Geschoss %d setzbar" % (k + 1), false, b.message)
 		ids["benches"].append(bench)
@@ -160,7 +160,7 @@ func _initialize() -> void:
 			ids["walls"].append(uid)
 		var y_top := y0 + 3.0
 		var cid: StringName = &"ceiling_hole" if k < 3 else &"ceiling"
-		var crot: int = 0 if k % 2 == 0 else 2
+		var crot := 0   # alle Decken gleich gedreht: Fluege gleichsinnig (Wendeltreppe mit Seitenweg), siehe T143
 		var cuid := put(cid, Vector3(cx, y_top + 0.1, cz - 1.9), crot if cid == &"ceiling_hole" else 0, Vector3(cx, y_top, cz), "%s ueber Geschoss %d" % ["Decke mit Loch" if k < 3 else "Dachdecke", k + 1])
 		ids["ceilings"].append(cuid)
 		level_top.append(y_top + 0.25)
@@ -168,7 +168,7 @@ func _initialize() -> void:
 	var stairs_ok := []
 	for k in 3:
 		var y0: float = level_top[k]
-		var srot: int = 0 if k % 2 == 0 else 2
+		var srot := 0
 		stand_on(Vector3(cx - 1.4, y0, cz - 1.4))
 		var before := b.pieces.size()
 		var uid: int = b.place(&"stairs", Vector3(cx, y0 + 0.1, cz), srot)
@@ -176,6 +176,7 @@ func _initialize() -> void:
 			var sp := b.piece_by_uid(uid)
 			stairs_ok.append(absf(sp["pos"].y - y0) <= 0.05)
 			if absf(sp["pos"].y - y0) > 0.05:
+				b.remove(uid)   # falsch gesetzte Treppe wieder entfernen (T142), Ersatz folgt unten
 				print("INFO Treppe Geschoss %d (Drehung %d): gesetzt auf Y %.2f statt %.2f (Zielpunkt Raummitte, Ebene %.2f)" % [k + 1, srot, sp["pos"].y, y0, y0])
 		else:
 			stairs_ok.append(false)
@@ -188,7 +189,7 @@ func _initialize() -> void:
 	for k in 3:
 		if not stairs_ok[k]:
 			var y0: float = level_top[k]
-			var srot: int = 0 if k % 2 == 0 else 2
+			var srot := 0
 			b.apply_net_place({"uid": next_uid + k, "id": &"stairs", "pos": Vector3(cx, y0, cz), "rot": srot, "by": ""}, false)
 	var n_pieces := b.pieces.size()
 	print("INFO %d Module (4 Geschosse, Treppen 2+3 direkt eingefuegt)" % n_pieces)
@@ -208,30 +209,31 @@ func _initialize() -> void:
 	# --- zu Fuss durch das U-Treppenhaus ---
 	var log := []
 	var ok_all := true
+	stand_on(Vector3(cx + 1.3, level_top[0], cz - 1.4))
 	for k in 3:
-		var srot: int = 0 if k % 2 == 0 else 2
-		var sgn := 1.0 if srot == 0 else -1.0   # Treppe Drehung 0 steigt nach +z, Drehung 2 nach -z
-		var y0: float = level_top[k]
-		# Antritt von der Seite (der Fuss der Treppe liegt an der Wand): neben dem untersten Tritt starten, 0,6 m seitwaerts auf den Tritt, dann geradeaus hinauf
-		stand_on(Vector3(cx - 1.2, y0, cz - 1.5 * sgn))
-		go(Vector3(1, 0, 0), 12)
-		go(Vector3(0, 0, sgn), 900, level_top[k + 1] - 0.02)
-		var yy: float = w.player.position.y
-		var reached: bool = yy >= level_top[k + 1] - 0.02
-		log.append("Geschoss %d -> Ebene %d: Y %.2f (Soll %.2f), x %.2f z %.2f %s" % [k + 1, k + 2, yy, level_top[k + 1], w.player.position.x - cx, w.player.position.z - cz, "OK" if reached else "NICHT ERREICHT"])
+		# Weg: Ostseite entlang bis vor den Fuss der Treppe, seitwaerts auf den untersten Tritt, geradeaus hinauf (Wendeltreppe, Fluege gleichsinnig)
+		go(Vector3(0, 0, -1), 200, INF, -(cz - 1.4))
+		go(Vector3(-1, 0, 0), 60, INF, -(cx + 0.2))
+		go(Vector3(0, 0, 1), 900, level_top[k + 1] - 0.02)
+		var pp: Vector3 = w.player.position
+		var inside: bool = absf(pp.x - cx) < 2.0 and absf(pp.z - cz) < 2.0
+		var reached: bool = pp.y >= level_top[k + 1] - 0.02 and inside
+		log.append("Geschoss %d -> Ebene %d: Y %.2f (Soll %.2f), x %.2f z %.2f %s" % [k + 1, k + 2, pp.y, level_top[k + 1], pp.x - cx, pp.z - cz, "OK" if reached else "NICHT ERREICHT"])
 		ok_all = ok_all and reached
 		if not reached:
 			break
+		# oben angekommen (Hinterstreifen): zur Ostseite, dann nach vorn zum Fuss der naechsten Treppe
+		go(Vector3(1, 0, 0), 200, INF, cx + 1.3)
 	print("METRIC treppenhaus_zu_fuss %s" % str(log))
-	known("T143", "zu Fuss durch das U-Treppenhaus: je Geschoss steht der Spieler auf der Decke darueber (Y = Soll -0,02 m)", ok_all, "; ".join(log))
+	check("zu Fuss durch das U-Treppenhaus: je Geschoss steht der Spieler auf der Decke darueber (Y = Soll -0,02 m)", ok_all, "; ".join(log))
 	# --- Standhoehe je Ebene: der Spieler steht auf dem Randstreifen jeder Decke (ohne Treppe) auf dem richtigen Y ---
 	var stand := []
 	var stand_ok := true
 	for k in 4:
-		var zz: float = cz - 1.2 if k % 2 == 0 else cz + 1.2   # Randstreifen der Decke (Loch bei k=0,2: z -0,4..1,6 -> Streifen -z; k=1: gedreht -> +z)
+		var zz: float = cz - 1.2   # Randstreifen der Decke (Loch z -0,4..1,6)
 		if k == 3:
 			zz = cz   # Dachdecke ohne Loch
-		stand_on(Vector3(cx - 0.8, level_top[k + 1] + 0.3, zz))
+		stand_on(Vector3(cx + 1.2, level_top[k + 1] + 0.3, zz))
 		for i in 30:
 			w.player.step(1.0 / 60.0, Vector2.ZERO, false, false)
 		var dy: float = w.player.position.y - float(level_top[k + 1])
@@ -241,6 +243,17 @@ func _initialize() -> void:
 	check("Spieler steht auf jeder der 4 Decken auf dem erwarteten Y (+-0,05 m)", stand_ok, "; ".join(stand))
 	if "render" in OS.get_cmdline_user_args():
 		await render_tower(cx, cz, gy, ids)
+	# --- Gegenprobe T143: gegen jede der vier Waende laufen darf den Spieler nie auf die Aussenseite schieben ---
+	var wall_runs := []
+	var wall_ok := true
+	for d in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		stand_on(Vector3(cx + 0.9, level_top[0], cz + 0.9))
+		go(d, 150)
+		var q: Vector3 = w.player.position
+		var inside: bool = absf(q.x - cx) < 2.0 and absf(q.z - cz) < 2.0
+		wall_runs.append("%s -> (%.2f, %.2f) %s" % [str(d), q.x - cx, q.z - cz, "innen" if inside else "AUSSEN"])
+		wall_ok = wall_ok and inside
+	check("gegen alle vier Waende laufen: Spieler bleibt im Haus (|x|,|z| < 2,0 m)", wall_ok, "; ".join(wall_runs))
 	# --- Gegenproben ---
 	var far := Vector3(cx + 40.0, 0, cz)
 	far.y = snappedf(w.terrain.height_at(far.x, far.z), 0.25)
