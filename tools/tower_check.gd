@@ -183,16 +183,12 @@ func _initialize() -> void:
 			print("INFO Treppe Geschoss %d (Drehung %d): nicht setzbar: '%s'" % [k + 1, srot, b.message])
 	print("METRIC treppen_ueber_bau_api_auf_richtiger_ebene %s" % str(stairs_ok))
 	check("Treppe Geschoss 1 (Erdgeschoss, Raummitte) per Zielpunkt auf der richtigen Ebene", stairs_ok[0], "")
-	known("T142", "Treppe Geschoss 2 und 3 (Raummitte ueber dem Treppenloch) per Zielpunkt auf der richtigen Ebene setzbar", stairs_ok[1] and stairs_ok[2], str(stairs_ok))
-	# --- Geometrie-Probe: dieselben Treppen DIREKT eingefuegt (an der Bau-API vorbei), nur um zu pruefen, ob der Weg nach oben begehbar waere ---
-	var next_uid := 9000
-	for k in 3:
-		if not stairs_ok[k]:
-			var y0: float = level_top[k]
-			var srot := 0
-			b.apply_net_place({"uid": next_uid + k, "id": &"stairs", "pos": Vector3(cx, y0, cz), "rot": srot, "by": ""}, false)
+	check("Treppe Geschoss 2 und 3 (Raummitte ueber dem Treppenloch) per Zielpunkt auf der richtigen Ebene setzbar", stairs_ok[1] and stairs_ok[2], str(stairs_ok))
+	# Gegenprobe T142: Zielpunkt auf Erdgeschosshoehe in der Raummitte bleibt im Erdgeschoss (die Decke darueber zieht die Treppe nicht nach oben)
+	var low: Dictionary = b.snap(&"stairs", Vector3(cx, level_top[0] + 0.1, cz), 0)
+	check("Zielpunkt auf Erdgeschosshoehe: Treppe bleibt im Erdgeschoss (Y %.2f, Soll %.2f)" % [low["pos"].y, level_top[0]], absf(low["pos"].y - level_top[0]) <= 0.05, "")
 	var n_pieces := b.pieces.size()
-	print("INFO %d Module (4 Geschosse, Treppen 2+3 direkt eingefuegt)" % n_pieces)
+	print("INFO %d Module (4 Geschosse)" % n_pieces)
 	var tops := []
 	for k in 5:
 		tops.append("%.2f" % level_top[k])

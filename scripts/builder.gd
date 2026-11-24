@@ -1021,7 +1021,7 @@ func snap(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 			var tt := _tabletop_at(aim.x, aim.z, aim.y)
 			if not tt.is_empty():
 				return {"pos": Vector3(snappedf(tt["x"], 0.05), tt["y"], snappedf(tt["z"], 0.05)), "rot": rotation}
-		return _snap_free(aim, rotation)
+		return _snap_free(aim, rotation, r)
 	if r["place"] == &"wall":
 		return _snap_wall(r, aim, rotation)
 	return _snap_floor(r, aim, rotation)
@@ -1029,14 +1029,34 @@ func snap(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 const FREE_GRID := 0.5
 
 ## Freistehendes Modul (T35): 0,5-m-Raster in XZ, Fusspunkt auf Gelaende oder auf dem begehbaren Boden unter dem Zielpunkt.
-func _snap_free(aim: Vector3, rotation: int) -> Dictionary:
+func _snap_free(aim: Vector3, rotation: int, r: Dictionary = {}) -> Dictionary:
 	var x := snappedf(aim.x, FREE_GRID)
 	var z := snappedf(aim.z, FREE_GRID)
 	var y := terrain.height_at(x, z)
 	var surf := surface_at(x, z, aim.y + 0.4)
 	if surf > -INF:
 		y = maxf(y, surf)
+	if r.get("walk", false):
+		# T142: Treppen stehen auf der Ebene, auf die der Zielpunkt zeigt, auch mitten im Treppenloch (dort hat die Decke keine Box, surface_at fiele eine Ebene tiefer).
+		var storey := _storey_top_at(x, z, aim.y)
+		if not is_nan(storey):
+			y = maxf(y, storey)
 	return {"pos": Vector3(x, y, z), "rot": rotation}
+
+## T142: Oberkante der Deckenplatte (Flaechenmodul, 4 x 4 m inkl. Loch), deren Grundflaeche (x, z) enthaelt und die hoechstens 0,4 m ueber dem Zielpunkt liegt, aber nicht
+## weiter als 0,6 m darunter (sonst ist die Ebene darunter gemeint). NAN = keine.
+func _storey_top_at(x: float, z: float, aim_y: float) -> float:
+	var best := NAN
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		if pr["place"] != &"floor" or not pr["stack"] or absf(p["pos"].x - x) > 2.0 or absf(p["pos"].z - z) > 2.0:
+			continue
+		var top: float = p["pos"].y + Recipes.height(pr)
+		if top > aim_y + 0.4 or top < aim_y - 0.6:
+			continue
+		if is_nan(best) or top > best:
+			best = top
+	return best
 
 ## T45: Oberkante einer Tischplatte unter (x, z) bei Zielhoehe aim_y (-INF = keine). Liefert {y, x, z} mit auf die Platte geklemmten Koordinaten.
 func _tabletop_at(x: float, z: float, aim_y: float) -> Dictionary:
