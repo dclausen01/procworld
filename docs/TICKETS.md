@@ -4317,3 +4317,34 @@ Nachzutragen, jeweils mit Gegenprobe:
    und wird danach normal entschieden.
 Verlangt: `world_vote_check` endet mit rc=0 nur, wenn **alle vier** Fälle
 nachgewiesen sind; die Zahl der Prüfungen steht im Bericht.
+
+
+## T148 — Ponys deutlich größer als Rehe (Dennis, 24.11.2026)
+
+Befund: Ein Reh ist derzeit **höher** als ein Pony (Kopf 1,58 m gegen ~1,35 m) —
+das ist verkehrt herum. Ein Pony ist ein Kleinpferd, ein Reh ist ein Reh.
+
+Zielgrößen (Schulterhöhe / Kopfhöhe / Rumpflänge):
+- **Pony:** 1,05 m / 1,50 m / 1,90 m — kompakt, aber deutlich größer (bisher Rumpf 0,55 × 0,62 × 1,25).
+- **Reh:** 0,72 m / 1,15 m / 1,30 m — schlank und niedrig (bisher Kopf 1,58 m).
+Damit ist das Pony in der Silhouette **etwa doppelt so schwer** wie ein Reh und auf
+30 m noch unterscheidbar. Reh und Hase bleiben zueinander stimmig (Hase bleibt klein).
+
+Mitziehen, sonst passt die Trefferprüfung nicht mehr:
+- `Ponies.aimed()`/`player_strike()` rechnen mit **Mittelpunkt + 0,8 m** — an die neue
+  Höhe anpassen (Pony-Mitte ~0,95 m, Reh-Mitte ~0,65 m), ebenso `HIT_REACH`.
+- Reitkamera (2,2 m) und Aufstiegspunkt an die größere Pony-Höhe prüfen.
+- `BODY_R` beim Reh (0,4) auf die kleinere Form abstimmen, Kollision mit Bäumen/Modulen
+  darf nicht durch die Beine führen.
+- Herden-Abstände (HERD_SEP, Abstand in der Herde) so, dass größere Ponys sich nicht
+  überlappen.
+
+Abnahme (Messung, nicht Augenschein):
+- **Pixelprobe:** beide Tiere aus 10 m frontal gerendert, Pony-Silhouette mindestens
+  **1,3× so hoch** wie die Reh-Silhouette (Zahlen im Bericht, Höhe und Breite).
+- **Maße aus der Laufzeit** ausgelesen: Pony-Schulter 1,05 m ± 0,03, Reh-Schulter
+  0,72 m ± 0,03; Pony-Kopf ≥ 1,45 m, Reh-Kopf ≤ 1,20 m.
+- Treffer: Axt trifft das Pony weiterhin in der Mitte (Zutraulichkeit −0,50), Treffer
+  auf Kniehöhe trifft **nicht** mehr; dasselbe für Reh-Schaden.
+- Reiten funktioniert unverändert (Kamera, Absteigen, kein Durchrutschen).
+- Render `99_groessenvergleich` (Pony und Reh nebeneinander aus 10 m).
