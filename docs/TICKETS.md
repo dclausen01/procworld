@@ -4255,3 +4255,42 @@ Abnahme:
   → geändert bei allen (Zeit im Bericht); ein Client antwortet nicht → nach 30 s
   abgelehnt. Test allein verbunden → sofort geändert.
 - Der Vorgang wird im Hub-Log mit Namen festgehalten (wer beantragt, wer stimmt zu).
+
+
+## T147 — Zeitraffer: Tag 60 min, Jahreszeit 3 Tage, Jahr 12 h (Dennis, 24.11.2026)
+
+Entscheidung: Ein **Tag = 60 min** Realzeit, eine **Jahreszeit = 3 Spieltage**,
+ein **Jahr = 12 Spieltage = 12 h** Realzeit (bisher: Tag 2 h, Jahreszeit 12 h,
+Jahr 48 h — ein voller Jahreslauf war praktisch unerreichbar).
+
+Änderung:
+- `TimeOfDay.DAY_SECONDS` 7200 → **3600**.
+- `Seasons.YEAR_DAYS` 24 → **12**, `SEASON_DAYS` 6 → **3**.
+- Ergebnis: Tag 60 min, Staffel 3 h, Jahr 12 h.
+
+**Nebenwirkungen, die mitgeprüft werden müssen** (sonst verschiebt sich die
+Wirtschaft stillschweigend um den Faktor 2):
+- **Wachs:** bisher 1 pro 2 Spielstunden = **10 min** Realzeit; bei halbierter
+  Tageslänge wären es 5 min. Damit die Rate in Realzeit gleich bleibt, wird daraus
+  **1 pro 4 Spielstunden** (Kappe 5 bleibt).
+- **Honig** hält sich an dieselbe Skala (Sommer ×2 heißt weiter Sommer ×2).
+- **Schneedecke:** Schmelzen hängt am Jahreszeitenwechsel — prüfen, dass der
+  Übergang nicht ruckartig wirkt, wenn die Staffel nur 3 h dauert.
+- **Wetter:** Wechseldauer je Wetterlage ist an die Tageslänge gekoppelt — prüfen,
+  dass keine Lage kürzer als 5 min wird.
+- **Kreaturen:** Tag/Nacht-Verhalten (träge tags, aktiv nachts) bleibt an der
+  Spielzeit; bei 30 min Tag und 30 min Nacht ist beides erlebbar.
+- **Pilze/Harz/Eiskristall:** Erntefenster je Jahreszeit werden kürzer (3 h statt
+  12 h) — prüfen, dass sie in einer Sitzung überhaupt erreichbar sind.
+
+Abnahme:
+- Messung: Ein Spieltag dauert **3600 s ±1 s**, eine Jahreszeit **3 Tage**,
+  ein Jahr **12 Tage = 43 200 s** (Zahlen im Bericht, aus der laufenden Uhr
+  gemessen, nicht aus der Konstante vorgelesen).
+- Spielstand: Zeit und Jahreszeit überleben Speichern/Laden; Hub-Zeitsync
+  unverändert (1 Hz, Abweichung < 1 s).
+- Wachs: 1 Einheit je **10 min Realzeit ±10 %** (Messung über 30 min simulierte
+  Zeit), Kappe 5.
+- Alle Prüfskripte, die „Tag 2 h" annehmen, sind angepasst — `./tools/test.sh`
+  grün, kein Test schlägt wegen der neuen Zahlen fehl.
+- Render `98_jahreszeiten_tempo` (gleiche Stelle in vier Jahreszeiten).
