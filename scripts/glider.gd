@@ -52,7 +52,7 @@ func can_start(p: Vector3) -> bool:
 
 ## E: Start (mit Drachen im Gepaeck), sonst nichts. Gibt true, wenn E verbraucht wurde.
 func try_start() -> bool:
-	if player == null or player.gliding or player.riding >= 0 or inventory.count(ITEM) <= 0:
+	if player == null or player.gliding or player.riding >= 0 or player.riding_pony >= 0 or inventory.count(ITEM) <= 0:
 		return false
 	if not can_start(player.position):
 		notice.emit("Zu niedrig zum Starten")

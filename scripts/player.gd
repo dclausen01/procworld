@@ -177,6 +177,98 @@ func _step_glide(delta: float, move: Vector2) -> void:
 		on_ground = true
 		glide_ended.emit(kind, position)
 
+## T132: Reiten ueber Land (wie das Boot: einsteigen, reiten, aussteigen). `riding_pony` = Index in Ponies.list (-1 = zu Fuss). Tempo PONY_SPEED auf ebenem Grund,
+## traege Kurven (Blickrichtung dreht hoechstens PONY_HEADING_RATE), Neigung ueber PONY_MAX_SLOPE und Wasser tiefer als PONY_MAX_DEPTH werden nicht betreten,
+## Baeume, Module und Ruinen blockieren wie zu Fuss; die Hoehe folgt dem Gelaende. Kamera auf PONY_EYE.
+const PONY_SPEED := 7.0
+const PONY_ACCEL := 16.0
+const PONY_BRAKE := 24.0
+const PONY_BACK := 2.0           ## Rueckwaerts (m/s)
+const PONY_TURN := 1.6           ## A/D: Drehrate des Blicks (rad/s)
+const PONY_HEADING_RATE := 1.8   ## die Laufrichtung folgt dem Blick hoechstens so schnell (rad/s): Kurven sind traeger als zu Fuss
+const PONY_MAX_SLOPE := 0.7002   ## tan(35 Grad)
+const PONY_MAX_DEPTH := 0.5
+const PONY_EYE := 2.2
+const PONY_DISMOUNT_SIDE := 1.6
+var ponies: Ponies
+var riding_pony := -1
+var ride_speed := 0.0
+var ride_heading := 0.0
+
+func mount_pony(i: int) -> void:
+	riding_pony = i
+	ride_heading = yaw
+	ride_speed = 0.0
+	var pp: Vector3 = ponies.list[i]["pos"]
+	position = Vector3(pp.x, _ground(pp.x, pp.z), pp.z)
+	velocity = Vector3.ZERO
+	on_ground = true
+	swimming = false
+
+## Absteigen: das Pony bleibt stehen, wo es steht; der Reiter steht daneben (links), auf begehbarem Grund.
+func dismount_pony() -> void:
+	if riding_pony < 0:
+		return
+	var i := riding_pony
+	riding_pony = -1
+	var pp: Vector3 = ponies.list[i]["pos"]
+	var left := Vector2(-cos(ride_heading), sin(ride_heading))   # links von der Laufrichtung (x, z)
+	var spot := Vector2(pp.x, pp.z) + left * PONY_DISMOUNT_SIDE
+	if terrain.water_surface_at(spot.x, spot.y) - terrain.height_at(spot.x, spot.y) > PONY_MAX_DEPTH:
+		spot = Vector2(pp.x, pp.z) - left * PONY_DISMOUNT_SIDE
+	position = Vector3(spot.x, _ground(spot.x, spot.y), spot.y)
+	velocity = Vector3.ZERO
+	on_ground = true
+	ride_speed = 0.0
+
+func _pony_blocked(x: float, z: float) -> bool:
+	if terrain.water_surface_at(x, z) - terrain.height_at(x, z) > PONY_MAX_DEPTH:
+		return true
+	var gx := (terrain.height_at(x + 1.0, z) - terrain.height_at(x - 1.0, z)) * 0.5
+	var gz := (terrain.height_at(x, z + 1.0) - terrain.height_at(x, z - 1.0)) * 0.5
+	return Vector2(gx, gz).length() > PONY_MAX_SLOPE
+
+func _step_pony(delta: float, move: Vector2) -> void:
+	var p := ponies.list[riding_pony]
+	yaw -= move.x * PONY_TURN * delta   # A/D lenkt (D = rechts = Yaw kleiner)
+	ride_heading += clampf(angle_difference(ride_heading, yaw), -PONY_HEADING_RATE * delta, PONY_HEADING_RATE * delta)
+	var target := PONY_SPEED if move.y > 0.1 else (-PONY_BACK if move.y < -0.1 else 0.0)
+	var rate := PONY_ACCEL if absf(target) > absf(ride_speed) else PONY_BRAKE
+	ride_speed = move_toward(ride_speed, target, rate * delta)
+	var fwd := Vector2(-sin(ride_heading), -cos(ride_heading))
+	var d := fwd * ride_speed * delta
+	if d.length() > 1e-6:
+		var moved := false
+		for cand: Vector2 in [d, Vector2(d.x, 0.0), Vector2(0.0, d.y)]:
+			if cand.length() < 1e-6:
+				continue
+			var nx := position.x + cand.x
+			var nz := position.z + cand.y
+			if not _pony_blocked(nx, nz):
+				position.x = nx
+				position.z = nz
+				moved = true
+				break
+		if not moved:
+			ride_speed = 0.0
+	_push_out_of_trees()
+	_push_out_of_pieces()
+	_push_out_of_ruins()
+	position.y = _ground(position.x, position.z)
+	on_ground = true
+	velocity = Vector3.ZERO
+	swimming = false
+	in_water = false
+	eye_height = lerpf(eye_height, PONY_EYE, minf(1.0, EYE_BLEND * delta))
+	if camera != null:
+		camera.position.y = eye_height
+	rotation.y = yaw
+	p["pos"] = position
+	p["yaw"] = atan2(fwd.y, fwd.x)   # Ponies: yaw = xz-Winkel der Blickrichtung (von +x zu +z)
+	p["state"] = &"ridden"
+	p["tx"] = position.x
+	p["tz"] = position.z
+
 var scoping := false   ## T138: Fernrohr vor dem Auge: Gehtempo, Maus langsamer
 
 ## move: x = rechts/links, y = vor/zurück (−1..1), Blick nach yaw.
@@ -185,6 +277,9 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 		_step_glide(delta, move)   # T140
 		return
 	sprint = sprint and not scoping
+	if riding_pony >= 0 and ponies != null:
+		_step_pony(delta, move)   # T132
+		return
 	if riding >= 0 and boats != null:
 		_step_boat(delta, move)   # T74
 		return

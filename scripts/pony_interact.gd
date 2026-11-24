@@ -7,6 +7,7 @@ extends Node
 
 signal notice(text: String)
 signal mount_requested(i: int)
+signal dismount_requested
 
 const FIBER := &"fiber"
 const AIM_SHOW_R := 8.0          ## HUD-Zeile: Pony in diesem Abstand unter dem Fadenkreuz
@@ -57,6 +58,9 @@ func aimed_pony() -> int:
 func _refresh_text() -> void:
 	hud_text = ""
 	action_text = ""
+	if player.riding_pony >= 0:
+		action_text = "E: Absteigen"
+		return
 	var i := aimed_pony()
 	if i < 0:
 		return
@@ -75,7 +79,12 @@ func _process(_delta: float) -> void:
 	if player == null or ponies == null:
 		return
 	_refresh_text()
-	var txt := hud_text if action_text == "" else hud_text + "\n" + action_text
+	var parts := []
+	if hud_text != "":
+		parts.append(hud_text)
+	if action_text != "":
+		parts.append(action_text)
+	var txt := "\n".join(parts)
 	_label.text = txt
 	_label.visible = txt != "" and not menu_open
 	_menu_label.visible = menu_open
@@ -90,6 +99,9 @@ func close_menu() -> void:
 
 ## E: gibt true, wenn E verbraucht wurde.
 func press_e() -> bool:
+	if player.riding_pony >= 0:   # T132: im Sattel gehoert E dem Absteigen
+		dismount_requested.emit()
+		return true
 	if menu_open:
 		return true
 	var v := _view()

@@ -211,7 +211,7 @@ func current_or_stowed() -> StringName:
 
 func advance(dt: float) -> void:
 	if player != null:
-		update_water(player.swimming, dt)
+		update_water(player.swimming or (player.get("riding_pony") != null and player.riding_pony >= 0), dt)   # T132: im Sattel sind die Werkzeuge weggepackt wie beim Schwimmen
 	if _swing_t >= 0.0:
 		_swing_t += dt
 		if _strike and not _struck and _swing_t >= SWING_S * 0.5:

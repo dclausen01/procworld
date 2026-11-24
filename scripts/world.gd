@@ -243,6 +243,46 @@ var wind_gauge: WindGauge
 var scope: Scope
 
 ## T138: Fernrohr auf dem hoechsten Gipfel + Zielen mit R. Nach dem Laden des Spielstands (das Inventar entscheidet, ob es schon aufgenommen ist).
+# ---------------------------------------------------------------- T132: Reiten
+
+## Auswahl "Aufsteigen": Zutraulichkeit >= 0,6 und >= 5 Gaben noetig. Mit Hub exklusiv ueber pmount/pride, sonst lokal.
+func _ride_request(i: int) -> void:
+	if player.gliding or player.riding >= 0 or player.riding_pony >= 0:
+		return
+	var p := ponies.list[i]
+	if float(p["trust"]) < 0.6 or int(p["feeds"]) < 5:
+		_toast("Das Pony traut dir noch nicht genug (%d/5 gefuettert, Zutraulichkeit %.2f)" % [mini(int(p["feeds"]), 5), float(p["trust"])])
+		return
+	if ponies.hub_mode:
+		hub.send({"t": "pmount", "i": i})   # die Bestaetigung (pride mit meiner id) startet den Ritt
+	else:
+		_start_ride(i)
+
+func _dismount_request() -> void:
+	if ponies.hub_mode:
+		hub.send({"t": "pdismount"})
+	else:
+		_end_ride()
+
+func _set_ride_blocks(on: bool) -> void:
+	for n in [gathering, builder, pois, hand, summit, windstone]:
+		if n != null:
+			n.blocked = on or player.ui_blocked
+
+func _start_ride(i: int) -> void:
+	builder.cancel_move()
+	builder.active = false
+	player.mount_pony(i)
+	_set_ride_blocks(true)
+	_toast("Aufgestiegen - A/D lenkt, W reitet, E steigt ab")
+
+func _end_ride() -> void:
+	if player.riding_pony < 0:
+		return
+	player.dismount_pony()
+	_set_ride_blocks(false)
+	_toast("Abgestiegen - das Pony bleibt hier")
+
 func _setup_summit() -> void:
 	summit = SummitSecret.new()
 	summit.name = "SummitSecret"
@@ -291,7 +331,9 @@ func _setup_summit() -> void:
 	add_child(pony_interact)
 	pony_interact.setup(_hud_layer)
 	pony_interact.notice.connect(_toast)
-	pony_interact.mount_requested.connect(func(_i): _toast("Aufsteigen ist noch nicht moeglich"))   # T132
+	pony_interact.mount_requested.connect(_ride_request)   # T132
+	pony_interact.dismount_requested.connect(_dismount_request)
+	player.ponies = ponies
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -402,7 +444,7 @@ func _process(delta: float) -> void:
 		_pos_t += delta
 		if _pos_t >= 0.1:   # T110: Position 10 Hz
 			_pos_t = 0.0
-			var st := "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk")))
+			var st := "ride" if player.riding_pony >= 0 else "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk")))
 			hub.send({"t": "pos", "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0})
 	if player != null:
 		_autosave_t += delta
@@ -884,6 +926,17 @@ func _on_hub_message(d: Dictionary) -> void:
 		"ponies":   # T130: Stand der Ponys vom Hub
 			ponies.hub_mode = true
 			ponies.apply_hub(d["list"], bool(d.get("full", false)))
+		"pride":   # T132: Reiter eines Ponys hat gewechselt (an alle)
+			var ri := int(d["i"])
+			if ri >= 0 and ri < ponies.list.size():
+				ponies.list[ri]["rider"] = int(d["rider"])
+				if int(d["rider"]) == my and player.riding_pony < 0:
+					_start_ride(ri)
+				elif int(d["rider"]) == 0 and player.riding_pony == ri:
+					_end_ride()
+		"pmount", "pdismount":   # abgelehnt (nur an mich)
+			if not d.get("ok", true):
+				ui.flash(str(d.get("reason", "Aufsteigen abgelehnt")))
 		"pfeed":   # T131: Gabe bestaetigt (an alle in der Naehe) oder abgelehnt (nur an mich)
 			if d.get("ok", false):
 				ponies.on_hub_feed(int(d["i"]), int(d["feeds"]), float(d["trust"]))

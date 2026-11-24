@@ -108,4 +108,55 @@ func _initialize() -> void:
 	await frames(30)
 	print("METRIC ben_flachs_vorher %d nachher_ablehnung %d meldung '%s'" % [b_fiber, b.inventory.count(&"fiber"), b.ui._flash])
 	check("Ben fuettert aus 40 m: der Hub lehnt ab ('zu weit weg'), Flachs bleibt %d, Zaehler bleibt 5" % b_fiber, b.inventory.count(&"fiber") == b_fiber and "zu weit" in b.ui._flash and a.ponies.list[0]["feeds"] == 5, b.ui._flash)
+	# --- T132: Reiten ueber den Hub, exklusiv ---
+	aim(a, 0)
+	await frames(30)
+	pi._process(0.0)
+	pi.press_e()
+	pi.choose(2)   # Auswahl [2] Aufsteigen
+	var rode: bool = await wait_until(func(): return a.player.riding_pony == 0, 3.0)
+	check("A steigt auf (pmount -> pride): sitzt im Sattel, Baumodus/Ernten gesperrt", rode and a.gathering.blocked and a.ponies.list[0]["rider"] == a.hub.my_id, "Reiter-id %s" % str(a.ponies.list[0]["rider"]))
+	await wait_until(func(): return b.ponies.list[0]["rider"] == a.hub.my_id and b.ponies.list[0]["state"] == &"ridden", 3.0)
+	check("B sieht das Pony mit A darauf (Zustand ridden, Reiter = A)", b.ponies.list[0]["rider"] == a.hub.my_id and b.ponies.list[0]["state"] == &"ridden", str(b.ponies.list[0]["state"]))
+	# B versucht aufzusteigen: abgelehnt
+	b.player.place_at(b.ponies.list[0]["pos"].x + 2.0, b.ponies.list[0]["pos"].z)
+	await frames(30)
+	b._ride_request(0)
+	await frames(30)
+	check("B versucht aufzusteigen: abgelehnt 'Pony ist schon besetzt', B sitzt nicht", b.player.riding_pony < 0 and "schon besetzt" in b.ui._flash, b.ui._flash)
+	# A reitet 3 s geradeaus, B sieht das Pony mitfahren
+	a.player.yaw = PI * 0.5
+	a.player.ride_heading = a.player.yaw
+	var worst := 0.0
+	var hist := []
+	var t0 := Time.get_ticks_msec()
+	var last_ms := t0
+	while Time.get_ticks_msec() - t0 < 3000:
+		await process_frame
+		var now := Time.get_ticks_msec()
+		a.player.step(minf(float(now - last_ms) / 1000.0, 0.05), Vector2(0, 1), false, false)   # echte Bildzeit: gleiche Strecke wie im Spiel
+		last_ms = now
+		hist.append([now, a.player.position])
+		var pb: Vector3 = b.ponies.list[0]["pos"]
+		var best := 1e9
+		for hh in hist:
+			if now - hh[0] <= 600:
+				best = minf(best, Vector2(hh[1].x - pb.x, hh[1].z - pb.z).length())
+		if now - t0 > 900:
+			worst = maxf(worst, best)
+	print("METRIC reiter_mitfahrt_groesste_abweichung_bei_ben_m %.2f gestrecke_m %.1f" % [worst, Vector2(a.player.position.x - hist[0][1].x, a.player.position.z - hist[0][1].z).length()])
+	check("Pony faehrt bei B mit A mit (Abweichung zu Annas Bahn der letzten 0,6 s <= 0,5 m)", worst <= 0.5, "%.2f m" % worst)
+	# Absteigen: pdismount -> pride rider 0
+	var pony_at: Vector3 = a.ponies.list[0]["pos"]
+	pi.press_e()
+	var off: bool = await wait_until(func(): return a.player.riding_pony < 0 and b.ponies.list[0]["rider"] == 0, 3.0)
+	await frames(20)
+	var drift_b := Vector2(b.ponies.list[0]["pos"].x - pony_at.x, b.ponies.list[0]["pos"].z - pony_at.z).length()
+	print("METRIC absteigen_hub_frei %s pony_verschiebung_bei_ben_m %.2f anna_zu_fuss %s rider_ben_sieht %s" % [str(off), drift_b, str(a.player.riding_pony < 0), str(b.ponies.list[0]["rider"])])
+	check("A steigt ab (E): frei bei beiden, das Pony bleibt stehen (+-0,5 m)", off and drift_b <= 0.5, "%.2f m" % drift_b)
+	b.player.place_at(b.ponies.list[0]["pos"].x + 2.0, b.ponies.list[0]["pos"].z)
+	await frames(30)
+	b._ride_request(0)
+	var b_rode: bool = await wait_until(func(): return b.player.riding_pony == 0, 3.0)
+	check("nach dem Absteigen kann B aufsteigen", b_rode, "")
 	quit(1 if fails > 0 else 0)

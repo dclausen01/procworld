@@ -47,6 +47,7 @@ const AIM_COS := 0.85
 const HIT_REACH := 2.6
 const HIT_COS := 0.80
 const HUB_SPEED := 6.0
+const HUB_SPEED_RIDDEN := 16.0    ## ein geritttenes Pony (7 m/s) darf der Hub-Stellung nicht hinterherhinken
 const GRID_N := 19
 const GRID_CELL := 2.0
 
@@ -379,7 +380,7 @@ func _advance_hub(dt: float) -> void:
 			var pos: Vector3 = p["pos"]
 			var to := Vector2(float(p["tx"]) - pos.x, float(p["tz"]) - pos.z)
 			if to.length() > 0.001:
-				var q := Vector2(pos.x, pos.z) + to.normalized() * minf(to.length(), HUB_SPEED * dt)
+				var q := Vector2(pos.x, pos.z) + to.normalized() * minf(to.length(), (HUB_SPEED_RIDDEN if p["state"] == &"ridden" else HUB_SPEED) * dt)
 				p["pos"] = Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
 		var grazing: bool = p["state"] == &"graze"
 		p["head"] = move_toward(float(p["head"]), 1.0 if grazing else 0.0, dt * 2.0)

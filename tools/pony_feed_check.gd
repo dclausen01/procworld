@@ -68,7 +68,10 @@ func _initialize() -> void:
 	var mounted := []
 	pi.mount_requested.connect(func(i): mounted.append(i))
 	pi.choose(2)
-	check("Auswahl [2] Aufsteigen meldet das Pony (T132 haengt hier ein)", mounted == [0] and not pi.menu_open, str(mounted))
+	var riding_now: bool = w.player.riding_pony == 0
+	check("Auswahl [2] Aufsteigen meldet das Pony und der Spieler sitzt auf (T132)", mounted == [0] and not pi.menu_open and riding_now, str(mounted))
+	w._end_ride()   # fuer die folgenden Pruefungen wieder zu Fuss, neu auf das Pony zielen
+	aim_at(w, 0)
 	# --- Esc schliesst die Auswahl ohne Folgen ---
 	pi.press_e()
 	var f_before: int = inv.count(&"fiber")

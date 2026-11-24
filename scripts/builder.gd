@@ -223,6 +223,8 @@ func apply_net_set(uid: int, changes: Dictionary) -> void:
 			return
 
 func toggle_build() -> void:
+	if player != null and player.get("riding_pony") != null and player.riding_pony >= 0 and not active:
+		return   # T132: im Sattel wird nicht gebaut
 	if moving_uid >= 0:
 		cancel_move()
 	active = not active
