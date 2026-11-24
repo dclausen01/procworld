@@ -4147,3 +4147,41 @@ Abnahme:
   versucht mein Modul zu verschieben → abgelehnt.
 - Render `96_modul_verschoben` (Geist am Fadenkreuz, altes Modul noch sichtbar
   als Umriss).
+
+## T142 — Treppe oben im Haus: Zielen in das Treppenloch setzt sie auf die falsche Ebene (Befund aus T128)
+Ein freistehendes Modul (`_snap_free`) nimmt als Fusspunkt die höchste begehbare
+Oberkante UNTER dem Zielpunkt an derselben xz-Stelle. Zielt man in die Mitte eines
+Treppenlochs (dort liegt keine Deckenbox), findet `surface_at` nur den Boden der
+Ebene darunter: die Treppe der Geschosse 2 und 3 wird auf Y 134,5 statt 137,75 /
+141,0 gesetzt und mit „Platz belegt" abgelehnt (gemessen in `tools/tower_check.sh`,
+Zeile „Treppe Geschoss 2 und 3 … OFFEN T142"). Erdgeschoss geht.
+- Erwartung: Zielen auf die Raummitte eines höheren Geschosses setzt die Treppe auf
+  die Fussbodenhöhe dieses Geschosses (±0,05 m), wenn der Zielpunkt höher liegt als
+  die Oberkante darunter + 1 m (`aim.y`-Ebene gewinnt, wie bei `_snap_wall`).
+- Test: der OFFEN-Marker in tower_check wird zum CHECK (Marker entfernen, sonst
+  schlägt der Test an).
+
+## T143 — Treppenloch zu klein: Kopf stösst an der Decke, Spieler wird durch die Wand geschoben (Befund aus T128)
+Zu Fuss die Treppe im Erdgeschoss hinauf: bei Z ≈ 0 (Tritt 4, Y +2,0 m) steht der
+Kopf (1,8 m) unter der Deckenunterkante; das Loch (`ceiling_hole`, x −1..1,
+z −0,4..1,6) beginnt erst bei z −0,4, die Treppe steigt aber schon ab z −1,8.
+Die Horizontalauflösung schiebt den Spieler dann nicht stehen, sondern durch die
+Wand nach aussen (gemessen: Z −2,10 → −2,43, Y 134,44 = Gelände, ausserhalb des
+Hauses). Zwei Fehler: (a) Lochgrösse/Lage passt nicht zur Treppe (Kopffreiheit
+verlangt Lochbeginn bei etwa z −1,0), (b) `push_out` darf einen Spieler nicht durch
+eine geschlossene Wand auf die Aussenseite schieben.
+- Erwartung: Treppe Geschoss 1 zu Fuss bis auf die Decke (Y 137,75 ±0,02), in allen
+  vier Geschossen, ohne dass der Spieler das Haus verlässt.
+- Test: tower_check „zu Fuss durch das U-Treppenhaus" wird CHECK; zusätzlich
+  Gegenprobe: gegen eine Wand laufen schiebt nie auf die andere Seite.
+
+## T144 — Schwebende Etage: Decke über Wand auf einer Decke ohne Wand darunter wird nicht abgelehnt (Befund aus T128)
+Aufbau: Boden, zwei Wände, Decke; die Wände werden abgerissen (die Decke zeigt
+`supported = false`). Auf der schwebenden Decke lässt sich trotzdem eine Wand und
+darüber eine weitere Decke setzen, ohne Meldung (gemessen im „Hilfshaus" von
+tower_check, Zeile „schwebende Etage … OFFEN T144"). Die Regel „Decke braucht Wände
+darunter" prüft nur die unmittelbar darunter liegende Ebene, nicht ob diese
+selbst trägt.
+- Erwartung: Wand auf einer nicht tragenden Decke wird abgelehnt (Meldung im HUD,
+  z. B. „Decke darunter hat keine Stütze"), alternativ die Decke darüber.
+- Test: OFFEN-Marker T144 in tower_check wird CHECK.

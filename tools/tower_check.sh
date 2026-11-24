@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# T128: Hochhaus-Probe (4 Geschosse). Exit 1 bei FAIL.
+set -uo pipefail
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export GODOT_SILENCE_ROOT_WARNING=1
+godot --headless --path . --import >/dev/null 2>&1 || true
+out=$(timeout 400 godot --headless --path . --script res://tools/tower_check.gd 2>&1)
+rc=$?
+printf '%s\n' "$out" | grep -E "CHECK|INFO|METRIC|SCRIPT ERROR|Parse Error"
+[ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL" || { echo "TOWER-CHECK ROT (Exit $rc)"; exit 1; }
+echo "TOWER-CHECK OK"
