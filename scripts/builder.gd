@@ -459,6 +459,9 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	if r.get("needs", &"") == &"wall_below" and not _wall_below(r, s["pos"], s["rot"]):
 		plan["message"] = "%s braucht Waende darunter" % r["name"]   # T106 Statik
 		return plan
+	if _rests_on_floating_only(r, s["pos"], s["rot"]):
+		plan["message"] = "Darunter fehlt die Stuetze (Decke ohne Waende)"   # T144 Statik: nicht auf eine nicht tragende Platte bauen
+		return plan
 	if _occupied(r, s["pos"], s["rot"], plan["replace_uid"]):
 		plan["message"] = "Platz belegt"
 		return plan
@@ -795,6 +798,8 @@ func sheltered(q: Vector3) -> bool:
 	return false
 
 func _refresh_support() -> void:
+	# Statik v1: nur die unmittelbare Auflage zaehlt (ein Modul auf einer Wand, die selbst ihre Auflage verlor, bleibt gestuetzt; tests/run_tests.gd).
+	# T144 verhindert stattdessen das NEUE Bauen auf einer nicht tragenden Platte (_rests_on_floating_only).
 	for p in pieces:
 		var ok := _has_support(p)
 		if ok != p["supported"]:
@@ -828,6 +833,26 @@ func _has_support(p: Dictionary) -> bool:
 		if _footprints_touch(pr, p, orr, o):
 			return true
 	return false
+
+## T144: Gibt es unter dem Modul (Rezept r an pos/rot) tragende Kandidaten (Stapelmodule mit passender Oberkante), aber KEINER traegt selbst? (Schwebende Etage.)
+func _rests_on_floating_only(r: Dictionary, pos: Vector3, rot_k: int) -> bool:
+	var mode: StringName = r.get("support", &"none")
+	if mode != &"ground_or_stack" and mode != &"stack" and mode != &"ground_or_table":
+		return false
+	if mode != &"stack" and pos.y - terrain.height_at(pos.x, pos.z) <= GROUND_TOL:
+		return false
+	var probe := {"pos": pos, "rot": rot_k, "uid": -1}
+	var any := false
+	for o in pieces:
+		var orr := Recipes.find(o["id"])
+		if not orr["stack"] or absf(o["pos"].y + Recipes.height(orr) - pos.y) > 0.1:
+			continue
+		if not _footprints_touch(r, probe, orr, o):
+			continue
+		if o.get("supported", true):
+			return false
+		any = true
+	return any
 
 ## Berührt die Grundfläche von a (5x5 Stichproben) die von b (Rand 0,3 m)?
 func _footprints_touch(ar: Dictionary, a: Dictionary, br: Dictionary, bp: Dictionary) -> bool:

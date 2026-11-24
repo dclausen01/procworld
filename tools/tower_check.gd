@@ -237,8 +237,6 @@ func _initialize() -> void:
 		stand_ok = stand_ok and absf(dy) <= 0.05 and w.player.on_ground
 	print("METRIC standhoehe_je_decke %s" % str(stand))
 	check("Spieler steht auf jeder der 4 Decken auf dem erwarteten Y (+-0,05 m)", stand_ok, "; ".join(stand))
-	if "render" in OS.get_cmdline_user_args():
-		await render_tower(cx, cz, gy, ids)
 	# --- Gegenprobe T143: gegen jede der vier Waende laufen darf den Spieler nie auf die Aussenseite schieben ---
 	var wall_runs := []
 	var wall_ok := true
@@ -271,6 +269,8 @@ func _initialize() -> void:
 	var wall_on_slab: int = b.place(&"wall", Vector3(far.x, fy + 3.25 + 0.1, far.z - 2.0), 0)
 	var c2: int = b.place(&"ceiling", Vector3(far.x, fy + 6.25 + 0.1, far.z - 1.9), 0) if wall_on_slab >= 0 else -2
 	print("METRIC schwebende_etage decke_unten_supported %s wand_auf_decke %s decke_darueber %s meldung '%s'" % [str(slab_sup), str(wall_on_slab), str(c2), b.message])
-	known("T144", "schwebende Etage: Decke ueber einer Wand, die auf einer Decke OHNE Wand darunter steht, wird abgelehnt", c2 < 0 and c2 != -2, "Decke unten supported=%s, Wand auf der Decke uid %d, Decke darueber uid %d ('%s')" % [str(slab_sup), wall_on_slab, c2, b.message])
+	check("schwebende Etage: Wand auf einer Decke OHNE Wand darunter wird abgelehnt (Meldung im HUD), damit auch die Decke darueber", wall_on_slab < 0 and c2 == -2 and "Stuetze" in b.message, "Decke unten supported=%s, Wand auf der Decke uid %d, Meldung '%s'" % [str(slab_sup), wall_on_slab, b.message])
 	print("INFO offene Befunde (eigene Tickets): %d" % open_findings)
+	if "render" in OS.get_cmdline_user_args():
+		await render_tower(cx, cz, gy, ids)
 	quit(1 if fails > 0 else 0)

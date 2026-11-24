@@ -4198,3 +4198,7 @@ war die Hinterkante nicht erreichbar), (3) Sicherung im Spieler: eine Auflösung
 (Wendeltreppe mit Seitenweg, Fluege gegenläufig kollidieren am Ausstieg).
 Gemessen: Ausstieg Y 137,75 / 141,00 / 144,25 (Soll ±0), Spieler bleibt im Haus.
 
+### T142 / T144 — Nachtrag Umsetzung
+T142: Treppen (`walk`) lesen die Ebene des Zielpunkts (`Builder._storey_top_at`: Deckenplatte, deren 4×4-m-Grundfläche den Punkt enthält und deren Oberkante höchstens 0,4 m über / 0,6 m unter dem Zielpunkt liegt). Gemessen: Treppe 2 und 3 auf Y 137,75 / 141,00 per Zielpunkt; Gegenprobe Zielpunkt auf Erdgeschosshöhe bleibt bei Y 134,50.
+T144: Neues Bauen auf einer nicht tragenden Platte wird abgelehnt (`_rests_on_floating_only`; die Statik v1 bleibt unmittelbar: bereits stehende Module über einer Wand ohne Auflage bleiben wie in tests/run_tests.gd festgelegt gestützt): HUD „Darunter fehlt die Stuetze (Decke ohne Waende)". Gemessen: Wand auf schwebender Decke abgelehnt (Decke darüber damit nicht erreichbar). Offene Grenze: bereits Gebautes darüber wird nicht rot (Statik v1 unmittelbar, per Test festgelegt); falls gewünscht, eigenes Ticket "transitive Auflage".
+

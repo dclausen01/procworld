@@ -61,3 +61,6 @@ Im Baumodus nimmt **F** das Modul unter dem Fadenkreuz auf: es bleibt in den Dat
 
 ## Hochhaus-Probe (T128)
 `tools/tower_check.sh` baut mit der Bau-API ein viergeschossiges Haus (Boden, 4 Wände, Decke mit Loch ×3, Dachdecke, je Geschoss Treppe und Werkbank). Gemessen: Fussböden bei Y 134,50 / 137,75 / 141,00 / 144,25 / 147,50 (3,25 m je Geschoss), alle 28 Module `supported`, der Spieler steht auf jeder der vier Decken exakt auf Soll (Abw. 0,000 m). Gegenprobe „Decke ohne Wand darunter" wird abgelehnt („Decke braucht Waende darunter"). Befunde, die der Test NICHT umgeht, stehen als Tickets T142 (Treppe oben setzbar), T143 (Treppenloch/Kopffreiheit, Ausweichen durch die Wand), T144 (schwebende Etage). Render `87_tower` über `tools/tower_render_check.sh`.
+
+**Stand nach T142–T144:** tower_check ist ohne offene Befunde grün. Treppen sind 0,25-m-Stufenplatten (Kopffreiheit), das Treppenloch endet bei z 1,55, Treppen übereinander laufen gleichsinnig (Wendeltreppe mit Seitenweg an der Ostseite); gemessen Ausstieg Y 137,75 / 141,00 / 144,25, Standhöhe auf allen vier Decken Abweichung 0,000 m. Zielen in das Treppenloch wählt die Ebene des Zielpunkts (T142). Bauen auf einer nicht tragenden Platte wird abgelehnt (T144, Meldung „Darunter fehlt die Stuetze"). Statik bleibt unmittelbar (v1): bereits Gebautes über einer Platte, die ihre Wände verliert, wird nicht rot.
+
