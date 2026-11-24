@@ -18,6 +18,9 @@ var pois: Pois
 var ui: GameUi
 var is_open := false
 var free_weather := true
+## T146: im Hub ist jede Aenderung ein Antrag (world_request). Gesetzt = Hub online; Aufruf mit einem Dictionary {what, ...}.
+var net_request := Callable()
+var _dragging := false
 
 var _root: Control
 var _hour_slider: HSlider
@@ -63,7 +66,12 @@ func _build() -> void:
 	_hour_slider.max_value = 24.0
 	_hour_slider.step = 0.25
 	_hour_slider.custom_minimum_size = Vector2(320, 24)
-	_hour_slider.value_changed.connect(func(v): if not _guard: set_hour(v))
+	_hour_slider.value_changed.connect(func(v): if not _guard and not _net(): set_hour(v))
+	_hour_slider.drag_started.connect(func(): _dragging = true)
+	_hour_slider.drag_ended.connect(func(_c):
+		_dragging = false
+		if _net():
+			set_hour(_hour_slider.value))   # im Hub erst beim Loslassen EIN Antrag
 	box.add_child(_hour_slider)
 	var hrow := HBoxContainer.new()
 	box.add_child(hrow)
@@ -104,8 +112,26 @@ func _build() -> void:
 
 # ---------------------------------------------------------------- Aktionen (auch fuer Tests)
 
+func _net() -> bool:
+	return net_request.is_valid()
+
 func set_hour(h: float) -> void:
+	if _net():
+		net_request.call({"what": "time", "day": tod.day, "hour": fposmod(h, 24.0) if h < 24.0 else 23.99})
+		return
 	tod.hour = h   # setzt fposmod und wendet Licht an
+	_refresh()
+
+## Vom Hub bestaetigte Aenderung des Wetters (Zeit/Jahreszeit kommen ueber die Hub-Uhr).
+func apply_weather(kind: String) -> void:
+	if kind == "free":
+		free_weather = true
+		if weather != null:
+			weather.follow_time = true
+	else:
+		free_weather = false
+		if weather != null:
+			weather.force(StringName(kind))
 	_refresh()
 
 ## Setzt die Spielzeit auf die Mitte der Jahreszeit `i` (0 Fruehling .. 3 Winter) im aktuellen Jahr.
@@ -113,6 +139,9 @@ func set_season(i: int) -> void:
 	var sd := tod.total_hours() / 24.0 + Seasons.START_OFFSET
 	var year := floorf(sd / Seasons.YEAR_DAYS)
 	var target_day := year * Seasons.YEAR_DAYS + float(SEASON_MID[i]) - Seasons.START_OFFSET
+	if _net():
+		net_request.call({"what": "season", "i": i, "day": maxi(0, int(round(target_day))), "hour": tod.hour})
+		return
 	tod.day = maxi(0, int(round(target_day)))
 	if weather != null:
 		weather.force_season(float(SEASON_MID[i]))   # gilt, falls die Zeit steht
@@ -121,12 +150,19 @@ func set_season(i: int) -> void:
 	_refresh()
 
 func set_weather(kind: StringName) -> void:
+	if _net():
+		net_request.call({"what": "weather", "kind": str(kind)})
+		return
 	free_weather = false
 	if weather != null:
 		weather.force(kind)
 	_refresh()
 
 func set_free_weather(on: bool) -> void:
+	if _net():
+		net_request.call({"what": "weather", "kind": "free" if on else "clear"})
+		_refresh()
+		return
 	free_weather = on
 	if weather != null:
 		weather.follow_time = on
@@ -177,7 +213,8 @@ func _refresh() -> void:
 	_guard = true
 	var h := tod.hour
 	_hour_label.text = "Uhrzeit %02d:%02d" % [int(h), int((h - floorf(h)) * 60.0)]
-	_hour_slider.value = h
+	if not _dragging:
+		_hour_slider.value = h
 	var sd := Seasons.season_day(tod.total_hours())
 	_season_label.text = "Jahreszeit: %s (Tag %.1f)" % [Seasons.season_name(sd), Seasons.year_day(sd)]
 	if weather != null:

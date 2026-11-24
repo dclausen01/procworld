@@ -716,6 +716,9 @@ func _setup_mp() -> void:
 	builder.net_set_open = func(uid, open):
 		_rid += 1
 		hub.send({"t": "module", "op": "set", "uid": uid, "open": open, "rid": _rid})
+	world_vote = WorldVote.new()
+	add_child(world_vote)
+	world_vote.answered.connect(func(vid, yes): hub.send({"t": "world_answer", "vid": vid, "yes": yes}))
 	hub.message.connect(_on_hub_message)
 	hub.welcomed.connect(_on_hub_welcomed)
 	creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": i, "dmg": dmg}))   # T133
@@ -732,7 +735,10 @@ func _setup_mp() -> void:
 	_replay_journal()   # Absturz in der Offline-Zeit: das Journal der letzten Sitzung geht jetzt an den Hub
 	chat.add_note("Hub: T = Chat, Enter sendet, Esc schliesst")
 
+var world_vote: WorldVote
+
 func _on_hub_online(on: bool) -> void:
+	debug_panel.net_request = (func(req: Dictionary): hub.send({"t": "world_request"}.merged(req))) if on else Callable()   # T146
 	builder.net_active = on
 	if not on and builder != null:
 		builder.cancel_move()   # T141: Verbindungsabbruch beim Tragen: das Modul steht am alten Platz
@@ -956,6 +962,23 @@ func _on_hub_message(d: Dictionary) -> void:
 			creatures.on_hub_damage(int(d["i"]), player.global_position)
 		"time":
 			_sync_time(d)
+		"world_vote":   # T146: jemand beantragt eine Aenderung der Weltzeit/-jahreszeit/-wetters: alle werden gefragt
+			world_vote.open(str(d["vid"]), str(d["by"]), str(d["text"]), float(d.get("secs", 30.0)))
+		"world_wait":
+			ui.flash("Antrag gestellt - warte auf Zustimmung (%d s)" % int(d.get("secs", 30)))
+		"world_result":
+			world_vote.close()
+			if d.get("ok", false):
+				if d.get("vid") != null:
+					ui.flash("Angenommen: %s moechte %s" % [d.get("by", "?"), d.get("text", "")])
+			else:
+				ui.flash("Abgelehnt: %s" % str(d.get("reason", "")))
+		"world_set":
+			if str(d.get("what", "")) == "weather":
+				debug_panel.apply_weather(str(d["kind"]))
+			elif str(d.get("what", "")) == "season" and weather != null:
+				weather.force_season(float(DebugPanel.SEASON_MID[int(d["i"])]))
+			chat.add_note("(Weltregie) %s: %s" % [d.get("by", "?"), d.get("text", "")])
 		"resync":   # T114: der Hub hat save.json neu gelesen (externe Aenderung) und schickt den gueltigen Stand
 			_apply_hub_state(d)
 			_toast("Hub-Stand wurde neu geladen")
