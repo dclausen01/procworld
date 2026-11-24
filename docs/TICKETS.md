@@ -4496,3 +4496,23 @@ Pony: Schulter 1,05 m, Kopf 1,52 m, Rumpf 1,9 × 0,7 m, `BODY_R` 0,6; Reh: Schul
 - Block: Kegel halber Winkel 15° vor dem Blick (`Creatures.shield_blocks`, gleiche Formel im Hub `creature_sim.shield_blocks`). Hub entscheidet: Client meldet nur `sh` im `pos`; bei Block sendet der Hub **kein** `cdamage`, das Log hat `SCHILD <Name> hebt/senkt das Schild` und `SCHILD <Name> blockt Kreatur <i> (kein Schaden)`. Nur `sh: true` (bool) zaehlt.
 - Pruefung: `tools/shield_check.sh` (22 Pruefungen: Rezept, RMB, frontal 3 Herzen / ohne Schild 2 / Seite 60° 2 / 10° blockt, 20° nicht / von hinten 2, Tempo, Sperre, Render `renders/100_schild.png`), `procworld-server/tools/t149_test.py` (Hub: frontal 0 Schaden in 8 s mit 5 Block-Zeilen, Gegenproben ohne Schild, 60° und 20°; zwei Clients Anna 0 / Ben 5 Schaden; Log).
 - Grenzen: Schildzustand geht im 10-Hz-Takt zum Hub (bis 0,1 s Verzug); andere Spieler sehen das Schild nicht (kein Avatar-Modell).
+
+
+### T149-Nachtrag (24.11.2026) — der Zwei-Client-Fall fehlt
+
+`shield_check` bringt 19 Prüfungen, alle grün: frontal blockt, Seite/hinten trifft,
+Kegelgrenze 10° blockt / 20° nicht, Tempo 2,00 m/s, Rennen aus, Axt gesperrt, im
+Wasser kein Schild. Was fehlt, ist genau der Punkt aus dem Ticket, an dem das
+Schild im Koop zum Cheat werden könnte:
+
+**Nachzutragen:** Zwei Clients an einer Welt, eine Kreatur greift in ihrem Kegel an.
+- Spieler A blockt (Schild oben), Spieler B steht im selben Kegel ohne Schild →
+  **A verliert nichts, B verliert 1** (Lebenspunkte beider im Bericht).
+- Steht A **außerhalb** des Kegels und blockt trotzdem → er verliert nichts, weil
+  ihn der Schlag gar nicht trifft, **nicht** weil er blockt (Gegenprobe).
+- Im Hub-Log erscheint der Schildzustand von A, aber **keine Schadensmeldung**
+  für A; die Schadensentscheidung bleibt beim Besitzer der Kreatur.
+- Ein blockender Client darf die Kreatur **nicht** für andere unverwundbar machen:
+  B nimmt weiterhin vollen Schaden, solange A blockt.
+Verlangt: `shield_check` endet mit rc=0 nur mit diesen vier Nachweisen; die Zahl
+der Prüfungen steht im Bericht.
