@@ -4494,7 +4494,7 @@ Pony: Schulter 1,05 m, Kopf 1,52 m, Rumpf 1,9 × 0,7 m, `BODY_R` 0,6; Reh: Schul
 - **Halten mit rechter Maustaste** (`HandTool.set_shield`); **Q ist bereits der Werkzeugwechsel** und bleibt es, daher keine Q-Belegung (Abweichung vom Ticket). Schild geht automatisch runter bei Wasser, Sattel, Gleiter, Boot, offener UI.
 - Tempo: `PlayerController.SHIELD_SPEED` 2,0 m/s ohne Schrittrhythmus, Rennen gesperrt (gemessen 2,00 m/s, ohne Schild 5,04). Axt/Fackel-Hieb und Ernten gesperrt, Meldung „Schild oben - Werkzeug gesperrt“.
 - Block: Kegel halber Winkel 15° vor dem Blick (`Creatures.shield_blocks`, gleiche Formel im Hub `creature_sim.shield_blocks`). Hub entscheidet: Client meldet nur `sh` im `pos`; bei Block sendet der Hub **kein** `cdamage`, das Log hat `SCHILD <Name> hebt/senkt das Schild` und `SCHILD <Name> blockt Kreatur <i> (kein Schaden)`. Nur `sh: true` (bool) zaehlt.
-- Pruefung: `tools/shield_check.sh` (22 Pruefungen: Rezept, RMB, frontal 3 Herzen / ohne Schild 2 / Seite 60° 2 / 10° blockt, 20° nicht / von hinten 2, Tempo, Sperre, Render `renders/100_schild.png`), `procworld-server/tools/t149_test.py` (Hub: frontal 0 Schaden in 8 s mit 5 Block-Zeilen, Gegenproben ohne Schild, 60° und 20°; zwei Clients Anna 0 / Ben 5 Schaden; Log).
+- Pruefung: `tools/shield_check.sh` (19 Pruefungen, nicht 22 wie zuerst notiert: Rezept, RMB, frontal 3 Herzen / ohne Schild 2 / Seite 60° 2 / 10° blockt, 20° nicht / von hinten 2, Tempo, Sperre, Render `renders/100_schild.png`), `procworld-server/tools/t149_test.py` (Hub: frontal 0 Schaden in 8 s mit 5 Block-Zeilen, Gegenproben ohne Schild, 60° und 20°; zwei Clients Anna 0 / Ben 5 Schaden; Log).
 - Grenzen: Schildzustand geht im 10-Hz-Takt zum Hub (bis 0,1 s Verzug); andere Spieler sehen das Schild nicht (kein Avatar-Modell).
 
 
@@ -4516,3 +4516,9 @@ Schild im Koop zum Cheat werden könnte:
   B nimmt weiterhin vollen Schaden, solange A blockt.
 Verlangt: `shield_check` endet mit rc=0 nur mit diesen vier Nachweisen; die Zahl
 der Prüfungen steht im Bericht.
+
+**Umsetzung T149-Nachtrag:** `procworld-server/tools/t149_test.py` bekommt den Zwei-Client-Fall an einem echten Hub (eine Kreatur, Ziel = naechster Spieler). Hub loggt jetzt auch `SCHADEN <Name> von Kreatur <i>` (belegt Abwesenheit). `tools/shield_check.sh` startet den Hub-Test mit und endet nur mit rc=0, wenn alle Nachweise (N1, N2, N2-Gegenprobe, N3 Kegel/Reichweite, N4, Log) OK sind; Bericht: Godot 19 + Hub 20 = 39 Pruefungen.
+- N1: B vorn ohne Schild, A dahinter mit Schild, beide im Kegel: B 5 Schaeden, A 0.
+- N2: A vorn mit Schild: 0 Schaden, 4 Block-Zeilen, 0 SCHADEN-Zeilen fuer Anna; Gegenprobe gleiche Lage ohne Schild: 4 Schaeden.
+- N3: A mit Schild 60° ausserhalb des Kegels: 4 Schaeden; A 6,5 m weg (ausserhalb der Reichweite): 0 mit und 0 ohne Schild (es liegt an der Entfernung).
+- N4: Waehrend A blockt, nimmt B vollen Schaden (5 Ben-Zeilen im Log = 5 cdamage). Die Zahlen sind Treffer ohne Schonzeit-Abzug; im Spiel greift Vitals.INVULN_S.
