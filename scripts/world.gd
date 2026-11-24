@@ -1102,9 +1102,12 @@ func _start_menu() -> void:
 	new_btn.text = "Neue Welt"
 	box.add_child(new_btn)
 	var preset := OptionButton.new()   # T88
-	preset.add_item("Welt: Klein (1,1 km)")
-	preset.add_item("Welt: Archipel (2,2 km, mehrere Inseln)")
-	preset.add_item("Welt: Archipel gross (10 km)")
+	# T127: Reihenfolge = Anzeige; die Zuordnung zur Voreinstellung steht am Eintrag (Metadaten), NICHT an der Position: Umsortieren baut nie die falsche Welt.
+	# Vorgabe (vorausgewaehlt) ist die grosse Welt: fuer Netzwerkspiele ohnehin der erwartete Standard.
+	for entry: Array in [["Welt: Archipel gross (10 km)", &"archipel_gross"], ["Welt: Archipel (2,2 km, mehrere Inseln)", &"archipel"], ["Welt: Klein (1,1 km)", &"klein"]]:
+		preset.add_item(entry[0])
+		preset.set_item_metadata(preset.item_count - 1, entry[1])
+	preset.select(0)
 	box.add_child(preset)
 	box.move_child(preset, new_btn.get_index())
 	var cont_btn := Button.new()
@@ -1145,7 +1148,7 @@ func _start_menu() -> void:
 	join_info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	join_info.text = _menu_msg
 	box.add_child(join_info)
-	menu_nodes = {"url": url_edit, "welt": welt_edit, "pw": pw_edit, "name": name_edit, "join": join_btn, "info": join_info, "hub": hub_check}
+	menu_nodes = {"preset": preset, "new": new_btn, "url": url_edit, "welt": welt_edit, "pw": pw_edit, "name": name_edit, "join": join_btn, "info": join_info, "hub": hub_check}
 	var choice := [0]
 	new_btn.pressed.connect(func(): choice[0] = 1)
 	seed_edit.text_submitted.connect(func(_t): choice[0] = 1)
@@ -1166,7 +1169,7 @@ func _start_menu() -> void:
 			return await _menu_ask(box, _ask_ctx["text"], "Lokalen Stand hochladen", "Serverstand laden")
 		var r: Dictionary
 		if hub_check.button_pressed:
-			config.apply_preset([&"klein", &"archipel", &"archipel_gross"][preset.selected])   # falls die Hub-Welt noch leer ist: diese Form und dieser Seed
+			config.apply_preset(_preset_of(preset))   # falls die Hub-Welt noch leer ist: diese Form und dieser Seed
 			config.world_seed = Savegame.parse_seed(seed_edit.text)
 			var ep := WorldJoin.hub_endpoint(url_edit.text)
 			r = await _hub_connect(ep[0], ep[1], name_edit.text.strip_edges(), welt_edit.text.strip_edges(), pw_edit.text, ep[2])
@@ -1184,17 +1187,21 @@ func _start_menu() -> void:
 		elif not pending_save.is_empty():
 			pass   # Serverstand bzw. lokaler Stand: _adopt_save lief schon
 		else:
-			config.apply_preset([&"klein", &"archipel", &"archipel_gross"][preset.selected])   # leere Welt auf dem Server: neue Welt, Upload beim ersten Speichern
+			config.apply_preset(_preset_of(preset))   # leere Welt auf dem Server: neue Welt, Upload beim ersten Speichern
 			config.world_seed = Savegame.parse_seed(seed_edit.text)
 	elif choice[0] == 2:
 		_adopt_save(saved["data"])
 	else:
-		config.apply_preset([&"klein", &"archipel", &"archipel_gross"][preset.selected])   # T88
+		config.apply_preset(_preset_of(preset))   # T88
 		config.world_seed = Savegame.parse_seed(seed_edit.text)
 	layer.queue_free()
 
 var cli_args := PackedStringArray()   # T108: ersetzt die Kommandozeile (nur Tests)
 var menu_nodes := {}   # T108: fuer Tests/Render
+
+## T127: Voreinstellung des gewaehlten Menueeintrags ueber den Namen (Metadaten), nie ueber die Listenposition.
+static func _preset_of(opt: OptionButton) -> StringName:
+	return StringName(opt.get_item_metadata(opt.selected))
 
 func _menu_edit(box: VBoxContainer, hint: String, text: String) -> LineEdit:
 	var e := LineEdit.new()

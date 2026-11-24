@@ -47,3 +47,7 @@ Welt danach jede Synchronisation erneut anfasst.
 **Was ich nicht empfehle:** einfach die Auflösung zu erhöhen oder die Welt größer
 zu machen, ohne Chunking. Das läuft auf dem Mac flüssig und auf schwächeren
 Rechnern gar nicht.
+
+## T127 — Große Welt als Vorgabe im Startmenü (23.11.2026)
+Das Menü bietet drei Formen: **„Archipel gross (10 km)"** (vorausgewählt, Index 0), „Archipel (2,2 km, mehrere Inseln)" und „Klein (1,1 km)" (bleibt wählbar, Ticket T126 entfiel). Die Zuordnung Auswahl → Voreinstellung steht als **Metadaten am Eintrag** (`OptionButton.set_item_metadata`, gelesen über `World._preset_of`), nicht an der Listenposition: ein Umsortieren des Menüs baut nie die falsche Welt (getestet mit einer umsortierten Liste Klein, Gross, Archipel). Alte Spielstände laden unverändert, weil die Weltform im Spielstand steht (`Savegame.adopt_gen`): ein Stand mit „klein" lädt 1100 m / 300 Zellen, auch wenn die Vorgabe jetzt „gross" ist.
+Gemessen (`tools/start_menu_check.sh`, drei Läufe wie beim Spielstart ohne Argumente): Vorgabe → 10000 m / 2711 Zellen, Wahl „Klein" → 1100 m / 300, Wahl „Archipel" → 2200 m / 598. Render `86_startmenu` zeigt die Vorauswahl.
