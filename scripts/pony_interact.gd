@@ -1,0 +1,159 @@
+class_name PonyInteract
+extends Node
+
+## T131: Fuettern mit Flachs. E an einem Pony in 2,5 m mit Zutraulichkeit >= 0,55 fuettert (1 `fiber`, Zutraulichkeit +0,10, Futterzaehler +1). Ab der fuenften Gabe oeffnet E
+## stattdessen eine Wahl: [1] Fuettern (1 Flachs) / [2] Aufsteigen (T132), Esc schliesst. HUD-Zeile "Pony: 3/5 gefuettert" nur, solange man auf ein Pony zielt.
+## Im Hub-Betrieb ist Fuettern eine Hub-Operation (pfeed): das Flachs wird erst bei der Bestaetigung (mit eigener by_id) abgezogen, bei Ablehnung nichts.
+
+signal notice(text: String)
+signal mount_requested(i: int)
+
+const FIBER := &"fiber"
+const AIM_SHOW_R := 8.0          ## HUD-Zeile: Pony in diesem Abstand unter dem Fadenkreuz
+
+var ponies: Ponies
+var player: PlayerController
+var inventory: Inventory
+var blocked := false
+var menu_open := false
+var menu_pony := -1
+var menu_items: Array[String] = []
+var hud_text := ""
+var action_text := ""
+var _label: Label
+var _menu_label: Label
+
+func setup(layer: CanvasLayer) -> void:
+	_label = Label.new()
+	_label.name = "PonyHud"
+	_label.add_theme_font_size_override("font_size", 20)
+	_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_label.add_theme_constant_override("outline_size", 6)
+	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_label.set_anchors_preset(Control.PRESET_CENTER)
+	_label.position += Vector2(30, 40)
+	_label.visible = false
+	layer.add_child(_label)
+	_menu_label = Label.new()
+	_menu_label.name = "PonyMenu"
+	_menu_label.add_theme_font_size_override("font_size", 22)
+	_menu_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_menu_label.add_theme_constant_override("outline_size", 6)
+	_menu_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu_label.set_anchors_preset(Control.PRESET_CENTER)
+	_menu_label.position += Vector2(-120, 80)
+	_menu_label.visible = false
+	layer.add_child(_menu_label)
+
+func _view() -> Dictionary:
+	var cam := player.camera
+	return {"o": cam.global_position, "d": -cam.global_transform.basis.z}
+
+## Das Pony, auf das gezielt wird (HUD-Reichweite), sonst -1.
+func aimed_pony() -> int:
+	var v := _view()
+	return ponies.aimed(v["o"], v["d"], AIM_SHOW_R)
+
+func _refresh_text() -> void:
+	hud_text = ""
+	action_text = ""
+	var i := aimed_pony()
+	if i < 0:
+		return
+	var p := ponies.list[i]
+	hud_text = "Pony: %d/%d gefuettert" % [mini(int(p["feeds"]), Ponies.CHOICE_FEEDS), Ponies.CHOICE_FEEDS]
+	var v := _view()
+	if ponies.aimed(v["o"], v["d"], Ponies.FEED_REACH) == i and not menu_open:
+		if ponies.feed_block(i) != "":
+			action_text = "Das Pony traut dir noch nicht"
+		elif int(p["feeds"]) >= Ponies.CHOICE_FEEDS:
+			action_text = "E: Fuettern oder Aufsteigen"
+		else:
+			action_text = "E: Pony fuettern (1 Flachs)"
+
+func _process(_delta: float) -> void:
+	if player == null or ponies == null:
+		return
+	_refresh_text()
+	var txt := hud_text if action_text == "" else hud_text + "\n" + action_text
+	_label.text = txt
+	_label.visible = txt != "" and not menu_open
+	_menu_label.visible = menu_open
+	if menu_open:
+		_menu_label.text = "Pony %d/%d gefuettert\n[1] %s\n[2] %s\n[Esc] zurueck" % [mini(int(ponies.list[menu_pony]["feeds"]), Ponies.CHOICE_FEEDS), Ponies.CHOICE_FEEDS, menu_items[0], menu_items[1]]
+		if not is_instance_valid(player) or Vector2(ponies.list[menu_pony]["pos"].x - player.position.x, ponies.list[menu_pony]["pos"].z - player.position.z).length() > Ponies.FEED_REACH + 1.5:
+			close_menu()
+
+func close_menu() -> void:
+	menu_open = false
+	menu_pony = -1
+
+## E: gibt true, wenn E verbraucht wurde.
+func press_e() -> bool:
+	if menu_open:
+		return true
+	var v := _view()
+	var i := ponies.aimed(v["o"], v["d"], Ponies.FEED_REACH)
+	if i < 0:
+		return false
+	var reason := ponies.feed_block(i)
+	if reason != "":
+		notice.emit(reason)
+		return true
+	if int(ponies.list[i]["feeds"]) >= Ponies.CHOICE_FEEDS:
+		menu_open = true
+		menu_pony = i
+		menu_items = ["Fuettern (1 Flachs)", "Aufsteigen"]
+		return true
+	feed(i)
+	return true
+
+## Eine Gabe: ohne Flachs gesperrt ("Kein Flachs"), sonst lokal oder beim Hub.
+func feed(i: int) -> void:
+	if inventory.count(FIBER) < 1:
+		notice.emit("Kein Flachs")
+		return
+	if ponies.hub_mode:
+		ponies.feed_request.emit(i)   # das Flachs zieht erst die Bestaetigung ab
+		return
+	var reason := ponies.feed_block(i)
+	if reason != "":
+		notice.emit(reason)
+		return
+	inventory.items[FIBER] = inventory.count(FIBER) - 1
+	ponies.feed_local(i)
+	notice.emit("Pony gefuettert (%d/%d)" % [mini(int(ponies.list[i]["feeds"]), Ponies.CHOICE_FEEDS), Ponies.CHOICE_FEEDS])
+
+## Bestaetigung des Hubs fuer MEINE Gabe: Flachs abziehen.
+func on_my_feed_confirmed(i: int, feeds: int) -> void:
+	inventory.items[FIBER] = maxi(inventory.count(FIBER) - 1, 0)
+	notice.emit("Pony gefuettert (%d/%d)" % [mini(feeds, Ponies.CHOICE_FEEDS), Ponies.CHOICE_FEEDS])
+
+func choose(k: int) -> void:
+	if not menu_open:
+		return
+	var i := menu_pony
+	if k == 1:
+		close_menu()
+		feed(i)
+	elif k == 2:
+		close_menu()
+		mount_requested.emit(i)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if player == null or blocked or player.ui_blocked or not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var k: int = event.physical_keycode
+	if menu_open:
+		if k == KEY_1:
+			choose(1)
+		elif k == KEY_2:
+			choose(2)
+		elif k == KEY_ESCAPE:
+			close_menu()
+		else:
+			return
+		get_viewport().set_input_as_handled()
+		return
+	if k == KEY_E and press_e():
+		get_viewport().set_input_as_handled()

@@ -235,6 +235,7 @@ func _spawn_player() -> void:
 
 ## HUD: Rohstoffleiste, Hotbar, Rezept-Panel (T32), alles in einer CanvasLayer, damit die Foto-Taste es ausblendet.
 var ponies: Ponies
+var pony_interact: PonyInteract
 var glider: Glider
 var summit: SummitSecret
 var windstone: SummitSecret
@@ -282,6 +283,15 @@ func _setup_summit() -> void:
 	glider.setup(_hud_layer)
 	glider.notice.connect(_toast)
 	glider.crashed.connect(_on_faint)   # Absturz = Ohnmacht wie sonst, der Drachen bleibt an der Stelle, kein Materialverlust
+	pony_interact = PonyInteract.new()   # T131: Fuettern (nach dem Glider angelegt: bekommt E zuerst)
+	pony_interact.name = "PonyInteract"
+	pony_interact.ponies = ponies
+	pony_interact.player = player
+	pony_interact.inventory = inventory
+	add_child(pony_interact)
+	pony_interact.setup(_hud_layer)
+	pony_interact.notice.connect(_toast)
+	pony_interact.mount_requested.connect(func(_i): _toast("Aufsteigen ist noch nicht moeglich"))   # T132
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -675,6 +685,7 @@ func _setup_mp() -> void:
 	_apply_hub_creatures(_hub_welcome)
 	_apply_hub_ponies(_hub_welcome)
 	ponies.strike_request.connect(func(i): hub.send({"t": "phit", "i": i}))   # T130
+	ponies.feed_request.connect(func(i): hub.send({"t": "pfeed", "i": i}))   # T131
 	_on_hub_online(hub.online)
 	_replay_journal()   # Absturz in der Offline-Zeit: das Journal der letzten Sitzung geht jetzt an den Hub
 	chat.add_note("Hub: T = Chat, Enter sendet, Esc schliesst")
@@ -873,6 +884,13 @@ func _on_hub_message(d: Dictionary) -> void:
 		"ponies":   # T130: Stand der Ponys vom Hub
 			ponies.hub_mode = true
 			ponies.apply_hub(d["list"], bool(d.get("full", false)))
+		"pfeed":   # T131: Gabe bestaetigt (an alle in der Naehe) oder abgelehnt (nur an mich)
+			if d.get("ok", false):
+				ponies.on_hub_feed(int(d["i"]), int(d["feeds"]), float(d["trust"]))
+				if int(d.get("by_id", -1)) == my:
+					pony_interact.on_my_feed_confirmed(int(d["i"]), int(d["feeds"]))   # das Flachs wird NUR hier abgezogen
+			else:
+				ui.flash(str(d.get("reason", "Gabe abgelehnt")))
 		"phit":
 			if not d.get("ok", false):
 				ui.flash(str(d.get("reason", "Treffer abgelehnt")))

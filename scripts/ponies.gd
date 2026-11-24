@@ -10,6 +10,7 @@ extends Node3D
 ## Werkzeug, -0,10 je 60 s jenseits 20 m. Ohne Fuettern hoechstens 0,65. Dieselben Zahlen rechnet im Mehrspielerbetrieb der Hub (procworld-server/pony_sim.py): hub_mode = nur Anzeige.
 
 signal hit_landed(i: int, pos: Vector3)
+signal feed_request(i: int)   ## T131: im Hub-Betrieb: Futter beim Hub anfragen
 
 const HOME_R := 20.0
 const MIN_RUIN := 40.0
@@ -38,12 +39,18 @@ const FLEE_SPEED := 3.0
 const FLEE_PACE := 5.0
 const WANDER_PACE := 0.8
 const ACTIVE_R := 120.0              ## nur Ponys in diesem Abstand zum Spieler werden fortgeschrieben (lokal)
+const FEED_REACH := 2.5          ## T131: E am Pony
+const FEED_MIN_TRUST := 0.55
+const FEED_GAIN := 0.10
+const CHOICE_FEEDS := 5          ## ab so vielen Gaben: E oeffnet die Wahl Fuettern / Aufsteigen
+const AIM_COS := 0.85
 const HIT_REACH := 2.6
 const HIT_COS := 0.80
 const HUB_SPEED := 6.0
 const GRID_N := 19
 const GRID_CELL := 2.0
 
+static var test_start_trust := -1.0   ## Pruefstand: >= 0 ersetzt die Start-Zutraulichkeit neu erzeugter Ponys (z. B. fuer Fuetterungstests ohne Wartezeit)
 var terrain: HeightField
 var vegetation: Vegetation
 var builder: Builder
@@ -135,7 +142,7 @@ func generate(seed_v: int, spawn: Vector2, center := Vector2.ZERO, radius := 0.0
 				pz = z
 			var pr := RandomNumberGenerator.new()
 			pr.seed = hash([seed_v, 130, herds.size(), k])
-			list.append({"home": home, "pos": Vector3(px, terrain.height_at(px, pz), pz), "yaw": pr.randf() * TAU, "state": &"graze", "trust": TRUST_START, "feeds": 0,
+			list.append({"home": home, "pos": Vector3(px, terrain.height_at(px, pz), pz), "yaw": pr.randf() * TAU, "state": &"graze", "trust": TRUST_START if test_start_trust < 0.0 else test_start_trust, "feeds": 0,
 				"rider": 0, "t": 1.0 + pr.randf() * 4.0, "cd": 0.0, "rng": pr, "color": _coat(pr), "head": 1.0, "tx": INF, "tz": INF})
 		herds.append({"home": home, "first": first, "count": n})
 	_rebuild()
@@ -262,6 +269,40 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 			p["trust"] = clampf(float(p["trust"]) - HIT_DROP, 0.0, _cap(p))
 			hit_landed.emit(best, p["pos"])
 	return best
+
+# ---------------------------------------------------------------- Fuettern (T131)
+
+## Pony unter dem Fadenkreuz in Reichweite `reach` (m) und im Winkel (AIM_COS), sonst -1.
+func aimed(origin: Vector3, dir: Vector3, reach: float) -> int:
+	var best := -1
+	var best_d := reach
+	for i in list.size():
+		var c: Vector3 = (list[i]["pos"] as Vector3) + Vector3(0, 0.8, 0)
+		var to := c - origin
+		var d := to.length()
+		if d > best_d or d < 0.01 or to.normalized().dot(dir) < AIM_COS:
+			continue
+		best = i
+		best_d = d
+	return best
+
+## "" = Fuettern moeglich, sonst der Grund (ohne Pony-/Flachs-Pruefung: die macht der Aufrufer).
+func feed_block(i: int) -> String:
+	if float(list[i]["trust"]) < FEED_MIN_TRUST:
+		return "Das Pony traut dir noch nicht"
+	return ""
+
+## Lokale Gabe (ohne Hub): Futterzaehler +1, Zutraulichkeit +0,10 (der Deckel 0,65 entfaellt mit der ersten Gabe). Das Flachs zieht der Aufrufer ab.
+func feed_local(i: int) -> void:
+	var p := list[i]
+	p["feeds"] = int(p["feeds"]) + 1
+	p["trust"] = clampf(float(p["trust"]) + FEED_GAIN, 0.0, _cap(p))
+
+## Gabe vom Hub bestaetigt (an alle in der Naehe): Zaehler und Zutraulichkeit uebernehmen.
+func on_hub_feed(i: int, feeds: int, trust: float) -> void:
+	if i >= 0 and i < list.size():
+		list[i]["feeds"] = feeds
+		list[i]["trust"] = trust
 
 # ---------------------------------------------------------------- Spielstand
 
