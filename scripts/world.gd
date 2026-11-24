@@ -1131,16 +1131,51 @@ func _start_menu() -> void:
 	var sep := HSeparator.new()
 	box.add_child(sep)
 	var join_title := Label.new()
-	join_title.text = "Mit Welt verbinden"
+	join_title.text = "Mit anderen spielen"
 	box.add_child(join_title)
-	var url_edit := _menu_edit(box, "Adresse (http://...)", cfg["url"])
+	var url_edit := _menu_edit(box, "Adresse (tls://...)", cfg["url"])
 	var welt_edit := _menu_edit(box, "Welt", cfg["welt"])
-	var pw_edit := _menu_edit(box, "Passwort", "")
+	var pwcfg := WorldJoin.load_pw()   # T145
+	var pw_edit := _menu_edit(box, "Passwort", pwcfg["pw"])
 	pw_edit.secret = true
+	var pw_keep := CheckBox.new()
+	pw_keep.text = "Passwort merken"
+	pw_keep.tooltip_text = "Wird im Klartext im Spielordner gespeichert (join.cfg), nicht verschluesselt."
+	pw_keep.button_pressed = pwcfg["remember"]
+	box.add_child(pw_keep)
+	var pw_hint := Label.new()
+	pw_hint.text = "wird im Klartext im Spielordner gespeichert"
+	pw_hint.add_theme_font_size_override("font_size", 11)
+	pw_hint.modulate = Color(1, 1, 1, 0.6)
+	box.add_child(pw_hint)
 	var name_edit := _menu_edit(box, "Dein Name", cfg["name"])
-	var hub_check := CheckBox.new()   # T110
-	hub_check.text = "Gleichzeitig spielen (Hub, Port 8766)"
+	var hub_check := CheckBox.new()   # T110; T145: Vorgabe an
+	hub_check.text = "Mit anderen spielen (Hub)"
+	hub_check.button_pressed = true
 	box.add_child(hub_check)
+	var adv_btn := Button.new()   # T145: Stufe 1 (Welt-Server mit Sperre) nur noch hier
+	adv_btn.text = "Erweitert >"
+	adv_btn.flat = true
+	adv_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	box.add_child(adv_btn)
+	var adv_box := VBoxContainer.new()
+	adv_box.visible = false
+	box.add_child(adv_box)
+	var s1_check := CheckBox.new()
+	s1_check.text = "Nur Welt-Server (Stufe 1: Sperre, Hochladen; Adresse http://...)"
+	adv_box.add_child(s1_check)
+	adv_btn.pressed.connect(func():
+		adv_box.visible = not adv_box.visible
+		adv_btn.text = "Erweitert v" if adv_box.visible else "Erweitert >")
+	s1_check.toggled.connect(func(on: bool):
+		if on:
+			hub_check.button_pressed = false)
+	hub_check.toggled.connect(func(on: bool):
+		if on:
+			s1_check.button_pressed = false
+		elif not adv_box.visible:
+			adv_box.visible = true   # ohne Hub fuehrt der Weg ueber Erweitert
+			adv_btn.text = "Erweitert v")
 	var join_btn := Button.new()
 	join_btn.text = "Verbinden"
 	box.add_child(join_btn)
@@ -1148,7 +1183,7 @@ func _start_menu() -> void:
 	join_info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	join_info.text = _menu_msg
 	box.add_child(join_info)
-	menu_nodes = {"preset": preset, "new": new_btn, "url": url_edit, "welt": welt_edit, "pw": pw_edit, "name": name_edit, "join": join_btn, "info": join_info, "hub": hub_check}
+	menu_nodes = {"preset": preset, "new": new_btn, "url": url_edit, "welt": welt_edit, "pw": pw_edit, "name": name_edit, "join": join_btn, "info": join_info, "hub": hub_check, "pw_keep": pw_keep, "advanced": adv_btn, "stage1": s1_check, "adv_box": adv_box}
 	var choice := [0]
 	new_btn.pressed.connect(func(): choice[0] = 1)
 	seed_edit.text_submitted.connect(func(_t): choice[0] = 1)
@@ -1178,6 +1213,7 @@ func _start_menu() -> void:
 		join_btn.disabled = false
 		join_info.text = r["msg"]
 		if r["ok"]:
+			WorldJoin.save_pw(pw_keep.button_pressed, pw_edit.text)   # T145: nur nach gelungenem Verbinden
 			choice[0] = 4
 			break
 	if choice[0] == 4:

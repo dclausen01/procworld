@@ -59,21 +59,42 @@ static func ask_text(base_rev: int, server_rev: int) -> Dictionary:
 static func is_dirty(url: String, welt: String) -> bool:
 	return _read_state().has("%s|%s" % [url.strip_edges().rstrip("/"), welt])
 
+## T145: Vorschlag im Adressfeld beim ersten Start (verschluesselter Hub-Zugang).
+const DEFAULT_HUB_URL := "tls://hermes-server.tail471c97.ts.net"
+
 static func load_cfg() -> Dictionary:
 	var c := ConfigFile.new()
-	var out := {"url": "http://", "welt": "hauptwelt", "name": OS.get_environment("USER") if OS.get_environment("USER") != "" else "Spieler"}
+	var out := {"url": DEFAULT_HUB_URL, "welt": "hauptwelt", "name": OS.get_environment("USER") if OS.get_environment("USER") != "" else "Spieler"}
 	if c.load(CFG_PATH) == OK:
 		for k in out:
 			out[k] = str(c.get_value("join", k, out[k]))
 	return out
 
-## Das Passwort wird bewusst nicht gespeichert.
+## Das Passwort steht hier nicht; T145: nur auf Wunsch ueber save_pw (Klartext in join.cfg).
 static func save_cfg(url: String, welt: String, who: String) -> void:
 	var c := ConfigFile.new()
 	c.load(CFG_PATH)   # vorhandene Werte (z. B. die Spieler-Kennung) behalten
 	c.set_value("join", "url", url)
 	c.set_value("join", "welt", welt)
 	c.set_value("join", "name", who)
+	c.save(CFG_PATH)
+
+## T145: Gespeichertes Passwort ("" = keins) und Haekchen "Passwort merken".
+static func load_pw() -> Dictionary:
+	var c := ConfigFile.new()
+	c.load(CFG_PATH)
+	var remember := bool(c.get_value("join", "pw_remember", false))
+	return {"remember": remember, "pw": str(c.get_value("join", "pw", "")) if remember else ""}
+
+## T145: remember=true schreibt das Passwort im Klartext in join.cfg (kein Schluesselbund); sonst wird ein gespeichertes geloescht.
+static func save_pw(remember: bool, pw: String) -> void:
+	var c := ConfigFile.new()
+	c.load(CFG_PATH)
+	c.set_value("join", "pw_remember", remember)
+	if remember:
+		c.set_value("join", "pw", pw)
+	elif c.has_section_key("join", "pw"):
+		c.erase_section_key("join", "pw")
 	c.save(CFG_PATH)
 
 ## T117: Stabile Kurzkennung dieses Spielers (8 Hex-Zeichen), beim ersten Verbinden erzeugt und in join.cfg behalten.

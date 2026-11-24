@@ -34,6 +34,7 @@ func _initialize() -> void:
 	run.call()
 	await frames(5)
 	var n: Dictionary = w.menu_nodes
+	n["stage1"].button_pressed = true   # T145: Stufe 1 nur ueber Erweitert
 	n["url"].text = url
 	n["welt"].text = "testwelt"
 	n["pw"].text = "test"
