@@ -4522,3 +4522,76 @@ der Prüfungen steht im Bericht.
 - N2: A vorn mit Schild: 0 Schaden, 4 Block-Zeilen, 0 SCHADEN-Zeilen fuer Anna; Gegenprobe gleiche Lage ohne Schild: 4 Schaeden.
 - N3: A mit Schild 60° ausserhalb des Kegels: 4 Schaeden; A 6,5 m weg (ausserhalb der Reichweite): 0 mit und 0 ohne Schild (es liegt an der Entfernung).
 - N4: Waehrend A blockt, nimmt B vollen Schaden (5 Ben-Zeilen im Log = 5 cdamage). Die Zahlen sind Treffer ohne Schonzeit-Abzug; im Spiel greift Vitals.INVULN_S.
+
+
+## T155 — Fehler: Zifferntasten gehen an die Hotbar statt an den Dialog
+
+Befund (Dennis, 24.11.2026): Nach dem Füttern erscheint die Auswahl
+„1 Füttern / 2 Aufsteigen". Wer **2** drückt, landet im Baumodus mit einer Wand in
+der Hand — das Pony bleibt stehen.
+
+Ursache im Code: `Ponies`/`PonyInteract` liest die Ziffern in `_unhandled_input`
+(`pony_interact.gd:155`), `GameUi._input` frisst `KEY_1..KEY_9` aber **vorher**
+(`game_ui.gd:871`) und markiert sie als erledigt. Der Dialog bekommt die Taste nie
+zu sehen.
+
+**Das ist kein Pony-Problem, sondern ein Reihenfolge-Problem.** Jeder Dialog, der
+Ziffern in `_unhandled_input` liest, ist betroffen — verdächtig sind auch das
+Chat-Eingabefeld (Tippen von „2" wechselt den Hotbar-Platz) und das Debug-Menü.
+
+Lösung, zentral (nicht je Dialog einzeln): Ein **Modal-Zustand**
+(`Modals.open()` / `Modals.any_open()`), den jeder Dialog beim Öffnen/Schließen
+setzt. `GameUi._input` gibt Ziffern, Tab und Esc **nicht** an sich, solange ein
+Modal offen ist; der Dialog bekommt sie über `_input` (vor dem GUI-Fokus) oder
+über einen eigenen Handler. Kein Dialog darf Tasten abfangen, die er nicht
+braucht (Bewegung muss gesperrt bleiben, solange er offen ist — das ist heute
+schon so).
+
+Abnahme (Eingabeebene, jede mit Gegenprobe):
+- Pony-Auswahl offen: **2** steigt auf, Hotbar-Platz **bleibt** (vorher/nachher
+  im Bericht), Pony trägt den Spieler; **1** füttert und schließt nicht.
+- Pony-Auswahl offen: **3** bis **9** tun **nichts** (kein Slotwechsel).
+- Nach dem Schließen: **2** schaltet wieder den Hotbar-Platz (Gegenprobe).
+- Chat offen, „2" getippt: Text enthält „2", Hotbar-Platz unverändert.
+- Debug-Menü offen: Ziffern ändern keine Hotbar.
+- `esc` schließt weiterhin nur das oberste Modal, nicht das Spiel.
+- Regression: `test.sh` grün; Render `107_pony_auswahl_tasten`.
+
+## T156 — Funde melden: große Schrift in der Bildschirmmitte
+
+Wunsch (Dennis, 24.11.2026): „Können wir noch etwas mehr mitteilsam sein? Z. B.
+‚Wetterstein gefunden!' in der Bildschirmmitte, große Schriftgröße ein- und
+ausblendend. Das kann für alle Funde so sein."
+
+Ein **Hinweis-Band** (Toast) in der Bildschirmmitte:
+- Schriftgröße **48 px** bei 1080 p, skaliert mit der UI-Skalierung; kein Kasten,
+  aber ein weicher Schatten, damit es auf Schnee und Himmel lesbar bleibt.
+- Einblenden **0,2 s**, halten **2,2 s**, ausblenden **0,6 s** (zusammen ~3 s).
+- **Bis zu drei** Hinweise nacheinander (Warteschlange), nicht übereinander.
+- **Fängt keine Eingabe ab:** Bewegen, Bauen, Kämpfen laufen weiter.
+- Liegt über dem HUD, unter Dialogen und Menüs.
+
+Ausgelöst wird es bei (Textvorschläge, Namen aus dem Spiel):
+- Fundstück: „Verwitterter Plan gefunden", „Alte Werkzeugkiste gefunden",
+  „Fernrohr gefunden", „Windstein gefunden" (Dennis sagt „Wetterstein" — im Spiel
+  heißt er Windstein; Text entsprechend).
+- Gipfel: „Gipfel erreicht: <Name>".
+- Neue Technikstufe: „Neue Stufe: Werkbank" (je Freischaltung einmal).
+- Erstes Betreten einer Ruine mit Fundstück: „Eine Ruine — hier liegt etwas".
+
+Regeln:
+- **Einmal je Spielstand:** Was schon gemeldet wurde, wird nicht erneut gemeldet
+  (im Spielstand vermerkt), auch nicht nach Neuladen.
+- **Im Koop nur die eigenen Funde** — fremde Funde erzeugen bei mir keinen Hinweis.
+- Kein Hinweis bei bereits bekannten Rezepten oder beim bloßen Vorbeilaufen.
+
+Abnahme (Messung):
+- Hinweis erscheint **innerhalb 0,3 s** nach dem Fund, Pixelprobe auf helle Schrift
+  in der Bildschirmmitte; nach **3,0 s ±0,5** ist das Bild wieder frei (Pixelprobe
+  vorher/nachher, Zahlen im Bericht).
+- Während der Hinweis steht: Spieler bewegt sich (Strecke in 1 s > 4 m), Bauen
+  funktioniert (Modul gesetzt) — der Hinweis frisst nichts.
+- Drei Funde kurz hintereinander: drei Hinweise nacheinander, nie zwei gleichzeitig.
+- Speichern/Laden: derselbe Fund meldet sich **nicht** erneut.
+- Zwei Clients: A findet, B sieht **keinen** Hinweis (Pixelprobe bei beiden).
+- Render `108_fund_hinweis`.
