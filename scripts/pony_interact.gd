@@ -16,7 +16,7 @@ var ponies: Ponies
 var player: PlayerController
 var inventory: Inventory
 var blocked := false
-var menu_open := false
+var menu_open := false : set = _set_menu_open   ## T155: meldet sich bei Modals an
 var menu_pony := -1
 var menu_items: Array[String] = []
 var hud_text := ""
@@ -93,6 +93,13 @@ func _process(_delta: float) -> void:
 		if not is_instance_valid(player) or Vector2(ponies.list[menu_pony]["pos"].x - player.position.x, ponies.list[menu_pony]["pos"].z - player.position.z).length() > Ponies.FEED_REACH + 1.5:
 			close_menu()
 
+func _set_menu_open(v: bool) -> void:
+	menu_open = v
+	if v:
+		Modals.open(&"pony_menu")
+	else:
+		Modals.close(&"pony_menu")
+
 func close_menu() -> void:
 	menu_open = false
 	menu_pony = -1
@@ -152,20 +159,28 @@ func choose(k: int) -> void:
 		close_menu()
 		mount_requested.emit(i)
 
+## T155: Die Auswahl liest ihre Tasten in _input (vor GUI und Hotbar). Ziffern 3..9 werden verbraucht (nichts tun), Esc schliesst nur, wenn sie das oberste Modal ist.
+func _input(event: InputEvent) -> void:
+	if not menu_open or player == null or blocked or not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var k: int = event.physical_keycode
+	if k == KEY_1:
+		choose(1)
+	elif k == KEY_2:
+		choose(2)
+	elif k == KEY_ESCAPE:
+		if Modals.top() != &"pony_menu":
+			return
+		close_menu()
+	elif k >= KEY_3 and k <= KEY_9:
+		pass
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if player == null or blocked or player.ui_blocked or not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	var k: int = event.physical_keycode
-	if menu_open:
-		if k == KEY_1:
-			choose(1)
-		elif k == KEY_2:
-			choose(2)
-		elif k == KEY_ESCAPE:
-			close_menu()
-		else:
-			return
-		get_viewport().set_input_as_handled()
-		return
 	if k == KEY_E and press_e():
 		get_viewport().set_input_as_handled()

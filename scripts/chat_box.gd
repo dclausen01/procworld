@@ -8,7 +8,7 @@ const MAX_LINES := 6
 const SHOW_S := 14.0           # Zeilen blenden nach dieser Zeit aus (neue Zeile = wieder da)
 const MAX_LEN := 200
 var lines: Array[String] = []
-var is_typing := false
+var is_typing := false : set = _set_typing   ## T155: meldet sich bei Modals an
 var player: PlayerController
 var _label: Label
 var _edit: LineEdit
@@ -70,6 +70,13 @@ func _process(delta: float) -> void:
 		_hide_t -= delta
 		if _hide_t <= 0.0:
 			_refresh()
+
+func _set_typing(v: bool) -> void:
+	is_typing = v
+	if v:
+		Modals.open(&"chat")
+	else:
+		Modals.close(&"chat")
 
 func open() -> void:
 	if is_typing:

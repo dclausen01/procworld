@@ -1905,7 +1905,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				var all := Recipes.list()
 				var idx: int = event.physical_keycode - KEY_1
-				if active and idx < all.size():
+				if active and idx < all.size() and not Modals.any_open():   # T155
 					select(all[idx]["id"])
 	elif event is InputEventMouseButton and event.pressed and active \
 			and _captured() and camera != null:

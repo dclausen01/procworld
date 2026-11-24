@@ -49,10 +49,12 @@ func open(id: String, by: String, text: String, secs: float) -> void:
 	left = secs
 	_label.text = "%s moechte %s - zustimmen?" % [by, text]
 	_panel.visible = true
+	Modals.open(&"world_vote")
 	_refresh()
 
 func close() -> void:
 	vid = ""
+	Modals.close(&"world_vote")
 	if _panel != null:
 		_panel.visible = false
 

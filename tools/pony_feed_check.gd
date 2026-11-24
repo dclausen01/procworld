@@ -78,7 +78,7 @@ func _initialize() -> void:
 	var ev := InputEventKey.new()
 	ev.physical_keycode = KEY_ESCAPE
 	ev.pressed = true
-	pi._unhandled_input(ev)
+	pi._input(ev)   # T155: die Auswahl liest ihre Tasten in _input
 	check("Esc schliesst die Auswahl, nichts verbraucht", not pi.menu_open and inv.count(&"fiber") == f_before, "")
 	# --- ohne Flachs ---
 	inv.items[&"fiber"] = 0

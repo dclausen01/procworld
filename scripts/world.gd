@@ -51,6 +51,7 @@ var _autosave_t := 0.0
 const AUTOSAVE_S := 60.0
 
 func _ready() -> void:
+	Modals.clear()   # T155
 	if config == null:
 		config = WorldConfig.new()
 	get_tree().set_auto_accept_quit(false)

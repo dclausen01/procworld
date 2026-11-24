@@ -179,6 +179,10 @@ func set_open(open: bool) -> void:
 	if open and ui != null and ui.panel_open:
 		return   # Rezeptpanel hat Vorrang
 	is_open = open
+	if open:
+		Modals.open(&"debug")
+	else:
+		Modals.close(&"debug")
 	_root.visible = open
 	_refresh()
 	_set_blocked(open)
@@ -203,7 +207,7 @@ func _input(event: InputEvent) -> void:
 		if k == KEY_F3:
 			toggle()
 			_handled()
-		elif k == KEY_ESCAPE and is_open:
+		elif k == KEY_ESCAPE and is_open and Modals.top() == &"debug":
 			set_open(false)
 			_handled()
 

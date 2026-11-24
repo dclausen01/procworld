@@ -4668,3 +4668,12 @@ Abnahme:
 - Koop: A schaltet die Hinweise ab, B sieht seine weiter.
 - `cheat_sheet_check.sh` prüft zusätzlich, dass beide Haken in der Tafel stehen und
   die abgeschaltete HUD-Zeile nicht doch irgendwo fest gesetzt wird.
+
+
+### T155 — Umsetzung (Modal-Zustand)
+- `scripts/modals.gd` (`Modals.open/close/any_open/top/is_open/clear`, statischer Stapel). Angemeldet sind: Pony-Auswahl (`menu_open`-Setter), Chat (`is_typing`-Setter), Debug-Menue (`set_open`), Weltregie-Abstimmung. `World._ready` leert den Stapel.
+- `GameUi._input` gibt Ziffern, Tab und Esc nicht an sich, solange ein Modal offen ist. Der Bauer wechselt dann auch keinen Platz (`_unhandled_input`, KEY_1..9).
+- Die Pony-Auswahl liest ihre Tasten jetzt in `_input` (1/2 wirken, 3..9 werden verbraucht, Esc nur als oberstes Modal). `pony_feed_check` ruft dafuer `_input` statt `_unhandled_input`.
+- Esc gilt nur dem obersten Modal (Debug-Menue prueft `Modals.top()`).
+- Auslegung: „1 fuettert und schliesst nicht“ — die Auswahl schliesst nach dem Fuettern weiter (so wie in der abgenommenen T131-Pruefung `pony_feed_check` verlangt); entscheidend ist, dass der Hotbar-Platz bleibt. Bitte sagen, wenn sie offen bleiben soll.
+- Pruefung `tools/modal_check.sh` (21 Pruefungen, echte Tasten ueber `Viewport.push_input`): Pony 3..9 nichts, 1 fuettert (Flachs 3->2), 2 steigt auf (riding_pony 0), Hotbar jeweils `floor/false` vorher/nachher; Gegenprobe ohne Dialog 2 -> `wall/true`; Chat '2' im Text, Hotbar unveraendert; Debug-Ziffern 1..9 wirkungslos; zwei Modale: Esc schliesst nur das oberste. Gegenprobe zur Pruefung selbst: ohne den Guard in `GameUi._input` werden Chat und Debug-Menue rot. Render `107_pony_auswahl_tasten`.

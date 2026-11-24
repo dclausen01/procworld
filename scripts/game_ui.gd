@@ -861,6 +861,8 @@ func _set_blocked(b: bool) -> void:
 func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
+	if Modals.any_open():
+		return   # T155: ein Dialog ist offen: Ziffern, Tab und Esc gehoeren ihm, nicht der Hotbar / dem Panel
 	var k: int = event.physical_keycode
 	if k == KEY_TAB:
 		toggle_panel()
