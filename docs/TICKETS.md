@@ -4348,3 +4348,132 @@ Abnahme (Messung, nicht Augenschein):
   auf Kniehöhe trifft **nicht** mehr; dasselbe für Reh-Schaden.
 - Reiten funktioniert unverändert (Kamera, Absteigen, kein Durchrutschen).
 - Render `99_groessenvergleich` (Pony und Reh nebeneinander aus 10 m).
+
+
+# M24 — Fernkampf-Block und Gegnerkatalog (Entscheidung Dennis 24.11.2026: „ja")
+
+Reihenfolge bindend: **Schild → Steinläufer + Ruinenwächter → Bogen → Schattenwolf +
+Bergriese → Farbvarianten.** Begründung: Der Bogen verlangt Gegner, die auf Distanz
+antworten können; umgekehrt wäre die Balance zweimal zu machen.
+
+## T149 — Schild (der Gegenpart zum Bogen, zuerst)
+
+Rezept Werkzeugstufe: **3 Holz + 1 Faser**, sofort baubar (kein Fundstück).
+- Halten mit **rechter Maustaste** (oder Q); es steht vor dem Körper.
+- Blockt **nur den Kegel von vorn** (halber Winkel 15°, wie das Schadensmodell):
+  Treffer aus dieser Richtung machen **0 Schaden**, Treffer von hinten/seitlich
+  vollen Schaden.
+- Gehen mit Schild: **2,0 m/s** statt 5,0; Rennen nicht möglich; Werkzeugbenutzung
+  gesperrt, solange das Schild oben ist.
+- Kein Parieren, kein Kontern, keine Ausdauer in v1.
+- Koop: Der Client meldet nur den **Zustand** `schild: true/false`; die
+  Schadensentscheidung bleibt beim Besitzer der Kreatur (Hub). Ein blockender
+  Spieler darf die Kreatur nicht „unverwundbar" machen, wenn er nicht in ihrem
+  Kegel steht.
+
+Abnahme:
+- Kreatur schlägt frontal: Lebenspunkte **unverändert**; Gegenprobe ohne Schild:
+  −1. Schlag von der Seite (60° versetzt): **−1 trotz Schild**.
+- Tempo mit Schild 2,0 m/s ±0,1 über 10 m; Axt/Schaufel in dieser Zeit nicht
+  benutzbar (Meldung).
+- Zwei Clients: einer blockt, einer nicht — der ungeschützte nimmt Schaden,
+  der blockende nicht; im Hub-Log steht der Zustand, keine Schadensmeldung des
+  Blockenden.
+- Render `100_schild`.
+
+## T150 — Steinläufer (400–700 m, erste Kreatur, die springt)
+
+Leben **10**, Tempo 3,0 m/s, Lebensraum: Felshang (Neigung über 20°),
+mindestens 100 m vom Start weg.
+- **Sprungangriff:** aus 3,5 m Abstand, Sprungdauer 0,5 s, Kegel 3,5 m,
+  **2 Schaden**; danach 1,2 s Erholung (verwundbar).
+- Auf glattem Boden (unter 8° Neigung) verliert er den Spieler nach **8 s** und
+  kehrt in sein Revier zurück.
+- Tagsüber langsamer (1,5 m/s), nachts 3,0.
+
+Abnahme (Messung):
+- Sprungweite und -dauer im Bericht (Ziel: 3,5 m ±0,3 in 0,5 s ±0,1).
+- Auf Flachland: Verfolgung endet nachweislich binnen 8 s (Zeit im Bericht),
+  Rückkehr ins Revier (Abstand zum Revierzentrum nimmt ab).
+- Treffer im Sprung macht 2 Schaden, Erholungsfenster belegt (Treffer in dieser
+  Zeit landet, ohne dass er ausweicht).
+- Zwei Clients sehen denselben Sprung (Startpunkt, Landepunkt, Abweichung < 0,3 m).
+- Render `101_steinlaeufer`.
+
+## T151 — Ruinenwächter (700–1100 m, hängt am Fundstück)
+
+Leben **14**, Tempo 1,2 m/s, Kegel **3 m, 2 Schaden**, alle 2,5 s ein Schlag.
+- Steht **reglos** an einer Ruine mit Fundstück, bis dieses genommen ist
+  (auch wenn der Spieler vorbeiläuft — kein Aggro vorher).
+- Nach dem Nehmen: verfolgt im Umkreis von **40 m**; verlässt der Spieler das
+  Gebiet für **20 s**, wird er wieder reglos (Rückzug ist möglich).
+- Zwei Wächter an derselben Ruine teilen sich den Aggro-Zustand (kein
+  Doppelangriff auf denselben Spieler in derselben Sekunde).
+
+Abnahme:
+- Vor dem Nehmen: 60 s daneben stehen → **0 Angriffe** (Zähler im Bericht).
+- Nach dem Nehmen: greift an; nach Verlassen auf 45 m und 20 s → wieder reglos.
+- Schaden 2 je Treffer, Takt 2,5 s ±0,2 (Messung über 10 s).
+- Fundstück kann nur einmal genommen werden; nach dem Nehmen bleibt der Wächter
+  am POI (kein Verschwinden).
+- Render `102_ruinenwaechter`.
+
+## T152 — Bogen mit Koop-Sync
+
+Rezepte: Bogen **4 Holz + 2 Faser**; Pfeile **2 Holz + 1 Faser → 4 Pfeile**.
+- Spannen mit gedrückter Taste (**1,2 s** bis volle Spannung), Zielen über Kimme,
+  Loslassen schießt. Ungespannt abgeschossen: halbe Reichweite.
+- Pfeil: **35 m/s**, Fallbeschleunigung, Reichweite bei 15° Erhöhung ~40 m;
+  Schaden **3** bei voller Spannung, **1,5** bei halber.
+- Munition im Gepäck; **50 %** der Pfeile sind am Einschlagort aufsammelbar
+  (Maximum 12 im Umlauf).
+- Trefferentscheidung liegt beim **Schützen** (wie das Inventar); der Client
+  meldet `arrow_hit {ziel, schaden}` an den Hub, der es an alle verteilt und die
+  Lebenspunkte führt. Sichtbarer Pfeilflug bei allen Clients (kein Nachrechnen
+  der Flugbahn, nur Startpunkt + Richtung + Zeitpunkt).
+- Der Bogen wirkt gegen Tiere und Gegner; gegen das Reh tötet ein Treffer bei
+  voller Spannung nicht (Tier bleibt flüchtig, kein Loot).
+
+Abnahme:
+- Spannzeit 1,2 s ±0,1; Reichweite bei 15° im Bericht (Ziel 40 m ±2).
+- Schaden: voller Treffer 3, halber 1,5 (Lebenspunkte vor/nach).
+- Pfeilzählung: 4 Pfeile geschossen, 2 aufgesammelt (Zufall über festen Seed
+  belegt), Maximum 12 im Umlauf nie überschritten.
+- Koop: Schütze trifft, **beide** Clients zeigen denselben Lebensstand der Kreatur
+  (Abweichung 0); Pfeilflug bei beiden sichtbar, Startpunkt-Abweichung < 0,3 m.
+- Ohne Pfeile: „Keine Pfeile" und kein Schuss (Gegenprobe).
+- Render `103_bogen`.
+
+## T153 — Schattenwolf und Bergriese
+
+**Schattenwolf** (1100–1800 m): Leben **8**, Jagdtempo **5,0 m/s**, Biss Kegel
+2,2 m, **2 Schaden**; erscheint **nur nachts** (tagsüber unsichtbar, kein
+Aggro). Verliert die Spur, wenn der Spieler **1,5 m tiefes Wasser** oder einen
+Fluss durchquert (Spur weg nach 3 s), kehrt heim.
+**Bergriese** (> 1800 m): Leben **40**, Tempo 0,8 m/s, **Flächenschaden 6 m,
+3 Schaden**, Vorwarnung **1,5 s** (deutliche Ankündigung, dann Schlag);
+wittert den Spieler auf **25 m**, meidet nichts, geht auch durch Wasser.
+
+Abnahme:
+- Wolf: tagsüber 60 s in 15 m Entfernung → **0 Aggro**; nachts Aggro ab 22 m;
+  Wasserüberquerung beendet die Verfolgung nach 3 s ±0,5 (Zeit im Bericht).
+- Wolf-Tempo 5,0 ±0,3 gemessen; Biss 2 Schaden.
+- Riese: Vorwarnung 1,5 s ±0,2 vor dem Schlag belegt (Zeitstempel); Schlag trifft
+  **alle** Spieler im 6-m-Radius (zwei Clients, beide verlieren 3).
+- Riese: 40 Lebenspunkte, mit 14 Axttreffern besiegt (Zählung im Bericht).
+- Render `104_schattenwolf`, `105_bergriese`.
+
+## T154 — Vier Farbvarianten je Gegnertyp
+
+Dieselbe Geometrie, vier Materialfarben und eine Wertetabelle:
+A blass/grünlich (Leben ×0,7, Schaden ×0,7), B normal (×1,0/×1,0),
+C dunkel/rot (×1,4/×1,3), D fast schwarz mit glühenden Augen (×2,0/×1,6).
+Verteilung nach Entfernung: A und B nah und häufig, C mittig, D nur weit außen
+und selten — die Entfernungsregel bleibt lesbar.
+
+Abnahme:
+- Je Typ vier Varianten nachweisbar (Farbe als Pixelwert im Bericht,
+  Lebenspunkte je Variante gemessen: Nachtkreatur D = 12 statt 6).
+- Verteilung: in den ersten 400 m **keine** Variante C oder D (Zählung über
+  die ganze Welt, Zahlen im Bericht).
+- Render `106_varianten` (vier Fassungen desselben Typs nebeneinander).
