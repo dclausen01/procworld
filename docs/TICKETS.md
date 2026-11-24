@@ -4595,3 +4595,46 @@ Abnahme (Messung):
 - Speichern/Laden: derselbe Fund meldet sich **nicht** erneut.
 - Zwei Clients: A findet, B sieht **keinen** Hinweis (Pixelprobe bei beiden).
 - Render `108_fund_hinweis`.
+
+
+## T157 — Spickzettel: alle Texte und Tasten an einer Stelle, mit F1 ein-/ausblendbar
+
+Wunsch (Dennis, 24.11.2026): „Wir können dann auch die Bildschirmtexte vielleicht in
+einem ‚Cheat Sheet' verstecken, das getoggled werden kann?"
+
+**Auslegung** (sag Bescheid, wenn du es anders meintest): Die kurzen Hinweise auf dem
+Bildschirm bleiben knapp — und **alles, was sie bedeuten**, steht in einer Übersicht,
+die man mit **F1** auf- und zuklappt. Kein Handbuch, kein Pausieren: eine Tafel, zwei
+Spalten, über dem Spiel.
+
+Inhalt:
+- **Steuerung:** Gehen/Rennen (WASD, Shift), Springen, E (benutzen/einsteigen),
+  Shift+E (aufnehmen), Tab (Menü/Gepäck), 1–9 (Hotbar), F (Modul aufnehmen),
+  R (drehen), Q/rechte Maustaste (Schild), linke Maustaste (benutzen/schlagen),
+  Esc (zurück), F1 (diese Tafel), F12 (Bildschirmfoto).
+- **Anzeigen:** Herzen, Kompass mit Norden, Minimap (Punkte, Aufdeckung), Uhr und
+  Jahreszeit, Wetterzeichen, Windpfeil (nur mit Windstein), Zutraulichkeit beim Pony,
+  Lebensbalken über Kreaturen.
+- **Meldungen:** was „Decke braucht Waende darunter", „Zelle ist schon belegt",
+  „Fremdes Modul von <Name> – nur der Erbauer darf es abreissen", „Kein Flachs",
+  „Das Pony traut dir noch nicht", „Du hast schon einen Flugdrachen" bedeuten.
+
+Regeln:
+- F1 schaltet die Tafel; **Esc** schließt sie ebenfalls; sie ist **modal** (Bewegung
+  und Bauen ruhen, solange sie offen ist — über denselben Mechanismus wie T155).
+- Funktioniert im Koop (nur lokal, kein Netzverkehr) und im Einzelspiel.
+- Die Tafel liest sich aus **einer** Datei (`ui/cheat_sheet.gd` mit zwei Listen),
+  nicht aus verstreuten Texten — sonst veraltet sie.
+
+Abnahme:
+- **Vollständigkeit maschinell geprüft:** `tools/cheat_sheet_check.sh` sammelt alle in
+  `scripts/*.gd` behandelten Tastencodes (`KEY_*`) und alle festen Meldungstexte
+  (Strings, die im HUD erscheinen) und vergleicht sie mit der Tafel. Fehlt ein
+  Eintrag, wird der Test **rot** und nennt ihn. Damit kann die Tafel nicht
+  stillschweigend veralten.
+- F1 öffnet, F1 schließt, Esc schließt; solange offen: Spieler bewegt sich nicht
+  (Strecke < 0,1 m in 1 s), Bauen unmöglich (Meldung), nach dem Schließen beides
+  wieder normal (Gegenprobe).
+- Lesbarkeit: Schrift mindestens 16 px bei 1080 p, zwei Spalten, nichts
+  abgeschnitten (Pixelprobe: rechte Spalte endet vor dem Bildschirmrand).
+- Render `109_spickzettel`.
