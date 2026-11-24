@@ -4638,3 +4638,33 @@ Abnahme:
 - Lesbarkeit: Schrift mindestens 16 px bei 1080 p, zwei Spalten, nichts
   abgeschnitten (Pixelprobe: rechte Spalte endet vor dem Bildschirmrand).
 - Render `109_spickzettel`.
+
+
+### T157-Ergänzung (24.11.2026) — Haken im Spickzettel schaltet die HUD-Hinweise ab
+
+„Dann können die Tastenkombis vom Hauptbildschirm togglebar werden — man müsste im
+Cheat-Sheet-Modal einen Haken setzen können für ‚Hinweise auf HUD ein/aus' oder so.
+Dann wäre das Interface auf Spielerwunsch cleaner."
+
+In der Tafel zwei Haken (einfache Kästchen, mit Maus oder Tastatur bedienbar):
+- **„Tasten-Hinweise im HUD"** — schaltet die Zeile oben rechts ab
+  (heute: `Tab Rezepte   B bauen   E ernten   Q Hand   F5 speichern   F12 Foto   N Ton   M Karte`,
+  `game_ui.gd:152`). Vorgabe: **an**.
+- **„Funde melden"** — schaltet das Hinweis-Band aus T156 ab. Vorgabe: **an**.
+
+Regeln:
+- Die Einstellung gehört **zum Spieler**, nicht zum Spielstand (`world_cfg.json`),
+  und gilt sofort ohne Neustart — auch im Koop (jeder für sich).
+- Ist ein Hinweis abgeschaltet, darf er auch nicht kurz aufblitzen (kein
+  „unsichtbares Anzeigen").
+- Der Spickzettel selbst bleibt erreichbar, auch wenn beide Haken aus sind (F1).
+
+Abnahme:
+- Haken aus → die HUD-Zeile ist **weg** (Pixelprobe oben rechts vorher/nachher),
+  Haken an → wieder da; nach Neustart ist der Zustand erhalten (Datei prüfen).
+- Haken „Funde melden" aus → Fund löst **kein** Band aus (Pixelprobe), Haken an →
+  wieder (Gegenprobe).
+- Beide aus: F1 öffnet den Spickzettel weiterhin.
+- Koop: A schaltet die Hinweise ab, B sieht seine weiter.
+- `cheat_sheet_check.sh` prüft zusätzlich, dass beide Haken in der Tafel stehen und
+  die abgeschaltete HUD-Zeile nicht doch irgendwo fest gesetzt wird.
