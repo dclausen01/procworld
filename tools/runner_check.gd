@@ -37,6 +37,7 @@ func ground(x: float, z: float) -> Vector3:
 	return Vector3(x, f.height_at(x, z), z)
 
 func _initialize() -> void:
+	Creatures.test_variant = 1   # T154: Grundwerte des Typs (Variante B); die Varianten prueft variant_check
 	ToolGuard.watch(self, 500.0)
 	w = load("res://scenes/world.tscn").instantiate()
 	root.add_child(w)

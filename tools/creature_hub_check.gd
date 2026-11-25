@@ -39,6 +39,7 @@ func cpos(w: Node, i: int) -> Vector3:
 	return w.creatures.list[i]["pos"]
 
 func _initialize() -> void:
+	Creatures.test_variant = 1   # T154: Grundwerte des Typs (Variante B); die Varianten prueft variant_check
 	ToolGuard.watch(self, 140.0)
 	await process_frame
 	base_args = OS.get_cmdline_user_args()

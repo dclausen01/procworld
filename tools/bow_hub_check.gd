@@ -35,6 +35,7 @@ static func aim(from: Vector3, to: Vector3, v: float) -> Vector3:
 	return (d + Vector3(0, 0.5 * Bow.ARROW_G * t * t, 0)).normalized()
 
 func _initialize() -> void:
+	Creatures.test_variant = 1   # T154: Grundwerte des Typs (Variante B); die Varianten prueft variant_check
 	ToolGuard.watch(self, 170.0)
 	await process_frame
 	base_args = OS.get_cmdline_user_args()

@@ -112,6 +112,17 @@ const GI_COUNT := 2
 ## T153-Entscheid: Ringe nach Weltgroesse. Ab BAND_METERS_FROM m fernstem Land gelten die Meter aus dem Katalog (Wolf 1100..1800, Riese > 1800),
 ## sonst Anteile der Landflaeche nach Entfernung: Wolf 67..90 %, Riese die fernsten 10 %.
 const BAND_METERS_FROM := 1900.0
+## T154: vier Farbvarianten je Gegnertyp (gleiche Geometrie): Faktor auf Leben und Schaden. A blass/gruenlich, B normal, C dunkel/rot, D fast schwarz
+## mit gluehenden Augen. Schaden bleibt in ganzen Herzen: Grundschaden x Faktor, gerundet, mindestens 1.
+const VARIANTS := [
+	{"name": "A", "hp": 0.7, "dmg": 0.7},
+	{"name": "B", "hp": 1.0, "dmg": 1.0},
+	{"name": "C", "hp": 1.4, "dmg": 1.3},
+	{"name": "D", "hp": 2.0, "dmg": 1.6},
+]
+## Verteilung nach Entfernung zum Start (Gewichte A, B, C, D): nah (< VAR_NEAR m) nur A und B, mittig dazu C, D nur im aeussersten Ring (Riesenring, T153) und selten.
+const VAR_NEAR := 400.0
+const VAR_WEIGHTS := {&"near": [45, 55, 0, 0], &"mid": [20, 45, 35, 0], &"outer": [10, 35, 35, 20]}
 const SHIELD_HALF_DEG := 15.0    ## T149: das Schild blockt nur den Kegel von vorn (halber Winkel)
 const NIGHT_ACTIVE := 0.5        ## ab dieser Dunkelheit (0..1) gilt "Nacht"
 
@@ -189,8 +200,8 @@ static func is_wolf(cr: Dictionary) -> bool:
 static func is_giant(cr: Dictionary) -> bool:
 	return cr.get("kind", &"") == &"giant"
 
-static func max_hp(cr: Dictionary) -> int:
-	match cr.get("kind", &""):
+static func base_hp(kind: StringName) -> int:
+	match kind:
 		&"runner":
 			return R_HP
 		&"guard":
@@ -200,6 +211,55 @@ static func max_hp(cr: Dictionary) -> int:
 		&"giant":
 			return GI_HP
 	return HP
+
+## Leben mit Variante (T154): Grundleben x Faktor (auf 0,1 gerundet).
+static func max_hp(cr: Dictionary) -> float:
+	return snappedf(float(base_hp(cr.get("kind", &""))) * float(VARIANTS[int(cr.get("var", 1))]["hp"]), 0.1)
+
+## Schaden mit Variante (T154): ganze Herzen, mindestens 1.
+static func dmg_of(cr: Dictionary, base: int) -> int:
+	return maxi(1, roundi(float(base) * float(VARIANTS[int(cr.get("var", 1))]["dmg"])))
+
+static func variant_name(cr: Dictionary) -> String:
+	return VARIANTS[int(cr.get("var", 1))]["name"]
+
+## T154: Zone nach Entfernung zum Start: &"near" (< VAR_NEAR), &"outer" (ab dem Riesenring, mindestens VAR_NEAR), sonst &"mid".
+func variant_zone(d: float) -> StringName:
+	if d < VAR_NEAR:
+		return &"near"
+	var outer: float = maxf(float(bands["giant"][0]) if bands.has("giant") else 1e9, VAR_NEAR)
+	return &"outer" if d >= outer else &"mid"
+
+## Pruefstand: >= 0 setzt alle Kreaturen auf diese Variante (Typ-Pruefungen messen die Grundwerte in B; die Varianten prueft variant_check).
+static var test_variant := -1
+
+## T154: Variante 0..3 fuer Kreatur i in `zone` (gewichtet nach VAR_WEIGHTS, fester Seed).
+static func pick_variant(seed_v: int, i: int, zone: StringName) -> int:
+	var wts: Array = VAR_WEIGHTS[zone]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_v, 154, i])
+	var r := rng.randf() * float(wts[0] + wts[1] + wts[2] + wts[3])
+	var v := 0
+	while v < 3 and r >= float(wts[v]):
+		r -= float(wts[v])
+		v += 1
+	return v
+
+## T154: jeder Kreatur eine Variante nach ihrer Entfernung zum Start (fester Seed je Kreatur), Leben neu. Gibt {zone: {A: n, ...}}.
+func assign_variants(seed_v: int, start: Vector2) -> Dictionary:
+	var count := {}
+	for i in list.size():
+		var cr := list[i]
+		var home: Vector3 = cr["home"]
+		var zone := variant_zone(Vector2(home.x - start.x, home.z - start.y).length())
+		var v := test_variant if test_variant >= 0 else pick_variant(seed_v, i, zone)
+		cr["var"] = v
+		cr["hp"] = max_hp(cr)
+		if not count.has(zone):
+			count[zone] = {"A": 0, "B": 0, "C": 0, "D": 0}
+		count[zone][VARIANTS[v]["name"]] += 1
+	_rebuild()
+	return count
 
 ## T153: Entfernungsringe fuer Wolf und Riese um `start`: {"wolf": [lo, hi], "giant": [lo, hi], "far": fernstes Land, "meters": bool}.
 static func beast_bands(f: HeightField, start: Vector2) -> Dictionary:
@@ -397,6 +457,8 @@ func export_for_hub() -> Array:
 		var e := {"hx": snappedf(home.x, 0.01), "hz": snappedf(home.z, 0.01), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(float(cr["yaw"]), 0.001), "grid": _walk_grid(home, is_runner(cr), GRID_NG if big else GRID_N, is_giant(cr))}
 		if is_wolf(cr) or is_giant(cr):
 			e["kind"] = str(kind_of(cr))
+		if int(cr.get("var", 1)) != 1:
+			e["var"] = int(cr["var"])   # T154: Variante (der Hub rechnet die Leben damit)
 		if is_runner(cr):
 			e["kind"] = "runner"
 		if is_guard(cr):   # T151: Ruine und ob sie schon wach sind (der Hub speichert keine Kreaturen; nach seinem Neustart kommt der Stand von hier)
@@ -503,6 +565,7 @@ func on_hub_damage(i: int, ppos: Vector3) -> void:
 				amount = GI_DAMAGE
 		if is_giant(list[i]):
 			blocked = false   # T153: Flaechenschlag, das Schild hilft nicht
+		amount = dmg_of(list[i], amount)   # T154: Variante
 	var hurt: bool = vitals != null and not blocked and not _in_light(Vector2(ppos.x, ppos.z)) and vitals.damage(amount)
 	attack_struck.emit(i, hurt)
 
@@ -720,7 +783,7 @@ func _wolf_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, t
 				if cr["at"] >= W_WINDUP_S:
 					var near := is_finite(ppos.x) and _in_cone(cr, ppos, W_BITE_R, W_BITE_DEG)
 					var blocked := near and shield_blocks(shield_up, player_yaw, ppos, pos)
-					var hurt: bool = near and not blocked and not _in_light(Vector2(ppos.x, ppos.z)) and vitals != null and vitals.damage(W_DAMAGE)
+					var hurt: bool = near and not blocked and not _in_light(Vector2(ppos.x, ppos.z)) and vitals != null and vitals.damage(dmg_of(cr, W_DAMAGE))
 					cr["atk"] = &"strike"
 					cr["at"] = 0.0
 					attack_struck.emit(i, hurt)
@@ -791,7 +854,7 @@ func _giant_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, 
 			&"windup":
 				if cr["at"] >= GI_WARN_S - 1e-6:
 					var near: bool = is_finite(ppos.x) and Vector2(ppos.x - pos.x, ppos.z - pos.z).length() <= GI_SLAM_R
-					var hurt: bool = near and vitals != null and vitals.damage(GI_DAMAGE)
+					var hurt: bool = near and vitals != null and vitals.damage(dmg_of(cr, GI_DAMAGE))
 					cr["atk"] = &"strike"
 					cr["at"] = 0.0
 					cr["cd"] = GI_CD
@@ -873,7 +936,7 @@ func _guard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 				if cr["at"] >= G_WINDUP_S - 1e-6:   # Rundung beim Aufsummieren von dt
 					var near: bool = is_finite(ppos.x) and guard_cone(cr, ppos.x, ppos.z)
 					var blocked := near and shield_blocks(shield_up, player_yaw, ppos, pos)
-					var hurt: bool = near and not blocked and vitals != null and vitals.damage(G_DAMAGE)
+					var hurt: bool = near and not blocked and vitals != null and vitals.damage(dmg_of(cr, G_DAMAGE))
 					cr["atk"] = &"strike"
 					cr["at"] = 0.0
 					attack_struck.emit(i, hurt)
@@ -946,7 +1009,7 @@ func _runner_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, is_night: bo
 				var land := Vector3(float(cr["lx"]), 0.0, float(cr["lz"]))
 				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - land.x, ppos.z - land.z).length() <= R_HIT_R and not _in_light(Vector2(ppos.x, ppos.z))
 				var blocked: bool = near and shield_blocks(shield_up, player_yaw, ppos, land)
-				var hurt: bool = near and not blocked and vitals != null and vitals.damage(R_DAMAGE)
+				var hurt: bool = near and not blocked and vitals != null and vitals.damage(dmg_of(cr, R_DAMAGE))
 				cr["atk"] = &"recover"
 				cr["at"] = 0.0
 				cr["cd"] = R_CD
@@ -1057,7 +1120,7 @@ func _attack_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 			if cr["at"] >= WINDUP_S:
 				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - cr["pos"].x, ppos.z - cr["pos"].z).length() <= ATTACK_R * STRIKE_REACH and not _in_light(Vector2(ppos.x, ppos.z))
 				var blocked := near and shield_blocks(shield_up, player_yaw, ppos, cr["pos"])   # T149
-				var hurt: bool = near and not blocked and vitals != null and vitals.damage(1)
+				var hurt: bool = near and not blocked and vitals != null and vitals.damage(dmg_of(cr, 1))
 				cr["atk"] = &"strike"
 				cr["at"] = 0.0
 				cr["cd"] = ATTACK_CD
@@ -1289,7 +1352,7 @@ func _sync() -> void:
 	var zero := Basis.IDENTITY.scaled(Vector3.ZERO)
 	for i in list.size():
 		var cr := list[i]
-		var fl := Color(clampf(float(cr["flash"]) / FLASH_S, 0.0, 1.0), 0, 0, 0)
+		var fl := Color(clampf(float(cr["flash"]) / FLASH_S, 0.0, 1.0), float(cr.get("var", 1)) / 3.0, 0, 0)   # x Aufblitzen, y Variante (T154)
 		var hidden := Transform3D(zero, cr["pos"])
 		for kind in _mms:
 			var m: MultiMesh = (_mms[kind] as MultiMeshInstance3D).multimesh
@@ -1407,10 +1470,7 @@ static func _two_surface_mesh(v: PackedVector3Array, n: PackedVector3Array, c: P
 	arr2[Mesh.ARRAY_COLOR] = ec
 	arr2[Mesh.ARRAY_INDEX] = ei
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr2)
-	var emat := StandardMaterial3D.new()
-	emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	emat.vertex_color_use_as_albedo = true
-	m.surface_set_material(1, emat)
+	m.surface_set_material(1, _eye_material())
 	return m
 
 ## T153: Warnring des Riesen: flache Scheibe mit GI_SLAM_R, rot, durchscheinend; waehrend der Vorwarnung sichtbar und kraeftiger werdend.
@@ -1485,10 +1545,7 @@ static func _guard_mesh() -> ArrayMesh:
 	arr2[Mesh.ARRAY_COLOR] = ec
 	arr2[Mesh.ARRAY_INDEX] = ei
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr2)
-	var emat := StandardMaterial3D.new()
-	emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	emat.vertex_color_use_as_albedo = true
-	m.surface_set_material(1, emat)
+	m.surface_set_material(1, _eye_material())
 	return m
 
 ## T150: Steinlaeufer: niedriger, langer Vierbeiner aus grauem Fels, Kopf vorn (-Z), gelbe Augen.
@@ -1529,10 +1586,7 @@ static func _runner_mesh() -> ArrayMesh:
 	arr2[Mesh.ARRAY_COLOR] = ec
 	arr2[Mesh.ARRAY_INDEX] = ei
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr2)
-	var emat := StandardMaterial3D.new()
-	emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	emat.vertex_color_use_as_albedo = true
-	m.surface_set_material(1, emat)
+	m.surface_set_material(1, _eye_material())
 	return m
 
 static func _mesh() -> ArrayMesh:
@@ -1572,10 +1626,7 @@ static func _mesh() -> ArrayMesh:
 	arr2[Mesh.ARRAY_COLOR] = ec
 	arr2[Mesh.ARRAY_INDEX] = ei
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr2)
-	var emat := StandardMaterial3D.new()
-	emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	emat.vertex_color_use_as_albedo = true
-	m.surface_set_material(1, emat)
+	m.surface_set_material(1, _eye_material())
 	return m
 
 ## Koerper: Vertexfarbe, bei einem Treffer (INSTANCE_CUSTOM.x = Aufhellung 0..1) hell und leuchtend.
@@ -1583,14 +1634,37 @@ static func _body_shader() -> Shader:
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
 varying float flash;
-void vertex() { flash = INSTANCE_CUSTOM.x; }
+varying float vari;
+void vertex() { flash = INSTANCE_CUSTOM.x; vari = INSTANCE_CUSTOM.y; }
 void fragment() {
-	ALBEDO = mix(COLOR.rgb, vec3(0.9, 0.75, 0.65), flash * 0.85);
+	vec3 c = COLOR.rgb;
+	int v = int(round(vari * 3.0));   // T154: 0 A blass/gruenlich, 1 B normal, 2 C dunkel/rot, 3 D fast schwarz
+	if (v == 0) { c = mix(c, vec3(0.62, 0.74, 0.52), 0.55); }
+	else if (v == 2) { c = mix(c, vec3(0.42, 0.06, 0.05), 0.6); }
+	else if (v == 3) { c = mix(c, vec3(0.02, 0.02, 0.025), 0.85); }
+	ALBEDO = mix(c, vec3(0.9, 0.75, 0.65), flash * 0.85);
 	EMISSION = vec3(1.0, 0.7, 0.55) * flash * 0.7;
 	ROUGHNESS = 1.0;
 }
 """
 	return sh
+
+## T154: Augen unbeleuchtet in Vertexfarbe; Variante D: gluehend rot und heller als alles andere.
+static func _eye_material() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = """shader_type spatial;
+render_mode unshaded;
+varying float vari;
+void vertex() { vari = INSTANCE_CUSTOM.y; }
+void fragment() {
+	vec3 c = COLOR.rgb;
+	if (int(round(vari * 3.0)) == 3) { c = vec3(1.0, 0.18, 0.08) * 1.6; }
+	ALBEDO = c;
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	return m
 
 ## Lebensanzeige: Quad, das zur Kamera zeigt; links rot bis `frac`, rechts dunkel, Teilstriche je `segs`.
 static func _bar_shader() -> Shader:

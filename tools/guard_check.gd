@@ -46,6 +46,7 @@ func ground(p: Vector2) -> Vector3:
 	return Vector3(p.x, f.height_at(p.x, p.y), p.y)
 
 func _initialize() -> void:
+	Creatures.test_variant = 1   # T154: Grundwerte des Typs (Variante B); die Varianten prueft variant_check
 	ToolGuard.watch(self, 600.0)
 	await process_frame
 	w = world_with({})

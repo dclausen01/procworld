@@ -37,6 +37,7 @@ func strike_once(w: Node, cr_pos: Vector3, pp: Vector3, yaw: float, shield: bool
 	return w.vitals.hearts
 
 func _initialize() -> void:
+	Creatures.test_variant = 1   # T154: Grundwerte des Typs (Variante B); die Varianten prueft variant_check
 	ToolGuard.watch(self, 300.0)
 	var w = load("res://scenes/world.tscn").instantiate()
 	root.add_child(w)

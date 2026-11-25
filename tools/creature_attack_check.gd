@@ -18,6 +18,7 @@ func shot() -> Image:
 	return root.get_viewport().get_texture().get_image()
 
 func _initialize() -> void:
+	Creatures.test_variant = 1   # T154: Grundwerte des Typs (Variante B); die Varianten prueft variant_check
 	var w = load("res://scenes/world.tscn").instantiate()
 	root.add_child(w)
 	for i in 3:

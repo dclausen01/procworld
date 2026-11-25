@@ -32,6 +32,7 @@ func diff_count(a: Image, b: Image) -> int:
 	return n
 
 func _initialize() -> void:
+	Creatures.test_variant = 1   # T154: Grundwerte des Typs (Variante B); die Varianten prueft variant_check
 	var w = load("res://scenes/world.tscn").instantiate()
 	root.add_child(w)
 	for i in 3:

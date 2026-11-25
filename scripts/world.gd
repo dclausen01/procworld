@@ -179,6 +179,7 @@ func _spawn_player() -> void:
 	creatures.generate_runners(config.world_seed, terrain.find_spawn())   # T150: Steinlaeufer an Felshaengen
 	creatures.generate_guards(config.world_seed)   # T151: Ruinenwaechter an den Fundstellen (nicht an der Tutorial-Ruine)
 	creatures.generate_beasts(config.world_seed, terrain.find_spawn())   # T153: Schattenwoelfe und Bergriesen in den aeusseren Ringen
+	creatures.assign_variants(config.world_seed, terrain.find_spawn())   # T154: Farbvarianten A..D nach Entfernung
 	vitals.fainted.connect(_on_faint)
 	hand = HandTool.new()   # T59: Werkzeug in der Hand (Ansichtsmodell an der Kamera)
 	hand.setup(inventory, builder, player.camera)

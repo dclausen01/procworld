@@ -57,6 +57,7 @@ func range_of(deg: float, frac: float) -> float:
 	return -1.0
 
 func _initialize() -> void:
+	Creatures.test_variant = 1   # T154: Grundwerte des Typs (Variante B); die Varianten prueft variant_check
 	ToolGuard.watch(self, 400.0)
 	await process_frame
 	w = load("res://scenes/world.tscn").instantiate()
