@@ -95,6 +95,7 @@ const MESSAGES := [
 	{"match": "Gelandet", "text": "Gelandet; E nimmt den Drachen auf."},
 	{"match": "Auf dem Wasser gelandet", "text": "Der Drachen treibt; E nimmt ihn auf."},
 	{"match": "Absturz", "text": "Zu hart gelandet."},
+	{"match": "Eiskaltes Wasser!", "text": "Im Winter kostet Schwimmen ein Viertel Herz je 5 s (das erste nach 1 s, auch direkt nach einem Treffer). Einen Bach queren geht, einen See nicht - raus aus dem Wasser!"},
 	{"match": "Bernsteinherz gefunden", "text": "Das Bernsteinherz gibt dir dauerhaft ein viertes Herz (16 Viertel). Es liegt einmal je Welt auf einem Felsplateau ganz aussen, wo Wolf und Riese leben."},
 	{"match": "Ein Felsplateau - hier liegt etwas", "text": "Auf dem Plateau liegt ein Fundstueck auf einem Sockel - geh hin und nimm es (E)."},
 	{"match": "Keine Pfeile", "text": "Ohne Pfeile spannt der Bogen nicht. Pfeile im Panel (Tab) herstellen: 2 Holz + 1 Faser ergeben 4."},

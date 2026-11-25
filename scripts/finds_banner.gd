@@ -64,6 +64,15 @@ func announce(key: String, text: String) -> bool:
 		_start()
 	return true
 
+## T160: Hinweis ohne Vermerk im Spielstand (z. B. einmal je Sitzung, das zaehlt der Aufrufer). Gleiche Regeln: abschaltbar, Warteschlange bis 3.
+func notify(text: String) -> bool:
+	if not PlayerSettings.get_bool("find_banner") or _queue.size() >= MAX_PENDING:
+		return false
+	_queue.append({"key": "", "text": text})
+	if _queue.size() == 1:
+		_start()
+	return true
+
 func _start() -> void:
 	_t = 0.0
 	var e: Dictionary = _queue[0]

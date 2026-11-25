@@ -236,6 +236,13 @@ func _spawn_player() -> void:
 	_build_hud()
 	player.camera.current = true
 	_setup_finds()   # T156
+	cold = ColdWater.new()   # T160: kaltes Wasser im Winter
+	cold.vitals = vitals
+	cold.player = player
+	cold.weather = weather
+	cold.banner = finds
+	cold.hearts_bar = ui._hearts
+	add_child(cold)
 	cheat = CheatSheet.new()   # T157: Spickzettel (F1)
 	cheat.ui = ui
 	add_child(cheat)
@@ -263,6 +270,7 @@ var bow: Bow   ## T152
 var pony_interact: PonyInteract
 var glider: Glider
 var finds: FindsBanner   ## T156: Hinweis-Band fuer Funde
+var cold: ColdWater   ## T160
 var cheat: CheatSheet   ## T157
 var _finds_t := 0.0
 var _finds_summits: Array = []

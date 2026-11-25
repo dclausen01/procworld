@@ -4864,3 +4864,10 @@ Abnahme:
 - Schonzeit greift nicht: in den ersten 2 s im Wasser geht bereits Schaden ab.
 - Ohnmacht im Wasser: Spieler steht danach an Land am Startpunkt, nicht im Wasser.
 - Render `112_winterwasser`.
+
+### T160 — Umsetzung (kaltes Wasser, 25.11.2026)
+- `scripts/cold_water.gd` (`ColdWater`): im **Winter** (`Seasons.index == 3`) und im **Schwimmzustand** (`player.swimming`, ab 1,1 m Tiefe) geht **1 Viertel je 5 s** ab, das **erste schon nach 1 s** (so kostet 30 s genau 6 Viertel, und in den ersten 2 s geht bereits eins ab). Ueber `Vitals.drain`: laeuft an der Schonzeit vorbei und setzt das Nachwachsen zurueck. An Land (auch auf Eis) und in den anderen Jahreszeiten nichts. Wer auftaucht und wieder eintaucht, beginnt die Frist neu (erstes Viertel nach 1 s).
+- Erstes Eintauchen im Winter **einmal je Sitzung**: Band „Eiskaltes Wasser!“ (`FindsBanner.notify`: ohne Vermerk im Spielstand, sonst waere es einmal je Spielstand) und kurzes rotes Pulsieren der Herzen (`HeartsBar.pulse`).
+- Ohnmacht im Wasser wie bisher: an den Startpunkt (bzw. ans Bett), an Land, aufgefuellt. Nebenbefund behoben: die Welt fuellt die Herzen bei der Ohnmacht im selben Aufruf wieder auf; die Frist im Wasser erkennt das jetzt am letzten Viertel und beginnt neu.
+- Spickzettel: Eintrag „Eiskaltes Wasser!“.
+- Pruefung `tools/cold_check.sh` (9 Pruefungen, gruen; Regression gruen: test, cheat_sheet, hearts, amber, finds, coop_hints, modal, hub_world, guard, beast): Winter 30 s im Wasser **6 Viertel** (5 s:11, 10 s:10 … 30 s:6), erstes nach 1,0 s; Gegenproben Sommer im Wasser **0**, Winter an Land **0**; Band genau einmal (Zaehler 1), Wiedereintauchen ohne zweites Band, Herzen pulsieren; direkt nach einem Treffer (Schonzeit aktiv) in 1,9 s Wasser 8 -> 7; Ohnmacht im Wasser -> Startpunkt (0, 0), 33,6 m ueber dem Wasser, 12 Viertel; echte Physik: Spieler schwimmt, Viertel 12 -> 11. Render `112_winterwasser` (verschneite Berge, Schwimmen, Band).
