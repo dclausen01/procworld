@@ -5210,6 +5210,21 @@ Abnahme (Messung):
   (`pony_ride_check` bleibt grün).
 - Render `119_pony_reitperspektive` (vier Bilder aus der Reitkamera).
 
+### T167 — Umsetzung (Pony flackert beim Reiten, 25.11.2026)
+- **Erst gemessen** (`tools/pony_flicker_check.sh`, Geometrie aus den echten Netzen `Ponies._body_mesh`/`_head_mesh`, Kopf am `HEAD_PIVOT`):
+  - Der Verdacht im Ticket trifft nicht zu: Der Rumpf ist 1,90 m lang und mittig, er endet vorn bei **z −0,95**, nicht bei −0,625. Der Hals liegt bei z −1,10 … −0,74 und **steckt 0,210 m im Rumpf** (grasend 0,209 m). Es gibt keine Lücke.
+  - Flächenpaare unter 2 mm (parallel, überdeckend, verschiedene Quader, Rumpf- und Kopfnetz zusammen, Kopf oben und grasend): **0**. Kein Kandidat für Z-Fighting.
+  - Lokal flackert nichts: 20 Bilder aus der Reitkamera bei eingefrorenem Gras, Wasser und stehender Herde ergeben **0,000 %** wechselnde Pony-Pixel. Ein erster Lauf ohne Einfrieren zeigte 3,9–6,6 % — das waren Grashalme vor dem Pony und grasende Nachbarponys, nicht das gerittene Pony.
+  - **Ursache, gefunden im Hub-Betrieb:** Die Hub-Meldungen (10 Hz, dazu Netzverzug) überschrieben beim **eigenen** gerittenen Pony Ziel und Blick (`tx/tz/yaw`) mit der älteren Hub-Stellung. `_advance_hub` zog das Pony dann in jedem Bild zurück, der Physikschritt setzte es wieder nach vorn. Gemessen in 30 gezeichneten Bildern im Ritt: Pony **bis 0,355 m** neben dem Reiter, in **30 von 30** Bildern über 5 cm, Blick **bis 1,713 rad** verdreht. Lokal waren es 0,000 m.
+- **Fix** (`scripts/ponies.gd`): Das Pony, auf dem ich selbst sitze (`ridden_by_me`), führt nur mein Physikschritt. `apply_hub` übernimmt dafür nur noch Zutraulichkeit, Gaben und Reiter, `_advance_hub` lässt es in Ruhe. Andere Spieler sehen es unverändert über den Hub.
+- Abnahme `FLICKER_STRICT=1 bash tools/pony_flicker_check.sh` (lokal und über einen echten Hub, je 9 Prüfungen, grün):
+  - Halsüberlappung +0,210 / +0,209 m (≥ 0,05); Flächenpaare < 2 mm: keine.
+  - Flackerprobe stehend: lokal 0,000 % / 0,000 %, Hub **0,151 %** / 0,064 % (< 0,2 %). Den Rest im Hub sehe ich bei den vom Hub geführten Nachbarponys, die weitergleiten. Ihr Bild läuft in die Pony-Maske ein, das gerittene Pony selbst steht.
+  - Ritt (30 Bilder): Hub vorher 0,355 m / 1,713 rad, **nachher 0,000 m / 0,000 rad**; lokal 0,000 / 0,000.
+  - Reitkamera 2,00 m.
+- Regression grün: `pony_ride_check` (6,92 m/s, Kamera 2,00 m, Absteigen 0,0000 m), `pony_check`, `pony_feed_check`, `pony_hub_check` (Absteigen bei Ben 0,19 m), `size_check`.
+- Render `119_pony_reitperspektive` (stehend, im Ritt, nach dem Ritt, Blick nach unten).
+
 ## T168 — Tiere erkennbarer bauen, ohne den Klötzchenstil zu verlassen
 
 Wunsch: „Können wir die Tiere noch etwas detaillierter machen trotz Klötzchen? Sie

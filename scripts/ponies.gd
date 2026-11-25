@@ -391,6 +391,13 @@ func apply_hub(entries: Array, full: bool = false) -> void:
 		if i < 0 or i >= list.size():
 			continue
 		var p := list[i]
+		if ridden_by_me(i):
+			# T167: mein eigenes Pony fuehrt mein Physikschritt; die Hub-Stellung ist aelter (10 Hz + Netz) und wuerde es in jedem Bild
+			# zurueckziehen und verdrehen (gemessen bis 0,16 m / 1,7 rad) - das war das Flackern beim Reiten. Zustandsdaten (Zutraulichkeit, Gaben, Reiter) gelten weiter.
+			p["trust"] = float(e[5])
+			p["feeds"] = int(e[6])
+			p["rider"] = int(e[7])
+			continue
 		p["tx"] = float(e[1])
 		p["tz"] = float(e[2])
 		p["yaw"] = float(e[3])
@@ -402,8 +409,19 @@ func apply_hub(entries: Array, full: bool = false) -> void:
 			p["pos"] = Vector3(float(e[1]), terrain.height_at(float(e[1]), float(e[2])), float(e[2]))
 	_sync()
 
+## T167: Sitze ich selbst auf Pony i? Dann bestimmt nur mein Schritt (PlayerController._step_pony) Stellung und Blick.
+func ridden_by_me(i: int) -> bool:
+	if player == null:
+		return false
+	var r: Variant = player.get("riding_pony")
+	return r != null and int(r) == i
+
 func _advance_hub(dt: float) -> void:
-	for p in list:
+	for k in list.size():
+		var p := list[k]
+		if ridden_by_me(k):
+			p["head"] = move_toward(float(p["head"]), 0.0, dt * 2.0)
+			continue
 		if p["tx"] != INF:
 			var pos: Vector3 = p["pos"]
 			var to := Vector2(float(p["tx"]) - pos.x, float(p["tz"]) - pos.z)
