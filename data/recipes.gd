@@ -344,6 +344,32 @@ const ALL := [
 			{"c": Vector3(0, 0.125, 1.775), "s": Vector3(4, 0.25, 0.45)},
 		],
 	},
+	# T166: Trophaeen aus der Beute der Gegner (nur Beute, kein Holz), freiwillig; eigene Gruppe im Baumodus. Dazu das Raeucherwerk.
+	{
+		"id": &"pelt_rug", "name": "Fellteppich", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wolf_pelt": 1}, "unlock": {"art": &"trophaee"}, "color": Color(0.36, 0.35, 0.42),
+		"boxes": [{"c": Vector3(0, 0.02, 0), "s": Vector3(1.6, 0.04, 1.1)}, {"c": Vector3(0, 0.05, -0.62), "s": Vector3(0.4, 0.08, 0.3)}],
+	},
+	{
+		"id": &"stone_pillar", "name": "Steinsaeule", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"stone_shard": 2}, "unlock": {"art": &"trophaee"}, "color": Color(0.55, 0.55, 0.58),
+		"boxes": [{"c": Vector3(0, 0.1, 0), "s": Vector3(0.55, 0.2, 0.55)}, {"c": Vector3(0, 0.9, 0), "s": Vector3(0.32, 1.4, 0.32)}, {"c": Vector3(0, 1.67, 0), "s": Vector3(0.48, 0.14, 0.48)}],
+	},
+	{
+		"id": &"coin_heap", "name": "Muenzenhaufen", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_table", "on_table": true,
+		"cost": {&"old_coin": 3}, "unlock": {"art": &"trophaee"}, "color": Color(0.90, 0.72, 0.25),
+		"boxes": [{"c": Vector3(0, 0.04, 0), "s": Vector3(0.36, 0.08, 0.36)}, {"c": Vector3(0, 0.12, 0), "s": Vector3(0.26, 0.08, 0.26)}, {"c": Vector3(0, 0.19, 0), "s": Vector3(0.14, 0.06, 0.14)}],
+	},
+	{
+		"id": &"rockheart_trophy", "name": "Trophaee Felsenherz", "place": &"free", "shape": &"box", "stack": false, "support": &"wall_mount", "wall_mount": true,
+		"cost": {&"rock_heart": 1}, "unlock": {"art": &"trophaee"}, "color": Color(0.62, 0.24, 0.18),
+		"boxes": [{"c": Vector3(0, 0, 0.03), "s": Vector3(0.6, 0.6, 0.06)}, {"c": Vector3(0, 0, 0.16), "s": Vector3(0.28, 0.28, 0.2)}],
+	},
+	{
+		"id": &"incense", "name": "Raeucherwerk", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"shadow_tooth": 1, &"wood": 1}, "unlock": {"art": &"trophaee"}, "color": Color(0.46, 0.44, 0.40), "incense": true,
+		"boxes": [{"c": Vector3(0, 0.06, 0), "s": Vector3(0.32, 0.12, 0.32)}, {"c": Vector3(0, 0.3, 0), "s": Vector3(0.04, 0.36, 0.04)}, {"c": Vector3(0, 0.5, 0), "s": Vector3(0.06, 0.05, 0.06), "emit": true}],
+	},
 ]
 
 ## Zusätzliche Rezepte zur Laufzeit (Tech-Tree, Mods, Tests): kommen in dieselbe

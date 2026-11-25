@@ -5111,3 +5111,18 @@ Abnahme:
 - Kein Rezept der bestehenden Baumodi ändert sich (Gegenprobe: Rezeptliste vorher/
   nachher gleich); Fundstücke und Fortschritt bleiben unberührt.
 - Spielstand: Beute überlebt Speichern/Laden (Zahlen im Bericht).
+
+### T166 — Umsetzung (Beute, Trophaeen, Raeucherwerk, 25.11.2026)
+- **Beute** (`scripts/loot.gd`, Tabelle `Loot.TABLE`, gleich im Hub): Nachtkreatur → Schattenzahn, Schattenwolf → Wolfsfell, Steinlaeufer → 2 Steinsplitter, Ruinenwaechter → Alte Muenze, Bergriese → Felsenherz — fest je Art (deterministisch, kein Wurf je Client). Erscheint nach dem Aufloesen (0,8 s, T165) an der Todesstelle 0,2 m ueber dem Boden, dreht sich leicht und leuchtet schwach; **E** nimmt sie (2 m). Hoechstens **20** liegen, die aelteste verschwindet. Liegende Beute wird nicht gespeichert, die aufgenommene steht im Gepaeck (Panel: wie die Zusatzstoffe, nur mit Bestand) und im Spielstand.
+- **Koop:** Die Kennung der Beute kommt mit der bestehenden Todesmeldung (`chit` bekommt das Feld `loot`); aufgenommen wird ueber den Hub (`loot_take` → `loot` ok/„schon genommen“/„zu weit weg“, `loot_gone` an alle in der Naehe). Der Hub fuehrt das Beutebuch (hoechstens 20).
+- **Baumodus, neue Gruppe „Trophaeen“** (`unlock: {art: trophaee}`, immer frei, Stufe 8): Fellteppich (1 Wolfsfell), Steinsaeule (2 Steinsplitter), Muenzenhaufen (**3 Alte Muenzen** — so habe ich „3 Muenzen = Trophaee“ gelesen; steht auch auf Tischen), Trophaee Felsenherz (1 Felsenherz, an der Wand wie die Wandfackel). Dazu **Raeucherwerk** (1 Schattenzahn + 1 Holz) in derselben Gruppe. Modulliste des Hubs (`modules.json`) um genau diese fuenf ergaenzt, die anderen unveraendert.
+- **Raeucherwerk:** ab dem Setzen **60 s**, Wirkung wie Licht, aber **nur auf Nachtkreaturen**, Radius **12 m**: sie weichen aus und greifen dort niemanden an. Einmal: danach steht es nur noch als Deko (es brennt nicht erneut). Lokal ueber `Creatures.add_incense`, im Hub ueber die Modul-Operation (Zeitpunkt des Setzens).
+- Pruefung `tools/loot_check.sh` (Godot 18 + Hub `t166_test.py` 16 + Koop `loot_hub_check.sh` 5 = 39, gruen):
+  - Beute je Art (lokal und Hub): Nachtkreatur → Schattenzahn ×1, Wolf → Wolfsfell ×1, Steinlaeufer → Steinsplitter ×2, Waechter → Alte Muenze ×1, Riese → Felsenherz ×1; vor 0,8 s nicht sichtbar, danach an der Todesstelle (Abstand < 0,3 m, 0,20 m hoch); hoechstens 20; kein Loot vom Reh.
+  - Hub: Anna nimmt, Bens zweiter Versuch „schon genommen“, Wegfall an Ben; aus 30 m „zu weit weg“ (die Beute bleibt liegen); nach 21 Toten liegen 20, die aelteste ist weg.
+  - Koop (zwei Spiel-Clients): dieselbe Beute (Kennung h1) an derselben Stelle (**0,000 m**); beide druecken im selben Bild E → Anna +1 Schattenzahn, Ben „Schon genommen“; danach liegt bei beiden nichts.
+  - Raeucherwerk: Nachtkreatur 8 m daneben, Spieler am Raeucherwerk: **59 s 0 Schlaege** (lokal; Hub 58 s 0 Schaden), erster Schlag danach bei **63,4 s** (Hub 63,5 s).
+  - Bauen: alle vier Trophaeen und das Raeucherwerk stehen; Beute aufgebraucht, Holz nur fuer Boden/Wand und das Raeucherwerk.
+  - Gegenprobe Rezepte: Stand vor T166 (eigene Arbeitskopie) 38 Eintraege (Rezepte, Fundstuecke, Quest), jetzt 43 — **0 veraendert**, neu genau `coin_heap, incense, pelt_rug, rockheart_trophy, stone_pillar`.
+  - Spielstand: Schattenzahn 2, Alte Muenze 4, Felsenherz 1 und die fuenf Module ueberstehen Speichern/Laden.
+- Spickzettel: E auch fuer Beute, Meldungen „… aufgenommen“ und „Schon genommen“. Render `117_trophaeen`.

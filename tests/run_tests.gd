@@ -2588,7 +2588,7 @@ func _test_quest_end_to_end() -> void:
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 31, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() == 36, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())   # T166: 31 + 5 Trophaeen-Module
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -4332,7 +4332,7 @@ func _test_techtree_input() -> void:
 	await _settle(2)
 	_expect(ui.panel_open and ui._panel_wrap.visible, "T37: Tab oeffnet das Panel nicht")
 	var cols := ui._rows_box.get_children().map(func(c): return str(c.name))
-	_expect(cols == ["Stage_0", "Stage_1", "Stage_2", "Stage_3", "Stage_4", "Stage_5"], "T37: Spalten %s" % str(cols))
+	_expect(cols == ["Stage_0", "Stage_1", "Stage_2", "Stage_3", "Stage_4", "Stage_5", "Stage_8"], "T37: Spalten %s" % str(cols))   # T166: Stufe 8 = Trophaeen
 	var titles := {0: "Stufe 0 - Von Anfang an", 1: "Stufe 1 - Werkbank", 2: "Stufe 2 - Verwitterter Plan", 3: "Stufe 3 - Alte Werkzeugkiste", 4: "Stufe 4 - Zimmermannsplan", 5: "Stufe 5 - Verwitterte Karte"}
 	var last_x := -1.0
 	var panel_rect := ui._panel.get_global_rect()

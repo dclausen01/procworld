@@ -218,6 +218,19 @@ func _spawn_player() -> void:
 	bow.player = player
 	bow.notice.connect(_toast)
 	hand.bow = bow
+	loot = Loot.new()   # T166: Beute erscheint nach dem Aufloesen an der Todesstelle, E nimmt sie
+	add_child(loot)
+	loot.inventory = inventory
+	loot.terrain = terrain
+	loot.player = player
+	loot.creatures = creatures
+	loot.notice.connect(_toast)
+	creatures.hit_landed.connect(func(i, killed, pos):
+		if killed and not creatures.hub_mode:
+			loot.drop(Creatures.kind_of(creatures.list[i]), pos))   # im Hub-Betrieb kommt die Kennung mit der Todesmeldung (chit)
+	builder.piece_placed.connect(func(id, uid):
+		if id == &"incense":
+			creatures.add_incense(builder.piece_by_uid(uid)["pos"]))   # T166: Raeucherwerk brennt ab dem Setzen
 	var spawn_xz := terrain.find_spawn()
 	if terrain.lazy:
 		ponies.generate(config.world_seed, spawn_xz, Vector2(player.position.x, player.position.z), 1500.0)
@@ -267,6 +280,7 @@ func _spawn_player() -> void:
 ## HUD: Rohstoffleiste, Hotbar, Rezept-Panel (T32), alles in einer CanvasLayer, damit die Foto-Taste es ausblendet.
 var ponies: Ponies
 var bow: Bow   ## T152
+var loot: Loot   ## T166: Beute der Gegner
 var pony_interact: PonyInteract
 var glider: Glider
 var finds: FindsBanner   ## T156: Hinweis-Band fuer Funde
@@ -838,6 +852,7 @@ func _setup_mp() -> void:
 	bow.shot.connect(func(st: Vector3, v: Vector3):
 		hub.send({"t": "arrow", "x": snappedf(st.x, 0.01), "y": snappedf(st.y, 0.01), "z": snappedf(st.z, 0.01), "vx": snappedf(v.x, 0.001), "vy": snappedf(v.y, 0.001), "vz": snappedf(v.z, 0.001)}))
 	bow.hit_request.connect(func(i, dmg): hub.send({"t": "arrow_hit", "i": i, "dmg": dmg}))
+	loot.take_request.connect(func(id): hub.send({"t": "loot_take", "id": id}))   # T166
 	chat.add_note("Hub: T = Chat, Enter sendet, Esc schliesst")
 
 var world_vote: WorldVote
@@ -1064,8 +1079,14 @@ func _on_hub_message(d: Dictionary) -> void:
 		"chit":
 			if d.get("ok", false):
 				creatures.on_hub_hit(int(d["i"]), float(d["hp"]), bool(d["killed"]), float(d["x"]), float(d["z"]), bool(d.get("dodged", false)))
+				if bool(d["killed"]) and d.has("loot") and int(d["i"]) >= 0 and int(d["i"]) < creatures.list.size():   # T166: Beute mit der Kennung des Hubs
+					loot.drop(Creatures.kind_of(creatures.list[int(d["i"])]), Vector3(float(d["x"]), 0.0, float(d["z"])), str(d["loot"]))
 			else:
 				ui.flash(str(d.get("reason", "Treffer abgelehnt")))
+		"loot":   # T166: Antwort auf loot_take
+			loot.on_hub_loot(d)
+		"loot_gone":
+			loot.on_hub_gone(str(d.get("id", "")))
 		"cdamage":
 			creatures.on_hub_damage(int(d["i"]), player.global_position, bool(d.get("rock", false)))
 		"time":

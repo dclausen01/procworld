@@ -5,6 +5,7 @@ extends RefCounted
 ##   {"art": &"start"}                       immer frei (leeres {} gilt ebenso)
 ##   {"art": &"werkbank"}                    frei, solange eine Werkbank im Umkreis WORKBENCH_R steht
 ##   {"art": &"fundstueck", "id": ...}       T36: frei, wenn ctx["funde"] die ID enthaelt (dauerhaft, ortsunabhaengig); ohne `funde` im Kontext gesperrt
+##   {"art": &"trophaee"}                    T166: immer frei (es kostet nur Beute); eigene Gruppe "Trophaeen" im Baumodus
 ##   alles andere / unbekannte Art           gesperrt (Grund = die Bedingung als Text)
 ## Kontext: {"pos": Vector3 (Bezugspunkt, i. d. R. der Spieler), "pieces": Array (Builder.pieces), "funde": Dictionary (optional)}
 
@@ -20,7 +21,7 @@ static func check(r: Dictionary, ctx: Dictionary) -> Dictionary:
 	if (u as Dictionary).is_empty():
 		return {"ok": true, "reason": ""}
 	match StringName(u.get("art", &"")):
-		&"start":
+		&"start", &"trophaee":
 			return {"ok": true, "reason": ""}
 		&"werkbank":
 			if workbench_near(ctx):
@@ -37,6 +38,7 @@ static func check(r: Dictionary, ctx: Dictionary) -> Dictionary:
 
 ## Stufe eines Rezepts im Tech-Tree (T37): 0 start, 1 Werkbank, 2/3 je Fundstueck (`stage` in data/funde.gd), STAGE_OTHER sonst.
 const STAGE_OTHER := 9
+const STAGE_TROPHY := 8   ## T166
 
 static func stage(r: Dictionary) -> int:
 	var u: Variant = r.get("unlock", {})
@@ -49,6 +51,8 @@ static func stage(r: Dictionary) -> int:
 			return 0
 		&"werkbank":
 			return 1
+		&"trophaee":
+			return STAGE_TROPHY
 		&"fundstueck":
 			return int(Funde.find(StringName(u.get("id", &""))).get("stage", STAGE_OTHER))
 	return STAGE_OTHER
@@ -62,6 +66,8 @@ static func stage_title(stage_no: int) -> String:
 			return "Stufe 1 - Werkbank"
 		STAGE_OTHER:
 			return "Weitere"
+		STAGE_TROPHY:
+			return "Trophaeen"
 	for f: Dictionary in Funde.ALL:
 		if int(f.get("stage", -1)) == stage_no:
 			return "Stufe %d - %s" % [stage_no, f["name"]]

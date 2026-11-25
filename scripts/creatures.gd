@@ -134,6 +134,10 @@ const FX_S := 0.8
 const FX_SHADOW_S := 1.5
 const BODY_COLOR := {&"": Color(0.06, 0.06, 0.09), &"runner": Color(0.42, 0.41, 0.40), &"guard": Color(0.46, 0.47, 0.43), &"wolf": Color(0.10, 0.10, 0.14), &"giant": Color(0.38, 0.33, 0.28)}
 const BODY_H := {&"": 1.8, &"runner": 0.9, &"guard": 2.6, &"wolf": 0.9, &"giant": 4.5}
+## T166: Raeucherwerk haelt Nachtkreaturen (nur Art "") INCENSE_S s lang in INCENSE_R m fern - wie Licht: sie weichen aus und greifen dort niemanden an.
+const INCENSE_R := 12.0
+const INCENSE_S := 60.0
+var incense: Array[Dictionary] = []   ## {pos, until (Simulationsuhr)}
 ## Pruefstand: Ausweichchance fuer alle Arten erzwingen (-1 = Tabelle, 0 = aus).
 static var test_dodge := -1.0
 ## T153-Entscheid: Ringe nach Weltgroesse. Ab BAND_METERS_FROM m fernstem Land gelten die Meter aus dem Katalog (Wolf 1100..1800, Riese > 1800),
@@ -692,7 +696,13 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 	clock += dt
 	_groups_tick(dt, ppos)
 	var deep := player_deep(ppos)
+	var src_all := sources
+	var src_night := sources.duplicate()
+	for e in incense:
+		if clock < float(e["until"]):
+			src_night.append({"pos": e["pos"], "r": INCENSE_R})
 	for cr in list:
+		_sources = src_night if kind_of(cr) == &"" else src_all   # T166: Raeucherwerk wirkt nur auf Nachtkreaturen
 		cr["flash"] = maxf(float(cr["flash"]) - dt, 0.0)
 		if cr["state"] == &"dead":
 			cr["respawn"] -= dt
@@ -781,8 +791,13 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 			var sp := SPEED_NIGHT if is_night else SPEED_DAY
 			if not _walk(cr, cr["yaw"], sp * dt):
 				cr["yaw"] += 1.9
+	_sources = src_all
 	_sync()
 	_update_bars(ppos)
+
+## T166: Raeucherwerk an `pos` angezuendet (beim Setzen): wirkt INCENSE_S s.
+func add_incense(pos: Vector3) -> void:
+	incense.append({"pos": pos, "until": clock + INCENSE_S})
 
 ## T153: steht der Spieler in Wasser von mindestens W_DEEP m Tiefe? (Spur des Wolfs verwischt)
 func player_deep(ppos: Vector3) -> bool:

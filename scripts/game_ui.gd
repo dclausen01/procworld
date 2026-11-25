@@ -8,9 +8,12 @@ extends Control
 
 const SLOTS := 9
 const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber", &"wax"]
-const MAT_NAMES := {&"arrow": "Pfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall"}
-const SEASONAL_MATS: Array[StringName] = [&"resin", &"honey", &"mushroom", &"ice"]   ## T76: Zusatzstoffe, im Panel getrennt von Holz/Stein/Faser
-const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30), &"wax": Color(0.95, 0.80, 0.30), &"resin": Color(0.85, 0.55, 0.15), &"honey": Color(1.0, 0.72, 0.10), &"mushroom": Color(0.72, 0.45, 0.30), &"ice": Color(0.65, 0.88, 1.0)}
+const MAT_NAMES := {&"arrow": "Pfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall",
+	&"shadow_tooth": "Schattenzahn", &"wolf_pelt": "Wolfsfell", &"stone_shard": "Steinsplitter", &"old_coin": "Alte Muenze", &"rock_heart": "Felsenherz"}
+## T76: Zusatzstoffe, im Panel getrennt von Holz/Stein/Faser (nur mit Bestand). T166: dazu die Beute der Gegner.
+const SEASONAL_MATS: Array[StringName] = [&"resin", &"honey", &"mushroom", &"ice", &"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart"]
+const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30), &"wax": Color(0.95, 0.80, 0.30), &"resin": Color(0.85, 0.55, 0.15), &"honey": Color(1.0, 0.72, 0.10), &"mushroom": Color(0.72, 0.45, 0.30), &"ice": Color(0.65, 0.88, 1.0),
+	&"shadow_tooth": Color(0.90, 0.88, 0.80), &"wolf_pelt": Color(0.36, 0.35, 0.42), &"stone_shard": Color(0.55, 0.55, 0.58), &"old_coin": Color(0.90, 0.72, 0.25), &"rock_heart": Color(0.62, 0.24, 0.18)}
 const COL_MISSING := Color(1.0, 0.38, 0.33)
 const COL_TEXT := Color(0.96, 0.96, 0.94)
 const COL_DIM := Color(0.70, 0.72, 0.74)
@@ -975,6 +978,12 @@ class MaterialIcon extends Control:
 				draw_colored_polygon(hex, col)
 				draw_polyline(hex + PackedVector2Array([hex[0]]), dark, 2.0)
 				draw_circle(Vector2(s * 0.5, s * 0.5), s * 0.12, dark)
+			&"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart":
+				# T166: Beute als Raute mit Glanzkante
+				var dia := PackedVector2Array([Vector2(s * 0.5, s * 0.1), Vector2(s * 0.86, s * 0.5), Vector2(s * 0.5, s * 0.9), Vector2(s * 0.14, s * 0.5)])
+				draw_colored_polygon(dia, col)
+				draw_polyline(dia + PackedVector2Array([dia[0]]), dark, 2.0)
+				draw_line(Vector2(s * 0.5, s * 0.1), Vector2(s * 0.5, s * 0.9), col.lightened(0.35), 1.2)
 			&"resin", &"honey", &"mushroom", &"ice":
 				# T76: Zusatzstoff als Tropfen/Kristall (Kreis mit Glanzpunkt)
 				draw_circle(Vector2(s * 0.5, s * 0.55), s * 0.34, col)
