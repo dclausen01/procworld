@@ -1720,7 +1720,11 @@ static func _wolf_mesh() -> ArrayMesh:
 	Ruins._add_box(v, n, c, ix, Vector3(0, 0.7, -0.86), Vector3(0.16, 0.14, 0.2), fur)                      # Schnauze
 	for ex in [-0.09, 0.09]:
 		Ruins._add_box(v, n, c, ix, Vector3(ex, 0.98, -0.6), Vector3(0.06, 0.12, 0.05), fur)               # Ohren
-	Ruins._add_box(v, n, c, ix, Vector3(0, 0.72, 0.72), Vector3(0.1, 0.1, 0.4), fur)                       # Schwanz
+	Ruins._add_box(v, n, c, ix, Vector3(0, 0.70, 0.74), Vector3(0.17, 0.17, 0.36), fur, Basis(Vector3.RIGHT, 0.35))   # T168: buschiger Schwanz
+	Ruins._add_box(v, n, c, ix, Vector3(0, 0.60, 0.93), Vector3(0.13, 0.13, 0.15), fur.lightened(0.08), Basis(Vector3.RIGHT, 0.5))   # Schwanzspitze
+	Ruins._add_box(v, n, c, ix, Vector3(0, 0.79, -0.40), Vector3(0.40, 0.40, 0.17), fur.lightened(0.03))      # T168: Halskrause
+	for fx in [-0.045, 0.045]:
+		Ruins._add_box(v, n, c, ix, Vector3(fx, 0.615, -0.935), Vector3(0.025, 0.05, 0.025), Color(0.85, 0.83, 0.76))   # T168: Fangzaehne
 	for lx in [-0.13, 0.13]:
 		for lz in [-0.35, 0.42]:
 			Ruins._add_box(v, n, c, ix, Vector3(lx, 0.22, lz), Vector3(0.1, 0.44, 0.1), fur.darkened(0.2))
@@ -1740,6 +1744,9 @@ static func _giant_mesh() -> ArrayMesh:
 		Ruins._add_box(v, n, c, ix, Vector3(ax, 0.9, 0.0), Vector3(0.3, 1.3, 0.34), rock.darkened(0.05))
 	for lx in [-0.26, 0.26]:
 		Ruins._add_box(v, n, c, ix, Vector3(lx, 0.27, 0.0), Vector3(0.36, 0.54, 0.4), rock.darkened(0.2))
+	Ruins._add_box(v, n, c, ix, Vector3(0, 1.72, 0.30), Vector3(0.74, 0.42, 0.44), rock.darkened(0.06), Basis(Vector3.RIGHT, 0.25))   # T168: Buckel
+	for ax in [-0.78, 0.78]:
+		Ruins._add_box(v, n, c, ix, Vector3(ax, 0.20, -0.03), Vector3(0.46, 0.38, 0.48), rock.darkened(0.15))   # T168: grosse Faeuste
 	return _two_surface_mesh(v, n, c, ix, [Vector3(-0.12, 1.78, -0.3), Vector3(0.12, 1.78, -0.3)], Vector3(0.09, 0.06, 0.04), Color(1.0, 0.55, 0.15))
 
 ## Koerper (Body-Shader, Aufblitzen) + leuchtende Augen (unbeleuchtet) als zweite Flaeche.
@@ -1892,7 +1899,10 @@ static func _guard_mesh() -> ArrayMesh:
 	var stone := Color(0.46, 0.47, 0.43)
 	var moss := Color(0.30, 0.38, 0.24)
 	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.0, 0), Vector3(0.9, 1.0, 0.55), stone)             # Rumpf
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.55, 0.02), Vector3(1.15, 0.22, 0.6), moss)          # Schulterplatte
+	for sx in [-1.0, 1.0]:   # T168: verwitterte Schulterplatten (je Seite schraeg, mit abgebrochener Ecke)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(sx * 0.33, 1.56, 0.02), Vector3(0.55, 0.21, 0.62), moss, Basis(Vector3.BACK, -sx * 0.16))
+		Ruins._add_box(verts, norms, cols, idx, Vector3(sx * 0.55, 1.66, 0.20), Vector3(0.16, 0.09, 0.20), moss.darkened(0.25), Basis(Vector3.UP, sx * 0.4))
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.50, 0.02), Vector3(0.42, 0.13, 0.58), stone.darkened(0.05))   # Nacken zwischen den Platten
 	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.85, -0.05), Vector3(0.44, 0.4, 0.42), stone.darkened(0.1))   # Kopf
 	for ax in [-0.68, 0.68]:
 		Ruins._add_box(verts, norms, cols, idx, Vector3(ax, 0.95, 0.0), Vector3(0.24, 1.0, 0.26), stone.darkened(0.06))   # Arme
@@ -1935,7 +1945,8 @@ static func _runner_mesh() -> ArrayMesh:
 	var rock := Color(0.42, 0.41, 0.40)
 	var dark := Color(0.28, 0.27, 0.27)
 	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.62, 0.05), Vector3(0.62, 0.55, 1.15), rock)
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.95, 0.15), Vector3(0.44, 0.16, 0.8), rock.lightened(0.12))   # Rueckenplatte
+	for k in 3:   # T168: drei Rueckenplatten wie Schuppen (vorher eine)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.95 + 0.015 * k, -0.18 + 0.30 * k), Vector3(0.44 - 0.04 * k, 0.15, 0.30), rock.lightened(0.12 + 0.04 * k), Basis(Vector3.RIGHT, -0.22))
 	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.72, -0.72), Vector3(0.38, 0.36, 0.42), rock.darkened(0.08))   # Kopf
 	for lx in [-0.24, 0.24]:
 		for lz in [-0.35, 0.45]:

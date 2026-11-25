@@ -5272,6 +5272,32 @@ Abnahme:
   verschieden (Pixelmittelwert wie in T154).
 
 
+### T168 — Umsetzung (Tiere erkennbarer, 25.11.2026)
+- Weiter nur Kaestchen: `Ruins._add_box` hat jetzt eine optionale Drehung (`rot`, Standard achsparallel), damit Hals, Ohren, Geweih und Zuegel schraeg stehen koennen. Keine Texturen, keine fremden Modelle.
+- **Pony:**
+  - Rumpf mit eigener Brust und breiterer Hinterhand; Beine 0,155 m statt 0,17 mit dunkel abgesetzten Hufen; Schweif in drei Segmenten.
+  - Hals schraeg nach vorn, Kopf hoeher getragen (Kopf oben 1,85 m statt 1,51), Schaedel mit abgesetzter Schnauze und Nuestern, zwei Ohren.
+  - Maehne als Kamm aus fuenf Kaestchen plus Stirnlocke, dunkler als das Fell.
+  - Beim Reiten **Sattel mit Sattelblaettern und zwei Zuegeln** (eigenes Netz `PonySaddle`, nur im Zustand `ridden` sichtbar; so zaehlt er nicht zur Schulter).
+- **Reh:** Rumpf mit Brust und Keule; Laeufe 0,065 m mit Hufen; schraeger Hals mit hellem Kehlfleck; Kopf mit abgesetztem Aeser; Lauscher; Geweih aus 2 × 3 Kaestchen; heller Spiegel und Wedel. Der Kopf sitzt tiefer, damit Ohren und Geweih unter 1,20 m bleiben (`size_check` verlangt „Reh-Kopf ≤ 1,20 m“).
+- **Hase:** lange Loeffel, kleinerer Kopf mit Schnauze, kraeftige Hinterlaeufe, duenne Vorderlaeufe, gewoelbter Ruecken, helle Blume.
+- **Gegner (nur Ergaenzungen):**
+  - Nachtkreatur und Wolf hatten schon zwei leuchtende Augen (bei D gluehend, T154); nichts veraendert.
+  - Wolf: Fangzaehne, Halskrause, buschiger Schwanz mit hellerer Spitze.
+  - Steinlaeufer: drei Rueckenplatten statt einer.
+  - Waechter: zwei schraege, verwitterte Schulterplatten mit abgebrochener Ecke.
+  - Riese: Buckel und grosse Faeuste.
+- **Zielkonflikt im Ticket (bitte pruefen):** „Beine laenger und duenner“ bei gleicher Schulterhoehe und hoechstens +10 % Breite, aber +15 % sichtbare Pixel. Duennere, laengere Beine und ein schlankerer Rumpf kosteten zuerst Flaeche (Pony −9 %, Reh −20 %). Die Flaeche kommt jetzt aus Brust, Hinterhand, Hals, Kopf und Maehne. Die Bauchlinie des Ponys liegt wieder bei 0,43 m wie vorher, die Beine sind also nicht laenger, nur duenner mit Hufen. Beide Tiere liegen nur knapp ueber der Schwelle.
+- Pruefung `tools/animals_check.sh` (misst erst den Stand vor T168 in einer eigenen Arbeitskopie, Commit 5005fe5, dann neu; 3/4-Ansicht, 8 m, einfarbiger Hintergrund), rc=0:
+  - Pony 56 588 → **65 241 Pixel (+15 %)**, Breite 374 → 387 px (**+3 %**), Hoehe +20 % (Kopf hoeher), Dreiecke 108 → 324;
+  - Reh 19 598 → **22 564 (+15 %)**, Breite +1 %, Dreiecke 108 → 312;
+  - Hase 5 322 → 4 978 (−6 %; das Ticket verlangt die Zahl nur fuer Pony und Reh);
+  - Gegner: Nachtkreatur ±0, Laeufer +1 %, Waechter +1 %, Wolf +8 %, Riese +13 % (Breite +14 %, durch die Faeuste);
+  - **Bildzeit** in der Spielszene (Seed 1337, Herde und Wild im Bild, 150 Bilder): 897,7 → 885,5 ms (**−1,4 %**). Die Messung ist auf dieser Maschine grob: llvmpipe braucht fast 0,9 s je Bild, die Tiere fallen darin kaum ins Gewicht.
+- Masse (`size_check` rc=0): Pony-Schulter **1,05 m**, Reh-Schulter **0,73 m** (Grenze ±0,03), Pony-Kopf 1,85 m, Reh-Kopf 1,20 m, Reitkamera 2,0 m. T167-Geometrie mit den neuen Netzen: Hals steckt 0,352 m (grasend 0,211 m) im Rumpf, keine Flaechenpaare unter 2 mm.
+- Regression (rc=0): `pony_flicker_check` (lokal und Hub; der Test fuettert jetzt, bis der Hub 5 Gaben bestaetigt), `pony_check`, `pony_feed_check`, `pony_ride_check`, `animal_check`, `runner_check`, `beast_check`, `guard_check`, `variant_check` (die vier Varianten bleiben messbar verschieden), `creature_check`, `bow_check`, `size_check`, `test.sh`, `tree_check`. Rot: `pony_hub_check` nur „Absteigen ±0,5 m“ mit 0,53 m (bekannte Wackelstelle seit T152).
+- Renders `120_tiere_neu` (Pony, Reh, Hase) und `121_gegner_details` (fuenf Gegner), je oben alt, unten neu. In 121 erscheinen alle Gegner in der Toenung von Variante A, weil das Einzelbild ohne MultiMesh keinen Variantenkanal hat; alt und neu gleich.
+
 ## T169 — Zutraulichkeit in 15 s und dauerhaft, Futter als kleine Pflege
 
 Wunsch (Dennis, 25.11.2026): „Zeit bis das Pony einem vertraut auf 15 s reduzieren —

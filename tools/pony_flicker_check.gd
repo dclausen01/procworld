@@ -212,12 +212,14 @@ func _initialize() -> void:
 	await frames(10)
 	if hub:
 		w.inventory.items = {&"fiber": 8}
-		for k in 5:
+		var tries := 0
+		while int(w.ponies.list[pi]["feeds"]) < 5 and tries < 12:   # bis der Hub 5 Gaben bestaetigt hat (Abklingzeit, 10-Hz-Stellung)
+			tries += 1
+			var before := int(w.ponies.list[pi]["feeds"])
 			w.player.place_at(w.ponies.list[pi]["pos"].x + 1.5, w.ponies.list[pi]["pos"].z)
 			await frames(20)
 			w.pony_interact.feed(pi)
-			await frames(20)
-		await wait_until(func(): return int(w.ponies.list[pi]["feeds"]) >= 5, 8.0)
+			await wait_until(func(): return int(w.ponies.list[pi]["feeds"]) > before, 4.0)
 		for attempt in 3:   # pmount -> pride (mit 10-Hz-Stellung: notfalls nachfassen)
 			w.player.place_at(w.ponies.list[pi]["pos"].x + 1.5, w.ponies.list[pi]["pos"].z)
 			await frames(20)

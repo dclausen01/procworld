@@ -318,23 +318,43 @@ static func _mesh_for(sp: StringName) -> ArrayMesh:
 	if sp == &"deer":
 		var fur := Color(0.30, 0.17, 0.08)
 		var belly := Color(0.45, 0.32, 0.20)
-		# T148: schlank und niedrig: Schulter 0,72 m, Kopf 1,15 m, Rumpflaenge 1,3 m
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.55, 0), Vector3(0.30, 0.34, 1.30), fur)
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.44, 0.0), Vector3(0.26, 0.14, 1.05), belly)
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.90, -0.62), Vector3(0.14, 0.42, 0.14), fur)
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.075, -0.78), Vector3(0.15, 0.15, 0.30), fur)
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.62, 0.70), Vector3(0.09, 0.11, 0.08), belly)
-		for lx in [-0.10, 0.10]:
-			for lz in [-0.48, 0.50]:
-				Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.22, lz), Vector3(0.07, 0.44, 0.07), fur.darkened(0.2))
+		var hoof := Color(0.10, 0.08, 0.07)
+		var antler := Color(0.62, 0.54, 0.40)
+		var white := Color(0.88, 0.85, 0.78)
+		# T148: Schulter 0,72 m, Kopf <= 1,20 m. T168: schlanker Rumpf mit Brust und Keule, laengere duenne Laeufe mit dunklen Hufen, schraeger Hals,
+		# schmaler Kopf mit abgesetztem Aeser, Lauscher, Geweih aus 2 x 3 Kaestchen (bleibt unter 1,20 m), heller Spiegel und Wedel.
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.54, 0.02), Vector3(0.33, 0.36, 1.18), fur)                    # Rumpf (Oberkante 0,72)
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.515, -0.48), Vector3(0.33, 0.41, 0.34), fur)                    # Brust
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.53, 0.44), Vector3(0.37, 0.37, 0.40), fur)                     # Keule
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.355, 0.0), Vector3(0.29, 0.12, 0.90), belly)                    # Bauch
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.80, -0.58), Vector3(0.23, 0.47, 0.24), fur, Basis(Vector3.RIGHT, -0.5))   # Hals
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.955, -0.72), Vector3(0.18, 0.18, 0.24), fur)                    # Kopf
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.925, -0.85), Vector3(0.12, 0.11, 0.17), fur.darkened(0.35))  # Aeser
+		for sx in [-1.0, 1.0]:
+			Ruins._add_box(verts, norms, cols, idx, Vector3(sx * 0.095, 1.07, -0.655), Vector3(0.08, 0.13, 0.035), fur, Basis(Vector3.BACK, -sx * 0.5))   # Lauscher
+			Ruins._add_box(verts, norms, cols, idx, Vector3(sx * 0.05, 1.105, -0.68), Vector3(0.035, 0.15, 0.035), antler, Basis(Vector3.BACK, -sx * 0.18))   # Stange
+			Ruins._add_box(verts, norms, cols, idx, Vector3(sx * 0.055, 1.12, -0.73), Vector3(0.03, 0.03, 0.11), antler, Basis(Vector3.RIGHT, 0.6))      # Vordersprosse
+			Ruins._add_box(verts, norms, cols, idx, Vector3(sx * 0.065, 1.16, -0.65), Vector3(0.03, 0.065, 0.03), antler, Basis(Vector3.RIGHT, 0.45))     # Hintersprosse
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.60, 0.65), Vector3(0.24, 0.20, 0.03), white)                   # Spiegel
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.80, -0.70), Vector3(0.12, 0.08, 0.06), white, Basis(Vector3.RIGHT, -0.5))   # heller Kehlfleck
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.69, 0.68), Vector3(0.07, 0.08, 0.05), white)                 # Wedel
+		for lx in [-0.08, 0.08]:
+			for lz in [-0.42, 0.44]:
+				Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.215, lz), Vector3(0.065, 0.35, 0.07), fur.darkened(0.2))   # Laeufe
+				Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.03, lz), Vector3(0.075, 0.06, 0.085), hoof)             # Hufe
 	else:
 		var fur2 := Color(0.34, 0.26, 0.17)
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.2, 0), Vector3(0.22, 0.24, 0.42), fur2)
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.3, -0.26), Vector3(0.16, 0.16, 0.16), fur2)
-		Ruins._add_box(verts, norms, cols, idx, Vector3(-0.04, 0.5, -0.24), Vector3(0.04, 0.22, 0.05), fur2.darkened(0.2))
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0.04, 0.5, -0.24), Vector3(0.04, 0.22, 0.05), fur2.darkened(0.2))
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.22, 0.25), Vector3(0.1, 0.1, 0.1), Color(0.8, 0.78, 0.7))
-		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.05, 0.12), Vector3(0.18, 0.1, 0.2), fur2.darkened(0.15))
+		var white2 := Color(0.85, 0.82, 0.75)
+		# T168: kleinerer Kopf mit Schnauze, lange Loeffel (leicht nach hinten), kraeftige Hinterlaeufe, duenne Vorderlaeufe, helle Blume, Ruecken gewoelbt.
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.19, 0.02), Vector3(0.20, 0.20, 0.36), fur2)                     # Rumpf
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.27, 0.08), Vector3(0.18, 0.10, 0.24), fur2)                     # Ruecken
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.29, -0.215), Vector3(0.13, 0.13, 0.14), fur2)                   # Kopf
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.265, -0.30), Vector3(0.08, 0.07, 0.05), fur2.darkened(0.25))    # Schnauze
+		for sx in [-1.0, 1.0]:
+			Ruins._add_box(verts, norms, cols, idx, Vector3(sx * 0.035, 0.47, -0.17), Vector3(0.04, 0.26, 0.05), fur2.darkened(0.2), Basis(Vector3.RIGHT, 0.25))   # Loeffel
+			Ruins._add_box(verts, norms, cols, idx, Vector3(sx * 0.085, 0.075, 0.12), Vector3(0.07, 0.13, 0.26), fur2.darkened(0.15))    # Hinterlaeufe
+			Ruins._add_box(verts, norms, cols, idx, Vector3(sx * 0.05, 0.07, -0.13), Vector3(0.04, 0.13, 0.04), fur2.darkened(0.15))     # Vorderlaeufe
+		Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.22, 0.215), Vector3(0.09, 0.09, 0.07), white2)                  # Blume
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts

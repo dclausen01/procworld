@@ -450,7 +450,8 @@ static func build_mesh(site: Dictionary) -> ArrayMesh:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return m
 
-static func _add_box(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, idx: PackedInt32Array, c: Vector3, s: Vector3, col: Color) -> void:
+## T168: `rot` dreht das Kaestchen um seine Mitte (Standard: achsparallel wie bisher) - schraeger Hals, Ohren, Geweih; es bleibt ein Kaestchen.
+static func _add_box(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, idx: PackedInt32Array, c: Vector3, s: Vector3, col: Color, rot: Basis = Basis.IDENTITY) -> void:
 	var h := s * 0.5
 	var faces := [
 		[Vector3.UP, Vector3(-h.x, h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(h.x, h.y, h.z), Vector3(-h.x, h.y, h.z), 1.0],
@@ -464,8 +465,8 @@ static func _add_box(verts: PackedVector3Array, norms: PackedVector3Array, cols:
 		var base := verts.size()
 		var shade: float = f[5]
 		for k in 4:
-			verts.append(c + (f[k + 1] as Vector3))
-			norms.append(f[0])
+			verts.append(c + rot * (f[k + 1] as Vector3))
+			norms.append(rot * (f[0] as Vector3))
 			cols.append(Color(col.r * shade, col.g * shade, col.b * shade))
 		# Ecken stehen von aussen gesehen im Uhrzeigersinn (Godot: Vorderseite)
 		idx.append_array([base, base + 1, base + 2, base, base + 2, base + 3])

@@ -67,6 +67,7 @@ var list: Array[Dictionary] = []     ## je Pony: {home: Vector3, pos, yaw, state
 var herds: Array[Dictionary] = []    ## {home: Vector3, first, count}
 var _body: MultiMeshInstance3D
 var _head: MultiMeshInstance3D
+var _saddle: MultiMeshInstance3D   ## T168: Sattel und Zuegel, nur beim Reiten
 var _pspeed := 0.0
 var _plast := Vector3(INF, 0, INF)
 var _hidden := false
@@ -442,26 +443,29 @@ func _rebuild() -> void:
 	if _body != null:
 		_body.queue_free()
 		_head.queue_free()
+		_saddle.queue_free()
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.9
-	for part in 2:
+	for part in 3:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
-		mm.mesh = _body_mesh() if part == 0 else _head_mesh()
+		mm.mesh = [_body_mesh(), _head_mesh(), _saddle_mesh()][part]
 		mm.mesh.surface_set_material(0, mat)
 		mm.instance_count = list.size()
 		var mi := MultiMeshInstance3D.new()
-		mi.name = "PonyBody" if part == 0 else "PonyHead"
+		mi.name = ["PonyBody", "PonyHead", "PonySaddle"][part]
 		mi.multimesh = mm
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		mi.custom_aabb = AABB(Vector3(-1e5, -1e3, -1e5), Vector3(2e5, 2e3, 2e5))
 		add_child(mi)
 		if part == 0:
 			_body = mi
-		else:
+		elif part == 1:
 			_head = mi
+		else:
+			_saddle = mi
 	_sync()
 
 const HEAD_PIVOT := Vector3(0.0, 0.95, -0.80)   ## Ansatz des Halses am Koerper (lokal, Pony blickt nach -Z)
@@ -471,11 +475,14 @@ func _sync() -> void:
 		return
 	var mb := _body.multimesh
 	var mh := _head.multimesh
+	var ms := _saddle.multimesh
 	for i in list.size():
 		var p := list[i]
+		var none := Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), p["pos"])
 		if _hidden:
-			mb.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), p["pos"]))
-			mh.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), p["pos"]))
+			mb.set_instance_transform(i, none)
+			mh.set_instance_transform(i, none)
+			ms.set_instance_transform(i, none)
 			continue
 		var theta := atan2(-cos(float(p["yaw"])), -sin(float(p["yaw"])))   # Blickrichtung (xz-Winkel yaw) -> Drehung um Y, Pony schaut nach -Z
 		var tb := Transform3D(Basis(Vector3.UP, theta), p["pos"])
@@ -485,6 +492,8 @@ func _sync() -> void:
 		var th := tb * Transform3D(Basis.IDENTITY, HEAD_PIVOT) * Transform3D(Basis(Vector3.RIGHT, -pitch), Vector3.ZERO)
 		mh.set_instance_transform(i, th)
 		mh.set_instance_color(i, p["color"])
+		ms.set_instance_transform(i, tb if p["state"] == &"ridden" else none)
+		ms.set_instance_color(i, Color(1, 1, 1))
 
 static func _body_mesh() -> ArrayMesh:
 	var verts := PackedVector3Array()
@@ -493,13 +502,23 @@ static func _body_mesh() -> ArrayMesh:
 	var idx := PackedInt32Array()
 	var white := Color(1, 1, 1)
 	var dark := Color(0.55, 0.55, 0.55)
-	# T148: Schulterhoehe 1,05 m (Oberkante Rumpf), Rumpflaenge 1,9 m
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.74, 0), Vector3(0.70, 0.62, 1.90), white)            # Rumpf
-	for lx in [-0.24, 0.24]:
-		for lz in [-0.65, 0.65]:
-			Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.27, lz), Vector3(0.17, 0.56, 0.17), dark)    # Beine
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.90, 1.15), Vector3(0.13, 0.13, 0.55), dark)          # Schweif
+	var hoof := Color(0.22, 0.20, 0.19)
+	# T148: Schulterhoehe 1,05 m (Oberkante Rumpf). T168: Rumpf etwas hoeher angesetzt (Bauch 0,53 m), dafuer laengere, duennere Beine mit
+	# abgesetzten Hufen; Brust und Hinterhand als eigene Kaestchen (Kontur statt Kiste), Schweif in drei Segmenten. Keine Flaeche deckungsgleich (T167).
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.79, 0), Vector3(0.68, 0.52, 1.80), white)              # Rumpf (erstes Kaestchen: T167-Messung)
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.74, -0.81), Vector3(0.66, 0.58, 0.42), white)         # Brust
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.79, 0.61), Vector3(0.76, 0.50, 0.56), white)          # Hinterhand (breiter)
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.485, 0.02), Vector3(0.64, 0.15, 1.40), white.darkened(0.08))   # Bauch (Unterkante 0,43 wie vorher)
+	for lx in [-0.21, 0.21]:
+		for lz in [-0.66, 0.66]:
+			Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.385, lz), Vector3(0.155, 0.57, 0.165), dark)           # Beine
+			Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.06, lz), Vector3(0.175, 0.12, 0.185), hoof)             # Hufe
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.935, 0.98), Vector3(0.16, 0.11, 0.22), dark, Basis(Vector3.RIGHT, 0.5))    # Schweif 1
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.82, 1.08), Vector3(0.17, 0.25, 0.13), dark, Basis(Vector3.RIGHT, 0.25))  # Schweif 2
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.60, 1.11), Vector3(0.15, 0.30, 0.12), dark)                               # Schweif 3
 	return _mesh_of(verts, norms, cols, idx)
+
+const NECK_TILT := -0.45   ## T168: Hals leicht nach vorn geneigt (rad um X)
 
 static func _head_mesh() -> ArrayMesh:
 	var verts := PackedVector3Array()
@@ -508,11 +527,38 @@ static func _head_mesh() -> ArrayMesh:
 	var idx := PackedInt32Array()
 	var white := Color(1, 1, 1)
 	var dark := Color(0.55, 0.55, 0.55)
-	# lokal um den Halsansatz (0,0,0): Hals schraeg nach vorn-oben, Kopf davor
-	# T148: Kopf oben 0,95 + 0,56 = 1,51 m
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.22, -0.12), Vector3(0.30, 0.5, 0.36), white)         # Hals
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.43, -0.42), Vector3(0.26, 0.26, 0.50), white)        # Kopf
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.40, 0.04), Vector3(0.08, 0.34, 0.10), dark)          # Maehne
+	# lokal um den Halsansatz (0,0,0), Pony blickt nach -Z. T148: Kopf oben >= 1,45 m. T168: schraeger Hals, Kopf mit abgesetzter Schnauze und
+	# Nuestern, zwei Ohren, Maehne als Kamm aus fuenf Kaestchen plus Stirnlocke.
+	var tilt := Basis(Vector3.RIGHT, NECK_TILT)
+	var nc := Vector3(0, 0.30, -0.16)
+	Ruins._add_box(verts, norms, cols, idx, nc, Vector3(0.40, 0.82, 0.52), white, tilt)                        # Hals (erstes Kaestchen: T167-Messung)
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.63, -0.45), Vector3(0.30, 0.29, 0.36), white)          # Schaedel
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.555, -0.69), Vector3(0.24, 0.22, 0.30), white)          # Schnauze
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.51, -0.845), Vector3(0.20, 0.08, 0.025), dark.darkened(0.4))   # Nuestern
+	for ex in [-0.085, 0.085]:
+		Ruins._add_box(verts, norms, cols, idx, Vector3(ex * 1.05, 0.81, -0.37), Vector3(0.085, 0.17, 0.065), white, Basis(Vector3.BACK, -signf(ex) * 0.25))   # Ohren
+	for k in 5:
+		var mc: Vector3 = nc + tilt * Vector3(0, -0.28 + 0.14 * k, 0.24)
+		Ruins._add_box(verts, norms, cols, idx, mc, Vector3(0.13 - 0.007 * k, 0.17, 0.19 - 0.006 * k), dark.darkened(0.35), tilt)   # Maehnenkamm (je Kaestchen eigene Masse: keine gemeinsamen Ebenen)
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.785, -0.31), Vector3(0.11, 0.09, 0.11), dark.darkened(0.35))        # Stirnlocke
+	return _mesh_of(verts, norms, cols, idx)
+
+## T168: Sattel und Zuegel (nur beim Reiten sichtbar): Sitz, Sattelblatt links/rechts, zwei Zuegel vom Sattel zur Schnauze (Kopf oben).
+static func _saddle_mesh() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var leather := Color(0.36, 0.20, 0.10)
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.08, 0.02), Vector3(0.52, 0.07, 0.50), leather)
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.125, 0.25), Vector3(0.36, 0.06, 0.08), leather.darkened(0.2))   # Hinterzwiesel
+	for sx in [-0.355, 0.355]:
+		Ruins._add_box(verts, norms, cols, idx, Vector3(sx, 0.93, 0.02), Vector3(0.035, 0.27, 0.36), leather.darkened(0.1))
+	for sx in [-0.11, 0.11]:
+		var from := Vector3(sx * 1.2, 1.13, -0.22)
+		var to := Vector3(sx, HEAD_PIVOT.y + 0.555, HEAD_PIVOT.z - 0.64)
+		var d := to - from
+		Ruins._add_box(verts, norms, cols, idx, (from + to) * 0.5, Vector3(0.018, 0.018, d.length()), leather.darkened(0.3), Basis.looking_at(d.normalized(), Vector3.UP))
 	return _mesh_of(verts, norms, cols, idx)
 
 static func _mesh_of(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, idx: PackedInt32Array) -> ArrayMesh:
