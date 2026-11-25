@@ -4783,8 +4783,8 @@ Modell: **1 Herz = 4 Viertel**, drei Herzen = **12 Viertel** (mit T159 bis zu 16
   so: der Hub kennt keine Höchstwerte je Spieler.
 
 Abnahme:
-- Ausgangslage 12 Viertel; ein Wächtertreffer → **8** Viertel; fünf Treffer
-  hintereinander mit 1 s Abstand → 0 Viertel und Ohnmacht genau einmal.
+- Ausgangslage 12 Viertel; ein Wächtertreffer kostet **8** → es bleiben **4** Viertel;
+  fünf Treffer hintereinander mit 1 s Abstand → 0 Viertel und Ohnmacht genau einmal.
 - Schonzeit: zwei Treffer in 0,5 s → nur einer zählt (Gegenprobe mit 1,5 s Abstand).
 - Regeneration: nach 15 s + 20 s → 4 Viertel zurück (Zahlen im Bericht).
 - Anzeige: Pixelprobe je Zustand (12, 9, 6, 3, 1 Viertel) — die Füllhöhe muss
