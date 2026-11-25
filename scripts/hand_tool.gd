@@ -33,6 +33,14 @@ const TORCH_ENERGY := 1.4
 const LANTERN_ENERGY := 0.9      ## T72: schwaecher als die Fackel (1,4)
 const LANTERN_RANGE := 6.0       ## ... und kleinere Reichweite (Fackel 9 m)
 const REST_POS := Vector3(0.34, -0.32, -0.6)
+## T164: Bogen-Ansichtsmodell. Stab aus 7 Teilen auf einem Kreisbogen (Radius BOW_ARC_R, in z um BOW_ARC_Z gestreckt), Sehne STRING_W dick,
+## voll gespannt wandert ihre Mitte DRAW_PULL m zum Schuetzen.
+const BOW_ARC_R := 0.55
+const BOW_ARC_Z := 1.6
+const BOW_SEG_A := 0.16
+const BOW_SEG_L := 0.1
+const STRING_W := 0.006
+const DRAW_PULL := 0.22
 const REST_ROT := Vector3(-0.35, 0.25, 0.0)
 
 var inventory: Inventory
@@ -344,22 +352,25 @@ func _build_models() -> void:
 	torch.add_child(_flame_light)
 	_pivot.add_child(torch)
 	_models[&"torch"] = torch
-	# T152: Bogen: gebogener Stab (Teile entlang eines Kreisbogens gedreht), Sehne zum Spieler hin; der Pfeil liegt auf, solange gespannt wird
+	# T152: Bogen: gebogener Stab (Teile entlang eines Kreisbogens gedreht). T164: Bogenruecken zum Ziel (-Z), die Enden biegen zum Schuetzen (+Z);
+	# die Sehne spannt gerade zwischen den Nocken (zwei Haelften, gespannt ein V mit der Mitte zum Schuetzen), der Pfeil liegt auf der Sehnenmitte.
 	var bowm := Node3D.new()
 	bowm.name = "BowModel"
 	var wood := Color(0.50, 0.33, 0.18)
-	var arc_r := 0.55
 	for k in 7:
-		var a := (float(k) - 3.0) * 0.16
-		_box(bowm, Vector3(0, sin(a) * arc_r, -(1.0 - cos(a)) * arc_r * 1.6), Vector3(0.025, 0.1, 0.03), wood if k != 3 else wood.darkened(0.3))
-		(bowm.get_child(bowm.get_child_count() - 1) as Node3D).rotation.x = -a * 1.6
-	_box(bowm, Vector3(0, 0.0, 0.0), Vector3(0.006, 0.52, 0.006), Color(0.92, 0.92, 0.86))   # Sehne
+		var a := (float(k) - 3.0) * BOW_SEG_A
+		_box(bowm, Vector3(0, sin(a) * BOW_ARC_R, (1.0 - cos(a)) * BOW_ARC_R * BOW_ARC_Z), Vector3(0.025, BOW_SEG_L, 0.03), wood if k != 3 else wood.darkened(0.3))
+		(bowm.get_child(bowm.get_child_count() - 1) as Node3D).rotation.x = atan2(BOW_ARC_Z * sin(a), cos(a))
+	for half in ["StringTop", "StringBottom"]:
+		_box(bowm, Vector3.ZERO, Vector3(STRING_W, 1.0, STRING_W), Color(0.92, 0.92, 0.86))
+		bowm.get_child(bowm.get_child_count() - 1).name = half
 	var nock := Node3D.new()
 	nock.name = "NockedArrow"
-	_box(nock, Vector3(0, 0.0, -0.22), Vector3(0.015, 0.015, 0.5), Color(0.55, 0.40, 0.22))
-	_box(nock, Vector3(0, 0.0, -0.48), Vector3(0.03, 0.03, 0.05), Color(0.6, 0.62, 0.66))
+	_box(nock, Vector3(0, 0.0, -0.25), Vector3(0.015, 0.015, 0.5), Color(0.55, 0.40, 0.22))   # hinteres Ende bei z = 0 (auf der Sehne)
+	_box(nock, Vector3(0, 0.0, -0.52), Vector3(0.03, 0.03, 0.05), Color(0.6, 0.62, 0.66))
 	nock.visible = false
 	bowm.add_child(nock)
+	_update_string(bowm, 0.0)
 	bowm.rotation.z = 0.35   # schraeg gehalten
 	_pivot.add_child(bowm)
 	_models[&"bow"] = bowm
@@ -407,6 +418,26 @@ func _apply() -> void:
 		_lantern_light.visible = has and _night > 0.01
 	_pose()
 
+## T164: Nocke (Sehnenende) am oberen Bogenende (unten gespiegelt): Ende des aeussersten Teils entlang seiner Richtung.
+static func bow_nock() -> Vector3:
+	var a := 3.0 * BOW_SEG_A
+	var th := atan2(BOW_ARC_Z * sin(a), cos(a))
+	return Vector3(0, sin(a) * BOW_ARC_R + cos(th) * BOW_SEG_L * 0.5, (1.0 - cos(a)) * BOW_ARC_R * BOW_ARC_Z + sin(th) * BOW_SEG_L * 0.5)
+
+## T164: Sehne fuer die Spannung dfrac (0..1): Mitte bei der Nocken-Tiefe + DRAW_PULL * dfrac zum Schuetzen, je Haelfte ein Stab von der Nocke zur Mitte;
+## der aufgelegte Pfeil sitzt mit dem hinteren Ende auf der Mitte.
+func _update_string(bm: Node3D, dfrac: float) -> void:
+	var n := bow_nock()
+	var mid := Vector3(0, 0, n.z + DRAW_PULL * clampf(dfrac, 0.0, 1.0))
+	for pair in [["StringTop", Vector3(0, n.y, n.z)], ["StringBottom", Vector3(0, -n.y, n.z)]]:
+		var s: MeshInstance3D = bm.get_node(pair[0])
+		var end: Vector3 = pair[1]
+		var d := end - mid
+		s.position = (end + mid) * 0.5
+		s.rotation = Vector3(atan2(d.z, d.y), 0, 0)
+		s.scale = Vector3(1, d.length(), 1)
+	(bm.get_node("NockedArrow") as Node3D).position = mid
+
 func _pose() -> void:
 	if _pivot == null:
 		return
@@ -417,7 +448,7 @@ func _pose() -> void:
 		var dfrac := bow.draw_frac() if bow != null and current == &"bow" else 0.0
 		var bm: Node3D = _models[&"bow"]
 		bm.get_node("NockedArrow").visible = bow != null and bow.drawing
-		(bm.get_node("NockedArrow") as Node3D).position = Vector3(0, 0, 0.25 * dfrac)
+		_update_string(bm, dfrac)
 		if current == &"bow" and bow != null and bow.drawing:
 			_pivot.position = REST_POS.lerp(Vector3(0.12, -0.16, -0.62), smoothstep(0.0, 1.0, minf(dfrac * 3.0, 1.0)))
 			_pivot.rotation = Vector3(0.0, 0.0, 0.0)

@@ -5007,6 +5007,15 @@ ungespannt und voll gespannt, Bogen freigestellt vor Himmel):
 - Auge: Bogenrücken zeigt zum Ziel, Sehne zum Schützen — als Bildpaar im Bericht
   dokumentiert.
 
+### T164 — Umsetzung (Bogensehne, 25.11.2026)
+- Ursache wie befundet, und dazu: auch der **Stab war verkehrt herum gebogen** (Enden zum Ziel, Bogenruecken zum Schuetzen). Jetzt zeigt der Bogenruecken zum Ziel (-Z), die Enden biegen zum Schuetzen; die Teile liegen tangential am Bogen (`atan2(1,6·sin a, cos a)`).
+- Sehne aus **zwei Staeben** (`StringTop`/`StringBottom`) von den Nocken (`HandTool.bow_nock()`, Ende des aeussersten Teils) zur Sehnenmitte; `_update_string(dfrac)` setzt die Mitte auf Nockentiefe + **0,22 m × Spannung** zum Schuetzen. Ungespannt eine Gerade, gespannt ein V. Der aufgelegte Pfeil sitzt mit dem hinteren Ende auf der Mitte und wandert mit (vorher wanderte er allein um 0,25 m, die Sehne blieb stehen).
+- Pruefung `tools/bowstring_check.sh` (8 Pruefungen, gruen; eigene Szene, orthografische Seitenansicht vor Himmel, 900 px/m):
+  - ungespannt: Sehne ueber 527 px Laenge hoechstens **1,98 px** von der Chorda (= 0,04 px je 10 px), Abstand zum Holz nahe der Mitte **106 px** (≈ 0,12 m), Sehne bei z = +0,132 m (zum Schuetzen).
+  - voll gespannt: Mitte **0,220 m** (198 px) zum Schuetzen (halb 0,111 m), Enden auf der Mittellinie **0,4 px** von den Nocken (ungespannt wie gespannt), V-Form (249 px von der Chorda).
+  - Pfeil: hinteres Ende **1,5 px** (halb) / **1,0 px** (voll) von der Sehnenmitte, wandert 99 px mit.
+- Render `115_bogen_sehne` (oben Seitenansicht ungespannt / voll gespannt, Schuetze links, Ziel rechts; unten Blick aus dem Auge ungespannt / voll gespannt).
+
 ## T165 — Besiegte Gegner auflösen statt verschwinden
 
 Befund: „Die Gegner sind beim Besiegen einfach weg — könnte man sie ‚auffahren'
