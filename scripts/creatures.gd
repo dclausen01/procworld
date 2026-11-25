@@ -40,6 +40,29 @@ const REACH := 2.6               ## Spieler-Hieb: Reichweite
 const REACH_COS := 0.80          ## Spieler-Hieb: halber Winkel (cos 37 Grad)
 const RESPAWN_S := 300.0
 const BODY_R := 0.45
+## T150: Steinlaeufer (zweite Art, `kind` = &"runner"): lebt am Felshang, springt an. Alle Zahlen stehen auch im Hub (creature_sim.py).
+const R_HP := 10
+const R_SPEED_DAY := 1.5          ## Verfolgung tags
+const R_SPEED_NIGHT := 3.0        ## ... nachts
+const R_SIGHT_DAY := 10.0
+const R_SIGHT_NIGHT := 22.0
+const R_REVIER := 25.0
+const R_WINDUP_S := 0.4           ## Ducken vor dem Sprung (Ziel steht erst an dessen Ende fest)
+const R_JUMP_S := 0.5             ## Sprungdauer
+const R_JUMP_DIST := 3.5          ## Sprungweite
+const R_JUMP_FROM := 4.0          ## springt aus hoechstens so viel Abstand an; landet nach min(Abstand, R_JUMP_DIST)
+const R_JUMP_ARC := 1.1           ## Scheitelhoehe des Sprungs (nur Anzeige)
+const R_HIT_R := 1.6              ## Treffer, wenn der Spieler bei der Landung hoechstens so weit vom Landepunkt steht
+const R_DAMAGE := 2
+const R_RECOVER_S := 1.2          ## Erholung nach der Landung: verwundbar, weicht nicht aus
+const R_CD := 1.0
+const R_DODGE := 0.4              ## Wahrscheinlichkeit, einem Hieb auszuweichen (ausser in Erholung/Benommenheit)
+const R_LOSE_S := 8.0             ## auf ebenem Boden verliert er den Spieler nach so vielen Sekunden
+const R_FLAT_DEG := 8.0
+const R_HABITAT_DEG := 20.0
+const R_HOME_MIN := 100.0         ## mindestens so weit vom Start
+const R_BAND_LO := 400.0
+const R_BAND_HI := 700.0
 const SHIELD_HALF_DEG := 15.0    ## T149: das Schild blockt nur den Kegel von vorn (halber Winkel)
 const NIGHT_ACTIVE := 0.5        ## ab dieser Dunkelheit (0..1) gilt "Nacht"
 
@@ -56,8 +79,10 @@ var night := 0.0                 ## Dunkelheit 0 (Tag) .. 1 (Nacht), von der Wel
 ## Je Kreatur: {home: Vector3, pos: Vector3, yaw, state (&"rest"/&"patrol"/&"chase"/&"stun"/&"dead"), t (Restzeit), cd (Angriffspause), hp, rng, respawn, moved (Bewegung gesamt), hit_by_light}
 var list: Array[Dictionary] = []
 var _mi: MultiMeshInstance3D
+var _mr: MultiMeshInstance3D     ## T150: Steinlaeufer (eigenes Netz)
 signal attack_started(i: int)                ## T100: Ausholen beginnt
 signal attack_struck(i: int, hit: bool)      ## T100: Schlag; hit = Spieler getroffen (Herz abgezogen)
+signal dodged(i: int)                        ## T150: Steinlaeufer ist einem Hieb ausgewichen
 signal hit_landed(i: int, killed: bool, pos: Vector3)   ## T61: Treffer (fuer Klang)
 
 ## T133: Hub-Betrieb. Ist der Hub verbunden und fuehrt die Kreaturen (hub_mode), laeuft die KI im Hub (revierweise, 10 Hz); der Client zeigt nur an: er gleitet
@@ -96,6 +121,69 @@ func generate(seed_v: int) -> int:
 	_rebuild()
 	return list.size()
 
+static func kind_of(cr: Dictionary) -> StringName:
+	return cr.get("kind", &"")
+
+static func is_runner(cr: Dictionary) -> bool:
+	return cr.get("kind", &"") == &"runner"
+
+static func max_hp(cr: Dictionary) -> int:
+	return R_HP if cr.get("kind", &"") == &"runner" else HP
+
+## Neigung des Gelaendes bei (x, z) in Grad (groesste Steigung aus Mittendifferenzen ueber 2 m).
+static func slope_deg(f: HeightField, x: float, z: float) -> float:
+	var gx := (f.height_at(x + 1.0, z) - f.height_at(x - 1.0, z)) / 2.0
+	var gz := (f.height_at(x, z + 1.0) - f.height_at(x, z - 1.0)) / 2.0
+	return rad_to_deg(atan(sqrt(gx * gx + gz * gz)))
+
+## T150: Steinlaeufer an Felshaengen (Neigung > R_HABITAT_DEG, Land), im Ring R_BAND_LO..R_BAND_HI um den Start, sonst (zu kleine Welt) ab R_HOME_MIN.
+## Hoechstens `count`, je mindestens 90 m voneinander. Haengt sie hinter die Ruinen-Kreaturen an (Indizes bleiben stabil). Gibt die Zahl zurueck.
+func generate_runners(seed_v: int, start: Vector2, count: int = 4) -> int:
+	var cands: Array[Vector2] = []
+	var extent := 560.0
+	var step := 14.0
+	var ox := -extent
+	while ox <= extent:
+		var oz := -extent
+		while oz <= extent:
+			var d := Vector2(ox - start.x, oz - start.y).length()
+			if d >= R_HOME_MIN and terrain.above_water_at(ox, oz) >= 2.0 and slope_deg(terrain, ox, oz) >= R_HABITAT_DEG + 2.0 and slope_deg(terrain, ox, oz) <= 38.0:
+				cands.append(Vector2(ox, oz))
+			oz += step
+		ox += step
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_v, 150])
+	var pool: Array[Vector2] = []
+	for c in cands:
+		var d := (c - start).length()
+		if d >= R_BAND_LO and d <= R_BAND_HI:
+			pool.append(c)
+	if pool.size() < count:
+		pool = cands
+	var chosen: Array[Vector2] = []
+	var tries := 0
+	while chosen.size() < count and not pool.is_empty() and tries < 400:
+		tries += 1
+		var c: Vector2 = pool[rng.randi() % pool.size()]
+		var ok := true
+		for o in chosen:
+			if o.distance_to(c) < 90.0:
+				ok = false
+		if ok and ruins != null:
+			for site in ruins.sites:
+				if Vector2(site["pos"].x - c.x, site["pos"].z - c.y).length() < 40.0:
+					ok = false
+		if ok:
+			chosen.append(c)
+	for k in chosen.size():
+		var c := chosen[k]
+		var home := Vector3(c.x, terrain.height_at(c.x, c.y), c.y)
+		var r2 := RandomNumberGenerator.new()
+		r2.seed = hash([seed_v, 151, k])
+		list.append({"kind": &"runner", "home": home, "pos": home, "yaw": r2.randf() * TAU, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": R_HP, "rng": r2, "respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0, "flat_t": 0.0, "lx": 0.0, "lz": 0.0, "jx": 0.0, "jz": 0.0})
+	_rebuild()
+	return chosen.size()
+
 ## T133: Daten fuer den Hub (creature_init): je Kreatur Heimat, Startpunkt, Blick und ein Begehbarkeitsraster (19 x 19 Zellen a 2 m um die Heimat: Land ueber Wasser,
 ## ebenes Gelaende, nicht in Ruinenmauern). Der Hub kennt kein Gelaende und bewegt die Kreaturen darauf.
 const GRID_N := 19
@@ -106,10 +194,13 @@ func export_for_hub() -> Array:
 	for cr in list:
 		var home: Vector3 = cr["home"]
 		var pos: Vector3 = cr["pos"]
-		out.append({"hx": snappedf(home.x, 0.01), "hz": snappedf(home.z, 0.01), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(float(cr["yaw"]), 0.001), "grid": _walk_grid(home)})
+		var e := {"hx": snappedf(home.x, 0.01), "hz": snappedf(home.z, 0.01), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(float(cr["yaw"]), 0.001), "grid": _walk_grid(home, is_runner(cr))}
+		if is_runner(cr):
+			e["kind"] = "runner"
+		out.append(e)
 	return out
 
-func _walk_grid(home: Vector3) -> String:
+func _walk_grid(home: Vector3, runner: bool = false) -> String:
 	var s := ""
 	for cz in GRID_N:
 		for cx in GRID_N:
@@ -125,7 +216,8 @@ func _walk_grid(home: Vector3) -> String:
 			if ok and ruins != null:
 				var q := ruins.push_out(Vector2(x, z), terrain.height_at(x, z), BODY_R, 1.0, 0.3)
 				ok = q.distance_to(Vector2(x, z)) < 0.01
-			s += "1" if ok else "0"
+			# T150: beim Steinlaeufer bedeutet "2" begehbar und geneigt (>= R_FLAT_DEG), "1" begehbar und eben
+			s += ("2" if runner and ok and slope_deg(terrain, x, z) >= R_FLAT_DEG else "1") if ok else "0"
 	return s
 
 ## T133: Stand vom Hub: Eintraege [i, x, z, yaw, state, atk, hp]. `full`: alle sofort an die Stelle setzen (Beitritt, Wiederverbinden); sonst gleiten.
@@ -140,8 +232,14 @@ func apply_hub(entries: Array, full: bool = false) -> void:
 		cr["tx"] = float(e[1])
 		cr["tz"] = float(e[2])
 		cr["yaw"] = float(e[3])
+		if e.size() >= 9:   # T150: Landepunkt des Sprungs
+			cr["lx"] = float(e[7])
+			cr["lz"] = float(e[8])
 		if atk != cr["atk"]:
 			cr["at"] = 0.0
+			if is_runner(cr) and atk == &"jump":
+				cr["jx"] = float(e[9]) if e.size() >= 11 else cr["pos"].x   # Startpunkt vom Hub (gleich fuer alle Clients)
+				cr["jz"] = float(e[10]) if e.size() >= 11 else cr["pos"].z
 			if atk == &"windup":
 				attack_started.emit(i)
 			elif atk == &"strike" and Time.get_ticks_msec() - int(_dmg_ts.get(i, -10000)) > 400:
@@ -154,10 +252,14 @@ func apply_hub(entries: Array, full: bool = false) -> void:
 	_sync()
 
 ## T133: Treffer-Ergebnis vom Hub (an alle in der Naehe): HP uebernehmen, Aufblitzen und Klang.
-func on_hub_hit(i: int, hp: int, killed: bool, x: float, z: float) -> void:
+func on_hub_hit(i: int, hp: int, killed: bool, x: float, z: float, ducked: bool = false) -> void:
 	if i < 0 or i >= list.size():
 		return
 	var cr := list[i]
+	if ducked:   # T150: ausgewichen, nichts passiert
+		cr["flash"] = 0.0
+		dodged.emit(i)
+		return
 	cr["hp"] = hp
 	cr["flash"] = FLASH_S
 	if killed:
@@ -177,7 +279,8 @@ func on_hub_damage(i: int, ppos: Vector3) -> void:
 	_strike_pending.erase(i)
 	_dmg_ts[i] = Time.get_ticks_msec()
 	var blocked := i >= 0 and i < list.size() and shield_blocks(shield_up, player_yaw, ppos, list[i]["pos"])   # T149: die Entscheidung liegt beim Hub; das hier faengt nur eine Meldung ab, die vor dem Heben unterwegs war
-	var hurt: bool = vitals != null and not blocked and not _in_light(Vector2(ppos.x, ppos.z)) and vitals.damage(1)
+	var amount := R_DAMAGE if i >= 0 and i < list.size() and is_runner(list[i]) else 1
+	var hurt: bool = vitals != null and not blocked and not _in_light(Vector2(ppos.x, ppos.z)) and vitals.damage(amount)
 	attack_struck.emit(i, hurt)
 
 ## T149: Blockt das Schild den Schlag einer Kreatur an `cpos`? Nur mit Schild oben und nur im Kegel vor dem Spieler (Blick = -Z, um yaw gedreht).
@@ -217,8 +320,9 @@ func _try_step(cr: Dictionary, to: Vector2) -> Vector2:
 	if vegetation != null:
 		p = vegetation.push_out(p, BODY_R)
 	var off := p - Vector2(home.x, home.z)
-	if off.length() > REVIER_R:
-		p = Vector2(home.x, home.z) + off.normalized() * REVIER_R   # am Rand des Reviers entlang gleiten
+	var rr := R_REVIER if is_runner(cr) else REVIER_R
+	if off.length() > rr:
+		p = Vector2(home.x, home.z) + off.normalized() * rr   # am Rand des Reviers entlang gleiten
 	if _in_light(p) and not _in_light(Vector2(from.x, from.z)):
 		return Vector2(INF, INF)   # nicht ins Licht hinein
 	var h := terrain.height_at(p.x, p.y)
@@ -277,6 +381,9 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 				cr["state"] = &"rest"
 				cr["t"] = 1.0
 			continue
+		if is_runner(cr):
+			_runner_step(i_of(cr), cr, dt, ppos, is_night, dist, to_pl)   # T150
+			continue
 		if cr["atk"] != &"":
 			_attack_step(i_of(cr), cr, dt, ppos)
 			continue
@@ -322,12 +429,115 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 	_sync()
 	_update_bars(ppos)
 
+## T150: Ein Schritt des Steinlaeufers (lokale KI; der Hub spiegelt das in creature_sim.py). Ablauf: Verfolgen -> Ducken (R_WINDUP_S, zielt) -> Sprung
+## (R_JUMP_S, feste Strecke min(Abstand, R_JUMP_DIST), Treffer bei der Landung) -> Erholung (R_RECOVER_S, verwundbar) -> Pause. Auf ebenem Boden
+## (< R_FLAT_DEG) verliert er den Spieler nach R_LOSE_S und kehrt ins Revier zurueck (&"return").
+func _runner_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, is_night: bool, dist: float, to_pl: Vector2) -> void:
+	var pos: Vector3 = cr["pos"]
+	match cr["atk"]:
+		&"windup":
+			cr["at"] += dt
+			if is_finite(ppos.x):
+				cr["yaw"] = atan2(to_pl.y, to_pl.x)
+			if cr["at"] >= R_WINDUP_S:
+				var reach := minf(dist, R_JUMP_DIST) if is_finite(ppos.x) else R_JUMP_DIST
+				var ang: float = cr["yaw"]
+				cr["jx"] = pos.x
+				cr["jz"] = pos.z
+				cr["lx"] = pos.x + cos(ang) * reach
+				cr["lz"] = pos.z + sin(ang) * reach
+				cr["atk"] = &"jump"
+				cr["at"] = 0.0
+			return
+		&"jump":
+			cr["at"] += dt
+			var t := clampf(float(cr["at"]) / R_JUMP_S, 0.0, 1.0)
+			var x := lerpf(float(cr["jx"]), float(cr["lx"]), t)
+			var z := lerpf(float(cr["jz"]), float(cr["lz"]), t)
+			cr["pos"] = Vector3(x, terrain.height_at(x, z), z)
+			if cr["at"] >= R_JUMP_S:
+				var land := Vector3(float(cr["lx"]), 0.0, float(cr["lz"]))
+				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - land.x, ppos.z - land.z).length() <= R_HIT_R and not _in_light(Vector2(ppos.x, ppos.z))
+				var blocked: bool = near and shield_blocks(shield_up, player_yaw, ppos, land)
+				var hurt: bool = near and not blocked and vitals != null and vitals.damage(R_DAMAGE)
+				cr["atk"] = &"recover"
+				cr["at"] = 0.0
+				cr["cd"] = R_CD
+				attack_struck.emit(i, hurt)
+			return
+		&"recover":
+			cr["at"] += dt
+			if cr["at"] >= R_RECOVER_S:
+				cr["atk"] = &""
+				cr["at"] = 0.0
+			return
+	var home: Vector3 = cr["home"]
+	var here := Vector2(pos.x, pos.z)
+	var to_home := Vector2(home.x - pos.x, home.z - pos.z)
+	if cr["state"] == &"return":
+		if to_home.length() < 3.0:
+			cr["state"] = &"rest"
+			cr["t"] = 2.0
+			cr["flat_t"] = 0.0
+		else:
+			_walk(cr, atan2(to_home.y, to_home.x), (R_SPEED_NIGHT if is_night else R_SPEED_DAY) * dt)
+		return
+	var sight := R_SIGHT_NIGHT if is_night else R_SIGHT_DAY
+	var chasing: bool = cr["state"] == &"chase"
+	if dist < sight or (chasing and dist < LOSE):
+		cr["state"] = &"chase"
+		var ang := atan2(to_pl.y, to_pl.x)
+		cr["yaw"] = ang
+		if slope_deg(terrain, pos.x, pos.z) < R_FLAT_DEG:
+			cr["flat_t"] += dt
+			if cr["flat_t"] >= R_LOSE_S:
+				cr["state"] = &"return"   # verliert den Spieler auf glattem Boden
+				cr["flat_t"] = 0.0
+				return
+		else:
+			cr["flat_t"] = 0.0
+		if dist <= R_JUMP_FROM:
+			if cr["cd"] <= 0.0 and vitals != null and not _in_light(Vector2(ppos.x, ppos.z)):
+				cr["atk"] = &"windup"
+				cr["at"] = 0.0
+				attack_started.emit(i)
+			return
+		var spd := R_SPEED_NIGHT if is_night else R_SPEED_DAY
+		for off in [0.0, 0.7, -0.7, 1.4, -1.4]:
+			if _walk(cr, ang + off, spd * dt):
+				break
+		return
+	if chasing:
+		cr["state"] = &"rest"
+		cr["t"] = 1.5
+	cr["flat_t"] = 0.0
+	cr["t"] -= dt
+	var rng: RandomNumberGenerator = cr["rng"]
+	if cr["t"] <= 0.0:
+		if cr["state"] == &"patrol":
+			cr["state"] = &"rest"
+			cr["t"] = (1.0 + rng.randf() * 2.0) if is_night else (6.0 + rng.randf() * 6.0)
+		else:
+			cr["state"] = &"patrol"
+			cr["t"] = 2.0 + rng.randf() * 3.0
+			cr["yaw"] = atan2(to_home.y, to_home.x) if to_home.length() > R_REVIER * 0.8 else rng.randf() * TAU
+	if cr["state"] == &"patrol":
+		if not _walk(cr, cr["yaw"], (SPEED_NIGHT if is_night else SPEED_DAY) * dt):
+			cr["yaw"] += 1.9
+
 ## T133: Anzeige im Hub-Betrieb: zu den vom Hub gemeldeten Stellen gleiten (kein Sprung groesser als HUB_SPEED * dt), Angriffsphasen laufen mit.
 func _advance_hub(dt: float, ppos: Vector3) -> void:
 	for i in list.size():
 		var cr := list[i]
 		cr["flash"] = maxf(float(cr["flash"]) - dt, 0.0)
 		if cr["state"] == &"dead":
+			continue
+		if is_runner(cr) and cr["atk"] == &"jump":   # T150: Sprung aus Start und Landepunkt (vom Hub), nicht gleiten
+			cr["at"] += dt
+			var jt := clampf(float(cr["at"]) / R_JUMP_S, 0.0, 1.0)
+			var jx := lerpf(float(cr["jx"]), float(cr["lx"]), jt)
+			var jz := lerpf(float(cr["jz"]), float(cr["lz"]), jt)
+			cr["pos"] = Vector3(jx, terrain.height_at(jx, jz), jz)
 			continue
 		if cr.has("tx"):
 			var pos: Vector3 = cr["pos"]
@@ -391,8 +601,9 @@ func attack_pose(i: int) -> Vector2:
 
 func _revive(cr: Dictionary) -> void:
 	var home: Vector3 = cr["home"]
-	cr["pos"] = Vector3(home.x + 5.0, terrain.height_at(home.x + 5.0, home.z), home.z)
-	cr["hp"] = HP
+	var off := 0.0 if is_runner(cr) else 5.0
+	cr["pos"] = Vector3(home.x + off, terrain.height_at(home.x + off, home.z), home.z)
+	cr["hp"] = max_hp(cr)
 	cr["flash"] = 0.0
 	cr["state"] = &"rest"
 	cr["atk"] = &""
@@ -414,6 +625,9 @@ func calm() -> void:
 func hit(i: int, damage: int, from: Vector3 = Vector3(INF, 0, INF)) -> bool:
 	var cr := list[i]
 	if damage <= 0 or cr["state"] == &"dead":
+		return false
+	if is_runner(cr) and cr["atk"] != &"recover" and cr["state"] != &"stun" and (cr["rng"] as RandomNumberGenerator).randf() < R_DODGE:
+		dodged.emit(i)   # T150: ausgewichen (nur in Erholung oder benommen trifft jeder Hieb)
 		return false
 	cr["hp"] -= damage
 	cr["flash"] = FLASH_S
@@ -455,8 +669,8 @@ func _update_bars(ppos: Vector3) -> void:
 		var near: bool = cr["state"] != &"dead" and is_finite(ppos.x) and Vector2(ppos.x - cr["pos"].x, ppos.z - cr["pos"].z).length() <= BAR_R
 		b.visible = near
 		if near:
-			b.position = (cr["pos"] as Vector3) + Vector3(0, 2.35, 0)
-			(b.material_override as ShaderMaterial).set_shader_parameter("frac", clampf(float(cr["hp"]) / HP, 0.0, 1.0))
+			b.position = (cr["pos"] as Vector3) + Vector3(0, 1.5 if is_runner(cr) else 2.35, 0)
+			(b.material_override as ShaderMaterial).set_shader_parameter("frac", clampf(float(cr["hp"]) / max_hp(cr), 0.0, 1.0))
 
 ## Hieb des Spielers aus `origin` in Richtung `dir` (normiert): trifft die naechste Kreatur in REACH und im Winkel. Gibt deren Index oder -1.
 func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
@@ -468,7 +682,7 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 		var cr := list[i]
 		if cr["state"] == &"dead":
 			continue
-		var c: Vector3 = (cr["pos"] as Vector3) + Vector3(0, 0.8, 0)
+		var c: Vector3 = (cr["pos"] as Vector3) + Vector3(0, 0.5 if is_runner(cr) else 0.8, 0)
 		var to := c - origin
 		var d := to.length()
 		if d > best_d or d < 0.01:
@@ -500,6 +714,19 @@ func _rebuild() -> void:
 	_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mi.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
 	add_child(_mi)
+	if _mr != null:
+		_mr.queue_free()
+	var mr := MultiMesh.new()   # T150: Steinlaeufer mit eigenem Netz
+	mr.transform_format = MultiMesh.TRANSFORM_3D
+	mr.mesh = _runner_mesh()
+	mr.use_custom_data = true
+	mr.instance_count = list.size()
+	_mr = MultiMeshInstance3D.new()
+	_mr.name = "Runners"
+	_mr.multimesh = mr
+	_mr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mr.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+	add_child(_mr)
 	for b in _bars:
 		b.queue_free()
 	_bars.clear()
@@ -511,7 +738,7 @@ func _rebuild() -> void:
 		bi.mesh = q
 		var sm := ShaderMaterial.new()
 		sm.shader = _bar_shader()
-		sm.set_shader_parameter("segs", float(HP) / 2.0)   # ein Abschnitt = ein Axttreffer
+		sm.set_shader_parameter("segs", float(max_hp(list[i])) / 2.0)   # ein Abschnitt = ein Axttreffer
 		bi.material_override = sm
 		bi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		bi.visible = false
@@ -523,17 +750,87 @@ func _sync() -> void:
 	if _mi == null:
 		return
 	var mm := _mi.multimesh
+	var mr := _mr.multimesh if _mr != null else null
+	var zero := Basis.IDENTITY.scaled(Vector3.ZERO)
 	for i in list.size():
 		var cr := list[i]
-		mm.set_instance_custom_data(i, Color(clampf(float(cr["flash"]) / FLASH_S, 0.0, 1.0), 0, 0, 0))
+		var fl := Color(clampf(float(cr["flash"]) / FLASH_S, 0.0, 1.0), 0, 0, 0)
+		mm.set_instance_custom_data(i, fl)
+		if mr != null:
+			mr.set_instance_custom_data(i, fl)
+		var runner := is_runner(cr)
 		if cr["state"] == &"dead":
-			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), cr["pos"]))
+			mm.set_instance_transform(i, Transform3D(zero, cr["pos"]))
+			if mr != null:
+				mr.set_instance_transform(i, Transform3D(zero, cr["pos"]))
 			continue
 		var ang: float = cr["yaw"]
 		var theta := atan2(-cos(ang), -sin(ang))
+		if runner:
+			mm.set_instance_transform(i, Transform3D(zero, cr["pos"]))
+			var squash := 1.0
+			var lift := 0.0
+			match cr["atk"]:
+				&"windup":
+					squash = lerpf(1.0, 0.65, clampf(float(cr["at"]) / R_WINDUP_S, 0.0, 1.0))
+				&"jump":
+					var jt := clampf(float(cr["at"]) / R_JUMP_S, 0.0, 1.0)
+					lift = R_JUMP_ARC * 4.0 * jt * (1.0 - jt)
+					squash = 1.12
+				&"recover":
+					squash = lerpf(0.8, 1.0, clampf(float(cr["at"]) / R_RECOVER_S, 0.0, 1.0))
+			if mr != null:
+				mr.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis.from_scale(Vector3(1.0, squash, 1.0)), (cr["pos"] as Vector3) + Vector3(0, lift, 0)))
+			continue
+		if mr != null:
+			mr.set_instance_transform(i, Transform3D(zero, cr["pos"]))
 		var sway := sin(float(Time.get_ticks_msec()) * 0.004 + float(i)) * 0.04 if cr["state"] == &"patrol" or cr["state"] == &"chase" else 0.0
 		var pose := attack_pose(i)
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.BACK, sway) * Basis(Vector3.RIGHT, pose.x) * Basis.from_scale(Vector3(1.0, 1.0 + pose.y, 1.0)), cr["pos"]))
+
+## T150: Steinlaeufer: niedriger, langer Vierbeiner aus grauem Fels, Kopf vorn (-Z), gelbe Augen.
+static func _runner_mesh() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var rock := Color(0.42, 0.41, 0.40)
+	var dark := Color(0.28, 0.27, 0.27)
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.62, 0.05), Vector3(0.62, 0.55, 1.15), rock)
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.95, 0.15), Vector3(0.44, 0.16, 0.8), rock.lightened(0.12))   # Rueckenplatte
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.72, -0.72), Vector3(0.38, 0.36, 0.42), rock.darkened(0.08))   # Kopf
+	for lx in [-0.24, 0.24]:
+		for lz in [-0.35, 0.45]:
+			Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.17, lz), Vector3(0.16, 0.34, 0.16), dark)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mat := ShaderMaterial.new()
+	mat.shader = _body_shader()
+	m.surface_set_material(0, mat)
+	var ev := PackedVector3Array()
+	var en := PackedVector3Array()
+	var ec := PackedColorArray()
+	var ei := PackedInt32Array()
+	for ex in [-0.1, 0.1]:
+		Ruins._add_box(ev, en, ec, ei, Vector3(ex, 0.78, -0.94), Vector3(0.07, 0.06, 0.04), Color(1.0, 0.85, 0.2))
+	var arr2 := []
+	arr2.resize(Mesh.ARRAY_MAX)
+	arr2[Mesh.ARRAY_VERTEX] = ev
+	arr2[Mesh.ARRAY_NORMAL] = en
+	arr2[Mesh.ARRAY_COLOR] = ec
+	arr2[Mesh.ARRAY_INDEX] = ei
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr2)
+	var emat := StandardMaterial3D.new()
+	emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	emat.vertex_color_use_as_albedo = true
+	m.surface_set_material(1, emat)
+	return m
 
 static func _mesh() -> ArrayMesh:
 	var verts := PackedVector3Array()

@@ -176,6 +176,7 @@ func _spawn_player() -> void:
 	creatures.setup(terrain, vegetation, builder, ruins, vitals)
 	creatures.player = player
 	creatures.generate(config.world_seed)
+	creatures.generate_runners(config.world_seed, terrain.find_spawn())   # T150: Steinlaeufer an Felshaengen
 	vitals.fainted.connect(_on_faint)
 	hand = HandTool.new()   # T59: Werkzeug in der Hand (Ansichtsmodell an der Kamera)
 	hand.setup(inventory, builder, player.camera)
@@ -1010,7 +1011,7 @@ func _on_hub_message(d: Dictionary) -> void:
 				ui.flash(str(d.get("reason", "Treffer abgelehnt")))
 		"chit":
 			if d.get("ok", false):
-				creatures.on_hub_hit(int(d["i"]), int(d["hp"]), bool(d["killed"]), float(d["x"]), float(d["z"]))
+				creatures.on_hub_hit(int(d["i"]), int(d["hp"]), bool(d["killed"]), float(d["x"]), float(d["z"]), bool(d.get("dodged", false)))
 			else:
 				ui.flash(str(d.get("reason", "Treffer abgelehnt")))
 		"cdamage":
