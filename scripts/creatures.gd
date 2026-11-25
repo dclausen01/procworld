@@ -63,6 +63,21 @@ const R_HABITAT_DEG := 20.0
 const R_HOME_MIN := 100.0         ## mindestens so weit vom Start
 const R_BAND_LO := 400.0
 const R_BAND_HI := 700.0
+## T151: Ruinenwaechter (`kind` = &"guard"): zwei je Ruine mit Fundstueck (ausser der Tutorial-Ruine), stehen reglos, bis das Fundstueck genommen ist.
+## Gleiche Zahlen im Hub (creature_sim.py).
+const G_HP := 14
+const G_SPEED := 1.2
+const G_AGGRO_R := 40.0           ## Umkreis um die Ruine, in dem er verfolgt
+const G_LEAVE_S := 20.0           ## so lange alle Spieler ausserhalb -> zurueck an den Posten, reglos
+const G_HIT_R := 3.0              ## Schlagkegel: Reichweite
+const G_CONE_DEG := 45.0          ## Schlagkegel: halber Winkel
+const G_DAMAGE := 2
+const G_PERIOD := 2.5             ## Takt je Waechter (Beginn zu Beginn)
+const G_WINDUP_S := 0.9
+const G_GAP := 1.2                ## zwei Waechter derselben Ruine beginnen ihre Schlaege mindestens so weit auseinander (kein Doppelangriff)
+const G_POST := 2.5               ## Posten: so weit links/rechts vom Sockel
+const G_SCALE := 1.3
+const GRID_NG := 41               ## Hub-Raster der Waechter: 41 x 41 Zellen a 2 m (der 40-m-Umkreis muss begehbar sein)
 const SHIELD_HALF_DEG := 15.0    ## T149: das Schild blockt nur den Kegel von vorn (halber Winkel)
 const NIGHT_ACTIVE := 0.5        ## ab dieser Dunkelheit (0..1) gilt "Nacht"
 
@@ -80,6 +95,10 @@ var night := 0.0                 ## Dunkelheit 0 (Tag) .. 1 (Nacht), von der Wel
 var list: Array[Dictionary] = []
 var _mi: MultiMeshInstance3D
 var _mr: MultiMeshInstance3D     ## T150: Steinlaeufer (eigenes Netz)
+var _mg: MultiMeshInstance3D     ## T151: Ruinenwaechter (eigenes Netz)
+## T151: geteilter Zustand je Ruine: site -> {awake, aggro, away, next_atk, gx, gz}. `clock` = Simulationszeit (fuer den Abstand zweier Schlaege).
+var guard_groups := {}
+var clock := 0.0
 signal attack_started(i: int)                ## T100: Ausholen beginnt
 signal attack_struck(i: int, hit: bool)      ## T100: Schlag; hit = Spieler getroffen (Herz abgezogen)
 signal dodged(i: int)                        ## T150: Steinlaeufer ist einem Hieb ausgewichen
@@ -127,8 +146,70 @@ static func kind_of(cr: Dictionary) -> StringName:
 static func is_runner(cr: Dictionary) -> bool:
 	return cr.get("kind", &"") == &"runner"
 
+static func is_guard(cr: Dictionary) -> bool:
+	return cr.get("kind", &"") == &"guard"
+
 static func max_hp(cr: Dictionary) -> int:
-	return R_HP if cr.get("kind", &"") == &"runner" else HP
+	match cr.get("kind", &""):
+		&"runner":
+			return R_HP
+		&"guard":
+			return G_HP
+	return HP
+
+## T151: zwei Waechter je Ruine mit Fundstueck (nicht an der Tutorial-Ruine: der erste Fund bleibt ohne Kampf erreichbar). Posten links/rechts vom Sockel,
+## aus Mauern herausgeschoben. Haengt sie hinten an (Indizes der anderen bleiben). Gibt die Zahl zurueck.
+func generate_guards(seed_v: int) -> int:
+	var n := 0
+	if ruins == null:
+		return 0
+	for site in ruins.all_sites():
+		if site.get("fund", &"") == &"" or site.get("tutorial", false):
+			continue
+		var relic: Vector3 = site["relic"]
+		var center: Vector3 = site["pos"]
+		var out := Vector2(relic.x - center.x, relic.z - center.z)
+		var side := Vector2(-out.y, out.x).normalized() if out.length() > 0.5 else Vector2.RIGHT
+		var sid := StringName(site["id"])
+		guard_groups[sid] = {"awake": false, "aggro": false, "away": 0.0, "next_atk": 0.0, "gx": relic.x, "gz": relic.z}
+		for k in 2:
+			var q := Vector2(relic.x, relic.z) + side * G_POST * (1.0 if k == 0 else -1.0)
+			q = ruins.push_out(q, terrain.height_at(q.x, q.y), BODY_R * G_SCALE, 1.0, 0.3)
+			var post := Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash([seed_v, 151, str(sid), k])
+			var face := atan2(relic.z - post.z, relic.x - post.x) + PI   # blickt vom Sockel weg (bewacht ihn)
+			list.append({"kind": &"guard", "site": sid, "home": post, "pos": post, "yaw": face, "state": &"dormant", "t": 0.0, "cd": 0.0, "hp": G_HP, "rng": rng,
+				"respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0})
+			n += 1
+	_rebuild()
+	return n
+
+## T151: Fundstueck an dieser Ruine genommen (oder Spielstand mit genommenem Fundstueck): die Waechter erwachen. Gibt true, wenn es dort Waechter gibt.
+func wake_site(site: StringName) -> bool:
+	if not guard_groups.has(site):
+		return false
+	guard_groups[site]["awake"] = true
+	for cr in list:
+		if is_guard(cr) and cr["site"] == site and cr["state"] == &"dormant":
+			cr["state"] = &"idle"
+	return true
+
+func guards_of(site: StringName) -> Array[int]:
+	var out: Array[int] = []
+	for i in list.size():
+		if is_guard(list[i]) and list[i]["site"] == site:
+			out.append(i)
+	return out
+
+## Steht (x, z) im Schlagkegel des Waechters? (yaw = Blickwinkel in der xz-Ebene, atan2(dz, dx))
+static func guard_cone(cr: Dictionary, x: float, z: float) -> bool:
+	var d := Vector2(x - cr["pos"].x, z - cr["pos"].z)
+	if d.length() > G_HIT_R:
+		return false
+	if d.length() < 0.001:
+		return true
+	return d.normalized().dot(Vector2(cos(float(cr["yaw"])), sin(float(cr["yaw"])))) >= cos(deg_to_rad(G_CONE_DEG))
 
 ## Neigung des Gelaendes bei (x, z) in Grad (groesste Steigung aus Mittendifferenzen ueber 2 m).
 static func slope_deg(f: HeightField, x: float, z: float) -> float:
@@ -194,18 +275,25 @@ func export_for_hub() -> Array:
 	for cr in list:
 		var home: Vector3 = cr["home"]
 		var pos: Vector3 = cr["pos"]
-		var e := {"hx": snappedf(home.x, 0.01), "hz": snappedf(home.z, 0.01), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(float(cr["yaw"]), 0.001), "grid": _walk_grid(home, is_runner(cr))}
+		var e := {"hx": snappedf(home.x, 0.01), "hz": snappedf(home.z, 0.01), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(float(cr["yaw"]), 0.001), "grid": _walk_grid(home, is_runner(cr), GRID_NG if is_guard(cr) else GRID_N)}
 		if is_runner(cr):
 			e["kind"] = "runner"
+		if is_guard(cr):   # T151: Ruine und ob sie schon wach sind (der Hub speichert keine Kreaturen; nach seinem Neustart kommt der Stand von hier)
+			var g: Dictionary = guard_groups[cr["site"]]
+			e["kind"] = "guard"
+			e["site"] = str(cr["site"])
+			e["gx"] = snappedf(float(g["gx"]), 0.01)
+			e["gz"] = snappedf(float(g["gz"]), 0.01)
+			e["awake"] = bool(g["awake"])
 		out.append(e)
 	return out
 
-func _walk_grid(home: Vector3, runner: bool = false) -> String:
+func _walk_grid(home: Vector3, runner: bool = false, n: int = GRID_N) -> String:
 	var s := ""
-	for cz in GRID_N:
-		for cx in GRID_N:
-			var x := home.x + (float(cx) + 0.5 - GRID_N / 2.0) * GRID_CELL
-			var z := home.z + (float(cz) + 0.5 - GRID_N / 2.0) * GRID_CELL
+	for cz in n:
+		for cx in n:
+			var x := home.x + (float(cx) + 0.5 - n / 2.0) * GRID_CELL
+			var z := home.z + (float(cz) + 0.5 - n / 2.0) * GRID_CELL
 			var ok := terrain.above_water_at(x, z) >= 0.5
 			if ok:
 				var h := terrain.height_at(x, z)
@@ -247,6 +335,8 @@ func apply_hub(entries: Array, full: bool = false) -> void:
 		cr["state"] = st
 		cr["atk"] = atk
 		cr["hp"] = int(e[6])
+		if is_guard(cr) and st != &"dormant":
+			guard_groups[cr["site"]]["awake"] = true   # faellt der Hub weg, rechnet die lokale KI mit dem richtigen Stand weiter
 		if full or st == &"dead":
 			cr["pos"] = Vector3(float(e[1]), terrain.height_at(float(e[1]), float(e[2])), float(e[2]))
 	_sync()
@@ -279,7 +369,9 @@ func on_hub_damage(i: int, ppos: Vector3) -> void:
 	_strike_pending.erase(i)
 	_dmg_ts[i] = Time.get_ticks_msec()
 	var blocked := i >= 0 and i < list.size() and shield_blocks(shield_up, player_yaw, ppos, list[i]["pos"])   # T149: die Entscheidung liegt beim Hub; das hier faengt nur eine Meldung ab, die vor dem Heben unterwegs war
-	var amount := R_DAMAGE if i >= 0 and i < list.size() and is_runner(list[i]) else 1
+	var amount := 1
+	if i >= 0 and i < list.size():
+		amount = R_DAMAGE if is_runner(list[i]) else (G_DAMAGE if is_guard(list[i]) else 1)
 	var hurt: bool = vitals != null and not blocked and not _in_light(Vector2(ppos.x, ppos.z)) and vitals.damage(amount)
 	attack_struck.emit(i, hurt)
 
@@ -320,11 +412,11 @@ func _try_step(cr: Dictionary, to: Vector2) -> Vector2:
 	if vegetation != null:
 		p = vegetation.push_out(p, BODY_R)
 	var off := p - Vector2(home.x, home.z)
-	var rr := R_REVIER if is_runner(cr) else REVIER_R
+	var rr := R_REVIER if is_runner(cr) else (G_AGGRO_R if is_guard(cr) else REVIER_R)
 	if off.length() > rr:
 		p = Vector2(home.x, home.z) + off.normalized() * rr   # am Rand des Reviers entlang gleiten
-	if _in_light(p) and not _in_light(Vector2(from.x, from.z)):
-		return Vector2(INF, INF)   # nicht ins Licht hinein
+	if not is_guard(cr) and _in_light(p) and not _in_light(Vector2(from.x, from.z)):
+		return Vector2(INF, INF)   # nicht ins Licht hinein (T151: Waechter meiden kein Licht)
 	var h := terrain.height_at(p.x, p.y)
 	var d := Vector2(p.x - from.x, p.y - from.z).length()
 	if terrain.above_water_at(p.x, p.y) < 0.5 or absf(h - from.y) > maxf(d, 0.05) * 1.0 + 0.05:
@@ -349,6 +441,8 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 		_advance_hub(dt, ppos)
 		return
 	var is_night := night >= NIGHT_ACTIVE
+	clock += dt
+	_groups_tick(dt, ppos)
 	for cr in list:
 		cr["flash"] = maxf(float(cr["flash"]) - dt, 0.0)
 		if cr["state"] == &"dead":
@@ -360,6 +454,9 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 		cr["cd"] = maxf(cr["cd"] - dt, 0.0)
 		var to_pl := Vector2(ppos.x - pos.x, ppos.z - pos.z)
 		var dist := to_pl.length() if is_finite(ppos.x) else 1e9
+		if is_guard(cr):
+			_guard_step(i_of(cr), cr, dt, ppos)   # T151 (vor dem Lichtausweichen: Waechter meiden kein Licht)
+			continue
 		# aus dem Licht weichen (hat Vorrang vor allem)
 		var here := Vector2(pos.x, pos.z)
 		if _in_light(here):
@@ -428,6 +525,86 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 				cr["yaw"] += 1.9
 	_sync()
 	_update_bars(ppos)
+
+## T151: geteilter Aggro-Zustand je Ruine. Spieler im Umkreis G_AGGRO_R -> Aggro; G_LEAVE_S lang draussen -> Aggro aus (beide gehen heim, reglos).
+func _groups_tick(dt: float, ppos: Vector3) -> void:
+	for g in guard_groups.values():
+		if not g["awake"]:
+			continue
+		var inside: bool = is_finite(ppos.x) and Vector2(ppos.x - float(g["gx"]), ppos.z - float(g["gz"])).length() <= G_AGGRO_R
+		if inside:
+			g["aggro"] = true
+			g["away"] = 0.0
+		elif g["aggro"]:
+			g["away"] += dt
+			if g["away"] >= G_LEAVE_S:
+				g["aggro"] = false
+				g["away"] = 0.0
+
+## T151: Ein Schritt des Ruinenwaechters (lokale KI; der Hub spiegelt das in creature_sim.py). dormant: nichts (auch nicht beim Vorbeilaufen).
+## idle: wach, reglos am Posten. chase: zum Spieler (nur im Umkreis), Ausholen G_WINDUP_S, Schlag im Kegel. return: zurueck zum Posten.
+func _guard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
+	var g: Dictionary = guard_groups[cr["site"]]
+	if cr["state"] == &"dormant":
+		return
+	if cr["state"] == &"stun":
+		cr["t"] -= dt
+		if cr["t"] <= 0.0:
+			cr["state"] = &"chase" if g["aggro"] else &"return"
+		return
+	var pos: Vector3 = cr["pos"]
+	var inside: bool = is_finite(ppos.x) and Vector2(ppos.x - float(g["gx"]), ppos.z - float(g["gz"])).length() <= G_AGGRO_R
+	if cr["atk"] != &"":
+		cr["at"] += dt
+		match cr["atk"]:
+			&"windup":
+				if inside:
+					cr["yaw"] = atan2(ppos.z - pos.z, ppos.x - pos.x)
+				if cr["at"] >= G_WINDUP_S - 1e-6:   # Rundung beim Aufsummieren von dt
+					var near: bool = is_finite(ppos.x) and guard_cone(cr, ppos.x, ppos.z)
+					var blocked := near and shield_blocks(shield_up, player_yaw, ppos, pos)
+					var hurt: bool = near and not blocked and vitals != null and vitals.damage(G_DAMAGE)
+					cr["atk"] = &"strike"
+					cr["at"] = 0.0
+					attack_struck.emit(i, hurt)
+			&"strike":
+				if cr["at"] >= STRIKE_S:
+					cr["atk"] = &"recover"
+					cr["at"] = 0.0
+			&"recover":
+				if cr["at"] >= RECOVER_S:
+					cr["atk"] = &""
+					cr["at"] = 0.0
+		return
+	var home: Vector3 = cr["home"]
+	if not g["aggro"]:
+		var to_home := Vector2(home.x - pos.x, home.z - pos.z)
+		if to_home.length() > 0.5:
+			cr["state"] = &"return"
+			_walk(cr, atan2(to_home.y, to_home.x), minf(G_SPEED * dt, to_home.length()))
+		else:
+			cr["state"] = &"idle"
+		return
+	cr["state"] = &"chase"
+	if not inside:
+		return   # Spieler gerade draussen: stehen bleiben (G_LEAVE_S laeuft in der Gruppe)
+	var to_pl := Vector2(ppos.x - pos.x, ppos.z - pos.z)
+	var ang := atan2(to_pl.y, to_pl.x)
+	cr["yaw"] = ang
+	if to_pl.length() > G_HIT_R * 0.8:
+		for off in [0.0, 0.7, -0.7, 1.4, -1.4]:
+			if _walk(cr, ang + off, G_SPEED * dt):
+				break
+	elif clock >= float(cr.get("due", 0.0)) - 1e-6 and clock >= float(g["next_atk"]) - 1e-6 and vitals != null:
+		# Plan nach vorgesehenen Zeitpunkten (wie im Hub): das Bildraster verschiebt einen Schlag hoechstens um ein Bild, ohne sich aufzusummieren
+		var planned := maxf(float(cr.get("due", 0.0)), float(g["next_atk"]))
+		if planned < clock - dt - 1e-6:
+			planned = clock   # lange nicht in Reichweite: ab jetzt
+		cr["atk"] = &"windup"
+		cr["at"] = 0.0
+		cr["due"] = planned + G_PERIOD
+		g["next_atk"] = planned + G_GAP
+		attack_started.emit(i)
 
 ## T150: Ein Schritt des Steinlaeufers (lokale KI; der Hub spiegelt das in creature_sim.py). Ablauf: Verfolgen -> Ducken (R_WINDUP_S, zielt) -> Sprung
 ## (R_JUMP_S, feste Strecke min(Abstand, R_JUMP_DIST), Treffer bei der Landung) -> Erholung (R_RECOVER_S, verwundbar) -> Pause. Auf ebenem Boden
@@ -590,7 +767,7 @@ func attack_pose(i: int) -> Vector2:
 	var at: float = cr["at"]
 	match cr["atk"]:
 		&"windup":
-			return Vector2(LEAN_BACK * smoothstep(0.0, 1.0, at / WINDUP_S), 0.0)
+			return Vector2(LEAN_BACK * smoothstep(0.0, 1.0, at / (G_WINDUP_S if is_guard(cr) else WINDUP_S)), 0.0)
 		&"strike":
 			var k := clampf(at / STRIKE_S, 0.0, 1.0)
 			return Vector2(lerpf(LEAN_BACK, -LEAN_FWD, k), STRETCH * k)
@@ -601,18 +778,28 @@ func attack_pose(i: int) -> Vector2:
 
 func _revive(cr: Dictionary) -> void:
 	var home: Vector3 = cr["home"]
-	var off := 0.0 if is_runner(cr) else 5.0
+	var off := 0.0 if is_runner(cr) or is_guard(cr) else 5.0
 	cr["pos"] = Vector3(home.x + off, terrain.height_at(home.x + off, home.z), home.z)
 	cr["hp"] = max_hp(cr)
 	cr["flash"] = 0.0
 	cr["state"] = &"rest"
+	if is_guard(cr):
+		cr["state"] = &"idle" if guard_groups[cr["site"]]["awake"] else &"dormant"
 	cr["atk"] = &""
 	cr["t"] = 2.0
 	cr["cd"] = 1.0
 
 ## Alle Kreaturen beruhigen (nach Ohnmacht).
 func calm() -> void:
+	for g in guard_groups.values():
+		g["aggro"] = false
+		g["away"] = 0.0
 	for cr in list:
+		if is_guard(cr):
+			if cr["state"] != &"dead" and cr["state"] != &"dormant":
+				cr["state"] = &"return"
+				cr["atk"] = &""
+			continue
 		if cr["state"] != &"dead":
 			cr["state"] = &"rest"
 			cr["atk"] = &""
@@ -629,6 +816,11 @@ func hit(i: int, damage: int, from: Vector3 = Vector3(INF, 0, INF)) -> bool:
 	if is_runner(cr) and cr["atk"] != &"recover" and cr["state"] != &"stun" and (cr["rng"] as RandomNumberGenerator).randf() < R_DODGE:
 		dodged.emit(i)   # T150: ausgewichen (nur in Erholung oder benommen trifft jeder Hieb)
 		return false
+	if is_guard(cr):   # T151: ein Hieb weckt die ganze Gruppe (auch vor dem Nehmen)
+		var g: Dictionary = guard_groups[cr["site"]]
+		wake_site(cr["site"])
+		g["aggro"] = true
+		g["away"] = 0.0
 	cr["hp"] -= damage
 	cr["flash"] = FLASH_S
 	if cr["hp"] <= 0:
@@ -642,7 +834,8 @@ func hit(i: int, damage: int, from: Vector3 = Vector3(INF, 0, INF)) -> bool:
 	var before: Vector3 = cr["pos"]
 	var away := Vector2(cr["pos"].x - from.x, cr["pos"].z - from.z) if is_finite(from.x) else Vector2.ZERO
 	var ang: float = atan2(away.y, away.x) if away.length() > 0.01 else float(cr["yaw"]) + PI
-	_walk(cr, ang, KNOCKBACK)
+	if not is_guard(cr):   # T151: Stein, kein Rueckstoss
+		_walk(cr, ang, KNOCKBACK)
 	cr["state"] = &"stun"
 	cr["atk"] = &""   # T100: ein Treffer unterbricht den Angriff
 	cr["t"] = STUN_S
@@ -669,7 +862,7 @@ func _update_bars(ppos: Vector3) -> void:
 		var near: bool = cr["state"] != &"dead" and is_finite(ppos.x) and Vector2(ppos.x - cr["pos"].x, ppos.z - cr["pos"].z).length() <= BAR_R
 		b.visible = near
 		if near:
-			b.position = (cr["pos"] as Vector3) + Vector3(0, 1.5 if is_runner(cr) else 2.35, 0)
+			b.position = (cr["pos"] as Vector3) + Vector3(0, 1.5 if is_runner(cr) else (2.35 * G_SCALE if is_guard(cr) else 2.35), 0)
 			(b.material_override as ShaderMaterial).set_shader_parameter("frac", clampf(float(cr["hp"]) / max_hp(cr), 0.0, 1.0))
 
 ## Hieb des Spielers aus `origin` in Richtung `dir` (normiert): trifft die naechste Kreatur in REACH und im Winkel. Gibt deren Index oder -1.
@@ -682,7 +875,7 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 		var cr := list[i]
 		if cr["state"] == &"dead":
 			continue
-		var c: Vector3 = (cr["pos"] as Vector3) + Vector3(0, 0.5 if is_runner(cr) else 0.8, 0)
+		var c: Vector3 = (cr["pos"] as Vector3) + Vector3(0, 0.5 if is_runner(cr) else (1.1 if is_guard(cr) else 0.8), 0)
 		var to := c - origin
 		var d := to.length()
 		if d > best_d or d < 0.01:
@@ -727,6 +920,19 @@ func _rebuild() -> void:
 	_mr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mr.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
 	add_child(_mr)
+	if _mg != null:
+		_mg.queue_free()
+	var mg := MultiMesh.new()   # T151: Ruinenwaechter mit eigenem Netz
+	mg.transform_format = MultiMesh.TRANSFORM_3D
+	mg.mesh = _guard_mesh()
+	mg.use_custom_data = true
+	mg.instance_count = list.size()
+	_mg = MultiMeshInstance3D.new()
+	_mg.name = "Guards"
+	_mg.multimesh = mg
+	_mg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mg.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+	add_child(_mg)
 	for b in _bars:
 		b.queue_free()
 	_bars.clear()
@@ -751,23 +957,25 @@ func _sync() -> void:
 		return
 	var mm := _mi.multimesh
 	var mr := _mr.multimesh if _mr != null else null
+	var mg := _mg.multimesh if _mg != null else null
 	var zero := Basis.IDENTITY.scaled(Vector3.ZERO)
 	for i in list.size():
 		var cr := list[i]
 		var fl := Color(clampf(float(cr["flash"]) / FLASH_S, 0.0, 1.0), 0, 0, 0)
+		var hidden := Transform3D(zero, cr["pos"])
 		mm.set_instance_custom_data(i, fl)
+		mm.set_instance_transform(i, hidden)
 		if mr != null:
 			mr.set_instance_custom_data(i, fl)
-		var runner := is_runner(cr)
+			mr.set_instance_transform(i, hidden)
+		if mg != null:
+			mg.set_instance_custom_data(i, fl)
+			mg.set_instance_transform(i, hidden)
 		if cr["state"] == &"dead":
-			mm.set_instance_transform(i, Transform3D(zero, cr["pos"]))
-			if mr != null:
-				mr.set_instance_transform(i, Transform3D(zero, cr["pos"]))
 			continue
 		var ang: float = cr["yaw"]
 		var theta := atan2(-cos(ang), -sin(ang))
-		if runner:
-			mm.set_instance_transform(i, Transform3D(zero, cr["pos"]))
+		if is_runner(cr):
 			var squash := 1.0
 			var lift := 0.0
 			match cr["atk"]:
@@ -782,11 +990,60 @@ func _sync() -> void:
 			if mr != null:
 				mr.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis.from_scale(Vector3(1.0, squash, 1.0)), (cr["pos"] as Vector3) + Vector3(0, lift, 0)))
 			continue
-		if mr != null:
-			mr.set_instance_transform(i, Transform3D(zero, cr["pos"]))
-		var sway := sin(float(Time.get_ticks_msec()) * 0.004 + float(i)) * 0.04 if cr["state"] == &"patrol" or cr["state"] == &"chase" else 0.0
 		var pose := attack_pose(i)
+		if is_guard(cr):   # T151: reglos (dormant/idle) ohne Wiegen, im Angriff dieselbe Ausholbewegung wie die Nachtkreatur
+			if mg != null:
+				var gs := 1.0 if cr["state"] != &"dormant" else 0.96   # schlafend etwas in sich gesunken
+				mg.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, pose.x * 0.6) * Basis.from_scale(Vector3(G_SCALE, G_SCALE * gs * (1.0 + pose.y), G_SCALE)), cr["pos"]))
+			continue
+		var sway := sin(float(Time.get_ticks_msec()) * 0.004 + float(i)) * 0.04 if cr["state"] == &"patrol" or cr["state"] == &"chase" else 0.0
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.BACK, sway) * Basis(Vector3.RIGHT, pose.x) * Basis.from_scale(Vector3(1.0, 1.0 + pose.y, 1.0)), cr["pos"]))
+
+## T151: Ruinenwaechter: breite Gestalt aus bemoostem Stein (Mass vor G_SCALE), Kopf vorn (-Z), kalt leuchtende Augen.
+static func _guard_mesh() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var stone := Color(0.46, 0.47, 0.43)
+	var moss := Color(0.30, 0.38, 0.24)
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.0, 0), Vector3(0.9, 1.0, 0.55), stone)             # Rumpf
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.55, 0.02), Vector3(1.15, 0.22, 0.6), moss)          # Schulterplatte
+	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.85, -0.05), Vector3(0.44, 0.4, 0.42), stone.darkened(0.1))   # Kopf
+	for ax in [-0.68, 0.68]:
+		Ruins._add_box(verts, norms, cols, idx, Vector3(ax, 0.95, 0.0), Vector3(0.24, 1.0, 0.26), stone.darkened(0.06))   # Arme
+		Ruins._add_box(verts, norms, cols, idx, Vector3(ax, 0.38, -0.04), Vector3(0.32, 0.3, 0.34), moss.darkened(0.1))   # Faeuste
+	for lx in [-0.22, 0.22]:
+		Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.25, 0.0), Vector3(0.3, 0.5, 0.32), stone.darkened(0.15))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mat := ShaderMaterial.new()
+	mat.shader = _body_shader()
+	m.surface_set_material(0, mat)
+	var ev := PackedVector3Array()
+	var en := PackedVector3Array()
+	var ec := PackedColorArray()
+	var ei := PackedInt32Array()
+	for ex in [-0.11, 0.11]:
+		Ruins._add_box(ev, en, ec, ei, Vector3(ex, 1.9, -0.27), Vector3(0.09, 0.06, 0.04), Color(0.45, 0.95, 1.0))
+	var arr2 := []
+	arr2.resize(Mesh.ARRAY_MAX)
+	arr2[Mesh.ARRAY_VERTEX] = ev
+	arr2[Mesh.ARRAY_NORMAL] = en
+	arr2[Mesh.ARRAY_COLOR] = ec
+	arr2[Mesh.ARRAY_INDEX] = ei
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr2)
+	var emat := StandardMaterial3D.new()
+	emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	emat.vertex_color_use_as_albedo = true
+	m.surface_set_material(1, emat)
+	return m
 
 ## T150: Steinlaeufer: niedriger, langer Vierbeiner aus grauem Fels, Kopf vorn (-Z), gelbe Augen.
 static func _runner_mesh() -> ArrayMesh:

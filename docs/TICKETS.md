@@ -4418,6 +4418,8 @@ Abnahme:
   am POI (kein Verschwinden).
 - Render `102_ruinenwaechter`.
 
+**T151-Entscheid (Dennis, 25.11.2026):** Der Waechter haengt am Fundstueck, nicht an der Entfernung — er steht an **jeder** Ruine mit Fundstueck, **ausser der Tutorial-Ruine**. Die 700–1100 m aus dem Katalog galten fuer eine groessere Welt; die Fundstellen liegen bei 338/398/403 m. Der Tutorial-Plan muss ohne Kampf erreichbar bleiben (erster Fund, noch keine Waffe).
+
 ## T152 — Bogen mit Koop-Sync
 
 Rezepte: Bogen **4 Holz + 2 Faser**; Pfeile **2 Holz + 1 Faser → 4 Pfeile**.
@@ -4701,3 +4703,16 @@ Abnahme:
 - Hub (`procworld-server/creature_sim.py`): dieselben Zahlen; Begehbarkeitsgitter kennt „2“ = begehbar und geneigt (so weiss der Hub ohne Gelaende, ob es eben ist). Im Sprung tragen die Eintraege Start- und Landepunkt, alle Clients spielen den Sprung daraus nach (kein Gleiten). `chit` meldet `dodged`.
 - `tools/runner_check.sh`: Godot 22 + Hub 14 = **36 Pruefungen**. Sprung 3,50 m in 0,52 s; Treffer 3 -> 1 Herz; seitlich ausgewichen 0; Schild 0; Erholung 12 von 12 Hieben; sonst 34 trafen / 26 ausgewichen; fuenf Axthiebe; Flachland: Verfolgung endet nach 8,02 s, Abstand zum Revier 12,0 -> 9,0 -> 5,9 -> 3,0 m; Gegenprobe Hang 25°: 12 s ohne Rueckkehr; Tempo tags 1,50 / nachts 3,00 m/s. Hub (`t150_test.py`, zwei Bot-Clients): Start/Landung bei Anna und Ben gleich (Abweichung 0,000 m, auch 5 Zwischenpunkte), Weite 3,50 m, Dauer 0,50 s (10-Hz-Raster), Ben 8 m daneben ohne Schaden, Flachland 7,96 s. Render `101_steinlaeufer`.
 - Grenzen: Der Zwei-Client-Fall laeuft mit Bot-Clients am echten Hub (wie T149), dazu prueft runner_check, dass der Godot-Client den Sprung aus Hub-Daten exakt nachspielt (Mitte 1,75 m, Ende 0,000 m). Im Render steht er im Sprung, die Hoehe (Scheitel 1,1 m) ist im Standbild wenig zu sehen.
+
+### T151 — Umsetzung (Ruinenwaechter, 25.11.2026)
+- Nach dem Entscheid oben: `Creatures.generate_guards` stellt **zwei Waechter je Ruine mit Fundstueck** auf (Seed 1337: ruin_1, workshop_0, tower_0 je 2), keinen an der Tutorial-Ruine (auch keinen in 60 m). Posten 2,5 m links/rechts vom Sockel, aus Mauern geschoben, Blick vom Sockel weg. Leben 14, Tempo 1,2 m/s, eigenes Netz (breite Steingestalt, Augen leuchten kalt).
+- Zustaende: `dormant` (vor dem Nehmen: steht, keine Aggro, auch beim Vorbeilaufen) -> nach dem Nehmen `idle` (wach, reglos am Posten). Geteilter Zustand je Ruine (`guard_groups`): ist ein Spieler im **40-m-Umkreis** um den Sockel, verfolgen beide (`chase`); sind **20 s** lang alle draussen, gehen beide zum Posten zurueck (`return`) und stehen wieder reglos. Wer zurueckkommt, wird wieder angegriffen.
+- Schlag: Ausholen 0,9 s, dann Kegel **3 m** (halber Winkel 45°), **2 Schaden**, Schild frontal blockt. Takt **2,5 s** je Waechter, nach vorgesehenen Zeitpunkten geplant (das Bild- bzw. 10-Hz-Raster verschiebt einen Schlag hoechstens um einen Takt, ohne sich aufzusummieren). Die beiden Waechter einer Ruine beginnen ihre Schlaege mindestens **1,2 s** auseinander -> nie zwei Treffer in derselben Sekunde.
+- Auslegungen (bitte sagen, wenn anders gemeint): ein **Hieb** auf einen schlafenden Waechter weckt beide (wer ihn vorher erschlaegt, nimmt dann ungestoert — 300 s bis zur Wiederkehr). Waechter **meiden kein Licht** (anders als die Nachtkreatur) und haben keinen Rueckstoss. Im Koop gilt das Nehmen **fuer alle**: nimmt Anna, sind die Waechter auch fuer Ben wach.
+- Spielstand: genommene Fundstuecke wecken die Waechter beim Laden (`_wake_looted_guards`). Der Hub speichert keine Kreaturen; der Wachzustand reist im `creature_init` mit (`kind`, `site`, `gx/gz`, `awake`, Raster 41 x 41 statt 19 x 19, damit der 40-m-Umkreis begehbar ist). Neue Nachricht `guard_wake {site}` (Client -> Hub beim Nehmen), Hub-Log `WAECHTER <Ruine> erwacht (Fundstueck genommen von <Name>)`.
+- Pruefung `tools/guard_check.sh` = `guard_check.gd` + `procworld-server/tools/t151_test.py` (Pflicht), **Godot 25 + Hub 13 = 38 Pruefungen**, alle gruen; Regression gruen (test, runner/creature/creature_attack/creature_hub/shield/finds/hub_world, t133/t149/t150, hub_test):
+  - vor dem Nehmen 60 s am Sockel + 10 s Vorbeilaufen: **0 Angriffe**, 0,000 m bewegt (Hub: 10 s, 0 Angriffsphasen, 0 cdamage);
+  - erster Schlag 0,92 s nach dem Nehmen, Herzen 3 -> 1; jeder Schlag am Sockel trifft;
+  - Takt ueber 10 s: je Waechter **2,50 s** (Hub 2,51 s); kleinster Abstand zweier Waechter **1,20 s**; Gegenprobe: zwei bereite Waechter im selben Bild -> nur einer holt aus;
+  - Spieler zieht auf 45 m ab (Waechter 13,0 m vom Posten weggelockt): Verfolgung endet **19,98 s** nach Verlassen des Umkreises, danach am Posten (0,50 m) 10 s reglos ohne Angriff; Hub: reglos nach 20,12 s, 0,12 m vom Posten; Gegenprobe 15 s draussen -> Verfolgung laeuft weiter;
+  - Fundstueck nur einmal, Waechter bleiben am POI; Spielstand: genommen -> wach, sonst dormant; Hub: Ben (8 m, ausserhalb des Kegels) ohne Schaden, beide Clients sehen denselben Zustand. Render `102_ruinenwaechter`.

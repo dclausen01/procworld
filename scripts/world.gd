@@ -177,6 +177,7 @@ func _spawn_player() -> void:
 	creatures.player = player
 	creatures.generate(config.world_seed)
 	creatures.generate_runners(config.world_seed, terrain.find_spawn())   # T150: Steinlaeufer an Felshaengen
+	creatures.generate_guards(config.world_seed)   # T151: Ruinenwaechter an den Fundstellen (nicht an der Tutorial-Ruine)
 	vitals.fainted.connect(_on_faint)
 	hand = HandTool.new()   # T59: Werkzeug in der Hand (Ansichtsmodell an der Kamera)
 	hand.setup(inventory, builder, player.camera)
@@ -232,6 +233,7 @@ func _spawn_player() -> void:
 		pending_save = {}
 	else:
 		_toast("Neue Welt, Seed %d" % config.world_seed)
+	_wake_looted_guards()   # T151: Fundstueck schon genommen (Spielstand) -> Waechter wach (der Hub-Export traegt das mit)
 	_setup_summit()   # T138
 	if hub != null:
 		_setup_mp()
@@ -327,6 +329,15 @@ func _poll_finds(delta: float) -> void:
 		var sh: float = s.get("h", sp.y)
 		if Vector2(player.position.x - sp.x, player.position.z - sp.z).length() <= 14.0 and player.position.y >= sh - 5.0:
 			finds.announce("gipfel:%d_%d" % [int(sp.x), int(sp.z)], "Gipfel erreicht: %d m" % int(sh))
+
+## T151: Waechter der Ruinen, deren Fundstueck schon genommen ist, sind wach; beim Nehmen erwachen sie (lokal und, mit Hub, fuer alle).
+func _wake_looted_guards() -> void:
+	for sid in creatures.guard_groups.keys():
+		if pois.is_looted(sid):
+			creatures.wake_site(sid)
+	pois.looted.connect(func(id, _fund, _pos):
+		if creatures.wake_site(id) and hub != null:
+			hub.send({"t": "guard_wake", "site": str(id)}))
 
 func _setup_summit() -> void:
 	summit = SummitSecret.new()
