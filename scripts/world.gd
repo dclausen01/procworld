@@ -219,7 +219,9 @@ func _spawn_player() -> void:
 	pois.empty_ruin_near.connect(func(_id): _toast("Hier ist nichts zu holen - das Fundstueck liegt woanders"))   # T136
 	_build_hud()
 	player.camera.current = true
+	_setup_finds()   # T156
 	if not pending_save.is_empty():
+		finds.restore(pending_save.get("announced", []))   # T156: Gemeldetes bleibt gemeldet
 		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
 		vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)   # T93: gespeicherte Position kann weit vom Spawn liegen
 		_toast("Spielstand geladen" if err == "" else "Laden fehlgeschlagen: " + err)
@@ -238,6 +240,9 @@ func _spawn_player() -> void:
 var ponies: Ponies
 var pony_interact: PonyInteract
 var glider: Glider
+var finds: FindsBanner   ## T156: Hinweis-Band fuer Funde
+var _finds_t := 0.0
+var _finds_summits: Array = []
 var summit: SummitSecret
 var windstone: SummitSecret
 var wind_gauge: WindGauge
@@ -284,6 +289,40 @@ func _end_ride() -> void:
 	_set_ride_blocks(false)
 	_toast("Abgestiegen - das Pony bleibt hier")
 
+## T156: Fund-Hinweise. Nur lokale Ereignisse des eigenen Spielers loesen sie aus (im Koop sieht man fremde Funde nicht).
+func _setup_finds() -> void:
+	finds = FindsBanner.new()
+	add_child(finds)
+	pois.looted.connect(func(_id, fund, _pos):
+		finds.announce("fund:%s" % fund, "%s gefunden" % Funde.name_of(fund))
+		var st := int(Funde.find(fund).get("stage", 0))
+		if st > 0:
+			finds.announce("stage:%d" % st, "Neue Stufe: %s" % Funde.name_of(fund)))
+	pois.discovered.connect(func(id):
+		var s := pois._site(id)
+		if not s.is_empty() and s.get("fund", &"") != &"" and not pois.is_looted(id):
+			finds.announce("ruine:%s" % id, "Eine Ruine - hier liegt etwas"))
+
+## Je halbe Sekunde: Gipfel erreicht, Werkbank (Stufe 1). Gipfelliste einmal berechnet.
+func _poll_finds(delta: float) -> void:
+	_finds_t += delta
+	if _finds_t < 0.5 or finds == null or player == null:
+		return
+	_finds_t = 0.0
+	if builder != null and Unlocks.workbench_near(builder.unlock_ctx()):
+		finds.announce("stage:1", "Neue Stufe: Werkbank")
+	if _finds_summits.is_empty():
+		_finds_summits = terrain.summits(Vegetation.TREE_MAX_H + 10.0, 150.0, 12)
+		if _finds_summits.is_empty():
+			_finds_summits = [{}]
+	for s in _finds_summits:
+		if s.is_empty():
+			continue
+		var sp: Vector3 = s["pos"] if s.has("pos") else Vector3(s.get("x", 0.0), 0.0, s.get("z", 0.0))
+		var sh: float = s.get("h", sp.y)
+		if Vector2(player.position.x - sp.x, player.position.z - sp.z).length() <= 14.0 and player.position.y >= sh - 5.0:
+			finds.announce("gipfel:%d_%d" % [int(sp.x), int(sp.z)], "Gipfel erreicht: %d m" % int(sh))
+
 func _setup_summit() -> void:
 	summit = SummitSecret.new()
 	summit.name = "SummitSecret"
@@ -293,7 +332,9 @@ func _setup_summit() -> void:
 	windstone.name = "Windstone"
 	add_child(windstone)
 	windstone.setup(terrain, inventory, player, &"windstone")
-	windstone.picked.connect(func(): _toast("Ein Windstein. Oben rechts zeigt er Windrichtung und Staerke."))
+	windstone.picked.connect(func():
+		_toast("Ein Windstein. Oben rechts zeigt er Windrichtung und Staerke.")
+		finds.announce("windstein", "Windstein gefunden"))
 	wind_gauge = WindGauge.new()
 	wind_gauge.inventory = inventory
 	wind_gauge.weather = weather
@@ -312,7 +353,9 @@ func _setup_summit() -> void:
 	scope.secret2 = windstone
 	add_child(scope)
 	scope.setup(_hud_layer)
-	summit.picked.connect(func(): _toast("Ein Fernrohr! Taste R haelt es vors Auge."))
+	summit.picked.connect(func():
+		_toast("Ein Fernrohr! Taste R haelt es vors Auge.")
+		finds.announce("fernrohr", "Fernrohr gefunden"))
 	glider = Glider.new()   # T140
 	glider.name = "Glider"
 	glider.player = player
@@ -425,6 +468,7 @@ func _apply_terrain_clip() -> void:
 	m.set_shader_parameter("clip_count", n)
 
 func _process(delta: float) -> void:
+	_poll_finds(delta)   # T156
 	if _fade != null:
 		_fade_t = maxf(_fade_t - delta, 0.0)
 		_fade.color.a = clampf(_fade_t / 1.2, 0.0, 1.0)   # Ohnmacht: schwarz, blendet in 1,2 s auf
@@ -486,6 +530,7 @@ func save_game(upload := true) -> bool:
 	if player == null:
 		return false
 	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
+	d["announced"] = finds.to_list() if finds != null else []   # T156
 	var ok := Savegame.write(d, _local_save_path())
 	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
 	if link != null:
@@ -640,6 +685,7 @@ var _join_pid := ""   ## Pruefstand: --join-pid ueberschreibt die Spielerkennung
 
 func _hub_connect(host: String, port: int, who: String, welt: String, pw: String, tls := false) -> Dictionary:
 	var h := HubLink.new()
+	h.hold = true   # bis die Welt steht und hub.message verbunden ist (release in der Hub-Anbindung)
 	add_child(h)
 	h.open(host, port, who, welt, pw, {"seed": config.world_seed, "gen": Savegame.gen_of(config)}, _join_pid if _join_pid != "" else WorldJoin.player_id(), tls)
 	var r: Dictionary = await h.wait_welcome(8.0 if tls else 6.0)
@@ -737,6 +783,7 @@ func _setup_mp() -> void:
 	ponies.feed_request.connect(func(i): hub.send({"t": "pfeed", "i": i}))   # T131
 	_on_hub_online(hub.online)
 	_replay_journal()   # Absturz in der Offline-Zeit: das Journal der letzten Sitzung geht jetzt an den Hub
+	hub.release()   # Nebenbefund T156: was waehrend des Aufbaus kam (Beitritte, Module, Chat), jetzt nach dem Hub-Stand zustellen
 	chat.add_note("Hub: T = Chat, Enter sendet, Esc schliesst")
 
 var world_vote: WorldVote

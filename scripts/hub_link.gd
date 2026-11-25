@@ -38,6 +38,17 @@ var _run := false
 var _welcomed_once := false
 var _stopped := true
 var connects := 0          ## T123: Zahl der TCP-Verbindungsversuche (Pruefstand)
+## Nebenbefund T156: Solange die Welt noch aufgebaut wird (ueber viele Bilder), ist `message` noch nicht verbunden. `hold` haelt Nachrichten
+## bis release() zurueck, statt sie ins Leere zu senden (sonst blieb z. B. ein Mitspieler unsichtbar, der waehrend meines Ladens beitrat).
+var hold := false
+var _held: Array = []
+
+func release() -> void:
+	hold = false
+	var evs := _held
+	_held = []
+	for d in evs:
+		message.emit(d)
 
 ## Name, gegen den das Zertifikat geprueft wird: ein Hostname gilt selbst, bei einer IP-Adresse (Tailnet-IP zum Funnel) der Funnel-Name.
 static func cert_name_for(h: String) -> String:
@@ -258,7 +269,10 @@ func _process(_delta: float) -> void:
 				_stopped = true
 				rejected.emit(ev["reason"])
 			"msg":
-				message.emit(ev["d"])
+				if hold:
+					_held.append(ev["d"])
+				else:
+					message.emit(ev["d"])
 
 ## Wartet auf welcome oder reject (Zeitgrenze in s). {ok, welcome, reason}.
 func wait_welcome(timeout_s: float = 6.0) -> Dictionary:
