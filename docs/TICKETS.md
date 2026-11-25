@@ -5176,3 +5176,82 @@ Abnahme:
 - Regression: `test.sh` (T37-Unit-Tests: Titel, Leserichtung, Mitgliedschaft je Stufe) und `panel_layout_check` gruen.
 - Render `118_baumodus_trophaeen` (ganz unten gescrollt, Trophaeen aufgeklappt, klebende Koepfe Stufe 3/4/5).
 - Weiter rot, nicht Teil dieses Nachtrags: `ui_check` „T32 Hinweiszeile ueberdeckt weder Hotbar noch Panel“ (Hinweiszeile oben rechts ab y 14, Panel ab y 11, nur bei offenem Panel). Schon vor T161 (Stand ff326ad) mit denselben Massen rot.
+
+
+## T167 — Fehler: Das Pony flackert beim Reiten
+
+Befund (Dennis, 25.11.2026): „Pony reiten geht, aber das Pony flackert."
+
+Zwei Verdachtsursachen, beide am Code nachprüfbar — **erst messen, dann flicken**:
+
+1. **Der Kopf schwebt vor dem Rumpf.** `HEAD_PIVOT` liegt bei z = −0,80
+   (`ponies.gd:448`), der Rumpf endet bei z = −0,625. Der Hals reicht von
+   z −1,05 bis −0,79 — es bleibt eine **Lücke von 0,165 m** zwischen Hals und Rumpf.
+   Aus der Reitkamera (2,0 m, direkt dahinter) sieht man durch diese Lücke und
+   zwischen den beiden Flächen hin und her.
+2. **Zwei getrennte MultiMeshes** (Rumpf, Kopf) mit `SHADOW_CASTING_SETTING_ON`:
+   Wo Flächen exakt aufeinanderliegen, kämpft der Tiefenpuffer (Z-Fighting) — das
+   erzeugt genau das Flackern, das man nur aus der Nähe sieht.
+
+Behoben ist es, wenn: der Hals den Rumpf um **mindestens 5 cm** überlappt (keine
+Lücke, keine deckungsgleichen Flächen), die Reitkamera nicht im Pony steckt, und
+20 aufeinanderfolgende Bilder aus der Reitperspektive bei stillstehender Kamera
+**keine** flackernden Pixel zeigen.
+
+Abnahme (Messung):
+- Halsüberlappung: mindestens **0,05 m** (Abstand Hals-Hinterkante zu
+  Rumpf-Vorderkante im Bericht; vorher −0,165 = Lücke).
+- Oberflächen: keine zwei Flächen des Ponys mit Abstand **< 2 mm** zueinander
+  (sonst Z-Fighting-Kandidat; Liste der Flächenpaare im Bericht).
+- **Flackerprobe:** 20 Bilder bei stillstehender Kamera aus der Reitperspektive —
+  Pixel, die zwischen zwei aufeinanderfolgenden Bildern ihre Farbe um mehr als
+  10 % ändern: **weniger als 0,2 % der Pony-Pixel** (vorher/nachher im Bericht).
+- Reiten selbst unverändert: 6,92 m/s, Kamera 2,0 m, Absteigen ohne Verschiebung
+  (`pony_ride_check` bleibt grün).
+- Render `119_pony_reitperspektive` (vier Bilder aus der Reitkamera).
+
+## T168 — Tiere erkennbarer bauen, ohne den Klötzchenstil zu verlassen
+
+Wunsch: „Können wir die Tiere noch etwas detaillierter machen trotz Klötzchen? Sie
+sehen niedlich, aber kaum wie Tiere aus."
+
+Regel: **weiter nur Kästchen** (`Ruins._add_box`), keine neuen Texturen, keine
+Modelle von außen. Mehr Teile, bessere Verhältnisse — der Stil bleibt, die
+Silhouette wird lesbar.
+
+**Pony** (heute: Rumpf, 4 Beine als Klötze, Schweif, Hals, Kopf, Mähne):
+- Beine deutlich **länger und dünner**, Hufe dunkel abgesetzt (zweites Kästchen),
+- **zwei Ohren** am Kopf, verlängerte Schnauze,
+- **Mähne** als Kamm aus 4–5 kleinen Kästchen statt eines Blocks, Schweif in 3
+  Segmenten,
+- Hals leicht schräg, Kopf nicht mehr schwebend (siehe T167),
+- im Sattel: kurzer **Sattel** + Zügel-Linie beim Reiten.
+
+**Reh** (heute: Rumpf, Bauch, Hals, Kopf, Schwanzknubbel, 4 Beine):
+- **Geweih** aus 2 × 3 Kästchen, aufrecht,
+- Beine länger und dünner, Hufe dunkel, **heller Spiegel** am Hinterteil,
+- Kopf schmaler, Schnauze abgesetzt, Lauscher.
+
+**Hase:** lange **Ohren** (2 Kästchen), Hinterläufe kräftiger, Blume (heller
+Schwanz), Kopf kleiner.
+
+**Gegner** (nur Ergänzungen, keine Umgestaltung):
+- Nachtkreatur und Wolf: **Augen** (2 kleine helle Kästchen, bei Variante D
+  glühend), Wolf mit **Fangzähnen** und buschigerem Schwanz,
+- Steinläufer: Rückenplatten (3 Kästchen), Wächter: verwitterte Schulterplatten,
+- Bergriese: **Buckel** und größere Fäuste.
+
+Abnahme:
+- Je Tier ein Render aus ¾-Ansicht, 8 m Entfernung: `120_tiere_neu` (Pony, Reh,
+  Hase) und `121_gegner_details` (fünf Gegner) — **im Bericht als Bildpaar
+  alt/neu**.
+- **Silhouette:** Pony und Reh bleiben in der Höhe wie in T148 gemessen
+  (Schulter 1,05 / 0,72 m ± 0,03); die Zahl der sichtbaren Pixel wächst um
+  mindestens **15 %** (mehr Form), ohne dass die Tiere „aufgeblasen" wirken
+  (Breite höchstens 10 % mehr).
+- **Kosten:** Bildzeit im Render steigt um höchstens **10 %** gegenüber vorher
+  (Zahlen im Bericht) — mehr Kästchen dürfen das Spiel nicht ausbremsen.
+- Treffer, Reiten, Flucht, Herden und alle bestehenden Prüfskripte bleiben grün
+  (`size_check`, `pony_check`, `animal_check`, `runner_check`, `beast_check`).
+- Farben bleiben unterscheidbar: vier Varianten je Gegner weiterhin messbar
+  verschieden (Pixelmittelwert wie in T154).
