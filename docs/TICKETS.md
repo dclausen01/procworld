@@ -5480,3 +5480,70 @@ Abnahme:
 - Speichern/Laden: getragener und ausgelegter Drache bleiben im richtigen Zustand.
 - Der Hinweis aus T171 erscheint für den liegenden Drachen mit Shift+E, für alle
   anderen Angebote weiter mit E (Pixelprobe beider Texte).
+
+
+# M27 — Die Welt größer machen, ohne mehr zu laden (Dennis, 25.11.2026)
+
+Entscheidungen: **Meer 1,5 km**, **Segelboot** (schneller als das Ruderboot),
+**Überfahrt nur mit der ganzen Gruppe**, **Nachbar-Seeds werden aus dem Grund-Seed
+berechnet**. Messung zur Ausgangslage: die 10-km-Welt belegt **154 MB** RSS im
+laufenden Spiel — der Speicher ist nicht der Engpass, die Zustände sind es.
+
+## T174 — Archipel-Segmente (in drei Etappen, Etappe 1 zuerst)
+
+**Begriff:** Ein *Segment* ist ein Archipel mit eigenem Höhenfeld, eigenen Ruinen,
+eigener Aufdeckung und eigenem Spielstand-Anteil. Segmente liegen in einem Gitter,
+Mittelpunktabstand **13 km** (10 km Land + 2 × 1,5 km Meer).
+
+**Seeds ohne Zusatzdaten:** `segment_seed(i, j) = splitmix64(base_seed, i, j)` —
+rein rechnerisch, damit auch die **Silhouette eines Nachbarn** gezeichnet werden kann,
+ohne ihn zu laden. Der Grund-Seed steht im Spielstand; `i, j` sind kleine Ganzzahlen
+(−2 … +2 reichen für den Anfang).
+
+### Etappe 1 — Segment-Schicht (nur laden/entladen, kein Übergang)
+
+- Ein `Segments`-Knoten hält genau **ein** geladenes Segment (Höhenfeld, Kacheln,
+  Vegetation, Kreaturen, Module, POIs). Nachbar-Silhouetten sind **keine** Segmente,
+  sondern ein eigenes, sehr grobes Mesh.
+- Wechsel: Wird der Spieler im Meer **jenseits der Mitte** zwischen zwei Segmenten
+  geortet, wird das alte entladen und das neue aufgebaut (Hysterese 400 m, damit es
+  an der Grenze nicht hin und her schaltet).
+- Module, Fundstücke und Aufdeckung tragen die **Segmentkennung** in ihren Schlüsseln,
+  damit ein Haus nie im falschen Archipel auftaucht.
+- Abnahme: 154 MB bleiben ≤ **1,6×** beim Wechsel (RSS gemessen, kein zweites
+  Segment im Speicher); ein Modul in A ist in B **nicht** vorhanden und nach der
+  Rückkehr wieder da; Aufdeckung je Segment getrennt (Zahlen im Bericht).
+
+### Etappe 2 — Übergang und Silhouette
+
+- **Silhouette:** Höhenfeld des Nachbarn auf 32 × 32 abgetastet (höchstens 2 048
+  Dreiecke), sichtbar ab **3,5 km**, ersetzt durch die echte Küste bei **1,2 km**.
+  Kein Schatten, keine Kollision, keine Vegetation.
+- Während der Überfahrt baut das neue Segment zuerst grob (LOD2, 3,35 ms je Kachel),
+  dann fein; Bau-Budget **8 ms je Bild**.
+- Der alte Strand bleibt bis 400 m hinter der Mitte sichtbar, dann fällt er weg.
+- Abnahme: längste Bildpause beim Wechsel **unter 250 ms**; Silhouette bei 3,5 km
+  messbar (≥ 200 Pixel über dem Horizont), bei 1,2 km durch echte Küste ersetzt
+  (Pixelprobe); keine Geisterküste nach dem Entladen (0 Pixel).
+
+### Etappe 3 — Segelboot, Gruppe, Spielstand, Karte
+
+- **Segelboot:** Ruderboot + **3 Faser + 2 Holz** ergibt ein Segel. Geschwindigkeit
+  **9,0 m/s** (Ruderboot 4,0): 1,5 km in **167 s**, etwa 3 Minuten. Segel sichtbar,
+  Wind egal (kein neues System).
+- **Überfahrt nur mit der Gruppe:** Der Hub lässt den Wechsel zu, wenn **alle**
+  verbundenen Spieler im Boot oder innerhalb 30 m sind und niemand im Kampf ist.
+  Sonst Meldung „Nicht alle sind an Bord" (Namen im Log). Bei einem einzelnen
+  Spieler wie bisher sofort.
+- **Spielstand-Format +1:** `segments: {i_j: {seed, module, funde, poi}}`, Spieler
+  global; alte Spielstände werden beim Laden auf Segment `0_0` gehoben.
+- **Karte:** zeigt das aktuelle Segment; Nachbarn als blasse Umrisse (aus den
+  berechneten Seeds), ohne Aufdeckung.
+- Abnahme: Überfahrt 167 s ±10 mit dem Segelboot; ohne Gruppe abgelehnt (Gegenprobe
+  mit einem zweiten Client, der 200 m entfernt steht); alter Spielstand lädt
+  unverändert; Modul in A bleibt nach Hinüber und Zurück erhalten; Karte zeigt
+  Nachbarumrisse (Pixelprobe) und keine Aufdeckung dort.
+- Render `125_segelboot`, `126_ueberfahrt_silhouette`.
+
+**Hinweis zur Modellwahl:** Diese Etappe ist die erste, die den Überblick über den
+ganzen Code braucht — dafür darf Claude Code mit **Opus** laufen (`/model opus`).
