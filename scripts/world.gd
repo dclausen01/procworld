@@ -1067,7 +1067,7 @@ func _on_hub_message(d: Dictionary) -> void:
 			else:
 				ui.flash(str(d.get("reason", "Treffer abgelehnt")))
 		"cdamage":
-			creatures.on_hub_damage(int(d["i"]), player.global_position)
+			creatures.on_hub_damage(int(d["i"]), player.global_position, bool(d.get("rock", false)))
 		"time":
 			_sync_time(d)
 		"world_vote":   # T146: jemand beantragt eine Aenderung der Weltzeit/-jahreszeit/-wetters: alle werden gefragt

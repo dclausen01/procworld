@@ -99,6 +99,7 @@ func aim_camera(target: Vector2, dist: float, aim_h: float) -> Vector2:
 
 func _initialize() -> void:
 	Creatures.test_variant = 1   # T154: Grundwerte des Typs (Variante B); die Varianten prueft variant_check
+	Creatures.test_dodge = 0.0   # T161: Ausweichen aus (Treffer sicher); die Quoten prueft dodge_check
 	ToolGuard.watch(self, 600.0)
 	await process_frame
 	w = load("res://scenes/world.tscn").instantiate()

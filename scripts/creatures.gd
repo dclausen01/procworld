@@ -109,6 +109,22 @@ const GI_RECOVER_S := 0.8
 const GI_CD := 2.0                ## Pause nach dem Schlag
 const GI_SCALE := 2.4
 const GI_COUNT := 2
+## T161: Ausweichen vor Pfeilen je Art (Chance je Pfeil, ein Seitwaertsschritt DODGE_STEP m). Nur, wer den Schuetzen sieht (wach, nicht verborgen, nicht
+## benommen, Steinlaeufer nicht in der Erholung, Schuetze in Sichtweite DODGE_SEE oder schon in Verfolgung). Der Riese weicht nicht aus, er wirft.
+const ARROW_DODGE := {&"": 0.25, &"runner": 0.33, &"guard": 0.25, &"wolf": 0.45, &"giant": 0.0}
+const DODGE_SEE := {&"": SIGHT_NIGHT, &"runner": R_SIGHT_NIGHT, &"guard": G_AGGRO_R, &"wolf": W_SIGHT, &"giant": GI_SCENT}
+const DODGE_STEP := 0.8
+## T161: Felswurf des Riesen: aus mehr als TH_MIN m getroffen (bis TH_MAX) -> Ring (TH_R) am Ort des Schuetzen, TH_WARN_S Vorwarnung bis zum Einschlag,
+## TH_DAMAGE Herzen (8 Viertel) auf alle naeher als TH_R. Der Fels fliegt die letzten TH_FLY_S * Abstand / TH_MAX Sekunden. Hoechstens ein Wurf je TH_CD s.
+const TH_MIN := 12.0
+const TH_MAX := 30.0
+const TH_R := 2.5
+const TH_WARN_S := 1.2
+const TH_FLY_S := 0.9
+const TH_DAMAGE := 2
+const TH_CD := 4.0
+## Pruefstand: Ausweichchance fuer alle Arten erzwingen (-1 = Tabelle, 0 = aus).
+static var test_dodge := -1.0
 ## T153-Entscheid: Ringe nach Weltgroesse. Ab BAND_METERS_FROM m fernstem Land gelten die Meter aus dem Katalog (Wolf 1100..1800, Riese > 1800),
 ## sonst Anteile der Landflaeche nach Entfernung: Wolf 67..90 %, Riese die fernsten 10 %.
 const BAND_METERS_FROM := 1900.0
@@ -146,7 +162,8 @@ var guard_groups := {}
 var clock := 0.0
 signal attack_started(i: int)                ## T100: Ausholen beginnt
 signal attack_struck(i: int, hit: bool)      ## T100: Schlag; hit = Spieler getroffen (Herz abgezogen)
-signal dodged(i: int)                        ## T150: Steinlaeufer ist einem Hieb ausgewichen
+signal dodged(i: int)                        ## T150: Steinlaeufer ist einem Hieb ausgewichen (T161: auch Pfeilen, alle Arten)
+signal rock_landed(i: int, pos: Vector3, hit: bool)   ## T161: Felswurf des Riesen schlaegt ein
 signal hit_landed(i: int, killed: bool, pos: Vector3)   ## T61: Treffer (fuer Klang)
 
 ## T133: Hub-Betrieb. Ist der Hub verbunden und fuehrt die Kreaturen (hub_mode), laeuft die KI im Hub (revierweise, 10 Hz); der Client zeigt nur an: er gleitet
@@ -504,7 +521,10 @@ func apply_hub(entries: Array, full: bool = false) -> void:
 		cr["tx"] = float(e[1])
 		cr["tz"] = float(e[2])
 		cr["yaw"] = float(e[3])
-		if e.size() >= 9:   # T150: Landepunkt des Sprungs
+		if e.size() >= 9 and atk == &"throw":   # T161: Ziel des Felswurfs
+			cr["thx"] = float(e[7])
+			cr["thz"] = float(e[8])
+		elif e.size() >= 9:   # T150: Landepunkt des Sprungs
 			cr["lx"] = float(e[7])
 			cr["lz"] = float(e[8])
 		if atk != cr["atk"]:
@@ -530,8 +550,11 @@ func on_hub_hit(i: int, hp: float, killed: bool, x: float, z: float, ducked: boo
 	if i < 0 or i >= list.size():
 		return
 	var cr := list[i]
-	if ducked:   # T150: ausgewichen, nichts passiert
+	if ducked:   # T150: ausgewichen, nichts passiert; T161: Seitschritt an die Stelle vom Hub (gleich fuer alle Clients)
 		cr["flash"] = 0.0
+		cr["tx"] = x
+		cr["tz"] = z
+		cr["dodges"] = int(cr.get("dodges", 0)) + 1
 		dodged.emit(i)
 		return
 	cr["hp"] = hp
@@ -549,7 +572,7 @@ func on_hub_hit(i: int, hp: float, killed: bool, x: float, z: float, ducked: boo
 	hit_landed.emit(i, killed, Vector3(x, terrain.height_at(x, z), z))
 
 ## T133: Der Hub meldet: Kreatur i hat MICH getroffen. Herz abziehen (Licht und Lebenspunkte kennt nur der Client).
-func on_hub_damage(i: int, ppos: Vector3) -> void:
+func on_hub_damage(i: int, ppos: Vector3, rock: bool = false) -> void:
 	_strike_pending.erase(i)
 	_dmg_ts[i] = Time.get_ticks_msec()
 	var blocked := i >= 0 and i < list.size() and shield_blocks(shield_up, player_yaw, ppos, list[i]["pos"])   # T149: die Entscheidung liegt beim Hub; das hier faengt nur eine Meldung ab, die vor dem Heben unterwegs war
@@ -566,8 +589,11 @@ func on_hub_damage(i: int, ppos: Vector3) -> void:
 				amount = GI_DAMAGE
 		if is_giant(list[i]):
 			blocked = false   # T153: Flaechenschlag, das Schild hilft nicht
+			if rock:
+				amount = TH_DAMAGE   # T161: Felswurf
 		amount = dmg_of(list[i], amount)   # T154: Variante
-	var hurt: bool = vitals != null and not blocked and not _in_light(Vector2(ppos.x, ppos.z)) and vitals.damage(amount)
+	var lit := _in_light(Vector2(ppos.x, ppos.z)) and not (i >= 0 and i < list.size() and is_giant(list[i]))   # der Riese meidet kein Licht (wie lokal)
+	var hurt: bool = vitals != null and not blocked and not lit and vitals.damage(amount)
 	attack_struck.emit(i, hurt)
 
 ## T149: Blockt das Schild den Schlag einer Kreatur an `cpos`? Nur mit Schild oben und nur im Kegel vor dem Spieler (Blick = -Z, um yaw gedreht).
@@ -852,6 +878,16 @@ func _giant_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, 
 	if cr["atk"] != &"":
 		cr["at"] += dt
 		match cr["atk"]:
+			&"throw":   # T161: Felswurf, Einschlag am Ende der Vorwarnung am Ziel (Ort des Schuetzen beim Treffer)
+				var tp := Vector2(float(cr["thx"]), float(cr["thz"]))
+				cr["yaw"] = atan2(tp.y - pos.z, tp.x - pos.x)
+				if cr["at"] >= TH_WARN_S - 1e-6:
+					var near_r: bool = is_finite(ppos.x) and Vector2(ppos.x, ppos.z).distance_to(tp) < TH_R
+					var hurt_r: bool = near_r and vitals != null and vitals.damage(dmg_of(cr, TH_DAMAGE))
+					cr["atk"] = &"recover"
+					cr["at"] = 0.0
+					rock_landed.emit(i, Vector3(tp.x, terrain.height_at(tp.x, tp.y), tp.y), hurt_r)
+					attack_struck.emit(i, hurt_r)
 			&"windup":
 				if cr["at"] >= GI_WARN_S - 1e-6:
 					var near: bool = is_finite(ppos.x) and Vector2(ppos.x - pos.x, ppos.z - pos.z).length() <= GI_SLAM_R
@@ -1183,11 +1219,11 @@ func calm() -> void:
 # ---------------------------------------------------------------- Kampf
 
 ## Treffer auf Kreatur i. Gibt true, wenn sie dadurch erledigt wurde. damage <= 0 (leere Hand) bewirkt nichts.
-func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: bool = true) -> bool:   # T152: Kommazahlen (Pfeil halb gespannt 1,5)
+func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: bool = true, melee_dodge: bool = true) -> bool:   # T152: Kommazahlen (Pfeil halb gespannt 1,5)
 	var cr := list[i]
 	if damage <= 0 or cr["state"] == &"dead" or cr["state"] == &"hidden":
 		return false
-	if is_runner(cr) and cr["atk"] != &"recover" and cr["state"] != &"stun" and (cr["rng"] as RandomNumberGenerator).randf() < R_DODGE:
+	if melee_dodge and is_runner(cr) and cr["atk"] != &"recover" and cr["state"] != &"stun" and (cr["rng"] as RandomNumberGenerator).randf() < R_DODGE:
 		dodged.emit(i)   # T150: ausgewichen (nur in Erholung oder benommen trifft jeder Hieb)
 		return false
 	if is_guard(cr):   # T151: ein Hieb weckt die ganze Gruppe (auch vor dem Nehmen)
@@ -1204,6 +1240,11 @@ func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: boo
 		_sync()
 		hit_landed.emit(i, true, cr["pos"])
 		return true
+	if is_giant(cr) and cr["atk"] == &"throw":   # T161: ein Treffer unterbricht den Felswurf nicht
+		_sync()
+		_update_bars(_ppos)
+		hit_landed.emit(i, false, cr["pos"])
+		return false
 	# zurueckgestossen und kurz benommen
 	var before: Vector3 = cr["pos"]
 	var away := Vector2(cr["pos"].x - from.x, cr["pos"].z - from.z) if is_finite(from.x) else Vector2.ZERO
@@ -1218,6 +1259,92 @@ func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: boo
 	_update_bars(_ppos)
 	hit_landed.emit(i, false, cr["pos"])
 	return false
+
+## T161: Sieht Kreatur cr den Schuetzen an `from`? Nicht im Schlaf (dormant), verborgen, benommen, tot; der Steinlaeufer nicht in der Erholung.
+## Sonst: Schuetze in Sichtweite (DODGE_SEE) oder die Kreatur verfolgt schon.
+func sees_shooter(cr: Dictionary, from: Vector3) -> bool:
+	var st: StringName = cr["state"]
+	if st == &"dead" or st == &"hidden" or st == &"dormant" or st == &"stun" or not is_finite(from.x):
+		return false
+	if is_runner(cr) and cr["atk"] == &"recover":
+		return false
+	var d := Vector2(from.x - cr["pos"].x, from.z - cr["pos"].z).length()
+	return st == &"chase" or d <= float(DODGE_SEE[kind_of(cr)])
+
+static func dodge_chance(cr: Dictionary) -> float:
+	return test_dodge if test_dodge >= 0.0 else float(ARROW_DODGE[kind_of(cr)])
+
+## T161: Ausweichen ja/nein aus einem gemischten Beutel von 100 Losen je Kreatur (Anteil = Tabellenwert): ueber je 100 Pfeile genau die Quote, ohne
+## lange Pech- oder Glueckssträhnen. Pruefstand (test_dodge): einfacher Wurf.
+func _dodge_roll(cr: Dictionary) -> bool:
+	var rng: RandomNumberGenerator = cr["rng"]
+	var p := dodge_chance(cr)
+	if test_dodge >= 0.0:
+		return rng.randf() < p
+	var bag: Array = cr.get("dbag", [])
+	if bag.is_empty():
+		var n := roundi(p * 100.0)
+		for k in 100:
+			bag.append(k < n)
+		for k in range(99, 0, -1):   # Fisher-Yates mit dem Zufall der Kreatur
+			var j := rng.randi_range(0, k)
+			var tmp: bool = bag[k]
+			bag[k] = bag[j]
+			bag[j] = tmp
+		cr["dbag"] = bag
+	return bag.pop_back()
+
+## T161: Seitwaertsschritt quer zur Schussrichtung (Seite zufaellig, sonst die andere). false, wenn beide Seiten versperrt sind (dann trifft der Pfeil).
+func _dodge_step(cr: Dictionary, from: Vector3) -> bool:
+	var to := Vector2(cr["pos"].x - from.x, cr["pos"].z - from.z)
+	var side := Vector2(-to.y, to.x).normalized() if to.length() > 0.01 else Vector2.RIGHT
+	var s := 1.0 if (cr["rng"] as RandomNumberGenerator).randf() < 0.5 else -1.0
+	var yaw: float = cr["yaw"]
+	for k in [s, -s]:
+		if _walk(cr, atan2(side.y * k, side.x * k), DODGE_STEP):
+			cr["yaw"] = yaw   # schaut weiter zum Schuetzen
+			return true
+	return false
+
+## T161: Pfeiltreffer ohne Hub (der Schuetze entscheidet). Ausweichen (Chance je Art, nur wer den Schuetzen sieht, einmal je Pfeil) -> &"dodged", der
+## Pfeil fliegt weiter. Sonst Schaden ohne Rueckstoss -> &"hit" / &"killed". Riese aus mehr als TH_MIN m getroffen: Felswurf auf den Schuetzen.
+func arrow_hit(i: int, damage: float, from: Vector3) -> StringName:
+	var cr := list[i]
+	if damage <= 0 or cr["state"] == &"dead" or cr["state"] == &"hidden":
+		return &""
+	if sees_shooter(cr, from) and _dodge_roll(cr) and _dodge_step(cr, from):
+		cr["dodges"] = int(cr.get("dodges", 0)) + 1
+		dodged.emit(i)
+		_sync()
+		return &"dodged"
+	var throw := is_giant(cr) and throw_ready(cr, from)
+	if hit(i, damage, from, false, false):
+		return &"killed"
+	if throw:
+		_start_throw(i, cr, from)
+	return &"hit"
+
+## T161: Wirft der Riese auf einen Treffer von `from`? Abstand ueber TH_MIN bis TH_MAX, Pause TH_CD seit dem letzten Wurf, nicht schon im Wurf.
+func throw_ready(cr: Dictionary, from: Vector3) -> bool:
+	if not is_finite(from.x) or cr["atk"] == &"throw":
+		return false
+	var d := Vector2(from.x - cr["pos"].x, from.z - cr["pos"].z).length()
+	return d > TH_MIN and d <= TH_MAX and clock >= float(cr.get("th_next", -1e9)) - 1e-6
+
+func _start_throw(i: int, cr: Dictionary, from: Vector3) -> void:
+	cr["atk"] = &"throw"
+	cr["at"] = 0.0
+	cr["state"] = &"chase"
+	cr["thx"] = from.x
+	cr["thz"] = from.z
+	cr["th_next"] = clock + TH_CD
+	cr["throws"] = int(cr.get("throws", 0)) + 1
+	attack_started.emit(i)
+
+## T161: Flugzeit des Felsens (die letzten Sekunden der Vorwarnung) fuer den Abstand Riese -> Ziel.
+func throw_fly_s(cr: Dictionary) -> float:
+	var d := Vector2(float(cr.get("thx", 0.0)) - cr["pos"].x, float(cr.get("thz", 0.0)) - cr["pos"].z).length()
+	return clampf(TH_FLY_S * d / TH_MAX, 0.3, TH_WARN_S - 0.2)
 
 ## Aufhellung 0..1 (1 = gerade getroffen) fuer das Zeichnen.
 func flash_level(i: int) -> float:
@@ -1289,6 +1416,8 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants"}
 var _mms := {}   ## Art -> MultiMeshInstance3D
 var _rings := {}   ## T153: Index eines Riesen -> Warnring am Boden (MeshInstance3D)
+var _th_rings := {}   ## T161: Index eines Riesen -> Ring am Ziel des Felswurfs
+var _rocks := {}      ## T161: Index eines Riesen -> Fels (in der Hand, dann im Flug)
 
 static func _kind_mesh(kind: StringName) -> ArrayMesh:
 	match kind:
@@ -1325,9 +1454,16 @@ func _rebuild() -> void:
 	for k in _rings:
 		(_rings[k] as Node).queue_free()
 	_rings.clear()
-	for i in list.size():   # T153: Warnring je Riese (Vorwarnung vor dem Flaechenschlag)
+	for k in _th_rings:
+		(_th_rings[k] as Node).queue_free()
+		(_rocks[k] as Node).queue_free()
+	_th_rings.clear()
+	_rocks.clear()
+	for i in list.size():   # T153: Warnring je Riese (Vorwarnung vor dem Flaechenschlag); T161: Ring und Fels des Wurfs
 		if is_giant(list[i]):
 			_rings[i] = _ring_node()
+			_th_rings[i] = _ring_node(TH_R)
+			_rocks[i] = _rock_node()
 	for b in _bars:
 		b.queue_free()
 	_bars.clear()
@@ -1361,6 +1497,7 @@ func _sync() -> void:
 			m.set_instance_transform(i, hidden)
 		if _rings.has(i):
 			_update_ring(i, cr)
+			_update_throw(i, cr)
 		if cr["state"] == &"dead" or cr["state"] == &"hidden":
 			continue
 		var kind_i: StringName = kind_of(cr)
@@ -1405,6 +1542,14 @@ func _sync() -> void:
 						lean = 0.25 * k
 					&"strike":
 						lean = -0.35
+					&"throw":   # T161: Fels ueber den Kopf, beim Abwurf nach vorn
+						var rel := TH_WARN_S - throw_fly_s(cr)
+						if float(cr["at"]) < rel:
+							var k2 := clampf(float(cr["at"]) / rel, 0.0, 1.0)
+							up = 0.12 * k2
+							lean = 0.3 * k2
+						else:
+							lean = -0.3
 				mmk.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, lean) * Basis.from_scale(Vector3(GI_SCALE, GI_SCALE * (1.0 + up), GI_SCALE)), cr["pos"]))
 			_:
 				var sway := sin(float(Time.get_ticks_msec()) * 0.004 + float(i)) * 0.04 if cr["state"] == &"patrol" or cr["state"] == &"chase" else 0.0
@@ -1475,11 +1620,11 @@ static func _two_surface_mesh(v: PackedVector3Array, n: PackedVector3Array, c: P
 	return m
 
 ## T153: Warnring des Riesen: flache Scheibe mit GI_SLAM_R, rot, durchscheinend; waehrend der Vorwarnung sichtbar und kraeftiger werdend.
-func _ring_node() -> MeshInstance3D:
+func _ring_node(r: float = GI_SLAM_R) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = GI_SLAM_R
-	cm.bottom_radius = GI_SLAM_R
+	cm.top_radius = r
+	cm.bottom_radius = r
 	cm.height = 0.04
 	cm.radial_segments = 48
 	mi.mesh = cm
@@ -1502,6 +1647,49 @@ func _update_ring(i: int, cr: Dictionary) -> void:
 		var k := clampf(float(cr["at"]) / GI_WARN_S, 0.0, 1.0)
 		mi.global_position = (cr["pos"] as Vector3) + Vector3(0, 0.15, 0)
 		(mi.material_override as StandardMaterial3D).albedo_color = Color(0.95, 0.12, 0.05, 0.18 + 0.4 * k)
+
+func _rock_node() -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.55
+	sm.height = 0.9
+	sm.radial_segments = 8
+	sm.rings = 4
+	mi.mesh = sm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.42, 0.40, 0.37)
+	m.roughness = 1.0
+	mi.material_override = m
+	mi.visible = false
+	add_child(mi)
+	return mi
+
+## T161: Wurf anzeigen: Ring am Ziel waehrend der ganzen Vorwarnung, Fels erst ueber dem Kopf, dann im Bogen zum Ziel (Einschlag am Ende).
+func _update_throw(i: int, cr: Dictionary) -> void:
+	var ring: MeshInstance3D = _th_rings[i]
+	var rock: MeshInstance3D = _rocks[i]
+	var on: bool = cr["atk"] == &"throw" and cr["state"] != &"dead" and cr.has("thx")
+	ring.visible = on
+	rock.visible = on
+	if not on:
+		return
+	var at: float = cr["at"]
+	var tp := Vector3(float(cr["thx"]), 0.0, float(cr["thz"]))
+	tp.y = terrain.height_at(tp.x, tp.z)
+	ring.global_position = tp + Vector3(0, 0.15, 0)
+	(ring.material_override as StandardMaterial3D).albedo_color = Color(0.95, 0.12, 0.05, 0.18 + 0.4 * clampf(at / TH_WARN_S, 0.0, 1.0))
+	var fly := throw_fly_s(cr)
+	var hand := (cr["pos"] as Vector3) + Vector3(0, 2.35 * GI_SCALE + 0.4, 0)
+	var u := clampf((at - (TH_WARN_S - fly)) / fly, 0.0, 1.0)
+	var p := hand.lerp(tp + Vector3(0, 0.4, 0), u)
+	p.y += 4.0 * u * (1.0 - u) * 3.0
+	rock.global_position = p
+
+## T161: Ziel und Fortschritt des Felswurfs (Pruefstand): {on, x, z, at, ring}.
+func throw_state(i: int) -> Dictionary:
+	var cr := list[i]
+	return {"on": cr["atk"] == &"throw", "x": float(cr.get("thx", INF)), "z": float(cr.get("thz", INF)), "at": float(cr["at"]),
+		"ring": _th_rings.has(i) and (_th_rings[i] as MeshInstance3D).visible}
 
 func ring_visible(i: int) -> bool:
 	return _rings.has(i) and (_rings[i] as MeshInstance3D).visible

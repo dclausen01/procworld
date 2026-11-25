@@ -163,9 +163,14 @@ func _step(f: Dictionary, dt: float) -> bool:
 		var p1 := p0 + v * h
 		f["vel"] = v
 		f["t"] += h
-		var hit := _hit_test(p0, p1)
+		var hit := _hit_test(p0, p1, int(f.get("skip", -1)))
 		if not hit.is_empty():
 			if f["own"]:
+				if hit["what"] == "creature" and not creatures.hub_mode and creatures.arrow_hit(hit["i"], f["dmg"], f["start"]) == &"dodged":
+					f["skip"] = hit["i"]   # T161: ausgewichen, der Pfeil fliegt weiter (hoechstens ein Ausweichen je Pfeil: dieselbe Kreatur trifft er nicht mehr)
+					log.append({"what": "dodged", "i": hit["i"], "dmg": 0.0, "pos": hit["pos"], "lying": false})
+					f["pos"] = p1
+					continue
 				_impact(f, hit)
 			return false   # fremder Pfeil: bleibt zur Anzeige am Koerper stecken, ohne Wirkung (den Treffer meldet der Schuetze)
 		if terrain != null and p1.y <= terrain.height_at(p1.x, p1.z):
@@ -186,13 +191,13 @@ static func _seg_dist(p0: Vector3, p1: Vector3, c: Vector3) -> Array:
 	return [(p0 + d * u).distance_to(c), u]
 
 ## Naechster Treffer auf der Strecke p0 -> p1: {what, i, pos} oder {}.
-func _hit_test(p0: Vector3, p1: Vector3) -> Dictionary:
+func _hit_test(p0: Vector3, p1: Vector3, skip: int = -1) -> Dictionary:
 	var best := {}
 	var best_u := 2.0
 	if creatures != null:
 		for i in creatures.list.size():
 			var cr: Dictionary = creatures.list[i]
-			if cr["state"] == &"dead" or cr["state"] == &"hidden":
+			if i == skip or cr["state"] == &"dead" or cr["state"] == &"hidden":
 				continue
 			var hgt := 0.9
 			var r := HIT_R_CREATURE
@@ -235,9 +240,8 @@ func _impact(f: Dictionary, hit: Dictionary) -> void:
 	match what:
 		"creature":
 			if creatures.hub_mode:
-				hit_request.emit(i, dmg)   # der Hub entscheidet ueber Ausweichen und fuehrt die Lebenspunkte
-			else:
-				creatures.hit(i, dmg, f["start"], false)
+				hit_request.emit(i, dmg)   # der Hub entscheidet ueber Ausweichen (T161) und Felswurf und fuehrt die Lebenspunkte
+			# ohne Hub: Creatures.arrow_hit schon in _step (Ausweichen dort)
 		"pony":
 			ponies.arrow_hit(i)
 		"animal":
