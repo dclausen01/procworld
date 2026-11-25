@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# T153: Schattenwolf und Bergriese. Godot (tools/beast_check.gd) + Hub (procworld-server/tools/t153_test.py, Pflicht). Exit 1 bei FAIL.
+set -uo pipefail
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export GODOT_SILENCE_ROOT_WARNING=1
+mkdir -p renders
+godot --headless --path . --import >/dev/null 2>&1 || true
+exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"
+flock 9
+out=$(timeout "${RENDER_TIMEOUT:-600}" xvfb-run -a -s "-screen 0 1280x720x24" \
+  godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 \
+  --script res://tools/beast_check.gd 2>&1)
+rc=$?
+printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error"
+N1=$(printf '%s\n' "$out" | grep -c "^CHECK")
+RC=0
+{ [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || RC=1
+HUBT="$(cd .. && pwd)/procworld-server/tools/t153_test.py"
+if [ -f "$HUBT" ]; then
+  hout=$(timeout 300 python3 "$HUBT" 2>&1); hrc=$?
+  printf '%s\n' "$hout" | grep -E "^CHECK|^METRIC"
+  N2=$(printf '%s\n' "$hout" | grep -c "^CHECK")
+  { [ "$hrc" -eq 0 ] && ! printf '%s\n' "$hout" | grep -q "FAIL"; } || RC=1
+else
+  echo "FEHLT: $HUBT"; RC=1; N2=0
+fi
+echo "WOLF-RIESE-PRUEFUNGEN: Godot $N1 + Hub ${N2:-0} = $((N1 + ${N2:-0}))"
+[ "$RC" -eq 0 ] || { echo "BEAST-CHECK ROT"; exit 1; }
+echo "BEAST-CHECK OK"

@@ -33,7 +33,7 @@ const KEYS := [
 ]
 
 const SCREEN := [
-	{"name": "Herzen (oben)", "text": "Leben: drei Herzen. Treffer kosten eins (Steinlaeufer zwei), kurz danach bist du geschuetzt; ohne Treffer fuellen sie sich langsam auf."},
+	{"name": "Herzen (oben)", "text": "Leben: drei Herzen. Treffer kosten eins (Steinlaeufer, Waechter und Wolf zwei, Bergriese drei), kurz danach bist du geschuetzt; ohne Treffer fuellen sie sich langsam auf."},
 	{"name": "Kompass mit Norden", "text": "Band oben mit der Blickrichtung; N markiert Norden."},
 	{"name": "Minimap / Karte (M)", "text": "Zeigt, wo du schon warst (aufgedeckt) und die Punkte von Ruinen und Bauten."},
 	{"name": "Uhr und Jahreszeit", "text": "Tageszeit und Jahreszeit; ein Tag dauert 60 Minuten, eine Jahreszeit drei Tage."},
@@ -41,6 +41,8 @@ const SCREEN := [
 	{"name": "Windpfeil (nur mit Windstein)", "text": "Oben rechts: Windrichtung und Staerke."},
 	{"name": "Zutraulichkeit (Pony)", "text": "Beim Zielen auf ein Pony: wie sehr es dir traut. Ab 0,6 und 5 Gaben kannst du aufsteigen."},
 	{"name": "Lebensbalken ueber Kreaturen", "text": "Erscheint in der Naehe; jeder Abschnitt ist ein Axttreffer."},
+	{"name": "Roter Ring am Boden", "text": "Ein Bergriese holt aus: 1,5 s spaeter trifft sein Schlag jeden im Ring (6 m), auch hinter dem Schild. Raus aus dem Ring!"},
+	{"name": "Schattenwolf (nur nachts)", "text": "Tags nicht zu sehen. Er verliert deine Spur, wenn du durch tiefes Wasser (ab 1,5 m) gehst - nach 3 s gibt er auf."},
 	{"name": "Materialzeile oben links", "text": "Holz, Stein, Faser, Wachs (und Harz, Honig) im Gepaeck."},
 	{"name": "Hotbar unten", "text": "Die Bauplaene 1 - 9; ein Schloss heisst: noch gesperrt (Werkbank oder Fundstueck noetig)."},
 	{"name": "Hand unten rechts", "text": "[Q] zeigt, was du in der Hand haelst."},

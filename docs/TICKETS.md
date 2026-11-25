@@ -4465,6 +4465,8 @@ Abnahme:
 - Riese: 40 Lebenspunkte, mit 14 Axttreffern besiegt (Zählung im Bericht).
 - Render `104_schattenwolf`, `105_bergriese`.
 
+**T153-Entscheid (Dennis, 25.11.2026):** Die Ringe skalieren mit der Weltgroesse. In der kleinen Welt liegt das fernste Land bei ~750 m, die Ringe 1100–1800 m / > 1800 m gaebe es dort nicht. Deshalb: Wolf im aeusseren Drittel des Landes, Riese ganz aussen (fernste ~10 % der Landflaeche); in einer Welt mit Land ab 1900 m gelten die Meter aus dem Katalog.
+
 ## T154 — Vier Farbvarianten je Gegnertyp
 
 Dieselbe Geometrie, vier Materialfarben und eine Wertetabelle:
@@ -4730,3 +4732,15 @@ Abnahme:
   - Hub: Leben 6 -> 4,5 -> 1,5 bei Anna und Ben gleich, 5 / 0,7 / 0 / kein Wert abgelehnt, 310 m abgelehnt, Hieb aus 10 m bleibt abgelehnt, zu schneller Pfeil abgelehnt, Schussfolge begrenzt;
   - Koop (zwei Spiel-Clients): Anna trifft, Leben bei Anna und Ben **3,0 / 3,0** (Abweichung 0), Pfeilflug bei Ben sichtbar, **Startpunkt-Abweichung 0,005 m**, Bens Anzeige prueft keine Treffer; Gegenprobe Fehlschuss aendert nichts. Render `103_bogen`.
 - Spickzettel: linke Maustaste mit Bogen, vier neue Meldungen (`cheat_sheet_check` gruen).
+
+### T153 — Umsetzung (Schattenwolf und Bergriese, 25.11.2026)
+- Lage (`Creatures.beast_bands` / `generate_beasts`): Land wird nach Entfernung zum Start sortiert; **Wolf 67.–90. Perzentil, Riese die fernsten 10 %**, ab 1900 m fernstem Land die Meter aus dem Katalog. Seed 1337 (kleine Welt, fernstes Land 765 m): Wolfsring 500–596 m, 4 Woelfe bei 505/572/526/538 m; Riesenring ab 596 m, 2 Riesen bei 608/634 m (die hoechsten Stellen zuerst: 113 m und 60 m). Je Art mindestens 80/150 m auseinander, 40 m weg von Ruinen.
+- **Schattenwolf** (Leben 8): tags `hidden` — nicht zu sehen (Massstab 0), nicht zu treffen (Hieb, Pfeil; Hub: „nicht zu sehen“), kein Aggro, steht an seinem Platz. Nachts Aggro ab **22 m**, Jagdtempo **5,0 m/s**, Biss nach 0,35 s im Kegel **2,2 m** (halber Winkel 45°), **2 Schaden**, alle 1,5 s; Schild frontal blockt. **Spur:** gerät der Spieler in Wasser von mindestens **1,5 m** Tiefe, laeuft eine Frist von **3 s** (sie laeuft weiter, auch wenn er wieder herauskommt, und auch waehrend eines Bisses); danach kehrt der Wolf heim und beachtet ihn auf dem Heimweg nicht. Fluesse gibt es im Spiel nicht (Meer und Seen); der Hub kennt kein Gelaende, der Client meldet `dw` (tiefes Wasser) in `pos`.
+- **Bergriese** (Leben 40, Tempo **0,8 m/s**, Massstab 2,4): wittert auf **25 m** (Tag und Nacht), holt bei 4 m aus: **Vorwarnung 1,5 s** (Arme hoch, roter Ring 6 m am Boden), dann **Flaechenschlag 3 Schaden auf alle im 6-m-Radius** — das Schild hilft nicht. Geht durch Wasser (Hub-Raster: Wasser begehbar), steigt steiler, meidet kein Licht, wankt nicht (kein Rueckstoss). Danach 0,8 s Erholung, 2 s Pause.
+- **Abweichung vom Ticket:** „40 Lebenspunkte, mit 14 Axttreffern besiegt“ passt nicht zusammen — die Axt macht 2 (T61), 40 brauchen **20 Axthiebe**. 14 sind es mit **vollen Pfeiltreffern** (3). Die Axt bleibt bei 2 (daran haengen alle anderen Gegner); bitte sagen, wenn der Riese weniger Leben haben oder die Axt mehr machen soll.
+- Spickzettel: roter Ring und Schattenwolf unter Anzeigen, Herzen mit den neuen Schadenswerten.
+- **Nebenbefund, behoben (Hub):** Trat ein zweiter Spieler bei, bevor das `creature_init` des ersten im Hub war, hatte sein welcome noch keine Kreaturen; sein eigenes `creature_init` verwarf der Hub stillschweigend — er sah Kreaturen erst in der Naehe einer aktiven. Jetzt bekommt der Nachzuegler den vollen Stand (`creatures full`). Aufgefallen als Wackler in `bow_hub_check` (der Export ist mit 27 Kreaturen 243 ms / 28 KB, das Fenster wurde groesser); belegt in `t153_test`.
+- Pruefung `tools/beast_check.sh` = `beast_check.gd` + `procworld-server/tools/t153_test.py` (Pflicht), **Godot 22 + Hub 14 = 36 Pruefungen**, alle gruen. Regression gruen (test, cheat_sheet, creature/creature_attack/creature_hub, shield, runner, guard, bow, finds, modal, hub_world, pony_hub, t133/t149/t150/t151/t152, hub_test):
+  - Wolf tags 60 s in 15 m: **0 Angriffe**, unsichtbar, nicht treffbar; nachts 23 m kein Aggro, 21 m Aggro; Tempo **5,00 m/s** (Hub 5,00); Biss 3 -> 1 Herz;
+  - Spur: Tiefwasser (2,9 m) -> Verfolgung endet nach **3,02 s** (Hub mit `dw` 3,14 s); Gegenproben Flachwasser 0,7 m und trocken: 6 s ohne Ende; Spieler nach 0,5 s wieder an Land: trotzdem nach 3 s; heim 14,9 -> 8,5 m in 2 s;
+  - Riese: 26 m nichts, 24 m Aggro (auch tags); Tempo **0,80 m/s**; Vorwarnung **1,50 s** (Hub 1,51 s), Ring sichtbar; Schlag 3 -> 0 Herzen **mit Schild oben**; Gegenprobe 7 m beim Schlag: nichts; im Wasser (0,8 m tief) nach 8,5 s; 40 Leben = 20 Axthiebe / 14 volle Pfeile; Hub: **beide Clients im 6-m-Radius verlieren** (Anna mit Schild), Ben in 7 m nichts. Renders `104_schattenwolf` (nachts am Wasser), `105_bergriese` (Vorwarnung mit Ring).

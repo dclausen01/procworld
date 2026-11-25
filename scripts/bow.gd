@@ -192,10 +192,19 @@ func _hit_test(p0: Vector3, p1: Vector3) -> Dictionary:
 	if creatures != null:
 		for i in creatures.list.size():
 			var cr: Dictionary = creatures.list[i]
-			if cr["state"] == &"dead":
+			if cr["state"] == &"dead" or cr["state"] == &"hidden":
 				continue
-			var hgt := 0.5 if Creatures.is_runner(cr) else (1.2 if Creatures.is_guard(cr) else 0.9)
-			var r := HIT_R_CREATURE * (1.4 if Creatures.is_guard(cr) else 1.0)
+			var hgt := 0.9
+			var r := HIT_R_CREATURE
+			match Creatures.kind_of(cr):
+				&"runner", &"wolf":
+					hgt = 0.5
+				&"guard":
+					hgt = 1.2
+					r *= 1.4
+				&"giant":
+					hgt = 2.2
+					r *= 2.2
 			for k in 2:   # Koerper als zwei Kugeln (unten/oben)
 				var c: Vector3 = (cr["pos"] as Vector3) + Vector3(0, hgt * (0.6 + 0.8 * k), 0)
 				var sd := _seg_dist(p0, p1, c)
