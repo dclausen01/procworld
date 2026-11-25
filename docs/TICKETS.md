@@ -5626,3 +5626,26 @@ Zu tun:
 
 Die Geometrie aus T167 ist in Ordnung und bleibt unverändert (Halsüberlappung
 +0,352 m stehend, +0,211 m grasend, keine Flächenpaare unter 2 mm).
+
+
+### T167-Nachtrag (25.11.2026) — die Flackerprobe selbst ist noch nicht bestanden
+
+Im Lauf von 23:15 steht der Messwert, aber die Prüfzeile kam nie dran, weil der
+Lauf vorher an der lokalen Sattel-Zeile abbrach (siehe T169-Nachtrag). Der Wert ist
+außerdem **grenzwertig schlecht**:
+
+```
+[hub] flackerprobe stehend:  0,201 %  (Grenze: < 0,200 %)
+[hub] flackerprobe nach dem Ritt: 0,042 %
+```
+
+Zu tun:
+- Der Lauf muss bis zur Zeile `T167 Flackerprobe … < 0,2 %` kommen und dort **grün**
+  sein (rc=0 insgesamt).
+- Steht der Wert weiter bei 0,201 %, ist die Ursache zu finden — nicht die Grenze
+  zu verschieben. Verdächtig: die Hub-Stellung erreicht das Pony weiter mit einer
+  kleinen Verzögerung (stehend vor dem Ritt), oder der Mähnenkamm/Sattel erzeugt
+  Kantenflackern. Messwert und Ursache in den Bericht.
+- **Gegenprobe:** nach dem Ritt ist der Wert bereits 0,042 % — ein Unterschied von
+  Faktor 5 zwischen „gerade beigetreten" und „geritten" ist selbst ein Hinweis, dem
+  nachzugehen ist.
