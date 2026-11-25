@@ -216,9 +216,10 @@ static func base_hp(kind: StringName) -> int:
 static func max_hp(cr: Dictionary) -> float:
 	return snappedf(float(base_hp(cr.get("kind", &""))) * float(VARIANTS[int(cr.get("var", 1))]["hp"]), 0.1)
 
-## Schaden mit Variante (T154): ganze Herzen, mindestens 1.
+## Schaden in VIERTELN (T158) mit Variante (T154): Grundschaden in Herzen x 4 x Faktor, auf das naechste Viertel gerundet, mindestens 1.
+## Nachtkreatur 4, Steinlaeufer/Waechter/Wolf 8, Riese 12 Viertel (Variante B); z. B. A 0,7 x 4 = 2,8 -> 3, D 1,6 x 8 = 12,8 -> 13.
 static func dmg_of(cr: Dictionary, base: int) -> int:
-	return maxi(1, roundi(float(base) * float(VARIANTS[int(cr.get("var", 1))]["dmg"])))
+	return maxi(1, roundi(float(base * Vitals.QUARTERS) * float(VARIANTS[int(cr.get("var", 1))]["dmg"])))
 
 static func variant_name(cr: Dictionary) -> String:
 	return VARIANTS[int(cr.get("var", 1))]["name"]

@@ -137,6 +137,8 @@ func setup(inv: Inventory, b: Builder, p: PlayerController, g: Gathering = null)
 		add_child(_hearts)
 		_hearts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
 		_hearts.offset_top = 12.0
+		_hearts.offset_left -= 34.0   # T158/T159: ein Platz mehr nach links (das vierte Herz waechst nach links; drei Herzen stehen wie bisher)
+		_hearts.offset_right = _hearts.offset_left + 4 * 34.0
 		vitals.changed.connect(func(): _hearts.queue_redraw())
 	_hand_label = Label.new()   # T59: Handplatz im HUD (unten rechts)
 	_hand_label.name = "HandSlot"
@@ -904,24 +906,45 @@ func _input(event: InputEvent) -> void:
 
 # ---------------------------------------------------------------- Zeichnen
 
-## T60: Herzen: gefuellt = noch da, Umriss = verloren.
+## T60/T158: Herzen mit Viertelfuellung: jedes Herz fuellt sich von unten nach oben (0, 1/4, 1/2, 3/4, voll; je Viertel ein Viertel der Hoehe), dunkler
+## Grund = verloren. Anzahl = vitals.max_hearts (T159: vier). `pulse` > 0 laesst die Herzen kurz rot pulsieren (T160).
 class HeartsBar extends Control:
 	var vitals: Vitals
+	var pulse := 0.0
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(Vitals.MAX_HEARTS * 34.0, 30.0)
+		custom_minimum_size = Vector2(4 * 34.0, 30.0)
+
+	func _process(delta: float) -> void:
+		if pulse > 0.0:
+			pulse = maxf(pulse - delta, 0.0)
+			queue_redraw()
+
+	static func heart_points(c: Vector2) -> PackedVector2Array:
+		return PackedVector2Array([c + Vector2(0, 12), c + Vector2(-13, -1), c + Vector2(-13, -7), c + Vector2(-8, -12), c + Vector2(-3, -12), c + Vector2(0, -8), c + Vector2(3, -12), c + Vector2(8, -12), c + Vector2(13, -7), c + Vector2(13, -1)])
+
+	## Fuellung (0..1) des Herzens i bei q Vierteln.
+	static func fill_of(i: int, q: int) -> float:
+		return clampf(float(q - i * Vitals.QUARTERS) / Vitals.QUARTERS, 0.0, 1.0)
 
 	func _draw() -> void:
 		if vitals == null:
 			return
-		for i in Vitals.MAX_HEARTS:
-			var c := Vector2(17.0 + i * 34.0, 15.0)
-			var pts := PackedVector2Array([c + Vector2(0, 12), c + Vector2(-13, -1), c + Vector2(-13, -7), c + Vector2(-8, -12), c + Vector2(-3, -12), c + Vector2(0, -8), c + Vector2(3, -12), c + Vector2(8, -12), c + Vector2(13, -7), c + Vector2(13, -1)])
-			if i < vitals.hearts:
-				draw_colored_polygon(pts, Color(0.88, 0.18, 0.22))
-				draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.45, 0.05, 0.08), 2.0)
-			else:
-				draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.75, 0.75, 0.78, 0.7), 2.0)
+		var n := vitals.max_hearts
+		var x0 := size.x - n * 34.0   # rechtsbuendig: rechts daneben beginnt die Hinweiszeile
+		var red := Color(0.88, 0.18, 0.22).lerp(Color(1.0, 0.55, 0.5), clampf(pulse / 0.6, 0.0, 1.0) * absf(sin(pulse * 18.0)))
+		for i in n:
+			var c := Vector2(x0 + 17.0 + i * 34.0, 15.0)
+			var pts := heart_points(c)
+			var amber := i >= Vitals.MAX_HEARTS   # T159: das vierte Herz (Bernstein)
+			draw_colored_polygon(pts, Color(0.16, 0.08, 0.09, 0.55))   # leerer Grund
+			var fr := fill_of(i, vitals.quarters)
+			if fr > 0.0:
+				var top := c.y + 12.0 - 24.0 * fr   # Herz reicht von c.y-12 bis c.y+12
+				var clip := PackedVector2Array([Vector2(c.x - 20, top), Vector2(c.x + 20, top), Vector2(c.x + 20, c.y + 20), Vector2(c.x - 20, c.y + 20)])
+				for part in Geometry2D.intersect_polygons(pts, clip):
+					draw_colored_polygon(part, Color(0.95, 0.62, 0.12) if amber else red)
+			draw_polyline(pts + PackedVector2Array([pts[0]]), (Color(0.55, 0.32, 0.05) if amber else Color(0.45, 0.05, 0.08)) if fr > 0.0 else Color(0.75, 0.75, 0.78, 0.7), 2.0)
 
 class MaterialIcon extends Control:
 	var material_id: StringName = &"wood"

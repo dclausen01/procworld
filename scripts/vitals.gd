@@ -1,49 +1,84 @@
 class_name Vitals
 extends RefCounted
 
-## T60: Herzen des Spielers. Drei Herzen; Treffer kosten eins (danach kurze Unverwundbarkeit), ohne Treffer fuellen sie sich langsam auf.
-## Bei null Herzen kommt `fainted` (Ohnmacht): die Welt setzt den Spieler an den Startpunkt zurueck und ruft restore(); das Inventar bleibt
-## unberuehrt (Vitals kennt es gar nicht). Zeit laeuft nur ueber advance(dt).
+## T60/T158: Leben des Spielers in VIERTELN: ein Herz = 4 Viertel, drei Herzen = 12 Viertel (mit dem Bernsteinherz, T159, vier Herzen = 16).
+## Treffer kosten Viertel (Werte je Gegner und Variante: Creatures.dmg_of); danach kurze Schonzeit (gilt nur fuer einzelne Treffer, nicht fuer
+## andauernden Schaden wie kaltes Wasser, T160: drain). Ohne Treffer fuellen sich die Viertel langsam auf. Bei 0 kommt `fainted` (Ohnmacht): die Welt
+## setzt den Spieler an den Startpunkt zurueck und ruft restore(); das Inventar bleibt unberuehrt (Vitals kennt es gar nicht). Zeit nur ueber advance(dt).
 
 signal changed
 signal fainted
 
-const MAX_HEARTS := 3
+const QUARTERS := 4          ## Viertel je Herz
+const MAX_HEARTS := 3        ## Grundausstattung (ohne Bernsteinherz)
 const INVULN_S := 1.0        ## Schonzeit nach einem Treffer
-const REGEN_DELAY_S := 15.0  ## so lange ohne Treffer, bevor Herzen nachwachsen
-const REGEN_EVERY_S := 20.0  ## danach ein Herz je so viele Sekunden
+const REGEN_DELAY_S := 15.0  ## so lange ohne Treffer, bevor Viertel nachwachsen
+const REGEN_EVERY_S := 5.0   ## danach ein Viertel je so viele Sekunden (ein Herz in 20 s wie bisher)
 
-var hearts := MAX_HEARTS
+var max_hearts := MAX_HEARTS   ## T159: 4 mit Bernsteinherz
+var quarters := MAX_HEARTS * QUARTERS
 var invuln := 0.0
 var since_hit := 1e9
 var _regen := 0.0
 
-## Ein Treffer. Gibt true, wenn er zaehlte (nicht waehrend der Schonzeit).
-func damage(n: int = 1) -> bool:
-	if invuln > 0.0 or hearts <= 0:
+## Abgeleitet: angefangene Herzen (aufgerundet). Setzen setzt ganze Herzen (Pruefstand: auffuellen).
+var hearts: int:
+	get:
+		return ceili(float(quarters) / QUARTERS)
+	set(v):
+		quarters = clampi(v * QUARTERS, 0, max_quarters())
+		changed.emit()
+
+func max_quarters() -> int:
+	return max_hearts * QUARTERS
+
+## Ein Treffer von `n` Vierteln. Gibt true, wenn er zaehlte (nicht waehrend der Schonzeit).
+func damage(n: int = QUARTERS) -> bool:
+	if invuln > 0.0 or quarters <= 0 or n <= 0:
 		return false
-	hearts = maxi(hearts - n, 0)
+	_take(n)
 	invuln = INVULN_S
+	return true
+
+## T160: andauernder Schaden (z. B. kaltes Wasser): laeuft an der Schonzeit vorbei und setzt keine; setzt das Nachwachsen zurueck. true, wenn abgezogen.
+func drain(n: int = 1) -> bool:
+	if quarters <= 0 or n <= 0:
+		return false
+	_take(n)
+	return true
+
+func _take(n: int) -> void:
+	quarters = maxi(quarters - n, 0)
 	since_hit = 0.0
 	_regen = 0.0
 	changed.emit()
-	if hearts <= 0:
+	if quarters <= 0:
 		fainted.emit()
-	return true
 
 func restore() -> void:
-	hearts = MAX_HEARTS
+	quarters = max_quarters()
 	invuln = 0.0
 	since_hit = 1e9
 	_regen = 0.0
 	changed.emit()
 
+## T159: Hoechstzahl der Herzen aendern (vierte Herz), aufgefuellt.
+func set_max_hearts(n: int) -> void:
+	max_hearts = n
+	restore()
+
 func advance(dt: float) -> void:
 	invuln = maxf(invuln - dt, 0.0)
+	var before := since_hit
 	since_hit += dt
-	if hearts > 0 and hearts < MAX_HEARTS and since_hit >= REGEN_DELAY_S:
-		_regen += dt
-		if _regen >= REGEN_EVERY_S:
-			_regen = 0.0
-			hearts += 1
+	if quarters > 0 and quarters < max_quarters() and since_hit >= REGEN_DELAY_S:
+		_regen += minf(dt, since_hit - maxf(before, REGEN_DELAY_S))   # nur die Zeit nach der Wartefrist zaehlt (auch bei grossen Schritten)
+		var grew := false
+		while _regen >= REGEN_EVERY_S - 1e-6 and quarters < max_quarters():
+			_regen -= REGEN_EVERY_S
+			quarters += 1
+			grew = true
+		if grew:
 			changed.emit()
+	else:
+		_regen = 0.0

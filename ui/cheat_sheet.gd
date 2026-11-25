@@ -33,7 +33,7 @@ const KEYS := [
 ]
 
 const SCREEN := [
-	{"name": "Herzen (oben)", "text": "Leben: drei Herzen. Treffer kosten eins (Steinlaeufer, Waechter und Wolf zwei, Bergriese drei), kurz danach bist du geschuetzt; ohne Treffer fuellen sie sich langsam auf."},
+	{"name": "Herzen (oben)", "text": "Leben: drei Herzen zu je vier Vierteln (das Herz fuellt sich von unten). Treffer kosten Viertel: Nachtkreatur 4, Steinlaeufer, Waechter und Wolf 8, Bergriese 12 - dunkle Varianten mehr, blasse weniger. Kurz nach einem Treffer bist du geschuetzt; 15 s ohne Treffer waechst alle 5 s ein Viertel nach."},
 	{"name": "Kompass mit Norden", "text": "Band oben mit der Blickrichtung; N markiert Norden."},
 	{"name": "Minimap / Karte (M)", "text": "Zeigt, wo du schon warst (aufgedeckt) und die Punkte von Ruinen und Bauten."},
 	{"name": "Uhr und Jahreszeit", "text": "Tageszeit und Jahreszeit; ein Tag dauert 60 Minuten, eine Jahreszeit drei Tage."},

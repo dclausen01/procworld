@@ -147,8 +147,8 @@ func _initialize() -> void:
 				cs._wolf_step(i, cr, 1.0 / 60.0, pp, 1.0, Vector2(1, 0), false)
 			else:
 				cs._attack_step(i, cr, 1.0 / 60.0, pp)
-			var got: int = 3 - w.vitals.hearts
-			var want := Creatures.dmg_of(cr, 1 if k == &"" else Creatures.W_DAMAGE)
+			var got: int = w.vitals.max_quarters() - w.vitals.quarters   # T158: Viertel
+			var want := mini(Creatures.dmg_of(cr, 1 if k == &"" else Creatures.W_DAMAGE), 12)
 			row.append("%s %d" % [Creatures.VARIANTS[v]["name"], got])
 			dmg_ok = dmg_ok and got == want
 		cr["state"] = &"dead"
@@ -157,8 +157,8 @@ func _initialize() -> void:
 	for k in KINDS:
 		var base := {&"": 1, &"runner": Creatures.R_DAMAGE, &"guard": Creatures.G_DAMAGE, &"wolf": Creatures.W_DAMAGE, &"giant": Creatures.GI_DAMAGE}[k] as int
 		calc.append("%s %s" % [KIND_NAME[k], str(range(4).map(func(v): return Creatures.dmg_of({"var": v}, base)))])
-	print("METRIC schaden_gemessen %s; Tabelle (Herzen, gerundet, mind. 1) %s" % [" | ".join(dmg_rows), ", ".join(calc)])
-	check("T154 Schaden je Variante gemessen (Nachtkreatur 1/1/1/2, Wolf 1/2/3/3)", dmg_ok, "")
+	print("METRIC schaden_gemessen in Vierteln %s; Tabelle (Viertel, gerundet, mind. 1) %s" % [" | ".join(dmg_rows), ", ".join(calc)])
+	check("T154/T158 Schaden je Variante gemessen in Vierteln (Nachtkreatur 3/4/5/6, Wolf 6/8/10/12 - D 13 auf die vorhandenen 12 begrenzt)", dmg_ok, "")
 
 	# --- Pixelprobe: je Typ vier Fassungen nebeneinander ---
 	cs.visible = false

@@ -4793,6 +4793,15 @@ Abnahme:
   Variante A (0,7×) macht 3 Viertel (Werte im Bericht).
 - `test.sh` grün, alle Prüfskripte, die „3 Herzen" annehmen, sind angepasst.
 
+### T158 — Umsetzung (Herzen in Vierteln, 25.11.2026)
+- `Vitals` fuehrt `quarters` (12; `max_hearts` 3, mit T159 4) statt `hearts`; `hearts` gibt es nur noch abgeleitet (angefangene Herzen, aufgerundet). `damage(n)` in Vierteln mit Schonzeit 1 s; `drain(n)` fuer andauernden Schaden (T160) laeuft an der Schonzeit vorbei. Nachwachsen nach 15 s ohne Treffer **1 Viertel je 5 s** (auch bei grossen Zeitschritten korrekt angerechnet). Ohnmacht bei 0, danach voll.
+- Schaden (`Creatures.dmg_of`): Grundschaden in Herzen x 4 x **Schadensfaktor der T154-Variante**, auf das naechste Viertel gerundet, mindestens 1. Die T154-Faktoren gelten unveraendert (A 0,7 / B 1,0 / C 1,3 / D 1,6 auf den Schaden; 0,7 / 1,0 / 1,4 / 2,0 auf die Leben der Gegner). Viertel je Variante A/B/C/D: Nachtkreatur 3/4/5/6, Steinlaeufer/Waechter/Wolf 6/8/10/13, Bergriese 8/12/16/19.
+- **Zwei Stellen im Ticket passen nicht zur Wertetabelle** (umgesetzt nach der Tabelle, bitte pruefen):
+  - „ein Waechtertreffer -> **8** Viertel“: ein Waechter macht 8 Viertel, also **12 -> 4**.
+  - „Variante D (2,0x) beim Wolf macht 16 Viertel“: 2,0x ist bei D der Faktor auf die **Leben**; auf den **Schaden** wirkt 1,6x -> 8 x 1,6 = 12,8 -> **13 Viertel**, an den vorhandenen 12 begrenzt. (Mit 2,0x waeren es 16 — das wuerde die T154-Tabelle aendern.)
+- Anzeige (`HeartsBar`): jedes Herz fuellt sich von unten (je Viertel ein Viertel der Hoehe), dunkler Grund = verloren; rechtsbuendig, ein viertes Herz waechst nach links (vorher haette ein breiterer Balken das dritte Herz unter die Tasten-Hinweiszeile geschoben — in der Pruefung aufgefallen). Spickzettel: Herzen-Eintrag mit Vierteln.
+- Pruefung `tools/hearts_check.sh` (13 Pruefungen, gruen; Regression gruen: test, cheat_sheet, variant, creature/creature_attack/creature_hub, shield, runner, guard, beast, bow, finds, modal, hub_world, pony_hub): echter Waechterschlag 12 -> 4; fuenf Treffer mit 1 s Abstand: [4, 0, 0, 0, 0], **Ohnmacht genau einmal**; Schonzeit 0,5 s: 8 (zweiter Treffer zaehlt nicht), Gegenprobe 1,5 s: 4; Nachwachsen 4 Viertel: 15 s nichts, dann 20 s:5, 25 s:6, 30 s:7, 35 s:**8** (+4); Anzeige rote Pixel 12/9/6/3/1 Viertel: 1008 / 692 / 446 / 252 / 20 (monoton), ein Herz mit 1 Viertel 20 von 336 Pixeln, ein halbes 110 von 336; Wolf D 13 -> 0, Nachtkreatur A 3. `test.sh` gruen (Vitals-Tests auf Viertel umgestellt), `variant_check` misst den Schaden jetzt in Vierteln.
+
 ## T159 — Bernsteinherz: ein Fundstück für das vierte Herz
 
 Ein einmaliges Fundstück, das **dauerhaft ein viertes Herz** gibt (also 16 Viertel).
