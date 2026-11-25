@@ -5316,3 +5316,82 @@ Abnahme (Messung):
   zweite Client dasselbe (`pfeed`/`pstate` prüfen).
 - `pony_check`, `pony_feed_check`, `pony_ride_check` an die neuen Zahlen angepasst
   und grün.
+
+
+## T170 — Der Flugdrache wird ein Delta: dreieckig und schöner
+
+Wunsch (Dennis, 25.11.2026): „Der Drachen könnte noch etwas schöner aussehen, auch
+dreieckig."
+
+Heute ist der Drachen eine Kiste mit Flügelbalken. Er soll ein **Deltaflügel** sein —
+zwei dreieckige Segelflächen, in der Aufsicht ein Dreieck mit der Spitze vorn.
+
+Aufbau (Kästchen und **Dreiecksflächen**, keine Textur, keine fremden Modelle):
+- zwei **Dreieckssegel** links und rechts vom Kiel, Spitze vorn, Hinterkante gerade
+  (Aufsicht: ein großes Dreieck, Spannweite 3,2 m, Länge 2,4 m),
+- **Kielbalken** und zwei **Holme** (dunkles Holz), Segel in hellem Tuch (zwei
+  Farbtöne, Vorderkante leicht dunkler als Saum),
+- **Steuerbügel** als Trapez unter dem Segel, Spieler hängt daran (Haltegriff sichtbar),
+- **Seitenflosse** hinten oben (kleines Dreieck),
+- **Wölbung:** Die Segel sind nicht flach, sondern leicht nach oben gewölbt
+  (zwei Knickpunkte je Seite), damit Licht und Schatten Form zeigen,
+- im Flug: Segel neigen sich mit der Kurve (Roll ±12°), Spitzen federn leicht
+  (2° Schwingung), Kiel zeigt die Fahrtrichtung.
+
+Abnahme:
+- **Dreieck in der Aufsicht (Pixelprobe, Kamera senkrecht von oben):** Breite bei
+  25 % der Flügellänge **≥ 90 %** der größten Spannweite, bei 75 % **≤ 55 %**,
+  bei 95 % **≤ 20 %** — das ist die messbare Definition von „dreieckig".
+- Spannweite 3,2 m ±0,1, Flügellänge 2,4 m ±0,1 (aus der Laufzeit).
+- Segelfläche ist nicht flach: mindestens zwei sichtbare Knickkanten (Pixelprobe:
+  mindestens drei Helligkeitsstufen auf dem Segel).
+- Kein Durchscheinen von unten (Rückseite sichtbar, kein Loch im Segel).
+- Flugverhalten unverändert: `glider_flight_check` rc=0 mit denselben Werten
+  (Gleitzahl 8/12, 901 m in 60 s), `glider_check` grün.
+- Render `122_drache_delta` (Aufsicht, Schrägansicht, im Flug mit Kurve).
+
+## T171 — E macht nicht mehr alles: ein Vermittler für „benutzen"
+
+Befund (Dennis, 25.11.2026): „Das Handling per E ist schwierig, weil man damit ja
+auch mit anderen Elementen interagiert."
+
+Ursache im Code: **sechs Stellen** greifen unabhängig auf `KEY_E`
+(`boats.gd:213`, `glider.gd:132`, `loot.gd:130`, `pony_interact.gd`, die Ruinen in
+`pois.gd`, `gathering.gd` für die Ernte). Wer gewinnt, hängt an der Knotenreihenfolge
+und daran, wer zuerst `set_input_as_handled()` ruft — für den Spieler ist das
+unvorhersehbar.
+
+Lösung: **ein Vermittler** (`Interact`), der jede Runde alle Angebote einsammelt und
+genau **eines** ausführt:
+- Jede Quelle meldet ein Angebot: `{text, prio, winkel, distanz, tun}` —
+  z. B. „Pony füttern", „Aufsteigen", „Drachen aufnehmen", „Boot einsteigen",
+  „Fundstück nehmen", „Beute nehmen", „Ernten".
+- Auswahl: **kleinster Winkel zum Fadenkreuz** (das, was man ansieht), bei
+  Gleichstand die kürzere Distanz. Nur Angebote in Reichweite und im Blickfeld
+  (±35°) kommen überhaupt in Frage.
+- **Ein Hinweis im Bild:** genau der Text des Gewinners, direkt am Fadenkreuz
+  („E — Pony füttern"). Es gibt nie zwei Hinweise gleichzeitig.
+- `E` führt **nur** den Gewinner aus und markiert die Taste als erledigt; alle
+  anderen Quellen bekommen in dieser Runde nichts. Kein Doppel-Effekt mehr.
+- Ist kein Angebot da, tut `E` **nichts** (keine Meldung, kein Fehler).
+- Halten für die Ernte bleibt: Halten auf einem Ernteangebot startet die Ernte,
+  Loslassen beendet sie (kein Konflikt mit einmaligem `E`).
+- Der Spickzettel (T157) bekommt die neue Zeile „E — benutzt, was im Fadenkreuz
+  steht".
+
+Abnahme (Eingabeebene, jede mit Gegenprobe):
+- **Drei Angebote in Reichweite** (Pony, liegender Drache, Beute) — je nach Blick:
+  - Pony ansehen → Hinweis „Pony", `E` füttert/öffnet die Auswahl, Drache und Beute
+    **unberührt** (Zustände vorher/nachher im Bericht);
+  - Drache ansehen → nur der Drache wird aufgenommen;
+  - Beute ansehen → nur die Beute wandert ins Gepäck.
+- Blick um **30°** drehen wechselt den Hinweis (Pixelprobe auf den Hinweistext).
+- Zwei Angebote fast gleichauf (Winkel 4° gegen 6°): das nähere am Fadenkreuz
+  gewinnt (Bericht mit beiden Winkeln).
+- Leerer Blick, `E` gedrückt: **0** Effekte, keine Meldung.
+- Boot: am Ufer mit Boot und Beute in Reichweite → Blick aufs Boot steigt ein,
+  Blick auf die Beute nimmt sie; im Boot steuert `E` weiter aus (Gegenprobe).
+- Kein doppelter Verbrauch: nach `E` auf ein Fundstück ist das Pony-Futter
+  unverändert (Zahlen im Bericht).
+- Alle bestehenden Prüfskripte grün (`pony_feed_check`, `pony_ride_check`,
+  `join_check`, `loot_check`, `test.sh`); Render `123_e_hinweis`.
