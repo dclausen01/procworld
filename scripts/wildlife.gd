@@ -52,6 +52,19 @@ func setup(field: HeightField, veg: Vegetation = null, bld: Builder = null, ru: 
 	builder = bld
 	ruins = ru
 
+## T152: Pfeiltreffer: das Tier flieht vor `from` (Wildtiere haben kein Leben: kein Tod, kein Loot). Gibt true, wenn es das Tier gibt.
+var scared := 0   ## Zahl der Pfeiltreffer (Pruefstand)
+const SCARE_S := 4.0   ## so lange flieht ein getroffenes Tier vom Schuetzen weg, auch wenn der weit weg steht
+func scare(i: int, from: Vector3) -> bool:
+	if i < 0 or i >= animals.size():
+		return false
+	var a: Dictionary = animals[i]
+	a["state"] = &"flee"
+	a["scared_t"] = SCARE_S
+	a["scared_from"] = Vector2(from.x, from.z)
+	scared += 1
+	return true
+
 # ---------------------------------------------------------------- Verteilung
 
 static func _h(seed_v: int, a: int, b: int, salt: int) -> float:
@@ -201,7 +214,13 @@ func advance(dt_frame: float, player: Vector3) -> void:
 		else:
 			a["acc"] = 0.0
 		var state: StringName = a["state"]
-		if dist < spec["flee_r"]:
+		var scared_now: bool = float(a.get("scared_t", 0.0)) > 0.0
+		if scared_now:   # T152: vom Pfeil getroffen: weg vom Schuetzen
+			a["scared_t"] = float(a["scared_t"]) - dt
+			var sf: Vector2 = a["scared_from"]
+			to_pl = sf - Vector2(pos.x, pos.z)
+			state = &"flee"
+		elif dist < spec["flee_r"]:
 			state = &"flee"
 		elif state == &"flee" and dist > spec["calm_r"]:
 			state = &"idle"

@@ -13,6 +13,8 @@ signal struck(damage: int)   ## Mitte eines Schlags (LMB): der Hieb trifft jetzt
 const TOOLS := {
 	&"axe": {"name": "Axt", "cost": {&"wood": 3, &"stone": 2}, "unlock": {"art": &"werkbank"}},
 	&"torch": {"name": "Fackel", "recipe": &"torch"},
+	## T152: Bogen. In der Hand: linke Maustaste halten spannt, loslassen schiesst (Bow). Pfeile stellt das Panel her (Bow.CRAFT_COST).
+	&"bow": {"name": "Bogen", "cost": {&"wood": 4, &"fiber": 2}, "unlock": {"art": &"werkbank"}},
 	## T72: Handlaterne. `carry`: wird getragen, nicht in die Hand genommen (kein Handplatz, nicht im Q-Wechsel); die Hand bleibt frei fuer die Axt.
 	## T78: Kletterausruestung (Steigeisen + Seil), getragen wie die Laterne: Flanken bis 65 Grad langsam erklimmbar (PlayerController.can_climb).
 	&"climbing": {"name": "Kletterausruestung", "cost": {&"stone": 3, &"fiber": 4, &"wood": 1}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "carry": true},
@@ -20,11 +22,11 @@ const TOOLS := {
 	&"shield": {"name": "Schild", "cost": {&"wood": 3, &"fiber": 1}, "unlock": {"art": &"start"}, "carry": true},
 	&"lantern": {"name": "Handlaterne", "cost": {&"wood": 2, &"fiber": 1, &"wax": 1}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "carry": true},   ## T62: kein eigenes Rezept, Kosten/Freischaltung kommen vom Bau-Rezept `torch` (data/recipes.gd)
 }
-const ORDER: Array[StringName] = [&"axe", &"torch"]
-const PANEL_ORDER: Array[StringName] = [&"axe", &"shield", &"lantern", &"climbing"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
+const ORDER: Array[StringName] = [&"axe", &"torch", &"bow"]
+const PANEL_ORDER: Array[StringName] = [&"axe", &"bow", &"shield", &"lantern", &"climbing"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
 const DAMAGE := {&"axe": 2, &"torch": 1}   ## T61: Schaden je Hieb (Kreatur: 6 Trefferpunkte)
 const SWING_S := 0.4                 ## Dauer eines Hiebs
-const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5}   ## groesster Ausschlag (rad) um die Querachse
+const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5, &"bow": 0.3}   ## groesster Ausschlag (rad) um die Querachse
 const HARVEST_BARE_S := 1.2          ## Ernten ohne Werkzeug (und mit der Fackel in der Hand)
 const HARVEST_AXE_S := {&"wood": 0.4, &"stone": 0.9, &"fiber": 0.6}   ## mit Axt je Art
 const TORCH_ENERGY := 1.4
@@ -59,6 +61,7 @@ var _lantern_light: OmniLight3D
 ## T149: Schild oben (RMB gehalten). Gesperrt: Werkzeugbenutzung, Rennen; Gehtempo SHIELD_SPEED (PlayerController).
 var shield_up := false
 var _shield: Node3D
+var bow: Bow   ## T152: von der Welt gesetzt
 
 func setup(inv: Inventory, b: Builder, cam: Camera3D) -> void:
 	inventory = inv
@@ -105,6 +108,8 @@ func cycle() -> StringName:
 func select(id: StringName) -> bool:
 	if id != &"" and not owned.has(id):
 		return false
+	if id != &"bow" and bow != null:
+		bow.cancel()
 	current = id
 	_apply()
 	changed.emit()
@@ -186,6 +191,8 @@ func set_shield(on: bool) -> void:
 	if on == shield_up:
 		return
 	shield_up = on
+	if on and bow != null:
+		bow.cancel()   # T152: Schild hoch bricht das Spannen ab
 	if _shield != null:
 		_shield.visible = on
 	if player != null:
@@ -234,6 +241,8 @@ func current_or_stowed() -> StringName:
 func advance(dt: float) -> void:
 	if shield_up and (swimming_now or blocked or (player != null and (player.riding_pony >= 0 or player.gliding or player.riding >= 0))):
 		set_shield(false)
+	if bow != null and bow.drawing and (current != &"bow" or blocked):
+		bow.cancel()   # T152: weggesteckt (Wasser, Sattel) oder Dialog: kein Spannen
 	if player != null:
 		update_water(player.swimming or (player.get("riding_pony") != null and player.riding_pony >= 0), dt)   # T132: im Sattel sind die Werkzeuge weggepackt wie beim Schwimmen
 	if _swing_t >= 0.0:
@@ -252,6 +261,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	if blocked:
 		if shield_up:
 			set_shield(false)
+		if bow != null:
+			bow.cancel()   # T152: ein Dialog bricht das Spannen ab (kein Schuss beim Schliessen)
+		return
+	if current == &"bow" and bow != null and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if not event.pressed:
+			if bow.release():   # T152: Loslassen schiesst
+				get_viewport().set_input_as_handled()
+			return
+		if not (builder != null and builder.active) and not shield_up and not swimming_now and (force_captured or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
+			bow.press()   # Spannen (ohne Pfeile: Meldung)
+			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Q:
 		cycle()
@@ -324,6 +344,25 @@ func _build_models() -> void:
 	torch.add_child(_flame_light)
 	_pivot.add_child(torch)
 	_models[&"torch"] = torch
+	# T152: Bogen: gebogener Stab (Teile entlang eines Kreisbogens gedreht), Sehne zum Spieler hin; der Pfeil liegt auf, solange gespannt wird
+	var bowm := Node3D.new()
+	bowm.name = "BowModel"
+	var wood := Color(0.50, 0.33, 0.18)
+	var arc_r := 0.55
+	for k in 7:
+		var a := (float(k) - 3.0) * 0.16
+		_box(bowm, Vector3(0, sin(a) * arc_r, -(1.0 - cos(a)) * arc_r * 1.6), Vector3(0.025, 0.1, 0.03), wood if k != 3 else wood.darkened(0.3))
+		(bowm.get_child(bowm.get_child_count() - 1) as Node3D).rotation.x = -a * 1.6
+	_box(bowm, Vector3(0, 0.0, 0.0), Vector3(0.006, 0.52, 0.006), Color(0.92, 0.92, 0.86))   # Sehne
+	var nock := Node3D.new()
+	nock.name = "NockedArrow"
+	_box(nock, Vector3(0, 0.0, -0.22), Vector3(0.015, 0.015, 0.5), Color(0.55, 0.40, 0.22))
+	_box(nock, Vector3(0, 0.0, -0.48), Vector3(0.03, 0.03, 0.05), Color(0.6, 0.62, 0.66))
+	nock.visible = false
+	bowm.add_child(nock)
+	bowm.rotation.z = 0.35   # schraeg gehalten
+	_pivot.add_child(bowm)
+	_models[&"bow"] = bowm
 	# T72: Handlaterne am Guertel (links unten im Bild), unabhaengig vom Handplatz
 	_lantern = Node3D.new()
 	_lantern.name = "Lantern"
@@ -374,3 +413,11 @@ func _pose() -> void:
 	_pivot.position = REST_POS + Vector3(0.0, -STOW_DROP * smoothstep(0.0, 1.0, _stow_phase), 0.0)
 	_pivot.scale = Vector3.ONE * 0.75
 	_pivot.rotation = REST_ROT + Vector3(-swing_angle(), 0.0, 0.0)
+	if _models.has(&"bow"):   # T152: Spannen zieht den Bogen zur Bildmitte und den Pfeil zurueck
+		var dfrac := bow.draw_frac() if bow != null and current == &"bow" else 0.0
+		var bm: Node3D = _models[&"bow"]
+		bm.get_node("NockedArrow").visible = bow != null and bow.drawing
+		(bm.get_node("NockedArrow") as Node3D).position = Vector3(0, 0, 0.25 * dfrac)
+		if current == &"bow" and bow != null and bow.drawing:
+			_pivot.position = REST_POS.lerp(Vector3(0.12, -0.16, -0.62), smoothstep(0.0, 1.0, minf(dfrac * 3.0, 1.0)))
+			_pivot.rotation = Vector3(0.0, 0.0, 0.0)

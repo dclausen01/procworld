@@ -8,7 +8,7 @@ extends Control
 
 const SLOTS := 9
 const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber", &"wax"]
-const MAT_NAMES := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall"}
+const MAT_NAMES := {&"arrow": "Pfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall"}
 const SEASONAL_MATS: Array[StringName] = [&"resin", &"honey", &"mushroom", &"ice"]   ## T76: Zusatzstoffe, im Panel getrennt von Holz/Stein/Faser
 const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30), &"wax": Color(0.95, 0.80, 0.30), &"resin": Color(0.85, 0.55, 0.15), &"honey": Color(1.0, 0.72, 0.10), &"mushroom": Color(0.72, 0.45, 0.30), &"ice": Color(0.65, 0.88, 1.0)}
 const COL_MISSING := Color(1.0, 0.38, 0.33)
@@ -480,6 +480,10 @@ func _refresh(force: bool) -> void:
 	_status.text = msg
 	if _hand_label != null:
 		_hand_label.text = "[Q] Hand: %s" % (hand.current_name() if hand != null else "leer")
+		if hand != null and hand.current == &"bow" and inventory != null:   # T152: Pfeile und Spannung
+			_hand_label.text += "  -  Pfeile: %d" % inventory.count(&"arrow")
+			if hand.bow != null and hand.bow.drawing:
+				_hand_label.text += "  -  Spannung %d %%" % int(round(hand.bow.draw_frac() * 100.0))
 		_hand_label.add_theme_color_override("font_color", COL_SELECT if hand != null and hand.current != &"" else COL_DIM)
 	var hint := {}
 	if pois != null and player != null:
@@ -688,6 +692,27 @@ func _build_tools_block() -> void:
 			_style_label(why, 13, COL_DIM if st["ok"] else COL_MISSING)
 			box.add_child(why)
 		_inv_box.add_child(box)
+	# T152: Pfeile (wiederholbar, ueberall, sobald ein Bogen da ist)
+	var abox := VBoxContainer.new()
+	abox.name = "Tool_arrows"
+	var ast := Bow.craft_state(inventory, hand.owned.has(&"bow"))
+	var abtn := Button.new()
+	abtn.name = "ToolBtn_arrows"
+	abtn.text = "%d Pfeile herstellen (2 Holz, 1 Faser) - im Gepaeck: %d" % [Bow.PER_CRAFT, inventory.count(&"arrow")]
+	abtn.disabled = not ast["ok"]
+	abtn.focus_mode = Control.FOCUS_NONE
+	abtn.pressed.connect(func():
+		if Bow.craft_arrows(inventory, hand.owned.has(&"bow")):
+			flash("%d Pfeile hergestellt" % Bow.PER_CRAFT)
+		_sig = ""
+		_refresh(true))
+	abox.add_child(abtn)
+	var awhy := Label.new()
+	awhy.name = "ToolReason_arrows"
+	awhy.text = "Baubar" if ast["ok"] else ast["reason"]
+	_style_label(awhy, 13, COL_DIM if ast["ok"] else COL_MISSING)
+	abox.add_child(awhy)
+	_inv_box.add_child(abox)
 
 ## Tech-Tree (T37): eine Spalte je Stufe (Kopf mit Titel und Zustand der Stufe, darunter die Rezepte in Listenreihenfolge).
 ## Knotennamen fuer Tests: Stage_<n>, GroupHeader_<n>, GroupStatus_<n>, Row_<id>, Name_<id>, Reason_<id>.

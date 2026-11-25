@@ -334,7 +334,7 @@ func apply_hub(entries: Array, full: bool = false) -> void:
 				_strike_pending[i] = 0.0
 		cr["state"] = st
 		cr["atk"] = atk
-		cr["hp"] = int(e[6])
+		cr["hp"] = float(e[6])   # T152: Leben mit Kommazahl (Pfeile)
 		if is_guard(cr) and st != &"dormant":
 			guard_groups[cr["site"]]["awake"] = true   # faellt der Hub weg, rechnet die lokale KI mit dem richtigen Stand weiter
 		if full or st == &"dead":
@@ -342,7 +342,7 @@ func apply_hub(entries: Array, full: bool = false) -> void:
 	_sync()
 
 ## T133: Treffer-Ergebnis vom Hub (an alle in der Naehe): HP uebernehmen, Aufblitzen und Klang.
-func on_hub_hit(i: int, hp: int, killed: bool, x: float, z: float, ducked: bool = false) -> void:
+func on_hub_hit(i: int, hp: float, killed: bool, x: float, z: float, ducked: bool = false) -> void:
 	if i < 0 or i >= list.size():
 		return
 	var cr := list[i]
@@ -809,7 +809,7 @@ func calm() -> void:
 # ---------------------------------------------------------------- Kampf
 
 ## Treffer auf Kreatur i. Gibt true, wenn sie dadurch erledigt wurde. damage <= 0 (leere Hand) bewirkt nichts.
-func hit(i: int, damage: int, from: Vector3 = Vector3(INF, 0, INF)) -> bool:
+func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: bool = true) -> bool:   # T152: Kommazahlen (Pfeil halb gespannt 1,5)
 	var cr := list[i]
 	if damage <= 0 or cr["state"] == &"dead":
 		return false
@@ -834,7 +834,7 @@ func hit(i: int, damage: int, from: Vector3 = Vector3(INF, 0, INF)) -> bool:
 	var before: Vector3 = cr["pos"]
 	var away := Vector2(cr["pos"].x - from.x, cr["pos"].z - from.z) if is_finite(from.x) else Vector2.ZERO
 	var ang: float = atan2(away.y, away.x) if away.length() > 0.01 else float(cr["yaw"]) + PI
-	if not is_guard(cr):   # T151: Stein, kein Rueckstoss
+	if knock and not is_guard(cr):   # T151: Stein, kein Rueckstoss; T152: Pfeile stossen nicht zurueck
 		_walk(cr, ang, KNOCKBACK)
 	cr["state"] = &"stun"
 	cr["atk"] = &""   # T100: ein Treffer unterbricht den Angriff

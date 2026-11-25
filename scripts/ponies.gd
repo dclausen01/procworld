@@ -288,6 +288,17 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 			hit_landed.emit(best, p["pos"])
 	return best
 
+## T152: Pfeiltreffer auf Pony i: wirkt wie ein Hieb (Zutraulichkeit -HIT_DROP); im Hub-Betrieb entscheidet der Hub (phit).
+func arrow_hit(i: int) -> void:
+	if i < 0 or i >= list.size():
+		return
+	if hub_mode:
+		strike_request.emit(i)
+		return
+	var p := list[i]
+	p["trust"] = clampf(float(p["trust"]) - HIT_DROP, 0.0, _cap(p))
+	hit_landed.emit(i, p["pos"])
+
 # ---------------------------------------------------------------- Fuettern (T131)
 
 ## Pony unter dem Fadenkreuz in Reichweite `reach` (m) und im Winkel (AIM_COS), sonst -1.

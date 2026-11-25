@@ -204,6 +204,18 @@ func _spawn_player() -> void:
 	add_child(ponies)
 	ponies.setup(terrain, vegetation, builder, ruins)
 	ponies.player = player
+	bow = Bow.new()   # T152: Bogen (Spannen, Flug, Treffer, liegende Pfeile)
+	add_child(bow)
+	bow.set_seed(config.world_seed)
+	bow.inventory = inventory
+	bow.terrain = terrain
+	bow.creatures = creatures
+	bow.ponies = ponies
+	bow.wildlife = wildlife
+	bow.camera = player.camera
+	bow.player = player
+	bow.notice.connect(_toast)
+	hand.bow = bow
 	var spawn_xz := terrain.find_spawn()
 	if terrain.lazy:
 		ponies.generate(config.world_seed, spawn_xz, Vector2(player.position.x, player.position.z), 1500.0)
@@ -244,6 +256,7 @@ func _spawn_player() -> void:
 
 ## HUD: Rohstoffleiste, Hotbar, Rezept-Panel (T32), alles in einer CanvasLayer, damit die Foto-Taste es ausblendet.
 var ponies: Ponies
+var bow: Bow   ## T152
 var pony_interact: PonyInteract
 var glider: Glider
 var finds: FindsBanner   ## T156: Hinweis-Band fuer Funde
@@ -800,6 +813,10 @@ func _setup_mp() -> void:
 	_on_hub_online(hub.online)
 	_replay_journal()   # Absturz in der Offline-Zeit: das Journal der letzten Sitzung geht jetzt an den Hub
 	hub.release()   # Nebenbefund T156: was waehrend des Aufbaus kam (Beitritte, Module, Chat), jetzt nach dem Hub-Stand zustellen
+	# T152: Pfeilflug an alle (Startpunkt + Geschwindigkeit), Treffer entscheidet der Schuetze, der Hub fuehrt die Lebenspunkte (Antwort als chit)
+	bow.shot.connect(func(st: Vector3, v: Vector3):
+		hub.send({"t": "arrow", "x": snappedf(st.x, 0.01), "y": snappedf(st.y, 0.01), "z": snappedf(st.z, 0.01), "vx": snappedf(v.x, 0.001), "vy": snappedf(v.y, 0.001), "vz": snappedf(v.z, 0.001)}))
+	bow.hit_request.connect(func(i, dmg): hub.send({"t": "arrow_hit", "i": i, "dmg": dmg}))
 	chat.add_note("Hub: T = Chat, Enter sendet, Esc schliesst")
 
 var world_vote: WorldVote
@@ -1020,9 +1037,12 @@ func _on_hub_message(d: Dictionary) -> void:
 		"phit":
 			if not d.get("ok", false):
 				ui.flash(str(d.get("reason", "Treffer abgelehnt")))
+		"arrow":   # T152: Pfeil eines anderen Spielers (nur Anzeige)
+			if int(d.get("by_id", -1)) != my:
+				bow.spawn_remote(Vector3(float(d["x"]), float(d["y"]), float(d["z"])), Vector3(float(d["vx"]), float(d["vy"]), float(d["vz"])))
 		"chit":
 			if d.get("ok", false):
-				creatures.on_hub_hit(int(d["i"]), int(d["hp"]), bool(d["killed"]), float(d["x"]), float(d["z"]), bool(d.get("dodged", false)))
+				creatures.on_hub_hit(int(d["i"]), float(d["hp"]), bool(d["killed"]), float(d["x"]), float(d["z"]), bool(d.get("dodged", false)))
 			else:
 				ui.flash(str(d.get("reason", "Treffer abgelehnt")))
 		"cdamage":
