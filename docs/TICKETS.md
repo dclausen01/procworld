@@ -5255,3 +5255,49 @@ Abnahme:
   (`size_check`, `pony_check`, `animal_check`, `runner_check`, `beast_check`).
 - Farben bleiben unterscheidbar: vier Varianten je Gegner weiterhin messbar
   verschieden (Pixelmittelwert wie in T154).
+
+
+## T169 — Zutraulichkeit in 15 s und dauerhaft, Futter als kleine Pflege
+
+Wunsch (Dennis, 25.11.2026): „Zeit bis das Pony einem vertraut auf 15 s reduzieren —
+und nicht immer erneut. Vertraute einem ein bestimmtes Pony einmal, sollte es immer
+vertrauen (und muss nur bis 5 Flachs gefüttert werden — es ‚verliert' evtl. 1 Flachs
+pro 10 min?)."
+
+**Vertrauen (Nähe) — schnell und dauerhaft:**
+- Zutraulichkeit steigt so schnell, dass die Schwelle **0,60 nach 15 s** ruhiger
+  Nähe erreicht ist (bisher 120 s). Der Deckel 0,65 ohne Futter bleibt.
+- Wer 0,60 einmal erreicht hat, macht das Pony **dauerhaft zahm** (`tame`, je Pony
+  im Spielstand und im Hub-Stand). Zahme Ponys fliehen **nicht mehr** — auch nicht,
+  wenn man sprintet oder sich wieder entfernt. Kein erneutes Anschleichen.
+- Ein Werkzeugtreffer erschreckt auch ein zahmes Pony (es tritt 60 s zur Seite),
+  aber das `tame` geht dabei **nicht verloren**.
+- Füttern setzt `tame` voraus (statt wie bisher 0,55 Zutraulichkeit).
+
+**Futter — fünf Gaben schalten das Reiten frei, danach kleine Pflege:**
+- Fünf Gaben (je 1 Flachs) schalten das **Reiten dauerhaft** frei (`rideable`, je
+  Pony gespeichert, überlebt Speichern/Laden).
+- Der Futterzähler läuft von 5 auf 0 und **verfällt um 1 je 10 Minuten**. Aufsteigen
+  ist erlaubt, solange er **mindestens 3** ist. Nach dem Verfall genügen also ein
+  bis zwei Flachs, um wieder zu reiten — keine erneute Fünf-Runde.
+- Eine Gabe hebt den Zähler um 1 (Deckel 5) und die Zutraulichkeit um 0,10 wie
+  bisher. Die Auswahl „Füttern / Aufsteigen" erscheint ab der fünften Gabe
+  (unverändert).
+- Damit bleibt Füttern eine freundliche Geste und keine Strafe: Wer 20 Minuten
+  nicht füttert, braucht zwei Flachs — nicht fünf.
+
+Abnahme (Messung):
+- Zutraulichkeit 0,30 → 0,60 in **15 s ±2** ruhiger Nähe (Zeitstempel im Bericht,
+  vorher 120 s).
+- `tame`: nach Erreichen 5 s sprinten in 4 m → Zutraulichkeit **bleibt**, Zustand
+  bleibt „zahm" (Gegenprobe beim nicht-zahmen Pony: fällt wie bisher).
+- 60 s auf 30 m weggehen und zurückkommen → Pony flieht **nicht** (vorher: 0,10/min
+  Verfall bis 0) — das ist die Kernprüfung „nicht immer erneut".
+- Werkzeugtreffer bei zahmem Pony: 60 s Abstand, danach wieder ruhig, `tame` noch da.
+- Reiten: 5 Gaben → `rideable`; Zähler nach 10 min 4, nach 20 min 3 (reitbar), nach
+  30 min 2 (nicht reitbar, Meldung „Das Pony braucht erst einen Flachs"); eine Gabe
+  → 3, reitbar. Zahlen im Bericht.
+- Speichern/Laden: `tame` und `rideable` bleiben, Zähler bleibt; im Koop sieht der
+  zweite Client dasselbe (`pfeed`/`pstate` prüfen).
+- `pony_check`, `pony_feed_check`, `pony_ride_check` an die neuen Zahlen angepasst
+  und grün.
