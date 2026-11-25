@@ -5395,3 +5395,48 @@ Abnahme (Eingabeebene, jede mit Gegenprobe):
   unverändert (Zahlen im Bericht).
 - Alle bestehenden Prüfskripte grün (`pony_feed_check`, `pony_ride_check`,
   `join_check`, `loot_check`, `test.sh`); Render `123_e_hinweis`.
+
+
+## T172 — Karte zoombar und verschiebbar, Spieler bleibt im Bild
+
+Befund (Dennis, 25.11.2026): „Können wir die Map scrollable machen? Wenn ich aufs
+Meer hinausfahre, fahre ich außerhalb der Karte."
+
+Heute zeigt `MapView` (Taste M) ein festes Bild der ganzen Welt (384 px für 10 km);
+der Spielerpunkt wird darauf gezeichnet. Am Weltrand liegt der Punkt am Bildrand
+oder darüber — es sieht aus, als fahre man aus der Karte heraus.
+
+**Kartenansicht (M):**
+- **Zoomstufen 1× (ganze Welt), 2×, 4×, 8×**; Mausrad zoomt, Ziehen verschiebt
+  (Drag), Pfeiltasten verschieben, **Pos1/Taste „C"** zentriert auf den Spieler.
+- Beim Zoomen bleibt der Punkt unter dem Mauszeiger (oder die Bildmitte) stehen —
+  nicht der Spieler springt, sondern der Ausschnitt.
+- Der **Spielerpunkt bleibt immer im Bild**: Am Rand wird der Ausschnitt so
+  verschoben, dass der Punkt mindestens 8 % der Bildbreite vom Rand entfernt ist.
+- **Weltrand sichtbar:** eine klare Linie mit Schraffur und der Beschriftung
+  „Rand der Welt" — ehrlich, statt so zu tun, als ginge es weiter. Dahinter wird
+  offenes Wasser gezeichnet, keine leere Fläche.
+- Maßstab: im Bild unten links ein Balken „1 km" / „250 m", je nach Zoomstufe.
+- Aufdeckung, Marker (POI, Bauten, Mitspieler) und der Blickstrich bleiben.
+
+**Minimap am HUD:** immer um den Spieler zentriert, fester Radius **180 m**
+(heute am Weltausschnitt ausgerichtet); am Weltrand verschiebt sie sich mit, sodass
+der Punkt nie den Rahmen verlässt. Unaufgedecktes bleibt dunkel wie bisher.
+
+Abnahme (Messung):
+- **Spieler im Bild:** an **20 Punkten entlang des Weltrands** (alle 5 % Umfang)
+  liegt der Spielerpunkt mindestens 8 % der Bildbreite vom Rand entfernt
+  (Werte im Bericht) — das ist die Kernzeile des Tickets.
+- **Zoom:** bei 2× liegt der Abstand zweier Marker doppelt so weit auseinander wie
+  bei 1× (±3 %), bei 4× vierfach; bei 1× passt die ganze Welt ins Bild.
+- **Verschieben:** Ziehen um 100 px verschiebt das Bild um 100 px ±2 px;
+  Pfeiltasten verschieben in 0,5 s mindestens 40 px; „C" zentriert (Abweichung
+  des Spielerpunkts zur Bildmitte < 2 px).
+- **Rand:** am Rand sind mindestens 200 Pixel Schraffur im Bild und die
+  Beschriftung „Rand der Welt" ist lesbar (Pixelprobe auf Schrift).
+- **Maßstabsbalken** ändert sich mit der Zoomstufe (drei Stichproben im Bericht).
+- Minimap: an denselben 20 Randpunkten bleibt der Punkt im Rahmen; im Landesinnern
+  ist der Ausschnitt 180 m breit (±10 m, aus der Laufzeit gemessen).
+- Alte Prüfungen bleiben grün: `test.sh`, `ruin_hint_check` (Marker), `mp_check`
+  (Mitspieler-Marker).
+- Render `124_karte_zoom` (1×, 4×, am Rand).
