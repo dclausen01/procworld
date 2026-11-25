@@ -5126,3 +5126,38 @@ Abnahme:
   - Gegenprobe Rezepte: Stand vor T166 (eigene Arbeitskopie) 38 Eintraege (Rezepte, Fundstuecke, Quest), jetzt 43 — **0 veraendert**, neu genau `coin_heap, incense, pelt_rug, rockheart_trophy, stone_pillar`.
   - Spielstand: Schattenzahn 2, Alte Muenze 4, Felsenherz 1 und die fuenf Module ueberstehen Speichern/Laden.
 - Spickzettel: E auch fuer Beute, Meldungen „… aufgenommen“ und „Schon genommen“. Render `117_trophaeen`.
+
+
+### T166-Nachtrag (25.11.2026) — `tree_check` ist rot, und das ist nicht nur ein Testfehler
+
+Nach T159 (Bernsteinherz als fünftes Fundstück) und T166 (Trophäen-Gruppe im
+Baumodus) meldet `tools/tree_check.sh` drei Fehlschläge:
+
+```
+Gruppenkoepfe sichtbar im Panel           FAIL
+Stufe 2 frei, Zaehler 1/2                 FAIL  (jetzt "Fundstuecke: 1/5")
+alle Karten ohne Scrollen sichtbar        FAIL  16 von 36 Karten vollstaendig
+```
+
+Zwei verschiedene Ursachen, beide zu beheben:
+
+1. **Anzeige (echter Mangel):** Mit der neuen Gruppe „Trophäen" passen die Karten
+   nicht mehr in den Sichtbereich, und die Gruppenköpfe verschwinden. Der Spieler
+   sieht einen zugewucherten Baum. Verlangt: Alle Karten sind erreichbar (Scrollen
+   ist erlaubt), **Gruppenköpfe bleiben beim Scrollen sichtbar** (klebende Köpfe)
+   oder jede Gruppe ist ein- und ausklappbar; das Panel überlappt die Hotbar
+   weiterhin nicht. Die Trophäen-Gruppe ist standardmäßig **eingeklappt**, damit die
+   Technikstufen im Blick bleiben.
+2. **Test (veraltete Annahme):** „Zaehler 1/2" war auf die alte Zahl der Fundstücke
+   genagelt. Der Zähler zeigt jetzt 1/5, weil das Bernsteinherz ein echtes Fundstück
+   ist. Verlangt: der Test vergleicht gegen `Funde.ALL.size()` statt gegen eine
+   feste Zahl — dann kann er beim nächsten Fundstück nicht wieder falsch werden.
+
+Abnahme:
+- `tree_check.sh` **grün** (rc=0), inklusive der drei oben genannten Zeilen.
+- Zähler zeigt genau `n/Funde.ALL.size()` (im Bericht; Gegenprobe: mit zwei
+  eingesammelten Fundstücken 2/5).
+- Trophäen-Gruppe eingeklappt beim Öffnen; ausgeklappt stehen alle fünf Module da,
+  Panel überlappt die Hotbar nicht (Pixelprobe wie bisher).
+- Gruppenköpfe beim Scrollen sichtbar (Pixelprobe nach dem Scrollen).
+- Render `118_baumodus_trophaeen`.
