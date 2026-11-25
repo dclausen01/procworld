@@ -5440,3 +5440,43 @@ Abnahme (Messung):
 - Alte Prüfungen bleiben grün: `test.sh`, `ruin_hint_check` (Marker), `mp_check`
   (Mitspieler-Marker).
 - Render `124_karte_zoom` (1×, 4×, am Rand).
+
+
+## T173 — Der Drache wird wie das Boot behandelt: Shift+E aufnehmen, Ablegen im Gepäck
+
+Wunsch (Dennis, 25.11.2026): „Können wir den Drachen (aufnehmen, wieder hinlegen)
+genauso wie das Boot per Shift+E behandeln?"
+
+Heute nimmt **E** den liegenden Drachen auf (`glider.gd:133`) — dieselbe Taste, die
+alles andere auch benutzt. Beim Boot ist es längst sauber gelöst (T105):
+**Shift+E nimmt auf, das Tab-Menü legt ab.** Der Drache zieht nach.
+
+- **Shift+E** nimmt einen liegenden Drachen in Reichweite (**3 m**) auf — nur zu Fuß,
+  nicht im Wasser, nicht im Sattel, nicht im Flug.
+- **E** tut am liegenden Drachen **nichts** mehr; der Hinweis (aus T171) lautet dort
+  „Shift+E — Drachen aufnehmen". Damit ist die Taste frei für das, was man ansieht.
+- Der getragene Drache steht im Tab-Menü unter **Gepäck** (wie das Boot):
+  „Flugdrache" mit dem Knopf **„Auslegen"**. Auslegen setzt ihn **1,5 m vor** dem
+  Spieler auf den Boden, das Gepäck ist danach leer.
+  - Zu steil (über 25°) oder im Wasser: Meldung „Hier nicht auslegbar", er bleibt
+    getragen.
+- **Start unverändert:** geflogen wird aus dem Gepäck, wenn der Startplatz die
+  Bedingung erfüllt (mindestens 8 m über der Umgebung); ein ausgelegter Drache muss
+  erst wieder aufgenommen werden.
+- Nur **ein** Drache gleichzeitig (Meldung „Du hast schon einen Flugdrachen" bleibt).
+- Getragen und ausgelegt überleben Speichern/Laden; im Koop bleiben liegende Drachen
+  Sache des Clients, der sie abgelegt hat (wie bisher), das Tragen ist lokal.
+
+Abnahme:
+- Shift+E aus 2,5 m: Drache verschwindet aus der Welt, liegt im Gepäck (Zustände vor/
+  nach im Bericht); **Gegenprobe:** `E` allein ändert nichts, der Hinweis nennt
+  „Shift+E".
+- Tab → Gepäck zeigt „Flugdrache" + „Auslegen" (Pixelprobe auf den Text); Auslegen
+  setzt ihn 1,5 m ±0,3 m vor dem Spieler, Gepäck leer, Meldung im HUD.
+- Auslegen im Wasser und an einem Hang über 25°: abgelehnt mit Meldung, Drache bleibt
+  im Gepäck (zwei Gegenproben).
+- Start: aus dem Gepäck bei 9 m Höhenunterschied startet der Flug; bei 6 m nicht
+  (Meldung wie bisher) — `glider_flight_check` rc=0 und `glider_check` grün.
+- Speichern/Laden: getragener und ausgelegter Drache bleiben im richtigen Zustand.
+- Der Hinweis aus T171 erscheint für den liegenden Drachen mit Shift+E, für alle
+  anderen Angebote weiter mit E (Pixelprobe beider Texte).
