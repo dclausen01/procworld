@@ -4871,3 +4871,92 @@ Abnahme:
 - Ohnmacht im Wasser wie bisher: an den Startpunkt (bzw. ans Bett), an Land, aufgefuellt. Nebenbefund behoben: die Welt fuellt die Herzen bei der Ohnmacht im selben Aufruf wieder auf; die Frist im Wasser erkennt das jetzt am letzten Viertel und beginnt neu.
 - Spickzettel: Eintrag „Eiskaltes Wasser!“.
 - Pruefung `tools/cold_check.sh` (9 Pruefungen, gruen; Regression gruen: test, cheat_sheet, hearts, amber, finds, coop_hints, modal, hub_world, guard, beast): Winter 30 s im Wasser **6 Viertel** (5 s:11, 10 s:10 … 30 s:6), erstes nach 1,0 s; Gegenproben Sommer im Wasser **0**, Winter an Land **0**; Band genau einmal (Zaehler 1), Wiedereintauchen ohne zweites Band, Herzen pulsieren; direkt nach einem Treffer (Schonzeit aktiv) in 1,9 s Wasser 8 -> 7; Ohnmacht im Wasser -> Startpunkt (0, 0), 33,6 m ueber dem Wasser, 12 Viertel; echte Physik: Spieler schwimmt, Viertel 12 -> 11. Render `112_winterwasser` (verschneite Berge, Schwimmen, Band).
+
+
+# M26 — Die Gegner antworten (Dennis, 25.11.2026)
+
+Reihenfolge: T161 → T162 → T163. Danach stehen Nachtwellen und der Audio-Durchgang
+zur Wahl.
+
+## T161 — Alle Gegner reagieren auf den Bogen, abgestuft nach Stärke
+
+Befund: Mit dem Bogen ist der Bergriese ein Ziel auf dem Schießstand (Reichweite
+39,7 m, er wittert 25 m, läuft 0,8 m/s, du gehst 5,0 rückwärts). Die Antwort muss
+mit der Stärke wachsen — nicht jeder Gegner gleich.
+
+**Ausweichen (Seitwärtsschritt 0,8 m, einmal je Pfeil, nur wenn der Gegner den
+Schützen sieht):**
+
+| Gegner | Chance | Begründung |
+|---|---|---|
+| Nachtkreatur | **25 %** | träge im Licht, kein guter Ausweicher |
+| Steinläufer | **33 %** | der beweglichste am Fels |
+| Ruinenwächter | **25 %** | schwerfällig, aber nicht hilflos |
+| Schattenwolf | **45 %** | hetzt und weicht im Zickzack |
+| Bergriese | **0 %** | kann nicht ausweichen — er **wirft** |
+
+Regeln: höchstens ein Ausweichen je Pfeil (kein Ketten-Ausweichen); in der
+Erholungsphase nach einem Sprung (Steinläufer) und im Schlaf (Wächter, `dormant`)
+wird **nicht** ausgewichen — dort ist der Treffer sicher; wer den Schützen nicht
+sieht (Wolf tagsüber, `hidden`), kann auch nicht ausweichen.
+
+**Bergriese wirft Felsen:** Wird er aus **mehr als 12 m** getroffen, reißt er einen
+Felsen los: Vorwarnung **1,2 s** mit Ring am Boden (Radius 2,5 m), Wurf auf die
+Position des Schützen, Treffer **8 Viertel (2 Herzen)** im 2,5-m-Radius. Flugzeit
+so, dass der Einschlag nach der Vorwarnung liegt (0,9 s bei 30 m). Reichweite
+**30 m**. Höchstens alle **4 s** ein Wurf. Unter 12 m schlägt er wie bisher zu.
+
+Abnahme (Messung, alles im Bericht):
+- Ausweichquote je Gegner über **200 Pfeilschüsse** je Typ im Bereich der Tabelle
+  ±5 Prozentpunkte (Nachtkreatur 25, Steinläufer 33, Wächter 25, Wolf 45, Riese 0).
+- Kein Ausweichen im Schlaf und in der Erholungsphase: **0 von 50** Treffern
+  daneben (Gegenprobe: wach und erholt → Ausweichen kommt vor).
+- Riese: Treffer aus 20 m → Wurf mit Ring, Vorwarnung 1,20 s ±0,2, Einschlag trifft
+  den Schützen mit 8 Vierteln, wenn er stehen bleibt; **Gegenprobe:** wer 2,5 m
+  zur Seite geht, nimmt 0.
+- Riese: unter 12 m kein Wurf (Nahkampf), höchstens ein Wurf je 4 s (Zeiten im
+  Bericht).
+- Koop: Wurf und Ausweichen laufen über den Hub — beide Clients sehen denselben
+  Ausweichsprung (Abweichung < 0,3 m) und denselben Einschlag.
+- `bow_check` und `beast_check` bleiben grün (die alten Zahlen gelten weiter, wo
+  nicht ausgewichen wird: mit festem Zufalls-Seed Ausweichen aus, Treffer sicher).
+
+## T162 — Der rote Ring des Riesen ist zu laut
+
+„Der rote Kreis für den Flächenschaden des Riesen ist etwas zu prominent."
+
+Weg: Der Ring bleibt als Warnung erkennbar, tritt aber zurück — **dünnere Linie,
+weniger Deckkraft, kein Pulsieren der Fläche**. Der Zeitpunkt (Vorwarnung 1,5 s)
+und der Radius (6 m) bleiben **unverändert**; nur die Optik wird zurückgenommen.
+Zusätzlich: Der Ring liegt flacher auf dem Boden (kein Leuchten über Geländekanten),
+damit er nicht wie ein Menü-Element wirkt.
+
+Abnahme:
+- Flächendeckung und Spitzenhelligkeit in Rot nehmen messbar ab: rotes Pixel
+  (~Hue 0, Sättigung > 0,6) **mindestens 40 % weniger** als vorher, größte
+  Deckkraft **≤ 0,35** (Pixelwerte im Bericht, vorher/nachher).
+- Warnung bleibt lesbar: bei Vorwarnung sind mindestens **300** rote Pixel im Bild
+  (sonst wäre er unsichtbar geworden) und der Ring liegt auf dem Boden (Pixelprobe
+  unter dem Gegner).
+- Radius 6,00 m ±0,1 und Vorwarnung 1,5 s ±0,1 unverändert (aus `beast_check`).
+- Render `113_riese_ring_neu` neben `104_bergriese` zum Vergleich.
+
+## T163 — Die Gegner holen sichtbarer aus
+
+„Die Gegner sollten alle etwas deutlicher ausholen, wenn sie treffen — grundsätzlich
+sieht man den Angriff schon gut kommen, ich meine nur aus ästhetischen Gründen."
+
+Also **nur die Pose**, nicht das Timing: Der Aushol-Schwung wird deutlicher
+(großer Ausschlag nach hinten, kurzes Innehalten am Umkehrpunkt, dann Hieb), aber
+**Trefferzeitpunkt und Schadenswerte bleiben Punkt für Punkt gleich**.
+
+Abnahme:
+- **Timing-Gegenprobe:** Trefferzeitpunkte vorher/nachher weichen höchstens 0,05 s
+  ab (Zeitstempel im Bericht je Gegnertyp) — das ist die wichtigste Zeile: die
+  Optik darf das Kampfgefühl nicht verschieben.
+- Pose: Pixelprobe auf halber Ausholzeit — die Silhouette hat sich gegenüber der
+  alten Fassung deutlicher verändert (mindestens 15 % mehr abweichende Pixel als
+  vorher, Zahlen im Bericht).
+- Für alle fünf Gegnertypen nachgewiesen (Nachtkreatur, Steinläufer, Wächter, Wolf,
+  Riese), je ein Bildpaar vorher/nachher.
+- Render `114_ausholen` (Streifen: je Gegner Ausholen → Schlag).
