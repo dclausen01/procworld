@@ -4960,3 +4960,109 @@ Abnahme:
 - Für alle fünf Gegnertypen nachgewiesen (Nachtkreatur, Steinläufer, Wächter, Wolf,
   Riese), je ein Bildpaar vorher/nachher.
 - Render `114_ausholen` (Streifen: je Gegner Ausholen → Schlag).
+
+
+## T164 — Fehler: Die Bogensehne liegt auf dem Holz statt zwischen den Enden
+
+Befund (Dennis, 25.11.2026): „Die Sehne ist vorne im Bogen statt hinten, wo er
+gespannt werden würde."
+
+Nachgemessen am Render `103_bogen.png` (Vergrößerung): Die Sehne ist ein **gerader
+Kasten in der Ebene des Griffs** (`hand_tool.gd:356`, z = 0), während die
+Bogenenden bei z ≈ −0,10 liegen. Damit liegt die Sehne **auf** dem Holz und folgt
+dessen Krümmung, statt als **gerade Linie zwischen den beiden Enden** zu spannen —
+und beim Spannen wandert sie nicht zum Schützen, sondern bleibt stehen.
+
+Richtig:
+- Ungespannt: Sehne ist die **gerade Verbindung zwischen den beiden Nocken**
+  (eine Linie, die die Krümmung des Holzes schneidet, in der Mitte am weitesten
+  vom Holz entfernt).
+- Gespannt: Die **Mitte** der Sehne wandert zum Schützen (z positiver), die Enden
+  bleiben an den Nocken — also ein V, kein gerader Balken. Bei voller Spannung
+  mindestens **0,12 m** zurückgelegt.
+- Der aufgelegte Pfeil sitzt **auf** der Sehne und wandert mit ihr.
+
+Abnahme (Pixelprobe an einem eigenen Render `115_bogen_sehne`, je ein Bild
+ungespannt und voll gespannt, Bogen freigestellt vor Himmel):
+- Ungespannt: Die Sehnenpixel bilden eine **Gerade** (Abweichung von der Chorda
+  zwischen den Nocken < 1 px je 10 px Länge) und haben in der Bogenmitte
+  mindestens **3 px Abstand** zum Holz — sie liegen nicht mehr auf.
+- Gespannt: Der Mittelpunkt der Sehne wandert gegenüber ungespannt um mindestens
+  **0,12 m** zum Spieler (Bildversatz im Bericht), die Enden bleiben an den Nocken
+  (Abweichung < 2 px).
+- Der Pfeil liegt sichtbar auf der Sehne (Pfeilpixel berühren Sehnenpixel, Abstand
+  ≤ 2 px) und wandert beim Spannen mit.
+- Auge: Bogenrücken zeigt zum Ziel, Sehne zum Schützen — als Bildpaar im Bericht
+  dokumentiert.
+
+## T165 — Besiegte Gegner auflösen statt verschwinden
+
+Befund: „Die Gegner sind beim Besiegen einfach weg — könnte man sie ‚auffahren'
+lassen? So ‚auslösen in thin air'?"
+
+Todeseffekt, **ohne neue Assets**: Beim Tod zerfällt der Gegner in seine eigenen
+Farben.
+- Dauer **0,8 s**: Der Körper wird in **24 kleine Würfel** (0,08–0,16 m) zerlegt,
+  die leicht nach außen und oben driften, ihre Größe verlieren und ausblenden.
+  Farbe = Fell-/Hautfarbe der Variante (A–D), damit man sieht, wen man erlegt hat.
+- Danach ein kurzer, dunkler Bodenschatten, der in 1,5 s verblasst (kein Objekt
+  bleibt liegen).
+- Kein Ton nötig (Audio ist nicht Teil dieses Tickets), keine Physik, keine
+  Kollision — reine Optik, **im gleichen Bild** wie der Treffer.
+- **Koop:** Der Effekt läuft auf jedem Client aus der bestehenden Todesmeldung
+  (`killed` + Position), nicht über neue Netz-Nachrichten; beide sehen ihn
+  (Startposition Abweichung < 0,3 m).
+- Der Wechsel in den Tod darf **nicht** verzögern: Der Gegner ist ab dem Treffer
+  nicht mehr angreifbar (wie heute), der Effekt ist reine Anzeige.
+
+Abnahme:
+- Pixelprobe: 0,1 s nach dem Tod sind **≥ 60** Partikelpixel im Bild, nach 0,9 s
+  **0** (vorher/nachher im Bericht); die Zahl der sichtbaren Pixel sinkt monoton.
+- Farbe: Bei Variante D (fast schwarz) sind die Partikel deutlich dunkler als bei
+  Variante A (Pixelmittelwert, Zahlen im Bericht).
+- Kein Rest: 2 s nach dem Tod ist im Umkreis von 2 m kein Objekt mehr (Abfrage).
+- Koop: beide Clients zeigen den Effekt am selben Ort (< 0,3 m).
+- Während des Effekts ist kein Treffer mehr möglich (Gegenprobe: Hieb ins Nichts
+  ändert nichts).
+- Render `116_tod_aufloesen` (Streifen: Treffer → 0,2 s → 0,5 s → 0,8 s).
+
+## T166 — Beute, die nützlich ist, aber nicht nötig
+
+Wunsch: „Könnte man irgendetwas beim Besiegen bekommen, was nützlich, aber nicht
+essentiell zum Spielen ist?"
+
+**Beute je Gegner (1 Stück, deterministisch mit dem Zufallsstand der Kreatur,
+nicht zufällig pro Client):**
+
+| Gegner | Beute | Verwendung |
+|---|---|---|
+| Nachtkreatur | **Schattenzahn** | Räucherwerk (hält Nachtkreaturen 60 s fern) |
+| Schattenwolf | **Wolfsfell** | Fellteppich (Boden, dekorativ) |
+| Steinläufer | **Steinsplitter** ×2 | Steinsäule (Baumodul, dekorativ) |
+| Ruinenwächter | **Alte Münze** | Münzenhaufen (dekorativ), 3 Münzen = Trophäe |
+| Bergriese | **Felsenherz** | Trophäe „Felsenherz" an der Wand |
+
+Alles davon ist **freiwillig**: kein Rezept, kein Fortschritt und kein Fundstück
+hängt daran. Wer nicht kämpft, verpasst nichts Notwendiges — wer kämpft, schmückt
+seine Basis und hat ein Hilfsmittel gegen die Nacht.
+
+- Beute erscheint **nach** dem Auflöse-Effekt (T165) an der Todesstelle, 0,2 m über
+  dem Boden, und wird mit **E** aufgenommen (wie andere Fundstücke) oder liegt
+  liegen (maximal 20 Stück je Welt, danach verschwindet die älteste).
+- **Räucherwerk:** Rezept 1 Schattenzahn + 1 Holz; aufgestellt (wie ein Modul)
+  hält es Nachtkreaturen in **12 m** für **60 s** fern, einmal verwendbar.
+- Die vier Deko-Module kommen in den Baumodus unter eine neue Gruppe **„Trophäen"**
+  (kosten nur Beute, kein Holz).
+- Beute steht im Gepäck und im Spielstand; im Koop gehört sie dem, der sie aufnimmt.
+- Kein Loot von Wildtieren (Reh, Hase) — die bleiben Atmosphäre, wie besprochen.
+
+Abnahme:
+- Jeder der fünf Gegnertypen lässt genau seine Beute fallen (Tabelle im Bericht);
+  ein zweiter Client sieht dieselbe Beute an derselben Stelle (< 0,3 m), aber nur
+  **einer** kann sie nehmen (der zweite Versuch meldet „schon genommen").
+- Räucherwerk: Nachtkreatur in 8 m Entfernung greift **60 s** nicht an; nach
+  Ablauf greift sie wieder (Gegenprobe).
+- Deko-Module lassen sich bauen und stehen (je ein Render `117_trophaeen`).
+- Kein Rezept der bestehenden Baumodi ändert sich (Gegenprobe: Rezeptliste vorher/
+  nachher gleich); Fundstücke und Fortschritt bleiben unberührt.
+- Spielstand: Beute überlebt Speichern/Laden (Zahlen im Bericht).
