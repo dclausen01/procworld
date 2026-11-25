@@ -4953,6 +4953,13 @@ Abnahme:
 - Radius 6,00 m ±0,1 und Vorwarnung 1,5 s ±0,1 unverändert (aus `beast_check`).
 - Render `113_riese_ring_neu` neben `104_bergriese` zum Vergleich.
 
+### T162 — Umsetzung (Ring zurueckgenommen, 25.11.2026)
+- Der Warnring ist keine gefuellte Scheibe mehr, sondern eine **Linie von 0,30 m Breite** auf dem Radius (Mittellinie **6,00 m**), deren Punkte auf der Bodenhoehe + 6 cm liegen (folgt dem Gelaende, schwebt nicht ueber Kanten, Tiefentest an: hinter einer Kuppe verdeckt). Deckkraft steigt stetig von **0,22 auf 0,35** ueber die Vorwarnung (vorher 0,18 → 0,58 auf der ganzen Flaeche), kein Pulsieren, Farbe etwas gedeckter. Zeitpunkt (1,5 s) und Radius unveraendert. Der Ring des Felswurfs (T161, 2,5 m) hat dieselbe Form.
+- Pruefung `tools/ring_check.sh` (6 Pruefungen, gruen): misst dieselbe Szene wie Render 105 erst auf dem Stand vor T162 (eigene Arbeitskopie, Commit 274e222), dann neu:
+  - rote Pixel (Farbton 0 ±30°, Saettigung > 0,6, im Bild ohne Ring nicht rot) **18 019 → 2 181 (−88 %)**; Spitzenhelligkeit in Rot **+0,73 → +0,44**; Deckkraft (Material, Hoechstwert) **0,58 → 0,35** (aus dem sRGB-Bild geschaetzt 0,81 → 0,64; im Bild liegt der Wert durch die Tonwertkurve hoeher als die lineare Deckkraft).
+  - lesbar: 2 181 ≥ 300 rote Pixel; auf dem Boden: **62 von 66** sichtbaren, auf Bodenhoehe projizierten Punkten der Mittellinie haben Ringpixel in 2 px (ein schwebender Ring laege 5–7 px darueber); Radius 6,00 m.
+- Render `113_riese_ring_neu` (gleiche Kamera wie `105_bergriese` — das Ticket nennt 104, der Riese ist 105) und `113_riese_ring_vergleich` (links vorher, rechts nachher).
+
 ## T163 — Die Gegner holen sichtbarer aus
 
 „Die Gegner sollten alle etwas deutlicher ausholen, wenn sie treffen — grundsätzlich

@@ -1620,33 +1620,70 @@ static func _two_surface_mesh(v: PackedVector3Array, n: PackedVector3Array, c: P
 	return m
 
 ## T153: Warnring des Riesen: flache Scheibe mit GI_SLAM_R, rot, durchscheinend; waehrend der Vorwarnung sichtbar und kraeftiger werdend.
+## T162: Warnring als schmale Linie (RING_W) ohne Flaeche, die dem Gelaende folgt (Punkte auf Bodenhoehe + RING_LIFT, kein Schweben ueber Kanten),
+## Tiefentest an (verschwindet hinter Kuppen), Deckkraft RING_A0 -> RING_A1 ueber die Vorwarnung (stetig, kein Pulsieren). Radius = Mittellinie.
+const RING_W := 0.3
+const RING_LIFT := 0.06
+const RING_SEGS := 96
+const RING_A0 := 0.22
+const RING_A1 := 0.35
+
 func _ring_node(r: float = GI_SLAM_R) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = r
-	cm.bottom_radius = r
-	cm.height = 0.04
-	cm.radial_segments = 48
-	mi.mesh = cm
+	mi.set_meta("r", r)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.9, 0.1, 0.05, 0.0)
-	m.no_depth_test = false
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(0.85, 0.12, 0.06, RING_A0)
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visible = false
 	add_child(mi)
 	return mi
 
+## Ringnetz um `c` (Weltkoordinaten in xz) auf dem Gelaende; der Knoten steht im Ursprung. Nur neu gebaut, wenn sich die Mitte bewegt hat.
+func _place_ring(mi: MeshInstance3D, c: Vector3) -> void:
+	var key := Vector2(c.x, c.z)
+	if mi.has_meta("c") and (mi.get_meta("c") as Vector2).distance_to(key) < 0.05:
+		return
+	mi.set_meta("c", key)
+	var r: float = mi.get_meta("r")
+	var v := PackedVector3Array()
+	var ix := PackedInt32Array()
+	for k in RING_SEGS + 1:
+		var a := float(k) / RING_SEGS * TAU
+		var d := Vector2(cos(a), sin(a))
+		for rr in [r - RING_W * 0.5, r + RING_W * 0.5]:
+			var q: Vector2 = key + d * float(rr)
+			v.append(Vector3(q.x, terrain.height_at(q.x, q.y) + RING_LIFT, q.y))
+		if k > 0:
+			var i0 := (k - 1) * 2
+			ix.append_array(PackedInt32Array([i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2]))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_INDEX] = ix
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	mi.mesh = am
+	mi.global_transform = Transform3D.IDENTITY
+
+func _ring_alpha(mi: MeshInstance3D, k: float) -> void:
+	(mi.material_override as StandardMaterial3D).albedo_color = Color(0.85, 0.12, 0.06, lerpf(RING_A0, RING_A1, clampf(k, 0.0, 1.0)))
+
+## T162: Radius (Mittellinie) und groesste Deckkraft des Warnrings eines Riesen (Pruefstand).
+func ring_info(i: int) -> Dictionary:
+	var mi: MeshInstance3D = _rings[i]
+	return {"r": float(mi.get_meta("r")), "alpha": (mi.material_override as StandardMaterial3D).albedo_color.a, "a_max": RING_A1, "w": RING_W}
+
 func _update_ring(i: int, cr: Dictionary) -> void:
 	var mi: MeshInstance3D = _rings[i]
 	var on: bool = cr["atk"] == &"windup" and cr["state"] != &"dead"
 	mi.visible = on
 	if on:
-		var k := clampf(float(cr["at"]) / GI_WARN_S, 0.0, 1.0)
-		mi.global_position = (cr["pos"] as Vector3) + Vector3(0, 0.15, 0)
-		(mi.material_override as StandardMaterial3D).albedo_color = Color(0.95, 0.12, 0.05, 0.18 + 0.4 * k)
+		_place_ring(mi, cr["pos"])
+		_ring_alpha(mi, float(cr["at"]) / GI_WARN_S)
 
 func _rock_node() -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -1676,8 +1713,8 @@ func _update_throw(i: int, cr: Dictionary) -> void:
 	var at: float = cr["at"]
 	var tp := Vector3(float(cr["thx"]), 0.0, float(cr["thz"]))
 	tp.y = terrain.height_at(tp.x, tp.z)
-	ring.global_position = tp + Vector3(0, 0.15, 0)
-	(ring.material_override as StandardMaterial3D).albedo_color = Color(0.95, 0.12, 0.05, 0.18 + 0.4 * clampf(at / TH_WARN_S, 0.0, 1.0))
+	_place_ring(ring, tp)
+	_ring_alpha(ring, at / TH_WARN_S)
 	var fly := throw_fly_s(cr)
 	var hand := (cr["pos"] as Vector3) + Vector3(0, 2.35 * GI_SCALE + 0.4, 0)
 	var u := clampf((at - (TH_WARN_S - fly)) / fly, 0.0, 1.0)
