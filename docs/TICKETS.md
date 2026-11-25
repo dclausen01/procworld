@@ -4744,3 +4744,103 @@ Abnahme:
   - Wolf tags 60 s in 15 m: **0 Angriffe**, unsichtbar, nicht treffbar; nachts 23 m kein Aggro, 21 m Aggro; Tempo **5,00 m/s** (Hub 5,00); Biss 3 -> 1 Herz;
   - Spur: Tiefwasser (2,9 m) -> Verfolgung endet nach **3,02 s** (Hub mit `dw` 3,14 s); Gegenproben Flachwasser 0,7 m und trocken: 6 s ohne Ende; Spieler nach 0,5 s wieder an Land: trotzdem nach 3 s; heim 14,9 -> 8,5 m in 2 s;
   - Riese: 26 m nichts, 24 m Aggro (auch tags); Tempo **0,80 m/s**; Vorwarnung **1,50 s** (Hub 1,51 s), Ring sichtbar; Schlag 3 -> 0 Herzen **mit Schild oben**; Gegenprobe 7 m beim Schlag: nichts; im Wasser (0,8 m tief) nach 8,5 s; 40 Leben = 20 Axthiebe / 14 volle Pfeile; Hub: **beide Clients im 6-m-Radius verlieren** (Anna mit Schild), Ben in 7 m nichts. Renders `104_schattenwolf` (nachts am Wasser), `105_bergriese` (Vorwarnung mit Ring).
+
+### T154 — Umsetzung (Farbvarianten, 25.11.2026)
+- `Creatures.VARIANTS`: **A** blass/gruenlich (Leben x0,7, Schaden x0,7), **B** normal (x1,0/x1,0), **C** dunkel/rot (x1,4/x1,3), **D** fast schwarz mit gluehenden Augen (x2,0/x1,6) — fuer alle fuenf Typen (Nachtkreatur, Steinlaeufer, Ruinenwaechter, Schattenwolf, Bergriese). Gleiche Geometrie: die Variante reist im Instanz-Kanal (`INSTANCE_CUSTOM.y`) in den Koerper-Shader (Toenung) und in einen eigenen Augen-Shader (D: rot gluehend).
+- Leben = Grundleben x Faktor (Kommazahl, auf 0,1): Nachtkreatur 4,2 / 6 / 8,4 / **12**, Steinlaeufer 7 / 10 / 14 / 20, Waechter 9,8 / 14 / 19,6 / 28, Wolf 5,6 / 8 / 11,2 / 16, Riese 28 / 40 / 56 / 80. Der Hub rechnet dieselben Leben (`var` im `creature_init`, ungueltig -> B).
+- Schaden bleibt in **ganzen Herzen**: Grundschaden x Faktor, gerundet, mindestens 1 — Nachtkreatur 1/1/1/2, Laeufer/Waechter/Wolf 1/2/3/3, Riese 2/3/4/5. (Mit drei Herzen ist ein Riese D gleich toedlich wie C; halbe Herzen gibt es nicht. Bitte sagen, wenn A bei Schaden 1 auf 0,5 Herzen sinken soll — das hiesse halbe Herzen einfuehren.)
+- Verteilung (`assign_variants`, fester Seed je Kreatur) nach Entfernung des Platzes zum Start: **unter 400 m nur A/B** (45/55 %), mittig A/B/C (20/45/35 %), **D nur im aeussersten Ring** (Riesenring aus T153, in der kleinen Welt ab ~600 m; in grossen Welten ab 1800 m): A/B/C/D 10/35/35/20 %.
+- Pruefung `tools/variant_check.sh` = `variant_check.gd` + `procworld-server/tools/t154_test.py` (Pflicht):
+  - Verteilung ueber drei ganze Welten (Seeds 42, 7, 1337; 77 Kreaturen): nah A 16 / B 19 / **C 0 / D 0**; mittig A 4 / B 17 / C 14 / D 0; aussen A 0 / B 2 / C 2 / D 3. 5000 Ziehungen je Zone: nah 46/54/0/0 %, mittig 20/46/34/0 %, aussen 10/36/34/19 %.
+  - Lebensprobe (je Typ und Variante bis zum Tod in 0,1er-Schritten): Nachtkreatur 4,2 / 6,1 / 8,5 / **12,1**, Laeufer 7,1 / 10,1 / 14,1 / 20,0, Waechter 9,9 / 14,1 / 19,6 / 28,0, Wolf 5,7 / 8,1 / 11,3 / 16,1, Riese 28,0 / 40,0 / 56,0 / 80,1 (Rest = 0,1er-Schritte); Hub 4,2 / 6 / 8,4 / 12, Riese D 80.
+  - Schaden gemessen: Nachtkreatur 1/1/1/2, Wolf 1/2/3/3.
+  - Pixelprobe (je Typ vier Fassungen nebeneinander, Koerper 5x5 gemittelt, Augen als Rotueberschuss): z. B. Waechter A rgb(134,144,128), B (120,123,118), C (121,86,81), D (52,53,53) mit Auge 0,41; Nachtkreatur A (113,124,109), B (42,42,53), C (97,44,47), D (31,31,35) mit Auge 0,42 — fuer alle fuenf Typen: A gruenlich und heller, C rot, D am dunkelsten mit gluehenden Augen. Render `106_varianten` (Ruinenwaechter A, B, C, D von links).
+
+
+# M25 — Gesundheit feiner (Dennis, 25.11.2026)
+
+## T158 — Herzen in Vierteln (3 × 4 = 12 Viertel)
+
+Wunsch: „Die drei Herzen des Spielers evtl. auch in Vierteln verwalten (3 * 4 = 12
+Viertel) — so könnte man differenzierten Schaden nehmen."
+
+Modell: **1 Herz = 4 Viertel**, drei Herzen = **12 Viertel** (mit T159 bis zu 16).
+`Vitals` führt `quarters` statt `hearts`; alles andere hängt daran.
+
+- **Trefferwerte in Vierteln:** Nachtkreatur **4**, Steinläufer **8**,
+  Ruinenwächter **8**, Schattenwolf **8**, Bergriese **12** (also 1/2/2/2/3 Herzen
+  wie bisher). Die Farbvarianten aus T154 multiplizieren und runden auf das
+  nächste Viertel (0,7× → 3, 1,3× → 10, 1,4× → 6 bei 4, 1,6× → 13, 2,0× → 8).
+- **Schonzeit 1 s** gilt weiter nur für einzelne Treffer; ein andauernder Schaden
+  (T160) läuft daran vorbei, sonst wäre er wirkungslos.
+- **Regeneration:** nach 15 s ohne Treffer **ein Viertel je 5 s** — in Realzeit
+  dieselbe Erholung wie bisher (ein Herz in 20 s).
+- **Anzeige:** vier Herzen, jedes mit Viertelfüllung (0/¼/½/¾/1). Ein halb
+  gefülltes Herz muss als halb erkennbar sein, nicht als voll.
+- **Ohnmacht** bei 0 Vierteln wie bisher; danach volle Herzen.
+- **Koop:** Der Hub verteilt nur „du wurdest getroffen" (`cdamage`), die Höhe rechnet
+  jeder Client selbst — die Umstellung bleibt damit lokal. Das ist ausdrücklich
+  so: der Hub kennt keine Höchstwerte je Spieler.
+
+Abnahme:
+- Ausgangslage 12 Viertel; ein Wächtertreffer → **8** Viertel; fünf Treffer
+  hintereinander mit 1 s Abstand → 0 Viertel und Ohnmacht genau einmal.
+- Schonzeit: zwei Treffer in 0,5 s → nur einer zählt (Gegenprobe mit 1,5 s Abstand).
+- Regeneration: nach 15 s + 20 s → 4 Viertel zurück (Zahlen im Bericht).
+- Anzeige: Pixelprobe je Zustand (12, 9, 6, 3, 1 Viertel) — die Füllhöhe muss
+  monoton steigen, und ein Herz mit 1 Viertel darf nicht wie ein volles aussehen.
+- Varianten: Variante D (2,0×) beim Wolf macht 16 Viertel → auf 12 begrenzt,
+  Variante A (0,7×) macht 3 Viertel (Werte im Bericht).
+- `test.sh` grün, alle Prüfskripte, die „3 Herzen" annehmen, sind angepasst.
+
+## T159 — Bernsteinherz: ein Fundstück für das vierte Herz
+
+Ein einmaliges Fundstück, das **dauerhaft ein viertes Herz** gibt (also 16 Viertel).
+- Name: **Bernsteinherz**. Optik: bernsteinfarbener Klumpen mit Herzform (kein
+  neues Mesh nötig, `Ruins._add_box`-Formen wie die anderen Fundstücke).
+- **Ort:** nicht an einer der drei bewachten Ruinen (die tragen ihre Fundstücke),
+  sondern im **äußersten Ring** — dort, wo Wolf und Riese leben (Ring aus T153).
+  Wer es will, muss durch die gefährlichste Zone. Es liegt auf einem Felsplateau
+  mit Blick über die Welt, damit man es findet, wenn man weit genug hinauskommt.
+- **Einmal je Welt:** nach dem Aufnehmen im Spielstand vermerkt, kein zweites
+  Exemplar; nach dem Laden bleibt das vierte Herz.
+- Beim Aufnehmen: Hinweis-Band „Bernsteinherz gefunden — ein viertes Herz" und die
+  Anzeige wechselt sofort auf vier Herzen (aufgefüllt).
+- Im Koop: persönlicher Fund (Inventar), kein Netzverkehr außer der normalen
+  Fundmeldung an den Hub wie bei anderen Fundstücken.
+
+Abnahme:
+- Vor dem Fund: 12 Viertel, Anzeige drei Herzen. Nach dem Fund: 16 Viertel, Anzeige
+  vier Herzen, Band läuft (Pixelprobe).
+- Zweites Aufnehmen unmöglich (Fundstück weg), nach Speichern/Laden 16 Viertel.
+- Lage: im äußersten Ring, Abstand zum Start im Bericht (muss größer sein als der
+  Ring des Schattenwolfs).
+- Zwei Clients: A nimmt, B sieht kein viertes Herz (persönlicher Fund); A behält
+  seins nach erneutem Verbinden.
+- Render `111_bernsteinherz`.
+
+## T160 — Kaltes Wasser: langsamer Schaden im Winter
+
+Wunsch: „Wer im Winter schwimmen geht, sollte langsamen Schaden nehmen."
+
+- Nur im **Winter** (Jahreszeit aus `Seasons`), nur wenn der Spieler **im Wasser**
+  ist (Kopf unter der Oberfläche bzw. `swim`-Zustand, wie er beim Schwimmen gilt).
+- Schaden: **1 Viertel je 5 s** (also ein Herz je 20 s). Über 60 s Dauerschwimmen
+  kostet das drei Herzen — man kann einen Fluss queren, aber keinen See.
+- **Läuft an der Schonzeit vorbei** (sonst hätte man 1 s geschenkt) und setzt die
+  Regeneration zurück.
+- Beim ersten Eintauchen im Winter einmal: Hinweis-Band **„Eiskaltes Wasser!"** und
+  ein kurzes rotes Pulsieren der Herzen; danach nur noch die Herzen sinken.
+- Kein Schaden in Frühling, Sommer und Herbst; im Winter auf Eis (nicht im Wasser)
+  ebenfalls keiner.
+- Ohnmacht im Wasser: Spieler wird wie bisher an den Startpunkt gesetzt (nicht im
+  Wasser stehen bleiben).
+
+Abnahme:
+- Winter, 30 s im Wasser: **6 Viertel** Schaden ±1 (Zahlen im Bericht); Gegenprobe
+  Sommer: **0**; Winter auf Land: **0**.
+- Erster Eintritt: Band „Eiskaltes Wasser!" genau einmal je Sitzung (Zähler im
+  Bericht), beim Wiedereintauchen kein zweites Band.
+- Schonzeit greift nicht: in den ersten 2 s im Wasser geht bereits Schaden ab.
+- Ohnmacht im Wasser: Spieler steht danach an Land am Startpunkt, nicht im Wasser.
+- Render `112_winterwasser`.
