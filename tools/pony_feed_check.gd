@@ -35,6 +35,7 @@ func _initialize() -> void:
 	inv.items = {&"fiber": 8, &"wood": 5}
 	var p0: Dictionary = po.list[0]
 	p0["trust"] = 0.60
+	p0["tame"] = true   # T169: Fuettern setzt zahm voraus (0,60 einmal erreicht)
 	p0["feeds"] = 0
 	aim_at(w, 0)
 	pi._process(0.0)
@@ -63,7 +64,7 @@ func _initialize() -> void:
 	check("E nach der 5. Gabe oeffnet die Auswahl mit beiden Eintraegen", used2 and pi.menu_open and pi.menu_items == ["Fuettern (1 Flachs)", "Aufsteigen"], str(pi.menu_items))
 	var fiber_menu: int = inv.count(&"fiber")
 	pi.choose(1)
-	check("Auswahl [1] Fuettern: 6. Gabe kostet 1 Flachs (3 -> 2), Zaehler 6", inv.count(&"fiber") == fiber_menu - 1 and p0["feeds"] == 6 and not pi.menu_open, "Flachs %d, Zaehler %d" % [inv.count(&"fiber"), p0["feeds"]])
+	check("Auswahl [1] Fuettern: 6. Gabe kostet 1 Flachs (3 -> 2), Zaehler bleibt am Deckel 5 (T169), reitbar", inv.count(&"fiber") == fiber_menu - 1 and p0["feeds"] == 5 and bool(p0["rideable"]) and not pi.menu_open, "Flachs %d, Zaehler %d" % [inv.count(&"fiber"), p0["feeds"]])
 	pi.press_e()
 	var mounted := []
 	pi.mount_requested.connect(func(i): mounted.append(i))
@@ -89,19 +90,21 @@ func _initialize() -> void:
 	check("Auswahl ohne Flachs: 'Kein Flachs', Zaehler und Zutraulichkeit unveraendert", "Kein Flachs" in msgs and p0["feeds"] == feeds_before and absf(float(p0["trust"]) - trust_before) < 1e-6, str(msgs.back()))
 	var p1: Dictionary = po.list[1]
 	p1["trust"] = 0.6
+	p1["tame"] = true
 	p1["feeds"] = 0
 	aim_at(w, 1)
 	msgs.clear()
 	pi.press_e()
 	check("ohne Flachs, 1. Gabe: 'Kein Flachs', Zaehler 0 und Zutraulichkeit 0,60 unveraendert", msgs == ["Kein Flachs"] and p1["feeds"] == 0 and absf(float(p1["trust"]) - 0.6) < 1e-6, str(msgs))
-	# --- Zutraulichkeit unter 0,55 ---
+	# --- T169: nicht zahm (statt Zutraulichkeit unter 0,55) ---
 	inv.items[&"fiber"] = 4
 	p1["trust"] = 0.40
+	p1["tame"] = false
 	msgs.clear()
 	pi._process(0.0)
 	var act: String = pi.action_text
 	pi.press_e()
-	check("Zutraulichkeit 0,40 (< 0,55): keine Gabe, Flachs bleibt (4), Hinweis 'traut dir noch nicht'", msgs == ["Das Pony traut dir noch nicht"] and inv.count(&"fiber") == 4 and p1["feeds"] == 0 and act == "Das Pony traut dir noch nicht", "%s / %s" % [str(msgs), act])
+	check("T169 nicht zahm (0,40): keine Gabe, Flachs bleibt (4), Hinweis 'traut dir noch nicht'", msgs == ["Das Pony traut dir noch nicht"] and inv.count(&"fiber") == 4 and p1["feeds"] == 0 and act == "Das Pony traut dir noch nicht", "%s / %s" % [str(msgs), act])
 	# --- HUD nur beim Zielen ---
 	w.player.yaw += PI
 	w.player.rotation.y = w.player.yaw
@@ -109,11 +112,13 @@ func _initialize() -> void:
 	check("weggedreht (nicht auf ein Pony gezielt): keine HUD-Zeile", pi.hud_text == "" and pi.action_text == "", "'%s'" % pi.hud_text)
 	# --- Spielstand ---
 	p0["trust"] = 0.83
-	p0["feeds"] = 7
+	p0["feeds"] = 4
+	p0["rideable"] = true
 	var d_save := Savegame.capture(w.config, w.player, w.time_of_day, w.inventory, w.builder, w.gathering, w.pois, w.quest, w.weather, w.hand, w.explore_map, w.boats, po)
 	p0["trust"] = 0.0
 	p0["feeds"] = 0
+	p0["rideable"] = false
 	var back := Savegame.parse(Savegame.to_text(d_save))
 	var err := Savegame.apply(back["data"], w.player, w.time_of_day, w.inventory, w.builder, w.gathering, w.pois, w.quest, w.weather, w.hand, w.explore_map, w.boats, po)
-	check("Futterzaehler und Zutraulichkeit ueberleben Speichern/Laden", err == "" and p0["feeds"] == 7 and absf(float(p0["trust"]) - 0.83) < 0.001, "%d / %.3f" % [p0["feeds"], p0["trust"]])
+	check("Futterzaehler, Zutraulichkeit und reitbar ueberleben Speichern/Laden", err == "" and p0["feeds"] == 4 and bool(p0["rideable"]) and absf(float(p0["trust"]) - 0.83) < 0.001, "%d / %.3f" % [p0["feeds"], p0["trust"]])
 	quit(1 if fails > 0 else 0)

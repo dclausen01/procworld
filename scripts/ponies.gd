@@ -28,7 +28,13 @@ const HEAD_H := 1.50
 const STEP_SLOPE := 0.9
 const TRUST_START := 0.30
 const TRUST_CAP_UNFED := 0.65
-const TRUST_RATE_NEAR := 0.15 / 60.0
+const TRUST_RATE_NEAR := 0.30 / 15.0   ## T169: 0,30 -> 0,60 in 15 s ruhiger Naehe (vorher 0,15/min = 120 s)
+const TAME_AT := 0.60                   ## T169: wer das einmal erreicht, macht das Pony dauerhaft zahm (`tame`, im Spielstand/Hub-Stand)
+const SHY_S := 60.0                     ## T169: ein Werkzeugtreffer erschreckt auch ein zahmes Pony so lange (tritt zur Seite), `tame` bleibt
+const SHY_R := 6.0                      ## ... und haelt dabei so viel Abstand
+const FEED_MAX := 5                     ## T169: Futterzaehler 0..5 (Deckel)
+const FEED_DECAY_S := 600.0             ## T169: der Zaehler verfaellt um 1 je 10 min
+const MOUNT_MIN_FEEDS := 3              ## T169: Aufsteigen ab 3 (wenn `rideable`)
 const NEAR_R := 8.0
 const NEAR_SPEED := 2.5
 const SPRINT_R := 5.0
@@ -45,7 +51,7 @@ const FLEE_PACE := 5.0
 const WANDER_PACE := 0.8
 const ACTIVE_R := 120.0              ## nur Ponys in diesem Abstand zum Spieler werden fortgeschrieben (lokal)
 const FEED_REACH := 2.5          ## T131: E am Pony
-const FEED_MIN_TRUST := 0.55
+const FEED_MIN_TRUST := 0.55   ## vor T169; heute setzt Fuettern `tame` voraus
 const FEED_GAIN := 0.10
 const CHOICE_FEEDS := 5          ## ab so vielen Gaben: E oeffnet die Wahl Fuettern / Aufsteigen
 const AIM_COS := 0.85
@@ -162,6 +168,7 @@ func generate(seed_v: int, spawn: Vector2, center := Vector2.ZERO, radius := 0.0
 			var pr := RandomNumberGenerator.new()
 			pr.seed = hash([seed_v, 130, herds.size(), k])
 			list.append({"home": home, "pos": Vector3(px, terrain.height_at(px, pz), pz), "yaw": pr.randf() * TAU, "state": &"graze", "trust": TRUST_START if test_start_trust < 0.0 else test_start_trust, "feeds": 0,
+				"tame": test_start_trust >= TAME_AT, "rideable": false, "fd_t": 0.0, "shy": 0.0,
 				"rider": 0, "t": 1.0 + pr.randf() * 4.0, "cd": 0.0, "rng": pr, "color": _coat(pr), "head": 1.0, "tx": INF, "tz": INF})
 		herds.append({"home": home, "first": first, "count": n})
 	_rebuild()
@@ -202,7 +209,26 @@ func _walk(p: Dictionary, ang: float, dist: float) -> bool:
 	return true
 
 func _cap(p: Dictionary) -> float:
-	return 1.0 if int(p["feeds"]) > 0 else TRUST_CAP_UNFED
+	return 1.0 if int(p["feeds"]) > 0 or bool(p.get("rideable", false)) else TRUST_CAP_UNFED
+
+## T169: Futterzaehler verfaellt um 1 je FEED_DECAY_S (fuer alle Ponys, auch fern vom Spieler). Die Uhr laeuft nur, solange der Zaehler ueber 0 ist.
+func _decay_feeds(p: Dictionary, dt: float) -> void:
+	if int(p["feeds"]) <= 0:
+		p["fd_t"] = 0.0
+		return
+	p["fd_t"] = float(p.get("fd_t", 0.0)) + dt
+	while float(p["fd_t"]) >= FEED_DECAY_S and int(p["feeds"]) > 0:
+		p["fd_t"] = float(p["fd_t"]) - FEED_DECAY_S
+		p["feeds"] = int(p["feeds"]) - 1
+
+## T169: Grund, warum nicht aufgestiegen werden kann ("" = geht).
+func mount_block(i: int) -> String:
+	var p := list[i]
+	if not bool(p.get("rideable", false)):
+		return "Das Pony traut dir noch nicht genug (%d/%d gefuettert)" % [mini(int(p["feeds"]), FEED_MAX), FEED_MAX]
+	if int(p["feeds"]) < MOUNT_MIN_FEEDS:
+		return "Das Pony braucht erst einen Flachs"
+	return ""
 
 ## Zeit fortschreiben. `ppos` = Fusspunkt des Spielers (INF = keiner); `pspeed` >= 0 setzt das Tempo des Spielers vor (Tests), sonst wird es aus der Bewegung gemessen.
 func advance(dt: float, ppos: Vector3, pspeed := -1.0) -> void:
@@ -215,6 +241,7 @@ func advance(dt: float, ppos: Vector3, pspeed := -1.0) -> void:
 		_advance_hub(dt)
 		return
 	for p in list:
+		_decay_feeds(p, dt)
 		if p["state"] == &"ridden":
 			continue
 		var pos: Vector3 = p["pos"]
@@ -228,20 +255,32 @@ func advance(dt: float, ppos: Vector3, pspeed := -1.0) -> void:
 func _step(p: Dictionary, dt: float, to_pl: Vector2, dist: float) -> void:
 	p["cd"] = maxf(float(p["cd"]) - dt, 0.0)
 	var v: float = p["trust"]
+	var tame: bool = p.get("tame", false)
 	if dist < NEAR_R and _pspeed < NEAR_SPEED:
 		v += TRUST_RATE_NEAR * dt
-	if p["cd"] <= 0.0 and dist < SPRINT_R and _pspeed > SPRINT_SPEED:
-		v -= SPRINT_DROP
-		p["cd"] = SPRINT_COOLDOWN
-	if dist > FAR_R and dist < 1e8:
-		v -= FAR_RATE * dt
+	if not tame:   # T169: ein zahmes Pony verliert durch Sprint und Weggehen nichts mehr
+		if p["cd"] <= 0.0 and dist < SPRINT_R and _pspeed > SPRINT_SPEED:
+			v -= SPRINT_DROP
+			p["cd"] = SPRINT_COOLDOWN
+		if dist > FAR_R and dist < 1e8:
+			v -= FAR_RATE * dt
 	p["trust"] = clampf(v, 0.0, _cap(p))
-	if float(p["trust"]) < FLEE_TRUST and dist < FLEE_R and _pspeed > FLEE_SPEED:
+	if not tame and float(p["trust"]) >= TAME_AT - 1e-6:
+		p["tame"] = true   # einmal erreicht: dauerhaft
+		tame = true
+	if float(p.get("shy", 0.0)) > 0.0:   # T169: erschreckt (Werkzeugtreffer): tritt zur Seite und haelt Abstand, bleibt zahm
+		p["shy"] = maxf(float(p["shy"]) - dt, 0.0)
+		p["state"] = &"shy"
+		p["head"] = move_toward(float(p["head"]), 0.0, dt * 2.0)
+		if dist < SHY_R:
+			_walk(p, atan2(-to_pl.y, -to_pl.x), FLEE_PACE * 0.6 * dt)
+		return
+	if not tame and float(p["trust"]) < FLEE_TRUST and dist < FLEE_R and _pspeed > FLEE_SPEED:
 		p["state"] = &"flee"
 		p["head"] = 1.0
 		_walk(p, atan2(-to_pl.y, -to_pl.x), FLEE_PACE * dt)
 		return
-	if float(p["trust"]) >= FLEE_TRUST:
+	if tame or float(p["trust"]) >= FLEE_TRUST:
 		if p["state"] != &"calm":
 			p["state"] = &"calm"
 		p["head"] = move_toward(float(p["head"]), 0.0, dt * 2.0)   # zutraulich: Kopf oben
@@ -284,10 +323,16 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 		if hub_mode:
 			strike_request.emit(best)
 		else:
-			var p := list[best]
-			p["trust"] = clampf(float(p["trust"]) - HIT_DROP, 0.0, _cap(p))
-			hit_landed.emit(best, p["pos"])
+			_hit_local(list[best])
+			hit_landed.emit(best, list[best]["pos"])
 	return best
+
+## T169: Treffer ohne Hub. Zahm: erschrickt SHY_S (tritt zur Seite), Zutraulichkeit und `tame` bleiben. Sonst -HIT_DROP wie bisher.
+func _hit_local(p: Dictionary) -> void:
+	if bool(p.get("tame", false)):
+		p["shy"] = SHY_S
+	else:
+		p["trust"] = clampf(float(p["trust"]) - HIT_DROP, 0.0, _cap(p))
 
 ## T152: Pfeiltreffer auf Pony i: wirkt wie ein Hieb (Zutraulichkeit -HIT_DROP); im Hub-Betrieb entscheidet der Hub (phit).
 func arrow_hit(i: int) -> void:
@@ -296,9 +341,8 @@ func arrow_hit(i: int) -> void:
 	if hub_mode:
 		strike_request.emit(i)
 		return
-	var p := list[i]
-	p["trust"] = clampf(float(p["trust"]) - HIT_DROP, 0.0, _cap(p))
-	hit_landed.emit(i, p["pos"])
+	_hit_local(list[i])
+	hit_landed.emit(i, list[i]["pos"])
 
 # ---------------------------------------------------------------- Fuettern (T131)
 
@@ -318,28 +362,38 @@ func aimed(origin: Vector3, dir: Vector3, reach: float) -> int:
 
 ## "" = Fuettern moeglich, sonst der Grund (ohne Pony-/Flachs-Pruefung: die macht der Aufrufer).
 func feed_block(i: int) -> String:
-	if float(list[i]["trust"]) < FEED_MIN_TRUST:
+	if not bool(list[i].get("tame", false)):   # T169: Fuettern setzt `tame` voraus
 		return "Das Pony traut dir noch nicht"
+	if float(list[i].get("shy", 0.0)) > 0.0:
+		return "Das Pony ist erschrocken"
 	return ""
 
 ## Lokale Gabe (ohne Hub): Futterzaehler +1, Zutraulichkeit +0,10 (der Deckel 0,65 entfaellt mit der ersten Gabe). Das Flachs zieht der Aufrufer ab.
 func feed_local(i: int) -> void:
 	var p := list[i]
-	p["feeds"] = int(p["feeds"]) + 1
+	if int(p["feeds"]) <= 0:
+		p["fd_t"] = 0.0
+	p["feeds"] = mini(int(p["feeds"]) + 1, FEED_MAX)   # T169: Deckel 5
+	if int(p["feeds"]) >= FEED_MAX:
+		p["rideable"] = true   # T169: fuenf Gaben schalten das Reiten dauerhaft frei
 	p["trust"] = clampf(float(p["trust"]) + FEED_GAIN, 0.0, _cap(p))
 
 ## Gabe vom Hub bestaetigt (an alle in der Naehe): Zaehler und Zutraulichkeit uebernehmen.
-func on_hub_feed(i: int, feeds: int, trust: float) -> void:
+func on_hub_feed(i: int, feeds: int, trust: float, rideable := false) -> void:
 	if i >= 0 and i < list.size():
 		list[i]["feeds"] = feeds
 		list[i]["trust"] = trust
+		list[i]["tame"] = true
+		if rideable or feeds >= FEED_MAX:
+			list[i]["rideable"] = true
 
 # ---------------------------------------------------------------- Spielstand
 
 func to_dict() -> Dictionary:
 	var out := []
 	for p in list:
-		out.append({"x": snappedf(p["pos"].x, 0.01), "z": snappedf(p["pos"].z, 0.01), "trust": snappedf(float(p["trust"]), 0.0001), "feeds": int(p["feeds"])})
+		out.append({"x": snappedf(p["pos"].x, 0.01), "z": snappedf(p["pos"].z, 0.01), "trust": snappedf(float(p["trust"]), 0.0001), "feeds": int(p["feeds"]),
+			"tame": bool(p.get("tame", false)), "rideable": bool(p.get("rideable", false)), "fd_t": snappedf(float(p.get("fd_t", 0.0)), 0.1)})
 	return {"list": out}
 
 ## Nach generate(): gespeicherte Zutraulichkeit, Futter und Stellen auf die (deterministisch erzeugten) Ponys legen; passt die Zahl nicht, wird nichts uebernommen.
@@ -350,7 +404,11 @@ func restore(d: Dictionary) -> void:
 	for i in list.size():
 		var s: Dictionary = saved[i]
 		list[i]["trust"] = clampf(float(s.get("trust", TRUST_START)), 0.0, 1.0)
-		list[i]["feeds"] = int(s.get("feeds", 0))
+		list[i]["feeds"] = mini(int(s.get("feeds", 0)), FEED_MAX)
+		# T169: aeltere Spielstaende ohne Felder: zahm, wer schon 0,60 hatte; reitbar, wer schon 5 Gaben hatte
+		list[i]["tame"] = bool(s.get("tame", float(list[i]["trust"]) >= TAME_AT))
+		list[i]["rideable"] = bool(s.get("rideable", int(s.get("feeds", 0)) >= FEED_MAX))
+		list[i]["fd_t"] = float(s.get("fd_t", 0.0))
 		var x := float(s.get("x", list[i]["pos"].x))
 		var z := float(s.get("z", list[i]["pos"].z))
 		list[i]["pos"] = Vector3(x, terrain.height_at(x, z), z)
@@ -364,7 +422,8 @@ func export_for_hub() -> Array:
 		var home: Vector3 = p["home"]
 		var pos: Vector3 = p["pos"]
 		out.append({"hx": snappedf(home.x, 0.01), "hz": snappedf(home.z, 0.01), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(float(p["yaw"]), 0.001),
-			"trust": snappedf(float(p["trust"]), 0.0001), "feeds": int(p["feeds"]), "grid": _walk_grid(home)})
+			"trust": snappedf(float(p["trust"]), 0.0001), "feeds": int(p["feeds"]), "tame": bool(p.get("tame", false)), "rideable": bool(p.get("rideable", false)),
+			"grid": _walk_grid(home)})
 	return out
 
 func _walk_grid(home: Vector3) -> String:
@@ -398,6 +457,9 @@ func apply_hub(entries: Array, full: bool = false) -> void:
 			p["trust"] = float(e[5])
 			p["feeds"] = int(e[6])
 			p["rider"] = int(e[7])
+			if e.size() >= 10:
+				p["tame"] = bool(e[8])
+				p["rideable"] = bool(e[9])
 			continue
 		p["tx"] = float(e[1])
 		p["tz"] = float(e[2])
@@ -406,6 +468,9 @@ func apply_hub(entries: Array, full: bool = false) -> void:
 		p["trust"] = float(e[5])
 		p["feeds"] = int(e[6])
 		p["rider"] = int(e[7])
+		if e.size() >= 10:   # T169
+			p["tame"] = bool(e[8])
+			p["rideable"] = bool(e[9])
 		if full:
 			p["pos"] = Vector3(float(e[1]), terrain.height_at(float(e[1]), float(e[2])), float(e[2]))
 	_sync()

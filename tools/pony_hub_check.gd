@@ -92,6 +92,8 @@ func _initialize() -> void:
 		await frames(20)
 	await wait_until(func(): return a.ponies.list[0]["feeds"] == 5 and b.ponies.list[0]["feeds"] == 5, 4.0)
 	print("METRIC fuetterzaehler_anna %d ben %d flachs_anna %d zutraulichkeit_ben %.2f" % [a.ponies.list[0]["feeds"], b.ponies.list[0]["feeds"], a.inventory.count(&"fiber"), b.ponies.list[0]["trust"]])
+	await wait_until(func(): return bool(b.ponies.list[0].get("rideable", false)), 3.0)
+	check("T169 Ben sieht dasselbe: zahm und reitbar (Hub-Stand pfeed/ponies)", bool(a.ponies.list[0].get("tame", false)) and bool(b.ponies.list[0].get("tame", false)) and bool(a.ponies.list[0].get("rideable", false)) and bool(b.ponies.list[0].get("rideable", false)), "Anna %s/%s, Ben %s/%s" % [str(a.ponies.list[0].get("tame")), str(a.ponies.list[0].get("rideable")), str(b.ponies.list[0].get("tame")), str(b.ponies.list[0].get("rideable"))])
 	check("5 Gaben: Futterzaehler bei Anna UND Ben = 5, Annas Flachs 8 -> 3", a.ponies.list[0]["feeds"] == 5 and b.ponies.list[0]["feeds"] == 5 and a.inventory.count(&"fiber") == 3, "Anna Flachs %d" % a.inventory.count(&"fiber"))
 	aim(a, 0)
 	await frames(30)

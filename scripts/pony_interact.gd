@@ -69,8 +69,8 @@ func _refresh_text() -> void:
 	var v := _view()
 	if ponies.aimed(v["o"], v["d"], Ponies.FEED_REACH) == i and not menu_open:
 		if ponies.feed_block(i) != "":
-			action_text = "Das Pony traut dir noch nicht"
-		elif int(p["feeds"]) >= Ponies.CHOICE_FEEDS:
+			action_text = ponies.feed_block(i)
+		elif bool(p.get("rideable", false)):   # T169: reitbar (einmal 5 Gaben): immer die Wahl
 			action_text = "E: Fuettern oder Aufsteigen"
 		else:
 			action_text = "E: Pony fuettern (1 Flachs)"
@@ -119,7 +119,7 @@ func press_e() -> bool:
 	if reason != "":
 		notice.emit(reason)
 		return true
-	if int(ponies.list[i]["feeds"]) >= Ponies.CHOICE_FEEDS:
+	if bool(ponies.list[i].get("rideable", false)):   # T169: ab der fuenften Gabe dauerhaft die Wahl
 		menu_open = true
 		menu_pony = i
 		menu_items = ["Fuettern (1 Flachs)", "Aufsteigen"]

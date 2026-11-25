@@ -5344,6 +5344,30 @@ Abnahme (Messung):
   und grün.
 
 
+### T169 — Umsetzung (Pony 15 s und dauerhaft zahm, 25.11.2026)
+- **Vertrauen** (`Ponies` und `pony_sim.py`, gleiche Zahlen):
+  - Zutraulichkeit +0,02/s bei ruhiger Naehe (< 8 m, < 2,5 m/s), also 0,30 → 0,60 in 15 s; Deckel ohne Futter weiter 0,65.
+  - Wer 0,60 einmal erreicht, macht das Pony **`tame`** (dauerhaft, im Spielstand und Hub-Stand). Zahm: keine Flucht, kein Abfall durch Sprint oder Weggehen.
+- **Werkzeugtreffer** (Hieb oder Pfeil) auf ein zahmes Pony: Es ist 60 s **erschrocken** (Zustand `shy`), haelt mindestens 6 m Abstand und laesst sich nicht fuettern („Das Pony ist erschrocken“). Zutraulichkeit und `tame` bleiben. Nicht zahm: −0,50 wie bisher.
+- **Fuettern** setzt `tame` voraus (vorher Zutraulichkeit 0,55).
+  - Zaehler 0…5 (Deckel 5); die fuenfte Gabe macht das Pony dauerhaft **`rideable`**.
+  - Der Zaehler **verfaellt um 1 je 600 s**, fuer alle Ponys, auch fern vom Spieler (die Uhr laeuft nur, solange er ueber 0 ist).
+  - Die Auswahl „Fuettern / Aufsteigen“ erscheint, sobald das Pony reitbar ist.
+- **Aufsteigen:** `rideable` und Zaehler ≥ 3, sonst „Das Pony braucht erst einen Flachs“; noch nie 5 Gaben: „Das Pony traut dir noch nicht genug (n/5 gefuettert)“.
+- **Aeltere Spielstaende:** zahm, wer schon 0,60 hatte; reitbar, wer schon 5 Gaben hatte; Zaehler auf 5 begrenzt.
+- **Hub:** zwei Felder am Ende des Pony-Eintrags (`tame`, `rideable`), die alten acht bleiben an ihrer Stelle; `pfeed` meldet `rideable`; Hub-Stand speichert `tame`/`rideable`/`fd_t`.
+- Pruefungen (rc=0): `pony_check`, `pony_feed_check`, `pony_ride_check`, `t134_test` (Hub); `pony_hub_check` siehe unten.
+  - **0,30 → 0,60 nach 15,0 s** (vorher 120 s); im Hub mit zwei Spielern 15,6 s (einmal gezaehlt, doppelt waeren es 7,5 s).
+  - Zahm, 5 s Sprint in 4 m: 0,650 → 0,650, keine Flucht. Gegenprobe nicht zahm, 1 s Sprint: 0,55 → 0,25.
+  - Zahm, 60 s auf 30 m weg und zurueck: Zutraulichkeit 0,650 → 0,650, keine Flucht, 1,2 m heran.
+  - Treffer bei zahmem Pony: erschrocken bis **60,0 s**, dabei mindestens **6,30 m** Abstand, danach ruhig, zahm, Zutraulichkeit 0,65. Gegenprobe nicht zahm: −0,50. Hub: Zustand `shy`, zahm bleibt.
+  - Reiten: 5 Gaben → reitbar; Zaehler **5 → 4 (10 min) → 3 (20 min, reitbar) → 2 (30 min**, „Das Pony braucht erst einen Flachs“); eine Gabe → 3, reitbar.
+  - Sechste Gabe: kostet 1 Flachs, Zaehler bleibt 5.
+  - Spielstand: Zutraulichkeit, Zaehler, zahm und reitbar bleiben; Hub-Stand (`save.json`) hat zahm und reitbar.
+  - Koop (`pony_hub_check`): Anna und Ben sehen beide zahm und reitbar.
+- Rot wie bisher: `pony_hub_check` nur „A steigt ab, Pony bleibt stehen ±0,5 m“ mit **0,57 m** (bekannte Wackelstelle seit T152: 0,19 bis 0,57 m zwischen den Laeufen). Moeglicher Beitrag von T167: Nach dem Absteigen gleitet das Pony wieder zur Hub-Stellung, die bis zu einen 10-Hz-Takt zurueckliegt. Nicht weiter verfolgt.
+- `test.sh` rc=0, `tree_check` rc=0, `cheat_sheet_check` rc=0. Spickzettel: Pony-Eintraege mit den neuen Regeln und den zwei neuen Meldungen.
+
 ## T170 — Der Flugdrache wird ein Delta: dreieckig und schöner
 
 Wunsch (Dennis, 25.11.2026): „Der Drachen könnte noch etwas schöner aussehen, auch

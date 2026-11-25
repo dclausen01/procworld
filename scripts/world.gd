@@ -296,13 +296,13 @@ var scope: Scope
 ## T138: Fernrohr auf dem hoechsten Gipfel + Zielen mit R. Nach dem Laden des Spielstands (das Inventar entscheidet, ob es schon aufgenommen ist).
 # ---------------------------------------------------------------- T132: Reiten
 
-## Auswahl "Aufsteigen": Zutraulichkeit >= 0,6 und >= 5 Gaben noetig. Mit Hub exklusiv ueber pmount/pride, sonst lokal.
+## Auswahl "Aufsteigen": T169 reitbar (einmal 5 Gaben) und Futterzaehler >= 3. Mit Hub exklusiv ueber pmount/pride, sonst lokal.
 func _ride_request(i: int) -> void:
 	if player.gliding or player.riding >= 0 or player.riding_pony >= 0:
 		return
-	var p := ponies.list[i]
-	if float(p["trust"]) < 0.6 or int(p["feeds"]) < 5:
-		_toast("Das Pony traut dir noch nicht genug (%d/5 gefuettert, Zutraulichkeit %.2f)" % [mini(int(p["feeds"]), 5), float(p["trust"])])
+	var why := ponies.mount_block(i)   # T169: reitbar (5 Gaben einmal) und Zaehler >= 3
+	if why != "":
+		_toast(why)
 		return
 	if ponies.hub_mode:
 		hub.send({"t": "pmount", "i": i})   # die Bestaetigung (pride mit meiner id) startet den Ritt
@@ -1065,7 +1065,7 @@ func _on_hub_message(d: Dictionary) -> void:
 				ui.flash(str(d.get("reason", "Aufsteigen abgelehnt")))
 		"pfeed":   # T131: Gabe bestaetigt (an alle in der Naehe) oder abgelehnt (nur an mich)
 			if d.get("ok", false):
-				ponies.on_hub_feed(int(d["i"]), int(d["feeds"]), float(d["trust"]))
+				ponies.on_hub_feed(int(d["i"]), int(d["feeds"]), float(d["trust"]), bool(d.get("rideable", false)))
 				if int(d.get("by_id", -1)) == my:
 					pony_interact.on_my_feed_confirmed(int(d["i"]), int(d["feeds"]))   # das Flachs wird NUR hier abgezogen
 			else:

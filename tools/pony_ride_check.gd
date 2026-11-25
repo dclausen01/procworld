@@ -57,16 +57,31 @@ func _initialize() -> void:
 	var pi: PonyInteract = w.pony_interact
 	var msgs := []
 	pi.notice.connect(func(s): msgs.append(s))
-	# --- Bedingungen fuer das Aufsteigen ---
+	# --- Bedingungen fuer das Aufsteigen (T169: reitbar nach einmal 5 Gaben, Zaehler >= 3, verfaellt um 1 je 10 min) ---
 	var pony: Dictionary = po.list[0]
-	pony["trust"] = 0.55
-	pony["feeds"] = 5
-	w._ride_request(0)
-	check("Zutraulichkeit 0,55 (< 0,6): Aufsteigen verweigert (Meldung im HUD)", p.riding_pony < 0 and "traut dir noch nicht genug" in w.ui._flash, w.ui._flash)
 	pony["trust"] = 0.9
+	pony["tame"] = true
 	pony["feeds"] = 4
+	pony["rideable"] = false
 	w._ride_request(0)
-	check("nur 4 Gaben: Aufsteigen verweigert", p.riding_pony < 0, "")
+	check("noch nie 5 Gaben (4, nicht reitbar): Aufsteigen verweigert (Meldung im HUD)", p.riding_pony < 0 and "traut dir noch nicht genug" in w.ui._flash, w.ui._flash)
+	pony["feeds"] = 0
+	w.inventory.items[&"fiber"] = 5
+	for k in 5:
+		po.feed_local(0)
+	var dec := ["0 min: %d" % int(pony["feeds"])]
+	var ok_at := {}
+	for m in [10, 20, 30]:
+		for k in 60:
+			po.advance(10.0, Vector3(INF, 0, INF))   # 10 min Spielzeit, niemand in der Naehe (der Verfall laeuft trotzdem)
+		dec.append("%d min: %d" % [m, int(pony["feeds"])])
+		ok_at[m] = po.mount_block(0)
+	print("METRIC futterzaehler nach 5 Gaben: %s; reitbar %s; Aufsteigen nach 20 min '%s', nach 30 min '%s'" % [", ".join(dec), str(pony["rideable"]), ok_at[20], ok_at[30]])
+	check("T169 5 Gaben -> reitbar; Zaehler 5 -> 4 (10 min) -> 3 (20 min, reitbar) -> 2 (30 min)", bool(pony["rideable"]) and dec == ["0 min: 5", "10 min: 4", "20 min: 3", "30 min: 2"] and ok_at[20] == "", str(dec))
+	w._ride_request(0)
+	check("T169 nach 30 min (Zaehler 2): nicht reitbar, Meldung 'Das Pony braucht erst einen Flachs'", p.riding_pony < 0 and w.ui._flash == "Das Pony braucht erst einen Flachs", w.ui._flash)
+	po.feed_local(0)
+	check("T169 eine Gabe -> 3, wieder reitbar (keine neue Fuenf-Runde)", int(pony["feeds"]) == 3 and po.mount_block(0) == "", str(pony["feeds"]))
 	# --- ebene Strecke suchen, Pony dorthin ---
 	var run := flat_run(po.herds[0]["home"] if false else w.terrain.find_spawn())
 	check("flache 130-m-Strecke gefunden (Gefaelle unter 19 Grad)", not run.is_empty(), str(run))
@@ -78,11 +93,12 @@ func _initialize() -> void:
 	pony["pos"] = Vector3(start.x, w.terrain.height_at(start.x, start.y), start.y)
 	pony["trust"] = 0.9
 	pony["feeds"] = 5
+	pony["rideable"] = true
 	p.place_at(start.x + 1.0, start.y)
 	w.inventory.items[&"fiber"] = 1
 	w.builder.active = true   # Baumodus an: wird beim Aufsteigen beendet
 	w._ride_request(0)
-	check("Aufsteigen (Zutraulichkeit 0,9, 5 Gaben): sitzt im Sattel", p.riding_pony == 0 and not w.builder.active, "")
+	check("Aufsteigen (reitbar, 5 Gaben): sitzt im Sattel", p.riding_pony == 0 and not w.builder.active, "")
 	p.yaw = atan2(-(-sin(0.0)), 0.0)
 	p.yaw = atan2(cos(da), sin(da)) + 0.0   # Blick in Laufrichtung (-sin(yaw), -cos(yaw)) = (cos da, sin da)
 	p.yaw = atan2(-cos(da), -sin(da))
