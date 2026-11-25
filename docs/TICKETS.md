@@ -4981,6 +4981,13 @@ Abnahme:
 - Render `114_ausholen` (Streifen: je Gegner Ausholen → Schlag).
 
 
+### T163 — Umsetzung (sichtbareres Ausholen, 25.11.2026)
+- **Nur die Pose**: alle fuenf Typen erreichen den vollen Ausschlag schon nach **70 %** der Ausholzeit (`Creatures.windup_k`) und **halten ihn bis zum Schlag** (Innehalten am Umkehrpunkt); der Ausschlag ist groesser: Nachtkreatur/Waechter Neigung 0,5 → **0,75 rad** plus 8 % Streckung nach oben; Steinlaeufer tiefer geduckt (0,65 → 0,55) und 0,3 rad zurueck; Wolf tiefer (0,75 → 0,62), Kopf hoch 0,28 rad, 0,15 m zurueck; Riese Neigung 0,25 → 0,45, Streckung 0,12 → 0,20. Keine Zeit, kein Schadenswert und keine Entscheidung der KI haengt an der Pose.
+- Pruefung `tools/windup_check.sh` (11 Pruefungen, gruen): laeuft erst auf dem Stand vor T163 (eigene Arbeitskopie, Commit e6311ca), dann neu.
+  - **Timing (lokale KI, Zeitstempel Ausholen → Schlag)**: Nachtkreatur 0,517 → 0,517 s, Steinlaeufer 0,933 → 0,933 s, Waechter 0,900 → 0,900 s, Wolf 0,350 → 0,350 s, Riese 1,500 → 1,500 s — Abweichung jeweils **0,000 s**; Schaden 4/8/8/8/12 Viertel unveraendert.
+  - **Pose (Profil vor einfarbigem Hintergrund, Silhouette Ruhe gegen halbe Ausholzeit)**: Nachtkreatur 19 975 → 31 870 Pixel (**+60 %**), Steinlaeufer 17 473 → 34 651 (**+98 %**), Waechter 13 409 → 29 642 (**+121 %**), Wolf 18 675 → 45 183 (**+142 %**), Riese 12 021 → 32 977 (**+174 %**).
+- Render `114_ausholen` (oben Umkehrpunkt des Ausholens, unten Schlag; Nachtkreatur, Steinlaeufer, Waechter, Wolf, Riese) und `114_ausholen_vergleich` (Bildpaare auf halber Ausholzeit, oben vorher, unten nachher).
+
 ## T164 — Fehler: Die Bogensehne liegt auf dem Holz statt zwischen den Enden
 
 Befund (Dennis, 25.11.2026): „Die Sehne ist vorne im Bogen statt hinten, wo er

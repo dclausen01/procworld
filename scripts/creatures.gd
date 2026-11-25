@@ -30,7 +30,9 @@ const STUN_S := 0.6
 const WINDUP_S := 0.5
 const STRIKE_S := 0.12
 const RECOVER_S := 0.25
-const LEAN_BACK := 0.5           ## Neigung (rad) am Ende des Ausholens (Kopf nach hinten)
+const LEAN_BACK := 0.75          ## Neigung (rad) am Ende des Ausholens (Kopf nach hinten); T163: 0,5 -> 0,75
+const WIND_RISE := 0.08          ## T163: Streckung nach oben am Umkehrpunkt des Ausholens
+const WIND_PEAK := 0.7           ## T163: voller Ausschlag nach diesem Anteil der Ausholzeit, danach Innehalten bis zum Schlag (Zeiten unveraendert)
 const LEAN_FWD := 0.75           ## Neigung (rad) am Ende des Zuschlagens (nach vorn)
 const STRETCH := 0.14            ## Streckung (Anteil der Hoehe) beim Zuschlagen
 const STRIKE_REACH := 1.3        ## Treffer gilt, wenn der Spieler im Moment des Schlags hoechstens ATTACK_R * das entfernt ist
@@ -1171,16 +1173,21 @@ func _attack_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 				cr["atk"] = &""
 				cr["at"] = 0.0
 
+## T163: Ausholen 0..1: voller Ausschlag nach WIND_PEAK der Ausholzeit `dur`, dann Innehalten am Umkehrpunkt.
+static func windup_k(at: float, dur: float) -> float:
+	return smoothstep(0.0, 1.0, clampf(at / (dur * WIND_PEAK), 0.0, 1.0))
+
 ## Neigung (rad um die Querachse; + = Kopf nach hinten, - = nach vorn) und Streckung der Kreatur i im Angriff.
 func attack_pose(i: int) -> Vector2:
 	var cr := list[i]
 	var at: float = cr["at"]
 	match cr["atk"]:
 		&"windup":
-			return Vector2(LEAN_BACK * smoothstep(0.0, 1.0, at / (G_WINDUP_S if is_guard(cr) else WINDUP_S)), 0.0)
+			var kw := windup_k(at, G_WINDUP_S if is_guard(cr) else WINDUP_S)
+			return Vector2(LEAN_BACK * kw, WIND_RISE * kw)
 		&"strike":
 			var k := clampf(at / STRIKE_S, 0.0, 1.0)
-			return Vector2(lerpf(LEAN_BACK, -LEAN_FWD, k), STRETCH * k)
+			return Vector2(lerpf(LEAN_BACK, -LEAN_FWD, k), lerpf(WIND_RISE, STRETCH, k))
 		&"recover":
 			var k2 := smoothstep(0.0, 1.0, clampf(at / RECOVER_S, 0.0, 1.0))
 			return Vector2(lerpf(-LEAN_FWD, 0.0, k2), STRETCH * (1.0 - k2))
@@ -1508,16 +1515,19 @@ func _sync() -> void:
 			&"runner":
 				var squash := 1.0
 				var lift := 0.0
+				var rlean := 0.0
 				match cr["atk"]:
-					&"windup":
-						squash = lerpf(1.0, 0.65, clampf(float(cr["at"]) / R_WINDUP_S, 0.0, 1.0))
+					&"windup":   # T163: tiefer geduckt und nach hinten gelehnt, Innehalten vor dem Sprung
+						var kr := windup_k(float(cr["at"]), R_WINDUP_S)
+						squash = lerpf(1.0, 0.55, kr)
+						rlean = 0.3 * kr
 					&"jump":
 						var jt := clampf(float(cr["at"]) / R_JUMP_S, 0.0, 1.0)
 						lift = R_JUMP_ARC * 4.0 * jt * (1.0 - jt)
 						squash = 1.12
 					&"recover":
 						squash = lerpf(0.8, 1.0, clampf(float(cr["at"]) / R_RECOVER_S, 0.0, 1.0))
-				mmk.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis.from_scale(Vector3(1.0, squash, 1.0)), (cr["pos"] as Vector3) + Vector3(0, lift, 0)))
+				mmk.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, rlean) * Basis.from_scale(Vector3(1.0, squash, 1.0)), (cr["pos"] as Vector3) + Vector3(0, lift, 0)))
 			&"guard":   # T151: reglos (dormant/idle) ohne Wiegen, im Angriff dieselbe Ausholbewegung wie die Nachtkreatur
 				var pose := attack_pose(i)
 				var gs := 1.0 if cr["state"] != &"dormant" else 0.96   # schlafend etwas in sich gesunken
@@ -1525,21 +1535,25 @@ func _sync() -> void:
 			&"wolf":   # T153: duckt sich beim Ausholen, schnellt beim Biss vor
 				var duck := 1.0
 				var lunge := 0.0
+				var wlean := 0.0
 				match cr["atk"]:
-					&"windup":
-						duck = lerpf(1.0, 0.75, clampf(float(cr["at"]) / W_WINDUP_S, 0.0, 1.0))
+					&"windup":   # T163: tiefer geduckt, Kopf hoch und zurueck, Innehalten vor dem Biss
+						var kwf := windup_k(float(cr["at"]), W_WINDUP_S)
+						duck = lerpf(1.0, 0.62, kwf)
+						wlean = 0.28 * kwf
+						lunge = -0.15 * kwf
 					&"strike":
 						lunge = 0.35
 				var fwd := Vector3(cos(ang), 0, sin(ang)) * lunge
-				mmk.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis.from_scale(Vector3(1.0, duck, 1.0)), (cr["pos"] as Vector3) + fwd))
+				mmk.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, wlean) * Basis.from_scale(Vector3(1.0, duck, 1.0)), (cr["pos"] as Vector3) + fwd))
 			&"giant":   # T153: hebt die Arme waehrend der Vorwarnung (Streckung nach oben), schlaegt dann nach vorn
 				var up := 0.0
 				var lean := 0.0
 				match cr["atk"]:
-					&"windup":
-						var k := clampf(float(cr["at"]) / GI_WARN_S, 0.0, 1.0)
-						up = 0.12 * k
-						lean = 0.25 * k
+					&"windup":   # T163: weiter nach hinten, hoeher, Innehalten am Umkehrpunkt
+						var k := windup_k(float(cr["at"]), GI_WARN_S)
+						up = 0.2 * k
+						lean = 0.45 * k
 					&"strike":
 						lean = -0.35
 					&"throw":   # T161: Fels ueber den Kopf, beim Abwurf nach vorn
