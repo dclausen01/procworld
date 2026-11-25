@@ -5597,3 +5597,32 @@ ohne ihn zu laden. Der Grund-Seed steht im Spielstand; `i, j` sind kleine Ganzza
 
 **Hinweis zur Modellwahl:** Diese Etappe ist die erste, die den Überblick über den
 ganzen Code braucht — dafür darf Claude Code mit **Opus** laufen (`/model opus`).
+
+
+### T169-Nachtrag (25.11.2026) — `pony_flicker_check` rot: der Test setzt Futter direkt
+
+`pony_flicker_check` schlägt seit T169 fehl:
+
+```
+CHECK im Sattel (lokal) FAIL  Gaben 5, Zutraulichkeit 0.65, Reiter 0,
+                              Meldung 'Das Pony traut dir noch nicht genug (5/5 gefuettert)'
+```
+
+Ursache: Der Prüfaufbau schreibt in der lokalen Variante
+`w.ponies.list[pi]["feeds"] = 5` (`pony_flicker_check.gd:230`) und ruft **nicht**
+`feed_local()`. Seit T169 setzt erst `feed_local()` das Merkmal `rideable` —
+der Test umgeht also genau den Weg, den das Spiel nimmt, und prüft danach eine
+Bedingung, die er selbst nie erfüllt hat.
+
+Zu tun:
+- Der lokale Aufbau füttert über **`feed_local()`** (fünfmal, mit Flachs-Abzug wie im
+  Spiel) statt das Feld zu schreiben. Die direkte Zuweisung bleibt höchstens als
+  gezielter Zustand, dann aber **zusammen mit `rideable`**.
+- Gegenprobe im Test: **vier** Gaben → Aufsteigen abgelehnt mit „Das Pony braucht
+  erst einen Flachs"; **fünf** Gaben → Aufsteigen erlaubt.
+- Zusätzlich prüfen: der **Hub-Weg** (`pfeed` über den Hub) setzt `rideable` ebenfalls
+  (Log/Status im Bericht) — sonst wäre Reiten im Koop nach fünf Gaben kaputt.
+- `pony_flicker_check`, `pony_feed_check`, `pony_ride_check` wieder grün.
+
+Die Geometrie aus T167 ist in Ordnung und bleibt unverändert (Halsüberlappung
++0,352 m stehend, +0,211 m grasend, keine Flächenpaare unter 2 mm).
