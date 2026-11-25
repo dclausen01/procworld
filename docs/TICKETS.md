@@ -5061,6 +5061,16 @@ Abnahme:
   ändert nichts).
 - Render `116_tod_aufloesen` (Streifen: Treffer → 0,2 s → 0,5 s → 0,8 s).
 
+### T165 — Umsetzung (Aufloesen beim Tod, 25.11.2026)
+- `Creatures.burst()`: im selben Aufruf wie der toedliche Treffer (lokal in `hit()`, im Koop in `on_hub_hit` aus der bestehenden Todesmeldung `killed` + Stelle — keine neue Nachricht) entstehen **24 Wuerfel** (0,08–0,16 m) im Koerpervolumen, Farbe = Koerperfarbe der Art mit dem Variantenton wie im Koerper-Shader (±15 % Helligkeit je Wuerfel). Sie driften 0,8 s nach aussen und oben, schrumpfen auf 0 und blenden aus; dann wird der Knoten entfernt. Fester Zufall aus Index und Stelle (beide Clients sehen dieselbe Wolke). Keine Physik, keine Kollision; die Kreatur ist ab dem Treffer `dead` wie bisher.
+- **Lesart Schatten (bitte pruefen):** Der dunkle Bodenschatten beginnt **mit dem Tod** und verblasst in **1,5 s** (nicht erst nach den 0,8 s) — sonst stuende er bis 2,3 s und die Abnahme „2 s nach dem Tod kein Objekt“ waere nicht erfuellbar.
+- Pruefung `tools/dissolve_check.sh` (9 + Koop 4 = 13 Pruefungen, gruen; eigene Szene mit Himmel und ebenem Boden, keine Bewegung im Bild):
+  - Wuerfelpixel (Schatten ausgeblendet) je 0,1 s, Variante A: **11 624**, 9 950, 7 521, 4 867, 2 661, 925, 18, **0**, 0 — fallend; Variante D: 10 887 … 239, **0**, 0.
+  - Farbe: mittlere Helligkeit der Wuerfel A **0,692**, D **0,252**.
+  - 2 s nach dem Tod **0** Objekte in 2 m; Hieb in den Effekt trifft nichts (Leben und Zustand unveraendert).
+  - Koop (zwei Spiel-Clients am echten Hub, Anna erlegt mit zwei Pfeilen): Effekt bei beiden, Ort gleich (**0,000 m**), 2 s spaeter bei beiden nichts mehr.
+- Render `116_tod_aufloesen` (Treffer → 0,2 s → 0,5 s → 0,8 s).
+
 ## T166 — Beute, die nützlich ist, aber nicht nötig
 
 Wunsch: „Könnte man irgendetwas beim Besiegen bekommen, was nützlich, aber nicht

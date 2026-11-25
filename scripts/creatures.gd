@@ -125,6 +125,15 @@ const TH_WARN_S := 1.2
 const TH_FLY_S := 0.9
 const TH_DAMAGE := 2
 const TH_CD := 4.0
+## T165: Todeseffekt (reine Anzeige): FX_N Wuerfel (FX_MIN..FX_MAX m) in der Koerperfarbe der Variante driften FX_S s nach aussen/oben, schrumpfen und
+## blenden aus; darunter ein dunkler Bodenschatten, der ab dem Tod in FX_SHADOW_S s verblasst. Danach bleibt nichts liegen.
+const FX_N := 24
+const FX_MIN := 0.08
+const FX_MAX := 0.16
+const FX_S := 0.8
+const FX_SHADOW_S := 1.5
+const BODY_COLOR := {&"": Color(0.06, 0.06, 0.09), &"runner": Color(0.42, 0.41, 0.40), &"guard": Color(0.46, 0.47, 0.43), &"wolf": Color(0.10, 0.10, 0.14), &"giant": Color(0.38, 0.33, 0.28)}
+const BODY_H := {&"": 1.8, &"runner": 0.9, &"guard": 2.6, &"wolf": 0.9, &"giant": 4.5}
 ## Pruefstand: Ausweichchance fuer alle Arten erzwingen (-1 = Tabelle, 0 = aus).
 static var test_dodge := -1.0
 ## T153-Entscheid: Ringe nach Weltgroesse. Ab BAND_METERS_FROM m fernstem Land gelten die Meter aus dem Katalog (Wolf 1100..1800, Riese > 1800),
@@ -564,6 +573,8 @@ func on_hub_hit(i: int, hp: float, killed: bool, x: float, z: float, ducked: boo
 	if killed:
 		cr["state"] = &"dead"
 		cr["atk"] = &""
+		if terrain != null:
+			burst(i, Vector3(x, terrain.height_at(x, z), z))   # T165: aus der Todesmeldung des Hubs (killed + Stelle), keine neue Nachricht
 	else:
 		cr["state"] = &"stun"
 		cr["atk"] = &""
@@ -673,6 +684,7 @@ func _walk(cr: Dictionary, ang: float, dist: float) -> bool:
 func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 	_sources = sources
 	_ppos = ppos
+	fx_step(dt)
 	if hub_mode:
 		_advance_hub(dt, ppos)
 		return
@@ -1245,6 +1257,7 @@ func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: boo
 		cr["atk"] = &""
 		cr["respawn"] = RESPAWN_S
 		_sync()
+		burst(i, cr["pos"])   # T165: im selben Bild wie der Treffer
 		hit_landed.emit(i, true, cr["pos"])
 		return true
 	if is_giant(cr) and cr["atk"] == &"throw":   # T161: ein Treffer unterbricht den Felswurf nicht
@@ -1353,6 +1366,115 @@ func throw_fly_s(cr: Dictionary) -> float:
 	var d := Vector2(float(cr.get("thx", 0.0)) - cr["pos"].x, float(cr.get("thz", 0.0)) - cr["pos"].z).length()
 	return clampf(TH_FLY_S * d / TH_MAX, 0.3, TH_WARN_S - 0.2)
 
+## T165: Koerperfarbe einer Kreatur nach Art und Variante (wie im Koerper-Shader).
+static func body_color(cr: Dictionary) -> Color:
+	var c: Color = BODY_COLOR[kind_of(cr)]
+	match int(cr.get("var", 1)):
+		0:
+			c = c.lerp(Color(0.62, 0.74, 0.52), 0.55)
+		2:
+			c = c.lerp(Color(0.42, 0.06, 0.05), 0.6)
+		3:
+			c = c.lerp(Color(0.02, 0.02, 0.025), 0.85)
+	return c
+
+## T165: Todeseffekt fuer Kreatur i an `pos` starten (Fusspunkt). Wuerfel aus dem Koerpervolumen, fester Zufall aus Index und Stelle.
+func burst(i: int, pos: Vector3) -> void:
+	var cr := list[i]
+	var kind: StringName = kind_of(cr)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([i, roundi(pos.x * 10.0), roundi(pos.z * 10.0), 165])
+	var h: float = BODY_H[kind]
+	var wid := 0.35 * (G_SCALE if kind == &"guard" else (GI_SCALE * 0.6 if kind == &"giant" else 1.0))
+	var base := body_color(cr)
+	var parts := []
+	for k in FX_N:
+		var a := rng.randf() * TAU
+		var r := rng.randf() * wid
+		var p0 := Vector3(cos(a) * r, rng.randf_range(0.15, 1.0) * h, sin(a) * r)
+		var out := Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(0.5, 1.1) + Vector3(0, rng.randf_range(0.6, 1.4), 0)
+		var shade := rng.randf_range(0.85, 1.15)
+		parts.append({"p0": p0, "v": out, "s": rng.randf_range(FX_MIN, FX_MAX), "c": Color(base.r * shade, base.g * shade, base.b * shade)})
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var bm := BoxMesh.new()
+	bm.size = Vector3.ONE
+	mm.mesh = bm
+	mm.instance_count = FX_N
+	var cubes := MultiMeshInstance3D.new()
+	cubes.name = "DeathFx%d" % i
+	cubes.multimesh = mm
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 1.0
+	cubes.material_override = m
+	cubes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cubes.custom_aabb = AABB(Vector3(-6, -1, -6), Vector3(12, 12, 12))
+	add_child(cubes)
+	cubes.global_position = pos
+	var sh := MeshInstance3D.new()
+	sh.name = "DeathShadow%d" % i
+	var cm := CylinderMesh.new()
+	cm.top_radius = wid * 2.2
+	cm.bottom_radius = wid * 2.2
+	cm.height = 0.02
+	cm.radial_segments = 24
+	sh.mesh = cm
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_color = Color(0.02, 0.02, 0.03, 0.45)
+	sh.material_override = sm
+	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sh)
+	sh.global_position = pos + Vector3(0, 0.04, 0)
+	var e := {"i": i, "origin": pos, "t": 0.0, "parts": parts, "cubes": cubes, "shadow": sh}
+	fx.append(e)
+	_fx_draw(e)
+
+func _fx_draw(e: Dictionary) -> void:
+	var u := clampf(float(e["t"]) / FX_S, 0.0, 1.0)
+	var t: float = e["t"]
+	if e["cubes"] != null:
+		var mm: MultiMesh = (e["cubes"] as MultiMeshInstance3D).multimesh
+		for k in FX_N:
+			var pt: Dictionary = e["parts"][k]
+			var p: Vector3 = pt["p0"] + pt["v"] * t
+			var sz: float = float(pt["s"]) * (1.0 - u)
+			mm.set_instance_transform(k, Transform3D(Basis.from_euler(Vector3(t * 3.0 + k, t * 2.0, 0)).scaled(Vector3.ONE * maxf(sz, 0.0001)), p))
+			var c: Color = pt["c"]
+			mm.set_instance_color(k, Color(c.r, c.g, c.b, 1.0 - u * u))
+	if e["shadow"] != null:
+		(e["shadow"].material_override as StandardMaterial3D).albedo_color.a = 0.45 * clampf(1.0 - t / FX_SHADOW_S, 0.0, 1.0)
+
+## T165: Effekte fortschreiben; Wuerfel nach FX_S, Schatten nach FX_SHADOW_S entfernt.
+func fx_step(dt: float) -> void:
+	if fx.is_empty():
+		return
+	var keep: Array[Dictionary] = []
+	for e in fx:
+		e["t"] = float(e["t"]) + dt
+		_fx_draw(e)
+		if float(e["t"]) >= FX_S and e["cubes"] != null:
+			(e["cubes"] as Node).queue_free()
+			e["cubes"] = null
+		if float(e["t"]) >= FX_SHADOW_S and e["shadow"] != null:
+			(e["shadow"] as Node).queue_free()
+			e["shadow"] = null
+		if e["cubes"] != null or e["shadow"] != null:
+			keep.append(e)
+	fx = keep
+
+## T165: Zahl der Effekt-Objekte (Wuerfel-Gruppen, Schatten) im Umkreis r um p (Pruefstand).
+func fx_objects_near(p: Vector3, r: float) -> int:
+	var n := 0
+	for c in get_children():
+		if (str(c.name).begins_with("DeathFx") or str(c.name).begins_with("DeathShadow")) and not c.is_queued_for_deletion() and (c as Node3D).global_position.distance_to(p) <= r + 0.1:
+			n += 1
+	return n
+
 ## Aufhellung 0..1 (1 = gerade getroffen) fuer das Zeichnen.
 func flash_level(i: int) -> float:
 	return clampf(float(list[i]["flash"]) / FLASH_S, 0.0, 1.0)
@@ -1423,6 +1545,7 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants"}
 var _mms := {}   ## Art -> MultiMeshInstance3D
 var _rings := {}   ## T153: Index eines Riesen -> Warnring am Boden (MeshInstance3D)
+var fx: Array[Dictionary] = []   ## T165: laufende Todeseffekte {i, origin, t, parts, cubes: MultiMeshInstance3D, shadow: MeshInstance3D}
 var _th_rings := {}   ## T161: Index eines Riesen -> Ring am Ziel des Felswurfs
 var _rocks := {}      ## T161: Index eines Riesen -> Fels (in der Hand, dann im Flug)
 
