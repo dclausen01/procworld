@@ -119,13 +119,17 @@ func new_world(args: PackedStringArray) -> Node:
 	w.cli_args = args
 	root.add_child(w)
 	await ToolGuard.await_world(self, w)
-	w.time_of_day.hours_per_second = 0.0
+	# T167-Nachtrag: lokal steht die Uhr (ruhiges Bild). Mit Hub NICHT: der Hub laesst die Spielzeit weiterlaufen und stellt die angehaltene lokale Uhr alle
+	# ~1,5 s um 0,01 h nach - Sonne und Schatten sprangen dann und erzeugten 100 % der Wechsel auf dem gerittenen Pony. Im Spiel laeuft die Uhr im Hub-Tempo mit.
+	w.time_of_day.hours_per_second = 24.0 / TimeOfDay.DAY_SECONDS if args.has("--hub") else 0.0
 	w.time_of_day.hour = 15.0
 	return w
 
 ## Pony-Pixel und Flackern: 20 Bilder bei stillstehender Kamera. Alles, was sich von selbst bewegt (Gras im Wind, Wasser, grasende Herde,
 ## Wildtiere, Tageszeit), steht still - sonst zaehlen Grashalme vor dem Pony als "Flackern".
-func still_probe(w: Node, label: String) -> float:
+## T167-Nachtrag: Zuordnung der Wechsel. Maske "geritten" = Pixel, die nur das gerittene Pony zeigt (Bild mit nur diesem Pony gegen Bild ohne Ponys);
+## Maske "alle" = alle Ponys. Wechsel werden getrennt gezaehlt (auf dem gerittenen Pony / auf den anderen). Gibt [Anteil gerittenes Pony, Anteil alle, Details].
+func still_probe(w: Node, label: String, ridden: int) -> Array:
 	w.vegetation.grass_material.set_shader_parameter("time_override", 0.0)
 	w._set_water("time_override", 0.0)
 	w.ponies.set_process(false)
@@ -136,34 +140,65 @@ func still_probe(w: Node, label: String) -> float:
 	await frames(4)
 	var bg: Image = root.get_viewport().get_texture().get_image()
 	w.ponies.set_shown(true)
+	Ponies.test_only = ridden
+	w.ponies._sync()
+	await frames(4)
+	var only: Image = root.get_viewport().get_texture().get_image()
+	Ponies.test_only = -1
+	w.ponies._sync()
 	await frames(4)
 	var imgs := []
+	var hours := []
 	for k in 20:
 		await frames(1)
 		imgs.append(root.get_viewport().get_texture().get_image())
-	var mask := []
+		hours.append(w.time_of_day.total_hours())
+	var mask_r := []
+	var mask_o := []
 	var ref: Image = imgs[0]
 	for y in range(0, ref.get_height(), 2):
 		for x in range(0, ref.get_width(), 2):
-			var p := ref.get_pixel(x, y)
 			var q := bg.get_pixel(x, y)
-			if absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.15:
-				mask.append(Vector2i(x, y))
-	var changed := 0
+			var o := only.get_pixel(x, y)
+			var p := ref.get_pixel(x, y)
+			if absf(o.r - q.r) + absf(o.g - q.g) + absf(o.b - q.b) > 0.15:
+				mask_r.append(Vector2i(x, y))
+			elif absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.15:
+				mask_o.append(Vector2i(x, y))
+	var ch_r := 0
+	var ch_o := 0
+	var ch_r_jump := 0   # Wechsel auf dem gerittenen Pony in Bildpaaren, zwischen denen die Uhr sprang (Hub-Zeitabgleich)
+	var jumps := 0
 	for k in range(1, imgs.size()):
 		var a: Image = imgs[k - 1]
 		var b: Image = imgs[k]
-		for m in mask:
+		var jumped: bool = absf(float(hours[k]) - float(hours[k - 1])) > 0.008   # Nachstellen durch den Hub (0,01 h); gleichmaessiges Laufen ist ~0,004 h je Bild
+		jumps += 1 if jumped else 0
+		var before_r := ch_r
+		for m in mask_r:
 			var pa := a.get_pixelv(m)
 			var pb := b.get_pixelv(m)
 			if maxf(absf(pa.r - pb.r), maxf(absf(pa.g - pb.g), absf(pa.b - pb.b))) > 0.1:
-				changed += 1
+				ch_r += 1
+		if jumped:
+			ch_r_jump += ch_r - before_r
+		for m in mask_o:
+			var pa2 := a.get_pixelv(m)
+			var pb2 := b.get_pixelv(m)
+			if maxf(absf(pa2.r - pb2.r), maxf(absf(pa2.g - pb2.g), absf(pa2.b - pb2.b))) > 0.1:
+				ch_o += 1
 	w.ponies.set_process(true)
 	w.wildlife.set_process(true)
 	w.creatures.set_process(true)
-	var frac := float(changed) / maxf(float(mask.size() * 19), 1.0)
-	print("METRIC flackerprobe %s: %d Pony-Pixel (jedes 2. Pixel), %d Wechsel in 19 Bildpaaren = %.3f %%" % [label, mask.size(), changed, frac * 100.0])
-	return frac
+	var fr := float(ch_r) / maxf(float(mask_r.size() * 19), 1.0)
+	var fa := float(ch_r + ch_o) / maxf(float((mask_r.size() + mask_o.size()) * 19), 1.0)
+	var near := 0
+	for i in w.ponies.list.size():
+		if i != ridden and (w.ponies.list[i]["pos"] as Vector3).distance_to(w.player.global_position) < 25.0:
+			near += 1
+	print("METRIC uhr %s: %d von 19 Bildpaaren mit Uhrsprung > 0,008 h (%.4f -> %.4f h), davon Wechsel auf dem gerittenen Pony %d von %d" % [label, jumps, float(hours[0]), float(hours[-1]), ch_r_jump, ch_r])
+	print("METRIC flackerprobe %s: gerittenes Pony %d Pixel, %d Wechsel = %.3f %%; andere Ponys %d Pixel (%d in 25 m), %d Wechsel; alle zusammen %.3f %% (19 Bildpaare, jedes 2. Pixel)" % [label, mask_r.size(), ch_r, fr * 100.0, mask_o.size(), near, ch_o, fa * 100.0])
+	return [fr, fa]
 
 ## Ritt (35 Bilder, die ersten 5 zaehlen nicht): je gezeichnetem Bild gezeichnete Ponystellung gegen Reiter. [groesste Abweichung m, Anteil Bilder > 5 cm, groesste Blickabweichung rad]
 func ride_probe(w: Node, i: int, secs: float, label: String) -> Array:
@@ -226,8 +261,21 @@ func _initialize() -> void:
 			w._ride_request(pi)
 			if await wait_until(func(): return w.player.riding_pony == pi, 5.0):
 				break
+		print("METRIC hub-weg: nach %d Gaben ueber pfeed reitbar %s (zahm %s)" % [int(w.ponies.list[pi]["feeds"]), str(w.ponies.list[pi].get("rideable", false)), str(w.ponies.list[pi].get("tame", false))])
+		check("T169-Nachtrag Hub-Weg: fuenf Gaben ueber pfeed setzen reitbar", bool(w.ponies.list[pi].get("rideable", false)), "")
 	else:
-		w.ponies.list[pi]["feeds"] = 5
+		# T169-Nachtrag: wie im Spiel fuettern (PonyInteract.feed -> Ponies.feed_local, mit Flachs-Abzug), nicht das Feld schreiben
+		w.inventory.items = {&"fiber": 5}
+		for k in 4:
+			w.pony_interact.feed(pi)
+		w._ride_request(pi)
+		var refused4: bool = w.player.riding_pony < 0
+		var msg4: String = w.ui._flash
+		print("METRIC lokal: 4 Gaben -> Flachs %d, Zaehler %d, reitbar %s, Aufsteigen abgelehnt %s ('%s')" % [w.inventory.count(&"fiber"), int(w.ponies.list[pi]["feeds"]), str(w.ponies.list[pi].get("rideable", false)), str(refused4), msg4])
+		check("T169-Nachtrag Gegenprobe: vier Gaben -> Aufsteigen abgelehnt (noch nie fuenf Gaben, nicht reitbar)", refused4 and not bool(w.ponies.list[pi].get("rideable", false)) and "traut dir noch nicht genug (4/5" in msg4, msg4)
+		w.pony_interact.feed(pi)
+		print("METRIC lokal: 5 Gaben -> Flachs %d, Zaehler %d, reitbar %s" % [w.inventory.count(&"fiber"), int(w.ponies.list[pi]["feeds"]), str(w.ponies.list[pi].get("rideable", false))])
+		check("T169-Nachtrag fuenf Gaben ueber feed_local: reitbar, Flachs 5 -> 0", bool(w.ponies.list[pi].get("rideable", false)) and w.inventory.count(&"fiber") == 0, "")
 		w._ride_request(pi)
 	check("im Sattel (%s)" % ("Hub" if hub else "lokal"), w.player.riding_pony == pi, "Gaben %d, Zutraulichkeit %.2f, Reiter %s, Meldung '%s'" % [int(w.ponies.list[pi]["feeds"]), float(w.ponies.list[pi]["trust"]), str(w.ponies.list[pi].get("rider", "-")), w.ui._flash])
 	if w.player.riding_pony != pi:
@@ -240,7 +288,8 @@ func _initialize() -> void:
 	w.player.ride_heading = 0.3
 	w.player.step(1.0 / 60.0, Vector2.ZERO, false, false)
 	await frames(30)
-	var still := await still_probe(w, label + " (stehend)")
+	var sp1: Array = await still_probe(w, label + " (stehend)", pi)
+	var still: float = sp1[1]   # vorerst: alle Ponys (wie bisher)
 	var shots := [root.get_viewport().get_texture().get_image()]
 	var r := await ride_probe(w, pi, 35.0, label)
 	shots.append(root.get_viewport().get_texture().get_image())
@@ -249,7 +298,8 @@ func _initialize() -> void:
 		w.player.step(1.0 / 60.0, Vector2.ZERO, false, false)
 		await process_frame
 	await frames(20)
-	var still2 := await still_probe(w, label + " (nach dem Ritt stehend)")
+	var sp2: Array = await still_probe(w, label + " (nach dem Ritt stehend)", pi)
+	var still2: float = sp2[1]
 	shots.append(root.get_viewport().get_texture().get_image())
 	w.player.pitch = -0.45
 	w.player.camera.rotation.x = w.player.pitch

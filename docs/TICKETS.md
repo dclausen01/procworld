@@ -5628,6 +5628,14 @@ Die Geometrie aus T167 ist in Ordnung und bleibt unverändert (Halsüberlappung
 +0,352 m stehend, +0,211 m grasend, keine Flächenpaare unter 2 mm).
 
 
+
+**Umsetzung T169-Nachtrag (25.11.2026):**
+- `pony_flicker_check` baut lokal ueber den Spielweg auf: `PonyInteract.feed` → `Ponies.feed_local`, mit Flachs-Abzug (5 → 0). Das Feld wird nicht mehr direkt geschrieben.
+- Gegenprobe vier Gaben: Aufsteigen abgelehnt, nicht reitbar. **Abweichung vom Nachtrag:** Die Meldung lautet „Das Pony traut dir noch nicht genug (4/5 gefuettert)“, nicht „Das Pony braucht erst einen Flachs“. Nach den T169-Regeln war das Pony mit vier Gaben noch nie reitbar. Die Flachs-Meldung gilt fuer ein schon reitbares Pony, dessen Zaehler unter 3 gefallen ist; das prueft `pony_ride_check` (nach 30 min Zaehler 2).
+- Fuenfte Gabe: reitbar, Flachs 0, sitzt im Sattel.
+- **Hub-Weg:** fuenf Gaben ueber `pfeed` setzen `rideable` (gemessen: reitbar true, zahm true), danach sitzt der Spieler im Sattel.
+- `pony_flicker_check` rc=0, `pony_feed_check` rc=0, `pony_ride_check` rc=0, `pony_check` rc=0.
+
 ### T167-Nachtrag (25.11.2026) — die Flackerprobe selbst ist noch nicht bestanden
 
 Im Lauf von 23:15 steht der Messwert, aber die Prüfzeile kam nie dran, weil der
@@ -5649,3 +5657,18 @@ Zu tun:
 - **Gegenprobe:** nach dem Ritt ist der Wert bereits 0,042 % — ein Unterschied von
   Faktor 5 zwischen „gerade beigetreten" und „geritten" ist selbst ein Hinweis, dem
   nachzugehen ist.
+
+
+**Umsetzung T167-Nachtrag (25.11.2026):**
+- Der Lauf kommt jetzt bis zur Flackerzeile; sie ist gruen (rc=0 insgesamt).
+- **Ursache der 0,201 % war ein Artefakt der Pruefung, kein Flackern im Spiel:**
+  - Die Pruefung hielt die lokale Uhr an (`hours_per_second = 0`). Im Hub laeuft die Spielzeit aber weiter, und `_sync_time` stellt die lokale Uhr nach, sobald sie mehr als 0,01 h abweicht. In 8 von 19 Bildpaaren sprangen Sonne und Schatten um etwa 0,0135 h.
+  - Zuordnung (neue Messung je Pony): **100 % der Wechsel auf dem gerittenen Pony lagen in genau diesen Bildpaaren** (202 von 202 stehend, 51 von 51 nach dem Ritt).
+  - Lokal steht die Uhr wirklich still: dort waren es von Anfang an 0 Wechsel.
+- **Faktor 5 zwischen „gerade beigetreten“ und „nach dem Ritt“:**
+  - Beide Werte kamen von denselben Uhrspruengen. Im Stehen vor dem Ritt waren drei Nachbarponys im Bild (30 219 Pixel, 795 der Wechsel), dazu das gerittene Pony (202 Wechsel).
+  - Nach dem Ritt zeigte die Kamera fast nur noch das gerittene Pony (andere 19 Pixel). Dessen Flaechen lagen anders zur Sonne, so dass nur 51 Pixel ueber die 10-%-Schwelle kamen.
+  - Weder der Maehnenkamm noch der Sattel flackern: 0 Wechsel, sobald die Uhr nicht springt.
+- **Behoben in der Pruefung:** Mit Hub laeuft die lokale Uhr im Spieltempo mit (wie im Spiel); ohne Hub bleibt sie stehen. Die Grenze ist unveraendert 0,2 % auf **allen** Pony-Pixeln.
+- **Ergebnis:** lokal 0,000 % / 0,000 %, Hub **0,000 % / 0,000 %** (gerittenes Pony und Nachbarn je 0 Wechsel).
+- Die Messung zeigt die Zuordnung (gerittenes Pony / andere) und die Uhrspruenge je Probe weiter im Bericht. Dafuer zeichnet der Pruefstand-Schalter `Ponies.test_only` nur ein Pony.

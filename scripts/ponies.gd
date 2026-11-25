@@ -62,6 +62,7 @@ const HUB_SPEED_RIDDEN := 16.0    ## ein geritttenes Pony (7 m/s) darf der Hub-S
 const GRID_N := 19
 const GRID_CELL := 2.0
 
+static var test_only := -1   ## Pruefstand (T167-Nachtrag): >= 0 zeichnet nur dieses Pony (die anderen mit Massstab 0)
 static var test_start_trust := -1.0   ## Pruefstand: >= 0 ersetzt die Start-Zutraulichkeit neu erzeugter Ponys (z. B. fuer Fuetterungstests ohne Wartezeit)
 var terrain: HeightField
 var vegetation: Vegetation
@@ -544,7 +545,7 @@ func _sync() -> void:
 	for i in list.size():
 		var p := list[i]
 		var none := Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), p["pos"])
-		if _hidden:
+		if _hidden or (test_only >= 0 and i != test_only):
 			mb.set_instance_transform(i, none)
 			mh.set_instance_transform(i, none)
 			ms.set_instance_transform(i, none)
