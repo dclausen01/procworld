@@ -5161,3 +5161,18 @@ Abnahme:
   Panel überlappt die Hotbar nicht (Pixelprobe wie bisher).
 - Gruppenköpfe beim Scrollen sichtbar (Pixelprobe nach dem Scrollen).
 - Render `118_baumodus_trophaeen`.
+
+### T166-Nachtrag — Umsetzung (Baumodus-Layout und Zaehler, 25.11.2026)
+- Ursache genauer: Die Stufen stehen seit T92 in einem Raster mit 3 Spalten, das nach unten umbricht. Beim Scrollen verschwanden die Koepfe der oberen Zeile, und die Koepfe tieferer Zeilen waren am Anfang gar nicht im Bild. Mit der siebten Gruppe (Trophaeen) kam eine dritte Zeile dazu. `tree_check` war schon vor T166 rot (Stand c55741e: dieselben vier Fehler mit 6 Gruppen und 31 Karten).
+- **Klebende Gruppenkoepfe:** ein eigener Streifen (`StickyHeads`, 22 px) direkt ueber dem Scrollbereich zeigt die Titel der obersten sichtbaren Zeile, sobald deren eigene Koepfe weggescrollt sind, ausgerichtet an den Spalten. Er ist ein eigener Streifen und liegt nicht ueber dem Inhalt, deshalb verdeckt er keine Karte; solange die echten Koepfe zu sehen sind, bleibt er leer.
+- **Ein- und Ausklappen:** vor jedem Kopf ein Knopf (`GroupToggle_<n>`, „-“/„+“, Maus und Tastatur, Fokus bleibt darauf). Eingeklappt steht statt der Karten „5 Module - eingeklappt“. Die Gruppe **Trophaeen ist beim ersten Oeffnen eingeklappt**; der Zustand gilt fuer die Sitzung (wer sie aufklappt, findet sie beim naechsten Tab wieder aufgeklappt).
+- `tools/tree_check.sh` **gruen** (14 Pruefungen):
+  - Spalten aus den Rezepten abgeleitet (`Stage_0..5, Stage_8`) statt fest „vier Gruppen“.
+  - Koepfe beim Scrollen: an 6 Scrollstellen von oben bis unten hat jede sichtbare Gruppe ihren Titel im Bild (eigener Kopf oder klebender Kopf); Pixelprobe nach dem Scrollen (halbe Hoehe): **1 279** helle Schriftpixel im Streifen.
+  - Zaehler gegen `Funde.ALL.size()`: **Fundstuecke: 1/5**; Gegenprobe mit zwei Fundstuecken **2/5**.
+  - Trophaeen beim Oeffnen eingeklappt (Knopf „+“, keine Karte); aufgeklappt alle fuenf Module da.
+  - Alle Karten erreichbar (jede laesst sich vollstaendig in den Sichtbereich scrollen): eingeklappt **31/31**, aufgeklappt **36/36**.
+  - Panel ueberlappt die Hotbar nicht (Unterkante 587, Hotbar 602).
+- Regression: `test.sh` (T37-Unit-Tests: Titel, Leserichtung, Mitgliedschaft je Stufe) und `panel_layout_check` gruen.
+- Render `118_baumodus_trophaeen` (ganz unten gescrollt, Trophaeen aufgeklappt, klebende Koepfe Stufe 3/4/5).
+- Weiter rot, nicht Teil dieses Nachtrags: `ui_check` „T32 Hinweiszeile ueberdeckt weder Hotbar noch Panel“ (Hinweiszeile oben rechts ab y 14, Panel ab y 11, nur bei offenem Panel). Schon vor T161 (Stand ff326ad) mit denselben Massen rot.

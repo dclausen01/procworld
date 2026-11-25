@@ -59,6 +59,10 @@ var _panel_wrap: MarginContainer
 var _scroll: ScrollContainer
 var _inv_box: VBoxContainer
 var _rows_box: GridContainer
+## T166-Nachtrag: eingeklappte Gruppen (Stufe -> true); die Trophaeen beginnen eingeklappt, der Zustand gilt fuer die Sitzung.
+var collapsed := {Unlocks.STAGE_TROPHY: true}
+var _sticky: Control   ## Kopfleiste ueber dem Scrollbereich: Koepfe der Zeile, deren eigene Koepfe weggescrollt sind
+var _sticky_labels: Array[Label] = []
 var _detail: Label
 var _row_buttons := {}   ## Rezept-ID -> Button
 var _flash := ""
@@ -334,6 +338,21 @@ func _build_panel() -> void:
 	t2.text = "Rezepte nach Stufe"
 	_style_label(t2, 22, COL_SELECT)
 	right.add_child(t2)
+	# T166-Nachtrag: klebende Gruppenkoepfe. Ein eigener Streifen (verdeckt keine Karte); leer, solange die Koepfe der obersten Zeile selbst zu sehen sind.
+	_sticky = Control.new()
+	_sticky.name = "StickyHeads"
+	_sticky.custom_minimum_size = Vector2(0, 22)
+	_sticky.clip_contents = true
+	_sticky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right.add_child(_sticky)
+	for k in TREE_COLUMNS:
+		var sl := Label.new()
+		sl.name = "StickyHead_%d" % k
+		_style_label(sl, 15, COL_SELECT)
+		sl.clip_text = true
+		sl.visible = false
+		_sticky.add_child(sl)
+		_sticky_labels.append(sl)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -415,6 +434,8 @@ func flash(msg: String) -> void:
 	_flash_t = FLASH_S
 
 func _process(delta: float) -> void:
+	if panel_open:
+		update_sticky()
 	if _hint != null:
 		_hint.visible = PlayerSettings.get_bool("hud_hints")   # T157-Ergaenzung: wirkt sofort
 	if _flash_t > 0.0:
@@ -742,7 +763,22 @@ func _build_tree() -> void:
 		head.text = Unlocks.stage_title(st)
 		_style_label(head, 15, COL_SELECT)
 		head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		col.add_child(head)
+		head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		# T166-Nachtrag: jede Gruppe ein- und ausklappbar (Knopf vor dem Kopf, Maus und Tastatur)
+		var hrow := HBoxContainer.new()
+		hrow.name = "GroupHead_%d" % st
+		hrow.add_theme_constant_override("separation", 4)
+		var tg := Button.new()
+		tg.name = "GroupToggle_%d" % st
+		var is_c: bool = collapsed.get(st, false)
+		tg.text = "+" if is_c else "-"
+		tg.tooltip_text = "Gruppe aufklappen (%d)" % (groups[st] as Array).size() if is_c else "Gruppe einklappen"
+		tg.custom_minimum_size = Vector2(22, 22)
+		tg.focus_mode = Control.FOCUS_ALL
+		tg.pressed.connect(toggle_group.bind(st))
+		hrow.add_child(tg)
+		hrow.add_child(head)
+		col.add_child(hrow)
 		var status := Label.new()
 		status.name = "GroupStatus_%d" % st
 		var first: Dictionary = groups[st][0]
@@ -753,9 +789,57 @@ func _build_tree() -> void:
 		_style_label(status, 12, COL_TEXT if lock["ok"] else COL_MISSING)
 		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(status)
-		for r: Dictionary in groups[st]:
-			col.add_child(_make_row(r))
+		if collapsed.get(st, false):
+			var more := Label.new()
+			more.name = "GroupCollapsed_%d" % st
+			more.text = "%d Module - eingeklappt" % (groups[st] as Array).size()
+			_style_label(more, 12, COL_DIM)
+			col.add_child(more)
+		else:
+			for r: Dictionary in groups[st]:
+				col.add_child(_make_row(r))
 		_rows_box.add_child(col)
+
+## T166-Nachtrag: Gruppe ein-/ausklappen; der Fokus bleibt auf dem Knopf.
+func toggle_group(st: int) -> void:
+	collapsed[st] = not collapsed.get(st, false)
+	_sig = ""
+	_refresh(true)
+	var tg := _rows_box.find_child("GroupToggle_%d" % st, true, false) as Button
+	if tg != null:
+		tg.grab_focus()
+
+## T166-Nachtrag: klebende Koepfe nachfuehren. Oberste sichtbare Zeile des Rasters bestimmen; liegen ihre Koepfe oberhalb des Sichtbereichs, stehen
+## ihre Titel im Streifen, ausgerichtet an den Spalten. Gibt die gezeigten Titel zurueck (Pruefstand).
+func update_sticky() -> Array:
+	var shown := []
+	if _sticky == null or _scroll == null or not panel_open:
+		return shown
+	var vp := _scroll.get_global_rect()
+	var cols := _rows_box.get_children()
+	var row_start := -1
+	for i in range(0, cols.size(), TREE_COLUMNS):
+		var bottom := 0.0
+		for k in range(i, mini(i + TREE_COLUMNS, cols.size())):
+			bottom = maxf(bottom, (cols[k] as Control).get_global_rect().end.y)
+		if bottom > vp.position.y + 1.0:
+			row_start = i
+			break
+	for k in TREE_COLUMNS:
+		var sl := _sticky_labels[k]
+		sl.visible = false
+		if row_start < 0 or row_start + k >= cols.size():
+			continue
+		var col := cols[row_start + k] as Control
+		var head := col.find_child("GroupHeader_*", true, false) as Label
+		if head == null or head.get_global_rect().position.y >= vp.position.y - 0.5:
+			continue   # der echte Kopf ist zu sehen
+		sl.text = head.text
+		sl.visible = true
+		sl.position = Vector2(col.get_global_rect().position.x - _sticky.get_global_rect().position.x, 0)
+		sl.size = Vector2(col.get_global_rect().size.x, 22)
+		shown.append(head.text)
+	return shown
 
 ## Rezeptkarte im Tech-Tree: Symbol, Name, darunter Zustand (bei gesperrten der Grund, auch zweizeilig) und Kosten.
 func _make_row(r: Dictionary) -> Button:

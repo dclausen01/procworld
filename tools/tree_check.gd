@@ -77,25 +77,102 @@ func _initialize() -> void:
 	await frames(5)
 	check("T37 Tab oeffnet das Panel (echter Maus-Modus frei)", ui.panel_open and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "offen %s, mouse_mode %d" % [ui.panel_open, Input.mouse_mode])
 	var cols := ui._rows_box.get_children().map(func(c): return str(c.name))
-	check("T37 vier Gruppen als Spalten", cols == ["Stage_0", "Stage_1", "Stage_2", "Stage_3"], str(cols))
+	var want_cols := []
+	for r in Recipes.list():
+		var stn := "Stage_%d" % Unlocks.stage(r)
+		if not want_cols.has(stn):
+			want_cols.append(stn)
+	want_cols.sort_custom(func(x, y): return int(x.substr(6)) < int(y.substr(6)))
+	check("T37 je Stufe eine Gruppe (aus den Rezepten abgeleitet, Trophaeen als Stufe 8)", cols == want_cols and cols.has("Stage_8"), str(cols))
 	var pr := Rect2i(ui._panel.get_global_rect())
+	var sc := ui._scroll
+	var vp := Rect2i(sc.get_global_rect())
+	# Gruppenkoepfe: an jeder Scrollstelle ist fuer jede sichtbare Gruppe ihr Titel zu sehen - als eigener Kopf im Sichtbereich oder im klebenden Streifen
+	var bar := sc.get_v_scroll_bar()
 	var heads_ok := true
-	for st in 4:
-		var hd := ui._panel.find_child("GroupHeader_%d" % st, true, false) as Label
-		heads_ok = heads_ok and hd != null and hd.is_visible_in_tree() and pr.encloses(Rect2i(hd.get_global_rect()))
-	check("T37 Gruppenkoepfe sichtbar im Panel", heads_ok and Rect2i(0, 0, 1280, 720).encloses(pr), "Panel %s" % str(pr))
+	var stops := []
+	var max_v: float = maxf(bar.max_value - bar.page, 0.0)
+	for k in 6:
+		sc.scroll_vertical = int(max_v * k / 5.0)
+		await frames(2)
+		var shown: Array = ui.update_sticky()
+		var miss := []
+		for c in ui._rows_box.get_children():
+			var cr := Rect2i((c as Control).get_global_rect())
+			if cr.end.y <= vp.position.y or cr.position.y >= vp.end.y:
+				continue   # Gruppe gar nicht im Bild
+			var hd := c.find_child("GroupHeader_*", true, false) as Label
+			var own := vp.encloses(Rect2i(hd.get_global_rect()))
+			if not own and not shown.has(hd.text):
+				miss.append(hd.text)
+		stops.append("%d:%s" % [sc.scroll_vertical, "ok" if miss.is_empty() else str(miss)])
+		heads_ok = heads_ok and miss.is_empty()
+	print("METRIC koepfe beim scrollen: %s" % ", ".join(stops))
+	check("T37 Gruppenkoepfe sichtbar im Panel (an 6 Scrollstellen jede sichtbare Gruppe mit Titel, eigener Kopf oder klebender Kopf)", heads_ok and Rect2i(0, 0, 1280, 720).encloses(pr), "Panel %s" % str(pr))
+	# Pixelprobe nach dem Scrollen: der Streifen traegt Schrift
+	sc.scroll_vertical = int(max_v * 0.5)
+	await frames(3)
+	var shown_mid: Array = ui.update_sticky()
+	w._hud_layer.visible = true
+	await frames(3)
+	var img_s: Image = root.get_viewport().get_texture().get_image()
+	var sr2 := Rect2i(ui._sticky.get_global_rect())
+	var txt_px := 0
+	for y in range(sr2.position.y, sr2.end.y):
+		for x in range(sr2.position.x, sr2.end.x):
+			var c2 := img_s.get_pixel(x, y)
+			if c2.get_luminance() > 0.55:
+				txt_px += 1
+	print("METRIC klebende koepfe bei Scrollstelle %d: %s, %d helle Schriftpixel im Streifen %s" % [sc.scroll_vertical, str(shown_mid), txt_px, str(sr2)])
+	check("T166-Nachtrag Pixelprobe nach dem Scrollen: Koepfe im Streifen sichtbar (Schrift im Bild)", not shown_mid.is_empty() and txt_px > 60, "%d Pixel" % txt_px)
+	sc.scroll_vertical = 0
+	await frames(2)
 	check("T37 Stufe 0 und 1 frei (Werkbank in der Naehe)", txt(ui, "GroupStatus_0") == "frei" and txt(ui, "GroupStatus_1") == "frei" and txt(ui, "Reason_stonefloor") == "Baubar", "%s | %s | %s" % [txt(ui, "GroupStatus_0"), txt(ui, "GroupStatus_1"), txt(ui, "Reason_stonefloor")])
-	check("T37 Stufe 2 frei (Plan gefunden), Zaehler 1/2", txt(ui, "GroupStatus_2") == "frei" and txt(ui, "Reason_towerwall") == "Baubar" and txt(ui, "FundCount") == "Fundstuecke: 1/2", "%s | %s | %s" % [txt(ui, "GroupStatus_2"), txt(ui, "Reason_towerwall"), txt(ui, "FundCount")])
+	var want_cnt := "Fundstuecke: %d/%d" % [pois.funde.size(), Funde.ALL.size()]
+	check("T37 Stufe 2 frei (Plan gefunden), Zaehler n/Funde.ALL.size()", txt(ui, "GroupStatus_2") == "frei" and txt(ui, "Reason_towerwall") == "Baubar" and txt(ui, "FundCount") == want_cnt and pois.funde.size() == 1, "%s | %s | %s (erwartet %s)" % [txt(ui, "GroupStatus_2"), txt(ui, "Reason_towerwall"), txt(ui, "FundCount"), want_cnt])
 	check("T37 Stufe 3 gesperrt mit Grund", txt(ui, "GroupStatus_3") == "Fundstueck fehlt: Alte Werkzeugkiste" and txt(ui, "Reason_timberwall") == "Gesperrt: Fundstueck fehlt: Alte Werkzeugkiste", "%s | %s" % [txt(ui, "GroupStatus_3"), txt(ui, "Reason_timberwall")])
-	# alle 14 Karten ohne Scrollen sichtbar?
-	var sr := Rect2i(ui._scroll.get_global_rect())
-	var visible_cards := 0
-	for id in ui._row_buttons:
-		if sr.encloses(Rect2i((ui._row_buttons[id] as Button).get_global_rect())):
-			visible_cards += 1
-	check("T37 alle Karten im Panel ohne Scrollen sichtbar", visible_cards == ui._row_buttons.size(), "%d von %d Karten vollstaendig im Scrollbereich %s" % [visible_cards, ui._row_buttons.size(), str(sr)])
+	# Trophaeen beim Oeffnen eingeklappt
+	var trophy_ids := Recipes.list().filter(func(r): return Unlocks.stage(r) == Unlocks.STAGE_TROPHY).map(func(r): return r["id"])
+	var none_shown := trophy_ids.all(func(id): return not ui._row_buttons.has(id))
+	check("T166-Nachtrag Trophaeen-Gruppe beim Oeffnen eingeklappt (Knopf '+', keine Karte)", none_shown and txt(ui, "GroupCollapsed_8") != "<fehlt GroupCollapsed_8>" and (ui._panel.find_child("GroupToggle_8", true, false) as Button).text == "+", "%s" % txt(ui, "GroupCollapsed_8"))
+	# alle Karten erreichbar (Scrollen erlaubt): jede Karte laesst sich vollstaendig in den Sichtbereich holen; zuerst eingeklappt, dann aufgeklappt
+	var reach := func() -> Array:
+		var okn := 0
+		for id in ui._row_buttons:
+			var btn := ui._row_buttons[id] as Button
+			sc.ensure_control_visible(btn)
+			await frames(1)
+			if Rect2i(sc.get_global_rect()).grow(1).encloses(Rect2i(btn.get_global_rect())):
+				okn += 1
+		return [okn, ui._row_buttons.size()]
+	var r1: Array = await reach.call()
+	(ui._panel.find_child("GroupToggle_8", true, false) as Button).pressed.emit()
+	await frames(3)
+	var all_trophy := trophy_ids.all(func(id): return ui._row_buttons.has(id))
+	var r2: Array = await reach.call()
+	print("METRIC karten erreichbar: eingeklappt %d/%d, aufgeklappt %d/%d (Trophaeen %s)" % [r1[0], r1[1], r2[0], r2[1], str(trophy_ids)])
+	check("T37 alle Karten im Panel erreichbar (Scrollen erlaubt), eingeklappt und aufgeklappt", r1[0] == r1[1] and r2[0] == r2[1] and r2[1] == Recipes.list().size(), "%d/%d, %d/%d" % [r1[0], r1[1], r2[0], r2[1]])
+	check("T166-Nachtrag aufgeklappt: alle fuenf Trophaeen-Module stehen da", trophy_ids.size() == 5 and all_trophy, str(trophy_ids))
+	pr = Rect2i(ui._panel.get_global_rect())
 	var hb := Rect2i(ui._hotbar.get_global_rect())
 	check("T37 Panel ueberlappt die Hotbar nicht", pr.end.y <= hb.position.y, "Panel-Unterkante %d, Hotbar-Oberkante %d" % [pr.end.y, hb.position.y])
+	sc.scroll_vertical = int(maxf(bar.max_value - bar.page, 0.0))
+	await frames(3)
+	ui.update_sticky()
+	await frames(3)
+	root.get_viewport().get_texture().get_image().save_png("res://renders/118_baumodus_trophaeen.png")
+	print("INFO Render renders/118_baumodus_trophaeen.png (ganz unten, Trophaeen aufgeklappt, klebende Koepfe)")
+	# Gegenprobe Zaehler: zwei Fundstuecke -> 2/5
+	pois.funde[&"alte_werkzeugkiste"] = true
+	ui._sig = ""
+	ui._refresh(true)
+	await frames(2)
+	check("Gegenprobe: mit zwei Fundstuecken zeigt der Zaehler 2/%d" % Funde.ALL.size(), txt(ui, "FundCount") == "Fundstuecke: 2/%d" % Funde.ALL.size(), txt(ui, "FundCount"))
+	pois.funde.erase(&"alte_werkzeugkiste")
+	ui._sig = ""
+	ui._refresh(true)
+	sc.scroll_vertical = 0
+	await frames(2)
 	w._hud_layer.visible = true
 	var img: Image = await (func():
 		await frames(4)
