@@ -1,0 +1,278 @@
+class_name CheatSheet
+extends CanvasLayer
+
+## T157: Spickzettel. F1 blendet eine Tafel ein: Steuerung, HUD-Anzeigen, Bedeutung der Meldungen. Modal (Modals, wie T155): Bewegung und Bauen ruhen, solange sie offen ist.
+## ALLE Inhalte stehen in den drei Listen KEYS, SCREEN und MESSAGES dieser Datei; tools/cheat_sheet_check.sh liest sie und vergleicht sie mit dem Quelltext:
+##  - jedes in scripts/*.gd behandelte KEY_* muss in KEYS unter "codes" stehen,
+##  - jede feste Meldung (notice.emit / _toast / flash / message / reason / announce) muss von einem MESSAGES-Eintrag ("match" = fester Textteil) gedeckt sein,
+##  - beide Haken (PlayerSettings "hud_hints", "find_banner") stehen in der Tafel, und die HUD-Zeile wird nirgends fest sichtbar gesetzt.
+## Fehlt etwas, wird der Test rot und nennt es. Die Tafel veraltet so nicht stillschweigend.
+
+const KEYS := [
+	{"keys": "W A S D", "text": "Gehen (Pony: A/D lenkt, W reitet)", "codes": ["KEY_W", "KEY_A", "KEY_S", "KEY_D"]},
+	{"keys": "Shift", "text": "Rennen (mit Schild nicht moeglich)", "codes": ["KEY_SHIFT"]},
+	{"keys": "Leertaste", "text": "Springen", "codes": ["KEY_SPACE"]},
+	{"keys": "E", "text": "Benutzen: ernten, Fundstueck nehmen, Tuer, Boot, Pony fuettern / absteigen, Bienenkorb", "codes": ["KEY_E"]},
+	{"keys": "Linke Maustaste", "text": "Schlagen / ernten mit der Axt; im Baumodus Modul setzen", "codes": []},
+	{"keys": "Rechte Maustaste", "text": "Schild halten (blockt nur von vorn); im Baumodus Modul entfernen", "codes": []},
+	{"keys": "Q", "text": "Werkzeug in der Hand wechseln (leer, Axt, Fackel)", "codes": ["KEY_Q"]},
+	{"keys": "Tab", "text": "Rezepte, Gepaeck und Werkzeuge", "codes": ["KEY_TAB"]},
+	{"keys": "B", "text": "Baumodus an / aus", "codes": ["KEY_B"]},
+	{"keys": "1 - 9", "text": "Bauplatz (Hotbar) waehlen; in Dialogen: Antwort", "codes": ["KEY_1", "KEY_2", "KEY_3", "KEY_4", "KEY_5", "KEY_6", "KEY_7", "KEY_8", "KEY_9"]},
+	{"keys": "R", "text": "Modul drehen (Baumodus); gedrueckt halten: Fernrohr", "codes": ["KEY_R"]},
+	{"keys": "F", "text": "Modul unter dem Fadenkreuz aufnehmen und verschieben (Baumodus)", "codes": ["KEY_F"]},
+	{"keys": "T", "text": "Chat (nur mit Hub), Enter sendet", "codes": ["KEY_T"]},
+	{"keys": "M", "text": "Karte", "codes": ["KEY_M"]},
+	{"keys": "N", "text": "Ton an / aus (bei einer Abstimmung: Nein)", "codes": ["KEY_N"]},
+	{"keys": "J", "text": "Bei einer Weltregie-Abstimmung: Ja", "codes": ["KEY_J"]},
+	{"keys": "F1", "text": "Diese Tafel", "codes": ["KEY_F1"]},
+	{"keys": "F3", "text": "Debug-Menue (im Hub: Antraege an alle)", "codes": ["KEY_F3"]},
+	{"keys": "F5", "text": "Speichern", "codes": ["KEY_F5"]},
+	{"keys": "F12", "text": "Bildschirmfoto", "codes": ["KEY_F12"]},
+	{"keys": "Esc", "text": "Zurueck: schliesst das oberste Fenster, gibt die Maus frei", "codes": ["KEY_ESCAPE"]},
+]
+
+const SCREEN := [
+	{"name": "Herzen (oben)", "text": "Leben: drei Herzen. Treffer kosten eins (Steinlaeufer zwei), kurz danach bist du geschuetzt; ohne Treffer fuellen sie sich langsam auf."},
+	{"name": "Kompass mit Norden", "text": "Band oben mit der Blickrichtung; N markiert Norden."},
+	{"name": "Minimap / Karte (M)", "text": "Zeigt, wo du schon warst (aufgedeckt) und die Punkte von Ruinen und Bauten."},
+	{"name": "Uhr und Jahreszeit", "text": "Tageszeit und Jahreszeit; ein Tag dauert 60 Minuten, eine Jahreszeit drei Tage."},
+	{"name": "Wetterzeichen", "text": "Regen, Schnee oder Wolken; Schnee und Frost veraendern Boden und Pflanzen."},
+	{"name": "Windpfeil (nur mit Windstein)", "text": "Oben rechts: Windrichtung und Staerke."},
+	{"name": "Zutraulichkeit (Pony)", "text": "Beim Zielen auf ein Pony: wie sehr es dir traut. Ab 0,6 und 5 Gaben kannst du aufsteigen."},
+	{"name": "Lebensbalken ueber Kreaturen", "text": "Erscheint in der Naehe; jeder Abschnitt ist ein Axttreffer."},
+	{"name": "Materialzeile oben links", "text": "Holz, Stein, Faser, Wachs (und Harz, Honig) im Gepaeck."},
+	{"name": "Hotbar unten", "text": "Die Bauplaene 1 - 9; ein Schloss heisst: noch gesperrt (Werkbank oder Fundstueck noetig)."},
+	{"name": "Hand unten rechts", "text": "[Q] zeigt, was du in der Hand haelst."},
+	{"name": "Tasten-Hinweise (oben rechts)", "text": "Die Zeile mit den wichtigsten Tasten; unten in dieser Tafel abschaltbar."},
+	{"name": "Fund-Hinweis (Mitte)", "text": "Grosse Schrift: etwas gefunden (Fundstueck, Gipfel, neue Stufe); unten abschaltbar."},
+]
+
+## "match": fester Textteil der Meldung (ohne Platzhalter), "text": was sie bedeutet.
+const MESSAGES := [
+	{"match": "braucht Waende darunter", "text": "Eine Decke ruht nur auf Waenden: erst Waende bauen, dann die Decke."},
+	{"match": "Darunter fehlt die Stuetze", "text": "Unter der Platte stehen keine tragenden Waende."},
+	{"match": "Die Decke darueber verliert ihre Wand", "text": "Wenn du diese Wand entfernst oder verschiebst, haengt die Decke darueber in der Luft."},
+	{"match": "braucht eine Wand", "text": "Dieses Modul sitzt nur an einer Wandkante."},
+	{"match": "braucht Wasser am Ufer", "text": "Boote setzt du nur am Ufer ab."},
+	{"match": "an der Stelle", "text": "Dem Modul fehlt etwas an der Stelle (Wand, Tischplatte, Boden darunter)."},
+	{"match": "Platz belegt", "text": "Hier steht schon ein Modul; die Zelle ist besetzt."},
+	{"match": "Du hast schon einen", "text": "Diesen Gegenstand (z. B. Flugdrachen) kannst du nur einmal tragen."},
+	{"match": "Fehlt:", "text": "Material fehlt; die Zahl sagt, wie viel."},
+	{"match": "Gesperrt:", "text": "Das Rezept ist noch nicht freigeschaltet (Werkbank oder Fundstueck)."},
+	{"match": "Werkbank noetig", "text": "In der Naehe einer Werkbank herstellen."},
+	{"match": "Fundstueck fehlt", "text": "Dafuer musst du erst ein bestimmtes Fundstueck in einer Ruine finden."},
+	{"match": "Dafuer fehlt die Verwitterte Karte", "text": "Dieser Fund liegt am Aussichtsturm."},
+	{"match": "Schon hergestellt", "text": "Dieses Werkzeug besitzt du schon."},
+	{"match": "hergestellt", "text": "Ein Werkzeug wurde gebaut; B setzt Module, Q wechselt die Hand."},
+	{"match": "unbekannt", "text": "Dieses Rezept gibt es nicht."},
+	{"match": "Fremdes Modul von", "text": "Nur der Erbauer darf es verschieben oder abreissen."},
+	{"match": "Fahrzeuge lassen sich nicht verschieben", "text": "Boote nimmst du ueber das Gepaeck auf."},
+	{"match": "Tuer klemmt", "text": "Tritt aus dem Durchgang, bevor du die Tuer bewegst."},
+	{"match": "Verschieben: Klick setzt", "text": "Du traegst ein Modul: Klick setzt es, R dreht, Esc bricht ab."},
+	{"match": "Bauen:", "text": "Baumodus: Linksklick setzt, Rechtsklick entfernt, R dreht, B beendet."},
+	{"match": "Gemeinschaftsbau abgerissen", "text": "Das Modul hatte keinen Erbauer mehr; es gibt kein Material zurueck."},
+	{"match": "Honig", "text": "Ertrag aus einem Bienenkorb: Honig."},
+	{"match": "Wachs", "text": "Ertrag aus einem Bienenkorb: Wachs."},
+	{"match": "Kein Flachs", "text": "Zum Fuettern eines Ponys brauchst du Flachs (Faser-Art)."},
+	{"match": "Pony gefuettert", "text": "Zaehler der Gaben; ab fuenf Gaben und genug Zutraulichkeit kannst du aufsteigen."},
+	{"match": "Das Pony traut dir noch nicht", "text": "Mehr Gaben, ruhig naehern, nicht rennen oder schlagen."},
+	{"match": "Aufgestiegen", "text": "Du reitest; E steigt ab."},
+	{"match": "Abgestiegen", "text": "Das Pony bleibt stehen, wo du abgestiegen bist."},
+	{"match": "Du traegst schon ein Boot", "text": "Nur ein Boot im Gepaeck."},
+	{"match": "Boot abgesetzt", "text": "Das Boot liegt im Wasser; E steigt ein."},
+	{"match": "Boot aufgenommen", "text": "Das Boot ist im Gepaeck (Tab: ins Wasser setzen)."},
+	{"match": "Das Boot liegt nicht im Wasser", "text": "Das Boot muss auf dem Wasser liegen, um einzusteigen."},
+	{"match": "Kein Wasser in Reichweite", "text": "Zum Absetzen brauchst du freies Wasser am Ufer."},
+	{"match": "Im Boot:", "text": "Steuerung im Boot: WASD rudert, E steigt aus."},
+	{"match": "Ausgestiegen", "text": "Du bist aus dem Boot gestiegen."},
+	{"match": "Zu weit vom Ufer", "text": "Im tiefen Wasser kannst du nicht aus dem Boot steigen."},
+	{"match": "Drachen aufgenommen", "text": "Der Flugdrachen ist im Gepaeck."},
+	{"match": "Zu niedrig zum Starten", "text": "Flugdrachen starten nur von einer Anhoehe."},
+	{"match": "Flug:", "text": "Im Gleitflug: A/D kurven, W schneller, S bremsen."},
+	{"match": "Gelandet", "text": "Gelandet; E nimmt den Drachen auf."},
+	{"match": "Auf dem Wasser gelandet", "text": "Der Drachen treibt; E nimmt ihn auf."},
+	{"match": "Absturz", "text": "Zu hart gelandet."},
+	{"match": "Schild oben", "text": "Solange das Schild gehoben ist, sind Werkzeuge und Ernten gesperrt."},
+	{"match": "Im Wasser bleibt die Hand leer", "text": "Im tiefen Wasser steckst du das Werkzeug weg."},
+	{"match": "Inventar voll", "text": "Von dieser Sorte passt nichts mehr ins Gepaeck; eine Lagerkiste schafft Platz."},
+	{"match": "Hier ist nichts zu holen", "text": "Diese Ruine hat kein Fundstueck."},
+	{"match": "Ein Fernrohr", "text": "Du hast das Fernrohr vom Gipfel: R haelt es vors Auge."},
+	{"match": "Ein Windstein", "text": "Der Windstein zeigt oben rechts Windrichtung und Staerke."},
+	{"match": "Gut geschlafen", "text": "Das Bett ist jetzt dein Aufwachpunkt."},
+	{"match": "Ohnmaechtig geworden", "text": "Du bist ohnmaechtig geworden; Gepaeck bleibt, du wachst am Bett oder am Start auf."},
+	{"match": "Spielstand geladen", "text": "Ein gespeicherter Stand wurde geladen."},
+	{"match": "Neue Welt", "text": "Eine neue Welt mit diesem Seed wurde angelegt."},
+	{"match": "Gespeichert", "text": "F5 (oder Autosave): gespeichert."},
+	{"match": "Spickzettel offen", "text": "Solange die Tafel offen ist, ruhen Bewegung und Bauen."},
+	{"match": "Foto", "text": "F12: Bildschirmfoto gespeichert oder fehlgeschlagen."},
+	{"match": "Auf Server hochgeladen", "text": "Der Spielstand liegt auf dem Welt-Server."},
+	{"match": "Hochladen fehlgeschlagen", "text": "Der Server hat den Stand nicht angenommen; lokal ist er gesichert."},
+	{"match": "Hub nicht erreichbar", "text": "Keine Verbindung zum Mehrspieler-Hub."},
+	{"match": "Hub offline", "text": "Verbindung weg: du spielst lokal weiter, Bauten wirken nur bei dir."},
+	{"match": "Hub-Stand wurde neu geladen", "text": "Der Hub hat seinen Stand neu geschickt."},
+	{"match": "Verbindung zur Welt verloren", "text": "Die Welt-Verbindung ist weg; lokal weiter."},
+	{"match": "Wieder verbunden", "text": "Verbindung steht wieder; Offline-Bauten gehen an den Hub."},
+	{"match": "Antrag gestellt", "text": "Du hast eine Aenderung von Zeit, Jahreszeit oder Wetter beantragt; alle muessen zustimmen."},
+	{"match": "Angenommen:", "text": "Alle haben der Weltregie zugestimmt."},
+	{"match": "Abgelehnt:", "text": "Jemand hat abgelehnt oder nicht geantwortet; nichts wurde geaendert."},
+	{"match": "gefunden", "text": "Fund-Hinweis: Fundstueck, Fernrohr oder Windstein aufgenommen."},
+	{"match": "Neue Stufe", "text": "Eine neue Stufe der Werkzeug- und Baurezepte ist freigeschaltet."},
+	{"match": "Gipfel erreicht", "text": "Du stehst auf einem Gipfel."},
+	{"match": "Eine Ruine - hier liegt etwas", "text": "In dieser Ruine liegt ein Fundstueck (E nimmt es mit)."},
+	{"match": "%s: %s", "text": "Rueckmeldung zu einem Werkzeug: Name, dann der Grund (z. B. \"Fehlt: Holz 2\")."},
+]
+
+const TICK_HUD := "Tasten-Hinweise im HUD"
+const TICK_FINDS := "Funde melden"
+
+var ui: GameUi
+var _root: Control
+var _hud_check: CheckBox
+var _find_check: CheckBox
+var _scroll: ScrollContainer
+var _left: Control
+var _right: Control
+var is_open := false
+var _was_captured := true
+
+func _init() -> void:
+	layer = 50   # ueber dem Fund-Hinweis (10), unter der Abstimmung (60)
+	name = "CheatSheet"
+
+func _ready() -> void:
+	_build()
+	_root.visible = false
+
+func _font(h: float) -> int:
+	return maxi(16, int(round(16.0 * h / 1080.0)))
+
+func _build() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var fs := _font(vp.y)
+	_root = Control.new()
+	_root.name = "Sheet"
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_root)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.78)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(dim)
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, int(vp.x * 0.04) if side in ["left", "right"] else int(vp.y * 0.05))
+	_root.add_child(margin)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", int(vp.x * 0.03))
+	margin.add_child(cols)
+	# linke Spalte: Steuerung, Anzeigen, Haken
+	var lscroll := ScrollContainer.new()
+	lscroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lscroll.size_flags_stretch_ratio = 1.0
+	lscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cols.add_child(lscroll)
+	_left = VBoxContainer.new()
+	_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lscroll.add_child(_left)
+	_head(_left, "Spickzettel  (F1 oder Esc schliesst)", fs + 6)
+	_head(_left, "Einstellungen", fs + 2)
+	_hud_check = CheckBox.new()
+	_hud_check.name = "TickHudHints"
+	_hud_check.text = TICK_HUD
+	_hud_check.add_theme_font_size_override("font_size", fs)
+	_hud_check.button_pressed = PlayerSettings.get_bool("hud_hints")
+	_hud_check.toggled.connect(func(on): PlayerSettings.set_bool("hud_hints", on))
+	_left.add_child(_hud_check)
+	_find_check = CheckBox.new()
+	_find_check.name = "TickFinds"
+	_find_check.text = TICK_FINDS
+	_find_check.add_theme_font_size_override("font_size", fs)
+	_find_check.button_pressed = PlayerSettings.get_bool("find_banner")
+	_find_check.toggled.connect(func(on): PlayerSettings.set_bool("find_banner", on))
+	_left.add_child(_find_check)
+	_head(_left, "Steuerung", fs + 2)
+	for k: Dictionary in KEYS:
+		_row(_left, k["keys"], k["text"], fs)
+	_head(_left, "Anzeigen", fs + 2)
+	for a: Dictionary in SCREEN:
+		_row(_left, a["name"], a["text"], fs)
+	# rechte Spalte: Meldungen (scrollt, damit nichts abgeschnitten wird)
+	_scroll = ScrollContainer.new()
+	_scroll.name = "MessagesScroll"
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cols.add_child(_scroll)
+	_right = VBoxContainer.new()
+	_right.name = "Messages"
+	_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_right)
+	_head(_right, "Meldungen und was sie bedeuten", fs + 2)
+	for m: Dictionary in MESSAGES:
+		if str(m["text"]) == "":
+			continue
+		_row(_right, str(m["match"]).strip_edges() if str(m["match"]).length() > 2 else "(%s)" % m["match"], m["text"], fs)
+
+func _head(parent: Control, t: String, size: int) -> void:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", Color(1.0, 0.9, 0.55))
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+
+func _row(parent: Control, a: String, b: String, size: int) -> void:
+	var l := Label.new()
+	l.text = "%s  -  %s" % [a, b]
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", Color(0.92, 0.92, 0.95))
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+
+func toggle() -> void:
+	set_open(not is_open)
+
+func set_open(open: bool) -> void:
+	if open == is_open:
+		return
+	if open and ((ui != null and ui.panel_open) or (Modals.any_open() and not Modals.is_open(&"cheat_sheet"))):
+		return   # ein anderer Dialog hat Vorrang
+	is_open = open
+	_root.visible = open
+	if open:
+		Modals.open(&"cheat_sheet")
+		_hud_check.set_pressed_no_signal(PlayerSettings.get_bool("hud_hints"))   # Anzeige angleichen, nichts schreiben
+		_find_check.set_pressed_no_signal(PlayerSettings.get_bool("find_banner"))
+		_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	else:
+		Modals.close(&"cheat_sheet")
+	if ui != null:
+		ui._set_blocked(open)
+		ui._set_mouse(not open)
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
+
+## F1 und Esc. Vor GameUi und GUI-Fokus (wie die anderen Modale).
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var k: int = event.physical_keycode
+	if k == KEY_F1:
+		toggle()
+		get_viewport().set_input_as_handled()
+	elif k == KEY_ESCAPE and is_open and Modals.top() == &"cheat_sheet":
+		set_open(false)
+		get_viewport().set_input_as_handled()
+	elif k == KEY_B and is_open:
+		if ui != null:
+			ui.flash("Spickzettel offen - F1 oder Esc schliesst ihn, dann kannst du bauen")
+		get_viewport().set_input_as_handled()
+
+## Fuer Tests: wie viele Zeilen und wo die rechte Spalte endet.
+func right_edge_x() -> float:
+	var r := _scroll.get_global_rect() if _scroll != null else Rect2()
+	return r.end.x

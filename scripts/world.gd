@@ -220,6 +220,9 @@ func _spawn_player() -> void:
 	_build_hud()
 	player.camera.current = true
 	_setup_finds()   # T156
+	cheat = CheatSheet.new()   # T157: Spickzettel (F1)
+	cheat.ui = ui
+	add_child(cheat)
 	if not pending_save.is_empty():
 		finds.restore(pending_save.get("announced", []))   # T156: Gemeldetes bleibt gemeldet
 		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
@@ -241,6 +244,7 @@ var ponies: Ponies
 var pony_interact: PonyInteract
 var glider: Glider
 var finds: FindsBanner   ## T156: Hinweis-Band fuer Funde
+var cheat: CheatSheet   ## T157
 var _finds_t := 0.0
 var _finds_summits: Array = []
 var summit: SummitSecret

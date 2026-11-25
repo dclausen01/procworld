@@ -150,6 +150,7 @@ func setup(inv: Inventory, b: Builder, p: PlayerController, g: Gathering = null)
 	_hand_label.offset_bottom = -128.0
 	_hint = Label.new()
 	_hint.text = "Tab Rezepte   B bauen   E ernten   Q Hand   F5 speichern   F12 Foto   N Ton   M Karte"
+	_hint.visible = PlayerSettings.get_bool("hud_hints")   # T157-Ergaenzung: nie kurz sichtbar, wenn abgeschaltet
 	_style_label(_hint, 13, COL_DIM)
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hint)
@@ -409,6 +410,8 @@ func flash(msg: String) -> void:
 	_flash_t = FLASH_S
 
 func _process(delta: float) -> void:
+	if _hint != null:
+		_hint.visible = PlayerSettings.get_bool("hud_hints")   # T157-Ergaenzung: wirkt sofort
 	if _flash_t > 0.0:
 		_flash_t -= delta
 	_update_hive_label()
