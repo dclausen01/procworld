@@ -2151,8 +2151,8 @@ func _test_landmarks() -> void:
 		var f: HeightField = o["f"]
 		var r: Ruins = o["r"]
 		var kinds := r.landmarks.map(func(l): return l["kind"])
-		_expect(kinds == [&"workshop", &"tower"], "T68: Seed %d: Landmarken %s" % [sd, str(kinds)])
-		if kinds != [&"workshop", &"tower"]:
+		_expect(kinds == [&"workshop", &"tower", &"plateau"], "T68/T159: Seed %d: Landmarken (mit Bernsteinherz-Plateau) %s" % [sd, str(kinds)])
+		if kinds != [&"workshop", &"tower", &"plateau"]:
 			continue
 		var all := r.all_sites()
 		for l in r.landmarks:

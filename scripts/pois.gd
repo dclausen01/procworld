@@ -53,13 +53,45 @@ func setup(field: HeightField, r: Ruins) -> void:
 			continue
 		var rm := MeshInstance3D.new()
 		rm.name = str(s["id"]) + "_relic"
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.32, 0.5, 0.12)
-		rm.mesh = bm
-		rm.material_override = gold
+		if Funde.find(s["fund"]).get("heart", false):   # T159: Bernsteinherz - Herzform aus Kloetzen, bernsteinfarben, leuchtet von innen
+			rm.mesh = _heart_mesh()
+			var amber := StandardMaterial3D.new()
+			amber.albedo_color = Color(0.95, 0.55, 0.08)
+			amber.emission_enabled = true
+			amber.emission = Color(1.0, 0.5, 0.1)
+			amber.emission_energy_multiplier = 1.4
+			amber.roughness = 0.2
+			rm.material_override = amber
+		else:
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.32, 0.5, 0.12)
+			rm.mesh = bm
+			rm.material_override = gold
 		rm.position = s["relic"]
 		add_child(rm)
 		_relic_nodes[s["id"]] = rm
+
+## T159: Herz aus Kloetzen (zwei Boegen oben, Spitze unten), etwa 0,6 m breit.
+static func _heart_mesh() -> ArrayMesh:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var ix := PackedInt32Array()
+	var w := Color.WHITE
+	for sx in [-0.14, 0.14]:
+		Ruins._add_box(v, n, c, ix, Vector3(sx, 0.12, 0), Vector3(0.26, 0.22, 0.16), w)
+	Ruins._add_box(v, n, c, ix, Vector3(0, -0.02, 0), Vector3(0.5, 0.14, 0.16), w)
+	Ruins._add_box(v, n, c, ix, Vector3(0, -0.13, 0), Vector3(0.34, 0.1, 0.15), w)
+	Ruins._add_box(v, n, c, ix, Vector3(0, -0.22, 0), Vector3(0.16, 0.1, 0.14), w)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_COLOR] = c
+	arr[Mesh.ARRAY_INDEX] = ix
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
 
 func _process(delta: float) -> void:
 	_time += delta

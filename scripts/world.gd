@@ -247,6 +247,7 @@ func _spawn_player() -> void:
 		pending_save = {}
 	else:
 		_toast("Neue Welt, Seed %d" % config.world_seed)
+	_apply_heart_fund()   # T159: Bernsteinherz im Spielstand -> vier Herzen
 	_wake_looted_guards()   # T151: Fundstueck schon genommen (Spielstand) -> Waechter wach (der Hub-Export traegt das mit)
 	_setup_summit()   # T138
 	if hub != null:
@@ -316,6 +317,10 @@ func _setup_finds() -> void:
 	finds = FindsBanner.new()
 	add_child(finds)
 	pois.looted.connect(func(_id, fund, _pos):
+		if Funde.find(fund).get("heart", false):   # T159: Bernsteinherz -> viertes Herz, sofort aufgefuellt
+			vitals.set_max_hearts(Vitals.MAX_HEARTS + 1)
+			finds.announce("fund:%s" % fund, "Bernsteinherz gefunden - ein viertes Herz")
+			return
 		finds.announce("fund:%s" % fund, "%s gefunden" % Funde.name_of(fund))
 		var st := int(Funde.find(fund).get("stage", 0))
 		if st > 0:
@@ -323,7 +328,7 @@ func _setup_finds() -> void:
 	pois.discovered.connect(func(id):
 		var s := pois._site(id)
 		if not s.is_empty() and s.get("fund", &"") != &"" and not pois.is_looted(id):
-			finds.announce("ruine:%s" % id, "Eine Ruine - hier liegt etwas"))
+			finds.announce("ruine:%s" % id, "Ein Felsplateau - hier liegt etwas" if s.get("kind", &"") == &"plateau" else "Eine Ruine - hier liegt etwas"))   # T159
 
 ## Je halbe Sekunde: Gipfel erreicht, Werkbank (Stufe 1). Gipfelliste einmal berechnet.
 func _poll_finds(delta: float) -> void:
@@ -344,6 +349,12 @@ func _poll_finds(delta: float) -> void:
 		var sh: float = s.get("h", sp.y)
 		if Vector2(player.position.x - sp.x, player.position.z - sp.z).length() <= 14.0 and player.position.y >= sh - 5.0:
 			finds.announce("gipfel:%d_%d" % [int(sp.x), int(sp.z)], "Gipfel erreicht: %d m" % int(sh))
+
+## T159: hat der Spieler das Bernsteinherz (Spielstand), hat er vier Herzen.
+func _apply_heart_fund() -> void:
+	for f in pois.funde:
+		if Funde.find(f).get("heart", false):
+			vitals.set_max_hearts(Vitals.MAX_HEARTS + 1)
 
 ## T151: Waechter der Ruinen, deren Fundstueck schon genommen ist, sind wach; beim Nehmen erwachen sie (lokal und, mit Hub, fuer alle).
 func _wake_looted_guards() -> void:

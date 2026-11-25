@@ -4800,7 +4800,7 @@ Abnahme:
   - „ein Waechtertreffer -> **8** Viertel“: ein Waechter macht 8 Viertel, also **12 -> 4**.
   - „Variante D (2,0x) beim Wolf macht 16 Viertel“: 2,0x ist bei D der Faktor auf die **Leben**; auf den **Schaden** wirkt 1,6x -> 8 x 1,6 = 12,8 -> **13 Viertel**, an den vorhandenen 12 begrenzt. (Mit 2,0x waeren es 16 — das wuerde die T154-Tabelle aendern.)
 - Anzeige (`HeartsBar`): jedes Herz fuellt sich von unten (je Viertel ein Viertel der Hoehe), dunkler Grund = verloren; rechtsbuendig, ein viertes Herz waechst nach links (vorher haette ein breiterer Balken das dritte Herz unter die Tasten-Hinweiszeile geschoben — in der Pruefung aufgefallen). Spickzettel: Herzen-Eintrag mit Vierteln.
-- Pruefung `tools/hearts_check.sh` (13 Pruefungen, gruen; Regression gruen: test, cheat_sheet, variant, creature/creature_attack/creature_hub, shield, runner, guard, beast, bow, finds, modal, hub_world, pony_hub): echter Waechterschlag 12 -> 4; fuenf Treffer mit 1 s Abstand: [4, 0, 0, 0, 0], **Ohnmacht genau einmal**; Schonzeit 0,5 s: 8 (zweiter Treffer zaehlt nicht), Gegenprobe 1,5 s: 4; Nachwachsen 4 Viertel: 15 s nichts, dann 20 s:5, 25 s:6, 30 s:7, 35 s:**8** (+4); Anzeige rote Pixel 12/9/6/3/1 Viertel: 1008 / 692 / 446 / 252 / 20 (monoton), ein Herz mit 1 Viertel 20 von 336 Pixeln, ein halbes 110 von 336; Wolf D 13 -> 0, Nachtkreatur A 3. `test.sh` gruen (Vitals-Tests auf Viertel umgestellt), `variant_check` misst den Schaden jetzt in Vierteln.
+- Pruefung `tools/hearts_check.sh` (12 Pruefungen, gruen; Regression gruen: test, cheat_sheet, variant, creature/creature_attack/creature_hub, shield, runner, guard, beast, bow, finds, modal, hub_world, pony_hub): echter Waechterschlag 12 -> 4; fuenf Treffer mit 1 s Abstand: [4, 0, 0, 0, 0], **Ohnmacht genau einmal**; Schonzeit 0,5 s: 8 (zweiter Treffer zaehlt nicht), Gegenprobe 1,5 s: 4; Nachwachsen 4 Viertel: 15 s nichts, dann 20 s:5, 25 s:6, 30 s:7, 35 s:**8** (+4); Anzeige rote Pixel 12/9/6/3/1 Viertel: 1008 / 692 / 446 / 252 / 20 (monoton), ein Herz mit 1 Viertel 20 von 336 Pixeln, ein halbes 110 von 336; Wolf D 13 -> 0, Nachtkreatur A 3. `test.sh` gruen (Vitals-Tests auf Viertel umgestellt), `variant_check` misst den Schaden jetzt in Vierteln.
 
 ## T159 — Bernsteinherz: ein Fundstück für das vierte Herz
 
@@ -4827,6 +4827,17 @@ Abnahme:
 - Zwei Clients: A nimmt, B sieht kein viertes Herz (persönlicher Fund); A behält
   seins nach erneutem Verbinden.
 - Render `111_bernsteinherz`.
+
+### T159 — Umsetzung (Bernsteinherz, 25.11.2026)
+- `Funde`: `bernsteinherz` (keine Stufe, `heart: true`, POI-Typ `plateau`). `Ruins._generate_plateau`: die **hoechste Stelle im aeussersten Ring** (Ring des Bergriesen aus T153), deren Umgebung (6 m) hoechstens 1,6 m Hoehenunterschied hat; Steinkreis aus neun Bloecken, Sockel, darauf das Herz (Kloetzchen-Herz, bernsteinfarben, leuchtet von innen; kein neues Mesh-Format). **Keine Waechter** am Plateau (die Gefahr sind Wolf und Riese). Seed 1337: 599 m vom Start (Wolfsring bis 596 m), 53 m hoch.
+- Aufnehmen (E wie jedes Fundstueck): `Vitals.set_max_hearts(4)` -> **16 Viertel, aufgefuellt**; Band „Bernsteinherz gefunden - ein viertes Herz“ (das Entdecken heisst am Plateau „Ein Felsplateau - hier liegt etwas“). Das vierte Herz ist in der Anzeige bernsteinfarben und waechst links an (rechtsbuendig, T158).
+- Einmal je Welt: der Fund steht wie alle Fundstuecke im Spielstand (`funde`); beim Laden setzt `_apply_heart_fund` die vier Herzen. Im Koop persoenlich (wie alle Funde), kein eigener Netzverkehr; das Plateau weckt keine Waechter.
+- Pruefung `tools/amber_check.sh` = `amber_check.gd` + `amber_hub_check.sh` (zwei Spiel-Clients am echten Hub):
+  - Lage 599 m > Wolfsring 596 m, im Riesenring, 0 Waechter in 60 m;
+  - vorher 12 Viertel, Herzplaetze rot [0, 336, 336, 336] (kein viertes); nachher 16 Viertel, [336, 336, 336 | bernstein 336], Band im Bild (2790 Pixel); zweites Nehmen: nichts; nach Speichern/Laden 16 Viertel / vier Herzen; Gegenprobe neuer Spielstand: drei;
+  - Koop: Anna 16 / vier Herzen, Ben 12 / drei (sein Plateau-Fund liegt noch); Anna nach erneutem Verbinden weiter vier; kein Waechter-Wecken im Hub-Log. Render `111_bernsteinherz`.
+- Spickzettel: zwei Meldungen (Bernsteinherz, Felsplateau). Die Fundzaehlung im Panel zeigt jetzt x/5.
+- Das Plateau entsteht als **letzte** Landmarke (nach Werkstatt und Turm): deren Lage aendert sich dadurch in keiner Welt, die Unit-Tests T68/T71 greifen weiter per Index zu (`test.sh` erwartet jetzt drei Landmarken je Welt, in allen fuenf Test-Seeds mit Plateau). `guard_check` nimmt das Plateau bei „zwei Waechter je Fundstelle“ aus. Regression gruen: test, cheat_sheet, modules, finds, guard, beast, hearts, variant, creature/creature_hub, runner, bow, hub_world, windstone, summit.
 
 ## T160 — Kaltes Wasser: langsamer Schaden im Winter
 

@@ -343,8 +343,8 @@ func generate_guards(seed_v: int) -> int:
 	if ruins == null:
 		return 0
 	for site in ruins.all_sites():
-		if site.get("fund", &"") == &"" or site.get("tutorial", false):
-			continue
+		if site.get("fund", &"") == &"" or site.get("tutorial", false) or site.get("kind", &"") == &"plateau":
+			continue   # T159: das Plateau des Bernsteinherzens hat keine Waechter (die Gefahr sind Wolf und Riese)
 		var relic: Vector3 = site["relic"]
 		var center: Vector3 = site["pos"]
 		var out := Vector2(relic.x - center.x, relic.z - center.z)

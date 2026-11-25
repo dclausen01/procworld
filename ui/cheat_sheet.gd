@@ -95,6 +95,8 @@ const MESSAGES := [
 	{"match": "Gelandet", "text": "Gelandet; E nimmt den Drachen auf."},
 	{"match": "Auf dem Wasser gelandet", "text": "Der Drachen treibt; E nimmt ihn auf."},
 	{"match": "Absturz", "text": "Zu hart gelandet."},
+	{"match": "Bernsteinherz gefunden", "text": "Das Bernsteinherz gibt dir dauerhaft ein viertes Herz (16 Viertel). Es liegt einmal je Welt auf einem Felsplateau ganz aussen, wo Wolf und Riese leben."},
+	{"match": "Ein Felsplateau - hier liegt etwas", "text": "Auf dem Plateau liegt ein Fundstueck auf einem Sockel - geh hin und nimm es (E)."},
 	{"match": "Keine Pfeile", "text": "Ohne Pfeile spannt der Bogen nicht. Pfeile im Panel (Tab) herstellen: 2 Holz + 1 Faser ergeben 4."},
 	{"match": "Pfeil aufgesammelt", "text": "Jeder zweite Pfeil bleibt am Einschlagort liegen; im Vorbeigehen sammelst du ihn wieder ein (hoechstens 12 liegen herum)."},
 	{"match": "Pfeile hergestellt", "text": "4 Pfeile aus 2 Holz und 1 Faser - geht ueberall, sobald du einen Bogen hast."},

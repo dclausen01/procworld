@@ -113,6 +113,58 @@ func _generate_landmarks(terrain: HeightField, seed_v: int) -> void:
 				break
 		if best_score > -INF:
 			_add_landmark(terrain, best, seed_v, kind, best_span)
+	_generate_plateau(terrain, seed_v)   # T159: als letzte Landmarke (Werkstatt und Turm bleiben, wo sie waren; Indizes unveraendert)
+
+## T159: Felsplateau mit dem Bernsteinherz im aeussersten Ring (Ring des Bergriesen, Creatures.beast_bands): die hoechste Stelle, deren Umgebung (6 m)
+## hoechstens PLATEAU_SPAN m Hoehenunterschied hat (flach genug fuer Sockel und Steinkreis), mit Blick ueber die Welt.
+const PLATEAU_SPAN := 1.6
+func _generate_plateau(terrain: HeightField, seed_v: int) -> void:
+	var spawn := terrain.find_spawn()
+	var b := Creatures.beast_bands(terrain, spawn)
+	var lo: float = b["giant"][0]
+	var half := terrain.config.size_m * 0.5 - 20.0
+	var step := maxf(terrain.config.size_m / 220.0, 4.0)
+	var best := Vector2.INF
+	var best_h := -INF
+	var x := -half
+	while x <= half:
+		var z := -half
+		while z <= half:
+			var c := Vector2(x, z)
+			var h := terrain.height_at(x, z)
+			if c.distance_to(spawn) >= lo and h > best_h and terrain.above_water_at(x, z) >= 3.0:
+				var mn := h
+				var mx := h
+				for a in 8:
+					for r in [3.0, 6.0]:
+						var q: Vector2 = c + Vector2(cos(a * TAU / 8.0), sin(a * TAU / 8.0)) * r
+						var hq := terrain.height_at(q.x, q.y)
+						mn = minf(mn, hq)
+						mx = maxf(mx, hq)
+				if mx - mn <= PLATEAU_SPAN and _spaced(c):
+					best = c
+					best_h = h
+			z += step
+		x += step
+	if best == Vector2.INF:
+		return
+	var gh := terrain.height_at(best.x, best.y)
+	var site := {"id": &"plateau_0", "kind": &"plateau", "pos": Vector3(best.x, gh, best.y), "tutorial": false, "span": PLATEAU_SPAN,
+		"fund": Funde.poi_fund(&"plateau"), "size": Vector2(3.0, 3.0), "entrance": best + Vector2(0, 3.0)}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v * 4099 + 7
+	var rubble: Array[Dictionary] = []
+	for k in 9:   # Steinkreis um den Sockel
+		var a := float(k) / 9.0 * TAU + rng.randf() * 0.2
+		var q := best + Vector2(cos(a), sin(a)) * 2.6
+		var sz := Vector3(0.45 + rng.randf() * 0.35, 0.5 + rng.randf() * 0.6, 0.45 + rng.randf() * 0.35)
+		rubble.append({"c": Vector3(q.x, terrain.height_at(q.x, q.y) + sz.y * 0.35, q.y), "s": sz})
+	rubble.append({"c": Vector3(best.x, gh + 0.35, best.y), "s": Vector3(0.9, 0.8, 0.9)})   # Sockel
+	site["walls"] = [] as Array[Dictionary]
+	site["rubble"] = rubble
+	site["wood"] = [] as Array[Dictionary]
+	site["relic"] = Vector3(best.x, gh + 0.75 + RELIC_HOVER, best.y)
+	landmarks.append(site)
 
 func _add_landmark(terrain: HeightField, c: Vector2, seed_v: int, kind: StringName, span: float) -> void:
 	var rng := RandomNumberGenerator.new()

@@ -63,7 +63,7 @@ func _initialize() -> void:
 	for s in w.ruins.all_sites():
 		if s.get("tutorial", false):
 			tut = s
-		elif s["fund"] != &"":
+		elif s["fund"] != &"" and s.get("kind", &"") != &"plateau":   # T159: das Plateau hat absichtlich keine Waechter (eigene Pruefung in amber_check)
 			fund_sites.append(s)
 	var per_site := []
 	var all_ok := true

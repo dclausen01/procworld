@@ -10,6 +10,8 @@ const ALL := [
 	## T68: Zweig-Fundstuecke; sie liegen nicht in Ruinen, sondern im eigenen POI-Typ (`poi`).
 	{"id": &"zimmermannsplan", "name": "Zimmermannsplan", "stage": 4, "branch": &"bauen", "poi": &"workshop"},
 	{"id": &"verwitterte_karte", "name": "Verwitterte Karte", "stage": 5, "branch": &"erkundung", "poi": &"tower"},
+	## T159: Bernsteinherz - keine Stufe, sondern ein viertes Herz (dauerhaft). Liegt auf einem Felsplateau im aeussersten Ring (POI-Typ `plateau`).
+	{"id": &"bernsteinherz", "name": "Bernsteinherz", "stage": 0, "poi": &"plateau", "heart": true},
 ]
 
 ## Fundstueck der Ruine Nr. `idx`: Ruinen tragen der Reihe nach die Eintraege ohne `poi`; weitere Ruinen keins.
