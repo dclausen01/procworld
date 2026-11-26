@@ -6387,3 +6387,61 @@ Gleichstand 7,20/7,20 war Zufall.
 (Fenster folgt dem Spieler) wie vorher (11,1 / 11,0 ms). silhouette_check grün (Segmentcode beim Wechsel 44 ms).
 Tier-Simulation je Bild unverändert (fünf feste Punkte, alt/neu im Rauschen ±0,4 ms); wildlife_check T58 „< 1 ms"
 war schon vorher rot (alt 1,76–1,90, neu 2,04–2,29 ms in der Szene; die kontrollierte Messung zeigt keinen Unterschied).
+
+
+# M30 — Kleiner Rauch, aufgeräumtes Tab-Menü (Dennis, 26.11.2026)
+
+## T181 — Ganz kleine Rauchsäule über dem Räucherwerk
+
+Das Räucherwerk (`incense`, 1 Schattenzahn + 1 Holz) hält Nachtkreaturen 60 s fern, ist
+aber optisch ein stiller Klotz. Es bekommt eine **winzige** Rauchsäule — Deko, kein
+Signal:
+
+- Höhe **1,2 m**, Basis **0,15 m** breit, 2–3 hauchdünne Schwaden, langsam aufsteigend,
+  oben ausblendend. Zieht mit dem **bestehenden Wind** (kein neues System).
+- **Kein Leuchtfeuer:** ab 40 m **0 Pixel** (Gegenprobe bei 5 m: mindestens 60 Pixel).
+- Kein Licht, kein Schatten, keine Kollision, kein Ton; Bildzeit-Delta **< 1 %**.
+- Erscheint genau dann, wenn ein Räucherwerk steht (auch nach Speichern/Laden und im
+  fremden Segment), verschwindet mit dem Modul.
+- Abnahme `tools/incense_smoke_check.sh`: Pixelprobe bei 5 m und 40 m, Windrichtungen
+  zweimal (Bildvergleich), Modul abgebaut → 0 Pixel Rauch, Bildzeit-Delta, Render
+  `133_raeucherwerk`.
+
+## T182 — Tab-Menü: Materialien kompakt mit Text, Gepäck und Werkzeuge gegliedert
+
+Heute stehen Materialien, Zusatzstoffe, Gepäck, Lagerhinweis, Fundstücke und Werkzeuge
+als **eine lange Spalte** untereinander (`game_ui.gd`, `_inv_box`); bei Beute und
+Zusatzstoffen wird das eine lange Liste.
+
+**Materialien kompakt, aber mit Text:**
+- **Raster mit 3 Spalten** statt einer Spalte: je Zelle Symbol (**18 px**) + Name
+  (**13 px**) + Menge (**17 px**, fett). Abstand 4 px, Zellenhöhe **34 px**.
+- Grundmaterialien (Holz, Stein, Faser, Wachs) **immer** sichtbar, Zusatzstoffe und Beute
+  nur mit Bestand — wie heute.
+- Ziel: **12 Einträge in höchstens 4 Reihen** (heute 12 Reihen).
+
+**Gliederung mit Überschriften und Trennlinien** (wie im F1-Menü, T176):
+`Materialien` · `Gepäck` · `Werkzeuge` · `Funde` — je Block eine dünne Trennlinie,
+etwas Luft darüber und darunter.
+
+**Gepäck und Werkzeuge als Zeilen, nicht als Textwüste:**
+- Gepäck: je getragenem Ding **eine Zeile** mit kleinem Symbol, Namen und **Aktionsknopf**
+  rechts (z. B. „Boot — Ins Wasser setzen", „Flugdrache — Auslegen", „Segelboot — Segel
+  setzen"), Zeilenhöhe 36 px, abwechselnd leicht hinterlegte Zeilen.
+- Werkzeuge: je Werkzeug eine Zeile mit Symbol, Name und **Zustand** (z. B. „Schild —
+  bereit", „Bogen — 4 Pfeile", „Axt — gesperrt im Wasser"), keine Fließtext-Sätze.
+- Leerer Zustand bleibt ruhig: kein Gepäck → eine gedämpfte Zeile „Nichts getragen".
+
+**Abnahme** `tools/tab_layout_check.sh` (feste Inventarliste: Holz 40, Stein 12, Faser 7,
+Wachs 2, Harz 1, Honig 3, dazu Boot und Flugdrache im Gepäck):
+- Materialblock **höchstens 3 Reihen**, Panelhöhe **≤ 92 %** des alten Stands (beide
+  Zahlen im Bericht).
+- **4 Trennlinien** per Pixelprobe gefunden, Überschriften sichtbar, **0** Überlappung
+  von Text und Linie.
+- **Kein abgeschnittener Text:** jede Zelle.lang genug für ihren Text (Breite gemessen,
+  kein „…"), auch bei „Schattenzahn" und „Eiskristall".
+- Aktionsknöpfe im Gepäck funktionieren (Boot ins Wasser, Drache auslegen) — je ein
+  Klick im Test, Wirkung geprüft.
+- Tastaturbedienung unverändert (Tab/Esc/Ziffern wie T155), Scrollen der linken Spalte
+  funktioniert weiter.
+- Render `134_tab_neu` (Panel mit vollem Inventar).
