@@ -5963,3 +5963,23 @@ Deshalb bekommt sie eine **dünne Rauchfahne**:
 - Abnahme: bei 600 m **mindestens 40 Pixel** über dem Horizont, bei 700 m **0 Pixel**;
   Richtung folgt dem Wind (zwei Windrichtungen, Bildvergleich); Bildzeit unverändert
   (Δ < 3 %); Render `128_rauchfahne`.
+
+
+### T174 Etappe 2 — Nachtrag (26.11.2026): die Silhouette ist nicht gemessen
+
+`segments_check` prüft nur die Daten (Module, Fundstücke, Aufdeckung, RSS 1,01×/1,03×,
+Wechsel 4–11 ms, Rückkehr 64 ms statt 16,9 s — alles gut). Die **visuelle Abnahme aus
+dem Ticket fehlt komplett**: kein Pixel, keine Bildpause.
+
+Zu bauen: `tools/silhouette_check.sh`
+- **Sichtbarkeit:** Bild bei 3,5 km Abstand zum Nachbarn, mit und ohne Silhouette
+  gerendert, **Bilddifferenz** zählen → mindestens **200 Pixel** Unterschied.
+- **Ersetzen:** bei 1,2 km muss die echte Küste stehen — Differenz zur Szene ohne
+  Silhouette **0 Pixel** (die Silhouette ist dann abgeschaltet, nicht überlagert).
+- **Geisterküste:** nach dem Entladen des Nachbarn **0 Pixel** Differenz zur leeren
+  See (Gegenprobe bei 3,5 km).
+- **Bildpause:** je Bild `dt` mitschreiben, längste Pause während des Wechsels
+  **unter 250 ms**.
+- **Dreiecke:** Silhouette höchstens **2 048** (gemeldet: 1 922) — aus dem Mesh gezählt.
+- Render `129_silhouette` (Nachbar am Horizont) und `130_kueste_echt` (bei 1,2 km)
+  zur Sichtprüfung.
