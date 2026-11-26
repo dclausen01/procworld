@@ -196,6 +196,7 @@ func _spawn_player() -> void:
 	builder.setup(terrain, inventory, player.camera)
 	player.builder = builder
 	weather.cover_builder = builder
+	builder.weather = weather   # T181
 	builder.footprint_changed.connect(func(dirty: Rect2):
 		var rs := builder.floor_rects()
 		vegetation.apply_blocked(rs, dirty)

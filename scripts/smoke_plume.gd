@@ -14,6 +14,22 @@ const DRIFT_MIN := 2.0       ## seitliche Strecke oben (m) bei Windstille
 const DRIFT_WIND := 9.0      ## ... zusaetzlich bei voller Windstaerke
 const VIS_END := 650.0
 
+## T181: dieselbe Fahne in anderem Massstab (Raeucherwerk). Vorgaben = Werkstatt-Fahne (T177).
+var columns := COLUMNS
+var puffs := PUFFS
+var height := HEIGHT
+var roof := ROOF
+var rise_s := RISE_S
+var drift_min := DRIFT_MIN
+var drift_wind := DRIFT_WIND
+var vis_end := VIS_END
+var fade_from := INF           ## ab hier blendet die Fahne bis vis_end aus (Werkstatt: hart bei vis_end)
+var size0 := 2.4               ## Flockengroesse unten (m) ...
+var size_grow := 6.0           ## ... plus so viel oben
+var spread0 := 0.5             ## Seitenversatz der Schwaden unten (m) ...
+var spread_grow := 1.5         ## ... plus so viel oben
+var alpha_max := 0.8
+
 var weather: Weather
 var t := 0.0
 var _puffs: Array[MeshInstance3D] = []
@@ -23,14 +39,36 @@ static var _tex: ImageTexture
 func _init() -> void:
 	name = "SmokePlume"
 
+## T181: winzige Rauchsaeule ueber dem Raeucherwerk: 1,2 m hoch, unten 0,15 m breit, 3 hauchduenne Schwaden, zieht mit dem Wind; nur aus der Naehe
+## sichtbar (blendet von 25 bis 32 m aus, ab 40 m sicher nichts). Fuss = Glutspitze des Moduls (lokal, `roof` = 0).
+static func incense() -> SmokePlume:
+	var sp := SmokePlume.new()
+	sp.name = "IncenseSmoke"
+	sp.columns = 3
+	sp.puffs = 6
+	sp.height = 1.2
+	sp.roof = 0.0
+	sp.rise_s = 4.5
+	sp.drift_min = 0.05
+	sp.drift_wind = 0.35
+	sp.vis_end = 32.0
+	sp.fade_from = 25.0
+	sp.size0 = 0.15
+	sp.size_grow = 0.35
+	sp.spread0 = 0.015
+	sp.spread_grow = 0.07
+	sp.alpha_max = 0.32
+	return sp
+
 func _ready() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = _plume_shader()
 	mat.set_shader_parameter("tex", _soft_disc())
+	mat.set_meta("keep", true)
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1, 1)
-	for c in COLUMNS:
-		for k in PUFFS:
+	for c in columns:
+		for k in puffs:
 			var mi := MeshInstance3D.new()
 			mi.mesh = quad
 			mi.material_override = mat
@@ -42,15 +80,18 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	_cull()   # T181: erst Sichtweite/Ausblendung, dann die Flocken (sonst stand die Saeule nach einem Sprung in die Naehe ein Bild lang mit Deckkraft 0)
 	_layout()
-	_cull()
 
 ## Sichtweite: jenseits VIS_END (Abstand der aktiven Kamera zum Fuss der Fahne) ist sie aus - eindeutig statt der Sichtbereich-Regel der Engine
 ## (die liess bei 700 m noch 346 Pixel stehen).
 var in_range := true
+var _fade := 1.0
 func _cull() -> void:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-	in_range = cam == null or cam.global_position.distance_to(global_position) <= VIS_END
+	var d := cam.global_position.distance_to(global_position) if cam != null else 0.0
+	in_range = d <= vis_end
+	_fade = 1.0 if d <= fade_from else clampf((vis_end - d) / (vis_end - fade_from), 0.0, 1.0)
 	for mi in _puffs:
 		mi.visible = in_range
 
@@ -58,17 +99,17 @@ func _cull() -> void:
 func _layout() -> void:
 	var wd: Vector2 = weather.wind_dir if weather != null else Weather.CLOUD_DIR.normalized()
 	var wv := weather.wind if weather != null else 0.3
-	var reach := DRIFT_MIN + DRIFT_WIND * wv
+	var reach := drift_min + drift_wind * wv
 	var side := Vector2(-wd.y, wd.x)
-	for c in COLUMNS:
-		for k in PUFFS:
-			var mi := _puffs[c * PUFFS + k]
-			var ph := fposmod(t / RISE_S + float(k) / PUFFS + float(c) * 0.37, 1.0)
-			var lat := wd * reach * pow(ph, 1.4) + side * (float(c) - 1.0) * (0.5 + 1.5 * ph)
-			mi.position = Vector3(lat.x, ROOF + ph * HEIGHT, lat.y)
-			var s := 2.4 + 6.0 * ph
+	for c in columns:
+		for k in puffs:
+			var mi := _puffs[c * puffs + k]
+			var ph := fposmod(t / rise_s + float(k) / puffs + float(c) * 0.37, 1.0)
+			var lat := wd * reach * pow(ph, 1.4) + side * (float(c) - float(columns - 1) * 0.5) * (spread0 + spread_grow * ph)
+			mi.position = Vector3(lat.x, roof + ph * height, lat.y)
+			var s := size0 + size_grow * ph
 			mi.scale = Vector3(s, s, s)
-			mi.set_instance_shader_parameter("alpha", 0.8 * smoothstep(0.0, 0.08, ph) * (1.0 - pow(ph, 1.6)))   # oben langsamer ausblenden
+			mi.set_instance_shader_parameter("alpha", alpha_max * _fade * smoothstep(0.0, 0.08, ph) * (1.0 - pow(ph, 1.6)))   # oben langsamer ausblenden
 
 static func _plume_shader() -> Shader:
 	if _shader == null:

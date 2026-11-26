@@ -1125,6 +1125,8 @@ func snap(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 
 const FREE_GRID := 0.5
 
+var weather: Weather   ## T181: Windrichtung fuer die Rauchsaeule des Raeucherwerks (null: Vorgabe)
+
 ## T180: Dachgrat: Firstkante (lokal +x-Kante oben, PrismMesh left_to_right = 1) der naechsten Dachschraege unter dem Zielpunkt. {pos, rot} oder {no_ridge}.
 func _snap_ridge(aim: Vector3, rotation: int) -> Dictionary:
 	var best := {}
@@ -1689,6 +1691,13 @@ func _spawn_node(piece: Dictionary) -> void:
 		_apply_lamp(n, r)
 	if r.has("smoke"):
 		n.add_child(_make_smoke(r["smoke"]["c"]))
+	if r.get("incense", false):   # T181: winzige Rauchsaeule ueber der Glutspitze (Box mit "emit"), Wind aus weather
+		var sp := SmokePlume.incense()
+		sp.weather = weather
+		for b: Dictionary in r["boxes"]:
+			if b.get("emit", false):
+				sp.position = b["c"] + Vector3(0, b["s"].y * 0.5, 0)
+		n.add_child(sp)
 	var cut := cut_mesh_of(piece)
 	if cut != null:
 		var cm := MeshInstance3D.new()   # T82: Schnittwand: Erdstreifen zwischen Plattenoberseite und Hang (siehe cut_mesh_of)

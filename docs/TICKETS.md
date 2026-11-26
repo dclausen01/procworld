@@ -6497,3 +6497,19 @@ solange Treppenstufen darunter sind.
 - Wieder hinauf: gleiche Strecke zurück, ohne Steckenbleiben (Endhöhe = oberes
   Geschoss ± 0,05 m).
 - Render `136_treppe_abstieg` (Blick von oben in den Treppenschacht).
+
+### T181 — erledigt (26.11.2026): winzige Rauchsäule über dem Räucherwerk
+
+`SmokePlume` (T177) ist jetzt parametrierbar (Vorgaben = Werkstatt-Fahne, unverändert); `SmokePlume.incense()`:
+3 Schwaden zu 6 Flocken, 1,2 m hoch, Flocke unten 0,15 m (oben 0,5 m), Deckkraft höchstens 0,32, steigt in 4,5 s,
+zieht mit `weather.wind_dir`/`wind` (0,05 m + 0,35 m · Windstärke), blendet von 25 bis 32 m aus und ist dahinter aus.
+Der Builder hängt sie als Kind an jeden Räucherwerk-Knoten (Fuß = Glutspitze, die Box mit `emit`) — sie kommt und geht
+also mit dem Modul (Setzen, Laden, Segment, Abbau). Nebenbei behoben: `_process` prüft jetzt erst die Sichtweite und
+setzt dann die Flocken (sonst stand die Säule nach einem Sprung in die Nähe ein Bild lang mit Deckkraft 0).
+
+Messung (`tools/incense_smoke_check.sh`): 5 m 4621 Pixel, 40 m 0 Pixel (Gegenprobe 40 m ohne Sichtgrenze: 8 Pixel,
+die Sicht ist also frei); Wind quer zweimal: Schwerpunkt 46 px versetzt; Speichern/Laden (Savegame.capture/apply)
+→ wieder genau eine Säule; Abbau → 0 Säulen, 0 Pixel; Segment B → Säule am dort gesetzten Räucherwerk.
+Bildzeit: eine einzelne Säule liegt unter dem Messrauschen von llvmpipe (~1 % bei ~800 ms je Bild; direkte Läufe
++0,13 / −1,90 / +1,28 %); deshalb gemessen mit 20 Säulen gegen keine: −0,67 % (Gegenprobe aus/aus −3,5 %) →
+je Säule ≈ 0,03 %, sicher unter 1 %. Render `133_raeucherwerk`. smoke_check (T177) unverändert grün.
