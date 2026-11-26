@@ -6281,9 +6281,12 @@ bezahlt wird mit **Stein** (und Holz für Schalung).
   „Zinnen brauchen eine Steinwand darunter").
 - **Abnahme** (`tools/stone_parts_check.sh`):
   - Ohne Fundstück alle fünf gesperrt mit Grund; mit Fundstück alle fünf baubar.
-  - **Dachgrat** schließt: zwei Schieferschrägen mit Grat → Regen kommt an der Firstlinie
-    nicht durch (Abdeckungskarte: 0 nasse Zellen unter dem First, Gegenprobe ohne Grat
-    > 0).
+  - **Dachgrat** (korrigiert 26.11., meine Vorgabe war falsch): Die Schrägen sind schon
+    heute am First dicht — eine Gegenprobe „ohne Grat regnet es durch" ist deshalb nicht
+    führbar und wird nicht verlangt. Der Grat ist **First-Abschluss**: Optik, Kollision
+    und selbst dichtend (`seals`). Prüfung: mit Grat **0 nasse Zellen** unter dem First,
+    **keine Verschlechterung** gegenüber vorher, und der Messwert „ohne Grat schon dicht"
+    steht im Bericht.
   - **Rundbogen-Fenster** deckt Regen (`seals`), blockt den Spieler (kein Durchgehen,
     Gegenprobe Rahmen lässt durch).
   - **Steinstufe** trägt: Spieler steigt 0,25 m hoch (Höhenunterschied gemessen),
