@@ -5400,6 +5400,27 @@ Abnahme:
   (Gleitzahl 8/12, 901 m in 60 s), `glider_check` grün.
 - Render `122_drache_delta` (Aufsicht, Schrägansicht, im Flug mit Kurve).
 
+### T170 — Umsetzung (Deltafluegel, 26.11.2026)
+- `Glider.build_model()`: Deltafluegel aus Dreiecksflaechen und Kaestchen (keine Textur).
+  - **Segel:** je Seite drei Dreieckssegel von der Nase zur geraden Hinterkante. Zwei Knicklinien heben das Segel um 0,22 und 0,20 m an (Woelbung). Drei Stoffthemen, die Vorderkante dunkler als der Saum. Beidseitig sichtbar.
+  - **Gestell:** Kiel, zwei Holme an der Vorderkante, ein Querholm (dunkles Holz). Steuerbuegel als Trapez 1,3 m unter dem Segel mit dunklem Haltegriff. Seitenflosse als Dreieck hinten oben.
+- **Masse:** Spannweite 3,2 m, Laenge 2,4 m von der Nase bis zum Kielende.
+  - Die Fluegelspitzen liegen 20 % der Laenge vor dem Kielende, die gerade Hinterkante verbindet sie.
+  - **Lesart (bitte pruefen):** Die Prozentangaben der Abnahme messe ich vom **Heck zur Spitze**. Von der Spitze aus gemessen koennte kein Dreieck mit der Spitze vorn bei 25 % schon 90 % breit sein.
+- **Flug:** Bisher gab es im Flug kein sichtbares Drachenmodell, nur den liegenden Drachen (eine flache Kiste). Jetzt haengt das Modell ueber dem Spieler.
+  - Der Kiel zeigt in Flugrichtung.
+  - Rollen bis ±12° mit der Kurvenrate (volle Kurve 12 m/s auf 40 m = 0,3 rad/s → 12°), dazu federn die Spitzen mit 2°.
+  - Der liegende Drache ist dasselbe Modell und steht auf seinem Steuerbuegel.
+- Flugverhalten unveraendert (keine Aenderung an `PlayerController`).
+- Pruefung `tools/glider_delta_check.sh` (5 Pruefungen, rc=0):
+  - Masse aus der Laufzeit: **3,20 / 2,40 m**.
+  - Aufsicht (orthografisch senkrecht von oben): Breite bei 25 % der Laenge **95 %**, bei 75 % **33 %**, bei 95 % **8 %** der groessten Spannweite.
+  - **Woelbung**, gemessen mit **einer** Segelfarbe (nur Licht und Neigung): fuenf Helligkeitsstufen (0,27 / 0,72 / 0,81 / 0,84 / 0,90). Nebenbefund behoben: Bei der Haelfte der Dreiecke zeigte die Vorderseite nach unten, von oben war die Rueckseite zu sehen und unbeleuchtet. Vorher waren es nur zwei Stufen.
+  - Unterseite: von unten **100 %** der Flaeche sichtbar (kein Loch).
+  - Flug: geradeaus −1,9° (nur das Federn), Rechtskurve **−10,7°**, Kiel 0,0° neben der Flugrichtung.
+- `glider_flight_check` rc=0 mit denselben Werten: Gleitzahl **8,0 / 12,0**, **901 m in 60 s**. `glider_check`, `glider_render_check`, `glider_hub_check`, `interact_check`, `test.sh` und `tree_check` rc=0.
+- Render `122_drache_delta` (Aufsicht, Schraegansicht, im Flug mit Rechtskurve).
+
 ## T171 — E macht nicht mehr alles: ein Vermittler für „benutzen"
 
 Befund (Dennis, 25.11.2026): „Das Handling per E ist schwierig, weil man damit ja

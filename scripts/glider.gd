@@ -96,29 +96,142 @@ func _on_ended(kind: StringName, pos: Vector3) -> void:
 func _spawn_drop(pos: Vector3) -> void:
 	var n := Node3D.new()
 	n.name = "GliderDrop"
-	var wing := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(3.2, 0.06, 1.4)
-	wing.mesh = bm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.85, 0.75, 0.55)
-	wing.material_override = m
-	wing.position = Vector3(0, 0.12, 0)
-	n.add_child(wing)
-	var mast := MeshInstance3D.new()
-	var cm := BoxMesh.new()
-	cm.size = Vector3(0.08, 0.8, 0.08)
-	mast.mesh = cm
-	mast.material_override = m
-	mast.position = Vector3(0, 0.45, 0)
-	n.add_child(mast)
+	var m := build_model()
+	m.position = Vector3(0, BAR_DROP + 0.04, 0)   # T170: liegt auf dem Steuerbuegel (wie ein abgestellter Drachen)
+	n.add_child(m)
 	n.position = pos
 	add_child(n)
 	_drops.append(n)
 
+# ---------------------------------------------------------------- T170: Deltafluegel
+
+## Masse (Aufsicht, Spitze vorn = -Z): Laenge LEN von der Nase bis zum Kielende, Spannweite SPAN an den Fluegelspitzen. Die Spitzen liegen TIP_BACK der Laenge
+## vor dem Kielende, dazwischen die gerade Hinterkante; dahinter traegt der Kiel die Seitenflosse. Je Seite drei Segelflaechen (zwei Knicklinien, nach oben
+## gewoelbt), Vorderkante dunkler als der Saum. Steuerbuegel als Trapez unter dem Segel (Grundstange BAR_DROP tiefer), Haltegriff.
+const SPAN := 3.2
+const LEN := 2.4
+const TIP_BACK := 0.2
+const BAR_DROP := 1.3
+const ROLL_MAX_DEG := 12.0
+const FLUTTER_DEG := 2.0
+const SAIL_A := Color(0.93, 0.89, 0.78)   ## Saum (hell)
+const SAIL_B := Color(0.86, 0.80, 0.66)   ## Mitte
+const SAIL_C := Color(0.78, 0.70, 0.55)   ## an der Vorderkante (etwas dunkler)
+const WOOD := Color(0.32, 0.22, 0.13)
+
+static func nose() -> Vector3:
+	return Vector3(0, 0, -LEN * 0.5)
+
+static func tip(side: float) -> Vector3:
+	return Vector3(side * SPAN * 0.5, 0.03, LEN * 0.5 - TIP_BACK * LEN)
+
+## Segelflaechen einer Seite: Dreiecke von der Nase zu Punkten der Hinterkante (Kiel, Knick 1, Knick 2, Spitze), Knicke angehoben (Woelbung).
+static func sail_points(side: float) -> Array:
+	var te_z := LEN * 0.5 - TIP_BACK * LEN
+	return [Vector3(0, 0, te_z), Vector3(side * SPAN / 6.0, 0.22, te_z), Vector3(side * SPAN / 3.0, 0.20, te_z), tip(side)]
+
+static func build_model() -> Node3D:
+	var root := Node3D.new()
+	root.name = "DeltaWing"
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cols := [SAIL_A, SAIL_B, SAIL_C]
+	for side in [-1.0, 1.0]:
+		var pts: Array = sail_points(side)
+		for k in 3:
+			var a: Vector3 = nose()
+			var b: Vector3 = pts[k]
+			var c: Vector3 = pts[k + 1]
+			var n: Vector3 = (c - a).cross(b - a).normalized()
+			if n.y < 0.0:   # Vorderseite nach oben (Godot: (c - a) x (b - a) zeigt nach aussen), sonst beleuchtet es die Rueckseite
+				var t := b
+				b = c
+				c = t
+				n = -n
+			st.set_color(cols[k] if side > 0.0 else cols[k])
+			st.set_normal(n)
+			st.add_vertex(a)
+			st.add_vertex(b)
+			st.add_vertex(c)
+	# Seitenflosse (kleines Dreieck hinten oben)
+	st.set_color(SAIL_C)
+	st.set_normal(Vector3.RIGHT)
+	st.add_vertex(Vector3(0, 0.02, LEN * 0.5 - 0.42))
+	st.add_vertex(Vector3(0, 0.46, LEN * 0.5 - 0.05))
+	st.add_vertex(Vector3(0, 0.02, LEN * 0.5))
+	var sail := MeshInstance3D.new()
+	sail.name = "Sail"
+	sail.mesh = st.commit()
+	var sm := StandardMaterial3D.new()
+	sm.vertex_color_use_as_albedo = true
+	sm.cull_mode = BaseMaterial3D.CULL_DISABLED   # von unten sichtbar, kein Loch
+	sm.roughness = 0.9
+	sail.material_override = sm
+	root.add_child(sail)
+	# Kiel, Holme an der Vorderkante, Querholm
+	_stick(root, nose() + Vector3(0, -0.02, -0.04), Vector3(0, -0.02, LEN * 0.5), 0.05, WOOD)
+	for side in [-1.0, 1.0]:
+		_stick(root, nose() + Vector3(0, 0.01, 0), tip(side) + Vector3(0, 0.01, 0), 0.045, WOOD)
+	var cz := -0.05
+	_stick(root, Vector3(-SPAN * 0.32, 0.06, cz + 0.3), Vector3(SPAN * 0.32, 0.06, cz + 0.3), 0.035, WOOD)
+	# Steuerbuegel (Trapez) unter dem Segel, mit Griff
+	var apex := Vector3(0, -0.04, cz)
+	var bl := Vector3(-0.62, -BAR_DROP, cz - 0.35)
+	var br := Vector3(0.62, -BAR_DROP, cz - 0.35)
+	_stick(root, apex, bl, 0.035, WOOD.lightened(0.15))
+	_stick(root, apex, br, 0.035, WOOD.lightened(0.15))
+	_stick(root, bl, br, 0.04, WOOD.lightened(0.15))
+	_stick(root, Vector3(-0.18, -BAR_DROP, cz - 0.35), Vector3(0.18, -BAR_DROP, cz - 0.35), 0.06, Color(0.15, 0.15, 0.17))   # Haltegriff
+	return root
+
+## Stab von a nach b (Kaestchen, Kantenlaenge w) als Kind von parent.
+static func _stick(parent: Node3D, a: Vector3, b: Vector3, w: float, col: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(w, w, (b - a).length())
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 0.85
+	mi.material_override = m
+	parent.add_child(mi)
+	mi.position = (a + b) * 0.5
+	var d := (b - a).normalized()
+	mi.basis = Basis.looking_at(d, Vector3.UP if absf(d.y) < 0.99 else Vector3.FORWARD)
+
+var _flight: Node3D   ## T170: Drachen ueber dem Spieler im Flug
+var _last_heading := 0.0
+var _roll := 0.0
+var _t := 0.0
+
+## T170: Flugmodell nachfuehren: ueber dem Spieler, Kiel in Flugrichtung, Rollen mit der Kurve (bis ROLL_MAX_DEG), Spitzen federn (FLUTTER_DEG).
+func _update_flight_model(delta: float) -> void:
+	if _flight == null:
+		_flight = build_model()
+		_flight.name = "FlightWing"
+		add_child(_flight)
+	_flight.visible = player.gliding
+	if not player.gliding:
+		_last_heading = player.glide_heading
+		_roll = 0.0
+		return
+	_t += delta
+	var rate := angle_difference(_last_heading, player.glide_heading) / maxf(delta, 1e-4)
+	_last_heading = player.glide_heading
+	var max_rate := GLIDE_TURN_RATE_REF
+	var target := clampf(rate / max_rate, -1.0, 1.0) * deg_to_rad(ROLL_MAX_DEG)
+	_roll = move_toward(_roll, target, deg_to_rad(40.0) * delta)
+	var flutter := sin(_t * 5.0) * deg_to_rad(FLUTTER_DEG)
+	_flight.global_position = player.global_position + Vector3(0, BAR_DROP + 1.0, 0)
+	_flight.rotation = Vector3(flutter * 0.5, player.glide_heading, _roll + flutter)
+
+## Kurvenrate (rad/s), bei der der Drachen voll rollt: Tempo / Kurvenradius des Spielers.
+const GLIDE_TURN_RATE_REF := PlayerController.GLIDE_SPEED / PlayerController.GLIDE_TURN_R   ## volle Kurve (12 m/s auf 40 m Radius = 0,3 rad/s) = volles Rollen
+
 func _process(_delta: float) -> void:
 	if player == null:
 		return
+	_update_flight_model(_delta)
 	if player.gliding:
 		# Windabdrift und Gleitzahl (Windstein 1,5x) laufend setzen
 		var drift := Weather.CLOUD_DIR.normalized() * WIND_DRIFT * (weather.wind if weather != null else 0.0)
