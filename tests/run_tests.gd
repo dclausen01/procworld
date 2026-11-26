@@ -6673,7 +6673,7 @@ func _test_hand_tool() -> void:
 	_expect(btn != null and not btn.disabled, "T59: Panel Axt bezahlbar, Knopf gesperrt")
 	btn.pressed.emit()
 	await _settle(2)
-	_expect(hand.owned.has(&"axe") and hand.current == &"axe" and inv.count(&"stone") == 2 and (ui._panel.find_child("ToolReason_axe", true, false) as Label).text.contains("im Besitz"), "T59: Panel stellt die Axt nicht her")
+	_expect(hand.owned.has(&"axe") and hand.current == &"axe" and inv.count(&"stone") == 2 and (ui._panel.find_child("ToolReason_axe", true, false) as Label).text == "in der Hand", "T59: Panel stellt die Axt nicht her")   # T182: Zustand statt "im Besitz"
 	print("INFO T59: Erntedauer ohne Werkzeug 1,2 s; mit Axt Holz 0,4 s (3x schneller), Faser 0,6 s, Stein 0,9 s; Hieb %.1f s, Ausschlag Axt %.1f rad, Fackel %.1f rad; Axt 3 Holz + 2 Stein, Fackel 1 Holz + 1 Faser (Werkbank)" % [HandTool.SWING_S, HandTool.SWING_PEAK[&"axe"], HandTool.SWING_PEAK[&"torch"]])
 	for n in [ui, g, hand, hand2, hand3, player, b]:
 		n.free()
@@ -7903,13 +7903,13 @@ func _test_special_hud() -> void:
 	await _settle(3)
 	var found := 0
 	for sm in GameUi.SEASONAL_MATS:
-		var row := ui._inv_box.get_node_or_null("Special_" + String(sm))
+		var row := ui._inv_box.find_child("Special_" + String(sm), true, false)   # T182: Zellen im Material-Raster
 		if row != null:
 			found += 1
 	_expect(found == 4, "T104: Panelzeilen fuer Sonderstoffe %d von 4" % found)
 	inv.items = {&"wood": 5}
 	ui._refresh(true)
-	_expect(ui._inv_box.get_node_or_null("Special_ice") == null and not ui._special_bar.visible, "T104: Panelzeile ohne Bestand sichtbar")
+	_expect(ui._inv_box.find_child("Special_ice", true, false) == null and not ui._special_bar.visible, "T104: Panelzeile ohne Bestand sichtbar")
 	# Rezept mit Sonderstoff: "Fehlt: Eiskristall 1"
 	var rec := {"id": &"t104", "cost": {&"ice": 1}, "unlock": {}}
 	_expect(GameUi.state_text(rec, inv) == "Fehlt: Eiskristall 1" + Seasons.season_note(&"ice"), "T104: Rezepttext '%s'" % GameUi.state_text(rec, inv))

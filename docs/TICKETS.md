@@ -6513,3 +6513,26 @@ die Sicht ist also frei); Wind quer zweimal: Schwerpunkt 46 px versetzt; Speiche
 Bildzeit: eine einzelne Säule liegt unter dem Messrauschen von llvmpipe (~1 % bei ~800 ms je Bild; direkte Läufe
 +0,13 / −1,90 / +1,28 %); deshalb gemessen mit 20 Säulen gegen keine: −0,67 % (Gegenprobe aus/aus −3,5 %) →
 je Säule ≈ 0,03 %, sicher unter 1 %. Render `133_raeucherwerk`. smoke_check (T177) unverändert grün.
+
+### T182 — erledigt (26.11.2026): Tab-Menü kompakt und gegliedert
+
+Linke Spalte in vier Blöcken mit Überschrift und 1-px-Trennlinie (`Head_*`/`Sep_*`): **Materialien** als Raster mit
+3 Spalten (`MatGrid`; Zelle 34 px: Symbol 18 px, Name 13 px, Menge 17 px fett; Grundstoffe immer, Zusatzstoffe/Beute
+nur mit Bestand, Knotennamen `Mat_*`/`Special_*`), Lagerhinweis klein darunter; **Gepäck** und **Werkzeuge** als Zeilen
+(36 px, jede zweite hinterlegt): Symbol, Name, darunter der Zustand (12 px), Knöpfe rechts („Auslegen", „Segel anbringen",
+„Ins Wasser setzen", „Herstellen", „+5"); Werkzeug-Zustand „bereit" / „in der Hand" / „im Wasser weggesteckt",
+Bogen mit Pfeilzahl, sonst der Grund bzw. „baubar: Kosten" (Kosten auch als Tooltip); leer: „Nichts getragen";
+**Funde** mit Zähler und Namen. Spaltenbreite 400 px Mindestmaß (vorher 190, wuchs aber mit den langen Knopftexten
+auf ~435 px) — die Rezeptspalte behält ihre Breite (erster Entwurf mit Zustand neben dem Namen trieb die Spalte auf
+~610 px und kürzte rechts die Rezeptnamen; deshalb Zustand unter dem Namen).
+
+**Lesart „Panelhöhe":** das Panel selbst hat eine feste Größe (80 % der Fensterhöhe, T92); gemessen wird deshalb die
+Höhe des Inhalts der Inventarspalte — dieselbe Inventarliste im alten Stand (6edaec0) und jetzt.
+
+Messung (`tools/tab_layout_check.sh`, Holz 40, Stein 12, Faser 7, Wachs 2, Harz 1, Honig 3, Boot und Drache im Gepäck):
+Materialblock 6 Einträge in 2 Reihen; Inhalt **637 px gegen 1001 px = 64 %**; 4 Trennlinien per Pixelprobe an den
+Blockgrenzen (Inhalts-y 34/182/313/612 = Knoten), 0 Überlappung Text/Linie; volle Liste 12 Einträge in 4 Reihen,
+0 abgeschnittene Texte (Schattenzahn-Zelle 144 px, Eiskristall 125 px); Scrollen 280 px; Esc/Tab/Ziffer wie bisher;
+„Auslegen" legt den Drachen aus, „Ins Wasser setzen" setzt das Boot ins Wasser. Render `134_tab_neu`.
+Tests: T59 erwartet jetzt den Zustand „in der Hand" statt „im Besitz"; T104 sucht die Zellen im Raster (rekursiv).
+ui_check T32 (Hinweiszeile/Panel) ist schon vor T182 rot (gleiche Rechtecke am Vorstand).

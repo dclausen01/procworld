@@ -314,7 +314,7 @@ func _build_panel() -> void:
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(cols)
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(190, 0)
+	left.custom_minimum_size = Vector2(400, 0)   # T182: Material-Raster mit 3 Spalten (vorher 190: eine Spalte)
 	left.add_theme_constant_override("separation", 10)
 	cols.add_child(left)
 	var t1 := Label.new()
@@ -586,61 +586,41 @@ func _rebuild_panel() -> void:
 		if (_row_buttons[id] as Button).has_focus():
 			focus_id = id
 	_clear(_inv_box)
+	# T182: vier Bloecke mit Ueberschrift und Trennlinie: Materialien (Raster mit 3 Spalten), Gepaeck, Werkzeuge, Funde
+	_section("Materialien", "Materials")
+	var grid := GridContainer.new()
+	grid.name = "MatGrid"
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	_inv_box.add_child(grid)
 	for m in MATERIALS:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		row.add_child(_mat_icon(m, 32))
-		var v := VBoxContainer.new()
-		var n := Label.new()
-		n.text = MAT_NAMES[m]
-		_style_label(n, 15, COL_DIM)
-		var c := Label.new()
-		c.text = str(inventory.count(m))
-		_style_label(c, 22, COL_TEXT)
-		v.add_child(n)
-		v.add_child(c)
-		row.add_child(v)
-		_inv_box.add_child(row)
-	for sm in SEASONAL_MATS:   # T104: Zusatzstoffe mit Symbol und Menge, nur mit Bestand (ohne Grundlimit, getrennt von Holz/Stein/Faser)
-		if inventory.count(sm) <= 0:
-			continue
-		var srow := HBoxContainer.new()
-		srow.name = "Special_" + String(sm)
-		srow.add_theme_constant_override("separation", 10)
-		srow.add_child(_mat_icon(sm, 32))
-		var sv := VBoxContainer.new()
-		var sn := Label.new()
-		sn.text = MAT_NAMES[sm]
-		_style_label(sn, 15, COL_DIM)
-		var sc := Label.new()
-		sc.text = str(inventory.count(sm))
-		_style_label(sc, 22, COL_SELECT)
-		sv.add_child(sn)
-		sv.add_child(sc)
-		srow.add_child(sv)
-		_inv_box.add_child(srow)
-	_build_luggage_block()   # T105: gleich unter den Materialien, ohne Scrollen sichtbar
+		grid.add_child(_mat_cell(m, "Mat_" + String(m), COL_TEXT))
+	for sm in SEASONAL_MATS:   # T104: Zusatzstoffe und Beute nur mit Bestand
+		if inventory.count(sm) > 0:
+			grid.add_child(_mat_cell(sm, "Special_" + String(sm), COL_SELECT))
 	if inventory.capacity() >= 0:
 		var capl := Label.new()
 		capl.name = "CapInfo"
 		capl.text = "Lager je Material: %d" % inventory.capacity()
-		_style_label(capl, 15, COL_DIM)
+		_style_label(capl, 12, COL_DIM)
 		_inv_box.add_child(capl)
+	_build_luggage_block()   # T105
+	if hand != null:
+		_build_tools_block()
+	_section("Funde", "Finds")
 	if pois != null:
 		var cnt := Label.new()
 		cnt.name = "FundCount"
 		cnt.text = "Fundstuecke: %d/%d" % [pois.funde.size(), Funde.ALL.size()]
-		_style_label(cnt, 15, COL_DIM if pois.funde.is_empty() else COL_SELECT)
+		_style_label(cnt, 13, COL_DIM if pois.funde.is_empty() else COL_SELECT)
 		_inv_box.add_child(cnt)
-	if pois != null and not pois.funde.is_empty():
 		for f in Funde.ALL:
 			if pois.funde.has(f["id"]):
 				var lab := Label.new()
 				lab.text = f["name"]
-				_style_label(lab, 18, COL_SELECT)
+				_style_label(lab, 15, COL_SELECT)
 				_inv_box.add_child(lab)
-	if hand != null:
-		_build_tools_block()
 	_clear(_rows_box)
 	_row_buttons.clear()
 	_build_tree()
@@ -649,57 +629,149 @@ func _rebuild_panel() -> void:
 
 ## T105: Bereich Gepaeck: getragene Dinge (heute das Boot) mit Aktion. Knoten: LuggageHead, Luggage_boat, LuggageBtn_boat.
 func _build_luggage_block() -> void:
-	var head := Label.new()
+	var head := _section("Gepaeck", "Luggage")
 	head.name = "LuggageHead"
-	head.text = "Gepaeck"
-	_style_label(head, 15, COL_DIM)
-	_inv_box.add_child(head)
 	var has_boat := boats != null and boats.carried >= 0
 	var has_glider := glider != null and inventory.count(Glider.ITEM) > 0 and not glider.player.gliding   # T173
 	if not has_boat and not has_glider:
 		var none := Label.new()
 		none.name = "LuggageEmpty"
-		none.text = "nichts getragen"
-		_style_label(none, 16, COL_DIM)
+		none.text = "Nichts getragen"
+		_style_label(none, 13, COL_DIM)
 		_inv_box.add_child(none)
 		return
+	var n := 0
 	if has_glider:
-		var gbox := VBoxContainer.new()
-		gbox.name = "Luggage_glider"
-		var glab := Label.new()
-		glab.text = "Flugdrache"
-		_style_label(glab, 16, COL_TEXT)
-		gbox.add_child(glab)
-		var gbtn := Button.new()
-		gbtn.name = "LuggageBtn_glider"
-		gbtn.text = "Auslegen"
-		gbtn.focus_mode = Control.FOCUS_NONE
-		gbtn.pressed.connect(_on_place_glider)
-		gbox.add_child(gbtn)
-		_inv_box.add_child(gbox)
-	if not has_boat:
-		return
-	var box := VBoxContainer.new()
-	box.name = "Luggage_boat"
-	var lab := Label.new()
-	lab.text = "Segelboot" if boats.has_sail(boats.carried) else "Boot"
-	_style_label(lab, 16, COL_TEXT)
-	box.add_child(lab)
-	if not boats.has_sail(boats.carried):   # T174 Etappe 3: Segel anbringen
-		var sbtn := Button.new()
-		sbtn.name = "LuggageBtn_sail"
-		sbtn.text = "Segel anbringen (3 Faser, 2 Holz)"
-		sbtn.focus_mode = Control.FOCUS_NONE
-		sbtn.disabled = inventory.count(&"fiber") < 3 or inventory.count(&"wood") < 2
-		sbtn.pressed.connect(func(): boats.rig_sail(inventory))   # Material sinkt, Segel gesetzt: die Panel-Signatur aendert sich, das Panel baut neu
-		box.add_child(sbtn)
-	var btn := Button.new()
-	btn.name = "LuggageBtn_boat"
-	btn.text = "Ins Wasser setzen"
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.pressed.connect(_on_place_boat)
-	box.add_child(btn)
-	_inv_box.add_child(box)
+		var gbtn := _row_button("LuggageBtn_glider", "Auslegen", _on_place_glider)
+		_inv_box.add_child(_item_row("Luggage_glider", "D", Color(0.55, 0.75, 0.95), "Flugdrache", "", [gbtn], n))
+		n += 1
+	if has_boat:
+		var sail := boats.has_sail(boats.carried)
+		var btns: Array[Button] = []
+		if not sail:   # T174 Etappe 3: Segel anbringen
+			var sbtn := _row_button("LuggageBtn_sail", "Segel anbringen", func(): boats.rig_sail(inventory))
+			sbtn.disabled = inventory.count(&"fiber") < 3 or inventory.count(&"wood") < 2
+			btns.append(sbtn)
+		btns.append(_row_button("LuggageBtn_boat", "Ins Wasser setzen", _on_place_boat))
+		_inv_box.add_child(_item_row("Luggage_boat", "B", Color(0.62, 0.45, 0.28), "Segelboot" if sail else "Boot", "" if sail else "Segel: 3 Faser, 2 Holz", btns, n))
+
+## T182: Blockueberschrift mit Trennlinie darunter (Luft darueber, ausser beim ersten Block). Knoten Head_<key>, Sep_<key>.
+func _section(title: String, key: String) -> Label:
+	var top := Control.new()
+	top.custom_minimum_size = Vector2(0, 0 if _inv_box.get_child_count() == 0 else 6)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inv_box.add_child(top)
+	var head := Label.new()
+	head.name = "Head_" + key
+	head.text = title
+	_style_label(head, 15, COL_SELECT)
+	_inv_box.add_child(head)
+	var line := ColorRect.new()
+	line.name = "Sep_" + key
+	line.color = SEP_COL
+	line.custom_minimum_size = Vector2(0, 1)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inv_box.add_child(line)
+	return head
+
+const SEP_COL := Color(0.62, 0.86, 1.0, 0.55)   ## T182: Trennlinie (gut erkennbar, im Panel sonst nicht vorkommend)
+const CELL_H := 34.0
+const ROW_H := 36.0
+
+## T182: Materialzelle: Symbol 18 px, Name 13 px, Menge 17 px fett, Hoehe 34 px.
+func _mat_cell(m: StringName, node_name: String, amount_col: Color) -> Control:
+	var cell := PanelContainer.new()
+	cell.name = node_name
+	cell.custom_minimum_size = Vector2(0, CELL_H)
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1, 1, 1, 0.05)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	cell.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	cell.add_child(row)
+	var ic := _mat_icon(m, 18)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(ic)
+	var nl := Label.new()
+	nl.name = "Name"
+	nl.text = MAT_NAMES[m]
+	nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_style_label(nl, 13, COL_DIM)
+	row.add_child(nl)
+	var cl := Label.new()
+	cl.name = "Count"
+	cl.text = str(inventory.count(m))
+	cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_style_label(cl, 17, amount_col)
+	cl.add_theme_font_override("font", _bold_font())
+	row.add_child(cl)
+	return cell
+
+static var _bold: FontVariation
+static func _bold_font() -> Font:
+	if _bold == null:
+		_bold = FontVariation.new()
+		_bold.base_font = ThemeDB.fallback_font
+		_bold.variation_embolden = 0.9
+	return _bold
+
+## T182: Zeile (36 px) mit Symbol, Name, Zustand und Knoepfen rechts; jede zweite Zeile leicht hinterlegt.
+func _item_row(node_name: String, letter: String, col: Color, title: String, state: String, buttons: Array[Button], index: int, state_name := "", state_col := COL_DIM) -> Control:
+	var pc := PanelContainer.new()
+	pc.name = node_name
+	pc.custom_minimum_size = Vector2(0, ROW_H)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1, 1, 1, 0.06 if index % 2 == 0 else 0.0)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 4
+	pc.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	pc.add_child(row)
+	var ic := RowIcon.new()
+	ic.letter = letter
+	ic.col = col
+	ic.custom_minimum_size = Vector2(18, 18)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(ic)
+	# Name und Zustand untereinander (Zustand 12 px darunter): die Zeile bleibt schmal, die Rezeptspalte rechts behaelt ihre Breite
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", -2)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(tv)
+	var nl := Label.new()
+	nl.text = title
+	_style_label(nl, 14, COL_TEXT)
+	tv.add_child(nl)
+	var sl := Label.new()
+	if state_name != "":
+		sl.name = state_name
+	sl.text = state
+	sl.visible = state != ""
+	_style_label(sl, 12, state_col)
+	tv.add_child(sl)
+	for b in buttons:
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(b)
+	return pc
+
+func _row_button(node_name: String, text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.name = node_name
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 13)
+	b.pressed.connect(cb)
+	return b
 
 ## T173: Flugdrache aus dem Gepaeck 1,5 m vor dem Spieler auslegen.
 func _on_place_glider() -> void:
@@ -711,66 +783,52 @@ func _on_place_boat() -> void:
 		close_panel()
 
 ## T59: Werkzeuge der Werkzeugstufe (Stufe 1, Werkbank): Besitz oder Herstellen-Knopf. Knoten: Tool_<id>, ToolBtn_<id>, ToolReason_<id>.
+## T182: je Werkzeug eine Zeile: Symbol, Name, Zustand (bereit / in der Hand / n Pfeile / im Wasser weggesteckt, sonst der Grund), Knopf rechts.
 func _build_tools_block() -> void:
-	var head := Label.new()
+	var head := _section("Werkzeuge", "Tools")
 	head.name = "ToolsHead"
-	head.text = "Werkzeuge"
-	_style_label(head, 15, COL_DIM)
-	_inv_box.add_child(head)
+	var n := 0
 	for id in HandTool.PANEL_ORDER:
-		var box := VBoxContainer.new()
-		box.name = "Tool_%s" % id
 		var st := hand.craft_state(id)
+		var btns: Array[Button] = []
+		var state := ""
+		var scol := COL_DIM
 		if hand.owned.has(id):
-			var own := Label.new()
-			own.name = "ToolReason_%s" % id
-			own.text = "%s: im Besitz" % HandTool.tool_name(id)
-			_style_label(own, 16, COL_SELECT if hand.current == id else COL_TEXT)
-			box.add_child(own)
+			state = "in der Hand" if hand.current == id else "bereit"
+			if hand.stowed == id:
+				state = "im Wasser weggesteckt"
+			if id == &"bow":
+				state += " - %d Pfeile" % inventory.count(&"arrow")
+			scol = COL_SELECT if hand.current == id else COL_TEXT
 		else:
-			var btn := Button.new()
-			btn.name = "ToolBtn_%s" % id
 			var parts: Array[String] = []
 			var tcost: Dictionary = HandTool.recipe(id)["cost"]
 			for m: StringName in tcost:
 				parts.append("%d %s" % [tcost[m], MAT_NAMES[m]])
-			btn.text = "%s herstellen (%s)" % [HandTool.tool_name(id), ", ".join(parts)]
-			btn.disabled = not st["ok"]
-			btn.focus_mode = Control.FOCUS_NONE
 			var tid: StringName = id
-			btn.pressed.connect(func():
+			var btn := _row_button("ToolBtn_%s" % id, "Herstellen", func():
 				if hand.craft(tid):
 					flash(hand.message)
 				_sig = ""
 				_refresh(true))
-			box.add_child(btn)
-			var why := Label.new()
-			why.name = "ToolReason_%s" % id
-			why.text = "Baubar" if st["ok"] else st["reason"]
-			_style_label(why, 13, COL_DIM if st["ok"] else COL_MISSING)
-			box.add_child(why)
-		_inv_box.add_child(box)
+			btn.disabled = not st["ok"]
+			btns.append(btn)
+			state = "baubar: " + ", ".join(parts) if st["ok"] else st["reason"]
+			btn.tooltip_text = "Kosten: " + ", ".join(parts)
+			scol = COL_DIM if st["ok"] else COL_MISSING
+		var name := HandTool.tool_name(id)
+		_inv_box.add_child(_item_row("Tool_%s" % id, name.left(1), Color(0.78, 0.74, 0.62), name, state, btns, n, "ToolReason_%s" % id, scol))
+		n += 1
 	# T152: Pfeile (wiederholbar, ueberall, sobald ein Bogen da ist)
-	var abox := VBoxContainer.new()
-	abox.name = "Tool_arrows"
 	var ast := Bow.craft_state(inventory, hand.owned.has(&"bow"))
-	var abtn := Button.new()
-	abtn.name = "ToolBtn_arrows"
-	abtn.text = "%d Pfeile herstellen (2 Holz, 1 Faser) - im Gepaeck: %d" % [Bow.PER_CRAFT, inventory.count(&"arrow")]
-	abtn.disabled = not ast["ok"]
-	abtn.focus_mode = Control.FOCUS_NONE
-	abtn.pressed.connect(func():
+	var abtn := _row_button("ToolBtn_arrows", "+%d" % Bow.PER_CRAFT, func():
 		if Bow.craft_arrows(inventory, hand.owned.has(&"bow")):
 			flash("%d Pfeile hergestellt" % Bow.PER_CRAFT)
 		_sig = ""
 		_refresh(true))
-	abox.add_child(abtn)
-	var awhy := Label.new()
-	awhy.name = "ToolReason_arrows"
-	awhy.text = "Baubar" if ast["ok"] else ast["reason"]
-	_style_label(awhy, 13, COL_DIM if ast["ok"] else COL_MISSING)
-	abox.add_child(awhy)
-	_inv_box.add_child(abox)
+	abtn.disabled = not ast["ok"]
+	var astate: String = "%d im Gepaeck - 2 Holz, 1 Faser" % inventory.count(&"arrow") if ast["ok"] else ast["reason"] + " - 2 Holz, 1 Faser"
+	_inv_box.add_child(_item_row("Tool_arrows", "P", Color(0.78, 0.74, 0.62), "Pfeile", astate, [abtn], n, "ToolReason_arrows", COL_DIM if ast["ok"] else COL_MISSING))
 
 ## Tech-Tree (T37): eine Spalte je Stufe (Kopf mit Titel und Zustand der Stufe, darunter die Rezepte in Listenreihenfolge).
 ## Knotennamen fuer Tests: Stage_<n>, GroupHeader_<n>, GroupStatus_<n>, Row_<id>, Name_<id>, Reason_<id>.
@@ -1064,6 +1122,20 @@ class HeartsBar extends Control:
 				for part in Geometry2D.intersect_polygons(pts, clip):
 					draw_colored_polygon(part, Color(0.95, 0.62, 0.12) if amber else red)
 			draw_polyline(pts + PackedVector2Array([pts[0]]), (Color(0.55, 0.32, 0.05) if amber else Color(0.45, 0.05, 0.08)) if fr > 0.0 else Color(0.75, 0.75, 0.78, 0.7), 2.0)
+
+## T182: kleines Zeilensymbol (Kreis mit Anfangsbuchstabe) fuer Gepaeck und Werkzeuge.
+class RowIcon extends Control:
+	var letter := ""
+	var col := Color.WHITE
+
+	func _draw() -> void:
+		var s := minf(size.x, size.y)
+		draw_circle(Vector2(s, s) * 0.5, s * 0.5, col)
+		draw_arc(Vector2(s, s) * 0.5, s * 0.5, 0, TAU, 20, col.darkened(0.5), 1.5)
+		var f := ThemeDB.fallback_font
+		var fs := int(s * 0.7)
+		var tw := f.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		draw_string(f, Vector2((s - tw.x) * 0.5, s * 0.5 + fs * 0.35), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.1, 0.1, 0.12))
 
 class MaterialIcon extends Control:
 	var material_id: StringName = &"wood"
