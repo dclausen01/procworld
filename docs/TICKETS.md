@@ -5875,3 +5875,24 @@ zu und tauen bei 12,0 wieder auf — also 1,5 Tage**, genau wie gewünscht.
   (Gegenprobe: Pony füttern klappt, Flachs sinkt); Haken an → Hinweis wieder da;
   nach Neustart erhalten; Trennlinien zählbar (mindestens so viele Linien wie
   Gruppen, Pixelprobe), Layout ohne Überlappung (kein Text auf der Linie).
+
+
+## T177 — Rauchfahne über der Werkstatt (Dennis: „Gute Idee!")
+
+Die Werkstatt-Ruine (Zimmermannsplan) ist pro Welt **einmal** vorhanden, steht auf
+flachem Grund und ist aus der Ferne nicht zu sehen — auf der Karte erscheint ihr
+Marker erst, wenn man **innerhalb 20 m** war (`DISCOVER_R`, `pois.gd:15`). Der Marker
+bestätigt also nur, was man schon gefunden hat.
+
+Deshalb bekommt sie eine **dünne Rauchfahne**:
+- Sichtbar ab **600 m**, bei 700 m nichts mehr (Gegenprobe) — ein Hinweis, kein
+  Leuchtfeuer.
+- Höhe etwa **18 m** über dem Ruinendach, 2–3 Schwaden, die **mit dem Wind ziehen**
+  (bestehendes Windsystem, keine neue Simulation), langsam aufsteigend und breiter
+  werdend.
+- Kein Licht, kein Schatten, keine Kollision, kein Ton; nur in ihrem Segment.
+- Nach dem Nehmen des Zimmermannsplans bleibt die Fahne (es ist eine Ruine, kein
+  Questmarker).
+- Abnahme: bei 600 m **mindestens 40 Pixel** über dem Horizont, bei 700 m **0 Pixel**;
+  Richtung folgt dem Wind (zwei Windrichtungen, Bildvergleich); Bildzeit unverändert
+  (Δ < 3 %); Render `128_rauchfahne`.
