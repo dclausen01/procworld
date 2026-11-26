@@ -6151,3 +6151,64 @@ Zu tun:
   (Zahl im Bericht, alt gegen neu).
 - Rehe bleiben in ihrem Revier (kein Reihen über die halbe Karte), Flucht weiter
   9,3 m und Auslösung bei 12 m wie in T153.
+
+
+# M29 — Türrahmen je Wandart und mehr Steinteile für den „Verwitterten Plan" (Dennis, 26.11.2026)
+
+## T179 — Türrahmen für Stein- und Fachwerkwände (Türblatt bleibt gleich)
+
+Heute setzt der Tür-Rahmen (`recipes.gd:46`, `replaces: [wall, stonewall]`) in **jeder**
+Wand dasselbe **hölzerne** Rahmengerüst. In einer Steinwand und in einer Fachwerkwand
+sieht das falsch aus.
+
+**Vorgehen (empfohlen, ohne neues Rezept):** Der Rahmen **nimmt die Wandart an, in die er
+gesetzt wird** — Steinwand → steinerner Rahmen (gleiche Steinoptik wie `stonewall`),
+Fachwerkwand → Rahmen mit Fachwerkgefüge, Holzwand → wie bisher. Das **Türblatt bleibt
+in allen Fällen identisch** (`doorleaf`, gleiches Modell, gleiche Angel, gleiche Maße).
+
+- Der Rahmen ersetzt die Wand vollständig (kein Wandrest hinter dem Rahmen), Rahmenbreite
+  wie bisher, Öffnung unverändert (Durchgehen, Kollision offen/zu wie jetzt).
+- Türblatt einsetzen, öffnen, schließen, im Koop sichtbar: unverändert.
+- **Abnahme** (`tools/door_frame_check.sh`):
+  - Drei Wände nebeneinander (Holz, Stein, Fachwerk), je ein Rahmen: **drei
+    verschiedene** Rahmenfarben (Pixelprobe je Rahmenfläche, Abstand > 15 % Helligkeit),
+    und die Rahmenfarbe entspricht der jeweiligen Wand (Steinrahmen ≈ Steinwand).
+  - **Türblatt identisch:** Bilddifferenz der Türblatt-Fläche zwischen den drei Fällen
+    **0 Pixel**.
+  - Durchgehen: Spieler geht durch alle drei Rahmen (Position vor/hinter), Kollision
+    geschlossen blockt (3 Fälle).
+  - Render `131_tuerrahmen_drei`.
+- Wenn die Wandart nicht eindeutig bestimmbar ist (z. B. gespeicherter Stand ohne
+  Wandinfo), bleibt es beim Holzrahmen — kein Absturz, kein Loch.
+
+## T180 — Fünf neue Bauteile für Stufe „Verwitterter Plan"
+
+Bisher gibt diese Stufe nur **Steinturm-Wand** und **Schieferdach**. Sie soll ein
+richtiges steinernes Bauen erlauben (Turm, Hofmauer, Tor), ohne neue Materialien —
+bezahlt wird mit **Stein** (und Holz für Schalung).
+
+| Bauteil | Platzierung | Kosten | Zweck |
+|---|---|---|---|
+| **Schiefer-Dachgrat** | Dach (Firstlinie) | 3 Stein | schließt zwei Schieferschrägen oben sauber (kein Spalt, deckt Regen) |
+| **Steinpfeiler** | frei, 1 × 1 × 2,6 m | 6 Stein | Tor, Vordach, Pfeiler für Zinnen |
+| **Zinnenaufsatz** | Wand (auf Stein-/Turmwand) | 4 Stein | Turm- und Wehrmauer-Krone, 1-m-Stück, begehbar? **nein** (nur Optik + Kollision) |
+| **Rundbogen-Fenster** | Wand, ersetzt Stein-/Turmwand | 4 Stein | steinerner Bogen ohne Glas, deckt Regen (`seals`), kein Durchgehen |
+| **Steinstufe** | Boden, 0,25 m hoch | 2 Stein | Stufe zwischen Gelände und Bodenplatte (Ersatz, bis die Treppe kommt) |
+
+- Alles nur mit `verwitterter_plan` baubar (grau mit Grund sonst), Preise wie Tabelle,
+  Panel-Reihenfolge: Dachgrat, Steinpfeiler, Zinnenaufsatz, Rundbogen-Fenster, Steinstufe.
+- Stapeln/Tragen wie bei den anderen Modulen; Zinnen nur auf Stein-/Turmwand (sonst
+  „Zinnen brauchen eine Steinwand darunter").
+- **Abnahme** (`tools/stone_parts_check.sh`):
+  - Ohne Fundstück alle fünf gesperrt mit Grund; mit Fundstück alle fünf baubar.
+  - **Dachgrat** schließt: zwei Schieferschrägen mit Grat → Regen kommt an der Firstlinie
+    nicht durch (Abdeckungskarte: 0 nasse Zellen unter dem First, Gegenprobe ohne Grat
+    > 0).
+  - **Rundbogen-Fenster** deckt Regen (`seals`), blockt den Spieler (kein Durchgehen,
+    Gegenprobe Rahmen lässt durch).
+  - **Steinstufe** trägt: Spieler steigt 0,25 m hoch (Höhenunterschied gemessen),
+    kein Schweben, Kollision stimmt.
+  - **Zinnen** nur auf Steinwand (2 Fälle: Steinwand ja, Holzwand abgelehnt mit Meldung).
+  - **Steinpfeiler** trägt gestapelte Wand (Support-Prüfung wie bei Wänden).
+  - Bildzeit-Delta gegenüber vorher **< 3 %**; Render `132_steinbau` (Tor aus Pfeilern,
+    Zinnenmauer, Rundbogen-Fenster, Grat).
