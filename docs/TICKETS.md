@@ -5983,3 +5983,27 @@ Zu bauen: `tools/silhouette_check.sh`
 - **Dreiecke:** Silhouette höchstens **2 048** (gemeldet: 1 922) — aus dem Mesh gezählt.
 - Render `129_silhouette` (Nachbar am Horizont) und `130_kueste_echt` (bei 1,2 km)
   zur Sichtprüfung.
+
+**Umsetzung Nachtrag (26.11.2026):** `tools/silhouette_check.sh`, je Welt zwei Laeufe.
+- **Pixelproben:** Vulkan/llvmpipe 1280×720.
+- **Bildpause:** ohne Rasterung (`--headless`, dieselben Skripte). Unter llvmpipe dauert hier schon jedes normale Bild 280–380 ms (Median), roh laesst sich „unter 250 ms“ also nicht pruefen. Ohne Rasterung liegt der Median bei 6,9 ms, und `dt` zeigt, was der Wechsel an Rechenzeit kostet. Die gerenderten Zeiten stehen zusaetzlich im Bericht.
+- **Vorher:** Die Bildproben standen schon in `crossing_check` aus Etappe 2 (in der Etappe-2-Notiz). Dieser Nachtrag fasst sie nach den Zeilen oben neu.
+
+Werte 10-km-Welt (kleine Welt in Klammern), alle rc=0:
+- **Dreiecke** aus dem Mesh gezaehlt: **1922** (1922).
+- **3,5 km:** Bilddifferenz mit/ohne Silhouette **3699 Pixel** (1274), davon wirklich sichtbare Silhouette 3114 (998).
+  - Die sichtbaren Pixel zaehlt eine Maske: Silhouette kurz magenta, nach dem Tiefentest.
+  - Die reine Differenz zaehlt Spiegelungs- und SSAO-Aenderungen mit, darum beide Werte und beide >= 200.
+- **1,2 km:** echte Kueste eingehaengt (34 504 Pixel, 7812; Schwelle 0,01 wegen ~95 % Nebel). Differenz zur Szene ohne Silhouette **0 Pixel** (0).
+- **Geisterkueste:**
+  - **(a) Nachbar entladen:** zurueck auf 4 km, Vorbau verworfen. Differenz zur leeren See **0 Pixel** (0).
+    - Gegenprobe bei 3,5 km mit derselben Methode: 5801 Pixel (1115).
+    - Methode: In beiden Bildern ist der Inhalt des eigenen Segments ausgeblendet. Gezaehlt wird nur, was vom Nachbarn in der Szene waere. Sonst zaehlte in der kleinen Welt die nahe Heimatinsel mit.
+  - **(b) Nach dem Wechsel**, Blick zurueck auf das entladene alte Segment (Silhouetten aus): **0 Pixel** (0), ein Hoehenfeld.
+- **Bildpause beim Wechsel** (dt, 5 Bilder davor bis 5 danach):
+  - Ohne Rasterung: `7 14 11 11 8 34 12 11 12 16 14` ms, laengste **34–92 ms** in zwei Laeufen (klein: 47 ms). Segmentcode 32–36 ms (45 ms).
+  - Gerendert (llvmpipe): Wechselbild 389 ms zwischen 300–494 ms (klein 616 zwischen 290–557).
+- **Laengste Bilder ueberhaupt** (ohne Rasterung, 10 km): 439 / 274 / 250 ms, alle beim **Versetzen** an den 3,5-km-Standort („Silhouette laedt“, Segmentcode 0,1 ms).
+  - Die Pruefung springt dort 5 km vom Startpunkt, und die grosse Welt laedt um die neue Stelle ihre Kacheln (T93).
+  - Beim Fahren gibt es diesen Sprung nicht. Mit der Silhouette hat es nichts zu tun.
+- Renders `129_silhouette` (3,5 km: Nachbar als dunkles Band am Horizont rechts der eigenen Insel) und `130_kueste_echt` (1,2 km, vernebelte echte Kueste). Fuer die kleine Welt `129_silhouette_klein` und `130_kueste_echt_klein`.
