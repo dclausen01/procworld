@@ -6181,6 +6181,30 @@ Zu tun:
   9,3 m und Auslösung bei 12 m wie in T153.
 
 
+### T178 — Umsetzung (Rehe am Wasser, 26.11.2026)
+- **Beide Verdachtsfaelle bestaetigt** (`wildlife.gd`):
+  - Nach jeder Flucht `home = Fluchtende`, ohne Pruefung.
+  - Bei blockiertem Schritt `yaw += 1.9` in jedem Bild.
+- **Revier nur fern vom Wasser:** Nach einer Flucht wird `home` nur neu gesetzt, wenn der Punkt auf Land liegt (`above_water_at` ≥ 1,0) und **mindestens 25 m** vom Wasser (`shore_dist`, Ringe zu 2 m). Sonst bleibt das alte Revier.
+- **Laufen mit Zielpunkt:**
+  - Beim Losgehen ein Ziel im Revier auf Land (bis 8 Versuche, sonst die Reviermitte); ausserhalb des Reviers ist das Ziel die Mitte.
+  - Scheitert ein Schritt, probiert das Tier geradeaus und **5 Ausweichwinkel** (±30°, ±60°, 90°), erst dann wuerfelt es ein neues Ziel.
+  - Am Ziel (0,8 m) geht es in den Stand.
+- **Unveraendert:** Fluchttempo, Scheuchradius, Pfeil-Flucht.
+- `run_tests` T86: Der Gehtest lenkt jetzt ueber einen Zielpunkt (jede Sekunde 5 m voraus, um 120° gedreht) statt ueber `yaw`, weil `yaw` dem Ziel nur noch folgt. Die geprueften Grenzen sind gleich: Drehung 4,8°/Bild, Auf und Ab 0,05 m beim Reh und 0,22 m beim Hasen, Flucht stetig.
+- Pruefung `tools/deer_check.sh`:
+  - Derselbe Kopflauf (`deer_check.gd`, eigene Messhilfen) laeuft gegen den **alten Stand** (Worktree von `ba1228c`) und den neuen.
+  - Seed 1337, kleine Welt: die **10 Rehe mit dem kuerzesten Weg zum Wasser**, **300 s** Spielzeit. Reihum wird jedes Reh alle 60 s aus 8 m von der Landseite aufgescheucht (Flucht zum See); Gegenprobe mit dem Spieler auf der Wasserseite.
+  - **Untaetig am Ufer > 20 s:** neu **0**, Gegenprobe vom See weg ebenfalls 0. Gemessen ueber ein 20-s-Fenster: ganz innerhalb 10 m der Uferlinie und dabei weniger als 1,5 m von der Stelle.
+    - **Befund:** Auch der alte Stand kommt in 5 Minuten auf 0. Sein Fehlbild ist kein Stillstehen, sondern dass sich die Rehe am Ufer sammeln und dort pendeln. Das zeigen die naechsten zwei Zeilen.
+  - **Mittlerer Uferabstand** (letzte 60 s): alt **4,1 m** → neu **9,5 m**.
+  - **Zeitanteil innerhalb 10 m vom Ufer:** alt **92 %** → neu **70 %**. Die 70 % ruehren daher, dass diese zehn Rehe ihr Ursprungsrevier ohnehin nah am Ufer haben.
+  - **Revier:** groesste Entfernung vom ersten Ort alt 38 m → neu 18,5 m.
+  - **Gegenprobe vom See weg:** Uferabstand alt 25,6 m → neu 12,2 m. Gewollt: Frueher rueckte das Revier bei jeder Flucht landeinwaerts, jetzt bleibt es (die Ratsche wirkt in keine Richtung mehr).
+  - **Flucht:** Ausloesung bei 12 m ja. Strecke nach einem Pfeiltreffer neu 7,20 m = alt 7,20 m. Der Pruefstand laesst das Tier sich erst umdrehen; die 9,3 m aus T152 misst `bow_check`, weiter **9,3 m**.
+- `test.sh`, `tree_check`, `bow_check`, `animals_check`, `animal_check` rc=0.
+  - `wildlife_check` rc=1 nur bei „Simulation aller Tiere je Bild unter 1 ms“: neu 1,90 / 1,86 ms gegen alt 1,88 / 1,87 ms (Worktree, abwechselnd). Die Grenze reisst unter der heutigen Last schon der alte Stand.
+
 # M29 — Türrahmen je Wandart und mehr Steinteile für den „Verwitterten Plan" (Dennis, 26.11.2026)
 
 ## T179 — Türrahmen für Stein- und Fachwerkwände (Türblatt bleibt gleich)

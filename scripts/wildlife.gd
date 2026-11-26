@@ -31,6 +31,14 @@ const GAIT_FLEE := 14.0
 const LOD_DIST := 120.0          ## weiter vom Spieler entfernte Tiere werden nur jedes LOD_EVERY-te Mal fortgeschrieben (mit der gesammelten Zeit)
 const LOD_EVERY := 4
 const FLEE_ANGLES := [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4]   ## Ausweichwinkel (rad) um die Wegrichtung
+## T178: Rehe wanderten ans Wasser und blieben dort. (1) Nach einer Flucht wird das Revier nur noch neu gesetzt, wenn der Punkt mindestens HOME_SHORE_M vom
+## Wasser liegt (sonst bleibt das alte) - vorher rueckte es bei jeder Flucht zum See hin weiter (Ratsche). (2) Laufen mit Zielpunkt im Revier auf Land
+## (above_water_at >= TARGET_ABOVE) statt einer Blickrichtung; scheitert ein Schritt, werden WALK_DODGE probiert, erst dann ein neues Ziel gewuerfelt
+## (vorher: 1,9 rad Drehung in jedem Bild = Kreisen am Ufer).
+const HOME_SHORE_M := 25.0
+const TARGET_ABOVE := 1.0
+const WALK_DODGE := [0.0, 0.5236, -0.5236, 1.0472, -1.0472, 1.5708]   ## gerade + 5 Ausweichwinkel (+-30, +-60, 90 Grad)
+const ARRIVE_M := 0.8
 
 var terrain: HeightField
 var vegetation: Vegetation
@@ -158,6 +166,34 @@ func count(sp: StringName) -> int:
 
 # ---------------------------------------------------------------- Verhalten
 
+## T178: Abstand zum naechsten Wasser (Land mit weniger als WATER_MARGIN ueber dem Wasser) in Ringen von 2 m bis `max_r`; max_r + 1, wenn keins in Reichweite.
+func shore_dist(x: float, z: float, max_r := HOME_SHORE_M + 5.0) -> float:
+	if terrain.above_water_at(x, z) < WATER_MARGIN:
+		return 0.0
+	var r := 2.0
+	while r <= max_r:
+		var n := maxi(8, int(r * 0.8))
+		for k in n:
+			var a := TAU * k / n
+			if terrain.above_water_at(x + cos(a) * r, z + sin(a) * r) < WATER_MARGIN:
+				return r
+		r += 2.0
+	return max_r + 1.0
+
+## T178: taugt (x, z) als Reviermitte? Auf Land und mindestens HOME_SHORE_M vom Wasser.
+func home_ok(x: float, z: float) -> bool:
+	return terrain.above_water_at(x, z) >= TARGET_ABOVE and shore_dist(x, z, HOME_SHORE_M) > HOME_SHORE_M
+
+## T178: Zielpunkt im Revier auf Land (bis 8 Versuche), sonst die Reviermitte.
+func _pick_target(a: Dictionary, spec: Dictionary) -> Vector2:
+	var rng: RandomNumberGenerator = a["rng"]
+	var home: Vector2 = a["home"]
+	for k in 8:
+		var p := home + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * float(spec["home_r"])
+		if terrain.above_water_at(p.x, p.y) >= TARGET_ABOVE:
+			return p
+	return home
+
 ## Kann ein Tier von `from` nach `to` (xz) gehen? Wasser, zu steile Schritte, Waende, Ruinenmauern und Staemme sperren;
 ## Waende/Staemme schieben das Tier heraus (Gleiten). Gibt die tatsaechliche Zielposition (xz) oder Vector2(INF, INF).
 func try_step(from: Vector3, to: Vector2) -> Vector2:
@@ -225,7 +261,11 @@ func advance(dt_frame: float, player: Vector3) -> void:
 		elif state == &"flee" and dist > spec["calm_r"]:
 			state = &"idle"
 			a["t"] = 1.0
-			a["home"] = Vector2(pos.x, pos.z)   # neues Revier dort, wo die Flucht endete
+			if home_ok(pos.x, pos.z):   # T178: neues Revier nur fern vom Wasser, sonst bleibt das alte (keine Ratsche zum Ufer)
+				a["home"] = Vector2(pos.x, pos.z)
+				a["home_moves"] = int(a.get("home_moves", 0)) + 1
+			else:
+				a["home_kept"] = int(a.get("home_kept", 0)) + 1
 		a["state"] = state
 		var moving_now := state == &"flee" or state == &"walk"
 		a["bob"] = move_toward(float(a.get("bob", 0.0)), 1.0 if moving_now else 0.0, dt / BOB_BLEND)
@@ -247,21 +287,32 @@ func advance(dt_frame: float, player: Vector3) -> void:
 					a["t"] = 2.0 + rng.randf() * 3.0
 					var home: Vector2 = a["home"]
 					var off_home := Vector2(pos.x, pos.z) - home
-					if off_home.length() > spec["home_r"]:
-						a["yaw"] = atan2(-off_home.y, -off_home.x)   # zurueck ins Revier
-					else:
-						a["yaw"] = rng.randf() * TAU
+					a["target"] = home if off_home.length() > spec["home_r"] else _pick_target(a, spec)   # T178: Ziel statt Richtung
 				else:
 					a["state"] = &"idle"
 					a["t"] = 2.0 + rng.randf() * 5.0
 			if a["state"] == &"walk":
 				var hm: Vector2 = a["home"]
-				var oh := Vector2(pos.x, pos.z) - hm
-				if oh.length() > spec["home_r"]:
-					a["yaw"] = atan2(-oh.y, -oh.x)   # Revier verlassen: sofort zurueck
-				if not _walk(a, a["yaw"], spec["walk"] * dt, dt):
-					a["yaw"] += 1.9   # Hindernis: abdrehen (Ziel; das Gesicht dreht gedaempft nach)
-				a["phase"] += dt * GAIT_WALK
+				var p2 := Vector2(pos.x, pos.z)
+				if (p2 - hm).length() > spec["home_r"]:
+					a["target"] = hm   # Revier verlassen: zurueck zur Mitte
+				var tgt: Vector2 = a.get("target", hm)
+				var tv := tgt - p2
+				if tv.length() <= ARRIVE_M:
+					a["state"] = &"idle"   # angekommen
+					a["t"] = 2.0 + (a["rng"] as RandomNumberGenerator).randf() * 5.0
+				else:
+					var ang := atan2(tv.y, tv.x)
+					a["yaw"] = ang
+					var ok := false
+					for off in WALK_DODGE:   # T178: bis zu 5 Ausweichwinkel, dann ein neues Ziel (kein Kreisen)
+						if _walk(a, ang + off, spec["walk"] * dt, dt):
+							ok = true
+							break
+					if not ok:
+						a["target"] = _pick_target(a, spec)
+						a["rerolls"] = int(a.get("rerolls", 0)) + 1
+					a["phase"] += dt * GAIT_WALK
 	_sync()
 
 # ---------------------------------------------------------------- Zeichnen

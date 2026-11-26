@@ -4759,10 +4759,13 @@ func _test_animal_motion() -> void:
 				break
 		_expect(not a.is_empty(), "T86: kein %s" % sp)
 		var spec: Dictionary = Wildlife.SPECIES[sp]
-		# Gehen mit Richtungswechseln um 120 Grad jede Sekunde (Hindernisse drehen zusaetzlich ab)
+		# Gehen mit Richtungswechseln um 120 Grad jede Sekunde (Hindernisse drehen zusaetzlich ab). T178: gelenkt wird ueber einen Zielpunkt (5 m voraus,
+		# jede Sekunde um 120 Grad gedreht); das Revier liegt am Startpunkt, damit die Rueckkehr-Regel nicht eingreift.
 		a["state"] = &"walk"
 		a["t"] = 1000.0
 		a["facing"] = a["yaw"]
+		a["home"] = Vector2(a["pos"].x, a["pos"].z)
+		var heading: float = a["yaw"]
 		var prev: Transform3D = Wildlife.pose_of(a)
 		var prev_facing: float = a["facing"]
 		var max_jump := 0.0
@@ -4772,7 +4775,8 @@ func _test_animal_motion() -> void:
 		var walked := 0.0
 		for i in 600:
 			if i % 60 == 0:
-				a["yaw"] = float(a["yaw"]) + deg_to_rad(120.0)
+				heading += deg_to_rad(120.0)
+				a["target"] = Vector2(a["pos"].x, a["pos"].z) + Vector2.from_angle(heading) * 5.0
 			w.advance(dt, near_player.call(a))
 			if a["state"] != &"walk":
 				a["state"] = &"walk"
