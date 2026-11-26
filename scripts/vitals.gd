@@ -8,6 +8,7 @@ extends RefCounted
 
 signal changed
 signal fainted
+signal hit_taken(n: int)   ## T183: ein gezaehlter Treffer (nicht drain, nicht waehrend der Schonzeit)
 
 const QUARTERS := 4          ## Viertel je Herz
 const MAX_HEARTS := 3        ## Grundausstattung (ohne Bernsteinherz)
@@ -38,6 +39,7 @@ func damage(n: int = QUARTERS) -> bool:
 		return false
 	_take(n)
 	invuln = INVULN_S
+	hit_taken.emit(n)
 	return true
 
 ## T160: andauernder Schaden (z. B. kaltes Wasser): laeuft an der Schonzeit vorbei und setzt keine; setzt das Nachwachsen zurueck. true, wenn abgezogen.

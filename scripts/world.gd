@@ -209,6 +209,10 @@ func _spawn_player() -> void:
 	vitals = Vitals.new()   # T60: Herzen, Kreaturen, Ohnmacht
 	_make_creatures()
 	vitals.fainted.connect(_on_faint)
+	hit_fb = HitFeedback.new()   # T183: roter Schleier und Kamera-Wackler bei Schaden
+	hit_fb.camera = player.camera
+	add_child(hit_fb)
+	vitals.hit_taken.connect(hit_fb.trigger)
 	hand = HandTool.new()   # T59: Werkzeug in der Hand (Ansichtsmodell an der Kamera)
 	hand.setup(inventory, builder, player.camera)
 	hand.player = player   # T81: Werkzeug im tiefen Wasser wegstecken
@@ -1169,6 +1173,7 @@ var crosshair: Crosshair
 var wildlife: Wildlife
 var hand: HandTool
 var vitals: Vitals
+var hit_fb: HitFeedback
 var creatures: Creatures
 var explore_map: ExploreMap
 var boats: Boats

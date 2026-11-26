@@ -6536,3 +6536,24 @@ Blockgrenzen (Inhalts-y 34/182/313/612 = Knoten), 0 Überlappung Text/Linie; vol
 „Auslegen" legt den Drachen aus, „Ins Wasser setzen" setzt das Boot ins Wasser. Render `134_tab_neu`.
 Tests: T59 erwartet jetzt den Zustand „in der Hand" statt „im Besitz"; T104 sucht die Zellen im Raster (rekursiv).
 ui_check T32 (Hinweiszeile/Panel) ist schon vor T182 rot (gleiche Rechtecke am Vorstand).
+
+### T183 — erledigt (26.11.2026): Treffer-Rückmeldung (Rot 50 ms, Wackler)
+
+`HitFeedback` (CanvasLayer 8: über dem HUD, unter Fund-Hinweis, Spickzettel und Abstimmung; läuft auch bei angehaltenem
+Spiel) hängt an `Vitals.hit_taken` — neu, wird nur bei einem **gezählten** Treffer gesendet (`damage`, nicht während der
+Schonzeit). Geblockte Treffer erreichen `Vitals.damage` gar nicht (lokal und bei der Hub-Meldung `cdamage` prüft
+`Creatures` vorher Schild und Licht); andauernder Schaden (`drain`, kaltes Wasser) löst bewusst nichts aus (sonst
+flackerte es im Takt). Im Koop schickt der Hub `cdamage` nur an den Getroffenen, also zeigt nur dessen Client etwas.
+Schleier: Vollbild rot, Alpha 0,20, bis 50 ms voll, bis 80 ms aus — mindestens ein gezeichnetes Bild auch bei sehr
+langsamen Bildern. Wackler: `h_offset`/`v_offset` der Spielerkamera (verschiebt die Ansicht, dreht sie nicht),
+0,06 m, drei Ausschläge, klingt über 0,25 s ab, danach exakt 0.
+
+Messung `tools/hit_feedback_check.sh` (ein Prozess, Treffer über `Creatures.on_hub_damage`, Zeit von Hand):
+während 99,9 % rotverschoben, nach 300 ms 0 %; größter Ausschlag 0,055 m, nach 0,30 s 0,0000 m, Blickwinkel 0,000°;
+Schleier je 20 ms: an 0,20 / 0,20 / 0,20 / 0,13 / aus; geblockt 0 % Rot, 0,000 m, keine Herzen weg; Treffer bei offenem
+Spickzettel: danach ruhig; Baumodus: kein Wackler; Bildzeit mit 10 Schleiern −0,27 % → je Schleier −0,03 % (Rauschen
+aus/aus −3,1 %). Render `135_treffer`.
+`tools/hit_feedback_coop_check.sh` (echter Hub, zwei Godot-Prozesse): A getroffen 100 % Rot (schwarzer Grund unter dem
+Schleier), danach 0 %; B im selben Zeitfenster 0,00 % (4 Proben in 24 s), keine Rückmeldung, Kamera ruhig;
+Gegenprobe Bs eigener Treffer 100 %. Der Treffer von A läuft über den Client-Einstieg der Hub-Meldung
+(`on_hub_damage`), nicht über eine vom Hub selbst ausgelöste Kreatur-Attacke.
