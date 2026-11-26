@@ -1,7 +1,17 @@
 class_name MapView
 extends Control
 
-## T71: Kartenansicht (Taste M). Zeigt ExploreMap.render als Bild ueber der Welt; nur mit der Verwitterten Karte.
+## T71: Kartenansicht (Taste M), nur mit der Verwitterten Karte. T172: zoombar und verschiebbar.
+## Rahmen VIEW x VIEW Pixel. Zoom 1x zeigt die ganze Welt plus EDGE_FRAC Rand ringsum (so liegt auch ein Spieler am Weltrand nie naeher als EDGE_FRAC am
+## Bildrand); 2x/4x/8x halbieren jeweils den Ausschnitt. Mausrad zoomt um den Punkt unter dem Mauszeiger, Ziehen und Pfeiltasten verschieben, C / Pos1
+## zentriert auf den Spieler. Der Spielerpunkt bleibt immer mindestens EDGE_FRAC der Bildbreite vom Rand entfernt (der Ausschnitt rueckt nach).
+## Ausserhalb der Welt: offenes Wasser mit Schraffur, Randlinie und "Rand der Welt". Massstabsbalken unten links.
+const VIEW := 512             ## Rahmen (Pixel je Seite)
+const RES := 256              ## Rechenaufloesung des Ausschnitts (gezeigt 2x)
+const EDGE_FRAC := 0.08
+const ZOOMS := [1, 2, 4, 8]
+const PAN_SPEED := 320.0      ## Pfeiltasten: Pixel je Sekunde
+const RERENDER_S := 0.15
 
 var map: ExploreMap
 var field: HeightField
@@ -11,13 +21,22 @@ var builder: Builder
 var player: PlayerController
 var is_open := false
 var marker_count := 0
+var zoom := 1
+var center := Vector2.ZERO    ## Weltpunkt (x, z) in der Bildmitte
 var _tex: TextureRect
 var _dim: ColorRect
 var _title: Label
-var _you: Control            ## T102: Spielerpunkt + Blickstrich, jedes Bild neu gezeichnet (nicht im Kartenbild)
+var _edge_label: Label
+var _you: Control             ## T102: Spielerpunkt, Blickstrich, Randlinie, Massstab - jedes Bild neu gezeichnet
+var _frame_pos := Vector2.ZERO
+var _rendered_center := Vector2.INF
+var _rendered_zoom := -1
 var _revealed_seen := -1
-var _since_refresh := 0.0
-const REFRESH_S := 1.0       ## Kartenbild (Aufdeckung, Bauten) hoechstens so oft neu
+var _since_render := 0.0
+var _dirty := true
+var _drag := false
+var _prev_mouse_mode := Input.MOUSE_MODE_CAPTURED
+var _marks: Array[Dictionary] = []
 
 func _ready() -> void:
 	name = "MapView"
@@ -26,21 +45,39 @@ func _ready() -> void:
 	_dim.color = Color(0, 0, 0, 0.6)
 	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_dim)
+	var clip := Control.new()
+	clip.name = "Frame"
+	clip.clip_contents = true
+	clip.size = Vector2(VIEW, VIEW)
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(clip)
 	_tex = TextureRect.new()
-	_tex.size = Vector2(ExploreMap.IMG, ExploreMap.IMG)
-	_tex.stretch_mode = TextureRect.STRETCH_KEEP
+	_tex.size = Vector2(VIEW, VIEW)
+	_tex.stretch_mode = TextureRect.STRETCH_SCALE
+	_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_tex)
+	clip.add_child(_tex)
 	_you = Control.new()
 	_you.name = "You"
-	_you.size = Vector2(ExploreMap.IMG, ExploreMap.IMG)
+	_you.size = Vector2(VIEW, VIEW)
+	_you.clip_contents = true
 	_you.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_you.draw.connect(_draw_you)
+	_you.draw.connect(_draw_overlay)
 	add_child(_you)
+	_edge_label = Label.new()
+	_edge_label.name = "EdgeLabel"
+	_edge_label.text = "Rand der Welt"
+	_edge_label.add_theme_font_size_override("font_size", 16)
+	_edge_label.add_theme_color_override("font_color", Color(1, 1, 1))
+	_edge_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_edge_label.add_theme_constant_override("outline_size", 5)
+	_edge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_edge_label.visible = false
+	add_child(_edge_label)
 	_title = Label.new()
-	_title.text = "Karte   (M schliesst)   N oben"
-	_title.add_theme_font_size_override("font_size", 18)
+	_title.text = "Karte   (M schliesst)   Mausrad zoomt, Ziehen/Pfeile verschieben, C zentriert   N oben"
+	_title.add_theme_font_size_override("font_size", 16)
 	_title.add_theme_color_override("font_color", Color(1, 1, 1))
 	add_child(_title)
 	_fit()
@@ -53,48 +90,209 @@ func _fit() -> void:
 	position = Vector2.ZERO
 	size = vp
 	_dim.size = vp
-	_tex.position = (vp - _tex.size) * 0.5
-	_you.position = _tex.position
-	_title.position = Vector2((vp.x - 240.0) * 0.5, _tex.position.y - 30.0)
+	_frame_pos = ((vp - Vector2(VIEW, VIEW)) * 0.5).floor()
+	(get_node("Frame") as Control).position = _frame_pos
+	_you.position = _frame_pos
+	_title.position = Vector2(_frame_pos.x, _frame_pos.y - 28.0)
+
+# ---------------------------------------------------------------- Umrechnung
+
+## Seitenlaenge des Ausschnitts (m) bei der aktuellen Zoomstufe.
+func extent() -> float:
+	return (map.size_m if map != null else 1100.0) / (1.0 - 2.0 * EDGE_FRAC) / float(zoom)
+
+func px_per_m() -> float:
+	return VIEW / extent()
+
+## Weltpunkt (x, z) -> Pixel im Rahmen (0..VIEW).
+func world_to_view(x: float, z: float) -> Vector2:
+	return Vector2((x - center.x) / extent() + 0.5, (z - center.y) / extent() + 0.5) * VIEW
+
+func view_to_world(p: Vector2) -> Vector2:
+	return center + (p / VIEW - Vector2(0.5, 0.5)) * extent()
+
+## Pixelposition des Spielers im Rahmen (0..VIEW).
+func player_px() -> Vector2:
+	if player == null or map == null:
+		return Vector2(-1, -1)
+	return world_to_view(player.global_position.x, player.global_position.z)
+
+## Spielerpunkt mindestens EDGE_FRAC * VIEW vom Rand: sonst rueckt der Ausschnitt nach.
+func keep_player_in_view() -> void:
+	if player == null:
+		return
+	var p := player_px()
+	var lo := EDGE_FRAC * VIEW
+	var hi := (1.0 - EDGE_FRAC) * VIEW
+	var shift := Vector2(minf(p.x - lo, 0.0) + maxf(p.x - hi, 0.0), minf(p.y - lo, 0.0) + maxf(p.y - hi, 0.0))
+	if shift != Vector2.ZERO:
+		center += shift / px_per_m()
+		_dirty = true
+
+# ---------------------------------------------------------------- Bedienung
 
 func open() -> void:
+	zoom = 1
+	center = Vector2.ZERO
+	keep_player_in_view()
 	refresh()
-	_since_refresh = 0.0
 	is_open = true
 	visible = true
+	_prev_mouse_mode = Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE   # Ziehen und Mausrad brauchen den Zeiger
 
 func close() -> void:
 	is_open = false
 	visible = false
+	_drag = false
+	if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+		Input.mouse_mode = _prev_mouse_mode
+
+## Zoomstufe setzen; `anchor` (Pixel im Rahmen) bleibt am selben Weltpunkt (Mauszeiger oder Bildmitte).
+func set_zoom(z: int, anchor := Vector2(VIEW, VIEW) * 0.5) -> void:
+	z = clampi(z, ZOOMS[0], ZOOMS[-1])
+	if z == zoom:
+		return
+	var wp := view_to_world(anchor)
+	zoom = z
+	center = wp - (anchor / VIEW - Vector2(0.5, 0.5)) * extent()
+	keep_player_in_view()
+	_dirty = true
+
+func zoom_step(dir: int, anchor := Vector2(VIEW, VIEW) * 0.5) -> void:
+	var i := ZOOMS.find(zoom)
+	set_zoom(ZOOMS[clampi(i + dir, 0, ZOOMS.size() - 1)], anchor)
+
+## Bild um `d` Pixel verschieben (der Inhalt folgt dem Zeiger: nach rechts ziehen zeigt mehr vom Westen).
+func pan_px(d: Vector2) -> void:
+	center -= d / px_per_m()
+	keep_player_in_view()
+	_dirty = true
+
+func center_on_player() -> void:
+	if player != null:
+		center = Vector2(player.global_position.x, player.global_position.z)
+		_dirty = true
+
+func _gui_input(event: InputEvent) -> void:
+	if not is_open:
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		var local := mb.position - _frame_pos
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom_step(1, local)
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_step(-1, local)
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			_drag = mb.pressed
+		accept_event()
+	elif event is InputEventMouseMotion and _drag:
+		pan_px((event as InputEventMouseMotion).relative)
+		accept_event()
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not is_open or not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if event.physical_keycode == KEY_C or event.physical_keycode == KEY_HOME:
+		center_on_player()
+		get_viewport().set_input_as_handled()
+
+# ---------------------------------------------------------------- Zeichnen
 
 func refresh() -> void:
-	var marks := ExploreMap.markers(ruins, pois.discovered_ids if pois != null else {}, builder.pieces if builder != null else [], player.global_position if player != null else Vector3.ZERO, map)
-	marker_count = marks.size()
+	if map == null or field == null:
+		return
+	_marks = ExploreMap.markers(ruins, pois.discovered_ids if pois != null else {}, builder.pieces if builder != null else [], player.global_position if player != null else Vector3.ZERO, map)
+	marker_count = _marks.size()
 	_revealed_seen = map.revealed_count()
-	_tex.texture = ImageTexture.create_from_image(map.render(field, marks, player.yaw if player != null else 0.0, false))
+	_tex.texture = ImageTexture.create_from_image(map.render_region(field, center, extent(), RES, _marks))
+	_rendered_center = center
+	_rendered_zoom = zoom
+	_tex.position = Vector2.ZERO
+	_dirty = false
+	_since_render = 0.0
 
-## T102: Punkt folgt dem Spieler in Echtzeit; das Kartenbild selbst wird gedrosselt aufgefrischt, wenn sich die Aufdeckung aendert.
+## T102: Punkt folgt dem Spieler in Echtzeit. T172: Ausschnitt rueckt nach, Pfeiltasten verschieben; das Bild wird gedrosselt neu gerechnet, dazwischen wird
+## das alte Bild um den Versatz verschoben (sofortige Rueckmeldung beim Ziehen).
 func _process(delta: float) -> void:
 	if not is_open:
 		return
-	_since_refresh += delta
-	if _since_refresh >= REFRESH_S and map != null and map.revealed_count() != _revealed_seen:
+	var pan := Vector2(float(Input.is_physical_key_pressed(KEY_LEFT)) - float(Input.is_physical_key_pressed(KEY_RIGHT)),
+		float(Input.is_physical_key_pressed(KEY_UP)) - float(Input.is_physical_key_pressed(KEY_DOWN)))
+	if pan != Vector2.ZERO:
+		pan_px(pan * PAN_SPEED * delta)
+	keep_player_in_view()
+	_since_render += delta
+	if (_dirty and _since_render >= RERENDER_S) or (map != null and map.revealed_count() != _revealed_seen and _since_render >= 1.0):
 		refresh()
-		_since_refresh = 0.0
+	elif _rendered_zoom == zoom and _rendered_center != Vector2.INF:
+		_tex.position = (_rendered_center - center) * px_per_m()
 	_you.queue_redraw()
+	_place_edge_label()
 
-## Pixelposition des Spielers im Kartenbild (0..IMG).
-func player_px() -> Vector2:
-	if player == null or map == null:
-		return Vector2(-1, -1)
-	return map.px_of(player.global_position.x, player.global_position.z)
+## Bildversatz des gezeigten Kartenbilds gegen den aktuellen Ausschnitt (Pixel), fuer Pruefstaende.
+func image_offset() -> Vector2:
+	return _tex.position
 
-func _draw_you() -> void:
+## Laenge (m) und Pixel des Massstabsbalkens: 1 km bei 1x/2x, 250 m bei 4x/8x (kleinere Welten: 250 m / 100 m).
+func scale_bar() -> Dictionary:
+	var m := 1000.0 if zoom <= 2 else 250.0
+	if map != null and map.size_m < 3000.0:
+		m = 250.0 if zoom <= 2 else 100.0
+	return {"m": m, "px": m * px_per_m(), "text": ("%d km" % int(m / 1000.0)) if m >= 1000.0 else ("%d m" % int(m))}
+
+func _draw_overlay() -> void:
 	if player == null or map == null:
 		return
+	# Randlinie der Welt
+	var half := map.size_m * 0.5
+	var a := world_to_view(-half, -half)
+	var b := world_to_view(half, half)
+	_you.draw_rect(Rect2(a, b - a), Color(1.0, 0.95, 0.70), false, 2.0)
+	# Spieler
 	var p := player_px()
 	var red := Color(0.95, 0.15, 0.15)
 	var f := Vector2(-sin(player.yaw), -cos(player.yaw))
 	_you.draw_line(p + f * 6.0, p + f * 16.0, red, 2.0)
 	_you.draw_rect(Rect2(p - Vector2(6, 6), Vector2(12, 12)), Color.WHITE)
 	_you.draw_rect(Rect2(p - Vector2(5, 5), Vector2(10, 10)), red)
+	# Massstab unten links
+	var sb := scale_bar()
+	var o := Vector2(14, VIEW - 18)
+	_you.draw_rect(Rect2(o + Vector2(-4, -20), Vector2(float(sb["px"]) + 8.0, 26)), Color(0, 0, 0, 0.55))
+	_you.draw_line(o, o + Vector2(float(sb["px"]), 0), Color.WHITE, 3.0)
+	_you.draw_line(o + Vector2(0, -5), o + Vector2(0, 3), Color.WHITE, 2.0)
+	_you.draw_line(o + Vector2(float(sb["px"]), -5), o + Vector2(float(sb["px"]), 3), Color.WHITE, 2.0)
+	_you.draw_string(ThemeDB.fallback_font, o + Vector2(4, -6), str(sb["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+
+## "Rand der Welt" an die sichtbare Randlinie setzen (die dem Spieler naechste), ausgeblendet, wenn kein Rand im Bild ist.
+func _place_edge_label() -> void:
+	var half := map.size_m * 0.5
+	var a := world_to_view(-half, -half)
+	var b := world_to_view(half, half)
+	var p := player_px()
+	var best := {}
+	var bd := 1e9
+	for e in [["x", a.x], ["x", b.x], ["y", a.y], ["y", b.y]]:
+		var v: float = e[1]
+		if v < 10.0 or v > VIEW - 10.0:
+			continue
+		if e[0] == "x" and (v < 136.0 if v == a.x else v > VIEW - 136.0):
+			continue   # seitlich kein Platz fuer die Beschriftung neben der Linie (z. B. 1x): dann oben/unten
+		var d := absf((p.x if e[0] == "x" else p.y) - v)
+		if d < bd:
+			bd = d
+			best = {"axis": e[0], "v": v}
+	_edge_label.visible = not best.is_empty()
+	if best.is_empty():
+		return
+	var lw := 120.0
+	if best["axis"] == "x":
+		var outside_left: bool = float(best["v"]) == a.x
+		var x: float = float(best["v"]) + (-lw - 6.0 if outside_left else 6.0)
+		_edge_label.position = _frame_pos + Vector2(clampf(x, 4.0, VIEW - lw - 4.0), clampf(p.y - 10.0, 30.0, VIEW - 50.0))
+	else:
+		var outside_top: bool = float(best["v"]) == a.y
+		var y: float = float(best["v"]) + (-26.0 if outside_top else 6.0)
+		_edge_label.position = _frame_pos + Vector2(clampf(p.x - lw * 0.5, 4.0, VIEW - lw - 4.0), clampf(y, 4.0, VIEW - 50.0))

@@ -67,6 +67,7 @@ func _initialize() -> void:
 	var hud_img: Image = root.get_viewport().get_texture().get_image()
 	hud_img.save_png("res://renders/54_compass.png")
 	check("T71 Kompass sichtbar mit Karte", w.compass.visible, "Blick nach Osten: %s" % str(Compass.ticks(player.yaw).map(func(t): return t["label"])))
+	w.finds.visible = false   # T172: Fundbanner ("Verwitterte Karte gefunden") liegt mittig ueber dem Spielerpunkt der Pixelprobe
 	await key(KEY_M)
 	check("T71 M oeffnet die Karte", w.map_view.is_open and w.map_view.visible, "Marker: %d" % w.map_view.marker_count)
 	await frames(3)
@@ -93,7 +94,7 @@ func _initialize() -> void:
 	var img2: Image = root.get_viewport().get_texture().get_image()
 	img2.save_png("res://renders/81_map_live.png")
 	var red1 := red_center(img2)
-	var want: Vector2 = Vector2(60.0, 40.0) / w.terrain.config.size_m * float(ExploreMap.IMG)
+	var want: Vector2 = Vector2(60.0, 40.0) * w.map_view.px_per_m()   # T172: Massstab der Ansicht
 	check("T102 roter Punkt folgt dem Spieler bei offener Karte", red0.x >= 0.0 and red1.x >= 0.0 and ((red1 - red0) - want).length() < 3.0, "Bild %s -> %s (Soll Versatz %s)" % [str(red0), str(red1), str(want)])
 	await key(KEY_M)
 	check("T71 M schliesst die Karte", not w.map_view.is_open, "")

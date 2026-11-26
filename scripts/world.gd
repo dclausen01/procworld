@@ -523,6 +523,16 @@ func _build_hud() -> void:
 	map_view.pois = pois
 	map_view.builder = builder
 	map_view.player = player
+	minimap = Minimap.new()   # T172: Minimap am HUD (um den Spieler, 180 m Radius)
+	layer.add_child(minimap)
+	minimap.map = explore_map
+	minimap.field = terrain
+	minimap.player = player
+	minimap.ruins = ruins
+	minimap.pois = pois
+	minimap.builder = builder
+	minimap.position = Vector2(get_viewport().get_visible_rect().size.x - Minimap.SIZE - 24.0, 140.0)
+	minimap.visible = false
 	crosshair = Crosshair.new()   # T54: Fadenkreuz, Kind der HUD-Ebene (Foto blendet es aus)
 	layer.add_child(crosshair)
 	crosshair.setup(ui, builder, gathering, player)
@@ -600,6 +610,8 @@ func _process(delta: float) -> void:
 		explore_map.reveal(player.global_position.x, player.global_position.z)   # T71: Weg aufdecken
 		if compass != null:   # Guard: ohne HUD (Aufbau unvollstaendig, Pruefskripte) nicht jedes Bild einen Fehler werfen
 			compass.set_state(player.yaw, has_map())
+			if minimap != null:
+				minimap.visible = has_map() and not map_view.is_open   # T172
 		player.can_climb = hand != null and hand.owned.has(&"climbing")   # T78
 	if hand != null and player != null:   # T149: Schildzustand an die Kreaturen (lokal) und den Hub (pos "sh")
 		creatures.shield_up = hand.shield_up
@@ -730,6 +742,7 @@ var explore_map: ExploreMap
 var boats: Boats
 var compass: Compass
 var map_view: MapView
+var minimap: Minimap   ## T172
 
 func has_map() -> bool:
 	return pois != null and pois.funde.has(&"verwitterte_karte")

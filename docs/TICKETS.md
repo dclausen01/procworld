@@ -5402,7 +5402,7 @@ Abnahme:
 
 ### T170 — Umsetzung (Deltafluegel, 26.11.2026)
 - `Glider.build_model()`: Deltafluegel aus Dreiecksflaechen und Kaestchen (keine Textur).
-  - **Segel:** je Seite drei Dreieckssegel von der Nase zur geraden Hinterkante. Zwei Knicklinien heben das Segel um 0,22 und 0,20 m an (Woelbung). Drei Stoffthemen, die Vorderkante dunkler als der Saum. Beidseitig sichtbar.
+  - **Segel:** je Seite drei Dreieckssegel von der Nase zur geraden Hinterkante. Zwei Knicklinien heben das Segel um 0,22 und 0,20 m an (Woelbung). Drei Stofftoene, die Vorderkante dunkler als der Saum. Beidseitig sichtbar.
   - **Gestell:** Kiel, zwei Holme an der Vorderkante, ein Querholm (dunkles Holz). Steuerbuegel als Trapez 1,3 m unter dem Segel mit dunklem Haltegriff. Seitenflosse als Dreieck hinten oben.
 - **Masse:** Spannweite 3,2 m, Laenge 2,4 m von der Nase bis zum Kielende.
   - Die Fluegelspitzen liegen 20 % der Laenge vor dem Kielende, die gerade Hinterkante verbindet sie.
@@ -5512,6 +5512,46 @@ Abnahme (Messung):
   (Mitspieler-Marker).
 - Render `124_karte_zoom` (1×, 4×, am Rand).
 
+
+### T172 — Umsetzung (Karte zoombar, Minimap, 26.11.2026)
+- `MapView` neu gebaut.
+  - Fester Rahmen 512 px. Das Bild wird je Ausschnitt mit `ExploreMap.render_region()` gerechnet, mit 256 px Aufloesung und doppelt gezeigt, hoechstens alle 0,15 s.
+  - Zwischen zwei Rechnungen wird das alte Bild nur verschoben, so folgt das Ziehen sofort.
+- **Zoomstufen:**
+  - 1× zeigt die ganze Welt plus 8 % Rand ringsum. Nur so kann auch ein Spieler genau am Weltrand 8 % vom Bildrand entfernt sein.
+  - 2×, 4× und 8× halbieren jeweils den Ausschnitt.
+- **Bedienung:**
+  - Mausrad zoomt um den Punkt unter dem Zeiger.
+  - Linke Maustaste ziehen oder Pfeiltasten (320 px/s) verschieben.
+  - C oder Pos1 zentriert auf den Spieler.
+  - Bei offener Karte ist der Mauszeiger frei, beim Schliessen wird der alte Modus wiederhergestellt.
+- `keep_player_in_view()` laesst den Ausschnitt in jedem Bild nachruecken, sobald der Spielerpunkt naeher als 8 % am Rand liegt.
+- **Rand:**
+  - Ausserhalb der Welt wird offenes Wasser mit diagonaler Schraffur gezeichnet, dazu eine helle Randlinie.
+  - „Rand der Welt" steht an der dem Spieler naechsten sichtbaren Kante.
+  - Seitlich steht die Beschriftung nur, wenn daneben Platz ist, sonst oben oder unten.
+- **Massstab unten links:** 1 km (1×/2×) und 250 m (4×/8×) bei grossen Welten.
+  - Bei der heutigen 1,1-km-Welt waeren das 1 km = 390 px bei 1×, also fast der ganze Rahmen. Darum gilt unter 3 km Weltgroesse 250 m / 100 m.
+- **Neu: `Minimap` (HUD, rechts oben unter dem Kompass, 150 px):**
+  - Sichtbar mit der Verwitterten Karte und nur bei geschlossener grosser Karte.
+  - Immer um den Spieler zentriert, Radius 180 m, Norden oben. Ausserhalb der Welt dieselbe Schraffur.
+  - Unaufgedecktes bleibt dunkel.
+  - Neu gerechnet alle 0,5 s oder nach 8 m Weg.
+- Pruefung `tools/map_zoom_check.sh` (Seed 1337, ganze Welt aufgedeckt, 9 Pruefungen, rc=0):
+  - **Spieler am Weltrand, 20 Punkte (alle 5 % Umfang):** kleinster Abstand zum Bildrand **0,081** der Bildbreite bei 1× und **0,080** bei 8×. Bei 8× startet der Ausschnitt jeweils woanders, die Karte muss nachruecken.
+  - **Zoom per Pixelprobe zweier Bau-Marker, 300 m auseinander:** 118 / 234 / 470 px, also **1,983× / 3,983×**. Bei 1× liegt die ganze Welt im Bild.
+  - **Ziehen 100 px:** 100,0 px.
+  - **Pfeiltasten 0,5 s:** 115 px.
+  - **C:** 0,00 px von der Bildmitte.
+  - **Rand:** 43 090 Schraffurpixel, „Rand der Welt" mit 267 hellen Schriftpixeln.
+  - **Massstab:** 1× 250 m = 98 px, 4× 100 m = 156 px, 8× 100 m = 313 px.
+  - **Minimap:** Punkt an allen 20 Randpunkten in der Mitte (kleinster Abstand 75 px von 150). Im Landesinnern Radius **180,0 m** aus der Laufzeit, Bildmitte = Spieler.
+- **Angepasst:**
+  - `run_tests` T102 und `map_check` T102 rechnen jetzt mit dem Massstab der Ansicht (`px_per_m`).
+  - `map_check` blendet vor der Pixelprobe das Fundbanner „Verwitterte Karte gefunden" aus. Es lag mittig genau ueber dem Spielerpunkt (Befund: auch im Spiel verdeckt das Banner die ersten 3 s nach dem Fund die Kartenmitte).
+- `map_check`, `ruin_hint_check`, `test.sh` und `tree_check` rc=0.
+- `mp_check` rc=1 nur mit dem bekannten, schon vor diesem Ticket roten Punkt „[a] Chat von B angekommen". Der Mitspieler-Marker ist unberuehrt.
+- Render `124_karte_zoom` (1×, 4×, am Ostrand 4×) und `124_minimap_hud`.
 
 ## T173 — Der Drache wird wie das Boot behandelt: Shift+E aufnehmen, Ablegen im Gepäck
 

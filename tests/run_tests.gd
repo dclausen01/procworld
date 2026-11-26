@@ -7686,15 +7686,15 @@ func _test_map_live_marker() -> void:
 		var q := mv.player_px()
 		worst_jump = maxf(worst_jump, q.distance_to(prev))
 		prev = q
-		if q.distance_to(em.px_of(p.global_position.x, p.global_position.z)) > 0.001:
+		if q.distance_to(mv.world_to_view(p.global_position.x, p.global_position.z)) > 0.001:   # T172: Ansicht mit Zoom/Ausschnitt
 			consistent = false
 	var moved_m := Vector2(p.global_position.x - sp.x, p.global_position.z - sp.y).length()
 	var moved_px := prev.distance_to(start)
-	var want_px := moved_m / f.config.size_m * ExploreMap.IMG
+	var want_px := moved_m * mv.px_per_m()   # T172: Massstab der Ansicht (1x: ganze Welt plus 8 % Rand)
 	_expect(moved_m > 3.0 and absf(moved_px - want_px) < 0.5 and consistent, "T102: Punkt %.2f px, Spielerweg %.1f m = %.2f px" % [moved_px, moved_m, want_px])
-	_expect(worst_jump <= ExploreMap.IMG * 0.2, "T102: groesster Sprung %.2f px je Bild" % worst_jump)
+	_expect(worst_jump <= MapView.VIEW * 0.2, "T102: groesster Sprung %.2f px je Bild" % worst_jump)
 	_expect(mv._revealed_seen != seen0 and mv._revealed_seen == em.revealed_count(), "T102: Kartenbild nicht aufgefrischt (%d gegen %d)" % [mv._revealed_seen, em.revealed_count()])
-	print("INFO T102: 3 s Laufen %.1f m = %.2f px (Soll %.2f), groesster Sprung %.2f px/Bild (Grenze %.0f), Aufdeckung %d -> %d Zellen" % [moved_m, moved_px, want_px, worst_jump, ExploreMap.IMG * 0.2, seen0, mv._revealed_seen])
+	print("INFO T102: 3 s Laufen %.1f m = %.2f px (Soll %.2f), groesster Sprung %.2f px/Bild (Grenze %.0f), Aufdeckung %d -> %d Zellen" % [moved_m, moved_px, want_px, worst_jump, MapView.VIEW * 0.2, seen0, mv._revealed_seen])
 	mv.queue_free()
 	p.queue_free()
 
