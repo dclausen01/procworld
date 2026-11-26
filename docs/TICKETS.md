@@ -5836,3 +5836,42 @@ Zu tun:
 - **Behoben in der Pruefung:** Mit Hub laeuft die lokale Uhr im Spieltempo mit (wie im Spiel); ohne Hub bleibt sie stehen. Die Grenze ist unveraendert 0,2 % auf **allen** Pony-Pixeln.
 - **Ergebnis:** lokal 0,000 % / 0,000 %, Hub **0,000 % / 0,000 %** (gerittenes Pony und Nachbarn je 0 Wechsel).
 - Die Messung zeigt die Zuordnung (gerittenes Pony / andere) und die Uhrspruenge je Probe weiter im Bericht. Dafuer zeichnet der Pruefstand-Schalter `Ponies.test_only` nur ein Pony.
+
+
+# M28 — Wintereis und Spickzettel-Feinschliff (Dennis, 26.11.2026)
+
+## T175 — Zugefrorene Seen im tiefsten Winter
+
+Winter ist Tag 9–12 des Jahres (3 Tage × 60 min). **Die Seen frieren ab Jahrestag 10,5
+zu und tauen bei 12,0 wieder auf — also 1,5 Tage**, genau wie gewünscht.
+
+- Nur **Binnenseen** (die Seen aus T99), **nicht** das Meer und nicht Flüsse.
+- Oberfläche: Eistextur statt Wasser (bläulich-weiß, matt, keine Wellen, keine
+  Spiegelung), Kante am Ufer als dünne Bruchlinie.
+- **Begehbar:** Eis trägt den Spieler, keine Schwimmbewegung, keine Kälteschäden
+  (das kalte Wasser aus T160 gilt nur für offenes Wasser).
+- **Rutschen:** Auf dem Eis ist die Reibung niedrig — beim Loslassen der Taste rutscht
+  man **2,0–3,0 m** weiter, bevor man steht. Stehenbleiben aus dem Stand ergibt
+  **0 m** (Gegenprobe). Drehen ist träge.
+- **Ponys bleiben vom Eis:** Am Ufer „Das Pony traut dem Eis nicht" — kein Aufsteigen,
+  kein Reiten auf dem Eis (billiger als Ponys rutschen zu lassen und passt zur Welt).
+- Abnahme: Zufrieren bei 10,5 und Auftauen bei 12,0 (Uhr gestellt, Pixelprobe der
+  Seefläche vorher/nachher), Rutschstrecke **2,0–3,0 m** bei vollem Gehtempo gemessen,
+  **0,0 m** aus dem Stand, kein Kälteschaden auf dem Eis (Herzen unverändert nach 30 s),
+  Meer bleibt offen (Gegenprobe), Pony abgelehnt mit Meldung.
+- Render `127_eis` (See zugefroren, Spieler darauf).
+
+## T176 — Spickzettel: Hinweis abschaltbar, Trennlinien
+
+- Neuer Haken im F1-Menü: **„Hinweis in der Mitte"**, **Standard an**. Aus heißt:
+  der Text „E — Pony füttern" usw. in der Bildmitte verschwindet. Die Tasten
+  **funktionieren weiter** (nur die Anzeige geht aus), und E bleibt beim
+  Angeschauten (T171-Vermittler unberührt).
+- Einstellung **je Spieler** in der Spieler-Konfiguration, nie über das Netz
+  (wie „Tasten-Hinweise" und „Funde melden").
+- **Trennlinien** zwischen den Einträgen des F1-Menüs (dünne Linie, volle Breite,
+  etwas Luft darüber und darunter), damit die Blöcke optisch getrennt sind.
+- Abnahme: Haken aus → **0 Pixel** Hinweis in der Bildmitte, aber E wirkt weiter
+  (Gegenprobe: Pony füttern klappt, Flachs sinkt); Haken an → Hinweis wieder da;
+  nach Neustart erhalten; Trennlinien zählbar (mindestens so viele Linien wie
+  Gruppen, Pixelprobe), Layout ohne Überlappung (kein Text auf der Linie).
