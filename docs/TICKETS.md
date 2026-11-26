@@ -6295,3 +6295,33 @@ bezahlt wird mit **Stein** (und Holz für Schalung).
   - **Steinpfeiler** trägt gestapelte Wand (Support-Prüfung wie bei Wänden).
   - Bildzeit-Delta gegenüber vorher **< 3 %**; Render `132_steinbau` (Tor aus Pfeilern,
     Zinnenmauer, Rundbogen-Fenster, Grat).
+
+
+### T178 — Nachtrag (26.11.2026): der Prüfstein trifft den Fehler nicht
+
+Die Zahlen (`deer_check`, 5 min, 10 Rehe, wiederholtes Scheuchen zum See):
+
+```
+Zeitanteil innerhalb 10 m vom Ufer:   alt 92 %  → neu 70 %
+mittlerer Uferabstand (letzte 60 s):  alt 4,1 m → neu 9,5 m
+groesste Entfernung vom ersten Ort:   alt 38 m  → neu 18,5 m
+untaetig laenger als 20 s am Ufer:    alt 0     → neu 0      ← aussagelos!
+```
+
+Die Ratsche ist weg (kein Reihen mehr, 38 → 18,5 m) und der Uferanteil sinkt — aber
+**70 % der Zeit am Ufer** ist noch nicht das Verhalten, das Dennis beschrieben hat, und
+der Prüfstein „20 s untätig" war **auch im alten Stand 0**: er kann den Fehler gar nicht
+zeigen. Ein grüner Haken, der den Fehlerfall nicht anfasst, zählt nicht.
+
+Zu tun:
+- **Der echte Fall ist die Drift ohne Spieler:** 10 Rehe, **5 Minuten ohne Spieler in der
+  Nähe** (Spieler 500 m entfernt, steht still). Gemessen wird der mittlere Uferabstand
+  über die Zeit. Forderung: **Drift ≤ 2 m** über 5 Minuten und **kein Reh**, das seine
+  letzten 120 s vollständig innerhalb 10 m der Uferlinie verbringt.
+- **Gegenprobe alt gegen neu** in genau diesem Lauf (der alte Stand muss messbar
+  schlechter sein — sonst ist die Messung wieder aussagelos).
+- **Wanderlauf erklären:** In der Gegenprobe (Flucht vom See weg) ist der mittlere
+  Uferabstand von 25,6 m auf 12,2 m **gesunken** — das ist eine Verschlechterung und
+  braucht eine Ursache (größerer Streifradius? Revier zu nah am Wasser gesetzt?), nicht
+  nur eine Zahl im Bericht.
+- Der 20-s-Prüfstein bleibt als Zusatz, aber nicht als Hauptkriterium.
