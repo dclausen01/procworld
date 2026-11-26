@@ -5975,6 +5975,30 @@ zu und tauen bei 12,0 wieder auf — also 1,5 Tage**, genau wie gewünscht.
   Gruppen, Pixelprobe), Layout ohne Überlappung (kein Text auf der Linie).
 
 
+### T176 — Umsetzung (Spickzettel, 26.11.2026)
+- **Haken „Hinweis in der Mitte“** im F1-Menue, unter „Tasten-Hinweise im HUD“ und „Funde melden“.
+  - Neue Spieler-Einstellung `center_hint`, Standard an, in der Spieler-Datei `world_cfg.json`, nie ueber das Netz.
+  - Aus blendet nur das Hinweis-Label des E-Vermittlers (T171) aus. Der Vermittler entscheidet weiter, E und Shift+E wirken beim Angeschauten wie bisher.
+- **Trennlinien:**
+  - Zwischen allen Eintraegen (Steuerung, Anzeigen, Meldungen) und vor jeder Gruppe eine duenne Linie (1 px, grau, 75 % deckend) ueber die volle Spaltenbreite.
+  - Die Trennzeile ist 14 px hoch, mit Luft ober- und unterhalb.
+  - Insgesamt 120 Linien.
+- **Nachgetragen in der Tafel** (`cheat_sheet_check` war rot):
+  - Die Kartentasten aus T172 (Mausrad, Ziehen, Pfeile, C / Pos1). Den Lauf dieser Pruefung hatte ich bei T172 versaeumt.
+  - Die Meldungen aus T174/T175: „Archipel …“, „Speichern geht erst wieder im Heimat-Archipel“, „Das Pony traut dem Eis nicht“, dazu die zwei Hinweise zum gesperrten Wechsel.
+  - Unter „Anzeigen“: Hinweis unter dem Fadenkreuz, Umrisse am Horizont, Eis auf den Seen.
+- Pruefung `tools/center_hint_check.sh` (eigene Einstellungsdatei, 10 Pruefungen, rc=0):
+  - **Vorgabe:** an.
+  - **Hinweis an:** „E — Pony fuettern (1 Flachs)“, **3033 Pixel**.
+  - **Haken aus** ueber die CheckBox: **0 Pixel**. Gemessen im Rechteck der Hinweiszeile gegen dasselbe Bild mit ausgeblendetem Label, Tiere, Gras und Wasser angehalten.
+  - **E wirkt weiter:** echte E-Taste, Gaben 0 → 1, Flachs 5 → 4.
+  - **Nach Neustart** (Datei neu gelesen): aus, Datei `{"center_hint": false}`. Das F1-Menue zeigt den Haken aus.
+  - **Haken wieder an:** 3033 Pixel.
+  - **Trennlinien:** 17 ganz im Bild, alle 17 per Pixelprobe als Linie erkannt (≥ 4 Gruppen).
+  - **Keine Ueberlappung:** 0 Linien mit Schriftpixeln, 0 Ueberschneidungen mit Text-Rahmen.
+- `cheat_sheet_check` rc=0. Ebenfalls rc=0: `test.sh`, `tree_check`, `interact_check`, `modal_check`.
+- Render `131_spickzettel_linien`.
+
 ## T177 — Rauchfahne über der Werkstatt (Dennis: „Gute Idee!")
 
 Die Werkstatt-Ruine (Zimmermannsplan) ist pro Welt **einmal** vorhanden, steht auf

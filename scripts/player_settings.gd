@@ -3,7 +3,7 @@ extends RefCounted
 
 ## T157-Ergaenzung: Einstellungen gehoeren zum Spieler (nicht zum Spielstand), liegen in user://world_cfg.json und gelten sofort ohne Neustart. Im Koop lokal:
 ## nichts davon geht ans Netz. Wer einen Wert braucht, liest ihn im Moment der Verwendung (get_bool), damit eine Aenderung sofort greift.
-const DEFAULTS := {"hud_hints": true, "find_banner": true}
+const DEFAULTS := {"hud_hints": true, "find_banner": true, "center_hint": true}   ## T176: center_hint = Hinweis des E-Vermittlers in der Bildmitte
 
 const DEFAULT_PATH := "user://world_cfg.json"
 

@@ -6,6 +6,8 @@ extends CanvasLayer
 ##  - jedes in scripts/*.gd behandelte KEY_* muss in KEYS unter "codes" stehen,
 ##  - jede feste Meldung (notice.emit / _toast / flash / message / reason / announce) muss von einem MESSAGES-Eintrag ("match" = fester Textteil) gedeckt sein,
 ##  - beide Haken (PlayerSettings "hud_hints", "find_banner") stehen in der Tafel, und die HUD-Zeile wird nirgends fest sichtbar gesetzt.
+## T176: dritter Haken "Hinweis in der Mitte" (PlayerSettings "center_hint", Standard an): blendet nur den Hinweis des E-Vermittlers aus. Zwischen allen Eintraegen
+## (und vor jeder Gruppe) eine duenne Trennlinie ueber die volle Breite mit Luft darueber und darunter (HSeparator "Sep").
 ## Fehlt etwas, wird der Test rot und nennt es. Die Tafel veraltet so nicht stillschweigend.
 
 const KEYS := [
@@ -24,6 +26,7 @@ const KEYS := [
 	{"keys": "F", "text": "Modul unter dem Fadenkreuz aufnehmen und verschieben (Baumodus)", "codes": ["KEY_F"]},
 	{"keys": "T", "text": "Chat (nur mit Hub), Enter sendet", "codes": ["KEY_T"]},
 	{"keys": "M", "text": "Karte", "codes": ["KEY_M"]},
+	{"keys": "In der Karte: Mausrad, Ziehen, Pfeile, C / Pos1", "text": "Zoomen (1x bis 8x), Ausschnitt verschieben, auf dich zentrieren", "codes": ["KEY_C", "KEY_HOME", "KEY_LEFT", "KEY_RIGHT", "KEY_UP", "KEY_DOWN"]},
 	{"keys": "N", "text": "Ton an / aus (bei einer Abstimmung: Nein)", "codes": ["KEY_N"]},
 	{"keys": "J", "text": "Bei einer Weltregie-Abstimmung: Ja", "codes": ["KEY_J"]},
 	{"keys": "F1", "text": "Diese Tafel", "codes": ["KEY_F1"]},
@@ -49,6 +52,9 @@ const SCREEN := [
 	{"name": "Hand unten rechts", "text": "[Q] zeigt, was du in der Hand haelst."},
 	{"name": "Tasten-Hinweise (oben rechts)", "text": "Die Zeile mit den wichtigsten Tasten; unten in dieser Tafel abschaltbar."},
 	{"name": "Fund-Hinweis (Mitte)", "text": "Grosse Schrift: etwas gefunden (Fundstueck, Gipfel, neue Stufe); unten abschaltbar."},
+	{"name": "Hinweis unter dem Fadenkreuz", "text": "Was E (und Shift+E) beim Angeschauten tun; oben in dieser Tafel abschaltbar - die Tasten wirken dann trotzdem."},
+	{"name": "Umrisse am Horizont", "text": "Ein Nachbar-Archipel: blass ab 3,5 km Abstand, ab 1,2 km steht seine echte Kueste."},
+	{"name": "Eis auf den Seen", "text": "Im tiefsten Winter (Jahrestag 10,5 bis 12) tragen die Seen; man rutscht 2 - 3 m nach, kein Kaelteschaden auf dem Eis. Das Meer friert nie."},
 ]
 
 ## "match": fester Textteil der Meldung (ohne Platzhalter), "text": was sie bedeutet.
@@ -83,6 +89,11 @@ const MESSAGES := [
 	{"match": "Das Pony braucht erst einen Flachs", "text": "Der Futterzaehler sinkt um 1 je 10 Minuten; Aufsteigen geht ab 3. Ein bis zwei Flachs genuegen - keine neue Fuenf-Runde."},
 	{"match": "Das Pony ist erschrocken", "text": "Nach einem Werkzeugtreffer haelt auch ein zahmes Pony 60 s Abstand. Es bleibt zahm."},
 	{"match": "Aufgestiegen", "text": "Du reitest; E steigt ab."},
+	{"match": "Das Pony traut dem Eis nicht", "text": "Ponys gehen nicht aufs Eis der zugefrorenen Seen; aufsteigen geht am Ufer."},
+	{"match": "Archipel", "text": "Du bist in einen anderen Archipel uebergesetzt (Gitterlage, z. B. 1 / 0); der alte Archipel steht dahinter als Umriss."},
+	{"match": "Speichern geht erst wieder im Heimat-Archipel", "text": "Ausserhalb des Heimat-Archipels wird (noch) nicht gespeichert; kehre zum Speichern zurueck."},
+	{"match": "Im Koop kommt die Ueberfahrt", "text": "Im Koop setzt nur die ganze Gruppe ueber (kommt noch)."},
+	{"match": "Erst absteigen bzw. landen", "text": "Im Sattel oder im Flug wechselt der Archipel nicht."},
 	{"match": "Abgestiegen", "text": "Das Pony bleibt stehen, wo du abgestiegen bist."},
 	{"match": "Du traegst schon ein Boot", "text": "Nur ein Boot im Gepaeck."},
 	{"match": "Boot abgesetzt", "text": "Das Boot liegt im Wasser; E steigt ein."},
@@ -141,11 +152,15 @@ const MESSAGES := [
 
 const TICK_HUD := "Tasten-Hinweise im HUD"
 const TICK_FINDS := "Funde melden"
+const TICK_CENTER := "Hinweis in der Mitte"
+const SEP_COLOR := Color(0.62, 0.62, 0.70, 0.75)
+const SEP_GAP := 14   ## Hoehe der Trennzeile (Luft ober- und unterhalb der 1-px-Linie)
 
 var ui: GameUi
 var _root: Control
 var _hud_check: CheckBox
 var _find_check: CheckBox
+var _center_check: CheckBox
 var _scroll: ScrollContainer
 var _left: Control
 var _right: Control
@@ -209,12 +224,25 @@ func _build() -> void:
 	_find_check.button_pressed = PlayerSettings.get_bool("find_banner")
 	_find_check.toggled.connect(func(on): PlayerSettings.set_bool("find_banner", on))
 	_left.add_child(_find_check)
+	_center_check = CheckBox.new()
+	_center_check.name = "TickCenterHint"
+	_center_check.text = TICK_CENTER
+	_center_check.add_theme_font_size_override("font_size", fs)
+	_center_check.button_pressed = PlayerSettings.get_bool("center_hint")
+	_center_check.toggled.connect(func(on): PlayerSettings.set_bool("center_hint", on))
+	_left.add_child(_center_check)
+	_sep(_left)
 	_head(_left, "Steuerung", fs + 2)
-	for k: Dictionary in KEYS:
-		_row(_left, k["keys"], k["text"], fs)
+	for i in KEYS.size():
+		if i > 0:
+			_sep(_left)
+		_row(_left, KEYS[i]["keys"], KEYS[i]["text"], fs)
+	_sep(_left)
 	_head(_left, "Anzeigen", fs + 2)
-	for a: Dictionary in SCREEN:
-		_row(_left, a["name"], a["text"], fs)
+	for i in SCREEN.size():
+		if i > 0:
+			_sep(_left)
+		_row(_left, SCREEN[i]["name"], SCREEN[i]["text"], fs)
 	# rechte Spalte: Meldungen (scrollt, damit nichts abgeschnitten wird)
 	_scroll = ScrollContainer.new()
 	_scroll.name = "MessagesScroll"
@@ -226,10 +254,26 @@ func _build() -> void:
 	_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_right)
 	_head(_right, "Meldungen und was sie bedeuten", fs + 2)
+	var first := true
 	for m: Dictionary in MESSAGES:
 		if str(m["text"]) == "":
 			continue
+		if not first:
+			_sep(_right)
+		first = false
 		_row(_right, str(m["match"]).strip_edges() if str(m["match"]).length() > 2 else "(%s)" % m["match"], m["text"], fs)
+
+## T176: duenne Trennlinie ueber die volle Spaltenbreite, SEP_GAP hoch (Luft ober- und unterhalb).
+func _sep(parent: Control) -> void:
+	var s := HSeparator.new()
+	s.name = "Sep"
+	var line := StyleBoxLine.new()
+	line.color = SEP_COLOR
+	line.thickness = 1
+	s.add_theme_stylebox_override("separator", line)
+	s.add_theme_constant_override("separation", SEP_GAP)
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(s)
 
 func _head(parent: Control, t: String, size: int) -> void:
 	var l := Label.new()
@@ -263,6 +307,7 @@ func set_open(open: bool) -> void:
 		Modals.open(&"cheat_sheet")
 		_hud_check.set_pressed_no_signal(PlayerSettings.get_bool("hud_hints"))   # Anzeige angleichen, nichts schreiben
 		_find_check.set_pressed_no_signal(PlayerSettings.get_bool("find_banner"))
+		_center_check.set_pressed_no_signal(PlayerSettings.get_bool("center_hint"))
 		_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	else:
 		Modals.close(&"cheat_sheet")

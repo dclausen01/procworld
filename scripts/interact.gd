@@ -123,7 +123,7 @@ func _process(_delta: float) -> void:
 	resolve()
 	if _label != null:
 		_label.text = hint
-		_label.visible = hint != ""
+		_label.visible = hint != "" and PlayerSettings.get_bool("center_hint")   # T176: nur die Anzeige ist abschaltbar, E/Shift+E wirken weiter
 
 ## Taste ausloesen (auch aus Pruefstaenden): fuehrt den Gewinner der Taste aus. true, wenn etwas geschah.
 func press(shift: bool) -> bool:
