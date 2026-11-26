@@ -242,7 +242,7 @@ func _process(_delta: float) -> void:
 	_update_flight_model(_delta)
 	if player.gliding:
 		# Windabdrift und Gleitzahl (Windstein 1,5x) laufend setzen
-		var drift := Weather.CLOUD_DIR.normalized() * WIND_DRIFT * (weather.wind if weather != null else 0.0)
+		var drift := (weather.wind_dir if weather != null else Weather.CLOUD_DIR.normalized()) * WIND_DRIFT * (weather.wind if weather != null else 0.0)   # T177: eine Quelle
 		player.glide_wind = drift
 		player.glide_sink_factor = 1.0 / WindGauge.glide_factor(inventory)
 		_label.visible = true

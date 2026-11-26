@@ -6075,6 +6075,34 @@ Deshalb bekommt sie eine **dünne Rauchfahne**:
   (Δ < 3 %); Render `128_rauchfahne`.
 
 
+### T177 — Umsetzung (Rauchfahne, 26.11.2026)
+- **`SmokePlume`** ueber der Werkstatt-Ruine (Zimmermannsplan) des geladenen Segments:
+  - 3 Schwaden aus je 9 weichen, zur Kamera gedrehten Flocken.
+  - Jede steigt in 14 s von der Dachhoehe (3,5 m) bis **18 m** darueber, wird dabei breiter (2,4 → 8,4 m) und blasser.
+  - Sie treibt in Windrichtung, oben 2 m plus 9 m × Windstaerke weit.
+  - Unbeleuchtet, ohne Nebel, mit eigener leichter Dunstung. Kein Schatten, keine Kollision, kein Licht, kein Ton.
+  - Sie bleibt nach dem Nehmen des Plans.
+  - Beim Segmentwechsel wird sie mit dem Segment ab- und an der Werkstatt des neuen Segments aufgebaut.
+- **Sichtweite:** Die Fahne blendet sich jenseits von **650 m** (Abstand der aktiven Kamera zum Fuss) selbst aus.
+  - Die Sichtbereich-Regel der Engine (`visibility_range_end`) liess bei 700 m noch Pixel stehen.
+- **Wind:** Das bestehende Windsystem hat nur eine *Staerke*, die Richtung war fest (`Weather.CLOUD_DIR`).
+  - Neu `Weather.wind_dir` als **eine** Quelle fuer Wolken, Drachen-Abdrift, Windpfeil und Rauch, vorbelegt mit derselben Richtung. Im Spiel aendert sich nichts.
+  - Die Pruefung dreht sie fuer den Vergleich zweier Windrichtungen.
+- Pruefung `tools/smoke_check.sh` (kleine Welt, Seed 1337, 9 Pruefungen, rc=0):
+  - **600 m: 69 Pixel** ueber dem Horizont.
+    - Die Werkstatt liegt in einer Senke. Die Sichtlinie zur Fahnenmitte liegt nur 3,1 m ueber dem Gelaende, Huegel verdecken den unteren Teil.
+    - Drei Laeufe gleich.
+  - **700 m: 0 Pixel.**
+    - Gezaehlt wird nur, wo zwei Bilder ohne Fahne gleich sind. Gras, Wasser und Tiere stehen dabei still. Rauschen der Probe 0 Pixel.
+  - **Windrichtung:** quer nach rechts gegen links → Schwerpunkt der Fahne 30,8 px auseinander, zur Windseite.
+  - **Bildzeit:** Renderzeit des Viewports, je 48 Bilder in abwechselnden Bloecken.
+    - Δ 2,1 % bei einem Grundrauschen der Messung von 2,2 % (Gegenprobe aus/aus). Vorherige Laeufe Δ 1,7 / 0,3 / 0,5 %.
+    - Unter llvmpipe dauert ein Bild hier ~800 ms. Die Fahne kostet nichts Messbares.
+  - **Plan genommen:** Fahne bleibt.
+  - **Nach dem Wechsel nach B:** genau eine Fahne, an der Werkstatt von B.
+- `test.sh`, `tree_check`, `glider_check`, `glider_flight_check`, `windstone_check`, `cloud_check`, `cheat_sheet_check`, `segments_check` rc=0.
+- Render `128_rauchfahne`: oben 100 m mit freier Sicht und 600 m, unten 600 m vergroessert.
+
 ### T174 Etappe 2 — Nachtrag (26.11.2026): die Silhouette ist nicht gemessen
 
 `segments_check` prüft nur die Daten (Module, Fundstücke, Aufdeckung, RSS 1,01×/1,03×,

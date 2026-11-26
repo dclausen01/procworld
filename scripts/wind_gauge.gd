@@ -35,7 +35,7 @@ func _process(_delta: float) -> void:
 		return
 	strokes = strokes_for(weather.wind)
 	# Weltrichtung des Windes (x, z) -> Winkel gegen "vorwaerts": Blick yaw 0 schaut nach -Z; positive Yaw dreht nach links
-	var wd := Weather.CLOUD_DIR.normalized()
+	var wd: Vector2 = weather.wind_dir   # T177: eine Quelle (Vorgabe CLOUD_DIR)
 	var world_ang := atan2(wd.x, -wd.y)        # 0 = nach -Z, wachsend nach +X (rechts)
 	arrow_angle = wrapf(world_ang + player.yaw, -PI, PI)
 	queue_redraw()

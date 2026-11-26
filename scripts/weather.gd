@@ -52,6 +52,8 @@ var rain := 0.0
 var snow := 0.0
 ## Windstaerke 0..1 (T51): treibt den Wolkenzug. Aus dem Modell, solange die Zeit laeuft und das Wetter frei ist; sonst `forced_wind`.
 var wind := 0.3
+## T177: Windrichtung (x, z, Einheitsvektor) - eine Quelle fuer Wolken, Drachen, Windpfeil und Rauchfahne. Fest wie bisher (CLOUD_DIR); Pruefstaende drehen sie.
+var wind_dir := CLOUD_DIR.normalized()
 var forced_wind := 0.3
 var cloud_offset := Vector2.ZERO   ## Wolkenmuster-Verschiebung in m (Echtzeit-Zug)
 ## Erzwungener Zustand, wenn die Zeit steht (Tests/Renders). Standard: klar.
@@ -140,7 +142,7 @@ static func wind_at(seed_v: int, th: float, cloud_v: float = 0.0) -> float:
 
 ## Wolkenmuster um `dt` Echtsekunden weiterziehen (Windstaerke `wind`).
 func advance_clouds(dt: float) -> void:
-	cloud_offset += CLOUD_DIR.normalized() * (CLOUD_SPEED_MIN + CLOUD_SPEED_WIND * wind) * dt
+	cloud_offset += wind_dir * (CLOUD_SPEED_MIN + CLOUD_SPEED_WIND * wind) * dt
 
 func force_wind(v: float) -> void:
 	forced_wind = clampf(v, 0.0, 1.0)

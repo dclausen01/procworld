@@ -215,6 +215,8 @@ func _exit_tree() -> void:
 	Creatures._eye_sh = null
 	Creatures._bar_sh = null
 	Silhouette._shader = null
+	SmokePlume._shader = null   # T177
+	SmokePlume._tex = null
 
 ## T174 Etappe 3: Landmaske des Segments ij fuer die Karte (Silhouette.GRID^2, 1 = Land) oder leer, solange der Thread rechnet (startet ihn beim ersten Aufruf).
 func outline_mask(ij: Vector2i) -> PackedByteArray:

@@ -104,6 +104,7 @@ func _ready() -> void:
 	_build_camera()
 	_build_moon()
 	_build_time_of_day()
+	_make_smoke()   # T177
 
 	var args := OS.get_cmdline_user_args()
 	var at := args.find("--render")
@@ -389,10 +390,11 @@ func segment_unload() -> void:
 	pois.clear_world()
 	gathering.clear_world()
 	_lap("ablegen_module")
-	for n: Node in [creatures, wildlife, ponies, vegetation, flowers, lakes_node, terrain]:
+	for n: Node in [creatures, wildlife, ponies, vegetation, flowers, lakes_node, terrain, smoke]:
 		if n != null and is_instance_valid(n):
 			remove_child(n)
 			n.free()
+	smoke = null
 	water_materials.erase(_lake_mat)
 	_lake_mat = null
 	ruins = null
@@ -538,6 +540,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 		if n != null:
 			n.terrain = terrain
 	feedback.vegetation = vegetation
+	_make_smoke()   # T177: Rauchfahne ueber der Werkstatt dieses Segments
 	summit.rebuild(terrain, parts.get("summit", {}))
 	windstone.rebuild(terrain, parts.get("summit", {}))
 	_lap("gipfel")
@@ -667,6 +670,17 @@ static func _ice_edge(lakes: Node3D) -> MeshInstance3D:
 	node.material_override = m
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return node
+
+## T177: Rauchfahne ueber der Werkstatt-Ruine des geladenen Segments (nur dort; bleibt nach dem Nehmen des Plans).
+var smoke: SmokePlume
+func _make_smoke() -> void:
+	var ws := SmokePlume.workshop_of(ruins)
+	if ws.is_empty():
+		return
+	smoke = SmokePlume.new()
+	smoke.weather = weather
+	smoke.position = ws["pos"]
+	add_child(smoke)
 
 ## T166: Beute an der Todesstelle (lokal; im Hub-Betrieb kommt die Kennung mit der Todesmeldung chit).
 func _creature_loot(i: int, killed: bool, pos: Vector3) -> void:
