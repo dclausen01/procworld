@@ -41,6 +41,11 @@ const EYE_BLEND := 6.0
 const BODY_RADIUS := 0.3
 ## Höhe, bis zu der man auf selbstgebaute Böden steigt (ohne Sprung).
 const STEP_UP := 0.6
+const STAIR_DESCENT := 1.5    ## T184: hoechste Sinkgeschwindigkeit ueber einer Treppe (m/s)
+const STAIR_STEP_MAX := 0.4   ## T184: ... und hoechstens so viel je Bild
+const STAIR_GAP := 0.45       ## T184: Luft zwischen Treppe und Lochrand (0,4 m, ceiling_hole) zaehlt mit - sonst faellt man neben der Treppe durch
+const STAIR_WALK := 1.6       ## T184: waagerecht hoechstens so schnell, solange man ueber der Treppe noch absinkt (Neigung 3 m auf 3,6 m)
+var _stair_lag := 0.0         ## T184: so weit schwebt man gerade ueber der Treppe (Absinken laeuft)
 
 var terrain: HeightField
 var camera: Camera3D
@@ -346,10 +351,14 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 		if jumped and not in_water:
 			velocity.y = JUMP_SPEED
 		velocity.y -= GRAVITY * delta
-	_move_horizontal(Vector2(velocity.x, velocity.z) * delta)
+	var hv := Vector2(velocity.x, velocity.z)
+	if _stair_lag > 0.02 and hv.length() > STAIR_WALK:
+		hv = hv.normalized() * STAIR_WALK   # T184: beim Hinuntergehen der Treppe folgen (sonst laeuft man ueber das Loch hinweg auf die Decke gegenueber)
+	_move_horizontal(hv * delta)
 	_push_out_of_trees()
 	_push_out_of_pieces()
 	_push_out_of_ruins()
+	var y_before := position.y
 	position.y += velocity.y * delta
 	# Boden = Höhenkarte: nie darunter, Aufprall nullt die Fallgeschwindigkeit.
 	var floor_y := _ground(position.x, position.z)
@@ -359,6 +368,12 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 		if was_grounded and not jumped:
 			position.y = floor_y
 			on_ground = true
+			# T184: ueber einer Treppe (auch durch ein Treppenloch) nicht abrasten/fallen, sondern hinuntergehen: hoechstens STAIR_DESCENT m/s und
+			# STAIR_STEP_MAX m je Bild; man bleibt "am Boden" (keine Fallgeschwindigkeit). Ohne Treppe darunter wie bisher.
+			_stair_lag = 0.0
+			if y_before - floor_y > 0.02 and builder != null and builder.stairs_under(position.x, position.z, y_before, BODY_RADIUS + STAIR_GAP):
+				position.y = maxf(floor_y, y_before - minf(STAIR_DESCENT * delta, STAIR_STEP_MAX))
+				_stair_lag = position.y - floor_y
 	if position.y < floor_y:
 		position.y = floor_y
 	if on_ground and velocity.y < 0.0:

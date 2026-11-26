@@ -964,6 +964,22 @@ func surface_at(x: float, z: float, max_y: float) -> float:
 				best = maxf(best, top)
 	return best
 
+## T184: Liegt unter (x, z) - im Grundriss einer Treppe, um `r` erweitert - eine Treppe, deren Fuss unter `below` liegt?
+func stairs_under(x: float, z: float, below: float, r: float = 0.0) -> bool:
+	for p in pieces:
+		if p["id"] != &"stairs" or absf(p["pos"].x - x) > 3.0 or absf(p["pos"].z - z) > 3.0 or p["pos"].y >= below:
+			continue
+		var pr := Recipes.find(p["id"])
+		var local: Vector3 = Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse() * Vector3(x - p["pos"].x, 0, z - p["pos"].z)
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for b: Dictionary in pr["boxes"]:
+			lo = Vector2(minf(lo.x, b["c"].x - b["s"].x * 0.5), minf(lo.y, b["c"].z - b["s"].z * 0.5))
+			hi = Vector2(maxf(hi.x, b["c"].x + b["s"].x * 0.5), maxf(hi.y, b["c"].z + b["s"].z * 0.5))
+		if local.x >= lo.x - r and local.x <= hi.x + r and local.z >= lo.y - r and local.z <= hi.y + r:
+			return true
+	return false
+
 ## Schiebt einen Kreis (Mittelpunkt p, Radius r) aus Hindernissen heraus. Hindernis =
 ## Quader, der den Körper (y+0,1 .. y+head) schneidet und nicht begehbar ist
 ## (Boden, dessen Oberkante höchstens step über y liegt, ist Standfläche).

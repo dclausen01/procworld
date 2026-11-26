@@ -8139,7 +8139,11 @@ func _test_ceiling() -> void:
 	var r := _player(f, fp2.x - 0.9, fp2.z + 0.5)   # im Loch (x -1..1, z -0,4..1,6), neben der Treppe (x -0,6..0,6)
 	r.builder = b2
 	r.position.y = deck_y + 1.0
-	for k in 120:
+	# T184: im Loch mit Treppe darunter (auch im Spalt neben der Treppe) faellt man nicht mehr frei, man sinkt hoechstens mit 1,5 m/s bis unten
+	var r_vmax := 0.0
+	for k in 240:
+		var ry := r.position.y
 		r.step(1.0 / 60.0, Vector2.ZERO, false, false)
-	_expect(absf(q.position.y - deck_y) < 0.03 and r.position.y < fp2.y + 1.0, "T106: Decke traegt %.3f (Soll %.3f), im Loch y %.3f (Boden %.3f)" % [q.position.y, deck_y, r.position.y, fp2.y + 0.25])
+		r_vmax = maxf(r_vmax, (ry - r.position.y) * 60.0)
+	_expect(absf(q.position.y - deck_y) < 0.03 and r.position.y < fp2.y + 1.0 and r_vmax <= PlayerController.STAIR_DESCENT + 1e-3, "T106: Decke traegt %.3f (Soll %.3f), im Loch y %.3f (Boden %.3f), sinkt hoechstens %.2f m/s" % [q.position.y, deck_y, r.position.y, fp2.y + 0.25, r_vmax])
 	print("INFO T106: Decke sitzt auf y %.3f (Wandoberkante %.3f), Treppe hinauf: Start y %.3f -> Decke y %.3f (Soll %.3f), nach %d Bildern (%.1f s); traegt aussen y %.3f, im Loch y %.3f" % [cp.y, wall_top, y_start, p.position.y, deck_y, guard, float(guard) / 60.0, q.position.y, r.position.y])

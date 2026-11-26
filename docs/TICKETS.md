@@ -6557,3 +6557,22 @@ aus/aus −3,1 %). Render `135_treffer`.
 Schleier), danach 0 %; B im selben Zeitfenster 0,00 % (4 Proben in 24 s), keine Rückmeldung, Kamera ruhig;
 Gegenprobe Bs eigener Treffer 100 %. Der Treffer von A läuft über den Client-Einstieg der Hub-Meldung
 (`on_hub_damage`), nicht über eine vom Hub selbst ausgelöste Kreatur-Attacke.
+
+### T184 — erledigt (26.11.2026): Treppe statt Fall durchs Treppenloch
+
+Ursache: am Boden „klebt" der Spieler bergab sofort auf der nächsten Fläche (Bodenhaftung) — über dem Loch heißt das
+ein Sprung um bis zu 3,25 m in einem Bild, und auch Stufe für Stufe 0,5 m. Jetzt (`PlayerController`): liegt unter dem
+Spieler eine Treppe (`Builder.stairs_under`: Grundriss der Treppe um Körperradius + 0,45 m erweitert, damit die 0,4 m
+Luft zwischen Treppe und Lochrand mitzählen), sinkt er höchstens mit **1,5 m/s** und **0,4 m je Bild** und bleibt dabei
+„am Boden" (keine Fallgeschwindigkeit). Solange er noch über den Stufen schwebt, ist er waagerecht auf **1,6 m/s**
+gedeckelt (Neigung 3 m auf 3,6 m) — sonst lief er schneller als er sinken durfte über das Loch hinweg und trat auf
+die Decke gegenüber. Ohne Treppe darunter alles wie bisher; hinauf unverändert (0,5-m-Stufen < 0,6 m Steighöhe).
+
+Messung `tools/stairs_check.sh` (ein Geschoss wie im Turm, 1/60 s je Schritt): hinunter in Treppenrichtung je Bild
+höchstens 0,025 m, 0 Bilder über 0,4 m, höchstens 1,50 m/s, 2,32 s, Ankunft im Erdgeschoss (am Fuß seitlich vom Tritt);
+seitlich mitten ins Loch: auf die Stufe bei 2,00 m gesetzt, je Bild ≤ 0,025 m (wer danach quer weiterläuft, tritt auf
+der Gegenseite unter der Decke seitlich von der Treppe — das ist Absteigen neben der Treppe, nicht das Loch);
+hinauf: Endhöhe Obergeschoss ±0,000 m; Gegenprobe ohne Treppe: 3,25 m in einem Bild (das Loch bleibt Loch).
+Render `136_treppe_abstieg` (Schacht von oben; die Spielerfigur selbst ist in der Ich-Sicht nicht sichtbar).
+tower_check grün (alle drei Geschosse zu Fuß). test.sh: T106 erwartete im Loch neben der Treppe einen freien Fall
+in 2 s — jetzt sinkt man dort mit höchstens 1,5 m/s (4 s Zeit, Geschwindigkeit geprüft).
