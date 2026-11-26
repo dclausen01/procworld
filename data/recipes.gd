@@ -190,6 +190,53 @@ const ALL := [
 		"cost": {&"stone": 4}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.24, 0.29, 0.36),
 		"boxes": [{"c": Vector3(0, 0.75, 0), "s": Vector3(4, 1.5, 4)}],
 	},
+	# T180: fuenf Steinteile fuer die Stufe "Verwitterter Plan" (nur Stein): Dachgrat, Steinpfeiler, Zinnenaufsatz, Rundbogen-Fenster, Steinstufe.
+	{
+		# Schiefer-Dachgrat: First-Abschluss auf der Firstkante einer Dachschraege (eigene Rastregel `ridge`), 4 m laengs, deckt Regen (`seals`).
+		"id": &"slateridge", "name": "Schiefer-Dachgrat", "place": &"free", "shape": &"box", "stack": false, "support": &"none", "ridge": true, "seals": true,
+		"cost": {&"stone": 3}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.20, 0.24, 0.30),
+		"boxes": [{"c": Vector3(0, 0.08, 0), "s": Vector3(0.7, 0.26, 4.0)}, {"c": Vector3(0, 0.25, 0), "s": Vector3(0.36, 0.14, 4.0)}],
+	},
+	{
+		# Steinpfeiler: frei, 1 x 1 x 2,6 m; stapelbar (traegt eine Wand oder Decke darauf).
+		"id": &"stonepost", "name": "Steinpfeiler", "place": &"free", "shape": &"box", "stack": true, "support": &"ground_or_stack",
+		"cost": {&"stone": 6}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.50, 0.50, 0.53),
+		"boxes": [{"c": Vector3(0, 0.15, 0), "s": Vector3(1.0, 0.3, 1.0)}, {"c": Vector3(0, 1.35, 0), "s": Vector3(0.8, 2.1, 0.8)}, {"c": Vector3(0, 2.5, 0), "s": Vector3(1.0, 0.2, 1.0)}],
+	},
+	{
+		# Zinnenaufsatz: 1 m hohe Krone auf einer Stein- oder Turmwand (eigene Rastregel `crown`), drei Zinnen auf einer Bruestung; nur Optik und Kollision.
+		"id": &"crenel", "name": "Zinnenaufsatz", "place": &"wall", "shape": &"box", "stack": false, "support": &"stack", "crown": true, "needs_stone_below": true,
+		"cost": {&"stone": 4}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.46, 0.46, 0.49),
+		"boxes": [
+			{"c": Vector3(0, 0.15, 0), "s": Vector3(4.0, 0.3, 0.4)},
+			{"c": Vector3(-1.6, 0.65, 0), "s": Vector3(0.8, 0.7, 0.4)},
+			{"c": Vector3(0, 0.65, 0), "s": Vector3(0.8, 0.7, 0.4)},
+			{"c": Vector3(1.6, 0.65, 0), "s": Vector3(0.8, 0.7, 0.4)},
+		],
+	},
+	{
+		# Rundbogen-Fenster: ersetzt eine Stein- oder Turmwand; steinerner Bogen ohne Glas (Bogen aus Stufen), Bruestung 1 m: kein Durchgehen. Deckt Regen.
+		# In der Turmwand reicht es bis zu deren Oberkante (Rahmen-Art wie T179: frame = towerwall).
+		"id": &"archwindow", "name": "Rundbogen-Fenster", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "seals": true, "replaces": [&"stonewall", &"towerwall"],
+		"needs": "eine Steinwand",
+		"cost": {&"stone": 4}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.56, 0.56, 0.58),
+		"boxes": [
+			{"c": Vector3(0, 0.5, 0), "s": Vector3(4.0, 1.0, 0.3)},
+			{"c": Vector3(-1.5, 1.75, 0), "s": Vector3(1.0, 1.5, 0.3)},
+			{"c": Vector3(1.5, 1.75, 0), "s": Vector3(1.0, 1.5, 0.3)},
+			{"c": Vector3(-0.85, 2.35, 0), "s": Vector3(0.3, 0.3, 0.3)},
+			{"c": Vector3(0.85, 2.35, 0), "s": Vector3(0.3, 0.3, 0.3)},
+			{"c": Vector3(-0.6, 2.6, 0), "s": Vector3(0.2, 0.2, 0.3)},
+			{"c": Vector3(0.6, 2.6, 0), "s": Vector3(0.2, 0.2, 0.3)},
+			{"c": Vector3(0, 2.85, 0), "s": Vector3(4.0, 0.3, 0.3)},
+		],
+	},
+	{
+		# Steinstufe: frei, 2 x 1 m, 0,25 m hoch, begehbar (Stufe zwischen Gelaende und Bodenplatte, bis die Treppe kommt).
+		"id": &"stonestep", "name": "Steinstufe", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"ground_or_stack",
+		"cost": {&"stone": 2}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.54, 0.53, 0.55),
+		"boxes": [{"c": Vector3(0, 0.125, 0), "s": Vector3(2.0, 0.25, 1.0)}],
+	},
 	{
 		# Stufe 3 (Fundstueck "Alte Werkzeugkiste"): Fachwerkwand, Schraege Wand. Boxen mit eigener Farbe (`color`).
 		"id": &"timberwall", "name": "Fachwerkwand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",

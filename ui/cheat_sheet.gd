@@ -89,6 +89,8 @@ const MESSAGES := [
 	{"match": "Das Pony braucht erst einen Flachs", "text": "Der Futterzaehler sinkt um 1 je 10 Minuten; Aufsteigen geht ab 3. Ein bis zwei Flachs genuegen - keine neue Fuenf-Runde."},
 	{"match": "Das Pony ist erschrocken", "text": "Nach einem Werkzeugtreffer haelt auch ein zahmes Pony 60 s Abstand. Es bleibt zahm."},
 	{"match": "Aufgestiegen", "text": "Du reitest; E steigt ab."},
+	{"match": "Zinnen brauchen eine Steinwand darunter", "text": "Der Zinnenaufsatz sitzt nur auf einer Stein- oder Turmwand (oder einem Rundbogen-Fenster)."},
+	{"match": "Der Grat braucht einen Dachfirst", "text": "Den Schiefer-Dachgrat setzt du auf die obere Kante einer Dachschraege (den First)."},
 	{"match": "Das Pony traut dem Eis nicht", "text": "Ponys gehen nicht aufs Eis der zugefrorenen Seen; aufsteigen geht am Ufer."},
 	{"match": "Archipel", "text": "Du bist in einen anderen Archipel uebergesetzt (Gitterlage, z. B. 1 / 0); der alte Archipel steht dahinter als Umriss."},
 	{"match": "Segel angebracht", "text": "Das Boot im Gepaeck hat jetzt ein Segel: 9 m/s statt 5 m/s (1,5 km Meer in knapp 3 Minuten)."},

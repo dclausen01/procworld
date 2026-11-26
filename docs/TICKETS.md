@@ -6325,3 +6325,25 @@ Zu tun:
   braucht eine Ursache (größerer Streifradius? Revier zu nah am Wasser gesetzt?), nicht
   nur eine Zahl im Bericht.
 - Der 20-s-Prüfstein bleibt als Zusatz, aber nicht als Hauptkriterium.
+
+### T180 — erledigt (26.11.2026): fünf Steinteile „Verwitterter Plan"
+
+Teile (Panel-Reihenfolge, nach dem Schieferdach, Gleiter bleibt am Ende): Schiefer-Dachgrat (3 Stein),
+Steinpfeiler (6), Zinnenaufsatz (4), Rundbogen-Fenster (4), Steinstufe (2), alle nur mit dem Fundstück.
+
+- **Dachgrat:** eigene Rastregel auf die Firstkante der nächsten Dachschräge (ohne First: „Der Grat braucht
+  einen Dachfirst"), darf die Schrägen überlappen, `seals`. Messwert: die Firstzone (16 Zellen) war **schon
+  ohne Grat dicht** (0 nass, niedrigste Deckhöhe 137,41); mit Grat 0 nass, niedrigste Deckhöhe 137,72 —
+  der Grat ist First-Abschluss (Entscheidung Dennis), bestehende Dächer unverändert.
+- **Rundbogen-Fenster:** ersetzt Stein- und Turmwand (Wandart als `frame` wie T179; in der Turmwand 5 m hoch,
+  Turmstein), Brüstung 1 m, `seals`. Spieler bleibt vor der Fensterebene (z 124,00 → 125,55, Ebene 126,00);
+  Gegenprobe Tür-Rahmen: geht durch (→ 141,08).
+- **Zinnen:** eigene Rastregel auf die Wandkrone; nur auf Stein-/Turmwand oder Rundbogen-Fenster, sonst
+  „Zinnen brauchen eine Steinwand darunter" (Spickzettel-Eintrag).
+- **Steinpfeiler:** stapelbar, eine Wand auf zwei Pfeilern ist gestützt; Gegenprobe 1 m darüber nicht.
+- **Steinstufe:** begehbar, 2 × 1 × 0,25 m; Spieler 0,250 m über dem Gelände, 0,000 m Schweben, geht drüber.
+- **Bildzeit** (Renderzeit, ABCCBA, Median je 48 Bilder): 816,8 gegen 810,5 ms = 0,8 % (Rauschen ohne/ohne 2,0 %).
+- `boxes_of`, Regenkarte und Stützhöhe lesen jetzt `recipe_of` (Rahmenart).
+- Prüfung: `tools/stone_parts_check.sh` (Exit 0), Render `renders/132_steinbau.png`. test.sh: T33/T36/T37
+  um die fünf Teile ergänzt (Rezeptzahl 41). weather_check (T46) ist schon vor T180 rot (gleiche Werte im
+  Worktree des Vorstands), nicht durch T180.

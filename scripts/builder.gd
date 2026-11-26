@@ -289,8 +289,9 @@ func secondary_click(uid: int) -> bool:
 ## T179: Tuer-Rahmen und Tuerblatt nehmen die Wandart an, in die sie gesetzt wurden (Feld "frame": stonewall, timberwall; leer = Holz wie bisher).
 ## Das Tuerblatt erbt die Art vom Rahmen, den es ersetzt. Nur die Rahmenboxen aendern sich (Farbe, Material, beim Fachwerk das Gefuege); der Fluegel
 ## (`leaf`) und die Kollision (Rezept-Boxen) bleiben in allen Faellen gleich.
-const FRAMED := [&"door", &"doorleaf"]
-const FRAME_WALLS := [&"stonewall", &"timberwall"]
+const FRAMED := [&"door", &"doorleaf", &"archwindow"]
+const FRAME_WALLS := [&"stonewall", &"timberwall", &"towerwall"]
+const STONE_WALLS := [&"stonewall", &"towerwall", &"archwindow"]   ## T180: tragen Zinnen
 
 static func frame_kind_from(old: Dictionary) -> StringName:
 	if old.is_empty():
@@ -304,6 +305,12 @@ static func frame_kind_from(old: Dictionary) -> StringName:
 ## Rezept zum Zeichnen eines Rahmens in der Art `frame` (Kopie; das Rezept selbst bleibt).
 static func framed_recipe(r: Dictionary, frame: StringName) -> Dictionary:
 	var out := r.duplicate(true)
+	if r["id"] == &"archwindow":   # T180: in der Turmwand reicht das Fenster bis zu deren Oberkante (5 m), Turmstein
+		if frame == &"towerwall":
+			var tw: Dictionary = Recipes.find(&"towerwall")
+			out["color"] = tw["color"]
+			(out["boxes"] as Array).append({"c": Vector3(0, 4.0, 0), "s": Vector3(4.0, 2.0, 0.5)})
+		return out
 	out["leaf_material"] = PieceMaterial.kind_of(r)   # der Fluegel bleibt in Farbe und Material wie im Holzrahmen
 	if frame == &"stonewall":
 		out["color"] = Recipes.find(&"stonewall")["color"]
@@ -509,6 +516,14 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	if s.get("no_wall", false):
 		plan["message"] = "%s braucht eine Wand" % r["name"]
 		return plan
+	if s.get("no_ridge", false):
+		plan["message"] = "Der Grat braucht einen Dachfirst"   # T180
+		return plan
+	if r.get("needs_stone_below", false):
+		var under := piece_by_uid(int(s.get("wall_uid", -1)))
+		if under.is_empty() or not STONE_WALLS.has(under["id"]):
+			plan["message"] = "Zinnen brauchen eine Steinwand darunter"   # T180
+			return plan
 	if r.get("needs", &"") == &"wall_below" and not _wall_below(r, s["pos"], s["rot"]):
 		plan["message"] = "%s braucht Waende darunter" % r["name"]   # T106 Statik
 		return plan
@@ -877,7 +892,7 @@ func _has_support(p: Dictionary) -> bool:
 	for o in pieces:
 		if o["uid"] == p["uid"]:
 			continue
-		var orr := Recipes.find(o["id"])
+		var orr := recipe_of(o)
 		if not orr["stack"]:
 			continue
 		var top: float = o["pos"].y + Recipes.height(orr)
@@ -989,7 +1004,7 @@ func push_out(p: Vector2, y: float, r: float, head: float, step: float) -> Vecto
 
 ## Kollisions-/Trefferboxen eines Moduls: Rezeptboxen plus Tuerblatt im aktuellen Zustand (offen/zu).
 func boxes_of(piece: Dictionary) -> Array:
-	var r := Recipes.find(piece["id"])
+	var r := recipe_of(piece)   # T179/T180: Rahmen nach Wandart (hohes Rundbogen-Fenster in der Turmwand)
 	var sup := support_of(piece)
 	if not Recipes.has_leaf(r) and sup.is_empty():
 		return r["boxes"]
@@ -1091,6 +1106,10 @@ static func _up_to_grid_y(v: float) -> float:
 ## Ergebnis: {pos: Vector3 (Fußpunkt-Mitte), rot: int 0..3}.
 func snap(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	var r := Recipes.find(id)
+	if r.get("ridge", false):
+		return _snap_ridge(aim, rotation)   # T180
+	if r.get("crown", false):
+		return _snap_crown(aim, rotation)   # T180
 	if r.get("wall_mount", false):
 		var wm := _wall_mount(aim)
 		return wm if not wm.is_empty() else {"pos": aim, "rot": rotation, "no_wall": true}
@@ -1105,6 +1124,42 @@ func snap(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	return _snap_floor(r, aim, rotation)
 
 const FREE_GRID := 0.5
+
+## T180: Dachgrat: Firstkante (lokal +x-Kante oben, PrismMesh left_to_right = 1) der naechsten Dachschraege unter dem Zielpunkt. {pos, rot} oder {no_ridge}.
+func _snap_ridge(aim: Vector3, rotation: int) -> Dictionary:
+	var best := {}
+	var bd := 2.5
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		if pr["shape"] != &"slope" or pr["place"] != &"floor":
+			continue
+		var basis := Basis(Vector3.UP, p["rot"] * PI * 0.5)
+		var b: Dictionary = pr["boxes"][0]
+		var edge: Vector3 = p["pos"] + basis * Vector3(b["c"].x + b["s"].x * 0.5, b["c"].y + b["s"].y * 0.5, b["c"].z)
+		var d := Vector2(aim.x - edge.x, aim.z - edge.z).length() + absf(aim.y - edge.y) * 0.5
+		if d < bd:
+			bd = d
+			best = {"pos": edge - Vector3(0, 0.1, 0), "rot": int(p["rot"]) % 2}
+	return best if not best.is_empty() else {"pos": aim, "rot": rotation, "no_ridge": true}
+
+## T180: Zinnenaufsatz: Oberkante der naechsten Wand (gleiche Kante, gleiche Drehung). {pos, rot, wall_uid} oder {no_wall}.
+func _snap_crown(aim: Vector3, rotation: int) -> Dictionary:
+	var best := {}
+	var bd := 2.5
+	for p in pieces:
+		var pr := recipe_of(p)
+		if pr["place"] != &"wall" or pr["shape"] != &"box" or Recipes.has_leaf(pr) or pr.get("crown", false):
+			continue
+		var top: float = p["pos"].y + Recipes.height(pr)
+		var basis := Basis(Vector3.UP, p["rot"] * PI * 0.5)
+		var q: Vector3 = basis.inverse() * (aim - p["pos"])
+		if absf(q.x) > 2.2 or absf(q.z) > 1.2 or aim.y < top - 1.5 or aim.y > top + 1.5:
+			continue
+		var d := absf(q.z) + absf(aim.y - top) * 0.5
+		if d < bd:
+			bd = d
+			best = {"pos": Vector3(p["pos"].x, top, p["pos"].z), "rot": int(p["rot"]), "wall_uid": int(p["uid"])}
+	return best if not best.is_empty() else {"pos": aim, "rot": rotation, "no_wall": true}
 
 ## Freistehendes Modul (T35): 0,5-m-Raster in XZ, Fusspunkt auf Gelaende oder auf dem begehbaren Boden unter dem Zielpunkt.
 func _snap_free(aim: Vector3, rotation: int, r: Dictionary = {}) -> Dictionary:
@@ -1270,6 +1325,8 @@ func _occupied(r: Dictionary, pos: Vector3, rotation: int, ignore_uid: int = -1)
 		if p["uid"] == ignore_uid:
 			continue
 		var pr := Recipes.find(p["id"])
+		if r.get("ridge", false) and pr["shape"] == &"slope":
+			continue   # T180: der Grat liegt auf den Schraegen
 		if r["place"] == &"free" or pr["place"] == &"free":
 			# T35: freistehende Module belegen ihren Raum: jede Box-Ueberschneidung (nicht blosses Beruehren) zaehlt
 			if _boxes_overlap(r, pos, rotation, pr, p["pos"], p["rot"]):
@@ -1295,7 +1352,7 @@ func rain_cover_into(img: Image, origin: Vector2, cell: float) -> void:
 	var n := img.get_width()
 	var ext := float(n) * cell
 	for p in pieces:
-		var pr := Recipes.find(p["id"])
+		var pr := recipe_of(p)
 		if pr["place"] != &"floor" and not pr.get("seals", false):
 			continue
 		var pp: Vector3 = p["pos"]
