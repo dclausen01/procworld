@@ -58,6 +58,21 @@ var _pending: Array[int] = []
 
 var _free_ids: Array[int] = []
 
+## T174: Segmentwechsel: alle Ernteknoten des alten Segments vergessen (die Vegetation wird danach frei gegeben, setup() bindet die neue an).
+func clear_world() -> void:
+	kinds.clear()
+	positions = PackedVector3Array()
+	indices = PackedInt32Array()
+	regrow_at = PackedFloat64Array()
+	keys = PackedInt64Array()
+	_key_id.clear()
+	_parked.clear()
+	_grid.clear()
+	_pending.clear()
+	_free_ids.clear()
+	_work.clear()
+	vegetation = null
+
 func setup(veg: Vegetation, inv: Inventory) -> void:
 	vegetation = veg
 	inventory = inv

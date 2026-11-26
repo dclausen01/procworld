@@ -93,6 +93,14 @@ func _on_ended(kind: StringName, pos: Vector3) -> void:
 			notice.emit("Absturz!")
 			crashed.emit()
 
+## T174: liegende Drachen neu aus pois.glider_drops (Segmentwechsel: die des alten Segments verschwinden, die des neuen erscheinen).
+func respawn_drops() -> void:
+	for d in _drops:
+		d.queue_free()
+	_drops.clear()
+	for g in pois.glider_drops:
+		_spawn_drop(g)
+
 func _spawn_drop(pos: Vector3) -> void:
 	var n := Node3D.new()
 	n.name = "GliderDrop"

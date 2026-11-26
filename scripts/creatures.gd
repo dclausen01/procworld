@@ -2019,7 +2019,14 @@ static func _mesh() -> ArrayMesh:
 	return m
 
 ## Koerper: Vertexfarbe, bei einem Treffer (INSTANCE_CUSTOM.x = Aufhellung 0..1) hell und leuchtend.
+## T174: Shader einmal je Programmlauf (statisch): ein neuer Shader je Kreaturen-Knoten (Segmentwechsel) wird vom Treiber jedes Mal neu uebersetzt.
+static var _body_sh: Shader
+static var _eye_sh: Shader
+static var _bar_sh: Shader
+
 static func _body_shader() -> Shader:
+	if _body_sh != null:
+		return _body_sh
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
 varying float flash;
@@ -2036,10 +2043,15 @@ void fragment() {
 	ROUGHNESS = 1.0;
 }
 """
+	_body_sh = sh
 	return sh
 
 ## T154: Augen unbeleuchtet in Vertexfarbe; Variante D: gluehend rot und heller als alles andere.
 static func _eye_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	if _eye_sh != null:
+		m.shader = _eye_sh
+		return m
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
 render_mode unshaded;
@@ -2051,12 +2063,14 @@ void fragment() {
 	ALBEDO = c;
 }
 """
-	var m := ShaderMaterial.new()
+	_eye_sh = sh
 	m.shader = sh
 	return m
 
 ## Lebensanzeige: Quad, das zur Kamera zeigt; links rot bis `frac`, rechts dunkel, Teilstriche je `segs`.
 static func _bar_shader() -> Shader:
+	if _bar_sh != null:
+		return _bar_sh
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
 render_mode unshaded, cull_disabled;
@@ -2074,6 +2088,7 @@ void fragment() {
 	ALBEDO = col;
 }
 """
+	_bar_sh = sh
 	return sh
 
 ## Lichtquellen aus Spieler (Fackel in der Hand) und gebauten Lampen: [{pos, r}].

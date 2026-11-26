@@ -51,6 +51,12 @@ func _free(d: Dictionary) -> void:
 		(d["node"] as Node).queue_free()
 		d["node"] = null
 
+## T174: Segmentwechsel: liegende Beute des alten Segments verschwindet.
+func clear_all() -> void:
+	for d in drops:
+		_free(d)
+	drops.clear()
+
 func remove(id: String) -> void:
 	for k in drops.size():
 		if drops[k]["id"] == id:

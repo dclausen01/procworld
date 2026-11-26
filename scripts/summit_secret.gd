@@ -67,6 +67,23 @@ func setup(field: HeightField, inv: Inventory, p: Node3D, what: StringName = &"t
 	_build(site["pos"])
 	visible = inventory.count(item) == 0
 
+## T174: Segmentwechsel: alten Gipfelfund abbauen, auf dem Gelaende des neuen Segments neu waehlen (schon im Gepaeck: unsichtbar wie bisher).
+func rebuild(field: HeightField) -> void:
+	for c in get_children():
+		remove_child(c)
+		c.free()
+	_glint = null
+	_glass = null
+	position = Vector3.ZERO
+	terrain = field
+	site = pick_pair(field, field.find_spawn())[kind]
+	set_process(not site.is_empty())
+	if site.is_empty():
+		visible = false
+		return
+	_build(site["pos"])
+	visible = inventory.count(item) == 0
+
 func _box(parent: Node3D, c: Vector3, s: Vector3, rot_y: float, col: Color) -> void:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()

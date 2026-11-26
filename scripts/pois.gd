@@ -23,6 +23,10 @@ var player: Node3D
 var blocked := false
 var funde := {}            ## Fundstueck-ID -> true (einmalig, dauerhaft)
 var discovered_ids := {}
+## T174: Segmentkennung ("i_j") und genommene Fundstellen je Segment ("i_j:ruinen_id" -> true). Im Heimatsegment 0_0 gilt weiter `funde` (Spielstaende,
+## Pruefstaende); in jedem anderen Segment zaehlt nur `taken` - ein dort genommenes Fundstueck taucht nie im falschen Archipel als genommen auf.
+var segment := "0_0"
+var taken := {}
 var glider_drops: Array[Vector3] = []   ## T140: liegengebliebene Flugdrachen (landen/Wasser/Absturz), im Spielstand
 var _relic_nodes := {}     ## Ruinen-ID -> Node3D (nur Ruinen mit Fundstueck)
 var _time := 0.0
@@ -117,7 +121,35 @@ func _site(id: StringName) -> Dictionary:
 
 func is_looted(ruin_id: StringName) -> bool:
 	var f: StringName = _site(ruin_id).get("fund", &"")
-	return f == &"" or funde.has(f)
+	return f == &"" or taken.has(taken_key(ruin_id)) or (segment == "0_0" and funde.has(f))
+
+## T174: Schluessel einer Fundstelle im aktuellen Segment.
+func taken_key(ruin_id: StringName) -> String:
+	return "%s:%s" % [segment, ruin_id]
+
+## T174: Ruinen-Meshes und Fundstuecke des alten Segments abbauen (Segmentwechsel). `funde` (Besitz) und `taken` bleiben.
+func clear_world() -> void:
+	for c in get_children():
+		remove_child(c)
+		c.free()
+	_relic_nodes.clear()
+	_told_empty.clear()
+	discovered_ids.clear()
+	glider_drops.clear()
+	ruins = null
+
+## T174: Ruinen des neuen Segments aufbauen; schon genommene Fundstuecke (Schluessel mit Segmentkennung) bleiben weg.
+func load_world(field: HeightField, r: Ruins, seg: String, discovered: Array, gliders: Array) -> void:
+	segment = seg
+	setup(field, r)
+	for id in discovered:
+		if not _site(StringName(id)).is_empty():
+			discovered_ids[StringName(id)] = true
+	for g in gliders:
+		glider_drops.append(Vector3(float(g[0]), float(g[1]), float(g[2])))
+	for s in ruins.all_sites():
+		if s["fund"] != &"" and is_looted(s["id"]) and _relic_nodes.has(s["id"]):
+			(_relic_nodes[s["id"]] as Node3D).visible = false
 
 ## Meldet jede Ruine einmal, wenn p (XZ) innerhalb DISCOVER_R ihrer Mitte liegt.
 func poll_discovery(p: Vector3) -> Array[StringName]:
@@ -165,6 +197,7 @@ func try_loot(p: Vector3) -> StringName:
 
 func _take(fund: StringName, ruin_id: StringName) -> void:
 	funde[fund] = true
+	taken[taken_key(ruin_id)] = true   # T174
 	if _relic_nodes.has(ruin_id):
 		(_relic_nodes[ruin_id] as Node3D).visible = false
 

@@ -62,6 +62,7 @@ func _initialize() -> void:
 	_test_lake_edge()
 	_test_hand_view_shader()
 	await _test_map_live_marker()
+	_test_segment_seeds()
 	_test_round_peaks()
 	await _test_special_hud()
 	await _test_boat_carry()
@@ -7643,6 +7644,34 @@ func _test_hand_view_shader() -> void:
 				other += 1
 	_expect(meshes >= 8 and other == 0, "T101: Handmodell-Teile ohne Ansichts-Shader: %d von %d" % [other, meshes])
 	cam.queue_free()
+
+
+## T174: Segment-Seeds rein rechnerisch (splitmix64 gegen Referenzwerte, Python), Heimat = Grund-Seed, Nachbarn verschieden und wiederholbar;
+## Wechsel erst 400 m jenseits der Mitte, zurueck erst 400 m jenseits von der anderen Seite (Hysterese), Gitter endet bei +-2.
+func _test_segment_seeds() -> void:
+	_expect(Segments.splitmix64(0) == -2152535657050944081, "T174: splitmix64(0) = %d" % Segments.splitmix64(0))   # 0xE220A8397B1DCDAF
+	_expect(Segments.splitmix64(1337) == -5284787576122990581, "T174: splitmix64(1337) = %d" % Segments.splitmix64(1337))
+	var want := {Vector2i(1, 0): 774925131, Vector2i(0, 1): 235679388, Vector2i(-1, 0): 1767215013, Vector2i(0, -1): 1107990038, Vector2i(1, 1): 1555841046, Vector2i(-2, 2): 1285256969}
+	for ij: Vector2i in want:
+		_expect(Segments.segment_seed(1337, ij.x, ij.y) == want[ij], "T174: segment_seed(1337, %s) = %d, Soll %d" % [str(ij), Segments.segment_seed(1337, ij.x, ij.y), want[ij]])
+	_expect(Segments.segment_seed(1337, 0, 0) == 1337, "T174: Heimat-Seed")
+	var seen := {}
+	for i in range(-2, 3):
+		for j in range(-2, 3):
+			seen[Segments.segment_seed(1337, i, j)] = true
+	_expect(seen.size() == 25, "T174: 25 Segmente, %d verschiedene Seeds" % seen.size())
+	var sg := Segments.new()
+	sg.setup(1337, 10000.0)
+	_expect(is_equal_approx(sg.spacing, 13000.0), "T174: Mittelpunktabstand %.0f m" % sg.spacing)
+	_expect(sg.step_for(Vector2(6500.0 + 399.0, 0)) == Vector2i.ZERO and sg.step_for(Vector2(6500.0 + 401.0, 0)) == Vector2i(1, 0), "T174: Wechsel erst 400 m jenseits der Mitte")
+	_expect(sg.step_for(Vector2(0, -6901.0)) == Vector2i(0, -1), "T174: Wechsel nach Norden")
+	# nach dem Wechsel liegt der Spieler bei 6901 - 13000 = -6099: zurueck erst unter -6900
+	sg.cur = Vector2i(1, 0)
+	_expect(sg.step_for(Vector2(-6099.0, 0)) == Vector2i.ZERO and sg.step_for(Vector2(-6899.0, 0)) == Vector2i.ZERO and sg.step_for(Vector2(-6901.0, 0)) == Vector2i(-1, 0), "T174: Hysterese 2 x 400 m")
+	sg.cur = Vector2i(2, 0)
+	_expect(sg.step_for(Vector2(7000.0, 0)) == Vector2i.ZERO, "T174: Gitter endet bei +2")
+	sg.free()
+	print("INFO T174: splitmix64(0) = %d, segment_seed(1337, 1, 0) = %d, Abstand %.0f m, Wechsel ab %.0f m" % [Segments.splitmix64(0), Segments.segment_seed(1337, 1, 0), 13000.0, 6900.0])
 
 
 ## T102: Karte offen, 3 s laufen: der Spielerpunkt folgt in Echtzeit (Pixel = Weg des Spielers auf der Karte), ohne Spruenge ueber 20 % der Kartengroesse je Bild;

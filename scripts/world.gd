@@ -79,34 +79,13 @@ func _ready() -> void:
 			await _start_menu()
 
 	var t_load := Time.get_ticks_msec()   # T88: Generierungszeit ohne Menue und ohne die ersten Bilder
-	terrain = HeightField.new()
-	terrain.name = "HeightField"
-	add_child(terrain)
-	terrain.generate(config)
-	explore_map = ExploreMap.new(config.size_m)   # T71
-
-	_build_water()
-	_build_lakes()
-	ruins = Ruins.new()
-	ruins.generate(terrain, config.world_seed)
-	vegetation = Vegetation.new()
-	vegetation.name = "Vegetation"
-	vegetation.avoid = ruins.avoid_zones()
-	add_child(vegetation)
-	flowers = Flowers.new()
-	flowers.name = "Flowers"
-	flowers.avoid = ruins.avoid_zones()
-	add_child(flowers)
-	if config.size_m >= Vegetation.TILE_MIN_WORLD or OS.get_cmdline_user_args().has("--veg-tiles"):
-		# T93: Vegetation und Blumen kachelweise nach Spielerposition (Laden/Entladen); Kacheln um den Spieler entstehen beim Spawn
-		flowers.build_tiled(terrain)
-		vegetation.build_tiled(terrain, flowers)
-	else:
-		vegetation.build(terrain)
-		if config.size_m > Flowers.ASYNC_MIN_SIZE:
-			flowers.build_async(terrain)   # T88: grosse Welten: Blumen im Hintergrund
-		else:
-			flowers.build(terrain)
+	seg_seed = config.world_seed
+	segments = Segments.new()   # T174: Archipel-Segmente; das Heimatsegment 0_0 hat den Grund-Seed
+	segments.name = "Segments"
+	segments.world = self
+	segments.setup(config.world_seed, config.size_m)
+	add_child(segments)
+	_build_segment(config)
 	pois = Pois.new()
 	pois.name = "Pois"
 	add_child(pois)
@@ -131,6 +110,38 @@ func _ready() -> void:
 			await _render_only(out, args[only + 1])
 		else:
 			await _render_all(out)
+
+## T174: Inhalt eines Segments: Hoehenfeld (Kacheln), Aufdeckung, Seen, Ruinen, Vegetation, Blumen. Das Meer (Wasserflaeche) gehoert keinem Segment.
+## `cfg` traegt den Seed des Segments (Heimat: die Weltkonfiguration selbst).
+func _build_segment(cfg: WorldConfig) -> void:
+	terrain = HeightField.new()
+	terrain.name = "HeightField"
+	add_child(terrain)
+	terrain.generate(cfg)
+	explore_map = ExploreMap.new(cfg.size_m)   # T71
+	if water == null:
+		_build_water()
+	_build_lakes()
+	ruins = Ruins.new()
+	ruins.generate(terrain, cfg.world_seed)
+	vegetation = Vegetation.new()
+	vegetation.name = "Vegetation"
+	vegetation.avoid = ruins.avoid_zones()
+	add_child(vegetation)
+	flowers = Flowers.new()
+	flowers.name = "Flowers"
+	flowers.avoid = ruins.avoid_zones()
+	add_child(flowers)
+	if config.size_m >= Vegetation.TILE_MIN_WORLD or OS.get_cmdline_user_args().has("--veg-tiles"):
+		# T93: Vegetation und Blumen kachelweise nach Spielerposition (Laden/Entladen); Kacheln um den Spieler entstehen beim Spawn
+		flowers.build_tiled(terrain)
+		vegetation.build_tiled(terrain, flowers)
+	else:
+		vegetation.build(terrain)
+		if config.size_m > Flowers.ASYNC_MIN_SIZE:
+			flowers.build_async(terrain)   # T88: grosse Welten: Blumen im Hintergrund
+		else:
+			flowers.build(terrain)
 
 ## Normalmodus: Spieler auf Land nahe der Kartenmitte, eigene Kamera aktiv.
 func _spawn_player() -> void:
@@ -170,16 +181,7 @@ func _spawn_player() -> void:
 	gathering.builder = builder
 	gathering.camera = player.camera   # T54-Nachtrag: E wirkt auf das Objekt unter dem Kreuz
 	vitals = Vitals.new()   # T60: Herzen, Kreaturen, Ohnmacht
-	creatures = Creatures.new()
-	creatures.name = "Creatures"
-	add_child(creatures)
-	creatures.setup(terrain, vegetation, builder, ruins, vitals)
-	creatures.player = player
-	creatures.generate(config.world_seed)
-	creatures.generate_runners(config.world_seed, terrain.find_spawn())   # T150: Steinlaeufer an Felshaengen
-	creatures.generate_guards(config.world_seed)   # T151: Ruinenwaechter an den Fundstellen (nicht an der Tutorial-Ruine)
-	creatures.generate_beasts(config.world_seed, terrain.find_spawn())   # T153: Schattenwoelfe und Bergriesen in den aeusseren Ringen
-	creatures.assign_variants(config.world_seed, terrain.find_spawn())   # T154: Farbvarianten A..D nach Entfernung
+	_make_creatures()
 	vitals.fainted.connect(_on_faint)
 	hand = HandTool.new()   # T59: Werkzeug in der Hand (Ansichtsmodell an der Kamera)
 	hand.setup(inventory, builder, player.camera)
@@ -192,20 +194,8 @@ func _spawn_player() -> void:
 	builder.gathering = gathering
 	player.ruins = ruins
 	pois.player = player
-	wildlife = Wildlife.new()   # T58: Rehe und Hasen
-	wildlife.name = "Wildlife"
-	add_child(wildlife)
-	wildlife.setup(terrain, vegetation, builder, ruins)
-	wildlife.player = player
-	if terrain.lazy:
-		wildlife.generate(config.world_seed, Vector2(player.position.x, player.position.z), 1500.0)   # T93: grosse Welt: Tiere nur im Umkreis des Spielers
-	else:
-		wildlife.generate(config.world_seed)
-	ponies = Ponies.new()   # T130: Pony-Herden
-	ponies.name = "Ponies"
-	add_child(ponies)
-	ponies.setup(terrain, vegetation, builder, ruins)
-	ponies.player = player
+	_make_wildlife()
+	_make_ponies()
 	bow = Bow.new()   # T152: Bogen (Spannen, Flug, Treffer, liegende Pfeile)
 	add_child(bow)
 	bow.set_seed(config.world_seed)
@@ -225,17 +215,10 @@ func _spawn_player() -> void:
 	loot.player = player
 	loot.creatures = creatures
 	loot.notice.connect(_toast)
-	creatures.hit_landed.connect(func(i, killed, pos):
-		if killed and not creatures.hub_mode:
-			loot.drop(Creatures.kind_of(creatures.list[i]), pos))   # im Hub-Betrieb kommt die Kennung mit der Todesmeldung (chit)
+	creatures.hit_landed.connect(_creature_loot)
 	builder.piece_placed.connect(func(id, uid):
 		if id == &"incense":
 			creatures.add_incense(builder.piece_by_uid(uid)["pos"]))   # T166: Raeucherwerk brennt ab dem Setzen
-	var spawn_xz := terrain.find_spawn()
-	if terrain.lazy:
-		ponies.generate(config.world_seed, spawn_xz, Vector2(player.position.x, player.position.z), 1500.0)
-	else:
-		ponies.generate(config.world_seed, spawn_xz)
 	quest = QuestLog.new()
 	quest.setup(Quests.find(&"tutorial"))
 	QuestLog.wire(quest, gathering, builder, pois)
@@ -276,6 +259,167 @@ func _spawn_player() -> void:
 		_toast(_join_note)
 	if _upload_on_start:
 		save_game()   # T108: lokaler Stand soll auf den Server (Nachfrage im Menue bejaht)
+
+## T174: Segmentgebundene Tiere (Seed des aktuellen Segments). Beim Segmentwechsel neu angelegt, die Verweise setzt _wire_fauna().
+func _make_creatures() -> void:
+	creatures = Creatures.new()
+	creatures.name = "Creatures"
+	add_child(creatures)
+	creatures.setup(terrain, vegetation, builder, ruins, vitals)
+	creatures.player = player
+	creatures.generate(seg_seed)
+	creatures.generate_runners(seg_seed, terrain.find_spawn())   # T150: Steinlaeufer an Felshaengen
+	creatures.generate_guards(seg_seed)   # T151: Ruinenwaechter an den Fundstellen (nicht an der Tutorial-Ruine)
+	creatures.generate_beasts(seg_seed, terrain.find_spawn())   # T153: Schattenwoelfe und Bergriesen in den aeusseren Ringen
+	creatures.assign_variants(seg_seed, terrain.find_spawn())   # T154: Farbvarianten A..D nach Entfernung
+
+func _make_wildlife() -> void:
+	wildlife = Wildlife.new()   # T58: Rehe und Hasen
+	wildlife.name = "Wildlife"
+	add_child(wildlife)
+	wildlife.setup(terrain, vegetation, builder, ruins)
+	wildlife.player = player
+	if terrain.lazy:
+		wildlife.generate(seg_seed, Vector2(player.position.x, player.position.z), 1500.0)   # T93: grosse Welt: Tiere nur im Umkreis des Spielers
+	else:
+		wildlife.generate(seg_seed)
+
+func _make_ponies() -> void:
+	ponies = Ponies.new()   # T130: Pony-Herden
+	ponies.name = "Ponies"
+	add_child(ponies)
+	ponies.setup(terrain, vegetation, builder, ruins)
+	ponies.player = player
+	var spawn_xz := terrain.find_spawn()
+	if terrain.lazy:
+		ponies.generate(seg_seed, spawn_xz, Vector2(player.position.x, player.position.z), 1500.0)
+	else:
+		ponies.generate(seg_seed, spawn_xz)
+
+# ---------------------------------------------------------------- T174: Segmentwechsel (Etappe 1)
+
+## Warum gerade nicht gewechselt werden darf ("" = frei). Koop: die Gruppe faehrt erst mit Etappe 3; im Sattel/Flug bleibt das Segment.
+func segment_block_reason() -> String:
+	if hub != null:
+		return "Im Koop kommt die Ueberfahrt erst mit der Gruppe (T174 Etappe 3)"
+	if player == null or player.riding_pony >= 0 or player.gliding:
+		return "Erst absteigen bzw. landen"
+	return ""
+
+## Zustand des aktuellen Segments fuer die Ablage (Segments.store[i_j]). Das Boot, in dem der Spieler sitzt, bleibt draussen: es faehrt mit.
+func segment_stash() -> Dictionary:
+	var cap := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, null, null, null, explore_map, boats, null)
+	var bl := []
+	_seg_boat = {}
+	for b in cap["boats"]:
+		if int(b["uid"]) == player.riding:
+			_seg_boat = b
+		else:
+			bl.append(b)
+	return {"pieces": cap["builder"]["pieces"], "regrow": gathering.regrow_state(), "map": cap["map"], "boats": bl,
+		"discovered": cap["poi"]["discovered"], "gliders": cap["poi"].get("gliders", [])}
+
+## Altes Segment abbauen. Erst die Module (ihr Fussabdruck-Signal braucht noch Vegetation und Gelaende), dann alle Segmentknoten sofort freigeben.
+func segment_unload() -> void:
+	builder.cancel_move()
+	builder.restore([] as Array[Dictionary], builder._next_uid)
+	boats.restore([], boats.carried)
+	loot.clear_all()
+	pois.clear_world()
+	gathering.clear_world()
+	for n: Node in [creatures, wildlife, ponies, vegetation, flowers, lakes_node, terrain]:
+		if n != null and is_instance_valid(n):
+			remove_child(n)
+			n.free()
+	water_materials.erase(_lake_mat)
+	_lake_mat = null
+	ruins = null
+	_finds_summits = []
+
+## Neues Segment aufbauen (Seed `seed_v`), Spieler um `shift` (Meter, xz) zurueck an den neuen Ursprung, alle Verweise neu setzen.
+func segment_load(seed_v: int, shift: Vector2) -> void:
+	seg_seed = seed_v
+	var cfg: WorldConfig = config.duplicate()
+	cfg.world_seed = seed_v
+	_build_segment(cfg)
+	player.position -= Vector3(shift.x, 0.0, shift.y)
+	if not _seg_boat.is_empty():
+		var bp: Array = _seg_boat["pos"]
+		_seg_boat["pos"] = [float(bp[0]) - shift.x, float(bp[1]), float(bp[2]) - shift.y]
+	# Spieler, Bauen, Ernten
+	player.terrain = terrain
+	player.vegetation = vegetation
+	player.ruins = ruins
+	builder.terrain = terrain
+	gathering.setup(vegetation, inventory)
+	vegetation.follow = player
+	if terrain.lazy and terrain.chunks != null:
+		terrain.chunks.update_lazy(player.position, 9)
+	vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)
+	pois.load_world(terrain, ruins, segments.cur_key(), [], [])
+	# Tiere
+	_make_creatures()
+	_make_wildlife()
+	_make_ponies()
+	_wire_fauna()
+	# Uebrige Verweise
+	for n in [bow, loot, glider, boats, feedback, remote]:
+		if n != null:
+			n.terrain = terrain
+	feedback.vegetation = vegetation
+	summit.rebuild(terrain)
+	windstone.rebuild(terrain)
+	weather.terrain_material = terrain.terrain_material
+	weather.grass_material = vegetation.grass_material
+	weather.tree_material = vegetation.tree_material
+	weather.flowers = flowers
+	weather.cover_ruins = ruins
+	map_view.map = explore_map
+	map_view.field = terrain
+	map_view.ruins = ruins
+	minimap.map = explore_map
+	minimap.field = terrain
+	minimap.ruins = ruins
+
+func _wire_fauna() -> void:
+	creatures.hand = hand
+	creatures.hit_landed.connect(_creature_loot)
+	creatures.hit_landed.connect(feedback.on_creature_hit)
+	bow.creatures = creatures
+	bow.ponies = ponies
+	bow.wildlife = wildlife
+	loot.creatures = creatures
+	pony_interact.ponies = ponies
+	player.ponies = ponies
+
+## Abgelegten Zustand des neuen Segments einsetzen (leer = zum ersten Mal hier: nichts gebaut, nichts aufgedeckt).
+func segment_restore(st: Dictionary) -> void:
+	builder.restore(Savegame.pieces_of(st.get("pieces", [])), builder._next_uid)
+	explore_map.restore(str(st.get("map", "")))
+	var bl: Array = (st.get("boats", []) as Array).duplicate()
+	if not _seg_boat.is_empty():
+		bl.append(_seg_boat)
+	boats.restore(bl, boats.carried)
+	_seg_boat = {}
+	var regrow := {}
+	for e in st.get("regrow", []):
+		regrow[int(e[0])] = float(e[1])
+	gathering.restore_keys(regrow)
+	pois.discovered_ids.clear()
+	for id in st.get("discovered", []):
+		if not pois._site(StringName(id)).is_empty():
+			pois.discovered_ids[StringName(id)] = true
+	for g in st.get("gliders", []):
+		pois.glider_drops.append(Vector3(float(g[0]), float(g[1]), float(g[2])))
+	glider.respawn_drops()
+	_wake_guards_now()
+	_apply_terrain_clip()
+	_toast("Archipel %s" % segments.cur_key().replace("_", " / "))
+
+## T166: Beute an der Todesstelle (lokal; im Hub-Betrieb kommt die Kennung mit der Todesmeldung chit).
+func _creature_loot(i: int, killed: bool, pos: Vector3) -> void:
+	if killed and not creatures.hub_mode:
+		loot.drop(Creatures.kind_of(creatures.list[i]), pos)
 
 ## HUD: Rohstoffleiste, Hotbar, Rezept-Panel (T32), alles in einer CanvasLayer, damit die Foto-Taste es ausblendet.
 var ponies: Ponies
@@ -381,12 +525,15 @@ func _apply_heart_fund() -> void:
 
 ## T151: Waechter der Ruinen, deren Fundstueck schon genommen ist, sind wach; beim Nehmen erwachen sie (lokal und, mit Hub, fuer alle).
 func _wake_looted_guards() -> void:
-	for sid in creatures.guard_groups.keys():
-		if pois.is_looted(sid):
-			creatures.wake_site(sid)
+	_wake_guards_now()
 	pois.looted.connect(func(id, _fund, _pos):
 		if creatures.wake_site(id) and hub != null:
 			hub.send({"t": "guard_wake", "site": str(id)}))
+
+func _wake_guards_now() -> void:
+	for sid in creatures.guard_groups.keys():
+		if pois.is_looted(sid):
+			creatures.wake_site(sid)
 
 func _setup_summit() -> void:
 	summit = SummitSecret.new()
@@ -622,6 +769,14 @@ func _process(delta: float) -> void:
 			_pos_t = 0.0
 			var st := "ride" if player.riding_pony >= 0 else "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk")))
 			hub.send({"t": "pos", "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "dw": creatures.player_deep(player.position)})   # T153: dw = im tiefen Wasser (Spur des Wolfs)
+	if player != null and segments != null and builder != null:
+		if segments.poll(Vector2(player.position.x, player.position.z)):   # T174: jenseits der Mitte + 400 m: Segment wechseln
+			pass
+		elif segments.blocked_reason != "":
+			_seg_note_t -= delta
+			if _seg_note_t <= 0.0:
+				_seg_note_t = 10.0
+				_toast(segments.blocked_reason)
 	if player != null:
 		_autosave_t += delta
 		if _autosave_t >= AUTOSAVE_S:
@@ -656,6 +811,10 @@ func _toast(msg: String) -> void:
 func save_game(upload := true) -> bool:
 	_autosave_t = 0.0
 	if player == null:
+		return false
+	if segments != null and segments.cur != Vector2i.ZERO:   # T174 Etappe 1: der Spielstand kennt nur das Heimatsegment (Format mit Segmenten: Etappe 3)
+		if upload:
+			_toast("Speichern geht erst wieder im Heimat-Archipel")
 		return false
 	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
 	d["announced"] = finds.to_list() if finds != null else []   # T156
@@ -743,6 +902,11 @@ var boats: Boats
 var compass: Compass
 var map_view: MapView
 var minimap: Minimap   ## T172
+var segments: Segments   ## T174
+var seg_seed := 0        ## T174: Seed des geladenen Segments (Heimat: config.world_seed)
+var _lake_mat: ShaderMaterial
+var _seg_boat := {}      ## T174: Boot, in dem der Spieler beim Wechsel sitzt (faehrt mit)
+var _seg_note_t := 0.0
 
 func has_map() -> bool:
 	return pois != null and pois.funde.has(&"verwitterte_karte")
@@ -1510,6 +1674,7 @@ func _build_lakes() -> void:
 	lakes_node.name = "Lakes"
 	add_child(lakes_node)
 	var mat := _water_material()
+	_lake_mat = mat
 	for k in terrain.lake_map.lakes.size():
 		var surf := terrain.lake_map.surface_arrays(k, terrain.heights)
 		if (surf["idxs"] as PackedInt32Array).is_empty():

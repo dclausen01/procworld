@@ -5708,6 +5708,60 @@ ohne ihn zu laden. Der Grund-Seed steht im Spielstand; `i, j` sind kleine Ganzza
 **Hinweis zur Modellwahl:** Diese Etappe ist die erste, die den Überblick über den
 ganzen Code braucht — dafür darf Claude Code mit **Opus** laufen (`/model opus`).
 
+### T174 Etappe 1 — Umsetzung (Segment-Schicht, 26.11.2026)
+- **Neu `Segments`** (`scripts/segments.gd`, Kind der Welt):
+  - Gitter (i, j) bis ±2, Mittelpunktabstand = Landbreite + 2 × 1,5 km. Bei der 10-km-Welt sind das **13 km**, bei der kleinen Welt (1,1 km) 4,1 km.
+  - Der Knoten haelt genau **ein** geladenes Segment.
+- **Lage:** Das geladene Segment liegt immer um den Ursprung. Beim Wechsel rueckt die Welt, nicht die Zahlen: Spieler und mitfahrendes Boot werden um 13 km zurueckgesetzt.
+  - So bleiben alle Systeme (Hoehenfeld, Karte, Kacheln) unveraendert und die Gleitkommagenauigkeit gut.
+  - Globale Lage = lokal + (i, j) × Abstand (`to_global`, fuer Etappe 3).
+- **Seed:** `segment_seed(base, i, j)` = splitmix64 dreimal hintereinander (base, dann + i, dann + j), auf 31 Bit wie alle Welt-Seeds.
+  - **Heimat (0, 0) = Grund-Seed selbst.** Damit bleiben die bestehende Welt, alle Spielstaende und der Hub unveraendert.
+  - Die Referenzwerte sind gegen Python gerechnet: `splitmix64(0)` = 0xE220A8397B1DCDAF, `segment_seed(1337, 1, 0)` = 774925131.
+- **Wechsel:**
+  - Steht der Spieler mehr als **400 m jenseits der Mitte** (im Meer), wird das alte Segment abgelegt und entladen, erst danach das neue aufgebaut.
+  - Zurueck geht es erst 400 m jenseits derselben Mitte von der anderen Seite. Das ergibt 800 m Band ohne Hin und Her.
+  - **Gesperrt** mit Hub (Gruppe: Etappe 3), im Sattel und im Flug. Dann kommt ein Hinweis alle 10 s.
+- **Entladen** (`World.segment_unload`):
+  - Module (zuerst, ihr Fussabdruck-Signal braucht noch Vegetation), Boote, liegende Beute, Ruinen-Meshes und Ernteknoten.
+  - Dann werden Hoehenfeld samt Kacheln, Vegetation, Blumen, Seen, Kreaturen, Wildtiere und Ponys **sofort freigegeben** (`free()`; laufende Kachel-Aufgaben wartet `_exit_tree` ab).
+  - Das Meer gehoert keinem Segment und bleibt.
+- **Aufbauen** (`segment_load`): derselbe Aufbau wie beim Start (`_build_segment`, `_make_creatures/_wildlife/_ponies`), danach alle Verweise neu.
+  - Neu gesetzt werden die Verweise in Spieler, Bauen, Ernten, Bogen, Beute, Drache, Boote, Rueckmeldung, Mitspieler, Wetter-Materialien, Karte und Minimap.
+  - Fernrohr und Windstein werden auf den Gipfeln des neuen Segments neu gewaehlt.
+- **Zustand je Segment** (`Segments.store["i_j"]`): Module, Ernte (Nachwachsen), Aufdeckung, Boote, liegende Drachen, entdeckte Ruinen.
+  - Das Boot, in dem der Spieler sitzt, faehrt mit.
+- **Fundstuecke** tragen die Segmentkennung: `Pois.taken["i_j:ruinen_id"]`. Besitz (`funde`, schaltet Rezepte frei) bleibt global.
+  - Im Heimatsegment gilt zusaetzlich die alte Regel (`funde` zaehlt), damit Spielstaende und Pruefstaende unveraendert laufen.
+  - In jedem anderen Segment zaehlt nur `taken`. Ein in A genommenes Fundstueck laesst die Fundstellen in B unberuehrt.
+- **Speichern** ausserhalb der Heimat ist bis zum Spielstand-Format von Etappe 3 gesperrt: F5 meldet „Speichern geht erst wieder im Heimat-Archipel", Autosave schweigt.
+  - Sonst wuerde ein fremdes Segment mit dem Grund-Seed geladen.
+  - Die Ablage der anderen Segmente lebt bis dahin nur in der Sitzung.
+- **Speicher-Befund und Behebung:**
+  - Erste Messung: RSS wuchs je Wechsel um 100–500 MB und fiel nicht mehr. Godots eigene Zaehler (Objekte, Ressourcen, statisch, Video) blieben dabei flach.
+  - Ursache waren Shader, die neu uebersetzt wurden:
+    - `Creatures._body_shader()` / `_eye_material()` / `_bar_shader()` legten bei **jedem Aufruf** einen neuen `Shader` an, auch schon beim normalen Start.
+    - Die `.gdshader` von Gelaende, Gras, Baeumen, Blumen und Wasser wurden mit dem alten Segment freigegeben und beim naechsten `load()` neu angelegt.
+  - Behebung: Die Kreaturen-Shader sind jetzt statisch (einmal je Programmlauf), die Segment-Shader haelt `Segments._KEEP`.
+  - Nebenwirkung: Der Pruefstand startet mit **1652 statt 2352 MB** RSS (kleine Welt). `save_load_check` meldet 144,7 statt 150,3 MB statischen Speicher.
+- Pruefung `tools/segments_check.sh` (kleine Welt und 10-km-Welt, je 15 Pruefungen, rc=0). Werte der 10-km-Welt:
+  - **Wechsel:** 300 m jenseits der Mitte kein Wechsel, 450 m Wechsel nach (1, 0) mit Seed 774925131. Spieler lokal bei −6050 m.
+  - **Ein Segment im Speicher:** je 1 Hoehenfeld, Vegetation, Blumen, Kreaturen, Wildtiere, Ponys, Seen, nach jedem Wechsel.
+  - **Modul** (uid 1) aus A in B nicht da (0 Module). Nach der Rueckkehr wieder da, an derselben Stelle. Das Modul aus B (uid 2) fehlt in A und ist beim zweiten Besuch in B wieder da.
+  - **Fundstuecke:** In A genommen (Schluessel `0_0:ruin_0`), in B sind 0 von 5 Fundstellen genommen. Nach der Rueckkehr bleibt es in A genommen.
+  - **Aufdeckung getrennt:** B beginnt mit 0 Zellen, A behaelt seine Zellen. Kleine Welt: A 324 → B 0 → B gebaut 318 → A 324 → B 318.
+  - **Boot:** Im Boot uebergesetzt faehrt es mit (x 2500 → −1600 bei 4,1 km Abstand), auf dem Rueckweg wieder. In B bleibt keins zurueck.
+  - **RSS:** vorher 1682 MB, Spitze A→B **1,05×**, Spitze B→A **1,08×**, nach zwei Runden 1,09×. Kleine Welt: 1,07× / 1,11× / 1,12×.
+    - Gemessen wird `VmHWM` nach Zuruecksetzen ueber `/proc/self/clear_refs`.
+    - Die absoluten Werte sind Pruefstand-Werte (llvmpipe haelt den Grafikspeicher im Prozess). Die 154 MB aus dem Spiel lassen sich hier nicht nachstellen, das Verhaeltnis schon.
+- **Offen fuer Etappe 2:** Der Wechsel dauert im Pruefstand **16,8 s** (10-km-Welt) bzw. 6,0 s (klein), am Stueck in einem Bild.
+  - Im Spiel steht die Welt also so lange. Das Ziel „Bildpause unter 250 ms“ braucht den gestaffelten Aufbau aus Etappe 2.
+  - Bis dahin ist der Wechsel nur weit draussen erreichbar (6,9 km vom Mittelpunkt), der Nebel endet bei 700 m.
+- `run_tests` T174: Seeds gegen Referenzwerte, 25 verschiedene Seeds fuer −2…+2, Hysterese in beide Richtungen, Gitterende bei ±2.
+- `test.sh` und `tree_check` rc=0.
+  - Ebenfalls rc=0: `start_menu_check`, `map_check`, `ruin_hint_check`, `summit_check`, `windstone_check`, `creature_check`, `variant_check`, `guard_check`, `beast_check`, `animals_check`, `loot_check`, `interact_check`, `boat_check`, `glider_check`.
+  - `save_load_check` rc=1 nur mit „T95 Laden unter 10 s" (20,1 s). Im alten Stand ebenfalls rot (21,4 s, Worktree-Vergleich), kein neuer Fehler.
+
 
 ### T169-Nachtrag (25.11.2026) — `pony_flicker_check` rot: der Test setzt Futter direkt
 
