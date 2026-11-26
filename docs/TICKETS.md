@@ -6067,6 +6067,9 @@ Deshalb bekommt sie eine **dünne Rauchfahne**:
 - Kein Licht, kein Schatten, keine Kollision, kein Ton; nur in ihrem Segment.
 - Nach dem Nehmen des Zimmermannsplans bleibt die Fahne (es ist eine Ruine, kein
   Questmarker).
+- **Auch aus der Nähe sichtbar:** Dennis stand beim Suchen **fast daneben** (Fundradius
+  ist 20 m) und hat die Ruine nicht erkannt — die Fahne muss deshalb auch aus 15–30 m
+  noch zu sehen sein (dünn, über dem Dach), nicht nur aus der Ferne.
 - Abnahme: bei 600 m **mindestens 40 Pixel** über dem Horizont, bei 700 m **0 Pixel**;
   Richtung folgt dem Wind (zwei Windrichtungen, Bildvergleich); Bildzeit unverändert
   (Δ < 3 %); Render `128_rauchfahne`.
