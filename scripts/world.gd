@@ -118,12 +118,15 @@ func _build_segment(cfg: WorldConfig) -> void:
 	terrain.name = "HeightField"
 	add_child(terrain)
 	terrain.generate(cfg)
+	_lap("gelaende")
 	explore_map = ExploreMap.new(cfg.size_m)   # T71
 	if water == null:
 		_build_water()
 	_build_lakes()
+	_lap("seen")
 	ruins = Ruins.new()
 	ruins.generate(terrain, cfg.world_seed)
+	_lap("ruinen")
 	vegetation = Vegetation.new()
 	vegetation.name = "Vegetation"
 	vegetation.avoid = ruins.avoid_zones()
@@ -142,6 +145,17 @@ func _build_segment(cfg: WorldConfig) -> void:
 			flowers.build_async(terrain)   # T88: grosse Welten: Blumen im Hintergrund
 		else:
 			flowers.build(terrain)
+	_lap("vegetation")
+
+## T174: Zeitmessung der Segmentschritte (ms je Schritt, fuer Pruefstand und Bericht).
+var seg_prof := {}
+var _lap_t := 0
+
+func _lap(step: String) -> void:
+	var now := Time.get_ticks_usec()
+	if _lap_t > 0:
+		seg_prof[step] = float(seg_prof.get(step, 0.0)) + (now - _lap_t) / 1000.0
+	_lap_t = now
 
 ## Normalmodus: Spieler auf Land nahe der Kartenmitte, eigene Kamera aktiv.
 func _spawn_player() -> void:
@@ -321,12 +335,22 @@ func segment_stash() -> Dictionary:
 
 ## Altes Segment abbauen. Erst die Module (ihr Fussabdruck-Signal braucht noch Vegetation und Gelaende), dann alle Segmentknoten sofort freigeben.
 func segment_unload() -> void:
+	seg_prof = {}
+	_lap_t = Time.get_ticks_usec()
+	_seg_keep_mats = []   # vor dem Abraeumen einsammeln (Ruinen, Boote, Beute, Module werden gleich frei)
+	for n: Node in [creatures, wildlife, ponies, vegetation, flowers, lakes_node, terrain, pois, summit, windstone, builder, boats, loot]:
+		if n != null and is_instance_valid(n):
+			_collect_materials(n, _seg_keep_mats)
+	if pois.ruin_material != null and not _seg_keep_mats.has(pois.ruin_material):
+		_seg_keep_mats.append(pois.ruin_material)
+	_lap("materialien")
 	builder.cancel_move()
 	builder.restore([] as Array[Dictionary], builder._next_uid)
 	boats.restore([], boats.carried)
 	loot.clear_all()
 	pois.clear_world()
 	gathering.clear_world()
+	_lap("ablegen_module")
 	for n: Node in [creatures, wildlife, ponies, vegetation, flowers, lakes_node, terrain]:
 		if n != null and is_instance_valid(n):
 			remove_child(n)
@@ -335,13 +359,110 @@ func segment_unload() -> void:
 	_lake_mat = null
 	ruins = null
 	_finds_summits = []
+	_lap("entladen")
 
-## Neues Segment aufbauen (Seed `seed_v`), Spieler um `shift` (Meter, xz) zurueck an den neuen Ursprung, alle Verweise neu setzen.
-func segment_load(seed_v: int, shift: Vector2) -> void:
+## T174 Etappe 2: Vorbau eines Segments im Hintergrund-Thread, ausserhalb des Szenenbaums (liest nur `cfg`, beruehrt die laufende Welt nicht):
+## Hoehenfeld (mit Kacheln bzw. Mesh), Seeflaechen, Ruinen, Vegetation und Blumen, Kreaturen (alle Arten erzeugt), Gipfelfunde, Startpunkt.
+func segment_prebuild_job(cfg: WorldConfig) -> Dictionary:
+	var t0 := Time.get_ticks_usec()
+	var f := HeightField.new()
+	f.name = "HeightField"
+	f.generate(cfg)
+	var lakes := _lake_meshes(f)
+	var ru := Ruins.new()
+	ru.generate(f, cfg.world_seed)
+	var veg := Vegetation.new()
+	veg.name = "Vegetation"
+	veg.avoid = ru.avoid_zones()
+	var fl := Flowers.new()
+	fl.name = "Flowers"
+	fl.avoid = ru.avoid_zones()
+	if cfg.size_m >= Vegetation.TILE_MIN_WORLD or OS.get_cmdline_user_args().has("--veg-tiles"):
+		fl.build_tiled(f)
+		veg.build_tiled(f, fl)
+	else:
+		veg.build(f)
+		fl.build(f)   # im Thread: auch grosse Blumenfelder gleich ganz
+	var spawn := f.find_spawn()
+	var cr := Creatures.new()
+	cr.name = "Creatures"
+	cr.setup(f, veg, null, ru, null)
+	cr.generate(cfg.world_seed)
+	cr.generate_runners(cfg.world_seed, spawn)
+	cr.generate_guards(cfg.world_seed)
+	cr.generate_beasts(cfg.world_seed, spawn)
+	cr.assign_variants(cfg.world_seed, spawn)
+	return {"cfg": cfg, "terrain": f, "lakes": lakes, "ruins": ru, "veg": veg, "flowers": fl, "creatures": cr,
+		"summit": SummitSecret.pick_pair(f, spawn), "ms": (Time.get_ticks_usec() - t0) / 1000.0}
+
+## Verworfenen Vorbau freigeben (nicht im Baum oder schon ausgehaengt).
+func segment_parts_free(parts: Dictionary) -> void:
+	for k in ["creatures", "veg", "flowers", "lakes", "terrain"]:
+		var n: Node = parts.get(k)
+		if n != null and is_instance_valid(n):
+			if n.get_parent() != null:
+				n.get_parent().remove_child(n)
+			n.free()
+
+## Vorgebautes Segment einsetzen: nur umhaengen (Gelaende kann schon als echte Kueste verschoben in der Welt gehangen haben).
+func _adopt_segment(parts: Dictionary) -> void:
+	var cfg: WorldConfig = parts["cfg"]
+	terrain = parts["terrain"]
+	if terrain.get_parent() != null:
+		terrain.get_parent().remove_child(terrain)
+	terrain.position = Vector3.ZERO
+	add_child(terrain)
+	explore_map = ExploreMap.new(cfg.size_m)
+	lakes_node = parts["lakes"]
+	if lakes_node.get_parent() != null:
+		lakes_node.get_parent().remove_child(lakes_node)
+	lakes_node.position = Vector3.ZERO
+	add_child(lakes_node)
+	segment_lake_material(lakes_node)
+	ruins = parts["ruins"]
+	vegetation = parts["veg"]
+	add_child(vegetation)
+	flowers = parts["flowers"]
+	add_child(flowers)
+	_lap("umhaengen")
+
+## T174 Etappe 2: Materialien des alten Segments bis zum naechsten Wechsel halten. Godot behaelt den aus einem StandardMaterial3D erzeugten Shader nur, solange ein
+## Material ihn benutzt; mit dem alten Segment waere das letzte frei, und das gleich eingestellte Material des neuen Segments loeste eine komplette Neu-Uebersetzung
+## aus (gemessen: Ruinen ~400 ms im ersten Bild nach dem Wechsel, llvmpipe).
+var _seg_keep_mats: Array = []
+
+static func _collect_materials(n: Node, out: Array) -> void:
+	if n is GeometryInstance3D:
+		var g := n as GeometryInstance3D
+		for m in [g.material_override, g.material_overlay]:
+			if m != null and not out.has(m):
+				out.append(m)
+		var mesh: Mesh = null
+		if n is MeshInstance3D:
+			mesh = (n as MeshInstance3D).mesh
+			for i in (n as MeshInstance3D).get_surface_override_material_count():
+				var so := (n as MeshInstance3D).get_surface_override_material(i)
+				if so != null and not out.has(so):
+					out.append(so)
+		elif n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh != null:
+			mesh = (n as MultiMeshInstance3D).multimesh.mesh
+		if mesh != null:
+			for i in mesh.get_surface_count():
+				var sm := mesh.surface_get_material(i)
+				if sm != null and not out.has(sm):
+					out.append(sm)
+	for c in n.get_children():
+		_collect_materials(c, out)
+
+## Neues Segment einsetzen (Seed `seed_v`; `parts` = Vorbau, leer = hier aufbauen), Spieler um `shift` (Meter, xz) zurueck an den neuen Ursprung, alle Verweise neu.
+func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	seg_seed = seed_v
-	var cfg: WorldConfig = config.duplicate()
-	cfg.world_seed = seed_v
-	_build_segment(cfg)
+	if parts.is_empty():
+		var cfg: WorldConfig = config.duplicate()
+		cfg.world_seed = seed_v
+		_build_segment(cfg)
+	else:
+		_adopt_segment(parts)
 	player.position -= Vector3(shift.x, 0.0, shift.y)
 	if not _seg_boat.is_empty():
 		var bp: Array = _seg_boat["pos"]
@@ -353,22 +474,35 @@ func segment_load(seed_v: int, shift: Vector2) -> void:
 	builder.terrain = terrain
 	gathering.setup(vegetation, inventory)
 	vegetation.follow = player
-	if terrain.lazy and terrain.chunks != null:
-		terrain.chunks.update_lazy(player.position, 9)
+	if terrain.lazy and terrain.chunks != null and parts.is_empty():
+		terrain.chunks.update_lazy(player.position, 9)   # vorgebaut: die Kacheln laden schon mit Budget (echte Kueste), kein Nachholen in diesem Bild
 	vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)
+	_lap("kacheln_sofort")
 	pois.load_world(terrain, ruins, segments.cur_key(), [], [])
+	_lap("ruinen_meshes")
 	# Tiere
-	_make_creatures()
+	if parts.has("creatures"):
+		creatures = parts["creatures"]   # im Vorbau erzeugt: nur noch Spiel-Verweise
+		creatures.builder = builder
+		creatures.vitals = vitals
+		creatures.player = player
+		add_child(creatures)
+	else:
+		_make_creatures()
+	_lap("kreaturen")
 	_make_wildlife()
+	_lap("wildtiere")
 	_make_ponies()
+	_lap("ponys")
 	_wire_fauna()
 	# Uebrige Verweise
 	for n in [bow, loot, glider, boats, feedback, remote]:
 		if n != null:
 			n.terrain = terrain
 	feedback.vegetation = vegetation
-	summit.rebuild(terrain)
-	windstone.rebuild(terrain)
+	summit.rebuild(terrain, parts.get("summit", {}))
+	windstone.rebuild(terrain, parts.get("summit", {}))
+	_lap("gipfel")
 	weather.terrain_material = terrain.terrain_material
 	weather.grass_material = vegetation.grass_material
 	weather.tree_material = vegetation.tree_material
@@ -414,6 +548,7 @@ func segment_restore(st: Dictionary) -> void:
 	glider.respawn_drops()
 	_wake_guards_now()
 	_apply_terrain_clip()
+	_lap("einsetzen")
 	_toast("Archipel %s" % segments.cur_key().replace("_", " / "))
 
 ## T166: Beute an der Todesstelle (lokal; im Hub-Betrieb kommt die Kennung mit der Todesmeldung chit).
@@ -770,7 +905,10 @@ func _process(delta: float) -> void:
 			var st := "ride" if player.riding_pony >= 0 else "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk")))
 			hub.send({"t": "pos", "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "dw": creatures.player_deep(player.position)})   # T153: dw = im tiefen Wasser (Spur des Wolfs)
 	if player != null and segments != null and builder != null:
-		if segments.poll(Vector2(player.position.x, player.position.z)):   # T174: jenseits der Mitte + 400 m: Segment wechseln
+		var tp := Time.get_ticks_usec()
+		var sw := segments.poll(Vector2(player.position.x, player.position.z))   # T174: Silhouetten, Vorbau, echte Kueste; jenseits der Mitte + 400 m wechseln
+		seg_poll_ms = (Time.get_ticks_usec() - tp) / 1000.0
+		if sw:
 			pass
 		elif segments.blocked_reason != "":
 			_seg_note_t -= delta
@@ -907,6 +1045,7 @@ var seg_seed := 0        ## T174: Seed des geladenen Segments (Heimat: config.wo
 var _lake_mat: ShaderMaterial
 var _seg_boat := {}      ## T174: Boot, in dem der Spieler beim Wechsel sitzt (faehrt mit)
 var _seg_note_t := 0.0
+var seg_poll_ms := 0.0   ## T174 Etappe 2: Zeit des Segmentcodes im letzten Bild (Silhouetten, Vorbau, Wechsel) - Pruefstand
 
 func has_map() -> bool:
 	return pois != null and pois.funde.has(&"verwitterte_karte")
@@ -1670,13 +1809,16 @@ func _water_material() -> ShaderMaterial:
 
 ## Je See eine eigene Fläche auf dessen Überlaufhöhe, an der Uferlinie ans Gelände geschnitten (T99, vorher ein Quad pro Seezelle).
 func _build_lakes() -> void:
-	lakes_node = Node3D.new()
-	lakes_node.name = "Lakes"
+	lakes_node = _lake_meshes(terrain)
 	add_child(lakes_node)
-	var mat := _water_material()
-	_lake_mat = mat
-	for k in terrain.lake_map.lakes.size():
-		var surf := terrain.lake_map.surface_arrays(k, terrain.heights)
+	segment_lake_material(lakes_node)
+
+## T174: Seeflaechen ohne Material (auch im Vorbau-Thread). Das Material setzt segment_lake_material() im Hauptthread.
+static func _lake_meshes(field: HeightField) -> Node3D:
+	var node := Node3D.new()
+	node.name = "Lakes"
+	for k in field.lake_map.lakes.size():
+		var surf := field.lake_map.surface_arrays(k, field.heights)
 		if (surf["idxs"] as PackedInt32Array).is_empty():
 			continue
 		var arrays := []
@@ -1689,8 +1831,15 @@ func _build_lakes() -> void:
 		var mi := MeshInstance3D.new()
 		mi.name = "Lake%d" % k
 		mi.mesh = mesh
-		mi.material_override = mat
-		lakes_node.add_child(mi)
+		node.add_child(mi)
+	return node
+
+## Ein Wassermaterial fuer alle Seen eines Segments (in water_materials, damit Zeit/Wetter-Uniforms es erreichen).
+func segment_lake_material(node: Node3D) -> void:
+	if _lake_mat == null:
+		_lake_mat = _water_material()
+	for mi in node.get_children():
+		(mi as MeshInstance3D).material_override = _lake_mat
 
 func _build_environment() -> void:
 	sky_mat = ProceduralSkyMaterial.new()

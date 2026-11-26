@@ -63,6 +63,12 @@ func perf() -> String:
 		Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
 		Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0, Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0, status_kb("VmRSS") / 1024.0]
 
+## T174 Etappe 2: der Wechsel wartet auf den Vorbau (Thread) - bis zu `max_s` Sekunden Bilder laufen lassen, bis `n` Wechsel erreicht sind.
+func wait_switch(n: int, max_s := 120.0) -> void:
+	var t0 := Time.get_ticks_msec()
+	while w.segments.switches < n and Time.get_ticks_msec() - t0 < max_s * 1000.0:
+		await process_frame
+
 func uids() -> Array:
 	return w.builder.pieces.map(func(p): return int(p["uid"]))
 
@@ -111,6 +117,7 @@ func _initialize() -> void:
 	# ---------------- Wechsel A -> B
 	var peak_ok := reset_peak()
 	await sea_at(half + 450.0, 0.0)
+	await wait_switch(1)
 	var hwm1 := status_kb("VmHWM")
 	await frames(30)
 	var rss1 := status_kb("VmRSS")
@@ -118,6 +125,7 @@ func _initialize() -> void:
 	var seed_b := Segments.segment_seed(1337, 1, 0)
 	check("Wechsel 450 m jenseits der Mitte nach B = (1, 0), Seed berechnet", sg.switches == 1 and sg.cur == Vector2i(1, 0) and w.terrain.config.world_seed == seed_b and w.seg_seed == seed_b,
 		"Segment %s, Seed %d (Soll %d), %d ms" % [str(sg.cur), w.terrain.config.world_seed, seed_b, sg.last_switch_ms])
+	print("METRIC schritte A->B (ms): %s" % str(w.seg_prof))
 	var px: float = w.player.position.x
 	check("Spieler im neuen Segment an der lokalen Stelle (450 m jenseits der Mitte = %.0f m)" % (half + 450.0 - sg.spacing), absf(px - (half + 450.0 - sg.spacing)) < 0.01, "x = %.1f" % px)
 	print("METRIC B-Knoten: %s" % seg_nodes())
@@ -148,6 +156,7 @@ func _initialize() -> void:
 	check("Hysterese zurueck: 100 m jenseits der Mitte (von B aus) kein Wechsel", sg.switches == 1 and sg.cur == Vector2i(1, 0), "Wechsel %d" % sg.switches)
 	reset_peak()
 	await sea_at(-half - 450.0, 0.0)
+	await wait_switch(2)
 	var hwm2 := status_kb("VmHWM")
 	await frames(30)
 	var rss2 := status_kb("VmRSS")
@@ -165,6 +174,7 @@ func _initialize() -> void:
 	w.boats.add(777, boat_at, 0.0)
 	w.player.riding = 777
 	await sea_at(half + 450.0, 0.0)
+	await wait_switch(3)
 	var boat: Dictionary = w.boats.by_uid(777)
 	var boat_x: float = (boat.get("pos", Vector3.INF) as Vector3).x
 	print("METRIC boot: vor dem Wechsel x = %.0f, danach im Boot %s, Boot bei x = %.1f (Soll %.0f), Boote in B %d" % [boat_at.x, str(w.player.riding == 777), boat_x, boat_at.x - sg.spacing, w.boats.boats.size()])
@@ -173,6 +183,7 @@ func _initialize() -> void:
 	check("Zweiter Besuch in B: Modul aus B da, Aufdeckung von B erhalten", sg.cur == Vector2i(1, 0) and uids().has(uid_b) and not uids().has(uid_a) and rev_b2 >= rev_b, "uid %d, %d Zellen (vorher %d)" % [uid_b, rev_b2, rev_b])
 	w.boats.boats[0]["pos"] = Vector3(-half - 450.0, w.terrain.water_level, 0.0)   # das Boot faehrt mit dem Spieler (Physik steht)
 	await sea_at(-half - 450.0, 0.0)
+	await wait_switch(4)
 	check("Zurueck im Boot: Boot wieder in A, in B bleibt keins zurueck", sg.cur == Vector2i.ZERO and w.player.riding == 777 and not w.boats.by_uid(777).is_empty() and not (sg.store["1_0"]["boats"] as Array).any(func(b): return int(b["uid"]) == 777), "")
 	await frames(30)
 	var rss3 := status_kb("VmRSS")

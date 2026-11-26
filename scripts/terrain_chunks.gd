@@ -27,6 +27,12 @@ const LAZY_BUDGET := 6               ## neue Kacheln je Aktualisierung (Aufbau i
 var lazy := false
 var _lazy_tiles := {}                ## Vector2i -> Kachel (wie in `tiles`)
 var focus := Vector3.ZERO            ## Mittelpunkt fuer das Laden, wenn keine Kamera da ist (Tests/kopflos)
+## T174 Etappe 2: Bau-Budget je Aktualisierung in ms (< 0: wie bisher LAZY_BUDGET Kacheln) und "grob zuerst": neue Kacheln entstehen in Stufe 2 und werden
+## erst in spaeteren Aktualisierungen verfeinert. Gesetzt fuer ein Segment, das waehrend der Ueberfahrt aufgebaut wird.
+var budget_ms := -1.0
+var coarse_first := false
+var built_ms_max := 0.0             ## laengste Bauzeit einer Aktualisierung (Pruefstand)
+var tiles_built := 0
 var lod_switches := 0
 var _edge_err := {}                  ## Stufe -> groesster Sehnenfehler an Kachelkanten (m)
 var _acc := 0.0
@@ -85,6 +91,8 @@ func _lazy_tile_info(key: Vector2i) -> Dictionary:
 ## Lazy: Kacheln um `p` laden (hoechstens `budget`), ferne entladen, Stufen nach Abstand. budget < 0: alles Faellige sofort.
 func update_lazy(p: Vector3, budget := LAZY_BUDGET) -> void:
 	var built := 0
+	var t0 := Time.get_ticks_usec()
+	var timed := budget_ms >= 0.0 and budget >= 0
 	var tiles_per_axis := tiles_x
 	var cx := floori((p.x / field.cell + field.config.resolution * 0.5) / CHUNK_CELLS)
 	var cz := floori((p.z / field.cell + field.config.resolution * 0.5) / CHUNK_CELLS)
@@ -102,8 +110,12 @@ func update_lazy(p: Vector3, budget := LAZY_BUDGET) -> void:
 		var key: Vector2i = w[1]
 		var info: Dictionary = w[2]
 		var lod := force_lod if force_lod >= 0 else lod_for(w[0], int(info["lod"]))
+		if timed and (Time.get_ticks_usec() - t0) / 1000.0 >= budget_ms:
+			break   # Budget erschoepft: der Rest folgt in der naechsten Aktualisierung (Entladen unten laeuft trotzdem)
+		if coarse_first and timed and int(info["lod"]) == -1 and lod < 2:
+			lod = 2   # neue Kachel zuerst grob; die naechste Aktualisierung verfeinert sie
 		if not _lazy_tiles.has(key):
-			if budget >= 0 and built >= budget:
+			if budget >= 0 and not timed and built >= budget:
 				continue
 			var mi := MeshInstance3D.new()
 			mi.name = info["name"]
@@ -121,7 +133,9 @@ func update_lazy(p: Vector3, budget := LAZY_BUDGET) -> void:
 			if not meshes.has(lod):
 				meshes.clear()   # nur die aktuelle Stufe halten (Speicher)
 				meshes[lod] = _build_tile(int(t["i0"]), int(t["j0"]), int(t["i1"]), int(t["j1"]), LOD_STEPS[lod])
+				tiles_built += 1
 			(t["node"] as MeshInstance3D).mesh = meshes[lod]
+	built_ms_max = maxf(built_ms_max, (Time.get_ticks_usec() - t0) / 1000.0)
 	for key: Vector2i in _lazy_tiles.keys():
 		var t: Dictionary = _lazy_tiles[key]
 		if _rect_distance(t["rect"], p) > unload_r:
@@ -135,14 +149,18 @@ static func _rect_distance(r: Rect2, p: Vector3) -> float:
 
 func _process(delta: float) -> void:
 	_acc += delta
-	if _acc < UPDATE_S:
+	if _acc < UPDATE_S and not (lazy and budget_ms >= 0.0):   # mit Bau-Budget jedes Bild ein kleines Stueck statt alle 0,25 s ein grosses
 		return
 	_acc = 0.0
 	if lazy:
 		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-		update_lazy(cam.global_position if cam != null else focus)
+		update_lazy(cam_local(cam) if cam != null else focus)
 		return
 	update_lods()
+
+## T174: Kameraposition im Koordinatensystem des Hoehenfelds (ein Nachbarsegment haengt waehrend der Ueberfahrt verschoben in der Welt).
+func cam_local(cam: Camera3D) -> Vector3:
+	return field.to_local(cam.global_position) if field != null and field.is_inside_tree() else cam.global_position
 
 ## Stufe je Kachel nach Abstand der Kamera (oder erzwungen). Ohne Kamera (kopflos) bleibt es bei Stufe 0.
 func update_lods() -> void:
@@ -153,7 +171,7 @@ func update_lods() -> void:
 			if cam == null:
 				want = 0
 			else:
-				want = lod_for(near_distance(k, cam.global_position), int(tiles[k]["lod"]))
+				want = lod_for(near_distance(k, cam_local(cam)), int(tiles[k]["lod"]))
 		if want != int(tiles[k]["lod"]):
 			set_tile_lod(k, want)
 

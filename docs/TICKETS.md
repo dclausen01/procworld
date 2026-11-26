@@ -5763,6 +5763,73 @@ ganzen Code braucht — dafür darf Claude Code mit **Opus** laufen (`/model opu
   - `save_load_check` rc=1 nur mit „T95 Laden unter 10 s" (20,1 s). Im alten Stand ebenfalls rot (21,4 s, Worktree-Vergleich), kein neuer Fehler.
 
 
+### T174 Etappe 2 — Umsetzung (Uebergang und Silhouette, 26.11.2026)
+- **Ablauf der Ueberfahrt.** Abstaende sind immer zum Landquadrat des Nachbarn gemessen.
+  - **ab 4,3 km:** Daten der Silhouette im Thread rechnen (hoechstens zwei zugleich).
+  - **ab 3,5 km:** Silhouette sichtbar.
+  - **ab 1,8 km (300 m vor der Mitte):** Vorbau des ganzen Segments im Hintergrund-Thread.
+  - **ab 1,2 km:** Das echte Gelaende des Nachbarn haengt verschoben in der Welt und ersetzt die Silhouette.
+  - **400 m hinter der Mitte:** Wechsel. Der alte Strand steht bis dahin, danach ist er weg.
+  - Ist der Vorbau beim Wechselpunkt nicht fertig, wartet der Wechsel. Der Spieler faehrt weiter, die Silhouette bleibt stehen.
+  - Wird der Spieler wieder weiter als 2,4 km entfernt, wird der Vorbau verworfen.
+- **Silhouette** (`scripts/silhouette.gd`):
+  - Das Hoehenfeld des Nachbarn wird nur als Daten gerechnet (`HeightField.data_only`) und auf 32 × 32 abgetastet: **1922 Dreiecke**.
+  - Punkte unter dem Meer sinken 6 m unter den Wasserspiegel, so bleibt nur die Kueste mit den Bergen stehen.
+  - Ein einzelnes `MeshInstance3D`: kein Schatten, keine Kollision, keine Vegetation.
+  - **Material:** unbeleuchtet und `fog_disabled`. Der Tiefennebel endet bei 700 m mit 95 % und wuerde eine Insel in 3,5 km ganz schlucken.
+  - Der Farbton verblasst von 3,5 km zur 1,2-km-Grenze hin in den Nebelton. Dort beginnt die echte, zu ~95 % vernebelte Kueste, und die Uebergabe springt nicht (Render 126, Bild 2 → 3).
+  - **Befund:** Die Farben muessen `source_color` sein. Ein nacktes `vec3` an `ALBEDO` gilt als linear und erschien fast himmelhell.
+- **Vorbau** (`World.segment_prebuild_job`) im `WorkerThreadPool`, ausserhalb des Szenenbaums.
+  - Er liest nur eine Kopie der Konfiguration, die im Hauptthread angelegt wird.
+  - Er baut Hoehenfeld (mit Kacheln bzw. Mesh), Seeflaechen, Ruinen, Vegetation und Blumen, Kreaturen (alle Arten) und die Gipfelfunde.
+  - Der Wechsel haengt nur noch um, die Tiere (Wild, Ponys) entstehen im Wechselbild.
+- **Echte Kueste:** Das Gelaende haengt unter einem um 13 km verschobenen Anker.
+  - Die Kacheln rechnen die Kamera in ihr eigenes Koordinatensystem um (`TerrainChunks.cam_local`).
+  - In der 10-km-Welt laden die Kacheln dann jedes Bild mit **8 ms Bau-Budget**; neue Kacheln entstehen zuerst in Stufe 2 und werden spaeter verfeinert.
+  - Waehrend der Ueberfahrt ist alles weiter als 900 m entfernt, also Stufe 2; verfeinert wird beim Naeherkommen.
+  - Die kleine Welt hat keine Lazy-Kacheln: dort entsteht das Mesh ganz im Thread.
+- **Wechselzeit (Segmentcode):** **42 ms** in der 10-km-Welt (vorher 16,9 s), **49 ms** in der kleinen Welt (vorher 3,6 s).
+- **Zwei Neuuebersetzungen von Shadern behoben:**
+  1. **Materialien des alten Segments.** Godot haelt den aus einem `StandardMaterial3D` erzeugten Shader nur, solange ein Material ihn benutzt. Mit dem alten Segment wurde das letzte Ruinenmaterial frei, und das gleich eingestellte neue Material loeste eine Neuuebersetzung aus (gemessen ~400 ms im ersten Bild).
+     - Behebung: Die Materialien des alten Segments werden vor dem Abraeumen eingesammelt und bis zum naechsten Wechsel gehalten (`_seg_keep_mats`).
+     - Wirkung: Wechselbild mit Blick auf die neue Insel 1000–1200 ms → 480 ms, gleich auf mit den folgenden Bildern.
+  2. **Haenger beim Beenden.** Die statischen Shader aus Etappe 1 (`Creatures._body_sh` usw., jetzt auch `Silhouette._shader`) wurden erst beim Abbau der Engine freigegeben, und dort hing `quit()`.
+     - Folgen: `pony_render_check` war seit Etappe 1 **reproduzierbar** rot (Zeitlimit nach gruenen Pruefungen). `start_menu_check` hing gelegentlich (4 von 24 Laeufen, 10-km-Welt).
+     - Ursache im Debugger: Hauptthread wartet hinter der Hauptschleife, alle Worker leer.
+     - Behebung: `Segments._exit_tree` gibt sie frei, solange der Renderer lebt. Danach: `pony_render_check` gruen (37 s), `start_menu_check` 0 von 12.
+     - Ausserdem wartet `_exit_tree` auf laufende Silhouetten- und Vorbau-Threads (sonst Exit 134 in `tree_check`).
+- **In der kleinen Welt** (Abstand 4,1 km) stehen die Nachbarinseln jetzt schon **von der Kueste der Heimatinsel aus** als Silhouette am Horizont (~3 km).
+  - Das folgt aus „sichtbar ab 3,5 km“ und veraendert den Blick aufs Meer. Bitte ansehen: `renders/126_ueberfahrt_silhouette_klein.png`, Bild 1.
+- Pruefung `tools/crossing_check.sh` (kleine Welt und 10-km-Welt, rc=0): Fahrt Bild fuer Bild, 25 m je Bild (schneller als jedes Boot). Werte der 10-km-Welt, kleine Welt in Klammern:
+  - **Silhouette bei 3,5 km:** Der Standort wird auf dem 3,5-km-Ring im Meer mit freier Sicht gesucht.
+    - **3114** sichtbare Pixel ueber dem Horizont (998). Gezaehlt ueber eine Maske (Silhouette kurz magenta, nach dem Tiefentest).
+    - Kontrast zum Hintergrund 0,69 (0,68), 1922 Dreiecke, kein Schatten. Bei 3,6 km aus.
+    - Eine reine Bilddifferenz zaehlte vorher SSAO- und Spiegelungsaenderungen mit (1414 „Pixel“ bei fast unsichtbarer Silhouette). Darum die Maske.
+  - **Bei 1,2 km:** Silhouette **0 Pixel**, echte Kueste **34 289** Pixel (9465), Schwelle 0,01, weil sie zu ~95 % vernebelt ist.
+    - Vorbau-Thread 19,2 s (6,3 s) unter llvmpipe. Bei 25 m je Bild wartete die Pruefung bei 1,2 km 10,5 s (1,3 s).
+    - Im Spiel liegen 600 m Fahrt dazwischen (Segel ~67 s, Ruderboot ~150 s).
+  - **Kacheln:** 80 gebaut, laengste Aktualisierung 10,2 ms (Budget 8 ms plus eine Kachel).
+  - **Alter Strand 30 m vor dem Wechsel** (Blick zurueck): 14 596 Pixel (4663). Das ist zugleich die Gegenprobe der Geisterkuesten-Messung.
+  - **Geisterkueste nach dem Entladen: 0 Pixel** (0), ein Hoehenfeld in der Welt.
+    - Gemessen wird der Blick zurueck mit ausgeblendeten Silhouetten gegen dasselbe Bild mit `cull_mask = 0` (nur Himmel), im Band 150 Zeilen ueber dem Horizont, ohne HUD.
+    - Danach steht dort die Silhouette des alten Archipels.
+  - **Bildpause:**
+    - Laengster Segmentcode in einem Bild **42 ms** (49 ms). Wechselbild 510 ms gegen 564 ms der folgenden Bilder mit derselben Szene (563 gegen 580).
+    - Unter llvmpipe dauert hier **jedes** Bild 220–600 ms. Die 250-ms-Grenze ist deshalb so geprueft: Segmentcode < 250 ms und Wechselbild hoechstens 250 ms laenger als die Bilder danach.
+    - Langsame Fahrtbilder (bis ~1 s) entstehen, waehrend der Vorbau-Thread rechnet (4 Kerne, Last ~3), nicht im Segmentcode (0,1 ms).
+  - **RSS-Spitze der ganzen Ueberfahrt (A voll + B im Vorbau + Wechsel):** **1,08×** (1,06×).
+- `segments_check` (Etappe 1) wartet jetzt auf den Vorbau. Wechsel 43/64 ms (58/74 ms), RSS 1,02×/1,04×, nach zwei Runden 1,07×.
+- `test.sh`, `tree_check`, `start_menu_check`, `pony_render_check`, `creature_check` rc=0.
+  - Ebenfalls rc=0 am heutigen Stand: `water_check`, `cloud_check`, `lake_edge_check`, `season_check`, `summit_render_check`, `tower_render_check`, `ruin_render_check`, `glider_render_check`, `move_render_check`, `map_check`, `guard_check`, `beast_check`, `interact_check`, `boat_check`, `glider_check`, `animals_check`, `loot_check`, `summit_check`, `windstone_check`, `ruin_hint_check`.
+- **Rot, schon vor T174** (Worktree-Vergleich mit `daa601b`, gleiche Zahlen):
+  - `photo_check` („Foto ohne HUD“, 1480 Pixel ausserhalb der UI-Rechtecke)
+  - `season_switch_check` („Herbst nach 10 min: Weissanteil 2,8 %“)
+  - `save_load_check` (T95 Laden 20,5 s, Grenze 10 s; Ursache ist die Ruinensuche der 10-km-Welt mit 15,5 s, siehe unten)
+- **Nebenbefund fuer spaeter:** `Ruins.generate` braucht in der 10-km-Welt **15,5 s** (die Plateausuche tastet 220 × 220 Punkte ueber die ganze Welt ab). Das ist fast die ganze Startzeit von 20 s.
+  - Beim Segmentwechsel faellt das jetzt in den Thread.
+  - Beim Start der Welt nicht – das waere ein eigenes Ticket (Start unter 10 s, T95).
+- Render `126_ueberfahrt_silhouette` (10-km-Welt) und `126_ueberfahrt_silhouette_klein`: 3,5 km, 1,3 km, echte Kueste bei 1,2 km, Blick zurueck nach dem Wechsel.
+
 ### T169-Nachtrag (25.11.2026) — `pony_flicker_check` rot: der Test setzt Futter direkt
 
 `pony_flicker_check` schlägt seit T169 fehl:

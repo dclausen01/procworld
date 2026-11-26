@@ -9,7 +9,12 @@ extends Node
 ## Zurueck geht es erst wieder HYST_M jenseits derselben Mitte von der anderen Seite: 2 x HYST_M Band, kein Hin und Her an der Grenze.
 ## Zustand je Segment (Module, Fundstellen, Aufdeckung, Ernte, Boote, liegende Drachen, entdeckte Ruinen) liegt in `store` unter dem Segmentschluessel
 ## "i_j". Den Auf- und Abbau macht die Welt (World.segment_stash / segment_unload / segment_load / segment_restore); dieser Knoten entscheidet und zaehlt.
-## Etappe 1: kein Uebergang (Silhouette, Bau waehrend der Fahrt: Etappe 2), keine Gruppe und kein Spielstand-Anteil (Etappe 3).
+## Etappe 2 (Uebergang): Nachbarn naeher als SIL_R (Abstand zu ihrem Landquadrat) zeigen eine grobe Silhouette (Silhouette.gd, Daten im Thread). Ab PREP_R baut ein
+## Hintergrund-Thread das ganze Nachbarsegment ausserhalb des Szenenbaums vor (Hoehenfeld, Seen, Ruinen, Vegetation, Kreaturen, Gipfelfunde). Ab REAL_R haengt
+## dessen Gelaende verschoben in der Welt (Kacheln mit 8 ms Bau-Budget je Bild, grob zuerst) und ersetzt die Silhouette. Der Wechsel 400 m jenseits der Mitte
+## haengt das Vorgebaute nur noch um (kurze Pause statt Neuaufbau); bis dahin bleibt der alte Strand stehen, danach ist er weg. Ist der Vorbau noch nicht
+## fertig, wartet der Wechsel (der Spieler faehrt einfach weiter, die Silhouette bleibt).
+## Etappe 3: Gruppe und Spielstand-Anteil.
 
 const SEA_M := 1500.0
 const HYST_M := 400.0
@@ -32,9 +37,26 @@ var switches := 0               ## Zahl der Wechsel (Pruefstand)
 var last_switch_ms := 0         ## Dauer des letzten Wechsels (ms)
 var blocked_reason := ""        ## warum gerade nicht gewechselt wird (Hub, Pony) - fuer Hinweis und Pruefstand
 
-func setup(seed_v: int, land_m: float) -> void:
+const SIL_R := 3500.0           ## Silhouette sichtbar ab diesem Abstand zum Nachbarland
+const SIL_PREP_R := 4300.0      ## ... ihre Daten werden ab hier im Thread gerechnet (rechtzeitig fuer SIL_R)
+const REAL_R := 1200.0          ## echte Kueste statt Silhouette
+const REAL_HYST := 150.0
+const PREP_R := 1800.0          ## Vorbau des ganzen Segments ab hier (300 m vor der Mitte)
+const PREP_DROP_R := 2400.0     ## Vorbau verwerfen, wenn der Spieler wieder weiter weg ist
+const BUILD_MS := 8.0           ## Bau-Budget der Kacheln je Bild waehrend der Ueberfahrt
+const HAZE_NEAR := 0.85         ## Silhouette bei REAL_R fast im Nebelton (Uebergabe an die ~95 % vernebelte echte Kueste)
+const HAZE_FAR := 0.15
+
+var land_m := 10000.0
+var sil := {}                   ## "i_j" -> {task, arr, node, tris}
+var pre := {}                   ## {ij, task, parts, anchor, attached, t0}
+var _trash: Array = []          ## verworfene Vorbauten, deren Thread noch laeuft
+var prep_ms := 0.0              ## Dauer des letzten Vorbaus im Thread (ms)
+
+func setup(seed_v: int, land: float) -> void:
 	base_seed = seed_v
-	spacing = land_m + 2.0 * SEA_M
+	land_m = land
+	spacing = land + 2.0 * SEA_M
 
 # ---------------------------------------------------------------- Seeds (rein rechnerisch)
 
@@ -84,10 +106,22 @@ func step_for(p: Vector2) -> Vector2i:
 		d.y = 0
 	return d
 
-## Jedes Bild von der Welt: wechselt, wenn noetig. Gibt true bei einem Wechsel.
+## Abstand der lokalen Position p zum Landquadrat des Segments `ij` (0 auf dessen Land).
+func land_dist(p: Vector2, ij: Vector2i) -> float:
+	var c := Vector2(ij - cur) * spacing
+	var dx := maxf(absf(p.x - c.x) - land_m * 0.5, 0.0)
+	var dz := maxf(absf(p.y - c.y) - land_m * 0.5, 0.0)
+	return sqrt(dx * dx + dz * dz)
+
+func _in_grid(ij: Vector2i) -> bool:
+	return absi(ij.x) <= MAX_IJ and absi(ij.y) <= MAX_IJ
+
+## Jedes Bild von der Welt: Silhouetten, Vorbau, echte Kueste, Wechsel. Gibt true bei einem Wechsel.
 func poll(p: Vector2) -> bool:
 	if not enabled or world == null:
 		return false
+	_update_silhouettes(p)
+	_update_prebuild(p)
 	var d := step_for(p)
 	if d == Vector2i.ZERO:
 		blocked_reason = ""
@@ -95,20 +129,220 @@ func poll(p: Vector2) -> bool:
 	blocked_reason = world.segment_block_reason()
 	if blocked_reason != "":
 		return false
-	switch_to(cur + d)
+	var to := cur + d
+	if pre.is_empty() or pre["ij"] != to:
+		_start_prebuild(to)
+	if not _pre_ready():
+		return false   # der Vorbau laeuft noch: weiterfahren, der alte Strand bleibt
+	switch_to(to)
 	return true
 
-## Wechsel in Segment `to` (Nachbar oder weiter). Reihenfolge: Zustand ablegen, ALTES Segment entladen (Speicher frei), dann das neue aufbauen,
-## dann dessen abgelegten Zustand einsetzen. So liegt nie ein zweites Segment im Speicher.
+# ---------------------------------------------------------------- Silhouetten
+
+func _update_silhouettes(p: Vector2) -> void:
+	for di in range(-1, 2):
+		for dj in range(-1, 2):
+			var ij := cur + Vector2i(di, dj)
+			if ij == cur or not _in_grid(ij):
+				continue
+			var key := key_of(ij)
+			var dist := land_dist(p, ij)
+			if not sil.has(key):
+				if dist > SIL_PREP_R or _sil_running() >= 2:   # hoechstens zwei Silhouetten-Threads zugleich
+					continue
+				var cfg: WorldConfig = world.config.duplicate()
+				cfg.world_seed = segment_seed(base_seed, ij.x, ij.y)
+				var e := {"arr": [], "node": null}
+				e["task"] = WorkerThreadPool.add_task(func() -> void: e["arr"] = Silhouette.arrays(cfg), false, "Silhouette")
+				sil[key] = e
+			var s: Dictionary = sil[key]
+			if s["node"] == null:
+				if not WorkerThreadPool.is_task_completed(int(s["task"])):
+					continue
+				WorkerThreadPool.wait_for_task_completion(int(s["task"]))
+				s["tris"] = Silhouette.triangles(s["arr"])
+				var n := Silhouette.make_node(s["arr"])
+				n.name = "Silhouette_" + key
+				add_child(n)
+				s["node"] = n
+				s["arr"] = []
+			var node: MeshInstance3D = s["node"]
+			node.position = Vector3((ij - cur).x * spacing, 0.0, (ij - cur).y * spacing)
+			var real: bool = not pre.is_empty() and pre["ij"] == ij and bool(pre.get("attached", false))
+			node.visible = dist <= SIL_R and not real
+			if node.visible:
+				(node.material_override as ShaderMaterial).set_shader_parameter("haze", lerpf(HAZE_NEAR, HAZE_FAR, clampf((dist - REAL_R) / (SIL_R - REAL_R), 0.0, 1.0)))
+	# Silhouetten, die keine Nachbarn mehr sind (nach einem Wechsel), ausblenden
+	for key in sil:
+		var s: Dictionary = sil[key]
+		if s["node"] == null:
+			continue
+		var ij := _ij_of(key)
+		if absi(ij.x - cur.x) > 1 or absi(ij.y - cur.y) > 1 or ij == cur:
+			(s["node"] as Node3D).visible = false
+
+## Beim Verlassen des Baums (Spielende, Pruefstand-quit): auf laufende Threads warten, sonst bricht die Engine beim Beenden ab (beobachtet: Exit 134 in tree_check,
+## das die Welt nach drei Bildern anhaelt, waehrend Silhouetten-Threads noch rechnen). Nicht eingehaengte Vorbau-Teile freigeben.
+func _exit_tree() -> void:
+	for k in sil:
+		if sil[k]["node"] == null:
+			WorkerThreadPool.wait_for_task_completion(int(sil[k]["task"]))
+	var all := _trash.duplicate()
+	if not pre.is_empty():
+		all.append(pre)
+	for e in all:
+		if not e.has("done"):
+			WorkerThreadPool.wait_for_task_completion(int(e["task"]))
+		if not e.get("attached", false) and world != null:
+			world.segment_parts_free(e["parts"])
+	_trash.clear()
+	pre = {}
+	# Statische Shader (T174) jetzt freigeben, solange der Renderer noch lebt: beim Abbau der Engine danach hing quit() (pony_render_check reproduzierbar).
+	Creatures._body_sh = null
+	Creatures._eye_sh = null
+	Creatures._bar_sh = null
+	Silhouette._shader = null
+
+func _sil_running() -> int:
+	var n := 0
+	for k in sil:
+		if sil[k]["node"] == null:
+			n += 1
+	return n
+
+static func _ij_of(key: String) -> Vector2i:
+	var a := key.split("_")
+	return Vector2i(int(a[0]), int(a[1]))
+
+## Sichtbare Silhouetten (Pruefstand): Schluessel -> Dreiecke.
+func visible_silhouettes() -> Dictionary:
+	var out := {}
+	for key in sil:
+		if sil[key]["node"] != null and (sil[key]["node"] as Node3D).visible:
+			out[key] = int(sil[key].get("tris", 0))
+	return out
+
+# ---------------------------------------------------------------- Vorbau
+
+func _update_prebuild(p: Vector2) -> void:
+	for t in _trash.duplicate():
+		if WorkerThreadPool.is_task_completed(int(t["task"])):
+			WorkerThreadPool.wait_for_task_completion(int(t["task"]))
+			world.segment_parts_free(t["parts"])
+			_trash.erase(t)
+	# naechster Nachbar in Reichweite
+	var best := Vector2i(999, 999)
+	var bd := INF
+	for di in range(-1, 2):
+		for dj in range(-1, 2):
+			var ij := cur + Vector2i(di, dj)
+			if ij == cur or not _in_grid(ij):
+				continue
+			var dist := land_dist(p, ij)
+			if dist < bd:
+				bd = dist
+				best = ij
+	if not pre.is_empty():
+		var pd := land_dist(p, pre["ij"])
+		if pd > PREP_DROP_R:
+			_drop_prebuild()
+		elif _pre_ready():
+			if not pre.get("attached", false) and pd <= REAL_R:
+				_attach(true)
+			elif pre.get("attached", false) and pd > REAL_R + REAL_HYST:
+				_attach(false)
+	if pre.is_empty() and bd <= PREP_R and world.segment_block_reason() == "":
+		_start_prebuild(best)
+
+func _start_prebuild(ij: Vector2i) -> void:
+	if not pre.is_empty():
+		if pre["ij"] == ij:
+			return
+		_drop_prebuild()
+	var cfg: WorldConfig = world.config.duplicate()   # Kopie im Hauptthread: der Thread liest nichts von der laufenden Welt
+	cfg.world_seed = segment_seed(base_seed, ij.x, ij.y)
+	var e := {"ij": ij, "parts": {}, "attached": false, "t0": Time.get_ticks_msec()}
+	var w := world
+	e["task"] = WorkerThreadPool.add_task(func() -> void: e["parts"] = w.segment_prebuild_job(cfg), false, "Segment-Vorbau")
+	pre = e
+
+func _pre_ready() -> bool:
+	if pre.is_empty():
+		return false
+	if not pre.has("done"):
+		if not WorkerThreadPool.is_task_completed(int(pre["task"])):
+			return false
+		WorkerThreadPool.wait_for_task_completion(int(pre["task"]))
+		pre["done"] = true
+		prep_ms = Time.get_ticks_msec() - int(pre["t0"])
+		var a := Node3D.new()   # Anker: das Nachbargelaende haengt hier um den Mittelpunktabstand verschoben
+		a.name = "Vorbau_" + key_of(pre["ij"])
+		add_child(a)
+		pre["anchor"] = a
+	return true
+
+func prebuild_state() -> String:
+	if pre.is_empty():
+		return "keiner"
+	return "%s %s" % [key_of(pre["ij"]), "Kueste sichtbar" if pre.get("attached", false) else ("fertig" if pre.has("done") else "laeuft")]
+
+## Echte Kueste ein- oder aushaengen (Gelaende unter dem Anker, Kacheln mit Bau-Budget, grob zuerst).
+func _attach(on: bool) -> void:
+	var a: Node3D = pre["anchor"]
+	var t: HeightField = pre["parts"]["terrain"]
+	a.position = Vector3((pre["ij"] - cur).x * spacing, 0.0, (pre["ij"] - cur).y * spacing)
+	if on:
+		if t.chunks != null:
+			t.chunks.budget_ms = BUILD_MS
+			t.chunks.coarse_first = true
+		a.add_child(t)
+		var lk: Node3D = pre["parts"].get("lakes")
+		if lk != null:
+			world.segment_lake_material(lk)
+			a.add_child(lk)
+	else:
+		a.remove_child(t)
+		var lk: Node3D = pre["parts"].get("lakes")
+		if lk != null and lk.get_parent() == a:
+			a.remove_child(lk)
+	pre["attached"] = on
+
+func _drop_prebuild() -> void:
+	if pre.is_empty():
+		return
+	if pre.get("attached", false):
+		_attach(false)
+	if pre.has("anchor"):
+		(pre["anchor"] as Node).queue_free()
+	if pre.has("done"):
+		world.segment_parts_free(pre["parts"])
+	else:
+		_trash.append(pre)
+	pre = {}
+
+## Wechsel in Segment `to` (Nachbar oder weiter). Reihenfolge: Zustand ablegen, ALTES Segment entladen, dann das neue einsetzen (vorgebaut: nur umhaengen;
+## ohne Vorbau: hier aufbauen), dann dessen abgelegten Zustand einsetzen.
 func switch_to(to: Vector2i) -> void:
-	var t0 := Time.get_ticks_msec()
+	var t0 := Time.get_ticks_usec()
 	var from := cur
+	var parts := {}
+	if not pre.is_empty() and pre["ij"] == to and _pre_ready():
+		if pre.get("attached", false):
+			_attach(false)
+		parts = pre["parts"]
+		(pre["anchor"] as Node).queue_free()
+		pre = {}
+	elif not pre.is_empty():
+		_drop_prebuild()
 	store[key_of(from)] = world.segment_stash()
 	var shift := Vector2(to - from) * spacing
 	world.segment_unload()
 	cur = to
-	world.segment_load(cur_seed(), shift)
+	world.segment_load(cur_seed(), shift, parts)
 	world.segment_restore(store.get(key_of(to), {}))
 	switches += 1
-	last_switch_ms = Time.get_ticks_msec() - t0
+	last_switch_ms = int((Time.get_ticks_usec() - t0) / 1000)
+	last_switch_us = Time.get_ticks_usec() - t0
 	switched.emit(from, to)
+
+var last_switch_us := 0

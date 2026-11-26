@@ -68,7 +68,7 @@ func setup(field: HeightField, inv: Inventory, p: Node3D, what: StringName = &"t
 	visible = inventory.count(item) == 0
 
 ## T174: Segmentwechsel: alten Gipfelfund abbauen, auf dem Gelaende des neuen Segments neu waehlen (schon im Gepaeck: unsichtbar wie bisher).
-func rebuild(field: HeightField) -> void:
+func rebuild(field: HeightField, pair := {}) -> void:   ## pair: vorab im Thread berechnetes pick_pair (T174 Etappe 2), leer = hier rechnen
 	for c in get_children():
 		remove_child(c)
 		c.free()
@@ -76,7 +76,7 @@ func rebuild(field: HeightField) -> void:
 	_glass = null
 	position = Vector3.ZERO
 	terrain = field
-	site = pick_pair(field, field.find_spawn())[kind]
+	site = (pair if not pair.is_empty() else pick_pair(field, field.find_spawn()))[kind]
 	set_process(not site.is_empty())
 	if site.is_empty():
 		visible = false

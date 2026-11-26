@@ -7,6 +7,9 @@ extends Node3D
 
 signal generated
 
+## T174 Etappe 2: nur Hoehen rechnen (kein Mesh, keine Kacheln, kein Material) - fuer die Silhouette eines Nachbarsegments im Hintergrund-Thread.
+var data_only := false
+
 var config: WorldConfig
 var heights := PackedFloat32Array()
 var cell := 0.0
@@ -50,7 +53,8 @@ func generate(cfg: WorldConfig) -> void:
 	_normalize_heights()
 	lake_map = LakeMap.new()
 	lake_map.compute(heights, config.resolution, cell, water_level)
-	_build_mesh()
+	if not data_only:
+		_build_mesh()
 	generated.emit()
 
 
@@ -79,6 +83,8 @@ func _generate_lazy() -> void:
 	lake_map = LakeMap.new()   # leer: keine Binnenseen
 	lake_map.n = 0
 	_tiles_h.clear()
+	if data_only:
+		return
 	terrain_material = ShaderMaterial.new()
 	terrain_material.shader = load("res://shaders/terrain.gdshader")
 	terrain_material.set_shader_parameter("water_level", water_level)
