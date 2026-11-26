@@ -6117,3 +6117,37 @@ Werte 10-km-Welt (kleine Welt in Klammern), alle rc=0:
   - Die Pruefung springt dort 5 km vom Startpunkt, und die grosse Welt laedt um die neue Stelle ihre Kacheln (T93).
   - Beim Fahren gibt es diesen Sprung nicht. Mit der Silhouette hat es nichts zu tun.
 - Renders `129_silhouette` (3,5 km: Nachbar als dunkles Band am Horizont rechts der eigenen Insel) und `130_kueste_echt` (1,2 km, vernebelte echte Kueste). Fuer die kleine Welt `129_silhouette_klein` und `130_kueste_echt_klein`.
+
+
+## T178 — Rehe wandern ans Wasser und bleiben dort (Dennis, 26.11.2026)
+
+Beobachtung: Nach einiger Zeit stehen die Rehe am Ufer und schauen. Hübsch, aber falsch.
+
+**Verdacht aus dem Code** (`wildlife.gd`), noch nicht gemessen:
+1. `advance()` setzt nach einer Flucht das neue Revier auf **die Stelle, an der die
+   Flucht endete** (`a["home"] = Vector2(pos.x, pos.z)`). Wer zum Wasser hin flieht,
+   bekommt sein Revier am Ufer — und bleibt dort. Bei jeder weiteren Flucht rückt das
+   Revier weiter ans Wasser: eine Ratsche.
+2. Blockiert ein Schritt (`_walk` scheitert an `WATER_MARGIN`), wird nur
+   `a["yaw"] += 1.9` gerechnet — und zwar **in jedem Bild**, solange der Zustand
+   `walk` läuft. Das ist kein Ausweichen, das ist Kreisen.
+
+Zu tun:
+- **Revier nur auf tragfähigem Grund:** Nach einer Flucht wird `home` nur dann neu
+  gesetzt, wenn der Punkt **mindestens 25 m vom Ufer** entfernt ist (Wassertiefe und
+  Abstand zur Uferlinie geprüft); sonst bleibt das alte Revier.
+- **Laufen mit Ziel:** Statt einer Blickrichtung ein **Zielpunkt** innerhalb von
+  `home_r`, der auf Land mit `above_water_at >= 1,0` liegt. Scheitert ein Schritt,
+  werden bis zu **5 Ausweichwinkel** (±30°, ±60°, 90°) probiert, erst dann wird neu
+  gewürfelt — nicht 1,9 rad je Bild.
+- Reviere dürfen nicht ins Wasser wandern (Mittelpunkt bleibt auf Land).
+- Fluchtgeschwindigkeit und Scheuchradius bleiben unverändert (T153: 9,3 m Flucht).
+
+**Abnahme** (`tools/deer_check.sh`, Kopflauf, 10 Rehe, 5 Minuten Spielzeit):
+- Der Spieler wird wiederholt so gesetzt, dass die Rehe **zum See hin** fliehen
+  (Gegenprobe: dieselbe Anlage mit Flucht vom See weg).
+- **0 Rehe**, die länger als **20 s** untätig innerhalb **10 m** der Uferlinie stehen.
+- Mittlerer Abstand der Rehe zum Wasser **steigt** gegenüber dem alten Stand
+  (Zahl im Bericht, alt gegen neu).
+- Rehe bleiben in ihrem Revier (kein Reihen über die halbe Karte), Flucht weiter
+  9,3 m und Auslösung bei 12 m wie in T153.
