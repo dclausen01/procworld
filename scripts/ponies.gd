@@ -225,6 +225,8 @@ func _decay_feeds(p: Dictionary, dt: float) -> void:
 ## T169: Grund, warum nicht aufgestiegen werden kann ("" = geht).
 func mount_block(i: int) -> String:
 	var p := list[i]
+	if player != null and terrain != null and terrain.ice_at(player.global_position.x, player.global_position.z) > -INF:
+		return ICE_REFUSE   # T175
 	if not bool(p.get("rideable", false)):
 		return "Das Pony traut dir noch nicht genug (%d/%d gefuettert)" % [mini(int(p["feeds"]), FEED_MAX), FEED_MAX]
 	if int(p["feeds"]) < MOUNT_MIN_FEEDS:
@@ -232,6 +234,8 @@ func mount_block(i: int) -> String:
 	return ""
 
 ## Zeit fortschreiben. `ppos` = Fusspunkt des Spielers (INF = keiner); `pspeed` >= 0 setzt das Tempo des Spielers vor (Tests), sonst wird es aus der Bewegung gemessen.
+const ICE_REFUSE := "Das Pony traut dem Eis nicht"   ## T175
+
 func advance(dt: float, ppos: Vector3, pspeed := -1.0) -> void:
 	if pspeed >= 0.0:
 		_pspeed = pspeed

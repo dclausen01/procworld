@@ -128,6 +128,12 @@ func head_clearance() -> float:
 ## T140: Gleitflug. Vorwaerts GLIDE_SPEED m/s (W bis GLIDE_FAST, S bis GLIDE_SLOW), Sinkrate je Tempo (Gleitzahl 8; mit Windstein 12), A/D kurvt mit Radius GLIDE_TURN_R,
 ## Wind verschiebt die Bahn seitlich. KEINE Thermik: die Hoehe sinkt immer. Landung/Wasser/Absturz beenden den Flug (Signal glide_ended).
 signal glide_ended(kind: StringName, pos: Vector3)   ## kind: landed | water | crashed
+signal notice(text: String)   ## T175: Meldung an das HUD (Pony vor dem Eis)
+
+## T175: Eis traegt; die Reibung ist niedrig: Tempo aendert sich nur mit ICE_ACCEL (m/s^2). Aus vollem Gehtempo (5 m/s) rutscht man v^2 / 2a = 2,5 m aus.
+const ICE_ACCEL := 5.0
+var on_ice := false
+var _ice_note_t := 0.0
 const GLIDE_SPEED := 12.0
 const GLIDE_FAST := 15.0
 const GLIDE_SLOW := 8.0
@@ -223,6 +229,12 @@ func dismount_pony() -> void:
 	ride_speed = 0.0
 
 func _pony_blocked(x: float, z: float) -> bool:
+	if terrain.ice_at(x, z) > -INF:   # T175: das Pony geht nicht aufs Eis
+		var now := Time.get_ticks_msec() / 1000.0
+		if now - _ice_note_t > 3.0:
+			_ice_note_t = now
+			notice.emit("Das Pony traut dem Eis nicht")
+		return true
 	if terrain.water_surface_at(x, z) - terrain.height_at(x, z) > PONY_MAX_DEPTH:
 		return true
 	var gx := (terrain.height_at(x + 1.0, z) - terrain.height_at(x - 1.0, z)) * 0.5
@@ -288,6 +300,10 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 		return
 	var surface := terrain.water_surface_at(position.x, position.z)
 	var ground := terrain.height_at(position.x, position.z)
+	var ice := terrain.ice_at(position.x, position.z)
+	if ice > -INF:
+		surface = -INF   # T175: zugefrorener See - kein Wasser, das Eis ist der Boden (_ground)
+	on_ice = ice > -INF and position.y <= ice + 0.05
 	in_water = ground < surface and position.y < surface
 	var depth := surface - ground
 	swimming = in_water and depth > SWIM_DEPTH
@@ -298,7 +314,7 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 		speed = WALK_SPEED * WADE_FACTOR
 	if shielding and not swimming:
 		speed = minf(speed, SHIELD_SPEED)   # T149: gleichmaessig 2,0 m/s, kein Schrittrhythmus
-	else:
+	elif not on_ice:   # T175: auf dem Eis gleitet man, kein Schrittrhythmus
 		speed *= _gait_factor(delta, move, sprint)
 	# Augenhöhe: an Land 1,7 m, beim Schwimmen knapp über der Oberfläche; weicher Übergang.
 	var eye_target := EYE_HEIGHT
@@ -311,8 +327,13 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	var wish := basis_y * Vector3(move.x, 0.0, -move.y)
 	if wish.length() > 1.0:
 		wish = wish.normalized()
-	velocity.x = wish.x * speed
-	velocity.z = wish.z * speed
+	if on_ice:   # T175: niedrige Reibung - Anfahren, Bremsen und Drehen nur mit ICE_ACCEL
+		var hv := Vector2(velocity.x, velocity.z).move_toward(Vector2(wish.x, wish.z) * speed, ICE_ACCEL * delta)
+		velocity.x = hv.x
+		velocity.z = hv.y
+	else:
+		velocity.x = wish.x * speed
+		velocity.z = wish.z * speed
 	var was_grounded := on_ground
 	var jumped := jump and on_ground and not in_water
 	if swimming:
@@ -361,7 +382,7 @@ func _gait_factor(delta: float, move: Vector2, sprint: bool) -> float:
 
 ## Standhöhe: Gelände oder (höher) ein selbstgebauter Boden in Steighöhe.
 func _ground(x: float, z: float) -> float:
-	var t := terrain.height_at(x, z)
+	var t := maxf(terrain.height_at(x, z), terrain.ice_at(x, z))   # T175: Eis traegt
 	if builder == null:
 		return t
 	return maxf(t, builder.surface_at(x, z, position.y + STEP_UP))

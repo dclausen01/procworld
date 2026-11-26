@@ -25,7 +25,7 @@ signal switched(from: Vector2i, to: Vector2i)
 ## Shader der Segmentinhalte bleiben ueber den Wechsel geladen: sonst gibt das Entladen die letzte Referenz frei, das naechste load() legt einen neuen Shader an und der
 ## Treiber uebersetzt ihn erneut (gemessen: RSS wuchs je Wechsel um 100-500 MB, Godots eigene Zaehler blieben flach).
 const _KEEP := [preload("res://shaders/terrain.gdshader"), preload("res://shaders/grass.gdshader"), preload("res://shaders/tree.gdshader"),
-	preload("res://shaders/flower.gdshader"), preload("res://shaders/water.gdshader")]
+	preload("res://shaders/flower.gdshader"), preload("res://shaders/water.gdshader"), preload("res://shaders/ice.gdshader")]
 
 var base_seed := 0
 var spacing := 13000.0

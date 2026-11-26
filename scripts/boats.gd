@@ -37,7 +37,7 @@ func depth_at(x: float, z: float) -> float:
 	return terrain.water_surface_at(x, z) - terrain.height_at(x, z)
 
 func in_water(x: float, z: float) -> bool:
-	return depth_at(x, z) >= MIN_DEPTH
+	return depth_at(x, z) >= MIN_DEPTH and terrain.ice_at(x, z) == -INF   # T175: auf Eis kein Boot
 
 ## Absetzpunkt: Wasserpunkt nahe `aim` (naechster, Ringe von 0 bis SHORE_SPOT_R). {pos: Vector3 auf der Wasserflaeche} oder leer.
 func spot_near(aim: Vector3) -> Dictionary:

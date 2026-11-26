@@ -448,6 +448,19 @@ func find_spawn() -> Vector2:
 	return best
 
 ## Höhe der Wasseroberfläche an einer Position: Seespiegel, sonst Meeresspiegel.
+## T175: Binnenseen zugefroren (setzt die Welt nach der Jahreszeit). Das Meer friert nie.
+var lakes_frozen := false
+
+## Hoehe der Eisflaeche an (x, z) oder -INF (kein zugefrorener See dort).
+func ice_at(x: float, z: float) -> float:
+	if not lakes_frozen or lazy or lake_map == null or lake_map.lakes.is_empty():
+		return -INF
+	var n := config.resolution
+	var i := clampi(roundi(x / cell + n * 0.5), 0, n - 1)
+	var j := clampi(roundi(z / cell + n * 0.5), 0, n - 1)
+	var id := lake_map.lake_id[j * n + i]
+	return float(lake_map.lakes[id]["level"]) if id >= 0 else -INF
+
 func water_surface_at(x: float, z: float) -> float:
 	if lazy:
 		return water_level

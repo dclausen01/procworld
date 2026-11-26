@@ -170,6 +170,7 @@ func _spawn_player() -> void:
 		best = Vector2(float(sp[0]), float(sp[2]))
 	player.place_at(best.x, best.y)
 	vegetation.follow = player
+	player.notice.connect(_toast)   # T175
 	if terrain.lazy and terrain.chunks != null:
 		terrain.chunks.update_lazy(player.position, 9)   # T93: Gelaendekacheln direkt um den Spieler sofort, der Rest folgt nach Kameraabstand
 	vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)   # T93: Kacheln direkt um den Spieler stehen sofort, der Rest laedt im Hintergrund
@@ -551,6 +552,77 @@ func segment_restore(st: Dictionary) -> void:
 	_lap("einsetzen")
 	_toast("Archipel %s" % segments.cur_key().replace("_", " / "))
 
+# ---------------------------------------------------------------- T175: Wintereis
+
+var _ice_mat: ShaderMaterial
+var _ice_on: Node3D = null   ## Seen-Knoten, auf den der aktuelle Eiszustand angewandt ist (neues Segment: neu anwenden)
+
+## Seen zufrieren lassen (Eis-Material, Bruchlinie am Ufer, begehbar) oder auftauen (Wasser wie vorher).
+func apply_ice(on: bool) -> void:
+	terrain.lakes_frozen = on
+	_ice_on = lakes_node
+	if _ice_mat == null:
+		_ice_mat = ShaderMaterial.new()
+		_ice_mat.shader = load("res://shaders/ice.gdshader")
+	for mi in lakes_node.get_children():
+		if mi is MeshInstance3D and mi.name.begins_with("Lake"):
+			(mi as MeshInstance3D).material_override = _ice_mat if on else _lake_mat
+	var edge: Node3D = lakes_node.get_node_or_null("IceEdge")
+	if on and edge == null:
+		edge = _ice_edge(lakes_node)
+		lakes_node.add_child(edge)
+	if edge != null:
+		edge.visible = on
+
+## Duenne Bruchlinie (0,12 m) entlang der Uferkante jedes Sees: die Randkanten der Seeflaeche (Kanten, die nur ein Dreieck hat), knapp ueber dem Eis.
+static func _ice_edge(lakes: Node3D) -> MeshInstance3D:
+	var verts := PackedVector3Array()
+	for mi in lakes.get_children():
+		if not (mi is MeshInstance3D) or (mi as MeshInstance3D).mesh == null:
+			continue
+		var arr := (mi as MeshInstance3D).mesh.surface_get_arrays(0)
+		var pv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		# Kanten nach Lage (1 cm), nicht nach Index: die Seeflaeche teilt keine Eckpunkte zwischen Dreiecken
+		var count := {}
+		var ends := {}
+		for t in range(0, ix.size(), 3):
+			for e in 3:
+				var pa := pv[ix[t + e]]
+				var pb := pv[ix[t + (e + 1) % 3]]
+				var ka := Vector2i(roundi(pa.x * 100.0), roundi(pa.z * 100.0))
+				var kb := Vector2i(roundi(pb.x * 100.0), roundi(pb.z * 100.0))
+				var k := [ka, kb] if ka < kb else [kb, ka]
+				count[k] = int(count.get(k, 0)) + 1
+				ends[k] = [pa, pb]
+		for k in count:
+			if int(count[k]) != 1:
+				continue
+			var a3: Vector3 = ends[k][0] + Vector3(0, 0.02, 0)
+			var b3: Vector3 = ends[k][1] + Vector3(0, 0.02, 0)
+			var d := Vector2(b3.x - a3.x, b3.z - a3.z)
+			if d.length() < 1e-4:
+				continue
+			var n := Vector2(-d.y, d.x).normalized() * 0.06
+			var nn := Vector3(n.x, 0, n.y)
+			verts.append_array([a3 - nn, b3 - nn, b3 + nn, a3 - nn, b3 + nn, a3 + nn])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	var mesh := ArrayMesh.new()
+	if not verts.is_empty():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(0.36, 0.46, 0.58)
+	var node := MeshInstance3D.new()
+	node.name = "IceEdge"
+	node.mesh = mesh
+	node.material_override = m
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
 ## T166: Beute an der Todesstelle (lokal; im Hub-Betrieb kommt die Kennung mit der Todesmeldung chit).
 func _creature_loot(i: int, killed: bool, pos: Vector3) -> void:
 	if killed and not creatures.hub_mode:
@@ -904,6 +976,10 @@ func _process(delta: float) -> void:
 			_pos_t = 0.0
 			var st := "ride" if player.riding_pony >= 0 else "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk")))
 			hub.send({"t": "pos", "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "dw": creatures.player_deep(player.position)})   # T153: dw = im tiefen Wasser (Spur des Wolfs)
+	if terrain != null and weather != null and lakes_node != null:
+		var frozen := Seasons.lakes_frozen(weather.season_day)   # T175: Seen frieren an Jahrestag 10,5 zu, tauen bei 12,0
+		if frozen != terrain.lakes_frozen or _ice_on != lakes_node:
+			apply_ice(frozen)
 	if player != null and segments != null and builder != null:
 		var tp := Time.get_ticks_usec()
 		var sw := segments.poll(Vector2(player.position.x, player.position.z))   # T174: Silhouetten, Vorbau, echte Kueste; jenseits der Mitte + 400 m wechseln
@@ -1839,7 +1915,8 @@ func segment_lake_material(node: Node3D) -> void:
 	if _lake_mat == null:
 		_lake_mat = _water_material()
 	for mi in node.get_children():
-		(mi as MeshInstance3D).material_override = _lake_mat
+		if mi is MeshInstance3D and mi.name.begins_with("Lake"):   # nicht die Bruchlinie des Eises (T175)
+			(mi as MeshInstance3D).material_override = _lake_mat
 
 func _build_environment() -> void:
 	sky_mat = ProceduralSkyMaterial.new()

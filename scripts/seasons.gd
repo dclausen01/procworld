@@ -50,6 +50,14 @@ static func season_day(total_hours: float) -> float:
 static func year_day(sd: float) -> float:
 	return fposmod(sd, YEAR_DAYS)
 
+## T175: Binnenseen frieren im tiefsten Winter zu: ab Jahrestag ICE_FROM, auftauen bei ICE_TO (= Jahresende) - 1,5 Tage.
+const ICE_FROM := 10.5
+const ICE_TO := 12.0
+
+static func lakes_frozen(sd: float) -> bool:
+	var yd := year_day(sd)
+	return yd >= ICE_FROM and yd < ICE_TO
+
 ## Jahreskurve -1 (Wintermitte) .. +1 (Sommermitte)
 static func curve(sd: float) -> float:
 	return sin(TAU * (sd - START_OFFSET) / YEAR_DAYS)

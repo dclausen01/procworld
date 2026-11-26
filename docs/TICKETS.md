@@ -5928,6 +5928,37 @@ zu und tauen bei 12,0 wieder auf — also 1,5 Tage**, genau wie gewünscht.
   Meer bleibt offen (Gegenprobe), Pony abgelehnt mit Meldung.
 - Render `127_eis` (See zugefroren, Spieler darauf).
 
+### T175 — Umsetzung (Wintereis, 26.11.2026)
+- `Seasons.lakes_frozen(sd)`: Jahrestag 10,5 bis unter 12,0.
+  - Die Welt richtet sich nach `weather.season_day`, wie die Schneedecke. Damit stellt `force_season` es auch im Pruefstand.
+  - Ein Zustandswechsel schaltet die Seeflaechen um, ein neues Segment (T174) bekommt den Zustand beim ersten Bild.
+- **Nur Binnenseen:** `HeightField.ice_at(x, z)` liefert auf einem zugefrorenen See die Seehoehe, sonst −INF. Das Meer ist kein See und bleibt offen.
+  - **Einschraenkung:** Die 10-km-Welt (Vorgabe im Startmenue) hat keine Binnenseen (faules Hoehenfeld, T93). Eis gibt es dort also nicht, nur in der kleinen und der mittleren Welt.
+- **Spieler:**
+  - Ueber Eis gibt es kein Wasser: Man steht auf der Eisflaeche (`_ground`), schwimmt nicht, kein Kaelteschaden (der haengt an `swimming`, T160).
+  - Auf dem Eis aendert sich das Tempo nur mit 5 m/s² (Anfahren, Bremsen, Drehen), ohne Schrittrhythmus.
+  - Aus vollem Gehtempo (5 m/s) rutscht man v²/2a = **2,5 m** aus.
+- **Pony:**
+  - Auf dem Eis kein Aufsteigen (`mount_block` → „Das Pony traut dem Eis nicht“).
+  - Im Sattel bleibt das Pony am Ufer stehen, mit derselben Meldung, hoechstens alle 3 s.
+  - Die Herden meiden die Seen schon ueber `above_water_at`.
+- **Boote:** Auf Eis laesst sich kein Boot setzen. Ein Boot auf einem See, der zufriert, bleibt stehen.
+- **Optik:**
+  - `shaders/ice.gdshader`: matt, blaeulich-weiss, leichte Wolkung, feine Risse aus Rauschen, keine Wellen, keine Spiegelung.
+  - Am Ufer eine **duenne Bruchlinie** (0,12 m) aus den Randkanten der Seeflaeche. Die Kanten werden nach Lage verglichen, weil die Seeflaeche keine Eckpunkte teilt; der erste Entwurf zeichnete sonst ein Gitter ueber den ganzen See.
+- Pruefung `tools/ice_check.sh` (kleine Welt, Seed 1337, See 11 mit 4060 m², 9 Pruefungen, rc=0):
+  - **Zufrieren:** Eisanteil der Seeflaeche (feste Kamera) bei 10,49 **3 %** → 10,51 **100 %**.
+  - **Auftauen:** bei 11,99 **100 %** → 12,00 **7 %**.
+  - **Rutschen:** volles Gehtempo 5,00 m/s nach 0,98 s, Taste los → **2,46 m** in 0,98 s.
+  - **Aus dem Stand:** **0,000 m**.
+  - **Drehen:** 90°-Wechsel nach 0,3 s erst 15° (traege).
+  - **Kaelte:** 30 s auf dem Eis **3 → 3 Herzen**. Gegenprobe 30 s im offenen See im Winter (Jahrestag 9,5): 3 → 2.
+  - **Meer** bei 10,8: kein Eis, man schwimmt, Wasser-Material.
+  - **Pony:** auf dem Eis abgelehnt mit Meldung, am Land erlaubt, Reiten aufs Eis gesperrt.
+  - **Bruchlinie:** 4474 Dreiecke an den Randkanten bei 7110 Dreiecken Seeflaeche.
+- `test.sh`, `tree_check`, `cold_check`, `boat_check`, `boat_oars_check`, `lake_edge_check`, `water_check`, `season_check`, `pony_check`, `pony_ride_check`, `pony_feed_check`, `pony_ride_render_check` rc=0.
+- Render `127_eis`: Jahrestag 10,49 offen, 10,51 zugefroren (gleiche Kamera), Blick vom Eis zum Ufer.
+
 ## T176 — Spickzettel: Hinweis abschaltbar, Trennlinien
 
 - Neuer Haken im F1-Menü: **„Hinweis in der Mitte"**, **Standard an**. Aus heißt:
