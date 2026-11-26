@@ -52,6 +52,7 @@ var sil := {}                   ## "i_j" -> {task, arr, node, tris}
 var pre := {}                   ## {ij, task, parts, anchor, attached, t0}
 var _trash: Array = []          ## verworfene Vorbauten, deren Thread noch laeuft
 var prep_ms := 0.0              ## Dauer des letzten Vorbaus im Thread (ms)
+var outlines := {}              ## T174 Etappe 3: "i_j" -> {task, mask: PackedByteArray} - Landmasken der Nachbarn fuer die Karte
 
 func setup(seed_v: int, land: float) -> void:
 	base_seed = seed_v
@@ -134,8 +135,16 @@ func poll(p: Vector2) -> bool:
 		_start_prebuild(to)
 	if not _pre_ready():
 		return false   # der Vorbau laeuft noch: weiterfahren, der alte Strand bleibt
+	if world.segment_group_online():   # T174 Etappe 3: im Koop entscheidet der Hub (ganze Gruppe an Bord); der Wechsel kommt dann fuer alle als seg_switch
+		world.segment_group_request(to)
+		return false
 	switch_to(to)
 	return true
+
+## T174 Etappe 3: der Hub hat die Ueberfahrt der Gruppe bestaetigt - wechseln, egal wo der Spieler gerade steht (im Boot oder bei der Gruppe).
+func force_switch(to: Vector2i) -> void:
+	if to != cur and _in_grid(to):
+		switch_to(to)
 
 # ---------------------------------------------------------------- Silhouetten
 
@@ -184,6 +193,10 @@ func _update_silhouettes(p: Vector2) -> void:
 ## Beim Verlassen des Baums (Spielende, Pruefstand-quit): auf laufende Threads warten, sonst bricht die Engine beim Beenden ab (beobachtet: Exit 134 in tree_check,
 ## das die Welt nach drei Bildern anhaelt, waehrend Silhouetten-Threads noch rechnen). Nicht eingehaengte Vorbau-Teile freigeben.
 func _exit_tree() -> void:
+	for k in outlines:
+		if outlines[k].has("task"):
+			WorkerThreadPool.wait_for_task_completion(int(outlines[k]["task"]))
+			outlines[k].erase("task")
 	for k in sil:
 		if sil[k]["node"] == null:
 			WorkerThreadPool.wait_for_task_completion(int(sil[k]["task"]))
@@ -202,6 +215,25 @@ func _exit_tree() -> void:
 	Creatures._eye_sh = null
 	Creatures._bar_sh = null
 	Silhouette._shader = null
+
+## T174 Etappe 3: Landmaske des Segments ij fuer die Karte (Silhouette.GRID^2, 1 = Land) oder leer, solange der Thread rechnet (startet ihn beim ersten Aufruf).
+func outline_mask(ij: Vector2i) -> PackedByteArray:
+	if not _in_grid(ij) or world == null:
+		return PackedByteArray()
+	var key := key_of(ij)
+	if not outlines.has(key):
+		var cfg: WorldConfig = world.config.duplicate()
+		cfg.world_seed = segment_seed(base_seed, ij.x, ij.y)
+		var e := {"mask": PackedByteArray()}
+		e["task"] = WorkerThreadPool.add_task(func() -> void: e["mask"] = Silhouette.land_mask(cfg), false, "Umriss")
+		outlines[key] = e
+	var o: Dictionary = outlines[key]
+	if o.has("task"):
+		if not WorkerThreadPool.is_task_completed(int(o["task"])):
+			return PackedByteArray()
+		WorkerThreadPool.wait_for_task_completion(int(o["task"]))
+		o.erase("task")
+	return o["mask"]
 
 func _sil_running() -> int:
 	var n := 0

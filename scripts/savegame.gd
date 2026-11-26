@@ -5,7 +5,7 @@ extends RefCounted
 ## Spielobjekten (Inventar, Builder, Gathering, Spieler, TimeOfDay), damit Tests
 ## ohne Szene rundlaufen. Reihenfolge der Ernte-Knoten ist durch den Seed fest.
 
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3   ## T174 Etappe 3: "segment" (wo der Spieler steht) und "segments" (alle anderen Archipele); die Felder oben bleiben das Heimatsegment 0_0
 const PATH := "user://savegame.json"
 const GEN_KEYS := ["size_m", "resolution", "max_height_m", "sea_fraction"]
 
@@ -70,7 +70,86 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"funde": pois.funde_ids() if pois != null else [],
 		"quest": quest.to_dict() if quest != null else {},
 		"ponies": ponies.to_dict() if ponies != null and not ponies.hub_mode else {},   # T130: Zutraulichkeit je Pony; im Hub-Betrieb gehoeren die Herden dem Hub-Stand
+		"boat_sails": boats.sails.keys() if boats != null else [],   # T174 Etappe 3: Boote mit Segel (auch das getragene)
+		"segment": [0, 0],
+		"segments": {"0_0": {"seed": config.world_seed, "heimat": true}},
 	}
+
+# ---------------------------------------------------------------- T174 Etappe 3: Segmente im Spielstand
+## Format: Die Felder oben (builder, poi, map, gathering, boats, ponies) sind IMMER das Heimatsegment 0_0 - so lesen Hub (teilt nur die Heimat) und aeltere
+## Leser den Stand unveraendert. "segment" = [i, j], wo der Spieler steht (seine Position ist lokal in diesem Segment); Inventar, Herzen, Werkzeuge,
+## Fundstueck-Besitz ("funde"), Quest und Zeit sind global. "segments" = {"i_j": {seed, module: {pieces}, funde: [genommene Fundstellen], poi: {discovered,
+## gliders}, map, gathering: {regrow_keys}, boats}} fuer jedes andere Segment; "0_0" traegt nur {seed, heimat}.
+
+## Ablage eines Segments (Segments.store, Form von World.segment_stash) als Spielstand-Eintrag.
+static func entry_from_stash(st: Dictionary, seed_v: int, taken_sites: Array) -> Dictionary:
+	return {"seed": seed_v, "module": {"pieces": st.get("pieces", [])}, "funde": taken_sites,
+		"poi": {"discovered": st.get("discovered", []), "gliders": st.get("gliders", [])}, "map": str(st.get("map", "")),
+		"gathering": {"regrow_keys": st.get("regrow", [])}, "boats": st.get("boats", [])}
+
+static func stash_from_entry(e: Dictionary) -> Dictionary:
+	var poi: Dictionary = e.get("poi", {})
+	return {"pieces": (e.get("module", {}) as Dictionary).get("pieces", []), "regrow": (e.get("gathering", {}) as Dictionary).get("regrow_keys", []),
+		"map": str(e.get("map", "")), "boats": e.get("boats", []), "discovered": poi.get("discovered", []), "gliders": poi.get("gliders", [])}
+
+static func stash_from_top(d: Dictionary) -> Dictionary:
+	var poi: Dictionary = d.get("poi", {})
+	return {"pieces": (d.get("builder", {}) as Dictionary).get("pieces", []), "regrow": (d.get("gathering", {}) as Dictionary).get("regrow_keys", []),
+		"map": str(d.get("map", "")), "boats": d.get("boats", []), "discovered": poi.get("discovered", []), "gliders": poi.get("gliders", [])}
+
+## Speichern: `d` = capture() des laufenden Segments. Steht der Spieler nicht daheim, wandert der laufende Stand nach segments[cur] und die Felder oben
+## bekommen die abgelegte Heimat. Alle abgelegten Segmente und die genommenen Fundstellen (Pois.taken, "i_j:id") kommen dazu.
+static func add_segments(d: Dictionary, seg: Segments, taken: Dictionary) -> Dictionary:
+	var key := seg.cur_key()
+	var by := {}
+	for t in taken:
+		var parts := str(t).split(":")
+		if parts.size() == 2:
+			if not by.has(parts[0]):
+				by[parts[0]] = []
+			(by[parts[0]] as Array).append(parts[1])
+	var segs := {"0_0": {"seed": seg.base_seed, "heimat": true}}
+	if key != "0_0":
+		var live := stash_from_top(d)
+		segs[key] = entry_from_stash(live, seg.cur_seed(), by.get(key, []))
+		var home: Dictionary = seg.store.get("0_0", {})
+		d["builder"]["pieces"] = home.get("pieces", [])
+		d["map"] = str(home.get("map", ""))
+		d["boats"] = home.get("boats", [])
+		d["poi"] = {"discovered": home.get("discovered", []), "gliders": home.get("gliders", [])}
+		d["gathering"] = {"nodes": 0, "regrow": [], "regrow_keys": home.get("regrow", [])}
+		d["ponies"] = {}   # Zutraulichkeit der Heimat-Ponys liegt nicht in der Ablage (Etappe 3: Ponys je Segment nicht gespeichert)
+	for k in seg.store:
+		if k != "0_0" and k != key:
+			var ij := Segments._ij_of(k)
+			segs[k] = entry_from_stash(seg.store[k], Segments.segment_seed(seg.base_seed, ij.x, ij.y), by.get(k, []))
+	d["segment"] = [seg.cur.x, seg.cur.y]
+	d["segments"] = segs
+	return d
+
+## Laden: legt alle Segmente ausser dem, in dem der Spieler steht, in seg.store ab und gibt den Stand mit dem laufenden Segment oben zurueck (fuer apply()).
+## Die genommenen Fundstellen aller Segmente landen in `taken` ("i_j:id").
+static func live_view(d: Dictionary, seg: Segments, taken: Dictionary) -> Dictionary:
+	var cur := Vector2i(int(d.get("segment", [0, 0])[0]), int(d.get("segment", [0, 0])[1]))
+	var key := Segments.key_of(cur)
+	var segs: Dictionary = d.get("segments", {})
+	for k in segs:
+		for site in (segs[k] as Dictionary).get("funde", []):
+			taken["%s:%s" % [k, site]] = true
+		if k != "0_0" and k != key:
+			seg.store[k] = stash_from_entry(segs[k])
+	if key == "0_0" or not segs.has(key):
+		return d
+	seg.store["0_0"] = stash_from_top(d)
+	var e: Dictionary = segs[key]
+	var out := d.duplicate(true)
+	out["builder"]["pieces"] = (e.get("module", {}) as Dictionary).get("pieces", [])
+	out["map"] = str(e.get("map", ""))
+	out["boats"] = e.get("boats", [])
+	out["poi"] = e.get("poi", {"discovered": []})
+	out["gathering"] = {"nodes": 0, "regrow": [], "regrow_keys": (e.get("gathering", {}) as Dictionary).get("regrow_keys", [])}
+	out["ponies"] = {}
+	return out
 
 ## Weltform fuers Speichern und fuer den Hub (T110).
 static func gen_of(config: WorldConfig) -> Dictionary:
@@ -130,6 +209,10 @@ static func _migrate(d: Dictionary, from: int) -> Dictionary:
 		if not d.has("quest"):
 			d["quest"] = {}
 		d["version"] = 2
+	if from < 3:   # T174 Etappe 3: alter Stand = Heimatsegment 0_0, Felder oben bleiben, wie sie sind
+		d["segment"] = [0, 0]
+		d["segments"] = {"0_0": {"seed": d.get("seed", 0), "heimat": true}}
+		d["version"] = 3
 	return d
 
 ## Welt-Parameter des Spielstands gegen die aktuelle Konfiguration. Leer = passt.
@@ -218,6 +301,9 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 		map.restore(str(d.get("map", "")))
 	if boats != null:
 		boats.restore(d.get("boats", []), int(d.get("carried_boat", -1)))
+		var cb := int(d.get("carried_boat", -1))
+		if cb >= 0 and (d.get("boat_sails", []) as Array).any(func(u): return int(u) == cb):
+			boats.sails[cb] = true   # T174 Etappe 3: Segel des getragenen Boots (abgesetzte tragen "sail" in ihrem Eintrag)
 		player.boats = boats
 		player.riding = int(d.get("riding", -1)) if not boats.by_uid(int(d.get("riding", -1))).is_empty() else -1
 	builder.spawn_bed = int(d.get("spawn_bed", -1)) if not builder.piece_by_uid(int(d.get("spawn_bed", -1))).is_empty() else -1

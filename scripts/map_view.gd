@@ -21,7 +21,9 @@ var builder: Builder
 var player: PlayerController
 var is_open := false
 var marker_count := 0
-var zoom := 1
+var zoom := 1.0               ## T174 Etappe 3: Gleitkomma - unter 1x liegt die Archipel-Uebersicht (3 x 3 Segmente)
+var segments: Segments        ## T174 Etappe 3: Nachbar-Umrisse (blass, ohne Aufdeckung)
+const OUTLINE_COL := Color(0.80, 0.83, 0.88)   ## blass, deckend (keine Gelaendefarbe: Nachbarn sind nicht aufgedeckt)
 var center := Vector2.ZERO    ## Weltpunkt (x, z) in der Bildmitte
 var _tex: TextureRect
 var _dim: ColorRect
@@ -30,7 +32,7 @@ var _edge_label: Label
 var _you: Control             ## T102: Spielerpunkt, Blickstrich, Randlinie, Massstab - jedes Bild neu gezeichnet
 var _frame_pos := Vector2.ZERO
 var _rendered_center := Vector2.INF
-var _rendered_zoom := -1
+var _rendered_zoom := -1.0
 var _revealed_seen := -1
 var _since_render := 0.0
 var _dirty := true
@@ -148,10 +150,22 @@ func close() -> void:
 	if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 		Input.mouse_mode = _prev_mouse_mode
 
+## Zoomstufen: [Uebersicht, 1, 2, 4, 8]. Die Uebersicht zeigt das 3 x 3-Feld der Archipele um den Spieler (nur mit Segmenten).
+func zooms() -> Array:
+	var z: Array = []
+	if segments != null and map != null:
+		z.append(overview_zoom())
+	z.append_array(ZOOMS.map(func(v): return float(v)))
+	return z
+
+func overview_zoom() -> float:
+	return (map.size_m / (1.0 - 2.0 * EDGE_FRAC)) / (3.2 * segments.spacing)
+
 ## Zoomstufe setzen; `anchor` (Pixel im Rahmen) bleibt am selben Weltpunkt (Mauszeiger oder Bildmitte).
-func set_zoom(z: int, anchor := Vector2(VIEW, VIEW) * 0.5) -> void:
-	z = clampi(z, ZOOMS[0], ZOOMS[-1])
-	if z == zoom:
+func set_zoom(z: float, anchor := Vector2(VIEW, VIEW) * 0.5) -> void:
+	var zs := zooms()
+	z = clampf(z, zs[0], zs[-1])
+	if is_equal_approx(z, zoom):
 		return
 	var wp := view_to_world(anchor)
 	zoom = z
@@ -160,8 +174,12 @@ func set_zoom(z: int, anchor := Vector2(VIEW, VIEW) * 0.5) -> void:
 	_dirty = true
 
 func zoom_step(dir: int, anchor := Vector2(VIEW, VIEW) * 0.5) -> void:
-	var i := ZOOMS.find(zoom)
-	set_zoom(ZOOMS[clampi(i + dir, 0, ZOOMS.size() - 1)], anchor)
+	var zs := zooms()
+	var i := 0
+	for k in zs.size():
+		if absf(float(zs[k]) - zoom) < absf(float(zs[i]) - zoom):
+			i = k
+	set_zoom(zs[clampi(i + dir, 0, zs.size() - 1)], anchor)
 
 ## Bild um `d` Pixel verschieben (der Inhalt folgt dem Zeiger: nach rechts ziehen zeigt mehr vom Westen).
 func pan_px(d: Vector2) -> void:
@@ -240,11 +258,14 @@ func scale_bar() -> Dictionary:
 	var m := 1000.0 if zoom <= 2 else 250.0
 	if map != null and map.size_m < 3000.0:
 		m = 250.0 if zoom <= 2 else 100.0
+	if zoom < 0.99:   # Archipel-Uebersicht
+		m = 5000.0 if map != null and map.size_m >= 3000.0 else 1000.0
 	return {"m": m, "px": m * px_per_m(), "text": ("%d km" % int(m / 1000.0)) if m >= 1000.0 else ("%d m" % int(m))}
 
 func _draw_overlay() -> void:
 	if player == null or map == null:
 		return
+	_draw_outlines()
 	# Randlinie der Welt
 	var half := map.size_m * 0.5
 	var a := world_to_view(-half, -half)
@@ -266,8 +287,41 @@ func _draw_overlay() -> void:
 	_you.draw_line(o + Vector2(float(sb["px"]), -5), o + Vector2(float(sb["px"]), 3), Color.WHITE, 2.0)
 	_you.draw_string(ThemeDB.fallback_font, o + Vector2(4, -6), str(sb["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 
+## T174 Etappe 3: Nachbar-Archipele als blasse Landflaechen (aus dem berechneten Seed, Silhouette.GRID^2), ohne Aufdeckung. Nur was im Rahmen liegt.
+var outline_px := 0   ## gezeichnete Umriss-Zellen im letzten Bild (Pruefstand)
+func _draw_outlines() -> void:
+	outline_px = 0
+	if segments == null:
+		return
+	var half := map.size_m * 0.5
+	var g := Silhouette.GRID
+	var step := map.size_m / float(g - 1)
+	var cell := maxf(step * px_per_m(), 1.0)
+	var frame := Rect2(Vector2.ZERO, Vector2(VIEW, VIEW))
+	for di in range(-1, 2):
+		for dj in range(-1, 2):
+			if di == 0 and dj == 0:
+				continue
+			var ij := segments.cur + Vector2i(di, dj)
+			var c := Vector2(di, dj) * segments.spacing
+			var r := Rect2(world_to_view(c.x - half, c.y - half), Vector2(map.size_m, map.size_m) * px_per_m())
+			if not r.intersects(frame):
+				continue
+			var mask := segments.outline_mask(ij)
+			if mask.is_empty():
+				continue
+			for j in g:
+				for i in g:
+					if mask[j * g + i] == 1:
+						var p := world_to_view(c.x - half + i * step, c.y - half + j * step)
+						_you.draw_rect(Rect2(p - Vector2(cell, cell) * 0.5, Vector2(cell, cell)), OUTLINE_COL)
+						outline_px += 1
+
 ## "Rand der Welt" an die sichtbare Randlinie setzen (die dem Spieler naechste), ausgeblendet, wenn kein Rand im Bild ist.
 func _place_edge_label() -> void:
+	if zoom < 0.99:   # T174 Etappe 3: in der Archipel-Uebersicht geht die Welt weiter (Nachbarn), kein "Rand der Welt"
+		_edge_label.visible = false
+		return
 	var half := map.size_m * 0.5
 	var a := world_to_view(-half, -half)
 	var b := world_to_view(half, half)

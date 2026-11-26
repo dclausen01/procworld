@@ -85,9 +85,18 @@ func _ready() -> void:
 	segments.world = self
 	segments.setup(config.world_seed, config.size_m)
 	add_child(segments)
-	_build_segment(config)
+	var start_cfg := config
+	if not pending_save.is_empty():   # T174 Etappe 3: der Spielstand nennt das Segment, in dem der Spieler stand
+		var sg: Array = pending_save.get("segment", [0, 0])
+		segments.cur = Vector2i(int(sg[0]), int(sg[1]))
+		if segments.cur != Vector2i.ZERO:
+			seg_seed = segments.cur_seed()
+			start_cfg = config.duplicate()
+			start_cfg.world_seed = seg_seed
+	_build_segment(start_cfg)
 	pois = Pois.new()
 	pois.name = "Pois"
+	pois.segment = segments.cur_key()
 	add_child(pois)
 	pois.setup(terrain, ruins)
 	_build_environment()
@@ -259,7 +268,8 @@ func _spawn_player() -> void:
 	add_child(cheat)
 	if not pending_save.is_empty():
 		finds.restore(pending_save.get("announced", []))   # T156: Gemeldetes bleibt gemeldet
-		var err := Savegame.apply(pending_save, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
+		var live := Savegame.live_view(pending_save, segments, pois.taken)   # T174 Etappe 3: andere Segmente in die Ablage, das laufende nach oben
+		var err := Savegame.apply(live, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
 		vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)   # T93: gespeicherte Position kann weit vom Spawn liegen
 		_toast("Spielstand geladen" if err == "" else "Laden fehlgeschlagen: " + err)
 		pending_save = {}
@@ -315,11 +325,38 @@ func _make_ponies() -> void:
 
 ## Warum gerade nicht gewechselt werden darf ("" = frei). Koop: die Gruppe faehrt erst mit Etappe 3; im Sattel/Flug bleibt das Segment.
 func segment_block_reason() -> String:
-	if hub != null:
-		return "Im Koop kommt die Ueberfahrt erst mit der Gruppe (T174 Etappe 3)"
 	if player == null or player.riding_pony >= 0 or player.gliding:
 		return "Erst absteigen bzw. landen"
 	return ""
+
+## T174 Etappe 3: Koop - der Hub entscheidet ueber die Ueberfahrt (alle im Boot oder <= 30 m, niemand im Kampf).
+func segment_group_online() -> bool:
+	return hub != null and hub.online
+
+var _seg_req_t := -100.0
+func segment_group_request(to: Vector2i) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _seg_req_t < 3.0:
+		return
+	_seg_req_t = now
+	hub.send({"t": "seg_req", "to": [to.x, to.y], "from": [segments.cur.x, segments.cur.y]})
+
+## Antwort des Hubs: abgelehnt (Namen ins Log und in den Chat) oder Wechsel fuer alle.
+func _segment_hub_message(d: Dictionary) -> void:
+	if d["t"] == "seg_switch":
+		var frm: Array = d.get("from", [segments.cur.x, segments.cur.y])
+		if Vector2i(int(frm[0]), int(frm[1])) == segments.cur:   # eine verspaetete Genehmigung aus einem anderen Segment gilt nicht mehr
+			segments.force_switch(Vector2i(int(d["to"][0]), int(d["to"][1])))
+	else:
+		var apart: Array = d.get("apart", [])
+		var fight: Array = d.get("fight", [])
+		var line := "Ueberfahrt abgelehnt - nicht an Bord: %s; im Kampf: %s" % [", ".join(apart) if not apart.is_empty() else "-", ", ".join(fight) if not fight.is_empty() else "-"]
+		print("UEBERFAHRT ", line)
+		seg_denied_log.append(line)
+		if chat != null:
+			chat.add_note(line)
+		_toast("Nicht alle sind an Bord")
+var seg_denied_log: Array[String] = []   ## T174 Etappe 3: abgelehnte Ueberfahrten mit Namen (Pruefstand)
 
 ## Zustand des aktuellen Segments fuer die Ablage (Segments.store[i_j]). Das Boot, in dem der Spieler sitzt, bleibt draussen: es faehrt mit.
 func segment_stash() -> Dictionary:
@@ -517,6 +554,14 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	minimap.ruins = ruins
 
 func _wire_fauna() -> void:
+	if hub != null:   # T174 Etappe 3: Koop - neue Tiere wieder an den Hub binden; geteilt wird nur die Heimat, anderswo laufen sie lokal
+		var home := segments.cur == Vector2i.ZERO and hub.online
+		creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": i, "dmg": dmg}))
+		ponies.strike_request.connect(func(i): hub.send({"t": "phit", "i": i}))
+		ponies.feed_request.connect(func(i): hub.send({"t": "pfeed", "i": i}))
+		creatures.hub_mode = home
+		ponies.hub_mode = home
+		builder.net_active = home
 	creatures.hand = hand
 	creatures.hit_landed.connect(_creature_loot)
 	creatures.hit_landed.connect(feedback.on_creature_hit)
@@ -876,6 +921,7 @@ func _build_hud() -> void:
 	map_view.ruins = ruins
 	map_view.pois = pois
 	map_view.builder = builder
+	map_view.segments = segments   # T174 Etappe 3: Nachbar-Umrisse in der Uebersicht
 	map_view.player = player
 	minimap = Minimap.new()   # T172: Minimap am HUD (um den Spieler, 180 m Radius)
 	layer.add_child(minimap)
@@ -975,7 +1021,7 @@ func _process(delta: float) -> void:
 		if _pos_t >= 0.1:   # T110: Position 10 Hz
 			_pos_t = 0.0
 			var st := "ride" if player.riding_pony >= 0 else "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk")))
-			hub.send({"t": "pos", "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "dw": creatures.player_deep(player.position)})   # T153: dw = im tiefen Wasser (Spur des Wolfs)
+			hub.send({"t": "pos", "seg": [segments.cur.x, segments.cur.y] if segments != null else [0, 0], "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "dw": creatures.player_deep(player.position)})   # T153: dw = im tiefen Wasser (Spur des Wolfs)
 	if terrain != null and weather != null and lakes_node != null:
 		var frozen := Seasons.lakes_frozen(weather.season_day)   # T175: Seen frieren an Jahrestag 10,5 zu, tauen bei 12,0
 		if frozen != terrain.lakes_frozen or _ice_on != lakes_node:
@@ -1026,11 +1072,9 @@ func save_game(upload := true) -> bool:
 	_autosave_t = 0.0
 	if player == null:
 		return false
-	if segments != null and segments.cur != Vector2i.ZERO:   # T174 Etappe 1: der Spielstand kennt nur das Heimatsegment (Format mit Segmenten: Etappe 3)
-		if upload:
-			_toast("Speichern geht erst wieder im Heimat-Archipel")
-		return false
 	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
+	if segments != null:
+		d = Savegame.add_segments(d, segments, pois.taken)   # T174 Etappe 3: Heimat oben, alle anderen Archipele unter "segments"
 	d["announced"] = finds.to_list() if finds != null else []   # T156
 	var ok := Savegame.write(d, _local_save_path())
 	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
@@ -1478,6 +1522,11 @@ func _sync_time(t: Dictionary, force := false) -> void:
 
 func _on_hub_message(d: Dictionary) -> void:
 	var my := hub.my_id
+	if d.get("t", "") in ["seg_switch", "seg_denied"]:
+		_segment_hub_message(d)
+		return
+	if segments != null and segments.cur != Vector2i.ZERO and d.get("t", "") in ["creatures", "ponies", "pride", "pfeed", "phit", "chit", "cdamage", "loot", "loot_gone", "arrow", "module"]:
+		return   # T174 Etappe 3: der Hub teilt nur die Heimat; in einem anderen Archipel spielt dieser Client lokal
 	match d.get("t", ""):
 		"pos":
 			for p in d["players"]:

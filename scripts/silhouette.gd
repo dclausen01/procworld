@@ -45,6 +45,21 @@ static func arrays(cfg: WorldConfig) -> Array:
 	arr[Mesh.ARRAY_INDEX] = idx
 	return arr
 
+## T174 Etappe 3: Landmaske des Nachbarn fuer die Karte (GRID x GRID, 1 = Land ueber dem Meer), ebenfalls im Thread.
+static func land_mask(cfg: WorldConfig) -> PackedByteArray:
+	var f := HeightField.new()
+	f.data_only = true
+	f.generate(cfg)
+	var half := cfg.size_m * 0.5
+	var out := PackedByteArray()
+	out.resize(GRID * GRID)
+	for j in GRID:
+		for i in GRID:
+			var h := f.height_at(-half + float(i) / (GRID - 1) * cfg.size_m, -half + float(j) / (GRID - 1) * cfg.size_m)
+			out[j * GRID + i] = 1 if h > f.water_level + 0.5 else 0
+	f.free()
+	return out
+
 static func triangles(arr: Array) -> int:
 	return (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
 

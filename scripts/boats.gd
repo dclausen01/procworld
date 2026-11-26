@@ -8,6 +8,10 @@ var mediated := false
 ## (WASD, PlayerController) nur auf Wasser; Aussteigen (E) setzt den Spieler an Land oder ins seichte Wasser, nie in die Tiefe.
 
 const ROW_SPEED := 5.0        ## m/s auf dem Wasser (Schwimmen 2,0)
+## T174 Etappe 3: Segelboot = Ruderboot + Segel (SAIL_COST, im Gepaeck angebracht). Faehrt SAIL_SPEED (1,5 km in 167 s); Wind spielt keine Rolle.
+const SAIL_SPEED := 9.0
+const SAIL_COST := {&"fiber": 3, &"wood": 2}
+var sails := {}               ## uid -> true: Boot mit Segel (auch das getragene)
 const REACH := 3.5            ## Einsteigen: hoechstens so weit waagerecht
 const MIN_DEPTH := 0.4        ## Mindesttiefe unter dem Boot (m)
 const SHORE_SPOT_R := 8.0     ## Absetzen: Wasser hoechstens so weit vom Zielpunkt
@@ -101,7 +105,7 @@ func row(uid: int, wish: Vector2, dt: float) -> Vector3:
 		return b.get("pos", Vector3.ZERO)
 	if wish.length() > 1.0:
 		wish = wish.normalized()
-	var d := wish * ROW_SPEED * dt
+	var d := wish * (SAIL_SPEED if sails.has(uid) else ROW_SPEED) * dt
 	var p: Vector3 = b["pos"]
 	var moved := false
 	for cand: Vector2 in [d, Vector2(d.x, 0.0), Vector2(0.0, d.y)]:
@@ -211,6 +215,28 @@ func place_carried() -> bool:
 	notice.emit("Boot abgesetzt")
 	return true
 
+## T174 Etappe 3: Segel an das getragene Boot (Tab - Gepaeck). "" bei Erfolg, sonst der Grund.
+func rig_sail(inv: Inventory) -> String:
+	if carried < 0:
+		return "Kein Boot im Gepaeck"
+	if sails.has(carried):
+		return "Das Boot hat schon ein Segel"
+	var miss := []
+	for k in SAIL_COST:
+		if inv.count(k) < int(SAIL_COST[k]):
+			miss.append("%s %d" % [GameUi.MAT_NAMES.get(k, str(k)), int(SAIL_COST[k]) - inv.count(k)])
+	if not miss.is_empty():
+		notice.emit("Fuer ein Segel fehlt: " + ", ".join(miss))
+		return "Fuer ein Segel fehlt: " + ", ".join(miss)
+	for k in SAIL_COST:
+		inv.items[k] = inv.count(k) - int(SAIL_COST[k])
+	sails[carried] = true
+	notice.emit("Segel angebracht - das Boot faehrt jetzt 9 m/s")
+	return ""
+
+func has_sail(uid: int) -> bool:
+	return sails.has(uid)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if mediated or not (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E):
 		return
@@ -258,10 +284,20 @@ func pick_up_uid(uid: int) -> void:
 func to_array() -> Array:
 	var out := []
 	for b in boats:
-		out.append({"uid": b["uid"], "pos": [b["pos"].x, b["pos"].y, b["pos"].z], "yaw": b["yaw"]})
+		var e := {"uid": b["uid"], "pos": [b["pos"].x, b["pos"].y, b["pos"].z], "yaw": b["yaw"]}
+		if sails.has(int(b["uid"])):
+			e["sail"] = true   # T174 Etappe 3
+		out.append(e)
 	return out
 
 func restore(list: Array, carried_uid: int = -1) -> void:
+	var keep_carried_sail := carried_uid >= 0 and sails.has(carried_uid)   # das getragene Boot behaelt sein Segel (Segmentwechsel)
+	sails.clear()
+	if keep_carried_sail:
+		sails[carried_uid] = true
+	for e in list:
+		if bool(e.get("sail", false)):
+			sails[int(e["uid"])] = true
 	carried = carried_uid
 	for uid in _nodes.keys():
 		(_nodes[uid] as Node3D).queue_free()
@@ -282,6 +318,8 @@ func _spawn(b: Dictionary) -> void:
 	_box(n, Vector3(0, 0.42, 0.0), Vector3(1.0, 0.06, 0.4), Color(0.62, 0.46, 0.26))    # Ruderbank
 	for side in [-1.0, 1.0]:
 		_oar(n, side)
+	if sails.has(int(b["uid"])):
+		_sail(n)
 	add_child(n)
 	_nodes[b["uid"]] = n
 	_sync(b)
@@ -309,6 +347,31 @@ func _oar(parent: Node3D, side: float) -> void:
 	oar.set_meta("grip", a)
 	oar.set_meta("blade", z)
 	parent.add_child(oar)
+
+## T174 Etappe 3: Mast (3 m), Baum und ein dreieckiges Tuch (beidseitig sichtbar), vorne im Boot.
+func _sail(parent: Node3D) -> void:
+	var rig := Node3D.new()
+	rig.name = "Sail"
+	_box(rig, Vector3(0, 1.85, -0.45), Vector3(0.09, 3.0, 0.09), Color(0.50, 0.36, 0.20))   # Mast
+	_box(rig, Vector3(0, 0.75, 0.25), Vector3(0.06, 0.06, 1.5), Color(0.50, 0.36, 0.20))    # Baum
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var top := Vector3(0.02, 3.25, -0.42)
+	var foot := Vector3(0.02, 0.82, -0.42)
+	var clew := Vector3(0.02, 0.82, 0.98)
+	st.set_normal(Vector3.RIGHT)
+	for v in [top, clew, foot]:
+		st.add_vertex(v)
+	var cloth := MeshInstance3D.new()
+	cloth.name = "Cloth"
+	cloth.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.93, 0.89, 0.78)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.95
+	cloth.material_override = m
+	rig.add_child(cloth)
+	parent.add_child(rig)
 
 func _box(parent: Node3D, c: Vector3, s: Vector3, col: Color) -> void:
 	var mi := MeshInstance3D.new()

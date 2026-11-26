@@ -5830,6 +5830,58 @@ ganzen Code braucht — dafür darf Claude Code mit **Opus** laufen (`/model opu
   - Beim Start der Welt nicht – das waere ein eigenes Ticket (Start unter 10 s, T95).
 - Render `126_ueberfahrt_silhouette` (10-km-Welt) und `126_ueberfahrt_silhouette_klein`: 3,5 km, 1,3 km, echte Kueste bei 1,2 km, Blick zurueck nach dem Wechsel.
 
+### T174 Etappe 3 — Umsetzung (Segelboot, Gruppe, Spielstand, Karte, 26.11.2026)
+- **Segelboot:**
+  - Im Tab-Gepaeck steht beim getragenen Boot „Segel anbringen (3 Faser, 2 Holz)“. Aus dem Ruderboot wird ein Segelboot (Mast 3 m, Baum, Dreieckstuch).
+  - Tempo **9,0 m/s** statt 5,0, Wind spielt keine Rolle.
+  - Das Segel bleibt beim Tragen, Absetzen, Speichern und beim Segmentwechsel erhalten (`Boats.sails`, `boat_sails` im Spielstand).
+  - **Abweichung:** Das Ticket nennt fuer das Ruderboot 4,0 m/s, im Code steht seit T74 5,0 m/s. Ich habe 5,0 gelassen; 1,5 km rudern dauern damit 300 s.
+- **Ueberfahrt nur mit der Gruppe** (auf Wunsch **nur die Gruppenpruefung**, der Hub teilt weiter nur die Heimat):
+  - **Anfrage:** Mit Hub stellt der Client am Wechselpunkt `seg_req` (hoechstens alle 3 s).
+  - **Pruefung im Hub:** Jeder andere verbundene Spieler sitzt im Boot oder ist hoechstens **30 m** entfernt, und **niemand kaempft** (keine jagende Kreatur in 30 m).
+  - **Erlaubt:** `seg_switch` an alle, und alle wechseln, wo sie gerade sind.
+  - **Abgelehnt:** `seg_denied` nur an den Antragsteller, Meldung **„Nicht alle sind an Bord“**. Die Namen stehen in einer Chat-Zeile und im Hub-Log (`UEBERFAHRT Anna nach 1/0 abgelehnt - nicht an Bord: Ben; im Kampf: -`).
+  - **Ausgangssegment in der Anfrage:** Eine verspaetete zweite Genehmigung wirft keinen Client mehr zurueck.
+  - **Ein einzelner Spieler ohne Hub** wechselt wie bisher sofort.
+  - **In einem fremden Segment spielt der Client lokal:** Kreaturen, Ponys, Module und Beute. Der Client meldet sein Segment in `pos`; der Hub laesst Spieler ausserhalb der Heimat aus seiner Kreaturen- und Pony-Simulation, aus deren Nachrichten und aus `send_near` heraus. Sonst haetten Heimat-Kreaturen Spieler in B an deren lokalen Koordinaten angegriffen.
+  - Zurueck in der Heimat sind Tiere und Bauen wieder an den Hub gebunden.
+  - **Zustand je Segment im Hub ist ein eigenes Ticket.**
+- **Spielstand Version 3, abwaertskompatibel:**
+  - Die Felder oben (`builder`, `poi`, `map`, `gathering`, `boats`, `ponies`) sind **immer die Heimat 0_0**. So lesen der Hub (er liest `builder.pieces` aus dem hochgeladenen Stand) und aeltere Leser unveraendert.
+  - **Neu `segment: [i, j]`:** wo der Spieler steht. Seine Position ist lokal darin.
+  - **Neu `segments: {i_j: {seed, module: {pieces}, funde: [genommene Fundstellen], poi, map, gathering, boats}}`** fuer jedes andere Segment; `0_0` traegt nur `{seed, heimat}`.
+  - **Global:** Inventar, Herzen, Werkzeuge, Fundstueck-Besitz (`funde`), Quest, Zeit.
+  - **Alte Staende** (v2) werden beim Lesen auf 0_0 gehoben.
+  - **Laden in einem fremden Segment** baut die Welt gleich mit dessen Seed. Die Speichersperre aus Etappe 1 ist weg.
+  - `Pois.restore` markiert Fundstellen aus dem Besitz nur noch in der Heimat.
+  - **Nicht gespeichert:** Zutraulichkeit der Ponys ausserhalb der Heimat.
+- **Karte:** neue Zoomstufe **Archipel-Uebersicht** unter 1× (Mausrad raus): das 3 × 3-Feld um den Spieler, Massstab 1 km bzw. 5 km.
+  - Die acht Nachbarn erscheinen als **blasse Landflaechen** aus ihrem berechneten Seed (Landmaske 32 × 32, im Thread), ohne Aufdeckung und nie in Gelaendefarben.
+  - In der Uebersicht entfaellt „Rand der Welt“.
+- `run_tests` T33: zwei Tests pruefen jetzt `Savegame.SAVE_VERSION` statt fest 2 (dazu `segment == [0, 0]` nach der Migration). Die gepruefte Feldliste ist unveraendert.
+- Spickzettel: Meldungen zu Segel und Ueberfahrt nachgetragen.
+- **Pruefungen:**
+  - **`tools/archipel3_check.sh`** (kleine Welt, 12 Pruefungen, rc=0):
+    - **Segel** ueber den Knopf: Faser 3 → 0, Holz 2 → 0, Gepaeck „Segelboot“.
+    - **1,5 km Meer in 166,7 s** (9,00 m/s); Gegenprobe ohne Segel 5,00 m/s.
+    - **Segel sichtbar:** 143 516 Pixel (Segel an gegen aus).
+    - **Spielstand v3:** Spieler in 1_0, oben das Heimat-Modul, unter `segments.1_0` Seed 774925131, Modul aus B und genommene Fundstelle `ruin_0`.
+    - **Neu geladen:** Spieler in B mit Modul und Fundstueck aus B, das Modul aus A nicht da. Zurueck nach A: Modul aus A da.
+    - **Alter Stand (v2)** laedt in 0_0 mit denselben Modulen und derselben Position.
+    - **Karte Uebersicht:** 5544 Umriss-Zellen, 10 731 blasse Pixel in den Nachbarfeldern, **0** Gelaendefarben.
+  - **`tools/segment_group_check.sh`** (echter Test-Hub auf 127.0.0.1:18801, zwei Welten, 5 Pruefungen plus Hub-Log, rc=0):
+    - Ben ~2,5 km entfernt: abgelehnt mit Name.
+    - **Gegenprobe Ben 200 m entfernt: abgelehnt.**
+    - Ben 20 m neben Anna: beide wechseln nach 1/0.
+    - Zurueck: Ben sitzt 600 m entfernt im Boot, das gilt als an Bord, beide wieder daheim.
+    - Das Hub-Log nennt Ben bei jeder Ablehnung.
+- Ebenfalls rc=0: `test.sh`, `tree_check`, `cheat_sheet_check`, `map_zoom_check`, `map_check`, `start_menu_check`, `boat_check`, `boat_oars_check`, `interact_check`, `segments_check`, `loot_hub_check`, `creature_hub_check`, `bow_hub_check`, `amber_hub_check`, `coop_hints_check`.
+  - `mp_check` rc=0 im zweiten Lauf. Der erste riss die feste 115-s-Gesamtgrenze des Skripts unter Last, kein Fehler.
+- **Rot, nicht von Etappe 3:**
+  - `save_load_check` (T95 Ladezeit 20,9 s, wie vor T174).
+  - `pony_hub_check` „A steigt ab ... (±0,5 m)“: heute 0,42–1,03 m. Der Stand vor Etappe 3 (Client- und Hub-Worktree) scheitert ebenso, 4 von 4 mit 0,77–0,92 m.
+- Renders `125_segelboot` und `125_karte_archipele` (Archipel-Uebersicht).
+
 ### T169-Nachtrag (25.11.2026) — `pony_flicker_check` rot: der Test setzt Futter direkt
 
 `pony_flicker_check` schlägt seit T169 fehl:

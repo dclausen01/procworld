@@ -477,7 +477,7 @@ func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
-	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen")]   # T173: Flugdrache im Gepaeck
+	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried)]   # T173: Flugdrache im Gepaeck; T174: Segel
 	var locks := ""
 	var ctx := _ctx()
 	for r in Recipes.list():
@@ -682,9 +682,17 @@ func _build_luggage_block() -> void:
 	var box := VBoxContainer.new()
 	box.name = "Luggage_boat"
 	var lab := Label.new()
-	lab.text = "Boot"
+	lab.text = "Segelboot" if boats.has_sail(boats.carried) else "Boot"
 	_style_label(lab, 16, COL_TEXT)
 	box.add_child(lab)
+	if not boats.has_sail(boats.carried):   # T174 Etappe 3: Segel anbringen
+		var sbtn := Button.new()
+		sbtn.name = "LuggageBtn_sail"
+		sbtn.text = "Segel anbringen (3 Faser, 2 Holz)"
+		sbtn.focus_mode = Control.FOCUS_NONE
+		sbtn.disabled = inventory.count(&"fiber") < 3 or inventory.count(&"wood") < 2
+		sbtn.pressed.connect(func(): boats.rig_sail(inventory))   # Material sinkt, Segel gesetzt: die Panel-Signatur aendert sich, das Panel baut neu
+		box.add_child(sbtn)
 	var btn := Button.new()
 	btn.name = "LuggageBtn_boat"
 	btn.text = "Ins Wasser setzen"

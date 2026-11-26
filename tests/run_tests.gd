@@ -2632,7 +2632,7 @@ func _test_savegame_v2() -> void:
 	pois.funde[&"verwitterter_plan"] = true
 	pois.discovered_ids[ru.sites[0]["id"]] = true
 	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], w["inv"], w["b"], w["g"], pois, q)
-	_expect(d["version"] == 2 and d["quest"]["step"] == 0 and d["quest"]["progress"] == 5 and d["poi"]["discovered"] == ["ruin_0"] and d["funde"] == ["verwitterter_plan"], "T33: capture v2: %s %s" % [str(d["quest"]), str(d["funde"])])
+	_expect(d["version"] == Savegame.SAVE_VERSION and d["quest"]["step"] == 0 and d["quest"]["progress"] == 5 and d["poi"]["discovered"] == ["ruin_0"] and d["funde"] == ["verwitterter_plan"], "T33: capture v2: %s %s" % [str(d["quest"]), str(d["funde"])])
 	var text := Savegame.to_text(d)
 	var p := Savegame.parse(text)
 	_expect(p["ok"], "T33: v2 nicht lesbar: " + str(p["error"]))
@@ -2652,7 +2652,7 @@ func _test_savegame_v2() -> void:
 	v1.erase("funde")
 	v1.erase("quest")
 	var m := Savegame.parse(Savegame.to_text(v1))
-	_expect(m["ok"] and m["data"]["version"] == 2 and m["data"]["poi"]["discovered"] == [] and m["data"]["funde"] == [] and m["data"]["quest"] == {}, "T33: Migration v1 -> v2: %s" % str(m["error"]))
+	_expect(m["ok"] and m["data"]["version"] == Savegame.SAVE_VERSION and m["data"]["segment"] == [0, 0] and m["data"]["poi"]["discovered"] == [] and m["data"]["funde"] == [] and m["data"]["quest"] == {}, "T33: Migration v1 -> v2: %s" % str(m["error"]))
 	var w3 := _sg_world(1337)
 	var q3 := QuestLog.new()
 	q3.setup(Quests.find(&"tutorial"))

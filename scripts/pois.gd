@@ -278,6 +278,8 @@ func restore(d: Dictionary, funde_list: Array) -> void:
 		if Funde.find(f).is_empty():
 			continue
 		funde[f] = true
+		if segment != "0_0":
+			continue   # T174: Besitz markiert Fundstellen nur im Heimatsegment (fremde Segmente: Pois.taken aus dem Spielstand)
 		for s in ruins.all_sites():
 			if s["fund"] == f:
 				_take(f, s["id"])
