@@ -6445,3 +6445,55 @@ Wachs 2, Harz 1, Honig 3, dazu Boot und Flugdrache im Gepäck):
 - Tastaturbedienung unverändert (Tab/Esc/Ziffern wie T155), Scrollen der linken Spalte
   funktioniert weiter.
 - Render `134_tab_neu` (Panel mit vollem Inventar).
+
+
+# M31 — Trefferbestätigung und der Weg die Treppe hinunter (Dennis, 26.11.2026)
+
+## T183 — Treffer: kurzer Kamera-Wackler und ein Hauch Rot
+
+Wenn der **Spieler Schaden nimmt** (nicht beim Blocken):
+- **Roter Schleier:** Vollbild, **rot mit 80 % Transparenz** (Alpha 0,20), **50 ms**
+  sichtbar, danach in höchstens 30 ms ausblenden. Kein Blinken, kein Dauerzustand.
+- **Kamera-Wackler:** Amplitude **0,06 m**, drei Ausschläge, Abklingen über **0,25 s**,
+  ohne die Blickrichtung dauerhaft zu verändern (nach dem Wackler steht die Kamera
+  wieder exakt wie vorher).
+- **Kein Schleier und kein Wackler bei geblockten Treffern** (Schild, T149) — Blocken
+  ist Erfolg, nicht Schaden. Gegenprobe gehört dazu.
+- **Im Koop nur beim Getroffenen:** Der andere Client sieht nichts (Gegenprobe).
+- Überlebt Modals (F1, Abstimmung) ohne Fehler; kein Wackler beim Betreten des
+  Baumodus.
+
+**Abnahme** `tools/hit_feedback_check.sh`:
+- Bild vor / während / 200 ms nach dem Treffer: währenddessen **mindestens 15 % der
+  Bildfläche** rotverschoben, danach **0 %**.
+- Kameraposition je Bild: größter Ausschlag **0,04–0,08 m**, nach 0,30 s **0,000 m**
+  Abweichung zur Ausgangsposition, Blickwinkel unverändert (≤ 0,5°).
+- Geblockter Treffer: **0 %** Rot, Ausschlag **0,000 m**.
+- Zweiter Client: **0 %** Rot im selben Zeitfenster.
+- Bildzeit-Delta **< 1 %**; Render `135_treffer` (Bild während des Schleiers).
+
+## T184 — Die Treppe benutzen, nicht durchs Loch fallen
+
+Beobachtung: Vom Obergeschoss geht Dennis **durch das Treppenloch** hinunter (fällt),
+statt die Treppe zu nehmen — die Treppe steht meist ungenutzt daneben.
+
+Gewünscht: Wer über einem **Treppenloch mit Treppe darunter** läuft, wird **auf die
+Treppe gesetzt** und geht sie hinunter, statt zu fallen. Das Loch bleibt offen (man
+muss weiter hinauf- und hinunterkönnen), aber es gibt **keinen freien Fall** mehr,
+solange Treppenstufen darunter sind.
+
+- Gilt für `ceiling_hole` **mit** `stairs` in derselben Säule, in beiden Richtungen
+  (hinunter und hinauf). **Ohne** Treppe darunter bleibt das Loch ein Loch — man fällt
+  wie bisher (Gegenprobe).
+- Kein Hängenbleiben an der Lochkante, kein Zurückschnappen, kein Sprint-Abbruch.
+- Die bestehenden Turmprüfungen (T142/T143, `tower_check`) bleiben grün.
+
+**Abnahme** `tools/stairs_check.sh`:
+- Vom Obergeschoss zur Öffnung laufen: Höhe nimmt in **Schritten ≤ 0,4 m** ab,
+  **kein Einzelfall über 0,6 m** (kein Fall), Senkrechtgeschwindigkeit **≤ 1,5 m/s**,
+  Ankunft im Erdgeschoss; Dauer **≥ 1,5 s** (gehen, nicht fallen).
+- Gegenprobe ohne Treppe: dieselbe Bewegung ergibt einen Fall (mehr als 1,0 m in einem
+  Bild) — das Loch bleibt Loch.
+- Wieder hinauf: gleiche Strecke zurück, ohne Steckenbleiben (Endhöhe = oberes
+  Geschoss ± 0,05 m).
+- Render `136_treppe_abstieg` (Blick von oben in den Treppenschacht).
