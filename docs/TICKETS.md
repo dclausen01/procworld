@@ -6233,6 +6233,34 @@ in allen Fällen identisch** (`doorleaf`, gleiches Modell, gleiche Angel, gleich
 - Wenn die Wandart nicht eindeutig bestimmbar ist (z. B. gespeicherter Stand ohne
   Wandinfo), bleibt es beim Holzrahmen — kein Absturz, kein Loch.
 
+### T179 — Umsetzung (Tuerrahmen je Wandart, 26.11.2026)
+- **Befund:** Der Tuer-Rahmen ersetzte bisher nur Holz- und Steinwand, die Fachwerkwand gar nicht. Jetzt `replaces: [wall, stonewall, timberwall]`.
+- **Wandart merken:** Beim Ersetzen merkt sich der Rahmen die Wandart (`frame`: `stonewall` / `timberwall`, Holz: kein Feld). Das Tuerblatt erbt sie vom Rahmen.
+  - Gilt lokal (`Builder.place`) und im Koop (der Hub setzt `frame` genauso beim `replace`; `modules.json` neu aus den Rezepten erzeugt).
+  - Gespeichert im Spielstand. Alte Staende ohne Feld bleiben Holz.
+- **Zeichnen** (`Builder.recipe_of` / `framed_recipe`):
+  - **Steinrahmen:** Farbe und Material der Steinwand.
+  - **Fachwerkrahmen:** helles Gefach mit dunklen Balken an Pfosten und Sturz, wie die Fachwerkwand.
+  - Der **Fluegel bleibt in Farbe und Material wie im Holzrahmen** (`leaf_material`).
+  - Kollision und Oeffnung kommen weiter aus den Rezept-Boxen, unveraendert.
+  - Auch die Stuetzpruefung (`_tint`) faerbt nach der Wandart. Zuerst faerbte sie den Steinrahmen wieder holzfarben.
+- Pruefung `tools/door_frame_check.sh` (kleine Welt, Seed 1337, 6 Pruefungen, rc=0):
+  - **Setzen:** Rahmen und Tuerblatt ueber `Builder.place` in Holz-, Stein- und Fachwerkwand. Die Wand ist ersetzt, Wandart `''` / `stonewall` / `timberwall`.
+  - **Rahmenfarben** (Sturzband 2,3–2,75 m, Helligkeit): Holz 0,363, Stein 0,539, Fachwerk 0,668. Kleinster Abstand **19 %** (> 15 %).
+  - **Rahmen ≈ Wand:** Jeder Rahmen liegt im **Farbton** seiner eigenen Wand am naechsten (Holz → Holzwand, Stein → Steinwand, Fachwerk → Fachwerkwand).
+    - Verglichen werden die Farbanteile ohne Helligkeit. Die Steinmaserung liegt im Objektraum der Box, Sturz (3 × 1 m) und Wand (4 × 3 m) treffen das Fugenmuster verschieden; dadurch ist der Steinsturz in der Helligkeit 16 % dunkler als die Steinwand.
+    - Der Holzrahmen ist laut Rezept seit jeher dunkler als die Holzwand („wie bisher“).
+  - **Tuerblatt identisch:**
+    - Strukturell gleiches Mesh (3,0 × 2,0 × 0,1 m), gleiche Farbe, Material Holz in allen drei Rahmen.
+    - Im Bild **0 Pixel** sichtbar verschieden (> 16/255 je Kanal); mittlerer Unterschied 1,9/255, einzelne Rauschpixel nahe dem Boden.
+    - Gleiche Kamera-Lage je Rahmen, ein Pixelrechteck fuer alle, Schatten und SSAO aus, Gras ausgeblendet.
+    - Vor der Behebung: 88 000 Pixel (Steinmaserung auf dem Blatt).
+  - **Durchgehen:** geschlossen blockt, offen geht der Spieler hindurch, in allen drei Rahmen.
+  - **Alter Stand ohne Wandart:** Holzrahmen, kein Fehler.
+- Hub `tools/t179_test.py` (echter Hub): Holzwand → Rahmen und Blatt ohne Feld, Stein → `stonewall`/`stonewall`, Fachwerk → `timberwall`/`timberwall`. `t117_test` (Module) gruen.
+- `test.sh`, `tree_check`, `door_check`, `move_check`, `cell_key_check`, `modules_check` rc=0.
+- Render `131_tuerrahmen_drei`: Holz, Stein, Fachwerk, daneben je die Wand gleicher Art.
+
 ## T180 — Fünf neue Bauteile für Stufe „Verwitterter Plan"
 
 Bisher gibt diese Stufe nur **Steinturm-Wand** und **Schieferdach**. Sie soll ein

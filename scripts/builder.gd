@@ -183,6 +183,8 @@ func apply_net_place(piece: Dictionary, mine: bool) -> void:
 		for m: StringName in r["cost"]:
 			inventory.items[m] = maxi(0, inventory.count(m) - int(r["cost"][m]))
 	var np := {"uid": int(piece["uid"]), "id": StringName(piece["id"]), "pos": piece["pos"], "rot": int(piece["rot"]), "supported": true, "by": str(piece.get("by", ""))}
+	if str(piece.get("frame", "")) != "":
+		np["frame"] = StringName(piece["frame"])   # T179: Wandart vom Hub
 	if Recipes.has_leaf(r):
 		np["open"] = bool(piece.get("open", false))
 	if r.has("produces"):
@@ -284,6 +286,52 @@ func secondary_click(uid: int) -> bool:
 		return false
 	return remove(uid)
 
+## T179: Tuer-Rahmen und Tuerblatt nehmen die Wandart an, in die sie gesetzt wurden (Feld "frame": stonewall, timberwall; leer = Holz wie bisher).
+## Das Tuerblatt erbt die Art vom Rahmen, den es ersetzt. Nur die Rahmenboxen aendern sich (Farbe, Material, beim Fachwerk das Gefuege); der Fluegel
+## (`leaf`) und die Kollision (Rezept-Boxen) bleiben in allen Faellen gleich.
+const FRAMED := [&"door", &"doorleaf"]
+const FRAME_WALLS := [&"stonewall", &"timberwall"]
+
+static func frame_kind_from(old: Dictionary) -> StringName:
+	if old.is_empty():
+		return &""
+	if FRAME_WALLS.has(old["id"]):
+		return old["id"]
+	if FRAMED.has(old["id"]):
+		return StringName(old.get("frame", &""))
+	return &""
+
+## Rezept zum Zeichnen eines Rahmens in der Art `frame` (Kopie; das Rezept selbst bleibt).
+static func framed_recipe(r: Dictionary, frame: StringName) -> Dictionary:
+	var out := r.duplicate(true)
+	out["leaf_material"] = PieceMaterial.kind_of(r)   # der Fluegel bleibt in Farbe und Material wie im Holzrahmen
+	if frame == &"stonewall":
+		out["color"] = Recipes.find(&"stonewall")["color"]
+		out["material"] = PieceMaterial.STONE
+	elif frame == &"timberwall":
+		var tw: Dictionary = Recipes.find(&"timberwall")
+		var plaster: Color = tw["boxes"][0]["color"]
+		out["color"] = tw["color"]   # Balken dunkel, Gefach hell wie in der Fachwerkwand
+		out["boxes"] = [
+			{"c": Vector3(-1.75, 1.45, 0), "s": Vector3(0.3, 2.7, 0.16), "color": plaster},
+			{"c": Vector3(-1.9, 1.5, 0), "s": Vector3(0.2, 3.0, 0.28)},
+			{"c": Vector3(-1.55, 1.5, 0), "s": Vector3(0.1, 3.0, 0.28)},
+			{"c": Vector3(1.75, 1.45, 0), "s": Vector3(0.3, 2.7, 0.16), "color": plaster},
+			{"c": Vector3(1.9, 1.5, 0), "s": Vector3(0.2, 3.0, 0.28)},
+			{"c": Vector3(1.55, 1.5, 0), "s": Vector3(0.1, 3.0, 0.28)},
+			{"c": Vector3(0, 2.5, 0), "s": Vector3(3.0, 0.8, 0.16), "color": plaster},
+			{"c": Vector3(0, 2.9, 0), "s": Vector3(4.0, 0.2, 0.28)},
+			{"c": Vector3(0, 2.05, 0), "s": Vector3(3.0, 0.1, 0.28)},
+		]
+	return out
+
+## Zeichen-Rezept eines gesetzten Moduls (T179: Rahmen in der Art seiner Wand).
+func recipe_of(p: Dictionary) -> Dictionary:
+	var r := Recipes.find(p["id"])
+	if FRAMED.has(p["id"]) and FRAME_WALLS.has(StringName(p.get("frame", &""))):
+		return framed_recipe(r, StringName(p["frame"]))
+	return r
+
 func place(id: StringName, aim: Vector3, rotation: int) -> int:
 	id = resolve_variant(id, aim)
 	var plan := _plan(id, aim, rotation)
@@ -300,6 +348,7 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 		return 0
 	var rid: int = plan["replace_uid"]
 	var inv_before := inventory.items.duplicate()
+	var frame := frame_kind_from(piece_by_uid(rid)) if rid >= 0 else &""   # T179: Wandart des ersetzten Moduls
 	if rid >= 0:
 		# Ersetzen: das alte Modul wird voll erstattet (Wand -> Tür), dann die neuen Kosten bezahlt.
 		_erase(rid)
@@ -316,6 +365,8 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 		vehicle_placed.emit(id, vuid, plan["pos"], plan["rot"])
 		return vuid
 	var piece := {"uid": _next_uid, "id": id, "pos": plan["pos"], "rot": plan["rot"], "supported": true}
+	if FRAMED.has(id) and frame != &"":
+		piece["frame"] = frame
 	if Recipes.has_leaf(r):
 		piece["open"] = false
 	if r.has("produces"):
@@ -871,7 +922,7 @@ func _footprints_touch(ar: Dictionary, a: Dictionary, br: Dictionary, bp: Dictio
 func _tint(p: Dictionary) -> void:
 	if not _nodes.has(p["uid"]):
 		return
-	var pr := Recipes.find(p["id"])
+	var pr := recipe_of(p)   # T179: Rahmenfarbe nach Wandart
 	var col: Color = pr["color"] if p["supported"] else Color(0.85, 0.12, 0.10)
 	for mi in _nodes[p["uid"]].get_children():
 		if not mi is MeshInstance3D:
@@ -1530,7 +1581,7 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 		if alpha < 1.0:
 			lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		else:
-			PieceMaterial.apply(lm, kind)
+			PieceMaterial.apply(lm, r.get("leaf_material", kind))   # T179: Tuerblatt identisch in jedem Rahmen
 		var mi2 := MeshInstance3D.new()
 		var bm2 := BoxMesh.new()
 		bm2.size = leaf["closed"]["s"]
@@ -1571,7 +1622,7 @@ func set_piece_texture(on: bool) -> void:
 					PieceMaterial.set_textured((mi as MeshInstance3D).material_override as StandardMaterial3D, on)
 
 func _spawn_node(piece: Dictionary) -> void:
-	var r := Recipes.find(piece["id"])
+	var r := recipe_of(piece)   # T179
 	var n := _make_node(r, r["color"], 1.0)
 	add_child(n)
 	n.position = piece["pos"]

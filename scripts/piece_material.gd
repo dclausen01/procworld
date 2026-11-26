@@ -22,6 +22,8 @@ static var enabled := true   ## false: neue Materialien ohne Textur (Vergleichsr
 
 ## Materialart eines Rezepts: Stein, wenn nur Stein gekostet wird (Steinboden, -wand, Turmwand, Schieferdach), sonst Holz.
 static func kind_of(recipe: Dictionary) -> StringName:
+	if recipe.has("material"):
+		return recipe["material"]   # T179: Rahmen in der Art seiner Wand (Steinrahmen = Stein)
 	var cost: Dictionary = recipe.get("cost", {})
 	if cost.has(&"stone") and not cost.has(&"wood"):
 		return STONE

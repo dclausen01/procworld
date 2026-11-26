@@ -43,7 +43,7 @@ const ALL := [
 		"boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(4, 3, 0.25)}],
 	},
 	{
-		"id": &"door", "name": "Tuer-Rahmen", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "replaces": [&"wall", &"stonewall"],
+		"id": &"door", "name": "Tuer-Rahmen", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "replaces": [&"wall", &"stonewall", &"timberwall"],   # T179: auch in die Fachwerkwand
 		"cost": {&"wood": 3, &"fiber": 1}, "unlock": {"art": &"start"}, "color": Color(0.50, 0.36, 0.20),
 		"boxes": [
 			{"c": Vector3(-1.75, 1.5, 0), "s": Vector3(0.5, 3, 0.25)},

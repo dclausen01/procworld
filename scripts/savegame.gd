@@ -38,6 +38,8 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		var sp := {"uid": p["uid"], "id": str(p["id"]), "pos": _v3(p["pos"]), "rot": p["rot"]}
 		if p.get("by", "") != "":
 			sp["by"] = str(p["by"])   # T110: Erbauer (Mehrspieler)
+		if str(p.get("frame", "")) != "":
+			sp["frame"] = str(p["frame"])   # T179: Wandart eines Tuer-Rahmens; aeltere Staende ohne Feld: Holz
 		if p.has("open"):
 			sp["open"] = bool(p["open"])   # Tuerblatt offen/zu (T38); aeltere Spielstaende ohne Feld laden geschlossen
 		if p.has("wax"):
@@ -267,6 +269,8 @@ static func pieces_of(arr: Array) -> Array[Dictionary]:
 				"rot": int(p["rot"]), "supported": true}
 		if p.get("by", "") != "":
 			np["by"] = str(p["by"])
+		if str(p.get("frame", "")) != "":
+			np["frame"] = StringName(p["frame"])
 		if Recipes.has_leaf(Recipes.find(np["id"])):
 			np["open"] = bool(p.get("open", false))
 		if Recipes.find(np["id"]).has("produces"):
