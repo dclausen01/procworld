@@ -58,6 +58,10 @@ func _initialize() -> void:
 	cam.look_at(wp + Vector3(0, 0.3, 0))
 	await frames(6)
 	root.get_viewport().get_texture().get_image().save_png("res://renders/82_boat_oars.png")
+	# T171: Kamera nach dem Bild zurueck auf Augenhoehe des Spielers (das Fadenkreuz entscheidet, was E/Shift+E trifft); Blick aufs Boot (-x)
+	cam.position = Vector3(0, player.eye_height, 0)
+	cam.rotation = Vector3(-0.3, 0, 0)
+	await frames(2)
 	# Shift+E nimmt auf
 	var wood0: int = w.inventory.count(&"wood")
 	key(KEY_E, true)

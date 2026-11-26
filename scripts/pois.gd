@@ -1,5 +1,7 @@
 class_name Pois
 extends Node3D
+## T171: true, sobald der Vermittler (Interact) E vergibt; ohne ihn (eigenstaendig, Unit-Tests) gilt die eigene E-Behandlung wie bisher.
+var mediated := false
 
 ## Laufzeit der POIs (T33): Ruinen als Meshes, Fundstueck einsammeln (Taste E), Entdecken per Naehe.
 ## Ein Fundstueck ist kein Material (docs/tech-tree.md): es steht in `funde`, nicht im Inventar. Es wird nur
@@ -167,9 +169,22 @@ func _take(fund: StringName, ruin_id: StringName) -> void:
 		(_relic_nodes[ruin_id] as Node3D).visible = false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if player != null and not blocked and event is InputEventKey and event.pressed and not event.echo \
-			and event.physical_keycode == KEY_E:
+	if not mediated and player != null and not blocked and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
 		try_loot(player.global_position)
+
+## T171: Angebote fuer den Vermittler: Fundstueck auf dem Sockel in Reichweite.
+func offers() -> Array:
+	var out := []
+	if player == null:
+		return out
+	for s in ruins.all_sites():
+		if is_looted(s["id"]) or s.get("fund", &"") == &"":
+			continue
+		var r: Vector3 = s["relic"]
+		if absf(r.y - player.global_position.y) > 3.0:
+			continue
+		out.append({"text": "Fundstueck nehmen", "key": &"e", "pos": r, "reach": LOOT_REACH, "target": "relic" + str(s["id"]), "act": func(): try_loot(Vector3(r.x, player.global_position.y, r.z))})
+	return out
 
 ## Naechste unentdeckte Ruine MIT noch nicht eingesammeltem Fundstueck: {id, dist, dir (Text), pos} oder leer. Norden = -Z, Osten = +X.
 ## T136: Ruinen ohne Fundstueck (Kulisse) und schon geleerte werden uebersprungen (`is_looted`), sonst schickt der Hinweis zur falschen Ruine.

@@ -61,6 +61,8 @@ func _initialize() -> void:
 	var pony: Dictionary = po.list[0]
 	pony["trust"] = 0.9
 	pony["feeds"] = 5
+	pony["tame"] = true       # T169: Fuettern setzt zahm voraus
+	pony["rideable"] = true   # T169: fuenf Gaben haben das Reiten freigeschaltet
 	var spot: Vector3 = pony["pos"]
 	p.place_at(spot.x + 1.0, spot.z)
 	var mounts := []

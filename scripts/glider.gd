@@ -1,5 +1,7 @@
 class_name Glider
 extends Node
+## T171: true, sobald der Vermittler (Interact) E vergibt; ohne ihn (eigenstaendig, Unit-Tests) gilt die eigene E-Behandlung wie bisher.
+var mediated := false
 
 ## T140: Flugdrachen. Gepaeckstueck `drachen` (Rezept `glider`). E startet von erhoehtem Grund (>= MIN_HEIGHT m ueber der Umgebung); sonst "Zu niedrig zum Starten".
 ## Der Flug selbst ist PlayerController._step_glide. Hier: Start, Windabdrift aus dem Wettersystem, Gleitzahl mit Windstein (T139), Landung / Wasser / Absturz,
@@ -12,7 +14,9 @@ const ITEM := &"drachen"
 const MIN_HEIGHT := 8.0        ## Start: Gelaende unter dem Spieler mindestens so hoch ueber dem niedrigsten Punkt im Umkreis
 const RING_R := 30.0
 const WIND_DRIFT := 3.0        ## m/s Abdrift bei Windstaerke 1,0 (Stufe 3)
-const PICK_R := 2.5
+const PICK_R := 3.0             ## T173: Shift+E nimmt einen liegenden Drachen bis 3 m auf
+const PLACE_AHEAD := 1.5        ## T173: Auslegen aus dem Gepaeck: so weit vor dem Spieler
+const PLACE_MAX_SLOPE := 0.4663 ## tan(25 Grad)
 
 var player: PlayerController
 var inventory: Inventory
@@ -82,9 +86,9 @@ func _on_ended(kind: StringName, pos: Vector3) -> void:
 	_spawn_drop(pos)
 	match kind:
 		&"landed":
-			notice.emit("Gelandet - E nimmt den Drachen auf")
+			notice.emit("Gelandet - Shift+E nimmt den Drachen auf")
 		&"water":
-			notice.emit("Auf dem Wasser gelandet - der Drachen treibt, E nimmt ihn auf")
+			notice.emit("Auf dem Wasser gelandet - der Drachen treibt, Shift+E nimmt ihn auf")
 		&"crashed":
 			notice.emit("Absturz!")
 			crashed.emit()
@@ -127,8 +131,55 @@ func _process(_delta: float) -> void:
 		_label.visible = false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if player == null or blocked or player.ui_blocked:
+	if mediated or player == null or blocked or player.ui_blocked:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
-		if try_pick(player.global_position) or (not aim_blocked and try_start()):
+		# eigenstaendig (ohne Vermittler): T173 Shift+E nimmt auf, E startet aus dem Gepaeck
+		var done := try_pick(player.global_position) if (event as InputEventKey).shift_pressed else (not aim_blocked and try_start())
+		if done:
 			get_viewport().set_input_as_handled()
+
+## T171/T173: Angebote fuer den Vermittler. Liegender Drache in PICK_R: nur Shift+E "Drachen aufnehmen" (E tut dort nichts); zu Fuss, nicht im Wasser,
+## nicht im Sattel, nicht im Flug. Mit Drachen im Gepaeck: E "Losfliegen" ohne Ort (zaehlt nur, wenn sonst nichts angeboten wird).
+func offers() -> Array:
+	if player == null or player.gliding or player.riding >= 0 or player.riding_pony >= 0 or bool(player.get("swimming")):
+		return []
+	var out := []
+	for i in _drops.size():
+		out.append({"text": "Drachen aufnehmen", "key": &"shift_e", "pos": _drops[i].position, "reach": PICK_R, "target": "glider%d" % i, "act": pick_index.bind(i)})
+	if inventory.count(ITEM) > 0:
+		out.append({"text": "Losfliegen (Flugdrache)", "key": &"e", "act": func(): try_start()})
+	return out
+
+## T173: liegenden Drachen i aufnehmen (Shift+E).
+func pick_index(i: int) -> bool:
+	if i < 0 or i >= _drops.size():
+		return false
+	if inventory.count(ITEM) > 0:
+		notice.emit("Du hast schon einen Flugdrachen")
+		return false
+	inventory.items[ITEM] = 1
+	_drops[i].queue_free()
+	_drops.remove_at(i)
+	pois.glider_drops.remove_at(i)
+	notice.emit("Drachen aufgenommen (Tab: Gepaeck - Auslegen)")
+	return true
+
+## T173: Drachen aus dem Gepaeck 1,5 m vor dem Spieler auslegen (Tab-Menue). Nicht im Wasser und nicht an Haengen ueber 25 Grad.
+func place_carried() -> bool:
+	if player == null or inventory.count(ITEM) <= 0 or player.gliding:
+		return false
+	var fwd := Vector2(-sin(player.yaw), -cos(player.yaw))
+	var x := player.global_position.x + fwd.x * PLACE_AHEAD
+	var z := player.global_position.z + fwd.y * PLACE_AHEAD
+	var gx := (terrain.height_at(x + 0.5, z) - terrain.height_at(x - 0.5, z))
+	var gz := (terrain.height_at(x, z + 0.5) - terrain.height_at(x, z - 0.5))
+	if terrain.above_water_at(x, z) < 0.05 or Vector2(gx, gz).length() > PLACE_MAX_SLOPE:
+		notice.emit("Hier nicht auslegbar")
+		return false
+	var pos := Vector3(x, terrain.height_at(x, z), z)
+	inventory.items[ITEM] = 0
+	pois.glider_drops.append(pos)
+	_spawn_drop(pos)
+	notice.emit("Drachen ausgelegt (Shift+E nimmt ihn wieder auf)")
+	return true

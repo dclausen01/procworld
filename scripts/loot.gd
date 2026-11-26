@@ -1,5 +1,7 @@
 class_name Loot
 extends Node3D
+## T171: true, sobald der Vermittler (Interact) E vergibt; ohne ihn (eigenstaendig, Unit-Tests) gilt die eigene E-Behandlung wie bisher.
+var mediated := false
 
 ## T166: Beute der Gegner. Je Art genau eine Beute (TABLE), sie erscheint nach dem Aufloesen (Creatures.FX_S) an der Todesstelle LIFT m ueber dem Boden
 ## und wird mit E aufgenommen (REACH m). Hoechstens MAX_LYING liegen je Welt, die aelteste verschwindet. Ohne Hub nimmt man sofort; mit Hub entscheidet der
@@ -127,9 +129,30 @@ func _process(delta: float) -> void:
 	advance(delta)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if player != null and not blocked and not bool(player.get("ui_blocked")) and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
+	if not mediated and player != null and not blocked and not bool(player.get("ui_blocked")) and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
 		if try_take(player.global_position) != "":
 			get_viewport().set_input_as_handled()
+
+## T171: Angebote fuer den Vermittler: je sichtbare Beute "Beute nehmen".
+func offers() -> Array:
+	var out := []
+	for d in visible_drops():
+		if d["pending"]:
+			continue
+		out.append({"text": "Beute nehmen: %s" % item_name(d["item"]), "key": &"e", "pos": d["pos"], "reach": REACH, "target": "loot" + str(d["id"]), "act": take_id.bind(str(d["id"]))})
+	return out
+
+## T171: Beute mit Kennung id nehmen (vom Vermittler gewaehlt).
+func take_id(id: String) -> void:
+	for d in drops:
+		if d["id"] == id:
+			if creatures != null and creatures.hub_mode:
+				d["pending"] = true
+				take_request.emit(id)
+				return
+			_give(d["item"], d["n"])
+			remove(id)
+			return
 
 ## Anzeige: kleiner Gegenstand in der Farbe der Beute, leicht leuchtend (man soll ihn finden).
 func _node(item: StringName, pos: Vector3) -> Node3D:

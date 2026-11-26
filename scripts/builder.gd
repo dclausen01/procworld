@@ -1,5 +1,7 @@
 class_name Builder
 extends Node3D
+## T171: true, sobald der Vermittler (Interact) E vergibt; ohne ihn (eigenstaendig, Unit-Tests) gilt die eigene E-Behandlung wie bisher.
+var mediated := false
 
 ## Bau-Modul-Snap (docs/building.md). Keine Voxel, keine Physik-Nodes: die
 ## Module sind Datensätze (Rezept, Position, Drehung); Raster- und Snap-Logik
@@ -1859,7 +1861,8 @@ func _captured() -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_E and player != null and not blocked:
+		# T171: mit Vermittler vergibt E (Bienenkorb, Tuer, Bett) World._aim_offers; eigenstaendig wie bisher
+		if event.physical_keycode == KEY_E and player != null and not blocked and not mediated:
 			if camera != null:
 				# Ziel per Blickstrahl (T54-Nachtrag): Tuer/Korb nur, wenn sie unter dem Kreuz liegen und das naechste Ziel sind
 				var tgt := Aim.resolve(camera.global_position, -camera.global_transform.basis.z, gathering, self)

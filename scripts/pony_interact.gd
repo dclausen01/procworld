@@ -1,5 +1,7 @@
 class_name PonyInteract
 extends Node
+## T171: true, sobald der Vermittler (Interact) E vergibt; ohne ihn (eigenstaendig, Unit-Tests) gilt die eigene E-Behandlung wie bisher.
+var mediated := false
 
 ## T131: Fuettern mit Flachs. E an einem Pony in 2,5 m mit Zutraulichkeit >= 0,55 fuettert (1 `fiber`, Zutraulichkeit +0,10, Futterzaehler +1). Ab der fuenften Gabe oeffnet E
 ## stattdessen eine Wahl: [1] Fuettern (1 Flachs) / [2] Aufsteigen (T132), Esc schliesst. HUD-Zeile "Pony: 3/5 gefuettert" nur, solange man auf ein Pony zielt.
@@ -82,8 +84,7 @@ func _process(_delta: float) -> void:
 	var parts := []
 	if hud_text != "":
 		parts.append(hud_text)
-	if action_text != "":
-		parts.append(action_text)
+	# T171: die Aktion ("E: ...") steht nur noch im einen Hinweis des Vermittlers; hier bleibt der Stand (Gaben)
 	var txt := "\n".join(parts)
 	_label.text = txt
 	_label.visible = txt != "" and not menu_open
@@ -103,6 +104,38 @@ func _set_menu_open(v: bool) -> void:
 func close_menu() -> void:
 	menu_open = false
 	menu_pony = -1
+
+## T171: Angebote fuer den Vermittler: im Sattel "Absteigen" (gewinnt immer), sonst je Pony in Reichweite "Pony fuettern" / "Fuettern oder Aufsteigen".
+func offers() -> Array:
+	if player == null or ponies == null:
+		return []
+	if player.riding_pony >= 0:
+		return [{"text": "Absteigen", "key": &"e", "force": true, "act": func(): dismount_requested.emit()}]
+	if menu_open:
+		return []
+	var out := []
+	for i in ponies.list.size():
+		var p: Dictionary = ponies.list[i]
+		var txt := "Pony fuettern (1 Flachs)"
+		if ponies.feed_block(i) != "":
+			txt = "Pony (%s)" % ponies.feed_block(i).trim_prefix("Das Pony ").trim_prefix("Das ")
+		elif bool(p.get("rideable", false)):
+			txt = "Pony: Fuettern oder Aufsteigen"
+		out.append({"text": txt, "key": &"e", "pos": (p["pos"] as Vector3) + Vector3(0, Ponies.MID_H, 0), "reach": Ponies.FEED_REACH + 0.6, "target": "pony%d" % i, "act": use.bind(i)})
+	return out
+
+## T171: E auf Pony i (vom Vermittler gewaehlt): Grund melden, Auswahl oeffnen oder fuettern.
+func use(i: int) -> void:
+	var reason := ponies.feed_block(i)
+	if reason != "":
+		notice.emit(reason)
+		return
+	if bool(ponies.list[i].get("rideable", false)):
+		menu_open = true
+		menu_pony = i
+		menu_items = ["Fuettern (1 Flachs)", "Aufsteigen"]
+		return
+	feed(i)
 
 ## E: gibt true, wenn E verbraucht wurde.
 func press_e() -> bool:
@@ -182,5 +215,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if player == null or blocked or player.ui_blocked or not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	var k: int = event.physical_keycode
-	if k == KEY_E and press_e():
-		get_viewport().set_input_as_handled()
+	if k == KEY_E:
+		if not mediated and press_e():   # T171: mit Vermittler vergibt E Interact (offers)
+			get_viewport().set_input_as_handled()
+		return

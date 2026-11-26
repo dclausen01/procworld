@@ -29,6 +29,7 @@ func _initialize() -> void:
 	po.set_process(false)
 	var p0: Dictionary = po.list[0]
 	p0["trust"] = 0.7
+	p0["tame"] = true   # T169: Fuettern setzt zahm voraus
 	p0["feeds"] = 3
 	w.inventory.items[&"fiber"] = 6
 	var pp: Vector3 = p0["pos"]
@@ -52,6 +53,7 @@ func _initialize() -> void:
 			if c.r > 0.9 and c.g > 0.9 and c.b > 0.9:
 				white += 1
 	print("METRIC hud_text '%s' weisse_pixel_im_hud_fenster %d" % [lab.text.replace("\n", " | "), white])
-	check("HUD zeigt Zaehler und Aktion", lab.visible and lab.text == "Pony: 3/5 gefuettert\nE: Pony fuettern (1 Flachs)", lab.text.replace("\n", " | "))
+	w.interact.resolve()
+	check("HUD zeigt den Zaehler, der Hinweis des Vermittlers die Aktion (T171: nur ein Hinweis)", lab.visible and lab.text == "Pony: 3/5 gefuettert" and w.interact.hint == "E — Pony fuettern (1 Flachs)", "%s / %s" % [lab.text.replace("\n", " | "), w.interact.hint])
 	check("Text ist im Bild (weisse Pixel im HUD-Fenster)", white >= 150, "%d" % white)
 	quit(1 if fails > 0 else 0)

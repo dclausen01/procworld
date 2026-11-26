@@ -32,6 +32,7 @@ var player: PlayerController
 var gathering: Gathering
 var hand: HandTool    ## optional (T59): Handplatz
 var boats: Boats      ## optional (T105): getragenes Boot im Bereich Gepaeck
+var glider: Glider   ## T173: Flugdrache im Gepaeck (Auslegen)
 var vitals: Vitals    ## optional (T60): Herzen
 var _hearts: Control
 var _hand_label: Label
@@ -476,7 +477,7 @@ func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
-	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1]
+	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen")]   # T173: Flugdrache im Gepaeck
 	var locks := ""
 	var ctx := _ctx()
 	for r in Recipes.list():
@@ -653,12 +654,30 @@ func _build_luggage_block() -> void:
 	head.text = "Gepaeck"
 	_style_label(head, 15, COL_DIM)
 	_inv_box.add_child(head)
-	if boats == null or boats.carried < 0:
+	var has_boat := boats != null and boats.carried >= 0
+	var has_glider := glider != null and inventory.count(Glider.ITEM) > 0 and not glider.player.gliding   # T173
+	if not has_boat and not has_glider:
 		var none := Label.new()
 		none.name = "LuggageEmpty"
 		none.text = "nichts getragen"
 		_style_label(none, 16, COL_DIM)
 		_inv_box.add_child(none)
+		return
+	if has_glider:
+		var gbox := VBoxContainer.new()
+		gbox.name = "Luggage_glider"
+		var glab := Label.new()
+		glab.text = "Flugdrache"
+		_style_label(glab, 16, COL_TEXT)
+		gbox.add_child(glab)
+		var gbtn := Button.new()
+		gbtn.name = "LuggageBtn_glider"
+		gbtn.text = "Auslegen"
+		gbtn.focus_mode = Control.FOCUS_NONE
+		gbtn.pressed.connect(_on_place_glider)
+		gbox.add_child(gbtn)
+		_inv_box.add_child(gbox)
+	if not has_boat:
 		return
 	var box := VBoxContainer.new()
 	box.name = "Luggage_boat"
@@ -673,6 +692,11 @@ func _build_luggage_block() -> void:
 	btn.pressed.connect(_on_place_boat)
 	box.add_child(btn)
 	_inv_box.add_child(box)
+
+## T173: Flugdrache aus dem Gepaeck 1,5 m vor dem Spieler auslegen.
+func _on_place_glider() -> void:
+	if glider != null and glider.place_carried():
+		close_panel()
 
 func _on_place_boat() -> void:
 	if boats != null and boats.place_carried():

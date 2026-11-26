@@ -86,6 +86,8 @@ func _initialize() -> void:
 	var out := {"workshop": "50_poi_workshop", "tower": "51_poi_tower"}
 	for l: Dictionary in w.ruins.landmarks:
 		var kind: StringName = l["kind"]
+		if not out.has(str(kind)):
+			continue   # T159: das Plateau (Bernsteinherz) prueft amber_check mit eigenem Render 111
 		var c: Vector3 = l["pos"]
 		var tgt := Vector3(c.x, c.y + (0.8 if kind == &"workshop" else 4.5), c.z)
 		var cp := clear_view(f, tgt, 11.0 if kind == &"workshop" else 18.0, 3.2)

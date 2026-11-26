@@ -1,5 +1,7 @@
 class_name SummitSecret
 extends Node3D
+## T171: true, sobald der Vermittler (Interact) E vergibt; ohne ihn (eigenstaendig, Unit-Tests) gilt die eigene E-Behandlung wie bisher.
+var mediated := false
 
 ## T138: Gipfelgeheimnis. Auf dem hoechsten Gipfel der Welt liegt genau ein Fernrohr (Steinhaufen mit einem glaesernen Aufsatz, der in der Sonne glitzert).
 ## Platz deterministisch aus dem Seed: hoechster Gipfel (je Massiv einer), mindestens MIN_ABOVE_TREE m ueber der Baumgrenze und MIN_SPAWN_DIST m vom Start.
@@ -163,5 +165,14 @@ func try_pick(p: Vector3) -> bool:
 	return true
 
 func _unhandled_input(event: InputEvent) -> void:
-	if player != null and not blocked and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
+	if not mediated and player != null and not blocked and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
 		try_pick(player.global_position)
+
+## T171: Angebot fuer den Vermittler (Fernrohr bzw. Windstein auf dem Gipfel).
+func offers() -> Array:
+	if player == null or site.is_empty() or inventory.count(item) > 0 or not visible:
+		return []
+	var sp: Vector3 = site["pos"]
+	if absf(sp.y - player.global_position.y) > PICK_DY:
+		return []
+	return [{"text": "Fernrohr nehmen" if item == ITEM else "Windstein nehmen", "key": &"e", "pos": sp, "reach": PICK_R, "target": "summit" + str(item), "act": func(): try_pick(Vector3(sp.x, player.global_position.y, sp.z))}]

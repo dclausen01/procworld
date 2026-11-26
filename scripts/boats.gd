@@ -1,5 +1,7 @@
 class_name Boats
 extends Node3D
+## T171: true, sobald der Vermittler (Interact) E vergibt; ohne ihn (eigenstaendig, Unit-Tests) gilt die eigene E-Behandlung wie bisher.
+var mediated := false
 
 ## T74: Ruderboote (Zweig ERKUNDUNG). Ein Boot ist kein Bau-Modul, sondern eine bewegliche Einheit {uid, pos (auf der Wasserflaeche), yaw}.
 ## Es wird ueber das Rezept `boat` (Builder, `vehicle`) am Ufer abgesetzt. Einsteigen (E in Reichweite) nur, wenn es im Wasser liegt; Rudern
@@ -210,7 +212,7 @@ func place_carried() -> bool:
 	return true
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E):
+	if mediated or not (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E):
 		return
 	var done := false
 	if (event as InputEventKey).shift_pressed and (player == null or player.riding < 0):
@@ -219,6 +221,37 @@ func _unhandled_input(event: InputEvent) -> void:
 		done = interact()  # E (im Boot auch mit Shift): ein-/aussteigen
 	if done:
 		get_viewport().set_input_as_handled()
+
+## T171: Angebote fuer den Vermittler. Im Boot: "Aussteigen" (gewinnt immer, auch mit Shift). Zu Fuss je Boot in Reichweite: E einsteigen, Shift+E aufnehmen.
+func offers() -> Array:
+	if player == null:
+		return []
+	if player.riding >= 0:
+		return [{"text": "Aussteigen", "key": &"e", "force": true, "act": interact}, {"text": "Aussteigen", "key": &"shift_e", "force": true, "act": interact}]
+	if player.gliding or player.riding_pony >= 0:
+		return []
+	var out := []
+	for b in boats:
+		var pos: Vector3 = b["pos"]
+		out.append({"text": "Boot einsteigen", "key": &"e", "pos": pos, "reach": REACH, "target": "boat%d" % b["uid"], "act": board.bind(int(b["uid"]))})
+		out.append({"text": "Boot aufnehmen", "key": &"shift_e", "pos": pos, "reach": REACH, "target": "boat%d" % b["uid"], "act": pick_up_uid.bind(int(b["uid"]))})
+	return out
+
+## T171: Boot uid besteigen (vom Vermittler gewaehlt).
+func board(uid: int) -> void:
+	if player.board_boat(uid):
+		notice.emit("Im Boot: WASD rudert, E steigt aus")
+	else:
+		notice.emit("Das Boot liegt nicht im Wasser")
+
+## T171: Boot uid aufnehmen (Shift+E).
+func pick_up_uid(uid: int) -> void:
+	if carried >= 0:
+		notice.emit("Du traegst schon ein Boot")
+		return
+	remove(uid)
+	carried = uid
+	notice.emit("Boot aufgenommen (Tab: Gepaeck - Ins Wasser setzen)")
 
 # ---------------------------------------------------------------- Spielstand
 

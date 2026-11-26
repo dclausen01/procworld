@@ -1,5 +1,7 @@
 class_name Gathering
 extends Node
+## T171: true, sobald der Vermittler (Interact) E vergibt; ohne ihn (eigenstaendig, Unit-Tests) gilt die eigene E-Behandlung wie bisher.
+var mediated := false
 
 ## Ernte: Taste E erntet den nächsten bereiten Knoten in Reichweite. Der Knoten
 ## verschwindet und wächst nach RESPAWN_S wieder. Die Zeit läuft nur über
@@ -410,8 +412,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and not event.pressed and event.physical_keycode == KEY_E and timed:
 		cancel_work()   # T63-Nachtrag: Taste loslassen bricht ab
 		return
-	if player != null and not blocked and event is InputEventKey and event.pressed and not event.echo \
-			and event.physical_keycode == KEY_E:
+	# T171: mit Vermittler vergibt der Druck auf E World._aim_offers (Ernten unter dem Kreuz); hier bleibt dann nur das Loslassen (Abbruch).
+	if not mediated and player != null and not blocked and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
 		if camera != null:
 			# Ziel per Blickstrahl: nur ein Erntepunkt unter dem Kreuz wird geerntet (Tuer/Wachs gehoeren dem Builder)
 			var tgt := Aim.resolve(camera.global_position, -camera.global_transform.basis.z, self, builder)

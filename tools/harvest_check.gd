@@ -125,7 +125,7 @@ func _initialize() -> void:
 	var e_down := InputEventKey.new()
 	e_down.physical_keycode = KEY_E
 	e_down.pressed = true
-	g._unhandled_input(e_down)
+	w.interact.press(false)   # T171: E-Druck geht ueber den Vermittler (wie die echte Taste); das Loslassen behandelt weiter die Ernte
 	check("T63n Ernten beginnt", g.is_working(), "Aim-Ziel %s" % str(Aim.resolve(cam.global_position, -cam.global_transform.basis.z, g, w.builder)))
 	g.advance_work(0.5)
 	cross._process(0.0)

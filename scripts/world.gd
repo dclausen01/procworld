@@ -283,6 +283,7 @@ var bow: Bow   ## T152
 var loot: Loot   ## T166: Beute der Gegner
 var pony_interact: PonyInteract
 var glider: Glider
+var interact: Interact   ## T171
 var finds: FindsBanner   ## T156: Hinweis-Band fuer Funde
 var cold: ColdWater   ## T160
 var cheat: CheatSheet   ## T157
@@ -430,7 +431,8 @@ func _setup_summit() -> void:
 	add_child(glider)
 	glider.setup(_hud_layer)
 	glider.notice.connect(_toast)
-	glider.crashed.connect(_on_faint)   # Absturz = Ohnmacht wie sonst, der Drachen bleibt an der Stelle, kein Materialverlust
+	glider.crashed.connect(_on_faint)
+	ui.glider = glider   # T173: Gepaeck im Tab-Menue   # Absturz = Ohnmacht wie sonst, der Drachen bleibt an der Stelle, kein Materialverlust
 	pony_interact = PonyInteract.new()   # T131: Fuettern (nach dem Glider angelegt: bekommt E zuerst)
 	pony_interact.name = "PonyInteract"
 	pony_interact.ponies = ponies
@@ -442,6 +444,56 @@ func _setup_summit() -> void:
 	pony_interact.mount_requested.connect(_ride_request)   # T132
 	pony_interact.dismount_requested.connect(_dismount_request)
 	player.ponies = ponies
+	interact = Interact.new()   # T171: ein Vermittler fuer E / Shift+E (kleinster Winkel zum Fadenkreuz gewinnt, ein Hinweis, kein Doppel-Effekt)
+	interact.player = player
+	interact.camera = player.camera
+	add_child(interact)
+	interact.setup(_hud_layer)
+	for f in [pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, _aim_offers]:
+		interact.add_provider(f)
+	for n in [pony_interact, boats, glider, loot, pois, summit, windstone, gathering, builder]:
+		n.mediated = true   # ihre eigene E-Behandlung schweigt, E vergibt nur noch der Vermittler
+
+## T171: Angebote unter dem Fadenkreuz (Blickstrahl wie bisher, Aim.resolve): Ernten, Bienenkorb, Tuer, Bett.
+func _aim_offers() -> Array:
+	if player.gliding or player.riding >= 0 or player.riding_pony >= 0 or player.camera == null:
+		return []
+	var cam: Camera3D = player.camera
+	var o := cam.global_position
+	var d := -cam.global_transform.basis.z
+	var tgt := Aim.resolve(o, d, gathering, builder)
+	var id: int = tgt["id"]
+	var near := []   # wie bisher im Spiel (der Baumodus hat keine Kamera): Bienenkorb und Tuer auch nach Naehe, dann mit der Blickfeld-Regel des Vermittlers
+	if not builder.blocked:
+		var hv := builder.nearest_hive(player.global_position)
+		if hv >= 0 and (builder.hive_stock(hv) >= 1 or builder.hive_honey(hv) >= 1) and not (tgt["kind"] == &"hive" and id == hv):
+			near.append({"text": "Bienenkorb leeren", "key": &"e", "pos": builder.piece_by_uid(hv)["pos"], "reach": Builder.HIVE_REACH, "target": "hive%d" % hv,
+				"act": func(): builder.notice.emit("+%d Wachs" % builder.collect_hive(hv))})
+		var dr := builder.nearest_door(player.global_position)
+		if dr >= 0 and not (tgt["kind"] == &"door" and id == dr):
+			near.append({"text": "Tuer", "key": &"e", "pos": builder.piece_by_uid(dr)["pos"], "reach": Builder.DOOR_REACH, "target": "door%d" % dr,
+				"act": func(): builder.press_door(dr, player.global_position)})
+	var p := o + d * minf(float(tgt["t"]), Aim.REACH)
+	match tgt["kind"]:
+		&"harvest":
+			if gathering.blocked:
+				return []
+			var kind: StringName = gathering.kinds[id]
+			return near + [{"text": "Ernten (%s)" % GameUi.MAT_NAMES.get(kind, str(kind)), "key": &"e", "pos": p, "reach": Aim.REACH + 0.5, "target": "harvest%d" % id,
+				"act": func(): (gathering.begin_work(id) if gathering.timed and gathering.hand != null else gathering.harvest_id(id))}]
+		&"hive":
+			if builder.blocked:
+				return []
+			return near + [{"text": "Bienenkorb leeren", "key": &"e", "pos": p, "reach": Aim.REACH + 0.5, "target": "hive%d" % id, "act": func(): builder.notice.emit("+%d Wachs" % builder.collect_hive(id))}]
+		&"door":
+			if builder.blocked:
+				return []
+			return near + [{"text": "Tuer", "key": &"e", "pos": p, "reach": Aim.REACH + 0.5, "target": "door%d" % id, "act": func(): builder.press_door(id, player.global_position)}]
+		&"bed":
+			if builder.blocked:
+				return []
+			return near + [{"text": "Schlafen", "key": &"e", "pos": p, "reach": Aim.REACH + 0.5, "target": "bed%d" % id, "act": func(): builder.sleep_in(id)}]
+	return near
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()

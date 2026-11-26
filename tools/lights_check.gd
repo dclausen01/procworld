@@ -93,10 +93,12 @@ func _initialize() -> void:
 	# Bienenkorb draussen, Wachs sammeln mit E (echte Eingabe)
 	var uh := b.place(&"beehive", Vector3(best.x + 4.0, h, best.y - 4.0), 0)
 	check("T45 Bienenkorb gebaut", uh > 0, b.message)
-	b.tick_hives(4.0)   # 4 Spielstunden = 2 Wachs
+	b.tick_hives(8.0)   # T147: 0,25 Wachs je Spielstunde -> 8 Spielstunden = 2 Wachs (vorher 4 h bei 0,5/h)
 	var H: Vector3 = b.piece_by_uid(uh)["pos"]
 	player.place_at(H.x + 1.0, H.z)
 	player.position.y = H.y
+	player.yaw = PI * 0.5   # T171: Blick auf den Korb (-x); E vergibt der Vermittler nur fuer Angebote im Blickfeld
+	player.rotation.y = player.yaw
 	var wax0: int = w.inventory.count(&"wax")
 	key(KEY_E)
 	await frames(2)

@@ -5532,6 +5532,55 @@ Abnahme:
   anderen Angebote weiter mit E (Pixelprobe beider Texte).
 
 
+### T171 — Umsetzung (Vermittler fuer E, 26.11.2026)
+- `scripts/interact.gd` (`Interact`): jede Quelle meldet ihre Angebote ueber `offers()`; Angebot = `{text, key (e / shift_e), pos, reach, act, target, force}`.
+  - Auswahl: nur in Reichweite (waagerecht vom Spieler) und im Blickfeld ±35° (waagerecht zur Blickrichtung der **Kamera**, also zum Fadenkreuz; was weniger als 1 m entfernt liegt, zaehlt als „steht davor“ mit 0°). Gewinner = kleinster Winkel, bei Gleichstand (0,5°) die kuerzere Entfernung.
+  - Zwangsangebote gewinnen immer: „Absteigen“ im Sattel, „Aussteigen“ im Boot. Angebote ohne Ort („Losfliegen“ mit Drachen im Gepaeck) zaehlen nur, wenn sonst nichts im Blick ist.
+  - **Ein Hinweis** unter dem Fadenkreuz („E — Pony fuettern (1 Flachs)“). Bietet dasselbe Ziel beide Tasten an, stehen beide in einer Zeile („E — Boot einsteigen     Shift+E — Boot aufnehmen“).
+  - E bzw. Shift+E fuehrt nur den Gewinner der eigenen Taste aus und ist danach erledigt. Ohne Angebot tut die Taste nichts, ohne Meldung.
+- **Acht Quellen** statt der sechs im Ticket: Pony, Boot, Flugdrache, Beute, Fundstueck, Fernrohr und Windstein (`summit_secret`), Ernte sowie Baumodus (Bienenkorb, Tuer, Bett).
+  - Ernte, Bienenkorb, Tuer und Bett kommen aus einer gemeinsamen Quelle `World._aim_offers`: Blickstrahl wie bisher (`Aim.resolve`). Dazu Bienenkorb und Tuer nach **Naehe**, wie es im Spiel immer war — der Baumodus hat in der Welt keine Kamera, sein Rueckfallweg nach Naehe war der eigentliche Weg. Fuer beides gilt jetzt die Blickfeld-Regel.
+  - Halten fuer die Ernte bleibt: Der Druck geht ueber den Vermittler, das Loslassen bricht weiter in der Ernte ab.
+- **Eigenstaendig** (ohne Vermittler, etwa in den Unit-Tests) behaelt jede Quelle ihre bisherige E-Behandlung. In der Welt setzt der Vermittler `mediated = true`, dann schweigt sie.
+- Die Pony-Zeile zeigt nur noch den Stand („Pony: 3/5 gefuettert“); die Aktion steht im einen Hinweis. Spickzettel: „E — benutzt, was im Fadenkreuz steht“ und eine Zeile fuer Shift+E.
+- Pruefung `tools/interact_check.sh` (17 Pruefungen, rc=0, echte Spielszene):
+  - **Drei Angebote im Kreis** (Pony 0°, liegender Drache 120°, Beute 240°):
+    - Pony ansehen: E fuettert (Gaben 0 → 1, Flachs 5 → 4), Drache und Beute unveraendert.
+    - Drache ansehen: E allein aendert nichts (Hinweis „Shift+E — Drachen aufnehmen“), Shift+E nimmt nur den Drachen.
+    - Beute ansehen, **echte E-Taste** ueber die Eingabe (alle Knoten sehen sie): nur die Beute wandert ins Gepaeck, kein Doppel-Effekt.
+  - Blick 30° gedreht: Hinweis „Pony fuettern“ → „Beute nehmen“, **8 424** Pixel im Hinweisfeld anders.
+  - **4° gegen 6°:** Wolfsfell (4,0°, 1,90 m) gewinnt gegen Alte Muenze (6,0°, 1,60 m) — das naehere am Fadenkreuz, obwohl das andere naeher am Spieler liegt.
+  - Leerer Blick: E und Shift+E, **0 Effekte, keine Meldung**, kein Hinweis. Mit Drachen im Gepaeck und leerem Blick heisst der Hinweis „Losfliegen“.
+  - Fundstueck: E nimmt es (Funde 0 → 1), Pony-Futter und Flachs unveraendert.
+  - Boot und Beute am Ufer: Blick auf die Beute nimmt sie (Boot bleibt), Blick aufs Boot steigt ein, im Boot steigt E aus (Blick egal).
+- Render `123_e_hinweis` (Hinweis am Fadenkreuz vor dem Pony).
+- **Regression** (rc=0, jede Pruefung einzeln):
+  - unveraendert: `test.sh`, `tree_check`, `cheat_sheet_check`, `pony_check`, `pony_feed_check`, `pony_ride_check`, `pony_flicker_check`, `join_check` (`LOCAL_SERVER=1` — der echte Server haelt die Testwelt gerade im Produktions-Hub), `loot_hub_check`, `door_check`, `furniture_check`, `boat_check`, `fund_check`, `hand_check`, `bench_check`, `glider_check`, `glider_flight_check`, `summit_check`, `windstone_check`, `hand_wall_check`, `move_check`.
+  - **Angepasste Pruefungen:**
+    - `harvest_check`: E-Druck ueber den Vermittler statt direkt an die Ernte.
+    - `boat_oars_check`: Kamera nach dem Bild 82 zurueck auf Augenhoehe, bevor die Tasten gedrueckt werden.
+    - `pony_feed_render_check` und `pony_ride_render_check`: Aktion im Hinweis statt in der Pony-Zeile. In `pony_ride_render_check` stand noch die Kamerahoehe 2,2 m aus der Zeit vor T148 (seit T148 sind es 2,0 m) — die Zeile war schon vorher rot.
+    - `modal_check`, `pony_feed_render_check`, `pony_ride_render_check`: Pony zahm/reitbar gesetzt (T169) — diese drei hatte ich nach T169 nicht laufen lassen.
+    - `lights_check`: Blick auf den Bienenkorb (vorher wirkte E nach Naehe ohne Blick). Ausserdem erwartete der Test noch +2 Wachs nach 4 Spielstunden, seit T147 ist es 1. Vor T171 war er schon rot, sogar mehr: E sammelte gar nicht, Kerze und Lichtzeilen fielen mit. Jetzt 8 von 8 gruen.
+  - Ausserdem rc=0: `loot_check` (39), `pony_hub_check` (13), `landmark_check` (9).
+  - `landmark_check` war seit T159 mit Skriptfehler abgebrochen: Das Plateau ist eine dritte Landmarke ohne eigenes Bild in seiner Tabelle. Jetzt wird es dort uebersprungen; das Plateau prueft `amber_check` (Render 111).
+  - **Rot schon vor T171** (auf Stand 8c6817e nachgemessen): `mp_check` „Chat von B angekommen“ (dort zusaetzlich Zeitueberschreitung bei 115 s); `ui_check` „Hinweiszeile ueberdeckt weder Hotbar noch Panel“ (bekannt seit vor T161).
+
+### T173 — Umsetzung (Drache wie das Boot, 26.11.2026)
+- **Shift+E** nimmt einen liegenden Drachen auf: Reichweite 3 m, nur zu Fuss, nicht im Wasser, nicht im Sattel, nicht im Boot, nicht im Flug. **E** tut dort nichts; der Hinweis aus T171 nennt „Shift+E — Drachen aufnehmen“.
+- **Gepaeck im Tab-Menue:** „Flugdrache“ mit dem Knopf „Auslegen“ (neben dem Boot).
+  - Auslegen legt den Drachen 1,5 m vor den Spieler.
+  - Im Wasser oder an Haengen ueber 25° kommt „Hier nicht auslegbar“, der Drache bleibt im Gepaeck.
+- **Start unveraendert:** E startet aus dem Gepaeck (Angebot ohne Ort, also nur, wenn nichts anderes im Blick ist), Mindesthoehe wie bisher. Meldungen nach der Landung nennen jetzt Shift+E.
+- **Speichern:** Getragen = Gepaeck, ausgelegt = liegende Drachen wie bisher (`glider_drops`), beides ueberlebt Speichern/Laden.
+- Pruefung in `tools/interact_check.sh` (rc=0):
+  - **Shift+E aus 2,5 m:** E allein aenderte nichts, danach im Gepaeck (liegende −1, Gepaeck 1).
+  - **Tab → Gepaeck:** „Flugdrache“ und „Auslegen“ (Pixelprobe auf den Knopftext).
+  - **Auslegen:** genau **1,50 m** vor dem Spieler, Gepaeck leer, Meldung im HUD.
+  - **Gegenproben:** im Wasser und am Hang ueber 25° beide abgelehnt („Hier nicht auslegbar“ zweimal), Drache bleibt im Gepaeck.
+  - **Speichern/Laden:** getragener Drache und Zahl der ausgelegten wie vorher.
+- `glider_check` und `glider_flight_check` rc=0 (Start bei genug Hoehe, „Zu niedrig“ wie bisher).
+
 # M27 — Die Welt größer machen, ohne mehr zu laden (Dennis, 25.11.2026)
 
 Entscheidungen: **Meer 1,5 km**, **Segelboot** (schneller als das Ruderboot),

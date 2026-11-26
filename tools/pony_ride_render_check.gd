@@ -49,6 +49,8 @@ func _initialize() -> void:
 	rp["pos"] = Vector3(best.x, w.terrain.height_at(best.x, best.y), best.y)
 	rp["trust"] = 0.9
 	rp["feeds"] = 5
+	rp["tame"] = true       # T169
+	rp["rideable"] = true   # T169: fuenf Gaben haben das Reiten freigeschaltet
 	w.player.place_at(best.x + 0.5, best.y)
 	w._ride_request(mount_i)
 	var d := Vector2(home.x - best.x, home.z - best.y)
@@ -88,6 +90,7 @@ func _initialize() -> void:
 		if n >= 40:
 			vis += 1
 	print("METRIC kamerahoehe %.2f im_sattel %s herde_sichtbar %d von %d (Pixel %s) hud '%s'" % [w.player.camera.position.y, str(w.player.riding_pony >= 0), vis, hd["count"], str(counts), w.pony_interact._label.text])
-	check("Spieler im Sattel, Kamera ~2,2 m, HUD 'E: Absteigen'", w.player.riding_pony >= 0 and absf(w.player.camera.position.y - 2.2) < 0.1 and w.pony_interact._label.text == "E: Absteigen", w.pony_interact._label.text)
+	w.interact.resolve()
+	check("Spieler im Sattel, Kamera ~2,0 m (T148), Hinweis 'E — Absteigen' (T171: der eine Hinweis des Vermittlers)", w.player.riding_pony >= 0 and absf(w.player.camera.position.y - 2.0) < 0.1 and w.interact.hint == "E — Absteigen", "%.2f m, '%s'" % [w.player.camera.position.y, w.interact.hint])
 	check("Herde im Hintergrund: mindestens drei Ponys sichtbar", vis >= 3, "%d von %d" % [vis, hd["count"]])
 	quit(1 if fails > 0 else 0)
