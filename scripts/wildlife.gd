@@ -113,7 +113,15 @@ const WINDOW_RECENTER := 700.0
 var window_center := Vector2.ZERO
 var window_r := 0.0
 
+var _home_memo := {}   ## T178 Nachtrag: Vector3i(cx, cz, k) -> Reh-Reviermitte (INF: keine), gilt fuer _memo_seed
+var _memo_seed := 0
+var _memo_terrain: HeightField = null
+
 func generate(seed_v: int, center := Vector2.ZERO, radius := 0.0) -> int:
+	if seed_v != _memo_seed or terrain != _memo_terrain:
+		_home_memo.clear()
+		_memo_seed = seed_v
+		_memo_terrain = terrain
 	seed_value = seed_v
 	window_center = center
 	window_r = radius
@@ -150,6 +158,15 @@ func generate(seed_v: int, center := Vector2.ZERO, radius := 0.0) -> int:
 				var gz := z + (_h(seed_v, cx, cz, 20 + k) - 0.5) * 6.0 * (1.0 if k > 0 else 0.0)
 				if not habitat(gx, gz):
 					continue
+				if sp == &"deer":   # T178 Nachtrag: Reh-Revier nicht am Ufer anlegen (Ergebnis je Zelle gemerkt: das Fenster der grossen Welt erzeugt dieselben Zellen neu)
+					var key := Vector3i(cx, cz, k)
+					if not _home_memo.has(key):
+						_home_memo[key] = Vector2(gx, gz) if _dry_around(gx, gz) else _inland_home(gx, gz)
+					var moved: Vector2 = _home_memo[key]
+					if moved == Vector2(INF, INF):
+						continue
+					gx = moved.x
+					gz = moved.y
 				var rng := RandomNumberGenerator.new()
 				rng.seed = hash([seed_v, cx, cz, k])
 				animals.append({"sp": sp, "pos": Vector3(gx, terrain.height_at(gx, gz), gz), "yaw": rng.randf() * TAU, "state": &"idle", "t": 1.0 + rng.randf() * 4.0,
@@ -172,7 +189,7 @@ func shore_dist(x: float, z: float, max_r := HOME_SHORE_M + 5.0) -> float:
 		return 0.0
 	var r := 2.0
 	while r <= max_r:
-		var n := maxi(8, int(r * 0.8))
+		var n := maxi(12, int(r * 1.2))   # T178 Nachtrag: dichter (hoechstens ~5 m Bogen), sonst schluepften schmale Buchten durch
 		for k in n:
 			var a := TAU * k / n
 			if terrain.above_water_at(x + cos(a) * r, z + sin(a) * r) < WATER_MARGIN:
@@ -183,6 +200,50 @@ func shore_dist(x: float, z: float, max_r := HOME_SHORE_M + 5.0) -> float:
 ## T178: taugt (x, z) als Reviermitte? Auf Land und mindestens HOME_SHORE_M vom Wasser.
 func home_ok(x: float, z: float) -> bool:
 	return terrain.above_water_at(x, z) >= TARGET_ABOVE and shore_dist(x, z, HOME_SHORE_M) > HOME_SHORE_M
+
+## T178 Nachtrag: naechster Lebensraum-Punkt mit mindestens HOME_SHORE_M Uferabstand (Ringe zu 6 m bis 60 m, 12 Richtungen, fest) oder INF.
+## Vorher lagen Reh-Reviere ab Erzeugung 4-7 m vom Wasser (habitat verlangt nur Hoehe ueber dem Wasser); die Rehe kehrten nach jeder Flucht dorthin zurueck.
+## Beim Erzeugen guenstig (Segmentwechsel im Hauptthread): _dry_around statt shore_dist; ein Punkt im Abstand r vom Ausgangspunkt hat hoechstens
+## d0 + r Uferabstand, die Suche beginnt daher erst bei r >= HOME_SHORE_M - d0 (d0 grob, in 5-m-Ringen).
+## Nur die fuenf Richtungen vom Wasser weg (Gegenrichtung des ersten Wassertreffers, +-30, +-60 Grad); erster Ring 5 m ueber der Schranke (d0 ist ein 5-m-Ringwert).
+func _inland_home(x: float, z: float) -> Vector2:
+	var d0 := _shore_coarse(x, z)
+	var away := _water_ang + PI
+	var r := maxf(6.0, ceilf((HOME_SHORE_M + 5.0 - d0) / 6.0) * 6.0)
+	while r <= 60.0:
+		for k in 5:
+			var step := (k + 1) / 2 * (1 if k % 2 == 1 else -1)   # 0, +1, -1, +2, -2, ...
+			var p := Vector2(x, z) + Vector2.from_angle(away + step * TAU / 12.0) * r
+			if habitat(p.x, p.y) and _dry_around(p.x, p.y):
+				return p
+		r += 6.0
+	return Vector2(INF, INF)
+
+## T178 Nachtrag: kein Wasser bis HOME_SHORE_M? Fuenf Ringe zu 5 m, versetzt, Bogenabstand hoechstens ~7 m (kleinste Seen ~14 m breit, LakeMap.MIN_AREA_M2,
+## keine Fluesse): 70 Abfragen statt ~300 fuer shore_dist.
+const _DRY_RINGS := [[5.0, 6], [10.0, 10], [15.0, 14], [20.0, 18], [25.0, 22]]
+func _dry_around(x: float, z: float) -> bool:
+	return terrain.above_water_at(x, z) >= TARGET_ABOVE and _shore_coarse(x, z) > HOME_SHORE_M
+
+## Grober Uferabstand in 5-m-Ringen (0 im Wasser, HOME_SHORE_M + 5 ohne Wasser bis 25 m); _water_ang = Richtung des ersten Wassertreffers.
+var _water_ang := 0.0
+static var _dry_off := PackedVector2Array()   ## Versaetze der Ringpunkte (einmal berechnet)
+static var _dry_r := PackedFloat32Array()
+func _shore_coarse(x: float, z: float) -> float:
+	if _dry_off.is_empty():
+		for ri in _DRY_RINGS.size():
+			var n: int = _DRY_RINGS[ri][1]
+			for k in n:
+				_dry_off.append(Vector2.from_angle(TAU * (k + 0.5 * float(ri % 2)) / n) * float(_DRY_RINGS[ri][0]))
+				_dry_r.append(_DRY_RINGS[ri][0])
+	if terrain.above_water_at(x, z) < WATER_MARGIN:
+		return 0.0
+	for i in _dry_off.size():
+		var o := _dry_off[i]
+		if terrain.above_water_at(x + o.x, z + o.y) < WATER_MARGIN:
+			_water_ang = o.angle()
+			return _dry_r[i]
+	return HOME_SHORE_M + 5.0
 
 ## T178: Zielpunkt im Revier auf Land (bis 8 Versuche), sonst die Reviermitte.
 func _pick_target(a: Dictionary, spec: Dictionary) -> Vector2:

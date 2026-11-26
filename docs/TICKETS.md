@@ -6347,3 +6347,43 @@ Steinpfeiler (6), Zinnenaufsatz (4), Rundbogen-Fenster (4), Steinstufe (2), alle
 - Prüfung: `tools/stone_parts_check.sh` (Exit 0), Render `renders/132_steinbau.png`. test.sh: T33/T36/T37
   um die fünf Teile ergänzt (Rezeptzahl 41). weather_check (T46) ist schon vor T180 rot (gleiche Werte im
   Worktree des Vorstands), nicht durch T180.
+
+### T178 — Nachtrag erledigt (26.11.2026): Drift ohne Spieler, Ursache des Wanderlaufs
+
+**Ursache 25,6 → 12,2 m (Gegenprobe „vom See weg"):** Die 10 ufernächsten Rehe hatten ihr Revier **ab Erzeugung**
+4–7 m vom Wasser (`habitat` verlangt nur Höhe über dem Wasser, keinen Uferabstand). Im alten Stand setzte jede Flucht
+das Revier an ihren Endpunkt: beim Scheuchen vom See weg wanderte es so auf 20–38 m landeinwärts (je Reh gemessen) —
+die 25,6 m waren dieselbe Ratsche wie zum See hin, nur in die günstige Richtung. Seit T178 endet die Flucht nach ~9 m
+bei 13–16 m Uferabstand, das reicht nicht für ein neues Revier (≥ 25 m), das alte am Ufer bleibt, die Rehe kehren
+zurück → 12,2 m. Keine Verschlechterung des Verhaltens, sondern das ufernahe Ursprungsrevier, das die Ratsche verdeckte.
+
+**Abhilfe:** Reh-Reviere mit weniger als 25 m Uferabstand rücken beim Erzeugen auf den nächsten Lebensraum-Punkt mit
+≥ 25 m (Ringe zu 6 m bis 60 m, nur die fünf Richtungen vom Wasser weg; ohne Treffer kein Reh). Prüfung beim Erzeugen
+grob (`_shore_coarse`: 5 Ringe zu 5 m, versetzt, Bogen ≤ ~7 m — Seen sind ≥ 150 m², keine Flüsse), Ergebnis je
+Zelle gemerkt (das Fenster der großen Welt erzeugt dieselben Zellen neu). `shore_dist` (Revier nach der Flucht)
+tastet dichter ab (`r · 1,2` statt `r · 0,8` Richtungen), sonst schlüpften schmale Buchten durch.
+
+**Messung** (`deer_check.sh`, alt = ba1228c gegen neu im selben Lauf):
+
+```
+ohne Spieler (300 s, Spieler 500 m weg, steht):   alt          neu
+  Uferabstand erste/letzte Minute                 8,5 / 8,6 m  25,1 / 24,1 m
+  Drift (letzte minus erste Minute)               +0,1 m       −1,0 m    (≤ 2 m)
+  Rehe mit den letzten 120 s ganz in 10 m         2            0
+Scheuchen zum See: Zeitanteil in 10 m vom Ufer    92 %         1 %
+                   mittlerer Uferabstand          4,1 m        23,4 m
+Gegenprobe vom See weg: mittlerer Uferabstand     25,6 m       41,5 m
+Flucht nach Pfeiltreffer (festes Reh, fester Ort) 5,72 m       5,72 m
+```
+
+Ehrlich: die **Drift allein trennt alt und neu nicht** (der alte Stand driftet ohne Spieler auch nicht, er steht
+von Anfang an am Ufer) — das trennende Kriterium ist „120 s ganz am Ufer" (2 → 0) und der Uferabstand selbst.
+Größter Einzelausschlag des 10-Reh-Mittels: 3,6 m (Rauschen der freien Bewegung im 14-m-Revier).
+Fluchtprobe: festes Reh am festen Ort mit fester Blickrichtung — vorher zeigte der Listenindex nach dem Umzug auf
+ein anderes Tier, und das Umherlaufen vor dem Treffer (von T178 geändert) verschob den Startpunkt; der frühere
+Gleichstand 7,20/7,20 war Zufall.
+
+**Kosten:** erste Erzeugung eines Geländes klein 28 statt 11 ms, groß (1500-m-Fenster) ~+20 ms; jede weitere
+(Fenster folgt dem Spieler) wie vorher (11,1 / 11,0 ms). silhouette_check grün (Segmentcode beim Wechsel 44 ms).
+Tier-Simulation je Bild unverändert (fünf feste Punkte, alt/neu im Rauschen ±0,4 ms); wildlife_check T58 „< 1 ms"
+war schon vorher rot (alt 1,76–1,90, neu 2,04–2,29 ms in der Szene; die kontrollierte Messung zeigt keinen Unterschied).
