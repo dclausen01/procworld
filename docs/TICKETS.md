@@ -6603,10 +6603,16 @@ seit es Nachbar-Segmente gibt.
 Dennis: Beim Segeln in die Gewässer der neuen Insel wird das **Boot bunt leuchtend**
 (Screenshot bei Nacht: Mast, Segel und Rumpf heben sich grell ab).
 
-**Verdacht:** Das Boot trägt `PieceMaterial` (T79) und wird beim Segmentwechsel mit den
-gehaltenen Materialien des alten Segments neu gebunden; nach dem Wechsel zeigt es die
-falsche Textur/Atlas-Palette (bunt statt Holz). Kein Emissionswert im Boot selbst
-(`boats.gd` setzt kein `emission`).
+**Zwei Verdachtsmomente** (beide prüfen, Dennis hat den zweiten ergänzt):
+1. Das Boot trägt `PieceMaterial` (T79) und wird beim Segmentwechsel mit den gehaltenen
+   Materialien des alten Segments neu gebunden; danach zeigt es die falsche
+   Textur/Atlas-Palette (bunt statt Holz). Kein Emissionswert im Boot selbst
+   (`boats.gd` setzt kein `emission`) — es leuchtet also **falsch**, nicht wirklich.
+2. **Es fährt leicht unter der Wasseroberfläche.** Verdacht: Das Boot speichert seine
+   **absolute** Höhe, die Wasserspiegel der Segmente können aber um Zentimeter
+   abweichen — nach dem Wechsel steht es dann tiefer im Wasser. Zu messen:
+   Wasserspiegel von A und B, und wie tief der Rumpf eintaucht (Abstand Rumpfunterkante
+   zur Wasserfläche) vor und nach dem Wechsel.
 
 - Erwartet: Das Boot sieht **vor und nach** dem Übersetzen exakt gleich aus — gleiche
   Farben, gleiche Helligkeit, kein Leuchten bei Tag und bei Nacht.
@@ -6615,6 +6621,9 @@ falsche Textur/Atlas-Palette (bunt statt Holz). Kein Emissionswert im Boot selbs
   Farbabweichung **< 2 %**, kein Pixel mit Sättigung über dem Vorher-Maximum;
   Gegenprobe: ein frisch gebautes Boot im neuen Segment sieht genauso aus (drei Boote
   im Vergleich). Bei Tag **und** bei Nacht messen.
+- **Wasserlinie:** Eintauchtiefe (Rumpfunterkante bis Wasserspiegel) vor und nach dem
+  Wechsel **gleich bis auf 0,01 m**; der Wasserspiegel beider Segmente wird mit
+  gemeldet. Kein Rumpfteil unter Wasser, das vorher darüber war.
 - Render `138_boot_diesseits`, `139_boot_jenseits`.
 
 ## T187 — Heimkehr-Stein: Teleporter aus drei Beutestücken (Entwurf zur Freigabe)
@@ -6670,9 +6679,23 @@ Klima-Themen (nordisch, tropisch, gemäßigt) mit eigener Vegetation.
    und Kreatur-Index.
 4. **Texturen:** UV-Offset je Segment (±0,25 Kachel) für Boden und Fels, damit Wände
    nicht identisch wirken.
-5. **Ein Fallstrick, den ich vorher prüfen will:** Der Hub kennt heute nur die
-   Heimatwelt — fremde Segmente laufen lokal. Klima und Varianten sind damit rein
-   clientseitig (gut), aber **Kämpfe in fremden Segmenten sind nicht geteilt**. Das
-   muss vor Stufe 3 entschieden werden.
+5. **Entscheidung Dennis (27.11.2026):** Fremde Archipgele sollen **genau wie die
+   Heimatwelt** laufen — auch Kämpfe, Kreaturen, Ponys und Module geteilt. Damit ist der
+   **Hub-Zustand je Segment Voraussetzung**, nicht Option (bisher: nur Heimatwelt
+   geteilt, fremde Segmente lokal). Und: das Ganze soll **beliebig erweiterbar** sein,
+   theoretisch unendlich viele Segmente.
 
-Noch **nicht** in Arbeit; erst nach Freigabe von T187.
+### Reihenfolge (erst A, dann B)
+
+**T188a — Hub je Segment.** `hub.py` hält Zustand je Segment: Module, Ponys, Kreaturen,
+Beute, Lebensstände. Beim Betreten eines Segments holt der Client dessen Stand; alle
+Spieler im selben Segment sehen dasselbe (auch Kämpfe). Segmente ohne Spieler werden
+nicht simuliert (kein Leerlauf), ihr Zustand bleibt gespeichert. Abnahme: zwei Clients,
+Kreatur in (1,0) — Anna trifft, Ben sieht denselben Lebensstand (Abweichung 0), und in
+(0,0) läuft dieselbe Kreatur **nicht** mit; Segmentwechsel mit 3 Clients; Hub-Neustart
+verliert keinen Segmentstand; Speicherbedarf je Segment ausgewiesen.
+
+**T188b — Vielfalt** (Stufen 1–4 oben). Erst wenn T188a steht, weil Varianten sonst nur
+lokal sichtbar wären.
+
+Beides noch **nicht** in Arbeit; T188a nach T187.
