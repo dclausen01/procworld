@@ -6780,23 +6780,19 @@ einen Zweck, ohne dass das Spiel zur Pflegeaufgabe wird.
 | **Lehm anrühren** | 2 Wasser + 2 Stein | **Lehm** (später Töpferei/Lehmputz — jetzt nur Vorrat) |
 | **Flachs rösten** | 3 Faser + 1 Wasser | 2 Faser fester (später Webstuhl) |
 
-**3. Sanfter Durst (freiwillig, ohne Schaden — meine Empfehlung)**
-- Nach **6 Minuten** Anstrengung (Sprinten, Ernten, Kämpfen) erscheint einmal die
-  Meldung „Durstig — trink etwas" (Band in der Mitte, T176-Regeln).
-- Solange durstig: **Sprint 15 % langsamer**, sonst **keine** Wirkung — keine
-  Herzen, kein Tod, kein Bildschirmrand-Flackern.
-- Trinken (1 Wasser) setzt den Zähler zurück.
-- **Abschaltbar** in den F1-Einstellungen („Durst"), Standard **an**, je Spieler.
+**3. KEIN Durst — Entscheidung Dennis (27.11.2026): „Und lass den Durst mal raus."**
+Kein Durstzähler, keine Meldung, keine Tempobremse, kein Haken im F1-Menü. Wasser ist
+ausschließlich **Material** für die Verarbeitung.
 
-**FREIGEGEBEN von Dennis (27.11.2026): „Oh, cool, das gefällt mir sehr!"** — also
-Material **plus** sanfter Durst, keine Alternativen.
+**FREIGEGEBEN von Dennis (27.11.2026), Durst aber gestrichen** — Wasser ist Material,
+sonst nichts.
 
 **Bau-Reihenfolge (Dennis' Freigaben):** T185 Karte → T186 Boot → **T187 Heimstein** →
 **T191 Wasser** (damit der Brunnen aus T190 Sinn hat) → **T190 Steinmetz + Brunnenbauer**
 → **T189 Pläne je Spieler** → **T188a Hub je Segment**.
 
-Abnahme T191: Füllen am See/Brunnen/Zisterne (3 Einheiten, nachfüllbar), die vier
-Rezepte mit Materialabzug und Ergebnis, Eintopf heilt 1 Herz **über 20 s** (nicht
-sofort), Durst kommt nach 6 Minuten Anstrengung genau einmal, Sprint dann 15 % langsamer
-(gemessen), Trinken setzt zurück, Haken „Durst" aus → keine Meldung und keine Bremse,
-alles nach Speichern/Laden erhalten.
+Abnahme T191: Füllen am See/Brunnen/Zisterne (3 Einheiten, nachfüllbar, Symbol im
+Gepäck), die vier Rezepte mit Materialabzug und Ergebnis, Eintopf heilt 1 Herz **über
+20 s** (nicht sofort, gemessen), **keine** Durst-Meldung und **keine** Tempobremse nach
+10 Minuten Spielzeit (Gegenprobe: Sprintgeschwindigkeit unverändert), alles nach
+Speichern/Laden erhalten.
