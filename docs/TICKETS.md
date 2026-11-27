@@ -6788,5 +6788,15 @@ einen Zweck, ohne dass das Spiel zur Pflegeaufgabe wird.
 - Trinken (1 Wasser) setzt den Zähler zurück.
 - **Abschaltbar** in den F1-Einstellungen („Durst"), Standard **an**, je Spieler.
 
-**Alternativen, falls du es anders willst:** (a) nur Material, kein Durst; (c) echter
-Durstbalken mit Schaden — davon rate ich ab, das macht die Inselfahrt zur Logistik.
+**FREIGEGEBEN von Dennis (27.11.2026): „Oh, cool, das gefällt mir sehr!"** — also
+Material **plus** sanfter Durst, keine Alternativen.
+
+**Bau-Reihenfolge (Dennis' Freigaben):** T185 Karte → T186 Boot → **T187 Heimstein** →
+**T191 Wasser** (damit der Brunnen aus T190 Sinn hat) → **T190 Steinmetz + Brunnenbauer**
+→ **T189 Pläne je Spieler** → **T188a Hub je Segment**.
+
+Abnahme T191: Füllen am See/Brunnen/Zisterne (3 Einheiten, nachfüllbar), die vier
+Rezepte mit Materialabzug und Ergebnis, Eintopf heilt 1 Herz **über 20 s** (nicht
+sofort), Durst kommt nach 6 Minuten Anstrengung genau einmal, Sprint dann 15 % langsamer
+(gemessen), Trinken setzt zurück, Haken „Durst" aus → keine Meldung und keine Bremse,
+alles nach Speichern/Laden erhalten.
