@@ -512,6 +512,10 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	if not _seg_boat.is_empty():
 		var bp: Array = _seg_boat["pos"]
 		_seg_boat["pos"] = [float(bp[0]) - shift.x, float(bp[1]), float(bp[2]) - shift.y]
+	# T186: die Meeresflaeche auf den Wasserspiegel des neuen Segments (sie entstand einmal mit dem der Heimat; Boot, Schwimmen und Ufer folgen dem
+	# Gelaende - bei 0,9 m Unterschied schwebte das Boot ueber dem sichtbaren Meer oder fuhr darunter)
+	if water != null:
+		water.position.y = terrain.water_level
 	# Spieler, Bauen, Ernten
 	player.terrain = terrain
 	player.vegetation = vegetation

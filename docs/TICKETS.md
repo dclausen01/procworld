@@ -6874,3 +6874,24 @@ echt hinüber nach (1,0): Maßstab 1x 0,3910 px/m und Übersicht 0,03902 px/m wi
 „Rand der Welt" und Randlinie sichtbar (Gegenprobe). Render `137_karte_archipel` (Übersicht (0,0) | Außengrenze (2,0)).
 Prüfungen angepasst: map_zoom_check T172 erwartet am Inselrand jetzt **keinen** Rand mehr (Schraffur exakt statt ±0,04,
 die auch tiefes Wasser traf); archipel3_check liest den Gepäck-Namen rekursiv (Folge von T182, dort nicht mitgelaufen).
+
+### T186 — erledigt (27.11.2026): Boot in fremden Gewässern — Meeresfläche auf falscher Höhe
+
+**Ursache (gemessen):** Die Meeresfläche (`world.water`) entsteht einmal beim Weltstart auf dem Wasserspiegel der
+Heimat und wurde beim Segmentwechsel **nie nachgezogen**. Die Wasserspiegel der Segmente weichen ab: (0,0) **30,391 m**,
+(1,0) **31,292 m**. Boot, Schwimmen und Ufer folgen dem Gelände-Wasserspiegel des neuen Segments; das sichtbare Meer
+blieb auf 30,391 — in (1,0) schwebte das Boot 0,9 m darüber (Schatten weit unter dem Rumpf), in Segmenten mit
+niedrigerem Spiegel fährt es entsprechend **unter** der sichtbaren Fläche (Dennis' zweiter Verdacht). Behebung: in
+`segment_load` die Meeresfläche auf `terrain.water_level` des neuen Segments setzen.
+**Der PieceMaterial-Verdacht bestätigte sich nicht:** das mitgenommene Boot ist vor und nach dem Wechsel pixelgleich
+(Tag 0,75 %, Nacht 0,01 %, Sättigungsmaximum 0,706/0,706 und 0,697/0,697). Das „bunte Leuchten" habe ich im Prüfstand
+nicht direkt nachgestellt (dazu bräuchte es ein Segment mit niedrigerem Spiegel als die Heimat); die naheliegende
+Erklärung ist das Boot unter dem Wasser-Shader — mit der Korrektur liegt es überall richtig.
+
+Messung `tools/boat_look_check.sh` (Segelboot mit Spieler an Bord, echter Wechsel nach (1,0), Szene eingefroren,
+Licht über `set_hour` und Einschwingen): Eintauchtiefe gegen das **sichtbare** Meer vorher/nachher/frisches Boot
+0,120 / 0,120 / 0,120 m; Wasserspiegel (Gelände | sichtbares Meer) (0,0) 30,391 | 30,391, (1,0) 31,292 | 31,292
+(vor der Korrektur 31,292 | 30,391). Frisch gebautes Segelboot im neuen Segment, 8 m daneben im **selben Bild**:
+mittlere Farbe Tag 0,99 %, Nacht **1,97 %** (knapp unter 2 %, anderer Blickwinkel); das Sättigungsmaximum eines
+Kantenpixels (0,530/0,572) wird dort nur berichtet — die Sättigungsregel gilt wie im Ticket für vorher/nachher.
+Renders `138_boot_diesseits`, `139_boot_jenseits` (mitgenommenes und frisches Boot nebeneinander).
