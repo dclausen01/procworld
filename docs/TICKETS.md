@@ -6974,3 +6974,33 @@ mit genauem Abzug/Ergebnis, ohne Wolfsfell gesperrt („Fehlt: Wolfsfell 1“). 
 Leder, Lehm, Röstflachs und ein halb gewirkter Eintopf (2 Viertel offen) bleiben. Gegenprobe 10 min Spielzeit mit
 laufender Welt: einzige Meldung „Spielstand geladen“, Sprint 9,2839 / 9,2839 m/s, Herzen voll, Wasser 3. Render
 `144_wasser_tab`.
+
+
+## T195 — Baumenü zeigt nur, was man wissen kann (Dennis, 27.11.2026)
+
+Dennis: Teile, die wegen eines **fehlenden Plans** nicht baubar sind, sollen im Baumenü
+**gar nicht** erscheinen. Werkbank-Sachen dagegen **schon** (grau, mit Grund) — die
+Werkbank ist ein Gegenstand in der Welt, den man sieht und baut.
+
+Regel:
+- `unlock = fundstueck` **und** nicht gefunden → **Zeile unsichtbar**, ihre Stufe/Gruppe
+  ebenfalls (kein leerer Kopf, keine leere Überschrift).
+- `unlock = fundstueck` **und** gefunden → Zeile erscheint, Gruppe erscheint — sofort,
+  ohne Neustart des Menüs.
+- `unlock = werkbank` → **sichtbar, grau, „Werkbank nötig"** (wie heute), unabhängig
+  davon, ob gerade eine Werkbank steht.
+- `start` → wie heute.
+- Nichts an Preisen, Reihenfolge oder Kürzeln ändert sich; nur die Sichtbarkeit.
+
+**Abnahme** `tools/recipe_visibility_check.sh` (Auszählung je Stufe, Zahlen im Bericht):
+- **frischer Spielstand, keine Fundstücke:** Zeilen mit `fundstueck`-Sperre = **0**,
+  Gruppen/Stufen ohne sichtbare Zeile = **0** (keine leeren Köpfe); Werkbank-Zeilen
+  unverändert sichtbar und grau mit „Werkbank nötig" (Gegenprobe).
+- **nach dem Nehmen des Verwitterten Plans:** genau die Zeilen dieser Stufe erscheinen
+  (Sollzahl aus den Rezeptdaten), Kopf erscheint, andere Fundstück-Gruppen bleiben
+  unsichtbar.
+- **Plan in einem fremden Segment genommen** (1,0): wirkt genauso wie in der Heimat.
+- **alter Spielstand mit drei Fundstücken:** Sichtbarkeit entspricht den Fundstücken,
+  keine Zeile verschwindet, die vorher da war.
+- **Panelhöhe** sinkt gegenüber vorher (Zahl im Bericht), Bildzeit-Delta < 1 %;
+  Render `144_baumodus_ohne_plaene`, `145_baumodus_mit_plan`.
