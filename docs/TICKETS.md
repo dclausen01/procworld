@@ -6699,3 +6699,57 @@ verliert keinen Segmentstand; Speicherbedarf je Segment ausgewiesen.
 lokal sichtbar wären.
 
 Beides noch **nicht** in Arbeit; T188a nach T187.
+
+
+# M33 — Pläne: pro Spieler gefunden, in der Welt nur einmal (Dennis, 27.11.2026)
+
+## T189 — Fundstücke je Spieler, Fundstelle je Welt genau einmal
+
+Dennis' Regel, wörtlich: „Jeder Spieler muss jeden Plan finden können (pro Client
+gefunden/verwaltet) und jeder Plan sollte nur einmal vorkommen."
+
+Das heißt zwei getrennte Dinge:
+- **Fundstelle** (Ort, Ruine, Werkstatt, Turm) = **Weltzustand**, deterministisch aus dem
+  Segment-Seed: pro Plan **genau eine** Stelle pro Welt, keine Verdopplung durch
+  Nachladen, kein Reset beim Wiederkommen.
+- **„Gefunden"** = **Spielerzustand**: steht im Spielerstand, nicht im Segmentstand.
+  Anna kann den Plan nehmen, Ben sieht das Fundstück weiterhin liegen und nimmt es
+  selbst — **ohne** dass es für Anna wieder auftaucht.
+
+- Das Fundstück **verschwindet nicht** aus der Welt, wenn jemand es nimmt; es
+  verschwindet nur für den, der es hat (Sichtbarkeit je Client).
+- Ein zweites Nehmen ist für denselben Spieler ausgeschlossen (auch nach Speichern,
+  Laden, Segmentwechsel).
+- Abnahme `tools/fund_per_player_check.sh`: zwei Clients im selben Segment — Anna nimmt,
+  Bens Bild zeigt das Fundstück weiter (Pixelprobe), Ben nimmt ebenfalls; Annas
+  Spielstand speichern, laden → Fund bleibt, Fundstück bleibt für sie unsichtbar;
+  Gegenprobe: neue Spielerdatei (frischer Spieler) sieht es wieder; Stelle in beiden
+  Läufen identisch (Abstand 0,00 m); eine Welt mit zwei Segmenten: der Plan in (1,0)
+  existiert genau einmal, auch nach zweimaligem Besuch.
+
+## T190 — Weitere Pläne: Vorschlag zur Auswahl (noch nicht bauen)
+
+Mehr Pläne mit eigenen Bau-Kategorien — aber mit Deckel. Mein Vorschlag: **zwei neue
+Pläne jetzt**, je drei Bauteile, danach ist erst einmal Ruhe im Baumodus.
+
+**Plan „Steinmetz"** (Kategorie MAUERWERK, ergänzt den Verwitterten Plan):
+| Bauteil | Kosten | Zweck |
+|---|---|---|
+| Steintreppe (außen, 3 m) | 8 Stein | Aufstieg ohne Haus, Terrassen, Mauerkronen |
+| Bogen (Tor, 2 m hoch) | 10 Stein | Hoftor, Durchgang — begehbar |
+| Brücke (6 m, begehbar) | 12 Stein + 4 Holz | über Bach, Schlucht, Graben |
+
+**Plan „Brunnenbauer"** (Kategorie WASSER):
+| Bauteil | Kosten | Zweck |
+|---|---|---|
+| Brunnen | 10 Stein + 2 Holz | Wasserstelle überall: trinken, Flachs wässern (Eis/Winter egal) |
+| Holzsteg (4 m) | 6 Holz + 2 Faser | Boot anlegen, ohne nass zu werden |
+| Zisterne | 8 Stein + 2 Holz | sammelt Regen, füllt den Brunnen nach |
+
+**Bewusst nicht dabei** (damit es ein Limit hat): Schmiede, Töpferei, Webstuhl, Stall,
+Garten — die kämen als dritte Welle, wenn diese zwei sich im Spiel bewährt haben.
+
+Freigabe: Dennis wählt (beide / nur einer / andere Ideen), dann schneide ich es als
+Bau-Tickets mit Abnahme (Regen, Kollision, Begehbarkeit, Kosten, Sichtprüfung).
+
+**Reihenfolge:** T189 nach T187, T190 erst nach Dennis' Auswahl.
