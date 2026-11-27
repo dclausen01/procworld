@@ -461,6 +461,15 @@ func ice_at(x: float, z: float) -> float:
 	var id := lake_map.lake_id[j * n + i]
 	return float(lake_map.lakes[id]["level"]) if id >= 0 else -INF
 
+## T191: Id des Sees an (x, z), -1 = kein See (Meer oder Land).
+func lake_id_at(x: float, z: float) -> int:
+	if lazy or lake_map == null or lake_map.lakes.is_empty():
+		return -1
+	var n := config.resolution
+	var i := clampi(roundi(x / cell + n * 0.5), 0, n - 1)
+	var j := clampi(roundi(z / cell + n * 0.5), 0, n - 1)
+	return lake_map.lake_id[j * n + i]
+
 func water_surface_at(x: float, z: float) -> float:
 	if lazy:
 		return water_level

@@ -276,6 +276,8 @@ func _spawn_player() -> void:
 		finds.restore(pending_save.get("announced", []))   # T156: Gemeldetes bleibt gemeldet
 		if waystone != null:
 			waystone.restore(pending_save.get("waystone", {}))   # T187
+		if vitals != null and typeof(pending_save.get("heal")) == TYPE_DICTIONARY:
+			vitals.restore_heal(pending_save["heal"])   # T191
 		var live := Savegame.live_view(pending_save, segments, pois.taken)   # T174 Etappe 3: andere Segmente in die Ablage, das laufende nach oben
 		var err := Savegame.apply(live, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
 		vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)   # T93: gespeicherte Position kann weit vom Spawn liegen
@@ -715,6 +717,7 @@ var _finds_summits: Array = []
 var summit: SummitSecret
 var windstone: SummitSecret
 var waystone: Waystone   ## T187
+var water_skin: WaterSkin   ## T191
 var wind_gauge: WindGauge
 var scope: Scope
 
@@ -854,6 +857,14 @@ func _setup_summit() -> void:
 	waystone.online = func() -> bool: return hub != null and hub.online
 	waystone.notice.connect(_toast)
 	add_child(waystone)
+	water_skin = WaterSkin.new()   # T191: Wasser als Material (Schlauch, Schoepfen, Verarbeiten), kein Durst
+	water_skin.player = player
+	water_skin.terrain = terrain
+	water_skin.builder = builder
+	water_skin.inventory = inventory
+	water_skin.vitals = vitals
+	water_skin.notice.connect(_toast)
+	add_child(water_skin)
 	summit.picked.connect(func():
 		_toast("Ein Fernrohr! Taste R haelt es vors Auge.")
 		finds.announce("fernrohr", "Fernrohr gefunden"))
@@ -869,6 +880,7 @@ func _setup_summit() -> void:
 	glider.notice.connect(_toast)
 	glider.crashed.connect(_on_faint)
 	ui.waystone = waystone   # T187: Heimkehr im Gepaeck
+	ui.water_skin = water_skin   # T191: Wasserschlauch, Eintopf, Verarbeiten
 	ui.glider = glider   # T173: Gepaeck im Tab-Menue   # Absturz = Ohnmacht wie sonst, der Drachen bleibt an der Stelle, kein Materialverlust
 	pony_interact = PonyInteract.new()   # T131: Fuettern (nach dem Glider angelegt: bekommt E zuerst)
 	pony_interact.name = "PonyInteract"
@@ -886,9 +898,9 @@ func _setup_summit() -> void:
 	interact.camera = player.camera
 	add_child(interact)
 	interact.setup(_hud_layer)
-	for f in [pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, waystone.offers, _aim_offers]:
+	for f in [pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, waystone.offers, water_skin.offers, _aim_offers]:
 		interact.add_provider(f)
-	for n in [pony_interact, boats, glider, loot, pois, summit, windstone, waystone, gathering, builder]:
+	for n in [pony_interact, boats, glider, loot, pois, summit, windstone, waystone, water_skin, gathering, builder]:
 		n.mediated = true   # ihre eigene E-Behandlung schweigt, E vergibt nur noch der Vermittler
 
 ## T171: Angebote unter dem Fadenkreuz (Blickstrahl wie bisher, Aim.resolve): Ernten, Bienenkorb, Tuer, Bett.
@@ -1105,18 +1117,25 @@ func _toast(msg: String) -> void:
 	if ui != null:
 		ui.flash(msg)
 
-## Speichert den Spielstand. Gibt true bei Erfolg zurueck. Mit Welt-Verbindung (T108) wird danach
-## hochgeladen (ohne zu warten); `upload=false` (Autosave) verlaengert nur die Sperre.
-func save_game(upload := true) -> bool:
-	_autosave_t = 0.0
-	if player == null:
-		return false
+## Der Spielstand als Dictionary (wie ihn save_game schreibt; Pruefstaende laden ihn ueber pending_save).
+func save_dict() -> Dictionary:
 	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
 	if segments != null:
 		d = Savegame.add_segments(d, segments, pois.taken)   # T174 Etappe 3: Heimat oben, alle anderen Archipele unter "segments"
 	d["announced"] = finds.to_list() if finds != null else []   # T156
 	if waystone != null:
 		d["waystone"] = waystone.to_dict()   # T187: Bindung und Abklingzeit
+	if vitals != null:
+		d["heal"] = vitals.to_dict()   # T191: laufender Eintopf (Wasser, Leder, Lehm, Roestflachs, Eintopf stehen im Inventar)
+	return d
+
+## Speichert den Spielstand. Gibt true bei Erfolg zurueck. Mit Welt-Verbindung (T108) wird danach
+## hochgeladen (ohne zu warten); `upload=false` (Autosave) verlaengert nur die Sperre.
+func save_game(upload := true) -> bool:
+	_autosave_t = 0.0
+	if player == null:
+		return false
+	var d := save_dict()
 	var ok := Savegame.write(d, _local_save_path())
 	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
 	if link != null:

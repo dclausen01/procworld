@@ -1,0 +1,198 @@
+class_name WaterSkin
+extends Node
+
+## T191: Wasser ist ein Material, kein Strafbalken (Dennis: KEIN Durst - kein Zaehler, keine Meldung, keine Tempobremse).
+## Wasserschlauch im Gepaeck mit hoechstens CAP Einheiten (Material &"water", liegt im Inventar und damit im Spielstand). Fuellen mit E am See
+## (Suesswasser, nicht das Meer; im Winter durch ein Loch im Eis), am Brunnen oder an der Zisterne (Bauteile aus T190, Rezept-ids in SOURCES):
+## ein E fuellt bis CAP. Verarbeitet wird im Tab-Menue (Bereich "Verarbeiten"), ueberall, wie die Pfeile:
+##   Gerben         Wolfsfell + 1 Wasser      -> 1 Leder
+##   Eintopf        1 Wasser + 1 Pilz + 1 Honig -> 1 Eintopf (im Gepaeck "Essen": heilt 1 Herz ueber 20 s, Vitals.heal_over)
+##   Lehm anruehren 2 Wasser + 2 Stein         -> 1 Lehm
+##   Flachs roesten 3 Faser + 1 Wasser         -> 2 Roestflachs (nicht der Pony-"Flachs" = Faser)
+## Das Angebot am See ist "schwach" (Interact: verliert gegen jedes andere Angebot, z. B. Boot oder Ernten am Ufer).
+
+signal notice(text: String)
+
+const WATER := &"water"
+const STEW := &"stew"
+const CAP := 3
+const SOURCES: Array[StringName] = [&"well", &"cistern"]   ## T190: Brunnen, Zisterne
+const SOURCE_R := 2.6        ## Reichweite am Brunnen/an der Zisterne (waagerecht)
+const LAKE_REACH := 2.8      ## so weit vor dem Spieler wird nach Seewasser gesucht
+const LAKE_MIN_DEPTH := 0.05
+const STEW_QUARTERS := 4     ## 1 Herz
+const STEW_S := 20.0
+
+const RECIPES := [
+	{"id": &"tan", "name": "Gerben", "cost": {&"wolf_pelt": 1, &"water": 1}, "out": {&"leather": 1}},
+	{"id": &"stew", "name": "Eintopf", "cost": {&"water": 1, &"mushroom": 1, &"honey": 1}, "out": {&"stew": 1}},
+	{"id": &"clay", "name": "Lehm anruehren", "cost": {&"water": 2, &"stone": 2}, "out": {&"clay": 1}},
+	{"id": &"flax", "name": "Flachs roesten", "cost": {&"fiber": 3, &"water": 1}, "out": {&"retted_flax": 2}},
+]
+
+var player: Node3D
+var terrain: HeightField
+var builder: Builder
+var inventory: Inventory
+var vitals: Vitals
+var mediated := false
+var message := ""
+
+func _init() -> void:
+	name = "WaterSkin"
+
+func water() -> int:
+	return inventory.count(WATER) if inventory != null else 0
+
+static func recipe(id: StringName) -> Dictionary:
+	for r: Dictionary in RECIPES:
+		if r["id"] == id:
+			return r
+	return {}
+
+func _say(t: String) -> String:
+	message = t
+	notice.emit(t)
+	return t
+
+## Seewasser an (x, z): Seezelle (nicht Meer) mit Wasser ueber dem Grund. Gefroren zaehlt auch (Loch ins Eis).
+func is_lake(x: float, z: float) -> bool:
+	return terrain != null and terrain.lake_id_at(x, z) >= 0 and terrain.water_surface_at(x, z) > terrain.height_at(x, z) + LAKE_MIN_DEPTH
+
+## Naechster Brunnen/Zisterne in Reichweite (uid, sonst -1).
+func source_near(p: Vector3) -> int:
+	if builder == null:
+		return -1
+	var best := -1
+	var bd := SOURCE_R
+	for pc: Dictionary in builder.pieces:
+		if pc["id"] in SOURCES:
+			var q: Vector3 = pc["pos"]
+			var d := Vector2(q.x - p.x, q.z - p.z).length()
+			if d <= bd and absf(q.y - p.y) < 3.0:
+				bd = d
+				best = int(pc["uid"])
+	return best
+
+## Seepunkt vor dem Spieler (Blickrichtung waagerecht, Faecher +-40 Grad, 1,2..2,8 m); Vector3.INF wenn keiner.
+func lake_point() -> Vector3:
+	if player == null or terrain == null:
+		return Vector3.INF
+	var pp := player.global_position
+	var yaw := float(player.get("yaw"))
+	var cam = player.get("camera")
+	var fwd := Vector2(-sin(yaw), -cos(yaw))
+	if cam is Camera3D and (cam as Camera3D).is_inside_tree():
+		var cf := -(cam as Camera3D).global_transform.basis.z
+		if Vector2(cf.x, cf.z).length() > 0.05:
+			fwd = Vector2(cf.x, cf.z).normalized()
+	for deg: float in [0.0, 20.0, -20.0, 40.0, -40.0]:
+		var dir := fwd.rotated(deg_to_rad(deg))
+		for d: float in [1.2, 1.8, 2.4, LAKE_REACH]:
+			var x := pp.x + dir.x * d
+			var z := pp.z + dir.y * d
+			if is_lake(x, z):
+				return Vector3(x, terrain.water_surface_at(x, z), z)
+	return Vector3.INF
+
+func _busy() -> bool:
+	return player == null or int(player.get("riding")) >= 0 or int(player.get("riding_pony")) >= 0 or bool(player.get("gliding"))
+
+## T171: E-Angebote (nur, wenn der Schlauch nicht voll ist).
+func offers() -> Array:
+	if _busy() or inventory == null or water() >= CAP:
+		return []
+	var uid := source_near(player.global_position)
+	if uid >= 0:
+		var pc := builder.piece_by_uid(uid)
+		var nm: String = Recipes.find(pc["id"]).get("name", "Brunnen")
+		return [{"text": "Wasser schoepfen am %s (%d/%d)" % [nm, water(), CAP], "key": &"e", "pos": (pc["pos"] as Vector3) + Vector3(0, 0.6, 0), "reach": SOURCE_R + 0.4, "target": "water%d" % uid, "act": func(): fill(&"source")}]
+	var lp := lake_point()
+	if lp == Vector3.INF:
+		return []
+	var t := "Loch ins Eis hacken, Wasser schoepfen (%d/%d)" % [water(), CAP] if terrain.lakes_frozen else "Wasser schoepfen (%d/%d)" % [water(), CAP]
+	return [{"text": t, "key": &"e", "pos": lp, "reach": LAKE_REACH + 0.3, "target": "lake", "weak": true, "act": func(): fill(&"lake")}]
+
+## Fuellt den Schlauch bis CAP. `where`: &"lake" oder &"source" (der Ort wurde vom Angebot geprueft; ohne Angebot prueft fill selbst).
+func fill(where: StringName = &"") -> String:
+	if inventory == null:
+		return ""
+	if where == &"":
+		if source_near(player.global_position) >= 0:
+			where = &"source"
+		elif lake_point() != Vector3.INF:
+			where = &"lake"
+		else:
+			return _say("Hier gibt es kein Wasser (See, Brunnen oder Zisterne)")
+	if water() >= CAP:
+		return _say("Der Wasserschlauch ist voll (%d/%d)" % [CAP, CAP])
+	var got := CAP - water()
+	inventory.items[WATER] = CAP
+	if where == &"lake" and terrain != null and terrain.lakes_frozen:
+		return _say("Loch ins Eis gehackt: %d Wasser geschoepft (%d/%d)" % [got, CAP, CAP])
+	return _say("%d Wasser geschoepft (%d/%d)" % [got, CAP, CAP])
+
+## Zustand eines Rezepts: {ok, reason}.
+func craft_state(id: StringName) -> Dictionary:
+	var r := recipe(id)
+	if r.is_empty() or inventory == null:
+		return {"ok": false, "reason": "?"}
+	var miss := []
+	for m: StringName in r["cost"]:
+		var need := int(r["cost"][m])
+		if inventory.count(m) < need:
+			miss.append("%s %d" % [GameUi.MAT_NAMES.get(m, str(m)), need - inventory.count(m)])
+	if not miss.is_empty():
+		return {"ok": false, "reason": "Fehlt: " + ", ".join(miss)}
+	return {"ok": true, "reason": ""}
+
+func craft(id: StringName) -> String:
+	var st := craft_state(id)
+	if not st["ok"]:
+		return _say(st["reason"])
+	var r := recipe(id)
+	for m: StringName in r["cost"]:
+		inventory.items[m] = inventory.count(m) - int(r["cost"][m])
+	var parts := []
+	for m: StringName in r["out"]:
+		inventory.add(m, int(r["out"][m]))
+		parts.append("%d %s" % [int(r["out"][m]), GameUi.MAT_NAMES.get(m, str(m))])
+	return _say("%s: %s" % [r["name"], ", ".join(parts)])
+
+## Text fuer die Zeile im Bereich Verarbeiten: Kosten -> Ergebnis.
+static func recipe_text(id: StringName) -> String:
+	var r := recipe(id)
+	var a := []
+	for m: StringName in r["cost"]:
+		a.append("%d %s" % [int(r["cost"][m]), GameUi.MAT_NAMES.get(m, str(m))])
+	var b := []
+	for m: StringName in r["out"]:
+		b.append("%d %s" % [int(r["out"][m]), GameUi.MAT_NAMES.get(m, str(m))])
+	return "%s -> %s" % [", ".join(a), ", ".join(b)]
+
+## Eintopf essen: 1 Herz ueber 20 s (nicht sofort). Abgelehnt bei vollen Herzen oder solange ein Eintopf noch wirkt.
+func eat_stew() -> String:
+	if inventory == null or inventory.count(STEW) <= 0:
+		return _say("Kein Eintopf im Gepaeck")
+	if vitals == null:
+		return ""
+	if vitals.heal_left > 0:
+		return _say("Der Eintopf wirkt noch")
+	if vitals.quarters >= vitals.max_quarters():
+		return _say("Deine Herzen sind voll")
+	inventory.items[STEW] = inventory.count(STEW) - 1
+	vitals.heal_over(STEW_QUARTERS, STEW_S)
+	return _say("Eintopf gegessen: 1 Herz in 20 s")
+
+func status_text() -> String:
+	if vitals != null and vitals.heal_left > 0:
+		return "%d im Gepaeck - wirkt noch (%d Viertel)" % [inventory.count(STEW), vitals.heal_left]
+	return "%d im Gepaeck - heilt 1 Herz in 20 s" % inventory.count(STEW)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if mediated:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and not event.shift_pressed:
+		if offers().size() > 0:
+			fill()
+			get_viewport().set_input_as_handled()

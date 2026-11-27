@@ -21,6 +21,10 @@ var quarters := MAX_HEARTS * QUARTERS
 var invuln := 0.0
 var since_hit := 1e9
 var _regen := 0.0
+## T191: Heilung ueber Zeit (Eintopf): noch zu gebende Viertel, Abstand je Viertel, Uhr bis zum naechsten. Laeuft neben dem Nachwachsen, auch nach Treffern.
+var heal_left := 0
+var heal_every := 5.0
+var _heal_t := 0.0
 
 ## Abgeleitet: angefangene Herzen (aufgerundet). Setzen setzt ganze Herzen (Pruefstand: auffuellen).
 var hearts: int:
@@ -57,7 +61,15 @@ func _take(n: int) -> void:
 	if quarters <= 0:
 		fainted.emit()
 
+## T191: `n` Viertel gleichmaessig ueber `seconds` (das erste nach seconds/n). Bei vollen Herzen endet die Wirkung.
+func heal_over(n: int, seconds: float) -> void:
+	heal_left = maxi(n, 0)
+	heal_every = seconds / maxf(float(n), 1.0)
+	_heal_t = 0.0
+
 func restore() -> void:
+	heal_left = 0
+	_heal_t = 0.0
 	quarters = max_quarters()
 	invuln = 0.0
 	since_hit = 1e9
@@ -71,6 +83,19 @@ func set_max_hearts(n: int) -> void:
 
 func advance(dt: float) -> void:
 	invuln = maxf(invuln - dt, 0.0)
+	if heal_left > 0:
+		_heal_t += dt
+		var healed := false
+		while heal_left > 0 and _heal_t >= heal_every - 1e-6:
+			_heal_t -= heal_every
+			heal_left -= 1
+			if quarters > 0 and quarters < max_quarters():
+				quarters += 1
+				healed = true
+			if quarters >= max_quarters():
+				heal_left = 0
+		if healed:
+			changed.emit()
 	var before := since_hit
 	since_hit += dt
 	if quarters > 0 and quarters < max_quarters() and since_hit >= REGEN_DELAY_S:
@@ -84,3 +109,12 @@ func advance(dt: float) -> void:
 			changed.emit()
 	else:
 		_regen = 0.0
+
+## T191: laufende Heilung im Spielstand.
+func to_dict() -> Dictionary:
+	return {"heal_left": heal_left, "heal_every": heal_every, "heal_t": _heal_t}
+
+func restore_heal(d: Dictionary) -> void:
+	heal_left = int(d.get("heal_left", 0))
+	heal_every = float(d.get("heal_every", 5.0))
+	_heal_t = float(d.get("heal_t", 0.0))

@@ -9,11 +9,13 @@ extends Control
 const SLOTS := 9
 const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber", &"wax"]
 const MAT_NAMES := {&"arrow": "Pfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall",
-	&"waystone_shard": "Heimstein-Splitter", &"shadow_tooth": "Schattenzahn", &"wolf_pelt": "Wolfsfell", &"stone_shard": "Steinsplitter", &"old_coin": "Alte Muenze", &"rock_heart": "Felsenherz"}
+	&"waystone_shard": "Heimstein-Splitter", &"shadow_tooth": "Schattenzahn", &"wolf_pelt": "Wolfsfell", &"stone_shard": "Steinsplitter", &"old_coin": "Alte Muenze", &"rock_heart": "Felsenherz",
+	&"water": "Wasser", &"leather": "Leder", &"clay": "Lehm", &"retted_flax": "Roestflachs", &"stew": "Eintopf"}   # T191
 ## T76: Zusatzstoffe, im Panel getrennt von Holz/Stein/Faser (nur mit Bestand). T166: dazu die Beute der Gegner.
-const SEASONAL_MATS: Array[StringName] = [&"resin", &"honey", &"mushroom", &"ice", &"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart"]
+const SEASONAL_MATS: Array[StringName] = [&"resin", &"honey", &"mushroom", &"ice", &"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart", &"leather", &"clay", &"retted_flax"]   # T191: Erzeugnisse aus Wasser
 const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30), &"wax": Color(0.95, 0.80, 0.30), &"resin": Color(0.85, 0.55, 0.15), &"honey": Color(1.0, 0.72, 0.10), &"mushroom": Color(0.72, 0.45, 0.30), &"ice": Color(0.65, 0.88, 1.0),
-	&"shadow_tooth": Color(0.90, 0.88, 0.80), &"wolf_pelt": Color(0.36, 0.35, 0.42), &"stone_shard": Color(0.55, 0.55, 0.58), &"old_coin": Color(0.90, 0.72, 0.25), &"rock_heart": Color(0.62, 0.24, 0.18)}
+	&"shadow_tooth": Color(0.90, 0.88, 0.80), &"wolf_pelt": Color(0.36, 0.35, 0.42), &"stone_shard": Color(0.55, 0.55, 0.58), &"old_coin": Color(0.90, 0.72, 0.25), &"rock_heart": Color(0.62, 0.24, 0.18),
+	&"water": Color(0.35, 0.62, 0.95), &"leather": Color(0.55, 0.34, 0.18), &"clay": Color(0.70, 0.48, 0.32), &"retted_flax": Color(0.86, 0.78, 0.52), &"stew": Color(0.66, 0.40, 0.22)}
 const COL_MISSING := Color(1.0, 0.38, 0.33)
 const COL_TEXT := Color(0.96, 0.96, 0.94)
 const COL_DIM := Color(0.70, 0.72, 0.74)
@@ -34,6 +36,7 @@ var hand: HandTool    ## optional (T59): Handplatz
 var boats: Boats      ## optional (T105): getragenes Boot im Bereich Gepaeck
 var glider: Glider   ## T173: Flugdrache im Gepaeck (Auslegen)
 var waystone: Waystone   ## T187: Heimstein-Splitter im Gepaeck (Heimkehr)
+var water_skin: WaterSkin   ## T191: Wasserschlauch und Eintopf im Gepaeck, Bereich Verarbeiten
 var vitals: Vitals    ## optional (T60): Herzen
 var _hearts: Control
 var _hand_label: Label
@@ -442,6 +445,10 @@ func _process(delta: float) -> void:
 			var ws := _inv_box.find_child("LuggageState_waystone", true, false) as Label
 			if ws != null:
 				ws.text = waystone.status_text()
+		if water_skin != null and _inv_box != null:   # T191: Eintopf wirkt (Viertel laufen herunter)
+			var st := _inv_box.find_child("LuggageState_stew", true, false) as Label
+			if st != null:
+				st.text = water_skin.status_text()
 	if _hint != null:
 		_hint.visible = PlayerSettings.get_bool("hud_hints")   # T157-Ergaenzung: wirkt sofort
 	if _flash_t > 0.0:
@@ -482,7 +489,7 @@ func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
-	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0]   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
+	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0, inventory.count(&"water"), inventory.count(&"stew"), inventory.count(&"leather"), inventory.count(&"clay"), inventory.count(&"retted_flax")]   # T191   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
 	var locks := ""
 	var ctx := _ctx()
 	for r in Recipes.list():
@@ -613,6 +620,8 @@ func _rebuild_panel() -> void:
 	_build_luggage_block()   # T105
 	if hand != null:
 		_build_tools_block()
+	if water_skin != null:
+		_build_craft_block()   # T191
 	_section("Funde", "Finds")
 	if pois != null:
 		var cnt := Label.new()
@@ -639,7 +648,9 @@ func _build_luggage_block() -> void:
 	var has_boat := boats != null and boats.carried >= 0
 	var has_glider := glider != null and inventory.count(Glider.ITEM) > 0 and not glider.player.gliding   # T173
 	var has_shard := waystone != null and waystone.has_shard()   # T187
-	if not has_boat and not has_glider and not has_shard:
+	var has_water := water_skin != null and inventory.count(WaterSkin.WATER) > 0   # T191
+	var has_stew := water_skin != null and inventory.count(WaterSkin.STEW) > 0
+	if not has_boat and not has_glider and not has_shard and not has_water and not has_stew:
 		var none := Label.new()
 		none.name = "LuggageEmpty"
 		none.text = "Nichts getragen"
@@ -647,6 +658,16 @@ func _build_luggage_block() -> void:
 		_inv_box.add_child(none)
 		return
 	var n := 0
+	if has_water:   # T191: Wasserschlauch mit Tropfen, Fuellstand n/3
+		_inv_box.add_child(_item_row("Luggage_water", "", MAT_COLORS[&"water"], "Wasserschlauch", "Wasser %d/%d" % [inventory.count(WaterSkin.WATER), WaterSkin.CAP], [], n, "LuggageState_water"))
+		n += 1
+	if has_stew:   # T191: Eintopf essen
+		var ebtn := _row_button("LuggageBtn_stew", "Essen", func():
+			water_skin.eat_stew()
+			_sig = ""
+			_refresh(true))
+		_inv_box.add_child(_item_row("Luggage_stew", "", MAT_COLORS[&"stew"], "Eintopf", water_skin.status_text(), [ebtn], n, "LuggageState_stew"))
+		n += 1
 	if has_shard:   # T187: Heimkehr (Zustand bereit / 42 s / Kein Heimstein gebunden wird laufend nachgefuehrt)
 		var hbtn := _row_button("LuggageBtn_waystone", "Heimkehr", func():
 			if waystone.start_jump() == "":
@@ -841,6 +862,24 @@ func _build_tools_block() -> void:
 	abtn.disabled = not ast["ok"]
 	var astate: String = "%d im Gepaeck - 2 Holz, 1 Faser" % inventory.count(&"arrow") if ast["ok"] else ast["reason"] + " - 2 Holz, 1 Faser"
 	_inv_box.add_child(_item_row("Tool_arrows", "P", Color(0.78, 0.74, 0.62), "Pfeile", astate, [abtn], n, "ToolReason_arrows", COL_DIM if ast["ok"] else COL_MISSING))
+
+## T191: Bereich Verarbeiten: die vier Wasser-Rezepte, je Zeile Kosten -> Ergebnis und Knopf. Knoten Craft_<id>, CraftBtn_<id>, CraftState_<id>.
+func _build_craft_block() -> void:
+	var head := _section("Verarbeiten", "Craft")
+	head.name = "CraftHead"
+	var n := 0
+	for r: Dictionary in WaterSkin.RECIPES:
+		var id: StringName = r["id"]
+		var st := water_skin.craft_state(id)
+		var btn := _row_button("CraftBtn_%s" % id, "Herstellen", func():
+			water_skin.craft(id)
+			_sig = ""
+			_refresh(true))
+		btn.disabled = not st["ok"]
+		var out: StringName = (r["out"] as Dictionary).keys()[0]
+		var state := WaterSkin.recipe_text(id) if st["ok"] else "%s - %s" % [WaterSkin.recipe_text(id), st["reason"]]
+		_inv_box.add_child(_item_row("Craft_%s" % id, "", MAT_COLORS.get(out, COL_TEXT), r["name"], state, [btn], n, "CraftState_%s" % id, COL_DIM if st["ok"] else COL_MISSING))
+		n += 1
 
 ## Tech-Tree (T37): eine Spalte je Stufe (Kopf mit Titel und Zustand der Stufe, darunter die Rezepte in Listenreihenfolge).
 ## Knotennamen fuer Tests: Stage_<n>, GroupHeader_<n>, GroupStatus_<n>, Row_<id>, Name_<id>, Reason_<id>.
@@ -1136,12 +1175,26 @@ class HeartsBar extends Control:
 			draw_polyline(pts + PackedVector2Array([pts[0]]), (Color(0.55, 0.32, 0.05) if amber else Color(0.45, 0.05, 0.08)) if fr > 0.0 else Color(0.75, 0.75, 0.78, 0.7), 2.0)
 
 ## T182: kleines Zeilensymbol (Kreis mit Anfangsbuchstabe) fuer Gepaeck und Werkzeuge.
+## T191: Wassertropfen (Spitze oben) mit Glanzpunkt.
+static func draw_drop(c: CanvasItem, s: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	pts.append(Vector2(s * 0.5, s * 0.06))
+	for k in 13:
+		var a := PI * (-0.15 + 1.3 * k / 12.0)
+		pts.append(Vector2(s * 0.5 + cos(a) * s * 0.3, s * 0.62 + sin(a) * s * 0.3))
+	c.draw_colored_polygon(pts, col)
+	c.draw_polyline(pts + PackedVector2Array([pts[0]]), col.darkened(0.45), 1.5)
+	c.draw_circle(Vector2(s * 0.4, s * 0.6), s * 0.07, col.lightened(0.6))
+
 class RowIcon extends Control:
 	var letter := ""
 	var col := Color.WHITE
 
 	func _draw() -> void:
 		var s := minf(size.x, size.y)
+		if letter == "":   # T191: Tropfen
+			GameUi.draw_drop(self, s, col)
+			return
 		draw_circle(Vector2(s, s) * 0.5, s * 0.5, col)
 		draw_arc(Vector2(s, s) * 0.5, s * 0.5, 0, TAU, 20, col.darkened(0.5), 1.5)
 		var f := ThemeDB.fallback_font
@@ -1184,6 +1237,26 @@ class MaterialIcon extends Control:
 				draw_colored_polygon(dia, col)
 				draw_polyline(dia + PackedVector2Array([dia[0]]), dark, 2.0)
 				draw_line(Vector2(s * 0.5, s * 0.1), Vector2(s * 0.5, s * 0.9), col.lightened(0.35), 1.2)
+			&"water", &"stew":
+				GameUi.draw_drop(self, s, col)   # T191
+			&"leather":
+				# T191: Fell mit eingerollten Ecken
+				var hide := PackedVector2Array([Vector2(s * 0.2, s * 0.15), Vector2(s * 0.5, s * 0.25), Vector2(s * 0.8, s * 0.15), Vector2(s * 0.75, s * 0.5), Vector2(s * 0.85, s * 0.85), Vector2(s * 0.5, s * 0.75), Vector2(s * 0.15, s * 0.85), Vector2(s * 0.25, s * 0.5)])
+				draw_colored_polygon(hide, col)
+				draw_polyline(hide + PackedVector2Array([hide[0]]), dark, 1.5)
+			&"clay":
+				# T191: Lehmklumpen (flacher Ziegel)
+				draw_rect(Rect2(s * 0.12, s * 0.4, s * 0.76, s * 0.38), col)
+				draw_rect(Rect2(s * 0.12, s * 0.4, s * 0.76, s * 0.38), dark, false, 2.0)
+				draw_line(Vector2(s * 0.12, s * 0.4), Vector2(s * 0.3, s * 0.26), dark, 1.5)
+				draw_line(Vector2(s * 0.3, s * 0.26), Vector2(s * 0.94, s * 0.26), dark, 1.5)
+				draw_line(Vector2(s * 0.94, s * 0.26), Vector2(s * 0.88, s * 0.4), dark, 1.5)
+			&"retted_flax":
+				# T191: Buendel mit Band
+				for k in 4:
+					var x := s * (0.3 + 0.13 * k)
+					draw_line(Vector2(x, s * 0.9), Vector2(x + (k - 1.5) * s * 0.06, s * 0.1), col, 2.5)
+				draw_rect(Rect2(s * 0.24, s * 0.5, s * 0.56, s * 0.1), dark)
 			&"resin", &"honey", &"mushroom", &"ice":
 				# T76: Zusatzstoff als Tropfen/Kristall (Kreis mit Glanzpunkt)
 				draw_circle(Vector2(s * 0.5, s * 0.55), s * 0.34, col)

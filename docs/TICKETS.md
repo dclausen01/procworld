@@ -6937,3 +6937,25 @@ Speichern/Laden; in (1,0) im Wasser abgelehnt, an Land: Wirbel **1,517 s**, Anku
 (1,50 m vor dem Ring); Abklingzeit nach 30 s abgelehnt („30 s" im Gepäck), nach 61 s erlaubt; im Kampf abgelehnt;
 Bildzeit mit 10 Steinen +0,70 % → je Stein **0,07 %** (Rauschen aus/aus −1,7 %). Renders `140_heimstein`, `141_wirbel`.
 Tests: T33 Rezeptzahl 42, T36 Zimmermannsplan um den Heimstein ergänzt.
+
+### T191 — erledigt (27.11.2026): Wasser als Material, kein Durst
+
+Neues Modul `scripts/water.gd` (WaterSkin). **Wasserschlauch** im Gepäck (Material `water`, höchstens 3, Tropfen-Symbol,
+Zeile „Wasser n/3“ nur mit Inhalt). **Füllen** mit E: am **See** (Süßwasser, Blick aufs Wasser bis 2,8 m; nicht am Meer), im
+Winter durch ein **Loch im Eis**, am **Brunnen/an der Zisterne** (Rezept-ids `well`/`cistern`, kommen mit T190); ein E füllt
+bis 3. Das Seeangebot ist „schwach“ (`Interact`: verliert gegen jedes Angebot mit Ort, z. B. Boot oder Ernten am Ufer).
+**Verarbeiten** (Tab-Menü, neuer Bereich, überall wie die Pfeile): Gerben (Wolfsfell + 1 Wasser → 1 Leder), Eintopf
+(1 Wasser + 1 Pilz + 1 Honig → 1 Eintopf), Lehm anrühren (2 Wasser + 2 Stein → 1 Lehm), Flachs rösten (3 Faser + 1 Wasser →
+2 **Röstflachs** — eigener Name, weil „Flachs“ beim Pony-Füttern schon 1 Faser heißt). **Eintopf** im Gepäck „Essen“:
+`Vitals.heal_over` gibt 4 Viertel im Abstand von 5 s (nicht sofort), neben dem normalen Nachwachsen; bei vollen Herzen
+und während der Wirkung abgelehnt; die laufende Wirkung steht im Spielstand (`heal`). **Kein Durst**: kein Zähler, keine
+Meldung, keine Tempobremse, nichts im F1. `world.save_dict()` liefert den Spielstand (save_game und Prüfstände).
+
+Messung `tools/water_material_check.sh` (Seed 1337, kleine Welt, 27 Seen): am Seeufer Hinweis „Wasser schoepfen (0/3)“,
+E → 3; voll kein Angebot; bei 1/3 wieder auf 3; zugefroren „Loch ins Eis hacken“ → 3; Boot-Angebot am Ufer gewinnt; am
+Meer kein Angebot; Brunnen/Zisterne als Vorprüfung (eingesetzter Bauteil-Eintrag) → 3. Die vier Rezepte über die Knöpfe
+mit genauem Abzug/Ergebnis, ohne Wolfsfell gesperrt („Fehlt: Wolfsfell 1“). Eintopf gegen Kontrolle ohne Eintopf: +0 bei
+0,5/4,9 s, +1/+2/+3 bei 5,1/10,1/15,1 s, +4 bei 20,1 s, danach +4 bleibend. Speichern/Laden (Text-Rundreise): Wasser,
+Leder, Lehm, Röstflachs und ein halb gewirkter Eintopf (2 Viertel offen) bleiben. Gegenprobe 10 min Spielzeit mit
+laufender Welt: einzige Meldung „Spielstand geladen“, Sprint 9,2839 / 9,2839 m/s, Herzen voll, Wasser 3. Render
+`144_wasser_tab`.

@@ -4,7 +4,7 @@ extends SceneTree
 ## dazu Boot und Flugdrache im Gepaeck.
 ## Modus "messen" (Argument -- messen): nur die Hoehe des Inventar-Inhalts (_inv_box) ausgeben - laeuft unveraendert auch gegen den alten Stand
 ## (tab_layout_check.sh, Worktree), daraus der Vergleich "Panelhoehe <= 92 % des alten Stands".
-## Sonst: Materialblock <= 3 Reihen (volle Liste mit 12 Eintraegen <= 4 Reihen), 4 Trennlinien per Pixelprobe (Spalte gescrollt, Linien je
+## Sonst: Materialblock <= 3 Reihen (volle Liste mit 12 Eintraegen <= 4 Reihen), 5 Trennlinien (T191: Verarbeiten) per Pixelprobe (Spalte gescrollt, Linien je
 ## Inhaltshoehe vereinigt), Ueberschriften sichtbar, 0 Ueberlappung Text/Linie, kein abgeschnittener Text (gemessene Textbreite <= Breite, kein "...",
 ## innerhalb der Spalte), Gepaeck-Knoepfe wirken (Drache auslegen, Boot ins Wasser), Tab/Esc/Ziffern, Scrollen. Render 134_tab_neu.
 var fails := 0
@@ -158,30 +158,30 @@ func _initialize() -> void:
 	sc.scroll_vertical = 0
 	await frames(2)
 	var seps := []
-	for k in ["Materials", "Luggage", "Tools", "Finds"]:
+	for k in ["Materials", "Luggage", "Tools", "Craft", "Finds"]:
 		var s := ui._inv_box.get_node_or_null("Sep_" + k) as Control
 		if s != null:
 			seps.append(s.position.y)
 	content_lines.sort()
 	print("METRIC trennlinien: per Pixelprobe %d gefunden bei Inhalts-y %s; Knoten Sep_* bei %s" % [content_lines.size(), str(content_lines.map(func(v): return int(v))), str(seps.map(func(v): return int(v)))])
-	var match_all := content_lines.size() == 4 and seps.size() == 4
+	var match_all := content_lines.size() == 5 and seps.size() == 5
 	for i in mini(content_lines.size(), seps.size()):
 		match_all = match_all and absf(float(content_lines[i]) - float(seps[i])) <= 2.0
-	check("4 Trennlinien per Pixelprobe gefunden (an den Blockgrenzen)", match_all, "%d" % content_lines.size())
+	check("5 Trennlinien (T191: dazu Verarbeiten) per Pixelprobe gefunden (an den Blockgrenzen)", match_all, "%d" % content_lines.size())
 	var heads := []
-	for k in ["Head_Materials", "LuggageHead", "ToolsHead", "Head_Finds"]:
+	for k in ["Head_Materials", "LuggageHead", "ToolsHead", "CraftHead", "Head_Finds"]:
 		var hl := ui._inv_box.find_child(k, true, false) as Label
 		heads.append("%s '%s'" % [k, hl.text if hl != null else "-"])
 	var heads_ok := heads.all(func(t): return not t.ends_with("'-'"))
 	var overlap := 0
 	for l in ui._inv_box.find_children("*", "Label", true, false):
 		var lr := (l as Control).get_global_rect()
-		for k in ["Materials", "Luggage", "Tools", "Finds"]:
+		for k in ["Materials", "Luggage", "Tools", "Craft", "Finds"]:
 			var s := ui._inv_box.get_node_or_null("Sep_" + k) as Control
 			if s != null and lr.intersects(s.get_global_rect()):
 				overlap += 1
 	print("METRIC ueberschriften: %s; Ueberlappung Text/Linie %d" % [", ".join(heads), overlap])
-	check("Ueberschriften Materialien/Gepaeck/Werkzeuge/Funde vorhanden, 0 Ueberlappung von Text und Linie", heads_ok and overlap == 0, "%d" % overlap)
+	check("Ueberschriften Materialien/Gepaeck/Werkzeuge/Verarbeiten/Funde vorhanden, 0 Ueberlappung von Text und Linie", heads_ok and overlap == 0, "%d" % overlap)
 	# --- kein abgeschnittener Text (feste Liste und volle Liste mit Schattenzahn, Eiskristall ...)
 	var cut1 := clipped_texts()
 	w.inventory.items.merge({&"mushroom": 2, &"ice": 5, &"shadow_tooth": 11, &"wolf_pelt": 1, &"stone_shard": 4, &"old_coin": 7}, true)

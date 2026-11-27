@@ -3,7 +3,8 @@ extends Node
 
 ## T171: Vermittler fuer "benutzen" (E / Shift+E). Jede Quelle meldet ihre Angebote ueber eine Funktion (`add_provider`), die eine Liste liefert:
 ##   {text, key: &"e" | &"shift_e", pos: Vector3 (Ort des Angebots; fehlt = Angebot ohne Ort), reach: float, act: Callable,
-##    target: Variant (gleiches Ziel = ein Hinweis fuer E und Shift+E), force: bool (gewinnt immer, z. B. Absteigen im Sattel)}
+##    target: Variant (gleiches Ziel = ein Hinweis fuer E und Shift+E), force: bool (gewinnt immer, z. B. Absteigen im Sattel),
+##    weak: bool (T191: verliert gegen jedes nicht schwache Angebot, z. B. Wasser am See gegen Boot/Ernten am Ufer)}
 ## Auswahl: nur Angebote in Reichweite (waagerecht vom Spieler) und im Blickfeld (waagerechter Winkel zur Blickrichtung der Kamera <= MAX_DEG; was weniger als
 ## UNDERFOOT m entfernt liegt, zaehlt als "steht davor" mit Winkel 0). Gewinner = kleinster Winkel, bei Gleichstand die kuerzere Entfernung. Angebote ohne Ort
 ## (Losfliegen) zaehlen nur, wenn sonst nichts da ist. Ein Hinweis am Fadenkreuz (Text des Gewinners). E fuehrt den Gewinner aus, wenn er ein E-Angebot ist,
@@ -83,6 +84,9 @@ func candidates() -> Array:
 	return out
 
 static func _better(a: Dictionary, b: Dictionary) -> bool:
+	var aw := bool(a.get("weak", false))
+	if aw != bool(b.get("weak", false)) and float((b if aw else a)["deg"]) <= MAX_DEG:   # T191: schwache Angebote (Wasser am See) verlieren gegen jedes Angebot mit Ort
+		return not aw
 	if absf(float(a["deg"]) - float(b["deg"])) > TIE_DEG:
 		return float(a["deg"]) < float(b["deg"])
 	return float(a["dist"]) < float(b["dist"])
