@@ -7004,3 +7004,29 @@ Regel:
   keine Zeile verschwindet, die vorher da war.
 - **Panelhöhe** sinkt gegenüber vorher (Zahl im Bericht), Bildzeit-Delta < 1 %;
   Render `144_baumodus_ohne_plaene`, `145_baumodus_mit_plan`.
+
+
+## T196 — Haus aus der Heimat erscheint auf der neuen Insel (Dennis, 27.11.2026, Screenshot)
+
+Dennis: „Ein Haus, das ich auf der Heimatinsel gebaut habe, wird auch auf der neuen
+Insel angezeigt — an einer unmöglichen Stelle" (mehrstöckiger Holzbau mit beleuchteten
+Fenstern, steht auf der Nachbarinsel **im Wasser** an derselben lokalen Koordinate).
+
+Befund aus dem Code: `Segments` speichert die Module je Segment korrekt
+(`segment_stash()` → `pieces` je `"i_j"`), und `segments_check` bestätigt: das Modul aus
+A ist in B **nicht** in den Daten. Es wird also **gezeichnet**, obwohl es nicht da ist —
+die Knoten der alten Module überleben den Entladen-Vorgang oder werden beim Betreten des
+neuen Segments aus einem veralteten Feld neu aufgebaut.
+
+- Erwartet: Nach dem Wechsel ist von den Modulen des alten Segments **nichts** zu sehen
+  und **nichts** zu berühren; die Module des neuen Segments stehen an ihren Stellen.
+- Abnahme `tools/segment_buildings_check.sh`:
+  - Modul in (0,0) bauen, nach (1,0) übersetzen, an derselben lokalen Stelle stehen:
+    **0 Pixel** des Hauses im Bild (Vergleich mit/ohne Blick auf die Stelle),
+    **0 Kollisionen** (Spieler läuft durch die Stelle, vorher blockiert er), Anzahl
+    Modulknoten im Szenenbaum für das neue Segment = nur dessen eigene.
+  - Gegenprobe: zurück in (0,0) → Haus wieder da (Pixel), Kollision wieder da,
+    Kisteninhalt/Lagerbonus unverändert (wie T141).
+  - Zweiter Besuch in (1,0) nach Hin- und Rückreise: weiterhin **0** Fremdmodule.
+  - Ein im neuen Segment gebautes Haus erscheint **nicht** in der Heimat (Gegenrichtung).
+  - Render `146_fremdes_haus_weg` (Blick auf die Stelle im neuen Segment).
