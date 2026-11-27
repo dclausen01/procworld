@@ -7030,3 +7030,41 @@ neuen Segments aus einem veralteten Feld neu aufgebaut.
   - Zweiter Besuch in (1,0) nach Hin- und Rückreise: weiterhin **0** Fremdmodule.
   - Ein im neuen Segment gebautes Haus erscheint **nicht** in der Heimat (Gegenrichtung).
   - Render `146_fremdes_haus_weg` (Blick auf die Stelle im neuen Segment).
+
+
+## T197 — Rauchfahnen ausdünnen und bei Nacht nicht leuchten (Dennis, 27.11.2026, Screenshot)
+
+Dennis: Die Rauchfahne der Werkstatt ist **viel zu massiv** — bitte ausdünnen und bei
+Nacht **weniger leuchtend**.
+
+Befund: Es gibt **zwei** Fahnen mit denselben Vorgaben (`smoke_plume.gd`): die
+Werkstatt-Fahne (T177) und die **Kamin-Fahne** des Hauses (`builder.gd:1726`, nutzt die
+Standardwerte). Beide sind heute **breiter als ein Haus**: Flockengröße 2,4 → 8,4 m,
+Höhe 18 m, 3 Schwaden × 9 Flocken, Deckkraft bis **0,8** — und der Rauchshader ist
+**unbeleuchtet** (`0.80, 0.80, 0.82`), deshalb strahlt er nachts wie eine Lampe.
+
+Im Screenshot steigt die Fahne an einem beleuchteten Holzhaus auf — das ist die
+**Kamin-Fahne**, nicht die Werkstatt. Beide werden dünner:
+
+| | Werkstatt-Fahne (T177) | Kamin-Fahne (Haus) |
+|---|---|---|
+| Höhe | 18 m → **9 m** | 18 m → **5 m** |
+| Flockengröße unten → oben | 2,4 → 8,4 m → **1,1 → 3,4 m** | → **0,5 → 1,4 m** |
+| Schwaden / Flocken | 3 × 9 → **2 × 6** | → **1 × 4** |
+| Deckkraft höchstens | 0,8 → **0,38** | → **0,26** |
+| Sichtbarkeit | bleibt bis **600 m** (Hinweis!) | nur aus der Nähe, ausblenden ab 60 m |
+
+- **Nacht:** Die Rauchfarbe wird mit der Tageshelligkeit gedämpft (Faktor **0,35** bei
+  voller Nacht, 1,0 am Tag) — kein Eigenglühen mehr, der Rauch bleibt aber sichtbar.
+  Kein Licht, kein Schatten, weiterhin unbeleuchtet (kein Nebel).
+- Bindet der Werkstatt-Fahne weiter an den Wind; das Räucherwerk (T181) bleibt unberührt.
+
+**Abnahme** `tools/smoke_thin_check.sh`:
+- Bei 20 m Abstand, gleiche Kamera: Rauchfläche der Kamin-Fahne **≤ 6 %** der Bildfläche
+  (vorher messen und im Bericht nennen), Werkstatt-Fahne bei 20 m **≤ 10 %**.
+- **Nacht:** mittlere Helligkeit der Rauchpixel **≤ 0,45** (vorher ~0,80), aber
+  mindestens **0,10 über** dem Nachthimmel daneben (noch sichtbar).
+- **Werkstatt bleibt Hinweis:** bei 600 m weiterhin **≥ 40 Pixel** über dem Horizont,
+  bei 700 m **0**; Kamin-Fahne aus 70 m **0 Pixel**.
+- Wind zieht weiter (Schwerpunkt verschiebt sich ≥ 20 px zwischen zwei Richtungen).
+- Bildzeit-Delta < 2 %; Render `147_rauch_duenn_tag`, `148_rauch_duenn_nacht`.
