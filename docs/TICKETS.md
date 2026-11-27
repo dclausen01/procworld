@@ -7142,3 +7142,30 @@ Messung `tools/segment_fauna_check.sh` (ein Client, Nacht, gleiche Messung dahei
 Ohne Spieler in (1,0) für 20 s: Schritte 611 → 611, Rechenzeit 22,8 → 22,8 ms; Steinläufer beim Wiederkommen hp 13,00 an derselben Stelle
 (0,00 m). Gates: test.sh, tree_check, alle Koop-/Segmentprüfungen grün außer `pony_hub_check` (Absteigen 0,89 m > 0,5 m) — **auch auf dem
 Stand vor T188a rot (0,76 m)**, also nicht von diesem Umbau; Hub-Tests 22/23 grün, `t153` einmal unter Last rot, allein zweimal grün.
+
+### T196 — erledigt (27.11.2026): Haus aus der Heimat auf der neuen Insel
+
+**Ursache (Koop):** nicht das Entladen. Im Einzelspiel räumt der Wechsel alle Modulknoten ab (gemessen, siehe unten). Dennis spielt mit dem Hub,
+und der alte Hub führte nur die Heimat: Beim Wiederverbinden (oder `resync`) in (1,0) setzte der Client die **Heimat-Module des Hubs** in das
+fremde Segment ein, mit Kollision. Beim nächsten Wechsel wanderten sie als Stand von (1,0) in den Zwischenspeicher und standen auch beim
+zweiten Besuch wieder da. Gegenprobe mit dem Stand vor T188a (Client 883e58f, Hub c2deb45~1): nach dem Hub-Neustart in (1,0) **3 Module,
+3 Knoten, Wand blockiert**, beim zweiten Besuch weiterhin 3. Behoben mit T188a (Client übernimmt den Hub-Stand nur fürs eigene Segment,
+`seg_state` je Segment); T196 fügt die Abnahme hinzu.
+
+Folge, die noch nachzusehen ist: Nach so einem Wiederverbinden ging auch **Bauen in (1,0)** an den alten Hub und landete dort in den
+**Heimat**-Daten (an den lokalen Koordinaten aus (1,0)). Auf dem laufenden Hub kann die Heimat also Module enthalten, die Dennis in
+(1,0) gebaut hat — vor dem Einspielen des neuen Hubs in `save.json` prüfen.
+
+Abnahme `tools/segment_buildings_check.sh` (Einzelspieler mit Bild, danach Koop mit eigenem Hub auf Port 18804):
+- Einzelspieler: Haus in (0,0) aus 8 Teilen (Werkbank, Boden, 3 Wände, Kamin mit Licht und Rauch, Fackel, Lagerkiste). Seine 32 Knoten
+  liegen auf Renderebene 20; ein eigener Viewport ohne HUD zeigt nur diese Ebene vor Schwarz:
+  | | Hauspixel | überlebende Knoten | Kollision Wand | Modulknoten |
+  |---|---|---|---|---|
+  | (0,0) vorher | 53 072 | — | ja | 8 |
+  | (1,0), gleiche lokale Stelle (Gelände 70,4 m) | **0** | **0** | nein | 0 |
+  | (0,0) zurück | 52 988 | — | ja | 8 |
+  | (1,0) zweiter Besuch | **0** | **0** | nein | 0 |
+  Zurück in (0,0): Lagerbonus 40 / 40, Holz 150 / 150 (über dem Grundlimit, hält nur dank Kiste). Gegenrichtung: Haus in (1,0)
+  54 684 px, in (0,0) an seiner Stelle **0** px, 0 Knoten, keine Kollision, Heimat weiter 8 Module. Render `renders/146_fremdes_haus_weg.png`.
+- Koop (ein Client, Hub bestätigt die Bauten): Haus mit 3 Modulen in (0,0); nach (1,0) 0 Module / 0 Knoten / keine Kollision; **Hub-Neustart
+  in (1,0) (welcome): weiterhin 0**; zurück in (0,0) 3 Module mit Kollision; zweiter Besuch in (1,0) 0.
