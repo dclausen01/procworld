@@ -6796,3 +6796,40 @@ Gepäck), die vier Rezepte mit Materialabzug und Ergebnis, Eintopf heilt 1 Herz 
 20 s** (nicht sofort, gemessen), **keine** Durst-Meldung und **keine** Tempobremse nach
 10 Minuten Spielzeit (Gegenprobe: Sprintgeschwindigkeit unverändert), alles nach
 Speichern/Laden erhalten.
+
+
+## T192 — Mehrere Heimsteine mit Auswahlmenü, Einzelreise (Dennis, 27.11.2026)
+
+- **Beliebig viele Heimsteine.** Jeder ist ein Ziel; **gebunden** wird mit demselben
+  Splitter (aus T187): einmal am Stein **E** → er steht in der Zielliste. Kein zweiter
+  Splitter nötig, kein Verbrauch.
+- **Ein Ziel → sofort springen** (wie T187). **Mehrere Ziele → Auswahlmenü** (modal,
+  wie T155): Liste der gebundenen Steine mit **Name, Segment und Entfernung**
+  („Heimstein Hütte · Heimat · 1 840 m"), Pfeiltasten + Enter, Esc bricht ab. Das
+  Menü pausiert nichts, blockt aber Bauen und Ernten wie andere Dialoge.
+- **Name:** automatisch „Heimstein <Segment> #<n>" — Umbenennen später, nicht jetzt.
+- **Reise ist Einzelreise:** jeder springt für sich; die Gruppe reist **nicht** mit.
+- Abnahme `tools/waystone_multi_check.sh`: drei Steine in drei Segmenten, alle binden,
+  Menü zeigt **3** Einträge mit richtiger Entfernung (±5 m); Auswahl springt zum
+  gewählten Stein (Position 1,5 m davor, ±0,2 m); ein Ziel → **kein** Menü, direkter
+  Sprung; Esc im Menü teleportiert nicht; Abklingzeit 60 s gilt auch hier; Bildzeit-Delta
+  < 2 %; Render `142_heimstein_menue`.
+
+## T193 — Das Boot ist kein Gatekeeper mehr (Dennis, 27.11.2026 — hebt T174/3 teilweise auf)
+
+Bisher gilt (Entscheidung 25.11.): Überfahrt **nur mit der ganzen Gruppe**. Jetzt soll
+gelten: **Spieler dürfen sich auf verschiedenen Inseln aufhalten.**
+
+- Wer im Boot sitzt, darf **allein** übersetzen. Die Zurückbleibenden bekommen eine
+  Meldung („Anna ist nach Osten gesegelt"), niemand wird mitgenommen.
+- Kein „Nicht alle sind an Bord" mehr; die Prüfung „niemand im Kampf" bleibt.
+- **Voraussetzung ist T188a** (Hub je Segment): verschiedene Spieler in verschiedenen
+  Segmenten gleichzeitig, jeder mit eigenem Kreaturen-, Ponys- und Modulstand.
+- Abnahme `tools/split_party_check.sh`: Anna segelt allein nach (1,0), Ben bleibt in
+  (0,0) stehen — beide sehen ihre eigene Insel, Annas Kreaturen sind für Ben **nicht**
+  sichtbar (0 Pixel) und umgekehrt; Ben bekommt die Meldung; Anna kann zurücksegeln und
+  findet Ben an seiner Stelle; Hub-Neustart: beide Stände bleiben.
+
+**Geänderte Reihenfolge (verbindlich):** … → T187 Heimstein → T191 Wasser → T190
+Steinmetz/Brunnen → **T188a Hub je Segment** → **T193 Boot ohne Gruppenregel** →
+**T192 mehrere Heimsteine** → T189 Pläne je Spieler.
