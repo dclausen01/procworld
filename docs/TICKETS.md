@@ -6753,3 +6753,40 @@ Freigabe: Dennis wählt (beide / nur einer / andere Ideen), dann schneide ich es
 Bau-Tickets mit Abnahme (Regen, Kollision, Begehbarkeit, Kosten, Sichtprüfung).
 
 **Reihenfolge:** T189 nach T187, T190 erst nach Dennis' Auswahl.
+
+
+### T190 — Nachtrag (27.11.2026): Kategorien freigegeben, dritte Welle vorgemerkt
+
+Dennis: Kategorien MAUERWERK und WASSER sind richtig; gebaut wird Steinmetz + Brunnenbauer.
+**Vorgemerkt für später** (nicht bauen, nur nicht vergessen): **Schmiede, Töpferei,
+Webstuhl, Stall, Garten.**
+
+## T191 — Wozu ist Wasser gut? (Dennis fragt: trinken oder verarbeiten?)
+
+Mein Vorschlag: **Wasser wird ein Material, kein Strafbalken.** Damit hat der Brunnen
+einen Zweck, ohne dass das Spiel zur Pflegeaufgabe wird.
+
+**1. Wasser tragen (Material `wasser`)**
+- Am See, am Brunnen oder an der Zisterne mit **E** füllen: ein Wasserschlauch im
+  Gepäck, **3 Einheiten**, Symbol Tropfen. Im Winter am See nur über eine Eisfläche-
+  Öffnung? Nein — **einfach**: Eis zählt auch (man hackt ein Loch, E füllt).
+- Kapazität 3, nachfüllbar; kein Verderben.
+
+**2. Verarbeitung (der eigentliche Sinn)**
+| Rezept | Zutaten | Ergebnis |
+|---|---|---|
+| **Gerben** | Wolfsfell + 1 Wasser | **Leder** (für Beuteltasche: +2 Gepäck, später Rüstung) |
+| **Eintopf** | 1 Wasser + 1 Pilz + 1 Honig | heilt **1 Herz** über 20 s (kein Sofortheilung) |
+| **Lehm anrühren** | 2 Wasser + 2 Stein | **Lehm** (später Töpferei/Lehmputz — jetzt nur Vorrat) |
+| **Flachs rösten** | 3 Faser + 1 Wasser | 2 Faser fester (später Webstuhl) |
+
+**3. Sanfter Durst (freiwillig, ohne Schaden — meine Empfehlung)**
+- Nach **6 Minuten** Anstrengung (Sprinten, Ernten, Kämpfen) erscheint einmal die
+  Meldung „Durstig — trink etwas" (Band in der Mitte, T176-Regeln).
+- Solange durstig: **Sprint 15 % langsamer**, sonst **keine** Wirkung — keine
+  Herzen, kein Tod, kein Bildschirmrand-Flackern.
+- Trinken (1 Wasser) setzt den Zähler zurück.
+- **Abschaltbar** in den F1-Einstellungen („Durst"), Standard **an**, je Spieler.
+
+**Alternativen, falls du es anders willst:** (a) nur Material, kein Durst; (c) echter
+Durstbalken mit Schaden — davon rate ich ab, das macht die Inselfahrt zur Logistik.
