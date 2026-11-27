@@ -6690,10 +6690,25 @@ Klima-Themen (nordisch, tropisch, gemäßigt) mit eigener Vegetation.
 **T188a — Hub je Segment.** `hub.py` hält Zustand je Segment: Module, Ponys, Kreaturen,
 Beute, Lebensstände. Beim Betreten eines Segments holt der Client dessen Stand; alle
 Spieler im selben Segment sehen dasselbe (auch Kämpfe). Segmente ohne Spieler werden
-nicht simuliert (kein Leerlauf), ihr Zustand bleibt gespeichert. Abnahme: zwei Clients,
-Kreatur in (1,0) — Anna trifft, Ben sieht denselben Lebensstand (Abweichung 0), und in
-(0,0) läuft dieselbe Kreatur **nicht** mit; Segmentwechsel mit 3 Clients; Hub-Neustart
-verliert keinen Segmentstand; Speicherbedarf je Segment ausgewiesen.
+nicht simuliert (kein Leerlauf), ihr Zustand bleibt gespeichert.
+
+**Befund von Dennis (27.11.2026), den die Abnahme ausdrücklich abdecken muss:** In
+fremden Segmenten **bewegen sich Kreaturen kaum, lassen sich nicht treffen und greifen
+nicht an.** Vermutlich, weil sie hub-autoritativ sind (T117/T120) und der Hub für fremde
+Segmente keine Entität kennt — dann kommen keine Stellungs- und Lebensstand-Updates,
+und Treffer werden abgelehnt.
+
+Abnahme (erweitert):
+- zwei Clients, Kreatur in (1,0): Anna trifft, Ben sieht denselben Lebensstand
+  (Abweichung 0); dieselbe Kreatur läuft in (0,0) **nicht** mit.
+- **Fremdes Segment verhält sich wie die Heimat**: Tempo (Steinläufer 3,0 m/s,
+  Schattenwolf 5,01 m/s), Aggro-Radius (Wolf 21 m nachts), Treffer zählt (Schaden,
+  Lebensstand sinkt), Gegenangriff kommt, Beute fällt — je Zahl gegen die Heimatmessung
+  aus T150–T153, Abweichung **< 5 %**.
+- ohne Spieler im Segment: keine Simulation (CPU-Zeit ~0), Zustand bleibt beim
+  Wiederkommen erhalten.
+- Segmentwechsel mit 3 Clients; Hub-Neustart verliert keinen Segmentstand;
+  Speicherbedarf je Segment ausgewiesen.
 
 **T188b — Vielfalt** (Stufen 1–4 oben). Erst wenn T188a steht, weil Varianten sonst nur
 lokal sichtbar wären.
