@@ -274,6 +274,8 @@ func _spawn_player() -> void:
 	add_child(cheat)
 	if not pending_save.is_empty():
 		finds.restore(pending_save.get("announced", []))   # T156: Gemeldetes bleibt gemeldet
+		if waystone != null:
+			waystone.restore(pending_save.get("waystone", {}))   # T187
 		var live := Savegame.live_view(pending_save, segments, pois.taken)   # T174 Etappe 3: andere Segmente in die Ablage, das laufende nach oben
 		var err := Savegame.apply(live, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
 		vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)   # T93: gespeicherte Position kann weit vom Spawn liegen
@@ -566,6 +568,8 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	minimap.ruins = ruins
 
 func _wire_fauna() -> void:
+	if waystone != null:
+		waystone.creatures = creatures   # T187: Kampf-Abfrage gegen die Kreaturen des aktuellen Segments
 	if hub != null:   # T174 Etappe 3: Koop - neue Tiere wieder an den Hub binden; geteilt wird nur die Heimat, anderswo laufen sie lokal
 		var home := segments.cur == Vector2i.ZERO and hub.online
 		creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": i, "dmg": dmg}))
@@ -710,6 +714,7 @@ var _finds_t := 0.0
 var _finds_summits: Array = []
 var summit: SummitSecret
 var windstone: SummitSecret
+var waystone: Waystone   ## T187
 var wind_gauge: WindGauge
 var scope: Scope
 
@@ -840,6 +845,15 @@ func _setup_summit() -> void:
 	scope.secret2 = windstone
 	add_child(scope)
 	scope.setup(_hud_layer)
+	waystone = Waystone.new()   # T187: Heimkehr-Stein (Splitter, Binden, Heimsprung)
+	waystone.player = player
+	waystone.builder = builder
+	waystone.inventory = inventory
+	waystone.segments = segments
+	waystone.creatures = creatures
+	waystone.online = func() -> bool: return hub != null and hub.online
+	waystone.notice.connect(_toast)
+	add_child(waystone)
 	summit.picked.connect(func():
 		_toast("Ein Fernrohr! Taste R haelt es vors Auge.")
 		finds.announce("fernrohr", "Fernrohr gefunden"))
@@ -854,6 +868,7 @@ func _setup_summit() -> void:
 	glider.setup(_hud_layer)
 	glider.notice.connect(_toast)
 	glider.crashed.connect(_on_faint)
+	ui.waystone = waystone   # T187: Heimkehr im Gepaeck
 	ui.glider = glider   # T173: Gepaeck im Tab-Menue   # Absturz = Ohnmacht wie sonst, der Drachen bleibt an der Stelle, kein Materialverlust
 	pony_interact = PonyInteract.new()   # T131: Fuettern (nach dem Glider angelegt: bekommt E zuerst)
 	pony_interact.name = "PonyInteract"
@@ -871,9 +886,9 @@ func _setup_summit() -> void:
 	interact.camera = player.camera
 	add_child(interact)
 	interact.setup(_hud_layer)
-	for f in [pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, _aim_offers]:
+	for f in [pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, waystone.offers, _aim_offers]:
 		interact.add_provider(f)
-	for n in [pony_interact, boats, glider, loot, pois, summit, windstone, gathering, builder]:
+	for n in [pony_interact, boats, glider, loot, pois, summit, windstone, waystone, gathering, builder]:
 		n.mediated = true   # ihre eigene E-Behandlung schweigt, E vergibt nur noch der Vermittler
 
 ## T171: Angebote unter dem Fadenkreuz (Blickstrahl wie bisher, Aim.resolve): Ernten, Bienenkorb, Tuer, Bett.
@@ -1100,6 +1115,8 @@ func save_game(upload := true) -> bool:
 	if segments != null:
 		d = Savegame.add_segments(d, segments, pois.taken)   # T174 Etappe 3: Heimat oben, alle anderen Archipele unter "segments"
 	d["announced"] = finds.to_list() if finds != null else []   # T156
+	if waystone != null:
+		d["waystone"] = waystone.to_dict()   # T187: Bindung und Abklingzeit
 	var ok := Savegame.write(d, _local_save_path())
 	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
 	if link != null:

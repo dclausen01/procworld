@@ -413,6 +413,19 @@ const ALL := [
 		"boxes": [{"c": Vector3(0, 0, 0.03), "s": Vector3(0.6, 0.6, 0.06)}, {"c": Vector3(0, 0, 0.16), "s": Vector3(0.28, 0.28, 0.2)}],
 	},
 	{
+		# T187: Heimkehr-Stein - flacher Steinring (2 x 2 m) mit den drei Beutestuecken aus T166, in der Mitte eine Spirale, die langsam glimmt (Waystone).
+		# Mit dem Zimmermannsplan baubar; Splitter, Binden und Heimsprung macht der Knoten Waystone.
+		"id": &"waystone", "name": "Heimkehr-Stein", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "waystone": true,
+		"cost": {&"wolf_pelt": 1, &"shadow_tooth": 1, &"stone_shard": 1, &"stone": 6}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.55, 0.55, 0.58),
+		"boxes": [
+			{"c": Vector3(0, 0.1, 0), "s": Vector3(2.0, 0.2, 2.0)},
+			{"c": Vector3(0, 0.3, -0.72), "s": Vector3(0.3, 0.2, 0.3), "color": Color(0.90, 0.88, 0.80)},   # Schattenzahn
+			{"c": Vector3(0.62, 0.3, 0.36), "s": Vector3(0.34, 0.16, 0.34), "color": Color(0.36, 0.35, 0.42)},   # Wolfsfell
+			{"c": Vector3(-0.62, 0.3, 0.36), "s": Vector3(0.26, 0.22, 0.26), "color": Color(0.62, 0.62, 0.66)},   # Steinsplitter
+			{"c": Vector3(0, 0.45, 0), "s": Vector3(0.22, 0.5, 0.22), "emit": true},   # Spirale (glimmt langsam)
+		],
+	},
+	{
 		"id": &"incense", "name": "Raeucherwerk", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"shadow_tooth": 1, &"wood": 1}, "unlock": {"art": &"trophaee"}, "color": Color(0.46, 0.44, 0.40), "incense": true,
 		"boxes": [{"c": Vector3(0, 0.06, 0), "s": Vector3(0.32, 0.12, 0.32)}, {"c": Vector3(0, 0.3, 0), "s": Vector3(0.04, 0.36, 0.04)}, {"c": Vector3(0, 0.5, 0), "s": Vector3(0.06, 0.05, 0.06), "emit": true}],

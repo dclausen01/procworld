@@ -63,7 +63,7 @@ func has_scope() -> bool:
 	return inventory != null and inventory.count(SummitSecret.ITEM) > 0
 
 func wants_aim() -> bool:
-	return has_scope() and Input.is_physical_key_pressed(KEY_R) and not builder.active and not player.ui_blocked
+	return has_scope() and Input.is_physical_key_pressed(KEY_R) and not Input.is_physical_key_pressed(KEY_SHIFT) and not builder.active and not player.ui_blocked   # T187: Shift+R ist der Heimsprung
 
 ## Entfernung bis zum Gelaende (oder Bau) entlang des Blicks; -1 = nichts bis MAX_RANGE.
 func ray_distance() -> float:

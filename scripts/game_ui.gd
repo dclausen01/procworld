@@ -9,7 +9,7 @@ extends Control
 const SLOTS := 9
 const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber", &"wax"]
 const MAT_NAMES := {&"arrow": "Pfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall",
-	&"shadow_tooth": "Schattenzahn", &"wolf_pelt": "Wolfsfell", &"stone_shard": "Steinsplitter", &"old_coin": "Alte Muenze", &"rock_heart": "Felsenherz"}
+	&"waystone_shard": "Heimstein-Splitter", &"shadow_tooth": "Schattenzahn", &"wolf_pelt": "Wolfsfell", &"stone_shard": "Steinsplitter", &"old_coin": "Alte Muenze", &"rock_heart": "Felsenherz"}
 ## T76: Zusatzstoffe, im Panel getrennt von Holz/Stein/Faser (nur mit Bestand). T166: dazu die Beute der Gegner.
 const SEASONAL_MATS: Array[StringName] = [&"resin", &"honey", &"mushroom", &"ice", &"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart"]
 const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30), &"wax": Color(0.95, 0.80, 0.30), &"resin": Color(0.85, 0.55, 0.15), &"honey": Color(1.0, 0.72, 0.10), &"mushroom": Color(0.72, 0.45, 0.30), &"ice": Color(0.65, 0.88, 1.0),
@@ -33,6 +33,7 @@ var gathering: Gathering
 var hand: HandTool    ## optional (T59): Handplatz
 var boats: Boats      ## optional (T105): getragenes Boot im Bereich Gepaeck
 var glider: Glider   ## T173: Flugdrache im Gepaeck (Auslegen)
+var waystone: Waystone   ## T187: Heimstein-Splitter im Gepaeck (Heimkehr)
 var vitals: Vitals    ## optional (T60): Herzen
 var _hearts: Control
 var _hand_label: Label
@@ -437,6 +438,10 @@ func flash(msg: String) -> void:
 func _process(delta: float) -> void:
 	if panel_open:
 		update_sticky()
+		if waystone != null and _inv_box != null:   # T187: Abklingzeit im Gepaeck laufend
+			var ws := _inv_box.find_child("LuggageState_waystone", true, false) as Label
+			if ws != null:
+				ws.text = waystone.status_text()
 	if _hint != null:
 		_hint.visible = PlayerSettings.get_bool("hud_hints")   # T157-Ergaenzung: wirkt sofort
 	if _flash_t > 0.0:
@@ -477,7 +482,7 @@ func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
-	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried)]   # T173: Flugdrache im Gepaeck; T174: Segel
+	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0]   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
 	var locks := ""
 	var ctx := _ctx()
 	for r in Recipes.list():
@@ -633,7 +638,8 @@ func _build_luggage_block() -> void:
 	head.name = "LuggageHead"
 	var has_boat := boats != null and boats.carried >= 0
 	var has_glider := glider != null and inventory.count(Glider.ITEM) > 0 and not glider.player.gliding   # T173
-	if not has_boat and not has_glider:
+	var has_shard := waystone != null and waystone.has_shard()   # T187
+	if not has_boat and not has_glider and not has_shard:
 		var none := Label.new()
 		none.name = "LuggageEmpty"
 		none.text = "Nichts getragen"
@@ -641,6 +647,12 @@ func _build_luggage_block() -> void:
 		_inv_box.add_child(none)
 		return
 	var n := 0
+	if has_shard:   # T187: Heimkehr (Zustand bereit / 42 s / Kein Heimstein gebunden wird laufend nachgefuehrt)
+		var hbtn := _row_button("LuggageBtn_waystone", "Heimkehr", func():
+			if waystone.start_jump() == "":
+				close_panel())
+		_inv_box.add_child(_item_row("Luggage_waystone", "H", Color(0.70, 0.55, 0.95), "Heimstein-Splitter", waystone.status_text(), [hbtn], n, "LuggageState_waystone"))
+		n += 1
 	if has_glider:
 		var gbtn := _row_button("LuggageBtn_glider", "Auslegen", _on_place_glider)
 		_inv_box.add_child(_item_row("Luggage_glider", "D", Color(0.55, 0.75, 0.95), "Flugdrache", "", [gbtn], n))

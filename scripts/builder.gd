@@ -1536,6 +1536,7 @@ func hud_text() -> String:
 func _cost_text(miss: Dictionary) -> String:
 	var names := {&"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs"}
 	names.merge(Seasons.SEASONAL_NAMES)   # T76
+	names.merge(GameUi.MAT_NAMES)   # T187: auch die Beute (Wolfsfell, Schattenzahn, Steinsplitter ...) - seit T166 stand dort der Bezeichner (wolf_pelt)
 	var parts: Array[String] = []
 	for m: StringName in miss:
 		parts.append("%s %d%s" % [names.get(m, str(m)), miss[m], Seasons.season_note(m)])

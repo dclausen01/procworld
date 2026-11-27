@@ -2589,7 +2589,7 @@ func _test_quest_end_to_end() -> void:
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 41, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())   # T166: 31 + 5 Trophaeen-Module; T180: + 5 Steinteile
+	_expect(Recipes.list().size() == 42, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())   # T166: 31 + 5 Trophaeen-Module; T180: + 5 Steinteile; T187: Heimkehr-Stein
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -3337,7 +3337,7 @@ func _test_fundstufe_logic() -> void:
 		if u.get("art") == &"fundstueck":
 			(by_fund[u["id"]] as Array).append(r["id"])
 			_expect(Recipes.valid(r), "T36: Rezept %s ungueltig" % r["id"])
-	_expect(by_fund[_PLAN] == [&"towerwall", &"slateroof", &"slateridge", &"stonepost", &"crenel", &"archwindow", &"stonestep", &"glider"] and by_fund[_KISTE] == [&"timberwall", &"slantwall"] and by_fund[&"zimmermannsplan"] == [&"stairs", &"resintorch", &"honeycandle", &"herbbed", &"bed", &"chest", &"fireplace"] and by_fund[&"verwitterte_karte"] == [&"boat", &"icelamp"], "T36: Zuordnung %s" % str(by_fund))
+	_expect(by_fund[_PLAN] == [&"towerwall", &"slateroof", &"slateridge", &"stonepost", &"crenel", &"archwindow", &"stonestep", &"glider"] and by_fund[_KISTE] == [&"timberwall", &"slantwall"] and by_fund[&"zimmermannsplan"] == [&"stairs", &"resintorch", &"honeycandle", &"herbbed", &"bed", &"chest", &"fireplace", &"waystone"] and by_fund[&"verwitterte_karte"] == [&"boat", &"icelamp"], "T36: Zuordnung %s" % str(by_fund))
 	_expect(Recipes.find(&"towerwall")["name"] == "Steinturm-Wand" and Recipes.find(&"slateroof")["name"] == "Schieferdach" and Recipes.find(&"timberwall")["name"] == "Fachwerkwand" and Recipes.find(&"slantwall")["name"] == "Schraege Wand", "T36: Namen")
 	_expect(Recipes.height(Recipes.find(&"towerwall")) == 5.0 and Recipes.find(&"slantwall")["shape"] == &"slope" and Recipes.find(&"slantwall")["place"] == &"wall" and Recipes.find(&"slateroof")["place"] == &"floor", "T36: Geometrie-Daten")
 	var tw := Recipes.find(&"timberwall")

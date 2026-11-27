@@ -6913,3 +6913,27 @@ Scheibe selbst ist strukturell identisch) — gemeldet, nicht Teil der Drei-Wän
 Plätzen weichen schon Holz gegen Holz die obersten Zeilen ab (71–100 Pixel, Gelände/Licht) — deshalb der Vergleich am
 selben Platz. Regen 0 nasse Zellen (alle vier), kein Durchgehen (alle vier), Turm mittig und 5,00 m, alter Stand ohne
 Wandart → Holz. Render `143_fenster_drei`.
+
+### T187 — erledigt (27.11.2026): Heimkehr-Stein
+
+Rezept `waystone` (Kosten 1 Wolfsfell, 1 Schattenzahn, 1 Steinsplitter, 6 Stein; Zimmermannsplan): flacher Steinring 2 × 2 m
+mit den drei Beutestücken, in der Mitte eine Spirale, die langsam glimmt (Emission 0,6–1,4, Periode ~5 s). Neuer Knoten
+`Waystone`: E am Stein → Splitter herstellen (1 Schattenzahn, 2 Faser, 1 Holz; einmalig, liegt im Gepäck), dann binden.
+Heimsprung per **Shift+R** oder „Heimkehr" im Tab-Gepäck (Zustand bereit / 42 s / Kein Heimstein gebunden, laufend
+nachgeführt): 1,5 s Wirbel (24 bunte Flocken, die sich nach oben zusammenziehen; man steht still), dann 1,5 m vor dem
+Steinring (Vorderseite), Blick zum Stein; liegt der Stein in einem anderen Segment, wechselt der Sprung dorthin
+(`Segments.switch_to`). Abgelehnt mit Meldung: ohne Splitter, ohne Bindung („Kein Heimstein gebunden"), in der
+Abklingzeit (60 s), im Wasser, im Sattel/Boot/Flug, im Baumodus, im Kampf (jagende Kreatur ≤ 30 m, wie die Überfahrt-
+Regel des Hubs), Stein abgebaut. Splitter verbraucht sich nicht. Bindung und Abklingzeit im Spielstand (`waystone`);
+die Bindung ist schon eine Liste (T192). **Koop:** im selben Segment springt nur der Auslöser; über Segmente ist der
+Sprung im Koop vorerst gesperrt („Im Koop springt der Heimstein nur im selben Archipel") — das löst erst T188a/T193
+(bis dahin wechselt die Gruppe nur gemeinsam). Fernrohr reagiert nicht mehr auf Shift+R. Spickzettel: Shift+R und ein
+Hinweis zu „Kein Heimstein gebunden".
+Nebenbei behoben: die Bau-Meldung „Fehlt: …" nannte Beute seit T166 mit dem Bezeichner („wolf_pelt") — jetzt „Wolfsfell".
+
+Messung `tools/waystone_check.sh`: ohne Wolfsfell „Fehlt: Wolfsfell 1", mit allen drei gebaut; Angebot am Stein
+„Splitter herstellen"; Splitter einmal (zweites Mal abgelehnt); ohne Bindung „Kein Heimstein gebunden"; Bindung übersteht
+Speichern/Laden; in (1,0) im Wasser abgelehnt, an Land: Wirbel **1,517 s**, Ankunft in (0,0) **0,00 m** vom Zielpunkt
+(1,50 m vor dem Ring); Abklingzeit nach 30 s abgelehnt („30 s" im Gepäck), nach 61 s erlaubt; im Kampf abgelehnt;
+Bildzeit mit 10 Steinen +0,70 % → je Stein **0,07 %** (Rauschen aus/aus −1,7 %). Renders `140_heimstein`, `141_wirbel`.
+Tests: T33 Rezeptzahl 42, T36 Zimmermannsplan um den Heimstein ergänzt.
