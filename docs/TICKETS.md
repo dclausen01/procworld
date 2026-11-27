@@ -7068,3 +7068,32 @@ Im Screenshot steigt die Fahne an einem beleuchteten Holzhaus auf — das ist di
   bei 700 m **0**; Kamin-Fahne aus 70 m **0 Pixel**.
 - Wind zieht weiter (Schwerpunkt verschiebt sich ≥ 20 px zwischen zwei Richtungen).
 - Bildzeit-Delta < 2 %; Render `147_rauch_duenn_tag`, `148_rauch_duenn_nacht`.
+
+
+## T198 — Pläne auf die ersten zwei Inseln verteilen
+
+Grundlage: `docs/design-archipel-motivation.md` (Entwurf). Heute liegen **alle**
+Fundstücke im Heimatsegment (0,0); die zweite Insel bietet damit nichts Eigenes.
+
+Verteilung (Tabelle `Funde.SEGMENT`):
+
+| Segment | Fundstücke |
+|---|---|
+| (0,0) | verwitterter_plan, alte_werkzeugkiste, bernsteinherz |
+| (1,0) | zimmermannsplan (Werkstatt), verwitterte_karte (Turm) |
+| die als dritte erschlossene Insel | Steinmetz, Brunnenbauer (aus T190) |
+
+- Fundstelle entsteht nur im zugeordneten Segment, **einmal pro Welt** (T189), am
+  passenden POI-Typ (Werkstatt/Turm/Plateau/Ruine).
+- **Kein Verlust für Bestandsspieler:** `funde` bleiben im Spielerstand; ein schon
+  gefundener Plan verschwindet nicht, weil er umverteilt wird. Ein **noch nicht**
+  gefundener Plan liegt ab jetzt in seinem neuen Segment — der Quest-Hinweis (T136)
+  zeigt dorthin, nicht mehr in die alte Richtung.
+- Im Heimatsegment darf **keine leere Werkstatt/Turm-Ruine** zurückbleiben, wenn der Plan
+  umzieht: entweder die Stelle entfällt oder sie wird zur Kulisse ohne Fundstück.
+- Der Rauch der Werkstatt (T177) und der Hinweis am Turm folgen der neuen Lage.
+- Abnahme `tools/fund_segments_check.sh`: für die Segmente (0,0) und (1,0) je die Liste
+  der Fundstellen mit Typ und Zahl (Soll aus der Tabelle); in (0,0) **kein**
+  Zimmermannsplan und **kein** Turm-Fundstück mehr; in (1,0) je genau eines; Bestands-
+  spielstand mit drei gefundenen Plänen lädt unverändert (Sichtbarkeit im Menü, T195);
+  Quest-Hinweis nennt die neue Richtung (Distanz ±5 m); Rauch steht in (1,0).
