@@ -6576,3 +6576,103 @@ hinauf: Endhöhe Obergeschoss ±0,000 m; Gegenprobe ohne Treppe: 3,25 m in einem
 Render `136_treppe_abstieg` (Schacht von oben; die Spielerfigur selbst ist in der Ich-Sicht nicht sichtbar).
 tower_check grün (alle drei Geschosse zu Fuß). test.sh: T106 erwartete im Loch neben der Treppe einen freien Fall
 in 2 s — jetzt sinkt man dort mit höchstens 1,5 m/s (4 s Zeit, Geschwindigkeit geprüft).
+
+
+# M32 — Karte ohne Welt-Rand, Boot ohne Leuchten, Teleporter, Vielfalt (Dennis, 27.11.2026)
+
+## T185 — Karte zieht mit: kein „Rand der Welt" mehr, Meer ohne Schraffur
+
+Dennis segelt zur Nachbarinsel (Screenshot): In der Karte ist das **Meer schraffiert**
+und die **erste Insel scharf mit „Rand der Welt" umrundet** — das stimmt nicht mehr,
+seit es Nachbar-Segmente gibt.
+
+- Die Schraffur und die Beschriftung erscheinen **nur am tatsächlichen äußeren Limit**
+  (Ende des Segmentgitters, das der Spielstand kennt) — nicht an jeder Segmentkante.
+- Innerhalb des Gitters: **kein** „Rand der Welt", das Meer bleibt unschraffiert und
+  geht in die Nachbarfelder über.
+- Nachbarfelder: blasse Umrisse wie in der Übersicht (T174/3), ohne Aufdeckung.
+- Die Aufdeckung des aktuellen Segments bleibt exakt wie sie ist (keine Rückschritte).
+- Abnahme `tools/map_segment_check.sh`: Segmente (0,0) und (1,0) — in (0,0) **0**
+  Schraffur-Pixel an der Kante zu (1,0) und **0** „Rand der Welt"-Text dort; an der
+  wahren Außengrenze (z. B. (2,0)) bleibt beides vorhanden (Gegenprobe, Zahlen im
+  Bericht); nach dem Übersetzen zeigt die Karte die neue Insel im gleichen Maßstab;
+  Render `137_karte_archipel`.
+
+## T186 — Boot leuchtet bunt in fremden Gewässern
+
+Dennis: Beim Segeln in die Gewässer der neuen Insel wird das **Boot bunt leuchtend**
+(Screenshot bei Nacht: Mast, Segel und Rumpf heben sich grell ab).
+
+**Verdacht:** Das Boot trägt `PieceMaterial` (T79) und wird beim Segmentwechsel mit den
+gehaltenen Materialien des alten Segments neu gebunden; nach dem Wechsel zeigt es die
+falsche Textur/Atlas-Palette (bunt statt Holz). Kein Emissionswert im Boot selbst
+(`boats.gd` setzt kein `emission`).
+
+- Erwartet: Das Boot sieht **vor und nach** dem Übersetzen exakt gleich aus — gleiche
+  Farben, gleiche Helligkeit, kein Leuchten bei Tag und bei Nacht.
+- Abnahme `tools/boat_look_check.sh`: Bild des Bootes aus fester Kamera **vor dem
+  Wechsel** und **danach** (gleiche Tageszeit, gleicher Blickwinkel): mittlere
+  Farbabweichung **< 2 %**, kein Pixel mit Sättigung über dem Vorher-Maximum;
+  Gegenprobe: ein frisch gebautes Boot im neuen Segment sieht genauso aus (drei Boote
+  im Vergleich). Bei Tag **und** bei Nacht messen.
+- Render `138_boot_diesseits`, `139_boot_jenseits`.
+
+## T187 — Heimkehr-Stein: Teleporter aus drei Beutestücken (Entwurf zur Freigabe)
+
+Idee von Dennis: Die drei Deko-Stücke aus den Gegnern zu einem **Teleporter** verbauen,
+mit dem man von jeder Insel in einem Sprung nach Hause kommt.
+
+**Vorschlag (kein neues System, nutzt Vorhandenes):**
+
+1. **Heimkehr-Stein** (Bauwerk, frei platzierbar, nur auf festem Boden):
+   Kosten **1× Wolfsfell + 1× Schattenzahn + 1× Steinsplitter + 6 Stein** — die drei
+   Trophäen aus T166. Baubar nur mit dem Zimmermannsplan (Stufe BAUEN).
+   Aussehen: flacher Steinkreis (2 × 2 m) mit drei eingesetzten Beutestücken, in der
+   Mitte eine gedrehte Spirale, die **langsam** glimmt (kein Leuchtfeuer).
+2. **Splitter** (Gepäckstück, herstellbar am Heimkehr-Stein): **1× Schattenzahn +
+   2 Faser + 1 Holz**. Einmal herstellbar, liegt danach im Gepäck.
+3. **Binden:** Mit dem Splitter am Heimkehr-Stein **E** → „Splitter an den Heimstein
+   gebunden" (einmalig; der Stein merkt sich die Bindung im Spielstand).
+4. **Zurückspringen:** Im Gepäck (Tab) oder per **Shift+R** (frei, nicht im Baumodus):
+   **1,5 s Wirbel** (bunte Spirale, zieht nach oben zusammen), dann steht man 1,5 m vor
+   dem Stein — **nur** wenn man den Splitter trägt, der Stein existiert und man **nicht
+   im Kampf** ist und **nicht im Wasser schwimmt**.
+5. **Grenzen:** Abklingzeit **60 s** (Anzeige im Gepäck: „bereit / 42 s"), funktioniert
+   **über Segmente hinweg** (das ist der Sinn), im Koop nur für den Auslöser; der
+   Splitter verbraucht sich **nicht** (sonst wäre die Heimkehr eine Strafe).
+6. **Wenn kein Heimstein gebunden ist:** Meldung „Kein Heimstein gebunden" — kein
+   Teleport, kein Verbrauch.
+
+**Abnahme** `tools/waystone_check.sh`: Bau nur mit allen drei Trophäen (Gegenprobe:
+fehlt eine → „Fundstueck fehlt"? nein: Meldung mit dem fehlenden Stück); Splitter
+herstellen und binden; von Segment (1,0) aus zurückspringen → Position 1,5 m vor dem
+Stein in (0,0) ±0,2 m, Dauer der Wirbel-Animation 1,5 s ±0,2; Abklingzeit greift
+(zweiter Versuch bei 30 s abgelehnt, bei 61 s erlaubt); ohne Bindung abgelehnt; im
+Kampf abgelehnt; Bildzeit-Delta **< 2 %**; Render `140_heimstein` und
+`141_wirbel`.
+
+## T188 — Jedes Archipel ein wenig anders (Vorplanung, noch nicht bauen)
+
+Dennis: Neue Archipgele sollen sich „automatisch" unterscheiden — andere Gegnerformen,
+-andere Farben, etwas anderes Verhalten, leicht verschobene Texturen; dazu die
+Klima-Themen (nordisch, tropisch, gemäßigt) mit eigener Vegetation.
+
+**Vorschlag als Bauplan (Stufen, jede für sich abnehmbar):**
+1. **Klima je Segment** aus dem Segment-Seed: `nordisch | gemäßigt | tropisch`
+   (Gewichtung 30/50/20). Bestimmt Baumarten-Anteile, Blumen, Grasfarbe, Schneegrenze
+   und Wetterhäufigkeit — **vorhandene** Systeme, nur andere Parameter.
+2. **Farbverschiebung:** je Segment ein Farbton-Offset (±8° Farbton, ±6 % Sättigung) auf
+   Vegetation und Stein — gemessen als mittlere Farbdifferenz zwischen zwei Segmenten
+   (Ziel: 8–15 %, damit man es sieht, ohne dass es kitschig wird).
+3. **Gegner-Varianten:** Größe ±12 %, Beinlänge/Gangart ±15 %, zwei zusätzliche
+   Farbmuster je Typ, Angriffs-Timing ±10 % — **keine** neuen Fähigkeiten, damit die
+   Balance (T149–T161) gültig bleibt. Jede Variante deterministisch aus Segment-Seed
+   und Kreatur-Index.
+4. **Texturen:** UV-Offset je Segment (±0,25 Kachel) für Boden und Fels, damit Wände
+   nicht identisch wirken.
+5. **Ein Fallstrick, den ich vorher prüfen will:** Der Hub kennt heute nur die
+   Heimatwelt — fremde Segmente laufen lokal. Klima und Varianten sind damit rein
+   clientseitig (gut), aber **Kämpfe in fremden Segmenten sind nicht geteilt**. Das
+   muss vor Stufe 3 entschieden werden.
+
+Noch **nicht** in Arbeit; erst nach Freigabe von T187.
