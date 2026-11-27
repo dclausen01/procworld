@@ -254,3 +254,20 @@ Die Ponys selbst (Herden erzeugen, anzeigen, füttern, reiten: T130–T132) gibt
 - **Reiten exklusiv:** `pmount {i}` (≥ 5 Futter, Zutraulichkeit ≥ 0,6, ≤ 3,5 m) → `pride {i, rider}` an alle; ein zweiter bekommt „Pony ist schon besetzt". `pdismount` → `pride {i, rider: 0}`; das Pony bleibt stehen. Das Pony folgt der gemeldeten Position des Reiters; geht der Reiter, wird es frei.
 - **Im Hub-Stand:** `save.json` bekommt `"ponies"` (Heimat, Stelle, Zutraulichkeit, Futter, Raster), geschrieben höchstens alle 30 s, beim letzten Austritt und beim Beenden; nach einem Hub-Neustart kommen die Herden daraus (nicht aus dem lokalen Spielerstand).
 - **Test:** `procworld-server/tools/t134_test.py` (`PW_SIM_SPEED=10`: 120 s Ponyzeit in 12 s Wartezeit): Zutraulichkeit nach 120 s Nähe bei Anna und Ben **0,624 / 0,624**, also einmal gezählt (doppelt wären es 0,90 > Deckel 0,65); 5 Gaben → Zähler bei Ben 5; Reiter Anna, Ben „schon besetzt", Pony bei Ben an Annas Position **0,000 m**; nach dem Absteigen steigt Ben auf; Herden im Hub-Stand und nach dem Neustart in `welcome`.
+
+## Stand T188a (27.11.2026) — Hub-Zustand je Segment
+
+- **Segment** = Archipel `"i_j"` (Heimat `"0_0"`). Jeder Client ist in genau einem Segment: `join` trägt `seg: [i, j]` (fehlt = Heimat),
+  nach jedem Wechsel und beim Start in einem fremden Archipel schickt der Client `seg_enter {seg}`; auch `pos.seg` setzt das Segment.
+- **Antwort `seg_state`** (und das `welcome`): `{seg, modules, next_uid, creatures | null, ponies | null, loot: [{id, item, n, x, z, i}]}`.
+  `null` heißt wie bisher: der Client schickt `creature_init` / `pony_init` — jetzt mit `seg`.
+- **Je Segment im Hub** (`Seg`): Module (Zähler `next_uid` je Segment), Kreaturen samt Lebenspunkten, Ponys, liegende Beute, Räucherwerk.
+  Positionen, `creatures`, `ponies`, `chit`, `arrow`, `cdamage`, `loot`, `loot_gone`, `pride`, `pfeed`, `module` gehen nur an Spieler
+  desselben Segments und tragen `seg`; der Client verwirft Nachrichten eines anderen Segments (verspätet nach einem Wechsel).
+  `players` trägt je Spieler `seg`; Mitspieler in anderen Segmenten sind unsichtbar (`event: "seg"` = jemand hat gewechselt).
+- **Simulation nur mit Spielern:** Kreaturen und Ponys eines Segments ohne Spieler machen keinen Schritt (auch die Wiederkehr-Uhr der Toten
+  ruht). Log `STAT-SEG <welt> <seg>: n Spieler, n Schritte, x ms Rechenzeit`.
+- **Gespeichert** in `save.json`: Heimat wie bisher oben (`builder`, `ponies`), dazu `hub_segments[key]` mit `builder` und `ponies` (nicht Heimat),
+  `creatures` (Grunddaten + `x, z, yaw, hp`, Tote mit `st: "dead"` und Restzeit `respawn`, Wächter `awake`), `loot`, `loot_seq`.
+  Beim Beenden (SIGTERM), nach dem letzten Austritt und nach Modul-Änderungen wird geschrieben; Log `SEGMENT <welt> <seg>: ... Bytes`.
+- Die Gruppenregel der Überfahrt (T174/3) gilt weiter (fällt mit T193); der Heimstein springt im Koop weiter nur im selben Archipel (T192).

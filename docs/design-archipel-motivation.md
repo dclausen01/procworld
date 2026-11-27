@@ -52,3 +52,38 @@ Neuverteilung nicht — er bleibt in seinem Spielerstand.
   Moment „ich habe etwas gefunden, das ich noch nicht kannte" ist verbraucht.
 - **Zeitdruck** („Insel versinkt in 10 Minuten"): passt nicht zum ruhigen Erkunden, das
   Dennis gerade Spaß macht.
+
+
+## Freigaben Dennis (27.11.2026)
+
+Alle fünf Arten sind **freigegeben** (1–5). Zusätzlich:
+
+- **Segelboot muss auf der Heimatinsel baubar sein** — und die Verwitterte Karte
+  (Ruderboot) bleibt deshalb zu Hause (siehe T198, Sackgassen-Korrektur).
+- **Klima-Themen** für tropisch / nordisch / gemäßigt: eigene Überlegung nötig (siehe
+  unten).
+- **Lokale Quests je Insel**, modifizierbar, mit Belohnungen: **neuer Plan**, eine
+  **Waffe** (Schwert o. ä.) oder ein **weiteres Herz**.
+
+### Klima-Themen (Vorschlag zum Weiterdenken)
+
+| | nordisch | gemäßigt | tropisch |
+|---|---|---|---|
+| Bäume | Fichte, Birke, wenig Laub | Eiche, Buche, Mischwald | Palme, Liane, Farne, Mangrove |
+| Boden | Fels, Moos, Schnee länger | Gras, Acker, Herbstlaub | Sand, roter Lehm, dichter Dschungel |
+| Wasser | kalt, Eis im Winter länger | Seen, Flüsse | warme Lagunen, Riffe |
+| Tiere | Reh, Wolf (häufiger), Hase | wie heute | Papagei, Echse, Affe |
+| Gefahr | Kälte nachts | mild | Hitze mittags, Krankheit im Sumpf |
+| Ertrag | Beeren, Harz, Fell | Flachs, Holz, Honig | Früchte, Gewürz, Bambus |
+
+Technisch: alles **Parameter** aus dem Segment-Seed (Baumanteile, Farbton, Schneegrenze,
+Temperaturkurve) — kein neues System, siehe T188b.
+
+### Lokale Quests: Form
+
+Ein Quest gehört zur **Insel**, nicht zum Spieler: Er wird beim Betreten angeboten, ist
+beim zweiten Besuch erledigt (Zustand im Spielerstand), und die Belohnung ist einmalig.
+Belohnungsarten in der Reihenfolge, in der ich sie bauen würde:
+1. **Plan** (neue Baukategorie — wir können weitere erfinden)
+2. **Waffe** (Schwert: 3 Schaden, Reichweite 2,2 m, langsamer als die Axt)
+3. **Herz** (fünftes, sechstes … Herz — pro Insel höchstens eines, sonst wird es beliebig)

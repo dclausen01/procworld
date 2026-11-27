@@ -7079,9 +7079,17 @@ Verteilung (Tabelle `Funde.SEGMENT`):
 
 | Segment | Fundstücke |
 |---|---|
-| (0,0) | verwitterter_plan, alte_werkzeugkiste, bernsteinherz |
-| (1,0) | zimmermannsplan (Werkstatt), verwitterte_karte (Turm) |
+| (0,0) | verwitterter_plan, alte_werkzeugkiste, **verwitterte_karte (Turm)**, bernsteinherz |
+| (1,0) | zimmermannsplan (Werkstatt) |
 | die als dritte erschlossene Insel | Steinmetz, Brunnenbauer (aus T190) |
+
+**Falle, die ich beim Aufschreiben gefunden habe (26.11. bzw. 27.11.):** Die
+**Verwitterte Karte** schaltet das **Ruderboot** frei — sie ist der Schlüssel zur
+zweiten Insel. Würde sie nach (1,0) umziehen, käme man ohne Boot nicht hin und ohne sie
+kein Boot: eine Sackgasse. **Sie bleibt deshalb auf der Heimatinsel.** Damit gilt:
+Ruderboot **und Segel** sind am Heimatstrand baubar (Segel = 3 Faser + 2 Holz am
+getragenen Boot, kein weiterer Plan), die Nachbarinsel ist mit dem Boot erreichbar und
+trägt den Zimmermannsplan.
 
 - Fundstelle entsteht nur im zugeordneten Segment, **einmal pro Welt** (T189), am
   passenden POI-Typ (Werkstatt/Turm/Plateau/Ruine).
@@ -7094,6 +7102,8 @@ Verteilung (Tabelle `Funde.SEGMENT`):
 - Der Rauch der Werkstatt (T177) und der Hinweis am Turm folgen der neuen Lage.
 - Abnahme `tools/fund_segments_check.sh`: für die Segmente (0,0) und (1,0) je die Liste
   der Fundstellen mit Typ und Zahl (Soll aus der Tabelle); in (0,0) **kein**
-  Zimmermannsplan und **kein** Turm-Fundstück mehr; in (1,0) je genau eines; Bestands-
-  spielstand mit drei gefundenen Plänen lädt unverändert (Sichtbarkeit im Menü, T195);
-  Quest-Hinweis nennt die neue Richtung (Distanz ±5 m); Rauch steht in (1,0).
+  Zimmermannsplan mehr, **Turm mit Verwitterter Karte weiterhin da**; in (1,0) genau der
+  Zimmermannsplan; **Ruderboot am Heimatstrand baubar und Segel daran setzbar**
+  (Gegenprobe: Überfahrt 1,5 km möglich, 166,7 s ±10); Bestands-Spielstand mit drei
+  gefundenen Plänen lädt unverändert (Sichtbarkeit im Menü, T195); Quest-Hinweis nennt
+  die neue Richtung (Distanz ±5 m); Rauch steht in (1,0).
