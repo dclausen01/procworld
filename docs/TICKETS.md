@@ -6833,3 +6833,27 @@ gelten: **Spieler dürfen sich auf verschiedenen Inseln aufhalten.**
 **Geänderte Reihenfolge (verbindlich):** … → T187 Heimstein → T191 Wasser → T190
 Steinmetz/Brunnen → **T188a Hub je Segment** → **T193 Boot ohne Gruppenregel** →
 **T192 mehrere Heimsteine** → T189 Pläne je Spieler.
+
+
+## T194 — Fenster ziehen die Wandart mit (wie die Türrahmen, T179)
+
+Dennis: „Den Umbau für den Türrahmen müssen wir auch noch bei den Fenstern machen."
+
+Befund im Code: `builder.gd:292` führt die Wandart-Annahme in
+`FRAMED := [door, doorleaf, archwindow]` — das **einfache Fenster** (`window`,
+Stufe Werkbank, ersetzt `wall`/`stonewall`, `seals: true`) fehlt in dieser Liste und
+bleibt deshalb in jeder Wand hölzern. Das **Rundbogen-Fenster** (`archwindow`, T180)
+macht es schon richtig.
+
+- `window` in dieselbe Behandlung aufnehmen: Rahmen nimmt die Wandart an
+  (Holz / Stein / Fachwerk / Turmwand), **die Scheibe bleibt in allen Fällen gleich**
+  (gleiche Farbe, gleiche Größe, gleiche Position).
+- `seals` (Regen/Schnee) und „kein Durchgehen" bleiben unverändert; Kollisionsboxen
+  bleiben die des Rezepts (nur die Rahmenoptik ändert sich).
+- Ältere Spielstände ohne `frame`: Holz wie bisher, kein Absturz.
+- Abnahme `tools/window_frame_check.sh`: drei Wände nebeneinander (Holz, Stein,
+  Fachwerk) mit je einem Fenster → **drei verschiedene Rahmenfarben** (Abstand > 15 %
+  Helligkeit), jeder im Farbton seiner Wand; **Scheibenfläche 0 Pixel Unterschied**
+  zwischen den drei Fällen; Regen bleibt gedeckt (Abdeckungskarte: 0 nasse Zellen unter
+  dem Fenster, wie vorher); Spieler kommt nicht durch (Position vor/hinter); im
+  Turmwand-Fall (5 m) sitzt der Rahmen mittig; Render `143_fenster_drei`.
