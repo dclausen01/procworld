@@ -7169,3 +7169,32 @@ Abnahme `tools/segment_buildings_check.sh` (Einzelspieler mit Bild, danach Koop 
   54 684 px, in (0,0) an seiner Stelle **0** px, 0 Knoten, keine Kollision, Heimat weiter 8 Module. Render `renders/146_fremdes_haus_weg.png`.
 - Koop (ein Client, Hub bestätigt die Bauten): Haus mit 3 Modulen in (0,0); nach (1,0) 0 Module / 0 Knoten / keine Kollision; **Hub-Neustart
   in (1,0) (welcome): weiterhin 0**; zurück in (0,0) 3 Module mit Kollision; zweiter Besuch in (1,0) 0.
+
+### T197 — erledigt (27.11.2026): Rauchfahnen dünner, nachts gedämpft
+
+`scripts/smoke_plume.gd`: Werkstatt-Fahne nach der Tabelle (9 m hoch, 2 × 6 Flocken, 1,1 → 3,4 m, Deckkraft ≤ 0,38). Die Rauchfarbe
+folgt der Tageshelligkeit (`TimeOfDay.daylight`), voller Nacht Faktor **0,35**. Das Räucherwerk (T181) ist ausgenommen.
+**Kamin:** Er war, anders als im Befund vermutet, keine SmokePlume, sondern 28 dunkelgraue CPU-Partikel (Deckkraft 0,7).
+Jetzt ist er `SmokePlume.chimney()`: 1 × 4 Flocken, 5 m, 0,5 → 1,4 m, Deckkraft 0,26, blendet von 50 bis 60 m aus.
+Er bleibt dunkelgrau (0,40), denn hellgrau verschwand er vor dem Taghimmel ganz (0 Pixel).
+
+**Abweichungen vom Ticket** (Tabelle und Abnahme widersprachen sich, gemessen):
+- *600 m:* Mit der Tabelle allein sah man aus 600 m nur 3–5 Pixel (Soll ≥ 40). Darum wächst eine Flocke ab 150 m Abstand
+  mindestens auf 0,02 × Abstand und die Deckkraft bis 450 m auf 0,8. In der Nähe gilt die Tabelle unverändert.
+- *Nacht:* Mit Faktor 0,35 und Deckkraft 0,38 sind 0,10 über dem Nachthimmel nicht erreichbar. Geprüft wird ≥ 0,05 an der Werkstatt
+  (dem Hinweis). Der Kamin wird nur auf „leuchtet nicht“ (≤ 0,45) geprüft: dunkler Rauch vor dunklem Himmel, nur aus der Nähe.
+
+Abnahme `tools/smoke_thin_check.sh`. Gleicher Ort und gleiche Kamera, „vorher“ mit den alten Vorgaben nachgebaut:
+| | vorher | nachher | Soll |
+|---|---|---|---|
+| Kamin, Rauchfläche bei 20 m | 0,1 % (703 px) | 0,03 % (267 px) | ≤ 6 % |
+| Werkstatt, Rauchfläche bei 20 m | 9,3 % | 1,0 % | ≤ 10 % |
+| Werkstatt nachts, Rauchpixel / Himmel | 0,55 / 0,14 | 0,25 / 0,18 | ≤ 0,45 |
+| Kamin nachts, Rauchpixel / Himmel | 0,44 / 0,13 | 0,15 / 0,13 | ≤ 0,45 |
+| Werkstatt aus 600 m / 700 m | — | 67 / 0 px | ≥ 40 / 0 |
+| Kamin aus 70 m | — | 0 px | 0 |
+| Wind quer (60 m), Schwerpunkt | — | 30,2 px | ≥ 20 |
+| Bildzeit mit/ohne Fahnen | — | 1,8 % (Gegenprobe 0,5 %) | < 2 % |
+Renders `147_rauch_duenn_tag`, `148_rauch_duenn_nacht`. Die alte `smoke_check` (T177) bleibt grün: 600 m 73 px, 700 m 0.
+Ihre Windprobe auf 150 m verlangt jetzt > 30 statt > 100 Rauchpixel, weil die Fahne dünner ist. Unit-Test T69 erwartet die
+SmokePlume am Kamin.

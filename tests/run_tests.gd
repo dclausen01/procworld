@@ -5511,8 +5511,8 @@ func _test_carpenter_branch() -> void:
 	var day_e := b.light_energy(uf)
 	_expect(night_e > 0.0 and is_zero_approx(day_e), "T69: Kamin Licht nachts %.2f, tags %.2f" % [night_e, day_e])
 	_expect(is_equal_approx(night_e, 1.6) or night_e > 1.0, "T69: Kamin-Licht mindestens wie die Fackel (%.2f gegen %.2f)" % [night_e, float(Recipes.find(&"torch")["light"]["energy"])])
-	var smoke := (b._nodes[uf] as Node3D).get_node_or_null("Smoke") as CPUParticles3D
-	_expect(smoke != null and smoke.emitting and smoke.preprocess > 0.0, "T69: Rauch fehlt")
+	var smoke := (b._nodes[uf] as Node3D).get_node_or_null("Smoke") as SmokePlume   # T197: duenne Kamin-Fahne statt CPU-Partikel
+	_expect(smoke != null and smoke.puffs == 4 and smoke.alpha_max <= 0.26 and smoke.vis_end <= 60.0, "T69/T197: Rauch fehlt oder nicht duenn")
 	var fp: Vector3 = b.piece_by_uid(uf)["pos"]
 	var near := Vector3(fp.x + 1.0, fp.y, fp.z + 1.0)
 	var open_w := b.warmth_at(near)

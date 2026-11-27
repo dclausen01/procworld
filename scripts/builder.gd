@@ -1723,8 +1723,11 @@ func _spawn_node(piece: Dictionary) -> void:
 	_nodes[piece["uid"]] = n
 	if r.has("light"):
 		_apply_lamp(n, r)
-	if r.has("smoke"):
-		n.add_child(_make_smoke(r["smoke"]["c"]))
+	if r.has("smoke"):   # T197: duenne Kamin-Fahne (SmokePlume) statt der dichten CPU-Partikel
+		var cs := SmokePlume.chimney()
+		cs.weather = weather
+		cs.position = r["smoke"]["c"]
+		n.add_child(cs)
 	if r.get("incense", false):   # T181: winzige Rauchsaeule ueber der Glutspitze (Box mit "emit"), Wind aus weather
 		var sp := SmokePlume.incense()
 		sp.weather = weather
@@ -1764,45 +1767,6 @@ func _spawn_node(piece: Dictionary) -> void:
 		var target := _leaf_target(piece)
 		_leaves[piece["uid"]] = {"pivot": n.get_node("Leaf"), "angle": target}  # beim Setzen/Laden ohne Animation im Zielzustand
 		(n.get_node("Leaf") as Node3D).rotation.y = target
-
-## T69: Rauchfahne (CPU-Partikel): graue, wachsende, ausblendende Kugeln steigen auf; Vorlauf, damit sie sofort steht.
-func _make_smoke(at: Vector3) -> CPUParticles3D:
-	var sp := CPUParticles3D.new()
-	sp.name = "Smoke"
-	sp.position = at
-	sp.amount = 28
-	sp.lifetime = 5.0
-	sp.preprocess = 5.0
-	sp.local_coords = false
-	sp.direction = Vector3.UP
-	sp.spread = 10.0
-	sp.initial_velocity_min = 0.7
-	sp.initial_velocity_max = 1.1
-	sp.gravity = Vector3(0.12, 0.0, 0.0)   # leichter Wind
-	sp.scale_amount_min = 0.6
-	sp.scale_amount_max = 1.0
-	var curve := Curve.new()
-	curve.add_point(Vector2(0.0, 0.35))
-	curve.add_point(Vector2(1.0, 1.6))
-	sp.scale_amount_curve = curve
-	var grad := Gradient.new()
-	grad.colors = PackedColorArray([Color(0.22, 0.22, 0.22, 0.0), Color(0.36, 0.36, 0.37, 0.7), Color(0.45, 0.45, 0.46, 0.0)])
-	grad.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
-	sp.color_ramp = grad
-	var sm := SphereMesh.new()
-	sm.radius = 0.25
-	sm.height = 0.5
-	sm.radial_segments = 8
-	sm.rings = 4
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_color = Color(1, 1, 1, 1)
-	sm.material = mat
-	sp.mesh = sm
-	sp.emitting = true
-	return sp
 
 # ---------------------------------------------------------------- Tuerblatt (T38)
 

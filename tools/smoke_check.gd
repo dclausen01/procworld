@@ -152,7 +152,7 @@ func _initialize() -> void:
 	var rl := await plume_diff(357)
 	w.weather.wind_dir = Weather.CLOUD_DIR.normalized()
 	print("METRIC wind quer: Wind nach rechts -> Schwerpunkt x %.1f (%d Pixel), nach links -> %.1f (%d Pixel), Unterschied %.1f px" % [rr["cx"], rr["n"], rl["cx"], rl["n"], rr["cx"] - rl["cx"]])
-	check("Richtung folgt dem Wind (zwei Windrichtungen: die Fahne neigt sich zur Windseite)", rr["n"] > 100 and rl["n"] > 100 and rr["cx"] - rl["cx"] > 8.0, "%.1f px" % (rr["cx"] - rl["cx"]))
+	check("Richtung folgt dem Wind (zwei Windrichtungen: die Fahne neigt sich zur Windseite)", rr["n"] > 30 and rl["n"] > 30 and rr["cx"] - rl["cx"] > 8.0, "%.1f px" % (rr["cx"] - rl["cx"]))   # T197: duennere Fahne (vorher > 100 Pixel)
 	# --- Bildzeit mit/ohne Fahne (abwechselnde Bloecke, 600-m-Sicht)
 	view_from(Vector2(ws["pos"].x, ws["pos"].z) + d * 600.0, mid)
 	await frames(10)
