@@ -289,7 +289,7 @@ func secondary_click(uid: int) -> bool:
 ## T179: Tuer-Rahmen und Tuerblatt nehmen die Wandart an, in die sie gesetzt wurden (Feld "frame": stonewall, timberwall; leer = Holz wie bisher).
 ## Das Tuerblatt erbt die Art vom Rahmen, den es ersetzt. Nur die Rahmenboxen aendern sich (Farbe, Material, beim Fachwerk das Gefuege); der Fluegel
 ## (`leaf`) und die Kollision (Rezept-Boxen) bleiben in allen Faellen gleich.
-const FRAMED := [&"door", &"doorleaf", &"archwindow"]
+const FRAMED := [&"door", &"doorleaf", &"archwindow", &"window"]   ## T194: das einfache Fenster nimmt die Wandart ebenfalls an
 const FRAME_WALLS := [&"stonewall", &"timberwall", &"towerwall"]
 const STONE_WALLS := [&"stonewall", &"towerwall", &"archwindow"]   ## T180: tragen Zinnen
 
@@ -310,6 +310,23 @@ static func framed_recipe(r: Dictionary, frame: StringName) -> Dictionary:
 			var tw: Dictionary = Recipes.find(&"towerwall")
 			out["color"] = tw["color"]
 			(out["boxes"] as Array).append({"c": Vector3(0, 4.0, 0), "s": Vector3(4.0, 2.0, 0.5)})
+		return out
+	if r["id"] == &"window":   # T194: Rahmen in der Art der Wand; die Scheibe (glass) behaelt ihr eigenes Material, Masse und Lage; Boxen = Kollision unveraendert
+		match frame:
+			&"stonewall":
+				out["color"] = Recipes.find(&"stonewall")["color"]
+				out["material"] = PieceMaterial.STONE
+			&"towerwall":
+				out["color"] = Recipes.find(&"towerwall")["color"]
+				out["material"] = PieceMaterial.STONE
+				(out["boxes"] as Array).append({"c": Vector3(0, 4.0, 0), "s": Vector3(4.0, 2.0, 0.25)})   # Turmwand ist 5 m hoch: Stein ueber dem Fenster
+			&"timberwall":
+				var tw: Dictionary = Recipes.find(&"timberwall")
+				var plaster: Color = tw["boxes"][0]["color"]
+				out["color"] = tw["color"]   # Pfosten als dunkle Balken
+				for b: Dictionary in out["boxes"]:
+					if not b.get("glass", false) and b["s"].x > 1.0:
+						b["color"] = plaster   # Bruestung und Sturz im hellen Gefach
 		return out
 	out["leaf_material"] = PieceMaterial.kind_of(r)   # der Fluegel bleibt in Farbe und Material wie im Holzrahmen
 	if frame == &"stonewall":

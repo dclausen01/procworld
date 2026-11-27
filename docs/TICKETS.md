@@ -6895,3 +6895,21 @@ Licht über `set_hour` und Einschwingen): Eintauchtiefe gegen das **sichtbare** 
 mittlere Farbe Tag 0,99 %, Nacht **1,97 %** (knapp unter 2 %, anderer Blickwinkel); das Sättigungsmaximum eines
 Kantenpixels (0,530/0,572) wird dort nur berichtet — die Sättigungsregel gilt wie im Ticket für vorher/nachher.
 Renders `138_boot_diesseits`, `139_boot_jenseits` (mitgenommenes und frisches Boot nebeneinander).
+
+### T194 — erledigt (27.11.2026): Fenster ziehen die Wandart mit
+
+`window` steht jetzt in `Builder.FRAMED` und ersetzt zusätzlich Fachwerk- und Turmwand (`replaces`). `framed_recipe` für
+das Fenster: Stein/Turm → Farbe und Steinmaterial der Wand, im Turm ein Steinsturz bis zur Oberkante (5 m, das Fenster
+bleibt waagerecht mittig); Fachwerk → Pfosten im dunklen Balkenton, Brüstung und Sturz im hellen Gefach (gleiche Boxen
+wie im Rezept, die Kollision ändert sich nicht — nur im Turm kommt der Sturz darüber hinzu). Die Scheibe (`glass`) behält
+ihr eigenes Material, Maße und Lage. Hub: `frame` beim Ersetzen auch für `window`; `modules.json` neu exportiert.
+
+Messung `tools/window_frame_check.sh` (Fenster über `place`, Werkbank in Reichweite): Wandart '', stonewall,
+timberwall, towerwall; Sturz-Helligkeit Holz 0,353 / Stein 0,524 / Fachwerk 0,720 (kleinster Abstand 27 %), jeder
+Rahmen im Farbton seiner Wand am nächsten; Scheibe gegen dasselbe Fenster mit Holzrahmen **am selben Platz** (gleiche
+Kamera, einheitliche Fläche hinter dem Glas): Stein **0**, Fachwerk **0** Pixel; Lage/Größe/Farbe der Scheibe in allen
+vier gleich. Turm: 274 Pixel im obersten Randstreifen der Scheibe (die 2 m Stein darüber stehen im Bild daneben; die
+Scheibe selbst ist strukturell identisch) — gemeldet, nicht Teil der Drei-Wände-Abnahme. Zwischen verschiedenen
+Plätzen weichen schon Holz gegen Holz die obersten Zeilen ab (71–100 Pixel, Gelände/Licht) — deshalb der Vergleich am
+selben Platz. Regen 0 nasse Zellen (alle vier), kein Durchgehen (alle vier), Turm mittig und 5,00 m, alter Stand ohne
+Wandart → Holz. Render `143_fenster_drei`.

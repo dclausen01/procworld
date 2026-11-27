@@ -168,8 +168,8 @@ const ALL := [
 		# T57: Fenster (Stufe 1, Werkbank). Setzt sich wie eine Wand in die Wandflaeche (4 x 3 m, gleiche Oberkante: Daecher liegen auf).
 		# Rahmen (Holz) und durchsichtige Scheibe (`glass`); alle Boxen blockieren den Spieler, die Scheibe laesst den Blick frei.
 		# `seals`: deckt Regen/Schnee wie ein Dach (Abdeckungskarte, T53).
-		"id": &"window", "name": "Fenster", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "seals": true, "replaces": [&"wall", &"stonewall"],
-		"needs": "eine Wand",   # T75: setzt sich wie der Tuer-Rahmen in eine bestehende Wand und ersetzt sie
+		"id": &"window", "name": "Fenster", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "seals": true, "replaces": [&"wall", &"stonewall", &"timberwall", &"towerwall"],
+		"needs": "eine Wand",   # T75: setzt sich wie der Tuer-Rahmen in eine bestehende Wand und ersetzt sie. T194: auch Fachwerk- und Turmwand, Rahmen in deren Art
 		"cost": {&"wood": 3, &"stone": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.36, 0.20),
 		"boxes": [
 			{"c": Vector3(0, 0.45, 0), "s": Vector3(4, 0.9, 0.25)},
