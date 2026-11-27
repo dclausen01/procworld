@@ -572,14 +572,13 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 func _wire_fauna() -> void:
 	if waystone != null:
 		waystone.creatures = creatures   # T187: Kampf-Abfrage gegen die Kreaturen des aktuellen Segments
-	if hub != null:   # T174 Etappe 3: Koop - neue Tiere wieder an den Hub binden; geteilt wird nur die Heimat, anderswo laufen sie lokal
-		var home := segments.cur == Vector2i.ZERO and hub.online
+	if hub != null:   # T174 Etappe 3 / T188a: Koop - neue Tiere an den Hub binden; jedes Segment ist geteilt, der Stand kommt mit seg_state
 		creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": i, "dmg": dmg}))
 		ponies.strike_request.connect(func(i): hub.send({"t": "phit", "i": i}))
 		ponies.feed_request.connect(func(i): hub.send({"t": "pfeed", "i": i}))
-		creatures.hub_mode = home
-		ponies.hub_mode = home
-		builder.net_active = home
+		creatures.hub_mode = false   # bis der Stand des Segments da ist (seg_state), laeuft die lokale KI
+		ponies.hub_mode = false
+		builder.net_active = hub.online
 	creatures.hand = hand
 	creatures.hit_landed.connect(_creature_loot)
 	creatures.hit_landed.connect(feedback.on_creature_hit)
@@ -1389,9 +1388,10 @@ func _setup_mp() -> void:
 	builder.journaling = true
 	_journal_load()
 	builder.journal_changed.connect(_journal_save)
+	remote.my_seg = _seg_arr()
+	segments.switched.connect(_on_seg_switched)   # T188a: nach jedem Wechsel den Stand des neuen Segments holen
 	_apply_hub_state(_hub_welcome)
-	_apply_hub_creatures(_hub_welcome)
-	_apply_hub_ponies(_hub_welcome)
+	_apply_hub_seg(_hub_welcome)
 	ponies.strike_request.connect(func(i): hub.send({"t": "phit", "i": i}))   # T130
 	ponies.feed_request.connect(func(i): hub.send({"t": "pfeed", "i": i}))   # T131
 	_on_hub_online(hub.online)
@@ -1426,8 +1426,7 @@ func _on_hub_welcomed(d: Dictionary, again: bool) -> void:
 	_hub_welcome = d
 	builder.my_by = str(d.get("by", builder.my_by))
 	_apply_hub_state(d)
-	_apply_hub_creatures(d)
-	_apply_hub_ponies(d)
+	_apply_hub_seg(d)
 	_on_hub_online(true)
 	if again:
 		if builder.journal.is_empty():
@@ -1550,7 +1549,7 @@ func _apply_hub_ponies(d: Dictionary) -> void:
 		return
 	var c: Variant = d.get("ponies")
 	if c == null:
-		hub.send({"t": "pony_init", "list": ponies.export_for_hub()})
+		hub.send({"t": "pony_init", "list": ponies.export_for_hub(), "seg": _seg_arr()})   # T188a: fuer dieses Segment
 		ponies.hub_mode = false
 	else:
 		ponies.hub_mode = true
@@ -1561,17 +1560,56 @@ func _apply_hub_creatures(d: Dictionary) -> void:
 		return
 	var c: Variant = d.get("creatures")
 	if c == null:
-		hub.send({"t": "creature_init", "list": creatures.export_for_hub()})
+		hub.send({"t": "creature_init", "list": creatures.export_for_hub(), "seg": _seg_arr()})   # T188a: fuer dieses Segment
 		creatures.hub_mode = false   # bis der Hub den Stand bestaetigt (creatures full)
 	else:
 		creatures.hub_mode = true
 		creatures.apply_hub(c, true)
 
-## Hub ist massgeblich: Module, Mitspieler und Uhr uebernehmen.
+## Hub ist massgeblich: Mitspieler und Uhr uebernehmen (die Module des Segments: _apply_hub_seg).
 func _apply_hub_state(d: Dictionary) -> void:
-	builder.restore(Savegame.pieces_of(d["modules"]), int(d["next_uid"]))
 	remote.set_roster(d["players"], hub.my_id)
 	_sync_time(d["time"], true)
+
+## T188a: Segment als [i, j] (so spricht der Hub).
+func _seg_arr() -> Array:
+	return [segments.cur.x, segments.cur.y] if segments != null else [0, 0]
+
+## T188a: Gilt die Hub-Nachricht fuer das Segment, in dem dieser Client steht? Ohne Angabe: Heimat (aeltere Hubs).
+func _for_my_seg(d: Dictionary) -> bool:
+	var s: Variant = d.get("seg", [0, 0])
+	return s is Array and (s as Array).size() == 2 and Vector2i(int(s[0]), int(s[1])) == (segments.cur if segments != null else Vector2i.ZERO)
+
+## T188a: Stand eines Segments vom Hub (welcome, seg_state): Module, Kreaturen, Ponys, liegende Beute. Gilt er fuer ein anderes Segment
+## (welcome nach dem Laden eines Spielstands in einem fremden Archipel), fragt der Client nach dem eigenen (seg_enter).
+var hub_seg_states := 0   ## Pruefstand: angewandte Segmentstaende
+func _apply_hub_seg(d: Dictionary) -> void:
+	if not _for_my_seg(d):
+		_hub_seg_enter()
+		return
+	builder.restore(Savegame.pieces_of(d["modules"]), int(d["next_uid"]))
+	_apply_hub_creatures(d)
+	_apply_hub_ponies(d)
+	if loot != null and d.get("loot") is Array:   # T166/T188a: liegende Beute des Segments (Kennung des Hubs)
+		loot.clear_all()
+		for e in d["loot"]:
+			var i := int(e.get("i", -1))
+			if i >= 0 and i < creatures.list.size():
+				loot.drop(Creatures.kind_of(creatures.list[i]), Vector3(float(e["x"]), 0.0, float(e["z"])), str(e["id"]), 0.0)
+	hub_seg_states += 1
+
+## T188a: Segment betreten (Start in einem fremden Archipel oder nach einem Wechsel): beim Hub melden, bis zum Stand laufen die Tiere lokal.
+func _hub_seg_enter() -> void:
+	if hub == null:
+		return
+	hub.seg = _seg_arr()
+	remote.my_seg = _seg_arr()
+	creatures.hub_mode = false
+	ponies.hub_mode = false
+	hub.send({"t": "seg_enter", "seg": _seg_arr()})
+
+func _on_seg_switched(_from: Vector2i, _to: Vector2i) -> void:
+	_hub_seg_enter()
 
 func _sync_time(t: Dictionary, force := false) -> void:
 	if time_of_day == null:
@@ -1586,8 +1624,8 @@ func _on_hub_message(d: Dictionary) -> void:
 	if d.get("t", "") in ["seg_switch", "seg_denied"]:
 		_segment_hub_message(d)
 		return
-	if segments != null and segments.cur != Vector2i.ZERO and d.get("t", "") in ["creatures", "ponies", "pride", "pfeed", "phit", "chit", "cdamage", "loot", "loot_gone", "arrow", "module"]:
-		return   # T174 Etappe 3: der Hub teilt nur die Heimat; in einem anderen Archipel spielt dieser Client lokal
+	if d.get("t", "") in ["creatures", "ponies", "pride", "pfeed", "phit", "chit", "cdamage", "loot", "loot_gone", "arrow", "module", "seg_state"] and d.has("seg") and not _for_my_seg(d):
+		return   # T188a: verspaetet aus einem anderen Segment (der Hub schickt sonst nur, was zum eigenen Segment gehoert)
 	match d.get("t", ""):
 		"pos":
 			for p in d["players"]:
@@ -1596,7 +1634,11 @@ func _on_hub_message(d: Dictionary) -> void:
 			remote.set_roster(d["players"], my)
 			var who := str(d["player"]["name"])
 			if int(d["player"]["id"]) != my:
-				chat.add_note("%s %s" % [who, "ist beigetreten" if d["event"] == "join" else "ging"])
+				if d["event"] == "seg":   # T188a: Mitspieler hat das Segment gewechselt
+					var ps: Array = RemotePlayers._seg_of(d["player"])
+					chat.add_note("%s ist jetzt im Archipel %d / %d" % [who, ps[0], ps[1]])
+				else:
+					chat.add_note("%s %s" % [who, "ist beigetreten" if d["event"] == "join" else "ging"])
 			_on_hub_online(true)
 		"chat":
 			chat.add_line(str(d["name"]), str(d["text"]))
@@ -1662,8 +1704,12 @@ func _on_hub_message(d: Dictionary) -> void:
 			elif str(d.get("what", "")) == "season" and weather != null:
 				weather.force_season(float(DebugPanel.SEASON_MID[int(d["i"])]))
 			chat.add_note("(Weltregie) %s: %s" % [d.get("by", "?"), d.get("text", "")])
+		"seg_state":   # T188a: Stand des betretenen Segments
+			_apply_hub_seg(d)
 		"resync":   # T114: der Hub hat save.json neu gelesen (externe Aenderung) und schickt den gueltigen Stand
 			_apply_hub_state(d)
+			if _for_my_seg(d):
+				builder.restore(Savegame.pieces_of(d["modules"]), int(d["next_uid"]))
 			_toast("Hub-Stand wurde neu geladen")
 		"module":
 			if d.get("rid") != null and (not d.get("ok", false) or int(d.get("by_id", -1)) == my):

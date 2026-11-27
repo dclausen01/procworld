@@ -22,6 +22,7 @@ var welt := ""
 var password := ""
 var create := {}          ## {seed, gen} fuer eine noch leere Welt
 var my_id := -1
+var seg := [0, 0]          ## T188a: Segment, in dem dieser Client steht (geht mit join mit: Wiederverbinden landet im richtigen Segment)
 var online := false
 var last_welcome := {}
 ## T129: TLS (Tailscale-Funnel). Das Zertifikat wird immer geprueft; Namensprobe gegen `tls_name`.
@@ -191,6 +192,7 @@ func _net_loop() -> void:
 					j["pid"] = pid
 				if not create.is_empty():
 					j["create"] = create
+				j["seg"] = seg
 				io.put_data((JSON.stringify(j) + "\n").to_utf8_buffer())
 			_mutex.lock()
 			var outgoing := _out.duplicate()

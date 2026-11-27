@@ -7107,3 +7107,38 @@ trägt den Zimmermannsplan.
   (Gegenprobe: Überfahrt 1,5 km möglich, 166,7 s ±10); Bestands-Spielstand mit drei
   gefundenen Plänen lädt unverändert (Sichtbarkeit im Menü, T195); Quest-Hinweis nennt
   die neue Richtung (Distanz ±5 m); Rauch steht in (1,0).
+
+### T188a — erledigt (27.11.2026): Hub-Zustand je Segment
+
+Hub (`procworld-server/hub.py`): neue Klasse `Seg` je Archipel `"i_j"` mit Modulen (eigener `next_uid`), Kreaturen samt Lebenspunkten, Ponys,
+liegender Beute und Räucherwerk; jeder Client ist in genau einem Segment (`join.seg`, `seg_enter`, `pos.seg`), Antwort `seg_state` (wie `welcome`).
+Positionen, Kämpfe, Bauten, Herden gehen nur an Spieler desselben Segments, tragen `seg`. Simuliert wird nur ein Segment mit Spielern.
+`creature_sim.py`: `to_saved()` / Wiederherstellen (Lebenspunkte, Tote mit Restzeit, wache Wächter). Gespeichert in `save.json` unter
+`hub_segments` (Heimat-Module und -Ponys bleiben oben, Stufe-1-Format unverändert); beim Beenden, nach dem letzten Austritt und nach
+Modul-Änderungen. Client: meldet das Segment beim Beitritt und nach jedem Wechsel, übernimmt den Stand nur für das eigene Segment
+(vorher setzte ein Wiederverbinden oder `resync` die Heimat-Module in jedes Segment), verwirft Nachrichten anderer Segmente, Mitspieler
+anderer Segmente sind unsichtbar, Chat-Hinweis „X ist jetzt im Archipel i / j“. Protokoll: `docs/multiplayer-stufe2.md` (Stand T188a).
+
+**Befund Dennis (Kreaturen in fremden Segmenten träge, nicht treffbar, kein Angriff):** Ursache war, dass der Hub nur die Heimat führte;
+nach einem Wiederverbinden schaltete der Client die Kreaturen eines fremden Segments auf „Hub führt“ und übernahm den Heimat-Stand,
+Treffer gingen gegen die Heimat-Kreatur gleicher Nummer („zu weit weg“). Jetzt führt der Hub jedes Segment selbst.
+
+Messung `tools/segment_hub_check.sh` (drei Clients Anna/Ben/Cara, eigener Hub, den der Prüfstand neu startet): Überfahrt mit allen drei
+nach (1,0), jeder bekommt den Stand von (1,0); Cara zurück nach (0,0): Ben sieht Anna, nicht Cara; Anna trifft Kreatur 0 in (1,0):
+Anna 5,00 / Ben 5,00 (Abweichung 0), Cara in (0,0) Kreatur 0 bei 6,00 (voll), 0 Treffermeldungen bei ihr; Modul in (1,0) bei Ben, nicht bei
+Cara; Hub-Neustart (SIGTERM): save.json 1_0 Kreatur 0 hp 5,00 + 1 Modul, nach dem Wiederverbinden Anna/Ben 5,00, Cara 6,00, Module 1 / 0.
+Speicherbedarf je Segment (save.json): 0_0 31 917 Bytes (27 Kreaturen, 7 Ponys), 1_0 35 049 Bytes (1 Modul, 27 Kreaturen, 13 Ponys) —
+fast alles Begehbarkeitsraster der Kreaturen und Ponys.
+
+Messung `tools/segment_fauna_check.sh` (ein Client, Nacht, gleiche Messung daheim und in (1,0), Werte wie beim Client angekommen):
+| | (0,0) | (1,0) | Abw. | Soll |
+|---|---|---|---|---|
+| Steinläufer Tempo | 3,00 m/s | 3,00 m/s | 0,1 % | 3,0 (T150) |
+| Schattenwolf Tempo | 4,99 m/s | 5,00 m/s | 0,2 % | 5,0 (T153) |
+| Aggro 23 m / 21 m | nein / ja | nein / ja | — | 22 m |
+| Treffer (Schaden 1) | −1,00 | −1,00 | 0 | |
+| Biss (Viertel) | 8 (Var. B) | 10 (Var. C) | Variante | T154 |
+| Beute nach dem Erlegen | h1 | h1 | — | |
+Ohne Spieler in (1,0) für 20 s: Schritte 611 → 611, Rechenzeit 22,8 → 22,8 ms; Steinläufer beim Wiederkommen hp 13,00 an derselben Stelle
+(0,00 m). Gates: test.sh, tree_check, alle Koop-/Segmentprüfungen grün außer `pony_hub_check` (Absteigen 0,89 m > 0,5 m) — **auch auf dem
+Stand vor T188a rot (0,76 m)**, also nicht von diesem Umbau; Hub-Tests 22/23 grün, `t153` einmal unter Last rot, allein zweimal grün.

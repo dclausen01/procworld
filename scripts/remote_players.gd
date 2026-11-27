@@ -6,6 +6,19 @@ const SMOOTH := 14.0
 var figures := {}   # id -> {node, target, yaw, name}
 var terrain: HeightField
 var frozen := false   ## Tests: keine Positionsupdates und kein Glaetten (Figur gezielt verdecken)
+var my_seg := [0, 0]:   ## T188a: eigenes Segment; Mitspieler in anderen Segmenten sind nicht zu sehen (ihre Koordinaten gelten dort)
+	set(v):
+		my_seg = v
+		for id in figures:
+			figures[id]["node"].visible = figures[id].get("seg", [0, 0]) == my_seg
+
+static func _seg_of(p: Dictionary) -> Array:
+	var s: Variant = p.get("seg", [0, 0])
+	return [int(s[0]), int(s[1])] if s is Array and (s as Array).size() == 2 else [0, 0]
+
+## T188a: Ist Mitspieler `id` im selben Segment (sichtbar)?
+func same_seg(id: int) -> bool:
+	return figures.has(id) and figures[id].get("seg", [0, 0]) == my_seg
 
 func set_roster(players: Array, my_id: int) -> void:
 	var keep := {}
@@ -16,6 +29,11 @@ func set_roster(players: Array, my_id: int) -> void:
 		keep[id] = true
 		if not figures.has(id):
 			_make(id, str(p["name"]), str(p.get("color", "#ffffff")))
+		var sg := _seg_of(p)
+		if not figures[id].has("seg") or figures[id]["seg"] != sg:   # nur beim Wechsel umschalten (andere Ausblendungen bleiben unberuehrt)
+			figures[id]["seen"] = false   # neues Segment: beim naechsten pos ohne Gleiten hinsetzen
+			figures[id]["seg"] = sg
+			figures[id]["node"].visible = sg == my_seg
 	for id in figures.keys():
 		if not keep.has(id):
 			figures[id]["node"].queue_free()
@@ -67,7 +85,7 @@ func apply_pos(p: Dictionary) -> void:
 	if frozen:
 		return
 	var id := int(p["id"])
-	if not figures.has(id):
+	if not figures.has(id) or (p.has("seg") and _seg_of(p) != my_seg):
 		return
 	var f: Dictionary = figures[id]
 	f["target"] = Vector3(float(p["x"]), float(p["y"]), float(p["z"]))
