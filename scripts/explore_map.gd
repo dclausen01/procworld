@@ -122,16 +122,21 @@ func render(field: HeightField, marks: Array[Dictionary], yaw: float = 0.0, draw
 const OUTSIDE := Color(0.16, 0.34, 0.52)
 const HATCH := Color(0.08, 0.18, 0.30)
 
-func render_region(field: HeightField, center: Vector2, extent: float, res: int, marks: Array[Dictionary]) -> Image:
+## T185: `limits` = Rand der Welt (lokal); leer = das Landquadrat (eine Welt ohne Segmente). Ausserhalb des Landquadrats, aber innerhalb der Grenzen:
+## offenes Meer ohne Schraffur (dort liegen die Nachbar-Archipele, MapView zeichnet ihre Umrisse).
+func render_region(field: HeightField, center: Vector2, extent: float, res: int, marks: Array[Dictionary], limits := Rect2()) -> Image:
 	var img := Image.create(res, res, false, Image.FORMAT_RGBA8)
 	var step := extent / res
 	var half := size_m * 0.5
+	if limits.size == Vector2.ZERO:
+		limits = Rect2(-half, -half, size_m, size_m)
 	for py in res:
 		for px in res:
 			var x := center.x + ((float(px) + 0.5) / res - 0.5) * extent
 			var z := center.y + ((float(py) + 0.5) / res - 0.5) * extent
 			if absf(x) > half or absf(z) > half:
-				img.set_pixel(px, py, HATCH if (px + py) % 6 < 2 else OUTSIDE)   # Rand der Welt: Wasser mit Schraffur
+				var beyond := x < limits.position.x or z < limits.position.y or x > limits.end.x or z > limits.end.y
+				img.set_pixel(px, py, HATCH if beyond and (px + py) % 6 < 2 else OUTSIDE)   # Rand der Welt: Wasser mit Schraffur; davor offenes Meer
 				continue
 			if not is_revealed(x, z):
 				img.set_pixel(px, py, HIDDEN)

@@ -82,8 +82,8 @@ func _initialize() -> void:
 	var lab_seg: Node = w.ui._panel.find_child("Luggage_boat", true, false)
 	var lab_text := ""
 	if lab_seg != null:
-		for c in lab_seg.get_children():
-			if c is Label:
+		for c in lab_seg.find_children("*", "Label", true, false):   # T182: Name steht in der Zeile (verschachtelt)
+			if (c as Label).text in ["Boot", "Segelboot"]:
 				lab_text = (c as Label).text
 	w.ui.close_panel()
 	print("METRIC segel: Knopf '%s' da %s; danach Segel %s, Faser %d, Holz %d, Gepaeck '%s'" % [sbtn.text if sbtn != null else "-", str(had_btn), str(bo.has_sail(901)), w.inventory.count(&"fiber"), w.inventory.count(&"wood"), lab_text])

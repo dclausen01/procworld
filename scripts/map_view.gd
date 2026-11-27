@@ -224,7 +224,7 @@ func refresh() -> void:
 	_marks = ExploreMap.markers(ruins, pois.discovered_ids if pois != null else {}, builder.pieces if builder != null else [], player.global_position if player != null else Vector3.ZERO, map)
 	marker_count = _marks.size()
 	_revealed_seen = map.revealed_count()
-	_tex.texture = ImageTexture.create_from_image(map.render_region(field, center, extent(), RES, _marks))
+	_tex.texture = ImageTexture.create_from_image(map.render_region(field, center, extent(), RES, _marks, limits()))
 	_rendered_center = center
 	_rendered_zoom = zoom
 	_tex.position = Vector2.ZERO
@@ -266,10 +266,10 @@ func _draw_overlay() -> void:
 	if player == null or map == null:
 		return
 	_draw_outlines()
-	# Randlinie der Welt
-	var half := map.size_m * 0.5
-	var a := world_to_view(-half, -half)
-	var b := world_to_view(half, half)
+	# Randlinie der Welt (T185: am Ende des Segmentgitters, nicht an jeder Segmentkante)
+	var lim := limits()
+	var a := world_to_view(lim.position.x, lim.position.y)
+	var b := world_to_view(lim.end.x, lim.end.y)
 	_you.draw_rect(Rect2(a, b - a), Color(1.0, 0.95, 0.70), false, 2.0)
 	# Spieler
 	var p := player_px()
@@ -317,14 +317,18 @@ func _draw_outlines() -> void:
 						_you.draw_rect(Rect2(p - Vector2(cell, cell) * 0.5, Vector2(cell, cell)), OUTLINE_COL)
 						outline_px += 1
 
+## T185: Rand der Welt (lokal): Ende des Segmentgitters; ohne Segmente das Landquadrat.
+func limits() -> Rect2:
+	if segments != null:
+		return segments.local_limits()
+	var half := map.size_m * 0.5 if map != null else 550.0
+	return Rect2(-half, -half, 2.0 * half, 2.0 * half)
+
 ## "Rand der Welt" an die sichtbare Randlinie setzen (die dem Spieler naechste), ausgeblendet, wenn kein Rand im Bild ist.
 func _place_edge_label() -> void:
-	if zoom < 0.99:   # T174 Etappe 3: in der Archipel-Uebersicht geht die Welt weiter (Nachbarn), kein "Rand der Welt"
-		_edge_label.visible = false
-		return
-	var half := map.size_m * 0.5
-	var a := world_to_view(-half, -half)
-	var b := world_to_view(half, half)
+	var lim := limits()
+	var a := world_to_view(lim.position.x, lim.position.y)
+	var b := world_to_view(lim.end.x, lim.end.y)
 	var p := player_px()
 	var best := {}
 	var bd := 1e9

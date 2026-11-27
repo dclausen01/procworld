@@ -6857,3 +6857,20 @@ macht es schon richtig.
   zwischen den drei Fällen; Regen bleibt gedeckt (Abdeckungskarte: 0 nasse Zellen unter
   dem Fenster, wie vorher); Spieler kommt nicht durch (Position vor/hinter); im
   Turmwand-Fall (5 m) sitzt der Rahmen mittig; Render `143_fenster_drei`.
+
+### T185 — erledigt (27.11.2026): Karte ohne falschen „Rand der Welt"
+
+`Segments.local_limits()` = Ende des Segmentgitters (−2..+2) in lokalen Koordinaten des aktuellen Segments.
+`ExploreMap.render_region(…, limits)`: außerhalb des Landquadrats, aber innerhalb des Gitters offenes Meer **ohne**
+Schraffur; Schraffur nur jenseits des Gitterendes (ohne Segmente wie bisher das Landquadrat). MapView: gelbe Randlinie
+und „Rand der Welt" nur an dieser Grenze (auch in der Übersicht, wenn sie im Bild liegt); Minimap mit derselben Regel.
+Nachbarfelder wie gehabt als blasse Umrisse (T174/3), Aufdeckung unverändert.
+
+Messung `tools/map_segment_check.sh` (kleine Welt, Segmentabstand 4,1 km): Landquadrat mit und ohne neue Grenze
+pixelgleich (40000/40000), das Meer um die Insel vorher 5867 Schraffurpixel, jetzt 0; (0,0) mit der Kartenmitte auf
+der Kante zu (1,0): **0** Schraffurpixel, kein Etikett, keine Randlinie; Übersicht: 5544 Umrisszellen, 0 Schraffur;
+echt hinüber nach (1,0): Maßstab 1x 0,3910 px/m und Übersicht 0,03902 px/m wie vorher, neues Landquadrat im Bild
+(484 Pixel), alte Insel als Umriss (5548 Zellen); weiter nach (2,0) an die wahre Außengrenze: **10921** Schraffurpixel,
+„Rand der Welt" und Randlinie sichtbar (Gegenprobe). Render `137_karte_archipel` (Übersicht (0,0) | Außengrenze (2,0)).
+Prüfungen angepasst: map_zoom_check T172 erwartet am Inselrand jetzt **keinen** Rand mehr (Schraffur exakt statt ±0,04,
+die auch tiefes Wasser traf); archipel3_check liest den Gepäck-Namen rekursiv (Folge von T182, dort nicht mitgelaufen).

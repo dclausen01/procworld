@@ -214,7 +214,7 @@ func _initialize() -> void:
 	for y in fimg.get_height():
 		for x in fimg.get_width():
 			var c := fimg.get_pixel(x, y)
-			if absf(c.r - ExploreMap.HATCH.r) < 0.04 and absf(c.g - ExploreMap.HATCH.g) < 0.04 and absf(c.b - ExploreMap.HATCH.b) < 0.04:
+			if absf(c.r - ExploreMap.HATCH.r) < 0.006 and absf(c.g - ExploreMap.HATCH.g) < 0.006 and absf(c.b - ExploreMap.HATCH.b) < 0.006:   # T185: exakt (8 bit); +-0,04 traf auch tiefes Wasser
 				hatch += 1
 	var lab: Label = mv._edge_label
 	var lr := Rect2i(lab.get_global_rect())
@@ -224,7 +224,9 @@ func _initialize() -> void:
 			if x >= 0 and y >= 0 and x < edge_img.get_width() and y < edge_img.get_height() and edge_img.get_pixel(x, y).get_luminance() > 0.85:
 				txt += 1
 	print("METRIC rand: %d Schraffurpixel im Rahmen, Beschriftung '%s' sichtbar %s, %d helle Schriftpixel" % [hatch, lab.text, str(lab.visible), txt])
-	check("T172 Rand: >= 200 Pixel Schraffur, 'Rand der Welt' lesbar (Pixelprobe auf Schrift)", hatch >= 200 and lab.visible and lab.text == "Rand der Welt" and txt >= 60, "%d / %d" % [hatch, txt])
+	# T185: der Inselrand ist kein Rand der Welt mehr (dahinter liegen die Nachbar-Archipele); Schraffur und Beschriftung stehen nur am Ende des
+	# Segmentgitters - das prueft tools/map_segment_check.sh (Gegenprobe in (2,0)).
+	check("T172/T185 Inselrand: keine Schraffur, kein 'Rand der Welt' (Nachbarsegmente dahinter)", hatch == 0 and not lab.visible, "%d Pixel, Beschriftung %s" % [hatch, str(lab.visible)])
 	# --- Minimap: Ausschnitt im Landesinnern ---
 	w.toggle_map()
 	await frames(2)

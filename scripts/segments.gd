@@ -82,6 +82,11 @@ static func segment_seed(base: int, i: int, j: int) -> int:
 	h = splitmix64(h + j)
 	return h & 0x7fffffff
 
+## T185: Grenze des Segmentgitters (MAX_IJ) in lokalen Koordinaten des aktuellen Segments: jenseits davon ist wirklich "Rand der Welt".
+func local_limits() -> Rect2:
+	var lo := Vector2(-float(MAX_IJ) - 0.5 - cur.x, -float(MAX_IJ) - 0.5 - cur.y) * spacing
+	return Rect2(lo, Vector2.ONE * (2.0 * MAX_IJ + 1.0) * spacing)
+
 static func key_of(ij: Vector2i) -> String:
 	return "%d_%d" % [ij.x, ij.y]
 

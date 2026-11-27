@@ -946,6 +946,7 @@ func _build_hud() -> void:
 	layer.add_child(minimap)
 	minimap.map = explore_map
 	minimap.field = terrain
+	minimap.segments = segments   # T185
 	minimap.player = player
 	minimap.ruins = ruins
 	minimap.pois = pois

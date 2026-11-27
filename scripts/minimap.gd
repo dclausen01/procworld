@@ -10,6 +10,7 @@ const RES := 90
 const REFRESH_S := 0.5
 const MOVE_M := 8.0
 
+var segments: Segments   ## T185: Rand der Welt erst am Ende des Segmentgitters
 var map: ExploreMap
 var field: HeightField
 var player: Node3D
@@ -64,7 +65,7 @@ func refresh() -> void:
 		return
 	_center = Vector2(player.global_position.x, player.global_position.z)
 	var marks := ExploreMap.markers(ruins, pois.discovered_ids if pois != null else {}, builder.pieces if builder != null else [], player.global_position, map)
-	_tex.texture = ImageTexture.create_from_image(map.render_region(field, _center, extent(), RES, marks))
+	_tex.texture = ImageTexture.create_from_image(map.render_region(field, _center, extent(), RES, marks, segments.local_limits() if segments != null else Rect2()))   # T185
 	_t = 0.0
 
 func _process(delta: float) -> void:
