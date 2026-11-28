@@ -7432,3 +7432,27 @@ Drei Hebel, in dieser Reihenfolge:
 eine CHECK-Zeile verschwindet oder ihr Ergebnis wechselt (Vergleich vorher/nachher
 tabellarisch, gleiche Zahlen bei den Schwellenwerten). Prüfungen mit voller Auflösung
 melden ihre Auflösung im Bericht. `test.sh` bleibt unverändert grün.
+
+
+### T192-Nachtrag 3 (28.11.2026): Bildzeit ist hier nicht messbar — anderes Maß nehmen
+
+Fünf Versuche im selben Lauf, jeweils 10 Bilder vor/nach dem Öffnen:
+
+```
+Gegenprobe (geschlossen gegen geschlossen): 5,40 % · 1,75 % · 3,38 % · 2,71 % · 1,22 %
+Umgebung: 2,12 s je Bild, 155 Bilder, LP_NUM_THREADS=1, Last 1,4
+```
+
+Die **Gegenprobe selbst** schwankt zwischen 1,2 % und 5,4 % — die geforderte
+Voraussetzung (< 1 %) ist auf diesem Prüfrechner **nicht erreichbar**, also ist jede
+Aussage über die Kosten des Menüs hier Zufall. Der Test hat das korrekt gemeldet
+(rc=2: Messung unbrauchbar), statt ein grünes Häkchen zu erfinden. Gut so.
+
+**Neues Maß — misst die Sache statt der Umgebung:**
+- **Aufbauzeit des Menüs in µs:** `Time.get_ticks_usec()` um den Aufbau der Zielliste
+  (3 Einträge) — Anforderung **< 10 000 µs** (10 ms). Zahl in den Bericht.
+- **Keine Dauerlast:** Während das Menü offen ist, darf **nichts** neu aufgebaut werden —
+  Zähler `menu_builds` bleibt bei **1** über 60 Bilder; Knotenzahl des Menüs unverändert
+  (±0). (Das ist der eigentliche Fehler, den man sonst erst als Ruckeln merkt.)
+- **Kein Bildzeit-Vergleich mehr** in diesem Ticket — der gehört in T199 (Prüfkette),
+  nicht in eine Abnahme, die auf einem Rechner ohne GPU nicht messbar ist.
