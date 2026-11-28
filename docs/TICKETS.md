@@ -7365,3 +7365,25 @@ Ergebnisse auf dem Prüfrechner (28.11., Last schwankend):
 
 Messbare Kosten des Menüs habe ich nicht gefunden. Ein belastbares Grün braucht einen ruhigen Rechner; sonst meldet die Prüfung
 ehrlich „nicht durchgeführt“ statt Rot oder Grün aus dem Rauschen.
+
+
+### T192-Nachtrag 2 (28.11.2026): Messung stimmt, Lauf läuft in den eigenen Wecker
+
+`waystone_multi_check` nach dem Umbau:
+
+```
+METRIC Bildzeit: geschlossen 2146,97 ms · direkt davor 2129,65 ms (Gegenprobe 0,81 %)
+        offen 2124,84 ms (Delta −0,23 %) · Oeffnungsbild einmalig 2174,02 ms
+CHECK Watchdog: Lauf nach 600,0 s nicht beendet FAIL
+```
+
+Die Messung ist damit **in Ordnung** (Gegenprobe 0,81 % < 1 %, Delta −0,23 %), aber der
+Lauf kommt nicht mehr bis zum Ende: Im Prüfrechner dauert ein Bild hier **2,1 s**
+(llvmpipe, stark schwankend — vorher 0,76 s). 10 + 10 Bilder sind allein ~42 s, und der
+Rest des Tickets braucht mehr als die **600 s** des `ToolGuard`.
+
+- `ToolGuard.watch(self, 600.0)` auf **1200 s** anheben (das Shell-`timeout` steht schon
+  auf 1500). Alternativ 6 + 6 Bilder — aber **nicht** die Schwellen (2 % / 1 %) lockern.
+- Der Wecker soll weiterhin greifen; er soll nur nicht den normalen Lauf abschneiden.
+- Bericht: Bildzeit je Gruppe **und** die gemessene Bilddauer des Laufs, damit man sieht,
+  in welcher Umgebung gemessen wurde.
