@@ -7342,3 +7342,26 @@ Weg (dann prüft sie nichts); stattdessen wird genauer gemessen:
 - Alles andere an T192 bleibt unverändert grün (3 Einträge mit Name, Segment,
   Entfernung ±5 m; Auswahl springt 0,00 m vom Zielpunkt; Esc teleportiert nicht;
   60 s Abklingzeit).
+
+### T192 — Nachtrag umgesetzt (28.11.2026): Bildzeit nach der neuen Messvorschrift
+
+`waystone_multi_check` misst jetzt nach dem Nachtrag:
+- 10 Bilder geschlossen, dann 10 Bilder geschlossen direkt vor dem Öffnen (Gegenprobe geschlossen/geschlossen), dann das
+  Öffnungsbild einmalig, dann 10 Bilder offen. Verglichen werden die Mediane.
+- Verglichen wird „offen“ mit den 10 Bildern direkt davor: Sonst zählt langsame Drift über ~40 s mit (gemessen: offen 2,43 %
+  *schneller* als die erste Gruppe).
+- Für die Messung ist die Szene eingefroren (Gras, Bäume, Wasser, Tiere, Wetter), und llvmpipe läuft mit einem Rasterthread
+  (`LP_NUM_THREADS=1` im .sh, von außen überschreibbar). Mit allen 4 Kernen schwankte die Gegenprobe je nach Last anderer Prozesse
+  um 1,1–9,2 %; mit einem Thread in ruhigen Phasen 0,37–0,49 %.
+- Bis zu 5 Versuche. Liegt die Gegenprobe in keinem unter 1 %, gilt die Messung als **nicht durchgeführt**: Die Zeile „SKIP“
+  erscheint, das Skript endet mit **Exit 2**, alle übrigen Prüfungen müssen grün sein.
+
+Ergebnisse auf dem Prüfrechner (28.11., Last schwankend):
+- **Ruhige Phase:** Gegenprobe 0,49 %, offen +0,38 % → grün.
+- **Zweiter Lauf:** Gegenprobe 0,47 %, Δ +1,96 % gegen die erste Gruppe (alte Vergleichsbasis) → grün.
+- **Unter Last:** 14 weitere Versuche mit Gegenprobe 1,0–6,4 %, also nicht durchgeführt. Die Abweichung „offen gegen direkt davor“
+  lag dort zwischen −6,5 % und +15,1 %, im Mittel nahe 0.
+- **Öffnungsbild:** 1 995–3 002 ms bei geschlossen ~2 050–2 180 ms; es liegt meist im Rauschen und einmal deutlich darüber.
+
+Messbare Kosten des Menüs habe ich nicht gefunden. Ein belastbares Grün braucht einen ruhigen Rechner; sonst meldet die Prüfung
+ehrlich „nicht durchgeführt“ statt Rot oder Grün aus dem Rauschen.

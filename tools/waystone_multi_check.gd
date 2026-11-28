@@ -3,8 +3,10 @@ extends SceneTree
 ## T192: mehrere Heimsteine mit Auswahlmenue (kleine Welt, Seed 1337). Je ein Stein in (0,0), (1,0) und (2,0), alle mit demselben Splitter gebunden.
 ## Ein Ziel: kein Menue, direkter Sprung. Drei Ziele: Menue mit 3 Eintraegen, Entfernung je Eintrag gegen eine eigene Rechnung (+-5 m); Esc springt nicht;
 ## Auswahl springt zum gewaehlten Stein (1,5 m vor dem Ring, +-0,2 m); Abklingzeit 60 s gilt auch hier; waehrend des Menues ist ein Dialog offen (kein Bauen,
-## kein Ernten). Bildzeit Menue offen/zu Delta < 2 %. Render 142_heimstein_menue.
+## kein Ernten). Bildzeit (Nachtrag): je 10 Bilder geschlossen/offen, Median, Delta < 2 %, Gegenprobe zu/zu < 1 %,
+## Oeffnungsbild einmalig gemeldet. Render 142_heimstein_menue.
 var fails := 0
+var skipped := false   ## T192-Nachtrag: Bildzeit nicht messbar (Gegenprobe >= 1 %) - Exit 2 statt rot/gruen
 var w: Node
 var ws: Waystone
 
@@ -116,27 +118,41 @@ func _initialize() -> void:
 	check("Mehrere Ziele: Menue mit 3 Eintraegen (Name, Segment, Entfernung +-5 m)", ws.menu_open and entries.size() == 3 and dist_ok and whirl_idle(), str(entries))
 	check("Menue ist ein Dialog: Bauen und Ernten gesperrt", Modals.is_open(&"waystone_menu") and w.interact._blocked(), "")
 	root.get_viewport().get_texture().get_image().save_png("res://renders/142_heimstein_menue.png")
-	# Bildzeit Menue offen/zu
+	# Bildzeit (T192-Nachtrag): 10 Bilder geschlossen, 10 geschlossen (Gegenprobe), das Oeffnungsbild einmalig, 10 Bilder offen (Menue steht).
+	# Median je Gruppe; Gegenprobe geschlossen/geschlossen < 1 %, sonst gilt der Versuch als nicht durchgefuehrt (bis zu 3 Versuche).
+	# Szene einfrieren: zwischen den Gruppen darf sich nur das Menue aendern (Gras, Baeume, Wasser, Tiere, Wetter, Kacheln stehen)
+	w.weather.force(&"clear")
+	w.weather.clock_running = false
+	for m in [w.vegetation.grass_material, w.vegetation.tree_material]:
+		(m as ShaderMaterial).set_shader_parameter("time_override", 0.0)
+	w._set_water("time_override", 0.0)
+	for n in [w.ponies, w.wildlife, w.creatures, w.vegetation, w.flowers]:
+		n.process_mode = Node.PROCESS_MODE_DISABLED
+	await frames(30)
 	var vp_rid := root.get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
-	var ts := [[], [], []]
-	for blk in 24:
-		var kind: int = [0, 1, 2, 2, 1, 0][blk % 6]
-		ws._menu_layer.visible = kind == 0
-		await frames(2)
-		for k in 6:
-			await RenderingServer.frame_post_draw
-			ts[kind].append(RenderingServer.viewport_get_measured_render_time_cpu(vp_rid) + RenderingServer.viewport_get_measured_render_time_gpu(vp_rid))
-	ws._menu_layer.visible = true
+	var res := {}
+	for attempt in 5:
+		ws.close_menu()
+		await frames(10)
+		var closed1 := await frame_times(vp_rid, 10)
+		var closed2 := await frame_times(vp_rid, 10)
+		ws.open_menu()
+		var open_frame: float = (await frame_times(vp_rid, 1))[0]
+		var opened := await frame_times(vp_rid, 10)
+		var c1 := median(closed1)
+		var c2 := median(closed2)
+		var o := median(opened)
+		res = {"attempt": attempt + 1, "c1": c1, "c2": c2, "o": o, "open_frame": open_frame, "noise": absf(c2 - c1) / c1, "dt": absf(o - c2) / c2}   # verglichen mit den 10 Bildern direkt vor dem Oeffnen (langsame Drift zaehlt nicht mit)
+		print("METRIC Bildzeit Versuch %d: geschlossen %.2f ms, direkt vor dem Oeffnen %.2f ms (Gegenprobe %.2f %%), offen %.2f ms (Delta zu direkt davor %+.2f %%); Oeffnungsbild einmalig %.2f ms" % [attempt + 1, c1, c2, res["noise"] * 100.0, o, (o - c2) / c2 * 100.0, open_frame])
+		if res["noise"] < 0.01:
+			break
 	RenderingServer.viewport_set_measure_render_time(vp_rid, false)
-	for a in ts:
-		a.sort()
-	var m_on: float = ts[0][ts[0].size() / 2]
-	var m_off: float = ts[1][ts[1].size() / 2]
-	var m_off2: float = ts[2][ts[2].size() / 2]
-	var dt := absf(m_on - m_off) / m_off
-	print("METRIC Bildzeit Menue offen %.2f ms, zu %.2f ms, Delta %.2f %%; Gegenprobe zu/zu %.2f %%" % [m_on, m_off, dt * 100.0, absf(m_off2 - m_off) / m_off * 100.0])
-	check("Bildzeit-Delta < 2 %", dt < 0.02, "%.2f %%" % (dt * 100.0))
+	if res["noise"] < 0.01:
+		check("Bildzeit Menue offen gegen die 10 Bilder direkt davor < 2 % (Gegenprobe geschlossen/geschlossen %.2f %% < 1 %%)" % (res["noise"] * 100.0), res["dt"] < 0.02, "%.2f %%" % (res["dt"] * 100.0))
+	else:
+		skipped = true   # T192-Nachtrag: Gegenprobe >= 1 % in jedem Versuch - die Messung ist unbrauchbar, der Test gilt als nicht durchgefuehrt
+		print("SKIP Bildzeit: Messung nicht durchgefuehrt - Gegenprobe geschlossen/geschlossen in allen %d Versuchen >= 1 %% (zuletzt %.2f %%); der Rechner ist zu unruhig" % [res["attempt"], res["noise"] * 100.0])
 	# Esc: kein Sprung
 	var pos_before: Vector3 = w.player.position
 	ws.menu_key(KEY_ESCAPE)
@@ -165,8 +181,20 @@ func _initialize() -> void:
 	print("METRIC Abklingzeit: sofort '%s' (Menue %s), nach 61 s '%s' (Menue %s)" % [r3, str(menu3), r4, str(ws.menu_open)])
 	check("Abklingzeit 60 s gilt auch mit mehreren Zielen", r3.begins_with("Der Heimstein ruht noch") and not menu3 and r4 == "" and ws.menu_open, r3)
 	ws.close_menu()
-	print("ZUSAMMENFASSUNG ", fails, " Fehler")
-	quit(1 if fails > 0 else 0)
+	print("ZUSAMMENFASSUNG ", fails, " Fehler", " (Bildzeit nicht durchgefuehrt)" if skipped else "")
+	quit(1 if fails > 0 else (2 if skipped else 0))
+
+func frame_times(vp_rid: RID, n: int) -> Array:
+	var out := []
+	for k in n:
+		await RenderingServer.frame_post_draw
+		out.append(RenderingServer.viewport_get_measured_render_time_cpu(vp_rid) + RenderingServer.viewport_get_measured_render_time_gpu(vp_rid))
+	return out
+
+static func median(a: Array) -> float:
+	var b := a.duplicate()
+	b.sort()
+	return float(b[b.size() / 2]) if b.size() % 2 == 1 else (float(b[b.size() / 2 - 1]) + float(b[b.size() / 2])) * 0.5
 
 func whirl_idle() -> bool:
 	return ws.whirl_t < 0.0
