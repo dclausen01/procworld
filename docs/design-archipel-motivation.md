@@ -87,3 +87,22 @@ Belohnungsarten in der Reihenfolge, in der ich sie bauen würde:
 1. **Plan** (neue Baukategorie — wir können weitere erfinden)
 2. **Waffe** (Schwert: 3 Schaden, Reichweite 2,2 m, langsamer als die Axt)
 3. **Herz** (fünftes, sechstes … Herz — pro Insel höchstens eines, sonst wird es beliebig)
+
+
+## Vorgemerkt: ein Drache als Gegner (Dennis, 29.11.2026 — ausdrücklich „später")
+
+Nicht auf der Heimatinsel. Sondern auf einer der ferneren Inseln, als **Boss**:
+- **extrem viele Lebenspunkte** (Größenordnung 20–30× Bergriese, also ~600–900)
+- **weiter Feuerschaden**: Flammenstrahl oder Feuerschlag mit Flächenwirkung, Radius
+  8–10 m, Vorwarnung ≥ 1,8 s (länger als beim Riesen, T153), Rüstung/Schild hilft nicht
+  gegen Feuer
+- **Flugphasen**: landet, hebt ab, greift aus der Luft an — nur in der Luft verwundbar
+  wäre gemein, also: am Boden verwundbar, in der Luft nur mit dem Bogen
+- **Lebensraum**: eine einzige Insel, dort sichtbar an Rauch/Glut über dem Gipfel
+  (dieselbe Idee wie die Rauchfahne der Werkstatt)
+- **Beute**: ein Material, das nur er gibt (Drachenschuppe) — für etwas Großes: ein
+  Schild mit Feuerwiderstand oder ein zweiter Flugdrache, der schneller ist
+
+Offene Fragen, bevor es gebaut wird: Wie kommt man hin (Segelboot/Heimstein), wie kämpft
+man ihn mit Bogen und Schild (Balance gegen T149/T152), und ob er im Koop gemeinsam
+bekämpft wird (Hub je Segment steht seit T188a).
