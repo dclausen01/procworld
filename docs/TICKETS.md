@@ -7570,3 +7570,29 @@ Dach sein darf. Gewünscht: Der Kamin **geht durch** Decke und Dach nach außen.
   gesetzt → Bau **erlaubt** (vorher abgelehnt, Zahl im Bericht), Schachtspitze **0,6–1,2 m**
   über dem Dach, 0 nasse Zellen innen, Rauch über dem Dach (Pixelprobe), Abriss lässt
   Decke+Dach stehen, `tower_check` und `sky_check` grün; Render `150_kamin_dach`.
+
+### T200 — erledigt (28.11.2026): Blumen stecken unter dem Schnee
+
+**Ursache:** Die Blumen wussten nichts vom Schnee. Sie werden nur über die Blüte der Jahreszeit ausgeblendet (`bloom`: Herbst 0,35,
+Wintermitte 0). Im frühen Winter (Jahrestag 9,0–10,5) blühen noch bis zu 17,5 %, und genau dann liegt meist schon die Schneedecke
+(Wetter) bzw. die gesenkte Schneegrenze. Das gilt in jedem Segment; auf der Nachbarinsel fiel es nur mehr auf.
+
+**Lösung:** `shaders/flower.gdshader` rechnet den Schnee mit denselben Formeln wie das Gelände (`terrain.gdshader`: Haftung je
+Hangneigung, Rauschen, Wasserabstand, Schneedecke und Schneegrenze). Liegt am Fuß der Blume mehr als 0,5 Schnee, steckt sie
+darunter (Nullfläche, kein eigener Knoten). Die Geländeangaben je Blume (Neigung, Wasserabstand) packt `Flowers.snow_pack` in den
+Alphakanal der Instanzdaten. Das Wetter gibt `snow_cover` und `season_snow_line` auch an die Blumen.
+
+Abnahme `tools/flowers_snow_check.sh` (kleine Welt, Seed 1337). Pixelprobe: nur die Blumen-Ebene vor Schwarz in einem eigenen Viewport
+ohne HUD; gezählt werden Blütenpixel, grüne Stiele nicht. Früher Winter = Jahrestag 9,2.
+| Beet | Winter ohne Decke | Winter mit Decke | Frühling |
+|---|---|---|---|
+| Heimat 1 | 11 | **0** | 1 345 |
+| Heimat 2 | 326 | **0** | 1 404 |
+| Heimat 3 | 112 | **0** | 925 |
+| (1,0) 1 | 229 | **0** | 1 175 |
+| (1,0) 2 | 186 | **0** | 1 942 |
+| (1,0) 3 | 154 | **0** | 733 |
+Schneefreier Fleck (Decke 0,3, laut Geländeformel schneefrei): 893 Blütenpixel; derselbe Fleck mit voller Decke 0.
+**Statt Bildzeit:** Die Bildzeit ist auf diesem Rechner nicht messbar (T192-Nachtrag 3). Geprüft wird stattdessen, dass der Schnee
+keine Last hinzufügt: Draw-Calls 299 / 299, Blumenknoten 1 / 1. Render `149_blumen_schnee`. Das T190-Render heißt jetzt
+`151_steinmetz_brunnenbauer` (149 war doppelt vergeben).

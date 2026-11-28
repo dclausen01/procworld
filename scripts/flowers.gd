@@ -71,6 +71,17 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
 
+## T200: Schnee-Angaben des Gelaendes am Fusspunkt fuer den Blumen-Shader: floor = Wasserabstand-Faktor (wie terrain.gdshader smoothstep(0,15..0,6) der
+## Hoehe ueber dem Bezugswasser) in 15 Stufen (+1, damit 0 "keine Angabe" bleibt), fract = Normale.y (Gelaendeneigung, 1 m Differenzen).
+func snow_pack(o: Vector3) -> float:
+	if terrain == null:
+		return 0.0
+	var dx := terrain.height_at(o.x + 0.5, o.z) - terrain.height_at(o.x - 0.5, o.z)
+	var dz := terrain.height_at(o.x, o.z + 0.5) - terrain.height_at(o.x, o.z - 0.5)
+	var ny := Vector3(-dx, 1.0, -dz).normalized().y
+	var k := smoothstep(0.15, 0.6, terrain.above_water_at(o.x, o.z))
+	return 1.0 + floor(k * 14.0 + 0.5) + minf(ny, 0.999)
+
 func _make_material() -> void:
 	material = ShaderMaterial.new()
 	material.shader = load("res://shaders/flower.gdshader")
@@ -86,7 +97,7 @@ func _make_multimesh() -> void:
 		var petal := PALETTE[color_idx[k]].srgb_to_linear()
 		if Vegetation.variety:
 			petal = petal * flower_tint(xf[k].origin)   # T85: leichte Helligkeits-/Farbtonabweichung je Blume
-			petal.a = 1.0
+		petal.a = snow_pack(xf[k].origin)   # T200
 		mm.set_instance_custom_data(k, petal)
 	mmi = MultiMeshInstance3D.new()
 	mmi.name = "Flowers"
@@ -237,7 +248,7 @@ func make_tile_mmi(xfs: Array[Transform3D], cis: PackedInt32Array, rects: Array[
 		var petal := PALETTE[cis[k]].srgb_to_linear()
 		if Vegetation.variety:
 			petal = petal * flower_tint(xfs[k].origin)
-			petal.a = 1.0
+		petal.a = snow_pack(o)   # T200
 		mm.set_instance_custom_data(k, petal)
 	var inst := MultiMeshInstance3D.new()
 	inst.name = "FlowersTile"

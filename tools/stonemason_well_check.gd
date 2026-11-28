@@ -4,7 +4,7 @@ extends SceneTree
 ## - Lage: beide Plaene liegen nur in (2,0) (Ruine 0 und 1), Heimat und (1,0) unveraendert.
 ## - Freischaltung: jedes Bauteil nur mit seinem Fundstueck ("Fundstueck fehlt: ..."), Kosten genau wie im Ticket.
 ## - Kollision, Begehbarkeit (echte Schritte des Spielers), Regenabdichtung (Abdeckungskarte des Wetters), Wasserspender (Brunnen/Zisterne bieten das
-##   Fuellen aus T191 an, der Schlauch wird voll). Render 149_steinmetz_brunnenbauer.
+##   Fuellen aus T191 an, der Schlauch wird voll). Render 151_steinmetz_brunnenbauer.
 var fails := 0
 var w: Node
 var b: Builder
@@ -303,5 +303,5 @@ func render(base: Vector3) -> void:
 	w._hud_layer.visible = false
 	for i in 6:
 		await RenderingServer.frame_post_draw
-	root.get_viewport().get_texture().get_image().save_png("res://renders/149_steinmetz_brunnenbauer.png")
-	print("INFO Render renders/149_steinmetz_brunnenbauer.png")
+	root.get_viewport().get_texture().get_image().save_png("res://renders/151_steinmetz_brunnenbauer.png")
+	print("INFO Render renders/151_steinmetz_brunnenbauer.png")

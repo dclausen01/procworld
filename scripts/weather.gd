@@ -271,6 +271,8 @@ func _apply() -> void:
 		grass_material.set_shader_parameter("season_tint", tint_v)
 	if flowers != null and flowers.material != null:
 		flowers.material.set_shader_parameter("bloom", Seasons.bloom(season_day))
+		flowers.material.set_shader_parameter("snow_cover", snow_cover)   # T200: Blumen stecken unter dem Schnee
+		flowers.material.set_shader_parameter("season_snow_line", Seasons.snow_line(season_day))
 	var fog_end := _base_fog_end
 	fog_end = lerpf(fog_end, FOG_SNOW, snow)
 	fog_end = lerpf(fog_end, FOG_RAIN, rain)
