@@ -342,7 +342,8 @@ func segment_block_reason() -> String:
 		return "Erst absteigen bzw. landen"
 	return ""
 
-## T174 Etappe 3: Koop - der Hub entscheidet ueber die Ueberfahrt (alle im Boot oder <= 30 m, niemand im Kampf).
+## T174 Etappe 3 / T193: Koop - der Hub entscheidet ueber die Ueberfahrt. Seit T193 faehrt jeder allein (Spieler duerfen auf verschiedenen Inseln sein);
+## abgelehnt wird nur, wer selbst im Kampf ist. Die Zurueckbleibenden bekommen seg_left ("Anna ist nach Osten gesegelt").
 func segment_group_online() -> bool:
 	return hub != null and hub.online
 
@@ -354,8 +355,17 @@ func segment_group_request(to: Vector2i) -> void:
 	_seg_req_t = now
 	hub.send({"t": "seg_req", "to": [to.x, to.y], "from": [segments.cur.x, segments.cur.y]})
 
-## Antwort des Hubs: abgelehnt (Namen ins Log und in den Chat) oder Wechsel fuer alle.
+## Antwort des Hubs: Wechsel (T193: nur fuer mich), abgelehnt (im Kampf) oder ein Mitspieler hat dieses Segment verlassen (seg_left).
+var seg_left_log: Array[String] = []   ## T193: Meldungen "X ist nach ... gesegelt" (Pruefstand)
 func _segment_hub_message(d: Dictionary) -> void:
+	if d["t"] == "seg_left":
+		var dir := str(d.get("dir", ""))
+		var line := "%s ist nach %s gesegelt" % [str(d.get("by", "?")), dir] if dir != "" else "%s ist in ein anderes Archipel gesegelt" % str(d.get("by", "?"))
+		seg_left_log.append(line)
+		if chat != null:
+			chat.add_note(line)
+		_toast(line)
+		return
 	if d["t"] == "seg_switch":
 		var frm: Array = d.get("from", [segments.cur.x, segments.cur.y])
 		if Vector2i(int(frm[0]), int(frm[1])) == segments.cur:   # eine verspaetete Genehmigung aus einem anderen Segment gilt nicht mehr
@@ -368,7 +378,7 @@ func _segment_hub_message(d: Dictionary) -> void:
 		seg_denied_log.append(line)
 		if chat != null:
 			chat.add_note(line)
-		_toast("Nicht alle sind an Bord")
+		_toast("Im Kampf - keine Ueberfahrt" if not fight.is_empty() else "Ueberfahrt abgelehnt")
 var seg_denied_log: Array[String] = []   ## T174 Etappe 3: abgelehnte Ueberfahrten mit Namen (Pruefstand)
 
 ## Zustand des aktuellen Segments fuer die Ablage (Segments.store[i_j]). Das Boot, in dem der Spieler sitzt, bleibt draussen: es faehrt mit.
@@ -1651,7 +1661,7 @@ func _sync_time(t: Dictionary, force := false) -> void:
 
 func _on_hub_message(d: Dictionary) -> void:
 	var my := hub.my_id
-	if d.get("t", "") in ["seg_switch", "seg_denied"]:
+	if d.get("t", "") in ["seg_switch", "seg_denied", "seg_left"]:
 		_segment_hub_message(d)
 		return
 	if d.get("t", "") in ["creatures", "ponies", "pride", "pfeed", "phit", "chit", "cdamage", "loot", "loot_gone", "arrow", "module", "seg_state"] and d.has("seg") and not _for_my_seg(d):

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# T174 Etappe 3: Ueberfahrt nur mit der ganzen Gruppe (eigener Hub auf 127.0.0.1:18801, Wegwerf-Daten, zwei Welten). Exit 1 bei FAIL.
+# T174 Etappe 3, seit T193 allein: Ueberfahrt ueber den Hub (eigener Hub auf 127.0.0.1:18801, Wegwerf-Daten, zwei Welten). Exit 1 bei FAIL.
 set -uo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRV=${SRV:-/root/Projekte/procworld-server}
@@ -17,6 +17,6 @@ rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error"
 echo "INFO Hub-Log (Ueberfahrt):"; grep "UEBERFAHRT" "$D/hub.log" | sed 's/^/  /'
 grep -q Traceback "$D/hub.log" && { echo "Traceback im Hub-Log"; tail -20 "$D/hub.log"; exit 1; }
-grep -q "UEBERFAHRT Anna nach 1/0 abgelehnt - nicht an Bord: Ben" "$D/hub.log" || { echo "CHECK Namen im Hub-Log FAIL (keine Zeile 'abgelehnt - nicht an Bord: Ben')"; rc=1; }
+grep -q "UEBERFAHRT Anna allein nach 1/0" "$D/hub.log" || { echo "CHECK Hub-Log FAIL (keine Zeile 'UEBERFAHRT Anna allein nach 1/0')"; rc=1; }
 [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL" || { echo "SEGMENT-GROUP ROT (Exit $rc)"; tail -5 "$D/hub.log"; exit 1; }
 echo "SEGMENT-GROUP OK"

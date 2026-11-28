@@ -78,9 +78,20 @@ func pick(kind: StringName) -> int:
 func aggro_speed(i: int) -> Dictionary:
 	w.vitals.restore()
 	track = i
+	# erst Abstand, bis die Kreatur nicht mehr jagt (eine Jagd aus einem frueheren Teil der Pruefung zaehlte sonst als Aggro aus 23 m)
+	var st0 := state_of(i)
+	place_from(i, 80.0)
+	await wait_until(func(): return state_of(i) != "chase", 25.0)
+	print("INFO Kreatur %d vor der Aggro-Messung: %s, nach Abstand 80 m: %s" % [i, st0, state_of(i)])
 	place_from(i, 23.0)
-	await create_timer(3.0).timeout
-	var no23 := state_of(i) != "chase"
+	var d_start := Vector2(cr_pos(i).x, cr_pos(i).z).distance_to(Vector2(w.player.position.x, w.player.position.z))
+	var d_min := d_start
+	var t3 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t3 < 3000 and state_of(i) != "chase":
+		d_min = minf(d_min, Vector2(cr_pos(i).x, cr_pos(i).z).distance_to(Vector2(w.player.position.x, w.player.position.z)))
+		await process_frame
+	print("INFO Kreatur %d bei 23 m: Abstand zu Beginn %.2f m, kleinster %.2f m, Zustand %s" % [i, d_start, d_min, state_of(i)])
+	var no23 := state_of(i) != "chase" or d_min < 22.0   # wandert die Kreatur selbst unter den Aggro-Radius (22 m), ist die Jagd richtig
 	samples.clear()
 	place_from(i, 21.0)
 	var yes21: bool = await wait_until(func(): return state_of(i) == "chase", 4.0)

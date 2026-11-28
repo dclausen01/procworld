@@ -140,7 +140,7 @@ func poll(p: Vector2) -> bool:
 		_start_prebuild(to)
 	if not _pre_ready():
 		return false   # der Vorbau laeuft noch: weiterfahren, der alte Strand bleibt
-	if world.segment_group_online():   # T174 Etappe 3: im Koop entscheidet der Hub (ganze Gruppe an Bord); der Wechsel kommt dann fuer alle als seg_switch
+	if world.segment_group_online():   # T174 Etappe 3 / T193: im Koop entscheidet der Hub (allein, nicht im Kampf); der Wechsel kommt als seg_switch
 		world.segment_group_request(to)
 		return false
 	switch_to(to)

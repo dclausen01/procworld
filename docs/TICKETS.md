@@ -7264,3 +7264,31 @@ Erwartungsänderungen:
 
 Vorbestehend rot, nicht von T195: `ui_check` „Hinweiszeile überdeckt weder Hotbar noch Panel“. Auf dem Stand T188a (5c67228)
 identisch rot.
+
+### T193 — erledigt (28.11.2026): Das Boot ist kein Gatekeeper mehr
+
+Hub (`procworld-server/hub.py`, `seg_req`): Wer am Wechselpunkt steht, darf **allein** übersetzen. `seg_switch` geht nur an ihn.
+Wer im alten Segment bleibt, bekommt `seg_left` mit Name und Richtung. Abgelehnt wird nur noch, wenn der Antragsteller selbst
+im Kampf ist (eine Kreatur jagt in 30 m); „Nicht alle sind an Bord“ entfällt. Client: Die Meldung „Anna ist nach Osten gesegelt“
+erscheint im Chat und als Hinweis; bei einer Ablehnung steht dort „Im Kampf - keine Ueberfahrt“.
+
+Abnahme `tools/split_party_check.sh`: zwei getrennte Godot-Prozesse an einem echten Hub, den Rolle A startet und neu startet.
+- Anna segelt allein nach (1,0) und sieht ihre Insel (Seed des Segments), ohne Ablehnung.
+- Ben bleibt in (0,0) an seiner Stelle (0,00 m bewegt) und bekommt „Anna ist nach Osten gesegelt“. Anna ist für ihn unsichtbar.
+- Kreaturen-Pixelprobe je Client: Eine Kamera mit 30 m Sichtweite blickt auf die Stelle einer Kreatur des anderen, nur die
+  Kreaturen-Ebene vor Schwarz, in einem eigenen Viewport ohne HUD. Ergebnis **0 Pixel** bei beiden. Gegenprobe: Die nächste sichtbare
+  eigene Kreatur gibt Pixel.
+- Nach einem Hub-Neustart hat Anna in (1,0) ihr Modul und Ben in (0,0) seins, jeder nur das eigene.
+- Anna segelt allein zurück und findet Ben an seiner Stelle (Figur 0,00 m von Bens Position).
+
+Hub-Test `tools/t193_test.py`: Ben allein bekommt `seg_switch`, Anna `seg_left` mit „Ben“ und „Osten“, aber kein `seg_switch`.
+Anna wird von einer jagenden Nachtkreatur in 6 m verfolgt; ihr Antrag wird mit `seg_denied` (im Kampf: Anna) abgelehnt.
+Das Hub-Log nennt beides.
+
+Erwartungsänderung: `segment_group_check` prüft jetzt die neue Regel. Anna setzt allein über, Ben bleibt und bekommt die Meldung,
+Anna kommt allein zurück, und das Hub-Log zeigt „UEBERFAHRT Anna allein nach 1/0“.
+Nebenbefund: `segment_fauna_check` war seit T198 rot. Ein Grund ist die veränderte Kreaturenliste, die Wächter stehen nur noch an
+Fundstellen. Der in der Heimat gewählte Wolf 19 wandert während der 23-m-Probe selbst auf 21,91 m heran und jagt dann, korrekt unter
+dem Aggro-Radius von 22 m. Die Prüfung wertet eine Jagd jetzt erst als Fehler, wenn der kleinste Abstand über 22 m blieb, und gibt
+diesen Abstand aus. Vorher hält sie 80 m Abstand, bis die Kreatur nicht mehr jagt. Auch auf dem Stand vor T193 (b8243ae / Hub c2deb45)
+war sie identisch rot.
