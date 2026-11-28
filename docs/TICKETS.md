@@ -7739,3 +7739,16 @@ Abnahme `tools/segment_build_roundtrip_check.sh` — je Segment (0,0) und (1,0):
 - Stichprobe mit einer **gedrehten Wand** und einer **Dachschräge** (die beiden Fälle aus
   dem Screenshot), Ergebnis im Bericht.
 - Render `155_rueckkehr_haus` (Blick auf dasselbe Haus wie vor der Reise).
+
+**Nachtrag Dennis (28.11.2026, direkt danach):** „Aber mein Haus ist auch noch da." —
+Das deutet auf **Doppelung** statt Verschiebung hin: Das eigene Haus steht richtig, und
+**zusätzlich** sind die Teile der zweiten Insel (oder Kopien) an falscher Stelle da.
+Also zusätzlich prüfen und in die Abnahme aufnehmen:
+- **Modulzahl in (0,0) nach der Rückkehr = Modulzahl vorher** (kein Zuwachs). Jede uid
+  genau einmal, jede Kombination (id, Position) genau einmal.
+- **Keine Fremdmodule:** Kein Modul, das in (1,0) gebaut wurde, steht in (0,0) — weder
+  an seiner lokalen Stelle noch verschoben (Pixelprobe an drei Stellen + Zählung im
+  Szenenbaum).
+- **Sichtprüfung:** Bild des eigenen Hauses vor der Reise und danach — **0 Pixel**
+  Unterschied im Hausbereich, und **0 Pixel** zusätzliche Bauteile drumherum
+  (Vergleich mit einer Aufnahme ohne Fremdmodule).
