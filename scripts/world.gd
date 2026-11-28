@@ -249,6 +249,7 @@ func _spawn_player() -> void:
 	loot.creatures = creatures
 	loot.notice.connect(_toast)
 	creatures.hit_landed.connect(_creature_loot)
+	creatures.deflected.connect(func(_i): ui.flash(Creatures.RETREAT_MSG))   # T201
 	builder.piece_placed.connect(func(id, uid):
 		if id == &"incense":
 			creatures.add_incense(builder.piece_by_uid(uid)["pos"]))   # T166: Raeucherwerk brennt ab dem Setzen
@@ -595,6 +596,7 @@ func _wire_fauna() -> void:
 		builder.net_active = hub.online
 	creatures.hand = hand
 	creatures.hit_landed.connect(_creature_loot)
+	creatures.deflected.connect(func(_i): ui.flash(Creatures.RETREAT_MSG))   # T201
 	creatures.hit_landed.connect(feedback.on_creature_hit)
 	bow.creatures = creatures
 	bow.ponies = ponies

@@ -78,6 +78,13 @@ const G_PERIOD := 2.5             ## Takt je Waechter (Beginn zu Beginn)
 const G_WINDUP_S := 0.9
 const G_GAP := 1.2                ## zwei Waechter derselben Ruine beginnen ihre Schlaege mindestens so weit auseinander (kein Doppelangriff)
 const G_POST := 2.5               ## Posten: so weit links/rechts vom Sockel
+## T201: an der Reviergrenze nicht stehen bleiben. Steht der jagende Waechter hoechstens G_EDGE innerhalb von G_AGGRO_R und ist kein Spieler im Revier,
+## zieht er sich sofort zurueck: G_RETREAT_S lang mit G_RETREAT_X-fachem Tempo zum Posten, in der Zeit prallt jeder Treffer ab ("Der Waechter zieht sich
+## zurueck"; keine Lebenspunkte weg, keine Heilung). Danach wieder chase - draussen bleibt er stehen, kommt also nicht nach.
+const G_EDGE := 1.5
+const G_RETREAT_S := 2.0
+const G_RETREAT_X := 1.5
+const RETREAT_MSG := "Der Waechter zieht sich zurueck"
 const G_SCALE := 1.3
 const GRID_NG := 41               ## Hub-Raster der Waechter: 41 x 41 Zellen a 2 m (der 40-m-Umkreis muss begehbar sein)
 ## T153: Schattenwolf (`kind` = &"wolf"): nur nachts (tags verborgen: nicht zu sehen, nicht zu treffen, kein Aggro). Verliert die Spur, wenn der Spieler
@@ -178,6 +185,7 @@ var clock := 0.0
 signal attack_started(i: int)                ## T100: Ausholen beginnt
 signal attack_struck(i: int, hit: bool)      ## T100: Schlag; hit = Spieler getroffen (Herz abgezogen)
 signal dodged(i: int)                        ## T150: Steinlaeufer ist einem Hieb ausgewichen (T161: auch Pfeilen, alle Arten)
+signal deflected(i: int)                     ## T201: Treffer prallt am zurueckziehenden Waechter ab
 signal rock_landed(i: int, pos: Vector3, hit: bool)   ## T161: Felswurf des Riesen schlaegt ein
 signal hit_landed(i: int, killed: bool, pos: Vector3)   ## T61: Treffer (fuer Klang)
 
@@ -992,6 +1000,14 @@ func _guard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 			cr["state"] = &"chase" if g["aggro"] else &"return"
 		return
 	var pos: Vector3 = cr["pos"]
+	if cr["state"] == &"retreat":   # T201: 2 s mit 1,5-fachem Tempo zum Posten, dann wieder normal
+		var back := Vector2(float(cr["home"].x) - pos.x, float(cr["home"].z) - pos.z)
+		if back.length() > 0.05:
+			_walk(cr, atan2(back.y, back.x), minf(G_SPEED * G_RETREAT_X * dt, back.length()))
+		cr["t"] -= dt
+		if cr["t"] <= 1e-6:
+			cr["state"] = &"chase" if g["aggro"] else &"return"
+		return
 	var inside: bool = is_finite(ppos.x) and Vector2(ppos.x - float(g["gx"]), ppos.z - float(g["gz"])).length() <= G_AGGRO_R
 	if cr["atk"] != &"":
 		cr["at"] += dt
@@ -1026,7 +1042,11 @@ func _guard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 		return
 	cr["state"] = &"chase"
 	if not inside:
-		return   # Spieler gerade draussen: stehen bleiben (G_LEAVE_S laeuft in der Gruppe)
+		if Vector2(pos.x - float(g["gx"]), pos.z - float(g["gz"])).length() >= G_AGGRO_R - G_EDGE:
+			cr["state"] = &"retreat"   # T201: an der Grenze sofort umdrehen
+			cr["t"] = G_RETREAT_S
+			_guard_step(i, cr, dt, ppos)
+		return   # sonst stehen bleiben (G_LEAVE_S laeuft in der Gruppe)
 	var to_pl := Vector2(ppos.x - pos.x, ppos.z - pos.z)
 	var ang := atan2(to_pl.y, to_pl.x)
 	cr["yaw"] = ang
@@ -1256,6 +1276,9 @@ func calm() -> void:
 func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: bool = true, melee_dodge: bool = true) -> bool:   # T152: Kommazahlen (Pfeil halb gespannt 1,5)
 	var cr := list[i]
 	if damage <= 0 or cr["state"] == &"dead" or cr["state"] == &"hidden":
+		return false
+	if cr["state"] == &"retreat":   # T201: zieht sich zurueck - kein Ziel
+		deflected.emit(i)
 		return false
 	if melee_dodge and is_runner(cr) and cr["atk"] != &"recover" and cr["state"] != &"stun" and (cr["rng"] as RandomNumberGenerator).randf() < R_DODGE:
 		dodged.emit(i)   # T150: ausgewichen (nur in Erholung oder benommen trifft jeder Hieb)

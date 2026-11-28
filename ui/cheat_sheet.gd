@@ -103,6 +103,7 @@ const MESSAGES := [
 	{"match": "Das Boot hat schon ein Segel", "text": "Ein Segel je Boot."},
 	{"match": "Die Bruecke braucht an beiden Enden festes Ufer", "text": "Die Steinbruecke (6 m) muss mit beiden Enden auf trockenem Land liegen; die Enden duerfen hoechstens 0,6 m auseinander liegen. Quer ueber Bach oder Senke setzen, R dreht."},
 	{"match": "Der Holzsteg braucht ein Ende am Ufer", "text": "Den Holzsteg (4 m) quer zum Ufer setzen: ein Ende auf flachem Strand, das andere ueber mindestens 0,3 m tiefem Wasser. R dreht."},
+	{"match": "Der Waechter zieht sich zurueck", "text": "Ein Ruinenwaechter, der an seiner Reviergrenze steht, waehrend du draussen bist, zieht sich 2 s schnell zu seinem Posten zurueck - in der Zeit prallt jeder Treffer ab. Wer ihn besiegen will, muss ins Revier."},
 	{"match": "Im Kampf - keine Ueberfahrt", "text": "Im Koop setzt jeder allein ueber - nur nicht, solange eine Kreatur dich jagt (30 m). Erst den Kampf beenden oder davonsegeln."},
 	{"match": "Ueberfahrt abgelehnt", "text": "Chat-Zeile zur abgelehnten Ueberfahrt: du bist gerade im Kampf."},
 	{"match": "Erst absteigen bzw. landen", "text": "Im Sattel oder im Flug wechselt der Archipel nicht."},

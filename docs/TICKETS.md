@@ -7596,3 +7596,24 @@ Schneefreier Fleck (Decke 0,3, laut Geländeformel schneefrei): 893 Blütenpixel
 **Statt Bildzeit:** Die Bildzeit ist auf diesem Rechner nicht messbar (T192-Nachtrag 3). Geprüft wird stattdessen, dass der Schnee
 keine Last hinzufügt: Draw-Calls 299 / 299, Blumenknoten 1 / 1. Render `149_blumen_schnee`. Das T190-Render heißt jetzt
 `151_steinmetz_brunnenbauer` (149 war doppelt vergeben).
+
+### T201 — erledigt (28.11.2026): Ruinenwächter bleiben an der Grenze nicht stehen
+
+`scripts/creatures.gd` und `procworld-server/creature_sim.py` (gleiche Zahlen): Ist der Wächter auf der Jagd und kein Spieler im
+Revier (40 m um die Ruine), steht er aber höchstens `G_EDGE` = 1,5 m innerhalb der Grenze, wechselt er sofort in den neuen Zustand
+`retreat`. Er läuft `G_RETREAT_S` = 2 s mit `G_RETREAT_X` = 1,5-fachem Tempo (1,8 m/s) zu seinem Posten.
+- Im Rückzug prallt jeder Treffer ab: lokal per Signal `deflected` und Hinweis „Der Waechter zieht sich zurueck“, am Hub per `chit`
+  mit `ok: false` und demselben Grund. Er verliert keine Lebenspunkte und heilt nicht.
+- Danach ist er wieder in `chase`. Ist der Spieler draußen, bleibt er stehen wie bisher, kommt also nicht nach.
+- Aggro-Radius, Kegel, Takt und Schaden (T151) sowie `dormant`/`idle` sind unverändert.
+- Der Hub rechnet einen Wächter im Rückzug weiter, auch wenn niemand in der Nähe ist.
+
+Abnahme `tools/guard_leash_check.sh` (lokale KI, Bild für Bild):
+- Spieler 6 m außerhalb, Wächter 0,5 m innerhalb der Grenze: Rückzug nach **0,017 s** (ein Bild), Tempo **1,800 m/s** gegen
+  1,200 m/s auf dem normalen Heimweg, also **1,501×**.
+- Pfeil im Rückzug: kein Treffer, Lebenspunkte 9,8 → 9,8, ein Abpraller, Meldung „Der Waechter zieht sich zurueck“.
+- Nach 2 s wieder `chase`, keine Heilung. Abstand zum Spieler 10,10 m, nach weiteren 3 s unverändert 10,10 m.
+- Gegenprobe: Pfeil auf einen ausholenden Wächter trifft mit −3,0 (T152).
+
+Hub-Test `procworld-server/tools/t201_test.py`: Rückzug bei x = 38,81 (Grenze 40), Tempo 1,80 m/s; Pfeil im Rückzug mit
+`ok: false` und „Der Waechter zieht sich zurueck“, Lebenspunkte unverändert; danach `chase`, er steht.
