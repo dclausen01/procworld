@@ -7809,6 +7809,20 @@ ihn erst wieder einsammeln.
   neben dem Spieler ab — dann muss er aufgesammelt werden. Das ist die Ausnahme und
   soll sichtbar anders klingen („Der Drache ist abgestürzt").
 
+**4. „Es steht immer ‚E — Losfliegen' — und zwar immer. Das ist störend."**
+(Dennis, direkt danach.) Befund im Code: `offers()` meldet „Losfliegen (Flugdrache)"
+**immer**, sobald der Drache im Gepäck ist — unabhängig davon, ob ein Start an dieser
+Stelle überhaupt möglich ist und ob gerade etwas anderes angeschaut wird. Der Hinweis in
+der Bildmitte steht dadurch permanent.
+- **Nur anbieten, wenn der Start geht:** Hinweis erscheint nur, wenn `can_start()` an
+  dieser Stelle wahr ist (Gefälle/Höhe reicht).
+- **Nichts verdrängen:** Schaut der Spieler auf Pony, Beute, Tür oder Werkstatt, zeigt der
+  Vermittler **deren** Aktion — „Losfliegen" ist nur der Rückfall, wenn sonst nichts
+  angeboten wird.
+- **Kein Dauertext am Boden:** Auf flachem Gelände **kein** Hinweis. Erst beim Drücken von
+  E kommt **„Zu niedrig zum Starten"** (eine Meldung, kein Dauerhinweis).
+- Im Gepäck bleibt der Eintrag „Flugdrache — Auslegen" sichtbar (Tab-Menü, T182).
+
 **Abnahme** `tools/glider_control_check.sh`:
 - Am Boden (flach, kein Gefälle): E → **„Zu niedrig zum Starten"**, Drachen bleibt im
   Gepäck, **0** liegende Drachen in der Welt; Gegenprobe auf einer Kuppe: E startet.
@@ -7819,4 +7833,7 @@ ihn erst wieder einsammeln.
   Absturz ins Wasser: Drachen **neben dem Spieler** (1 liegende Figur), Gepäck 0,
   Shift+E nimmt ihn wieder auf; Auslegen über Tab funktioniert weiter (1 Figur in der
   Welt, Gepäck 0).
+- Hinweis: flaches Gelände mit Drachen im Gepäck → **0 Pixel** Hinweis in der Bildmitte;
+  auf einer Kuppe (Start möglich) → Hinweis sichtbar (**≥ 200 Pixel**); auf das Pony
+  gezielt → Hinweis nennt das Pony, **nicht** das Fliegen (Pixelprobe + Text).
 - `glider_check` und `glider_flight_check` bleiben **grün** (Tastenflug unverändert).
