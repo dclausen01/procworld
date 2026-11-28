@@ -7752,3 +7752,18 @@ Also zusätzlich prüfen und in die Abnahme aufnehmen:
 - **Sichtprüfung:** Bild des eigenen Hauses vor der Reise und danach — **0 Pixel**
   Unterschied im Hausbereich, und **0 Pixel** zusätzliche Bauteile drumherum
   (Vergleich mit einer Aufnahme ohne Fremdmodule).
+
+**Nachtrag 2 (Dennis, 28.11.2026):** „Ich glaube fast, ich hab das da mal gebaut, aber
+nicht als tiefe Löcher im Fels." — Die auffälligen Stellen sind also **Schnittwände**
+(`builder.gd:1155`, T82): Bei Bodenplatten am Hang wird der Erdstreifen zwischen
+Plattenoberseite und Gelände als Wand gezeichnet. Wird die Platte nach der Reise **zu
+hoch** eingesetzt, wird dieser Streifen beliebig tief — und sieht aus wie ein Schacht im
+Fels. Damit hängt der Befund an genau der Höhe, die oben schon gemessen wird:
+
+- **Schnitttiefe:** Senkrechte Ausdehnung der Schnittwand je Bodenplatte **≤** (Platten-
+  dicke + Geländeabfall unter der Platte) **+ 0,05 m**; vor und nach der Reise
+  **gleich** (Differenz ≤ 0,01 m), Zahl je Platte im Bericht.
+- **Schnittmesh gleich:** gleiche Vertex-Zahl und gleiche größte Tiefe vor/nach
+  (Differenz ≤ 0,01 m).
+- Bild der Hangplatte von der Talseite vor und nach der Reise: **0 Pixel** Unterschied
+  außerhalb der üblichen Beleuchtungsschwankung (Schwelle 2 %).
