@@ -7767,3 +7767,39 @@ Fels. Damit hängt der Befund an genau der Höhe, die oben schon gemessen wird:
   (Differenz ≤ 0,01 m).
 - Bild der Hangplatte von der Talseite vor und nach der Reise: **0 Pixel** Unterschied
   außerhalb der üblichen Beleuchtungsschwankung (Schwelle 2 %).
+
+
+## T207 — Drachenfliegen: E legt am Boden ab, und in der Luft lässt sich nicht steuern
+
+Zwei Befunde von Dennis (28.11.2026):
+
+**1. „Drückt man auf dem Boden E, wird der Drachen abgelegt."**
+Erwartet ist das Gegenteil: Am Boden startet E den Flug, wenn das Gelände hoch genug
+ist — sonst kommt **„Zu niedrig zum Starten"** und **nichts** wird abgelegt. Ablegen ist
+nur der Weg über **Tab → Gepäck → „Auslegen"** (T173).
+- Zu prüfen/richten: kein Zustand, in dem E am Boden den Drachen fallen lässt (weder über
+  den Vermittler noch über den eigenständigen E-Pfad in `glider.gd:254`).
+- Aufnehmen bleibt **Shift+E** am liegenden Drachen; **E** dort tut nichts.
+
+**2. In der Luft ändert die Maus die Flugrichtung nicht — „rumgucken funktioniert nicht".**
+Befund im Code: Beim Gleiten rechnet `_step_glide` mit `glide_heading`, die Maus setzt
+aber nur `yaw`/`pitch` (`player.gd:501`) — zwei getrennte Größen. A/D und W/S steuern
+den Flug, die Maus schaut nur zu.
+
+- **Maus steuert mit:** Maus links/rechts dreht die Flugrichtung **mit derselben
+  Drehrate** wie A/D (Kurvenradius 40 m bleibt), Maus hoch/runter wirkt wie W/S
+  (schneller/bremsen). Die Kamera folgt der Flugrichtung; freies Umschauen bleibt
+  möglich, ohne den Flug zu ändern (z. B. wenn keine Maustaste gedrückt ist).
+- **Tastensteuerung bleibt gültig:** A/D, W, S und die Zahlen aus T140 (Gleitzahl 8,002
+  ohne / 12,003 mit Windstein, Kurvenradius 40,00 m, Winddrift 30,00 m in 10 s) müssen
+  unverändert herauskommen, wenn der Test mit Tasten fliegt.
+- Hinweiszeile beim Start nennt beides: „Flug: Maus oder A/D kurven, W/S oder Maus
+  hoch/runter Tempo".
+
+**Abnahme** `tools/glider_control_check.sh`:
+- Am Boden (flach, kein Gefälle): E → **„Zu niedrig zum Starten"**, Drachen bleibt im
+  Gepäck, **0** liegende Drachen in der Welt; Gegenprobe auf einer Kuppe: E startet.
+- In der Luft: Maus 200 px/s für 1 s → Richtungsänderung **±5 %** wie A für 1 s; Maus
+  nach unten → Tempo steigt Richtung `GLIDE_FAST` (Zahl), nach oben → fällt Richtung
+  `GLIDE_SLOW`; Kurvenradius weiter **40,0 m ± 2**.
+- `glider_check` und `glider_flight_check` bleiben **grün** (Tastenflug unverändert).
