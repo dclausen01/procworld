@@ -7510,3 +7510,63 @@ Erwartungsänderungen: T33 Rezeptzahl 42 → 48. T36 Zuordnung um die zwei Plän
 T198-Unit-Test: (2,0) trägt jetzt die zwei Pläne, (−1,0) bleibt ohne Fundstellen.
 Gates: `test.sh`, `tree_check`, `cheat_sheet_check`, `recipe_visibility_check`, `fund_segments_check`, `water_material_check`
 und `fund_check` sind grün.
+
+
+# M34 — Feedback von der Nachbarinsel (Dennis, 28.11.2026)
+
+## T200 — Blumen stehen im Winter durch den Schnee (auch auf der zweiten Insel)
+
+Screenshot: verschneite Lichtung, aus dem Schnee ragen eine pinke Blüte, eine gelbliche
+Blüte und grüne Grashalme. Auf der Heimatinsel fällt es nicht auf, auf der Nachbarinsel
+schon.
+
+- Ursache vermutlich: Die Schneedecke liegt auf dem **Gras-Shader** (und deckt dort ab),
+  die **Blumen** sind eigene Knoten mit eigener Höhe und wissen nichts vom Schnee.
+- Erwartet: Bei geschlossener Schneedecke ist von Blumen **nichts** zu sehen — sie
+  stecken unter dem Schnee oder sind ausgeblendet. Sichtbar werden sie, wenn die Decke
+  schmilzt (Frühling) oder auf schneefreien Flecken (die gibt es bereits).
+- Gilt für **alle Segmente** gleich (Heimat und Nachbarinseln), Sommer/Herbst unverändert.
+- Abnahme `tools/flowers_snow_check.sh`: Winter mit Schneedecke an drei Stellen — je
+  **0 Blüten-Pixel** über der Schneefläche (Pixelprobe Blütenfarbe), Gegenprobe Frühling
+  **> 200** Pixel; schneefreier Fleck im Winter zeigt weiter Blumen; zweite Insel
+  (1,0) gleiches Ergebnis (0 Pixel); Bildzeit-Delta < 1 %.
+- Render `149_blumen_schnee`.
+
+## T201 — Ruinenwächter: an der Grenze nicht stehen bleiben
+
+Dennis: Die Wächter sind **extrem leicht zu besiegen** — sie bleiben an ihrer Reviergrenze
+einfach stehen und lassen sich aus sicherer Entfernung mit dem Bogen erledigen, ohne dass
+sie näher kommen. Vorschlag: Sie sollen an der Grenze **schnell zurückgehen**.
+
+- Erreicht ein Wächter seine Grenze (Revierradius), dreht er **sofort** um und läuft mit
+  **1,5× Tempo** für **2 s** zurück in Richtung seines Postens (weg vom Spieler), statt
+  stehen zu bleiben. Danach wieder normaler Zustand.
+- Während dieses Rückzugs ist er **kein Ziel für den Bogen** (Meldung „Der Wächter zieht
+  sich zurück" statt Treffer) — sonst wäre es nur ein anderer Schießstand.
+- Er verliert dabei **keine** Lebenspunkte, heilt aber auch nicht.
+- Aggro-Radius, Kegel, Takt und Schaden (T151) bleiben unverändert; die Zustände
+  `reglos`/`erholt` bleiben.
+- Abnahme `tools/guard_leash_check.sh`: Spieler außerhalb der Grenze, Wächter am Rand →
+  nach **≤ 0,3 s** Rückwärtsbewegung, Tempo **1,5×** (gemessen gegen 1,0×), nach 2 s
+  wieder normal; Pfeil auf den zurückziehenden Wächter **prallt ab** (Lebenspunkte
+  unverändert, Meldung), Gegenprobe: Pfeil auf einen waffnenden Wächter trifft weiter
+  (3,0 Schaden wie T152); nach dem Rückzug kommt er dem Spieler **nicht** nach.
+
+## T202 — Der Kamin soll durch Decke und Dach nach außen ragen
+
+Dennis: In ein Steinhaus lässt sich kein Kamin bauen, weil darüber keine Decke und kein
+Dach sein darf. Gewünscht: Der Kamin **geht durch** Decke und Dach nach außen.
+
+- Bauen **unter** Decke/Dach erlaubt; der Schacht ragt sichtbar **durch** die Platte und
+  das Dach und endet mindestens **0,6 m über** der höchsten Fläche darüber (Dachfirst
+  zählt), höchstens 1,2 m.
+- **Regen/Schnee bleibt draußen:** Decke und Dach gelten über der Kaminfläche weiter als
+  dicht (`seals`), 0 nasse Zellen im Hausinneren.
+- Rauch steigt **über** dem Dach aus (Fahne beginnt an der neuen Mündung, T197-Maße).
+- Statik unverändert: Der Kamin trägt keine Decke, und eine Decke über ihm verliert keine
+  Wand (T142/T144 bleiben grün). Beim **Abreißen** des Kamins bleibt Decke/Dach
+  unverändert stehen (kein Loch).
+- Abnahme `tools/chimney_check.sh`: Steinhaus mit Decke + Schieferschräge, Kamin innen
+  gesetzt → Bau **erlaubt** (vorher abgelehnt, Zahl im Bericht), Schachtspitze **0,6–1,2 m**
+  über dem Dach, 0 nasse Zellen innen, Rauch über dem Dach (Pixelprobe), Abriss lässt
+  Decke+Dach stehen, `tower_check` und `sky_check` grün; Render `150_kamin_dach`.
