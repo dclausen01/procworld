@@ -7456,3 +7456,17 @@ Aussage über die Kosten des Menüs hier Zufall. Der Test hat das korrekt gemeld
   (±0). (Das ist der eigentliche Fehler, den man sonst erst als Ruckeln merkt.)
 - **Kein Bildzeit-Vergleich mehr** in diesem Ticket — der gehört in T199 (Prüfkette),
   nicht in eine Abnahme, die auf einem Rechner ohne GPU nicht messbar ist.
+
+### T192-Nachtrag 3 — umgesetzt (28.11.2026): Aufbauzeit und keine Dauerlast statt Bildzeit
+
+`scripts/waystone.gd`: Die Zielliste wird **einmal je Öffnen** aufgebaut (`_fill_menu`, Zähler `menu_builds`, Dauer
+`menu_build_us` per `Time.get_ticks_usec`). Bisher baute jede Pfeiltaste die ganze Liste neu; jetzt färbt sie nur die vorhandenen
+Zeilen um (`_mark_sel`), die Einträge werden einmal berechnet und gemerkt.
+
+`tools/waystone_multi_check.sh`: Der Bildzeit-Vergleich ist entfernt (er gehört nach T199), ebenso `LP_NUM_THREADS=1` und
+„Exit 2: nicht durchgeführt“. Gemessen (28.11.):
+- **Aufbau der Zielliste** (3 Einträge): **2 192 µs** (Soll < 10 000 µs).
+- **Keine Dauerlast:** `menu_builds` bleibt über 60 Bilder bei **1**, Knoten im Menü 7 (min 7, max 7, also ±0).
+- Pfeil runter/hoch baut **nichts** neu (`menu_builds` weiter 1, Knoten 7).
+- Übrige T192-Prüfungen unverändert grün; Lauf 93 s (vorher 218 s mit einem Rasterthread).
+`waystone_check`, `cheat_sheet_check` und `test.sh` sind grün.

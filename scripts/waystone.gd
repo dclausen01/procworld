@@ -222,6 +222,7 @@ func _unhandled_input(event: InputEvent) -> void:
 var _menu_layer: CanvasLayer
 var _menu_box: VBoxContainer
 var menu_labels: Array[Label] = []
+var entry_text_cached: Array[String] = []
 
 func open_menu() -> void:
 	menu_open = true
@@ -249,7 +250,12 @@ func open_menu() -> void:
 	_menu_layer.visible = true
 	_fill_menu()
 
+var menu_builds := 0      ## T192-Nachtrag 3: wie oft die Zielliste aufgebaut wurde (einmal je Oeffnen, nie waehrend sie offen ist)
+var menu_build_us := 0    ## Dauer des letzten Aufbaus (Mikrosekunden)
+
+## Zielliste einmal je Oeffnen aufbauen; die Auswahl faerbt danach nur um (_mark_sel), nichts wird neu erzeugt.
 func _fill_menu() -> void:
+	var t0 := Time.get_ticks_usec()
 	for c in _menu_box.get_children():
 		_menu_box.remove_child(c)
 		c.queue_free()
@@ -260,10 +266,12 @@ func _fill_menu() -> void:
 	head.add_theme_font_size_override("font_size", 18)
 	head.add_theme_color_override("font_color", Color(0.80, 0.70, 1.0))
 	_menu_box.add_child(head)
+	entry_text_cached.clear()
 	for i in bindings.size():
+		entry_text_cached.append(entry_text(i))
 		var l := Label.new()
 		l.name = "Entry_%d" % i
-		l.text = ("> " if i == menu_sel else "   ") + entry_text(i)
+		l.text = ("> " if i == menu_sel else "   ") + entry_text_cached[i]
 		l.add_theme_font_size_override("font_size", 18)
 		l.add_theme_color_override("font_color", Color(1, 1, 1) if i == menu_sel else Color(0.70, 0.72, 0.78))
 		_menu_box.add_child(l)
@@ -272,6 +280,14 @@ func _fill_menu() -> void:
 	panel.reset_size()
 	var vs := panel.get_viewport_rect().size
 	panel.position = (vs - panel.get_combined_minimum_size()) * 0.5
+	menu_builds += 1
+	menu_build_us = Time.get_ticks_usec() - t0
+
+func _mark_sel() -> void:
+	for i in menu_labels.size():
+		var l := menu_labels[i]
+		l.text = ("> " if i == menu_sel else "   ") + entry_text_cached[i]
+		l.add_theme_color_override("font_color", Color(1, 1, 1) if i == menu_sel else Color(0.70, 0.72, 0.78))
 
 func close_menu() -> void:
 	menu_open = false
@@ -299,7 +315,7 @@ func menu_key(k: int) -> bool:
 		return true
 	else:
 		return k >= KEY_1 and k <= KEY_9   # Ziffern gehoeren dem Menue (keine Hotbar dahinter)
-	_fill_menu()
+	_mark_sel()
 	return true
 
 func _input(event: InputEvent) -> void:
