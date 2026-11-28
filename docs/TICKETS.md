@@ -7403,3 +7403,32 @@ Neu im Bericht:
 Lauf 28.11.: Bilddauer **2,10 s je Bild** über 31 Bilder, LP_NUM_THREADS=1, Last 1,31. Geschlossen 2113,36 ms, direkt vor dem
 Öffnen 2118,52 ms (Gegenprobe 0,24 %), offen 2091,47 ms (Δ −1,28 %), Öffnungsbild einmalig 2059,67 ms. Bildzeit OK, gesamter Lauf
 **218 s**, alle Prüfungen grün (Exit 0).
+
+
+## T199 — Prüfkette schneller (ohne Schärfe zu verlieren), Dennis freigegeben 28.11.2026
+
+Der Prüfrechner hat **4 Kerne, 7 GB, keine GPU** — jedes Testbild rendert `llvmpipe` in
+**2,1 s** (1280 × 720). Ein Ticket dauert dadurch 10–20 min. Nicht der Server ist zu
+klein, die Prüfungen rendern zu teuer.
+
+Drei Hebel, in dieser Reihenfolge:
+
+1. **Auflösung je Prüfart:** Pixelprüfungen, die **Verhältnisse** messen (Anteil der
+   Bildfläche, Differenz zweier Bilder, Farbabstand), laufen bei **960 × 540**
+   (0,56 × Pixel ≈ 1,8 × schneller). Volle **1280 × 720** bleibt für Feinarbeit:
+   Silhouette am Horizont, Rauch bei 600 m, Treffer-Schleier, Schrift/Trennlinien.
+   Je Prüfskript eine Konstante `RES` mit Begründung im Kopf.
+2. **Bilder je Prüfung runter, wo es zulässig ist:** Routinevergleiche **6 statt 10**
+   Bilder je Gruppe; Prüfungen mit Zeitverlauf (Bildzeit, Heilung über 20 s, Drift über
+   5 min) bleiben unverändert.
+3. **Zwei Prüfungen gleichzeitig:** eine kleine Startdatei `tools/check_par.sh <a> <b>`,
+   die zwei Skripte parallel startet und beide rc sammelt. Vorher prüfen, dass sie sich
+   nicht dieselbe Sperre teilen (`procworld-render.lock` — das `flock` verhindert
+   Parallelität genau dann, wenn beide rendern; deshalb: **getrennte Locks** je
+   Ausgabeverzeichnis, sonst bringt Punkt 3 nichts).
+
+**Abnahme:** Drei Prüfungen, die heute 12–15 min brauchen (z. B. `waystone_multi_check`,
+`smoke_thin_check`, `map_segment_check`), laufen in **≤ 60 %** der Zeit, **ohne** dass
+eine CHECK-Zeile verschwindet oder ihr Ergebnis wechselt (Vergleich vorher/nachher
+tabellarisch, gleiche Zahlen bei den Schwellenwerten). Prüfungen mit voller Auflösung
+melden ihre Auflösung im Bericht. `test.sh` bleibt unverändert grün.
