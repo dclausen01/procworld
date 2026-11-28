@@ -7830,3 +7830,25 @@ Ablauf genau wie beim Boot:
 - E im Flachland am liegenden Drachen → **„Zu niedrig zum Starten"**, kein Flug, Drache
   bleibt liegen.
 - `glider_check` und `glider_flight_check` bleiben **grün** (Tastenflug unverändert).
+
+
+## T208 — Der Wirbel am Heimstein ist kaum zu sehen (Dennis, 28.11.2026)
+
+Der Heimstein funktioniert, aber der bunte Wirbel ist **kaum zu sehen**. Gewünscht: **direkt
+vor dem Wechsel deutlich intensiver**, so dass die Umgebung nicht mehr zu sehen ist.
+
+- **Verlauf über die 1,5 s** (gleichzeitiger Wechsel am Ende wie bisher):
+  | Zeit | Bildschirm |
+  |---|---|
+  | 0,0–0,5 s | zarter Wirbel, **≤ 25 %** der Fläche, Umgebung klar sichtbar |
+  | 0,5–0,9 s | anziehend, **40–70 %** |
+  | 0,9–1,5 s | **≥ 95 %**, Umgebung **nicht** mehr erkennbar (Geländefarben ≤ 5 %) |
+- Nach dem Sprung: **Ausblenden in 0,4 s** (Ankunft sichtbar), kein Nachbildern.
+- Bunte Spirale bleibt (Farben wie bisher), zieht nach oben zusammen, dreht schneller
+  werdend; kein Licht, keine Kollision, kein Ton nötig.
+- Abklingzeit, Bindung und Ziele (T187/T192) unverändert; im Gepäck/Menü erscheint das
+  Wirbel-Overlay **nicht**.
+- Abnahme `tools/waystone_vortex_check.sh`: Bildfolge 0,3 s / 0,7 s / 1,2 s / 1,4 s —
+  Flächenanteil Wirbel **≤ 25 % / 40–70 % / ≥ 95 % / ≥ 95 %**; Geländefarben bei 1,4 s
+  **≤ 5 %**; 0,4 s nach dem Sprung **0 %** Wirbel; Bildzeit-Delta < 2 %; Render
+  `156_wirbel_mitte`, `157_wirbel_vor_dem_sprung`.
