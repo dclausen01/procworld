@@ -7645,3 +7645,28 @@ Abnahme `tools/chimney_check.sh` (Steinhaus 4 × 4 m mit Steinboden, vier Steinw
 - Render `150_kamin_dach`, von der niedrigen Traufseite.
 
 `sky_check` aus der Abnahme gibt es im Repo nicht. Stattdessen sind `rain_cover_check` und `tower_check` gelaufen.
+
+
+## T203 — Auf dem Stuhl sitzen (und dabei den Eintopf essen)
+
+Dennis: Es wäre nett, auf dem Stuhl am Tisch sitzen zu können — z. B. um den Eintopf zu
+essen.
+
+- **Setzen:** Mit **E** an einem Stuhl (bis 2,5 m, Blick auf den Stuhl) setzt sich der
+  Spieler: Augenhöhe **1,15 m** statt 1,70 m, Blick nach vorn gerichtet, **Position
+  fest**, Drehen höchstens **±60°** um die Sitzrichtung.
+- **Aufstehen:** **E**, **Leertaste** oder **W** — dann steht er wieder an der Stelle
+  neben dem Stuhl (nicht im Tisch, nicht in der Wand).
+- **Während des Sitzens:** Bauen, Ernten, Schlagen und Springen gesperrt (Meldung wie bei
+  anderen Dialogen); **Essen und Trinken erlaubt** — der Eintopf heilt wie immer über
+  20 s (T191), die Meldung erscheint.
+- **Koop:** Andere Spieler sehen die **sitzende** Figur (Kamera und Pose je Spieler, nie
+  über das Netz geteilt).
+- **Wird der Stuhl entfernt** (abgerissen, verschoben), steht der Spieler auf; kein
+  Schweben, keine Kollision im Tisch.
+- Sitzen auf Boden/Wand/Decke ist nicht möglich; nur auf `chair` (und später Bänken).
+- Abnahme `tools/sit_check.sh`: Kamera 1,15 m ±0,02 (vorher 1,70), Positionsdrift
+  **0,000 m** in 3 s, Drehgrenze 60° ±3°, Aufstehen mit E/Space/W (drei Fälle, Position
+  neben dem Stuhl ≤ 0,6 m), Bauen gesperrt mit Meldung, **Eintopf im Sitzen** heilt
+  4 Viertel in 20 s, zweiter Client sieht die sitzende Pose (Pixelvergleich stehend/sitzend),
+  Stuhl entfernt → steht auf; Render `151_sitzen`.
