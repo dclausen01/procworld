@@ -7692,3 +7692,23 @@ Freiraum".
   Spieler kommt nicht durch (Position vor/hinter), Bau in Stein-, Turm- und Fachwerkwand
   weiter erlaubt (drei Fälle), Höhe der Wand 0–3,0 m vollständig gefüllt (Boxen
   zusammengerechnet ohne Lücke > 0,05 m); Render `152_rundbogen`.
+
+
+## T205 — Insel-Silhouetten sind nachts fast weiß (Dennis, 28.11.2026)
+
+Befund im Code: `silhouette.gd:72` rendert **`render_mode unshaded`**, die Farbe kommt
+aus einer Graustufenrampe `Color(t, t, t)` (Zeile 34). Die Silhouette weiß also nichts
+von der Tageszeit — bei Nacht bleibt sie so hell wie am Mittag, und gegen den dunklen
+Himmel wirkt sie weiß.
+
+- Sichtbarkeit **folgt dem Himmel**: Helligkeit wie die Umgebung (Faktor aus der
+  Tageszeit wie beim Rauch, T197), bei Nacht zusätzlich ein **kühler Blaustich**
+  (Luftperspektive), damit sie nicht wie eine Schneewand aussieht.
+- **Lesbar bleiben:** Die Silhouette muss sich nachts noch vom Himmel abheben —
+  Ziel: **0,06 bis 0,20 über** der Himmelshelligkeit, nicht mehr.
+- Am Tag unverändert; keine Beleuchtung, kein Schatten, kein Nebel (bleibt so).
+- Abnahme `tools/silhouette_night_check.sh`: Bild bei 3,5 km in der Nacht — mittlere
+  Helligkeit der Silhouettenfläche **≤ 0,25** und **0,06–0,20 über** dem Himmel
+  daneben (Zahlen im Bericht), am Tag **unverändert** (±3 % gegen vorher), Sichtbarkeit
+  (Pixelzahl) weiterhin **≥ 200** bei 3,5 km und **0** bei 700 m, Bildzeit-Delta < 1 %;
+  Render `153_silhouette_nacht`, `154_silhouette_tag`.
