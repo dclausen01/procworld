@@ -7670,3 +7670,25 @@ essen.
   neben dem Stuhl ≤ 0,6 m), Bauen gesperrt mit Meldung, **Eintopf im Sitzen** heilt
   4 Viertel in 20 s, zweiter Client sieht die sitzende Pose (Pixelvergleich stehend/sitzend),
   Stuhl entfernt → steht auf; Render `151_sitzen`.
+
+
+## T204 — Rundbogen-Fenster: Scheibe fehlt, oben Löcher (Dennis, 28.11.2026, Screenshot)
+
+Befund aus den Rezeptdaten (`recipes.gd:220`): Das Rundbogen-Fenster hat
+**keine Glasbox** (das normale `window` hat eine: `{"glass": true}`), und zwischen den
+Seitenpfeilern (x ±1,5, Höhe 1,0–2,5) und den Bogensteinen (x ±0,85 und ±0,6) bleiben
+**Zwickel offen** — dort sieht man durch die Wand nach draußen. Deshalb „oben zu viel
+Freiraum".
+
+- **Scheibe einsetzen:** Glasteil wie beim normalen Fenster (`glass: true`,
+  halbtransparent, gleiche Farbe/Dicke 0,06 m), das die Bogenöffnung bis unter die
+  Bogensteine füllt; oben folgt sie der Rundung (drei Segmente genügen).
+- **Zwickel schließen:** Die Fläche zwischen Pfeilern und Bogen so füllen, dass die Wand
+  von 0 bis 3,0 m **dicht** ist — nur die Bogenöffnung bleibt offen, und die ist verglast.
+- `seals` und „kein Durchgehen" bleiben; Wandart-Annahme (T179/T194) unverändert.
+- Abnahme `tools/archwindow_check.sh`: Innenansicht bei Nacht, Licht draußen — im
+  Wandfeld **0 Pixel Himmel** außerhalb der Scheibe (Zwickel dicht), **Scheibe sichtbar**
+  (Bilddifferenz mit/ohne Glas ≥ 300 Pixel im Bogenfeld), Regen **0 nasse Zellen**,
+  Spieler kommt nicht durch (Position vor/hinter), Bau in Stein-, Turm- und Fachwerkwand
+  weiter erlaubt (drei Fälle), Höhe der Wand 0–3,0 m vollständig gefüllt (Boxen
+  zusammengerechnet ohne Lücke > 0,05 m); Render `152_rundbogen`.
