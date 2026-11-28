@@ -80,10 +80,9 @@ func _initialize() -> void:
 	# Panel mit Grund (Tab-Taste)
 	key(KEY_TAB)
 	await frames(4)
-	var row: Button = ui._row_buttons[&"towerwall"]
-	ui._scroll.ensure_control_visible(row)
 	await frames(3)
-	check("T36 Panel nennt den Grund 'Fundstueck fehlt'", "Gesperrt: Fundstueck fehlt: Verwitterter Plan" in texts(row), str(texts(row)))
+	check("T36/T195 Panel vor dem Fund: Zeile ohne Plan erscheint gar nicht (Steinturm-Wand)", not ui._row_buttons.has(&"towerwall"), str(ui._row_buttons.keys()))
+	var row: Button
 	(await shot()).save_png("res://renders/26_ui_funde_locked.png")
 	key(KEY_ESCAPE)
 	await frames(2)

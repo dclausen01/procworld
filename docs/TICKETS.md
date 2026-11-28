@@ -7230,3 +7230,37 @@ Abnahme `tools/fund_segments_check.sh` (kleine Welt, Seed 1337):
   (1,0) zählt als geleert.
 - Unit-Test `_test_fund_segments`: Heimat und (1,0) wie oben, (2,0) ohne Fundstellen, Turm und Ruinen der Heimat an
   unveränderter Stelle.
+
+### T195 — erledigt (28.11.2026): Baumenü zeigt nur, was man wissen kann
+
+`GameUi.plan_hidden(r, ctx)`: Ein Rezept mit `unlock = fundstueck` ohne gefundenen Plan erscheint nicht im Baumenü. Eine Gruppe ohne
+sichtbare Zeile entfällt ganz, es bleibt kein leerer Kopf. Werkbank-Rezepte bleiben sichtbar (grau, „Werkbank nötig“); Start und
+Trophäen bleiben wie bisher. Preise, Reihenfolge und Kürzel sind unverändert. Nach dem Nehmen eines Plans baut sich das Menü sofort
+neu auf, weil die Signatur die Zahl der Funde enthält. `hide_missing_plans = false` zeigt alle Zeilen wie vorher; das nutzen nur
+der Prüfstand und der Layout-Unit-Test T37.
+
+Abnahme `tools/recipe_visibility_check.sh` (echte Szene, kleine Welt, Seed 1337), Zeilen je Stufe gegen die Sollzahl aus den
+Rezeptdaten:
+| Zustand | sichtbar je Stufe |
+|---|---|
+| vorher (alle Zeilen) | 0: 6, 1: 11, 2: 8, 3: 2, 4: 8, 5: 2, 8: 5 |
+| frisch, keine Fundstücke | 0: 6, 1: 11, 8: 5 (0 Plan-Zeilen, 0 leere Gruppen, 11 Werkbank-Zeilen grau mit „Werkbank nötig“) |
+| Verwitterter Plan genommen | + 2: 8 (Soll 8), Kopf da, andere Plan-Gruppen weg |
+| Zimmermannsplan in (1,0) genommen | + 4: 8 (Soll 8), wie in der Heimat |
+| Bestand mit drei Fundstücken | 0: 6, 1: 11, 2: 8, 3: 2, 4: 8, 8: 5; keine vorher freie Zeile verschwunden |
+Inhaltshöhe des Baums frisch: 1906 px vorher → 866 px nachher (−55 %). Bildzeit bei offenem Menü: 764,6 ms nachher gegen 770,1 ms
+vorher, also 0,71 % schneller; Gegenprobe 0,06 %; Median aus je 40 Bildern, ABCCBA. Renders `144_baumodus_ohne_plaene`,
+`145_baumodus_mit_plan`.
+
+Erwartungsänderungen:
+- `tree_check`: nur Stufen mit sichtbarer Zeile; Stufe 3 (ohne Werkzeugkiste) gar nicht im Menü; „alle Karten erreichbar“
+  zählt nur die sichtbaren.
+- `tree_check`, Kopfprobe beim Scrollen: Eine Gruppe, von der unten nur der oberste Rand (weniger als eine Kopfhöhe) angeschnitten ist,
+  zählt nicht als sichtbar. Mit weniger Gruppen lag die Trophäen-Spalte bei Scrollstelle 280 genau 3 px im Bild, ihr Kopf darunter.
+- `fund_check`: Vor dem Fund erscheint die Steinturm-Wand nicht mehr, statt „gesperrt mit Grund“.
+- Unit-Test T37 prüft das Layout aller Stufen mit `hide_missing_plans = false`; neuer Abschnitt T195 mit Ausblendung.
+- Unit-Test T36: Plan-Zeilen vor dem Fund sind nicht da, statt gesperrt mit Grund. Die Fachwerkwand bleibt nach dem ersten Fund
+  verborgen.
+
+Vorbestehend rot, nicht von T195: `ui_check` „Hinweiszeile überdeckt weder Hotbar noch Panel“. Auf dem Stand T188a (5c67228)
+identisch rot.

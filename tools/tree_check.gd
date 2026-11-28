@@ -79,11 +79,13 @@ func _initialize() -> void:
 	var cols := ui._rows_box.get_children().map(func(c): return str(c.name))
 	var want_cols := []
 	for r in Recipes.list():
+		if GameUi.plan_hidden(r, ui._ctx()):
+			continue   # T195: Zeilen ohne gefundenen Plan (und ihre Gruppe) erscheinen nicht
 		var stn := "Stage_%d" % Unlocks.stage(r)
 		if not want_cols.has(stn):
 			want_cols.append(stn)
 	want_cols.sort_custom(func(x, y): return int(x.substr(6)) < int(y.substr(6)))
-	check("T37 je Stufe eine Gruppe (aus den Rezepten abgeleitet, Trophaeen als Stufe 8)", cols == want_cols and cols.has("Stage_8"), str(cols))
+	check("T37/T195 je Stufe mit sichtbarer Zeile eine Gruppe (aus den Rezepten abgeleitet, Trophaeen als Stufe 8)", cols == want_cols and cols.has("Stage_8"), str(cols))
 	var pr := Rect2i(ui._panel.get_global_rect())
 	var sc := ui._scroll
 	var vp := Rect2i(sc.get_global_rect())
@@ -99,12 +101,12 @@ func _initialize() -> void:
 		var miss := []
 		for c in ui._rows_box.get_children():
 			var cr := Rect2i((c as Control).get_global_rect())
-			if cr.end.y <= vp.position.y or cr.position.y >= vp.end.y:
-				continue   # Gruppe gar nicht im Bild
 			var hd := c.find_child("GroupHeader_*", true, false) as Label
+			if cr.end.y <= vp.position.y or cr.position.y >= vp.end.y - int(hd.size.y):
+				continue   # Gruppe gar nicht im Bild (T195: oder nur ihr oberster Rand unten angeschnitten - der Kopf kommt erst beim Weiterscrollen)
 			var own := vp.encloses(Rect2i(hd.get_global_rect()))
 			if not own and not shown.has(hd.text):
-				miss.append(hd.text)
+				miss.append("%s Spalte %s Kopf %s Sicht %s" % [hd.text, str(cr), str(Rect2i(hd.get_global_rect())), str(vp)])
 		stops.append("%d:%s" % [sc.scroll_vertical, "ok" if miss.is_empty() else str(miss)])
 		heads_ok = heads_ok and miss.is_empty()
 	print("METRIC koepfe beim scrollen: %s" % ", ".join(stops))
@@ -130,7 +132,7 @@ func _initialize() -> void:
 	check("T37 Stufe 0 und 1 frei (Werkbank in der Naehe)", txt(ui, "GroupStatus_0") == "frei" and txt(ui, "GroupStatus_1") == "frei" and txt(ui, "Reason_stonefloor") == "Baubar", "%s | %s | %s" % [txt(ui, "GroupStatus_0"), txt(ui, "GroupStatus_1"), txt(ui, "Reason_stonefloor")])
 	var want_cnt := "Fundstuecke: %d/%d" % [pois.funde.size(), Funde.ALL.size()]
 	check("T37 Stufe 2 frei (Plan gefunden), Zaehler n/Funde.ALL.size()", txt(ui, "GroupStatus_2") == "frei" and txt(ui, "Reason_towerwall") == "Baubar" and txt(ui, "FundCount") == want_cnt and pois.funde.size() == 1, "%s | %s | %s (erwartet %s)" % [txt(ui, "GroupStatus_2"), txt(ui, "Reason_towerwall"), txt(ui, "FundCount"), want_cnt])
-	check("T37 Stufe 3 gesperrt mit Grund", txt(ui, "GroupStatus_3") == "Fundstueck fehlt: Alte Werkzeugkiste" and txt(ui, "Reason_timberwall") == "Gesperrt: Fundstueck fehlt: Alte Werkzeugkiste", "%s | %s" % [txt(ui, "GroupStatus_3"), txt(ui, "Reason_timberwall")])
+	check("T37/T195 Stufe 3 (Werkzeugkiste fehlt) gar nicht im Menue: keine Gruppe, keine Zeile", ui._rows_box.find_child("GroupStatus_3", true, false) == null and ui._panel.find_child("Reason_timberwall", true, false) == null, "")
 	# Trophaeen beim Oeffnen eingeklappt
 	var trophy_ids := Recipes.list().filter(func(r): return Unlocks.stage(r) == Unlocks.STAGE_TROPHY).map(func(r): return r["id"])
 	var none_shown := trophy_ids.all(func(id): return not ui._row_buttons.has(id))
@@ -151,7 +153,7 @@ func _initialize() -> void:
 	var all_trophy := trophy_ids.all(func(id): return ui._row_buttons.has(id))
 	var r2: Array = await reach.call()
 	print("METRIC karten erreichbar: eingeklappt %d/%d, aufgeklappt %d/%d (Trophaeen %s)" % [r1[0], r1[1], r2[0], r2[1], str(trophy_ids)])
-	check("T37 alle Karten im Panel erreichbar (Scrollen erlaubt), eingeklappt und aufgeklappt", r1[0] == r1[1] and r2[0] == r2[1] and r2[1] == Recipes.list().size(), "%d/%d, %d/%d" % [r1[0], r1[1], r2[0], r2[1]])
+	check("T37 alle Karten im Panel erreichbar (Scrollen erlaubt), eingeklappt und aufgeklappt", r1[0] == r1[1] and r2[0] == r2[1] and r2[1] == Recipes.list().filter(func(r): return not GameUi.plan_hidden(r, ui._ctx())).size(), "%d/%d, %d/%d" % [r1[0], r1[1], r2[0], r2[1]])
 	check("T166-Nachtrag aufgeklappt: alle fuenf Trophaeen-Module stehen da", trophy_ids.size() == 5 and all_trophy, str(trophy_ids))
 	pr = Rect2i(ui._panel.get_global_rect())
 	var hb := Rect2i(ui._hotbar.get_global_rect())

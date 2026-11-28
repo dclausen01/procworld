@@ -3432,15 +3432,9 @@ func _test_fundstufe_input() -> void:
 	# --- Panel (Eingabeebene): Grund sichtbar, Klick waehlt nicht
 	_press_key(KEY_TAB)
 	await _settle()
-	var row: Button = ui._row_buttons[&"towerwall"]
-	ui._scroll.ensure_control_visible(row)
-	await _settle(2)
-	_expect("Gesperrt: Fundstueck fehlt: Verwitterter Plan" in _label_texts(row), "T36: Panelreihe Steinturm-Wand: %s" % str(_label_texts(row)))
-	_expect("Gesperrt: Fundstueck fehlt: Alte Werkzeugkiste" in _label_texts(ui._row_buttons[&"timberwall"]), "T36: Panelreihe Fachwerkwand")
-	var sel := b.selected
-	_click_at(row.get_global_rect().get_center())
-	await _settle(2)
-	_expect(b.selected == sel and ui.panel_open, "T36: Klick auf gesperrte Fundstueck-Reihe waehlt")
+	# T195: Zeilen ohne gefundenen Plan erscheinen gar nicht (statt gesperrt mit Grund)
+	_expect(not ui._row_buttons.has(&"towerwall") and not ui._row_buttons.has(&"timberwall") and ui.panel_open, "T36/T195: Plan-Zeilen vor dem Fund im Panel: %s" % str(ui._row_buttons.keys()))
+	var row: Button
 	# --- bei offenem Panel nimmt E nichts mit (Pois.blocked folgt der UI)
 	player.global_position = S0["relic"] + Vector3(0.5, -1.2, 0)
 	_press_key(KEY_E)
@@ -3472,7 +3466,7 @@ func _test_fundstufe_input() -> void:
 	row = ui._row_buttons[&"towerwall"]
 	ui._scroll.ensure_control_visible(row)
 	await _settle(2)
-	_expect("Baubar" in _label_texts(row) and "Gesperrt: Fundstueck fehlt: Alte Werkzeugkiste" in _label_texts(ui._row_buttons[&"timberwall"]), "T36: Panel nach dem Fund: %s / %s" % [str(_label_texts(row)), str(_label_texts(ui._row_buttons[&"timberwall"]))])
+	_expect("Baubar" in _label_texts(row) and not ui._row_buttons.has(&"timberwall"), "T36/T195: Panel nach dem Fund: %s, Fachwerkwand (Werkzeugkiste fehlt) sichtbar %s" % [str(_label_texts(row)), str(ui._row_buttons.has(&"timberwall"))])
 	_click_at(row.get_global_rect().get_center())
 	await _settle(2)
 	_expect(b.selected == &"towerwall" and b.active and not ui.panel_open, "T36: Klick auf freigeschaltete Reihe waehlt nicht (gewaehlt %s)" % b.selected)
@@ -4354,6 +4348,7 @@ func _test_techtree_input() -> void:
 	ui.setup(inv, b, player, null)
 	ui.pois = pois
 	ui.mouse_captured = true
+	ui.hide_missing_plans = false   # T195: dieser Test prueft das Layout aller Stufen; das Ausblenden fehlender Plaene prueft der Abschnitt am Ende
 	player.position = Vector3(ox, h, oz + 4.0)
 	await _settle()
 	# --- Tab oeffnet; Gruppen als Spalten in Stufenreihenfolge, sichtbar und von links nach rechts
@@ -4430,6 +4425,13 @@ func _test_techtree_input() -> void:
 	_click_at(card.get_global_rect().get_center())
 	await _settle(2)
 	_expect(b.selected == &"towerwall" and b.active and not ui.panel_open, "T37: Klick auf die Karte: gewaehlt %s, offen %s" % [b.selected, ui.panel_open])
+	# --- T195: fehlende Plaene ausgeblendet (Verwitterter Plan gefunden, Werkzeugkiste/Zimmermannsplan/Karte fehlen): keine Zeile, keine Gruppe
+	ui.hide_missing_plans = true
+	ui.open_panel()
+	await _settle(2)
+	var cols195 := ui._rows_box.get_children().map(func(c): return str(c.name))
+	_expect(cols195 == ["Stage_0", "Stage_1", "Stage_2", "Stage_8"] and ui._panel.find_child("Row_timberwall", true, false) == null and ui._panel.find_child("Row_stairs", true, false) == null, "T195: Spalten ohne fehlende Plaene %s" % str(cols195))
+	ui.close_panel()
 	ui.queue_free()
 	pois.queue_free()
 	player.queue_free()

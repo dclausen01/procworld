@@ -66,6 +66,7 @@ var _inv_box: VBoxContainer
 var _rows_box: GridContainer
 ## T166-Nachtrag: eingeklappte Gruppen (Stufe -> true); die Trophaeen beginnen eingeklappt, der Zustand gilt fuer die Sitzung.
 var collapsed := {Unlocks.STAGE_TROPHY: true}
+var hide_missing_plans := true   ## T195: Zeilen ohne gefundenen Plan ausblenden (false nur im Pruefstand: Vergleich mit vorher)
 var _sticky: Control   ## Kopfleiste ueber dem Scrollbereich: Koepfe der Zeile, deren eigene Koepfe weggescrollt sind
 var _sticky_labels: Array[Label] = []
 var _detail: Label
@@ -79,6 +80,14 @@ var _sig := ""
 ## Gesperrt unter Kontext ctx (siehe Unlocks). Ohne Kontext zaehlen Werkbank-Rezepte als gesperrt.
 static func is_locked(r: Dictionary, ctx: Dictionary = {}) -> bool:
 	return not Unlocks.check(r, ctx)["ok"]
+
+## T195: Zeile im Baumenue verborgen? Nur Rezepte, deren Plan (Fundstueck) fehlt: was man nicht wissen kann, steht nicht da. Werkbank-Rezepte
+## bleiben sichtbar (grau, "Werkbank noetig"), Start und Trophaeen wie bisher.
+static func plan_hidden(r: Dictionary, ctx: Dictionary) -> bool:
+	var u: Variant = r.get("unlock", {})
+	if typeof(u) != TYPE_DICTIONARY or StringName((u as Dictionary).get("art", &"")) != &"fundstueck":
+		return false
+	return not (ctx.get("funde", {}) as Dictionary).has(StringName(u.get("id", &"")))
 
 ## Grund der Sperre als Text ("Werkbank noetig"), leer wenn frei.
 static func unlock_text(r: Dictionary, ctx: Dictionary = {}) -> String:
@@ -887,6 +896,8 @@ func _build_tree() -> void:
 	var ctx := _ctx()
 	var groups := {}
 	for r in Recipes.list():
+		if hide_missing_plans and plan_hidden(r, ctx):
+			continue   # T195: fehlender Plan - Zeile und (wenn sonst leer) ihre Gruppe erscheinen gar nicht
 		var st := Unlocks.stage(r)
 		if not groups.has(st):
 			groups[st] = []
