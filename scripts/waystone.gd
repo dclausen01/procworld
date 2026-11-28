@@ -28,7 +28,10 @@ var creatures: Creatures
 var online := func() -> bool: return false   ## Koop am Hub?
 var mediated := false
 
-var bindings: Array = []     ## [{seg: Vector2i, uid: int, pos: Vector3 (lokal im Segment), rot: int}]
+var bindings: Array = []     ## [{seg: Vector2i, uid: int, pos: Vector3 (lokal im Segment), rot: int, name: String}] - T192: beliebig viele Ziele
+var target := 0              ## T192: Index des Ziels des laufenden/letzten Sprungs
+var menu_open := false       ## T192: Auswahlmenue (mehrere Ziele), meldet sich bei Modals an
+var menu_sel := 0
 var cooldown := 0.0          ## Restsekunden
 var whirl_t := -1.0          ## laufender Wirbel (Sekunden seit Beginn), -1 = keiner
 var _whirl: Node3D
@@ -42,7 +45,26 @@ func has_shard() -> bool:
 	return inventory != null and inventory.count(SHARD) > 0
 
 func bound() -> Dictionary:
-	return bindings[0] if not bindings.is_empty() else {}
+	return bindings[clampi(target, 0, bindings.size() - 1)] if not bindings.is_empty() else {}
+
+## T192: Segment als Text ("Heimat", sonst "Archipel i / j").
+static func seg_label(ij: Vector2i) -> String:
+	return "Heimat" if ij == Vector2i.ZERO else "Archipel %d / %d" % [ij.x, ij.y]
+
+## T192: Entfernung (m, waagerecht, ueber Segmentgrenzen) vom Spieler zum gebundenen Stein i.
+func distance_to(i: int) -> float:
+	var b: Dictionary = bindings[i]
+	var sp := segments.spacing if segments != null else 0.0
+	var me := Vector2(player.global_position.x, player.global_position.z) + Vector2(_cur_seg()) * sp
+	var st := Vector2(b["pos"].x, b["pos"].z) + Vector2(b["seg"]) * sp
+	return me.distance_to(st)
+
+## T192: Menuezeile "Heimstein Heimat #1 · Heimat · 1 840 m".
+func entry_text(i: int) -> String:
+	var b: Dictionary = bindings[i]
+	var m := roundi(distance_to(i))
+	var ms := str(m) if m < 1000 else "%d %03d" % [m / 1000, m % 1000]
+	return "%s · %s · %s m" % [str(b.get("name", "Heimstein")), seg_label(b["seg"]), ms]
 
 ## Text fuer das Gepaeck: bereit / 42 s / Kein Heimstein gebunden.
 func status_text() -> String:
@@ -118,8 +140,13 @@ func bind(uid: int) -> String:
 		return _say("Kein Heimstein")
 	if not has_shard():
 		return _say("Dafuer brauchst du den Splitter")
-	bindings = [{"seg": _cur_seg(), "uid": uid, "pos": pc["pos"], "rot": int(pc["rot"])}]   # T187: genau eine Bindung (T192: Liste)
-	return _say("Splitter an den Heimstein gebunden")
+	var n := 1   # T192: weitere Ziele dazu, Name "Heimstein <Segment> #<n>"
+	for b in bindings:
+		if b["seg"] == _cur_seg():
+			n += 1
+	var nm := "Heimstein %s #%d" % [seg_label(_cur_seg()), n]
+	bindings.append({"seg": _cur_seg(), "uid": uid, "pos": pc["pos"], "rot": int(pc["rot"]), "name": nm})
+	return _say("%s gebunden (%d Ziel%s)" % [nm, bindings.size(), "" if bindings.size() == 1 else "e"])
 
 # ---------------------------------------------------------------- Heimsprung
 
@@ -141,9 +168,11 @@ func block_reason() -> String:
 		return "Nicht im Baumodus"
 	if in_combat():
 		return "Nicht im Kampf"
-	var b := bound()
-	if b["seg"] != _cur_seg() and online.call():
-		return "Im Koop springt der Heimstein nur im selben Archipel"   # ueber Segmente erst mit T188a/T193
+	return ""
+
+## T192: Ziel i noch da? ("" = ja)
+func target_reason(i: int) -> String:
+	var b: Dictionary = bindings[i]
 	if b["seg"] == _cur_seg() and builder.piece_by_uid(int(b["uid"])).is_empty():
 		return "Der Heimstein steht nicht mehr"
 	return ""
@@ -162,6 +191,21 @@ func start_jump() -> String:
 	var why := block_reason()
 	if why != "":
 		return _say(why)
+	if bindings.size() > 1:   # T192: mehrere Ziele - Auswahlmenue; ein Ziel - sofort
+		open_menu()
+		return ""
+	return jump_to(0)
+
+## T192: Sprung zum Ziel i (Einzelreise: nur dieser Spieler).
+func jump_to(i: int) -> String:
+	var why := block_reason()
+	if why == "" and (i < 0 or i >= bindings.size()):
+		why = "Kein Heimstein gebunden"
+	if why == "":
+		why = target_reason(i)
+	if why != "":
+		return _say(why)
+	target = i
 	whirl_t = 0.0
 	_whirl_from = player.global_position
 	_make_whirl()
@@ -169,9 +213,98 @@ func start_jump() -> String:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R and event.shift_pressed:
-		if player != null and not player.ui_blocked:
+		if player != null and not player.ui_blocked and not menu_open:
 			start_jump()
 			get_viewport().set_input_as_handled()
+
+# ---------------------------------------------------------------- T192: Auswahlmenue (modal wie T155)
+
+var _menu_layer: CanvasLayer
+var _menu_box: VBoxContainer
+var menu_labels: Array[Label] = []
+
+func open_menu() -> void:
+	menu_open = true
+	menu_sel = clampi(target, 0, bindings.size() - 1)
+	Modals.open(&"waystone_menu")
+	if _menu_layer == null:
+		_menu_layer = CanvasLayer.new()
+		_menu_layer.name = "WaystoneMenu"
+		_menu_layer.layer = 12
+		add_child(_menu_layer)
+		var panel := PanelContainer.new()
+		panel.name = "Panel"
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.08, 0.09, 0.12, 0.92)
+		st.set_corner_radius_all(8)
+		st.set_content_margin_all(14)
+		st.border_color = Color(0.70, 0.55, 0.95)
+		st.set_border_width_all(2)
+		panel.add_theme_stylebox_override("panel", st)
+		panel.set_anchors_preset(Control.PRESET_CENTER)
+		_menu_layer.add_child(panel)
+		_menu_box = VBoxContainer.new()
+		_menu_box.add_theme_constant_override("separation", 6)
+		panel.add_child(_menu_box)
+	_menu_layer.visible = true
+	_fill_menu()
+
+func _fill_menu() -> void:
+	for c in _menu_box.get_children():
+		_menu_box.remove_child(c)
+		c.queue_free()
+	menu_labels.clear()
+	var head := Label.new()
+	head.name = "Head"
+	head.text = "Heimkehr - wohin?   (Pfeile, Enter, Esc)"
+	head.add_theme_font_size_override("font_size", 18)
+	head.add_theme_color_override("font_color", Color(0.80, 0.70, 1.0))
+	_menu_box.add_child(head)
+	for i in bindings.size():
+		var l := Label.new()
+		l.name = "Entry_%d" % i
+		l.text = ("> " if i == menu_sel else "   ") + entry_text(i)
+		l.add_theme_font_size_override("font_size", 18)
+		l.add_theme_color_override("font_color", Color(1, 1, 1) if i == menu_sel else Color(0.70, 0.72, 0.78))
+		_menu_box.add_child(l)
+		menu_labels.append(l)
+	var panel := _menu_box.get_parent() as Control
+	panel.reset_size()
+	var vs := panel.get_viewport_rect().size
+	panel.position = (vs - panel.get_combined_minimum_size()) * 0.5
+
+func close_menu() -> void:
+	menu_open = false
+	Modals.close(&"waystone_menu")
+	if _menu_layer != null:
+		_menu_layer.visible = false
+
+## Taste im Menue (Pruefstand: direkt aufrufbar). true = verbraucht.
+func menu_key(k: int) -> bool:
+	if not menu_open:
+		return false
+	if k == KEY_UP:
+		menu_sel = posmod(menu_sel - 1, bindings.size())
+	elif k == KEY_DOWN:
+		menu_sel = posmod(menu_sel + 1, bindings.size())
+	elif k == KEY_ENTER or k == KEY_KP_ENTER:
+		var i := menu_sel
+		close_menu()
+		jump_to(i)
+		return true
+	elif k == KEY_ESCAPE:
+		if Modals.top() != &"waystone_menu":
+			return false
+		close_menu()
+		return true
+	else:
+		return k >= KEY_1 and k <= KEY_9   # Ziffern gehoeren dem Menue (keine Hotbar dahinter)
+	_fill_menu()
+	return true
+
+func _input(event: InputEvent) -> void:
+	if menu_open and event is InputEventKey and event.pressed and not event.echo and menu_key(event.physical_keycode):
+		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	advance(delta)
@@ -282,7 +415,7 @@ func to_dict() -> Dictionary:
 	for b in bindings:
 		var sv: Vector2i = b["seg"]
 		var p: Vector3 = b["pos"]
-		bl.append({"seg": [sv.x, sv.y], "uid": int(b["uid"]), "pos": [p.x, p.y, p.z], "rot": int(b["rot"])})
+		bl.append({"seg": [sv.x, sv.y], "uid": int(b["uid"]), "pos": [p.x, p.y, p.z], "rot": int(b["rot"]), "name": str(b.get("name", ""))})
 	return {"bindings": bl, "cooldown": cooldown}
 
 func restore(d: Dictionary) -> void:
@@ -290,5 +423,9 @@ func restore(d: Dictionary) -> void:
 	for b in d.get("bindings", []):
 		var s: Array = b.get("seg", [0, 0])
 		var p: Array = b.get("pos", [0, 0, 0])
-		bindings.append({"seg": Vector2i(int(s[0]), int(s[1])), "uid": int(b.get("uid", -1)), "pos": Vector3(float(p[0]), float(p[1]), float(p[2])), "rot": int(b.get("rot", 0))})
+		var sv := Vector2i(int(s[0]), int(s[1]))
+		var nm := str(b.get("name", ""))
+		if nm == "":   # T187-Spielstand ohne Namen
+			nm = "Heimstein %s #%d" % [seg_label(sv), bindings.filter(func(o): return o["seg"] == sv).size() + 1]
+		bindings.append({"seg": sv, "uid": int(b.get("uid", -1)), "pos": Vector3(float(p[0]), float(p[1]), float(p[2])), "rot": int(b.get("rot", 0)), "name": nm})
 	cooldown = float(d.get("cooldown", 0.0))

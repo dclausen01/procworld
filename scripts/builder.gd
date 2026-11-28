@@ -2026,7 +2026,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if active and idx < all.size() and not Modals.any_open():   # T155
 					select(all[idx]["id"])
 	elif event is InputEventMouseButton and event.pressed and active \
-			and _captured() and camera != null:
+			and _captured() and camera != null and not Modals.any_open():   # T192: Dialog offen (Heimstein-Menue u. a.) - nicht bauen
 		var origin := camera.global_position
 		var dir := -camera.global_transform.basis.z
 		if event.button_index == MOUSE_BUTTON_LEFT:

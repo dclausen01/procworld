@@ -7292,3 +7292,27 @@ Fundstellen. Der in der Heimat gewählte Wolf 19 wandert während der 23-m-Probe
 dem Aggro-Radius von 22 m. Die Prüfung wertet eine Jagd jetzt erst als Fehler, wenn der kleinste Abstand über 22 m blieb, und gibt
 diesen Abstand aus. Vorher hält sie 80 m Abstand, bis die Kreatur nicht mehr jagt. Auch auf dem Stand vor T193 (b8243ae / Hub c2deb45)
 war sie identisch rot.
+
+### T192 — erledigt (28.11.2026): Mehrere Heimsteine mit Auswahlmenü, Einzelreise
+
+`scripts/waystone.gd`: E an einem weiteren Stein bindet ihn zusätzlich, mit demselben Splitter und ohne Verbrauch. Name automatisch
+„Heimstein <Segment> #<n>“, Segment „Heimat“ oder „Archipel i / j“. Ältere Spielstände ohne Namen bekommen einen.
+- **Ein Ziel:** sofort springen (wie T187).
+- **Mehrere Ziele:** modales Auswahlmenü (`Modals` wie T155) mit Name, Segment und Entfernung über Segmentgrenzen,
+  z. B. „Heimstein Heimat #1 · Heimat · 8 196 m“. Bedienung mit Pfeiltasten und Enter, Esc bricht ab. Solange es offen ist,
+  sind Bauen (Klicks des Builders) und Ernten bzw. E-Angebote gesperrt.
+- **Einzelreise:** Die Koop-Sperre „nur im selben Archipel“ aus T187 ist gefallen (T188a/T193). Jeder springt für sich,
+  ein Sprung in ein anderes Segment meldet dem Hub wie jeder Wechsel das neue Segment.
+
+Abnahme `tools/waystone_multi_check.sh` (kleine Welt, Seed 1337):
+- **Ein Ziel:** kein Menü, Ankunft 0,00 m vom Zielpunkt.
+- **Drei Steine** in (0,0), (1,0) und (2,0), alle mit dem einen Splitter gebunden. Das Menü hat 3 Einträge mit 8 196 m, 4 114 m und
+  40 m; jede Entfernung stimmt auf den Meter mit einer eigenen Rechnung überein (Soll ±5 m).
+- **Esc:** kein Sprung, keine Abklingzeit.
+- **Auswahl (1,0):** Ankunft in 1_0, 0,00 m vom Zielpunkt (1,5 m vor dem Ring).
+- **Abklingzeit:** Sofort danach „ruht noch (60 s)“ ohne Menü, nach 61 s öffnet sich das Menü wieder.
+- **Bildzeit** Menü offen/zu: 0,20 % (Gegenprobe 1,52 %). Render `142_heimstein_menue`.
+`waystone_check` (T187) bleibt grün.
+Spickzettel (`ui/cheat_sheet.gd`): Shift+R nennt das Auswahlmenü, neue Zeile „Enter“. Die Meldung „Im Kampf - keine Ueberfahrt“
+aus T193 ist jetzt erklärt; „Nicht alle sind an Bord“ ist entfallen. `cheat_sheet_check` war nach dem Commit T193 rot, weil ich
+ihn dort nicht hatte laufen lassen; mit T192 ist er wieder grün.
