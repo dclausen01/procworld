@@ -183,6 +183,14 @@ var glide_speed := GLIDE_SPEED
 var glide_sink_factor := 1.0     ## 1 / Gleitzahlfaktor (Windstein: 1/1,5)
 var glide_wind := Vector2.ZERO   ## Abdrift (m/s, Welt x/z), vom Wetter gesetzt
 var glide_sink := 0.0            ## aktuelle Sinkrate (m/s), zur Anzeige
+## T207: Maus steuert mit, solange eine Maustaste gedrueckt ist: GLIDE_MOUSE_FULL px/s seitlich = volle Drehrate wie A/D (Kurvenradius bleibt),
+## nach unten = schneller wie W, nach oben = bremsen wie S. Ohne Maustaste dreht die Maus nur den Blick (freies Umschauen, Flug unveraendert).
+const GLIDE_MOUSE_FULL := 200.0
+var glide_mouse := Vector2.ZERO  ## seit dem letzten Flugschritt gesammelte Steuer-Mausbewegung (px)
+
+## T207: Steuer-Mausbewegung sammeln (die Eingabe ruft das bei gedrueckter Maustaste im Flug).
+func glide_steer_mouse(rel: Vector2) -> void:
+	glide_mouse += rel
 
 ## Sinkrate (m/s) bei Tempo v ohne Windstein: 12 -> 1,5 (Gleitzahl 8), 15 -> 1,8, 8 -> 1,2.
 static func glide_sink_rate(v: float) -> float:
@@ -197,9 +205,17 @@ func start_glide() -> void:
 	swimming = false
 
 func _step_glide(delta: float, move: Vector2) -> void:
+	var steering := glide_mouse != Vector2.ZERO
+	if steering:   # T207: Maus wie A/D und W/S (200 px/s = voll), zusammen hoechstens voll
+		var m := glide_mouse / (GLIDE_MOUSE_FULL * maxf(delta, 1e-6))
+		move = Vector2(clampf(move.x + m.x, -1.0, 1.0), clampf(move.y + m.y, -1.0, 1.0))
+		glide_mouse = Vector2.ZERO
 	var target := GLIDE_FAST if move.y > 0.1 else (GLIDE_SLOW if move.y < -0.1 else GLIDE_SPEED)
 	glide_speed = move_toward(glide_speed, target, GLIDE_ACCEL * delta)
 	glide_heading -= move.x * (glide_speed / GLIDE_TURN_R) * delta   # D = rechts = Yaw kleiner
+	if steering:   # die Kamera folgt der Flugrichtung, solange die Maus steuert
+		yaw = glide_heading
+		rotation.y = yaw
 	var fwd := Vector2(-sin(glide_heading), -cos(glide_heading))
 	var step := fwd * glide_speed * delta + glide_wind * delta
 	glide_sink = glide_sink_rate(glide_speed) * glide_sink_factor
@@ -505,6 +521,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := MOUSE_SENS * camera.fov / 70.0   # T138: gezoomt dreht die Maus entsprechend weniger
+		if gliding and (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)):
+			glide_steer_mouse(event.relative)   # T207: mit gedrueckter Maustaste steuert die Maus den Drachen
+			return
 		yaw -= event.relative.x * sens
 		clamp_sit_yaw()   # T203
 		pitch = clampf(pitch - event.relative.y * sens, -1.5, 1.5)

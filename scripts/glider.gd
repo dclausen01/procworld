@@ -54,16 +54,34 @@ func height_over_surroundings(p: Vector3) -> float:
 func can_start(p: Vector3) -> bool:
 	return height_over_surroundings(p) >= MIN_HEIGHT
 
-## E: Start (mit Drachen im Gepaeck), sonst nichts. Gibt true, wenn E verbraucht wurde.
+const FLY_HINT := "Flug: Maus (Taste gedrueckt) oder A/D kurven, W/S oder Maus hoch/runter Tempo"
+
+## T207: E am ausgelegten (liegenden) Drachen startet - wie beim Boot: erst aus dem Gepaeck auslegen, dann los. Kein Start mehr aus dem Gepaeck.
+## Naechster liegender Drache in PICK_R; gibt true, wenn E verbraucht wurde.
 func try_start() -> bool:
-	if player == null or player.gliding or player.riding >= 0 or player.riding_pony >= 0 or inventory.count(ITEM) <= 0:
+	if player == null or player.gliding or player.riding >= 0 or player.riding_pony >= 0:
 		return false
-	if not can_start(player.position):
+	var p := player.global_position
+	for i in _drops.size():
+		var d := _drops[i]
+		if Vector2(d.position.x - p.x, d.position.z - p.z).length() <= PICK_R and absf(d.position.y - p.y) <= 3.0:
+			return start_from(i)
+	return false
+
+## T207: vom liegenden Drachen i starten. Zu flach: "Zu niedrig zum Starten", er bleibt liegen.
+func start_from(i: int) -> bool:
+	if i < 0 or i >= _drops.size():
+		return false
+	var at := _drops[i].position
+	if not can_start(at):
 		notice.emit("Zu niedrig zum Starten")
 		return true
-	inventory.items[ITEM] = 0
+	_drops[i].queue_free()
+	_drops.remove_at(i)
+	pois.glider_drops.remove_at(i)
+	player.position = Vector3(at.x, terrain.height_at(at.x, at.z), at.z)
 	player.start_glide()
-	notice.emit("Flug: A/D kurven, W schneller, S bremsen")
+	notice.emit(FLY_HINT)
 	return true
 
 ## E: einen liegengebliebenen Drachen in Reichweite aufnehmen.
@@ -255,21 +273,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	if mediated or player == null or blocked or player.ui_blocked:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
-		# eigenstaendig (ohne Vermittler): T173 Shift+E nimmt auf, E startet aus dem Gepaeck
+		# eigenstaendig (ohne Vermittler): T173 Shift+E nimmt auf, E startet am liegenden Drachen (T207)
 		var done := try_pick(player.global_position) if (event as InputEventKey).shift_pressed else (not aim_blocked and try_start())
 		if done:
 			get_viewport().set_input_as_handled()
 
-## T171/T173: Angebote fuer den Vermittler. Liegender Drache in PICK_R: nur Shift+E "Drachen aufnehmen" (E tut dort nichts); zu Fuss, nicht im Wasser,
-## nicht im Sattel, nicht im Flug. Mit Drachen im Gepaeck: E "Losfliegen" ohne Ort (zaehlt nur, wenn sonst nichts angeboten wird).
+## T171/T173/T207: Angebote fuer den Vermittler, nur am liegenden Drachen in PICK_R: Shift+E "Drachen aufnehmen", E "Losfliegen" (zu flach: Meldung beim
+## Druecken). Zu Fuss, nicht im Wasser, nicht im Sattel, nicht im Flug. Mit dem Drachen im Gepaeck gibt es KEIN Angebot (kein Dauerhinweis).
 func offers() -> Array:
 	if player == null or player.gliding or player.riding >= 0 or player.riding_pony >= 0 or bool(player.get("swimming")):
 		return []
 	var out := []
 	for i in _drops.size():
 		out.append({"text": "Drachen aufnehmen", "key": &"shift_e", "pos": _drops[i].position, "reach": PICK_R, "target": "glider%d" % i, "act": pick_index.bind(i)})
-	if inventory.count(ITEM) > 0:
-		out.append({"text": "Losfliegen (Flugdrache)", "key": &"e", "act": func(): try_start()})
+		out.append({"text": "Losfliegen", "key": &"e", "pos": _drops[i].position, "reach": PICK_R, "target": "glider%d" % i, "act": start_from.bind(i)})
 	return out
 
 ## T173: liegenden Drachen i aufnehmen (Shift+E).

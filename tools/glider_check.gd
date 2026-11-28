@@ -99,11 +99,20 @@ func _initialize() -> void:
 	var msgs := []
 	var tap := func(s: String): msgs.append(s)
 	w.glider.notice.connect(tap)
+	# T207: gestartet wird am ausgelegten Drachen (wie beim Boot), nicht mehr aus dem Gepaeck
+	var none: bool = w.glider.try_start()
+	w.glider.pois.glider_drops.append(flat)
+	w.glider._spawn_drop(flat)
 	var used: bool = w.glider.try_start()
-	check("Start vom Flachland (%.1f m ueber der Umgebung): 'Zu niedrig zum Starten', Drachen bleibt im Gepaeck" % h_flat, used and not p.gliding and inv.count(&"drachen") == 1 and "Zu niedrig zum Starten" in msgs, str(msgs))
+	check("Start vom Flachland (%.1f m ueber der Umgebung) am ausgelegten Drachen: 'Zu niedrig zum Starten', er bleibt liegen; ohne liegenden Drachen tut E nichts" % h_flat, not none and used and not p.gliding and w.glider._drops.size() == 1 and "Zu niedrig zum Starten" in msgs, str(msgs))
+	inv.items[&"drachen"] = 0
+	w.glider.pick_index(0)   # den flachen wieder aufnehmen
+	inv.items[&"drachen"] = 0
+	w.glider.pois.glider_drops.append(peak)
+	w.glider._spawn_drop(peak)
 	p.position = peak
 	w.glider.try_start()
-	check("Start vom Gipfel (%.0f m ueber der Umgebung) gelingt, Drachen verlaesst das Gepaeck" % h_peak, p.gliding and inv.count(&"drachen") == 0, "")
+	check("Start vom Gipfel (%.0f m ueber der Umgebung) am liegenden Drachen gelingt, er liegt danach nicht mehr" % h_peak, p.gliding and w.glider._drops.is_empty() and inv.count(&"drachen") == 0, "")
 	w.glider.notice.disconnect(tap)
 	# --- Gleitzahl 8 ohne Windstein ---
 	begin_flight_at(peak + Vector3(0, 0, 0))

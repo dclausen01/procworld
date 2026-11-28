@@ -3,7 +3,7 @@ extends SceneTree
 ## T171 (Vermittler fuer E) und T173 (Drache wie das Boot), echte Spielszene. Drei Angebote im Kreis um den Spieler (Pony, liegender Drache, Beute):
 ## je nach Blick fuehrt E / Shift+E nur das angesehene aus (Zustaende vorher/nachher). 30 Grad Drehung wechselt den Hinweis (Pixelprobe). 4 gegen 6 Grad:
 ## das naehere am Fadenkreuz gewinnt. Leerer Blick: 0 Effekte, keine Meldung. Boot am Ufer und Beute: Blick entscheidet, im Boot steigt E aus.
-## Fundstueck: Pony-Futter und Flachs unveraendert. T173: Shift+E aus 2,5 m nimmt den Drachen, E allein nichts (Hinweis nennt Shift+E); Tab-Gepaeck
+## Fundstueck: Pony-Futter und Flachs unveraendert. T173: Shift+E aus 2,5 m nimmt den Drachen (T207: E daran startet, siehe glider_control_check); Tab-Gepaeck
 ## "Flugdrache"/"Auslegen" (Pixelprobe), 1,5 m vor dem Spieler, im Wasser und am Hang > 25 Grad abgelehnt; Speichern/Laden. Echte E-Taste einmal ueber
 ## push_input (kein Doppel-Effekt ueber die Knoten). Render 123.
 var fails := 0
@@ -117,14 +117,12 @@ func _initialize() -> void:
 	var s1 := state()
 	rows.append("Pony: %s -> %s" % [str(s0), str(s1)])
 	check("T171 Pony ansehen: Hinweis 'Pony', E fuettert, Drache und Beute unberuehrt", h_pony.begins_with("E — Pony") and s1["feeds"] == 1 and s1["fiber"] == 4 and s1["drops_g"] == s0["drops_g"] and s1["drachen"] == 0 and s1["loot"] == s0["loot"], "%s | %s" % [h_pony, str(s1)])
-	# Drache ansehen: E allein nichts, Shift+E nimmt
+	# Drache ansehen: Hinweis nennt E (Losfliegen, T207 - was E dort tut, prueft glider_control_check) und Shift+E (aufnehmen)
 	look(120.0)
 	it.resolve()
 	var h_gl := it.hint
-	var s2 := state()
-	var e_did := it.press(false)
 	var s3 := state()
-	check("T173 Drache ansehen: Hinweis nennt Shift+E, E allein aendert nichts", h_gl == "Shift+E — Drachen aufnehmen" and not e_did and s3 == s2, "%s | %s" % [h_gl, str(e_did)])
+	check("T173/T207 Drache ansehen: Hinweis nennt E 'Losfliegen' und Shift+E 'Drachen aufnehmen'", h_gl == "E — Losfliegen     Shift+E — Drachen aufnehmen", h_gl)
 	it.press(true)
 	var s4 := state()
 	rows.append("Drache: %s -> %s" % [str(s3), str(s4)])
@@ -190,12 +188,12 @@ func _initialize() -> void:
 	await frames(2)
 	var s8 := state()
 	check("T171 leerer Blick, E und Shift+E: 0 Effekte, keine Meldung", s7 == s8 and notes.is_empty() and it.hint == "", "%s / %s" % [str(notes), it.hint])
-	# Angebot ohne Ort: mit Drachen im Gepaeck ist "Losfliegen" da, aber nur, wenn nichts anderes im Blick ist
+	# T207: mit dem Drachen im Gepaeck gibt es kein Angebot mehr (kein Dauerhinweis "Losfliegen"); gestartet wird am ausgelegten Drachen
 	w.inventory.items[Glider.ITEM] = 1
 	it.resolve()
 	var h_fly := it.hint
 	w.inventory.items[Glider.ITEM] = 0
-	check("T171 Angebot ohne Ort: mit Drachen im Gepaeck und leerem Blick heisst der Hinweis 'Losfliegen'", h_fly == "E — Losfliegen (Flugdrache)", h_fly)
+	check("T171/T207 Drachen im Gepaeck, leerer Blick: kein Hinweis (kein Dauerhinweis 'Losfliegen')", h_fly == "", h_fly)
 	# --- Fundstueck: kein doppelter Verbrauch ---
 	var site: Dictionary = {}
 	for s in w.ruins.all_sites():
@@ -267,11 +265,9 @@ func _initialize() -> void:
 	w.glider._spawn_drop(g2)
 	look(90.0)
 	var t0 := state()
-	it.press(false)
-	var t1 := state()
-	it.press(true)
+	it.press(true)   # T207: E startet hier den Flug (oder meldet "Zu niedrig") - das prueft glider_control_check
 	var t2 := state()
-	check("T173 Shift+E aus 2,5 m: der Drache liegt im Gepaeck, E allein aenderte nichts", t1 == t0 and t2["drachen"] == 1 and t2["drops_g"] == t0["drops_g"] - 1, "%s -> %s -> %s" % [str(t0["drachen"]), str(t1["drachen"]), str(t2["drachen"])])
+	check("T173 Shift+E aus 2,5 m: der Drache liegt im Gepaeck", t2["drachen"] == 1 and t2["drops_g"] == t0["drops_g"] - 1, "%s -> %s" % [str(t0["drachen"]), str(t2["drachen"])])
 	w.ui.open_panel()
 	await frames(4)
 	var btn: Button = w.ui._panel.find_child("LuggageBtn_glider", true, false) as Button
