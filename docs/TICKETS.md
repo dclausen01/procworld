@@ -7796,32 +7796,21 @@ den Flug, die Maus schaut nur zu.
 - Hinweiszeile beim Start nennt beides: „Flug: Maus oder A/D kurven, W/S oder Maus
   hoch/runter Tempo".
 
-**3. „Können wir den Drachen auch so mitnehmen wie das Boot?"** (Dennis, direkt danach)
-Beim Boot ist es so: Du steigst aus, das Boot bleibt liegen, du kannst es aber mit
-**Shift+E** aufnehmen und über **Tab → Gepäck** wieder absetzen — es geht dir nicht
-verloren. Beim Drachen fällt er nach der Landung aus dem Gepäck in die Welt, und du musst
-ihn erst wieder einsammeln.
-- **Nach der Landung bleibt der Drache im Gepäck** (kein Aufsammeln nötig) — wie das Boot,
-  das du auch nicht am Strand liegen lassen musst.
-- **Ablegen** weiter nur über **Tab → Gepäck → „Auslegen"** (T173); **Aufnehmen**
-  weiterhin per **Shift+E** an einem ausgelegten Drachen.
-- Ein **abgestürzter** Flug (Landung im Wasser/zu steil) setzt den Drachen wie bisher
-  neben dem Spieler ab — dann muss er aufgesammelt werden. Das ist die Ausnahme und
-  soll sichtbar anders klingen („Der Drache ist abgestürzt").
+**3. „Können wir es mit dem Drachen auch so machen wie mit dem Boot — aus dem Gepäck
+erst ‚ready' setzen, um dann loszufliegen?"** (Dennis, 28.11.2026) — **das ersetzt** die
+Zwischenlösung „nach der Landung bleibt er im Gepäck".
 
-**4. „Es steht immer ‚E — Losfliegen' — und zwar immer. Das ist störend."**
-(Dennis, direkt danach.) Befund im Code: `offers()` meldet „Losfliegen (Flugdrache)"
-**immer**, sobald der Drache im Gepäck ist — unabhängig davon, ob ein Start an dieser
-Stelle überhaupt möglich ist und ob gerade etwas anderes angeschaut wird. Der Hinweis in
-der Bildmitte steht dadurch permanent.
-- **Nur anbieten, wenn der Start geht:** Hinweis erscheint nur, wenn `can_start()` an
-  dieser Stelle wahr ist (Gefälle/Höhe reicht).
-- **Nichts verdrängen:** Schaut der Spieler auf Pony, Beute, Tür oder Werkstatt, zeigt der
-  Vermittler **deren** Aktion — „Losfliegen" ist nur der Rückfall, wenn sonst nichts
-  angeboten wird.
-- **Kein Dauertext am Boden:** Auf flachem Gelände **kein** Hinweis. Erst beim Drücken von
-  E kommt **„Zu niedrig zum Starten"** (eine Meldung, kein Dauerhinweis).
-- Im Gepäck bleibt der Eintrag „Flugdrache — Auslegen" sichtbar (Tab-Menü, T182).
+Ablauf genau wie beim Boot:
+1. **Landen** (normal oder Absturz) → der Drache **liegt** an der Stelle
+   (1 Figur in der Welt, Gepäck 0).
+2. **Shift+E** am liegenden Drachen → im Gepäck („Flugdrache").
+3. **Tab → Gepäck → „Auslegen"** → der Drache liegt **1,5 m vor** dem Spieler
+   (wie T173, Hang > 25° und Wasser abgelehnt).
+4. **E am ausgelegten Drachen** → „Losfliegen", Flug beginnt.
+- **Kein Start mehr aus dem Gepäck:** E in die Luft (ohne ausgelegten Drachen im Blick)
+  tut nichts — damit verschwindet der Dauerhinweis „E — Losfliegen" vollständig.
+- Zu flach zum Starten → **„Zu niedrig zum Starten"** erst beim Drücken von E am
+  liegenden Drachen (kein Dauertext).
 
 **Abnahme** `tools/glider_control_check.sh`:
 - Am Boden (flach, kein Gefälle): E → **„Zu niedrig zum Starten"**, Drachen bleibt im
@@ -7833,7 +7822,11 @@ der Bildmitte steht dadurch permanent.
   Absturz ins Wasser: Drachen **neben dem Spieler** (1 liegende Figur), Gepäck 0,
   Shift+E nimmt ihn wieder auf; Auslegen über Tab funktioniert weiter (1 Figur in der
   Welt, Gepäck 0).
-- Hinweis: flaches Gelände mit Drachen im Gepäck → **0 Pixel** Hinweis in der Bildmitte;
-  auf einer Kuppe (Start möglich) → Hinweis sichtbar (**≥ 200 Pixel**); auf das Pony
-  gezielt → Hinweis nennt das Pony, **nicht** das Fliegen (Pixelprobe + Text).
+- **Ablauf:** Landung → **1** liegende Figur, Gepäck 0; Shift+E → Gepäck 1, 0 Figuren;
+  „Auslegen" → **1** Figur 1,5 m voraus; E daran → Flug beginnt (3 Fälle).
+- **Kein Dauerhinweis:** Drachen im Gepäck, Blick ins Leere → **0 Pixel** Hinweis in der
+  Bildmitte; Blick auf den **liegenden** Drachen → Hinweis „E — Losfliegen"
+  (**≥ 200 Pixel**); Blick aufs Pony → Hinweis nennt das Pony.
+- E im Flachland am liegenden Drachen → **„Zu niedrig zum Starten"**, kein Flug, Drache
+  bleibt liegen.
 - `glider_check` und `glider_flight_check` bleiben **grün** (Tastenflug unverändert).
