@@ -7879,3 +7879,32 @@ Abnahme `tools/sit_check.sh` (Anna und Ben an einem eigenen Hub, mit Bild):
 - Stuhl über den Hub entfernt → Anna steht.
 - Render `151_sitzen`. Das T190-Render heißt jetzt `152_steinmetz_brunnenbauer`.
 
+
+### T206 — gemessen (28.11.2026): Bauten nach der Rückkehr; Ursache sind Altdaten aus der Zeit vor T188a
+
+**Messung** `tools/segment_build_roundtrip_check.sh`. Haus in (0,0) aus Werkbank, Steinboden, vier Steinwänden (zwei gedreht),
+Tür und Fenster in der Steinwand, Decke und gedrehter Schieferschräge, dazu eine Hangplatte (Steinboden an 0,8–1,6 m Gefälle).
+In (1,0) ein zweites Haus an anderer lokaler Stelle. Zwei Hin- und Rückreisen; im Koop jeweils ein **Hub-Neustart in (1,0)** vor dem
+Bauen und einer in (0,0) nach der Rückkehr.
+| Fall | Module in (0,0) (vorher 9) | Fremdmodule aus (1,0) | Versatz / Drehung / Wandart / Höhe | Pixel an 3 (1,0)-Stellen | Hausbild | Schnittwand Hangplatte |
+|---|---|---|---|---|---|---|
+| Einzelspiel | 9 / 9 | 0 | 0,0000 m / 0 / 0 / 0,0000 m | 0, 0, 0 | 0 px | 0,397 m (Grenze 1,429), unverändert |
+| Koop, Hub heute | 9 / 9 | 0 | 0,0000 m / 0 / 0 / 0,0000 m | 0, 0, 0 | 0 px | unverändert |
+| **Koop, Hub vor T188a** (c2deb45~1) | **17** | **8** (alle aus (1,0)) | eigenes Haus 0,0000 m | **51 317 / 30 681 / 30 718** | 0 px | fremde Bodenplatte: **21,53 m tief** (Grenze 1,38) |
+Stichprobe gedrehte Wand (uid 5) und Schräge (uid 10): Drehung 1 → 1, Versatz 0,000 m. In (1,0) ist der Stand ebenfalls gleich.
+
+**Befund:** Das ist genau Dennis' Bild. Das eigene Haus steht richtig, zusätzlich stehen die Bauten der zweiten Insel an deren lokalen
+Koordinaten in der Heimat. Eine fremde Bodenplatte landet dort in der Luft oder im Hang und bekommt eine über 20 m tiefe Schnittwand,
+der „Schacht im Fels“. Ursache ist der Hub vor T188a: Er kannte nur die Heimat, und nach einem Wiederverbinden in (1,0) gingen dort
+gebaute Module in die Heimat-Daten. Der heutige Code (Client und Hub) ist richtig; Messung grün in beiden Fällen.
+**Altlast:** Teile, die gebaut wurden, solange der Produktions-Hub noch den alten Stand hatte, stehen weiterhin in der Heimat seiner
+`save.json`. Das kann nur eine Bereinigung der Daten beheben, kein Code.
+
+**Werkzeug zur Bereinigung** `procworld-server/tools/seg_modules.py`:
+- `--list [--seg 0_0] [--near=X,Z,R]` zeigt die Module eines Segments (uid, id, Position, Drehung, Erbauer).
+- `--move <uids> --to 1_0 --write` verschiebt sie ins richtige Segment. Ohne `--write` ist es ein Probelauf; mit `--write` wird
+  vorher eine Sicherung angelegt, und die Module bekommen neue uids im Ziel.
+- `--delete <uids> --write` entfernt sie.
+Am besten bei angehaltenem Hub. Test `tools/t206_test.py`: Liste mit Ortsfilter, Probelauf schreibt nichts, Verschieben mit Sicherung,
+die Heimat behält genau ihr Haus.
+Die Produktionsdaten habe ich nicht angesehen und nicht verändert.
