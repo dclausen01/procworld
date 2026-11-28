@@ -10,8 +10,9 @@ var skipped := false   ## T192-Nachtrag: Bildzeit nicht messbar (Gegenprobe >= 1
 var w: Node
 var ws: Waystone
 
+var t_start := 0
 func check(name: String, ok: bool, value: String = "") -> void:
-	print("CHECK ", name, " ", "OK " if ok else "FAIL ", value)
+	print("CHECK ", name, " ", "OK " if ok else "FAIL ", value, "   [nach %d s]" % ((Time.get_ticks_msec() - t_start) / 1000))
 	if not ok:
 		fails += 1
 
@@ -60,7 +61,8 @@ func glob(seg: Vector2i, local: Vector3) -> Vector2:
 	return Vector2(local.x, local.z) + Vector2(seg) * w.segments.spacing
 
 func _initialize() -> void:
-	ToolGuard.watch(self, 600.0)
+	t_start = Time.get_ticks_msec()
+	ToolGuard.watch(self, 1200.0)   # T192-Nachtrag 2: ein Bild dauert im Pruefrechner bis 2,1 s (ein Rasterthread); der Abbruch nach 600 s war ein Formatfehler in der Bildzeit-Zeile, nicht die Laufzeit
 	await process_frame
 	w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(["--seed", "1337", "--world", "klein"])
@@ -148,8 +150,9 @@ func _initialize() -> void:
 		if res["noise"] < 0.01:
 			break
 	RenderingServer.viewport_set_measure_render_time(vp_rid, false)
+	print("METRIC Umgebung: Bilddauer (Wanduhr) %.2f s je Bild ueber %d gemessene Bilder, LP_NUM_THREADS=%s, Last %s" % [wall_ms / 1000.0 / maxf(wall_frames, 1), wall_frames, OS.get_environment("LP_NUM_THREADS"), loadavg()])
 	if res["noise"] < 0.01:
-		check("Bildzeit Menue offen gegen die 10 Bilder direkt davor < 2 % (Gegenprobe geschlossen/geschlossen %.2f %% < 1 %%)" % (res["noise"] * 100.0), res["dt"] < 0.02, "%.2f %%" % (res["dt"] * 100.0))
+		check("Bildzeit Menue offen gegen die 10 Bilder direkt davor < 2 %% (Gegenprobe geschlossen/geschlossen %.2f %% < 1 %%)" % (res["noise"] * 100.0), res["dt"] < 0.02, "%.2f %%" % (res["dt"] * 100.0))
 	else:
 		skipped = true   # T192-Nachtrag: Gegenprobe >= 1 % in jedem Versuch - die Messung ist unbrauchbar, der Test gilt als nicht durchgefuehrt
 		print("SKIP Bildzeit: Messung nicht durchgefuehrt - Gegenprobe geschlossen/geschlossen in allen %d Versuchen >= 1 %% (zuletzt %.2f %%); der Rechner ist zu unruhig" % [res["attempt"], res["noise"] * 100.0])
@@ -184,12 +187,23 @@ func _initialize() -> void:
 	print("ZUSAMMENFASSUNG ", fails, " Fehler", " (Bildzeit nicht durchgefuehrt)" if skipped else "")
 	quit(1 if fails > 0 else (2 if skipped else 0))
 
+var wall_ms := 0.0     ## T192-Nachtrag 2: Wanduhrzeit der gemessenen Bilder (Umgebung im Bericht)
+var wall_frames := 0
 func frame_times(vp_rid: RID, n: int) -> Array:
 	var out := []
+	await RenderingServer.frame_post_draw
+	var t0 := Time.get_ticks_usec()
 	for k in n:
 		await RenderingServer.frame_post_draw
 		out.append(RenderingServer.viewport_get_measured_render_time_cpu(vp_rid) + RenderingServer.viewport_get_measured_render_time_gpu(vp_rid))
+	wall_ms += (Time.get_ticks_usec() - t0) / 1000.0
+	wall_frames += n
 	return out
+
+## Lastmittel aus /proc/loadavg (procfs meldet Groesse 0: zeilenweise lesen).
+static func loadavg() -> String:
+	var f := FileAccess.open("/proc/loadavg", FileAccess.READ)
+	return f.get_line().strip_edges() if f != null else "?"
 
 static func median(a: Array) -> float:
 	var b := a.duplicate()

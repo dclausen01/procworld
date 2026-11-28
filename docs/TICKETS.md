@@ -7387,3 +7387,19 @@ Rest des Tickets braucht mehr als die **600 s** des `ToolGuard`.
 - Der Wecker soll weiterhin greifen; er soll nur nicht den normalen Lauf abschneiden.
 - Bericht: Bildzeit je Gruppe **und** die gemessene Bilddauer des Laufs, damit man sieht,
   in welcher Umgebung gemessen wurde.
+
+### T192-Nachtrag 2 — umgesetzt (28.11.2026): Lauf kommt bis zum Ende
+
+**Ursache des Abbruchs:** nicht die Laufzeit, sondern ein Formatfehler in meiner Prüfung (Commit 94b6a02). In der Bezeichnung
+der Bildzeit-Zeile stand „< 2 % (“; Godot liest „% (“ als Formatzeichen und meldet „SCRIPT ERROR: unsupported format character“.
+Das Skript blieb danach stehen, der Wecker meldete „hängt“. Der Fehler tritt nur auf, wenn die Gegenprobe unter 1 % liegt; deshalb
+fiel er in meinen Läufen mit Ergebnis „nicht durchgeführt“ nie auf. Behoben mit `%%`. Der Wecker steht wie gewünscht auf 1200 s,
+das Shell-Timeout auf 1500 s. Messung und Schwellen sind unverändert: 10 + 10 Bilder, < 2 % und Gegenprobe < 1 %.
+
+Neu im Bericht:
+- `METRIC Umgebung` mit Bilddauer nach der Wanduhr, Zahl der gemessenen Bilder, `LP_NUM_THREADS` und Lastmittel;
+- bei jeder CHECK-Zeile die verstrichene Zeit.
+
+Lauf 28.11.: Bilddauer **2,10 s je Bild** über 31 Bilder, LP_NUM_THREADS=1, Last 1,31. Geschlossen 2113,36 ms, direkt vor dem
+Öffnen 2118,52 ms (Gegenprobe 0,24 %), offen 2091,47 ms (Δ −1,28 %), Öffnungsbild einmalig 2059,67 ms. Bildzeit OK, gesamter Lauf
+**218 s**, alle Prüfungen grün (Exit 0).
