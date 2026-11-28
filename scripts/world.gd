@@ -97,6 +97,8 @@ func _ready() -> void:
 	pois = Pois.new()
 	pois.name = "Pois"
 	pois.segment = segments.cur_key()
+	pois.segs = segments   # T198: Hinweis ueber die Inselgrenze
+	_start_remote_finds()
 	add_child(pois)
 	pois.setup(terrain, ruins)
 	_build_environment()
@@ -135,6 +137,7 @@ func _build_segment(cfg: WorldConfig) -> void:
 	_build_lakes()
 	_lap("seen")
 	ruins = Ruins.new()
+	ruins.segment = segments.cur_key() if segments != null else "0_0"   # T198: Fundstellen je Segment
 	ruins.generate(terrain, cfg.world_seed)
 	_lap("ruinen")
 	vegetation = Vegetation.new()
@@ -412,13 +415,14 @@ func segment_unload() -> void:
 
 ## T174 Etappe 2: Vorbau eines Segments im Hintergrund-Thread, ausserhalb des Szenenbaums (liest nur `cfg`, beruehrt die laufende Welt nicht):
 ## Hoehenfeld (mit Kacheln bzw. Mesh), Seeflaechen, Ruinen, Vegetation und Blumen, Kreaturen (alle Arten erzeugt), Gipfelfunde, Startpunkt.
-func segment_prebuild_job(cfg: WorldConfig) -> Dictionary:
+func segment_prebuild_job(cfg: WorldConfig, seg_key := "0_0") -> Dictionary:
 	var t0 := Time.get_ticks_usec()
 	var f := HeightField.new()
 	f.name = "HeightField"
 	f.generate(cfg)
 	var lakes := _lake_meshes(f)
 	var ru := Ruins.new()
+	ru.segment = seg_key   # T198
 	ru.generate(f, cfg.world_seed)
 	var veg := Vegetation.new()
 	veg.name = "Vegetation"
@@ -695,6 +699,32 @@ func _make_smoke() -> void:
 	smoke.weather = weather
 	smoke.position = ws["pos"]
 	add_child(smoke)
+
+## T198: Fundstellen aller Segmente mit Fundstuecken (lokale Lage je Segment) im Hintergrund bestimmen, fuer den Quest-Hinweis ueber die
+## Inselgrenze (Pois.remote). Gelaende und Ruinen je Segment werden dafuer einmal ausserhalb des Baums erzeugt.
+var remote_finds_task := -1
+func _start_remote_finds() -> void:
+	var jobs := []
+	for k: String in Funde.segments():
+		var ij := Segments._ij_of(k)
+		var cfg: WorldConfig = config.duplicate()
+		cfg.world_seed = Segments.segment_seed(config.world_seed, ij.x, ij.y)
+		jobs.append([cfg, k])
+	var me := self
+	remote_finds_task = WorkerThreadPool.add_task(func() -> void:
+		var out := []
+		for j in jobs:
+			out.append_array(Ruins.fund_sites_in(j[0], j[1]))
+		me.call_deferred("_set_remote_finds", out), false, "Fundstellen je Segment")
+
+func _exit_tree() -> void:
+	if remote_finds_task >= 0:   # T198: Hintergrund-Thread nicht ueber die Welt hinaus laufen lassen
+		WorkerThreadPool.wait_for_task_completion(remote_finds_task)
+		remote_finds_task = -1
+
+func _set_remote_finds(list: Array) -> void:
+	if pois != null:
+		pois.remote = list
 
 ## T166: Beute an der Todesstelle (lokal; im Hub-Betrieb kommt die Kennung mit der Todesmeldung chit).
 func _creature_loot(i: int, killed: bool, pos: Vector3) -> void:

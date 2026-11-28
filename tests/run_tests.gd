@@ -106,6 +106,7 @@ func _initialize() -> void:
 	_test_ruins_placement()
 	_test_ruins_walls()
 	_test_landmarks()
+	_test_fund_segments()
 	_test_landmark_loot()
 	_test_ruins_mesh()
 	_test_ruins_clear_vegetation()
@@ -2069,6 +2070,33 @@ func _test_ui_input() -> void:
 
 
 # ---------------------------------------------------------------- T33 Ruinen, Loot, Quest
+
+## T198: Fundstellen je Segment: Heimat ohne Werkstatt (Turm, Plateau, zwei Ruinen-Funde), (1,0) nur die Werkstatt; die Lage der uebrigen POIs bleibt.
+func _test_fund_segments() -> void:
+	var cfg := WorldConfig.new()
+	cfg.world_seed = 1337
+	var f := _field_from(cfg)
+	var all := Ruins.new()
+	all.generate(f, 1337)
+	var home := Ruins.new()
+	home.segment = "0_0"
+	home.generate(f, 1337)
+	var funds := home.all_sites().filter(func(s): return s["fund"] != &"").map(func(s): return str(s["fund"]))
+	funds.sort()
+	_expect(funds == ["alte_werkzeugkiste", "bernsteinherz", "verwitterte_karte", "verwitterter_plan"], "T198: Fundstuecke der Heimat %s" % str(funds))
+	var kinds := home.landmarks.map(func(l): return l["kind"])
+	_expect(kinds == [&"tower", &"plateau"], "T198: Heimat ohne Werkstatt-Ruine %s" % str(kinds))
+	_expect(home.landmarks[0]["pos"] == all.landmarks[1]["pos"] and home.sites.size() == all.sites.size() and home.sites[0]["pos"] == all.sites[0]["pos"], "T198: Turm und Ruinen der Heimat an derselben Stelle wie vorher")
+	var nb := Ruins.new()
+	nb.segment = "1_0"
+	nb.generate(f, 1337)
+	var nf := nb.all_sites().filter(func(s): return s["fund"] != &"").map(func(s): return [str(s.get("kind", &"ruin")), str(s["fund"])])
+	_expect(nf == [["workshop", "zimmermannsplan"]], "T198: (1,0) nur der Zimmermannsplan in der Werkstatt %s" % str(nf))
+	var other := Ruins.new()
+	other.segment = "2_0"
+	other.generate(f, 1337)
+	_expect(other.all_sites().all(func(s): return s["fund"] == &"") and other.landmarks.is_empty(), "T198: andere Segmente ohne Fundstellen")
+	f.free()
 
 func _ruins(seed_value: int) -> Dictionary:
 	var cfg := WorldConfig.new()

@@ -27,6 +27,8 @@ var discovered_ids := {}
 ## Pruefstaende); in jedem anderen Segment zaehlt nur `taken` - ein dort genommenes Fundstueck taucht nie im falschen Archipel als genommen auf.
 var segment := "0_0"
 var taken := {}
+var segs: Segments          ## T198: aktuelles Segment und Abstand (Hinweis ueber die Inselgrenze); null = nur das eigene Segment
+var remote: Array = []      ## T198: Fundstellen aller Segmente [{fund, id, pos (lokal in seg), seg}] (Welt, Hintergrund-Thread)
 var glider_drops: Array[Vector3] = []   ## T140: liegengebliebene Flugdrachen (landen/Wasser/Absturz), im Spielstand
 var _relic_nodes := {}     ## Ruinen-ID -> Node3D (nur Ruinen mit Fundstueck)
 var _time := 0.0
@@ -121,7 +123,7 @@ func _site(id: StringName) -> Dictionary:
 
 func is_looted(ruin_id: StringName) -> bool:
 	var f: StringName = _site(ruin_id).get("fund", &"")
-	return f == &"" or taken.has(taken_key(ruin_id)) or (segment == "0_0" and funde.has(f))
+	return f == &"" or taken.has(taken_key(ruin_id)) or funde.has(f)   # T198: jedes Fundstueck liegt einmal pro Welt - Besitz gilt in jedem Segment
 
 ## T174: Schluessel einer Fundstelle im aktuellen Segment.
 func taken_key(ruin_id: StringName) -> String:
@@ -231,6 +233,16 @@ func hint_from(p: Vector3) -> Dictionary:
 		if d.length() < best_d:
 			best_d = d.length()
 			best = {"id": s["id"], "dist": d.length(), "dir": compass(d), "pos": s["pos"]}
+	if segs != null:   # T198: noch nicht gefundene Fundstuecke in anderen Archipelen (Lage in lokale Koordinaten dieses Segments umgerechnet)
+		for e: Dictionary in remote:
+			if str(e["seg"]) == segment or funde.has(e["fund"]):
+				continue
+			var off := Vector2(Segments._ij_of(str(e["seg"])) - segs.cur) * segs.spacing
+			var q: Vector3 = e["pos"] + Vector3(off.x, 0.0, off.y)
+			var d := Vector2(q.x - p.x, q.z - p.z)
+			if d.length() < best_d:
+				best_d = d.length()
+				best = {"id": e["id"], "dist": d.length(), "dir": compass(d), "pos": q, "seg": e["seg"]}
 	return best
 
 ## Himmelsrichtung eines XZ-Vektors (Norden = -Z, Osten = +X).

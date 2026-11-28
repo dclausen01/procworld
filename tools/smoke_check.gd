@@ -2,9 +2,11 @@ extends SceneTree
 
 ## T177: Rauchfahne ueber der Werkstatt-Ruine (Seed 1337, kleine Welt). Sichtpunkte mit freier Sicht in 600 m und 700 m (gleiche Richtung): Pixel ueber dem
 ## Horizont, Bild mit gegen ohne Fahne: >= 40 bzw. 0. Wind: zwei Richtungen (quer zum Blick nach rechts / links) - der obere Teil der Fahne neigt sich
-## mit (Schwerpunkt der Fahnen-Pixel). Kein Schatten, keine Kollision; bleibt nach dem Nehmen des Plans; nur im eigenen Segment (nach dem Wechsel die
-## Fahne von B an dessen Werkstatt, genau eine). Bildzeit mit/ohne Fahne in abwechselnden Bloecken: Delta < 3 %. Render 128_rauchfahne.
+## mit (Schwerpunkt der Fahnen-Pixel). Kein Schatten, keine Kollision; bleibt nach dem Nehmen des Plans; nur im eigenen Segment (T198: Werkstatt und Fahne
+## in (1,0); zurueck in der Heimat keine Fahne). Bildzeit mit/ohne Fahne in abwechselnden Bloecken: Delta < 3 %. Render 128_rauchfahne.
 var fails := 0
+var home_plume_absent := false   ## T198: Heimat ohne Werkstatt und ohne Fahne
+var legacy_ws := {}              ## T198: fruehere Heimat-Werkstatt (Messort)
 var w: Node
 var cam: Camera3D
 
@@ -84,6 +86,17 @@ func _initialize() -> void:
 	root.add_child(w)
 	if not await ToolGuard.await_world(self, w):
 		return
+	# T198: die Heimat hat keine Werkstatt mehr (die echte Fahne steht in (1,0), siehe Segment-Teil). Gemessen wird dieselbe Fahne an der frueheren
+	# Heimat-Werkstatt (unverteilte Ruinen, gleiche Lage wie vor T198) - Sichtpunkte und Freiheit der Sicht wie bisher.
+	home_plume_absent = w.smoke == null and SmokePlume.workshop_of(w.ruins).is_empty()
+	var legacy := Ruins.new()
+	legacy.generate(w.terrain, w.terrain.config.world_seed)
+	legacy_ws = SmokePlume.workshop_of(legacy)
+	var lp := SmokePlume.new()
+	lp.weather = w.weather
+	lp.position = legacy_ws["pos"]
+	w.add_child(lp)
+	w.smoke = lp
 	w.player.set_physics_process(false)
 	w.time_of_day.hours_per_second = 0.0
 	w.time_of_day.hour = 11.0
@@ -100,8 +113,9 @@ func _initialize() -> void:
 	w.finds.visible = false
 	w.hand.visible = false
 	var sm: SmokePlume = w.smoke
-	var ws := SmokePlume.workshop_of(w.ruins)
-	check("Rauchfahne an der Werkstatt-Ruine", sm != null and not ws.is_empty() and sm.position.distance_to(ws["pos"]) < 0.01, str(ws.get("pos", "-")))
+	var ws := legacy_ws
+	check("T198: Heimat ohne Werkstatt-Ruine und ohne Fahne", home_plume_absent, "")
+	check("Rauchfahne an der Werkstatt-Ruine (Messort: fruehere Heimat-Werkstatt)", sm != null and not ws.is_empty() and sm.position.distance_to(ws["pos"]) < 0.01, str(ws.get("pos", "-")))
 	var shadow := 0
 	var coll := sm.find_children("*", "CollisionObject3D", true, false).size()
 	for mi in sm.find_children("*", "GeometryInstance3D", true, false):
@@ -217,21 +231,24 @@ func _initialize() -> void:
 	out.blit_rect(crop, Rect2i(0, 0, 1280, 360), Vector2i(0, 360))
 	out.save_png(ProjectSettings.globalize_path("res://renders/128_rauchfahne.png"))
 	print("INFO Render renders/128_rauchfahne.png (oben: 100 m mit freier Sicht und 600 m, unten: 600 m vergroessert)")
-	# --- bleibt nach dem Nehmen des Plans
+	# --- nur im eigenen Segment: die echte Fahne steht an der Werkstatt in (1,0) (T198), genau eine; sie bleibt nach dem Nehmen des Plans
 	cam.current = false
 	w.player.camera.current = true
-	var took: StringName = w.pois.try_loot(ws["relic"]) if ws.has("relic") else &""
-	await frames(3)
-	check("Fahne bleibt nach dem Nehmen des Zimmermannsplans", took != &"" and is_instance_valid(sm) and sm.visible and sm.is_inside_tree(), str(took))
-	# --- nur im eigenen Segment
+	sm.queue_free()
+	w.smoke = null
 	var sg: Segments = w.segments
 	w.player.position = Vector3(sg.spacing * 0.5 + 450.0, w.terrain.water_level - 0.6, 0.0)
 	var t1 := Time.get_ticks_msec()
 	while sg.switches < 1 and Time.get_ticks_msec() - t1 < 120000:
 		await process_frame
+	await frames(3)
 	var ws_b := SmokePlume.workshop_of(w.ruins)
 	var plumes := w.find_children("*", "SmokePlume", true, false).size()
 	print("METRIC segment: %s, Fahnen in der Welt %d, Fahne an %s (Werkstatt von B %s)" % [sg.key_of(sg.cur), plumes, str(w.smoke.position if w.smoke != null else "-"), str(ws_b.get("pos", "-"))])
-	check("Nur im eigenen Segment: nach dem Wechsel genau eine Fahne, an der Werkstatt von B", sg.cur == Vector2i(1, 0) and plumes == 1 and w.smoke != null and w.smoke.position.distance_to(ws_b["pos"]) < 0.01, "")
+	check("Nur im eigenen Segment: in (1,0) genau eine Fahne, an der Werkstatt", sg.cur == Vector2i(1, 0) and plumes == 1 and w.smoke != null and not ws_b.is_empty() and w.smoke.position.distance_to(ws_b["pos"]) < 0.01, "")
+	var sm_b: SmokePlume = w.smoke
+	var took: StringName = w.pois.try_loot(ws_b["relic"]) if ws_b.has("relic") else &""
+	await frames(3)
+	check("Fahne bleibt nach dem Nehmen des Zimmermannsplans", took != &"" and w.pois.funde.has(&"zimmermannsplan") and is_instance_valid(sm_b) and sm_b.visible and sm_b.is_inside_tree(), str(took))
 	print("ZUSAMMENFASSUNG ", fails, " Fehler")
 	quit(1 if fails > 0 else 0)

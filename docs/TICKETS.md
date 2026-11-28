@@ -7198,3 +7198,35 @@ Abnahme `tools/smoke_thin_check.sh`. Gleicher Ort und gleiche Kamera, „vorher�
 Renders `147_rauch_duenn_tag`, `148_rauch_duenn_nacht`. Die alte `smoke_check` (T177) bleibt grün: 600 m 73 px, 700 m 0.
 Ihre Windprobe auf 150 m verlangt jetzt > 30 statt > 100 Rauchpixel, weil die Fahne dünner ist. Unit-Test T69 erwartet die
 SmokePlume am Kamin.
+
+### T198 — erledigt (27.11.2026): Pläne auf die ersten zwei Inseln verteilt
+
+`data/funde.gd`: `Funde.SEGMENT` legt fest, in welchem Archipel eine Fundstelle liegt (nur der Zimmermannsplan liegt in `1_0`,
+alles andere in der Heimat). `Ruins.segment` gibt an, für welches Segment die Ruinen gebaut werden. Erzeugt wird erst alles wie
+bisher, mit denselben Abständen und derselben Lage der übrigen POIs; danach wird verteilt. Ruinen-Funde anderer Segmente werden
+zur Kulisse. Werkstatt, Turm und Plateau entstehen nur dort, wo ihr Fundstück liegt: In der Heimat bleibt **keine** leere
+Werkstatt-Ruine zurück, und die Rauchfahne (T177/T197) steht in (1,0). Andere Segmente (2,0 …) haben vorerst keine Fundstellen,
+der Platz ist für T190 frei.
+- Besitz gilt jetzt in jedem Segment (`Pois.is_looted`), denn jedes Fundstück gibt es einmal pro Welt. Ein Bestandsspieler mit
+  Zimmermannsplan sieht in (1,0) kein zweites Fundstück.
+- Quest-Hinweis (T136) über die Inselgrenze: Die Welt bestimmt im Hintergrund die Fundstellen aller Segmente
+  (`Ruins.fund_sites_in`, eigener Thread, beim Beenden abgewartet). `Pois.hint_from` rechnet sie in lokale Koordinaten um.
+- Ohne Segmentangabe (`segment = ""`) werden die Ruinen wie vor T198 nicht verteilt. Das nutzen die Geometrie-Unit-Tests.
+- Erwartungsänderungen: `landmark_check` prüft den Turm in der Heimat und die Werkstatt in (1,0). `smoke_check` und
+  `smoke_thin_check` messen Größe, Fernsicht, Wind und Bildzeit an der **früheren** Heimat-Werkstatt-Stelle mit derselben Fahnenklasse,
+  weil ihre Sichtpunkte für diese Stelle ausgelegt sind. Die Werkstatt in (1,0) liegt hinter Hügeln, aus 600 m sah man dort nur Meer
+  und Küste. Am Segment geprüft wird: in der Heimat keine Werkstatt und keine Fahne, in (1,0) genau eine Fahne an der Werkstatt,
+  und sie bleibt nach dem Nehmen des Plans.
+
+Abnahme `tools/fund_segments_check.sh` (kleine Welt, Seed 1337):
+- **(0,0):** 4 Fundstellen: Verwitterter Plan (ruin_0), Alte Werkzeugkiste (ruin_1), Verwitterte Karte (Turm), Bernsteinherz
+  (Plateau). Landmarken Turm und Plateau, keine Werkstatt, keine Rauchfahne.
+- **(1,0):** 1 Fundstelle: Zimmermannsplan (Werkstatt), mit Rauch an der Werkstatt.
+- **Gegenprobe Sackgasse:** Ruderboot am Heimatstrand baubar, Segel gesetzt (3 Faser, 2 Holz). **Überfahrt 1500 m in 166,7 s**
+  (Soll 166,7 ±10), gemessen auf offener See zwischen Heimat und (1,0). Am Heimatstrand gibt es nur 210 m freies Wasser geradeaus.
+- **Hinweis:** Mit leerer Heimat zeigt er „4262 m nach Osten“ (Segment 1_0). Die echte Entfernung zur Werkstatt in (1,0) beträgt
+  4262,2 m, die im Hintergrund berechnete Lage ist identisch.
+- **Bestand:** Ein Spielstand mit drei Plänen lädt mit genau diesen drei, 18 von 18 Rezepten freigeschaltet. Die Werkstatt in
+  (1,0) zählt als geleert.
+- Unit-Test `_test_fund_segments`: Heimat und (1,0) wie oben, (2,0) ohne Fundstellen, Turm und Ruinen der Heimat an
+  unveränderter Stelle.

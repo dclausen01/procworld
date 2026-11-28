@@ -302,7 +302,8 @@ func _start_prebuild(ij: Vector2i) -> void:
 	cfg.world_seed = segment_seed(base_seed, ij.x, ij.y)
 	var e := {"ij": ij, "parts": {}, "attached": false, "t0": Time.get_ticks_msec()}
 	var w := world
-	e["task"] = WorkerThreadPool.add_task(func() -> void: e["parts"] = w.segment_prebuild_job(cfg), false, "Segment-Vorbau")
+	var k := key_of(ij)
+	e["task"] = WorkerThreadPool.add_task(func() -> void: e["parts"] = w.segment_prebuild_job(cfg, k), false, "Segment-Vorbau")
 	pre = e
 
 func _pre_ready() -> bool:

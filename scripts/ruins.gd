@@ -23,6 +23,10 @@ var sites: Array[Dictionary] = []
 ## T68: weitere POI-Typen mit je einem Fundstueck (Werkstatt-Ruine, Aussichtsturm). Gleiche Felder wie `sites` plus `kind`,
 ## Zusatzgeometrie `wood` (Holzteile, nur Optik). Eigene Liste, damit Ruinenzahl und -indizes (Fundstueck i, Kreaturen) unberuehrt bleiben.
 var landmarks: Array[Dictionary] = []
+## T198: Archipel dieser Ruinen ("i_j"). Fundstuecke liegen nur in ihrem Segment (Funde.SEGMENT); anderswo sind Ruinen Kulisse, Werkstatt/Turm/
+## Plateau ohne ihr Fundstueck entfallen ganz (keine leere Werkstatt in der Heimat). Erzeugt wird erst alles wie bisher (gleiche Abstaende, gleiche
+## Lage der uebrigen POIs), verteilt danach. "" = nicht verteilen (alle Fundstellen wie vor T198; Einheitstests der Geometrie).
+var segment := ""
 
 const LANDMARK_SPANS := [3.0, 4.5, 6.0]   ## Gelaendespanne der Grundflaeche; schrittweise lockern, bis es den POI gibt
 const TOWER_LEG_H := 7.0
@@ -76,6 +80,21 @@ func generate(terrain: HeightField, seed_v: int) -> void:
 				_add(terrain, c, seed_v, false)
 				break
 	_generate_landmarks(terrain, seed_v)
+	_distribute()
+
+## T198: Fundstuecke anderer Segmente entfernen (Ruinen bleiben als Kulisse, Landmarken ohne Fundstueck entfallen).
+func _distribute() -> void:
+	if segment == "":
+		return
+	for s in sites:
+		if s["fund"] != &"" and Funde.segment_of(s["fund"]) != segment:
+			s["fund"] = &""
+	var keep: Array[Dictionary] = []
+	for s in landmarks:
+		var f := Funde.poi_fund(s.get("kind", &""))
+		if f != &"" and Funde.segment_of(f) == segment:
+			keep.append(s)
+	landmarks = keep
 
 func _spaced(c: Vector2) -> bool:
 	for s in all_sites():
@@ -114,6 +133,21 @@ func _generate_landmarks(terrain: HeightField, seed_v: int) -> void:
 		if best_score > -INF:
 			_add_landmark(terrain, best, seed_v, kind, best_span)
 	_generate_plateau(terrain, seed_v)   # T159: als letzte Landmarke (Werkstatt und Turm bleiben, wo sie waren; Indizes unveraendert)
+
+## T198: Fundstellen des Segments `seg` mit Seed `seed_v` (lokal) - fuer den Quest-Hinweis ueber die Inselgrenze. Baut Gelaende und
+## Ruinen ausserhalb des Baums (laeuft im Hintergrund-Thread). {} ohne Fundstelle.
+static func fund_sites_in(cfg: WorldConfig, seg: String) -> Array:
+	var f := HeightField.new()
+	f.generate(cfg)
+	var ru := Ruins.new()
+	ru.segment = seg
+	ru.generate(f, cfg.world_seed)
+	var out := []
+	for s in ru.all_sites():
+		if s["fund"] != &"":
+			out.append({"fund": s["fund"], "id": s["id"], "pos": s["pos"], "seg": seg})
+	f.free()
+	return out
 
 ## T159: Felsplateau mit dem Bernsteinherz im aeussersten Ring (Ring des Bergriesen, Creatures.beast_bands): die hoechste Stelle, deren Umgebung (6 m)
 ## hoechstens PLATEAU_SPAN m Hoehenunterschied hat (flach genug fuer Sockel und Steinkreis), mit Blick ueber die Welt.

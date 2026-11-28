@@ -8,6 +8,8 @@ extends SceneTree
 ## - Werkstatt bleibt Hinweis: 600 m >= 40 Pixel ueber dem Horizont, 700 m 0; Kamin aus 70 m 0 Pixel.
 ## - Wind: Schwerpunkt verschiebt sich zwischen zwei Windrichtungen um >= 20 px. Bildzeit-Delta < 2 %. Renders 147_rauch_duenn_tag, 148_rauch_duenn_nacht.
 var fails := 0
+var home_plume_absent := false   ## T198: Heimat ohne Werkstatt und ohne Fahne
+var legacy_ws := {}              ## T198: fruehere Heimat-Werkstatt (Messort)
 var w: Node
 var cam: Camera3D
 
@@ -173,6 +175,17 @@ func _initialize() -> void:
 	root.add_child(w)
 	if not await ToolGuard.await_world(self, w):
 		return
+	# T198: die Heimat hat keine Werkstatt mehr (die echte Fahne steht in (1,0), siehe Segment-Teil). Gemessen wird dieselbe Fahne an der frueheren
+	# Heimat-Werkstatt (unverteilte Ruinen, gleiche Lage wie vor T198) - Sichtpunkte und Freiheit der Sicht wie bisher.
+	home_plume_absent = w.smoke == null and SmokePlume.workshop_of(w.ruins).is_empty()
+	var legacy := Ruins.new()
+	legacy.generate(w.terrain, w.terrain.config.world_seed)
+	legacy_ws = SmokePlume.workshop_of(legacy)
+	var lp := SmokePlume.new()
+	lp.weather = w.weather
+	lp.position = legacy_ws["pos"]
+	w.add_child(lp)
+	w.smoke = lp
 	w.player.set_physics_process(false)
 	w.time_of_day.hours_per_second = 0.0
 	w.time_of_day.hour = 11.0

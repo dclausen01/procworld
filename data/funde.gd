@@ -32,6 +32,21 @@ static func poi_fund(poi: StringName) -> StringName:
 			return f["id"]
 	return &""
 
+## T198: In welchem Archipel liegt die Fundstelle (einmal pro Welt)? Nicht genannte: Heimat (0,0). Die Verwitterte Karte (Ruderboot) bleibt
+## zu Hause - sonst kaeme man ohne Boot nicht zur Insel und ohne die Karte nicht zum Boot.
+const SEGMENT := {&"zimmermannsplan": "1_0"}
+
+static func segment_of(id: StringName) -> String:
+	return str(SEGMENT.get(id, "0_0"))
+
+## T198: Segmente, in denen ueberhaupt Fundstellen liegen.
+static func segments() -> Array:
+	var out := ["0_0"]
+	for id in SEGMENT:
+		if not out.has(SEGMENT[id]):
+			out.append(SEGMENT[id])
+	return out
+
 static func find(id: StringName) -> Dictionary:
 	for f: Dictionary in ALL:
 		if f["id"] == id:
