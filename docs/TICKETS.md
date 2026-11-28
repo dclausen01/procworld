@@ -7617,3 +7617,31 @@ Abnahme `tools/guard_leash_check.sh` (lokale KI, Bild für Bild):
 
 Hub-Test `procworld-server/tools/t201_test.py`: Rückzug bei x = 38,81 (Grenze 40), Tempo 1,80 m/s; Pfeil im Rückzug mit
 `ok: false` und „Der Waechter zieht sich zurueck“, Lebenspunkte unverändert; danach `chase`, er steht.
+
+### T202 — erledigt (28.11.2026): Kamin durch Decke und Dach
+
+**Ursache:** Der Kamin ist 3,4 m hoch, die Decke liegt bei 3,0 m auf den Wänden. Die Boxen überschnitten sich, deshalb kam
+„Platz belegt“, in beiden Reihenfolgen.
+
+`scripts/builder.gd`:
+- **Überschneidung:** Der Kaminschacht darf Decke, Boden und Dachschrägen (alles mit `place = floor`) sowie den Dachgrat
+  durchdringen, in beiden Bau-Reihenfolgen. Platz belegt bleibt nur der Kaminkörper unter dem Schacht (`_flue_body`, bis 2,4 m).
+- **Schachthöhe:** Nach jedem Setzen und Entfernen rechnet `_refresh_flues` die Höhe jedes Kamins neu (`flue`, über
+  `_refresh_support`). Die Mündung liegt 0,9 m über der höchsten Fläche über dem Schacht (`cover_top_over`, Schrägen an ihrer
+  höchsten Ecke, Dachgrat zählt), also im verlangten Bereich 0,6–1,2 m. Ohne Abdeckung bleibt er bei 3,4 m. Geändert wird nur die
+  Schachtbox; Kollision und Zeichnung laufen über `recipe_of`. Die Rauchfahne (T197) beginnt an der neuen Mündung.
+- **Unverändert:** Decke und Dach decken weiter. Der Kamin hat kein `seals`, also bleibt die Abdeckungskarte unverändert und es
+  entsteht kein Loch. Der Kamin trägt nichts (`stack = false`), die Statik (T142/T144) ist unverändert.
+- `Builder.flue_through = false` stellt das alte Verhalten her, nur für den Vorher-Vergleich in der Prüfung.
+
+Abnahme `tools/chimney_check.sh` (Steinhaus 4 × 4 m mit Steinboden, vier Steinwänden, Decke, Schieferschräge):
+- **Kamin innen:** vorher „Platz belegt“ (abgelehnt), jetzt gesetzt. Mündung 139,03 m, höchste Fläche über dem Schacht 138,13 m,
+  also **0,90 m** darüber.
+- **Regen:** 0 nasse Zellen im Hausinneren (Raster 0,4 m, 81 Zellen), vor und nach dem Kamin.
+- **Statik:** unverändert, 0 Module ohne Auflage.
+- **Rauch:** Die Fahne beginnt bei 139,08 m, über der Mündung. Von außen 366 Pixel mit/ohne Fahne (Szene eingefroren).
+- **Abriss:** Kamin entfernt, Decke und Dach stehen, 0 nasse Zellen, keine Auflage verloren.
+- **Umgekehrt** (erst Kamin, dann Decke und Dach): alles erlaubt, der Schacht wächst von 3,40 m auf 0,90 m über dem Dach.
+- Render `150_kamin_dach`, von der niedrigen Traufseite.
+
+`sky_check` aus der Abnahme gibt es im Repo nicht. Stattdessen sind `rain_cover_check` und `tower_check` gelaufen.

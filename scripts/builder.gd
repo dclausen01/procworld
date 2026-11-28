@@ -349,9 +349,94 @@ static func framed_recipe(r: Dictionary, frame: StringName) -> Dictionary:
 		]
 	return out
 
+## T202: Kamin durch Decke und Dach. Schacht (letzte Steinbox) und Rauchmuendung reichen bis `flue` (lokal, m ueber dem Fuss), wenn ueber dem Kamin
+## Decke/Dach liegen: FLUE_ABOVE ueber der hoechsten Flaeche ueber dem Schacht (Dachfirst zaehlt). Ohne Abdeckung bleibt er wie bisher (3,4 m).
+const FLUE_ID := &"fireplace"
+const FLUE_BASE := 2.4          ## Unterkante des Schachts (lokal)
+const FLUE_TOP := 3.4           ## Oberkante ohne Abdeckung
+const FLUE_ABOVE := 0.9         ## Muendung ueber der hoechsten Flaeche (0,6 .. 1,2 m verlangt)
+const FLUE_SHAFT := Vector3(0, 0, -0.35)   ## Schachtmitte (lokal, xz)
+static var flue_through := true   ## false: Verhalten vor T202 (Decke/Dach ueber dem Kamin = "Platz belegt"), nur fuer den Vorher-Vergleich
+
+static func flue_recipe(r: Dictionary, flue: float) -> Dictionary:
+	var out := r.duplicate(true)
+	for b: Dictionary in out["boxes"]:
+		if is_equal_approx(float(b["c"].z), FLUE_SHAFT.z) and float(b["c"].y) - float(b["s"].y) * 0.5 >= FLUE_BASE - 0.01 and not b.get("emit", false):
+			b["c"] = Vector3(b["c"].x, (FLUE_BASE + flue) * 0.5, b["c"].z)
+			b["s"] = Vector3(b["s"].x, flue - FLUE_BASE, b["s"].z)
+	out["smoke"] = {"c": Vector3(0, flue + 0.05, FLUE_SHAFT.z)}
+	return out
+
+## Hoechste Oberkante von Decke/Boden/Dach (place floor oder seals, Schraegen interpoliert) ueber der Grundflaeche xz-Rechteck [lo, hi] oberhalb von `above`; -INF = keine.
+func cover_top_over(lo: Vector2, hi: Vector2, above: float, skip_uid: int = -1) -> float:
+	var best := -INF
+	for p in pieces:
+		if int(p["uid"]) == skip_uid:
+			continue
+		var pr := recipe_of(p)
+		if pr["place"] != &"floor" and not pr.get("seals", false) and not pr.get("ridge", false):
+			continue
+		var wbs := _world_boxes(pr, p["pos"], p["rot"])
+		var inv := Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse()
+		for k in pr["boxes"].size():
+			var wb: Array = wbs[k]
+			if wb[1].y <= above or wb[0].x > hi.x or wb[1].x < lo.x or wb[0].z > hi.y or wb[1].z < lo.y:
+				continue
+			var top: float = wb[1].y
+			if pr["shape"] == &"slope":   # Schraege: Hoehe an der hoechsten Ecke der Schachtflaeche
+				var b: Dictionary = pr["boxes"][k]
+				top = -INF
+				for cx in [maxf(lo.x, wb[0].x), minf(hi.x, wb[1].x)]:
+					for cz in [maxf(lo.y, wb[0].z), minf(hi.y, wb[1].z)]:
+						var q: Vector3 = inv * (Vector3(cx, 0.0, cz) - Vector3(p["pos"].x, 0.0, p["pos"].z))
+						var u := clampf((q.x - b["c"].x) / b["s"].x + 0.5, 0.0, 1.0)
+						top = maxf(top, wb[0].y + u * (wb[1].y - wb[0].y))
+			best = maxf(best, top)
+	return best
+
+## Schachthoehe (lokal) des Kamins `p` aus den Flaechen darueber.
+func flue_of(p: Dictionary) -> float:
+	if not flue_through:
+		return FLUE_TOP
+	var r := Recipes.find(p["id"])
+	var shaft: Dictionary = {}
+	for b: Dictionary in r["boxes"]:
+		if is_equal_approx(float(b["c"].z), FLUE_SHAFT.z) and float(b["c"].y) - float(b["s"].y) * 0.5 >= FLUE_BASE - 0.01:
+			shaft = b
+	var basis := Basis(Vector3.UP, int(p["rot"]) * PI * 0.5)
+	var c: Vector3 = p["pos"] + basis * (shaft.get("c", FLUE_SHAFT) as Vector3)
+	var s: Vector3 = shaft.get("s", Vector3(0.7, 1.0, 0.5))
+	if int(p["rot"]) % 2 != 0:
+		s = Vector3(s.z, s.y, s.x)
+	var top := cover_top_over(Vector2(c.x - s.x * 0.5, c.z - s.z * 0.5), Vector2(c.x + s.x * 0.5, c.z + s.z * 0.5), p["pos"].y + 1.0, int(p["uid"]))
+	if top == -INF:
+		return FLUE_TOP
+	return maxf(FLUE_TOP, top - float(p["pos"].y) + FLUE_ABOVE)
+
+## T202: Schachthoehen aller Kamine nachfuehren (nach jedem Setzen/Entfernen); geaenderte neu zeichnen. Gibt die Zahl der geaenderten.
+func _refresh_flues() -> int:
+	var n := 0
+	for p in pieces:
+		if p["id"] != FLUE_ID:
+			continue
+		var f := snappedf(flue_of(p), 0.01)
+		if not is_equal_approx(float(p.get("flue", FLUE_TOP)), f):
+			if is_equal_approx(f, FLUE_TOP):
+				p.erase("flue")
+			else:
+				p["flue"] = f
+			if _nodes.has(p["uid"]):
+				_nodes[p["uid"]].queue_free()
+				_nodes.erase(p["uid"])
+				_spawn_node(p)
+			n += 1
+	return n
+
 ## Zeichen-Rezept eines gesetzten Moduls (T179: Rahmen in der Art seiner Wand).
 func recipe_of(p: Dictionary) -> Dictionary:
 	var r := Recipes.find(p["id"])
+	if p.has("flue") and p["id"] == FLUE_ID:   # T202
+		return flue_recipe(r, float(p["flue"]))
 	if FRAMED.has(p["id"]) and FRAME_WALLS.has(StringName(p.get("frame", &""))):
 		return framed_recipe(r, StringName(p["frame"]))
 	return r
@@ -889,6 +974,7 @@ func sheltered(q: Vector3) -> bool:
 	return false
 
 func _refresh_support() -> void:
+	_refresh_flues()   # T202: Kaminschacht folgt Decke/Dach darueber
 	# Statik v1: nur die unmittelbare Auflage zaehlt (ein Modul auf einer Wand, die selbst ihre Auflage verlor, bleibt gestuetzt; tests/run_tests.gd).
 	# T144 verhindert stattdessen das NEUE Bauen auf einer nicht tragenden Platte (_rests_on_floating_only).
 	for p in pieces:
@@ -1422,6 +1508,10 @@ func _occupied(r: Dictionary, pos: Vector3, rotation: int, ignore_uid: int = -1)
 		if r.get("ridge", false) and pr["shape"] == &"slope":
 			continue   # T180: der Grat liegt auf den Schraegen
 		if r["place"] == &"free" or pr["place"] == &"free":
+			if flue_through and ((r["id"] == FLUE_ID and (pr["place"] == &"floor" or pr.get("ridge", false))) or (pr["id"] == FLUE_ID and (r["place"] == &"floor" or r.get("ridge", false)))):
+				if not _boxes_overlap(_flue_body(), pos if r["id"] == FLUE_ID else p["pos"], rotation if r["id"] == FLUE_ID else p["rot"], pr if r["id"] == FLUE_ID else r, p["pos"] if r["id"] == FLUE_ID else pos, p["rot"] if r["id"] == FLUE_ID else rotation):
+					continue   # T202: der Schacht geht durch Decke und Dach; nur der Kaminkoerper unter dem Schacht belegt Platz
+				return true
 			# T35: freistehende Module belegen ihren Raum: jede Box-Ueberschneidung (nicht blosses Beruehren) zaehlt
 			if _boxes_overlap(r, pos, rotation, pr, p["pos"], p["rot"]):
 				return true
@@ -1479,6 +1569,12 @@ func rain_cover_into(img: Image, origin: Vector2, cell: float) -> void:
 						y = wb[0].y + u * (wb[1].y - wb[0].y)
 					if y > img.get_pixel(i, j).r:
 						img.set_pixel(i, j, Color(y, 0, 0))
+
+## T202: Kaminkoerper ohne Schacht (Boxen unterhalb FLUE_BASE) - darf nicht in Decke/Dach stecken.
+static func _flue_body() -> Dictionary:
+	var r := Recipes.find(FLUE_ID).duplicate(true)
+	r["boxes"] = (r["boxes"] as Array).filter(func(b): return float(b["c"].y) + float(b["s"].y) * 0.5 <= FLUE_BASE + 0.01)
+	return r
 
 ## Welt-AABBs der Rezeptboxen bei Position/Viertelturn (Boxen bleiben achsparallel).
 static func _world_boxes(r: Dictionary, pos: Vector3, rotation: int) -> Array:
