@@ -7712,3 +7712,30 @@ Himmel wirkt sie weiß.
   daneben (Zahlen im Bericht), am Tag **unverändert** (±3 % gegen vorher), Sichtbarkeit
   (Pixelzahl) weiterhin **≥ 200** bei 3,5 km und **0** bei 700 m, Bildzeit-Delta < 1 %;
   Render `153_silhouette_nacht`, `154_silhouette_tag`.
+
+
+## T206 — Nach der Rückkehr von Insel 2 stehen Bauten falsch (Dennis, 28.11.2026, Screenshot)
+
+Dennis: Beim Zurückkehren von der zweiten Insel auf die Ursprungsinsel findet er
+**seltsame Bauprobleme** vor — Teile wirken falsch zusammengesetzt und **an falscher
+Stelle**. Die bisherige Prüfung (`segment_buildings_check`) hat nur geprüft, **dass** das
+Haus wieder da ist (Existenz, Kollision), nicht **wo** und **wie** es da ist.
+
+**Zu prüfen, bevor irgendetwas geändert wird** — verdächtig sind drei Dinge:
+1. **Versatz:** Positionen werden als lokale Koordinaten gespeichert, aber mit dem
+   Ursprung des falschen Segments wieder eingesetzt (Hin- und Rückweg doppelt verschoben).
+2. **Drehung verloren:** `rot` (0–3 Vierteldrehungen) kommt als 0 zurück, dann stehen
+   Wände und Schrägen quer.
+3. **Auflage:** Teile sitzen nicht mehr auf dem Gelände (y verschoben), schweben also.
+
+Abnahme `tools/segment_build_roundtrip_check.sh` — je Segment (0,0) und (1,0):
+- Vor dem Wechsel die **vollständige Liste** aller Module festhalten (uid, id, Position,
+  Drehung, Höhe über Gelände).
+- Nach Hin- und Rückreise: **gleiche Menge** von Modulen (kein Zuwachs, kein Verlust),
+  **Position je uid ≤ 0,01 m** Abweichung, **Drehung exakt gleich**, **Höhe über Gelände
+  je Modul ≤ 0,05 m** (kein Schweben, kein Einsinken).
+- Zusätzlich **zweiter Durchlauf** (zweimal hin und zurück): Abweichung bleibt 0,01 m —
+  ein schleichender Versatz fällt so auf.
+- Stichprobe mit einer **gedrehten Wand** und einer **Dachschräge** (die beiden Fälle aus
+  dem Screenshot), Ergebnis im Bericht.
+- Render `155_rueckkehr_haus` (Blick auf dasselbe Haus wie vor der Reise).
