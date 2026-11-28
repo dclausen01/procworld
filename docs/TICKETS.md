@@ -7796,10 +7796,27 @@ den Flug, die Maus schaut nur zu.
 - Hinweiszeile beim Start nennt beides: „Flug: Maus oder A/D kurven, W/S oder Maus
   hoch/runter Tempo".
 
+**3. „Können wir den Drachen auch so mitnehmen wie das Boot?"** (Dennis, direkt danach)
+Beim Boot ist es so: Du steigst aus, das Boot bleibt liegen, du kannst es aber mit
+**Shift+E** aufnehmen und über **Tab → Gepäck** wieder absetzen — es geht dir nicht
+verloren. Beim Drachen fällt er nach der Landung aus dem Gepäck in die Welt, und du musst
+ihn erst wieder einsammeln.
+- **Nach der Landung bleibt der Drache im Gepäck** (kein Aufsammeln nötig) — wie das Boot,
+  das du auch nicht am Strand liegen lassen musst.
+- **Ablegen** weiter nur über **Tab → Gepäck → „Auslegen"** (T173); **Aufnehmen**
+  weiterhin per **Shift+E** an einem ausgelegten Drachen.
+- Ein **abgestürzter** Flug (Landung im Wasser/zu steil) setzt den Drachen wie bisher
+  neben dem Spieler ab — dann muss er aufgesammelt werden. Das ist die Ausnahme und
+  soll sichtbar anders klingen („Der Drache ist abgestürzt").
+
 **Abnahme** `tools/glider_control_check.sh`:
 - Am Boden (flach, kein Gefälle): E → **„Zu niedrig zum Starten"**, Drachen bleibt im
   Gepäck, **0** liegende Drachen in der Welt; Gegenprobe auf einer Kuppe: E startet.
 - In der Luft: Maus 200 px/s für 1 s → Richtungsänderung **±5 %** wie A für 1 s; Maus
   nach unten → Tempo steigt Richtung `GLIDE_FAST` (Zahl), nach oben → fällt Richtung
   `GLIDE_SLOW`; Kurvenradius weiter **40,0 m ± 2**.
+- Normale Landung: Drachen **im Gepäck** (Zahl 1), **0** liegende Drachen in der Welt;
+  Absturz ins Wasser: Drachen **neben dem Spieler** (1 liegende Figur), Gepäck 0,
+  Shift+E nimmt ihn wieder auf; Auslegen über Tab funktioniert weiter (1 Figur in der
+  Welt, Gepäck 0).
 - `glider_check` und `glider_flight_check` bleiben **grün** (Tastenflug unverändert).
