@@ -66,6 +66,38 @@ var _gait_phase := 0.0
 ## T74: Ruderboot. `riding` = uid des Boots, in dem der Spieler sitzt (-1 = keins); Bewegung ersetzt dann step().
 var boats: Boats
 var riding := -1
+## T203: Sitzen (Seat). uid des Stuhls oder -1; im Sitzen steht die Position, Augenhoehe SIT_EYE, Drehen hoechstens SIT_TURN um sit_yaw.
+## W oder Leertaste setzen stand_wish (Seat laesst aufstehen).
+const SIT_EYE := 1.15
+const SIT_TURN := PI / 3.0
+var sitting_on := -1
+var sit_yaw := 0.0
+var stand_wish := false
+
+func sit_down(uid: int, at: Vector3, facing: float) -> void:
+	sitting_on = uid
+	stand_wish = false
+	position = at
+	velocity = Vector3.ZERO
+	sit_yaw = facing
+	yaw = facing
+	rotation.y = yaw
+	eye_height = SIT_EYE
+	if camera != null:
+		camera.position.y = SIT_EYE
+
+func stand_at(at: Vector3) -> void:
+	sitting_on = -1
+	stand_wish = false
+	position = at
+	velocity = Vector3.ZERO
+	on_ground = true
+
+## Drehgrenze im Sitzen: yaw hoechstens SIT_TURN um sit_yaw.
+func clamp_sit_yaw() -> void:
+	if sitting_on >= 0:
+		yaw = sit_yaw + clampf(wrapf(yaw - sit_yaw, -PI, PI), -SIT_TURN, SIT_TURN)
+		rotation.y = yaw
 ## T78: Kletterausruestung im Besitz (von der Welt gesetzt) und: kletterte der letzte Schritt?
 var can_climb := false
 var climbing := false
@@ -303,6 +335,15 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	if riding >= 0 and boats != null:
 		_step_boat(delta, move)   # T74
 		return
+	if sitting_on >= 0:   # T203: Position steht, Augenhoehe 1,15 m; W oder Leertaste wollen aufstehen
+		velocity = Vector3.ZERO
+		eye_height = SIT_EYE
+		if camera != null:
+			camera.position.y = SIT_EYE
+		clamp_sit_yaw()
+		if move.y > 0.5 or jump:
+			stand_wish = true
+		return
 	var surface := terrain.water_surface_at(position.x, position.z)
 	var ground := terrain.height_at(position.x, position.z)
 	var ice := terrain.ice_at(position.x, position.z)
@@ -465,6 +506,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := MOUSE_SENS * camera.fov / 70.0   # T138: gezoomt dreht die Maus entsprechend weniger
 		yaw -= event.relative.x * sens
+		clamp_sit_yaw()   # T203
 		pitch = clampf(pitch - event.relative.y * sens, -1.5, 1.5)
 		camera.rotation.x = pitch
 

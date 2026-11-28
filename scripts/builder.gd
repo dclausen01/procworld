@@ -226,9 +226,15 @@ func apply_net_set(uid: int, changes: Dictionary) -> void:
 					pc[k] = float(changes[k])
 			return
 
+const SIT_MSG := "Im Sitzen wird nicht gebaut"
+
 func toggle_build() -> void:
 	if player != null and player.get("riding_pony") != null and player.riding_pony >= 0 and not active:
 		return   # T132: im Sattel wird nicht gebaut
+	if player != null and player.get("sitting_on") != null and int(player.sitting_on) >= 0 and not active:
+		message = SIT_MSG   # T203
+		notice.emit(SIT_MSG)
+		return
 	if moving_uid >= 0:
 		cancel_move()
 	active = not active
@@ -275,6 +281,9 @@ static func roof_outward_dir(k: int) -> Vector2:
 ## Linksklick: setzt das gewählte Modul an `aim` (nur im Baumodus). Gibt die uid oder -1.
 func primary_click(aim: Vector3) -> int:
 	if not active:
+		return -1
+	if player != null and player.get("sitting_on") != null and int(player.sitting_on) >= 0:
+		message = SIT_MSG   # T203
 		return -1
 	if moving_uid >= 0:
 		return confirm_move(aim)

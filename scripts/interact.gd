@@ -62,6 +62,8 @@ func candidates() -> Array:
 	for f in _providers:
 		var offers: Array = f.call()
 		for o: Dictionary in offers:
+			if int(player.get("sitting_on")) >= 0 and str(o.get("target", "")) != "seat":
+				continue   # T203: im Sitzen gibt es nur "Aufstehen" (kein Ernten, keine Tuer, kein Fundstueck)
 			var c := o.duplicate()
 			if bool(o.get("force", false)):
 				c["deg"] = -1.0

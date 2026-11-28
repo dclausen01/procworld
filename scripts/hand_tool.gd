@@ -272,6 +272,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if bow != null:
 			bow.cancel()   # T152: ein Dialog bricht das Spannen ab (kein Schuss beim Schliessen)
 		return
+	if event is InputEventMouseButton and player != null and player.get("sitting_on") != null and int(player.sitting_on) >= 0:
+		return   # T203: im Sitzen kein Schlag, kein Bogen, kein Schild
 	if current == &"bow" and bow != null and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if not event.pressed:
 			if bow.release():   # T152: Loslassen schiesst

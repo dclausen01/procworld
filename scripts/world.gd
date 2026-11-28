@@ -758,6 +758,7 @@ var _finds_summits: Array = []
 var summit: SummitSecret
 var windstone: SummitSecret
 var waystone: Waystone   ## T187
+var seat: Seat   ## T203
 var water_skin: WaterSkin   ## T191
 var wind_gauge: WindGauge
 var scope: Scope
@@ -939,7 +940,13 @@ func _setup_summit() -> void:
 	interact.camera = player.camera
 	add_child(interact)
 	interact.setup(_hud_layer)
-	for f in [pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, waystone.offers, water_skin.offers, _aim_offers]:
+	seat = Seat.new()   # T203: auf dem Stuhl sitzen
+	seat.name = "Seat"
+	seat.player = player
+	seat.builder = builder
+	seat.notice.connect(_toast)
+	add_child(seat)
+	for f in [seat.offers, pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, waystone.offers, water_skin.offers, _aim_offers]:
 		interact.add_provider(f)
 	for n in [pony_interact, boats, glider, loot, pois, summit, windstone, waystone, water_skin, gathering, builder]:
 		n.mediated = true   # ihre eigene E-Behandlung schweigt, E vergibt nur noch der Vermittler
@@ -1112,7 +1119,7 @@ func _process(delta: float) -> void:
 		_pos_t += delta
 		if _pos_t >= 0.1:   # T110: Position 10 Hz
 			_pos_t = 0.0
-			var st := "ride" if player.riding_pony >= 0 else "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk")))
+			var st := "sit" if player.sitting_on >= 0 else ("ride" if player.riding_pony >= 0 else "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk"))))   # T203: sit
 			hub.send({"t": "pos", "seg": [segments.cur.x, segments.cur.y] if segments != null else [0, 0], "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "dw": creatures.player_deep(player.position)})   # T153: dw = im tiefen Wasser (Spur des Wolfs)
 	if terrain != null and weather != null and lakes_node != null:
 		var frozen := Seasons.lakes_frozen(weather.season_day)   # T175: Seen frieren an Jahrestag 10,5 zu, tauen bei 12,0

@@ -7852,3 +7852,30 @@ vor dem Wechsel deutlich intensiver**, so dass die Umgebung nicht mehr zu sehen 
   Flächenanteil Wirbel **≤ 25 % / 40–70 % / ≥ 95 % / ≥ 95 %**; Geländefarben bei 1,4 s
   **≤ 5 %**; 0,4 s nach dem Sprung **0 %** Wirbel; Bildzeit-Delta < 2 %; Render
   `156_wirbel_mitte`, `157_wirbel_vor_dem_sprung`.
+
+### T203 — erledigt (28.11.2026): Auf dem Stuhl sitzen
+
+Neuer Knoten `Seat` (`scripts/seat.gd`) und Sitzzustand in `PlayerController` (`sitting_on`, `sit_yaw`, `SIT_EYE` = 1,15 m, `SIT_TURN` = 60°).
+- **Setzen:** E am Stuhl (bis 2,5 m), Angebot „Hinsetzen“. Der Spieler sitzt auf dem Stuhl mit Blick weg von der Lehne, die
+  Position steht und die Kamera liegt auf 1,15 m. Die Maus dreht höchstens ±60° um die Sitzrichtung.
+- **Aufstehen:** mit E (Angebot „Aufstehen“ hat Vorrang, im Sitzen gibt der Vermittler nichts anderes an), Leertaste oder W. Der
+  Spieler steht an der ersten freien Stelle 0,6 m neben dem Stuhl (vorn, seitlich, hinten), geprüft mit der Kollision der Bauteile,
+  also nicht im Tisch.
+- **Gesperrt im Sitzen:** Bauen (Meldung „Im Sitzen wird nicht gebaut“), Ernten und alle E-Angebote außer Aufstehen, Schlagen,
+  Bogen und Schild, Springen (die Leertaste steht auf), Heimsprung („Erst aufstehen“).
+- **Erlaubt:** Essen und Trinken über Tab → Gepäck.
+- **Stuhl abgerissen oder verschoben:** Der Spieler steht auf („Der Stuhl ist weg - du stehst“).
+- **Koop:** Die Welt meldet den Zustand `sit`, den der Hub schon kannte. Die anderen sehen die Figur sitzend: Rumpf gestaucht,
+  Kopf auf 1,0 m statt 1,55 m.
+
+Abnahme `tools/sit_check.sh` (Anna und Ben an einem eigenen Hub, mit Bild):
+- „Hinsetzen“, Kamera **1,150 m** (vorher 1,700). Drift **0,0000 m** in 3 s mit gedrückten A/D/S und Shift. Drehgrenze
+  **60,0° / 60,0°**.
+- Bauen gesperrt mit Meldung, nur „Aufstehen“ angeboten.
+- Eintopf im Sitzen **+4 Viertel in 20 s**.
+- Ben sieht Anna im Zustand `sit`. Oberkante der Figur (nur ihre Renderebene) stehend in Bildzeile 93, sitzend in Zeile 139.
+- Aufstehen mit E, Leertaste und W: jedes Mal 0,6 m neben dem Stuhl, frei. Der Tisch steht vor dem Stuhl, also wählt die Regel
+  eine Seite.
+- Stuhl über den Hub entfernt → Anna steht.
+- Render `151_sitzen`. Das T190-Render heißt jetzt `152_steinmetz_brunnenbauer`.
+

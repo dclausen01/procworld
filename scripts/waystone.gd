@@ -164,6 +164,8 @@ func block_reason() -> String:
 		return "Nicht im Wasser"
 	if player.riding >= 0 or player.riding_pony >= 0 or player.gliding:
 		return "Erst absteigen bzw. landen"
+	if player.sitting_on >= 0:
+		return "Erst aufstehen"   # T203
 	if builder != null and builder.active:
 		return "Nicht im Baumodus"
 	if in_combat():

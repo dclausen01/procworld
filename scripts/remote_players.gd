@@ -51,6 +51,7 @@ func _make(id: int, pname: String, color: String) -> void:
 	body.mesh = cap
 	body.material_override = mat
 	body.position.y = 0.7
+	body.name = "Body"
 	root.add_child(body)
 	var head := MeshInstance3D.new()
 	var sph := SphereMesh.new()
@@ -59,6 +60,7 @@ func _make(id: int, pname: String, color: String) -> void:
 	head.mesh = sph
 	head.material_override = mat
 	head.position.y = 1.55
+	head.name = "Head"
 	root.add_child(head)
 	var nose := MeshInstance3D.new()   # zeigt die Blickrichtung (lokal -z)
 	var nb := BoxMesh.new()
@@ -66,6 +68,7 @@ func _make(id: int, pname: String, color: String) -> void:
 	nose.mesh = nb
 	nose.material_override = mat
 	nose.position = Vector3(0, 1.55, -0.22)
+	nose.name = "Nose"
 	root.add_child(nose)
 	var tag := Label3D.new()
 	tag.name = "Nametag"
@@ -108,6 +111,19 @@ func _process(delta: float) -> void:
 		n.position = n.position.lerp(f["target"], k)
 		n.rotation.y = lerp_angle(n.rotation.y, f["yaw"], k)
 		n.get_node("Nametag").visible = true
+		_pose(n, str(f["state"]))
+
+## T203: Haltung der Figur - sitzend: Rumpf gestaucht und tiefer (Kopf auf 1,0 m statt 1,55 m).
+static func _pose(n: Node3D, state: String) -> void:
+	var sit := state == "sit"
+	var body := n.get_node_or_null("Body") as Node3D
+	if body == null:
+		return
+	body.scale.y = 0.6 if sit else 1.0
+	body.position.y = 0.45 if sit else 0.7
+	(n.get_node("Head") as Node3D).position.y = 1.0 if sit else 1.55
+	(n.get_node("Nose") as Node3D).position.y = 1.0 if sit else 1.55
+	(n.get_node("Nametag") as Node3D).position.y = 1.45 if sit else 2.0
 
 func position_of(id: int) -> Vector3:
 	return figures[id]["node"].position if figures.has(id) else Vector3(INF, INF, INF)
