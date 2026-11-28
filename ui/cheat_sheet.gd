@@ -101,6 +101,8 @@ const MESSAGES := [
 	{"match": "Fuer ein Segel fehlt", "text": "Ein Segel kostet 3 Faser und 2 Holz (Tab - Gepaeck, Boot)."},
 	{"match": "Kein Boot im Gepaeck", "text": "Das Segel kommt an das getragene Boot (Shift+E nimmt ein Boot auf)."},
 	{"match": "Das Boot hat schon ein Segel", "text": "Ein Segel je Boot."},
+	{"match": "Die Bruecke braucht an beiden Enden festes Ufer", "text": "Die Steinbruecke (6 m) muss mit beiden Enden auf trockenem Land liegen; die Enden duerfen hoechstens 0,6 m auseinander liegen. Quer ueber Bach oder Senke setzen, R dreht."},
+	{"match": "Der Holzsteg braucht ein Ende am Ufer", "text": "Den Holzsteg (4 m) quer zum Ufer setzen: ein Ende auf flachem Strand, das andere ueber mindestens 0,3 m tiefem Wasser. R dreht."},
 	{"match": "Im Kampf - keine Ueberfahrt", "text": "Im Koop setzt jeder allein ueber - nur nicht, solange eine Kreatur dich jagt (30 m). Erst den Kampf beenden oder davonsegeln."},
 	{"match": "Ueberfahrt abgelehnt", "text": "Chat-Zeile zur abgelehnten Ueberfahrt: du bist gerade im Kampf."},
 	{"match": "Erst absteigen bzw. landen", "text": "Im Sattel oder im Flug wechselt der Archipel nicht."},

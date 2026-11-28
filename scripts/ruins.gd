@@ -89,6 +89,9 @@ func _distribute() -> void:
 	for s in sites:
 		if s["fund"] != &"" and Funde.segment_of(s["fund"]) != segment:
 			s["fund"] = &""
+	for f: Dictionary in Funde.ALL:   # T190: Plaene mit fester Ruine (slot) in ihrem Segment
+		if f.has("slot") and Funde.segment_of(f["id"]) == segment and int(f["slot"]) < sites.size():
+			sites[int(f["slot"])]["fund"] = f["id"]
 	var keep: Array[Dictionary] = []
 	for s in landmarks:
 		var f := Funde.poi_fund(s.get("kind", &""))

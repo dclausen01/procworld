@@ -2095,7 +2095,12 @@ func _test_fund_segments() -> void:
 	var other := Ruins.new()
 	other.segment = "2_0"
 	other.generate(f, 1337)
-	_expect(other.all_sites().all(func(s): return s["fund"] == &"") and other.landmarks.is_empty(), "T198: andere Segmente ohne Fundstellen")
+	var third := other.all_sites().filter(func(s): return s["fund"] != &"").map(func(s): return "%s@%s" % [s["fund"], s["id"]])   # T190: dritte Insel (2,0)
+	_expect(third == ["steinmetzplan@ruin_0", "brunnenbauerplan@ruin_1"] and other.landmarks.is_empty(), "T198/T190: (2,0) nur Steinmetz- und Brunnenbauer-Plan, keine Landmarken %s" % str(third))
+	var fourth := Ruins.new()
+	fourth.segment = "-1_0"
+	fourth.generate(f, 1337)
+	_expect(fourth.all_sites().all(func(s): return s["fund"] == &"") and fourth.landmarks.is_empty(), "T198: weitere Segmente ohne Fundstellen")
 	f.free()
 
 func _ruins(seed_value: int) -> Dictionary:
@@ -2617,7 +2622,7 @@ func _test_quest_end_to_end() -> void:
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 42, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())   # T166: 31 + 5 Trophaeen-Module; T180: + 5 Steinteile; T187: Heimkehr-Stein
+	_expect(Recipes.list().size() == 48, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())   # T166: 31 + 5 Trophaeen-Module; T180: + 5 Steinteile; T187: Heimkehr-Stein; T190: + 6 (Steinmetz, Brunnenbauer)
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -3359,13 +3364,13 @@ const _KISTE := &"alte_werkzeugkiste"
 
 func _test_fundstufe_logic() -> void:
 	# Daten: zwei Rezepte je Fundstueck
-	var by_fund := {_PLAN: [], _KISTE: [], &"zimmermannsplan": [], &"verwitterte_karte": []}
+	var by_fund := {_PLAN: [], _KISTE: [], &"zimmermannsplan": [], &"verwitterte_karte": [], &"steinmetzplan": [], &"brunnenbauerplan": []}   # T190
 	for r in Recipes.list():
 		var u: Dictionary = r["unlock"]
 		if u.get("art") == &"fundstueck":
 			(by_fund[u["id"]] as Array).append(r["id"])
 			_expect(Recipes.valid(r), "T36: Rezept %s ungueltig" % r["id"])
-	_expect(by_fund[_PLAN] == [&"towerwall", &"slateroof", &"slateridge", &"stonepost", &"crenel", &"archwindow", &"stonestep", &"glider"] and by_fund[_KISTE] == [&"timberwall", &"slantwall"] and by_fund[&"zimmermannsplan"] == [&"stairs", &"resintorch", &"honeycandle", &"herbbed", &"bed", &"chest", &"fireplace", &"waystone"] and by_fund[&"verwitterte_karte"] == [&"boat", &"icelamp"], "T36: Zuordnung %s" % str(by_fund))
+	_expect(by_fund[_PLAN] == [&"towerwall", &"slateroof", &"slateridge", &"stonepost", &"crenel", &"archwindow", &"stonestep", &"glider"] and by_fund[_KISTE] == [&"timberwall", &"slantwall"] and by_fund[&"zimmermannsplan"] == [&"stairs", &"resintorch", &"honeycandle", &"herbbed", &"bed", &"chest", &"fireplace", &"waystone"] and by_fund[&"verwitterte_karte"] == [&"boat", &"icelamp"] and by_fund[&"steinmetzplan"] == [&"stonestair", &"stonearch", &"stonebridge"] and by_fund[&"brunnenbauerplan"] == [&"well", &"jetty", &"cistern"], "T36: Zuordnung %s" % str(by_fund))
 	_expect(Recipes.find(&"towerwall")["name"] == "Steinturm-Wand" and Recipes.find(&"slateroof")["name"] == "Schieferdach" and Recipes.find(&"timberwall")["name"] == "Fachwerkwand" and Recipes.find(&"slantwall")["name"] == "Schraege Wand", "T36: Namen")
 	_expect(Recipes.height(Recipes.find(&"towerwall")) == 5.0 and Recipes.find(&"slantwall")["shape"] == &"slope" and Recipes.find(&"slantwall")["place"] == &"wall" and Recipes.find(&"slateroof")["place"] == &"floor", "T36: Geometrie-Daten")
 	var tw := Recipes.find(&"timberwall")
@@ -4356,7 +4361,7 @@ func _test_techtree_input() -> void:
 	await _settle(2)
 	_expect(ui.panel_open and ui._panel_wrap.visible, "T37: Tab oeffnet das Panel nicht")
 	var cols := ui._rows_box.get_children().map(func(c): return str(c.name))
-	_expect(cols == ["Stage_0", "Stage_1", "Stage_2", "Stage_3", "Stage_4", "Stage_5", "Stage_8"], "T37: Spalten %s" % str(cols))   # T166: Stufe 8 = Trophaeen
+	_expect(cols == ["Stage_0", "Stage_1", "Stage_2", "Stage_3", "Stage_4", "Stage_5", "Stage_6", "Stage_7", "Stage_8"], "T37: Spalten %s" % str(cols))   # T190: Stufe 6 Steinmetz, 7 Brunnenbauer   # T166: Stufe 8 = Trophaeen
 	var titles := {0: "Stufe 0 - Von Anfang an", 1: "Stufe 1 - Werkbank", 2: "Stufe 2 - Verwitterter Plan", 3: "Stufe 3 - Alte Werkzeugkiste", 4: "Stufe 4 - Zimmermannsplan", 5: "Stufe 5 - Verwitterte Karte"}
 	var last_x := -1.0
 	var panel_rect := ui._panel.get_global_rect()

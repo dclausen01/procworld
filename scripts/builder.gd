@@ -533,6 +533,12 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	if s.get("no_wall", false):
 		plan["message"] = "%s braucht eine Wand" % r["name"]
 		return plan
+	if s.get("no_banks", false):
+		plan["message"] = "Die Bruecke braucht an beiden Enden festes Ufer (hoechstens 0,6 m Hoehenunterschied)"   # T190
+		return plan
+	if s.get("no_shore", false):
+		plan["message"] = "Der Holzsteg braucht ein Ende am Ufer und eines ueber dem Wasser"   # T190
+		return plan
 	if s.get("no_ridge", false):
 		plan["message"] = "Der Grat braucht einen Dachfirst"   # T180
 		return plan
@@ -1146,6 +1152,10 @@ func snap(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	if r.get("wall_mount", false):
 		var wm := _wall_mount(aim)
 		return wm if not wm.is_empty() else {"pos": aim, "rot": rotation, "no_wall": true}
+	if r.get("bridge", false):
+		return _snap_bridge(aim, rotation)   # T190
+	if r.get("jetty", false):
+		return _snap_jetty(aim, rotation)   # T190
 	if r["place"] == &"free":
 		if r.get("on_table", false):
 			var tt := _tabletop_at(aim.x, aim.z, aim.y)
@@ -1157,6 +1167,55 @@ func snap(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	return _snap_floor(r, aim, rotation)
 
 const FREE_GRID := 0.5
+
+## T190: Bruecke (6 m lokal entlang z): beide Enden auf trockenem Ufer, Hoehenunterschied hoechstens BRIDGE_MAX_DY; die Fahrbahn (Oberkante pos.y + 0,3)
+## liegt 5 cm ueber dem hoeheren Ende. {pos, rot} oder mit "no_banks".
+const BRIDGE_HALF := 3.0
+const BRIDGE_MAX_DY := 0.6
+func _snap_bridge(aim: Vector3, rotation: int) -> Dictionary:
+	var x := snappedf(aim.x, FREE_GRID)
+	var z := snappedf(aim.z, FREE_GRID)
+	var axis := Basis(Vector3.UP, rotation * PI * 0.5) * Vector3(0, 0, BRIDGE_HALF)
+	var ends := [Vector2(x + axis.x, z + axis.z), Vector2(x - axis.x, z - axis.z)]
+	var hs := []
+	var dry := true
+	for e: Vector2 in ends:
+		var h := terrain.height_at(e.x, e.y)
+		hs.append(h)
+		dry = dry and h >= terrain.water_surface_at(e.x, e.y)
+	var top: float = maxf(hs[0], hs[1])
+	var out := {"pos": Vector3(x, top + 0.05 - 0.3, z), "rot": rotation}
+	if not dry or absf(float(hs[0]) - float(hs[1])) > BRIDGE_MAX_DY:
+		out["no_banks"] = true
+	return out
+
+## T190: Holzsteg (4 m lokal entlang z): ein Ende ueber Wasser (mindestens 0,3 m tief), das andere am Ufer, das hoechstens STEP_UP ueber den Bohlen liegt.
+## Bohlen-Oberkante 0,45 m ueber dem Wasserspiegel. {pos, rot} oder mit "no_shore".
+const JETTY_HALF := 2.0
+const JETTY_DECK := 0.35   ## Mitte der Bohlen ueber dem Wasserspiegel (Bohlen 0,2 m dick)
+func _snap_jetty(aim: Vector3, rotation: int) -> Dictionary:
+	var x := snappedf(aim.x, FREE_GRID)
+	var z := snappedf(aim.z, FREE_GRID)
+	var axis := Basis(Vector3.UP, rotation * PI * 0.5) * Vector3(0, 0, JETTY_HALF)
+	var a := Vector2(x + axis.x, z + axis.z)
+	var b := Vector2(x - axis.x, z - axis.z)
+	var wet := Vector2.INF
+	var land := Vector2.INF
+	for pair in [[a, b], [b, a]]:
+		var w: Vector2 = pair[0]
+		if terrain.water_surface_at(w.x, w.y) > terrain.height_at(w.x, w.y) + 0.3:
+			wet = w
+			land = pair[1]
+			break
+	var level := terrain.water_level if wet == Vector2.INF else terrain.water_surface_at(wet.x, wet.y)
+	var out := {"pos": Vector3(x, level + JETTY_DECK, z), "rot": rotation}
+	if wet == Vector2.INF:
+		out["no_shore"] = true
+		return out
+	var hl := terrain.height_at(land.x, land.y)
+	if hl < terrain.water_surface_at(land.x, land.y) or hl > level + JETTY_DECK + 0.1 + 0.6:
+		out["no_shore"] = true
+	return out
 
 var weather: Weather   ## T181: Windrichtung fuer die Rauchsaeule des Raeucherwerks (null: Vorgabe)
 

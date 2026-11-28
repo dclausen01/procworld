@@ -430,6 +430,77 @@ const ALL := [
 		"cost": {&"shadow_tooth": 1, &"wood": 1}, "unlock": {"art": &"trophaee"}, "color": Color(0.46, 0.44, 0.40), "incense": true,
 		"boxes": [{"c": Vector3(0, 0.06, 0), "s": Vector3(0.32, 0.12, 0.32)}, {"c": Vector3(0, 0.3, 0), "s": Vector3(0.04, 0.36, 0.04)}, {"c": Vector3(0, 0.5, 0), "s": Vector3(0.06, 0.05, 0.06), "emit": true}],
 	},
+	# ---- T190: Plan "Steinmetz" (MAUERWERK, Stufe 6) - dritte Insel
+	{
+		# Steintreppe aussen: sechs volle Stufen (je 0,5 m, Vollkoerper bis zum Boden), 3 m Anstieg auf 3,6 m; steigt lokal Richtung +z. Begehbar.
+		"id": &"stonestair", "name": "Steintreppe", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"ground_or_stack",
+		"cost": {&"stone": 8}, "unlock": {"art": &"fundstueck", "id": &"steinmetzplan"}, "color": Color(0.55, 0.54, 0.55),
+		"boxes": [
+			{"c": Vector3(0, 0.250, -1.50), "s": Vector3(1.6, 0.50, 0.6)},
+			{"c": Vector3(0, 0.500, -0.90), "s": Vector3(1.6, 1.00, 0.6)},
+			{"c": Vector3(0, 0.750, -0.30), "s": Vector3(1.6, 1.50, 0.6)},
+			{"c": Vector3(0, 1.000, 0.30), "s": Vector3(1.6, 2.00, 0.6)},
+			{"c": Vector3(0, 1.250, 0.90), "s": Vector3(1.6, 2.50, 0.6)},
+			{"c": Vector3(0, 1.500, 1.50), "s": Vector3(1.6, 3.00, 0.6)},
+		],
+	},
+	{
+		# Bogen (Tor): zwei Pfeiler und ein Sturz in der Wandlinie (4 m); Durchgang 2,6 m breit und 2,3 m hoch - begehbar. Der Sturz deckt gegen Regen.
+		"id": &"stonearch", "name": "Steinbogen", "place": &"wall", "shape": &"box", "stack": false, "support": &"ground_or_stack", "seals": true,
+		"cost": {&"stone": 10}, "unlock": {"art": &"fundstueck", "id": &"steinmetzplan"}, "color": Color(0.58, 0.57, 0.58),
+		"boxes": [
+			{"c": Vector3(-1.65, 1.5, 0), "s": Vector3(0.7, 3.0, 0.6)},
+			{"c": Vector3(1.65, 1.5, 0), "s": Vector3(0.7, 3.0, 0.6)},
+			{"c": Vector3(0, 2.65, 0), "s": Vector3(2.6, 0.7, 0.6)},
+		],
+	},
+	{
+		# Bruecke 6 m (lokal entlang z), 2 m breit, Gelaender aus Holz. Liegt mit beiden Enden auf dem Ufer (die Hoehe kommt vom hoeheren Ende, siehe
+		# Builder._snap_bridge); begehbar; die Fahrbahn deckt gegen Regen (wer darunter steht, bleibt trocken).
+		"id": &"stonebridge", "name": "Steinbruecke", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"none", "bridge": true, "seals": true,
+		"cost": {&"stone": 12, &"wood": 4}, "unlock": {"art": &"fundstueck", "id": &"steinmetzplan"}, "color": Color(0.56, 0.55, 0.56),
+		"boxes": [
+			{"c": Vector3(0, 0.15, 0), "s": Vector3(2.0, 0.3, 6.0)},
+			{"c": Vector3(-0.95, 0.75, 0), "s": Vector3(0.1, 0.9, 6.0), "color": Color(0.50, 0.36, 0.22)},
+			{"c": Vector3(0.95, 0.75, 0), "s": Vector3(0.1, 0.9, 6.0), "color": Color(0.50, 0.36, 0.22)},
+		],
+	},
+	# ---- T190: Plan "Brunnenbauer" (WASSER, Stufe 7) - dritte Insel
+	{
+		# Brunnen: Steinring (vier Mauern) um den Schacht, zwei Pfosten mit kleinem Dach (deckt gegen Regen). Wasserstelle (WaterSkin.SOURCES).
+		"id": &"well", "name": "Brunnen", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "seals": true,
+		"cost": {&"stone": 10, &"wood": 2}, "unlock": {"art": &"fundstueck", "id": &"brunnenbauerplan"}, "color": Color(0.54, 0.53, 0.52),
+		"boxes": [
+			{"c": Vector3(0, 0.45, -0.75), "s": Vector3(1.8, 0.9, 0.3)},
+			{"c": Vector3(0, 0.45, 0.75), "s": Vector3(1.8, 0.9, 0.3)},
+			{"c": Vector3(-0.75, 0.45, 0), "s": Vector3(0.3, 0.9, 1.2)},
+			{"c": Vector3(0.75, 0.45, 0), "s": Vector3(0.3, 0.9, 1.2)},
+			{"c": Vector3(0, 0.1, 0), "s": Vector3(1.2, 0.05, 1.2), "color": Color(0.16, 0.30, 0.42)},
+			{"c": Vector3(-0.75, 1.55, 0), "s": Vector3(0.15, 1.3, 0.15), "color": Color(0.45, 0.32, 0.19)},
+			{"c": Vector3(0.75, 1.55, 0), "s": Vector3(0.15, 1.3, 0.15), "color": Color(0.45, 0.32, 0.19)},
+			{"c": Vector3(0, 2.28, 0), "s": Vector3(2.0, 0.15, 1.8), "color": Color(0.40, 0.28, 0.17)},
+		],
+	},
+	{
+		# Holzsteg 4 m (lokal entlang z): ein Ende am Ufer, das andere ueber dem Wasser (Builder._snap_jetty), Bohlen 0,45 m ueber dem Wasserspiegel,
+		# zwei Pfaehle. Begehbar: man steigt aus dem Boot, ohne nass zu werden.
+		"id": &"jetty", "name": "Holzsteg", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"none", "jetty": true, "seals": true,
+		"cost": {&"wood": 6, &"fiber": 2}, "unlock": {"art": &"fundstueck", "id": &"brunnenbauerplan"}, "color": Color(0.52, 0.38, 0.22),
+		"boxes": [
+			{"c": Vector3(0, 0.0, 0), "s": Vector3(1.6, 0.2, 4.0)},
+			{"c": Vector3(-0.7, -0.9, 1.7), "s": Vector3(0.2, 1.6, 0.2)},
+			{"c": Vector3(0.7, -0.9, 1.7), "s": Vector3(0.2, 1.6, 0.2)},
+		],
+	},
+	{
+		# Zisterne: gemauertes Becken (2,4 x 1,2 x 2,4 m) mit Holzdeckel, sammelt Regen. Wasserstelle (WaterSkin.SOURCES).
+		"id": &"cistern", "name": "Zisterne", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"stone": 8, &"wood": 2}, "unlock": {"art": &"fundstueck", "id": &"brunnenbauerplan"}, "color": Color(0.50, 0.50, 0.51),
+		"boxes": [
+			{"c": Vector3(0, 0.6, 0), "s": Vector3(2.4, 1.2, 2.4)},
+			{"c": Vector3(0, 1.25, 0), "s": Vector3(2.0, 0.1, 2.0), "color": Color(0.42, 0.30, 0.18)},
+		],
+	},
 ]
 
 ## Zusätzliche Rezepte zur Laufzeit (Tech-Tree, Mods, Tests): kommen in dieselbe

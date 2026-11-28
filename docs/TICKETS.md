@@ -7470,3 +7470,43 @@ Zeilen um (`_mark_sel`), die Einträge werden einmal berechnet und gemerkt.
 - Pfeil runter/hoch baut **nichts** neu (`menu_builds` weiter 1, Knoten 7).
 - Übrige T192-Prüfungen unverändert grün; Lauf 93 s (vorher 218 s mit einem Rasterthread).
 `waystone_check`, `cheat_sheet_check` und `test.sh` sind grün.
+
+### T190 — erledigt (28.11.2026): Steinmetz und Brunnenbauer
+
+Zwei neue Fundstücke (`data/funde.gd`): **Steinmetz-Plan** (Stufe 6, MAUERWERK) und **Brunnenbauer-Plan** (Stufe 7, WASSER).
+Beide liegen auf der **dritten Insel (2,0)**, in Ruine 0 und Ruine 1 (`slot`, `Funde.SEGMENT`). Ich habe (2,0) fest gewählt,
+die nächste Insel in Fahrtrichtung hinter (1,0). Eine Insel „als dritte betreten“ wäre je Spieler und Reihenfolge verschieden.
+Das widerspräche „jeder Plan genau einmal pro Welt, Stelle aus dem Segment-Seed“ und wäre im Koop nicht eindeutig.
+Heimat und (1,0) bleiben unverändert, weitere Segmente haben keine Fundstellen.
+
+| Bauteil | Kosten | Plan | Umsetzung |
+|---|---|---|---|
+| Steintreppe | 8 Stein | Steinmetz | sechs volle Stufen à 0,5 m, 3 m Anstieg, begehbar |
+| Steinbogen | 10 Stein | Steinmetz | in der Wandlinie: zwei Pfeiler, Sturz; Durchgang 2,6 × 2,3 m; der Sturz deckt |
+| Steinbrücke | 12 Stein + 4 Holz | Steinmetz | 6 m × 2 m, Holzgeländer, Fahrbahn deckt; beide Enden auf trockenem Ufer, höchstens 0,6 m Unterschied |
+| Brunnen | 10 Stein + 2 Holz | Brunnenbauer | Steinring, zwei Pfosten, kleines Dach (deckt); Wasserstelle |
+| Holzsteg | 6 Holz + 2 Faser | Brunnenbauer | 4 m, ein Ende am flachen Ufer, eines über ≥ 0,3 m Wasser; Bohlen 0,45 m über dem Wasser, begehbar, decken |
+| Zisterne | 8 Stein + 2 Holz | Brunnenbauer | Becken 2,4 × 1,2 × 2,4 m mit Holzdeckel; Wasserstelle |
+
+Brunnen und Zisterne bieten das Füllen aus T191 an; ihre IDs `well` und `cistern` standen dort schon in `WaterSkin.SOURCES`.
+Brücke und Steg haben eigene Setzregeln (`Builder._snap_bridge`, `_snap_jetty`) mit Meldung, die im Spickzettel erklärt ist.
+
+Abnahme `tools/stonemason_well_check.sh` (kleine Welt, Seed 1337, echte Schritte des Spielers):
+- **Lage:** (2,0) `steinmetzplan@ruin_0`, `brunnenbauerplan@ruin_1`; Heimat weiter mit 4 Fundstellen, (1,0) mit 1.
+- **Freischaltung:** Ohne Plan sind alle sechs gesperrt („Fundstueck fehlt: Steinmetz-Plan / Brunnenbauer-Plan“), nichts wird
+  bezahlt. Mit dem Steinmetz-Plan allein bleibt der Brunnen gesperrt. Kosten genau wie in der Tabelle, sonst wird nichts abgezogen.
+- **Steintreppe:** Der Spieler steigt bis **3,00 m**, die Stufen blockieren seitlich.
+- **Steinbogen:** Der Spieler geht durch die Mitte (3,10 m jenseits), der Pfeiler blockiert. Unter dem Sturz ist es gedeckt,
+  daneben nicht.
+- **Steinbrücke:** über eine Senke 1,70 m unter der Fahrbahn. Alle 60 Schritte auf der Brücke liegen bei 112,60 m (Fahrbahn 112,60).
+  Das Geländer hält den Spieler bei 0,60 m, darunter ist es trocken. Ohne Ufer an beiden Enden abgelehnt.
+- **Brunnen:** Der Ring blockiert, das Dach deckt. Angebot „Wasser schoepfen am Brunnen (0/3)“, danach ist der Schlauch voll (3).
+- **Zisterne:** Das Becken blockiert. Angebot „Wasser schoepfen am Zisterne (0/3)“, Schlauch voll (3).
+- **Holzsteg:** Der Spieler steht über 0,56 m tiefem Wasser auf den Bohlen (30,84 m), nicht nass. Unter den Bohlen ist es gedeckt.
+  Mitten an Land abgelehnt.
+- Render `149_steinmetz_brunnenbauer`.
+
+Erwartungsänderungen: T33 Rezeptzahl 42 → 48. T36 Zuordnung um die zwei Pläne ergänzt. T37 Spalten mit Stufe 6 und 7.
+T198-Unit-Test: (2,0) trägt jetzt die zwei Pläne, (−1,0) bleibt ohne Fundstellen.
+Gates: `test.sh`, `tree_check`, `cheat_sheet_check`, `recipe_visibility_check`, `fund_segments_check`, `water_material_check`
+und `fund_check` sind grün.
