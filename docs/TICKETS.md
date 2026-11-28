@@ -7908,3 +7908,66 @@ gebaute Module in die Heimat-Daten. Der heutige Code (Client und Hub) ist richti
 Am besten bei angehaltenem Hub. Test `tools/t206_test.py`: Liste mit Ortsfilter, Probelauf schreibt nichts, Verschieben mit Sicherung,
 die Heimat behält genau ihr Haus.
 Die Produktionsdaten habe ich nicht angesehen und nicht verändert.
+
+### T207 — erledigt (28.11.2026): Drachen wie das Boot, Maus steuert mit
+
+Umgesetzt nach Teil 3 des Tickets; er ersetzt die älteren Abnahme-Punkte („bleibt im Gepäck“, „Start aus dem Gepäck“).
+
+`scripts/glider.gd`:
+- **Landung:** Nach jeder Landung (normal, im Wasser, Absturz) liegt der Drache an der Stelle. Das war schon so.
+- **Starten:** Neu ist `start_from(i)`: E am liegenden Drachen (Angebot „Losfliegen“ an seinem Ort, Reichweite 3 m) startet den Flug
+  von dort. Ist es zu flach, meldet E „Zu niedrig zum Starten“, und der Drache bleibt liegen.
+- **Gepäck:** Shift+E nimmt auf, Tab → Gepäck → „Auslegen“ legt 1,5 m voraus aus; Hang über 25° und Wasser werden abgelehnt (wie
+  T173). Einen Start aus dem Gepäck gibt es nicht mehr. Ist der Drache im Gepäck, gibt es kein Angebot, also auch keinen Dauerhinweis.
+  Das gilt ebenso für den eigenständigen E-Pfad ohne Vermittler.
+
+`scripts/player.gd`:
+- **Maussteuerung:** Im Flug steuert die Maus mit, solange eine Maustaste gedrückt ist (`glide_steer_mouse`). 200 px/s seitlich
+  entsprechen voll A/D, also derselben Drehrate (Kurvenradius 40 m). Nach unten wirkt sie wie W, nach oben wie S. Zusammen mit den
+  Tasten höchstens voll. Die Kamera folgt der Flugrichtung, solange die Maus steuert.
+- **Umschauen:** Ohne Maustaste dreht die Maus nur den Blick, der Flug ändert sich nicht.
+- **Tastenflug:** Ohne Maus rechnet `_step_glide` wie bisher.
+- **Hinweis beim Start:** „Flug: Maus (Taste gedrueckt) oder A/D kurven, W/S oder Maus hoch/runter Tempo“.
+
+Abnahme `tools/glider_control_check.sh` (Seed 1337):
+- Drache im Gepäck, flache Stelle ohne See, Blick ins Leere: **0 Pixel** Hinweis, E tut nichts (nichts abgelegt, kein Start).
+- Auslegen: 1 Figur **1,50 m** voraus, Gepäck 0. Blick darauf: „E — Losfliegen     Shift+E — Drachen aufnehmen“ mit **4 161 Pixeln**.
+- E dort im Flachland: „Zu niedrig zum Starten“, kein Flug, der Drache bleibt liegen.
+- Blick aufs Pony: „E — Pony (traut dir noch nicht)“.
+- Shift+E → Gepäck 1, 0 Figuren. Am Hang ausgelegt, E → Flug beginnt, 0 Figuren.
+- Maus links 200 px/s für 1 s: **0,3000 rad**, genau wie A (0,00 %), die Kamera folgt. Maus runter → **15,00 m/s**, hoch → **8,00 m/s**.
+  Kurvenradius mit Maus **40,00 m**. Freies Umschauen ändert den Flug nicht.
+- Landung normal und im Wasser: je **1** liegende Figur, Gepäck 0.
+
+Erwartungsänderungen:
+- `glider_check`: Start am ausgelegten Drachen (Flachland: „Zu niedrig“, er bleibt liegen; Gipfel: Start gelingt).
+- `interact_check`: Mit dem Drachen im Gepäck gibt es keinen Hinweis mehr; am liegenden Drachen nennt der Hinweis E „Losfliegen“
+  und Shift+E „Drachen aufnehmen“. Was E dort tut, prüft `glider_control_check`.
+
+
+## T209 — Alte Spielstände heilen: fremde Module und tiefe Schnittwände beim Laden bereinigen
+
+Messung von T206 (28.11.): Der **heutige** Stand ist exakt — 0,0000 m Positionsabweichung,
+0 Fremdmodule, 0 Pixel Unterschied, über zwei Hin- und Rückreisen und mit Hub-Neustarts.
+Gegenprobe mit dem Hub **vor T188a**: **8 Fremdmodule** aus (1,0) und eine **21,53 m tiefe
+Schnittwand** — genau Dennis' Bild. Die Ursache ist also behoben, aber **bestehende
+Spielstände tragen den Schaden noch mit sich** (die fremden Module wurden damals
+mitgespeichert).
+
+- **Beim Laden aufräumen**, ohne Nachfrage, mit Logzeile und **einer** Meldung
+  („2 alte Bauteile entfernt"):
+  - Module, deren `id` es im Rezeptbuch nicht mehr gibt → entfernen.
+  - Module mit doppelter `uid` im selben Segment → das zweite entfernen.
+  - **Bodenplatten**, deren Oberkante mehr als **2,0 m** über dem Gelände darunter liegt
+    (das erzeugt die „Schächte") → Höhe auf das Gelände zurücksetzen (nicht löschen).
+  - Module, die **nur durch eine Schnittwand** existieren (Unterbau tiefer als 2,0 m, kein
+    Gelände) → entfernen.
+- Es wird **nichts anderes** angefasst: gültige Module, Kisteninhalte, Lagerbonus,
+  Fundstücke, Aufdeckung bleiben unverändert (T141/T189).
+- Läuft **je Segment**, auch in fremden Segmenten; im Koop identisch (Client räumt seinen
+  Stand auf, der Hub den seinen über `tools/seg_modules.py`).
+- Abnahme `tools/save_heal_check.sh`: Ein **künstlich verschmutzter** Spielstand (8 fremde
+  Module + 21,53 m Schnittwand, wie in der Gegenprobe von T206 erzeugt) lädt → nach dem
+  Laden **0 Fremdmodule**, tiefste Schnittwand **≤ 2,0 m**, Meldung nennt die Zahl, alle
+  gültigen Module und Kisteninhalte unverändert; ein **sauberer** Spielstand lädt ohne
+  Meldung und mit **0** Änderungen; zweiter Ladevorgang ändert nichts mehr (idempotent).
