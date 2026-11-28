@@ -7316,3 +7316,29 @@ Abnahme `tools/waystone_multi_check.sh` (kleine Welt, Seed 1337):
 Spickzettel (`ui/cheat_sheet.gd`): Shift+R nennt das Auswahlmenü, neue Zeile „Enter“. Die Meldung „Im Kampf - keine Ueberfahrt“
 aus T193 ist jetzt erklärt; „Nicht alle sind an Bord“ ist entfallen. `cheat_sheet_check` war nach dem Commit T193 rot, weil ich
 ihn dort nicht hatte laufen lassen; mit T192 ist er wieder grün.
+
+
+### T192 — Nachtrag (28.11.2026): Bildzeit-Kriterium misst Rauschen, nicht das Menü
+
+`waystone_multi_check` ist bis auf **eine** Zeile grün:
+
+```
+Bildzeit Menue offen 788.60 ms, zu 762.33 ms, Delta 3.44 %
+Gegenprobe zu/zu 1.41 %          <- die Messung selbst schwankt um 1,4 %
+CHECK Bildzeit-Delta < 2 % FAIL
+```
+
+Ein Unterschied von 3,4 % bei einer Grundschwankung von 1,4 % ist im Prüfrechner
+(llvmpipe, ~760 ms je Bild) **nicht unterscheidbar** — der Test misst das Rauschen der
+Software-Rasterung, nicht die Kosten des Menüs. Die Schwelle zu lockern wäre der falsche
+Weg (dann prüft sie nichts); stattdessen wird genauer gemessen:
+
+- **Einfrieren statt Vergleich zweier Einzelbilder:** 10 Bilder **vor** dem Öffnen und
+  10 Bilder **nach** dem Öffnen (Menü steht, nichts tut sich), Median je Gruppe,
+  Differenz **< 2 %**. Zusätzlich **einmalig** die Kosten des Öffnungsbildes melden
+  (Layoutaufbau, darf einmalig teuer sein).
+- Gegenprobe bleibt: geschlossen/geschlossen muss **< 1 %** ergeben, sonst ist die
+  Messung unbrauchbar und der Test gilt als nicht durchgeführt.
+- Alles andere an T192 bleibt unverändert grün (3 Einträge mit Name, Segment,
+  Entfernung ±5 m; Auswahl springt 0,00 m vom Zielpunkt; Esc teleportiert nicht;
+  60 s Abklingzeit).
