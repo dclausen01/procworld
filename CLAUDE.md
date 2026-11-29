@@ -66,6 +66,20 @@ Godot liegt auf dem Server als `/usr/local/bin/godot`. Prüfungen laufen unter
 Audio nur formal geprüft · Dach ohne Kollision · Bäume decken keinen Regen ·
 T121 spielt Türen/Wachstum/Honig offline nicht nach.
 
+## Prüfungen (verbindlich, nach der Drittprüfung 29.11.)
+
+- **Je Ticket mindestens ein Grenzfall, den die Umsetzung nicht selbst vorgibt.** Kein
+  Test, dessen Schwelle schon aus der Formel folgt, die er prüfen soll (Beispiel: „Maus
+  dreht wie A ±5 %", wenn beide Wege dieselbe Zahl erzeugen — Verhältnis 1,0000 per
+  Konstruktion, sagt nichts).
+- **Eingaben über den echten Spielweg**: `Input.parse_input_event` und echte
+  Physikschritte — nicht `start_glide()` direkt, nicht ein privates `_spawn_drop()`.
+  Wird der Aufbau von Hand nachgebaut, prüft der Test den Nachbau.
+- **Nach dem auslösenden Schritt weiterspielen**: Zustand direkt nach dem Tastendruck
+  abzufragen reicht nicht. Beispiel T207: `gliding == true` war wahr, der Flug endete
+  aber in der ersten Sekunde. Immer mindestens 1–2 s Physik laufen lassen.
+- **Gegenprobe muss im alten Stand rot sein**, nicht nur „anders".
+
 ## Wenn etwas rot ist
 
 1. Ursache belegen (Messwert, Datei, Zeile).
