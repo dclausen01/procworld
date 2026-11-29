@@ -148,3 +148,22 @@ Damit sind Höhe, Winter, Regen und Nacht **ein** System statt vier Sonderfälle
 ### D. Weitere Ideen, nur notiert
 Mehr Waffenarten (Speer, Wurfbeil) · Fallen · Wetter, das den Flug beeinflusst (Aufwind an
 Felskanten) · handelbare Karte mit Notizen · Haustiere außer Ponys.
+
+
+### Nachtrag Dennis (29.11.2026): Kräuter aus Blumen, nach Jahreszeit
+
+- **Blumen werden zu Kräutern erweitert:** dieselben Wiesenflächen tragen je Jahreszeit
+  andere Pflanzen — **Sommer**: Rosmarin, Thymian; **Herbst**: Salbei, Beifuß; **Frühjahr**:
+  nur Blumen (kein Nutzen, aber Farbtupfer); **Winter**: nichts außer Salbei in Höhenlagen.
+- Ernten wie Blumen (E), ein Kraut je Pflanze, Nachwachsen nach 2 Tagen; Vorkommen je Biom
+  und Höhe (T174 kennt Biom und Höhenfeld schon).
+- Damit hat die Jahreszeit neben Optik und Eis (T175) eine **spielbare** Wirkung.
+
+### Nachtrag: stärkere Gegner, teils nur gemeinsam
+
+- Neue Gegnerstufen über Wolf/Steinläufer/Wächter hinaus, mit eigenen Angriffen
+  (Flächenschlag, Fernangriff, Ruf-Verstärkung).
+- **Einwand:** „nur mit mehreren besiegbar" sperrt Einzelspieler aus. Besser **skalierend**:
+  allein möglich, aber hart und materialintensiv (Pfeile, Eintöpfe, Schild); in der Gruppe
+  deutlich leichter. Der Unterschied soll in der **Zahl der gleichzeitigen Angreifer** und
+  den Lebenspunkten liegen, nicht in einer Tür, die ohne Party zu bleibt.
