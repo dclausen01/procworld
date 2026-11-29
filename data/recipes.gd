@@ -215,20 +215,27 @@ const ALL := [
 		],
 	},
 	{
-		# Rundbogen-Fenster: ersetzt eine Stein- oder Turmwand; steinerner Bogen ohne Glas (Bogen aus Stufen), Bruestung 1 m: kein Durchgehen. Deckt Regen.
+		# Rundbogen-Fenster: ersetzt eine Stein-, Turm- oder Fachwerkwand; steinerner Bogen aus Stufen, Bruestung 1 m: kein Durchgehen. Deckt Regen.
 		# In der Turmwand reicht es bis zu deren Oberkante (Rahmen-Art wie T179: frame = towerwall).
-		"id": &"archwindow", "name": "Rundbogen-Fenster", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "seals": true, "replaces": [&"stonewall", &"towerwall"],
-		"needs": "eine Steinwand",
+		# T204: Die Wand ist von 0 bis 3 m dicht (Pfeiler bis unter den Sturz, Bogenzwickel als Stufen ohne Spalt), die Bogenoeffnung (x +-1,0,
+		# ab 1,0 m) ist verglast - Scheibe wie beim Fenster (glass, 0,06 m), oben in drei Stufen der Rundung folgend bis unter die Bogensteine.
+		"id": &"archwindow", "name": "Rundbogen-Fenster", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "seals": true, "replaces": [&"stonewall", &"towerwall", &"timberwall"],
+		"needs": "eine Stein-, Turm- oder Fachwerkwand",
 		"cost": {&"stone": 4}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.56, 0.56, 0.58),
 		"boxes": [
 			{"c": Vector3(0, 0.5, 0), "s": Vector3(4.0, 1.0, 0.3)},
-			{"c": Vector3(-1.5, 1.75, 0), "s": Vector3(1.0, 1.5, 0.3)},
-			{"c": Vector3(1.5, 1.75, 0), "s": Vector3(1.0, 1.5, 0.3)},
-			{"c": Vector3(-0.85, 2.35, 0), "s": Vector3(0.3, 0.3, 0.3)},
-			{"c": Vector3(0.85, 2.35, 0), "s": Vector3(0.3, 0.3, 0.3)},
-			{"c": Vector3(-0.6, 2.6, 0), "s": Vector3(0.2, 0.2, 0.3)},
-			{"c": Vector3(0.6, 2.6, 0), "s": Vector3(0.2, 0.2, 0.3)},
+			{"c": Vector3(-1.5, 1.85, 0), "s": Vector3(1.0, 1.7, 0.3)},
+			{"c": Vector3(1.5, 1.85, 0), "s": Vector3(1.0, 1.7, 0.3)},
+			{"c": Vector3(-0.85, 2.4, 0), "s": Vector3(0.3, 0.6, 0.3)},
+			{"c": Vector3(0.85, 2.4, 0), "s": Vector3(0.3, 0.6, 0.3)},
+			{"c": Vector3(-0.55, 2.55, 0), "s": Vector3(0.3, 0.3, 0.3)},
+			{"c": Vector3(0.55, 2.55, 0), "s": Vector3(0.3, 0.3, 0.3)},
 			{"c": Vector3(0, 2.85, 0), "s": Vector3(4.0, 0.3, 0.3)},
+			{"c": Vector3(0, 1.85, 0), "s": Vector3(0.8, 1.7, 0.06), "glass": true},
+			{"c": Vector3(-0.55, 1.7, 0), "s": Vector3(0.3, 1.4, 0.06), "glass": true},
+			{"c": Vector3(0.55, 1.7, 0), "s": Vector3(0.3, 1.4, 0.06), "glass": true},
+			{"c": Vector3(-0.85, 1.55, 0), "s": Vector3(0.3, 1.1, 0.06), "glass": true},
+			{"c": Vector3(0.85, 1.55, 0), "s": Vector3(0.3, 1.1, 0.06), "glass": true},
 		],
 	},
 	{

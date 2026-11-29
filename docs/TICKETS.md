@@ -7693,6 +7693,28 @@ Freiraum".
   weiter erlaubt (drei Fälle), Höhe der Wand 0–3,0 m vollständig gefüllt (Boxen
   zusammengerechnet ohne Lücke > 0,05 m); Render `152_rundbogen`.
 
+### T204 — erledigt (29.11.2026): Rundbogen-Fenster verglast, Zwickel dicht
+
+Das Rezept `archwindow` in `data/recipes.gd` ist neu aufgebaut:
+- **Pfeiler** reichen jetzt bis unter den Sturz (1,0–2,7 m statt 1,0–2,5 m).
+- **Bogenzwickel** sind zwei Stufen ohne Spalt: x ±0,7–1,0 ab 2,1 m und x ±0,4–0,7 ab 2,4 m.
+- **Scheibe** wie beim Fenster (`glass`, 0,06 m) aus fünf Boxen. Oben folgt sie der Rundung in drei Stufen (Mitte bis 2,7 m, dann
+  2,4 m, außen 2,1 m).
+- **Wandarten:** Ersetzt jetzt auch die **Fachwerkwand** (die Abnahme fordert drei Fälle). Der Bogen bleibt dort aus Stein. Die
+  Wandart-Annahme für die Turmwand (5 m) ist unverändert.
+- `seals`, Brüstung 1 m und Kollision bleiben.
+
+Abnahme `tools/archwindow_check.sh`:
+- **Dichte Wand:** Größte Lücke von 0 bis 3 m (2-cm-Spalten, Boxen samt Glas) **0,000 m**. Alt waren es 1,70 m, das war die
+  unverglaste Öffnung.
+- **Zwickel:** Pixelprobe Innenansicht (Ebene 20, weißer Grund): **0 Pixel** Himmel im Wandfeld außerhalb der Scheibe; Gegenprobe ohne
+  Scheibe 16 846 Pixel offen.
+- **Scheibe:** Nachts mit Lampe draußen **96 382 Pixel** Unterschied mit/ohne Glas im Bogenfeld.
+- **Regen:** **0 von 8** Zellen nass.
+- **Durchgehen:** Der Spieler bleibt vor dem Fenster stehen (0,45 m vor der Fensterebene).
+- **Wandarten:** Bau in Stein-, Turm- und Fachwerkwand erlaubt.
+- **Render:** `152_rundbogen`.
+
 
 ## T205 — Insel-Silhouetten sind nachts fast weiß (Dennis, 28.11.2026)
 
