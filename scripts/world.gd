@@ -285,6 +285,7 @@ func _spawn_player() -> void:
 			vitals.restore_heal(pending_save["heal"])   # T191
 		var live := Savegame.live_view(pending_save, segments, pois.taken)   # T174 Etappe 3: andere Segmente in die Ablage, das laufende nach oben
 		var err := Savegame.apply(live, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
+		_refile_misfiled()   # T213
 		vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)   # T93: gespeicherte Position kann weit vom Spawn liegen
 		_toast("Spielstand geladen" if err == "" else "Laden fehlgeschlagen: " + err)
 		pending_save = {}
@@ -608,7 +609,12 @@ func _wire_fauna() -> void:
 
 ## Abgelegten Zustand des neuen Segments einsetzen (leer = zum ersten Mal hier: nichts gebaut, nichts aufgedeckt).
 func segment_restore(st: Dictionary) -> void:
-	builder.restore(builder.heal(Savegame.pieces_of(st.get("pieces", []))), builder._next_uid)   # T209
+	var key := segments.cur_key()
+	var nu := builder._next_uid   # T213: Zaehler hinter allen uids dieses Segments (restore) und der Boote (auch des mitfahrenden)
+	for b in (st.get("boats", []) as Array) + ([_seg_boat] if not _seg_boat.is_empty() else []):
+		nu = maxi(nu, int(b["uid"]) + 1)
+	builder.restore(builder.heal(Savegame.pieces_of(st.get("pieces", [])), key), nu, key)   # T209; T213: Saetze tragen ihr Segment
+	_refile_misfiled()
 	explore_map.restore(str(st.get("map", "")))
 	var bl: Array = (st.get("boats", []) as Array).duplicate()
 	if not _seg_boat.is_empty():
@@ -1415,20 +1421,20 @@ func _setup_mp() -> void:
 		_rid += 1
 		var cell := Builder.cell_key(id, pos, rot)
 		if rep >= 0:   # T117: Ersetzen ist EINE Nachricht (Hub prueft Erbauer, Ziel, Art und Statik atomar)
-			hub.send({"t": "module", "op": "replace", "uid": rep, "id": str(id), "cell": cell, "rid": _rid})
+			hub.send({"t": "module", "op": "replace", "seg": _seg_arr_of(builder.seg), "uid": rep, "id": str(id), "cell": cell, "rid": _rid})
 		else:
-			hub.send({"t": "module", "op": "place", "id": str(id), "pos": [pos.x, pos.y, pos.z], "rot": rot, "cell": cell, "rid": _rid})
+			hub.send({"t": "module", "op": "place", "seg": _seg_arr_of(builder.seg), "id": str(id), "pos": [pos.x, pos.y, pos.z], "rot": rot, "cell": cell, "rid": _rid})
 		return _rid   # T124: Builder reserviert das Material unter dieser rid
 	builder.net_move = func(uid, pos, rot):   # T141: Verschieben ist EINE Hub-Operation
 		_rid += 1
-		hub.send({"t": "module", "op": "move", "uid": uid, "pos": [pos.x, pos.y, pos.z], "rot": rot, "cell": Builder.cell_key(builder.piece_by_uid(uid)["id"], pos, rot), "rid": _rid})
+		hub.send({"t": "module", "op": "move", "seg": _seg_arr_of(builder.seg), "uid": uid, "pos": [pos.x, pos.y, pos.z], "rot": rot, "cell": Builder.cell_key(builder.piece_by_uid(uid)["id"], pos, rot), "rid": _rid})
 	builder.my_by = str(_hub_welcome.get("by", ""))
 	builder.net_remove = func(uid):
 		_rid += 1
-		hub.send({"t": "module", "op": "remove", "uid": uid, "rid": _rid})
+		hub.send({"t": "module", "op": "remove", "seg": _seg_arr_of(builder.seg), "uid": uid, "rid": _rid})
 	builder.net_set_open = func(uid, open):
 		_rid += 1
-		hub.send({"t": "module", "op": "set", "uid": uid, "open": open, "rid": _rid})
+		hub.send({"t": "module", "op": "set", "seg": _seg_arr_of(builder.seg), "uid": uid, "open": open, "rid": _rid})
 	world_vote = WorldVote.new()
 	add_child(world_vote)
 	world_vote.answered.connect(func(vid, yes): hub.send({"t": "world_answer", "vid": vid, "yes": yes}))
@@ -1505,7 +1511,7 @@ func _journal_save() -> void:
 		return
 	var f := FileAccess.open(_journal_file(), FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"version": 1, "inventory": inventory.items, "delta": builder.journal_delta, "entries": builder.journal}))
+		f.store_string(JSON.stringify({"version": 2, "inventory": inventory.items, "delta": builder.journal_delta, "entries": builder.journal}))   # T213 (2): seg je Eintrag
 		f.close()
 
 func _journal_load() -> void:
@@ -1518,6 +1524,8 @@ func _journal_load() -> void:
 	builder.journal.clear()
 	for e in p["entries"]:
 		if typeof(e) == TYPE_DICTIONARY:
+			if not (e as Dictionary).has("seg"):
+				e["seg"] = builder.seg   # T213: Journal vor T213 (Version 1): das Segment, in dem der Spielstand steht - dort ist es meist entstanden
 			builder.journal.append(e)
 	builder.journal_delta = {}
 	for k in p.get("delta", {}):
@@ -1551,15 +1559,16 @@ func _replay_journal() -> void:
 			return   # ein neueres Nachspielen hat uebernommen; der Rest steht noch im Journal
 		_rid += 1
 		_replay_pending[_rid] = e
+		var sg := _seg_arr_of(Builder.journal_seg(e))   # T213: der Eintrag gilt in SEINEM Segment, nicht im gerade geladenen
 		match e["op"]:
 			"place":
-				hub.send({"t": "module", "op": "place", "id": e["id"], "pos": e["pos"], "rot": int(e["rot"]), "cell": e["cell"], "rid": _rid})
+				hub.send({"t": "module", "op": "place", "seg": sg, "id": e["id"], "pos": e["pos"], "rot": int(e["rot"]), "cell": e["cell"], "rid": _rid})
 			"replace":
-				hub.send({"t": "module", "op": "replace", "uid": int(e["rep"]), "id": e["id"], "cell": e["cell"], "rid": _rid})
+				hub.send({"t": "module", "op": "replace", "seg": sg, "uid": int(e["rep"]), "id": e["id"], "cell": e["cell"], "rid": _rid})
 			"remove":
-				hub.send({"t": "module", "op": "remove", "uid": int(e["uid"]), "rid": _rid})
+				hub.send({"t": "module", "op": "remove", "seg": sg, "uid": int(e["uid"]), "rid": _rid})
 			"move":   # T141
-				hub.send({"t": "module", "op": "move", "uid": int(e["uid"]), "pos": e["pos"], "rot": int(e["rot"]), "cell": e["cell"], "rid": _rid})
+				hub.send({"t": "module", "op": "move", "seg": sg, "uid": int(e["uid"]), "pos": e["pos"], "rot": int(e["rot"]), "cell": e["cell"], "rid": _rid})
 		await get_tree().create_timer(REPLAY_GAP_S).timeout
 
 ## Antwort des Hubs auf eine nachgespielte Anfrage. true = verbucht (Rest der Meldungsbehandlung laeuft weiter).
@@ -1626,6 +1635,32 @@ func _apply_hub_state(d: Dictionary) -> void:
 func _seg_arr() -> Array:
 	return [segments.cur.x, segments.cur.y] if segments != null else [0, 0]
 
+## T213: Segmentschluessel "i_j" als [i, j] fuer den Hub.
+static func _seg_arr_of(key: String) -> Array:
+	var ij := Segments._ij_of(key)
+	return [ij.x, ij.y]
+
+## T213: Schluessel "i_j" einer Hub-Nachricht (ohne seg: Heimat, aeltere Hubs).
+static func _seg_key_of(d: Dictionary) -> String:
+	var s: Variant = d.get("seg", [0, 0])
+	return "%d_%d" % [int(s[0]), int(s[1])] if s is Array and (s as Array).size() == 2 else "0_0"
+
+## T213: Falsch einsortierte Saetze, die heal beim Laden erkannt hat (eigenes Segment != Ablage), in IHR Segment zuruecklegen.
+var refiled := 0   ## Pruefstand
+func _refile_misfiled() -> void:
+	for p: Dictionary in builder.last_heal.get("misfiled", []):
+		var key := str(p["seg"])
+		if key == builder.seg or segments == null:
+			continue
+		var st: Dictionary = segments.store.get(key, {})
+		var pl: Array = (st.get("pieces", []) as Array).duplicate()
+		pl.append(Savegame.record_of(p, key))
+		st["pieces"] = pl
+		segments.store[key] = st
+		refiled += 1
+	if builder.last_heal.has("misfiled"):
+		builder.last_heal["misfiled"] = []
+
 ## T188a: Gilt die Hub-Nachricht fuer das Segment, in dem dieser Client steht? Ohne Angabe: Heimat (aeltere Hubs).
 func _for_my_seg(d: Dictionary) -> bool:
 	var s: Variant = d.get("seg", [0, 0])
@@ -1638,7 +1673,7 @@ func _apply_hub_seg(d: Dictionary) -> void:
 	if not _for_my_seg(d):
 		_hub_seg_enter()
 		return
-	builder.restore(Savegame.pieces_of(d["modules"]), int(d["next_uid"]))
+	builder.restore(Savegame.pieces_of(d["modules"]), int(d["next_uid"]), _seg_key_of(d))   # T213: Module dieses Segments
 	_apply_hub_creatures(d)
 	_apply_hub_ponies(d)
 	if loot != null and d.get("loot") is Array:   # T166/T188a: liegende Beute des Segments (Kennung des Hubs)
@@ -1675,7 +1710,10 @@ func _on_hub_message(d: Dictionary) -> void:
 	if d.get("t", "") in ["seg_switch", "seg_denied", "seg_left"]:
 		_segment_hub_message(d)
 		return
-	if d.get("t", "") in ["creatures", "ponies", "pride", "pfeed", "phit", "chit", "cdamage", "loot", "loot_gone", "arrow", "module", "seg_state"] and d.has("seg") and not _for_my_seg(d):
+	if d.get("t", "") == "module" and d.has("seg") and _seg_key_of(d) != builder.seg:
+		_module_elsewhere(d)   # T213: Antwort auf eine eigene Operation in einem anderen Segment (Journal, Wechsel unterwegs)
+		return
+	if d.get("t", "") in ["creatures", "ponies", "pride", "pfeed", "phit", "chit", "cdamage", "loot", "loot_gone", "arrow", "seg_state"] and d.has("seg") and not _for_my_seg(d):
 		return   # T188a: verspaetet aus einem anderen Segment (der Hub schickt sonst nur, was zum eigenen Segment gehoert)
 	match d.get("t", ""):
 		"pos":
@@ -1760,7 +1798,7 @@ func _on_hub_message(d: Dictionary) -> void:
 		"resync":   # T114: der Hub hat save.json neu gelesen (externe Aenderung) und schickt den gueltigen Stand
 			_apply_hub_state(d)
 			if _for_my_seg(d):
-				builder.restore(Savegame.pieces_of(d["modules"]), int(d["next_uid"]))
+				builder.restore(Savegame.pieces_of(d["modules"]), int(d["next_uid"]), _seg_key_of(d))
 			_toast("Hub-Stand wurde neu geladen")
 		"module":
 			if d.get("rid") != null and (not d.get("ok", false) or int(d.get("by_id", -1)) == my):
@@ -1796,6 +1834,21 @@ func _on_hub_message(d: Dictionary) -> void:
 					builder.apply_net_set(int(d["uid"]), d["set"])
 		"error":
 			ui.flash(str(d.get("reason", "Fehler")))
+
+## T213: Modul-Nachricht fuer ein Segment, dessen Module nicht geladen sind. Die Module dieses Segments bleiben unberuehrt (der Hub fuehrt sie,
+## beim Betreten kommt sein Stand); fuer eine EIGENE Operation zaehlen Antwort (Journal, Reservierung) und Bestand wie im eigenen Segment.
+func _module_elsewhere(d: Dictionary) -> void:
+	var my := hub.my_id
+	if d.get("rid") != null and (not d.get("ok", false) or int(d.get("by_id", -1)) == my):
+		builder.release_reservation(int(d["rid"]))
+	_replay_answer(d)
+	if not d.get("ok", false):
+		if d.get("retracted", false):   # T118: bestaetigt, dann im Konflikt zurueckgezogen - Material zurueck wie im eigenen Segment
+			builder.apply_cost_elsewhere({"op": "remove", "id": str(d.get("id", "")), "community": false})
+		chat.add_note("(Bauen, Archipel %s) %s" % [_seg_key_of(d).replace("_", " / "), str(d.get("reason", "abgelehnt"))])
+		return
+	if int(d.get("by_id", -1)) == my:
+		builder.apply_cost_elsewhere(d)
 
 ## T108: Verbinden: meta -> Sperre -> Stand laden. Gibt {ok, data, msg}; bei ok ist `link` gesetzt und
 ## haelt die Sperre (data leer = Welt noch ohne Stand). `ask` (Callable -> bool, awaitbar) beantwortet
