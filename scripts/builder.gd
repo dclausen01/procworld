@@ -423,6 +423,7 @@ func apply_net_set(uid: int, changes: Dictionary) -> void:
 		if pc["uid"] == uid:
 			if changes.has("open") and Recipes.has_leaf(Recipes.find(pc["id"])):
 				pc["open"] = bool(changes["open"])
+				_cr_doors += 1   # T223
 				door_toggled.emit(uid, pc["open"])
 			for k in ["wax", "honey"]:
 				if changes.has(k):
@@ -1300,6 +1301,267 @@ func stairs_under(x: float, z: float, below: float, r: float = 0.0) -> bool:
 		if local.x >= lo.x - r and local.x <= hi.x + r and local.z >= lo.y - r and local.z <= hi.y + r:
 			return true
 	return false
+
+# ---------------------------------------------------------------- T223: Module als Hindernis fuer Kreaturen
+# Kreaturen gehen auf dem Gelaende (y = Bodenhoehe). Ein Quader haelt sie auf, wenn er das Band y + CR_FOOT .. y + CR_HEAD schneidet; begehbare Module
+# (Boden, Treppe, Steg) bis CR_STEP ueber dem Boden betreten sie. Tuerblatt zu = fest (Kreaturen oeffnen nicht), offen = Durchgang (boxes_of).
+# Gleiche Regel im Hub (procworld-server/creature_walls.py).
+const CR_HEAD := 1.0
+const CR_STEP := 0.3
+const CR_FOOT := 0.1
+const CR_CELL := 4.0        ## Rasterzelle des Modul-Index (nach Modulmitte)
+const CR_REACH := 5.0       ## Modulmitte bis Rand eines Quaders hoechstens so weit (wie push_out)
+var _cr_key := []
+var _cr_grid := {}          ## Zelle -> [[Modulmitte xz, Drehung, Quadermitte lokal xz, halbe Ausdehnung xz, Unterkante, Oberkante, begehbar], ...]
+var _cr_doors := 0          ## zaehlt Tuerwechsel (das Blatt ist ein eigener Quader)
+
+## Quader aller Module einmal je Aenderung (Modulmenge, Lage, Tueren) vorberechnet, nach Rasterzelle der Modulmitte.
+func _cr_index() -> void:
+	var key := [revision, pieces.size(), _cr_doors]
+	if key == _cr_key:
+		return
+	_cr_key = key
+	_cr_grid.clear()
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		if pr.is_empty():
+			continue
+		var walk := Recipes.walkable(pr)
+		var at := Vector2(p["pos"].x, p["pos"].z)
+		var rot := float(p["rot"]) * PI * 0.5
+		var k := Vector2i(floori(at.x / CR_CELL), floori(at.y / CR_CELL))
+		if not _cr_grid.has(k):
+			_cr_grid[k] = []
+		for bx: Dictionary in boxes_of(p):
+			var lo: float = p["pos"].y + bx["c"].y - bx["s"].y * 0.5
+			_cr_grid[k].append([at, rot, Vector2(bx["c"].x, bx["c"].z), Vector2(bx["s"].x * 0.5, bx["s"].z * 0.5), lo, lo + bx["s"].y, walk])
+
+## Feste Quader fuer eine Kreatur bei Bodenhoehe y im Rechteck lo..hi (xz). solid_only: begehbare Module (Boden, Treppe) zaehlen nicht.
+func _cr_boxes(lo: Vector2, hi: Vector2, y: float, solid_only := false) -> Array:
+	_cr_index()
+	var out := []
+	if _cr_grid.is_empty():
+		return out
+	for cx in range(floori((lo.x - CR_REACH) / CR_CELL), floori((hi.x + CR_REACH) / CR_CELL) + 1):
+		for cz in range(floori((lo.y - CR_REACH) / CR_CELL), floori((hi.y + CR_REACH) / CR_CELL) + 1):
+			var k := Vector2i(cx, cz)
+			if not _cr_grid.has(k):
+				continue
+			for e in _cr_grid[k]:
+				if e[6] and (solid_only or float(e[5]) <= y + CR_STEP + 0.001):
+					continue
+				if float(e[4]) >= y + CR_HEAD or float(e[5]) <= y + CR_FOOT:
+					continue
+				out.append(e)
+	return out
+
+## Kreatur mit Koerperradius r an p (Bodenhoehe y) aus den Modulen schieben (wie push_out); zweimal, damit Ecken (zwei Quader) sauber aufgehen.
+func creature_push(p: Vector2, y: float, r: float) -> Vector2:
+	var near := _cr_boxes(p - Vector2(r, r), p + Vector2(r, r), y)
+	for it in 2:
+		for e in near:
+			var rot: float = e[1]
+			var q := (p - (e[0] as Vector2)).rotated(rot) - (e[2] as Vector2)   # Welt -> lokal (Basis(UP, rot) entspricht rotated(-rot))
+			var half: Vector2 = e[3]
+			var cl := Vector2(clampf(q.x, -half.x, half.x), clampf(q.y, -half.y, half.y))
+			var d := q - cl
+			if d.length() >= r:
+				continue
+			var t := Vector2.ZERO
+			if d.length() > 1e-5:
+				t = cl + d.normalized() * r
+			elif half.x - absf(q.x) < half.y - absf(q.y):
+				t = Vector2(signf(q.x) * (half.x + r) if q.x != 0.0 else half.x + r, q.y)
+			else:
+				t = Vector2(q.x, signf(q.y) * (half.y + r) if q.y != 0.0 else half.y + r)
+			p = (e[0] as Vector2) + (t + (e[2] as Vector2)).rotated(-rot)
+	return p
+
+## Schneidet die Strecke a -> b (xz, Bodenhoehe y) einen festen Quader, um r verbreitert? r = 0: Sichtlinie fuer Schlaege (T223: nicht durch die Wand).
+## solid_only: begehbare Module (Boden, Treppe) zaehlen nicht.
+func creature_line_blocked(a: Vector2, b: Vector2, y: float, r: float = 0.0, solid_only := false) -> bool:
+	var lo := Vector2(minf(a.x, b.x), minf(a.y, b.y)) - Vector2(r, r)
+	var hi := Vector2(maxf(a.x, b.x), maxf(a.y, b.y)) + Vector2(r, r)
+	for e in _cr_boxes(lo, hi, y, solid_only):
+		var rot: float = e[1]
+		var c: Vector2 = e[2]
+		var pa := (a - (e[0] as Vector2)).rotated(rot) - c
+		var pb := (b - (e[0] as Vector2)).rotated(rot) - c
+		if seg_hits_rect(pa, pb, (e[3] as Vector2) + Vector2(r, r)):
+			return true
+	return false
+
+## T223: Weg um Module herum (A* auf einem 0,5-m-Raster, 8 Nachbarn, keine Ecken schneiden) von a nach b fuer eine Kreatur mit Radius r bei Bodenhoehe y.
+## Geplant wird mit etwas kleinerem Radius (CR_PLAN_SLACK), beim Gehen schiebt creature_push. Leer = kein Weg (geschlossenes Haus) oder Feld zu gross.
+const CR_PLAN_CELL := 0.5
+const CR_PLAN_MARGINS := [4.0, 9.0]   ## Feld = Rechteck um a und b plus das (erst klein; kein Weg: groesser, z. B. um eine lange Wand)
+const CR_PLAN_MAX := 28.0       ## hoechstens so gross je Achse (sonst kein Plan: weit weg reicht die Wand entlang)
+const CR_PLAN_SLACK := 0.1
+
+func creature_grid_path(a: Vector2, b: Vector2, y: float, r: float) -> PackedVector2Array:
+	for m: float in CR_PLAN_MARGINS:
+		var p := _grid_path_in(a, b, y, r, m)
+		if not p.is_empty():
+			return p
+	return PackedVector2Array()
+
+func _grid_path_in(a: Vector2, b: Vector2, y: float, r: float, margin: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var lo := Vector2(minf(a.x, b.x), minf(a.y, b.y)) - Vector2(margin, margin)
+	var hi := Vector2(maxf(a.x, b.x), maxf(a.y, b.y)) + Vector2(margin, margin)
+	if hi.x - lo.x > CR_PLAN_MAX or hi.y - lo.y > CR_PLAN_MAX:
+		return out
+	var cell := CR_PLAN_CELL
+	var nx := ceili((hi.x - lo.x) / cell)
+	var nz := ceili((hi.y - lo.y) / cell)
+	var n := nx * nz
+	var blocked := PackedByteArray()
+	blocked.resize(n)
+	var rp := maxf(r - CR_PLAN_SLACK, 0.05)
+	for e in _cr_boxes(lo, hi, y):
+		var rot: float = e[1]
+		var at: Vector2 = e[0]
+		var c: Vector2 = e[2]
+		var half: Vector2 = e[3]
+		var ext := half.length() + rp
+		var cw := at + c.rotated(-rot)
+		for ix in range(maxi(0, floori((cw.x - ext - lo.x) / cell)), mini(nx, ceili((cw.x + ext - lo.x) / cell) + 1)):
+			for iz in range(maxi(0, floori((cw.y - ext - lo.y) / cell)), mini(nz, ceili((cw.y + ext - lo.y) / cell) + 1)):
+				var q := (lo + Vector2((ix + 0.5) * cell, (iz + 0.5) * cell) - at).rotated(rot) - c
+				if (q.abs() - half).max(Vector2.ZERO).length() < rp:
+					blocked[iz * nx + ix] = 1
+	var sx := clampi(floori((a.x - lo.x) / cell), 0, nx - 1)
+	var sz := clampi(floori((a.y - lo.y) / cell), 0, nz - 1)
+	var gx := clampi(floori((b.x - lo.x) / cell), 0, nx - 1)
+	var gz := clampi(floori((b.y - lo.y) / cell), 0, nz - 1)
+	var start := sz * nx + sx
+	var goal := gz * nx + gx
+	blocked[start] = 0
+	blocked[goal] = 0
+	var g := PackedFloat32Array()
+	g.resize(n)
+	g.fill(INF)
+	var parent := PackedInt32Array()
+	parent.resize(n)
+	parent.fill(-1)
+	var done := PackedByteArray()
+	done.resize(n)
+	var hf: Array[float] = []   # Binaerheap: Schaetzung, Zelle
+	var hi_: Array[int] = []
+	g[start] = 0.0
+	_heap_push(hf, hi_, _octile(sx, sz, gx, gz), start)
+	var found := false
+	while not hi_.is_empty():
+		var cur := _heap_pop(hf, hi_)
+		if done[cur] == 1:
+			continue
+		done[cur] = 1
+		if cur == goal:
+			found = true
+			break
+		var cx := cur % nx
+		var cz := cur / nx
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
+			var mx: int = cx + d.x
+			var mz: int = cz + d.y
+			if mx < 0 or mz < 0 or mx >= nx or mz >= nz:
+				continue
+			var m := mz * nx + mx
+			if blocked[m] == 1 or done[m] == 1:
+				continue
+			var step := 1.0
+			if d.x != 0 and d.y != 0:
+				if blocked[cz * nx + mx] == 1 or blocked[mz * nx + cx] == 1:
+					continue   # keine Ecke schneiden
+				step = 1.41421356
+			var ng := g[cur] + step
+			if ng < g[m]:
+				g[m] = ng
+				parent[m] = cur
+				_heap_push(hf, hi_, ng + _octile(mx, mz, gx, gz), m)
+	if not found:
+		return out
+	var k := parent[goal]
+	var rev := PackedVector2Array([b])
+	while k != -1 and k != start:
+		rev.append(lo + Vector2((k % nx + 0.5) * cell, (k / nx + 0.5) * cell))
+		k = parent[k]
+	rev.reverse()
+	return rev
+
+static func _octile(ax: int, az: int, bx: int, bz: int) -> float:
+	var dx := absi(ax - bx)
+	var dz := absi(az - bz)
+	return float(maxi(dx, dz)) + 0.41421356 * float(mini(dx, dz))
+
+static func _heap_push(hf: Array[float], hi_: Array[int], f: float, i: int) -> void:
+	hf.append(f)
+	hi_.append(i)
+	var k := hf.size() - 1
+	while k > 0:
+		var p := (k - 1) / 2
+		if hf[p] <= hf[k]:
+			break
+		var tf := hf[p]
+		hf[p] = hf[k]
+		hf[k] = tf
+		var ti := hi_[p]
+		hi_[p] = hi_[k]
+		hi_[k] = ti
+		k = p
+
+static func _heap_pop(hf: Array[float], hi_: Array[int]) -> int:
+	var top := hi_[0]
+	var lf: float = hf.pop_back()
+	var li: int = hi_.pop_back()
+	if hf.is_empty():
+		return top
+	hf[0] = lf
+	hi_[0] = li
+	var k := 0
+	var n := hf.size()
+	while true:
+		var l := 2 * k + 1
+		if l >= n:
+			break
+		var m := l
+		if l + 1 < n and hf[l + 1] < hf[l]:
+			m = l + 1
+		if hf[k] <= hf[m]:
+			break
+		var tf := hf[m]
+		hf[m] = hf[k]
+		hf[k] = tf
+		var ti := hi_[m]
+		hi_[m] = hi_[k]
+		hi_[k] = ti
+		k = m
+	return top
+
+## Strecke pa -> pb gegen das offene Rechteck |x| < half.x, |z| < half.y (Plattenverfahren).
+static func seg_hits_rect(pa: Vector2, pb: Vector2, half: Vector2) -> bool:
+	var t0 := 0.0
+	var t1 := 1.0
+	var d := pb - pa
+	for ax in 2:
+		var s: float = d[ax]
+		var o: float = pa[ax]
+		var h: float = half[ax]
+		if absf(s) < 1e-9:
+			if absf(o) >= h:
+				return false
+			continue
+		var ta := (-h - o) / s
+		var tb := (h - o) / s
+		if ta > tb:
+			var tt := ta
+			ta = tb
+			tb = tt
+		t0 = maxf(t0, ta)
+		t1 = minf(t1, tb)
+		if t0 >= t1:
+			return false
+	return true
 
 ## Schiebt einen Kreis (Mittelpunkt p, Radius r) aus Hindernissen heraus. Hindernis =
 ## Quader, der den Körper (y+0,1 .. y+head) schneidet und nicht begehbar ist
@@ -2294,6 +2556,7 @@ func toggle_door(uid: int, body: Vector3 = Vector3(INF, INF, INF), r: float = BO
 			net_set_open.call(uid, not pc.get("open", false))   # T110: Zustand kommt mit der Hub-Bestaetigung zurueck
 			return pc.get("open", false)
 		pc["open"] = not pc.get("open", false)
+		_cr_doors += 1   # T223
 		message = ""
 		door_toggled.emit(uid, pc["open"])
 		return pc["open"]

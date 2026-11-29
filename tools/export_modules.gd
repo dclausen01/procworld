@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## T117: Schreibt die Modulliste fuer den Hub (procworld-server/modules.json): je Rezept-ID Art (place), Hoehe, Grundflaechen-Quader, needs, replaces,
-## und welche Felder es gibt (open: Tuerblatt, produces: Wachs/Honig). Aufruf: godot --headless --script res://tools/export_modules.gd -- <ausgabedatei>
+## und welche Felder es gibt (open: Tuerblatt, produces: Wachs/Honig). T223: walk (begehbar) und leaf_boxes (Tuerblatt offen/zu) fuer die Kreaturen. Aufruf: godot --headless --script res://tools/export_modules.gd -- <ausgabedatei>
 func _initialize() -> void:
 	var out := "res://modules.json"
 	var a := OS.get_cmdline_user_args()
@@ -25,7 +25,14 @@ func _initialize() -> void:
 			"replaces": (r.get("replaces", []) as Array).map(func(x): return str(x)),
 			"vehicle": bool(r.get("vehicle", false)),
 			"leaf": Recipes.has_leaf(r), "produces": r.has("produces"),
+			"walk": Recipes.walkable(r),   # T223: begehbar (Kreaturen steigen bis 0,3 m hinauf)
 		}
+		if Recipes.has_leaf(r):   # T223: Tuerblatt zu = Wand fuer Kreaturen, offen = Durchgang
+			var lb := {}
+			for st in ["open", "closed"]:
+				var b: Dictionary = r["leaf"][st]
+				lb[st] = {"c": [b["c"].x, b["c"].y, b["c"].z], "s": [b["s"].x, b["s"].y, b["s"].z]}
+			mods[str(r["id"])]["leaf_boxes"] = lb
 	var f := FileAccess.open(out, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"version": 1, "modules": mods}, "\t"))
 	f.close()

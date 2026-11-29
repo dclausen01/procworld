@@ -651,8 +651,10 @@ func _try_step(cr: Dictionary, to: Vector2) -> Vector2:
 	var from: Vector3 = cr["pos"]
 	var home: Vector3 = cr["home"]
 	var p := to
+	cr["walled"] = false
 	if builder != null:
-		p = builder.push_out(p, from.y, BODY_R, 1.0, 0.3)
+		p = _sweep(Vector2(from.x, from.z), p, from.y, body_r(cr))   # T223: feste Module mit dem Koerperradius, in Teilschritten (kein Durchtunneln)
+		cr["walled"] = p.distance_to(to) > 1e-4   # an einem Modul geglitten
 	if ruins != null:
 		p = ruins.push_out(p, from.y, BODY_R, 1.0, 0.3)
 	if vegetation != null:
@@ -682,11 +684,81 @@ func _try_step(cr: Dictionary, to: Vector2) -> Vector2:
 		return Vector2(INF, INF)
 	return p
 
-func _walk(cr: Dictionary, ang: float, dist: float) -> bool:
+## T223: Koerperradius gegen Module (Waechter und Riese sind groesser gezeichnet).
+static func body_r(cr: Dictionary) -> float:
+	match kind_of(cr):
+		&"guard":
+			return BODY_R * G_SCALE
+		&"giant":
+			return BODY_R * GI_SCALE
+	return BODY_R
+
+const SWEEP_STEP := 0.15          ## T223: Teilschritt gegen Module (kleiner als jeder Koerperradius: kein Sprung durch eine Wand)
+const MIN_PROGRESS := 0.1         ## T223: weniger Anteil des Schritts geschafft = versperrt (Streifen dreht ab, Verfolgen probiert die naechste Richtung)
+
+## T223: von a nach b in Teilschritten, jeder aus den Modulen geschoben (gleitet an Waenden entlang).
+func _sweep(a: Vector2, b: Vector2, y: float, r: float) -> Vector2:
+	var d := b - a
+	var n := maxi(1, ceili(d.length() / SWEEP_STEP))
+	var q := a
+	for k in n:
+		q = builder.creature_push(q + d / float(n), y, r)
+	return q
+
+const PLAN_S := 0.5               ## T223: Weg um Module hoechstens so oft neu planen (oder wenn das Ziel > PLAN_MOVE weiterzieht)
+const PLAN_NONE_S := 2.0          ## ... kein Weg gefunden (geschlossenes Haus): erst nach so langer Zeit wieder
+const PLAN_MOVE := 1.0
+const PATH_REACHED := 0.35
+const PATH_LOOK := 8              ## Wegpunkte voraus, die auf freie Linie geprueft werden (Abkuerzen)
+
+## T223: Richtung fuer einen Schritt zum Ziel `goal`. Linie zum Ziel frei (um den Koerperradius): unveraendert. Sonst ein Weg um die Module herum
+## (Builder.creature_grid_path, A* auf 0,5-m-Raster): zum weitesten Wegpunkt mit freier Linie. Kein Weg (geschlossenes Haus): geradeaus aufs Ziel -
+## creature_push laesst sie an der Wand entlang bis zur naechsten Stelle gleiten, dort bleibt sie stehen (cr.stuck: kein Ausweichen nach links und rechts).
+func _steer(cr: Dictionary, ang: float, goal: Vector2) -> float:
 	var pos: Vector3 = cr["pos"]
+	var here := Vector2(pos.x, pos.z)
+	var r := body_r(cr)
+	cr["stuck"] = false
+	if not builder.creature_line_blocked(here, goal, pos.y, r * 0.9):
+		cr.erase("path")
+		return ang
+	var path: PackedVector2Array = cr.get("path", PackedVector2Array())
+	var pg: Vector2 = cr.get("path_goal", Vector2(INF, INF))
+	if (path.is_empty() or pg.distance_to(goal) > PLAN_MOVE) and clock >= float(cr.get("plan_at", -1.0)):
+		path = builder.creature_grid_path(here, goal, pos.y, r)
+		cr["path_goal"] = goal
+		cr["plan_at"] = clock + (PLAN_S if not path.is_empty() else PLAN_NONE_S)
+	while path.size() > 1 and (here.distance_to(path[0]) < PATH_REACHED or (path[0] - here).dot(path[1] - path[0]) < 0.0):
+		path.remove_at(0)   # erreicht oder schon vorbei
+	cr["path"] = path
+	if path.is_empty():
+		cr["stuck"] = true
+		return ang
+	var tgt := path[0]
+	var rl := (r - Builder.CR_PLAN_SLACK) * 0.9   # Wegpunkte liegen mit dem Planradius an der Wand
+	for k in range(mini(path.size(), PATH_LOOK) - 1, 0, -1):
+		if not builder.creature_line_blocked(here, path[k], pos.y, rl):
+			tgt = path[k]
+			break
+	return (tgt - here).angle()
+
+## T223: Steht zwischen der Kreatur und `p` eine feste Wand (Wand, Turm, Tuerblatt zu, Fenster)? Dann trifft kein Schlag.
+## Begehbare Module (Boden, Treppe) zaehlen nicht: wer darauf steht, ist nicht dahinter.
+func walled(cr: Dictionary, p: Vector3) -> bool:
+	if builder == null or not is_finite(p.x):
+		return false
+	var a: Vector3 = cr["pos"]
+	return builder.creature_line_blocked(Vector2(a.x, a.z), Vector2(p.x, p.z), a.y, 0.0, true)
+
+func _walk(cr: Dictionary, ang: float, dist: float, goal := Vector2(INF, INF)) -> bool:
+	var pos: Vector3 = cr["pos"]
+	if goal.x != INF and builder != null:
+		ang = _steer(cr, ang, goal)
 	var q := _try_step(cr, Vector2(pos.x + cos(ang) * dist, pos.z + sin(ang) * dist))
 	if q.x == INF:
 		return false
+	if cr["walled"] and dist > 1e-4 and Vector2(q.x - pos.x, q.y - pos.z).length() < dist * MIN_PROGRESS and not (goal.x != INF and cr.get("stuck", false)):
+		return false   # T223: an der Wand festgelaufen (ohne Weg zum Ziel bleibt sie an der naechsten Stelle stehen)
 	cr["moved"] += Vector2(q.x - pos.x, q.y - pos.z).length()
 	cr["pos"] = Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
 	cr["yaw"] = ang
@@ -739,8 +811,10 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 				if away.length() < s["r"]:
 					best += away.normalized() if away.length() > 0.01 else Vector2.RIGHT
 			if best != Vector2.ZERO:
-				cr["pos"] = Vector3(pos.x + best.normalized().x * 3.0 * dt, pos.y, pos.z + best.normalized().y * 3.0 * dt)
-				cr["pos"].y = terrain.height_at(cr["pos"].x, cr["pos"].z)
+				var lq := Vector2(pos.x + best.normalized().x * 3.0 * dt, pos.z + best.normalized().y * 3.0 * dt)
+				if builder != null:
+					lq = _sweep(here, lq, pos.y, body_r(cr))   # T223
+				cr["pos"] = Vector3(lq.x, terrain.height_at(lq.x, lq.y), lq.y)
 				cr["state"] = &"rest"
 				cr["t"] = 0.5
 				cr["atk"] = &""
@@ -771,7 +845,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 			if dist > ATTACK_R * 0.9:
 				var moved := false
 				for off in [0.0, 0.7, -0.7, 1.4, -1.4]:
-					if _walk(cr, ang + off, spd * dt):
+					if _walk(cr, ang + off, spd * dt, Vector2(ppos.x, ppos.z)):
 						moved = true
 						break
 			elif cr["cd"] <= 0.0 and vitals != null and not _in_light(Vector2(ppos.x, ppos.z)):
@@ -845,7 +919,7 @@ func _wolf_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, t
 				if is_finite(ppos.x):
 					cr["yaw"] = atan2(to_pl.y, to_pl.x)
 				if cr["at"] >= W_WINDUP_S:
-					var near := is_finite(ppos.x) and _in_cone(cr, ppos, W_BITE_R, W_BITE_DEG)
+					var near := is_finite(ppos.x) and _in_cone(cr, ppos, W_BITE_R, W_BITE_DEG) and not walled(cr, ppos)   # T223
 					var blocked := near and shield_blocks(shield_up, player_yaw, ppos, pos)
 					var hurt: bool = near and not blocked and not _in_light(Vector2(ppos.x, ppos.z)) and vitals != null and vitals.damage(dmg_of(cr, W_DAMAGE))
 					cr["atk"] = &"strike"
@@ -867,7 +941,7 @@ func _wolf_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, t
 			cr["state"] = &"rest"
 			cr["t"] = 2.0
 		else:
-			_walk(cr, atan2(to_home.y, to_home.x), W_WALK * 2.0 * dt)
+			_walk(cr, atan2(to_home.y, to_home.x), W_WALK * 2.0 * dt, Vector2(home.x, home.z))
 		return
 	var chasing: bool = cr["state"] == &"chase"
 	if dist < W_SIGHT or (chasing and dist < W_LOSE):
@@ -876,7 +950,7 @@ func _wolf_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, t
 		cr["yaw"] = ang
 		if dist > W_BITE_R * 0.85:
 			for off in [0.0, 0.6, -0.6, 1.2, -1.2]:
-				if _walk(cr, ang + off, W_SPEED * dt):
+				if _walk(cr, ang + off, W_SPEED * dt, Vector2(ppos.x, ppos.z)):
 					break
 		elif cr["cd"] <= 0.0 and vitals != null and not _in_light(Vector2(ppos.x, ppos.z)):
 			cr["atk"] = &"windup"
@@ -927,7 +1001,7 @@ func _giant_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, 
 					attack_struck.emit(i, hurt_r)
 			&"windup":
 				if cr["at"] >= GI_WARN_S - 1e-6:
-					var near: bool = is_finite(ppos.x) and Vector2(ppos.x - pos.x, ppos.z - pos.z).length() <= GI_SLAM_R
+					var near: bool = is_finite(ppos.x) and Vector2(ppos.x - pos.x, ppos.z - pos.z).length() <= GI_SLAM_R and not walled(cr, ppos)   # T223
 					var hurt: bool = near and vitals != null and vitals.damage(dmg_of(cr, GI_DAMAGE))
 					cr["atk"] = &"strike"
 					cr["at"] = 0.0
@@ -950,7 +1024,7 @@ func _giant_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, 
 		cr["yaw"] = ang
 		if dist > GI_TRIGGER:
 			for off in [0.0, 0.6, -0.6, 1.2, -1.2]:
-				if _walk(cr, ang + off, GI_SPEED * dt):
+				if _walk(cr, ang + off, GI_SPEED * dt, Vector2(ppos.x, ppos.z)):
 					break
 		elif cr["cd"] <= 0.0:
 			cr["atk"] = &"windup"   # Vorwarnung
@@ -960,7 +1034,7 @@ func _giant_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, 
 	var to_home := Vector2(home.x - pos.x, home.z - pos.z)
 	if to_home.length() > 1.0:
 		cr["state"] = &"return"
-		_walk(cr, atan2(to_home.y, to_home.x), GI_SPEED * dt)
+		_walk(cr, atan2(to_home.y, to_home.x), GI_SPEED * dt, Vector2(home.x, home.z))
 	else:
 		cr["state"] = &"rest"
 
@@ -1003,7 +1077,7 @@ func _guard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 	if cr["state"] == &"retreat":   # T201: 2 s mit 1,5-fachem Tempo zum Posten, dann wieder normal
 		var back := Vector2(float(cr["home"].x) - pos.x, float(cr["home"].z) - pos.z)
 		if back.length() > 0.05:
-			_walk(cr, atan2(back.y, back.x), minf(G_SPEED * G_RETREAT_X * dt, back.length()))
+			_walk(cr, atan2(back.y, back.x), minf(G_SPEED * G_RETREAT_X * dt, back.length()), Vector2(float(cr["home"].x), float(cr["home"].z)))
 		cr["t"] -= dt
 		if cr["t"] <= 1e-6:
 			cr["state"] = &"chase" if g["aggro"] else &"return"
@@ -1016,7 +1090,7 @@ func _guard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 				if inside:
 					cr["yaw"] = atan2(ppos.z - pos.z, ppos.x - pos.x)
 				if cr["at"] >= G_WINDUP_S - 1e-6:   # Rundung beim Aufsummieren von dt
-					var near: bool = is_finite(ppos.x) and guard_cone(cr, ppos.x, ppos.z)
+					var near: bool = is_finite(ppos.x) and guard_cone(cr, ppos.x, ppos.z) and not walled(cr, ppos)   # T223
 					var blocked := near and shield_blocks(shield_up, player_yaw, ppos, pos)
 					var hurt: bool = near and not blocked and vitals != null and vitals.damage(dmg_of(cr, G_DAMAGE))
 					cr["atk"] = &"strike"
@@ -1036,7 +1110,7 @@ func _guard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 		var to_home := Vector2(home.x - pos.x, home.z - pos.z)
 		if to_home.length() > 0.5:
 			cr["state"] = &"return"
-			_walk(cr, atan2(to_home.y, to_home.x), minf(G_SPEED * dt, to_home.length()))
+			_walk(cr, atan2(to_home.y, to_home.x), minf(G_SPEED * dt, to_home.length()), Vector2(home.x, home.z))
 		else:
 			cr["state"] = &"idle"
 		return
@@ -1052,7 +1126,7 @@ func _guard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 	cr["yaw"] = ang
 	if to_pl.length() > G_HIT_R * 0.8:
 		for off in [0.0, 0.7, -0.7, 1.4, -1.4]:
-			if _walk(cr, ang + off, G_SPEED * dt):
+			if _walk(cr, ang + off, G_SPEED * dt, Vector2(ppos.x, ppos.z)):
 				break
 	elif clock >= float(cr.get("due", 0.0)) - 1e-6 and clock >= float(g["next_atk"]) - 1e-6 and vitals != null:
 		# Plan nach vorgesehenen Zeitpunkten (wie im Hub): das Bildraster verschiebt einen Schlag hoechstens um ein Bild, ohne sich aufzusummieren
@@ -1080,8 +1154,11 @@ func _runner_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, is_night: bo
 				var ang: float = cr["yaw"]
 				cr["jx"] = pos.x
 				cr["jz"] = pos.z
-				cr["lx"] = pos.x + cos(ang) * reach
-				cr["lz"] = pos.z + sin(ang) * reach
+				var land := Vector2(pos.x + cos(ang) * reach, pos.z + sin(ang) * reach)
+				if builder != null:
+					land = _sweep(Vector2(pos.x, pos.z), land, pos.y, body_r(cr))   # T223: springt nicht durch die Wand
+				cr["lx"] = land.x
+				cr["lz"] = land.y
 				cr["atk"] = &"jump"
 				cr["at"] = 0.0
 			return
@@ -1093,7 +1170,7 @@ func _runner_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, is_night: bo
 			cr["pos"] = Vector3(x, terrain.height_at(x, z), z)
 			if cr["at"] >= R_JUMP_S:
 				var land := Vector3(float(cr["lx"]), 0.0, float(cr["lz"]))
-				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - land.x, ppos.z - land.z).length() <= R_HIT_R and not _in_light(Vector2(ppos.x, ppos.z))
+				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - land.x, ppos.z - land.z).length() <= R_HIT_R and not _in_light(Vector2(ppos.x, ppos.z)) and not walled(cr, ppos)   # T223
 				var blocked: bool = near and shield_blocks(shield_up, player_yaw, ppos, land)
 				var hurt: bool = near and not blocked and vitals != null and vitals.damage(dmg_of(cr, R_DAMAGE))
 				cr["atk"] = &"recover"
@@ -1116,7 +1193,7 @@ func _runner_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, is_night: bo
 			cr["t"] = 2.0
 			cr["flat_t"] = 0.0
 		else:
-			_walk(cr, atan2(to_home.y, to_home.x), (R_SPEED_NIGHT if is_night else R_SPEED_DAY) * dt)
+			_walk(cr, atan2(to_home.y, to_home.x), (R_SPEED_NIGHT if is_night else R_SPEED_DAY) * dt, Vector2(home.x, home.z))
 		return
 	var sight := R_SIGHT_NIGHT if is_night else R_SIGHT_DAY
 	var chasing: bool = cr["state"] == &"chase"
@@ -1140,7 +1217,7 @@ func _runner_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, is_night: bo
 			return
 		var spd := R_SPEED_NIGHT if is_night else R_SPEED_DAY
 		for off in [0.0, 0.7, -0.7, 1.4, -1.4]:
-			if _walk(cr, ang + off, spd * dt):
+			if _walk(cr, ang + off, spd * dt, Vector2(ppos.x, ppos.z)):
 				break
 		return
 	if chasing:
@@ -1204,7 +1281,7 @@ func _attack_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 			if is_finite(ppos.x):
 				cr["yaw"] = atan2(ppos.z - cr["pos"].z, ppos.x - cr["pos"].x)
 			if cr["at"] >= WINDUP_S:
-				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - cr["pos"].x, ppos.z - cr["pos"].z).length() <= ATTACK_R * STRIKE_REACH and not _in_light(Vector2(ppos.x, ppos.z))
+				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - cr["pos"].x, ppos.z - cr["pos"].z).length() <= ATTACK_R * STRIKE_REACH and not _in_light(Vector2(ppos.x, ppos.z)) and not walled(cr, ppos)   # T223
 				var blocked := near and shield_blocks(shield_up, player_yaw, ppos, cr["pos"])   # T149
 				var hurt: bool = near and not blocked and vitals != null and vitals.damage(dmg_of(cr, 1))
 				cr["atk"] = &"strike"

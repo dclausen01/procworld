@@ -8796,3 +8796,52 @@ nicht vorhanden.** Auch der Angriff prüft keine Wand.
 - An der Wand entlang: Weg an einer 8 m langen Wand vorbei wird zurückgelegt
   (**≥ 6 m in 10 s**), kein Zittern (Bewegung je Bild **> 0,01 m**, solange sie läuft).
 - Bildzeit mit 27 Kreaturen: **≤ 2 %** Unterschied (Codeanteil).
+
+### T223 — erledigt (30.11.2026): Kreaturen halten an gebauten Waenden, im Hub wie lokal
+
+Ursache belegt (Messprobe am alten Stand, Zahlen unten) - die Beschreibung im Ticket stimmte nur zum Teil:
+- `creatures.gd:396` ist das Aufstellen der Waechter am Posten, nicht die Bewegung. Die **lokale** KI schob schon an Modulen ab
+  (`_try_step` -> `builder.push_out`), aber fuer alle Arten mit dem Wolfsradius 0,45 m (Waechter 1,3fach, Riese 2,4fach gezeichnet)
+  und in einem Schritt.
+- **Hub:** `creature_sim.py` kannte **keine Module** (nur das 2-m-Raster des Clients aus Wasser, Gefaelle, Ruinen) - im Koop laeuft
+  der Waechter durchs Haus. Das ist Dennis' Fall (Koop).
+- **Angriff:** kein Schlag prueft eine Wand (Waechter-Kegel 3 m reicht durch eine 0,25-m-Wand).
+- Kein Ausweg an Waenden: an einer 8-m-Wand blieb die Kreatur senkrecht davor stehen (lokal) bzw. ging durch (Hub).
+- „Felsen, Zaeune" gibt es als Module nicht (`data/recipes.gd`); die Regel gilt fuer alle festen Quader aller Module.
+
+Umbau:
+- **Eine Regel fuer feste Module** (`Builder.creature_push/_line_blocked`, Hub `creature_walls.py`): ein Quader haelt auf, wenn er das
+  Band Boden + 0,1 .. Boden + 1,0 m schneidet; begehbare Module (Boden, Treppe, Steg) bis 0,3 m ueber dem Boden werden betreten.
+  Tuerblatt zu = fest, offen = Durchgang (Kreaturen oeffnen keine Tueren). Koerperradius je Art (`Creatures.body_r`).
+  Quader vorberechnet in einem 4-m-Raster (neu bei Aenderung von Modulmenge, Lage oder Tuer).
+- **Teilschritte** von hoechstens 0,15 m (Hub-Takt 0,1..0,5 s: der Wolf macht 0,5 m je Takt), jeder aus den Modulen geschoben -
+  kein Durchtunneln, Gleiten an der Wand entlang. Auch Lichtflucht, Rueckstoss, Seitschritt und Sprunglandung (Steinlaeufer).
+- **Weg um Waende:** ist die Linie zum Ziel verdeckt, A* auf 0,5-m-Raster (Feld bis 28 m, erst 4 m, dann 9 m Rand), zum weitesten
+  Wegpunkt mit freier Linie; neu geplant alle 0,5 s. Kein Weg (geschlossenes Haus): geradeaus, die Wand fuehrt sie zur naechsten
+  Stelle, dort stehen (kein Hin und Her).
+- **Kein Schlag durch die Wand:** Biss, Kegel, Flaechenschlag, Landung und Nachtkreatur pruefen die Linie Kreatur -> Spieler
+  (begehbare Module zaehlen nicht). Der Felswurf des Riesen fliegt weiter darueber.
+- **Hub:** `Seg.creature_walls()` baut die Quader aus dem Modulstand des Segments (neu bei Aenderung); Bodenhoehe = Unterkante des
+  Modulstapels (der Hub kennt kein Gelaende), Grundplatten reichen bis ins Gelaende. `modules.json` traegt `walk` und `leaf_boxes`.
+
+Abnahme `tools/creature_walls_check.sh` = lokal (`creature_walls_check.gd`, ebener Platz an Ruine tower_0, Stufe am Eingang 0,01 m)
++ Hub (`procworld-server/tools/t223_test.py`, zwei Bot-Clients) + Koop (`creature_walls_coop_check.sh`, zwei Godot-Prozesse an einem
+echten Hub). Eindringen mit dem Ziel an der Rueckwand/in der Mitte gemessen (die Kreatur bleibt in ihrer Angriffsweite stehen: mit
+dem Ziel direkt hinter der Wand saehe die Probe nie ein Eindringen), Schlag durch die Wand mit dem Ziel 0,6 m hinter der Wand.
+
+| Fall | neu | alter Stand |
+|---|---|---|
+| lokal Waechter, Haus zu (12 s Mitte + 6 s Wand) | 0 Eindringlinge, Abstand 0,58 m, 5 Schlaege, **0 Treffer**, Herzen 3 -> 3 | 0 Eindringlinge, **5 Treffer**, Herzen 3 -> 1 |
+| lokal Wolf (nachts) | 0 Eindringlinge, 4 Bisse, **0 Treffer** | **3 Treffer** |
+| lokal Tuer zu / offen | 0 Eindringlinge / drin nach 1,05 s | gleich |
+| Gegenprobe Tor-Bogen lokal / Hub | drin nach 3,57 s / 3,9 s | 3,60 s / 3,9 s (keine Zaubermauer) |
+| 8-m-Wand lokal | 8,46 m Weg, 0 Bilder <= 0,01 m, 0 Kehrtwenden, am Ziel nach 7,1 s | **2,61 m**, **478** Bilder <= 0,01 m |
+| Hub Haus (Waechter, Waechter, Wolf) | Eindringlinge 0 / 0 / 0, Schaden 0 | **142 / 138 / 83**, **31** Schaden |
+| Hub 8-m-Wand | 8,31 m, 0 Takte <= 0,01 m, 0 Kehrtwenden | **3,38 m** (geradewegs durch die Wand) |
+| Koop zwei Clients (A / B) | 0 / 0 Eindringlinge, 0 / 0 Treffer, Stellen gleich (0,000 m) | A **1** Eindringling, **3 / 3** Treffer (Herzen 3 -> 1) |
+| Bildzeit 27 Kreaturen am Haus | Modul-Kollision 4,1 ms je Bild = **0,46 %** der Bildzeit (llvmpipe 0,89 s) | 0,27 % (push_out ohne Weg) |
+
+Grenzen: Kreaturen gehen auf dem Gelaende; ein Boden mehr als 0,3 m ueber dem Gelaende (Sockel am Hang) ist fuer sie eine Stufe,
+die sie nicht nehmen - ein Haus am Hang ist dann auch durch die offene Tuer zu. Im Hub gilt als Boden die Unterkante des
+Modulstapels; lokal das Gelaende (am Hang koennen Hub und Einzelspiel um diese Stufe abweichen).
+Bestehende Pruefungen: siehe Commit.
