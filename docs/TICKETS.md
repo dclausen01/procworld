@@ -8316,3 +8316,92 @@ Vermittler (`Input.parse_input_event`), dann **2 s echte Flugschritte**:
 **Zusatz aus #9 (sollte):** `glider_check.gd:105-112` baut den Aufbau von Hand nach
 (`pois.glider_drops`, `_spawn_drop`, `inv.items`) statt `place_carried()` zu benutzen —
 auf den echten Weg umstellen.
+
+
+## T213 — Modul-Identität als (Segment, uid) — Fehlerfamilie an der Wurzel schließen (Drittbefund #6)
+
+Dritter Fall derselben Familie: T196 (Heimatmodule auf der fremden Insel), T206 (fremde
+Module in der Heimat), jetzt das **Offline-Journal**, das baut und reißt, während der
+Archipel wechselt — und dabei im falschen Archipel landet. Ursache: die Segmentzugehörigkeit
+eines Moduls ist **implizit „das aktuelle Segment"**, nicht Teil seiner Identität.
+
+**Umbau (Struktur, nicht Flicken):**
+- Ein Modul wird über **(Segment, uid)** identifiziert. `uid` ist **je Segment** vergeben.
+- **Jede Operation trägt das Segment, in dem sie entstanden ist** — Bauen, Reißen,
+  Kisteninhalt, Türzustand, Wachstum, Honig. Das gilt lokal und im Journal.
+- Das Offline-Journal speichert das Segment **je Eintrag**; beim Nachspielen wird der
+  Eintrag in **seinem** Segment angewandt, nicht im gerade geladenen.
+- Der Hub führt Module je Segment unter demselben Schlüssel; `seg_modules.py` prüft
+  **(Segment, uid)** statt nur `uid`.
+- Spielstand: Module je Segment (wie bisher), aber mit Segment im Datensatz, damit ein
+  falsch einsortierter Satz **erkannt** statt nur verschoben werden kann.
+
+**Abnahme** `tools/segment_module_identity_check.sh`:
+- **Offline bauen während des Wechsels:** Bau in (0,0) wird bei laufendem Wechsel nach
+  (1,0) journalisiert → nach der Rückkehr steht er in **(0,0)**, in (1,0) **0** Module
+  (Zählung + Pixelprobe an drei Stellen).
+- **Offline reißen:** Abriss in (1,0) während des Wechsels → Modul ist in (1,0) weg,
+  in (0,0) unverändert (Gegenprobe).
+- **Gemischtes Journal:** ein Eintrag (0,0) und einer (1,0) in derselben Warteschlange →
+  jeder landet in seinem Segment, **kein** Eintrag doppelt.
+- **uid je Segment:** in beiden Segmenten wird `uid 1` vergeben, ohne Kollision im Hub;
+  `seg_modules.py` meldet **0** falsch einsortierte Module.
+- Bestehende Prüfungen bleiben grün: `segment_build_roundtrip_check`,
+  `segment_buildings_check`, `segments_check`, `save_heal_check`.
+- **Gegenprobe alter Stand:** derselbe Ablauf mit dem heutigen Code → Modul im falschen
+  Segment (Zahl im Bericht).
+
+## T214 — Hub absichern: Lahmlegung, Passwortraten, root (Drittbefund #7)
+
+Drei Befunde, in dieser Reihenfolge:
+1. **Ohne Passwort lahmlegbar** (öffentlich über den Funnel).
+2. **Passwort ungebremst ratbar.**
+3. **Units laufen als root.**
+
+**Behebung**
+- **Verbindungsgrenze je IP und je Welt** (z. B. 8 gleichzeitig, 30 Neuverbindungen je
+  Minute); wer darüber geht, bekommt eine **schnelle Abweisung**, keine Sperre anderer.
+- **Anmeldeversuche gebremst:** nach 5 Fehlversuchen je Welt und Minute **Verzögerung mit
+  wachsender Wartezeit** (0,5 s, 1 s, 2 s, 4 s …), nach 20 Fehlversuchen je Welt und
+  10 Minuten **kurze Sperre dieser Quelle**; erfolgreiche Anmeldung setzt zurück.
+- **Eigener Benutzer** (`procworld`) für beide Units, `NoNewPrivileges`,
+  `ProtectSystem=strict`, `ProtectHome=read-only`, `CapabilityBoundingSet=` leer,
+  `PrivateTmp`, nur `data/` schreibbar.
+- Nachrichtenlimit **vor** dem Parsen (Größe, Tiefe, Feldzahl).
+
+**Abnahme** `procworld-server/tools/t214_test.py`:
+- 1 000 Verbindungen/s für 30 s **ohne** Passwort: ein **angemeldeter** Client behält
+  Antwortzeit **< 200 ms** (Messung: Median und p95), Hub bleibt erreichbar.
+- 100 Rateversuche: nach dem 20. ist die Quelle **gesperrt**, ein richtiges Passwort
+  kommt erst nach Ablauf wieder durch; 5 Fehlversuche erzeugen **wachsende** Wartezeiten
+  (Messwerte).
+- `systemctl show procworld-hub -p User -p NoNewPrivileges -p ProtectSystem` zeigt
+  `User=procworld`, `NoNewPrivileges=yes`, `ProtectSystem=strict`; `id` im Prozess ist
+  **nicht** 0; Schreiben außerhalb `data/` schlägt fehl (Gegenprobe).
+- 100-MB-Nachricht und 1 Mio. Felder werden **vor** dem Parsen abgewiesen (Antwortzeit
+  < 1 s, Speicher unverändert ±10 %).
+
+## T215 — Hub: Statik blockiert alle, NaN/Infinity im Spielstand, Stand wächst unbegrenzt (Drittbefund #8)
+
+**Behebung**
+- **Statik nicht unter der Sperre rechnen:** O(n²)-Berechnung außerhalb des kritischen
+  Abschnitts (Momentaufnahme kopieren, rechnen, Ergebnis mit Versionsnummer
+  zurückschreiben; veraltete Ergebnisse verwerfen). Kein Client wartet auf die Statik
+  eines anderen.
+- **Werte prüfen, bevor sie in den Stand gehen:** `is_finite()` für jede Zahl,
+  Bereichsgrenzen je Feld; ungültige Module werden **abgewiesen** (Meldung an den
+  Absender), nicht gespeichert.
+- **Obergrenzen:** Module je Segment (z. B. 4 000), Kisteninhalt, Nachrichtengröße;
+  Überschreitung → Abweisung mit Grund.
+- `save.json` wird **atomar** geschrieben (temporäre Datei + `replace`), damit ein Absturz
+  mitten im Schreiben keinen halben Stand hinterlässt.
+
+**Abnahme** `procworld-server/tools/t215_test.py`:
+- Während ein Client die Statik auslöst: Antwortzeit eines zweiten Clients **p95 < 200 ms**
+  (Gegenprobe alter Stand: Zahl im Bericht).
+- Angriff mit `NaN`, `Infinity`, 1e308 und negativen Größen: `save.json` enthält danach
+  **0** nicht-endliche Werte, **0** Module außerhalb der Grenzen; der Angreifer bekommt
+  eine Abweisung, andere Clients merken nichts.
+- 10 Minuten Müll-Anmeldungen: Stand-Größe wächst **≤ 5 %** (Byte vorher/nachher).
+- Absturz beim Schreiben (Prozess mitten im Schreiben beendet): `save.json` ist entweder
+  alt oder neu, **nie** halb (drei Versuche).
