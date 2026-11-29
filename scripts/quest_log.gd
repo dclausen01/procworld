@@ -90,14 +90,18 @@ func restore(d: Dictionary) -> bool:
 ## Fundstueck vor dem Schritt hatte, bleibt nicht haengen (sonst waere der Quest unloesbar, sobald alle Ruinen entdeckt sind).
 static func wire(log: QuestLog, gathering: Gathering, builder: Builder, pois: Pois) -> void:
 	if pois != null:
+		# T211: das Lambda haengt am eigenen Signal des Logs - mit einem starken Verweis auf `log` hielte sich das RefCounted selbst am Leben
+		# (Zyklus Log -> Verbindung -> Lambda -> Log; je Welt ein QuestLog nie freigegeben). Daher nur ein schwacher Verweis.
+		var wlog: WeakRef = weakref(log)
 		var catch_up := func() -> void:
-			while not log.done:
-				var st := log.current()
+			var lg := wlog.get_ref() as QuestLog
+			while lg != null and not lg.done:
+				var st: Dictionary = lg.current()
 				var progressed := false
 				if st["on"] == &"discover" and not pois.discovered_ids.is_empty():
-					progressed = log.notify({"on": &"discover", "poi": &"ruin"})
+					progressed = lg.notify({"on": &"discover", "poi": &"ruin"})
 				elif st["on"] == &"loot" and not pois.funde.is_empty():
-					progressed = log.notify({"on": &"loot", "fund": pois.funde.keys()[0]})
+					progressed = lg.notify({"on": &"loot", "fund": pois.funde.keys()[0]})
 				if not progressed:
 					break
 		log.step_done.connect(func(_i): catch_up.call())

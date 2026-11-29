@@ -5,132 +5,151 @@ extends SceneTree
 
 var failures: Array[String] = []
 
-func _initialize() -> void:
-	_test_determinism()
-	_test_sea_fraction()
-	_test_max_height()
-	_test_height_at_matches_grid()
-	_test_lakes_count()
-	_test_lakes_not_above_land()
-	_test_lakes_deterministic()
-	_test_player_drop()
-	_test_player_walk()
-	_test_player_water_slows()
-	_test_player_jump()
-	_test_player_slope_limit()
-	_test_player_swims()
-	_test_time_of_day()
-	_test_vegetation()
-	_test_gait()
-	_test_swim_feel()
-	_test_tree_collision()
-	_test_tree_mesh_closed()
-	_test_near_grass()
-	_test_gathering()
-	_test_light_basis()
-	_test_builder()
-	_test_roof_rules()
-	_test_recipes()
-	_test_statics()
-	_test_walkable_builds()
-	_test_alignment()
-	_test_variance()
-	_test_door_in_wall()
-	_test_clusters()
-	_test_roof_rotation()
-	_test_roof_orient()
-	_test_wind_material()
-	_test_savegame_roundtrip()
-	_test_savegame_reject()
-	_test_seed_parse()
-	_test_sfx_waveforms()
-	_test_step_grass_soft()
-	_test_floor_clears_grass()
-	_test_furniture()
-	_test_lights()
-	_test_floor_clips()
-	_test_season_switch_cover()
-	_test_carpenter_branch()
-	_test_t91_legacy_stock()
-	_test_bed()
-	_test_explore()
-	_test_flower_patches()
-	_test_boat()
-	_test_seasonal_materials()
-	_test_gentle_terrain()
-	_test_world_edge()
-	_test_lake_edge()
-	_test_hand_view_shader()
-	await _test_map_live_marker()
-	_test_segment_seeds()
-	_test_round_peaks()
-	await _test_special_hud()
-	await _test_boat_carry()
-	_test_ceiling()
-	_test_variety()
-	_test_door_press()
-	_test_bevel()
-	await _test_climbing()
-	await _test_wax_seasons()
-	_test_walltorch()
-	await _test_window()
-	await _test_t92_panel_layout()
-	_test_t87_chunks()
-	_test_t88_archipelago()
-	_test_t88_parscatter()
-	_test_t88_far_precision()
-	_test_t93_stable_keys()
-	_test_t93_tiles()
-	_test_t93_lazy_field()
-	_test_t95_big_world_save()
-	_test_wildlife()
-	_test_animal_motion()
-	await _test_hand_tool()
-	await _test_lantern()
-	await _test_tool_swimming()
-	await _test_creatures()
-	_test_creature_attack()
-	_test_weather()
-	_test_snow_vegetation()
-	_test_seasons()
-	_test_debug_panel()
-	_test_clouds()
-	_test_rain_cover()
-	await _test_crosshair()
-	_test_piece_material()
-	_test_sfx_wind()
-	_test_feedback_logic()
-	_test_harvest_signal()
-	_test_photo()
-	_test_photo_home()
-	_test_ruins_placement()
-	_test_ruins_walls()
-	_test_landmarks()
-	_test_fund_segments()
-	_test_landmark_loot()
-	_test_ruins_mesh()
-	_test_ruins_clear_vegetation()
-	_test_flowers()
-	_test_far_nodes_visible()
-	_test_quest_log()
-	_test_quest_text_compass()
+## T211: Reihenfolge der Tests (unveraendert). Jeder Test baut seine Systeme (Gelaende, Spieler, Builder, Vegetation ...) mit .new() ausserhalb des
+## Szenenbaums; vorher gab sie niemand frei - am Ende standen ~7600 verwaiste Knoten, 23 Skripte/Shader "still in use" und die Rendering-Warnungen
+## "Leaked instance dependency". Dazu liessen einige Tests Knoten unter root haengen (GameUi, Builder mit Kamera), die in allen folgenden Tests weiter
+## _process liefen und auf die Systeme ihres Tests zeigten. Regel: was ein Test erzeugt - ausserhalb des Baums oder unter root -, gehoert dem Test und
+## wird nach ihm freigegeben (_release).
+const TESTS: Array[StringName] = [
+	&"_test_determinism",
+	&"_test_sea_fraction",
+	&"_test_max_height",
+	&"_test_height_at_matches_grid",
+	&"_test_lakes_count",
+	&"_test_lakes_not_above_land",
+	&"_test_lakes_deterministic",
+	&"_test_player_drop",
+	&"_test_player_walk",
+	&"_test_player_water_slows",
+	&"_test_player_jump",
+	&"_test_player_slope_limit",
+	&"_test_player_swims",
+	&"_test_time_of_day",
+	&"_test_vegetation",
+	&"_test_gait",
+	&"_test_swim_feel",
+	&"_test_tree_collision",
+	&"_test_tree_mesh_closed",
+	&"_test_near_grass",
+	&"_test_gathering",
+	&"_test_light_basis",
+	&"_test_builder",
+	&"_test_roof_rules",
+	&"_test_recipes",
+	&"_test_statics",
+	&"_test_walkable_builds",
+	&"_test_alignment",
+	&"_test_variance",
+	&"_test_door_in_wall",
+	&"_test_clusters",
+	&"_test_roof_rotation",
+	&"_test_roof_orient",
+	&"_test_wind_material",
+	&"_test_savegame_roundtrip",
+	&"_test_savegame_reject",
+	&"_test_seed_parse",
+	&"_test_sfx_waveforms",
+	&"_test_step_grass_soft",
+	&"_test_floor_clears_grass",
+	&"_test_furniture",
+	&"_test_lights",
+	&"_test_floor_clips",
+	&"_test_season_switch_cover",
+	&"_test_carpenter_branch",
+	&"_test_t91_legacy_stock",
+	&"_test_bed",
+	&"_test_explore",
+	&"_test_flower_patches",
+	&"_test_boat",
+	&"_test_seasonal_materials",
+	&"_test_gentle_terrain",
+	&"_test_world_edge",
+	&"_test_lake_edge",
+	&"_test_hand_view_shader",
+	&"_test_map_live_marker",
+	&"_test_segment_seeds",
+	&"_test_round_peaks",
+	&"_test_special_hud",
+	&"_test_boat_carry",
+	&"_test_ceiling",
+	&"_test_variety",
+	&"_test_door_press",
+	&"_test_bevel",
+	&"_test_climbing",
+	&"_test_wax_seasons",
+	&"_test_walltorch",
+	&"_test_window",
+	&"_test_t92_panel_layout",
+	&"_test_t87_chunks",
+	&"_test_t88_archipelago",
+	&"_test_t88_parscatter",
+	&"_test_t88_far_precision",
+	&"_test_t93_stable_keys",
+	&"_test_t93_tiles",
+	&"_test_t93_lazy_field",
+	&"_test_t95_big_world_save",
+	&"_test_wildlife",
+	&"_test_animal_motion",
+	&"_test_hand_tool",
+	&"_test_lantern",
+	&"_test_tool_swimming",
+	&"_test_creatures",
+	&"_test_creature_attack",
+	&"_test_weather",
+	&"_test_snow_vegetation",
+	&"_test_seasons",
+	&"_test_debug_panel",
+	&"_test_clouds",
+	&"_test_rain_cover",
+	&"_test_crosshair",
+	&"_test_piece_material",
+	&"_test_sfx_wind",
+	&"_test_feedback_logic",
+	&"_test_harvest_signal",
+	&"_test_photo",
+	&"_test_photo_home",
+	&"_test_ruins_placement",
+	&"_test_ruins_walls",
+	&"_test_landmarks",
+	&"_test_fund_segments",
+	&"_test_landmark_loot",
+	&"_test_ruins_mesh",
+	&"_test_ruins_clear_vegetation",
+	&"_test_flowers",
+	&"_test_far_nodes_visible",
+	&"_test_quest_log",
+	&"_test_quest_text_compass",
 	# Eingabetests brauchen Nodes im Baum: erst nach dem ersten Frame (root ist in _initialize noch nicht im Baum).
-	await _test_remove_input()
-	await _test_ui_input()
-	await _test_ruins_collision_input()
-	await _test_doorleaf_input()
-	_test_doorleaf_savegame()
-	_test_unlocks_logic()
-	await _test_workbench_input()
-	_test_workbench_savegame()
-	_test_fundstufe_logic()
-	await _test_fundstufe_input()
-	_test_fundstufe_savegame()
-	await _test_techtree_input()
-	await _test_pois_loot_input()
-	await _test_quest_end_to_end()
-	await _test_quest_no_dead_end_wrapper()
-	_test_savegame_v2()
+	&"_test_remove_input",
+	&"_test_ui_input",
+	&"_test_ruins_collision_input",
+	&"_test_doorleaf_input",
+	&"_test_doorleaf_savegame",
+	&"_test_unlocks_logic",
+	&"_test_workbench_input",
+	&"_test_workbench_savegame",
+	&"_test_fundstufe_logic",
+	&"_test_fundstufe_input",
+	&"_test_fundstufe_savegame",
+	&"_test_techtree_input",
+	&"_test_pois_loot_input",
+	&"_test_quest_end_to_end",
+	&"_test_quest_no_dead_end_wrapper",
+	&"_test_savegame_v2",
+]
+
+func _initialize() -> void:
+	var released := 0
+	for t: StringName in TESTS:
+		var before := {}
+		for id in Node.get_orphan_node_ids():
+			before[id] = true
+		var kids := {}
+		for c in root.get_children(true):
+			kids[c.get_instance_id()] = true
+		await call(t)
+		released += _release(before, kids)
+	print("INFO T211: nach den Tests freigegeben: %d verwaiste Knoten (Wurzeln samt Kindern), uebrig %d" % [released, Node.get_orphan_node_ids().size()])
 	if failures.is_empty():
 		print("TESTS OK")
 		quit(0)
@@ -138,6 +157,26 @@ func _initialize() -> void:
 		for f in failures:
 			printerr("FAIL: ", f)
 		quit(1)
+
+## T211: Knoten freigeben, die waehrend eines Tests entstanden sind: erst die neuen Kinder von root (nicht in `kids`), dann die neuen verwaisten Wurzeln
+## (nicht in `before`, ohne Elternknoten) - free() nimmt die Kinder mit. Gibt die Zahl der freigegebenen Knoten (samt Kindern) zurueck.
+func _release(before: Dictionary, kids: Dictionary) -> int:
+	var n := 0
+	for c in root.get_children(true):
+		if kids.has(c.get_instance_id()):
+			continue
+		n += 1 + c.find_children("*", "", true, false).size()
+		root.remove_child(c)
+		c.free()
+	for id in Node.get_orphan_node_ids():
+		if before.has(id):
+			continue
+		var o := instance_from_id(id) as Node
+		if o == null or o.get_parent() != null:
+			continue
+		n += 1 + o.find_children("*", "", true, false).size()
+		o.free()
+	return n
 
 func _expect(cond: bool, msg: String) -> void:
 	if not cond:

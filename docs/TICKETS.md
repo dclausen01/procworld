@@ -8279,6 +8279,46 @@ als wachsenden Speicher.
 - Abnahme: Abschluss der vollen Prüfkette mit **0** Ressourcen-Resten; `test.sh` weiter
   `TESTS OK`; Bildzeit unverändert (±2 %).
 
+### T211 — erledigt (30.11.2026): 0 Ressourcen-Reste beim Abschluss
+
+Eingegrenzt mit `--verbose` und einer Zählung der verwaisten Knoten (`Performance.OBJECT_ORPHAN_NODE_COUNT`) nach jedem der
+124 Tests in `tests/run_tests.gd`. Gefunden wurden drei Ursachen:
+
+1. **Testgerüst, Knoten außerhalb des Baums.** Fast jeder Test baut seine Systeme mit `.new()` außerhalb des Szenenbaums (Gelände
+   samt Chunks, Spieler, Kamera, Builder, Vegetation, Blumen …) und gab sie nie frei.
+   - Ein Test mit nur einem Gelände hinterließ +28 Knoten, `_test_landmarks` +224.
+   - Am Ende waren es rund **7 600 verwaiste Knoten** (18 431 Objekte, davon 4 984 MeshInstance3D, 1 526 MultiMeshInstance3D und
+     110 Spieler).
+   - Daran hingen die **23 Skripte/Shader „still in use“**. Die 5 029 Warnungen „Leaked instance dependency“ kamen von
+     Rendering-Instanzen, deren Knoten nie freigegeben wurden.
+2. **Testgerüst, Knoten unter `root`.** Einige Tests ließen Knoten unter `root` hängen (GameUi, Builder mit Kamera). Diese liefen in
+   allen folgenden Tests mit `_process` weiter und zeigten auf die Systeme ihres Tests.
+   - Sichtbar wurde das erst, als 1. behoben war: Absturz in `Builder.raycast` und Zugriffe auf „previously freed“.
+3. **Spielcode, `QuestLog.wire`** (`scripts/quest_log.gd`).
+   - Ursache: Das Lambda am eigenen Signal `step_done` hielt `log` stark fest. So entstand der Zyklus Log → Verbindung → Lambda →
+     Log, und ein `QuestLog` je Welt wurde nie freigegeben. Im Spiel ist das ein echter, kleiner Leck je Welt.
+   - Behebung: Das Lambda hält jetzt nur noch einen schwachen Verweis (`weakref`).
+
+Behebung des Testgerüsts:
+- Eine Regel statt einzelner `free()`-Aufrufe: Was ein Test erzeugt, außerhalb des Baums oder unter `root`, gehört dem Test und
+  wird nach ihm freigegeben.
+- `_initialize` läuft über die unveränderte Testliste `TESTS`. Vorher merkt es sich die verwaisten Knoten und die Kinder von
+  `root`; danach gibt `_release` genau die neuen frei.
+- Bericht: `INFO T211: nach den Tests freigegeben: 11787 verwaiste Knoten (Wurzeln samt Kindern), uebrig 0`.
+
+Abnahme:
+- **Abschluss mit `--verbose`:** 0 Ressourcen „still in use“, 0 geleakte ObjectDB-Instanzen, 0 „Leaked instance dependency“,
+  0 PagedAllocator-Reste.
+- **`tools/test.sh`:** `TESTS OK`; keine Prüfung abgeschwächt, die Tests selbst sind unverändert.
+- **Gegenprobe:** `quest_log.gd` aus HEAD (ohne den `weakref`-Fix) gibt rot aus: `4 ObjectDB instances were leaked`,
+  `1 resources still in use` (`quest_log.gd`).
+- **Bildzeit** (Welt klein, llvmpipe, Median aus 40 Bildern je Lauf): A = `quest_log.gd` aus HEAD, B = mit Fix, 12 Paare im Wechsel
+  ABBA.
+  - Gemessen wurde erst, als 60 s lang kein fremder Godot-Lauf aktiv war; die T212-Sitzung lief zeitweise parallel.
+  - Ergebnis: Median A **819,8 ms**, B **815,1 ms** (**−0,57 %**), Mittel +0,08 %, Median der Paardifferenzen −1,23 %; einzelne
+    Paare streuen zwischen −3,4 und +11,1 % (Rauschen).
+  - Das Testgerüst läuft im Spiel nicht mit. `QuestLog.wire` läuft einmal beim Weltstart, nicht je Bild.
+
 
 ## T212 — Flug startet nicht: Sofortlandung beim Start (Drittprüfung #9, bestätigt)
 
