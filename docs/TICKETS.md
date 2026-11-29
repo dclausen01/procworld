@@ -8647,3 +8647,30 @@ Auslegung.
   „Hang zu flach in Flugrichtung" **2,5 s** lang.
 - `glider_check`, `glider_control_check`, `glide_start_check` bleiben grün; T140-Zahlen
   unverändert (**8,002 / 12,003 / 40,00 / 30,00**).
+
+
+## T218 — Fallschaden ab 10 m (Dennis, 29.11.2026)
+
+Bisher gibt es **keinen** Fallschaden (siehe Korrektur in T216). Jetzt bewusst und klein:
+- **Unter 10 m: kein Schaden.** Hüpfen, Treppen, kleine Absätze, das Treppenloch — alles
+  folgenlos.
+- **Ab 10 m Fallhöhe: ein Viertelherz**, einmal je Sturz (keine Staffelung, kein Deckel
+  nötig — bei dieser Schwelle wird er nie erreicht).
+- **Roter Flash wie bei einem Gegnertreffer** (T183: gleiche Deckkraft, gleiche Dauer),
+  danach 0 Pixel.
+- **Wasser:** kein Schaden (Sprung von der Klippe ins Meer bleibt eine Heldentat).
+- **Gleiten:** kein Schaden, solange der Drache fliegt; ein **Absturz** (zu steil, `crashed`)
+  kostet **1 Herz** — wie besprochen.
+- **Leiter (T216)** und Sitzen sind kein Fall.
+- Eis zählt als Boden (Schaden wie auf Land).
+
+**Abnahme** `tools/fall_damage_check.sh`:
+- Fall **9,9 m** → Herzen unverändert (**0** Viertel), Flash **0 Pixel**.
+- Fall **10,2 m** → **genau 1 Viertel** abgezogen, Flash vorhanden (**≥ 99 %** Rot während
+  des Treffers, nach **200 ms 0 %** — gleiche Werte wie T183), Herzen im HUD stimmen.
+- Fall **30 m** → **1 Viertel**, nicht mehr (keine Staffelung).
+- Sprung ins **Wasser** aus 30 m → **0** Schaden; **Gleiten** bis zur Landung → **0**;
+  **Absturz** mit dem Drachen → **1 Herz**, Flash wie oben.
+- **Gegenprobe alter Stand:** 30 m Fall → **0** Schaden (die Prüfung muss ohne den Umbau
+  rot sein).
+- Kein Schaden beim Klettern an der Leiter (2,6 m) und beim Aufstehen vom Stuhl.
