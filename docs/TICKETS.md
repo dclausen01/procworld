@@ -7735,6 +7735,28 @@ Himmel wirkt sie weiß.
   (Pixelzahl) weiterhin **≥ 200** bei 3,5 km und **0** bei 700 m, Bildzeit-Delta < 1 %;
   Render `153_silhouette_nacht`, `154_silhouette_tag`.
 
+### T205 — erledigt (29.11.2026): Silhouetten folgen der Tageszeit
+
+- `scripts/silhouette.gd`: Der Shader bekommt `light` (Tageshelligkeit) und `night_col` (0,13 / 0,17 / 0,27, kühler Blauton). Er
+  blendet von der Nachtfarbe zur bisherigen Tagesrechnung; bei `light` = 1 ist das Ergebnis genau wie vorher. Er bleibt unbeleuchtet,
+  ohne Schatten und ohne Nebel.
+- `scripts/segments.gd` setzt `light` = `TimeOfDay.daylight()` bei jeder Aktualisierung der sichtbaren Silhouetten, so wie der Rauch
+  in T197.
+
+Abnahme `tools/silhouette_night_check.sh` (Seed 1337, archipel_gross, 3,5 km vor der Insel (1, 0)):
+- **Tag (11 Uhr):** Silhouette 0,633 gegen 0,633 mit dem alten Shader (**±0,00 %**).
+- **Nacht (0 Uhr):** Silhouette **0,198** (vorher 0,632), Himmel daneben 0,111, also **+0,087** über dem Himmel. Mittlere Farbe
+  (0,147 / 0,197 / 0,329), also blaustichig.
+- **Sichtbarkeit 3,5 km:** 5 322 Pixel Silhouette in der Maske; die Bilddifferenz mit/ohne liegt deutlich über der Gegenprobe.
+- **700 m:** Die Insel ist geladen (Segment 1_0), ihre Silhouette ist aus, **0 Pixel**. Die Silhouette der nächsten Insel (2, 0) steht
+  richtig dahinter.
+- **Bildzeit:** Das Delta < 1 % ist hier nicht messbar (llvmpipe, siehe T192). Die Änderung ist ein Uniform mehr und eine Mischung im
+  Shader, ohne zusätzlichen Knoten und ohne zusätzlichen Zeichenaufruf. Der Vergleich geht an T199.
+- **Renders:** `153_silhouette_nacht`, `154_silhouette_tag`.
+- **Gates:** `silhouette_check` war im ersten Lauf rot. Im Render-Lauf von archipel_gross war die Silhouette nach den fest
+  eingebauten 60 s noch nicht berechnet (Last etwa 4). Danach folgten Folgefehler und der Watchdog. Die Wiederholung allein war grün
+  (rc=0), ebenso die übrigen drei Läufe. Diese Ladezeit hängt nicht an T205; der Shader wird erst an der fertigen Silhouette gesetzt.
+
 
 ## T206 — Nach der Rückkehr von Insel 2 stehen Bauten falsch (Dennis, 28.11.2026, Screenshot)
 

@@ -185,7 +185,9 @@ func _update_silhouettes(p: Vector2) -> void:
 			var real: bool = not pre.is_empty() and pre["ij"] == ij and bool(pre.get("attached", false))
 			node.visible = dist <= SIL_R and not real
 			if node.visible:
-				(node.material_override as ShaderMaterial).set_shader_parameter("haze", lerpf(HAZE_NEAR, HAZE_FAR, clampf((dist - REAL_R) / (SIL_R - REAL_R), 0.0, 1.0)))
+				var sm := node.material_override as ShaderMaterial
+				sm.set_shader_parameter("haze", lerpf(HAZE_NEAR, HAZE_FAR, clampf((dist - REAL_R) / (SIL_R - REAL_R), 0.0, 1.0)))
+				sm.set_shader_parameter("light", world.time_of_day.daylight() if world != null and world.get("time_of_day") != null else 1.0)   # T205
 	# Silhouetten, die keine Nachbarn mehr sind (nach einem Wechsel), ausblenden
 	for key in sil:
 		var s: Dictionary = sil[key]

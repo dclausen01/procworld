@@ -7,6 +7,8 @@ extends RefCounted
 ## Farben als source_color (sRGB): ein nacktes vec3 an ALBEDO gilt als linear und erschien fast himmelhell.
 ## Material: unbeleuchtet und ohne Tiefennebel (der Nebel endet bei 700 m und wuerde eine Insel in 3,5 km ganz schlucken); ein blasser Dunstton, der mit `haze`
 ## zur Uebergabe an die echte Kueste (1,2 km, dort ~95 % Nebel) in den Nebelton uebergeht.
+## T205: Unbeleuchtet wusste sie nichts von der Tageszeit und stand nachts fast weiss vor dem dunklen Himmel. `light` (Tageshelligkeit, wie der Rauch T197)
+## blendet zum kuehlen Nachtton `night_col`; am Tag (light = 1) rechnet der Shader genau wie vorher.
 const GRID := 32
 const SINK := 6.0
 
@@ -73,9 +75,13 @@ render_mode unshaded, fog_disabled, cull_disabled, shadows_disabled;
 uniform vec3 far_col : source_color = vec3(0.40, 0.46, 0.55);
 uniform vec3 haze_col : source_color = vec3(0.66, 0.73, 0.81);
 uniform float haze = 0.0;
+uniform float light = 1.0;   // T205: Tageshelligkeit (TimeOfDay.daylight); 1 = Tag wie bisher
+uniform vec3 night_col : source_color = vec3(0.13, 0.17, 0.27);   // T205: kuehler Nachtton (Luftperspektive), knapp ueber dem Nachthimmel
 void fragment() {
 	vec3 c = mix(far_col, far_col * 0.86, COLOR.r);
-	ALBEDO = mix(c, haze_col, haze);
+	vec3 day = mix(c, haze_col, haze);
+	vec3 night = night_col * mix(1.0, 0.86, COLOR.r);
+	ALBEDO = mix(night, day, light);
 }
 """
 	var m := ShaderMaterial.new()
