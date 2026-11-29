@@ -8261,3 +8261,20 @@ Erwartungsänderungen, bewusst wegen T210:
 - 1. Lauf 2,36 %, 2. Lauf 1,74 % bei einer Grenze von 1 %.
 - Die Gegenprobe ohne Änderung schwankt im selben Lauf um 2,83 %, die Messung ist also Rauschen (T192-Nachtrag 3, T199).
 - Die Prüfung war schon vor T199 mit rc=1 rot.
+
+
+## T211 — Godot meldet beim Beenden 23 nicht freigegebene Ressourcen
+
+Beim Abschluss der Prüfkette steht `ERROR: 23 resources still in use at exit` und
+entsprechende `Leaked instance dependency`-Warnungen. Die Prüfungen sind grün, aber ein
+solcher Hinweis kann einen **echten** Leak verdecken — und beim Spielen merkt man ihn erst
+als wachsenden Speicher.
+
+- Ursache finden: Welche Prüfung oder welcher Systemteil lässt Knoten/Ressourcen liegen
+  (mit `--verbose` eingrenzen)?
+- Aufräumen, so dass der Abschluss **0** nicht freigegebene Ressourcen meldet; keine
+  Prüfung darf dafür abgeschwächt werden.
+- **Kein** Abschalten der Warnung, kein `queue_free()`-Streuen ohne Ursache: erst benennen,
+  dann beheben.
+- Abnahme: Abschluss der vollen Prüfkette mit **0** Ressourcen-Resten; `test.sh` weiter
+  `TESTS OK`; Bildzeit unverändert (±2 %).
