@@ -196,8 +196,12 @@ func glide_steer_mouse(rel: Vector2) -> void:
 static func glide_sink_rate(v: float) -> float:
 	return 1.5 + (v - GLIDE_SPEED) * 0.1 if v >= GLIDE_SPEED else 1.5 - (GLIDE_SPEED - v) * 0.075
 
-func start_glide() -> void:
+var glide_grace := 0.0           ## T212: verbleibende Startphase (s): keine Landung, nicht unter das Gelaende
+
+## grace: Startphase ohne Landung (T212, nur der Start vom liegenden Drachen); Fluege aus der Hoehe (Pruefungen) starten ohne.
+func start_glide(grace := 0.0) -> void:
 	gliding = true
+	glide_grace = grace
 	glide_heading = yaw
 	glide_speed = GLIDE_SPEED
 	velocity = Vector3.ZERO
@@ -224,6 +228,10 @@ func _step_glide(delta: float, move: Vector2) -> void:
 	position.y -= glide_sink * delta
 	velocity = Vector3(step.x, -glide_sink * delta, step.y) / maxf(delta, 1e-6)
 	var ground := terrain.height_at(position.x, position.z)
+	if glide_grace > 0.0:   # T212: Startphase - nicht landen, aber auch nicht durch das Gelaende tauchen
+		glide_grace -= delta
+		position.y = maxf(position.y, ground + 0.05)
+		return
 	if position.y <= ground + 0.05:
 		var slope := Vector2(terrain.height_at(position.x + 2.0, position.z) - terrain.height_at(position.x - 2.0, position.z), terrain.height_at(position.x, position.z + 2.0) - terrain.height_at(position.x, position.z - 2.0)).length() / 4.0
 		var kind := &"landed"

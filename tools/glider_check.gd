@@ -37,6 +37,17 @@ func begin_flight_at(pos: Vector3, yaw := 0.0) -> void:
 	p.rotation.y = yaw
 	p.start_glide()
 
+## Drachen aus dem Gepaeck auslegen (Tab - Auslegen): Spieler auf pos, die erste von 8 Blickrichtungen, in der place_carried gelingt.
+func lay_ahead(pos: Vector3) -> bool:
+	var p: PlayerController = w.player
+	for k in 8:
+		p.position = pos
+		p.yaw = TAU * k / 8.0
+		p.rotation.y = p.yaw
+		if w.glider.place_carried():
+			return true
+	return false
+
 func circumradius(a: Vector2, b: Vector2, c: Vector2) -> float:
 	var ab := a.distance_to(b)
 	var bc := b.distance_to(c)
@@ -100,19 +111,29 @@ func _initialize() -> void:
 	var tap := func(s: String): msgs.append(s)
 	w.glider.notice.connect(tap)
 	# T207: gestartet wird am ausgelegten Drachen (wie beim Boot), nicht mehr aus dem Gepaeck
+	# T212 (#9): ausgelegt wird ueber den echten Weg (place_carried, 1,5 m voraus), nicht von Hand in pois.glider_drops
 	var none: bool = w.glider.try_start()
-	w.glider.pois.glider_drops.append(flat)
-	w.glider._spawn_drop(flat)
+	var laid_flat := lay_ahead(flat)
 	var used: bool = w.glider.try_start()
-	check("Start vom Flachland (%.1f m ueber der Umgebung) am ausgelegten Drachen: 'Zu niedrig zum Starten', er bleibt liegen; ohne liegenden Drachen tut E nichts" % h_flat, not none and used and not p.gliding and w.glider._drops.size() == 1 and "Zu niedrig zum Starten" in msgs, str(msgs))
-	inv.items[&"drachen"] = 0
-	w.glider.pick_index(0)   # den flachen wieder aufnehmen
-	inv.items[&"drachen"] = 0
-	w.glider.pois.glider_drops.append(peak)
-	w.glider._spawn_drop(peak)
-	p.position = peak
+	check("Start vom Flachland (%.1f m ueber der Umgebung) am ausgelegten Drachen: 'Hang zu flach in Flugrichtung', er bleibt liegen; ohne liegenden Drachen tut E nichts" % h_flat, laid_flat and not none and used and not p.gliding and w.glider._drops.size() == 1 and Glider.TOO_FLAT in msgs, str(msgs))
+	w.glider.pick_index(0)   # den flachen wieder aufnehmen (Gepaeck 1)
+	# Am Gipfel selbst ist es in allen 8 Richtungen steiler als 25 Grad ("Hier nicht auslegbar"): naechster auslegbarer Platz am Gipfel (Spirale bis 60 m)
+	var laid_peak := false
+	var top := peak
+	for rad_t in range(0, 61, 3):
+		for k in 12:
+			var q := Vector3(peak.x + cos(TAU * k / 12.0) * rad_t, 0, peak.z + sin(TAU * k / 12.0) * rad_t)
+			q.y = w.terrain.height_at(q.x, q.z)
+			if w.glider.height_over_surroundings(q) >= Glider.MIN_HEIGHT and lay_ahead(q):
+				top = q
+				laid_peak = true
+				break
+		if laid_peak:
+			break
+	var h_top: float = w.glider.height_over_surroundings(top)
+	print("INFO Start am Gipfel: ausgelegt %s, %.0f m vom Gipfel, %.1f m ueber der Umgebung" % [str(laid_peak), Vector2(top.x - peak.x, top.z - peak.z).length(), h_top])
 	w.glider.try_start()
-	check("Start vom Gipfel (%.0f m ueber der Umgebung) am liegenden Drachen gelingt, er liegt danach nicht mehr" % h_peak, p.gliding and w.glider._drops.is_empty() and inv.count(&"drachen") == 0, "")
+	check("Start am Gipfel (%.0f m ueber der Umgebung) am ausgelegten Drachen gelingt, er liegt danach nicht mehr" % h_top, laid_peak and p.gliding and w.glider._drops.is_empty() and inv.count(&"drachen") == 0, "")
 	w.glider.notice.disconnect(tap)
 	# --- Gleitzahl 8 ohne Windstein ---
 	begin_flight_at(peak + Vector3(0, 0, 0))

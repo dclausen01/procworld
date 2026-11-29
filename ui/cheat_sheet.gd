@@ -123,7 +123,7 @@ const MESSAGES := [
 	{"match": "Drachen aufgenommen", "text": "Der Flugdrachen ist im Gepaeck (Tab - Gepaeck - Auslegen legt ihn wieder hin)."},
 	{"match": "Drachen ausgelegt", "text": "Der Flugdrachen liegt 1,5 m vor dir; Shift+E nimmt ihn wieder auf."},
 	{"match": "Hier nicht auslegbar", "text": "Im Wasser und an Haengen ueber 25 Grad laesst sich der Flugdrachen nicht auslegen."},
-	{"match": "Zu niedrig zum Starten", "text": "Flugdrachen starten nur von einer Anhoehe."},
+	{"match": "Hang zu flach in Flugrichtung", "text": "Flugdrachen starten nur talwaerts: in Blickrichtung mindestens 4 m Gefaelle auf 25 m. Dreh dich zum Hang hin."},
 	{"match": "Flug:", "text": "Im Gleitflug: A/D kurven, W schneller, S bremsen."},
 	{"match": "Gelandet", "text": "Gelandet; Shift+E nimmt den Drachen auf."},
 	{"match": "Auf dem Wasser gelandet", "text": "Der Drachen treibt; Shift+E nimmt ihn auf."},

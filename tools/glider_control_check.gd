@@ -67,7 +67,7 @@ func flat_spot(from: Vector2) -> Vector3:
 		for k in 24:
 			var q := from + Vector2.from_angle(TAU * k / 24.0) * r
 			var h: float = w.terrain.height_at(q.x, q.y)
-			if h > w.terrain.water_level + 2.0 and not g.can_start(Vector3(q.x, h, q.y)):
+			if h > w.terrain.water_level + 2.0 and not g.can_start(Vector3(q.x, h, q.y), 0.0):
 				var ok := true
 				for d in [Vector2(3, 0), Vector2(-3, 0), Vector2(0, 3), Vector2(0, -3)]:
 					if absf(w.terrain.height_at(q.x + d.x, q.y + d.y) - h) > 0.4:
@@ -91,7 +91,7 @@ func launch_spot() -> Vector3:
 			a.y = w.terrain.height_at(a.x, a.z)
 			var gx: float = w.terrain.height_at(a.x + 0.5, a.z) - w.terrain.height_at(a.x - 0.5, a.z)
 			var gz: float = w.terrain.height_at(a.x, a.z + 0.5) - w.terrain.height_at(a.x, a.z - 0.5)
-			if g.can_start(a) and Vector2(gx, gz).length() <= Glider.PLACE_MAX_SLOPE * 0.8 and w.terrain.above_water_at(a.x, a.z) > 1.0:
+			if g.can_start(a, 0.0) and Vector2(gx, gz).length() <= Glider.PLACE_MAX_SLOPE * 0.8 and w.terrain.above_water_at(a.x, a.z) > 1.0:
 				return Vector3(q.x, h, q.y)
 	return Vector3.INF
 
@@ -141,7 +141,7 @@ func _initialize() -> void:
 	print("METRIC Auslegen: %s, Drache %.2f m voraus, Gepaeck %d; Blick auf den Drachen: '%s' (%d Pixel); E im Flachland -> %s, fliegt %s, liegend %d" % [str(laid), ahead, inv.count(Glider.ITEM), h1["text"], h1["px"], str(msgs), str(p.gliding), g._drops.size()])
 	check("Auslegen: 1 Figur 1,5 m voraus, Gepaeck 0", laid and g._drops.size() == 1 and absf(ahead - Glider.PLACE_AHEAD) < 0.05 and inv.count(Glider.ITEM) == 0, "%.2f m" % ahead)
 	check("Blick auf den liegenden Drachen: Hinweis 'E — Losfliegen' (>= 200 Pixel)", String(h1["text"]).begins_with("E — Losfliegen") and h1["px"] >= 200, "%s / %d px" % [h1["text"], h1["px"]])
-	check("E am liegenden Drachen im Flachland: 'Zu niedrig zum Starten', kein Flug, er bleibt liegen", e1 and "Zu niedrig zum Starten" in msgs and not p.gliding and g._drops.size() == 1, str(msgs))
+	check("E am liegenden Drachen im Flachland: 'Hang zu flach in Flugrichtung', kein Flug, er bleibt liegen", e1 and Glider.TOO_FLAT in msgs and not p.gliding and g._drops.size() == 1, str(msgs))
 	# ---------------- Pony im Blick: Hinweis nennt das Pony
 	if not w.ponies.list.is_empty():
 		var pp := fs + Vector3(1.4, 0, 1.4)
