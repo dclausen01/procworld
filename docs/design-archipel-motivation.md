@@ -106,3 +106,45 @@ Nicht auf der Heimatinsel. Sondern auf einer der ferneren Inseln, als **Boss**:
 Offene Fragen, bevor es gebaut wird: Wie kommt man hin (Segelboot/Heimstein), wie kämpft
 man ihn mit Bogen und Schild (Balance gegen T149/T152), und ob er im Koop gemeinsam
 bekämpft wird (Hub je Segment steht seit T188a).
+
+
+## Vorgemerkt: Ideen nach dem Stabilitätsblock (Dennis, 29.11.2026)
+
+Reihenfolge ist mein Vorschlag, nicht seine Vorgabe. Nichts davon wird gebaut, bevor der
+Stand stabil ist.
+
+### A. Kräuter und Rezepte (mein Favorit, weil es das bestehende System erweitert)
+Eintopf gibt es (T191: ein Viertel je 5 s, 1 Herz über 20 s). Darauf aufbauen:
+| Kraut | Wirkung | Dauer | Fundort |
+|---|---|---|---|
+| Rosmarin | ein **zusätzliches Herz** (über das Maximum) | 8 min | trocken, felsig, Südhänge |
+| Salbei | **Kälteresistenz** (halber Kälteschaden) | 6 min | Höhenlagen, Nordhänge |
+| Thymian | **schnellere Regeneration** im Sitzen | 10 min | Wiesen, gemäßigt |
+| Beifuß | **weniger Durst**/schnelleres Füllen am Wasser | 10 min | Ufer, feucht |
+- Rezepte in der Werkstatt: 1 Fleisch + 2 Kräuter + 1 Wasser = ein Eintopf; **nur eine
+  Wirkung gleichzeitig**, die neue ersetzt die alte (Meldung „Der Rosmarin-Eintopf wirkt
+  noch" wie bei T191).
+- Kräuter wachsen **je Biom** (T174-Segmente wissen das Biom schon) und **nachwachsen**
+  nach 2 Tagen; im Winter nur Salbei (passt zur Jahreszeit).
+- Warum zuerst: kein neues System, sondern Rezepte + Fundstücke + ein Effekt-Zähler.
+
+### B. Kälte in der Höhe (Vorsicht: nicht als zweiter Schaden neben Winter)
+Dennis' Idee: über 150 m wie Wasser, nur langsamer. Mein Einwand: **Winter und Höhe sind
+dieselbe Ursache** (Temperatur). Zwei getrennte Schadensquellen würden sich addieren und
+den Gipfel im Winter unspielbar machen. Besser **ein Temperaturwert**:
+`Temperatur = Grundwert(Biom, Jahreszeit, Tageszeit) − 1 °C je 100 m − Nässe − Nacht`,
+und Schaden erst ab einer Schwelle (z. B. unter 0 °C: 1 Herz je 25 s, mit Salbei halbiert).
+Damit sind Höhe, Winter, Regen und Nacht **ein** System statt vier Sonderfälle.
+
+### C. Mehr und stärkere Gegner mit Varianten, flüssigere Bewegung
+- Varianten je Archipel (Nord/Tropen/gemäßigt): Farbe, Größe ±15 %, Tempo ±10 %,
+  Ausweichchance, ein zusätzlicher Angriff. Der Drache als Boss ist schon vorgemerkt.
+- „Flüssigere Bewegung": die Kreaturen laufen heute auf direktem Weg (`creature_sim.py`);
+  besser wären **Bogen um Hindernisse** (Steering: Abstoßung von Felsen/Bäumen, Ausweichen
+  vor dem Spieler in Gruppen), Rudelverhalten und kurze Pausen statt Dauerjagd.
+- Risiko: das ist Simulatorarbeit im Hub (Python, je Segment autoritativ) und braucht eine
+  eigene Messung (Tempo, Ausweichrate, Bildzahl) — nicht „fühlt sich besser an".
+
+### D. Weitere Ideen, nur notiert
+Mehr Waffenarten (Speer, Wurfbeil) · Fallen · Wetter, das den Flug beeinflusst (Aufwind an
+Felskanten) · handelbare Karte mit Notizen · Haustiere außer Ponys.
