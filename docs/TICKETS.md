@@ -8715,7 +8715,7 @@ beim Verlassen der Decke direkt auf die Geländehöhe gesetzt, statt zu fallen.
   nächsten Fläche darunter (**± 0,05 m**), nicht auf dem Gelände, wenn darunter eine Decke
   ist.
 - Gegenprobe: heutiger Stand zeigt **≤ 2 Bilder** bis zum Boden (Sprung) — Zahl im Bericht.
-- Sprung von der Decke ins Freie: fällt bis zum Gelände, **eine** Landung, kein ZwischenLanden auf unsichtbaren Flächen.
+- Sprung von der Decke ins Freie: fällt bis zum Gelände, **eine** Landung, kein Zwischenlanden auf unsichtbaren Flächen.
 
 ## T221 — Bauteil „Schießscharte" im Steinbereich (Dennis, 29.11.2026)
 
