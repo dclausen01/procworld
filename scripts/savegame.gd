@@ -28,6 +28,22 @@ static func parse_seed(text: String, rng: RandomNumberGenerator = null) -> int:
 
 # ---------------------------------------------------------------- Erfassen
 
+## T213: Modul (Bauer-Form) als Spielstand-Satz; der Satz traegt sein Segment ("seg"), damit ein falsch einsortierter Satz erkannt wird.
+static func record_of(p: Dictionary, seg_default: String) -> Dictionary:
+	var sp := {"uid": p["uid"], "seg": str(p.get("seg", seg_default)), "id": str(p["id"]), "pos": _v3(p["pos"]), "rot": p["rot"]}   # T213: Segment im Datensatz
+	if p.get("by", "") != "":
+		sp["by"] = str(p["by"])   # T110: Erbauer (Mehrspieler)
+	if str(p.get("frame", "")) != "":
+		sp["frame"] = str(p["frame"])   # T179: Wandart eines Tuer-Rahmens; aeltere Staende ohne Feld: Holz
+	if p.has("open"):
+		sp["open"] = bool(p["open"])   # Tuerblatt offen/zu (T38); aeltere Spielstaende ohne Feld laden geschlossen
+	if int(p.get("stock", 0)) > 0:
+		sp["stock"] = int(p["stock"])   # T210: Vorrat eines Brunnens (von der Zisterne nachgefuellt)
+	if p.has("wax"):
+		sp["wax"] = float(p["wax"])   # Wachs im Bienenkorb (T45); aeltere Spielstaende ohne Feld: 0
+		sp["honey"] = float(p.get("honey", 0.0))   # Honig (T76); aeltere Spielstaende: 0
+	return sp
+
 static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDay, inv: Inventory,
 		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null, map: ExploreMap = null, boats: Boats = null, ponies: Ponies = null) -> Dictionary:
 	var items := {}
@@ -35,19 +51,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		items[str(k)] = int(inv.items[k])
 	var pieces := []
 	for p in builder.pieces:
-		var sp := {"uid": p["uid"], "id": str(p["id"]), "pos": _v3(p["pos"]), "rot": p["rot"]}
-		if p.get("by", "") != "":
-			sp["by"] = str(p["by"])   # T110: Erbauer (Mehrspieler)
-		if str(p.get("frame", "")) != "":
-			sp["frame"] = str(p["frame"])   # T179: Wandart eines Tuer-Rahmens; aeltere Staende ohne Feld: Holz
-		if p.has("open"):
-			sp["open"] = bool(p["open"])   # Tuerblatt offen/zu (T38); aeltere Spielstaende ohne Feld laden geschlossen
-		if int(p.get("stock", 0)) > 0:
-			sp["stock"] = int(p["stock"])   # T210: Vorrat eines Brunnens (von der Zisterne nachgefuellt)
-		if p.has("wax"):
-			sp["wax"] = float(p["wax"])   # Wachs im Bienenkorb (T45); aeltere Spielstaende ohne Feld: 0
-			sp["honey"] = float(p.get("honey", 0.0))   # Honig (T76); aeltere Spielstaende: 0
-		pieces.append(sp)
+		pieces.append(record_of(p, builder.seg))
 	var regrow := []
 	for id in gathering.regrow_at.size():
 		if gathering.regrow_at[id] > 0.0:
@@ -269,6 +273,8 @@ static func pieces_of(arr: Array) -> Array[Dictionary]:
 	for p in arr:
 		var np := {"uid": int(p["uid"]), "id": StringName(p["id"]), "pos": _to_v3(p["pos"]),
 				"rot": int(p["rot"]), "supported": true}
+		if p.has("seg"):
+			np["seg"] = str(p["seg"])   # T213: eigenes Segment des Satzes (heal erkennt falsch einsortierte)
 		if p.get("by", "") != "":
 			np["by"] = str(p["by"])
 		if str(p.get("frame", "")) != "":
@@ -303,8 +309,9 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 			if HandTool.TOOLS.has(StringName(id)):
 				hand.owned[StringName(id)] = true
 		hand.select(StringName(hd.get("current", "")) if hand.owned.has(StringName(hd.get("current", ""))) else &"")
-	var pieces := builder.heal(pieces_of(d["builder"]["pieces"]))   # T209: alte Spielstaende heilen
-	builder.restore(pieces, int(d["builder"]["next_uid"]))
+	var into := "%d_%d" % [int(d.get("segment", [0, 0])[0]), int(d.get("segment", [0, 0])[1])]   # T213: Segment, das hier geladen wird
+	var pieces := builder.heal(pieces_of(d["builder"]["pieces"]), into)   # T209: alte Spielstaende heilen
+	builder.restore(pieces, int(d["builder"]["next_uid"]), into)
 	if map != null:
 		map.restore(str(d.get("map", "")))
 	if boats != null:

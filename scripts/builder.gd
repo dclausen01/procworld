@@ -45,10 +45,13 @@ var active := false
 var selected: StringName = &"floor"
 var rot := 0
 var rot_manual := false   ## T55: R gedrueckt -> `rot` gilt auch fuer Daecher
-## Gesetzte Module: {uid, id, pos: Vector3, rot: int}
+## Gesetzte Module: {uid, seg, id, pos: Vector3, rot: int}
 var pieces: Array[Dictionary] = []
 var message := ""
 var _next_uid := 1
+## T213: Segment ("i_j"), dem die geladenen Module gehoeren. Ein Modul ist (Segment, uid): uids sind JE SEGMENT vergeben (uid 3 in 0_0 und uid 3
+## in 1_0 sind verschiedene Module). Jede Operation (lokal, Hub, Journal) traegt dieses Segment - das, in dem sie entstanden ist.
+var seg := "0_0"
 var revision := 0   ## T53: zaehlt jede Aenderung der Modulmenge (Weather baut die Abdeckungskarte neu)
 var _nodes := {}
 var _ghost: Node3D
@@ -61,8 +64,14 @@ func setup(field: HeightField, inv: Inventory, cam: Camera3D = null) -> void:
 
 # ---------------------------------------------------------------- Zustand
 
-## Ersetzt alle Module durch einen gespeicherten Satz (Savegame). Stützstatus wird neu berechnet.
-func restore(saved: Array[Dictionary], next_uid: int) -> void:
+## Ersetzt alle Module durch einen gespeicherten Satz (Savegame). Stützstatus wird neu berechnet. T213: `seg_key` = Segment des Satzes ("" = bleibt);
+## jedes Modul traegt danach dieses Segment, der Zaehler steht hinter der hoechsten uid DIESES Segments (uid je Segment).
+func restore(saved: Array[Dictionary], next_uid: int, seg_key := "") -> void:
+	if seg_key != "":
+		seg = seg_key
+	for p in saved:
+		p["seg"] = seg
+		next_uid = maxi(next_uid, int(p["uid"]) + 1)
 	for uid in _nodes:
 		_nodes[uid].queue_free()
 	_nodes.clear()
@@ -131,11 +140,16 @@ signal healed(text: String)
 const HEAL_M := 2.0
 var last_heal := {}   ## Pruefstand: Zahlen des letzten Heilens
 
-func heal(saved: Array[Dictionary]) -> Array[Dictionary]:
-	var rep := {"unknown": 0, "dup": 0, "buried": 0, "lowered": 0, "uids": [], "lowered_info": []}
+## T213: `into` = Segment, in das der Satz geladen wird. Ein Satz mit eigenem Segment (Feld seg) != `into` ist falsch einsortiert: er wird hier nicht
+## geladen, sondern in last_heal["misfiled"] zurueckgegeben (die Welt legt ihn in SEIN Segment). Saetze ohne seg (vor T213) gelten fuer die Ablage.
+func heal(saved: Array[Dictionary], into := "") -> Array[Dictionary]:
+	var rep := {"unknown": 0, "dup": 0, "buried": 0, "lowered": 0, "misfiled": [], "uids": [], "lowered_info": []}
 	var out: Array[Dictionary] = []
 	var seen := {}
 	for p in saved:
+		if into != "" and str(p.get("seg", into)) != into:
+			rep["misfiled"].append(p)
+			continue
 		if Recipes.find(p["id"]).is_empty():
 			rep["unknown"] += 1
 			rep["uids"].append(int(p["uid"]))
@@ -169,15 +183,18 @@ func heal(saved: Array[Dictionary]) -> Array[Dictionary]:
 			rep["lowered"] += 1
 	last_heal = rep
 	var removed: int = rep["unknown"] + rep["dup"] + rep["buried"]
-	if removed + int(rep["lowered"]) > 0:
+	var misfiled: int = (rep["misfiled"] as Array).size()
+	if removed + int(rep["lowered"]) + misfiled > 0:
 		var parts := []
+		if misfiled > 0:
+			parts.append("%d Bauteil%s in %s Segment zurueckgelegt" % [misfiled, "" if misfiled == 1 else "e", "sein" if misfiled == 1 else "ihr"])
 		if removed > 0:
 			parts.append("%d alte%s Bauteil%s entfernt" % [removed, "s" if removed == 1 else "", "" if removed == 1 else "e"])
 		if int(rep["lowered"]) > 0:
 			parts.append("%d Bodenplatte%s aufs Gelaende gesetzt" % [rep["lowered"], "" if int(rep["lowered"]) == 1 else "n"])
 		var text := "Spielstand bereinigt: " + ", ".join(parts)
 		rep["text"] = text
-		print("HEAL T209: %s (unbekannt %d, doppelt %d, vergraben %d, abgesenkt %d; entfernt uids %s; abgesenkt %s)" % [text, rep["unknown"], rep["dup"], rep["buried"], rep["lowered"], str(rep["uids"]), "; ".join(rep["lowered_info"])])
+		print("HEAL T209: %s (unbekannt %d, doppelt %d, vergraben %d, abgesenkt %d, falsch einsortiert %d; entfernt uids %s; abgesenkt %s)" % [text, rep["unknown"], rep["dup"], rep["buried"], rep["lowered"], misfiled, str(rep["uids"]), "; ".join(rep["lowered_info"])])
 		healed.emit(text)
 	return out
 
@@ -248,17 +265,23 @@ var my_by := ""                  ## T141: eigene Erbauer-Kennung (aus dem welcom
 ## Wiederverbinden nachgespielt werden statt still zu verfallen. Eintraege (in Reihenfolge): {op: place, local_uid, id, pos, rot, cell},
 ## {op: replace, local_uid, rep (Hub-uid), id, pos, rot, cell}, {op: remove, uid (Hub-uid)}. Modul, das offline gesetzt und offline wieder
 ## abgerissen wird, hebt sich auf. `journal_delta` ist die Summe aller lokalen Bestandsaenderungen (Material -> Menge, vorzeichenbehaftet).
+## T213: JEDER Eintrag traegt sein Segment ("seg": "i_j", wo er entstand); Eintraege werden ueber (seg, uid) gefunden und beim Nachspielen in IHREM
+## Segment angewandt, nicht im gerade geladenen (Bauen und Reissen waehrend des Archipelwechsels).
 signal journal_changed
 signal piece_moved(uid: int)   ## T141: Modul verschoben (gleiche uid)
 var journaling := false
 var journal: Array[Dictionary] = []
 var journal_delta := {}
 
-func _journal_entry_of(local_uid: int) -> int:
+func _journal_entry_of(local_uid: int, in_seg: String) -> int:
 	for i in journal.size():
-		if journal[i].get("local_uid", -1) == local_uid and journal[i]["op"] != "remove":
+		if journal[i].get("local_uid", -1) == local_uid and journal[i]["op"] != "remove" and journal_seg(journal[i]) == in_seg:
 			return i
 	return -1
+
+## T213: Segment eines Journal-Eintrags (Eintraege vor T213 ohne Feld: Heimat, so wie sie der Hub damals meist bekam).
+static func journal_seg(e: Dictionary) -> String:
+	return str(e.get("seg", "0_0"))
 
 func _journal_add_delta(before: Dictionary) -> void:
 	var keys := {}
@@ -306,17 +329,17 @@ func _expire_reservations() -> void:
 ## selben Moduls zaehlen als einer). Kein Materialdelta: es bleibt dasselbe Modul.
 func _journal_move(uid: int, pos: Vector3, rot_k: int) -> void:
 	var cell := cell_key(piece_by_uid(uid)["id"], pos, rot_k)
-	var k := _journal_entry_of(uid)
+	var k := _journal_entry_of(uid, seg)
 	if k >= 0:
 		journal[k]["pos"] = [pos.x, pos.y, pos.z]
 		journal[k]["rot"] = rot_k
 		journal[k]["cell"] = cell
 	else:
 		for i in journal.size():
-			if journal[i]["op"] == "move" and int(journal[i]["uid"]) == uid:
+			if journal[i]["op"] == "move" and int(journal[i]["uid"]) == uid and journal_seg(journal[i]) == seg:
 				journal.remove_at(i)
 				break
-		journal.append({"op": "move", "uid": uid, "pos": [pos.x, pos.y, pos.z], "rot": rot_k, "cell": cell})
+		journal.append({"op": "move", "seg": seg, "uid": uid, "pos": [pos.x, pos.y, pos.z], "rot": rot_k, "cell": cell})
 	journal_changed.emit()
 
 func journal_clear() -> void:
@@ -338,7 +361,7 @@ func apply_net_place(piece: Dictionary, mine: bool) -> void:
 	if mine:
 		for m: StringName in r["cost"]:
 			inventory.items[m] = maxi(0, inventory.count(m) - int(r["cost"][m]))
-	var np := {"uid": int(piece["uid"]), "id": StringName(piece["id"]), "pos": piece["pos"], "rot": int(piece["rot"]), "supported": true, "by": str(piece.get("by", ""))}
+	var np := {"uid": int(piece["uid"]), "seg": seg, "id": StringName(piece["id"]), "pos": piece["pos"], "rot": int(piece["rot"]), "supported": true, "by": str(piece.get("by", ""))}
 	if str(piece.get("frame", "")) != "":
 		np["frame"] = StringName(piece["frame"])   # T179: Wandart vom Hub
 	if Recipes.has_leaf(r):
@@ -370,6 +393,30 @@ func apply_net_remove(uid: int, mine: bool) -> void:
 	_refresh_support()
 	_refresh_storage()
 	_emit_footprint(gone)
+
+## T213: Bestaetigung einer EIGENEN Operation in einem anderen Segment (Offline-Journal nach dem Wechsel, Antwort unterwegs beim Gruppenwechsel). Die
+## Module jenes Segments sind hier nicht geladen und bleiben unberuehrt; nur der Bestand aendert sich wie bei apply_net_place/apply_net_remove(mine).
+func apply_cost_elsewhere(d: Dictionary) -> void:
+	var gain := {}
+	match str(d.get("op", "")):
+		"place", "replace":
+			var r := Recipes.find(StringName((d.get("piece", {}) as Dictionary).get("id", "")))
+			for m: StringName in r.get("cost", {}):
+				gain[m] = int(gain.get(m, 0)) - int(r["cost"][m])
+			if str(d["op"]) == "replace" and not d.get("old_community", true):
+				var ro := Recipes.find(StringName(str(d.get("old_id", ""))))
+				for m: StringName in ro.get("cost", {}):
+					gain[m] = int(gain.get(m, 0)) + int(ro["cost"][m])
+		"remove":
+			if not d.get("community", true):
+				var rr := Recipes.find(StringName(str(d.get("id", ""))))
+				for m: StringName in rr.get("cost", {}):
+					gain[m] = int(gain.get(m, 0)) + int(rr["cost"][m])
+	for m: StringName in gain:
+		if gain[m] > 0:
+			inventory.add(m, gain[m])
+		else:
+			inventory.items[m] = maxi(0, inventory.count(m) + gain[m])
 
 func apply_net_set(uid: int, changes: Dictionary) -> void:
 	for pc in pieces:
@@ -638,7 +685,7 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 		message = ""
 		vehicle_placed.emit(id, vuid, plan["pos"], plan["rot"])
 		return vuid
-	var piece := {"uid": _next_uid, "id": id, "pos": plan["pos"], "rot": plan["rot"], "supported": true}
+	var piece := {"uid": _next_uid, "seg": seg, "id": id, "pos": plan["pos"], "rot": plan["rot"], "supported": true}
 	if FRAMED.has(id) and frame != &"":
 		piece["frame"] = frame
 	if Recipes.has_leaf(r):
@@ -661,10 +708,10 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 ## T121: Offline gesetztes Modul vermerken (rid = ersetztes Modul oder -1).
 func _journal_place(piece: Dictionary, rid: int, inv_before: Dictionary) -> void:
 	_journal_add_delta(inv_before)
-	var e := {"op": "place", "local_uid": int(piece["uid"]), "id": str(piece["id"]), "pos": [piece["pos"].x, piece["pos"].y, piece["pos"].z],
+	var e := {"op": "place", "seg": seg, "local_uid": int(piece["uid"]), "id": str(piece["id"]), "pos": [piece["pos"].x, piece["pos"].y, piece["pos"].z],
 		"rot": int(piece["rot"]), "cell": cell_key(piece["id"], piece["pos"], int(piece["rot"]))}
 	if rid >= 0:
-		var k := _journal_entry_of(rid)
+		var k := _journal_entry_of(rid, seg)
 		if k >= 0:
 			if journal[k]["op"] == "replace":   # ersetztes Modul war selbst ein Ersatz: das Original bleibt das Ziel
 				e["op"] = "replace"
@@ -1008,14 +1055,14 @@ func remove(uid: int) -> bool:
 ## T121: Offline abgerissen: ein offline gesetztes Modul hebt seinen Eintrag auf, ein Hub-Modul wird zum remove-Eintrag.
 func _journal_remove(uid: int, inv_before: Dictionary) -> void:
 	_journal_add_delta(inv_before)
-	var k := _journal_entry_of(uid)
+	var k := _journal_entry_of(uid, seg)
 	if k >= 0:
 		var e := journal[k]
 		journal.remove_at(k)
 		if e["op"] == "replace":   # das Original, das der Ersatz verdraengt hatte, soll weg
-			journal.append({"op": "remove", "uid": int(e["rep"])})
+			journal.append({"op": "remove", "seg": seg, "uid": int(e["rep"])})
 	else:
-		journal.append({"op": "remove", "uid": uid})
+		journal.append({"op": "remove", "seg": seg, "uid": uid})
 	journal_changed.emit()
 
 ## Grundflaechen (xz) aller Boeden, um `margin` vergroessert. Gras und Blumen wachsen dort nicht (T43).

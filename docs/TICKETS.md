@@ -8468,6 +8468,48 @@ eines Moduls ist **implizit „das aktuelle Segment"**, nicht Teil seiner Identi
 - **Gegenprobe alter Stand:** derselbe Ablauf mit dem heutigen Code → Modul im falschen
   Segment (Zahl im Bericht).
 
+### T213 — erledigt (30.11.2026): Modul-Identitaet (Segment, uid)
+
+Ursache belegt (alter Stand, Zahlen unten):
+- Client: Journal-Eintraege und Modul-Nachrichten trugen **kein Segment**; nachgespielt wurde im Segment, in dem der Client beim
+  Wiederverbinden stand (`world.gd _replay_journal`). `_journal_entry_of` suchte nur ueber die uid: ein Offline-Abriss von
+  (1,0, uid 2) traf den Journal-Eintrag des Offline-Bodens (0,0, lokale uid 2) und hob ihn auf.
+- Hub: `module()` lehnte Operationen fuer ein anderes Segment ab („Bauen nur im eigenen Archipel“); `replay_pending` (T125)
+  bildete uids **ohne Segment** ab (`idmap[uid]`): eine Folgeoperation auf (1_0, u) traf die neue uid von (0_0, u).
+
+Umbau:
+- **Builder** fuehrt `seg` (Segment der geladenen Module); `restore(.., seg_key)` setzt es, jedes Modul traegt `seg`, der Zaehler
+  steht hinter der hoechsten uid **dieses** Segments (und der Boote).
+- **Jede Operation traegt ihr Segment:** place/replace/move/remove/set (Tuer, Wachs, Honig) senden `seg` = `builder.seg`.
+- **Offline-Journal:** jeder Eintrag hat `seg`; Suche ueber (seg, uid); Nachspielen sendet das Segment des Eintrags (Datei-Version 2;
+  Eintraege von Version 1 bekommen beim Laden das Segment des Spielstands).
+- **Antworten fuer ein anderes Segment** (`_module_elsewhere`): Journal und Reservierung werden verbucht, der Bestand aendert sich
+  wie im eigenen Segment (`apply_cost_elsewhere`), die geladenen Module bleiben unberuehrt.
+- **Hub:** Operation gilt im Segment aus `seg` (ohne seg: Segment des Spielers wie bisher); der Absender bekommt die Antwort auch,
+  wenn er woanders steht; Saetze tragen `seg`; `replay_pending` bildet (seg, uid) ab; Rueckzug (T118) mit seg.
+- **Spielstand:** jeder Satz traegt `seg` (`Savegame.record_of`); `heal(.., into)` erkennt falsch einsortierte Saetze und die Welt
+  legt sie in ihr Segment zurueck (`_refile_misfiled`).
+- **seg_modules.py --check** prueft (Segment, uid): falsch einsortiert, doppelt, ohne seg; `--heal` legt Fremdsaetze in ihr Segment.
+  Nebenbei behoben: `segment_keys` zaehlte die Heimat doppelt, sobald `hub_segments` einen Eintrag `0_0` hat (Kreaturen).
+
+Abnahme `tools/segment_module_identity_check.sh` (ein Client, eigener Hub, Wechsel ueber den echten Weg; Pixelprobe: Orthokamera aus
+500 m senkrecht, Ausschnitt 3,2 m, nur Bauteile auf Ebene 20) und `procworld-server/tools/t213_test.py`:
+
+| Fall | neu | alter Stand (master + Hub vor T213) |
+|---|---|---|
+| (A) uid je Segment | (0,0) uids 0, 1; (1,0) uids 0..3 | gleich (der Hub vergab schon je Segment) |
+| (B) Journal nach Offline-Bau in (0,0) und Abriss (1,0, uid 2) | 4 Eintraege, je mit seg | **2** (der Abriss hob den Eintrag des Offline-Bodens mit lokaler uid 2 auf) |
+| (B) Wiederverbinden in (1,0): Module an den drei Stellen in (1,0) | 0, 0, 0 (Pixel 0, 0, 0; Gegenprobe eigener Boden 49 140) | **0, 1, 1** (Pixel 0, 40 500, 40 500) |
+| (B) (1,0) nach dem Nachspielen | uids 0, 1, 3 | **0..5** (Abriss nicht angekommen, 2 Fremdboeden) |
+| (B) zurueck in (0,0) | 5 Module, je Stelle 1 (Pixel 40 500 je Stelle) | **2** Module, Pixel 0 |
+| (C) Abriss (1,0, uid 3) offline, Wiederverbinden in (0,0) | (0,0) unveraendert (uid 3 dort bleibt), in (1,0) weg | (1,0) behaelt uid 3 |
+| (D) Hub-Stand | (0,0) uids 0..4, (1,0) 0, 1; `seg_modules.py --check` 0 falsch einsortiert | (0,0) 0, 1; (1,0) 0..5 |
+| t213_test (5) Wachs auf (1_0, u) nach Fremdschreiber | 0.5 bleibt | **verloren** (Abbildung von (0_0, u) traf (1_0, u)) |
+
+Neu: 0 Fehler; alter Stand: 10 Fehler (Client), 6 Fehler (Hub-Test). Bestehende Pruefungen gruen: `segment_build_roundtrip_check`,
+`segment_buildings_check`, `segments_check`, `save_heal_check`, `offline_check`, `segment_hub_check`, `tools/test.sh` (TESTS OK),
+alle Hub-Tests.
+
 ## T214 — Hub absichern: Lahmlegung, Passwortraten, root (Drittbefund #7)
 
 Drei Befunde, in dieser Reihenfolge:
