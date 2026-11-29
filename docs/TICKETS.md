@@ -8578,6 +8578,12 @@ nicht das Loch vergrößern, sondern **eine Leiter** möglich machen.
 - **Klettern:** Wer im Bereich der Leiter nach vorn drückt (W), klettert **1,5 m/s** auf oder
   ab — ohne Sprung, ohne Fall. Oben an der Kante steigt man automatisch auf den Boden,
   unten ab. **S** klettert abwärts, **Leertaste** lässt los (dann fällt man, wie sonst).
+
+**Korrektur (29.11., nach Rückfrage):** Es gibt im Spiel **keinen Fallschaden** — weder in
+`player.gd` noch in `vitals.gd`. Meine Abnahme hat ihn vorausgesetzt, das war falsch.
+Stattdessen wird **Fallhöhe und Fallgeschwindigkeit** gemessen; ein Fallschaden wird
+**nicht** eingeführt (das wäre ein eigenes System mit Folgen für Klippen, Treppenloch und
+Drachenabsturz).
 - **Von oben einsteigen:** Wer über der Leiter steht und rückwärts (S) drückt, greift die
   Leiter und steigt ab, statt durch das Loch zu fallen.
 - Kein Klettern in der Luft, nicht im Wasser, nicht mit gezogenem Bogen (Meldung
@@ -8587,10 +8593,12 @@ nicht das Loch vergrößern, sondern **eine Leiter** möglich machen.
 
 **Abnahme** `tools/ladder_check.sh`:
 - Aufstieg von unten nach oben: **2,6 m ± 0,05** in **1,73 s ± 0,15** (1,5 m/s), ohne
-  Sprung, ohne Fallschaden; Abstieg ebenso, größter Höhensprung je Bild **≤ 0,03 m**.
+  Sprung; Abstieg ebenso, größter Höhensprung je Bild **≤ 0,03 m** (das ersetzt „kein Fall").
 - **Von oben einsteigen:** über der Öffnung stehend S drücken → klettert hinunter,
-  **0 Sturzschaden**, Endhöhe Erdgeschoss ± 0,05 m (Gegenprobe ohne Leiter: 2,6 m Fall).
-- Leertaste mitten auf der Leiter → fällt (**Fallschaden wie sonst**, Zahl).
+  Endhöhe Erdgeschoss ± 0,05 m, größter Höhensprung je Bild **≤ 0,03 m**
+  (Gegenprobe ohne Leiter: **2,6 m** Fall in **≤ 0,75 s**, Zahl im Bericht).
+- Leertaste mitten auf der Leiter → **freier Fall**: 2,6 m in **≤ 0,9 s**, Höhensprung je
+  Bild **> 0,10 m** (Gegenprobe zum Klettern).
 - Nicht klettern im Wasser/in der Luft (0 m Bewegung nach oben, Meldung).
 - Kosten exakt abgezogen (2 Holz, 1 Faser), ohne Material abgelehnt mit Meldung.
 - Render `160_leiter` (Leiter an der Wand, Blick von schräg oben).
