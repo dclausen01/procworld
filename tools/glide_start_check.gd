@@ -223,6 +223,33 @@ func _initialize() -> void:
 		check("Hang (alte Freigabe): Starthoehe 1,5 m +-0,1", absf(float(r2["first_h"]) - 1.5) <= 0.1, "%.3f m" % float(r2["first_h"]))
 		reset()
 
+	# ---------------- Grenzfall Kuppe (Befund 29.11.): acht Blickrichtungen am SELBEN Punkt (110, 175), 23 m ueber der Umgebung. Vorher waren alle
+	# acht frei und 4 davon lagen nach 0,617 s wieder am Boden (bergauf). Erwartung aus der EIGENEN Gefaellerechnung: >= 4 m -> startet und fliegt
+	# >= 2 s; sonst Ablehnung "Hang zu flach in Flugrichtung", 0 s. Beide Klassen muessen vorkommen, sonst ist der Fall aussagelos.
+	var kuppe := Vector2(110.0, 175.0)
+	var n_fly := 0
+	var n_rej := 0
+	var bad := []
+	for k in 8:
+		var yaw_k := TAU * k / 8.0
+		var a_k := kuppe + fwd(yaw_k) * Glider.PLACE_AHEAD
+		var d_k := drop(a_k, yaw_k)
+		var rk := await launch({"stand": kuppe, "yaw": yaw_k, "a": a_k}, 2.0, "Kuppe %d Grad" % (k * 45))
+		var ok_k := false
+		if not rk["laid"]:
+			ok_k = false
+		elif d_k >= 4.0:
+			n_fly += 1
+			ok_k = rk["started"] and rk["t"] >= 2.0 - 1e-6 and not rk["early"] and rk["m"] <= 15.0 * rk["t"] + 1.0
+		else:
+			n_rej += 1
+			ok_k = not rk["started"] and rk["t"] == 0.0 and rk["m"] == 0.0 and "Hang zu flach in Flugrichtung" in rk["msgs"] and rk["drops_after"] == rk["drops_before"]
+		if not ok_k:
+			bad.append("%d Grad (Gefaelle %.2f m, gestartet %s, %.3f s, %.2f m)" % [k * 45, d_k, str(rk["started"]), rk["t"], rk["m"]])
+		reset()
+	print("METRIC Kuppe (110, 175), %.2f m ueber der Umgebung: %d Richtungen mit >= 4 m Gefaelle fliegen, %d abgelehnt, abweichend %s" % [over_ring(kuppe), n_fly, n_rej, str(bad)])
+	check("Kuppe, 8 Richtungen am selben Punkt: genau die mit >= 4 m Gefaelle starten und fliegen >= 2 s, alle anderen 'Hang zu flach in Flugrichtung' (beide Faelle vorhanden)", bad.is_empty() and n_fly > 0 and n_rej > 0, "%d fliegen / %d abgelehnt, abweichend %s" % [n_fly, n_rej, str(bad)])
+
 	# ---------------- Derselbe Hang: bergauf abgelehnt, bergab fliegt (die Richtung entscheidet, nicht die Stelle)
 	var two := find(func(a, yaw): return over_ring(a) < 6.0 and drop(a, yaw) <= -4.0 and drop(a, yaw + PI) >= 4.5, sp)
 	check("Hang fuer bergauf/bergab gefunden", not two.is_empty(), str(two))

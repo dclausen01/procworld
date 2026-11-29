@@ -8338,10 +8338,11 @@ Physikschritt mehr.
 - **Startphase:** `START_GRACE` = **0,6 s** ohne Landung. In dieser Zeit hält der Flug mindestens 0,05 m über dem Gelände und taucht
   nicht durch den Hang. Die Startphase gilt nur beim Start vom liegenden Drachen (`start_glide(grace)`). Flüge aus der Höhe in den
   Prüfungen starten ohne sie, deshalb bleiben die T140-Zahlen unverändert.
-- **`can_start(pos, heading)`:** Gefälle über **25 m in Blickrichtung ≥ 4 m** oder Höhe über der Umgebung ≥ `MIN_HEIGHT`. Sonst
-  kommt die Meldung **„Hang zu flach in Flugrichtung“** (`Glider.TOO_FLAT`), und der Drache bleibt liegen. Der Spickzettel ist angepasst.
+- **`can_start(pos, heading)`:** Es zählt **nur** das Gefälle über **25 m in Blickrichtung**, es muss **≥ 4 m** sein. Sonst kommt
+  die Meldung **„Hang zu flach in Flugrichtung“** (`Glider.TOO_FLAT`), und der Drache bleibt liegen. Der Spickzettel sagt „talwärts
+  drehen“. Die Höhe über der Umgebung gibt den Start **nicht mehr** frei (siehe Nachmessung unten).
 
-**Abnahme `tools/glide_start_check.sh`** (xvfb, Seed 1337), rc=0, 22 CHECK-Zeilen OK. Echter Weg: `place_carried`, dann E über
+**Abnahme `tools/glide_start_check.sh`** (xvfb, Seed 1337), rc=0, 23 CHECK-Zeilen OK. Echter Weg: `place_carried`, dann E über
 `Input.parse_input_event` (der Vermittler vergibt E), dann echte Physikschritte mit 60 Hz. Die Startplätze sucht die Prüfung mit
 **eigener** Geländerechnung, nicht mit `can_start`.
 
@@ -8358,6 +8359,7 @@ Physikschritt mehr.
   **Flugbahn** aus den Positionen. A 1 s: **17,19°**. Maus mit Taste, 100 px/s für 1,5 s: **12,89°** (0,750 × A). Eingefangene Maus
   ohne Taste: Der Blick dreht 14,3°, die Bahn **0,00°**. Die Prüfung verlangt, dass der Flug über die ganze Probe läuft.
 - **Gegenprobe alter Stand:** Dieselbe Prüfung läuft rot (rc=1), mit 11 FAIL-Zeilen.
+- **Kuppe, acht Richtungen am selben Punkt** (110, 175; 23,45 m über der Umgebung): Grenzfall nach der Nachmessung, siehe unten.
 
 **T140 unverändert** (`tools/glider_check.sh` rc=0): Gleitzahl **8,002 / 12,003**, Kurvenradius **40,00 m**, Abdrift **30,00 m
 in 10 s**. `tools/glider_control_check.sh` rc=0 (10/10).
@@ -8368,8 +8370,30 @@ in 10 s**. `tools/glider_control_check.sh` rc=0 (10/10).
   als 25° ist („Hier nicht auslegbar“). 3 m daneben geht es (106 m über der Umgebung). Die Prüfung startet dort.
 - **Bitte entscheiden:** Ist das so gewollt?
 
-**Offen, bewusst nach Ticket:** Wegen „oder Höhe über der Umgebung ≥ 8 m“ ist an einem hoch gelegenen Hang auch ein Start
-**bergauf** erlaubt. Der Flug setzt dann nach der Startphase am Hang auf. Soll stattdessen nur das Gefälle in Flugrichtung zählen?
+**Nachmessung 29.11. (Dennis, `tools/probe_glide_headings.gd`):** Der erste Stand (`cdc85b3`) war noch nicht fertig.
+- Auf der Kuppe war die ODER-Bedingung (Höhe über der Umgebung ≥ 8 m) immer wahr. Deshalb war der Start in **allen 8 Richtungen**
+  frei, und **4 von 8** lagen nach **0,617 s / 7,40 m** wieder am Boden.
+- `glide_start_check` hatte die Stelle nicht gefunden, weil es die Startplätze aus der eigenen Geländerechnung wählt.
+- **Behebung:** Die ODER-Bedingung ist entfernt, es zählt nur noch das Gefälle in Flugrichtung.
+- **Neuer Grenzfall in `glide_start_check`:** alle acht Richtungen an genau diesem Punkt über den echten Weg. Die Erwartung kommt aus
+  der eigenen Gefällerechnung: ≥ 4 m heißt Start und ≥ 2 s Flug, sonst Ablehnung. Es müssen beide Fälle vorkommen. Zusätzlich darf
+  die Strecke höchstens 15 m/s × Flugzeit + 1 m betragen; das fängt Versätze ab.
+
+| Richtung | Gefälle / 25 m | neu | `cdc85b3` (mit ODER) |
+|---|---|---|---|
+| 0° | −5,00 m | Ablehnung | gelandet 0,633 s, 7,40 m |
+| 45° | 1,43 m | Ablehnung | gelandet 0,633 s, 7,40 m |
+| 90° | 14,48 m | 2,000 s, 23,8 m | 2,000 s |
+| 135° | 16,76 m | 2,000 s, 23,8 m | 2,000 s |
+| 180° | −63,08 m | Ablehnung | **„Absturz!“** nach 0,783 s, dann ~208 m versetzt (Ohnmacht) |
+| 225° | −76,67 m | Ablehnung | **„Absturz!“** nach 0,633 s, ~208 m versetzt |
+| 270° | 4,12 m | 2,000 s, 23,8 m | 2,000 s |
+| 315° | 3,49 m | Ablehnung | gestartet (zu Unrecht) |
+
+- **Neuer Stand:** 3 fliegen, 5 abgelehnt, 0 Abweichungen. Dennis' Sonde meldet „Kurzflüge trotz Freigabe: **0 von 8**“ (vorher 4).
+- **`cdc85b3`:** Die Prüfung ist rot, 5 Richtungen weichen ab. Bergauf war es also nicht nur eine Landung, sondern ein Absturz.
+- **Hinweis zur Sonde:** Sie wertet `can_start` am Standort des Spielers aus, der Start aber am Drachen 1,5 m voraus. Bei 270° zeigt
+  sie deshalb „frei false“, obwohl der Flug startet; am Drachen sind es 4,12 m.
 
 ## T213 — Modul-Identität als (Segment, uid) — Fehlerfamilie an der Wurzel schließen (Drittbefund #6)
 

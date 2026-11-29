@@ -3,7 +3,7 @@ extends Node
 ## T171: true, sobald der Vermittler (Interact) E vergibt; ohne ihn (eigenstaendig, Unit-Tests) gilt die eigene E-Behandlung wie bisher.
 var mediated := false
 
-## T140: Flugdrachen. Gepaeckstueck `drachen` (Rezept `glider`). E startet, wenn es in Flugrichtung abwaerts geht oder von erhoehtem Grund (T212, can_start); sonst TOO_FLAT.
+## T140: Flugdrachen. Gepaeckstueck `drachen` (Rezept `glider`). E startet nur, wenn es in Flugrichtung abwaerts geht (T212, can_start); sonst TOO_FLAT.
 ## Der Flug selbst ist PlayerController._step_glide. Hier: Start, Windabdrift aus dem Wettersystem, Gleitzahl mit Windstein (T139), Landung / Wasser / Absturz,
 ## liegengebliebene Drachen (Pois.glider_drops, im Spielstand) und E zum Wiederaufnehmen.
 
@@ -11,7 +11,7 @@ signal crashed
 signal notice(text: String)
 
 const ITEM := &"drachen"
-const MIN_HEIGHT := 8.0        ## Start: Gelaende unter dem Spieler mindestens so hoch ueber dem niedrigsten Punkt im Umkreis
+const MIN_HEIGHT := 8.0        ## Hoehe ueber der Umgebung (Messgroesse der Pruefungen; seit T212 KEINE Startfreigabe mehr - es zaehlt nur das Gefaelle in Flugrichtung)
 const RING_R := 30.0
 const WIND_DRIFT := 3.0        ## m/s Abdrift bei Windstaerke 1,0 (Stufe 3)
 const PICK_R := 3.0             ## T173: Shift+E nimmt einen liegenden Drachen bis 3 m auf
@@ -61,9 +61,10 @@ func drop_ahead(p: Vector3, heading: float) -> float:
 	var fwd := Vector2(-sin(heading), -cos(heading)) * START_RUN
 	return terrain.height_at(p.x, p.z) - terrain.height_at(p.x + fwd.x, p.z + fwd.y)
 
-## T212: Start nur, wenn es in Flugrichtung abwaerts geht (>= START_DROP m auf START_RUN m) oder von erhoehtem Grund (>= MIN_HEIGHT ueber der Umgebung).
+## T212: Start nur, wenn es in Flugrichtung abwaerts geht (>= START_DROP m auf START_RUN m). Die Hoehe ueber der Umgebung zaehlt NICHT: auf einer Kuppe
+## (23 m ueber der Umgebung) startete man sonst auch bergauf und lag nach der Startphase wieder am Boden (4 von 8 Richtungen, 0,617 s).
 func can_start(p: Vector3, heading: float) -> bool:
-	return drop_ahead(p, heading) >= START_DROP or height_over_surroundings(p) >= MIN_HEIGHT
+	return drop_ahead(p, heading) >= START_DROP
 
 const FLY_HINT := "Flug: Maus (Taste gedrueckt) oder A/D kurven, W/S oder Maus hoch/runter Tempo"
 
