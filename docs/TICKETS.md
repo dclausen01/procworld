@@ -8573,7 +8573,8 @@ Loch in der Decke ist dafür zu klein, man fällt stattdessen durch. Dennis' Vor
 nicht das Loch vergrößern, sondern **eine Leiter** möglich machen.
 
 - **Neues Bauteil „Leiter"** (Kategorie MAUERWERK, Kosten **2 Holz + 1 Faser**): 0,6 m breit,
-  reicht vom Boden bis zur Decke des Geschosses darüber (2,6 m); wird an eine Wand oder in
+  reicht vom Boden bis zur Decke des Geschosses darüber — **3,25 m** (Bodenplatte 0,25 m +
+  Wand 3,0 m + Decke 0,25 m), wie die Treppe 3,0 m + 0,25 m steigt. Wird an eine Wand oder in
   eine Deckenöffnung gesetzt.
 - **Klettern:** Wer im Bereich der Leiter nach vorn drückt (W), klettert **1,5 m/s** auf oder
   ab — ohne Sprung, ohne Fall. Oben an der Kante steigt man automatisch auf den Boden,
@@ -8592,12 +8593,12 @@ Drachenabsturz).
   sie berührt (kein Durchrutschen an der Wand vorbei).
 
 **Abnahme** `tools/ladder_check.sh`:
-- Aufstieg von unten nach oben: **2,6 m ± 0,05** in **1,73 s ± 0,15** (1,5 m/s), ohne
+- Aufstieg von unten nach oben: **3,25 m ± 0,05** in **2,17 s ± 0,20** (1,5 m/s), ohne
   Sprung; Abstieg ebenso, größter Höhensprung je Bild **≤ 0,03 m** (das ersetzt „kein Fall").
 - **Von oben einsteigen:** über der Öffnung stehend S drücken → klettert hinunter,
   Endhöhe Erdgeschoss ± 0,05 m, größter Höhensprung je Bild **≤ 0,03 m**
-  (Gegenprobe ohne Leiter: **2,6 m** Fall in **≤ 0,75 s**, Zahl im Bericht).
-- Leertaste mitten auf der Leiter → **freier Fall**: 2,6 m in **≤ 0,9 s**, Höhensprung je
+  (Gegenprobe ohne Leiter: **3,25 m** Fall in **≤ 0,85 s**, Zahl im Bericht).
+- Leertaste mitten auf der Leiter → **freier Fall**: 3,25 m in **≤ 1,0 s**, Höhensprung je
   Bild **> 0,10 m** (Gegenprobe zum Klettern).
 - Nicht klettern im Wasser/in der Luft (0 m Bewegung nach oben, Meldung).
 - Kosten exakt abgezogen (2 Holz, 1 Faser), ohne Material abgelehnt mit Meldung.
