@@ -8150,3 +8150,46 @@ Nebenbefund: Die Modulliste des Hubs (`procworld-server/modules.json`) war seit 
 - Es fehlten die sechs T190-Bauteile (Steinmetz, Brunnenbauer); im Koop hätte der Hub sie abgelehnt.
 - Das neue Rundbogen-Fenster aus T204 fehlte ebenfalls.
 - Neu exportiert sind jetzt 49 Module; `modules_check` rc=0.
+
+
+## T210 — Bau: Pläne „Steinmetz" und „Brunnenbauer" (Freigabe aus T190)
+
+Freigabe von Dennis (27.11.): beide Pläne, je **drei** Bauteile, Kategorien **MAUERWERK**
+und **WASSER**. Dritte Welle (Schmiede, Töpferei, Webstuhl, Stall, Garten) bleibt
+vorgemerkt und wird **nicht** gebaut.
+
+**Plan „Steinmetz" (MAUERWERK)**
+| Bauteil | Kosten | Maße / Wirkung |
+|---|---|---|
+| Steintreppe außen | 8 Stein | 3,0 m hoch, **6 Stufen à 0,50 m** (wie T184 begehbar) |
+| Tor-Bogen | 10 Stein | 2,0 m lichte Höhe, 1,6 m breit, **begehbar**, blockt sonst |
+| Brücke | 12 Stein + 4 Holz | 6,0 m lang, 1,6 m breit, **begehbar**, Geländer, kein Durchfallen |
+
+**Plan „Brunnenbauer" (WASSER)**
+| Bauteil | Kosten | Wirkung |
+|---|---|---|
+| Brunnen | 10 Stein + 2 Holz | Wasserstelle: **Schlauch füllen** in 2,5 m, auch im Winter (T191) |
+| Holzsteg | 6 Holz + 2 Faser | 4,0 m, **begehbar**, 0,35 m über dem Wasserspiegel, endet im Wasser |
+| Zisterne | 8 Stein + 2 Holz | sammelt Regen; **füllt den Brunnen im Umkreis von 8 m** nach (1 Einheit je 2 min Regen, Deckel 6) |
+
+**Wo die Pläne liegen** (je Segment eine Truhe, je Plan genau einmal — T197/T198/T195):
+- **Steinmetz** → Werkstatt-Ruine in **(1,0)**, zweite Truhe neben dem Werkstattplan.
+- **Brunnenbauer** → neue kleine Ruine in **(0,0)**, **350 m** vom Start entfernt,
+  Marker auf der Karte wie bei den anderen Ruinen; Hinweis im Spickzettel.
+
+**Abnahme** `tools/stone_plans_check.sh` (alle sechs Teile):
+- **Kosten** exakt abgezogen; ohne Plan **nicht** im Baumenü sichtbar (T195), mit Plan
+  sichtbar; Bau nur mit Material, Meldung bei Fehlen.
+- **Begehbarkeit:** Steintreppe hinauf **+3,00 m** ohne Sprung; Tor-Bogen durchgehbar
+  (0 Kollisionstreffer auf 1,6 m Breite); Brücke überqueren ohne Fall (**y-Schwankung
+  ≤ 0,05 m**), seitlich über das Geländer **nicht** durchfallen.
+- **Kollision:** Bogen und Brücke blocken, wo sie sollen (Wandprobe), Treppe trägt.
+- **Brunnen:** Schlauch füllen in 2,5 m (**3/3**), im Winter bei zugefrorenem See ebenso;
+  Zisterne im Regen: nach 2 min **+1**, Deckel **6**; ohne Regen **0**; Brunnen 12 m
+  entfernt wird **nicht** gefüllt (Gegenprobe).
+- **Regen/Schnee:** unter dem Bogen **0** nasse Zellen (Dach), Brücke trocken begehbar;
+  Schnee liegt auf Brücke und Steg (T200) — Zahl im Bericht.
+- **Sicht:** je Bauteil ein Render (`158_steinmetz`, `159_brunnenbauer`), Kanten sauber,
+  kein Schweben (Basis ≤ 0,05 m im Gelände).
+- Bestehende Prüfungen bleiben grün (`stairs_check`, `water_material_check`,
+  `recipe_visibility_check`).
