@@ -65,7 +65,7 @@ func _initialize() -> void:
 	# Stelle mit Startfreigabe (can_start) aus der bisherigen Pruefung
 	var hill := Vector3(110.0, 0, 175.0)
 	hill.y = w.terrain.height_at(hill.x, hill.z)
-	print("METRIC Hang: can_start ", g.can_start(hill), " Hoehe ueber Umgebung ", "%.2f" % g.height_over_surroundings(hill))
+	print("METRIC Hang: can_start ", g.can_start(hill, 0.0), " Hoehe ueber Umgebung ", "%.2f" % g.height_over_surroundings(hill))
 
 	var a := probe(hill, "Start am Hang (echter Weg)")
 	check("Start am Hang: fliegt mindestens 1,5 s", a.t >= 1.5, "%.3f s" % a.t)
@@ -74,7 +74,7 @@ func _initialize() -> void:
 	# Flache Stelle
 	var flat := Vector3(68.0, 0, 118.0)
 	flat.y = w.terrain.height_at(flat.x, flat.z)
-	print("METRIC Flach: can_start ", g.can_start(flat), " Hoehe ueber Umgebung ", "%.2f" % g.height_over_surroundings(flat))
+	print("METRIC Flach: can_start ", g.can_start(flat, 0.0), " Hoehe ueber Umgebung ", "%.2f" % g.height_over_surroundings(flat))
 	var b := probe(flat, "Start im Flachland (Gegenprobe)")
 	check("Gegenprobe Flachland: Ablehnung mit Meldung, kein Flug", b.t == 0.0 and b.m == 0.0, "%.3f s / %.2f m" % [b.t, b.m])
 

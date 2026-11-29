@@ -265,7 +265,7 @@ func _initialize() -> void:
 	w.glider._spawn_drop(g2)
 	look(90.0)
 	var t0 := state()
-	it.press(true)   # T207: E startet hier den Flug (oder meldet "Zu niedrig") - das prueft glider_control_check
+	it.press(true)   # T207: E startet hier den Flug (oder meldet "Hang zu flach in Flugrichtung") - das prueft glider_control_check
 	var t2 := state()
 	check("T173 Shift+E aus 2,5 m: der Drache liegt im Gepaeck", t2["drachen"] == 1 and t2["drops_g"] == t0["drops_g"] - 1, "%s -> %s" % [str(t0["drachen"]), str(t2["drachen"])])
 	w.ui.open_panel()

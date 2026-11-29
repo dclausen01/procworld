@@ -8326,6 +8326,51 @@ Vermittler (`Input.parse_input_event`), dann **2 s echte Flugschritte**:
 auf den echten Weg umstellen.
 
 
+### T212 — erledigt (29.11.2026): Flugstart mit Starthöhe, Startphase und Gefälle in Flugrichtung
+
+**Ursache bestätigt:** Der Start setzte den Spieler genau auf Geländehöhe, und die Landeprüfung griff schon im ersten Flugschritt.
+Die neue Prüfung gegen den **alten Stand**: Am Hang der alten Freigabe (110, 175; 24,6 m über der Umgebung) und an einer Klippe mit
+24 m Gefälle endete der Flug jeweils nach **0,033 s / 0,20 m**. Die Baseline oben nennt 0,017 s; diese Prüfung zählt einen
+Physikschritt mehr.
+
+**Umsetzung:**
+- **Starthöhe:** Der Spieler startet `START_LIFT` = **1,5 m** über dem Gelände. Gemessen nach dem ersten Flugschritt: 1,49 bis 1,54 m.
+- **Startphase:** `START_GRACE` = **0,6 s** ohne Landung. In dieser Zeit hält der Flug mindestens 0,05 m über dem Gelände und taucht
+  nicht durch den Hang. Die Startphase gilt nur beim Start vom liegenden Drachen (`start_glide(grace)`). Flüge aus der Höhe in den
+  Prüfungen starten ohne sie, deshalb bleiben die T140-Zahlen unverändert.
+- **`can_start(pos, heading)`:** Gefälle über **25 m in Blickrichtung ≥ 4 m** oder Höhe über der Umgebung ≥ `MIN_HEIGHT`. Sonst
+  kommt die Meldung **„Hang zu flach in Flugrichtung“** (`Glider.TOO_FLAT`), und der Drache bleibt liegen. Der Spickzettel ist angepasst.
+
+**Abnahme `tools/glide_start_check.sh`** (xvfb, Seed 1337), rc=0, 22 CHECK-Zeilen OK. Echter Weg: `place_carried`, dann E über
+`Input.parse_input_event` (der Vermittler vergibt E), dann echte Physikschritte mit 60 Hz. Die Startplätze sucht die Prüfung mit
+**eigener** Geländerechnung, nicht mit `can_start`.
+
+| Fall | Gefälle / 25 m | neu | alt |
+|---|---|---|---|
+| Grenzfall-Hang, knapp über der Schwelle, 5,9 m über der Umgebung | 4,69 m | 2,000 s (fliegt noch), 23,8 m | „Zu niedrig“, 0 s |
+| Hang der alten Freigabe | 14,48 m | 2,000 s, 23,8 m | **0,033 s, 0,20 m** |
+| dieselbe Stelle bergauf / bergab | −12,02 / 4,75 m | Ablehnung / 2,000 s, 23,8 m | „Zu niedrig“ / „Zu niedrig“ |
+| Flachland (Gegenprobe) | −0,35 m | „Hang zu flach in Flugrichtung“, 0 s, 0 m, der Drache liegt noch | „Zu niedrig“ |
+| Klippe (Gegenprobe) | 24,22 m | 3,500 s (fliegt noch), 41,8 m | **0,033 s, 0,20 m** |
+
+- In keinem Fall gab es in den ersten 0,6 s eine Landemeldung.
+- **Maus über den echten Weg:** Klick fängt die Maus ein, danach `InputEventMouseMotion`. Gemessen wird die Richtungsänderung der
+  **Flugbahn** aus den Positionen. A 1 s: **17,19°**. Maus mit Taste, 100 px/s für 1,5 s: **12,89°** (0,750 × A). Eingefangene Maus
+  ohne Taste: Der Blick dreht 14,3°, die Bahn **0,00°**. Die Prüfung verlangt, dass der Flug über die ganze Probe läuft.
+- **Gegenprobe alter Stand:** Dieselbe Prüfung läuft rot (rc=1), mit 11 FAIL-Zeilen.
+
+**T140 unverändert** (`tools/glider_check.sh` rc=0): Gleitzahl **8,002 / 12,003**, Kurvenradius **40,00 m**, Abdrift **30,00 m
+in 10 s**. `tools/glider_control_check.sh` rc=0 (10/10).
+
+**Zusatz aus #9:**
+- `glider_check.gd` legt den Drachen jetzt über `place_carried()` aus, nicht mehr über `glider_drops` und `_spawn_drop` von Hand.
+- Dabei aufgefallen: **Auf der Gipfelspitze selbst** lässt sich der Drache in keiner der 8 Richtungen auslegen, weil es dort steiler
+  als 25° ist („Hier nicht auslegbar“). 3 m daneben geht es (106 m über der Umgebung). Die Prüfung startet dort.
+- **Bitte entscheiden:** Ist das so gewollt?
+
+**Offen, bewusst nach Ticket:** Wegen „oder Höhe über der Umgebung ≥ 8 m“ ist an einem hoch gelegenen Hang auch ein Start
+**bergauf** erlaubt. Der Flug setzt dann nach der Startphase am Hang auf. Soll stattdessen nur das Gefälle in Flugrichtung zählen?
+
 ## T213 — Modul-Identität als (Segment, uid) — Fehlerfamilie an der Wurzel schließen (Drittbefund #6)
 
 Dritter Fall derselben Familie: T196 (Heimatmodule auf der fremden Insel), T206 (fremde

@@ -3,7 +3,7 @@ extends Node
 ## T171: true, sobald der Vermittler (Interact) E vergibt; ohne ihn (eigenstaendig, Unit-Tests) gilt die eigene E-Behandlung wie bisher.
 var mediated := false
 
-## T140: Flugdrachen. Gepaeckstueck `drachen` (Rezept `glider`). E startet von erhoehtem Grund (>= MIN_HEIGHT m ueber der Umgebung); sonst "Zu niedrig zum Starten".
+## T140: Flugdrachen. Gepaeckstueck `drachen` (Rezept `glider`). E startet, wenn es in Flugrichtung abwaerts geht oder von erhoehtem Grund (T212, can_start); sonst TOO_FLAT.
 ## Der Flug selbst ist PlayerController._step_glide. Hier: Start, Windabdrift aus dem Wettersystem, Gleitzahl mit Windstein (T139), Landung / Wasser / Absturz,
 ## liegengebliebene Drachen (Pois.glider_drops, im Spielstand) und E zum Wiederaufnehmen.
 
@@ -17,6 +17,11 @@ const WIND_DRIFT := 3.0        ## m/s Abdrift bei Windstaerke 1,0 (Stufe 3)
 const PICK_R := 3.0             ## T173: Shift+E nimmt einen liegenden Drachen bis 3 m auf
 const PLACE_AHEAD := 1.5        ## T173: Auslegen aus dem Gepaeck: so weit vor dem Spieler
 const PLACE_MAX_SLOPE := 0.4663 ## tan(25 Grad)
+const START_RUN := 25.0        ## T212: Gefaelle in Flugrichtung ueber so viele Meter ...
+const START_DROP := 4.0        ## T212: ... mindestens so tief, sonst "Hang zu flach in Flugrichtung"
+const START_LIFT := 1.5        ## T212: Start so hoch ueber dem Gelaende (vorher 0: der erste Flugschritt landete schon)
+const START_GRACE := 0.6       ## T212: so lange (s) nach dem Start keine Landung, damit der Flug in Fahrt kommt
+const TOO_FLAT := "Hang zu flach in Flugrichtung"
 
 var player: PlayerController
 var inventory: Inventory
@@ -51,8 +56,14 @@ func height_over_surroundings(p: Vector3) -> float:
 		low = minf(low, terrain.height_at(p.x + cos(a) * RING_R, p.z + sin(a) * RING_R))
 	return here - low
 
-func can_start(p: Vector3) -> bool:
-	return height_over_surroundings(p) >= MIN_HEIGHT
+## T212: Gefaelle (m) von p ueber START_RUN m in Flugrichtung `heading` (wie yaw: 0 = -Z): Gelaende hier minus Gelaende dort.
+func drop_ahead(p: Vector3, heading: float) -> float:
+	var fwd := Vector2(-sin(heading), -cos(heading)) * START_RUN
+	return terrain.height_at(p.x, p.z) - terrain.height_at(p.x + fwd.x, p.z + fwd.y)
+
+## T212: Start nur, wenn es in Flugrichtung abwaerts geht (>= START_DROP m auf START_RUN m) oder von erhoehtem Grund (>= MIN_HEIGHT ueber der Umgebung).
+func can_start(p: Vector3, heading: float) -> bool:
+	return drop_ahead(p, heading) >= START_DROP or height_over_surroundings(p) >= MIN_HEIGHT
 
 const FLY_HINT := "Flug: Maus (Taste gedrueckt) oder A/D kurven, W/S oder Maus hoch/runter Tempo"
 
@@ -68,19 +79,20 @@ func try_start() -> bool:
 			return start_from(i)
 	return false
 
-## T207: vom liegenden Drachen i starten. Zu flach: "Zu niedrig zum Starten", er bleibt liegen.
+## T207: vom liegenden Drachen i starten, in Blickrichtung des Spielers. Zu flach: TOO_FLAT, er bleibt liegen.
+## T212: START_LIFT ueber dem Gelaende und START_GRACE ohne Landung - vorher stand der Spieler auf dem Boden und landete im ersten Flugschritt (0,017 s / 0,20 m).
 func start_from(i: int) -> bool:
 	if i < 0 or i >= _drops.size():
 		return false
 	var at := _drops[i].position
-	if not can_start(at):
-		notice.emit("Zu niedrig zum Starten")
+	if not can_start(at, player.yaw):
+		notice.emit(TOO_FLAT)
 		return true
 	_drops[i].queue_free()
 	_drops.remove_at(i)
 	pois.glider_drops.remove_at(i)
-	player.position = Vector3(at.x, terrain.height_at(at.x, at.z), at.z)
-	player.start_glide()
+	player.position = Vector3(at.x, terrain.height_at(at.x, at.z) + START_LIFT, at.z)
+	player.start_glide(START_GRACE)
 	notice.emit(FLY_HINT)
 	return true
 
