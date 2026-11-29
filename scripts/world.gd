@@ -200,6 +200,7 @@ func _spawn_player() -> void:
 	player.builder = builder
 	weather.cover_builder = builder
 	builder.weather = weather   # T181
+	builder.healed.connect(func(t: String): _toast.call_deferred(t))   # T209: eine Meldung nach dem Laden (nach "Spielstand geladen")
 	builder.footprint_changed.connect(func(dirty: Rect2):
 		var rs := builder.floor_rects()
 		vegetation.apply_blocked(rs, dirty)
@@ -607,7 +608,7 @@ func _wire_fauna() -> void:
 
 ## Abgelegten Zustand des neuen Segments einsetzen (leer = zum ersten Mal hier: nichts gebaut, nichts aufgedeckt).
 func segment_restore(st: Dictionary) -> void:
-	builder.restore(Savegame.pieces_of(st.get("pieces", [])), builder._next_uid)
+	builder.restore(builder.heal(Savegame.pieces_of(st.get("pieces", []))), builder._next_uid)   # T209
 	explore_map.restore(str(st.get("map", "")))
 	var bl: Array = (st.get("boats", []) as Array).duplicate()
 	if not _seg_boat.is_empty():

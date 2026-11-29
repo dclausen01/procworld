@@ -8040,3 +8040,62 @@ mitgespeichert).
   Laden **0 Fremdmodule**, tiefste Schnittwand **≤ 2,0 m**, Meldung nennt die Zahl, alle
   gültigen Module und Kisteninhalte unverändert; ein **sauberer** Spielstand lädt ohne
   Meldung und mit **0** Änderungen; zweiter Ladevorgang ändert nichts mehr (idempotent).
+
+### T209 — erledigt (29.11.2026): Alte Spielstände heilen beim Laden
+
+`Builder.heal()` läuft beim lokalen Laden (`Savegame.apply`) und beim Segmentwechsel (`segment_restore`), nicht auf Hub-Stände.
+Regeln in dieser Reihenfolge:
+1. Module mit **unbekannter id** werden entfernt.
+2. Bei **doppelter uid** wird das zweite Modul entfernt.
+3. **Module ganz in der Erde**, deren Oberkante mehr als 2,0 m unter dem niedrigsten Geländepunkt ihrer Grundfläche liegt, werden
+   entfernt. Dazu gehören Bodenplatten, die nur durch ihre Schnittwand da sind, und die Wände darauf.
+   - Abweichung vom Ticket: Es nennt hier nur Platten. Die Regel gilt für jedes Modul, sonst blieben die 6 Wände eines vergrabenen
+     Fremdhauses unsichtbar im Hang stecken.
+4. Eine **Bodenplatte**, deren Oberkante mehr als 2,0 m über dem höchsten Geländepunkt ihrer Fläche liegt (Schacht), kommt auf das
+   Gelände, wenn sie **einzeln** steht. Die Höhe wird wie beim Bauen bestimmt; die Platte wird nicht gelöscht.
+   - Einzeln heißt: Sie liegt auf keinem Modul auf, kein Modul gleicher Oberkante berührt sie (Nachbarplatte, Treppe), und nichts
+     steht auf ihr.
+   - **Abweichung vom Ticket, bitte entscheiden:** Nach T82 bekommt eine waagerechte Plattenreihe am Hang absichtlich einen hohen
+     Sockel. Wörtlich genommen hätte Regel 4 solche Häuser zerrissen.
+   - Gegenprobe in der Abnahme: Eine Hangterrasse, deren unterste Platte **10,44 m** über dem Gelände liegt, mit einer Wand darauf,
+     bleibt unverändert.
+   - Folge: Ein schwebendes Fremdhaus aus mehreren Platten mit Wänden wird nicht abgesenkt. Es ist von einem gewollten Hangbau nicht
+     zu unterscheiden.
+
+Gültige Platten am Hang, also teils eingegraben und teils schwebend, berühren keine der Regeln.
+
+Meldung und Log:
+- Es gibt **eine** Meldung, zum Beispiel „Spielstand bereinigt: 10 alte Bauteile entfernt, 1 Bodenplatte aufs Gelaende gesetzt“.
+  Sie erscheint nach „Spielstand geladen“.
+- Dazu kommt eine Logzeile `HEAL T209: …` mit den uids.
+
+**Hub:**
+- `procworld-server/tools/seg_modules.py --heal [--write]` entfernt in allen Segmenten unbekannte ids (gegen `modules.json`) und
+  doppelte uids. Ohne `--write` ist es ein Probelauf; mit `--write` legt es vorher eine Sicherung an.
+- Die Regeln 3 und 4 brauchen das Gelände. Im Koop zeigt `--list --near` die Kandidaten, `--delete` entfernt sie.
+- Test `tools/t209_test.py` rc=0.
+
+Abnahme `tools/save_heal_check.sh` (Seed 1337, kleine Welt):
+
+| Fall | Ergebnis |
+|---|---|
+| Verschmutzter Stand | 24 Module: Haus 9 + Hangterrasse 4, 8 fremde Module im Hang (Schnittwand **32,06 m**), Schacht 6,30 m, unbekannte id, doppelte uid |
+| Nach dem Laden | **0 Fremdmodule**, tiefste Schnittwand **0,04 m**, Platte auf 35,00 m (Soll 35,00) |
+| Meldung | „10 alte Bauteile entfernt, 1 Bodenplatte …“ |
+| Haus, Gepäck, Fund | Haus und Hangterrasse (uid, Ort, Drehung), Gepäck und Lager (100/100) gleich, Fund bleibt |
+| Zweites Laden | keine Meldung, 0 Änderungen (idempotent) |
+| Sauberer Stand | keine Meldung, 0 Änderungen |
+| Segmentwechsel | heilt genauso (10 entfernt, 1 abgesenkt) |
+
+Gates: `test.sh`, `tree_check`, `modules_check`, `segment_build_roundtrip_check`, `segment_buildings_check`, `chimney_check` und
+`cheat_sheet_check` rc=0.
+- `stone_parts_check` war rot, nur beim Bildzeit-Delta (5,4 % gegen eine Grenze von 3 %). Beim T204-Lauf war dieser Wert grün; das
+  ist das llvmpipe-Rauschen (siehe T199).
+- In `test.sh` senkt das Heilen beim Laden in T69 eine Plattform ab. Der Test entfernt die Treppe vor dem Speichern
+  (`tests/run_tests.gd:5506`), so dass eine einzelne Platte 2,96 m über dem Gelände übrig bleibt. Das ist genau der Schacht-Fall;
+  der Test prüft danach nur das Lager und bleibt grün.
+
+Nebenbefund: Die Modulliste des Hubs (`procworld-server/modules.json`) war seit T187 nicht mehr exportiert worden.
+- Es fehlten die sechs T190-Bauteile (Steinmetz, Brunnenbauer); im Koop hätte der Hub sie abgelehnt.
+- Das neue Rundbogen-Fenster aus T204 fehlte ebenfalls.
+- Neu exportiert sind jetzt 49 Module; `modules_check` rc=0.

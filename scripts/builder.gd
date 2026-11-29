@@ -79,6 +79,121 @@ func restore(saved: Array[Dictionary], next_uid: int) -> void:
 	if not old.is_empty() or not floor_rects(0.0).is_empty():
 		footprint_changed.emit(dirty)
 
+## T209: Alte Spielstaende heilen (vor T188a wurden fremde Module mitgespeichert: Schaechte und 21 m tiefe Schnittwaende). Laeuft beim lokalen Laden
+## (Spielstand, Segmentwechsel), nicht auf Hub-Staende (die heilt der Hub per tools/seg_modules.py --heal). Regeln, in dieser Reihenfolge:
+## 1. unbekannte id -> entfernen; 2. doppelte uid -> das zweite entfernen; 3. Modul ganz in der Erde: Oberkante mehr als HEAL_M unter dem niedrigsten
+## Gelaendepunkt seiner Grundflaeche (eine Bodenplatte existiert dann nur durch ihre Schnittwand, Waende darauf sind unsichtbar) -> entfernen; 4. Bodenplatte, deren Oberkante mehr als HEAL_M ueber dem
+## hoechsten Gelaendepunkt ihrer Flaeche liegt (Schacht), einzeln: auf keinem Modul aufliegend, keine gleich hohe Nachbarplatte, nichts steht darauf
+## -> auf das Gelaende setzen (Hoehe wie beim Bauen). Eine waagerechte Plattenreihe am Hang hat nach T82 gewollt einen hohen Sockel und bleibt.
+## Gueltige Platten am Hang (teils eingegraben, teils schwebend) beruehren beide Regeln nicht. Sonst wird nichts angefasst (Kisten, Funde, Karte).
+signal healed(text: String)
+const HEAL_M := 2.0
+var last_heal := {}   ## Pruefstand: Zahlen des letzten Heilens
+
+func heal(saved: Array[Dictionary]) -> Array[Dictionary]:
+	var rep := {"unknown": 0, "dup": 0, "buried": 0, "lowered": 0, "uids": [], "lowered_info": []}
+	var out: Array[Dictionary] = []
+	var seen := {}
+	for p in saved:
+		if Recipes.find(p["id"]).is_empty():
+			rep["unknown"] += 1
+			rep["uids"].append(int(p["uid"]))
+			continue
+		if seen.has(int(p["uid"])):
+			rep["dup"] += 1
+			rep["uids"].append(int(p["uid"]))
+			continue
+		seen[int(p["uid"])] = true
+		out.append(p)
+	if terrain != null:
+		var keep: Array[Dictionary] = []
+		for p in out:
+			var g := _heal_ground(p, true)
+			if not g.is_empty() and float(g["tmin"]) - float(g["top"]) > HEAL_M:
+				rep["buried"] += 1
+				rep["uids"].append(int(p["uid"]))
+				continue
+			keep.append(p)
+		out = keep
+		for p in out:
+			var g := _heal_ground(p)
+			if g.is_empty() or float(g["top"]) - float(g["tmax"]) <= HEAL_M or _rests_on_other(p, out) or _part_of_building(p, out):
+				continue
+			var c := Vector2(p["pos"].x, p["pos"].z)
+			var h := terrain.height_at(c.x, c.y)
+			for o in [Vector2(2, 2), Vector2(-2, 2), Vector2(2, -2), Vector2(-2, -2)]:
+				h += terrain.height_at(c.x + o.x, c.y + o.y)
+			rep["lowered_info"].append("uid %d %s y %.2f -> %.2f (%.2f m ueber dem Gelaende)" % [int(p["uid"]), str(p["id"]), p["pos"].y, snappedf(h / 5.0, GRID_Y), float(g["top"]) - float(g["tmax"])])
+			p["pos"] = Vector3(p["pos"].x, snappedf(h / 5.0, GRID_Y), p["pos"].z)   # wie _snap_floor am Gelaende
+			rep["lowered"] += 1
+	last_heal = rep
+	var removed: int = rep["unknown"] + rep["dup"] + rep["buried"]
+	if removed + int(rep["lowered"]) > 0:
+		var parts := []
+		if removed > 0:
+			parts.append("%d alte%s Bauteil%s entfernt" % [removed, "s" if removed == 1 else "", "" if removed == 1 else "e"])
+		if int(rep["lowered"]) > 0:
+			parts.append("%d Bodenplatte%s aufs Gelaende gesetzt" % [rep["lowered"], "" if int(rep["lowered"]) == 1 else "n"])
+		var text := "Spielstand bereinigt: " + ", ".join(parts)
+		rep["text"] = text
+		print("HEAL T209: %s (unbekannt %d, doppelt %d, vergraben %d, abgesenkt %d; entfernt uids %s; abgesenkt %s)" % [text, rep["unknown"], rep["dup"], rep["buried"], rep["lowered"], str(rep["uids"]), "; ".join(rep["lowered_info"])])
+		healed.emit(text)
+	return out
+
+## Oberkante und niedrigster/hoechster Gelaendepunkt unter der Grundflaeche (5 x 5 Proben wie support_of). Ohne `any` nur Bodenplatten (nicht Decken),
+## dann zaehlt die Platte (erste Box); mit `any` jedes Modul (alle Boxen zusammen). Sonst {}.
+func _heal_ground(p: Dictionary, any := false) -> Dictionary:
+	var r := Recipes.find(p["id"])
+	if r.is_empty():
+		return {}
+	var is_plate: bool = Recipes.is_floor(r) and not r.get("elevated", false)
+	if not any and not is_plate:
+		return {}
+	var bxs: Array = _world_boxes(r if any else {"boxes": [r["boxes"][0]]}, p["pos"], p["rot"])
+	var b: Array = [bxs[0][0], bxs[0][1]]
+	for q in bxs:
+		b[0] = (b[0] as Vector3).min(q[0])
+		b[1] = (b[1] as Vector3).max(q[1])
+	var top: float = b[1].y
+	var tmin := 1e9
+	var tmax := -1e9
+	for iz in 5:
+		for ix in 5:
+			var h := terrain.height_at(lerpf(b[0].x, b[1].x, ix / 4.0), lerpf(b[0].z, b[1].z, iz / 4.0))
+			tmin = minf(tmin, h)
+			tmax = maxf(tmax, h)
+	return {"top": top, "tmin": tmin, "tmax": tmax}
+
+## T209: Gehoert die Platte zu einem Bau? Ein Modul gleicher Oberkante beruehrt sie (Nachbarplatte, Treppe) (waagerechte Reihe am Hang: der Sockel nach T82 ist gewollt)
+## oder ein Modul steht auf ihr (Unterkante auf ihrer Oberkante, Flaechen ueberlappen). Dann bleibt sie, wie hoch sie auch ueber dem Gelaende liegt.
+func _part_of_building(p: Dictionary, all: Array[Dictionary]) -> bool:
+	var mine: Array = _world_boxes(Recipes.find(p["id"]), p["pos"], p["rot"])[0]
+	for q in all:
+		if q == p:
+			continue
+		var qbs: Array = _world_boxes(Recipes.find(q["id"]), q["pos"], q["rot"])
+		for qb in qbs:   # buendig gleich hoch und beruehrend: Nachbarplatte, Treppe, Steg
+			if absf(float(qb[1].y) - float(mine[1].y)) <= 0.05:
+				var gx := maxf(qb[0].x - mine[1].x, mine[0].x - qb[1].x)
+				var gz := maxf(qb[0].z - mine[1].z, mine[0].z - qb[1].z)
+				if gx <= 0.05 and gz <= 0.05:
+					return true
+		for qb in qbs:
+			if absf(float(qb[0].y) - float(mine[1].y)) <= 0.05 and qb[0].x < mine[1].x - 0.01 and qb[1].x > mine[0].x + 0.01 and qb[0].z < mine[1].z - 0.01 and qb[1].z > mine[0].z + 0.01:
+				return true
+	return false
+
+## Liegt die Platte auf einem anderen Modul auf (dessen Oberkante auf ihrer Unterkante, Flaechen ueberlappen)? Dann ist sie gewollt hoch (z. B. auf Waenden).
+func _rests_on_other(p: Dictionary, all: Array[Dictionary]) -> bool:
+	var mine: Array = _world_boxes(Recipes.find(p["id"]), p["pos"], p["rot"])[0]
+	for q in all:
+		if q == p:
+			continue
+		for qb in _world_boxes(Recipes.find(q["id"]), q["pos"], q["rot"]):
+			if absf(float(qb[1].y) - float(mine[0].y)) <= 0.05 and qb[0].x < mine[1].x - 0.01 and qb[1].x > mine[0].x + 0.01 and qb[0].z < mine[1].z - 0.01 and qb[1].z > mine[0].z + 0.01:
+				return true
+	return false
+
 ## T110: Mehrspieler. Mit `net_active` schickt das Bauen Anfragen an den Hub (Callables, von der Welt gesetzt) statt lokal zu aendern;
 ## der Hub bestaetigt an alle, die Bestaetigungen laufen durch apply_net_*. Offline (net_active = false) wird lokal gebaut.
 var net_active := false

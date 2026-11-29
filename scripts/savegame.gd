@@ -299,7 +299,7 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 			if HandTool.TOOLS.has(StringName(id)):
 				hand.owned[StringName(id)] = true
 		hand.select(StringName(hd.get("current", "")) if hand.owned.has(StringName(hd.get("current", ""))) else &"")
-	var pieces := pieces_of(d["builder"]["pieces"])
+	var pieces := builder.heal(pieces_of(d["builder"]["pieces"]))   # T209: alte Spielstaende heilen
 	builder.restore(pieces, int(d["builder"]["next_uid"]))
 	if map != null:
 		map.restore(str(d.get("map", "")))
