@@ -6,7 +6,7 @@ SRV=${SRV:-/root/Projekte/procworld-server}
 export GODOT_SILENCE_ROOT_WARNING=1
 mkdir -p renders
 godot --headless --path . --import >/dev/null 2>&1 || true
-exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"
+exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"
 flock 9
 D=$(mktemp -d); trap 'kill $HP $BA $BB 2>/dev/null' EXIT
 PW_VOTE_S=2 PW_BIND=127.0.0.1 PW_HUB_PORT=18808 PW_DATA=$D WORLD_testwelt=test python3 "$SRV/hub.py" 2>"$D/hub.log" & HP=$!

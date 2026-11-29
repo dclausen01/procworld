@@ -6,7 +6,7 @@ SRV=${SRV:-/root/Projekte/procworld-server}
 PORT=${PORT:-18767}
 export GODOT_SILENCE_ROOT_WARNING=1
 godot --headless --path . --import >/dev/null 2>&1 || true
-exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"; flock 9
+exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"; flock 9
 D=$(mktemp -d); S=$D/sync; mkdir -p "$S" "$D/data" "$D/ua"
 START=$(date +%s)
 cleanup() { kill ${HUBPID:-} ${CPID:-} 2>/dev/null; }

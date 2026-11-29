@@ -13,7 +13,7 @@ trap cleanup EXIT
 git worktree add -q "$W" "${TAB_OLD:-6edaec0}" || exit 1
 cp tools/tab_layout_check.gd "$W/tools/tab_layout_check.gd"
 (cd "$W" && godot --headless --path . --import >/dev/null 2>&1)
-exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"; flock 9
+exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"; flock 9
 run() { timeout "${RENDER_TIMEOUT:-600}" xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 --script res://tools/tab_layout_check.gd -- "$@" 2>&1; }
 old=$(cd "$W" && run messen)
 oh=$(printf '%s\n' "$old" | sed -n 's/^RESULT inv_h=\([0-9.]*\).*/\1/p' | head -1)

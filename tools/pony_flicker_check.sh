@@ -8,7 +8,7 @@ mkdir -p renders
 SRV=${SRV:-/root/Projekte/procworld-server}
 PORT=${PORT:-18806}
 godot --headless --path . --import >/dev/null 2>&1 || true
-exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"; flock 9
+exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"; flock 9
 run() { timeout "${RENDER_TIMEOUT:-900}" xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 --script res://tools/pony_flicker_check.gd "$@" 2>&1; }
 RC=0
 out=$(run); rc=$?

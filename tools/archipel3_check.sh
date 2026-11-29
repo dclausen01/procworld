@@ -5,7 +5,7 @@ cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export GODOT_SILENCE_ROOT_WARNING=1
 mkdir -p renders
 godot --headless --path . --import >/dev/null 2>&1 || true
-exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"; flock 9
+exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"; flock 9
 export PW_CFG_PATH="${TMPDIR:-/tmp}/pw_cfg_t174e3_check.json"
 export XDG_DATA_HOME=$(mktemp -d)   # eigener Spielstand-Ordner (user://)
 out=$(timeout "${RENDER_TIMEOUT:-1000}" xvfb-run -a -s "-screen 0 1280x720x24" \

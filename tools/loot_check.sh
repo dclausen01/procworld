@@ -14,7 +14,7 @@ cp tools/recipe_dump.gd "$T/old/tools/recipe_dump.gd"
 (cd "$T/old" && godot --headless --path . --import >/dev/null 2>&1; godot --headless --path . --script res://tools/recipe_dump.gd -- "$T/before.txt" 2>&1 | grep DUMP | sed 's/^/[vorher] /')
 godot --headless --path . --import >/dev/null 2>&1 || true
 godot --headless --path . --script res://tools/recipe_dump.gd -- "$T/now.txt" 2>&1 | grep DUMP
-exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"; flock 9
+exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"; flock 9
 out=$(RECIPES_BEFORE="$T/before.txt" RECIPES_NOW="$T/now.txt" timeout "${RENDER_TIMEOUT:-600}" xvfb-run -a -s "-screen 0 1280x720x24" \
   godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 --script res://tools/loot_check.gd 2>&1)
 rc=$?

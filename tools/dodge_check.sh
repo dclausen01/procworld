@@ -4,7 +4,7 @@ set -uo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export GODOT_SILENCE_ROOT_WARNING=1
 godot --headless --path . --import >/dev/null 2>&1 || true
-exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"; flock 9
+exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"; flock 9
 out=$(timeout 500 godot --headless --path . --audio-driver Dummy --script res://tools/dodge_check.gd 2>&1); rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error"
 N1=$(printf '%s\n' "$out" | grep -c "^CHECK")

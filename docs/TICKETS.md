@@ -7433,6 +7433,57 @@ eine CHECK-Zeile verschwindet oder ihr Ergebnis wechselt (Vergleich vorher/nachh
 tabellarisch, gleiche Zahlen bei den Schwellenwerten). Prüfungen mit voller Auflösung
 melden ihre Auflösung im Bericht. `test.sh` bleibt unverändert grün.
 
+### T199 — Zwischenstand (29.11.2026): Werkzeuge da, Ziel ≤ 60 % nicht erreicht — Entscheidung nötig
+
+Umgesetzt:
+- **Getrennte Sperren:** Alle `tools/*.sh` nehmen die Render-Sperre aus `PW_RENDER_LOCK`; ohne die Variable bleibt es
+  `procworld-render.lock` wie bisher.
+- **`tools/check_par.sh <a> <b>`:** startet zwei Prüfungen mit je eigener Sperre und eigenem Protokoll und meldet rc und Dauer je
+  Prüfung.
+- **`smoke_thin_check`:** 3D-Auflösung je Prüfteil über `scaling_3d_scale`. Verhältnisse laufen bei 0,75 (3D 960 × 540), absolute
+  Pixelzahlen bei 1,0; jeder Teil meldet seine Auflösung (`INFO Aufloesung`). Dazu kommen 4 statt 12 Wartebilder je Aufnahme und
+  6 Bilder nach Kamera- oder Uhrzeitwechsel.
+
+Messungen (gleicher Code, nacheinander; CHECK-Zeilen nach Name und Ergebnis verglichen):
+
+| Prüfung | vorher | nachher | Anteil | CHECK-Zeilen |
+|---|---|---|---|---|
+| smoke_thin_check (Auflösung je Teil, weniger Wartebilder) | 769 s | 524 s | **68 %** | gleich |
+| waystone_multi_check + map_segment_check parallel (`check_par`) | 98 + 72 = 170 s | 153 s | **90 %** | gleich |
+| waystone_multi_check, nicht rendern beim Laden | 99 s | 98 s | 99 % | gleich |
+| smoke_check, nicht rendern beim Laden | 228 s | 225 s | 99 % | gleich |
+| segments_check, nicht rendern beim Laden | 291 s | 292 s | 100 % | gleich |
+
+„Nicht rendern beim Laden“ bringt nichts, weil die Welt sich weitgehend in einem Zug aufbaut; der Hebel ist wieder entfernt.
+
+Kosten je Bild (Welt klein, llvmpipe, 4 Kerne):
+
+| | 3D 1,0 | 3D 0,75 | 3D 0,5 |
+|---|---|---|---|
+| Fenster 1280 × 720 | 793–947 ms | 668 ms | 546 ms |
+| Fenster 960 × 540 | 645–788 ms | 579 ms | 492 ms |
+| LP_NUM_THREADS=2 | 1156–1383 ms | 941 ms | 759 ms |
+
+Warum die 60 % so nicht erreichbar sind:
+- **Auflösung:** Sie spart je Bild höchstens etwa 30 % (bei 0,75), weil ein großer Teil der Bildkosten nicht mit der Pixelzahl
+  wächst.
+- **Feste Kosten:** Start und Laden der Welt kosten etwa 17 s je Prüfung.
+- **Bildzeit-Blöcke:** Die langen Prüfungen bestehen zum größten Teil aus Bildzeit-Blöcken. `smoke_check` zum Beispiel misst
+  6 × 48 Bilder bei 0,78 s, also etwa 225 von 228 s.
+  - Laut Ticket bleiben diese Blöcke unverändert („Prüfungen mit Zeitverlauf (Bildzeit …) bleiben unverändert“).
+  - Laut T192-Nachtrag 3 sind sie auf diesem Rechner nicht messbar: die Gegenprobe schwankt zwischen 1,2 und 5,4 %.
+  - Beispiele aus diesem Lauf: `stone_parts_check` war einmal rot mit 5,4 %, einmal grün. `recipe_visibility_check` ist
+    gelegentlich rot (Bildzeit).
+- **Parallel:** Zwei Prüfungen gleichzeitig bringen nur 10 %, weil llvmpipe schon alle 4 Kerne nutzt. Mit 2 Threads je Prüfung
+  wird jedes Bild 1,46-mal langsamer.
+
+**Vorschlag (Dennis entscheidet):** Die Bildzeit-Vergleiche auf llvmpipe durch deterministische Maße ersetzen, wie in T192-Nachtrag 3:
+- Aufbauzeit in µs, Zeichenaufrufe und Primitive (`RenderingServer.get_rendering_info`), Knotenzahl vorher und nachher;
+- die Bildzeit-Delta-Zeilen bleiben als METRIC ohne Schwelle erhalten.
+
+Damit würden `smoke_check`, `stone_parts_check`, `recipe_visibility_check` und ähnliche Prüfungen auf einen Bruchteil fallen; die
+übrigen CHECK-Zeilen bleiben gleich. Ohne diese Freigabe bleibt T199 bei den Werkzeugen oben.
+
 
 ### T192-Nachtrag 3 (28.11.2026): Bildzeit ist hier nicht messbar — anderes Maß nehmen
 

@@ -11,7 +11,7 @@ cleanup() { git worktree remove --force "$T/old" >/dev/null 2>&1; rm -rf "$T"; }
 trap cleanup EXIT
 git worktree add -q "$T/old" "$BEFORE_REV" || exit 1
 cp tools/ring_check.gd "$T/old/tools/ring_check.gd"
-exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"; flock 9
+exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"; flock 9
 run() {  # $1 = Projektordner
   (cd "$1" && godot --headless --path . --import >/dev/null 2>&1 || true)
   timeout "${RENDER_TIMEOUT:-500}" xvfb-run -a -s "-screen 0 1280x720x24" \

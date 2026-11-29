@@ -6,7 +6,7 @@ SRV=${SRV:-/root/Projekte/procworld-server}
 PORT=${PORT:-18802}
 export GODOT_SILENCE_ROOT_WARNING=1
 godot --headless --path . --import >/dev/null 2>&1 || true
-exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"; flock 9
+exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"; flock 9
 D=$(mktemp -d); mkdir -p "$D/data" "$D/ua"
 cat > "$D/start_hub.sh" <<EOS
 exec env PW_BIND=127.0.0.1 PW_HUB_PORT=$PORT PW_DATA=$D/data WORLD_testwelt=test python3 "$SRV/hub.py" 2>>"$D/hub.log"

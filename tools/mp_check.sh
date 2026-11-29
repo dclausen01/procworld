@@ -9,7 +9,7 @@ PORT=${PORT:-18766}
 export GODOT_SILENCE_ROOT_WARNING=1
 mkdir -p renders
 godot --headless --path . --import >/dev/null 2>&1 || true
-exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"; flock 9
+exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"; flock 9
 D=$(mktemp -d); S=$D/sync; mkdir -p "$S" "$D/data" "$D/ua" "$D/ub"
 START=$(date +%s); PIDS=()
 cleanup() { for p in "${PIDS[@]}" ${HUBPID:-} ${PROXYPID:-}; do kill "$p" 2>/dev/null; done; }

@@ -22,7 +22,7 @@ cd "$here"
 # "Could not find type" fehl.
 GODOT_SILENCE_ROOT_WARNING=1 timeout 120 godot --headless --path . --import >/dev/null 2>&1 || true
 
-exec 9>"${TMPDIR:-/tmp}/procworld-render.lock"
+exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"
 flock 9
 
 set +e

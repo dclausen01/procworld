@@ -7,6 +7,13 @@ extends SceneTree
 ## - Nacht (00:00): mittlere Helligkeit der Rauchpixel <= 0,45; Werkstatt mindestens 0,05 ueber dem Himmel (Ticket 0,10; mit Faktor 0,35 nicht erreichbar) an denselben Pixeln (Bild ohne Fahne).
 ## - Werkstatt bleibt Hinweis: 600 m >= 40 Pixel ueber dem Horizont, 700 m 0; Kamin aus 70 m 0 Pixel.
 ## - Wind: Schwerpunkt verschiebt sich zwischen zwei Windrichtungen um >= 20 px. Bildzeit-Delta < 2 %. Renders 147_rauch_duenn_tag, 148_rauch_duenn_nacht.
+## T199: 3D-Aufloesung je Pruefteil (Viewport.scaling_3d_scale; das Bild bleibt 1280 x 720). Verhaeltnisse (Rauchflaeche als Bildanteil, Nachthelligkeit als
+## Mittelwert, Bildzeit-Delta) bei RES_LOW = 0,75 (3D in 960 x 540); absolute Pixelzahlen (600 m >= 40 px ueber der Horizontzeile 357, Kamin aus 70 m 0 px,
+## Windverschiebung >= 20 px) bei RES_FULL = 1,0. Jeder Teil meldet seine Aufloesung (INFO Aufloesung). Beim Laden der Welt wird nicht gerendert.
+const RES_LOW := 0.75
+const RES_FULL := 1.0
+const SHOT_FRAMES := 4   ## T199: je Aufnahme (nur Sichtbarkeit umgeschaltet); nach Kamerafahrt oder Uhrzeit wartet der Aufrufer selbst (SETTLE)
+const SETTLE := 6
 var fails := 0
 var home_plume_absent := false   ## T198: Heimat ohne Werkstatt und ohne Fahne
 var legacy_ws := {}              ## T198: fruehere Heimat-Werkstatt (Messort)
@@ -22,8 +29,13 @@ func frames(n: int) -> void:
 	for i in n:
 		await process_frame
 
+func set_res(r: float, part: String) -> void:
+	root.scaling_3d_scale = r
+	await frames(SETTLE)
+	print("INFO Aufloesung 3D %dx%d (Bild %dx%d): %s" % [roundi(1280 * r), roundi(720 * r), root.get_texture().get_width(), root.get_texture().get_height(), part])
+
 func shot() -> Image:
-	for i in 12:
+	for i in SHOT_FRAMES:
 		await RenderingServer.frame_post_draw
 	return root.get_viewport().get_texture().get_image()
 
@@ -161,6 +173,10 @@ func flat_site(from: Vector2) -> Vector2:
 		r += 6.0
 	return from
 
+func set_hour_settled(h: float) -> void:
+	await set_hour(h)
+	await frames(SETTLE)
+
 func set_hour(h: float) -> void:
 	w.time_of_day.hour = h
 	for sm in w.find_children("*", "SmokePlume", true, false):
@@ -172,9 +188,11 @@ func _initialize() -> void:
 	await process_frame
 	w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(["--seed", "1337", "--world", "klein"])
+	RenderingServer.render_loop_enabled = false   # T199: beim Laden nichts zeichnen (die Welt baut sich ueber Logik-Bilder auf)
 	root.add_child(w)
 	if not await ToolGuard.await_world(self, w):
 		return
+	RenderingServer.render_loop_enabled = true
 	# T198: die Heimat hat keine Werkstatt mehr (die echte Fahne steht in (1,0), siehe Segment-Teil). Gemessen wird dieselbe Fahne an der frueheren
 	# Heimat-Werkstatt (unverteilte Ruinen, gleiche Lage wie vor T198) - Sichtpunkte und Freiheit der Sicht wie bisher.
 	home_plume_absent = w.smoke == null and SmokePlume.workshop_of(w.ruins).is_empty()
@@ -230,6 +248,7 @@ func _initialize() -> void:
 	var dch := clear_dir(fbase, 20.0, 5.0)
 	# ---------------- Flaeche bei 20 m, vorher / nachher, gleiche Kamera
 	var res := {}
+	await set_res(RES_LOW, "Rauchflaeche bei 20 m und Nacht (Verhaeltnisse)")
 	w.vegetation.visible = false   # Kamin steht im Wald: Baeume verdecken sonst die Fahne (Flaeche wird gegen den Hintergrund gemessen)
 	for which in ["kamin", "werkstatt"]:
 		var base: Vector3 = fbase if which == "kamin" else wsp
@@ -255,17 +274,17 @@ func _initialize() -> void:
 		else:
 			await frames(2)
 			(old as CPUParticles3D).speed_scale = 0.0
-		await frames(2)
+		await frames(SETTLE)
 		var before := await diff(old)
 		# Nacht (00:00)
-		await set_hour(0.0)
+		await set_hour_settled(0.0)
 		var before_n := await diff(old)
 		old.visible = false
 		new_n.visible = true
 		var now_n := await diff(new_n)
 		if which == "kamin":
 			now_n["on"].save_png("res://renders/148_rauch_duenn_nacht.png")
-		await set_hour(11.0)
+		await set_hour_settled(11.0)
 		if which == "kamin":
 			var day := await shot()
 			day.save_png("res://renders/147_rauch_duenn_tag.png")
@@ -282,6 +301,7 @@ func _initialize() -> void:
 	var nk: Dictionary = res["kamin"]["now_n"]
 	check("Nacht Kamin: leuchtet nicht (mittlere Helligkeit <= 0,45; dunkelgrauer Rauch vor dunklem Himmel, nur aus der Naehe)", nk["l_on"] <= 0.45, "%.2f / Himmel %.2f (%d px)" % [nk["l_on"], nk["l_off"], nk["n"]])
 	# ---------------- Fernsicht
+	await set_res(RES_FULL, "600/700 m, Kamin aus 55/70 m, Wind (absolute Pixel)")
 	var d600 := clear_dir(wsp, 700.0, SmokePlume.ROOF + 6.0)
 	var mid := wsp + Vector3(0, SmokePlume.ROOF + SmokePlume.HEIGHT * 0.5, 0)
 	ch.visible = false
@@ -289,8 +309,7 @@ func _initialize() -> void:
 		view(wsp, d600, dist, 0.0)
 		cam.look_at(Vector3(mid.x, cam.global_position.y, mid.z))
 		ws._cull()
-		await frames(20)
-		await frames(20)
+		await frames(SETTLE * 2)
 		var r := await diff(ws, 357)
 		res["far%d" % int(dist)] = r["n"]
 	ch.visible = true
@@ -314,17 +333,18 @@ func _initialize() -> void:
 	ch.visible = false
 	w.weather.wind_dir = right
 	ws._process(0.0)
-	await frames(2)
+	await frames(SETTLE)
 	var rr := await diff(ws)
 	w.weather.wind_dir = -right
 	ws._process(0.0)
-	await frames(2)
+	await frames(SETTLE)
 	var rl := await diff(ws)
 	w.weather.wind_dir = Weather.CLOUD_DIR.normalized()
 	ch.visible = true
 	print("METRIC wind quer (60 m): rechts Schwerpunkt %.1f (%d px), links %.1f (%d px), Verschiebung %.1f px" % [rr["cx"], rr["n"], rl["cx"], rl["n"], rr["cx"] - rl["cx"]])
 	check("Wind zieht weiter: Schwerpunkt verschiebt sich >= 20 px", rr["n"] > 0 and rl["n"] > 0 and rr["cx"] - rl["cx"] >= 20.0, "%.1f px" % (rr["cx"] - rl["cx"]))
 	# ---------------- Bildzeit (Werkstatt und Kamin aus 20 m, ABCCBA)
+	await set_res(RES_LOW, "Bildzeit-Delta (Verhaeltnis; Bloecke und Bilder unveraendert)")
 	ws.set_process(true)
 	ch.set_process(true)
 	view(wsp, dws, 20.0, 7.0)
