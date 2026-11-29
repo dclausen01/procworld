@@ -8674,3 +8674,90 @@ Bisher gibt es **keinen** Fallschaden (siehe Korrektur in T216). Jetzt bewusst u
 - **Gegenprobe alter Stand:** 30 m Fall → **0** Schaden (die Prüfung muss ohne den Umbau
   rot sein).
 - Kein Schaden beim Klettern an der Leiter (2,6 m) und beim Aufstehen vom Stuhl.
+
+
+## T219 — Steinstufe auf Steinstufe wird rot, obwohl sie sich bauen lässt (Dennis, 29.11.2026)
+
+Dennis: „Eine Steinstufe auf einer Steinstufe (klappt super mit dem Bauen) wird **rot**
+dargestellt. Ist das Absicht?" — Nein. Die Vorschau färbt rot, sobald die Boxen zweier
+Module sich überlappen; gesetzt wird trotzdem. **Die Anzeige widerspricht dem Verhalten.**
+
+- **Richtig ist:** Wenn das Spiel das Setzen erlaubt, ist die Vorschau **nicht** rot; wenn
+  sie rot ist, wird **nicht** gesetzt (mit Meldung warum).
+- **Stapeln muss erlaubt bleiben:** eine begehbare Stufe (0,25 m) genau auf der nächsten —
+  die Boxen berühren sich, überlappen aber nicht. Toleranz **1 mm**, damit Rundung nicht
+  als Überlappung zählt.
+- Gleiches gilt für Steinpfeiler (stapelbar, T180) und Zinnenaufsatz — die sind zum Stapeln
+  gedacht.
+
+**Abnahme** `tools/build_preview_check.sh`:
+- Stufe auf Stufe: Vorschau **nicht rot** (Farbunterschied zur Normalvorschau ≤ 2 %),
+  Setzen erlaubt, danach **2** Module, begehbar bis **0,50 m** ohne Sprung.
+- Pfeiler auf Pfeiler, Zinne auf Steinwand: Vorschau normal, Setzen erlaubt.
+- **Echte Kollision** (Wand mitten in einer Wand): Vorschau **rot** und Setzen
+  **abgelehnt** mit Meldung — die Prüfung muss beides zeigen, sonst wäre sie aussagelos.
+
+## T220 — Fall von der Decke findet nicht statt (Dennis, 29.11.2026)
+
+Dennis: „Ein ‚Fall' vom Dach meines Hauses findet nicht statt: Ich bin von der Decke sofort
+auf ground level." Das ist kein Fall, das ist ein **Sprung nach unten** — vermutlich wird
+beim Verlassen der Decke direkt auf die Geländehöhe gesetzt, statt zu fallen.
+
+- **Erwartet:** Wer die Decke/den Dachrand verlässt, **fällt** mit der normalen
+  Schwerkraft (9,8 m/s², Höchstgeschwindigkeit wie beim Sprung), landet auf dem Boden
+  darunter (Decke des Erdgeschosses, Vorbau, Gelände) und **nicht** durch alles hindurch.
+- Kein Durchfallen durch Decken und Dächer, an denen man vorher stand.
+- Zusammen mit **T218** (Fallschaden ab 10 m) gemessen, aber **getrennt abgenommen**.
+
+**Abnahme** `tools/fall_check.sh`:
+- Gang über die Deckenkante: Höhe je Bild **sinkt allmählich** (größter Sprung
+  **≤ 0,35 m/Bild**), Fallzeit von **2,6 m** zwischen **0,60 und 0,90 s**; Endpunkt auf der
+  nächsten Fläche darunter (**± 0,05 m**), nicht auf dem Gelände, wenn darunter eine Decke
+  ist.
+- Gegenprobe: heutiger Stand zeigt **≤ 2 Bilder** bis zum Boden (Sprung) — Zahl im Bericht.
+- Sprung von der Decke ins Freie: fällt bis zum Gelände, **eine** Landung, kein ZwischenLanden auf unsichtbaren Flächen.
+
+## T221 — Bauteil „Schießscharte" im Steinbereich (Dennis, 29.11.2026)
+
+Neues Bauteil für **Steinmauern und Turmwände**, wie das Rundbogen-Fenster (T204) gebaut,
+aber schmal und hoch:
+- **Maße:** 0,30 m breit, 1,20 m hoch, 0,15 m tiefe Laibung; sitzt **1,60 m** über dem
+  Boden der Wand (Brusthöhe), ersetzt das Wandstück.
+- **Kosten:** 3 Stein. **Blockt** (man kann nicht hindurch), lässt aber **Pfeile durch**
+  (Schuss durch die Scharte trifft, wenn der Spieler dahinter steht).
+- Von außen sieht man einen schmalen dunklen Schlitz; von innen eine trichterförmige
+  Laibung (kein Himmel durch die Wand, außer im Schlitz).
+
+**Abnahme** `tools/arrow_slit_check.sh`:
+- Bau in Steinwand, Turmwand und Fachwerkwand: ersetzt das Wandstück (**true/true/false**
+  für Fachwerk, Meldung „Schießscharten nur in Stein").
+- **Kein Durchgehen:** Spieler bleibt davor (**0** Kollisionstreffer in der Öffnung).
+- **Pfeil durch:** Schuss in Schartenhöhe trifft ein Ziel dahinter (**1 Treffer**),
+  Schuss 1,0 m daneben **nicht** (Gegenprobe); ein **Feind** kann nicht hindurchgreifen
+  (Angriff geblockt, Zahl).
+- **Sicht:** Nacht von innen, Lampe außen — durch die Scharte **> 200 Pixel** Licht,
+  daneben **0**; von außen dunkler Schlitz (**≤ 40 %** der Wandhelligkeit).
+- Regen: **0** nasse Zellen hinter der Scharte.
+- Render `161_schiessscharte` (außen) und `162_schiessscharte_innen`.
+
+## T222 — „Beenden" im Menü, mit Abmeldung im Koop (Dennis, 29.11.2026)
+
+Es fehlt ein sauberer Weg, das Spiel zu verlassen. Heute hilft nur das Fenster schließen —
+im Koop bleibt man dann als Geist oder blockiert eine Stelle.
+
+- **Menüpunkt „Beenden"** im Tab-Menü (unten, abgesetzt, mit Rückfrage „Spiel beenden?
+  Ja/Nein").
+- Beim Beenden: **Spielstand speichern** (wie F5), dann **vom Hub abmelden** mit Nachricht
+  `bye`, damit die anderen sehen: „*Name* hat das Spiel verlassen" (**3 s** im Chat).
+  Erst danach schließt das Spiel.
+- Im Einzelspieler: speichern, dann schließen — ohne Meldung an niemanden.
+- **Alt+F4 / Fensterschließen** tut dasselbe (kein Datenverlust), damit der harte Weg nicht
+  schlechter ist als der weiche.
+
+**Abnahme** `tools/quit_check.sh`:
+- Menü → Beenden → „Ja": Spielstand geschrieben (Datei jünger, Modulzahl gleich), Hub hat
+  die Abmeldung (**Logzeile `bye`**, Spielerzahl −1), zweiter Client sieht die Meldung
+  (**≥ 1 Zeile im Chat, 3 s sichtbar**).
+- „Nein" bricht ab: **kein** Speichern, **kein** Abmelden, Spiel läuft weiter (Gegenprobe).
+- Fenster schließen im Koop: Abmeldung kommt ebenfalls an (Spielerzahl −1 innerhalb 5 s).
+- Im Einzelspieler: kein Hub-Verkehr (**0** Nachrichten).
