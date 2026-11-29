@@ -8765,3 +8765,34 @@ im Koop bleibt man dann als Geist oder blockiert eine Stelle.
 - „Nein" bricht ab: **kein** Speichern, **kein** Abmelden, Spiel läuft weiter (Gegenprobe).
 - Fenster schließen im Koop: Abmeldung kommt ebenfalls an (Spielerzahl −1 innerhalb 5 s).
 - Im Einzelspieler: kein Hub-Verkehr (**0** Nachrichten).
+
+
+## T223 — Gegner laufen durch gebaute Wände (Dennis, 29.11.2026)
+
+Dennis: Haus direkt neben einer Ruine gebaut — **der Ruinenwächter kommt einfach herein.**
+Ursache im Code: Kreaturen bewegen sich auf dem Höhenfeld und werden nur von
+**Ruinen** abgestoßen (`creatures.gd:396`: `ruins.push_out`). **Gebaute Module sind für sie
+nicht vorhanden.** Auch der Angriff prüft keine Wand.
+
+- **Mauern müssen sicher sein:** Kreaturen werden von **festen Modulen** abgestoßen
+  (Wände, Türme, Türen, Felsen, Zäune) — mit ihrem Körperradius, wie der Spieler.
+- **Türen blocken** (Kreaturen öffnen keine Türen). Ein offener Durchgang (Tor-Bogen,
+  offene Tür) bleibt passierbar.
+- **Angriff durch die Wand trifft nicht:** Wer hinter einer Wand steht, bekommt **0**
+  Treffer, auch wenn der Gegner direkt an der Wand steht und zuschnappt.
+- Gilt **lokal und im Hub** (`creature_sim.py` hat den Modulstand je Segment seit T213),
+  sonst laufen im Koop zwei verschiedene Welten.
+- Kein Steckenbleiben: Steht eine Kreatur an einer Wand, rutscht sie an ihr entlang
+  (nicht zittern, nicht durchdrücken).
+
+**Abnahme** `tools/creature_walls_check.sh`:
+- Wächter draußen, Spieler in einem geschlossenen Haus (4 Wände + Decke): über **12 s**
+  steht die Kreatur **nie** innerhalb der Hausfläche (**0** Eindringlinge je Bild,
+  kleinster Abstand zur Wand ≥ 0,30 m), Treffer am Spieler **0**, Herzen unverändert.
+- **Gegenprobe offener Durchgang:** Tor-Bogen statt Wand → Wächter kommt in **≤ 6 s**
+  herein (Abstand < 2 m) — die Wand darf keine Zaubermauer sein, nur dicht.
+- Gleiches mit einem Wolf und im **Koop** mit zwei Clients: Positionen beider Clients
+  **≤ 0,05 m** auseinander, gleiches Ergebnis.
+- An der Wand entlang: Weg an einer 8 m langen Wand vorbei wird zurückgelegt
+  (**≥ 6 m in 10 s**), kein Zittern (Bewegung je Bild **> 0,01 m**, solange sie läuft).
+- Bildzeit mit 27 Kreaturen: **≤ 2 %** Unterschied (Codeanteil).
