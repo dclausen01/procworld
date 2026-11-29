@@ -8522,3 +8522,78 @@ Drei Befunde, in dieser Reihenfolge:
 - 10 Minuten Müll-Anmeldungen: Stand-Größe wächst **≤ 5 %** (Byte vorher/nachher).
 - Absturz beim Schreiben (Prozess mitten im Schreiben beendet): `save.json` ist entweder
   alt oder neu, **nie** halb (drei Versuche).
+
+
+## T216 — Treppe: hinunter kommt man nicht, dafür eine Leiter (Dennis, 29.11.2026)
+
+Befund: Die Treppe lässt sich hinauf gehen (T184), aber **hinunter** nicht regulär — das
+Loch in der Decke ist dafür zu klein, man fällt stattdessen durch. Dennis' Vorschlag:
+nicht das Loch vergrößern, sondern **eine Leiter** möglich machen.
+
+- **Neues Bauteil „Leiter"** (Kategorie MAUERWERK, Kosten **2 Holz + 1 Faser**): 0,6 m breit,
+  reicht vom Boden bis zur Decke des Geschosses darüber (2,6 m); wird an eine Wand oder in
+  eine Deckenöffnung gesetzt.
+- **Klettern:** Wer im Bereich der Leiter nach vorn drückt (W), klettert **1,5 m/s** auf oder
+  ab — ohne Sprung, ohne Fall. Oben an der Kante steigt man automatisch auf den Boden,
+  unten ab. **S** klettert abwärts, **Leertaste** lässt los (dann fällt man, wie sonst).
+- **Von oben einsteigen:** Wer über der Leiter steht und rückwärts (S) drückt, greift die
+  Leiter und steigt ab, statt durch das Loch zu fallen.
+- Kein Klettern in der Luft, nicht im Wasser, nicht mit gezogenem Bogen (Meldung
+  „Erst den Bogen wegstecken").
+- Kollision: Leiter blockt nicht (man geht durch), aber man bleibt daran hängen, wenn man
+  sie berührt (kein Durchrutschen an der Wand vorbei).
+
+**Abnahme** `tools/ladder_check.sh`:
+- Aufstieg von unten nach oben: **2,6 m ± 0,05** in **1,73 s ± 0,15** (1,5 m/s), ohne
+  Sprung, ohne Fallschaden; Abstieg ebenso, größter Höhensprung je Bild **≤ 0,03 m**.
+- **Von oben einsteigen:** über der Öffnung stehend S drücken → klettert hinunter,
+  **0 Sturzschaden**, Endhöhe Erdgeschoss ± 0,05 m (Gegenprobe ohne Leiter: 2,6 m Fall).
+- Leertaste mitten auf der Leiter → fällt (**Fallschaden wie sonst**, Zahl).
+- Nicht klettern im Wasser/in der Luft (0 m Bewegung nach oben, Meldung).
+- Kosten exakt abgezogen (2 Holz, 1 Faser), ohne Material abgelehnt mit Meldung.
+- Render `160_leiter` (Leiter an der Wand, Blick von schräg oben).
+
+## T217 — Drachen: Maus steuert nicht, Auslegen nur im Flachen (Dennis, 29.11.2026)
+
+Zwei Befunde aus dem Spiel mit Build 2912:
+
+**1. „Die Mausbewegungen funktionieren nicht nach links oder rechts. Steuern mit A und D
+funktioniert aber. Aber kein freies Rumgucken."**
+Ursache im Code (`player.gd:530`): Mausbewegung wird nur verarbeitet, wenn
+`Input.mouse_mode == MOUSE_MODE_CAPTURED` — und gefangen wird die Maus **nur beim Klick
+auf eine Maustaste** (`:527`). Wer im Spiel nicht klickt, hat keine Maussteuerung; und die
+Steuerung verlangt zusätzlich eine **gedrückte Maustaste** (`:532`). Das war zu umständlich
+gedacht.
+
+**Neu:**
+- Beim Auslegen/Starten wird die Maus **automatisch gefangen** (kein Klick nötig).
+- Im Flug steuert die Maus **ohne Maustaste**: links/rechts = kurven (wie A/D, Kurvenradius
+  40 m), hoch/runter = Tempo (wie S/W).
+- **Freies Umschauen:** **rechte Maustaste halten** schaut nur (Kamera), der Flug bleibt
+  unverändert; loslassen → Blick folgt wieder der Flugrichtung.
+- Beim Landen bleibt die Maus gefangen wie im übrigen Spiel (Esc gibt sie frei).
+
+**2. „Das Auslegen funktioniert nur auf relativ flachem Gelände, und das E bringt dann
+nichts."**
+Ursache: `place_carried()` lehnt ab, wenn das Gelände steiler als `PLACE_MAX_SLOPE` ist —
+also genau dort, wo man starten möchte. Auf flachem Grund lässt es sich auslegen, aber
+`can_start` sagt dann „Hang zu flach in Flugrichtung". Das ist ein Widerspruch in der
+Auslegung.
+- **Auslegen auf jedem Land erlauben** (nur Wasser bleibt abgelehnt, Meldung
+  „Hier nicht auslegbar" nur dort); der Hang entscheidet erst beim **Start**.
+- Beim abgelehnten Start bleibt die Meldung **„Hang zu flach in Flugrichtung"** deutlich
+  stehen (2,5 s), damit „E bringt nichts" nicht mehr passiert.
+
+**Abnahme** `tools/glide_mouse_check.sh`:
+- **Maus ohne gedrückte Taste:** 200 px/s für 1 s nach links → Richtungsänderung wie A
+  (**±5 %**), Kurvenradius **40 m ± 2**; nach unten → Tempo steigt Richtung 15 m/s, nach
+  oben → fällt Richtung 8 m/s.
+- **Freies Umschauen:** rechte Maustaste 1 s nach rechts → Kamera dreht (**≥ 20°**),
+  Flugrichtung ändert sich **0,0°**; nach Loslassen folgt die Kamera wieder dem Flug.
+- **Maus gefangen ohne Klick:** beim Start ist `Input.mouse_mode == CAPTURED` (**ohne**
+  vorherigen Klick).
+- **Auslegen am Steilhang (30–40°):** erlaubt (**1 Figur**), im Wasser abgelehnt
+  (**0 Figuren**, Meldung); Start am Steilhang gelingt, Start im Flachen zeigt
+  „Hang zu flach in Flugrichtung" **2,5 s** lang.
+- `glider_check`, `glider_control_check`, `glide_start_check` bleiben grün; T140-Zahlen
+  unverändert (**8,002 / 12,003 / 40,00 / 30,00**).
