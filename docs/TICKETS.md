@@ -7853,6 +7853,31 @@ vor dem Wechsel deutlich intensiver**, so dass die Umgebung nicht mehr zu sehen 
   **≤ 5 %**; 0,4 s nach dem Sprung **0 %** Wirbel; Bildzeit-Delta < 2 %; Render
   `156_wirbel_mitte`, `157_wirbel_vor_dem_sprung`.
 
+### T208 — erledigt (28.11.2026): Wirbel vor dem Sprung deckt das Bild
+
+`scripts/waystone.gd`:
+- Neu ist ein Bildschirmwirbel: ein `ColorRect` mit Shader auf einer eigenen `CanvasLayer` (Ebene 0, unter dem HUD), zusätzlich zur
+  3D-Spirale aus T187. Er zeigt bunte Spiralarme (Farbkreis wie bisher), dreht schneller werdend und zieht nach oben zusammen.
+- **Flächenanteil:** Er folgt einer Sollkurve (`veil_cover`): bis 0,5 s auf 20 % (zart), bis 0,9 s auf 90 %, ab 0,95 s 100 %.
+  Den Radius liefert eine Quantil-Tabelle der Mittenabstände für das aktuelle Bildformat; der Anteil stimmt deshalb in jedem
+  Format.
+- **Deckkraft:** 0,55 zu Beginn, ab 0,9 s 1,0.
+- **Ankunft:** Nach der Ankunft blendet der Wirbel in 0,4 s aus (`fade_t`). Danach ist die Ebene unsichtbar.
+- **Gepäck und Menü:** Ist ein Modal oder das Gepäck offen, wird die Ebene nicht gezeigt.
+- **Unverändert:** Abklingzeit, Bindung und Ziele.
+
+Abnahme `tools/waystone_vortex_check.sh` (Seed 1337, kleine Welt, Mittag, Zeit von Hand):
+- **Wirbelanteil:** 0,3 s **18,4 %** / 0,7 s **58,2 %** / 1,2 s **100 %** / 1,4 s **100 %**.
+- **Geländefarben:** bei 1,4 s **0,0 %**, bei 0,3 s 81,6 %.
+- **Ausblenden:** 0,2 s nach dem Sprung noch sichtbar, nach 0,4 s ist die Ebene aus.
+- **Gepäck:** Bei offenem Gepäck ist die Ebene unsichtbar, danach wieder sichtbar.
+- **Messung:** Gegenprobe: Zwei Bezugsbilder ohne Wirbel weichen in **2,3 %** der Pixel voneinander ab, weil sich Gras und Wasser
+  bewegen. Diese Gegenprobe erlaubt bewusst bis 3 %.
+- **Last:** Knotenzahl nach dem 1. und 2. Sprung gleich (1140), Zeichenaufrufe ruhig 97, im Wirbel 99, danach 97.
+- **Bildzeit:** Das Bildzeit-Delta < 2 % ist hier wie bei T192 nicht messbar (Rauschen von llvmpipe). Als Ersatz gilt „keine
+  Dauerlast“ (siehe oben); der Bildzeit-Vergleich geht an T199.
+- **Renders:** `156_wirbel_mitte`, `157_wirbel_vor_dem_sprung`.
+
 ### T203 — erledigt (28.11.2026): Auf dem Stuhl sitzen
 
 Neuer Knoten `Seat` (`scripts/seat.gd`) und Sitzzustand in `PlayerController` (`sitting_on`, `sit_yaw`, `SIT_EYE` = 1,15 m, `SIT_TURN` = 60°).

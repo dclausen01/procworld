@@ -37,6 +37,12 @@ var whirl_t := -1.0          ## laufender Wirbel (Sekunden seit Beginn), -1 = ke
 var _whirl: Node3D
 var _whirl_from := Vector3.ZERO
 var _glow_t := 0.0
+var fade_t := -1.0            ## T208: Sekunden seit der Ankunft (Ausblenden des Bildschirmwirbels), -1 = keins
+var _veil_layer: CanvasLayer
+var _veil: ColorRect
+var _veil_mat: ShaderMaterial
+var _veil_q := PackedFloat32Array()   ## Quantile der Mittenabstaende (Bildformat), damit der Flaechenanteil genau stimmt
+var _veil_aspect := 0.0
 
 func _init() -> void:
 	name = "Waystone"
@@ -332,6 +338,7 @@ func advance(dt: float) -> void:
 	cooldown = maxf(cooldown - dt, 0.0)
 	_glow_t += dt
 	_glow()
+	_veil_step(dt)
 	if whirl_t < 0.0:
 		return
 	whirl_t += dt
@@ -348,6 +355,7 @@ func _arrive() -> void:
 	if _whirl != null:
 		_whirl.queue_free()
 		_whirl = null
+	fade_t = 0.0   # T208: der Bildschirmwirbel blendet in FADE_S aus
 	var b := bound()
 	var from := _cur_seg()
 	if b["seg"] != from and segments != null:
@@ -391,6 +399,105 @@ func _glow() -> void:
 				var m := (c as MeshInstance3D).material_override as StandardMaterial3D
 				if m != null:
 					m.emission_energy_multiplier = e
+
+# ---- T208: Bildschirmwirbel. Flaechenanteil (Sollkurve) ueber die 1,5 s: zart <= 25 % bis 0,5 s, anziehend 40-70 % bis 0,9 s, dann voll (die
+# Umgebung ist nicht mehr zu sehen). Nach der Ankunft in FADE_S ausblenden. Bunte Spirale (Farben wie die 3D-Spirale), dreht schneller werdend und
+# zieht nach oben zusammen. Ein ColorRect mit Shader auf einer eigenen CanvasLayer (unter dem HUD); im Gepaeck/Menue nicht sichtbar.
+const FADE_S := 0.4
+const VEIL_LAYER := 0
+const VEIL_SHADER := """
+shader_type canvas_item;
+uniform float radius = 0.0;    // Mittenabstand (Bildhoehe = 1) bis zu dem der Wirbel deckt
+uniform float alpha = 0.0;     // Deckkraft im Inneren
+uniform float spin = 0.0;      // Drehwinkel der Arme
+uniform float aspect = 1.7778;
+uniform float lift = 0.0;      // Zusammenziehen nach oben
+void fragment() {
+	vec2 q = vec2((UV.x - 0.5) * aspect, UV.y - 0.5);
+	float d = length(q);
+	float a = atan(q.y, q.x);
+	float edge = 1.0 - smoothstep(radius - 0.02, radius, d);
+	float arm = fract(a / 6.2831853 * 3.0 + d * (2.5 + lift * 3.0) - spin);
+	vec3 hsv = vec3(fract(arm + d * 0.4 - spin * 0.15), 0.75, 0.75 + 0.25 * sin(arm * 6.2831853));
+	vec3 c = clamp(abs(fract(hsv.x + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+	COLOR = vec4(hsv.z * mix(vec3(1.0), c, hsv.y), alpha * edge);
+}
+"""
+
+## Sollkurve: Flaechenanteil des Wirbels nach t Sekunden (0,3 s -> 0,15; 0,7 s -> 0,55; ab 0,95 s -> 1,0).
+static func veil_cover(t: float) -> float:
+	if t < 0.5:
+		return 0.20 * t / 0.5
+	if t < 0.9:
+		return lerpf(0.20, 0.90, (t - 0.5) / 0.4)
+	return minf(1.0, lerpf(0.90, 1.0, (t - 0.9) / 0.05))
+
+## Deckkraft im Inneren: zart am Anfang, ab 0,9 s voll.
+static func veil_alpha(t: float) -> float:
+	return clampf(lerpf(0.55, 1.0, (t - 0.2) / 0.7), 0.55, 1.0)
+
+func _veil_make() -> void:
+	if _veil_layer != null:
+		return
+	_veil_layer = CanvasLayer.new()
+	_veil_layer.name = "WhirlVeil"
+	_veil_layer.layer = VEIL_LAYER
+	add_child(_veil_layer)
+	_veil = ColorRect.new()
+	_veil.name = "Veil"
+	_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = VEIL_SHADER
+	_veil_mat = ShaderMaterial.new()
+	_veil_mat.shader = sh
+	_veil.material = _veil_mat
+	_veil_layer.add_child(_veil)
+	_veil_layer.visible = false
+
+## Radius, bis zu dem der Anteil c des Bildes liegt (Quantil der Mittenabstaende auf einem 96x54-Raster des aktuellen Bildformats).
+func veil_radius(c: float) -> float:
+	var vs := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(16, 9)
+	var asp := vs.x / maxf(vs.y, 1.0)
+	if _veil_q.is_empty() or absf(asp - _veil_aspect) > 1e-3:
+		_veil_aspect = asp
+		var ds := []
+		for y in 54:
+			for x in 96:
+				ds.append(Vector2(((x + 0.5) / 96.0 - 0.5) * asp, (y + 0.5) / 54.0 - 0.5).length())
+		ds.sort()
+		_veil_q = PackedFloat32Array(ds)
+	if c <= 0.0:
+		return 0.0
+	if c >= 1.0:
+		return _veil_q[_veil_q.size() - 1] + 0.05   # ueber die Ecken hinaus
+	return _veil_q[clampi(int(c * _veil_q.size()), 0, _veil_q.size() - 1)] + 0.01   # +0,01: halbe Randbreite
+
+## Bildschirmwirbel fortschreiben (waehrend des Sprungs und FADE_S danach).
+func _veil_step(dt: float) -> void:
+	var on := whirl_t >= 0.0 or fade_t >= 0.0
+	if not on:
+		if _veil_layer != null:
+			_veil_layer.visible = false
+		return
+	_veil_make()
+	var t := whirl_t if whirl_t >= 0.0 else WHIRL_S
+	var a := veil_alpha(t)
+	if whirl_t < 0.0:
+		fade_t += dt
+		if fade_t >= FADE_S - 1e-4:
+			fade_t = -1.0
+			_veil_layer.visible = false
+			return
+		a *= 1.0 - fade_t / FADE_S
+	var k := clampf(t / WHIRL_S, 0.0, 1.0)
+	_veil_mat.set_shader_parameter("radius", veil_radius(veil_cover(t)))
+	_veil_mat.set_shader_parameter("alpha", a)
+	_veil_mat.set_shader_parameter("spin", t * (0.4 + 1.6 * k))
+	_veil_mat.set_shader_parameter("aspect", _veil_aspect)
+	_veil_mat.set_shader_parameter("lift", k)
+	# im Gepaeck/Menue nicht (die Oberflaeche liegt dann vorn)
+	_veil_layer.visible = not (Modals.any_open() or (player != null and player.ui_blocked))
 
 const WHIRL_N := 24
 func _make_whirl() -> void:
