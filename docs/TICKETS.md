@@ -8572,7 +8572,10 @@ Befund: Die Treppe lässt sich hinauf gehen (T184), aber **hinunter** nicht regu
 Loch in der Decke ist dafür zu klein, man fällt stattdessen durch. Dennis' Vorschlag:
 nicht das Loch vergrößern, sondern **eine Leiter** möglich machen.
 
-- **Neues Bauteil „Leiter"** (Kategorie MAUERWERK, Kosten **2 Holz + 1 Faser**): 0,6 m breit,
+- **Neues Bauteil „Leiter"** (Kosten **2 Holz + 1 Faser**; **freigeschaltet mit der Werkbank**,
+  wie die Decke mit Treppenloch — nicht über einen Plan. Korrektur 29.11.: „Kategorie
+  MAUERWERK" war falsch, `mauerwerk` ist der Zweig des Steinmetz-Plans auf der dritten Insel;
+  `docs/tech-tree.md` führt die Leiter ohnehin in Stufe 1): 0,6 m breit,
   reicht vom Boden bis zur Decke des Geschosses darüber — **3,25 m** (Bodenplatte 0,25 m +
   Wand 3,0 m + Decke 0,25 m), wie die Treppe 3,0 m + 0,25 m steigt. Wird an eine Wand oder in
   eine Deckenöffnung gesetzt.
