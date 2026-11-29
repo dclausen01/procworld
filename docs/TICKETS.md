@@ -8290,6 +8290,14 @@ Drache liegt wieder da. **Dennis' „E legt den Drachen ab" war nie ein Ablegen,
 Sofortlandung.** Meine T207-Prüfung hat das nicht gesehen: sie fragte nur `gliding == true`
 direkt nach dem Tastendruck ab und machte **keinen** Flugschritt.
 
+**Eigene Messung (Baseline, 29.11., echter Weg — Auslegen, E, 2 s Physikschritte):**
+Auf einem Hang, den `can_start` **freigibt** (Höhe über Umgebung **23,16 m**):
+**Flugzeit 0,017 s**, **Strecke 0,20 m**, Höhe über Grund danach **0,00 m**, Meldungen
+`"Flug: …"` unmittelbar gefolgt von `"Gelandet – Shift+E nimmt den Drachen auf"`.
+Die Gegenprobe im Flachland (`can_start` false) ist dagegen sauber: 0 s, 0 m,
+`"Zu niedrig zum Starten"`. Der Fehler sitzt also genau in der Startfreigabe plus
+fehlendem Auftrieb — nicht im Startvorgang an sich.
+
 **Behebung**
 - **Starthöhe:** Spieler startet **1,5 m über** dem Gelände.
 - **Startphase 0,6 s:** in dieser Zeit wird **nicht** gelandet (kein `y <= ground + 0.05`),
