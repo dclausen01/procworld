@@ -79,6 +79,47 @@ func restore(saved: Array[Dictionary], next_uid: int) -> void:
 	if not old.is_empty() or not floor_rects(0.0).is_empty():
 		footprint_changed.emit(dirty)
 
+## T210: Schnee auf begehbaren Decks (Rezeptfeld "snow": Belag-Box). Regel wie T200 (Blumen) fuer eine waagerechte Flaeche: Jahreszeit-Schneegrenze
+## (season_snow_line) oder Schneedecke des Wetters (snow_cover) ergeben einen Anteil 0..1; ab 0,5 liegt Schnee. Ohne Rauschen (ein Deck ist klein).
+var _snow_t := 0.0
+static var _snow_mat: StandardMaterial3D
+static func _snow_material() -> StandardMaterial3D:
+	if _snow_mat == null:
+		_snow_mat = StandardMaterial3D.new()
+		_snow_mat.albedo_color = Color(0.93, 0.95, 0.98)
+		_snow_mat.roughness = 0.95
+		_snow_mat.set_meta("keep", true)
+	return _snow_mat
+
+func deck_snow(y: float) -> float:
+	if weather == null:
+		return 0.0
+	var line := Seasons.snow_line(weather.season_day)
+	var s := 0.0
+	if line < 164.0:
+		s = smoothstep(line - 8.0, line + 14.0, y) * 0.92
+	var cover := weather.snow_cover
+	if cover > 0.001:
+		var f2 := 0.70 + 0.15 + clampf(y / 400.0, 0.0, 0.1)
+		var thr2 := lerpf(1.04, 0.35, cover)
+		s = maxf(s, smoothstep(thr2, thr2 + 0.30, f2) * 0.96)
+	return s
+
+## Schneebelag aller Decks nachfuehren. Gibt die Zahl der verschneiten Decks zurueck (Pruefstand).
+func update_snow() -> int:
+	var n := 0
+	for p in pieces:
+		var node: Node = _nodes.get(p["uid"])
+		if node == null:
+			continue
+		var sn := node.get_node_or_null("Snow") as Node3D
+		if sn == null:
+			continue
+		sn.visible = deck_snow(p["pos"].y + sn.position.y) > 0.5
+		if sn.visible:
+			n += 1
+	return n
+
 ## T209: Alte Spielstaende heilen (vor T188a wurden fremde Module mitgespeichert: Schaechte und 21 m tiefe Schnittwaende). Laeuft beim lokalen Laden
 ## (Spielstand, Segmentwechsel), nicht auf Hub-Staende (die heilt der Hub per tools/seg_modules.py --heal). Regeln, in dieser Reihenfolge:
 ## 1. unbekannte id -> entfernen; 2. doppelte uid -> das zweite entfernen; 3. Modul ganz in der Erde: Oberkante mehr als HEAL_M unter dem niedrigsten
@@ -1173,8 +1214,8 @@ func _tint(p: Dictionary) -> void:
 	var pr := recipe_of(p)   # T179: Rahmenfarbe nach Wandart
 	var col: Color = pr["color"] if p["supported"] else Color(0.85, 0.12, 0.10)
 	for mi in _nodes[p["uid"]].get_children():
-		if not mi is MeshInstance3D:
-			continue   # Tuerblatt-Drehpunkt (Node3D) behaelt seine eigene Farbe
+		if not mi is MeshInstance3D or mi.name == &"Snow":
+			continue   # Tuerblatt-Drehpunkt (Node3D) behaelt seine eigene Farbe; T210: der Schneebelag (gemeinsames Material) bleibt weiss
 		var mat := (mi as MeshInstance3D).material_override as StandardMaterial3D
 		if mat != null and not ((mat.emission_enabled or mat.has_meta("keep")) and p["supported"]):
 			mat.albedo_color = col
@@ -1402,7 +1443,7 @@ func _snap_bridge(aim: Vector3, rotation: int) -> Dictionary:
 ## T190: Holzsteg (4 m lokal entlang z): ein Ende ueber Wasser (mindestens 0,3 m tief), das andere am Ufer, das hoechstens STEP_UP ueber den Bohlen liegt.
 ## Bohlen-Oberkante 0,45 m ueber dem Wasserspiegel. {pos, rot} oder mit "no_shore".
 const JETTY_HALF := 2.0
-const JETTY_DECK := 0.35   ## Mitte der Bohlen ueber dem Wasserspiegel (Bohlen 0,2 m dick)
+const JETTY_DECK := 0.25   ## Mitte der Bohlen ueber dem Wasserspiegel (Bohlen 0,2 m dick): T210 Oberkante 0,35 m
 func _snap_jetty(aim: Vector3, rotation: int) -> Dictionary:
 	var x := snappedf(aim.x, FREE_GRID)
 	var z := snappedf(aim.z, FREE_GRID)
@@ -2002,6 +2043,17 @@ func _spawn_node(piece: Dictionary) -> void:
 	_nodes[piece["uid"]] = n
 	if r.has("light"):
 		_apply_lamp(n, r)
+	if r.has("snow"):   # T210: Schneebelag (ohne Kollision), sichtbar nach der Schneeregel aus T200
+		var sm := MeshInstance3D.new()
+		sm.name = "Snow"
+		var bm := BoxMesh.new()
+		bm.size = r["snow"]["s"]
+		sm.mesh = bm
+		sm.position = r["snow"]["c"]
+		sm.material_override = _snow_material()
+		sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(sm)
+		sm.visible = deck_snow(piece["pos"].y + float(r["snow"]["c"].y)) > 0.5
 	if r.has("smoke"):   # T197: duenne Kamin-Fahne (SmokePlume) statt der dichten CPU-Partikel
 		var cs := SmokePlume.chimney()
 		cs.weather = weather
@@ -2209,6 +2261,10 @@ func _clear_ghost() -> void:
 func _process(delta: float) -> void:
 	if auto_animate:
 		advance_doors(delta)
+	_snow_t += delta
+	if _snow_t >= 1.0:   # T210: Schnee auf Bruecke und Steg (einmal je Sekunde reicht, er waechst langsam)
+		_snow_t = 0.0
+		update_snow()
 	if not active or camera == null:
 		_clear_ghost()
 		return

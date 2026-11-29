@@ -2083,20 +2083,20 @@ func _test_fund_segments() -> void:
 	home.generate(f, 1337)
 	var funds := home.all_sites().filter(func(s): return s["fund"] != &"").map(func(s): return str(s["fund"]))
 	funds.sort()
-	_expect(funds == ["alte_werkzeugkiste", "bernsteinherz", "verwitterte_karte", "verwitterter_plan"], "T198: Fundstuecke der Heimat %s" % str(funds))
+	_expect(funds == ["alte_werkzeugkiste", "bernsteinherz", "brunnenbauerplan", "verwitterte_karte", "verwitterter_plan"], "T198/T210: Fundstuecke der Heimat %s" % str(funds))
 	var kinds := home.landmarks.map(func(l): return l["kind"])
-	_expect(kinds == [&"tower", &"plateau"], "T198: Heimat ohne Werkstatt-Ruine %s" % str(kinds))
+	_expect(kinds == [&"tower", &"plateau", &"well_ruin"], "T198/T210: Heimat ohne Werkstatt-Ruine, mit Brunnen-Ruine %s" % str(kinds))
 	_expect(home.landmarks[0]["pos"] == all.landmarks[1]["pos"] and home.sites.size() == all.sites.size() and home.sites[0]["pos"] == all.sites[0]["pos"], "T198: Turm und Ruinen der Heimat an derselben Stelle wie vorher")
 	var nb := Ruins.new()
 	nb.segment = "1_0"
 	nb.generate(f, 1337)
 	var nf := nb.all_sites().filter(func(s): return s["fund"] != &"").map(func(s): return [str(s.get("kind", &"ruin")), str(s["fund"])])
-	_expect(nf == [["workshop", "zimmermannsplan"]], "T198: (1,0) nur der Zimmermannsplan in der Werkstatt %s" % str(nf))
+	_expect(nf == [["workshop", "zimmermannsplan"], ["workshop_chest", "steinmetzplan"]], "T198/T210: (1,0) Zimmermannsplan und Steinmetz-Plan in der Werkstatt %s" % str(nf))
 	var other := Ruins.new()
 	other.segment = "2_0"
 	other.generate(f, 1337)
 	var third := other.all_sites().filter(func(s): return s["fund"] != &"").map(func(s): return "%s@%s" % [s["fund"], s["id"]])   # T190: dritte Insel (2,0)
-	_expect(third == ["steinmetzplan@ruin_0", "brunnenbauerplan@ruin_1"] and other.landmarks.is_empty(), "T198/T190: (2,0) nur Steinmetz- und Brunnenbauer-Plan, keine Landmarken %s" % str(third))
+	_expect(third.is_empty() and other.landmarks.is_empty(), "T198/T210: (2,0) ohne Fundstueck (beide Plaene liegen seit T210 in (1,0) und (0,0)), keine Landmarken %s" % str(third))
 	var fourth := Ruins.new()
 	fourth.segment = "-1_0"
 	fourth.generate(f, 1337)
@@ -2185,14 +2185,14 @@ func _test_landmarks() -> void:
 		var f: HeightField = o["f"]
 		var r: Ruins = o["r"]
 		var kinds := r.landmarks.map(func(l): return l["kind"])
-		_expect(kinds == [&"workshop", &"tower", &"plateau"], "T68/T159: Seed %d: Landmarken (mit Bernsteinherz-Plateau) %s" % [sd, str(kinds)])
-		if kinds != [&"workshop", &"tower", &"plateau"]:
+		_expect(kinds == [&"workshop", &"tower", &"plateau", &"workshop_chest", &"well_ruin"], "T68/T159/T210: Seed %d: Landmarken (Plateau, Werkstatt-Truhe, Brunnen-Ruine) %s" % [sd, str(kinds)])
+		if kinds != [&"workshop", &"tower", &"plateau", &"workshop_chest", &"well_ruin"]:
 			continue
 		var all := r.all_sites()
 		for l in r.landmarks:
 			var c := Vector2(l["pos"].x, l["pos"].z)
 			for q in all:
-				if q != l:
+				if q != l and not (l["kind"] == &"workshop_chest" or q.get("kind", &"") == &"workshop_chest"):   # T210: die Truhe steht absichtlich in der Werkstatt
 					var d := c.distance_to(Vector2(q["pos"].x, q["pos"].z))
 					_expect(d >= Ruins.MIN_SPACING - 0.001, "T68: Seed %d: %s nur %.0f m von %s" % [sd, l["id"], d, q["id"]])
 			_expect(l["span"] <= 6.0 and absf(l["pos"].y - f.height_at(c.x, c.y)) < 0.01 and f.height_at(c.x, c.y) - f.water_surface_at(c.x, c.y) >= Ruins.MIN_ABOVE_WATER - 0.001, "T68: Seed %d: %s Lage (Spanne %.1f)" % [sd, l["id"], l["span"]])

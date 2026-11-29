@@ -37,9 +37,50 @@ var inventory: Inventory
 var vitals: Vitals
 var mediated := false
 var message := ""
+var weather: Node   ## T210: Regen fuer die Zisterne (Weather.rain)
+
+## T210: Zisterne fuellt Brunnen im Umkreis CISTERN_R nach: je CISTERN_EVERY s Regen (rain >= RAIN_MIN) +1 Vorrat ("stock" am Brunnen-Modul,
+## im Spielstand), hoechstens WELL_CAP. Ein Brunnen zaehlt einmal, auch mit zwei Zisternen. Der Brunnen bleibt Wasserstelle wie bisher (Grundwasser);
+## der Vorrat steht im Angebot am Brunnen.
+const CISTERN_R := 8.0
+const CISTERN_EVERY := 120.0
+const WELL_CAP := 6
+const RAIN_MIN := 0.1
+var rain_t := 0.0   ## gesammelte Regenzeit seit dem letzten Nachfuellen
 
 func _init() -> void:
 	name = "WaterSkin"
+
+func _process(delta: float) -> void:
+	advance(delta)
+
+## Zeit fortschreiben (Pruefstand: von Hand). Gibt die Zahl der Brunnen zurueck, die gerade nachgefuellt wurden.
+func advance(dt: float) -> int:
+	if weather == null or builder == null or float(weather.get("rain")) < RAIN_MIN:
+		return 0
+	rain_t += dt
+	var n := 0
+	while rain_t >= CISTERN_EVERY:
+		rain_t -= CISTERN_EVERY
+		n += refill_wells()
+	return n
+
+## Brunnen mit einer Zisterne im Umkreis CISTERN_R: Vorrat +1 (bis WELL_CAP). Gibt die Zahl der gefuellten Brunnen zurueck.
+func refill_wells() -> int:
+	var n := 0
+	for w: Dictionary in builder.pieces:
+		if w["id"] != &"well" or int(w.get("stock", 0)) >= WELL_CAP:
+			continue
+		var wp: Vector3 = w["pos"]
+		for c: Dictionary in builder.pieces:
+			if c["id"] == &"cistern" and Vector2(c["pos"].x - wp.x, c["pos"].z - wp.z).length() <= CISTERN_R and absf(c["pos"].y - wp.y) < 4.0:
+				w["stock"] = int(w.get("stock", 0)) + 1
+				n += 1
+				break
+	return n
+
+static func well_stock(pc: Dictionary) -> int:
+	return int(pc.get("stock", 0))
 
 func water() -> int:
 	return inventory.count(WATER) if inventory != null else 0
@@ -106,7 +147,8 @@ func offers() -> Array:
 	if uid >= 0:
 		var pc := builder.piece_by_uid(uid)
 		var nm: String = Recipes.find(pc["id"]).get("name", "Brunnen")
-		return [{"text": "Wasser schoepfen am %s (%d/%d)" % [nm, water(), CAP], "key": &"e", "pos": (pc["pos"] as Vector3) + Vector3(0, 0.6, 0), "reach": SOURCE_R + 0.4, "target": "water%d" % uid, "act": func(): fill(&"source")}]
+		var extra := " · Vorrat %d/%d" % [well_stock(pc), WELL_CAP] if pc["id"] == &"well" else ""   # T210
+		return [{"text": "Wasser schoepfen am %s (%d/%d)%s" % [nm, water(), CAP, extra], "key": &"e", "pos": (pc["pos"] as Vector3) + Vector3(0, 0.6, 0), "reach": SOURCE_R + 0.4, "target": "water%d" % uid, "act": func(): fill(&"source")}]
 	var lp := lake_point()
 	if lp == Vector3.INF:
 		return []

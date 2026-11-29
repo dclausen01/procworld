@@ -452,25 +452,27 @@ const ALL := [
 		],
 	},
 	{
-		# Bogen (Tor): zwei Pfeiler und ein Sturz in der Wandlinie (4 m); Durchgang 2,6 m breit und 2,3 m hoch - begehbar. Der Sturz deckt gegen Regen.
-		"id": &"stonearch", "name": "Steinbogen", "place": &"wall", "shape": &"box", "stack": false, "support": &"ground_or_stack", "seals": true,
+		# Tor-Bogen (T210): zwei Pfeiler und ein Sturz in der Wandlinie (4 m); Durchgang 1,6 m breit und 2,0 m hoch - begehbar, sonst blockt er.
+		# Der Sturz deckt gegen Regen.
+		"id": &"stonearch", "name": "Tor-Bogen", "place": &"wall", "shape": &"box", "stack": false, "support": &"ground_or_stack", "seals": true,
 		"cost": {&"stone": 10}, "unlock": {"art": &"fundstueck", "id": &"steinmetzplan"}, "color": Color(0.58, 0.57, 0.58),
 		"boxes": [
-			{"c": Vector3(-1.65, 1.5, 0), "s": Vector3(0.7, 3.0, 0.6)},
-			{"c": Vector3(1.65, 1.5, 0), "s": Vector3(0.7, 3.0, 0.6)},
-			{"c": Vector3(0, 2.65, 0), "s": Vector3(2.6, 0.7, 0.6)},
+			{"c": Vector3(-1.4, 1.5, 0), "s": Vector3(1.2, 3.0, 0.6)},
+			{"c": Vector3(1.4, 1.5, 0), "s": Vector3(1.2, 3.0, 0.6)},
+			{"c": Vector3(0, 2.5, 0), "s": Vector3(1.6, 1.0, 0.6)},
 		],
 	},
 	{
-		# Bruecke 6 m (lokal entlang z), 2 m breit, Gelaender aus Holz. Liegt mit beiden Enden auf dem Ufer (die Hoehe kommt vom hoeheren Ende, siehe
+		# Bruecke 6 m (lokal entlang z), 1,6 m breit (T210), Gelaender aus Holz. Liegt mit beiden Enden auf dem Ufer (die Hoehe kommt vom hoeheren Ende, siehe
 		# Builder._snap_bridge); begehbar; die Fahrbahn deckt gegen Regen (wer darunter steht, bleibt trocken).
 		"id": &"stonebridge", "name": "Steinbruecke", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"none", "bridge": true, "seals": true,
 		"cost": {&"stone": 12, &"wood": 4}, "unlock": {"art": &"fundstueck", "id": &"steinmetzplan"}, "color": Color(0.56, 0.55, 0.56),
 		"boxes": [
-			{"c": Vector3(0, 0.15, 0), "s": Vector3(2.0, 0.3, 6.0)},
-			{"c": Vector3(-0.95, 0.75, 0), "s": Vector3(0.1, 0.9, 6.0), "color": Color(0.50, 0.36, 0.22)},
-			{"c": Vector3(0.95, 0.75, 0), "s": Vector3(0.1, 0.9, 6.0), "color": Color(0.50, 0.36, 0.22)},
+			{"c": Vector3(0, 0.15, 0), "s": Vector3(1.6, 0.3, 6.0)},
+			{"c": Vector3(-0.75, 0.75, 0), "s": Vector3(0.1, 0.9, 6.0), "color": Color(0.50, 0.36, 0.22)},
+			{"c": Vector3(0.75, 0.75, 0), "s": Vector3(0.1, 0.9, 6.0), "color": Color(0.50, 0.36, 0.22)},
 		],
+		"snow": {"c": Vector3(0, 0.32, 0), "s": Vector3(1.4, 0.04, 5.9)},   # T210: Schneebelag zwischen den Gelaendern
 	},
 	# ---- T190: Plan "Brunnenbauer" (WASSER, Stufe 7) - dritte Insel
 	{
@@ -489,7 +491,7 @@ const ALL := [
 		],
 	},
 	{
-		# Holzsteg 4 m (lokal entlang z): ein Ende am Ufer, das andere ueber dem Wasser (Builder._snap_jetty), Bohlen 0,45 m ueber dem Wasserspiegel,
+		# Holzsteg 4 m (lokal entlang z): ein Ende am Ufer, das andere ueber dem Wasser (Builder._snap_jetty), Bohlen-Oberkante 0,35 m ueber dem Wasserspiegel,
 		# zwei Pfaehle. Begehbar: man steigt aus dem Boot, ohne nass zu werden.
 		"id": &"jetty", "name": "Holzsteg", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"none", "jetty": true, "seals": true,
 		"cost": {&"wood": 6, &"fiber": 2}, "unlock": {"art": &"fundstueck", "id": &"brunnenbauerplan"}, "color": Color(0.52, 0.38, 0.22),
@@ -498,9 +500,11 @@ const ALL := [
 			{"c": Vector3(-0.7, -0.9, 1.7), "s": Vector3(0.2, 1.6, 0.2)},
 			{"c": Vector3(0.7, -0.9, 1.7), "s": Vector3(0.2, 1.6, 0.2)},
 		],
+		"snow": {"c": Vector3(0, 0.12, 0), "s": Vector3(1.56, 0.04, 3.96)},   # T210: Schneebelag auf den Bohlen
 	},
 	{
-		# Zisterne: gemauertes Becken (2,4 x 1,2 x 2,4 m) mit Holzdeckel, sammelt Regen. Wasserstelle (WaterSkin.SOURCES).
+		# Zisterne: gemauertes Becken (2,4 x 1,2 x 2,4 m) mit Holzdeckel, sammelt Regen und fuellt Brunnen im Umkreis von 8 m nach (T210, WaterSkin).
+		# Wasserstelle (WaterSkin.SOURCES).
 		"id": &"cistern", "name": "Zisterne", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"stone": 8, &"wood": 2}, "unlock": {"art": &"fundstueck", "id": &"brunnenbauerplan"}, "color": Color(0.50, 0.50, 0.51),
 		"boxes": [

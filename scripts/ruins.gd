@@ -136,6 +136,66 @@ func _generate_landmarks(terrain: HeightField, seed_v: int) -> void:
 		if best_score > -INF:
 			_add_landmark(terrain, best, seed_v, kind, best_span)
 	_generate_plateau(terrain, seed_v)   # T159: als letzte Landmarke (Werkstatt und Turm bleiben, wo sie waren; Indizes unveraendert)
+	_generate_t210(terrain, seed_v)      # T210: danach (Indizes der bisherigen bleiben)
+
+## T210: zweite Truhe in der Werkstatt-Ruine (Steinmetz-Plan) und eine kleine Brunnen-Ruine WELL_RUIN_R m vom Start (Brunnenbauer-Plan).
+## Beide sind Landmarken mit eigenem POI-Typ; _distribute laesst sie nur in dem Segment stehen, in dem ihr Plan liegt (Funde.SEGMENT).
+const WELL_RUIN_R := 350.0
+const WELL_RUIN_TOL := [10.0, 25.0, 45.0]   ## erlaubte Abweichung vom Abstand, schrittweise gelockert
+const CHEST_OFF := Vector2(1.4, 1.1)        ## Truhe in der Werkstatt (Mitte + Versatz; Eingang nach +z, Werkbank links)
+func _generate_t210(terrain: HeightField, seed_v: int) -> void:
+	for s in landmarks.duplicate():
+		if s.get("kind", &"") != &"workshop":
+			continue
+		var c := Vector2(s["pos"].x, s["pos"].z) + CHEST_OFF
+		var g := terrain.height_at(c.x, c.y)
+		var chest := {"id": &"workshop_chest_0", "kind": &"workshop_chest", "pos": Vector3(c.x, g, c.y), "tutorial": false, "span": 0.0,
+			"fund": Funde.poi_fund(&"workshop_chest"), "size": Vector2(1.0, 0.7), "entrance": s.get("entrance", c), "walls": [] as Array[Dictionary],
+			"rubble": [] as Array[Dictionary]}
+		var wood: Array[Dictionary] = []
+		wood.append({"c": Vector3(c.x, g + 0.25, c.y), "s": Vector3(0.9, 0.5, 0.6)})          # Truhenkasten
+		wood.append({"c": Vector3(c.x, g + 0.55, c.y - 0.05), "s": Vector3(0.94, 0.1, 0.66)})  # Deckel
+		chest["wood"] = wood
+		chest["relic"] = Vector3(c.x, g + 0.6 + RELIC_HOVER, c.y)
+		landmarks.append(chest)
+		break
+	var spawn := terrain.find_spawn()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v * 7919 + 210
+	var a0 := rng.randf() * TAU
+	for tol: float in WELL_RUIN_TOL:
+		for k in 72:
+			for dr: float in [0.0, -tol * 0.5, tol * 0.5, -tol, tol]:
+				var c := spawn + Vector2.from_angle(a0 + float(k) / 72.0 * TAU) * (WELL_RUIN_R + dr)
+				if absf(c.x) > terrain.config.size_m * 0.5 - 40.0 or absf(c.y) > terrain.config.size_m * 0.5 - 40.0:
+					continue
+				if not _spaced(c) or _span(terrain, c) > MAX_SPAN:
+					continue
+				_add_well_ruin(terrain, c)
+				return
+
+## Kleine Ruine eines alten Brunnens: niedriger Steinring (vier Mauerstuecke), zwei Mauerreste, Sockel mit dem Plan daneben.
+func _add_well_ruin(terrain: HeightField, c: Vector2) -> void:
+	var gh := terrain.height_at(c.x, c.y)
+	var site := {"id": &"well_ruin_0", "kind": &"well_ruin", "pos": Vector3(c.x, gh, c.y), "tutorial": false, "span": _span(terrain, c),
+		"fund": Funde.poi_fund(&"well_ruin"), "size": Vector2(5.0, 5.0), "entrance": c + Vector2(0, 2.8)}
+	var walls: Array[Dictionary] = []
+	for e in [[Vector2(0, -0.9), Vector2(2.0, 0.4)], [Vector2(0, 0.9), Vector2(2.0, 0.4)], [Vector2(-0.9, 0), Vector2(0.4, 1.4)], [Vector2(0.9, 0), Vector2(0.4, 1.4)]]:
+		var p: Vector2 = c + e[0]
+		var lo := terrain.height_at(p.x, p.y) - 0.5
+		walls.append({"c": Vector3(p.x, lo + 0.6, p.y), "s": Vector3(e[1].x, 1.2, e[1].y)})   # Ring bis 0,7 m ueber dem Boden
+	for e in [[Vector2(-2.2, -1.6), Vector2(1.6, 0.45), 1.3], [Vector2(2.1, -1.2), Vector2(0.45, 1.4), 0.8]]:
+		var p: Vector2 = c + e[0]
+		var lo := terrain.height_at(p.x, p.y) - 0.5
+		var hi := terrain.height_at(p.x, p.y) + float(e[2])
+		walls.append({"c": Vector3(p.x, (lo + hi) * 0.5, p.y), "s": Vector3(e[1].x, hi - lo, e[1].y)})
+	var rel := c + Vector2(1.9, 1.2)
+	var pg := terrain.height_at(rel.x, rel.y)
+	site["walls"] = walls
+	site["rubble"] = [{"c": Vector3(rel.x, pg + 0.25, rel.y), "s": Vector3(0.9, 0.7, 0.9)}] as Array[Dictionary]
+	site["wood"] = [{"c": Vector3(c.x, gh + 1.0, c.y), "s": Vector3(0.12, 0.12, 2.4)}] as Array[Dictionary]   # Querbalken der alten Winde
+	site["relic"] = Vector3(rel.x, pg + 0.6 + RELIC_HOVER, rel.y)
+	landmarks.append(site)
 
 ## T198: Fundstellen des Segments `seg` mit Seed `seed_v` (lokal) - fuer den Quest-Hinweis ueber die Inselgrenze. Baut Gelaende und
 ## Ruinen ausserhalb des Baums (laeuft im Hintergrund-Thread). {} ohne Fundstelle.

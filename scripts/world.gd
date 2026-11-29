@@ -906,6 +906,7 @@ func _setup_summit() -> void:
 	water_skin.builder = builder
 	water_skin.inventory = inventory
 	water_skin.vitals = vitals
+	water_skin.weather = weather   # T210: Zisterne sammelt Regen
 	water_skin.notice.connect(_toast)
 	add_child(water_skin)
 	summit.picked.connect(func():

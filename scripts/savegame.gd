@@ -42,6 +42,8 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 			sp["frame"] = str(p["frame"])   # T179: Wandart eines Tuer-Rahmens; aeltere Staende ohne Feld: Holz
 		if p.has("open"):
 			sp["open"] = bool(p["open"])   # Tuerblatt offen/zu (T38); aeltere Spielstaende ohne Feld laden geschlossen
+		if int(p.get("stock", 0)) > 0:
+			sp["stock"] = int(p["stock"])   # T210: Vorrat eines Brunnens (von der Zisterne nachgefuellt)
 		if p.has("wax"):
 			sp["wax"] = float(p["wax"])   # Wachs im Bienenkorb (T45); aeltere Spielstaende ohne Feld: 0
 			sp["honey"] = float(p.get("honey", 0.0))   # Honig (T76); aeltere Spielstaende: 0
@@ -273,6 +275,8 @@ static func pieces_of(arr: Array) -> Array[Dictionary]:
 			np["frame"] = StringName(p["frame"])
 		if Recipes.has_leaf(Recipes.find(np["id"])):
 			np["open"] = bool(p.get("open", false))
+		if int(p.get("stock", 0)) > 0:
+			np["stock"] = int(p["stock"])   # T210
 		if Recipes.find(np["id"]).has("produces"):
 			np["wax"] = float(p.get("wax", 0.0))
 			np["honey"] = float(p.get("honey", 0.0))

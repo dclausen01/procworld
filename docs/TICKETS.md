@@ -8193,3 +8193,71 @@ vorgemerkt und wird **nicht** gebaut.
   kein Schweben (Basis ≤ 0,05 m im Gelände).
 - Bestehende Prüfungen bleiben grün (`stairs_check`, `water_material_check`,
   `recipe_visibility_check`).
+
+### T210 — erledigt (29.11.2026): Steinmetz und Brunnenbauer nach Freigabe
+
+Baut auf T190 auf: Die sechs Bauteile gab es schon. Geändert ist, was das Ticket anders festlegt.
+
+**Maße:**
+- **Tor-Bogen** (vorher „Steinbogen“ 2,6 × 2,3 m): jetzt 1,6 m breit und 2,0 m hoch, Pfeiler 1,2 m, Sturz 1,0 m.
+- **Brücke:** 1,6 m breit statt 2,0 m, Geländer innen 0,70 m von der Mitte.
+- **Holzsteg:** Bohlen-Oberkante 0,35 m über dem Wasserspiegel statt 0,45 m (`Builder.JETTY_DECK`).
+- **Steintreppe:** unverändert, schon 3 m mit 6 Stufen.
+
+**Zisterne:**
+- Der Brunnen hat jetzt einen Vorrat (`stock` am Modul, im Spielstand gespeichert).
+- Bei Regen (`Weather.rain` ≥ 0,1) bekommt jeder Brunnen mit einer Zisterne im Umkreis von 8 m alle 120 s +1, höchstens 6.
+- Ein Brunnen zählt dabei einmal, auch mit zwei Zisternen in der Nähe. Der Vorrat steht im Hinweis am Brunnen.
+- Der Brunnen bleibt eine Wasserstelle, auch ohne Vorrat und im Winter.
+- **Bitte entscheiden:** Der Vorrat hat noch keinen Verbraucher. Soll der Brunnen erst mit Vorrat Wasser geben?
+
+**Schnee auf Brücke und Steg:**
+- Neu, weil es bisher keinen Schnee auf Bauteilen gab.
+- Brücke und Steg bekommen einen dünnen Schneebelag ohne Kollision. Er erscheint nach der Schneeregel aus T200 (Schneegrenze der
+  Jahreszeit oder Schneedecke), wird einmal je Sekunde nachgeführt und von der Stütz-Tönung ausgenommen.
+
+**Fundorte:**
+- **Steinmetz-Plan:** zweite Truhe in der Werkstatt-Ruine in (1,0), 2,67 m neben dem Zimmermannsplan (POI `workshop_chest`). Sie
+  teilt die Wächter der Werkstatt.
+- **Brunnenbauer-Plan:** neue kleine Brunnen-Ruine (POI `well_ruin`) in (0,0), **350,0 m** vom Start, mit Kartenmarker nach dem
+  Entdecken. Die Ruine besteht aus einem Steinring, zwei Mauerresten, einem Balken und einem Sockel.
+- Beide neuen Landmarken stehen hinter den bisherigen; deren Indizes bleiben gleich.
+- (2,0) trägt keinen der beiden Pläne mehr.
+- Der Spickzettel nennt beide Orte und erklärt die Zisterne.
+
+**Hub:** `procworld-server/modules.json` neu exportiert, geändert sind `stonearch` und `stonebridge`. Alle 27 Hub-Tests rc=0.
+
+**Abnahme `tools/stone_plans_check.sh`** (Seed 1337, kleine Welt), 18 CHECK-Zeilen:
+
+| Punkt | Ergebnis |
+|---|---|
+| Fundorte | wie oben, je Plan genau einmal |
+| Baumenü | ohne Plan alle sechs verborgen und mit „Fundstueck fehlt: …“ gesperrt; mit Plan sichtbar; ohne Material „Fehlt: Stein 9, Holz 1“ |
+| Kosten | alle sechs exakt |
+| Steintreppe | hinauf **+3,000 m** ohne Sprung, 6 Stufen, blockt seitlich |
+| Tor-Bogen | **0 Kollisionstreffer** in 105 Punkten der Öffnung (1,6 × 2,0 m), mittig durch; 1,3 m daneben geblockt; Pfeiler und Sturz blocken; unter dem Bogen **0/15** nass (daneben nass) |
+| Brücke | 6 m, y-Schwankung **0,000 m** beim Überqueren, trocken; seitlich bleibt der Spieler bei 0,40 m (Geländer), beide Seiten; ohne Ufer abgelehnt |
+| Brunnen | Schlauch in **2,5 m** auf 3/3, ebenso bei zugefrorenem See |
+| Zisterne | ohne Regen 0; im Regen nach 119 s 0, nach 120 s **+1**, nach 20 min **6**; der Brunnen 12 m entfernt bleibt 0 |
+| Holzsteg | 4,0 m, Oberkante **0,350 m** über dem Wasser, begehbar ohne nass zu werden, endet im Wasser |
+| Basis | −0,04 bis −0,11 m gegenüber dem höchsten Geländepunkt, also kein Schweben |
+| Schnee | Sommer 0 Decks, Winter **2** (Brücke und Steg), Belag auf der Brücke 18 600 Pixel |
+
+Renders: `158_steinmetz`, `158b_bruecke_winter`, `158c_bruecke`, `159_brunnenbauer`, `159b_steg`.
+
+`tools/stonemason_well_check` (T190) ist entfernt; sie prüfte absichtlich die alten Werte (Pläne in (2,0), Bogen 2,6 m), und
+`stone_plans_check` übernimmt alle ihre Punkte.
+
+Gates rc=0: `stairs_check`, `water_material_check`, `modules_check`, `fund_segments_check`, `landmark_check`, `finds_check`,
+`guard_check`, `map_segment_check`, `cheat_sheet_check`, `test.sh`, `tree_check`.
+
+Erwartungsänderungen, bewusst wegen T210:
+- `test.sh`: T68/T159 erwartet die Landmarken plus `workshop_chest` und `well_ruin`; die Truhe ist vom Mindestabstand ausgenommen,
+  weil sie in der Werkstatt steht.
+- `test.sh`: T198 erwartet in der Heimat den Brunnenbauer-Plan, in (1,0) beide Pläne und (2,0) leer.
+- `fund_segments_check`: (1,0) hat zwei Fundstellen.
+
+**`recipe_visibility_check` ist rot, nur beim Bildzeit-Delta**, wie vorher:
+- 1. Lauf 2,36 %, 2. Lauf 1,74 % bei einer Grenze von 1 %.
+- Die Gegenprobe ohne Änderung schwankt im selben Lauf um 2,83 %, die Messung ist also Rauschen (T192-Nachtrag 3, T199).
+- Die Prüfung war schon vor T199 mit rc=1 rot.

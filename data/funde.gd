@@ -12,9 +12,10 @@ const ALL := [
 	{"id": &"verwitterte_karte", "name": "Verwitterte Karte", "stage": 5, "branch": &"erkundung", "poi": &"tower"},
 	## T159: Bernsteinherz - keine Stufe, sondern ein viertes Herz (dauerhaft). Liegt auf einem Felsplateau im aeussersten Ring (POI-Typ `plateau`).
 	{"id": &"bernsteinherz", "name": "Bernsteinherz", "stage": 0, "poi": &"plateau", "heart": true},
-	## T190: zwei Plaene der dritten Insel (Funde.SEGMENT). `slot` = Nummer der Ruine in ihrem Segment (nicht der Reihe nach wie die ersten beiden).
-	{"id": &"steinmetzplan", "name": "Steinmetz-Plan", "stage": 6, "branch": &"mauerwerk", "slot": 0},
-	{"id": &"brunnenbauerplan", "name": "Brunnenbauer-Plan", "stage": 7, "branch": &"wasser", "slot": 1},
+	## T190/T210: Steinmetz liegt in einer zweiten Truhe der Werkstatt-Ruine in (1,0) (POI `workshop_chest`), Brunnenbauer in einer kleinen
+	## Brunnen-Ruine 350 m vom Start in der Heimat (POI `well_ruin`). Ein Eintrag mit `slot` (feste Ruine im Segment) bleibt moeglich (Ruins._distribute).
+	{"id": &"steinmetzplan", "name": "Steinmetz-Plan", "stage": 6, "branch": &"mauerwerk", "poi": &"workshop_chest"},
+	{"id": &"brunnenbauerplan", "name": "Brunnenbauer-Plan", "stage": 7, "branch": &"wasser", "poi": &"well_ruin"},
 ]
 
 ## Fundstueck der Ruine Nr. `idx`: Ruinen tragen der Reihe nach die Eintraege ohne `poi`; weitere Ruinen keins.
@@ -37,9 +38,9 @@ static func poi_fund(poi: StringName) -> StringName:
 
 ## T198: In welchem Archipel liegt die Fundstelle (einmal pro Welt)? Nicht genannte: Heimat (0,0). Die Verwitterte Karte (Ruderboot) bleibt
 ## zu Hause - sonst kaeme man ohne Boot nicht zur Insel und ohne die Karte nicht zum Boot.
-## T190: Steinmetz und Brunnenbauer liegen auf der dritten Insel (2,0) - der naechsten in Fahrtrichtung hinter (1,0); fest, damit jeder Plan
-## einmal pro Welt an einer Stelle aus dem Segment-Seed liegt (eine "zuerst betretene" Insel waere je Spieler verschieden).
-const SEGMENT := {&"zimmermannsplan": "1_0", &"steinmetzplan": "2_0", &"brunnenbauerplan": "2_0"}
+## T210: Steinmetz liegt neben dem Zimmermannsplan in der Werkstatt-Ruine von (1,0); der Brunnenbauer in der Heimat (nicht genannt = 0_0).
+## Fest je Welt, damit jeder Plan genau einmal an einer Stelle aus dem Segment-Seed liegt.
+const SEGMENT := {&"zimmermannsplan": "1_0", &"steinmetzplan": "1_0"}
 
 static func segment_of(id: StringName) -> String:
 	return str(SEGMENT.get(id, "0_0"))

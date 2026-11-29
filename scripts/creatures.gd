@@ -383,7 +383,7 @@ func generate_guards(seed_v: int) -> int:
 	if ruins == null:
 		return 0
 	for site in ruins.all_sites():
-		if site.get("fund", &"") == &"" or site.get("tutorial", false) or site.get("kind", &"") == &"plateau":
+		if site.get("fund", &"") == &"" or site.get("tutorial", false) or site.get("kind", &"") in [&"plateau", &"workshop_chest"]:   # T210: die Truhe teilt die Waechter der Werkstatt
 			continue   # T159: das Plateau des Bernsteinherzens hat keine Waechter (die Gefahr sind Wolf und Riese)
 		var relic: Vector3 = site["relic"]
 		var center: Vector3 = site["pos"]

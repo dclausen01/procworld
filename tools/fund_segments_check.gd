@@ -164,7 +164,7 @@ func _initialize() -> void:
 	var bsites := fund_sites()
 	var ws: Dictionary = SmokePlume.workshop_of(w.ruins)
 	print("METRIC (1,0) Fundstellen %d: %s; Landmarken %s; Rauchfahne %s bei %s (Werkstatt %s)" % [bsites.size(), str(bsites), str(kinds()), str(w.smoke != null), str(w.smoke.position if w.smoke != null else "-"), str(ws.get("pos", "-"))])
-	check("(1,0): genau der Zimmermannsplan (Werkstatt) %s" % str(want("1_0")), got(bsites) == want("1_0") and bsites.size() == 1 and bsites[0][0] == "workshop", str(bsites))
+	check("(1,0): Zimmermannsplan (Werkstatt) und Steinmetz-Plan (zweite Truhe, T210) %s" % str(want("1_0")), got(bsites) == want("1_0") and bsites.size() == 2 and bsites.any(func(e): return e[0] == "workshop" and e[1] == "zimmermannsplan") and bsites.any(func(e): return e[0] == "workshop_chest" and e[1] == "steinmetzplan"), str(bsites))
 	check("Rauch steht in (1,0) an der Werkstatt", w.smoke != null and not ws.is_empty() and w.smoke.position.distance_to(ws["pos"]) < 0.01, "")
 	var true_glob: Vector2 = w.segments.to_global(Vector2(ws["pos"].x, ws["pos"].z)) if not ws.is_empty() else Vector2.INF
 	var true_d := true_glob.distance_to(player_glob)

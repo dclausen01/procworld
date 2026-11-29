@@ -14,7 +14,7 @@ const KEYS := [
 	{"keys": "W A S D", "text": "Gehen (Pony: A/D lenkt, W reitet)", "codes": ["KEY_W", "KEY_A", "KEY_S", "KEY_D"]},
 	{"keys": "Shift", "text": "Rennen (mit Schild nicht moeglich)", "codes": ["KEY_SHIFT"]},
 	{"keys": "Leertaste", "text": "Springen", "codes": ["KEY_SPACE"]},
-	{"keys": "E", "text": "Benutzt, was im Fadenkreuz steht (der Hinweis darunter sagt was): ernten, Fundstueck oder Beute nehmen, Tuer, Boot, Pony fuettern, Bienenkorb, Wasser schoepfen am See/Brunnen/Zisterne (Schlauch fasst 3); im Sattel/Boot: absteigen", "codes": ["KEY_E"]},
+	{"keys": "E", "text": "Benutzt, was im Fadenkreuz steht (der Hinweis darunter sagt was): ernten, Fundstueck oder Beute nehmen, Tuer, Boot, Pony fuettern, Bienenkorb, Wasser schoepfen am See/Brunnen/Zisterne (Schlauch fasst 3; eine Zisterne bis 8 m neben dem Brunnen fuellt bei Regen dessen Vorrat, bis 6); im Sattel/Boot: absteigen", "codes": ["KEY_E"]},
 	{"keys": "Shift+E", "text": "Aufnehmen: Boot oder liegenden Flugdrachen (abgelegt wird ueber Tab - Gepaeck)"},
 	{"keys": "Linke Maustaste", "text": "Schlagen / ernten mit der Axt; im Baumodus Modul setzen; mit dem Bogen: halten spannt (1,2 s), loslassen schiesst", "codes": []},
 	{"keys": "Rechte Maustaste", "text": "Schild halten (blockt nur von vorn); im Baumodus Modul entfernen", "codes": []},
@@ -41,7 +41,7 @@ const KEYS := [
 const SCREEN := [
 	{"name": "Herzen (oben)", "text": "Leben: drei Herzen zu je vier Vierteln (das Herz fuellt sich von unten). Treffer kosten Viertel: Nachtkreatur 4, Steinlaeufer, Waechter und Wolf 8, Bergriese 12 - dunkle Varianten mehr, blasse weniger. Kurz nach einem Treffer bist du geschuetzt; 15 s ohne Treffer waechst alle 5 s ein Viertel nach."},
 	{"name": "Kompass mit Norden", "text": "Band oben mit der Blickrichtung; N markiert Norden."},
-	{"name": "Minimap / Karte (M)", "text": "Zeigt, wo du schon warst (aufgedeckt) und die Punkte von Ruinen und Bauten."},
+	{"name": "Minimap / Karte (M)", "text": "Zeigt, wo du schon warst (aufgedeckt) und die Punkte von Ruinen und Bauten. Eine kleine Brunnen-Ruine etwa 350 m vom Start birgt den Brunnenbauer-Plan (Brunnen, Holzsteg, Zisterne); der Steinmetz-Plan liegt in einer zweiten Truhe der Werkstatt-Ruine auf der Nachbarinsel."},
 	{"name": "Uhr und Jahreszeit", "text": "Tageszeit und Jahreszeit; ein Tag dauert 60 Minuten, eine Jahreszeit drei Tage."},
 	{"name": "Wetterzeichen", "text": "Regen, Schnee oder Wolken; Schnee und Frost veraendern Boden und Pflanzen."},
 	{"name": "Windpfeil (nur mit Windstein)", "text": "Oben rechts: Windrichtung und Staerke."},
