@@ -1,4 +1,4 @@
-# Stand 29.11.2026 — Build 2911
+# Stand 29.11.2026 — Build 2911 und 2912
 
 Gebaut aus `master` nach T210 (Steinmetz + Brunnenbauer), `TESTS OK`, `EXPORT OK`
 (Linux 72 M, Windows 106 M, macOS 59 M).
@@ -33,3 +33,17 @@ Messwerte in den jeweiligen Tickets.
 ## Für den Dritten
 
 `docs/review-paket.md` — Umfang, Fragen je Bereich, meine eigenen Unsicherheiten.
+
+
+## Build 2912 (nach der Drittprüfung, 29.11. abends)
+
+Gebaut aus `master` mit T211 und T212, `TESTS OK`, `EXPORT OK`.
+
+| Ticket | Inhalt | Kernzahl |
+|---|---|---|
+| T211 | Kein Ressourcen-Rest beim Beenden | 23 → **0**; echte Ursache: Referenzzyklus in `QuestLog.wire`; 11 787 verwaiste Knoten im Testgerüst freigegeben |
+| T212 | Flugstart fliegt wirklich | 0,017 s / 0,20 m → **2,0 s / 24,2 m**; bergauf wird abgelehnt („Hang zu flach in Flugrichtung"); Kurzflüge trotz Freigabe **4 von 8 → 0 von 8** |
+
+Grenzfall, der den Fehler sichtbar machte: acht Blickrichtungen am selben Punkt
+(`tools/probe_glide_headings.gd`). Claudes eigene Prüfung hatte ihn nicht gefunden,
+weil sie sich ihre Startplätze aus der Geländeberechnung nimmt.
