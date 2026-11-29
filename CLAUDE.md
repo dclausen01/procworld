@@ -17,6 +17,19 @@ Sitzungen** gedacht: es ersetzt das Mitschleppen der ganzen Historie.
   (`tools/xxx_check.sh rc=0`).
 - Nie `git push --force`, nie auf fremden Branches arbeiten.
 
+## Tickets schreiben (Lehre aus drei Fehlern am 29.11.)
+
+Zahlen, Kategorien und Freischaltungen **nie aus dem Kopf** ins Ticket schreiben — immer an
+der Quelle nachsehen und die Zeile im Ticket nennen:
+- Maße und Kosten: `data/recipes.gd`
+- Fundstücke, Pläne, Freischaltungen: `data/funde.gd`
+- Stufen und Reihenfolge: `docs/tech-tree.md`
+- Geschosshöhen: Bodenplatte 0,25 + Wand 3,0 + Decke 0,25 = **3,25 m** (Leiter wie Treppe)
+
+Und: keine Abnahme auf ein System stützen, das es nicht gibt („Fallschaden", „Kategorie
+MAUERWERK"). Erst `grep`, dann Ticket. Wenn ein Ticket nicht zur Wirklichkeit passt, ist das
+Ticket falsch — nicht der Code.
+
 ## Befehle
 
 ```bash
