@@ -8278,3 +8278,41 @@ als wachsenden Speicher.
   dann beheben.
 - Abnahme: Abschluss der vollen Prüfkette mit **0** Ressourcen-Resten; `test.sh` weiter
   `TESTS OK`; Bildzeit unverändert (±2 %).
+
+
+## T212 — Flug startet nicht: Sofortlandung beim Start (Drittprüfung #9, bestätigt)
+
+**Befund:** `glider.gd:82` setzt den Spieler beim Start **exakt auf Geländehöhe**,
+`start_glide()` gibt keinen Auftrieb. Im ersten Flugschritt sinkt er 0,025 m bei 0,15 m
+Vorwärtsweg; die Landeprüfung `y <= ground + 0.05` greift, sobald das Gelände nicht
+steiler als **~50 %** abfällt. Ergebnis: „Gelandet – Shift+E nimmt den Drachen auf", der
+Drache liegt wieder da. **Dennis' „E legt den Drachen ab" war nie ein Ablegen, sondern eine
+Sofortlandung.** Meine T207-Prüfung hat das nicht gesehen: sie fragte nur `gliding == true`
+direkt nach dem Tastendruck ab und machte **keinen** Flugschritt.
+
+**Behebung**
+- **Starthöhe:** Spieler startet **1,5 m über** dem Gelände.
+- **Startphase 0,6 s:** in dieser Zeit wird **nicht** gelandet (kein `y <= ground + 0.05`),
+  damit der Flug in Fahrt kommt.
+- **`can_start` richtet sich nach der Flugrichtung:** Gefälle über **25 m** in Blickrichtung
+  **≥ 4 m** (oder Höhe über Umgebung ≥ `MIN_HEIGHT`). Sonst Meldung
+  **„Hang zu flach in Flugrichtung"** und kein Start.
+
+**Abnahme** `tools/glide_start_check.sh` — **echter Weg**: Drache auslegen, `E` über den
+Vermittler (`Input.parse_input_event`), dann **2 s echte Flugschritte**:
+- Start an einem Hang, den `can_start` freigibt: **Flugzeit ≥ 1,5 s**, **Strecke ≥ 10 m**,
+  keine Landemeldung innerhalb der ersten 0,6 s.
+- Höhe im ersten Bild nach dem Start: **+1,5 m ± 0,1** über dem Gelände.
+- **Gegenprobe flach:** Ablehnung mit „Hang zu flach in Flugrichtung", **0 s Flug**,
+  **0 m** Strecke, Drache bleibt liegen.
+- **Gegenprobe Klippe:** Start an einer Kante mit > 6 m Gefälle → Flug bleibt über 3 s.
+- **T140 unverändert:** Gleitzahl **8,002 / 12,003**, Kurvenradius **40,00 m**,
+  Winddrift **30,00 m in 10 s** (Flug aus der Höhe, wie dort beschrieben).
+- **Maus über den echten Weg:** Steuerung über `InputEventMouseMotion` mit eingefangener
+  Maus einspeisen, nicht über `glide_steer_mouse()`; der Vergleich gegen A/D wird
+  **nicht** über die Eingabe selbst konstruiert (anderer Betrag, andere Dauer), sondern
+  über die **Richtungsänderung in Grad** gemessen.
+
+**Zusatz aus #9 (sollte):** `glider_check.gd:105-112` baut den Aufbau von Hand nach
+(`pois.glider_drops`, `_spawn_drop`, `inv.items`) statt `place_carried()` zu benutzen —
+auf den echten Weg umstellen.
