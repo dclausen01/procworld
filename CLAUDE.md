@@ -1,0 +1,74 @@
+# CLAUDE.md — ProcWorld
+
+Prozedurale Open-World in **Godot 4.7.2 / GDScript**. Dieses Dokument ist für **neue
+Sitzungen** gedacht: es ersetzt das Mitschleppen der ganzen Historie.
+
+## Arbeitsweise (verbindlich)
+
+- **Deutsch** in Kommentaren, Commits und Berichten. Commits ohne Umlaute (ae/oe/ue/ss).
+- **Ziel statt Weg:** Tickets nennen Randbedingungen, Tabus und **Abnahme** — keine
+  Klassennamen. Wenn ein Ticket unklar ist: zurückfragen, nicht raten.
+- **Jede Abnahme braucht eine Gegenprobe.** Ein Test, der den Fehlerfall nicht anfassen
+  kann, ist aussagelos — auch wenn er grün ist. Immer zeigen: **alter Stand rot, neuer
+  Stand grün**, mit Zahl.
+- **Erst messen, dann ändern.** Bei „X verhält sich falsch" zuerst die Ursache belegen
+  (Messwert, Zeilennummer), dann fixen.
+- Commit-Format: `T<Nr>: <was> (<Messwert>)`. Prüfung im Commit-Text nennen
+  (`tools/xxx_check.sh rc=0`).
+- Nie `git push --force`, nie auf fremden Branches arbeiten.
+
+## Befehle
+
+```bash
+tools/test.sh                 # volle Kopflos-Pruefkette; muss "TESTS OK" melden
+tools/<name>_check.sh         # einzelne Pruefung, rc=0 = gruen
+tools/render.sh [ordner]      # drei Ansichten als PNG (Xvfb + llvmpipe)
+tools/export.sh [linux|windows|mac|all]
+```
+
+Godot liegt auf dem Server als `/usr/local/bin/godot`. Prüfungen laufen unter
+**llvmpipe**: Bildzeiten von 300–800 ms sind normal, aussagekräftig ist nur der
+**Codeanteil** oder ein **Vorher/Nachher-Verhältnis**.
+
+## Wo was liegt
+
+| Pfad | Inhalt |
+|---|---|
+| `scripts/world.gd` | Weltaufbau, Terrain, Biome, Segmentwechsel |
+| `scripts/segments.gd` | Segmentgitter (13 km), `segment_seed = splitmix64(base,i,j)` |
+| `scripts/builder.gd` | Bauen, Module, Wiederherstellen, `cut_mesh_of` (Schnittwände) |
+| `scripts/savegame.gd` | Spielstand, `SAVE_VERSION`, Migration je Segment |
+| `scripts/player.gd` | Steuerung, Maus, Sitzen, Gleiten, `_unhandled_input` |
+| `scripts/glider.gd`, `boats.gd` | Flugdrache, Boote |
+| `scripts/creatures.gd` | Tiere und Gegner |
+| `data/recipes.gd` | Bauteile, Kosten, Glasboxen, Wandarten |
+| `tools/` | 169 Prüfungen (`*_check.sh` + `.gd`) |
+| `docs/TICKETS.md` | alle Tickets mit Abnahme und Messwerten |
+| `docs/stand-*.md` | Stand je Build |
+| `docs/review-paket.md` | Fragen für Drittprüfungen |
+| `../procworld-server/` | Hub (Python): `hub.py`, `creature_sim.py`, `server.py` |
+
+## Unveränderliche Entscheidungen (nicht neu verhandeln)
+
+- **Genau ein Segment im Speicher.** Wechsel 400 m jenseits der Mitte mit Hysterese.
+  Nachbar-Seeds rein rechnerisch (`splitmix64`), damit Silhouetten ohne Laden gehen.
+- **Zustand je Segment:** Module, Kreaturen, Ernte, Aufdeckung gehören **ihrem** Segment.
+  Der Hub führt den Zustand je Segment autoritativ, das Inventar bleibt lokal.
+  Kamera/Pose je Spieler geht **nie** über das Netz.
+- **Tageslänge 60 min**, Jahr = 12 Tage. Wasser ist **Material**, kein Durstwert.
+- **Heimstein** springt in die Heimat; mehrere Steine mit Auswahl; 60 s Abklingzeit.
+- **Boot und Drache gleich behandeln:** auslegen, dann E daran; Aufnehmen per Shift+E.
+- Server bindet **nur** an `100.73.221.90`, nie `0.0.0.0`. `client_unsafe` ist tabu.
+  Weltpasswörter nur in `procworld-server/.env` (chmod 600), nie im Repo.
+
+## Bekannte Grenzen (nicht als Fehler melden)
+
+Audio nur formal geprüft · Dach ohne Kollision · Bäume decken keinen Regen ·
+T121 spielt Türen/Wachstum/Honig offline nicht nach.
+
+## Wenn etwas rot ist
+
+1. Ursache belegen (Messwert, Datei, Zeile).
+2. Ticket lesen — oft steht die gewünschte Schwelle dort.
+3. Erst dann ändern; Prüfung **und** Gegenprobe laufen lassen.
+4. Ist das Ticket selbst falsch: Ticket korrigieren, nicht die Prüfung verbiegen.
