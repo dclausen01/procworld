@@ -9192,6 +9192,36 @@ Zahlen: Rudern **5,0 m/s** (`boats.gd:10`), Segeln **9,0 m/s** (`:12`); 1,5 km a
 - Gegenprobe Stand 2915: Taste T tut nichts (**0** Zielfahrten).
 - Sekundär: `tools/test.sh` TESTS OK.
 
+### T229 — erledigt (30.11.2026)
+
+Rueckfrage beantwortet (Dennis): **Insel = Archipel (Segment), nur betretene**.
+- `Segments.visited`: Heimat immer; ein Segment kommt dazu, sobald der Spieler auf seinem Land steht (nicht im Boot, nicht
+  im Flug, nicht schwimmend). Spielstand: `segments[k]["betreten"]`; fehlt das Feld (Stand vor T229), gilt der Eintrag als betreten.
+- `Boats`: T am Steuer -> Ziele = betretene Archipele, eigenes Segment und Nachbarn, deren Landquadrat <= 3,5 km entfernt
+  ist (Sichtweite der Silhouette), nach Entfernung; erneutes T nimmt das naechste.
+  - Zielpunkt im eigenen Segment: naechstes Ufer (grob 40 m, dann fein 2 m), gerade Linie nur ueber Wasser.
+  - Zielpunkt beim Nachbarn: naechste Landzelle der Kartenmaske; nach dem Segmentwechsel am echten Ufer nachgefuehrt.
+  - Volle Fahrt, ab 40 m vor dem Ziel langsamer, Halt bei 1,5 m.
+  - A/D/W/S schaltet im selben Schritt ab. Aussteigen beendet die Fahrt. Auf Seen: „Autopilot nur auf offener See".
+  - Steht das Boot 1 s (Untiefe), endet die Fahrt.
+- Chat: am Steuer gehoert T dem Autopiloten (sonst wie bisher). Spickzettel: T-Zeile und Meldungen ergaenzt.
+
+`tools/boat_autopilot_check.sh` (kopflos, Welt klein, Seed 1337, Tasten ueber `Input.parse_input_event`, Bootsschritt liest sie selbst):
+
+| Fall | neu | Stand 2915 (a398fbc) |
+|---|---|---|
+| T am Steuer, 1500 m vor der Heimatkueste | 1 Zielfahrt | **0** (rot) |
+| Kursabweichung ueber 60 s / Strecke | 0,00 Grad / 540 m | 180 Grad / **0,0 m** (rot) |
+| Ankunft | nach 176 s, 1,50 m vom Zielpunkt, Autopilot aus, „Angekommen — Heimat" | **inf** (rot) |
+| Boot danach | 0,000 m in 2 s | 0,000 m |
+| A waehrend der Fahrt | aus nach 0,017 s (1 Schritt), Kurs folgt der Hand (18 m, 0,0 Grad) | lief nie (rot) |
+| W waehrend der Fahrt | aus nach <= 0,1 s | lief nie (rot) |
+| Archipel 2 / 0, nicht betreten | 0 Zielfahrten, „Kein Ziel — noch keine Insel besucht" | 0, keine Meldung (rot) |
+| Grenzfall: dort an Land, wieder ins Boot, T | 1 Zielfahrt „Archipel 2 / 0 (1219 m)" | 0 (rot) |
+| Spielstand betreten false/true/fehlend | {0_0, 0_1, 2_0}, Schreiben traegt es ein | - (rot) |
+
+Neu 0 Fehler, Gegenprobe 8 Fehler. `boat_check` rc=0, `archipel3_check` rc=0, `cheat_sheet_check` rc=0, tests/run_tests.gd TESTS OK.
+
 
 ## T230 — Zeitraffer auf offener See (Dennis, 30.11.2026, bestätigt)
 

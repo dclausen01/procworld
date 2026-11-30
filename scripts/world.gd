@@ -1052,6 +1052,7 @@ func _build_hud() -> void:
 	add_child(boats)
 	boats.setup(terrain)
 	boats.player = player
+	boats.segments = segments   # T229: Autopilot-Ziele
 	player.boats = boats
 	builder.boats = boats
 	boats.notice.connect(func(t): ui.flash(t))
@@ -1138,6 +1139,9 @@ func _process(delta: float) -> void:
 		if frozen != terrain.lakes_frozen or _ice_on != lakes_node:
 			apply_ice(frozen)
 	if player != null and segments != null and builder != null:
+		if player.riding < 0 and not player.gliding and not player.swimming and terrain.height_at(player.position.x, player.position.z) > terrain.water_level + 0.2 \
+				and player.position.y <= terrain.height_at(player.position.x, player.position.z) + 0.6:
+			segments.visited[segments.cur_key()] = true   # T229: auf dem Land dieses Archipels gestanden - Ziel fuer den Boot-Autopiloten
 		var tp := Time.get_ticks_usec()
 		var sw := segments.poll(Vector2(player.position.x, player.position.z))   # T174: Silhouetten, Vorbau, echte Kueste; jenseits der Mitte + 400 m wechseln
 		seg_poll_ms = (Time.get_ticks_usec() - tp) / 1000.0

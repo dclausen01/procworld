@@ -131,6 +131,9 @@ static func add_segments(d: Dictionary, seg: Segments, taken: Dictionary) -> Dic
 		if k != "0_0" and k != key:
 			var ij := Segments._ij_of(k)
 			segs[k] = entry_from_stash(seg.store[k], Segments.segment_seed(seg.base_seed, ij.x, ij.y), by.get(k, []))
+	for k in segs:   # T229: betreten (Autopilot-Ziel); fehlt das Feld (Stand vor T229), gilt der Eintrag als betreten
+		if k != "0_0":
+			segs[k]["betreten"] = seg.visited.has(k)
 	d["segment"] = [seg.cur.x, seg.cur.y]
 	d["segments"] = segs
 	return d
@@ -142,6 +145,8 @@ static func live_view(d: Dictionary, seg: Segments, taken: Dictionary) -> Dictio
 	var key := Segments.key_of(cur)
 	var segs: Dictionary = d.get("segments", {})
 	for k in segs:
+		if bool((segs[k] as Dictionary).get("betreten", true)):   # T229
+			seg.visited[k] = true
 		for site in (segs[k] as Dictionary).get("funde", []):
 			taken["%s:%s" % [k, site]] = true
 		if k != "0_0" and k != key:

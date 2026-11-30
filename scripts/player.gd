@@ -141,7 +141,12 @@ func _step_boat(delta: float, move: Vector2) -> void:
 		riding = -1
 		return
 	var wish := Basis(Vector3.UP, yaw) * Vector3(move.x, 0.0, -move.y)
-	boats.row(riding, Vector2(wish.x, wish.z), delta)
+	var w2 := Vector2(wish.x, wish.z)
+	if boats.auto_active():   # T229: Autopilot faehrt, A/D/W/S uebernimmt sofort (in diesem Schritt)
+		var aw := boats.autopilot_wish(riding, move, delta)
+		if boats.auto_active() or move.length() <= 0.1:
+			w2 = aw
+	boats.row(riding, w2, delta)
 	b = boats.by_uid(riding)
 	position = Vector3(b["pos"].x, b["pos"].y + boats.sway_offset(riding), b["pos"].z)   # T90: Wiegen
 	velocity = Vector3.ZERO

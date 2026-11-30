@@ -167,6 +167,7 @@ func interact() -> bool:
 		return false
 	if player.riding >= 0:
 		if player.leave_boat():
+			auto = {}   # T229: aussteigen beendet die Zielfahrt
 			notice.emit("Ausgestiegen")
 		else:
 			notice.emit("Zu weit vom Ufer: im tiefen Wasser kein Aussteigen")
@@ -238,6 +239,11 @@ func has_sail(uid: int) -> bool:
 	return sails.has(uid)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T and player != null and player.riding >= 0 \
+			and not player.ui_blocked:
+		if autopilot_key():   # T229: am Steuer startet T den Autopiloten (statt des Chats)
+			get_viewport().set_input_as_handled()
+		return
 	if mediated or not (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E):
 		return
 	var done := false
@@ -391,3 +397,186 @@ func _sync(b: Dictionary) -> void:
 		var n := _nodes[b["uid"]] as Node3D
 		n.position = Vector3(b["pos"].x, b["pos"].y - 0.12 + sway_offset(b["uid"]), b["pos"].z)
 		n.rotation.y = b["yaw"]
+
+# ---------------------------------------------------------------- T229 Autopilot zu bekannten Inseln
+## Am Steuer T: Ziel = naechstes BETRETENES Archipel (Segments.visited: Heimat immer, sonst ein Segment, auf dessen Land der Spieler stand; im
+## Spielstand "segments"[k]["betreten"]). Kandidaten: das eigene Segment und Nachbarn, deren Landquadrat hoechstens AUTO_RANGE entfernt ist (Sichtweite der
+## Silhouette), nach Entfernung sortiert; erneutes T nimmt das naechste. Zielpunkt im eigenen Segment: naechstes Ufer (echtes Gelaende, gerade Linie nur ueber
+## Wasser); beim Nachbarn grob die naechste Landzelle seiner Kartenmaske, nach dem Segmentwechsel am echten Ufer nachgefuehrt.
+## Das Boot faehrt volle Fahrt (Ruder 5, Segel 9 m/s) geradeaus zum Zielpunkt, ab AUTO_ARRIVE vor dem Ziel langsamer und haelt an.
+## A/D/W/S uebernimmt sofort (Autopilot aus, Meldung). Nur auf offener See (nicht auf einem See).
+const AUTO_RANGE := 3500.0     ## Nachbarn: Landquadrat hoechstens so weit (Segments.SIL_R)
+const AUTO_ARRIVE := 40.0      ## ab hier langsamer
+const AUTO_STOP := 1.5         ## Zielpunkt erreicht
+const AUTO_MIN_FAC := 0.08     ## kleinste Fahrt beim Anlegen (Anteil der vollen)
+const AUTO_COAST_MAX := 6000.0 ## Ufersuche im eigenen Segment: so weit
+const NO_TARGET := "Kein Ziel — noch keine Insel besucht"
+const AUTO_TAKEOVER := "Autopilot aus — Hand am Ruder"
+const AUTO_NOT_SEA := "Autopilot nur auf offener See"
+var segments: Segments
+var auto := {}                 ## laufende Zielfahrt: {ij, name, aim_g (global x/z), refined, still}
+var auto_runs := 0             ## Zahl der begonnenen Zielfahrten (Pruefstand)
+var auto_last_ij := Vector2i(99, 99)
+
+func auto_active() -> bool:
+	return not auto.is_empty()
+
+func _cur_ij() -> Vector2i:
+	return segments.cur if segments != null else Vector2i.ZERO
+
+func _to_local(g: Vector2) -> Vector2:
+	return g - Vector2(_cur_ij()) * (segments.spacing if segments != null else 0.0)
+
+func _to_global(l: Vector2) -> Vector2:
+	return l + Vector2(_cur_ij()) * (segments.spacing if segments != null else 0.0)
+
+## Offene See: Wasser des Meeres (kein See darueber).
+func open_sea(x: float, z: float) -> bool:
+	return in_water(x, z) and terrain.lake_id_at(x, z) < 0 and absf(terrain.water_surface_at(x, z) - terrain.water_level) < 0.05
+
+## Zielpunkt am naechsten Ufer im geladenen Segment (lokal), Vector2.INF wenn keins in AUTO_COAST_MAX. Grob (40 m) suchen, dann fein,
+## danach die gerade Linie ab `from` pruefen: der Zielpunkt liegt vor der ersten Stelle, an der das Boot nicht mehr fahren kann.
+func coast_aim(from: Vector2) -> Vector2:
+	var hit := Vector2.INF
+	var r := 40.0
+	while r <= AUTO_COAST_MAX and hit == Vector2.INF:
+		var n := clampi(int(TAU * r / 40.0), 16, 1024)
+		var best := INF
+		for k in n:
+			var a := TAU * k / n
+			var q := from + Vector2(cos(a), sin(a)) * r
+			if not in_water(q.x, q.y):
+				var d := q.distance_to(from)
+				if d < best:
+					best = d
+					hit = q
+		r += 40.0
+	if hit == Vector2.INF:
+		return hit
+	# fein: um die grobe Fundrichtung +-1 Zelle, Radius in 2-m-Schritten
+	var a0 := (hit - from).angle()
+	var r0 := from.distance_to(hit)
+	var best_r := r0
+	var best_a := a0
+	for k in range(-20, 21):
+		var a := a0 + k * (2.0 / maxf(r0, 1.0))
+		var rr := maxf(r0 - 42.0, 0.0)
+		while rr <= best_r:
+			var q := from + Vector2(cos(a), sin(a)) * rr
+			if not in_water(q.x, q.y):
+				best_r = rr
+				best_a = a
+				break
+			rr += 2.0
+	var dir := Vector2(cos(best_a), sin(best_a))
+	var s := 0.0
+	var last_ok := from
+	while s < best_r:
+		var q := from + dir * s
+		if not in_water(q.x, q.y):
+			break
+		last_ok = q
+		s += 1.0
+	return last_ok
+
+## Grober Zielpunkt beim Nachbarn ij (lokal): naechste Landzelle seiner Kartenmaske; solange sie rechnet, der naechste Punkt seines Landquadrats.
+func mask_aim(from: Vector2, ij: Vector2i) -> Vector2:
+	var c := Vector2(ij - _cur_ij()) * segments.spacing
+	var half := segments.land_m * 0.5
+	var mask := segments.outline_mask(ij)
+	if mask.size() != Silhouette.GRID * Silhouette.GRID:
+		return Vector2(clampf(from.x, c.x - half, c.x + half), clampf(from.y, c.y - half, c.y + half))
+	var best := Vector2.INF
+	for j in Silhouette.GRID:
+		for i in Silhouette.GRID:
+			if mask[j * Silhouette.GRID + i] == 1:
+				var q := c + Vector2(-half + float(i) / (Silhouette.GRID - 1) * segments.land_m, -half + float(j) / (Silhouette.GRID - 1) * segments.land_m)
+				if q.distance_squared_to(from) < best.distance_squared_to(from):
+					best = q
+	return best
+
+## Ziele ab der lokalen Position `from`, nach Entfernung: [{ij, name, aim_g, dist, refined}].
+func autopilot_targets(from: Vector2) -> Array:
+	var out := []
+	var known: Dictionary = segments.visited if segments != null else {"0_0": true}
+	for k in known:
+		var ij := Segments._ij_of(str(k))
+		var aim := Vector2.INF
+		var refined := ij == _cur_ij()
+		if refined:
+			aim = coast_aim(from)
+		elif segments != null and segments.enabled and segments.land_dist(from, ij) <= AUTO_RANGE:
+			aim = mask_aim(from, ij)
+		if aim != Vector2.INF:
+			out.append({"ij": ij, "name": Waystone.seg_label(ij), "aim_g": _to_global(aim), "dist": from.distance_to(aim), "refined": refined})
+	out.sort_custom(func(a, b): return a["dist"] < b["dist"])
+	return out
+
+## T am Steuer: Zielfahrt beginnen bzw. zum naechsten Ziel wechseln. true, wenn die Taste verbraucht wurde.
+func autopilot_key() -> bool:
+	if player == null or player.riding < 0:
+		return false
+	var b := by_uid(player.riding)
+	if b.is_empty():
+		return false
+	var from := Vector2(b["pos"].x, b["pos"].z)
+	if not open_sea(from.x, from.y):
+		auto = {}
+		notice.emit(AUTO_NOT_SEA)
+		return true
+	var list := autopilot_targets(from)
+	if list.is_empty():
+		auto = {}
+		notice.emit(NO_TARGET)
+		return true
+	var pick: Dictionary = list[0]
+	if auto_active():   # erneutes T: das naechste Ziel nach dem laufenden (reihum)
+		for i in list.size():
+			if list[i]["ij"] == auto["ij"]:
+				pick = list[(i + 1) % list.size()]
+				break
+	auto = {"ij": pick["ij"], "name": pick["name"], "aim_g": pick["aim_g"], "refined": pick["refined"], "still": 0.0, "last": from}
+	auto_runs += 1
+	notice.emit("Autopilot: %s (%.0f m) — A/D/W/S uebernimmt" % [pick["name"], pick["dist"]])
+	return true
+
+func autopilot_off(msg: String) -> void:
+	if auto_active():
+		auto = {}
+		notice.emit(msg)
+
+## Je Bootsschritt (PlayerController._step_boat): Wunschrichtung des Autopiloten (Welt x/z, Laenge = Anteil der vollen Fahrt), ZERO = steht.
+## `hand` = Eingabe des Spielers (A/D/W/S): uebernimmt sofort.
+func autopilot_wish(uid: int, hand: Vector2, dt: float) -> Vector2:
+	if not auto_active():
+		return Vector2.ZERO
+	if hand.length() > 0.1:
+		autopilot_off(AUTO_TAKEOVER)
+		return Vector2.ZERO
+	var b := by_uid(uid)
+	if b.is_empty():
+		auto = {}
+		return Vector2.ZERO
+	var p := Vector2(b["pos"].x, b["pos"].z)
+	if not auto["refined"] and auto["ij"] == _cur_ij():   # Nachbar ist jetzt das geladene Segment: am echten Ufer nachfuehren
+		var a := coast_aim(p)
+		if a != Vector2.INF:
+			auto["aim_g"] = _to_global(a)
+		auto["refined"] = true
+	var aim := _to_local(auto["aim_g"])
+	var d := p.distance_to(aim)
+	# steht das Boot (Ufer, Untiefe) 1 s lang, ist hier Schluss
+	if p.distance_to(auto["last"]) < 0.01:
+		auto["still"] = float(auto["still"]) + dt
+	else:
+		auto["still"] = 0.0
+	auto["last"] = p
+	if d <= AUTO_STOP or (d <= AUTO_ARRIVE and (not auto["refined"] or float(auto["still"]) >= 1.0)):
+		var n: String = auto["name"]
+		auto = {}
+		notice.emit("Angekommen — %s" % n)
+		return Vector2.ZERO
+	if float(auto["still"]) >= 1.0:
+		autopilot_off("Autopilot aus — Weg versperrt")
+		return Vector2.ZERO
+	return (aim - p).normalized() * clampf(d / AUTO_ARRIVE, AUTO_MIN_FAC, 1.0)
