@@ -9280,3 +9280,25 @@ und Abbruch spaetestens 0,2 s, nachdem es naeher ist. Ein erstes, groeberes Prue
 
 Koop-Fall ohne echten Hub (`../procworld-server` fehlt neben diesem Baum): `HubLink` mit `online = true`, Senden landet in der Warteschlange.
 Neu 0 Fehler, Gegenprobe 9 Fehler. `boat_autopilot_check` rc=0, `cheat_sheet_check` rc=0, tests/run_tests.gd TESTS OK.
+
+## T231 — Spannprüfung im Sattel vergleicht statt zu raten (30.11.2026)
+
+Mein Lauf von `pony_bow_check.sh` ist **rot**:
+`METRIC linke Taste 0.61 s -> drawing true, Spannung 0.42` gegen die im Ticket
+geforderte **0,5**. Die Zahl 0,5 war **meine Erfindung** aus `DRAW_S = 1.2`
+(`bow.gd:10`) — nominal 0,60 s / 1,2 s. Gemessen kommen 0,42 heraus, weil der
+Tastendruck erst im Folgebild greift (rund 0,1 s Rand). Claudes erster Lauf traf
+zufällig genau 0,50 — eine Prüfung, die an der Schwelle klebt, sagt nichts.
+
+- **Vergleich statt absolut:** dieselbe Haltezeit **zu Fuß** und **im Sattel** messen;
+  die Spannung im Sattel muss **≤ 2 %** von der zu Fuß abweichen. Das ist die Frage,
+  die Dennis stellt („geht es vom Pony aus genauso?"), nicht eine Zahl aus meinem Kopf.
+- **Zusätzlich** die Steigung: Spannung bei 0,3 s und bei 0,9 s, Zuwachs **≥ 0,4**
+  (Spanne deckt den Rand ab, ohne eine Grenze zu erfinden).
+- Der Rest der Prüfung bleibt unverändert (Schuss 20 m, Ziel 15 m −1,5 Leben, Reiten
+  beim Spannen, Absitzen ohne Schuss, Axt 0, Schild 0, eigenes Pony wird nicht
+  getroffen).
+
+**Abnahme:** `tools/pony_bow_check.sh` rc=0 mit
+`Spannung im Sattel 0,42 gegen 0,42 zu Fuss (0,0 %)` und `Zuwachs 0,3 s -> 0,9 s >= 0,4`;
+Gegenprobe: mit absichtlich halber Spannrate im Sattel **rot**.
