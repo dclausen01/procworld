@@ -9087,3 +9087,79 @@ Kommentar sagt es selbst: „im Sattel sind die Werkzeuge weggepackt wie beim Sc
 
 Gegenprobe 7 Fehler, neu 0. Angepasst: `pony_ride_check` (statt „Hand gesperrt": Hieb im Sattel wirkungslos) rc=0,
 `cheat_sheet_check` rc=0, `bow_check` (Godot-Teil) 19/19, tests/run_tests.gd TESTS OK.
+
+## T228 — Zwei Prüfungen messen nichts Echtes (30.11.2026, eigener Befund)
+
+`glider_control_check` ist im Landungsfall rot. Nachgemessen (Lauf in `/root/pw-t224`):
+`INFO DBG land_at (40.0, 140.02, 69.28) gliding true pos (40.0, 128.03, -50.72)` — der
+Drache landet **nie**, er gleitet 10 s über einen abfallenden Rücken (Gelände fällt dort
+von 140 m auf 61 m). Der Fehler ist die **Prüfstelle**, nicht das Spiel.
+
+Zweiter Befund derselben Art: `PlayerController.glide_steer_mouse()` schiebt `rel.y`
+noch ins **Tempo** (`_step_glide`, `move.y`), aber seit T225 geht `rel.y` des Spielers
+in den **Blick**. Die Tempoprüfung
+(`Maus runter -> 15 m/s`) misst damit einen Weg, den kein Spieler mehr nimmt.
+
+- **Landungsfall echt machen:** Startpunkt so wählen, dass die Flugbahn **≥ 60 m flach**
+  ist (Gefälle ≤ 0,15 über der Flugrichtung), oder 6 m über dem Boden mit stehendem
+  Start; Landung muss in **≤ 5 s** eintreten. Prüfung: `gliding` danach false, **1**
+  liegende Figur, Gepäck **0**.
+- **Toter Weg weg:** `glide_steer_mouse()` nimmt nur noch `rel.x` (Kurve). Tempo im Flug
+  ausschließlich **W/S**. Die Tempoprüfung drückt W/S statt Maus.
+- Kein Spielverhalten ändern, nur Weg und Prüfstelle.
+
+**Abnahme:** `tools/glider_control_check.sh` rc=0 mit
+`Landung: 1 liegende Figur, Gepaeck 0 (normal und im Wasser)` und
+`W/S: 15,00 m/s vor, 8,00 m/s zurück`; Gegenprobe am alten Prüfstand **rot**
+(gliding bleibt true), `Maus runter`-Fall existiert nicht mehr (0 Treffer im Code).
+
+
+## T229 — Boot-Autopilot zu bekannten Inseln (Dennis, 30.11.2026, bestätigt)
+
+Dennis: „**Können wir mittelfristig einen Boot-Autopilot oder Zeitraffer beim Überfahren
+zwischen bekannten Inseln nutzen?**" — bestätigt („ja!").
+
+Zahlen: Rudern **5,0 m/s** (`boats.gd:10`), Segeln **9,0 m/s** (`:12`); 1,5 km also
+**300 s** bzw. **167 s** von Hand.
+
+- Am Steuer **T**: Ziel = nächste **bekannte** Insel. Bekannt heißt: ein Segment aus
+  `savegame` `segments` (jedes dort eingetragene Archipel wurde betreten), Heimat
+  immer. Auswahl in der Reihenfolge Entfernung; erneutes T wechselt zum nächsten Ziel.
+- Das Boot hält den Kurs selbst (Ruder wie Segel), volle Fahrt. **A/D übernimmt
+  sofort** von Hand (Autopilot aus, Meldung), W/S ebenso.
+- Ankunft: innerhalb **40 m** vom Zielufer langsamer werden und anhalten, Meldung
+  „Angekommen — <Insel>", Autopilot aus.
+- Ohne Ziel in Reichweite oder ohne bekannte Insel: Meldung „Kein Ziel — noch keine
+  Insel besucht".
+- Kein Autopilot auf Flüssen/Seen ohne Ziel (nur offene Fahrt zu einem Ziel).
+
+**Abnahme** `tools/boat_autopilot_check.sh`:
+- 1,5 km Zielfahrt mit Segel: Kursabweichung zur Ideallinie **≤ 3°** über 60 s,
+  Ankunft **≤ 15 m** am Zielpunkt, Autopilot danach aus, Boot steht (Weg **≤ 0,2 m**
+  in 2 s).
+- Ziel ohne Besuch: **0** Zielfahrten, Meldung „keine Insel besucht".
+- A/D während der Fahrt: Autopilot **aus** in **≤ 0,1 s**, Kurs folgt der Hand.
+- Gegenprobe Stand 2915: Taste T tut nichts (**0** Zielfahrten).
+- Sekundär: `tools/test.sh` TESTS OK.
+
+
+## T230 — Zeitraffer auf offener See (Dennis, 30.11.2026, bestätigt)
+
+- **Nur allein** (kein Hub/kein Mitspieler): im Koop läuft die Welt für alle, dort
+  bleibt es bei 1×. Versuch im Koop: Meldung „Im Koop kein Zeitraffer".
+- **Nur auf offener See**: kein Land näher als **80 m**, kein anderer Spieler näher als
+  **100 m**, keine Kreatur näher als **40 m**, kein Schaden am Boot.
+- **X** schaltet **3×** (167 s → **56 s**). Kein `Engine.time_scale`: **drei echte
+  Physikschritte** je Bild (Boot, Wasser, Kreaturen, Wetter; Kamera einmal), damit
+  nichts durch Wellen oder Gegner springt.
+- **Abbruch in ≤ 0,2 s** auf 1× mit Hinweis, sobald eine der Bedingungen verletzt wird
+  oder eine Taste kommt.
+- Anzeige „3× — offene See" klein am Rand, verschwindet eine Sekunde nach dem Abbruch.
+
+**Abnahme** `tools/time_lapse_check.sh`:
+- Faktor: 60 s Spielzeit in **20 s ± 1 s** Bildzeit bei 3×; Strecke in dieser Zeit
+  **3,00 ± 0,05 ×** der Strecke bei 1× (gleiche Eingabe).
+- Land näher als 80 m: nach **≤ 0,2 s** zurück auf 1× (Faktor **1,00**), Hinweis.
+- Kreatur im 40-m-Kreis: Abbruch wie oben.
+- Koop (Hub verbunden): X tut nichts, Faktor bleibt **1,00**, Meldung.
+- Gegenprobe Stand 2915: kein Zeitraffer (Faktor **1,00**), X ohne Wirkung.
