@@ -16,12 +16,57 @@ func frames(n: int) -> void:
 	for i in n:
 		await RenderingServer.frame_post_draw
 
-func step(secs: float, move: Vector2, mouse_px_s := Vector2.ZERO) -> void:
+func step(secs: float, move: Vector2, mouse_px_s := 0.0) -> void:
 	for i in int(round(secs * 60.0)):
 		g._process(1.0 / 60.0)
-		if mouse_px_s != Vector2.ZERO:
+		if mouse_px_s != 0.0:
 			p.glide_steer_mouse(mouse_px_s / 60.0)
 		p.step(1.0 / 60.0, move, false, false)
+
+func key(k: Key, down: bool) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = k
+	ev.physical_keycode = k
+	ev.pressed = down
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+## T228: Tempo ueber die echte Tastatur - Taste druecken, der Flugschritt liest sie selbst (read_move wie _physics_process).
+func step_keys(secs: float, k: Key) -> void:
+	key(k, true)
+	for i in int(round(secs * 60.0)):
+		g._process(1.0 / 60.0)
+		p.step(1.0 / 60.0, p.read_move(), false, false)
+	key(k, false)
+
+## T228: Landebahn - Startpunkt, von dem aus 60 m in Flugrichtung flach sind (Gefaelle <= 0,15 je 4 m in Flugrichtung), trocken, kein See.
+## Zusaetzlich faellt das Gelaende im Mittel hoechstens 0,05 je m: der Drache sinkt nur 0,125 je m (Gleitzahl 8) - an einem Hang mit
+## 0,13 je m (gemessen: 138,6 -> 132,6 m auf 66 m) gleitet er knapp darueber weg und landet nie, obwohl jedes Stueck <= 0,15 ist.
+## Rueckgabe {pos, yaw} oder {} (nichts gefunden).
+func landing_strip(from: Vector2) -> Dictionary:
+	var t: HeightField = w.terrain
+	var r := 0.0
+	while r < 800.0:
+		for k in 24:
+			var q := from + Vector2.from_angle(TAU * k / 24.0) * r
+			for hk in 16:
+				var yaw := TAU * hk / 16.0
+				var d := Vector2(-sin(yaw), -cos(yaw))
+				var ok := true
+				var s := 0.0
+				var h0 := t.height_at(q.x, q.y)
+				var hp := h0
+				while s <= 60.0 and ok:
+					var c := q + d * s
+					var h := t.height_at(c.x, c.y)
+					if absf(h - hp) / 4.0 > 0.15 or h0 - h > 0.05 * s or t.above_water_at(c.x, c.y) < 1.0 or t.lake_id_at(c.x, c.y) >= 0 or t.water_surface_at(c.x, c.y) > h + 0.3:
+						ok = false
+					hp = h
+					s += 4.0
+				if ok:
+					return {"pos": Vector3(q.x, t.height_at(q.x, q.y), q.y), "yaw": yaw}
+		r += 8.0
+	return {}
 
 func begin_flight_at(pos: Vector3, yaw := 0.0) -> void:
 	p.gliding = false
@@ -170,7 +215,7 @@ func _initialize() -> void:
 	var e2: bool = w.interact.press(false)
 	print("METRIC Ablauf: Shift+E -> Gepaeck %d, liegend %d; am Hang (%s) ausgelegt %s, E -> fliegt %s (%s), liegend %d, Gepaeck %d" % [after_pick[0], after_pick[1], str(ls.snapped(Vector3.ONE)), str(laid2), str(p.gliding), str(msgs), g._drops.size(), inv.count(Glider.ITEM)])
 	check("Shift+E nimmt auf (Gepaeck 1, 0 Figuren); Auslegen am Hang und E daran startet den Flug", picked and after_pick == [1, 0] and laid2 and e2 and p.gliding and g._drops.is_empty() and inv.count(Glider.ITEM) == 0 and Glider.FLY_HINT in msgs, str(msgs))
-	# ---------------- Maus: 200 px/s seitlich = A; hoch/runter aendert das Tempo nicht (T225: senkrecht schaut); Radius
+	# ---------------- Maus: 200 px/s seitlich = A; Tempo nur W/S ueber die Tastatur (T228); Radius
 	var start := p.position + Vector3(0, 200, 0)
 	begin_flight_at(start)
 	var hA0 := p.glide_heading
@@ -178,19 +223,19 @@ func _initialize() -> void:
 	var dA := p.glide_heading - hA0
 	begin_flight_at(start)
 	var hM0 := p.glide_heading
-	step(1.0, Vector2.ZERO, Vector2(-200.0, 0.0))
+	step(1.0, Vector2.ZERO, -200.0)
 	var dM := p.glide_heading - hM0
 	var cam_follows := absf(wrapf(p.yaw - p.glide_heading, -PI, PI)) < 1e-4
 	begin_flight_at(start)
-	step(2.0, Vector2.ZERO, Vector2(0.0, 200.0))
-	var v_down := p.glide_speed
+	step_keys(2.0, KEY_W)
+	var v_w := p.glide_speed
 	begin_flight_at(start)
-	step(2.0, Vector2.ZERO, Vector2(0.0, -200.0))
-	var v_up := p.glide_speed
+	step_keys(2.0, KEY_S)
+	var v_s := p.glide_speed
 	begin_flight_at(start)
 	var pts := []
 	for k in 3:
-		step(1.0, Vector2.ZERO, Vector2(200.0, 0.0))
+		step(1.0, Vector2.ZERO, 200.0)
 		pts.append(Vector2(p.position.x, p.position.z))
 	var a := pts[0] as Vector2
 	var b := pts[1] as Vector2
@@ -205,24 +250,38 @@ func _initialize() -> void:
 	step(0.5, Vector2.ZERO)
 	var free_ok := absf(p.glide_heading - hF0) < 1e-6
 	p.glide_look = false
-	print("METRIC Maus: Richtungsaenderung 1 s Maus links 200 px/s %.4f rad gegen A %.4f rad (%.2f %%), Kamera folgt %s; Maus runter -> %.2f m/s, hoch -> %.2f m/s; Radius mit Maus %.2f m; freies Umschauen aendert den Flug nicht %s" % [dM, dA, (dM / dA - 1.0) * 100.0, str(cam_follows), v_down, v_up, radius, str(free_ok)])
+	var ws := ("W/S: %.2f m/s vor, %.2f m/s zurueck" % [v_w, v_s]).replace(".", ",")
+	print("METRIC Maus: Richtungsaenderung 1 s Maus links 200 px/s %.4f rad gegen A %.4f rad (%.2f %%), Kamera folgt %s; %s (2 s Taste); Radius mit Maus %.2f m; freies Umschauen aendert den Flug nicht %s" % [dM, dA, (dM / dA - 1.0) * 100.0, str(cam_follows), ws, radius, str(free_ok)])
 	check("Maus 200 px/s fuer 1 s dreht wie A (+-5 %), Kamera folgt der Flugrichtung", absf(dM / dA - 1.0) <= 0.05 and cam_follows, "%.4f / %.4f" % [dM, dA])
-	check("Maus runter/hoch aendert das Tempo nicht (T225, bleibt GLIDE_SPEED)", absf(v_down - PlayerController.GLIDE_SPEED) <= 0.01 and absf(v_up - PlayerController.GLIDE_SPEED) <= 0.01, "%.2f / %.2f" % [v_down, v_up])
+	check("Tempo ueber die Tastatur: W 2 s -> GLIDE_FAST, S 2 s -> GLIDE_SLOW (T228)", absf(v_w - PlayerController.GLIDE_FAST) <= 0.01 and absf(v_s - PlayerController.GLIDE_SLOW) <= 0.01, ws)
 	check("Kurvenradius mit Maus 40,0 m +-2; freies Umschauen aendert den Flug nicht", absf(radius - 40.0) <= 2.0 and free_ok, "%.2f m" % radius)
 	# ---------------- Landung (normal) und Absturz ins Wasser: der Drache liegt
-	var land_at := flat_spot(Vector2(fs.x + 40.0, fs.z))
-	begin_flight_at(land_at + Vector3(0, 3.0, 0))
-	var n0 := g._drops.size()
-	for i in 600:
-		g._process(1.0 / 60.0)
-		p.step(1.0 / 60.0, Vector2.ZERO, false, false)
-		if not p.gliding:
-			break
-	var land_case := [g._drops.size() - n0, inv.count(Glider.ITEM)]
-	var prof := []
-	for dz in range(0, 130, 10):
-		prof.append("%d:%.1f" % [dz, w.terrain.height_at(land_at.x, land_at.z - dz)])
-	print("INFO DBG land_at %s gliding %s pos %s profil %s" % [str(land_at), str(p.gliding), str(p.position), " ".join(prof)])
+	# T228: vorher flat_spot + Flug nach -z - dort fiel das Gelaende (140 -> 61 m), der Drache glitt 10 s ueber einen Ruecken und landete nie.
+	# Jetzt: 60 m flache Bahn in Flugrichtung, Start 3 m ueber dem Boden; Landung muss in <= 5 s eintreten, danach noch 1 s weiterspielen.
+	var strip := landing_strip(Vector2(fs.x, fs.z))
+	var land_case := [-1, -1]
+	var t_land := -1.0
+	var still_gliding := true
+	if strip.is_empty():
+		print("INFO keine 60-m-Landebahn gefunden")
+	else:
+		var land_at: Vector3 = strip["pos"]
+		begin_flight_at(land_at + Vector3(0, 3.0, 0), strip["yaw"])
+		var n0 := g._drops.size()
+		for i in 600:
+			g._process(1.0 / 60.0)
+			p.step(1.0 / 60.0, Vector2.ZERO, false, false)
+			if not p.gliding:
+				t_land = (i + 1) / 60.0
+				break
+		for i in 60:   # weiterspielen: liegt er noch, fliegt nichts wieder los
+			g._process(1.0 / 60.0)
+			p.step(1.0 / 60.0, Vector2.ZERO, false, false)
+		still_gliding = p.gliding
+		land_case = [g._drops.size() - n0, inv.count(Glider.ITEM)]
+		var lp: Vector3 = g._drops[g._drops.size() - 1].position if not g._drops.is_empty() else Vector3.INF
+		print("METRIC Landebahn %s Richtung %.0f Grad: gelandet nach %.2f s, %.1f m geflogen, gliding danach %s" % [str(land_at.snapped(Vector3.ONE)), rad_to_deg(strip["yaw"]), t_land, Vector2(lp.x - land_at.x, lp.z - land_at.z).length(), str(still_gliding)])
+	check("Landungsfall landet wirklich: <= 5 s, gliding danach false (T228)", t_land > 0.0 and t_land <= 5.0 and not still_gliding, "%.2f s" % t_land)
 	var sea := Vector3(w.terrain.config.size_m * 0.5 - 20.0, w.terrain.water_level + 3.0, 0.0)
 	for k in 64:
 		var q: Vector2 = Vector2.from_angle(TAU * k / 64.0) * (w.terrain.config.size_m * 0.45)
@@ -238,6 +297,7 @@ func _initialize() -> void:
 		if not p.gliding:
 			break
 	var water_case := [g._drops.size() - n1, inv.count(Glider.ITEM)]
+	print("METRIC Landung: %d liegende Figur, Gepaeck %d (normal) / %d, %d (im Wasser)" % [land_case[0], land_case[1], water_case[0], water_case[1]])
 	print("METRIC Landung normal: +%d liegend, Gepaeck %d; Absturz ins Wasser: +%d liegend, Gepaeck %d, Meldungen %s" % [land_case[0], land_case[1], water_case[0], water_case[1], str(msgs)])
 	check("Landung: 1 liegende Figur, Gepaeck 0 (normal und im Wasser)", land_case == [1, 0] and water_case == [1, 0], "%s / %s" % [str(land_case), str(water_case)])
 	print("ZUSAMMENFASSUNG ", fails, " Fehler")

@@ -198,12 +198,13 @@ var glide_sink := 0.0            ## aktuelle Sinkrate (m/s), zur Anzeige
 ## (T225: senkrecht neigt die Maus nur den Blick, Tempo nur noch W/S). Rechte Maustaste halten = nur schauen (glide_look, Flug unveraendert); ohne sie folgt
 ## der Blick der Flugrichtung. (T207 verlangte eine gedrueckte Taste zum Steuern - im Spiel steuerte die Maus deshalb nicht, Dennis 29.11.)
 const GLIDE_MOUSE_FULL := 200.0
-var glide_mouse := Vector2.ZERO  ## seit dem letzten Flugschritt gesammelte Steuer-Mausbewegung (px; T225: nur x wirkt)
+var glide_mouse := 0.0          ## seit dem letzten Flugschritt gesammelte waagerechte Steuer-Mausbewegung (px; T228: nur noch x, Tempo allein W/S)
 var glide_look := false          ## T217: rechte Maustaste gehalten - Maus dreht nur den Blick
 
 ## T207: Steuer-Mausbewegung sammeln (die Eingabe ruft das im Flug, solange die rechte Taste nicht gehalten wird).
-func glide_steer_mouse(rel: Vector2) -> void:
-	glide_mouse += rel
+## T228: nur noch die waagerechte Bewegung (Kurve) - die senkrechte schaut seit T225, ein Tempo-Weg ueber die Maus existiert nicht mehr.
+func glide_steer_mouse(dx: float) -> void:
+	glide_mouse += dx
 
 ## Sinkrate (m/s) bei Tempo v ohne Windstein: 12 -> 1,5 (Gleitzahl 8), 15 -> 1,8, 8 -> 1,2.
 static func glide_sink_rate(v: float) -> float:
@@ -222,10 +223,10 @@ func start_glide(grace := 0.0) -> void:
 	swimming = false
 
 func _step_glide(delta: float, move: Vector2) -> void:
-	if glide_mouse != Vector2.ZERO:   # T207: Maus seitlich wie A/D (200 px/s = voll), zusammen hoechstens voll; T225: senkrecht kein Tempo, sie schaut
-		var m := glide_mouse.x / (GLIDE_MOUSE_FULL * maxf(delta, 1e-6))
+	if glide_mouse != 0.0:   # T207: Maus seitlich wie A/D (200 px/s = voll), zusammen hoechstens voll; Tempo nur W/S (T225/T228)
+		var m := glide_mouse / (GLIDE_MOUSE_FULL * maxf(delta, 1e-6))
 		move.x = clampf(move.x + m, -1.0, 1.0)
-		glide_mouse = Vector2.ZERO
+		glide_mouse = 0.0
 	var target := GLIDE_FAST if move.y > 0.1 else (GLIDE_SLOW if move.y < -0.1 else GLIDE_SPEED)
 	glide_speed = move_toward(glide_speed, target, GLIDE_ACCEL * delta)
 	glide_heading -= move.x * (glide_speed / GLIDE_TURN_R) * delta   # D = rechts = Yaw kleiner
@@ -641,7 +642,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var sens := MOUSE_SENS * camera.fov / 70.0   # T138: gezoomt dreht die Maus entsprechend weniger
 		if gliding and not glide_look:
 			# T225: im Flug ohne Taste lenkt nur die waagerechte Bewegung (T217), die senkrechte neigt den Blick wie am Boden
-			glide_steer_mouse(Vector2(event.relative.x, 0.0))
+			glide_steer_mouse(event.relative.x)
 		else:
 			yaw -= event.relative.x * sens
 		clamp_sit_yaw()   # T203

@@ -9142,6 +9142,27 @@ in den **Blick**. Die Tempoprüfung
 `W/S: 15,00 m/s vor, 8,00 m/s zurück`; Gegenprobe am alten Prüfstand **rot**
 (gliding bleibt true), `Maus runter`-Fall existiert nicht mehr (0 Treffer im Code).
 
+### T228 — erledigt (30.11.2026)
+
+- `PlayerController.glide_steer_mouse(dx: float)` nimmt nur noch die waagerechte Bewegung, `glide_mouse` ist eine Zahl;
+  Tempo im Flug kommt allein von W/S. Spickzettel-Zeile „Flug:" sagt jetzt „W schneller, S bremsen, Maus hoch/runter schaut".
+- `glider_control_check`: Tempoprobe drueckt W bzw. S ueber `Input.parse_input_event` (Flugschritt liest `read_move`).
+  Landungsfall startet auf einer Landebahn: 60 m in Flugrichtung je 4 m Gefaelle <= 0,15, trocken, kein See.
+- **Korrektur am Ticket:** „Gefaelle <= 0,15" allein reicht nicht. Der Drache sinkt nur 0,125 je m (Gleitzahl 8), also
+  landet er an einem Hang mit 0,13 je m auch nie. Gemessen: Bahn (48, 139, 69) nach +z, Boden 138,6 -> 132,6 m auf 66 m,
+  10 s Flug ohne Landung. Deshalb faellt die Bahn zusaetzlich im Mittel hoechstens 0,05 je m.
+
+| `tools/glider_control_check.sh` | neu | alter Pruefstand (master a398fbc) |
+|---|---|---|
+| Landung normal | 1 liegende Figur, Gepaeck 0, gelandet nach 1,05 s, gliding danach false | **+0 liegend, gliding bleibt true** (rot) |
+| Landung im Wasser | 1 liegend, Gepaeck 0 | 1 liegend, Gepaeck 0 |
+| Tempo | W/S: 15,00 m/s vor, 8,00 m/s zurueck (Tastatur, 2 s) | „Maus runter -> 15 / hoch -> 8" (toter Weg) |
+| Treffer „Maus runter" im Code | **0** | 4 |
+
+Neu rc=0 (0 Fehler), alt 1 Fehler. Daneben `glide_mouse_check` bis auf die zwei Umschau-Faelle der rechten Taste
+gruen gelaufen (Tempo bei Maus senkrecht 12,00 / 12,00 m/s), danach am 590-s-Limit abgebrochen; `cheat_sheet_check` rc=0,
+tests/run_tests.gd TESTS OK.
+
 
 ## T229 — Boot-Autopilot zu bekannten Inseln (Dennis, 30.11.2026, bestätigt)
 

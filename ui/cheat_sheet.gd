@@ -125,7 +125,7 @@ const MESSAGES := [
 	{"match": "Drachen ausgelegt", "text": "Der Flugdrachen liegt 1,5 m vor dir; Shift+E nimmt ihn wieder auf."},
 	{"match": "Hier nicht auslegbar", "text": "Im Wasser laesst sich der Flugdrachen nicht auslegen; an Land geht es ueberall, auch am Steilhang (dort startet man)."},
 	{"match": "Hang zu flach in Flugrichtung", "text": "Flugdrachen starten nur talwaerts: in Blickrichtung mindestens 4 m Gefaelle auf 25 m. Dreh dich zum Hang hin."},
-	{"match": "Flug:", "text": "Im Gleitflug: Maus oder A/D kurven, Maus runter oder W schneller, Maus hoch oder S bremsen; rechte Maustaste halten schaut nur."},
+	{"match": "Flug:", "text": "Im Gleitflug: Maus oder A/D kurven, W schneller, S bremsen, Maus hoch/runter schaut; rechte Maustaste halten schaut frei."},
 	{"match": "Im Wasser kein Klettern", "text": "An die Leiter geht es nur vom trockenen Boden aus."},
 	{"match": "In der Luft kein Klettern", "text": "An die Leiter greift man nur im Stehen, nicht im Sprung oder Fall."},
 	{"match": "Erst den Bogen wegstecken", "text": "Mit gespanntem Bogen kann man nicht klettern."},
