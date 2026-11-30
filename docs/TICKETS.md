@@ -9384,3 +9384,33 @@ andere nicht.
   Gelände (**≤ 0,05 m** Abweichung).
 - Treppe (T184): Abstieg **2,32 s ± 5 %**, Schritt **≤ 1,50 m/s** (unverändert).
 - Gegenprobe Stand 2915: **3,25 m in 0,050 s** (rot, wie gemessen).
+
+
+## T218 — Fallschaden (Dennis, 29.11.2026, bestätigt) — jetzt baubar, T220 ist durch
+
+Dennis: „**Ok, lass uns erst über 10 m Schaden setzen und mit einem Viertelherz (und
+kleinem roten Flash, wie bei einem Treffer durch einen Gegner) anfangen.**"
+
+Voraussetzung war T220: Vorher gab es keinen Fall (3,25 m in 0,050 s), jetzt fällt der
+Spieler mit **20 m/s²** (`player.gd:GRAVITY`), Aufprallgeschwindigkeit ist **−√(2gh)**.
+
+- **Ab 10 m freiem Fall** Schaden, darunter **nichts**. Gerechnet wird die gefallene
+  Höhe (höchster Punkt bis Aufsetzpunkt), nicht die Aufprallgeschwindigkeit — der Spieler
+  merkt die Höhe, nicht die Zahl.
+- **Ein Viertelherz** (`Vitals.quarters -= 1`) je angefangene **10 m** (10 m → 1, 20 m →
+  2), höchstens **8 Viertel** (zwei Herzen) je Aufprall.
+- **Roter Flash wie bei einem Gegnertreffer** (`Vitals.hurt`), keine Unverwundbarkeit
+  danach (sonst könnte man sich mit Treppen retten).
+- **Kein Schaden** im Wasser, beim Gleiten/Landen mit dem Drachen, auf der Leiter, beim
+  Sprung unter 10 m, nach Teleport (Heimstein, Segmentwechsel) und beim Abstieg über
+  eine Treppe (T184).
+- Meldung beim Aufprall über 10 m: „Harter Aufprall (−1 Viertelherz)".
+
+**Abnahme** `tools/fall_damage_check.sh`:
+- 9,5 m fallen: Herzen **unverändert** (0 Viertel), kein Flash.
+- 10,5 m: **1** Viertel weg, Flash gesetzt, Meldung da.
+- 21 m: **2** Viertel weg; 60 m: **8** Viertel (Deckel), nicht tot.
+- Sprung ins Wasser aus 20 m: **0** Viertel.
+- Landung mit dem Drachen aus 20 m Höhe: **0** Viertel (T212/T228-Pfad).
+- Treppe (T184) hinunter und Heimstein: **0** Viertel.
+- Gegenprobe Stand 2917: aus 20 m **0** Viertel (es gibt keinen Fallschaden).
