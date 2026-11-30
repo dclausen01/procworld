@@ -9243,3 +9243,40 @@ Neu 0 Fehler, Gegenprobe 8 Fehler. `boat_check` rc=0, `archipel3_check` rc=0, `c
 - Kreatur im 40-m-Kreis: Abbruch wie oben.
 - Koop (Hub verbunden): X tut nichts, Faktor bleibt **1,00**, Meldung.
 - Gegenprobe Stand 2915: kein Zeitraffer (Faktor **1,00**), X ohne Wirkung.
+
+### T230 — erledigt (30.11.2026)
+
+`TimeLapse` (`scripts/time_lapse.gd`, Knoten der Welt, laeuft nach allen anderen):
+- **X im Boot** schaltet 3x. Kein `Engine.time_scale`.
+  - `_physics_process`: 2 zusaetzliche `PlayerController.step` je Bild (Boot, auch mit Autopilot T229).
+  - `_process`: Tageszeit, Wetter, Kreaturen und Zisternenwasser je 2 zusaetzliche Schritte; gerendert wird einmal.
+- **Bedingungen** in jedem Physikschritt vor den Zusatzschritten, Abbruch also im selben Bild:
+  - Land unter 80 m (Ringe alle 8 m, Punkte <= 8 m auseinander)
+  - sichtbarer Mitspieler unter 100 m
+  - wache Kreatur unter 40 m
+  - Herzen sinken
+  - nicht im Boot, keine offene See
+- **Weitere Abbrueche:** jede neue Taste und jeder Mausklick (die Taste wirkt trotzdem).
+- **Hub verbunden:** „Im Koop kein Zeitraffer".
+- **Anzeige** „3× — offene See" unten links, 1 s nach dem Abbruch weg. Spickzettel: X-Zeile und Meldungen.
+
+`tools/time_lapse_check.sh` (kopflos, Welt klein, Seed 1337, echte Physik 60 Hz, X/W/Leertaste ueber `Input.parse_input_event`):
+
+| Fall | neu | Stand 2915 (a398fbc) |
+|---|---|---|
+| 60 s Spielzeit (Tageszeit, 60-min-Tag) | nach 1200 Bildern = **20,00 s** Bildzeit | **60,02 s** (rot) |
+| Strecke mit W, gleiche Bilder, 3x/1x | **3,000** (540,09 m gegen 180,03 m je 20 s) | **1,000** (rot) |
+| Kurs aufs Land: Abbruch | im ersten Bild mit Land < 80 m (0,000 s), Land dort 79,75 m, Bild davor 80,00 m | kein Zeitraffer (rot) |
+| danach Faktor / Hinweis / Anzeige | 1,00 / „Zeitraffer aus — Land naeher als 80 m" / 0,5 s da, 1,2 s weg | - (rot) |
+| Kreatur 35 m neben dem Boot | aus nach 1 Bild (0,017 s) | - (rot) |
+| Schaden (1 Viertel) | aus nach 1 Bild | - (rot) |
+| Leertaste | sofort 1x | - (rot) |
+| Koop (Hub online) | X ohne Wirkung, Faktor 1,000, „Im Koop kein Zeitraffer" | Faktor 1,000, keine Meldung (rot) |
+
+Grenzfall, den die Umsetzung nicht vorgibt: Die Pruefung vermisst die aufgezeichnete Bahn nachtraeglich mit einem eigenen,
+feineren Raster (1 Grad, ab 70 m 0,25 m) und verlangt beides: kein Abbruch, solange Land nachweislich weiter weg ist,
+und Abbruch spaetestens 0,2 s, nachdem es naeher ist. Ein erstes, groeberes Pruefraster (90 Richtungen, 2 m) sah das Land
+11 Bilder spaeter als die Umsetzung - das lag am Raster der Pruefung, nicht am Spiel.
+
+Koop-Fall ohne echten Hub (`../procworld-server` fehlt neben diesem Baum): `HubLink` mit `online = true`, Senden landet in der Warteschlange.
+Neu 0 Fehler, Gegenprobe 9 Fehler. `boat_autopilot_check` rc=0, `cheat_sheet_check` rc=0, tests/run_tests.gd TESTS OK.

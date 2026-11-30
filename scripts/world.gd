@@ -1053,6 +1053,9 @@ func _build_hud() -> void:
 	boats.setup(terrain)
 	boats.player = player
 	boats.segments = segments   # T229: Autopilot-Ziele
+	time_lapse = TimeLapse.new()   # T230: Zeitraffer 3x auf offener See (allein)
+	add_child(time_lapse)
+	time_lapse.setup(self, layer)
 	player.boats = boats
 	builder.boats = boats
 	boats.notice.connect(func(t): ui.flash(t))
@@ -1282,6 +1285,7 @@ var hit_fb: HitFeedback
 var creatures: Creatures
 var explore_map: ExploreMap
 var boats: Boats
+var time_lapse: TimeLapse   ## T230
 var compass: Compass
 var map_view: MapView
 var minimap: Minimap   ## T172
