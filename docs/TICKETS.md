@@ -9320,3 +9320,33 @@ Gegenprobe: mit absichtlich halber Spannrate im Sattel **rot**.
 | uebrige Faelle | gruen (Pfeil 22,5 m, Treffer -1,5, W 5,53 m, Absitzen 0 Pfeile, Axt 0, Schild 0, eigenes Pony nicht getroffen) | Pfeil 19,3 m (rot) |
 
 Neu rc=0, Gegenprobe rc=1 mit 3 Fehlern.
+
+
+## T220 — Fall vom Dach ist kein Fall, sondern ein Sprung (30.11.2026)
+
+Dennis: „**Ein Fall vom Dach meines Hauses findet nicht statt: Ich bin von der Decke
+sofort auf ground level.**" Gemessen (T216-Leiterprüfung, Gegenprobe ohne Leiter):
+**3,25 m in 0,050 s**.
+
+Ursache belegt (`player.gd:455`): „Bodenhaftung" setzt bei `was_grounded and not jumped`
+hart `position.y = floor_y` — **ohne** Grenze für den Höhenunterschied. Wer von einer
+Decke tritt, war im letzten Bild am Boden, also wird er im nächsten auf das Gelände
+gesetzt. Der Weg über die Treppe (`stairs_under`, T184) ist davon ausgenommen, alles
+andere nicht.
+
+- **Bodenhaftung nur für kleine Stufen:** der Sprung nach unten darf höchstens
+  **0,35 m je Bild** betragen (mehr als eine Stufe, weniger als eine Etage). Ist der
+  Boden tiefer, wird **gefallen** (Schwerkraft 20 m/s²), nicht gesetzt.
+- **Bergab am Hang bleibt man am Boden** (kein Hüpfen bei 20° Neigung), **Treppen
+  unverändert** (T184: 2,32 s, ≤ 1,50 m/s), **kein Durchfallen** durch das Gelände.
+- Sprung von einer Kante: senkrechte Geschwindigkeit ist beim Aufprall
+  **−√(2·g·h)**, nicht 0 — Voraussetzung für T218 (Fallschaden).
+
+**Abnahme** `tools/fall_check.sh`:
+- Von der Decke (3,25 m) treten: Fallzeit **0,55–0,70 s** (frei: 0,57 s), größter
+  Höhensprung je Bild **≤ 0,35 m**, Aufprallgeschwindigkeit **≤ −10,5 m/s**,
+  danach steht der Spieler auf dem Gelände.
+- 20°-Hang abwärts 10 m: **0** Bilder ohne Bodenkontakt (kein Hüpfen), Höhe folgt dem
+  Gelände (**≤ 0,05 m** Abweichung).
+- Treppe (T184): Abstieg **2,32 s ± 5 %**, Schritt **≤ 1,50 m/s** (unverändert).
+- Gegenprobe Stand 2915: **3,25 m in 0,050 s** (rot, wie gemessen).
