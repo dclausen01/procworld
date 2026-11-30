@@ -3237,7 +3237,9 @@ func _test_workbench_input() -> void:
 	var bpiece := b.piece_by_uid(ub)
 	var B: Vector3 = bpiece["pos"]
 	_expect(absf(fmod(B.x, 0.5)) < 1e-4 and absf(fmod(B.z, 0.5)) < 1e-4 and absf(B.y - f.height_at(B.x, B.z)) < 0.01, "T35: Werkbank nicht auf dem 0,5-m-Raster/Boden: %s" % str(B))
-	_expect(absf(Recipes.height(Recipes.find(&"workbench")) - 0.91) < 0.01 and absf(Recipes.height(Recipes.find(&"ladder")) - 3.025) < 0.05, "T35: Hoehen")
+	# T216: Die Leiter ist jetzt Geschosshoehe (3,25 m = Boden 0,25 + Wand 3,0 + Decke 0,25),
+	# damit man oben auf den Boden steigen kann; vorher 3,025 m (reichte nicht bis zur Kante).
+	_expect(absf(Recipes.height(Recipes.find(&"workbench")) - 0.91) < 0.01 and absf(Recipes.height(Recipes.find(&"ladder")) - 3.25) < 0.05, "T35: Hoehen")
 	# --- mit Spieler im Radius: alle vier baubar (Kosten), ausserhalb gesperrt
 	var costs := {&"stonefloor": {&"stone": 4}, &"stonewall": {&"stone": 4}, &"ladder": {&"wood": 2}, &"torch": {&"wood": 1, &"fiber": 1}}
 	var aims := {&"stonefloor": Vector3(B.x + 6.0, h, B.z - 6.0), &"stonewall": Vector3(B.x - 6.0, h, B.z + 4.0), &"ladder": Vector3(B.x + 2.5, h, B.z + 2.5), &"torch": Vector3(B.x - 2.5, h, B.z - 2.0)}
