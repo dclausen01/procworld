@@ -95,16 +95,23 @@ const ALL := [
 		"boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(4, 3, 0.3)}],
 	},
 	{
-		"id": &"ladder", "name": "Leiter", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
-		"cost": {&"wood": 2}, "unlock": {"art": &"werkbank"}, "color": Color(0.58, 0.42, 0.24),
+		# T216: Leiter: zwei Holme 0,6 m breit, 3,25 m hoch (Fussboden bis Oberkante der Decke darueber, vorher 3,0 m Deko), zehn Sprossen. 2 Holz + 1 Faser.
+		# `ladder`: blockt nicht (Builder.push_out ueberspringt sie), man klettert daran (PlayerController._step_ladder).
+		"id": &"ladder", "name": "Leiter", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "ladder": true,
+		"cost": {&"wood": 2, &"fiber": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.58, 0.42, 0.24),
 		"boxes": [
-			{"c": Vector3(-0.3, 1.5, 0), "s": Vector3(0.07, 3.0, 0.07)},
-			{"c": Vector3(0.3, 1.5, 0), "s": Vector3(0.07, 3.0, 0.07)},
-			{"c": Vector3(0, 0.4, 0), "s": Vector3(0.6, 0.05, 0.05)},
-			{"c": Vector3(0, 1.0, 0), "s": Vector3(0.6, 0.05, 0.05)},
-			{"c": Vector3(0, 1.6, 0), "s": Vector3(0.6, 0.05, 0.05)},
-			{"c": Vector3(0, 2.2, 0), "s": Vector3(0.6, 0.05, 0.05)},
-			{"c": Vector3(0, 2.8, 0), "s": Vector3(0.6, 0.05, 0.05)},
+			{"c": Vector3(-0.27, 1.625, 0), "s": Vector3(0.06, 3.25, 0.06)},
+			{"c": Vector3(0.27, 1.625, 0), "s": Vector3(0.06, 3.25, 0.06)},
+			{"c": Vector3(0, 0.30, 0), "s": Vector3(0.48, 0.04, 0.05)},
+			{"c": Vector3(0, 0.60, 0), "s": Vector3(0.48, 0.04, 0.05)},
+			{"c": Vector3(0, 0.90, 0), "s": Vector3(0.48, 0.04, 0.05)},
+			{"c": Vector3(0, 1.20, 0), "s": Vector3(0.48, 0.04, 0.05)},
+			{"c": Vector3(0, 1.50, 0), "s": Vector3(0.48, 0.04, 0.05)},
+			{"c": Vector3(0, 1.80, 0), "s": Vector3(0.48, 0.04, 0.05)},
+			{"c": Vector3(0, 2.10, 0), "s": Vector3(0.48, 0.04, 0.05)},
+			{"c": Vector3(0, 2.40, 0), "s": Vector3(0.48, 0.04, 0.05)},
+			{"c": Vector3(0, 2.70, 0), "s": Vector3(0.48, 0.04, 0.05)},
+			{"c": Vector3(0, 3.00, 0), "s": Vector3(0.48, 0.04, 0.05)},
 		],
 	},
 	{

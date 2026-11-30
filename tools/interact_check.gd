@@ -315,8 +315,11 @@ func _initialize() -> void:
 		if steep != Vector2.INF:
 			break
 	var oks = w.glider.place_carried()
-	print("METRIC auslegen abgelehnt: Wasser %s, Hang %s, Meldungen %s, Gepaeck %d" % [str(not okw), str(not oks), str(notes), w.inventory.count(Glider.ITEM)])
-	check("T173 Auslegen im Wasser und am Hang > 25 Grad: abgelehnt ('Hier nicht auslegbar'), Drache bleibt im Gepaeck", not okw and not oks and notes.count("Hier nicht auslegbar") == 2 and w.inventory.count(Glider.ITEM) == 1, str(notes))
+	print("METRIC auslegen: Wasser abgelehnt %s, Hang > 31 Grad ausgelegt %s, Meldungen %s, Gepaeck %d" % [str(not okw), str(oks), str(notes), w.inventory.count(Glider.ITEM)])
+	# T217: am Hang ist Auslegen erlaubt (dort startet man), nur im Wasser nicht
+	check("T173/T217 Auslegen im Wasser abgelehnt ('Hier nicht auslegbar'), am Hang > 31 Grad ausgelegt (Gepaeck danach leer)", not okw and oks and notes.count("Hier nicht auslegbar") == 1 and w.inventory.count(Glider.ITEM) == 0, str(notes))
+	if oks:
+		w.glider.pick_index(w.glider._drops.size() - 1)   # Ausgangslage wie vorher fuer die folgenden Proben (Drache im Gepaeck, Liste wie zuvor)
 	# Speichern/Laden: getragen (1) und ausgelegt (Liste)
 	var n_drops = w.pois.glider_drops.size()
 	var save = Savegame.capture(w.config, w.player, w.time_of_day, w.inventory, w.builder, w.gathering, w.pois, w.quest, w.weather, w.hand, w.explore_map, w.boats, w.ponies)

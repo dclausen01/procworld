@@ -73,18 +73,18 @@ func press_key(code: Key, down: bool) -> void:
 	Input.parse_input_event(e)
 	Input.flush_buffered_events()
 
-func mouse_button(down: bool) -> void:
+func mouse_button(down: bool, idx := MOUSE_BUTTON_LEFT) -> void:
 	var e := InputEventMouseButton.new()
-	e.button_index = MOUSE_BUTTON_LEFT
+	e.button_index = idx
 	e.pressed = down
-	e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	e.button_mask = (1 << (int(idx) - 1)) if down else 0
 	Input.parse_input_event(e)
 	Input.flush_buffered_events()
 
 func mouse_move(rel: Vector2) -> void:
 	var e := InputEventMouseMotion.new()
 	e.relative = rel
-	e.button_mask = MOUSE_BUTTON_MASK_LEFT if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else 0
+	e.button_mask = (MOUSE_BUTTON_MASK_LEFT if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else 0) | (MOUSE_BUTTON_MASK_RIGHT if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 0)
 	Input.parse_input_event(e)
 	Input.flush_buffered_events()
 
@@ -297,17 +297,19 @@ func _initialize() -> void:
 		mouse_button(false)
 		var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		var yaw0 := p.yaw
-		var free_deg := await steer(1.0, Vector2(-100.0 / HZ, 0.0))   # eingefangen, ohne Taste: freies Umschauen
+		mouse_button(true, MOUSE_BUTTON_RIGHT)   # T217: rechte Taste gehalten = freies Umschauen (vorher: eingefangen ohne Taste)
+		var free_deg := await steer(1.0, Vector2(-100.0 / HZ, 0.0))
 		var look_deg := rad_to_deg(absf(angle_difference(yaw0, p.yaw)))
+		mouse_button(false, MOUSE_BUTTON_RIGHT)
 		mouse_button(true)
 		var m_deg := await steer(1.5, Vector2(-100.0 / HZ, 0.0))
 		mouse_button(false)
 		var still := p.gliding
 		print("METRIC Maus: Flug lief durch die ganze Probe %s;" % str(still))
 		check("Mausprobe: Flug lief waehrend der ganzen Probe (sonst sind die Winkel aussagelos)", still, "")
-		print("METRIC Maus: Bahn geradeaus %.2f Grad; A 1 s %.2f Grad; Maus 100 px/s 1,5 s mit Taste %.2f Grad (Verhaeltnis zu A %.3f, erwartet 0,75); ohne Taste %.2f Grad; Blick dabei %.1f Grad; Maus eingefangen %s" % [straight, a_deg, m_deg, m_deg / maxf(a_deg, 1e-6), free_deg, look_deg, str(captured)])
+		print("METRIC Maus: Bahn geradeaus %.2f Grad; A 1 s %.2f Grad; Maus 100 px/s 1,5 s mit Taste %.2f Grad (Verhaeltnis zu A %.3f, erwartet 0,75); rechte Taste (schauen) %.2f Grad; Blick dabei %.1f Grad; Maus eingefangen %s" % [straight, a_deg, m_deg, m_deg / maxf(a_deg, 1e-6), free_deg, look_deg, str(captured)])
 		check("Maus: Klick faengt die Maus ein", captured, "")
-		check("Maus eingefangen ohne Taste: Blick dreht (> 5 Grad), Flugbahn nicht (< 0,5 Grad); geradeaus < 0,5 Grad", look_deg > 5.0 and free_deg < 0.5 and straight < 0.5, "Blick %.1f, Bahn %.2f / %.2f Grad" % [look_deg, free_deg, straight])
+		check("Rechte Maustaste (Umschauen): Blick dreht (> 5 Grad), Flugbahn nicht (< 0,5 Grad); geradeaus < 0,5 Grad", look_deg > 5.0 and free_deg < 0.5 and straight < 0.5, "Blick %.1f, Bahn %.2f / %.2f Grad" % [look_deg, free_deg, straight])
 		check("A 1 s: Bahn dreht 15..20 Grad (40 m Radius bei 12 m/s)", a_deg >= 15.0 and a_deg <= 20.0, "%.2f Grad" % a_deg)
 		check("Maus mit Taste 100 px/s 1,5 s: Bahn dreht 0,75 x so weit wie A 1 s (+-10 %)", absf(m_deg / maxf(a_deg, 1e-6) - 0.75) <= 0.075, "%.2f Grad" % m_deg)
 	else:

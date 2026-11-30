@@ -1562,6 +1562,39 @@ static func seg_hits_rect(pa: Vector2, pb: Vector2, half: Vector2) -> bool:
 		if t0 >= t1:
 			return false
 	return true
+## T216: Leiter in Reichweite: der Koerper (Kreis um q, Radius r) beruehrt die Leiterebene (Breite 0,6 m, Tiefe 0,06 m) und q.y liegt zwischen
+## Fuss - 0,3 und Oberkante + 0,3. Liefert {uid, pos, rot, foot, top, normal (Welt xz der lokalen +z-Seite), side (+1/-1: Seite von q)}; leer = keine.
+## Bei mehreren die naechste.
+const LADDER_HALF_W := 0.3
+const LADDER_HALF_D := 0.03
+func ladder_at(q: Vector3, r: float) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		if not pr.get("ladder", false) or absf(p["pos"].x - q.x) > 2.0 or absf(p["pos"].z - q.z) > 2.0:
+			continue
+		var foot: float = p["pos"].y
+		var top: float = foot + Recipes.height(pr)
+		if q.y < foot - 0.3 or q.y > top + 0.3:
+			continue
+		var basis := Basis(Vector3.UP, p["rot"] * PI * 0.5)
+		var local: Vector3 = basis.inverse() * Vector3(q.x - p["pos"].x, 0, q.z - p["pos"].z)
+		if absf(local.x) > LADDER_HALF_W + r * 0.5 or absf(local.z) > LADDER_HALF_D + r:
+			continue
+		if absf(local.z) < best_d:
+			best_d = absf(local.z)
+			var n: Vector3 = basis * Vector3(0, 0, 1)
+			best = {"uid": p["uid"], "pos": p["pos"], "rot": p["rot"], "foot": foot, "top": top, "normal": Vector2(n.x, n.z), "side": 1.0 if local.z >= 0.0 else -1.0}
+	return best
+
+## T216: Leiter mit dieser uid (leer, wenn entfernt).
+func ladder_by_uid(uid: int) -> Dictionary:
+	var p := piece_by_uid(uid)
+	if p.is_empty() or not Recipes.find(p["id"]).get("ladder", false):
+		return {}
+	var n: Vector3 = Basis(Vector3.UP, p["rot"] * PI * 0.5) * Vector3(0, 0, 1)
+	return {"uid": uid, "pos": p["pos"], "rot": p["rot"], "foot": p["pos"].y, "top": p["pos"].y + Recipes.height(Recipes.find(p["id"])), "normal": Vector2(n.x, n.z)}
 
 ## Schiebt einen Kreis (Mittelpunkt p, Radius r) aus Hindernissen heraus. Hindernis =
 ## Quader, der den Körper (y+0,1 .. y+head) schneidet und nicht begehbar ist
@@ -1571,6 +1604,8 @@ func push_out(p: Vector2, y: float, r: float, head: float, step: float) -> Vecto
 		if Vector2(piece["pos"].x, piece["pos"].z).distance_to(p) > 5.0:
 			continue
 		var pr := Recipes.find(piece["id"])
+		if pr.get("ladder", false):
+			continue   # T216: durch die Leiter geht man hindurch (Klettern statt Hindernis)
 		var basis := Basis(Vector3.UP, piece["rot"] * PI * 0.5)
 		var walk := Recipes.walkable(pr)
 		for b: Dictionary in boxes_of(piece):

@@ -242,7 +242,7 @@ func _initialize() -> void:
 			var q := c + Vector2(0, -Glider.PLACE_AHEAD)
 			var gx := f.height_at(q.x + 0.5, q.y) - f.height_at(q.x - 0.5, q.y)
 			var gz := f.height_at(q.x, q.y + 0.5) - f.height_at(q.x, q.y - 0.5)
-			if f.above_water_at(c.x, c.y) > 1.0 and f.above_water_at(q.x, q.y) >= 0.5 and Vector2(gx, gz).length() <= Glider.PLACE_MAX_SLOPE * 0.5:
+			if f.above_water_at(c.x, c.y) > 1.0 and f.above_water_at(q.x, q.y) >= 0.5 and Vector2(gx, gz).length() <= 0.4663 * 0.5:
 				gspot = c
 				break
 		if gspot != Vector2.INF:

@@ -242,6 +242,7 @@ func _spawn_player() -> void:
 	bow.player = player
 	bow.notice.connect(_toast)
 	hand.bow = bow
+	player.bow = bow   # T216: gespannt kein Einsteigen auf die Leiter
 	loot = Loot.new()   # T166: Beute erscheint nach dem Aufloesen an der Todesstelle, E nimmt sie
 	add_child(loot)
 	loot.inventory = inventory
