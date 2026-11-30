@@ -9025,3 +9025,29 @@ Kommentar sagt es selbst: „im Sattel sind die Werkzeuge weggepackt wie beim Sc
 - Axt im Sattel: weiterhin **0** Hiebe (Gegenprobe, dass nicht alles freigegeben ist).
 - Schild im Sattel: weiterhin gesperrt (0 hoch).
 - Gegenprobe im Stand 2915: `drawing` bleibt **false**, **0** Pfeile in 3 s.
+
+
+## T228 — Zwei Prüfungen messen nichts Echtes (30.11.2026, eigener Befund)
+
+`glider_control_check` ist im Landungsfall rot. Nachgemessen (Lauf in `/root/pw-t224`):
+`INFO DBG land_at (40.0, 140.02, 69.28) gliding true pos (40.0, 128.03, -50.72)` — der
+Drache landet **nie**, er gleitet 10 s über einen abfallenden Rücken (Gelände fällt dort
+von 140 m auf 61 m). Der Fehler ist die **Prüfstelle**, nicht das Spiel.
+
+Zweiter Befund derselben Art: `PlayerController.glide_steer_mouse()` schiebt `rel.y`
+noch ins **Tempo** (`_step_glide`, `move.y`), aber seit T225 geht `rel.y` des Spielers
+in den **Blick**. Die Tempoprüfung
+(`Maus runter -> 15 m/s`) misst damit einen Weg, den kein Spieler mehr nimmt.
+
+- **Landungsfall echt machen:** Startpunkt so wählen, dass die Flugbahn **≥ 60 m flach**
+  ist (Gefälle ≤ 0,15 über der Flugrichtung), oder 6 m über dem Boden mit stehendem
+  Start; Landung muss in **≤ 5 s** eintreten. Prüfung: `gliding` danach false, **1**
+  liegende Figur, Gepäck **0**.
+- **Toter Weg weg:** `glide_steer_mouse()` nimmt nur noch `rel.x` (Kurve). Tempo im Flug
+  ausschließlich **W/S**. Die Tempoprüfung drückt W/S statt Maus.
+- Kein Spielverhalten ändern, nur Weg und Prüfstelle.
+
+**Abnahme:** `tools/glider_control_check.sh` rc=0 mit
+`Landung: 1 liegende Figur, Gepaeck 0 (normal und im Wasser)` und
+`W/S: 15,00 m/s vor, 8,00 m/s zurück`; Gegenprobe am alten Prüfstand **rot**
+(gliding bleibt true), `Maus runter`-Fall existiert nicht mehr (0 Treffer im Code).
