@@ -8653,31 +8653,33 @@ Auslegung.
   unverändert (**8,002 / 12,003 / 40,00 / 30,00**).
 
 
-## T218 — Fallschaden ab 10 m (Dennis, 29.11.2026)
+## T218 — Fallschaden ab 10 m (Dennis, 29.11.2026, Entscheidungen 01.12.2026)
 
-Bisher gibt es **keinen** Fallschaden (siehe Korrektur in T216). Jetzt bewusst und klein:
-- **Unter 10 m: kein Schaden.** Hüpfen, Treppen, kleine Absätze, das Treppenloch — alles
-  folgenlos.
-- **Ab 10 m Fallhöhe: ein Viertelherz**, einmal je Sturz (keine Staffelung, kein Deckel
-  nötig — bei dieser Schwelle wird er nie erreicht).
-- **Roter Flash wie bei einem Gegnertreffer** (T183: gleiche Deckkraft, gleiche Dauer),
-  danach 0 Pixel.
+Voraussetzung war T220 (Fall ist jetzt ein Fall, 20 m/s²): vorher gab es keinen Fall,
+sondern 3,25 m in 0,050 s.
+
+**Entschieden** (Dennis' Auftrag gegen das ältere Ticket, aufgelöst):
+- Staffelung **je volle 10 m** (`floor(h/10)`), **Deckel 8 Viertel** (zwei Herzen):
+  9,9 m → 0, 10,2 m → 1, 30 m → 3, 85 m → 8. Die frühere Fassung „immer genau 1
+  Viertel" ist damit überholt.
+- Drachenflug: **kein Schaden beim Gleiten und bei der normalen Landung**; ein
+  **Absturz** (`crashed`, zu steil) kostet **1 Herz** mit demselben Flash.
+
+Weiter gilt:
+- **Unter 10 m: kein Schaden** (Hüpfen, Treppen, Absätze, Treppenloch).
+- **Roter Flash wie bei einem Gegnertreffer** (T183: gleiche Deckkraft, gleiche Dauer).
 - **Wasser:** kein Schaden (Sprung von der Klippe ins Meer bleibt eine Heldentat).
-- **Gleiten:** kein Schaden, solange der Drache fliegt; ein **Absturz** (zu steil, `crashed`)
-  kostet **1 Herz** — wie besprochen.
-- **Leiter (T216)** und Sitzen sind kein Fall.
-- Eis zählt als Boden (Schaden wie auf Land).
+- **Leiter (T216)**, Sitzen, Heimstein und Segmentwechsel sind kein Fall.
+- Eis zählt als Boden.
 
 **Abnahme** `tools/fall_damage_check.sh`:
-- Fall **9,9 m** → Herzen unverändert (**0** Viertel), Flash **0 Pixel**.
-- Fall **10,2 m** → **genau 1 Viertel** abgezogen, Flash vorhanden (**≥ 99 %** Rot während
-  des Treffers, nach **200 ms 0 %** — gleiche Werte wie T183), Herzen im HUD stimmen.
-- Fall **30 m** → **1 Viertel**, nicht mehr (keine Staffelung).
-- Sprung ins **Wasser** aus 30 m → **0** Schaden; **Gleiten** bis zur Landung → **0**;
-  **Absturz** mit dem Drachen → **1 Herz**, Flash wie oben.
-- **Gegenprobe alter Stand:** 30 m Fall → **0** Schaden (die Prüfung muss ohne den Umbau
-  rot sein).
-- Kein Schaden beim Klettern an der Leiter (2,6 m) und beim Aufstehen vom Stuhl.
+- Fall **9,9 m** → **0** Viertel, Flash **0 Pixel**.
+- Fall **10,2 m** → **1** Viertel, Flash vorhanden (**≥ 99 %** Rot, nach **200 ms 0 %** — Werte wie T183).
+- Fall **30 m** → **3** Viertel; **85 m** → **8** Viertel (Deckel), nicht tot.
+- Sprung ins **Wasser** aus 30 m → **0**; **Gleiten** bis zur Landung → **0**;
+  **Absturz** mit dem Drachen → **1 Herz**.
+- Leiter 2,6 m, Aufstehen vom Stuhl, Heimstein: **0**.
+- **Gegenprobe Stand 2917:** 30 m Fall → **0** Schaden (rot).
 
 
 ## T219 — Steinstufe auf Steinstufe wird rot, obwohl sie sich bauen lässt (Dennis, 29.11.2026)
@@ -9384,33 +9386,3 @@ andere nicht.
   Gelände (**≤ 0,05 m** Abweichung).
 - Treppe (T184): Abstieg **2,32 s ± 5 %**, Schritt **≤ 1,50 m/s** (unverändert).
 - Gegenprobe Stand 2915: **3,25 m in 0,050 s** (rot, wie gemessen).
-
-
-## T218 — Fallschaden (Dennis, 29.11.2026, bestätigt) — jetzt baubar, T220 ist durch
-
-Dennis: „**Ok, lass uns erst über 10 m Schaden setzen und mit einem Viertelherz (und
-kleinem roten Flash, wie bei einem Treffer durch einen Gegner) anfangen.**"
-
-Voraussetzung war T220: Vorher gab es keinen Fall (3,25 m in 0,050 s), jetzt fällt der
-Spieler mit **20 m/s²** (`player.gd:GRAVITY`), Aufprallgeschwindigkeit ist **−√(2gh)**.
-
-- **Ab 10 m freiem Fall** Schaden, darunter **nichts**. Gerechnet wird die gefallene
-  Höhe (höchster Punkt bis Aufsetzpunkt), nicht die Aufprallgeschwindigkeit — der Spieler
-  merkt die Höhe, nicht die Zahl.
-- **Ein Viertelherz** (`Vitals.quarters -= 1`) je angefangene **10 m** (10 m → 1, 20 m →
-  2), höchstens **8 Viertel** (zwei Herzen) je Aufprall.
-- **Roter Flash wie bei einem Gegnertreffer** (`Vitals.hurt`), keine Unverwundbarkeit
-  danach (sonst könnte man sich mit Treppen retten).
-- **Kein Schaden** im Wasser, beim Gleiten/Landen mit dem Drachen, auf der Leiter, beim
-  Sprung unter 10 m, nach Teleport (Heimstein, Segmentwechsel) und beim Abstieg über
-  eine Treppe (T184).
-- Meldung beim Aufprall über 10 m: „Harter Aufprall (−1 Viertelherz)".
-
-**Abnahme** `tools/fall_damage_check.sh`:
-- 9,5 m fallen: Herzen **unverändert** (0 Viertel), kein Flash.
-- 10,5 m: **1** Viertel weg, Flash gesetzt, Meldung da.
-- 21 m: **2** Viertel weg; 60 m: **8** Viertel (Deckel), nicht tot.
-- Sprung ins Wasser aus 20 m: **0** Viertel.
-- Landung mit dem Drachen aus 20 m Höhe: **0** Viertel (T212/T228-Pfad).
-- Treppe (T184) hinunter und Heimstein: **0** Viertel.
-- Gegenprobe Stand 2917: aus 20 m **0** Viertel (es gibt keinen Fallschaden).
