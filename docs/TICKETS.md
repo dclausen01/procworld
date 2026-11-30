@@ -8960,6 +8960,35 @@ senkrechte Bewegung erreicht `pitch` nie. Vor T217 war beides dieselbe Bewegung.
 - Am Boden: 200 px senkrecht → **≥ 10°** (Regression).
 - Gegenprobe im Stand 2915: Flug + 200 px senkrecht → **0,00°** (rot).
 
+### T225 — erledigt (30.11.2026): im Flug lenkt die Maus waagerecht und schaut senkrecht
+
+`player.gd` `_unhandled_input`: im Flug ohne rechte Taste geht nur noch `rel.x` an
+`glide_steer_mouse`, `rel.y` laeuft wie am Boden in `pitch` (vorher `return` vor dem pitch).
+`_step_glide` wertet von der Steuer-Maus nur noch x aus; das Tempo kommt allein von W/S.
+Der Starthinweis (`glider.gd` `FLY_HINT`) sagt das jetzt so.
+
+`tools/glide_pitch_check.sh` (echter Eingabeweg: Auslegen per Tab und Klick, Start per E,
+Maus per `Input.parse_input_event`, 60 Hz, 1 Physikschritt je Bild; Seed 1337):
+
+| Fall | neu | Stand 2915 (8c83091) |
+|---|---|---|
+| Flug, 200 px hoch: pitch | **28,65°** | **0,00°** (rot) |
+| dabei Flugrichtung / Blick-yaw / seitlich / Tempo | 0,00° / 0,00° / 0,000 m / 0,000 m/s | 0,00° / 0,00° / 0,000 m / **3,00 m/s** (rot) |
+| Flug, 400 px waagerecht: Kurs / pitch | 17,19° / 0,00° | 15,08° (rot, Tempo vorher gebremst) / 0,00° |
+| Grenzfall beides zugleich: Kurs / pitch | 17,19° / 28,65° (wie einzeln) | 15,00° / 0,00° (rot) |
+| rechte Taste 200 px senkrecht: pitch / Kurs | 28,65° / 0,0000° | 28,65° / 0,0000° |
+| rechte Taste 200 px waagerecht: Kamera / Flugrichtung | 28,6° / 0,0000° | 28,6° / 0,0000° |
+| Boden 200 px senkrecht | 28,65° | 28,65° |
+| Landung: Blickneigung vor/nach dem Aufsetzen | -30,80° / -30,80° (0,000°) | (gruen, keine Aenderung) |
+
+Gegenprobe: 4 Fehler im alten Stand, 0 im neuen.
+
+Angepasst (T225 ersetzt T217/T207 dort): `glide_mouse_check` und `glider_control_check`
+pruefen jetzt „Maus senkrecht aendert das Tempo nicht (12,00 m/s)“ statt „runter 15, hoch 8“.
+Tempo ueber die Maus ist damit weg (Ticket: „Nichts davon darf das andere veraendern“).
+
+Nicht T225: `glider_control_check` ist schon auf master 8c83091 rot im Fall
+„Landung normal: +0 liegend“ (gleiches Ergebnis vor und nach T225).
 
 ## T226 — Flugdrache: Geist zeigt die alte Form, nach dem Bau ist nichts zu sehen (Dennis, 30.11.2026)
 
