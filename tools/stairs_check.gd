@@ -4,7 +4,7 @@ extends SceneTree
 ## (wie im Turm, T142/T143). Der Spieler laeuft mit festen Schritten (1/60 s, Gehen).
 ## Hinunter: vom oberen Randstreifen in Treppenrichtung durch die Oeffnung - Hoehe nimmt je Bild hoechstens 0,4 m ab, kein Bild ueber 0,6 m,
 ## Senkrechtgeschwindigkeit <= 1,5 m/s, Ankunft im Erdgeschoss, Dauer >= 1,5 s. Dazu seitlich mitten ins Loch (ueber einer halbhohen Stufe).
-## Wieder hinauf: gleiche Strecke zurueck, Endhoehe = oberes Geschoss +-0,05 m. Gegenprobe ohne Treppe: Fall (mehr als 1,0 m in einem Bild).
+## Wieder hinauf: gleiche Strecke zurueck, Endhoehe = oberes Geschoss +-0,05 m. Gegenprobe ohne Treppe: Fall (T220: > 3,0 m/s, < 1,0 s bis unten).
 ## Render 136_treppe_abstieg (Blick von oben in den Treppenschacht).
 var fails := 0
 var w: Node
@@ -166,7 +166,9 @@ func _initialize() -> void:
 	stand(Vector3(cx, top, cz + 1.75), 0.0)
 	var ys4 := walk(300, func(): return pl.position.y <= y0 + 0.02)
 	var s4 := stats(ys4, top, y0)
-	print("METRIC gegenprobe ohne treppe: groesster Abfall je Bild %.3f m, Endhoehe %.2f" % [s4["drop"], s4["end"]])
-	check("Gegenprobe ohne Treppe: das Loch bleibt Loch (mehr als 1,0 m in einem Bild)", s4["drop"] > 1.0 and absf(float(s4["end"]) - y0) <= 0.05, "%.3f m" % s4["drop"])
+	print("METRIC gegenprobe ohne treppe: groesster Abfall je Bild %.3f m (%.1f m/s), Dauer %.2f s, Endhoehe %.2f" % [s4["drop"], s4["v"], s4["dur"], s4["end"]])
+	# T220: ein Fall ist kein Sprung mehr (vorher: > 1,0 m in einem Bild - das war der T220-Fehler). Fall = schneller als die Treppe (> 2 x STAIR_DESCENT)
+	# und in weniger als 1,0 s unten (die Treppe braucht >= 1,5 s).
+	check("Gegenprobe ohne Treppe: das Loch bleibt Loch (Fall: > 3,0 m/s, < 1,0 s bis unten)", float(s4["v"]) > 2.0 * PlayerController.STAIR_DESCENT and float(s4["dur"]) > 0.0 and float(s4["dur"]) < 1.0 and absf(float(s4["end"]) - y0) <= 0.05, "%.1f m/s, %.2f s" % [s4["v"], s4["dur"]])
 	print("ZUSAMMENFASSUNG ", fails, " Fehler")
 	quit(1 if fails > 0 else 0)
