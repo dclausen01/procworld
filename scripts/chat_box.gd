@@ -116,6 +116,6 @@ func _on_edit_input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T and not is_typing \
-			and (player == null or not player.ui_blocked):
+			and (player == null or (not player.ui_blocked and player.riding < 0)):   # T229: am Steuer gehoert T dem Autopiloten
 		get_viewport().set_input_as_handled()
 		open()

@@ -30,6 +30,28 @@ var taken := {}
 var segs: Segments          ## T198: aktuelles Segment und Abstand (Hinweis ueber die Inselgrenze); null = nur das eigene Segment
 var remote: Array = []      ## T198: Fundstellen aller Segmente [{fund, id, pos (lokal in seg), seg}] (Welt, Hintergrund-Thread)
 var glider_drops: Array[Vector3] = []   ## T140: liegengebliebene Flugdrachen (landen/Wasser/Absturz), im Spielstand
+var glider_yaw := {}   ## T226: Drehung (rad) eines liegenden Drachen, Schluessel = seine Position; fehlt = 0 (Nase nach -Z). Im Spielstand als 4. Wert.
+
+func glider_yaw_of(pos: Vector3) -> float:
+	return float(glider_yaw.get(pos, 0.0))
+
+## T226: Eintrag aus dem Spielstand ([x, y, z] oder [x, y, z, yaw]) anhaengen.
+func add_glider_entry(g: Variant) -> void:
+	if typeof(g) != TYPE_ARRAY or (g as Array).size() < 3:
+		return
+	var pos := Vector3(float(g[0]), float(g[1]), float(g[2]))
+	glider_drops.append(pos)
+	if (g as Array).size() >= 4 and float(g[3]) != 0.0:
+		glider_yaw[pos] = float(g[3])
+
+func glider_entries() -> Array:
+	var gl := []
+	for g in glider_drops:
+		var e := [snappedf(g.x, 0.01), snappedf(g.y, 0.01), snappedf(g.z, 0.01)]
+		if glider_yaw.has(g):
+			e.append(snappedf(float(glider_yaw[g]), 0.001))
+		gl.append(e)
+	return gl
 var _relic_nodes := {}     ## Ruinen-ID -> Node3D (nur Ruinen mit Fundstueck)
 var _time := 0.0
 var _poll := 0.0
@@ -138,6 +160,7 @@ func clear_world() -> void:
 	_told_empty.clear()
 	discovered_ids.clear()
 	glider_drops.clear()
+	glider_yaw.clear()
 	ruins = null
 
 ## T174: Ruinen des neuen Segments aufbauen; schon genommene Fundstuecke (Schluessel mit Segmentkennung) bleiben weg.
@@ -148,7 +171,7 @@ func load_world(field: HeightField, r: Ruins, seg: String, discovered: Array, gl
 		if not _site(StringName(id)).is_empty():
 			discovered_ids[StringName(id)] = true
 	for g in gliders:
-		glider_drops.append(Vector3(float(g[0]), float(g[1]), float(g[2])))
+		add_glider_entry(g)
 	for s in ruins.all_sites():
 		if s["fund"] != &"" and is_looted(s["id"]) and _relic_nodes.has(s["id"]):
 			(_relic_nodes[s["id"]] as Node3D).visible = false
@@ -266,18 +289,15 @@ func to_dict() -> Dictionary:
 	for id in discovered_ids:
 		d.append(str(id))
 	d.sort()
-	var gl := []
-	for g in glider_drops:
-		gl.append([snappedf(g.x, 0.01), snappedf(g.y, 0.01), snappedf(g.z, 0.01)])
-	return {"discovered": d, "gliders": gl}
+	return {"discovered": d, "gliders": glider_entries()}
 
 ## Unbekannte IDs (andere Welt, andere Fundstueck-Liste) werden ignoriert.
 func restore(d: Dictionary, funde_list: Array) -> void:
 	discovered_ids.clear()
 	glider_drops.clear()
+	glider_yaw.clear()
 	for g in d.get("gliders", []):
-		if typeof(g) == TYPE_ARRAY and g.size() == 3:
-			glider_drops.append(Vector3(float(g[0]), float(g[1]), float(g[2])))
+		add_glider_entry(g)
 	funde.clear()
 	for n in _relic_nodes:
 		(_relic_nodes[n] as Node3D).visible = true

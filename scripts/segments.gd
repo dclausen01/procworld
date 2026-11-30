@@ -36,6 +36,7 @@ var enabled := true
 var switches := 0               ## Zahl der Wechsel (Pruefstand)
 var last_switch_ms := 0         ## Dauer des letzten Wechsels (ms)
 var blocked_reason := ""        ## warum gerade nicht gewechselt wird (Hub, Pony) - fuer Hinweis und Pruefstand
+var visited := {"0_0": true}    ## T229: betretene Archipele ("i_j" -> true; Heimat immer) - Ziele des Boot-Autopiloten, im Spielstand "segments"[k]["betreten"]
 
 const SIL_R := 3500.0           ## Silhouette sichtbar ab diesem Abstand zum Nachbarland
 const SIL_PREP_R := 4300.0      ## ... ihre Daten werden ab hier im Thread gerechnet (rechtzeitig fuer SIL_R)
@@ -56,6 +57,7 @@ var outlines := {}              ## T174 Etappe 3: "i_j" -> {task, mask: PackedBy
 
 func setup(seed_v: int, land: float) -> void:
 	base_seed = seed_v
+	visited = {"0_0": true}
 	land_m = land
 	spacing = land + 2.0 * SEA_M
 

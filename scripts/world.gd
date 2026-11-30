@@ -631,7 +631,7 @@ func segment_restore(st: Dictionary) -> void:
 		if not pois._site(StringName(id)).is_empty():
 			pois.discovered_ids[StringName(id)] = true
 	for g in st.get("gliders", []):
-		pois.glider_drops.append(Vector3(float(g[0]), float(g[1]), float(g[2])))
+		pois.add_glider_entry(g)
 	glider.respawn_drops()
 	_wake_guards_now()
 	_apply_terrain_clip()
@@ -793,8 +793,9 @@ func _dismount_request() -> void:
 	else:
 		_end_ride()
 
+## T227: die Hand ist nicht mehr gesperrt - sie packt im Sattel selbst alles ausser dem Bogen weg (HandTool.advance), Schild sperrt set_shield.
 func _set_ride_blocks(on: bool) -> void:
-	for n in [gathering, builder, pois, hand, summit, windstone]:
+	for n in [gathering, builder, pois, summit, windstone]:
 		if n != null:
 			n.blocked = on or player.ui_blocked
 
@@ -930,6 +931,8 @@ func _setup_summit() -> void:
 	glider.setup(_hud_layer)
 	glider.notice.connect(_toast)
 	glider.crashed.connect(_on_faint)
+	builder.carry_spot = glider.build_spot   # T226: gebauter Drachen liegt sichtbar vor dem Spieler
+	builder.carry_built.connect(func(_id, pos, yaw): glider.place_built(pos, yaw))
 	ui.waystone = waystone   # T187: Heimkehr im Gepaeck
 	ui.water_skin = water_skin   # T191: Wasserschlauch, Eintopf, Verarbeiten
 	ui.glider = glider   # T173: Gepaeck im Tab-Menue   # Absturz = Ohnmacht wie sonst, der Drachen bleibt an der Stelle, kein Materialverlust
@@ -1049,6 +1052,10 @@ func _build_hud() -> void:
 	add_child(boats)
 	boats.setup(terrain)
 	boats.player = player
+	boats.segments = segments   # T229: Autopilot-Ziele
+	time_lapse = TimeLapse.new()   # T230: Zeitraffer 3x auf offener See (allein)
+	add_child(time_lapse)
+	time_lapse.setup(self, layer)
 	player.boats = boats
 	builder.boats = boats
 	boats.notice.connect(func(t): ui.flash(t))
@@ -1135,6 +1142,9 @@ func _process(delta: float) -> void:
 		if frozen != terrain.lakes_frozen or _ice_on != lakes_node:
 			apply_ice(frozen)
 	if player != null and segments != null and builder != null:
+		if player.riding < 0 and not player.gliding and not player.swimming and terrain.height_at(player.position.x, player.position.z) > terrain.water_level + 0.2 \
+				and player.position.y <= terrain.height_at(player.position.x, player.position.z) + 0.6:
+			segments.visited[segments.cur_key()] = true   # T229: auf dem Land dieses Archipels gestanden - Ziel fuer den Boot-Autopiloten
 		var tp := Time.get_ticks_usec()
 		var sw := segments.poll(Vector2(player.position.x, player.position.z))   # T174: Silhouetten, Vorbau, echte Kueste; jenseits der Mitte + 400 m wechseln
 		seg_poll_ms = (Time.get_ticks_usec() - tp) / 1000.0
@@ -1275,6 +1285,7 @@ var hit_fb: HitFeedback
 var creatures: Creatures
 var explore_map: ExploreMap
 var boats: Boats
+var time_lapse: TimeLapse   ## T230
 var compass: Compass
 var map_view: MapView
 var minimap: Minimap   ## T172

@@ -112,7 +112,8 @@ func _initialize() -> void:
 	for i in 60:
 		w.hand.advance(1.0 / 60.0)
 	w.builder.toggle_build()
-	check("im Sattel: Baumodus laesst sich nicht oeffnen, Ernten/Bauen/Schlagen gesperrt", not w.builder.active and w.gathering.blocked and w.builder.blocked and w.hand.blocked, "")
+	w.hand.swing(true)   # T227: die Hand ist nicht mehr gesperrt (Bogen erlaubt) - die Axt ist weggepackt, ein Hieb geht ins Leere
+	check("im Sattel: Baumodus laesst sich nicht oeffnen, Ernten/Bauen gesperrt, Schlagen wirkungslos (Axt weggepackt, kein Hieb)", not w.builder.active and w.gathering.blocked and w.builder.blocked and not w.hand.is_swinging(), "")
 	check("im Sattel: Werkzeug weggepackt (Hand leer, Axt als 'weggesteckt' gemerkt)", w.hand.current == &"" and w.hand.stowed == &"axe", "current '%s', stowed '%s'" % [str(w.hand.current), str(w.hand.stowed)])
 	# --- Tempo ueber 100 m ---
 	ride(2.0, Vector2(0, 1))   # Anlauf auf Reisetempo

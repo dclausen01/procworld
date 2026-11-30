@@ -141,7 +141,12 @@ func _step_boat(delta: float, move: Vector2) -> void:
 		riding = -1
 		return
 	var wish := Basis(Vector3.UP, yaw) * Vector3(move.x, 0.0, -move.y)
-	boats.row(riding, Vector2(wish.x, wish.z), delta)
+	var w2 := Vector2(wish.x, wish.z)
+	if boats.auto_active():   # T229: Autopilot faehrt, A/D/W/S uebernimmt sofort (in diesem Schritt)
+		var aw := boats.autopilot_wish(riding, move, delta)
+		if boats.auto_active() or move.length() <= 0.1:
+			w2 = aw
+	boats.row(riding, w2, delta)
 	b = boats.by_uid(riding)
 	position = Vector3(b["pos"].x, b["pos"].y + boats.sway_offset(riding), b["pos"].z)   # T90: Wiegen
 	velocity = Vector3.ZERO
@@ -195,15 +200,16 @@ var glide_sink_factor := 1.0     ## 1 / Gleitzahlfaktor (Windstein: 1/1,5)
 var glide_wind := Vector2.ZERO   ## Abdrift (m/s, Welt x/z), vom Wetter gesetzt
 var glide_sink := 0.0            ## aktuelle Sinkrate (m/s), zur Anzeige
 ## T207/T217: im Flug steuert die Maus OHNE Taste: GLIDE_MOUSE_FULL px/s seitlich = volle Drehrate wie A/D (Kurvenradius bleibt),
-## nach unten = schneller wie W, nach oben = bremsen wie S. Rechte Maustaste halten = nur schauen (glide_look, Flug unveraendert); ohne sie folgt
+## (T225: senkrecht neigt die Maus nur den Blick, Tempo nur noch W/S). Rechte Maustaste halten = nur schauen (glide_look, Flug unveraendert); ohne sie folgt
 ## der Blick der Flugrichtung. (T207 verlangte eine gedrueckte Taste zum Steuern - im Spiel steuerte die Maus deshalb nicht, Dennis 29.11.)
 const GLIDE_MOUSE_FULL := 200.0
-var glide_mouse := Vector2.ZERO  ## seit dem letzten Flugschritt gesammelte Steuer-Mausbewegung (px)
+var glide_mouse := 0.0          ## seit dem letzten Flugschritt gesammelte waagerechte Steuer-Mausbewegung (px; T228: nur noch x, Tempo allein W/S)
 var glide_look := false          ## T217: rechte Maustaste gehalten - Maus dreht nur den Blick
 
 ## T207: Steuer-Mausbewegung sammeln (die Eingabe ruft das im Flug, solange die rechte Taste nicht gehalten wird).
-func glide_steer_mouse(rel: Vector2) -> void:
-	glide_mouse += rel
+## T228: nur noch die waagerechte Bewegung (Kurve) - die senkrechte schaut seit T225, ein Tempo-Weg ueber die Maus existiert nicht mehr.
+func glide_steer_mouse(dx: float) -> void:
+	glide_mouse += dx
 
 ## Sinkrate (m/s) bei Tempo v ohne Windstein: 12 -> 1,5 (Gleitzahl 8), 15 -> 1,8, 8 -> 1,2.
 static func glide_sink_rate(v: float) -> float:
@@ -222,10 +228,10 @@ func start_glide(grace := 0.0) -> void:
 	swimming = false
 
 func _step_glide(delta: float, move: Vector2) -> void:
-	if glide_mouse != Vector2.ZERO:   # T207: Maus wie A/D und W/S (200 px/s = voll), zusammen hoechstens voll
+	if glide_mouse != 0.0:   # T207: Maus seitlich wie A/D (200 px/s = voll), zusammen hoechstens voll; Tempo nur W/S (T225/T228)
 		var m := glide_mouse / (GLIDE_MOUSE_FULL * maxf(delta, 1e-6))
-		move = Vector2(clampf(move.x + m.x, -1.0, 1.0), clampf(move.y + m.y, -1.0, 1.0))
-		glide_mouse = Vector2.ZERO
+		move.x = clampf(move.x + m, -1.0, 1.0)
+		glide_mouse = 0.0
 	var target := GLIDE_FAST if move.y > 0.1 else (GLIDE_SLOW if move.y < -0.1 else GLIDE_SPEED)
 	glide_speed = move_toward(glide_speed, target, GLIDE_ACCEL * delta)
 	glide_heading -= move.x * (glide_speed / GLIDE_TURN_R) * delta   # D = rechts = Yaw kleiner
@@ -640,9 +646,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := MOUSE_SENS * camera.fov / 70.0   # T138: gezoomt dreht die Maus entsprechend weniger
 		if gliding and not glide_look:
-			glide_steer_mouse(event.relative)   # T217: im Flug steuert die Maus ohne Taste den Drachen
-			return
-		yaw -= event.relative.x * sens
+			# T225: im Flug ohne Taste lenkt nur die waagerechte Bewegung (T217), die senkrechte neigt den Blick wie am Boden
+			glide_steer_mouse(event.relative.x)
+		else:
+			yaw -= event.relative.x * sens
 		clamp_sit_yaw()   # T203
 		pitch = clampf(pitch - event.relative.y * sens, -1.5, 1.5)
 		camera.rotation.x = pitch

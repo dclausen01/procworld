@@ -8960,6 +8960,35 @@ senkrechte Bewegung erreicht `pitch` nie. Vor T217 war beides dieselbe Bewegung.
 - Am Boden: 200 px senkrecht → **≥ 10°** (Regression).
 - Gegenprobe im Stand 2915: Flug + 200 px senkrecht → **0,00°** (rot).
 
+### T225 — erledigt (30.11.2026): im Flug lenkt die Maus waagerecht und schaut senkrecht
+
+`player.gd` `_unhandled_input`: im Flug ohne rechte Taste geht nur noch `rel.x` an
+`glide_steer_mouse`, `rel.y` laeuft wie am Boden in `pitch` (vorher `return` vor dem pitch).
+`_step_glide` wertet von der Steuer-Maus nur noch x aus; das Tempo kommt allein von W/S.
+Der Starthinweis (`glider.gd` `FLY_HINT`) sagt das jetzt so.
+
+`tools/glide_pitch_check.sh` (echter Eingabeweg: Auslegen per Tab und Klick, Start per E,
+Maus per `Input.parse_input_event`, 60 Hz, 1 Physikschritt je Bild; Seed 1337):
+
+| Fall | neu | Stand 2915 (8c83091) |
+|---|---|---|
+| Flug, 200 px hoch: pitch | **28,65°** | **0,00°** (rot) |
+| dabei Flugrichtung / Blick-yaw / seitlich / Tempo | 0,00° / 0,00° / 0,000 m / 0,000 m/s | 0,00° / 0,00° / 0,000 m / **3,00 m/s** (rot) |
+| Flug, 400 px waagerecht: Kurs / pitch | 17,19° / 0,00° | 15,08° (rot, Tempo vorher gebremst) / 0,00° |
+| Grenzfall beides zugleich: Kurs / pitch | 17,19° / 28,65° (wie einzeln) | 15,00° / 0,00° (rot) |
+| rechte Taste 200 px senkrecht: pitch / Kurs | 28,65° / 0,0000° | 28,65° / 0,0000° |
+| rechte Taste 200 px waagerecht: Kamera / Flugrichtung | 28,6° / 0,0000° | 28,6° / 0,0000° |
+| Boden 200 px senkrecht | 28,65° | 28,65° |
+| Landung: Blickneigung vor/nach dem Aufsetzen | -30,80° / -30,80° (0,000°) | (gruen, keine Aenderung) |
+
+Gegenprobe: 4 Fehler im alten Stand, 0 im neuen.
+
+Angepasst (T225 ersetzt T217/T207 dort): `glide_mouse_check` und `glider_control_check`
+pruefen jetzt „Maus senkrecht aendert das Tempo nicht (12,00 m/s)“ statt „runter 15, hoch 8“.
+Tempo ueber die Maus ist damit weg (Ticket: „Nichts davon darf das andere veraendern“).
+
+Nicht T225: `glider_control_check` ist schon auf master 8c83091 rot im Fall
+„Landung normal: +0 liegend“ (gleiches Ergebnis vor und nach T225).
 
 ## T226 — Flugdrache: Geist zeigt die alte Form, nach dem Bau ist nichts zu sehen (Dennis, 30.11.2026)
 
@@ -8996,6 +9025,40 @@ Zwei Ursachen im Code:
   **0** sichtbare Fläche.
 
 
+### T226 — erledigt (30.11.2026): Geist = echter Deltafluegel, gebauter Drachen liegt sichtbar vor dir
+
+- Geist: `Builder._process` baut fuer den Flugdrachen `Glider.drop_node(Farbe)` statt der Rezept-Quader -
+  derselbe Knoten wie der liegende Drachen (`build_model()` auf dem Steuerbuegel), einfarbig halbdurchsichtig
+  gruen/rot, Nase in Blickrichtung.
+- Bau: `_plan` holt den Platz von `Glider.build_spot()` (2,0 m vor dem Spieler, Boden, Nase = Blickrichtung;
+  abgelehnt bei Wasser, bei getragenem Drachen und bei einem liegenden in <= 30 m: „Du hast schon einen
+  Flugdrachen"). `place` meldet `carry_built`, die Welt legt ihn per `Glider.place_built` hin, Meldung
+  „Flugdrachen liegt vor dir — Shift+E nimmt ihn auf". Kein Eintrag ins Gepaeck.
+- Spielstand/Segment: liegende Drachen tragen die Drehung als 4. Wert (`[x, y, z, yaw]`); alte Eintraege
+  mit 3 Werten lesen sich wie bisher (Drehung 0). Der Hub kennt liegende Drachen nicht (unveraendert).
+
+`tools/glider_build_check.sh` (B, Linksklick, Shift+E ueber die Eingabe; Bildflaeche in eigenem SubViewport
+mit der Spielerkamera, ohne HUD; Probe-Kasten 14 872 px):
+
+| Fall | neu | Stand 2915 (66bed67) |
+|---|---|---|
+| Geist: DeltaWing / Spannweite / Laenge | ja / 3,20 m / 2,40 m | **nein** (rot) |
+| Geist: Quader des alten Bretts | 0 | **1** (rot) |
+| Bau: liegend nach / Abstand | 1 nach 0,00 s / 2,00 m | **0** (rot) |
+| Bau: Bildflaeche im Sichtfeld | 62 056 px | **0 px** (rot) |
+| Gepaeck `drachen` nach dem Bau | 0 | **1** (rot) |
+| Nase vom Spieler weg (cos) | 1,000 | – |
+| Meldung | „Flugdrachen liegt vor dir — Shift+E nimmt ihn auf" | keine (rot) |
+| Grenzfall: zweiter Bau, einer liegt 2 m weit | abgelehnt, 0 zusaetzlich | (lag im Gepaeck: abgelehnt) |
+| Spielstand: Ort / Drehung | gleich / 0,700 -> 0,700 rad | – |
+| Shift+E | Gepaeck 1, 0 Reste | Gepaeck 1 |
+| zweiter Bau, Drachen getragen | abgelehnt, 0 zusaetzlich | abgelehnt |
+
+Gegenprobe 7 Fehler, neu 0. `tools/glider_check.sh` angepasst (Bau: liegt vor dem Spieler, Gepaeck 0;
+danach aufgenommen fuer die Folgeschritte) und gruen. tests/run_tests.gd TESTS OK.
+`glider_control_check` bleibt im Fall „Landung normal" rot wie schon auf master (nicht T226).
+
+
 ## T227 — Bogen vom Pony aus (Dennis, 30.11.2026)
 
 Dennis: „**Können wir den Bogen auf dem Pony aktivieren? Dass man vom Pony aus
@@ -9026,6 +9089,33 @@ Kommentar sagt es selbst: „im Sattel sind die Werkzeuge weggepackt wie beim Sc
 - Schild im Sattel: weiterhin gesperrt (0 hoch).
 - Gegenprobe im Stand 2915: `drawing` bleibt **false**, **0** Pfeile in 3 s.
 
+### T227 — erledigt (30.11.2026): Bogen im Sattel
+
+- `HandTool.advance`: im Sattel wird nur noch weggepackt, was **nicht** der Bogen ist (vorher alles, wie beim
+  Schwimmen). Q waehlt im Sattel zwischen Bogen und leerer Hand („Im Sattel nur der Bogen", wenn keiner da ist).
+  Wechselt der Sattelzustand (Auf- oder Absitzen), endet eine laufende Spannung ohne Schuss.
+- `World._set_ride_blocks` sperrt die Hand nicht mehr pauschal - die Axt ist weggepackt (leere Hand: kein Hieb),
+  das Schild sperrt `set_shield` im Sattel wie bisher (T132 bleibt).
+- `Bow._hit_test`: das eigene Reittier wird uebersprungen (Pfeil startet an der Kamera des Reiters).
+- Spickzettel: „Gehen (Pony: A/D lenkt, W reitet, Bogen im Sattel moeglich)" plus Erklaerung der neuen Meldung.
+
+`tools/pony_bow_check.sh` (kopflos, Echtzeit; Q, linke/rechte Maustaste, W, E ueber die Eingabe; Ausweichen aus):
+
+| Fall | neu | Stand 2915 (66bed67) |
+|---|---|---|
+| Q im Sattel: Bogen in der Hand, Modell sichtbar | ja (Wegpack-Phase 0,00) | **nein** (rot) |
+| linke Taste 0,6 s: drawing / Spannung | true / 0,50 | **false / 0,00** (rot) |
+| Loslassen: Pfeil nach 1 s | 1 Pfeil, 22,3 m | **0 Pfeile** (rot) |
+| Ziel 15 m voraus | Treffer 1, Leben 6,0 -> 4,5 (erwartet -1,5) | **0** (rot) |
+| W waehrend des Spannens | 5,53 m in 1 s, Spannung bleibt (1,00) | 5,53 m, **kein Spannen** (rot) |
+| Absitzen mitten im Spannen | 0 Pfeile, drawing false | (spannte nie, rot) |
+| Axt im Sattel, 3 Klicks | 0 Hiebe | 0 Hiebe |
+| Schild im Sattel | 0 hoch | 0 hoch |
+| 3 s linke Taste im Sattel | spannt, 1 Pfeil | **drawing false, 0 Pfeile** (rot) |
+| Grenzfall: steil nach unten (-75 Grad) | Einschlag Boden | ohne Ueberspringen: **trifft das eigene Pony** |
+
+Gegenprobe 7 Fehler, neu 0. Angepasst: `pony_ride_check` (statt „Hand gesperrt": Hieb im Sattel wirkungslos) rc=0,
+`cheat_sheet_check` rc=0, `bow_check` (Godot-Teil) 19/19, tests/run_tests.gd TESTS OK.
 
 ## T228 — Zwei Prüfungen messen nichts Echtes (30.11.2026, eigener Befund)
 
@@ -9051,6 +9141,27 @@ in den **Blick**. Die Tempoprüfung
 `Landung: 1 liegende Figur, Gepaeck 0 (normal und im Wasser)` und
 `W/S: 15,00 m/s vor, 8,00 m/s zurück`; Gegenprobe am alten Prüfstand **rot**
 (gliding bleibt true), `Maus runter`-Fall existiert nicht mehr (0 Treffer im Code).
+
+### T228 — erledigt (30.11.2026)
+
+- `PlayerController.glide_steer_mouse(dx: float)` nimmt nur noch die waagerechte Bewegung, `glide_mouse` ist eine Zahl;
+  Tempo im Flug kommt allein von W/S. Spickzettel-Zeile „Flug:" sagt jetzt „W schneller, S bremsen, Maus hoch/runter schaut".
+- `glider_control_check`: Tempoprobe drueckt W bzw. S ueber `Input.parse_input_event` (Flugschritt liest `read_move`).
+  Landungsfall startet auf einer Landebahn: 60 m in Flugrichtung je 4 m Gefaelle <= 0,15, trocken, kein See.
+- **Korrektur am Ticket:** „Gefaelle <= 0,15" allein reicht nicht. Der Drache sinkt nur 0,125 je m (Gleitzahl 8), also
+  landet er an einem Hang mit 0,13 je m auch nie. Gemessen: Bahn (48, 139, 69) nach +z, Boden 138,6 -> 132,6 m auf 66 m,
+  10 s Flug ohne Landung. Deshalb faellt die Bahn zusaetzlich im Mittel hoechstens 0,05 je m.
+
+| `tools/glider_control_check.sh` | neu | alter Pruefstand (master a398fbc) |
+|---|---|---|
+| Landung normal | 1 liegende Figur, Gepaeck 0, gelandet nach 1,05 s, gliding danach false | **+0 liegend, gliding bleibt true** (rot) |
+| Landung im Wasser | 1 liegend, Gepaeck 0 | 1 liegend, Gepaeck 0 |
+| Tempo | W/S: 15,00 m/s vor, 8,00 m/s zurueck (Tastatur, 2 s) | „Maus runter -> 15 / hoch -> 8" (toter Weg) |
+| Treffer „Maus runter" im Code | **0** | 4 |
+
+Neu rc=0 (0 Fehler), alt 1 Fehler. Daneben `glide_mouse_check` bis auf die zwei Umschau-Faelle der rechten Taste
+gruen gelaufen (Tempo bei Maus senkrecht 12,00 / 12,00 m/s), danach am 590-s-Limit abgebrochen; `cheat_sheet_check` rc=0,
+tests/run_tests.gd TESTS OK.
 
 
 ## T229 — Boot-Autopilot zu bekannten Inseln (Dennis, 30.11.2026, bestätigt)
@@ -9081,6 +9192,36 @@ Zahlen: Rudern **5,0 m/s** (`boats.gd:10`), Segeln **9,0 m/s** (`:12`); 1,5 km a
 - Gegenprobe Stand 2915: Taste T tut nichts (**0** Zielfahrten).
 - Sekundär: `tools/test.sh` TESTS OK.
 
+### T229 — erledigt (30.11.2026)
+
+Rueckfrage beantwortet (Dennis): **Insel = Archipel (Segment), nur betretene**.
+- `Segments.visited`: Heimat immer; ein Segment kommt dazu, sobald der Spieler auf seinem Land steht (nicht im Boot, nicht
+  im Flug, nicht schwimmend). Spielstand: `segments[k]["betreten"]`; fehlt das Feld (Stand vor T229), gilt der Eintrag als betreten.
+- `Boats`: T am Steuer -> Ziele = betretene Archipele, eigenes Segment und Nachbarn, deren Landquadrat <= 3,5 km entfernt
+  ist (Sichtweite der Silhouette), nach Entfernung; erneutes T nimmt das naechste.
+  - Zielpunkt im eigenen Segment: naechstes Ufer (grob 40 m, dann fein 2 m), gerade Linie nur ueber Wasser.
+  - Zielpunkt beim Nachbarn: naechste Landzelle der Kartenmaske; nach dem Segmentwechsel am echten Ufer nachgefuehrt.
+  - Volle Fahrt, ab 40 m vor dem Ziel langsamer, Halt bei 1,5 m.
+  - A/D/W/S schaltet im selben Schritt ab. Aussteigen beendet die Fahrt. Auf Seen: „Autopilot nur auf offener See".
+  - Steht das Boot 1 s (Untiefe), endet die Fahrt.
+- Chat: am Steuer gehoert T dem Autopiloten (sonst wie bisher). Spickzettel: T-Zeile und Meldungen ergaenzt.
+
+`tools/boat_autopilot_check.sh` (kopflos, Welt klein, Seed 1337, Tasten ueber `Input.parse_input_event`, Bootsschritt liest sie selbst):
+
+| Fall | neu | Stand 2915 (a398fbc) |
+|---|---|---|
+| T am Steuer, 1500 m vor der Heimatkueste | 1 Zielfahrt | **0** (rot) |
+| Kursabweichung ueber 60 s / Strecke | 0,00 Grad / 540 m | 180 Grad / **0,0 m** (rot) |
+| Ankunft | nach 176 s, 1,50 m vom Zielpunkt, Autopilot aus, „Angekommen — Heimat" | **inf** (rot) |
+| Boot danach | 0,000 m in 2 s | 0,000 m |
+| A waehrend der Fahrt | aus nach 0,017 s (1 Schritt), Kurs folgt der Hand (18 m, 0,0 Grad) | lief nie (rot) |
+| W waehrend der Fahrt | aus nach <= 0,1 s | lief nie (rot) |
+| Archipel 2 / 0, nicht betreten | 0 Zielfahrten, „Kein Ziel — noch keine Insel besucht" | 0, keine Meldung (rot) |
+| Grenzfall: dort an Land, wieder ins Boot, T | 1 Zielfahrt „Archipel 2 / 0 (1219 m)" | 0 (rot) |
+| Spielstand betreten false/true/fehlend | {0_0, 0_1, 2_0}, Schreiben traegt es ein | - (rot) |
+
+Neu 0 Fehler, Gegenprobe 8 Fehler. `boat_check` rc=0, `archipel3_check` rc=0, `cheat_sheet_check` rc=0, tests/run_tests.gd TESTS OK.
+
 
 ## T230 — Zeitraffer auf offener See (Dennis, 30.11.2026, bestätigt)
 
@@ -9103,6 +9244,42 @@ Zahlen: Rudern **5,0 m/s** (`boats.gd:10`), Segeln **9,0 m/s** (`:12`); 1,5 km a
 - Koop (Hub verbunden): X tut nichts, Faktor bleibt **1,00**, Meldung.
 - Gegenprobe Stand 2915: kein Zeitraffer (Faktor **1,00**), X ohne Wirkung.
 
+### T230 — erledigt (30.11.2026)
+
+`TimeLapse` (`scripts/time_lapse.gd`, Knoten der Welt, laeuft nach allen anderen):
+- **X im Boot** schaltet 3x. Kein `Engine.time_scale`.
+  - `_physics_process`: 2 zusaetzliche `PlayerController.step` je Bild (Boot, auch mit Autopilot T229).
+  - `_process`: Tageszeit, Wetter, Kreaturen und Zisternenwasser je 2 zusaetzliche Schritte; gerendert wird einmal.
+- **Bedingungen** in jedem Physikschritt vor den Zusatzschritten, Abbruch also im selben Bild:
+  - Land unter 80 m (Ringe alle 8 m, Punkte <= 8 m auseinander)
+  - sichtbarer Mitspieler unter 100 m
+  - wache Kreatur unter 40 m
+  - Herzen sinken
+  - nicht im Boot, keine offene See
+- **Weitere Abbrueche:** jede neue Taste und jeder Mausklick (die Taste wirkt trotzdem).
+- **Hub verbunden:** „Im Koop kein Zeitraffer".
+- **Anzeige** „3× — offene See" unten links, 1 s nach dem Abbruch weg. Spickzettel: X-Zeile und Meldungen.
+
+`tools/time_lapse_check.sh` (kopflos, Welt klein, Seed 1337, echte Physik 60 Hz, X/W/Leertaste ueber `Input.parse_input_event`):
+
+| Fall | neu | Stand 2915 (a398fbc) |
+|---|---|---|
+| 60 s Spielzeit (Tageszeit, 60-min-Tag) | nach 1200 Bildern = **20,00 s** Bildzeit | **60,02 s** (rot) |
+| Strecke mit W, gleiche Bilder, 3x/1x | **3,000** (540,09 m gegen 180,03 m je 20 s) | **1,000** (rot) |
+| Kurs aufs Land: Abbruch | im ersten Bild mit Land < 80 m (0,000 s), Land dort 79,75 m, Bild davor 80,00 m | kein Zeitraffer (rot) |
+| danach Faktor / Hinweis / Anzeige | 1,00 / „Zeitraffer aus — Land naeher als 80 m" / 0,5 s da, 1,2 s weg | - (rot) |
+| Kreatur 35 m neben dem Boot | aus nach 1 Bild (0,017 s) | - (rot) |
+| Schaden (1 Viertel) | aus nach 1 Bild | - (rot) |
+| Leertaste | sofort 1x | - (rot) |
+| Koop (Hub online) | X ohne Wirkung, Faktor 1,000, „Im Koop kein Zeitraffer" | Faktor 1,000, keine Meldung (rot) |
+
+Grenzfall, den die Umsetzung nicht vorgibt: Die Pruefung vermisst die aufgezeichnete Bahn nachtraeglich mit einem eigenen,
+feineren Raster (1 Grad, ab 70 m 0,25 m) und verlangt beides: kein Abbruch, solange Land nachweislich weiter weg ist,
+und Abbruch spaetestens 0,2 s, nachdem es naeher ist. Ein erstes, groeberes Pruefraster (90 Richtungen, 2 m) sah das Land
+11 Bilder spaeter als die Umsetzung - das lag am Raster der Pruefung, nicht am Spiel.
+
+Koop-Fall ohne echten Hub (`../procworld-server` fehlt neben diesem Baum): `HubLink` mit `online = true`, Senden landet in der Warteschlange.
+Neu 0 Fehler, Gegenprobe 9 Fehler. `boat_autopilot_check` rc=0, `cheat_sheet_check` rc=0, tests/run_tests.gd TESTS OK.
 
 ## T231 — Spannprüfung im Sattel vergleicht statt zu raten (30.11.2026)
 
@@ -9125,3 +9302,21 @@ zufällig genau 0,50 — eine Prüfung, die an der Schwelle klebt, sagt nichts.
 **Abnahme:** `tools/pony_bow_check.sh` rc=0 mit
 `Spannung im Sattel 0,42 gegen 0,42 zu Fuss (0,0 %)` und `Zuwachs 0,3 s -> 0,9 s >= 0,4`;
 Gegenprobe: mit absichtlich halber Spannrate im Sattel **rot**.
+
+### T231 — erledigt (30.11.2026)
+
+- `pony_bow_check`: Vergleichswert zu Fuss vor dem Aufsitzen, gleicher Eingabeweg (Bogen, Blick 10 Grad hoch,
+  linke Taste 0,6 s). Im Sattel dieselbe Haltezeit, Abweichung <= 2 %. Dazu eine Spannung im Sattel, gelesen bei 0,3 s
+  und 0,9 s: Zuwachs >= 0,4. Der Rest der Pruefung ist unveraendert.
+- **Ursache des Rauschens:** `wait_s` wartete nach der Wanduhr. Unter Last schwanken die Bildlaengen, deshalb hingen
+  die Werte an der Last: Dennis 0,42, Claude 0,50, ein Lauf hier 0,49 zu Fuss gegen 0,50 im Sattel (3,9 % bei derselben
+  Rate). Jetzt startet das .sh mit `--fixed-fps 60` (jedes Bild genau 1/60 s), und `wait_s` zaehlt Spielzeit. Gleiche
+  Haltezeit heisst damit wirklich gleich, und alle uebrigen Faelle sehen dieselben Zeiten wie vorher.
+
+| `tools/pony_bow_check.sh` | neu | Gegenprobe: halbe Spannrate im Sattel |
+|---|---|---|
+| Spannung 0,6 s | `Spannung im Sattel 0,50 gegen 0,50 zu Fuss (0,0 %)` | 0,25 gegen 0,50 (**50,0 %**, rot) |
+| Zuwachs 0,3 s -> 0,9 s | 0,25 -> 0,75 = **0,50** (>= 0,4) | 0,12 -> 0,38 = **0,25** (rot) |
+| uebrige Faelle | gruen (Pfeil 22,5 m, Treffer -1,5, W 5,53 m, Absitzen 0 Pfeile, Axt 0, Schild 0, eigenes Pony nicht getroffen) | Pfeil 19,3 m (rot) |
+
+Neu rc=0, Gegenprobe rc=1 mit 3 Fehlern.
