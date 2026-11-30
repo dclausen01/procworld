@@ -8932,3 +8932,30 @@ kopflos an einem echten Hub, Schuss mit dem Bogen). Gegenprobe: gleiche Pruefung
 Ergebnis: lokal 15/15, Hub 18/18, Koop 11/11 gruen; alter Stand lokal 13 rot, Hub 13 rot, Koop 6 rot.
 Beobachtung (nicht T224): Pfeile fliegen durch Module (`bow.gd:_hit_test` kennt keine Waende) - der Schuss aus dem Haus geht durch
 die Wand. Eigenes Ticket wert.
+
+
+## T225 — Im Flug kein Hoch-/Runtergucken mehr (Dennis, 30.11.2026)
+
+Dennis nach Build 2915: „**Drachenfliegen auch mit Maus klappt jetzt! Ich kann nur
+leider nicht mehr hoch und runtergucken mit der Maus.**"
+
+Ursache im Code (`player.gd:642`): Im Flug ohne rechte Taste geht **die ganze**
+Mausbewegung an `glide_steer_mouse()` und die Funktion kehrt vorher zurück — die
+senkrechte Bewegung erreicht `pitch` nie. Vor T217 war beides dieselbe Bewegung.
+
+- **Waagerecht steuert, senkrecht schaut.** Im Flug ohne Taste: `rel.x` lenkt den
+  Drachen (wie T217), `rel.y` neigt den Blick (pitch). Nichts davon darf das andere
+  verändern.
+- **Rechte Taste bleibt reines Schauen** (beide Achsen, lenkt nicht).
+- **Am Boden unverändert** (yaw + pitch wie immer).
+- Der Blickwinkel bleibt nach der Landung erhalten, kein Sprung beim Aufsetzen.
+
+**Abnahme** `tools/glide_pitch_check.sh`:
+- Im Flug, ohne Taste, Maus **200 px nach oben**: `pitch` ändert sich um **≥ 10°**,
+  Flugrichtung (yaw) **≤ 1°**, Kursänderung **0,00 m** seitlich in 1 s.
+- Im Flug, ohne Taste, **400 px waagerecht**: Kurs **17,19° ± 5 %** (Wert aus T217
+  bleibt), `pitch` **≤ 1°**.
+- Rechte Taste gehalten, 200 px senkrecht: `pitch` **≥ 10°**, Kurs **0°**;
+  200 px waagerecht: Kamera **≥ 20°**, Flugrichtung **0,0°** (T217 unverändert).
+- Am Boden: 200 px senkrecht → **≥ 10°** (Regression).
+- Gegenprobe im Stand 2915: Flug + 200 px senkrecht → **0,00°** (rot).
