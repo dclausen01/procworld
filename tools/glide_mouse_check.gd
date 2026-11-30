@@ -5,7 +5,7 @@ extends SceneTree
 ## Die Plaetze sucht die Pruefung mit EIGENER Gelaenderechnung (nicht ueber Glider.can_start / place_carried), so laeuft sie unveraendert gegen den alten Stand.
 ## Faelle:
 ##  - Maus gefangen ohne Klick: Auslegen, dann Esc (Maus frei), dann E -> beim Start CAPTURED.
-##  - Maus OHNE Taste 200 px/s 1 s nach links -> Richtungsaenderung wie A 1 s (+-5 %), Radius 40 m +-2; runter -> Tempo 15, hoch -> 8.
+##  - Maus OHNE Taste 200 px/s 1 s nach links -> Richtungsaenderung wie A 1 s (+-5 %), Radius 40 m +-2; senkrecht -> Tempo bleibt 12 (T225).
 ##  - Rechte Maustaste halten, 1 s nach rechts -> Kamera >= 20 Grad, Flugrichtung 0,0 Grad; loslassen -> Kamera folgt wieder dem Flug.
 ##  - Auslegen am Steilhang 30..40 Grad -> 1 Figur, Start dort fliegt >= 2 s; im Wasser -> 0 Figuren + Meldung; flach -> E zeigt TOO_FLAT >= 2,5 s im HUD.
 var fails := 0
@@ -274,15 +274,15 @@ func _initialize() -> void:
 	check("Maus ohne Taste 200 px/s 1 s: Richtungsaenderung wie A (+-5 %)", dA > 0.1 and absf(dM / dA - 1.0) <= 0.05, "%.2f / %.2f Grad" % [rad_to_deg(dM), rad_to_deg(dA)])
 	check("Maus ohne Taste: Kurvenradius 40 m +-2", absf(radius - 40.0) <= 2.0, "%.2f m" % radius)
 
-	# ---------------- Tempo per Maus: runter -> 15, hoch -> 8
+	# ---------------- T225: senkrecht neigt die Maus nur den Blick, das Tempo bleibt (vorher T217: runter -> 15, hoch -> 8)
 	var v0 := p.glide_speed
 	var fd := await ticks(90, Vector2(0.0, 200.0 / HZ))
 	var v_dn := p.glide_speed
 	up_ok = await launch_high(high)
 	var fu := up_ok and await ticks(150, Vector2(0.0, -200.0 / HZ))
 	var v_up := p.glide_speed
-	print("METRIC Maus Tempo: Start %.2f m/s, 1,5 s runter -> %.2f m/s, 2,5 s hoch -> %.2f m/s, Flug lief durch %s/%s" % [v0, v_dn, v_up, str(fd), str(fu)])
-	check("Maus runter 1,5 s -> Tempo 15 m/s (>= 14,9); hoch 2,5 s -> 8 m/s (<= 8,1), Flug lief durch", fd and fu and v_dn >= 14.9 and v_up <= 8.1, "%.2f / %.2f m/s" % [v_dn, v_up])
+	print("METRIC Maus senkrecht (T225): Start %.2f m/s, 1,5 s runter -> %.2f m/s, 2,5 s hoch -> %.2f m/s, Flug lief durch %s/%s" % [v0, v_dn, v_up, str(fd), str(fu)])
+	check("Maus senkrecht aendert das Tempo nicht (T225, 12 m/s +-0,05), Flug lief durch", fd and fu and absf(v_dn - PlayerController.GLIDE_SPEED) <= 0.05 and absf(v_up - PlayerController.GLIDE_SPEED) <= 0.05, "%.2f / %.2f m/s" % [v_dn, v_up])
 
 	# ---------------- Freies Umschauen: rechte Maustaste halten
 	up_ok = await launch_high(high)

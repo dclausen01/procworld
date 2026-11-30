@@ -65,7 +65,7 @@ func drop_ahead(p: Vector3, heading: float) -> float:
 func can_start(p: Vector3, heading: float) -> bool:
 	return drop_ahead(p, heading) >= START_DROP
 
-const FLY_HINT := "Flug: Maus oder A/D kurven, Maus hoch/runter oder W/S Tempo, rechte Maustaste schaut"
+const FLY_HINT := "Flug: Maus oder A/D kurven, W/S Tempo, Maus hoch/runter schaut, rechte Maustaste schaut frei"   # T225
 
 ## T207: E am ausgelegten (liegenden) Drachen startet - wie beim Boot: erst aus dem Gepaeck auslegen, dann los. Kein Start mehr aus dem Gepaeck.
 ## Naechster liegender Drache in PICK_R; gibt true, wenn E verbraucht wurde.

@@ -170,7 +170,7 @@ func _initialize() -> void:
 	var e2: bool = w.interact.press(false)
 	print("METRIC Ablauf: Shift+E -> Gepaeck %d, liegend %d; am Hang (%s) ausgelegt %s, E -> fliegt %s (%s), liegend %d, Gepaeck %d" % [after_pick[0], after_pick[1], str(ls.snapped(Vector3.ONE)), str(laid2), str(p.gliding), str(msgs), g._drops.size(), inv.count(Glider.ITEM)])
 	check("Shift+E nimmt auf (Gepaeck 1, 0 Figuren); Auslegen am Hang und E daran startet den Flug", picked and after_pick == [1, 0] and laid2 and e2 and p.gliding and g._drops.is_empty() and inv.count(Glider.ITEM) == 0 and Glider.FLY_HINT in msgs, str(msgs))
-	# ---------------- Maus: 200 px/s seitlich = A; hoch/runter = Tempo; Radius
+	# ---------------- Maus: 200 px/s seitlich = A; hoch/runter aendert das Tempo nicht (T225: senkrecht schaut); Radius
 	var start := p.position + Vector3(0, 200, 0)
 	begin_flight_at(start)
 	var hA0 := p.glide_heading
@@ -207,7 +207,7 @@ func _initialize() -> void:
 	p.glide_look = false
 	print("METRIC Maus: Richtungsaenderung 1 s Maus links 200 px/s %.4f rad gegen A %.4f rad (%.2f %%), Kamera folgt %s; Maus runter -> %.2f m/s, hoch -> %.2f m/s; Radius mit Maus %.2f m; freies Umschauen aendert den Flug nicht %s" % [dM, dA, (dM / dA - 1.0) * 100.0, str(cam_follows), v_down, v_up, radius, str(free_ok)])
 	check("Maus 200 px/s fuer 1 s dreht wie A (+-5 %), Kamera folgt der Flugrichtung", absf(dM / dA - 1.0) <= 0.05 and cam_follows, "%.4f / %.4f" % [dM, dA])
-	check("Maus runter -> Tempo Richtung GLIDE_FAST, hoch -> Richtung GLIDE_SLOW", v_down >= PlayerController.GLIDE_FAST - 0.01 and v_up <= PlayerController.GLIDE_SLOW + 0.01, "%.2f / %.2f" % [v_down, v_up])
+	check("Maus runter/hoch aendert das Tempo nicht (T225, bleibt GLIDE_SPEED)", absf(v_down - PlayerController.GLIDE_SPEED) <= 0.01 and absf(v_up - PlayerController.GLIDE_SPEED) <= 0.01, "%.2f / %.2f" % [v_down, v_up])
 	check("Kurvenradius mit Maus 40,0 m +-2; freies Umschauen aendert den Flug nicht", absf(radius - 40.0) <= 2.0 and free_ok, "%.2f m" % radius)
 	# ---------------- Landung (normal) und Absturz ins Wasser: der Drache liegt
 	var land_at := flat_spot(Vector2(fs.x + 40.0, fs.z))
