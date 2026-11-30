@@ -217,6 +217,7 @@ func _spawn_player() -> void:
 	hit_fb.camera = player.camera
 	add_child(hit_fb)
 	vitals.hit_taken.connect(hit_fb.trigger)
+	player.fall_damage.connect(_on_fall_damage)   # T218: Fallschaden ab 10 m
 	hand = HandTool.new()   # T59: Werkzeug in der Hand (Ansichtsmodell an der Kamera)
 	hand.setup(inventory, builder, player.camera)
 	hand.player = player   # T81: Werkzeug im tiefen Wasser wegstecken
@@ -531,6 +532,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	else:
 		_adopt_segment(parts)
 	player.position -= Vector3(shift.x, 0.0, shift.y)
+	player.reset_fall()   # T218: Segmentwechsel ist kein Fall
 	if not _seg_boat.is_empty():
 		var bp: Array = _seg_boat["pos"]
 		_seg_boat["pos"] = [float(bp[0]) - shift.x, float(bp[1]), float(bp[2]) - shift.y]
@@ -930,12 +932,12 @@ func _setup_summit() -> void:
 	add_child(glider)
 	glider.setup(_hud_layer)
 	glider.notice.connect(_toast)
-	glider.crashed.connect(_on_faint)
+	glider.crashed.connect(func(): vitals.damage(Vitals.QUARTERS))   # T218: Absturz mit dem Drachen kostet 1 Herz (vorher Ohnmacht), Flash ueber hit_taken
 	builder.carry_spot = glider.build_spot   # T226: gebauter Drachen liegt sichtbar vor dem Spieler
 	builder.carry_built.connect(func(_id, pos, yaw): glider.place_built(pos, yaw))
 	ui.waystone = waystone   # T187: Heimkehr im Gepaeck
 	ui.water_skin = water_skin   # T191: Wasserschlauch, Eintopf, Verarbeiten
-	ui.glider = glider   # T173: Gepaeck im Tab-Menue   # Absturz = Ohnmacht wie sonst, der Drachen bleibt an der Stelle, kein Materialverlust
+	ui.glider = glider   # T173: Gepaeck im Tab-Menue   # Absturz kostet 1 Herz (T218), der Drachen bleibt an der Stelle, kein Materialverlust
 	pony_interact = PonyInteract.new()   # T131: Fuettern (nach dem Glider angelegt: bekommt E zuerst)
 	pony_interact.name = "PonyInteract"
 	pony_interact.ponies = ponies
@@ -1179,6 +1181,11 @@ func _on_strike(dmg: int) -> void:
 	var d := -player.camera.global_transform.basis.z
 	if creatures.player_strike(o, d, dmg) < 0 and ponies.player_strike(o, d, dmg) < 0:   # T130: Pony getroffen = Zutraulichkeit -0,50
 		gathering.strike_harvest(o, d)
+
+## T218: Sturz ab 10 m - Viertel abziehen (Flash ueber hit_taken wie beim Gegnertreffer), Hinweis mit der Hoehe.
+func _on_fall_damage(q: int, h: float) -> void:
+	if vitals.damage(q):
+		_toast("Harter Sturz (%.0f m)" % h)
 
 func _toast(msg: String) -> void:
 	if ui != null:

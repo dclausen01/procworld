@@ -366,6 +366,7 @@ func _arrive() -> void:
 	var target := front_point(sp, rot)
 	player.position = Vector3(target.x, maxf(builder.terrain.height_at(target.x, target.z), sp.y), target.z)
 	player.velocity = Vector3.ZERO
+	player.reset_fall()   # T218: Heimsprung ist kein Fall
 	player.yaw = rot * PI * 0.5 + PI   # Blick zum Stein
 	player.rotation.y = player.yaw
 	cooldown = COOLDOWN_S

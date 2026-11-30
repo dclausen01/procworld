@@ -8679,6 +8679,53 @@ Bisher gibt es **keinen** Fallschaden (siehe Korrektur in T216). Jetzt bewusst u
   rot sein).
 - Kein Schaden beim Klettern an der Leiter (2,6 m) und beim Aufstehen vom Stuhl.
 
+### T218 — erledigt (30.11.2026)
+
+**Rueckfrage beantwortet (Dennis):**
+- **Staffelung:** ein Viertel je **volle** 10 m, hoechstens 8 (statt „immer 1"). Also 9,9 m -> 0, 10,2 m -> 1,
+  30 m -> 3, 95 m -> 8.
+- **Drachen-Absturz** (`crashed`): 1 Herz statt Ohnmacht.
+
+**Umsetzung:**
+- `PlayerController.step` ist jetzt eine Huelle um den Bewegungsschritt.
+  - Fallhoehe = hoechster Punkt in der Luft minus Landepunkt.
+  - Signal `fall_damage` -> `World._on_fall_damage` -> `Vitals.damage`. Der Flash kommt wie beim Gegnertreffer ueber
+    `hit_taken`; dazu der Hinweis „Harter Sturz (N m)".
+- **Kein Fall:**
+  - Gleiten, Pony, Boot, Sitzen, Leiter
+  - Wasser (Landung im Wasser oder schwimmend)
+  - Treppe (T184: man bleibt am Boden)
+- **Neu angesetzt wird die Messung** bei jedem Versatz ueber 5 m zwischen zwei Schritten, ausdruecklich auch bei
+  `place_at`, beim Heimsprung (`Waystone._arrive`) und beim Segmentwechsel.
+
+`tools/fall_damage_check.sh` (gerendert, Welt klein, Seed 1337; Stuerze ueber die Kante einer freien Decke mit W ueber
+`Input.parse_input_event`; Deckenhoehe nachgefuehrt, bis die gemessene Fallhoehe +-0,03 m trifft):
+
+| Fall | neu | Stand 2917 (735ee3b) |
+|---|---|---|
+| 9,91 m | 0 Viertel, kein Flash, 4 Pixel Rauschen (0,0017 %) | 0 |
+| 10,19 m | **1** Viertel, Flash 100,0 % Rot (Gegnertreffer im selben Bild 100,0 %), nach 200 ms Schleier aus, 5 Pixel (0,0022 %) | **0**, kein Flash (rot) |
+| HUD nach dem Sturz | 11 Viertel, drittes Herz zu 0,75 | 12 |
+| 30,03 m / 95,02 m | **3** / **8** (Deckel) | **0 / 0** (rot) |
+| Wasser aus 30 m | 0 (schwimmt) | 0 |
+| Gleiten bis zur Landung (51 m abgebaut) | 0 | 0 |
+| Absturz an der Steilwand | **4** Viertel, Flash 100 % | Ohnmacht, am Startpunkt aufgewacht (rot) |
+| Leiter 3,25 m hinauf und hinab / Stuhl | 0 / 0 | 0 / 0 |
+| Treppe 13,12 m hinab (vier Treppen hintereinander) | 0 | 0 |
+| Heimsprung 39,90 m tiefer (Shift+R) | 0 | 0 |
+| Segmentwechsel schwimmend (-> 1_0) | 0 | 0 |
+
+Neu 0 Fehler, Gegenprobe 5 Fehler.
+
+- **Rauschgrenze:** „0 %" ist das Rauschen der Szene zwischen zwei Bildern, hoechstens 0,01 % (gemessen 2-5 von 230 400
+  Pixeln); der Schleier faerbt 100 %. Fuer die Pixelproben sind Meer und Seen ausgeblendet: ihr Schaum laeuft mit der
+  Shader-Zeit und ergab sonst 0,11-0,15 %.
+- **Zur Ticket-Abnahme:** Die geforderten „>= 99 % Rot" sind erfuellt (100,0 %). T183 selbst prueft >= 15 %; verglichen
+  wird hier gegen den Gegnertreffer im selben Bild (+-1 Punkt).
+- **Angepasst:** Spickzettel („Harter Sturz", „Absturz" kostet ein Herz).
+- **Gruen:** `fall_check`, `stairs_check`, `glider_check`, `hit_feedback_check`, `cheat_sheet_check`,
+  tests/run_tests.gd TESTS OK.
+
 
 ## T219 — Steinstufe auf Steinstufe wird rot, obwohl sie sich bauen lässt (Dennis, 29.11.2026)
 

@@ -174,6 +174,7 @@ func place_at(x: float, z: float) -> void:
 	position = Vector3(x, terrain.height_at(x, z), z)
 	velocity = Vector3.ZERO
 	on_ground = true
+	reset_fall()   # T218
 
 ## Kopfhöhe über dem Gelände unter dem Spieler.
 func head_clearance() -> float:
@@ -365,8 +366,50 @@ func _step_pony(delta: float, move: Vector2) -> void:
 var shielding := false   ## T149: Schild oben (setzt HandTool)
 var scoping := false   ## T138: Fernrohr vor dem Auge: Gehtempo, Maus langsamer
 
+## T218: Fallschaden. Hoehe = hoechster Punkt in der Luft minus Landepunkt. Unter FALL_MIN_M nichts, sonst ein Viertel je volle FALL_MIN_M,
+## hoechstens FALL_MAX_Q. Kein Fall: Gleiten (Absturz regelt die Welt: 1 Herz), Pony, Boot, Sitzen, Leiter, Wasser (Landung im Wasser zaehlt nicht),
+## Treppe (bleibt am Boden). Jeder Versatz ueber FALL_TELEPORT_M zwischen zwei Schritten (Heimstein, Segmentwechsel, place_at, Pruefstand) setzt neu an.
+const FALL_MIN_M := 10.0
+const FALL_MAX_Q := 8
+const FALL_TELEPORT_M := 5.0     ## so weit kommt man in einem Schritt nie (Fall aus 100 m: 1,1 m je Bild)
+signal fall_damage(quarters: int, height: float)
+var _fall_top := -INF            ## hoechster Punkt seit dem Verlassen des Bodens
+var _fall_last := Vector3.INF    ## Position nach dem letzten Schritt
+var fall_last_h := 0.0           ## Hoehe des letzten Sturzes (Pruefstand)
+
+static func fall_damage_of(h: float) -> int:
+	if h < FALL_MIN_M:
+		return 0
+	return mini(int(floor(h / FALL_MIN_M)), FALL_MAX_Q)
+
+func _fall_free() -> bool:
+	return not gliding and riding_pony < 0 and riding < 0 and sitting_on < 0 and on_ladder < 0
+
+## T218: Messlatte neu ansetzen (Teleport, Ohnmacht, Wiedereinstieg).
+func reset_fall() -> void:
+	_fall_top = position.y
+	_fall_last = position
+
 ## move: x = rechts/links, y = vor/zurück (−1..1), Blick nach yaw.
 func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
+	if _fall_top == -INF or (_fall_last != Vector3.INF and position.distance_to(_fall_last) > FALL_TELEPORT_M):
+		_fall_top = position.y
+	var air_before := _fall_free() and not on_ground and not swimming
+	_step_move(delta, move, jump, sprint)
+	if not _fall_free() or swimming or in_water:
+		_fall_top = position.y
+	elif on_ground:
+		if air_before:
+			fall_last_h = _fall_top - position.y
+			var q := fall_damage_of(fall_last_h)
+			if q > 0:
+				fall_damage.emit(q, fall_last_h)
+		_fall_top = position.y
+	else:
+		_fall_top = maxf(_fall_top, position.y)
+	_fall_last = position
+
+func _step_move(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	_pos_before_step = position
 	if gliding:
 		_step_glide(delta, move)   # T140
