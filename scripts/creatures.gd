@@ -85,6 +85,16 @@ const G_EDGE := 1.5
 const G_RETREAT_S := 2.0
 const G_RETREAT_X := 1.5
 const RETREAT_MSG := "Der Waechter zieht sich zurueck"
+## T224: Ein Treffer (Pfeil) macht jede Kreatur feindlich gegen den Schuetzen, auch ausserhalb von Sicht und Revier ("Reiz", cr.prov). Sie laeuft
+## (Verfolgungstempo, um Module herum) zur letzten bekannten Stelle des Schuetzen (Ort beim Schuss). Sieht sie ihn unterwegs nach den ueblichen Regeln,
+## verfolgt sie normal. Am Ziel (PROV_REACHED) oder ohne Weg (PROV_BLOCK_S festgelaufen, geschlossenes Haus) sucht sie PROV_SEARCH_S lang und gibt dann
+## auf; am Revierrand gibt sie sofort auf (Leine: Waechter wie T201, die anderen kehren heim). Ein weiterer Treffer setzt Ziel und Suche neu.
+## Gleiche Zahlen im Hub (creature_sim.py).
+const PROV_SEARCH_S := 8.0
+const PROV_REACHED := 2.0
+const PROV_BLOCK_S := 1.0
+const PROV_LEASH := 0.5           ## so nah am Revierrand gilt die Leine als erreicht
+const PROV_LOOK := 1.5            ## rad/s: dreht sich beim Suchen um
 const G_SCALE := 1.3
 const GRID_NG := 41               ## Hub-Raster der Waechter: 41 x 41 Zellen a 2 m (der 40-m-Umkreis muss begehbar sein)
 ## T153: Schattenwolf (`kind` = &"wolf"): nur nachts (tags verborgen: nicht zu sehen, nicht zu treffen, kein Aggro). Verliert die Spur, wenn der Spieler
@@ -660,16 +670,7 @@ func _try_step(cr: Dictionary, to: Vector2) -> Vector2:
 	if vegetation != null:
 		p = vegetation.push_out(p, BODY_R)
 	var off := p - Vector2(home.x, home.z)
-	var rr := REVIER_R
-	match kind_of(cr):
-		&"runner":
-			rr = R_REVIER
-		&"guard":
-			rr = G_AGGRO_R
-		&"wolf":
-			rr = W_REVIER
-		&"giant":
-			rr = GI_REVIER
+	var rr := revier_r(cr)
 	if off.length() > rr:
 		p = Vector2(home.x, home.z) + off.normalized() * rr   # am Rand des Reviers entlang gleiten
 	if not is_guard(cr) and not is_giant(cr) and _in_light(p) and not _in_light(Vector2(from.x, from.z)):
@@ -683,6 +684,19 @@ func _try_step(cr: Dictionary, to: Vector2) -> Vector2:
 	if terrain.above_water_at(p.x, p.y) < 0.5 or absf(h - from.y) > maxf(d, 0.05) * 1.0 + 0.05:
 		return Vector2(INF, INF)
 	return p
+
+## Revierradius um die Heimat (Waechter: um ihren Posten; die Leine der Gruppe zaehlt ab der Ruinenmitte, siehe _guard_step).
+static func revier_r(cr: Dictionary) -> float:
+	match kind_of(cr):
+		&"runner":
+			return R_REVIER
+		&"guard":
+			return G_AGGRO_R
+		&"wolf":
+			return W_REVIER
+		&"giant":
+			return GI_REVIER
+	return REVIER_R
 
 ## T223: Koerperradius gegen Module (Waechter und Riese sind groesser gezeichnet).
 static func body_r(cr: Dictionary) -> float:
@@ -852,7 +866,11 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 				cr["atk"] = &"windup"   # T100: erst Ausholen, der Treffer kommt am Ende
 				cr["at"] = 0.0
 				attack_started.emit(i_of(cr))
+			_prov_seen(cr, ppos)   # T224: sieht ihn - normale Verfolgung, merkt sich die Stelle
 			continue
+		if _prov_step(cr, dt, SPEED_CHASE_NIGHT if is_night else SPEED_CHASE_DAY):
+			continue
+		chasing = cr["state"] == &"chase"
 		if chasing:
 			cr["state"] = &"rest"
 			cr["t"] = 1.5
@@ -908,6 +926,7 @@ func _wolf_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, t
 			if cr["scent"] >= W_SCENT_S - 1e-6:
 				cr["state"] = &"return"   # Spur weg
 				cr["scent"] = -1.0
+				_prov_clear(cr)
 				cr["atk"] = &""
 				return
 		elif deep:
@@ -957,7 +976,11 @@ func _wolf_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, t
 			cr["at"] = 0.0
 			cr["cd"] = W_CD
 			attack_started.emit(i)
+		_prov_seen(cr, ppos)   # T224
 		return
+	if _prov_step(cr, dt, W_SPEED):
+		return
+	chasing = cr["state"] == &"chase"
 	if chasing:
 		cr["state"] = &"rest"
 		cr["t"] = 1.5
@@ -1030,6 +1053,9 @@ func _giant_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, 
 			cr["atk"] = &"windup"   # Vorwarnung
 			cr["at"] = 0.0
 			attack_started.emit(i)
+		_prov_seen(cr, ppos)   # T224
+		return
+	if _prov_step(cr, dt, GI_SPEED):
 		return
 	var to_home := Vector2(home.x - pos.x, home.z - pos.z)
 	if to_home.length() > 1.0:
@@ -1106,7 +1132,11 @@ func _guard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 					cr["at"] = 0.0
 		return
 	var home: Vector3 = cr["home"]
-	if not g["aggro"]:
+	if cr.has("prov") and not inside:   # T224: gereizt, Schuetze ausserhalb des Reviers
+		_prov_step(cr, dt, G_SPEED)
+		return
+	cr.erase("prov")
+	if not g["aggro"] or (not inside and cr["state"] == &"return"):   # T224: nach dem Aufgeben heim, auch wenn ein anderer noch sucht
 		var to_home := Vector2(home.x - pos.x, home.z - pos.z)
 		if to_home.length() > 0.5:
 			cr["state"] = &"return"
@@ -1206,10 +1236,12 @@ func _runner_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, is_night: bo
 			if cr["flat_t"] >= R_LOSE_S:
 				cr["state"] = &"return"   # verliert den Spieler auf glattem Boden
 				cr["flat_t"] = 0.0
+				_prov_clear(cr)
 				return
 		else:
 			cr["flat_t"] = 0.0
 		if dist <= R_JUMP_FROM:
+			_prov_seen(cr, ppos)   # T224
 			if cr["cd"] <= 0.0 and vitals != null and not _in_light(Vector2(ppos.x, ppos.z)):
 				cr["atk"] = &"windup"
 				cr["at"] = 0.0
@@ -1219,7 +1251,11 @@ func _runner_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, is_night: bo
 		for off in [0.0, 0.7, -0.7, 1.4, -1.4]:
 			if _walk(cr, ang + off, spd * dt, Vector2(ppos.x, ppos.z)):
 				break
+		_prov_seen(cr, ppos)   # T224
 		return
+	if _prov_step(cr, dt, R_SPEED_NIGHT if is_night else R_SPEED_DAY):
+		return
+	chasing = cr["state"] == &"chase"
 	if chasing:
 		cr["state"] = &"rest"
 		cr["t"] = 1.5
@@ -1329,6 +1365,7 @@ func _revive(cr: Dictionary) -> void:
 	cr["atk"] = &""
 	cr["t"] = 2.0
 	cr["cd"] = 1.0
+	_prov_clear(cr)
 
 ## Alle Kreaturen beruhigen (nach Ohnmacht).
 func calm() -> void:
@@ -1336,6 +1373,7 @@ func calm() -> void:
 		g["aggro"] = false
 		g["away"] = 0.0
 	for cr in list:
+		_prov_clear(cr)   # T224
 		if is_guard(cr):
 			if cr["state"] != &"dead" and cr["state"] != &"dormant":
 				cr["state"] = &"return"
@@ -1457,7 +1495,112 @@ func arrow_hit(i: int, damage: float, from: Vector3) -> StringName:
 		return &"killed"
 	if throw:
 		_start_throw(i, cr, from)
+	provoke(i, from)   # T224
 	return &"hit"
+
+## T224: Treffer von `from` (Ort des Schuetzen beim Schuss): Kreatur i wird feindlich, unabhaengig von Sicht und Revier. Waechter: die ganze Gruppe
+## (hit() hat sie schon geweckt). Ziel ist die letzte bekannte Stelle; ein weiterer Treffer setzt Ziel und Suche neu.
+func provoke(i: int, from: Vector3) -> void:
+	var cr := list[i]
+	if not is_finite(from.x):
+		return
+	var goal := Vector2(from.x, from.z)
+	if is_guard(cr):
+		for k in guards_of(cr["site"]):
+			_prov_set(list[k], goal)
+		return
+	_prov_set(cr, goal)
+
+func _prov_set(cr: Dictionary, goal: Vector2) -> void:
+	var st: StringName = cr["state"]
+	if st == &"dead" or st == &"hidden" or st == &"dormant" or st == &"retreat":
+		return
+	cr["prov"] = goal
+	cr["prov_s"] = -1.0       # unterwegs (>= 0: Restzeit der Suche)
+	cr["prov_block"] = 0.0
+	cr["prov_moved"] = 0.0    # Weg seit dem Reiz (Pruefstand: Leine)
+	cr.erase("path")
+	if cr["atk"] == &"" or cr["atk"] == &"throw":
+		cr["state"] = &"chase"   # sofort (ein Pfeil betaeubt nicht mehr)
+
+## T224: Gereizte Kreatur sieht den Spieler (normale Verfolgung): die letzte bekannte Stelle wandert mit. Verliert sie ihn, geht sie dorthin und sucht.
+func _prov_seen(cr: Dictionary, ppos: Vector3) -> void:
+	if cr.has("prov") and is_finite(ppos.x):
+		cr["prov"] = Vector2(ppos.x, ppos.z)
+		cr["prov_s"] = -1.0
+		cr["prov_block"] = 0.0
+
+func _prov_clear(cr: Dictionary) -> void:
+	cr.erase("prov")
+	cr.erase("prov_s")
+
+## Reiz abgearbeitet: Leine erreicht oder Suche vorbei. Waechter: an der Grenze Rueckzug wie T201, sonst heim; ist keiner der Gruppe mehr gereizt und
+## kein Spieler im Revier, ist die Gruppe wieder ruhig. Die anderen kehren heim (Standard-Kreatur: streift Richtung Heimat).
+func _prov_end(cr: Dictionary, leash: bool) -> void:
+	_prov_clear(cr)
+	cr.erase("path")
+	cr["gave_up"] = int(cr.get("gave_up", 0)) + 1
+	var pos: Vector3 = cr["pos"]
+	var home: Vector3 = cr["home"]
+	if is_guard(cr):
+		var g: Dictionary = guard_groups[cr["site"]]
+		cr["state"] = &"retreat" if leash else &"return"
+		cr["t"] = G_RETREAT_S
+		var inside: bool = is_finite(_ppos.x) and Vector2(_ppos.x - float(g["gx"]), _ppos.z - float(g["gz"])).length() <= G_AGGRO_R
+		if not inside and not guards_of(cr["site"]).any(func(k): return list[k].has("prov")):
+			g["aggro"] = false
+			g["away"] = 0.0
+		return
+	if kind_of(cr) == &"":
+		cr["state"] = &"patrol"
+		cr["t"] = 3.0
+		cr["yaw"] = atan2(home.z - pos.z, home.x - pos.x)
+		return
+	cr["state"] = &"return"
+
+## Leine erreicht? Waechter: Abstand zur Ruinenmitte (wie T201), sonst zur Heimat.
+func _prov_leash(cr: Dictionary) -> bool:
+	var pos: Vector3 = cr["pos"]
+	if is_guard(cr):
+		var g: Dictionary = guard_groups[cr["site"]]
+		return Vector2(pos.x - float(g["gx"]), pos.z - float(g["gz"])).length() >= G_AGGRO_R - G_EDGE
+	var home: Vector3 = cr["home"]
+	return Vector2(pos.x - home.x, pos.z - home.z).length() >= revier_r(cr) - PROV_LEASH
+
+## T224: ein Schritt unter Reiz (vor dem Ruhen/Streifen, nach der normalen Verfolgung). false = kein Reiz.
+func _prov_step(cr: Dictionary, dt: float, spd: float) -> bool:
+	if not cr.has("prov"):
+		return false
+	cr["state"] = &"chase"
+	if float(cr["prov_s"]) >= 0.0:   # suchen: auf der Stelle umsehen
+		cr["prov_s"] = float(cr["prov_s"]) - dt
+		cr["yaw"] = float(cr["yaw"]) + PROV_LOOK * dt
+		if float(cr["prov_s"]) <= 1e-6:
+			_prov_end(cr, false)
+		return true
+	var pos: Vector3 = cr["pos"]
+	var goal: Vector2 = cr["prov"]
+	var to := goal - Vector2(pos.x, pos.z)
+	if to.length() <= PROV_REACHED:
+		cr["prov_s"] = PROV_SEARCH_S
+		return true
+	var ang := to.angle()
+	cr["yaw"] = ang
+	var m0: float = cr["moved"]
+	var moved := false
+	for off in [0.0, 0.7, -0.7, 1.4, -1.4]:
+		if _walk(cr, ang + off, spd * dt, goal):
+			moved = true
+			break
+	var step: float = float(cr["moved"]) - m0
+	cr["prov_moved"] = float(cr.get("prov_moved", 0.0)) + step
+	if _prov_leash(cr):
+		_prov_end(cr, true)   # Leine: nicht am Rand stehen bleiben
+		return true
+	cr["prov_block"] = 0.0 if moved and step > spd * dt * MIN_PROGRESS else float(cr["prov_block"]) + dt
+	if float(cr["prov_block"]) >= PROV_BLOCK_S:
+		cr["prov_s"] = PROV_SEARCH_S   # kein Weg (Wand, Wasser, Hang): hier suchen
+	return true
 
 ## T161: Wirft der Riese auf einen Treffer von `from`? Abstand ueber TH_MIN bis TH_MAX, Pause TH_CD seit dem letzten Wurf, nicht schon im Wurf.
 func throw_ready(cr: Dictionary, from: Vector3) -> bool:

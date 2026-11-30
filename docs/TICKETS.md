@@ -8882,3 +8882,53 @@ Stand im Code: Nahkampf weckt (`creatures.gd:hit()` setzt für Wächter `aggro`)
   (Zählung, nicht Gefühl).
 - Haus dazwischen: 0 Eindringlinge, Treffer 0 (Wände halten auch gegen Zorn).
 - Koop: beide Clients gleicher Zustand, Positionen **≤ 0,05 m**.
+
+### T224 — erledigt (30.11.2026): Pfeiltreffer reizt, lokal wie im Hub
+
+Ursache belegt: `creatures.gd:arrow_hit()` rief nur `hit()` (Schaden, 0,6 s benommen, danach `rest`); ausserhalb der Sichtweite
+blieb die Kreatur stehen. Im Hub ebenso (`creature_sim.py:_apply_hit`), dazu ruht eine Kreatur ohne Spieler in `ACTIVE_R` 60 m um
+ihre Heimat ganz - ein Schuss aus 60 m erreichte die KI dort gar nicht.
+
+Umsetzung ("Reiz", gleiche Zahlen lokal und im Hub):
+- Jeder Pfeiltreffer setzt **Ziel = Stelle des Schuetzen beim Schuss** (Hub: zuletzt gemeldete Stelle) und sofort `chase`
+  (der Pfeil betaeubt nicht mehr). Waechter: alle der Ruine bekommen den Reiz (`hit()` weckt die Gruppe wie bisher).
+- Unterwegs mit Verfolgungstempo, Wege um Module ueber `_walk`/`_steer` (A* aus T223). Sieht sie den Spieler nach den ueblichen
+  Regeln, verfolgt sie normal; die letzte bekannte Stelle wandert dabei mit (verliert sie ihn, geht sie dorthin und sucht).
+- Am Ziel (2 m) oder ohne Weg (1 s festgelaufen) **sucht sie 8 s** (dreht sich um), dann gibt sie auf.
+- **Leine:** am Revierrand sofort aufgeben - Waechter mit dem T201-Rueckzug (Grenze ab Ruinenmitte), danach heim; Wolf,
+  Steinlaeufer, Riese `return`; Nachtkreatur streift Richtung Heimat. Wasserregel des Wolfs (T153) und ebener Boden des
+  Steinlaeufers (T150) beenden den Reiz wie die Verfolgung.
+- Hub: gereizte Kreaturen (und der Heimweg danach) laufen auch ohne Spieler in `ACTIVE_R`.
+
+Korrekturen am Ticket (Wirklichkeit gegen Text):
+- "in 2 s >= 3 m": der Waechter geht `G_SPEED` 1,2 m/s (`creatures.gd:73`), schafft also hoechstens 2,4 m. Fuer ihn gilt >= 2 m.
+- "hinter dem Felsen": Kreaturen haben keine Sichtlinie, nur Sichtweiten. Gemessen wird "ausser Sicht" = 45 m quer zur Stelle
+  (jenseits `W_LOSE` 35 m).
+- "Wurfstein-Treffer am Riesen": einen Wurfstein des Spielers gibt es nicht (`grep -i wurfstein` leer). Der Riese bekommt den
+  Reiz wie alle ueber den Pfeil; sein Felswurf (T161) bleibt. Riese und Nachtkreatur sind nicht Teil der Messung.
+- Leine mit Schuss aus 60 m: ein Wolf am Revierrand (40 m) saehe den stehen gebliebenen Schuetzen aus 20 m (`W_SIGHT` 22) -
+  dann gilt die normale Verfolgung. Die Pruefung laesst den Schuetzen nach dem Schuss 20 m zurueckweichen.
+- Gegenprobe "0,00 m": stimmt fuer den Waechter; Wolf und Steinlaeufer streifen im alten Stand nach der Betaeubung zufaellig
+  los (-0,67 m / 0,05 m Richtung Schuetze) - rot sind sie trotzdem (kein `chase`, kein Weg zum Schuetzen).
+- T201-Hub-Test erwartete nach dem Rueckzug "chase, steht"; dort weckte ein Pfeil die Gruppe. Mit T224 endet der Reiz an der
+  Leine mit Heimkehr (Ticket: "kein Stehenbleiben an der Grenze"). Erwartung angepasst: er kommt nicht nach (steht oder geht heim).
+
+Abnahme `tools/arrow_aggro_check.sh` = lokal (`arrow_aggro_check.gd`, echte Pfeile ueber `Bow.fire`) + Hub
+(`procworld-server/tools/t224_test.py`, zwei Bot-Clients, `arrow_hit`) + Koop (`arrow_aggro_coop_check.sh`, zwei Godot-Prozesse
+kopflos an einem echten Hub, Schuss mit dem Bogen). Gegenprobe: gleiche Pruefungen am Stand 974fabd bzw. am alten Hub (master).
+
+| Fall | neu lokal / Hub | alter Stand lokal / Hub |
+|---|---|---|
+| Waechter 60 m: chase, Weg in 2 s | 0,02 s, **2,40 m** (0 Grad) / 0,01 s, 2,41 m | (0,60 s, steht) **0,00 m** / kein chase, **0,00 m** |
+| Wolf 60 m | 0,02 s, **10,0 m** / 0,06 s, 10,06 m | kein chase, -0,67 m / **0,00 m** |
+| Steinlaeufer 60 m | 0,02 s, **6,0 m** / 0,06 s, 6,03 m | kein chase, 0,05 m / **0,00 m** |
+| Leine: Weg bis zum Aufgeben, danach 3 s heim | Waechter 36,0 m (Rueckzug nach 30 s, +4,8 m), Wolf 39,5 m (+9,6 m), Steinlaeufer 24,5 m (+9,0 m); Hub 36,1 / 39,7 / 18,7 m (Hub-Raster 19 m) | kein Weg |
+| Waechtergruppe (Pfeil auf einen) | **2 von 2** laufen los / 2 von 2 | 0 von 2 / 0 von 2 |
+| Wolf 30 m, Schuetze ausser Sicht | an der Stelle nach 5,6 s, Suche **8,02 s** / 8,11 s, dann `return` | erreicht die Stelle nie |
+| zweiter Treffer waehrend der Suche | zur neuen Stelle, dort wieder **8,02 s** (ab erster Ankunft 19,2 s) / 8,14 s (20,0 s) | - |
+| Haus dazwischen (Wolf 25 m) | kommt bis 2,58 m an die Hausmitte, **0** Eindringlinge, **0** Treffer / 2,59 m, 0, 0 | bleibt bei 21,96 m / 25,00 m |
+| Koop A / B (Bogen, Wolf 30 m) | chase nach 0,09 / 0,07 s, Suche 8,15 s, Stelle **0,000 m** auseinander | Treffer, aber kein chase (6 rot) |
+
+Ergebnis: lokal 15/15, Hub 18/18, Koop 11/11 gruen; alter Stand lokal 13 rot, Hub 13 rot, Koop 6 rot.
+Beobachtung (nicht T224): Pfeile fliegen durch Module (`bow.gd:_hit_test` kennt keine Waende) - der Schuss aus dem Haus geht durch
+die Wand. Eigenes Ticket wert.
