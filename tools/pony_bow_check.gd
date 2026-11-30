@@ -2,7 +2,8 @@ extends SceneTree
 
 ## T227: Bogen vom Pony aus. Echter Weg: Q waehlt den Bogen (im Sattel), linke Maustaste halten spannt / loslassen schiesst (InputEventMouseButton),
 ## W ueber InputEventKey (Input-Zustand, den der Spieler liest), E steigt ab, rechte Taste = Schild; Physik und Bilder laufen in Echtzeit (kopflos).
-## Faelle: Spannen 0,6 s im Sattel (drawing, Spannung >= 0,5), Pfeil >= 20 m in 1 s, Treffer auf ein Ziel 15 m voraus (Schaden wie erwartet),
+## Faelle: Spannen 0,6 s im Sattel gegen 0,6 s zu Fuss (T231: Abweichung <= 2 %, keine absolute Schwelle) und Zuwachs 0,3 s -> 0,9 s >= 0,4,
+## Pfeil >= 20 m in 1 s, Treffer auf ein Ziel 15 m voraus (Schaden wie erwartet),
 ## W waehrend des Spannens (>= 2 m in 1 s, Spannung bleibt), Absitzen mitten im Spannen (0 Pfeile), Axt im Sattel (0 Hiebe), Schild im Sattel (0 hoch).
 ## Aufbau (nicht Gegenstand): Pony reitbar gemacht wie tools/pony_ride_check.gd, Ausweichen aus (Creatures.test_dodge = 0), Kreaturen-KI steht.
 ## Nutzt nur Schnittstellen, die es schon im Stand 2915 gab - die Gegenprobe laeuft unveraendert dort.
@@ -22,12 +23,15 @@ func frames(n: int) -> void:
 	for i in n:
 		await process_frame
 
-## Echtzeit warten (Summe der Bilddauern), gibt die gewartete Zeit zurueck.
+## Spielzeit warten (Summe der Bilddauern, die das Spiel sieht), gibt die gewartete Zeit zurueck. T231: das .sh startet mit --fixed-fps 60 -
+## jedes Bild ist genau 1/60 s, gleiche Haltezeit heisst damit wirklich gleich (mit der Wanduhr schwankten die Bildlaengen unter Last:
+## 0,49 zu Fuss gegen 0,50 im Sattel = 3,9 % Rauschen bei derselben Rate; Dennis' Lauf 0,42).
 func wait_s(s: float) -> float:
-	var t0 := Time.get_ticks_usec()
-	while (Time.get_ticks_usec() - t0) / 1e6 < s:
+	var t := 0.0
+	while t < s - 1e-6:
 		await process_frame
-	return (Time.get_ticks_usec() - t0) / 1e6
+		t += root.get_process_delta_time()
+	return t
 
 func key(code: Key, down: bool) -> void:
 	var e := InputEventKey.new()
@@ -160,6 +164,17 @@ func _initialize() -> void:
 	var da: float = run["dir"]
 	var fwd := Vector2(cos(da), sin(da))
 	park(ci, start + Vector2(-fwd.y, fwd.x) * 80.0)   # Ziel erst einmal weit seitab
+	# ---------------- T231: Vergleichswert zu Fuss - dieselbe Haltezeit (0,6 s) mit demselben Eingabeweg
+	p.place_at(start.x, start.y)
+	hand.select(&"bow")
+	await wait_s(0.6)   # Modell hebt sich (STOW_S)
+	await look(Vector3(fwd.x, 0.18, fwd.y).normalized())
+	mouse(MOUSE_BUTTON_LEFT, true)
+	var held_foot := await wait_s(0.6)
+	var frac_foot := bow.draw_frac()
+	mouse(MOUSE_BUTTON_LEFT, false)
+	await wait_s(1.5)   # Pfeil landet
+	print("METRIC Spannen zu Fuss: linke Taste %.2f s -> drawing-Spannung %.2f" % [held_foot, frac_foot])
 	hand.select(&"")
 	var up := await mount(start, da)
 	check("im Sattel", up, "riding_pony %d" % p.riding_pony)
@@ -179,8 +194,10 @@ func _initialize() -> void:
 	var held := await wait_s(0.6)
 	var drawing := bow.drawing
 	var frac := bow.draw_frac()
+	var dev := absf(frac - frac_foot) / maxf(frac_foot, 1e-6) * 100.0
 	print("METRIC Spannen im Sattel: linke Taste %.2f s -> drawing %s, Spannung %.2f" % [held, str(drawing), frac])
-	check("Im Sattel, Bogen, linke Taste 0,6 s: drawing true, Spannung >= 0,5", drawing and frac >= 0.5 - 1e-6, "%s, %.2f" % [str(drawing), frac])
+	print(("METRIC Spannung im Sattel %.2f gegen %.2f zu Fuss (%.1f %%)" % [frac, frac_foot, dev]).replace(".", ","))
+	check("Im Sattel, Bogen, linke Taste 0,6 s: drawing true, Spannung wie zu Fuss (<= 2 % Abweichung, T231)", drawing and frac_foot > 0.0 and dev <= 2.0, "%.2f / %.2f (%.1f %%)" % [frac, frac_foot, dev])
 
 	# ---------------- Loslassen: Pfeil >= 20 m in 1 s (Ziel nicht in der Bahn)
 	mouse(MOUSE_BUTTON_LEFT, false)
@@ -195,6 +212,19 @@ func _initialize() -> void:
 			d1 = (bow.log.back()["pos"] as Vector3).distance_to(s0)
 	print("METRIC Schuss vom Pony: %d Pfeil(e), Strecke nach 1 s %.1f m, Einschlaege %s" % [shots.size(), d1, str(bow.log.map(func(e): return e["what"]))])
 	check("Loslassen schiesst: 1 Pfeil, >= 20 m in 1 s", shots.size() == 1 and d1 >= 20.0, "%d, %.1f m" % [shots.size(), d1])
+
+	# ---------------- T231: Steigung im Sattel - eine Spannung, gelesen bei 0,3 s und bei 0,9 s
+	await wait_s(0.5)
+	await look(Vector3(fwd.x, 0.18, fwd.y).normalized())
+	mouse(MOUSE_BUTTON_LEFT, true)
+	var t03 := await wait_s(0.3)
+	var f03 := bow.draw_frac()
+	var t09 := t03 + await wait_s(0.6)
+	var f09 := bow.draw_frac()
+	mouse(MOUSE_BUTTON_LEFT, false)
+	await wait_s(1.5)
+	print(("METRIC Zuwachs 0,3 s -> 0,9 s: %.2f -> %.2f = %.2f (gehalten %.2f s / %.2f s)" % [f03, f09, f09 - f03, t03, t09]).replace(".", ","))
+	check("Zuwachs 0,3 s -> 0,9 s >= 0,4 (im Sattel, T231)", f09 - f03 >= 0.4, "%.2f" % (f09 - f03))
 
 	# ---------------- Treffer auf ein Ziel 15 m voraus
 	var tgt := Vector2(p.global_position.x, p.global_position.z) + fwd * 15.0
@@ -280,9 +310,10 @@ func _initialize() -> void:
 	shots.clear()
 	var any_draw := false
 	mouse(MOUSE_BUTTON_LEFT, true)
-	var t0 := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t0 < 3000:
+	var t3 := 0.0
+	while t3 < 3.0 - 1e-6:
 		await process_frame
+		t3 += root.get_process_delta_time()
 		any_draw = any_draw or bow.drawing
 	mouse(MOUSE_BUTTON_LEFT, false)
 	await wait_s(0.3)

@@ -9302,3 +9302,21 @@ zufällig genau 0,50 — eine Prüfung, die an der Schwelle klebt, sagt nichts.
 **Abnahme:** `tools/pony_bow_check.sh` rc=0 mit
 `Spannung im Sattel 0,42 gegen 0,42 zu Fuss (0,0 %)` und `Zuwachs 0,3 s -> 0,9 s >= 0,4`;
 Gegenprobe: mit absichtlich halber Spannrate im Sattel **rot**.
+
+### T231 — erledigt (30.11.2026)
+
+- `pony_bow_check`: Vergleichswert zu Fuss vor dem Aufsitzen, gleicher Eingabeweg (Bogen, Blick 10 Grad hoch,
+  linke Taste 0,6 s). Im Sattel dieselbe Haltezeit, Abweichung <= 2 %. Dazu eine Spannung im Sattel, gelesen bei 0,3 s
+  und 0,9 s: Zuwachs >= 0,4. Der Rest der Pruefung ist unveraendert.
+- **Ursache des Rauschens:** `wait_s` wartete nach der Wanduhr. Unter Last schwanken die Bildlaengen, deshalb hingen
+  die Werte an der Last: Dennis 0,42, Claude 0,50, ein Lauf hier 0,49 zu Fuss gegen 0,50 im Sattel (3,9 % bei derselben
+  Rate). Jetzt startet das .sh mit `--fixed-fps 60` (jedes Bild genau 1/60 s), und `wait_s` zaehlt Spielzeit. Gleiche
+  Haltezeit heisst damit wirklich gleich, und alle uebrigen Faelle sehen dieselben Zeiten wie vorher.
+
+| `tools/pony_bow_check.sh` | neu | Gegenprobe: halbe Spannrate im Sattel |
+|---|---|---|
+| Spannung 0,6 s | `Spannung im Sattel 0,50 gegen 0,50 zu Fuss (0,0 %)` | 0,25 gegen 0,50 (**50,0 %**, rot) |
+| Zuwachs 0,3 s -> 0,9 s | 0,25 -> 0,75 = **0,50** (>= 0,4) | 0,12 -> 0,38 = **0,25** (rot) |
+| uebrige Faelle | gruen (Pfeil 22,5 m, Treffer -1,5, W 5,53 m, Absitzen 0 Pfeile, Axt 0, Schild 0, eigenes Pony nicht getroffen) | Pfeil 19,3 m (rot) |
+
+Neu rc=0, Gegenprobe rc=1 mit 3 Fehlern.
