@@ -8845,3 +8845,40 @@ Grenzen: Kreaturen gehen auf dem Gelaende; ein Boden mehr als 0,3 m ueber dem Ge
 die sie nicht nehmen - ein Haus am Hang ist dann auch durch die offene Tuer zu. Im Hub gilt als Boden die Unterkante des
 Modulstapels; lokal das Gelaende (am Hang koennen Hub und Einzelspiel um diese Stufe abweichen).
 Bestehende Pruefungen: siehe Commit.
+
+
+## T224 — Treffer durch Pfeil macht Feind (Dennis, 30.11.2026)
+
+Dennis: „**Werden Gegner von einem Pfeil getroffen, sollten sie immer zum Angriff
+übergehen, selbst wenn sie eigentlich out of range sind.**"
+
+Stand im Code: Nahkampf weckt (`creatures.gd:hit()` setzt für Wächter `aggro`), der
+**Pfeil tut es nicht** — `arrow_hit()` zieht nur Lebenspunkte ab. Wächter hängen an
+`G_AGGRO_R = 40 m` um ihre Ruine, Wolf/Steinläufer an ihrer Sichtweite. Ein Schuss von
+60 m bleibt deshalb folgenlos.
+
+- **Jeder Treffer** (Pfeil, egal welche Art, auch der Wurfstein-Treffer am Riesen) macht
+  die Kreatur **feindlich gegen den Schützen** — unabhängig von Sicht- und Revierradius.
+- Wächter: **die ganze Gruppe** erwacht, wie beim Nahkampf.
+- **Gedächtnis statt Allwissen:** Sie läuft zur **Einschlagstelle** (letzte bekannte
+  Position des Schützen). Sieht sie ihn dort nicht, sucht sie **≤ 8 s** und geht dann
+  zurück — kein Sprint über die halbe Insel.
+- **Leine bleibt:** Ein Wächter verfolgt weiterhin nur bis zu seiner Reviergrenze
+  (T201-Verhalten), ein Wolf bis zu seiner Heimkehr-Regel. „Immer angreifen" heißt
+  **nicht** „unbegrenzt".
+- **Wände gelten** (T223): auch ein gereizter Gegner läuft um die Wand, nicht durch.
+- Gilt **lokal und im Hub** (im Hub führt der Hub die Lebenspunkte; er muss den Reiz
+  mitbekommen).
+
+**Abnahme** `tools/arrow_aggro_check.sh`:
+- Schuss aus **60 m** auf Wächter, Wolf und Steinläufer: binnen **0,5 s** Zustand
+  `chase`, in **2 s ≥ 3 m** Weg **in Richtung Schütze** (Winkel ≤ 30°), Gegenprobe im
+  alten Stand **0,00 m**.
+- Zurückgelegte Strecke bis zum Aufgeben **≤ 60 m** (Leine hält), danach wieder
+  `return`/`patrol`, kein Stehenbleiben an der Grenze.
+- Schütze versteckt sich hinter dem Felsen: Kreatur erreicht die Einschlagstelle,
+  sucht **≤ 8 s**, gibt auf; zweiter Treffer **erfrischt** die Suche.
+- Wächtergruppe: nach einem Pfeil auf **einen** Wächter sind **alle** der Ruine wach
+  (Zählung, nicht Gefühl).
+- Haus dazwischen: 0 Eindringlinge, Treffer 0 (Wände halten auch gegen Zorn).
+- Koop: beide Clients gleicher Zustand, Positionen **≤ 0,05 m**.
