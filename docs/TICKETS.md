@@ -8959,3 +8959,38 @@ senkrechte Bewegung erreicht `pitch` nie. Vor T217 war beides dieselbe Bewegung.
   200 px waagerecht: Kamera **≥ 20°**, Flugrichtung **0,0°** (T217 unverändert).
 - Am Boden: 200 px senkrecht → **≥ 10°** (Regression).
 - Gegenprobe im Stand 2915: Flug + 200 px senkrecht → **0,00°** (rot).
+
+
+## T226 — Flugdrache: Geist zeigt die alte Form, nach dem Bau ist nichts zu sehen (Dennis, 30.11.2026)
+
+Dennis: „**Das Bauen des Flugdrachens hat noch die alte Form — und nach dem Bau sieht
+man den Drachen nicht.**"
+
+Zwei Ursachen im Code:
+1. Der Bau-Geist zeigt die **Rezept-Quader** (`recipes.gd:301`: Brett 3,2 × 0,1 × 1,4
+   plus Mast) — das ist der alte, flache Drachen. Das T170-Delta (Spannweite 3,2 m,
+   Länge 2,4 m, Kiel und Seitenflosse) wird nur beim Fliegen und bei den liegenden
+   Drachen benutzt (`Glider.build_model()`).
+2. `carry_item` schickt den Drachen **still ins Gepäck** (`builder.gd:679`), ohne dass
+   in der Welt etwas erscheint. Beim Boot sieht man dagegen, was man gebaut hat.
+
+- **Der Geist zeigt den echten Drachen:** dasselbe `build_model()` wie im Flug, halb-
+  durchsichtig, grün wenn baubar, rot wenn nicht (Fläche = Aufsicht, Nase nach vorn).
+- **Nach dem Bau liegt er sichtbar vor dem Spieler** (als liegender Drache wie in
+  `respawn_drops()`), in **≤ 3 m** Abstand, auf dem Boden, Nase vom Spieler weg.
+  Er geht **nicht zusätzlich** ins Gepäck — aufnehmen mit Shift+E (T173).
+- Meldung: „Flugdrachen liegt vor dir — Shift+E nimmt ihn auf".
+- **Nur einer:** liegt schon einer in der Nähe oder trägt der Spieler einen, bleibt es
+  bei „Du hast schon einen Flugdrachen".
+- Gilt auch nach Segmentwechsel/Spielstand (der liegende Drache ist da, wo er abgelegt
+  wurde).
+
+**Abnahme** `tools/glider_build_check.sh`:
+- Geist bei Zielpunkt: Knoten `DeltaWing` vorhanden, Spannweite **3,20 m ± 0,05**,
+  Länge **2,40 m ± 0,05**, **0** Quader des alten Bretts (Box 3,2 × 0,1 × 1,4).
+- Bauen: binnen **0,5 s** ein liegender Drache in **≤ 3 m**, Bildfläche **≥ 3000 px**
+  im Sichtfeld (nicht unsichtbar), Gepäckzähler `drachen` **0** (nicht doppelt).
+- Shift+E in Reichweite: Drache im Gepäck, liegender verschwindet (0 Reste).
+- Zweiter Bauversuch bei getragenem Drachen: abgelehnt, **0** zusätzliche Drachen.
+- Gegenprobe im Stand 2915: Geist **0** Delta-Knoten (alter Quader), nach dem Bau
+  **0** sichtbare Fläche.
