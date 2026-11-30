@@ -17,6 +17,14 @@ Sitzungen** gedacht: es ersetzt das Mitschleppen der ganzen Historie.
   (`tools/xxx_check.sh rc=0`).
 - Nie `git push --force`, nie auf fremden Branches arbeiten.
 
+## Erledigt heißt gepusht (Lehre aus Issue #11)
+Ein Ticket mit Hub-Anteil ist erst erledigt, wenn **beide** Repos auf GitHub stehen
+(`procworld` **und** `procworld-server`), und der Erledigt-Eintrag nennt die
+Server-Commit-ID. Sonst prüft der nächste Leser gegen einen Stand, in dem der
+Hub-Teil fehlt (Issue #11: `seg_modules.py`, `t206/t209_test.py` und
+`modules.json` mit 49 Modulen fehlten auf GitHub, obwohl die Tickets sie als
+erledigt führten).
+
 ## Tickets schreiben (Lehre aus drei Fehlern am 29.11.)
 
 Zahlen, Kategorien und Freischaltungen **nie aus dem Kopf** ins Ticket schreiben — immer an
