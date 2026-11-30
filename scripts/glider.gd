@@ -133,14 +133,59 @@ func respawn_drops() -> void:
 		_spawn_drop(g)
 
 func _spawn_drop(pos: Vector3) -> void:
-	var n := Node3D.new()
+	var n := drop_node()
 	n.name = "GliderDrop"
-	var m := build_model()
-	m.position = Vector3(0, BAR_DROP + 0.04, 0)   # T170: liegt auf dem Steuerbuegel (wie ein abgestellter Drachen)
-	n.add_child(m)
 	n.position = pos
+	n.rotation.y = pois.glider_yaw_of(pos) if pois != null else 0.0   # T226: gebaute Drachen liegen mit der Nase vom Spieler weg
 	add_child(n)
 	_drops.append(n)
+
+## Liegender Drachen (T170: auf dem Steuerbuegel abgestellt). T226: derselbe Knoten ist der Bau-Geist (tint mit Alpha < 1: halbdurchsichtig einfarbig).
+static func drop_node(tint := Color(0, 0, 0, 0)) -> Node3D:
+	var n := Node3D.new()
+	var m := build_model()
+	m.position = Vector3(0, BAR_DROP + 0.04, 0)
+	n.add_child(m)
+	if tint.a > 0.0:
+		var gm := StandardMaterial3D.new()
+		gm.albedo_color = tint
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		gm.roughness = 0.9
+		for mi in m.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).material_override = gm
+	return n
+
+# ---------------------------------------------------------------- T226: nach dem Bau liegt der Drachen vor dem Spieler
+
+const BUILD_AHEAD := 2.0   ## T226: so weit vor dem Spieler (<= 3 m) liegt der frisch gebaute Drachen
+const BUILD_NEAR_R := 30.0   ## T226: liegt schon einer so nah, wird kein zweiter gebaut ("nur einer")
+const BUILT_MSG := "Flugdrachen liegt vor dir — Shift+E nimmt ihn auf"
+
+## Wohin ein gebauter Drachen kaeme: {pos, yaw} oder {msg} (Grund der Ablehnung). Nase vom Spieler weg (yaw = Blickrichtung).
+func build_spot() -> Dictionary:
+	if player == null or terrain == null:
+		return {"msg": "Kein Platz"}
+	var p := player.global_position
+	if inventory != null and inventory.count(ITEM) > 0:
+		return {"msg": "Du hast schon einen Flugdrachen"}
+	for d in _drops:
+		if Vector2(d.position.x - p.x, d.position.z - p.z).length() <= BUILD_NEAR_R:
+			return {"msg": "Du hast schon einen Flugdrachen"}
+	var fwd := Vector2(-sin(player.yaw), -cos(player.yaw))
+	var x := p.x + fwd.x * BUILD_AHEAD
+	var z := p.z + fwd.y * BUILD_AHEAD
+	if terrain.above_water_at(x, z) < 0.05:
+		return {"msg": "Hier nicht auslegbar"}
+	return {"pos": Vector3(x, terrain.height_at(x, z), z), "yaw": player.yaw}
+
+## Der Bau ist bezahlt: Drachen sichtbar ablegen (nicht ins Gepaeck), Meldung.
+func place_built(pos: Vector3, yaw: float) -> void:
+	pois.glider_drops.append(pos)
+	if yaw != 0.0:
+		pois.glider_yaw[pos] = yaw
+	_spawn_drop(pos)
+	notice.emit(BUILT_MSG)
 
 # ---------------------------------------------------------------- T170: Deltafluegel
 

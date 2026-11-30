@@ -8996,6 +8996,40 @@ Zwei Ursachen im Code:
   **0** sichtbare Fläche.
 
 
+### T226 — erledigt (30.11.2026): Geist = echter Deltafluegel, gebauter Drachen liegt sichtbar vor dir
+
+- Geist: `Builder._process` baut fuer den Flugdrachen `Glider.drop_node(Farbe)` statt der Rezept-Quader -
+  derselbe Knoten wie der liegende Drachen (`build_model()` auf dem Steuerbuegel), einfarbig halbdurchsichtig
+  gruen/rot, Nase in Blickrichtung.
+- Bau: `_plan` holt den Platz von `Glider.build_spot()` (2,0 m vor dem Spieler, Boden, Nase = Blickrichtung;
+  abgelehnt bei Wasser, bei getragenem Drachen und bei einem liegenden in <= 30 m: „Du hast schon einen
+  Flugdrachen"). `place` meldet `carry_built`, die Welt legt ihn per `Glider.place_built` hin, Meldung
+  „Flugdrachen liegt vor dir — Shift+E nimmt ihn auf". Kein Eintrag ins Gepaeck.
+- Spielstand/Segment: liegende Drachen tragen die Drehung als 4. Wert (`[x, y, z, yaw]`); alte Eintraege
+  mit 3 Werten lesen sich wie bisher (Drehung 0). Der Hub kennt liegende Drachen nicht (unveraendert).
+
+`tools/glider_build_check.sh` (B, Linksklick, Shift+E ueber die Eingabe; Bildflaeche in eigenem SubViewport
+mit der Spielerkamera, ohne HUD; Probe-Kasten 14 872 px):
+
+| Fall | neu | Stand 2915 (66bed67) |
+|---|---|---|
+| Geist: DeltaWing / Spannweite / Laenge | ja / 3,20 m / 2,40 m | **nein** (rot) |
+| Geist: Quader des alten Bretts | 0 | **1** (rot) |
+| Bau: liegend nach / Abstand | 1 nach 0,00 s / 2,00 m | **0** (rot) |
+| Bau: Bildflaeche im Sichtfeld | 62 056 px | **0 px** (rot) |
+| Gepaeck `drachen` nach dem Bau | 0 | **1** (rot) |
+| Nase vom Spieler weg (cos) | 1,000 | – |
+| Meldung | „Flugdrachen liegt vor dir — Shift+E nimmt ihn auf" | keine (rot) |
+| Grenzfall: zweiter Bau, einer liegt 2 m weit | abgelehnt, 0 zusaetzlich | (lag im Gepaeck: abgelehnt) |
+| Spielstand: Ort / Drehung | gleich / 0,700 -> 0,700 rad | – |
+| Shift+E | Gepaeck 1, 0 Reste | Gepaeck 1 |
+| zweiter Bau, Drachen getragen | abgelehnt, 0 zusaetzlich | abgelehnt |
+
+Gegenprobe 7 Fehler, neu 0. `tools/glider_check.sh` angepasst (Bau: liegt vor dem Spieler, Gepaeck 0;
+danach aufgenommen fuer die Folgeschritte) und gruen. tests/run_tests.gd TESTS OK.
+`glider_control_check` bleibt im Fall „Landung normal" rot wie schon auf master (nicht T226).
+
+
 ## T227 — Bogen vom Pony aus (Dennis, 30.11.2026)
 
 Dennis: „**Können wir den Bogen auf dem Pony aktivieren? Dass man vom Pony aus

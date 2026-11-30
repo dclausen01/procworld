@@ -20,6 +20,9 @@ const FLUSH := 4.0  # Modulbreite: angrenzende Böden haben genau diesen Mittena
 signal piece_placed(id: StringName, uid: int)
 signal door_toggled(uid: int, open: bool)
 signal vehicle_placed(id: StringName, uid: int, pos: Vector3, rot: int)   ## T74: Boot abgesetzt
+signal carry_built(id: StringName, pos: Vector3, yaw: float)   ## T226: Gepaeckstueck (Flugdrachen) gebaut: liegt sichtbar an pos, Nase nach yaw
+## T226: Callable() -> {pos, yaw} oder {msg}: wohin ein gebautes Gepaeckstueck kommt (Welt: Glider.build_spot). Ohne: altes Verhalten (still ins Gepaeck).
+var carry_spot := Callable()
 signal footprint_changed(dirty: Rect2)   ## T43: Grundflaeche gebauter Boeden geaendert (dirty = betroffener xz-Bereich); Gras/Blumen ziehen nach
 signal notice(text: String)   ## kurze Rueckmeldung ausserhalb des Baumodus (z. B. "Tuer klemmt")
 
@@ -676,9 +679,12 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 		_erase(rid)
 	for m: StringName in r["cost"]:
 		inventory.items[m] = inventory.count(m) - r["cost"][m]
-	if r.has("carry_item"):   # T140: ins Gepaeck statt in die Welt
-		inventory.items[r["carry_item"]] = 1
+	if r.has("carry_item"):
 		message = ""
+		if plan.has("yaw"):   # T226: sichtbar vor den Spieler legen, NICHT zusaetzlich ins Gepaeck
+			carry_built.emit(id, plan["pos"], float(plan["yaw"]))
+			return 0
+		inventory.items[r["carry_item"]] = 1   # T140 (ohne Welt): ins Gepaeck
 		return 0
 	if r.get("vehicle", false):
 		var vuid := _next_uid   # T74: Boot: uid aus demselben Zaehler, aber kein Modul
@@ -799,6 +805,13 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 			plan["message"] = "Fehlt: " + _cost_text(miss_c)
 			return plan
 		plan["pos"] = aim
+		if carry_spot.is_valid():   # T226: liegt sichtbar vor dem Spieler; nur einer (auch kein liegender in der Naehe)
+			var cs: Dictionary = carry_spot.call()
+			if cs.has("msg"):
+				plan["message"] = cs["msg"]
+				return plan
+			plan["pos"] = cs["pos"]
+			plan["yaw"] = cs["yaw"]
 		plan["ok"] = true
 		return plan
 	if r.get("vehicle", false):
@@ -2628,12 +2641,16 @@ func _process(delta: float) -> void:
 	var key := "%s%s" % [target["id"], ok]
 	if _ghost == null or _ghost_key != key:
 		_clear_ghost()
-		_ghost = _make_node(r, Color(0.3, 0.9, 0.3) if ok else Color(0.95, 0.2, 0.2), 0.45)
+		var gc := Color(0.3, 0.9, 0.3) if ok else Color(0.95, 0.2, 0.2)
+		if r.get("carry_item", &"") == Glider.ITEM:   # T226: der echte Deltafluegel wie liegend, nicht die Rezept-Quader
+			_ghost = Glider.drop_node(Color(gc.r, gc.g, gc.b, 0.45))
+		else:
+			_ghost = _make_node(r, gc, 0.45)
 		_ghost_key = key
 		add_child(_ghost)
 	_ghost.visible = true
 	_ghost.position = s["pos"]
-	_ghost.rotation.y = s["rot"] * PI * 0.5
+	_ghost.rotation.y = float(s["yaw"]) if s.has("yaw") else (float(player.get("yaw")) if r.get("carry_item", &"") == Glider.ITEM and player != null else s["rot"] * PI * 0.5)
 
 ## Was der Geist bei Zielpunkt `aim` zeigt: {plan, snap}. Gesetzt wird genau `plan`
 ## (bzw. `snap`, wenn nicht setzbar) — Geist und gesetztes Modul teilen sich diese Quelle.

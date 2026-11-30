@@ -89,7 +89,11 @@ func _initialize() -> void:
 	w.pois.funde[&"verwitterter_plan"] = true
 	var rr: int = w.builder.place(&"glider", aim, 0)
 	print("METRIC gebaut_vorher %s nachher %s" % [str(before), str(inv.items)])
-	check("Bauen: Drachen im Gepaeck (kein Modul), genau 6 Holz / 4 Faser / 2 Harz abgezogen", rr >= 0 and inv.count(&"drachen") == 1 and inv.count(&"wood") == 4 and inv.count(&"fiber") == 6 and inv.count(&"resin") == 3 and w.builder.pieces.is_empty(), str(inv.items))
+	# T226: der gebaute Drachen liegt sichtbar vor dem Spieler (nicht im Gepaeck); fuer die Folgeschritte aufnehmen
+	var built_drops: int = w.glider._drops.size()
+	check("Bauen: Drachen liegt vor dem Spieler (kein Modul, Gepaeck 0), genau 6 Holz / 4 Faser / 2 Harz abgezogen", rr >= 0 and built_drops == 1 and inv.count(&"drachen") == 0 and inv.count(&"wood") == 4 and inv.count(&"fiber") == 6 and inv.count(&"resin") == 3 and w.builder.pieces.is_empty(), "%s, liegend %d" % [str(inv.items), built_drops])
+	if built_drops == 1:
+		w.glider.try_pick(w.glider._drops[0].position)
 	var rr2: int = w.builder.place(&"glider", aim, 0)
 	check("nur ein Drachen zugleich ('Du hast schon einen'), nichts abgezogen", rr2 < 0 and inv.count(&"wood") == 4 and "schon einen" in w.builder.message, w.builder.message)
 	w.builder.active = false

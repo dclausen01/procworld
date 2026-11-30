@@ -631,7 +631,7 @@ func segment_restore(st: Dictionary) -> void:
 		if not pois._site(StringName(id)).is_empty():
 			pois.discovered_ids[StringName(id)] = true
 	for g in st.get("gliders", []):
-		pois.glider_drops.append(Vector3(float(g[0]), float(g[1]), float(g[2])))
+		pois.add_glider_entry(g)
 	glider.respawn_drops()
 	_wake_guards_now()
 	_apply_terrain_clip()
@@ -930,6 +930,8 @@ func _setup_summit() -> void:
 	glider.setup(_hud_layer)
 	glider.notice.connect(_toast)
 	glider.crashed.connect(_on_faint)
+	builder.carry_spot = glider.build_spot   # T226: gebauter Drachen liegt sichtbar vor dem Spieler
+	builder.carry_built.connect(func(_id, pos, yaw): glider.place_built(pos, yaw))
 	ui.waystone = waystone   # T187: Heimkehr im Gepaeck
 	ui.water_skin = water_skin   # T191: Wasserschlauch, Eintopf, Verarbeiten
 	ui.glider = glider   # T173: Gepaeck im Tab-Menue   # Absturz = Ohnmacht wie sonst, der Drachen bleibt an der Stelle, kein Materialverlust
