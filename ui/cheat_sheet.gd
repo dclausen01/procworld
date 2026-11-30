@@ -11,7 +11,7 @@ extends CanvasLayer
 ## Fehlt etwas, wird der Test rot und nennt es. Die Tafel veraltet so nicht stillschweigend.
 
 const KEYS := [
-	{"keys": "W A S D", "text": "Gehen (Pony: A/D lenkt, W reitet); an der Leiter: W hinauf, S hinab, oben auf der Decke S steigt ein", "codes": ["KEY_W", "KEY_A", "KEY_S", "KEY_D"]},
+	{"keys": "W A S D", "text": "Gehen (Pony: A/D lenkt, W reitet, Bogen im Sattel moeglich); an der Leiter: W hinauf, S hinab, oben auf der Decke S steigt ein", "codes": ["KEY_W", "KEY_A", "KEY_S", "KEY_D"]},
 	{"keys": "Shift", "text": "Rennen (mit Schild nicht moeglich)", "codes": ["KEY_SHIFT"]},
 	{"keys": "Leertaste", "text": "Springen; an der Leiter: loslassen", "codes": ["KEY_SPACE"]},
 	{"keys": "E", "text": "Benutzt, was im Fadenkreuz steht (der Hinweis darunter sagt was): ernten, Fundstueck oder Beute nehmen, Tuer, Boot, Pony fuettern, Bienenkorb, Wasser schoepfen am See/Brunnen/Zisterne (Schlauch fasst 3; eine Zisterne bis 8 m neben dem Brunnen fuellt bei Regen dessen Vorrat, bis 6); im Sattel/Boot: absteigen", "codes": ["KEY_E"]},
@@ -89,6 +89,7 @@ const MESSAGES := [
 	{"match": "Pony gefuettert", "text": "Zaehler der Gaben; ab fuenf Gaben und genug Zutraulichkeit kannst du aufsteigen."},
 	{"match": "Das Pony traut dir noch nicht", "text": "Ruhig in der Naehe bleiben: nach etwa 15 s ist das Pony zahm (fuer immer). Reiten geht, wenn es einmal 5 Gaben (Flachs) bekommen hat."},
 	{"match": "Das Pony braucht erst einen Flachs", "text": "Der Futterzaehler sinkt um 1 je 10 Minuten; Aufsteigen geht ab 3. Ein bis zwei Flachs genuegen - keine neue Fuenf-Runde."},
+	{"match": "Im Sattel nur der Bogen", "text": "Auf dem Pony bleiben Axt und Schild weggepackt; Q waehlt den Bogen (wenn du einen hast) - spannen, zielen und schiessen gehen auch im Ritt."},
 	{"match": "Das Pony ist erschrocken", "text": "Nach einem Werkzeugtreffer haelt auch ein zahmes Pony 60 s Abstand. Es bleibt zahm."},
 	{"match": "Aufgestiegen", "text": "Du reitest; E steigt ab."},
 	{"match": "Hier gibt es kein Wasser", "text": "Wasser gibt es am See (auch zugefroren), am Brunnen oder an der Zisterne - nicht im Meer. Verarbeitet wird es im Tab-Menue unter Verarbeiten."},

@@ -793,8 +793,9 @@ func _dismount_request() -> void:
 	else:
 		_end_ride()
 
+## T227: die Hand ist nicht mehr gesperrt - sie packt im Sattel selbst alles ausser dem Bogen weg (HandTool.advance), Schild sperrt set_shield.
 func _set_ride_blocks(on: bool) -> void:
-	for n in [gathering, builder, pois, hand, summit, windstone]:
+	for n in [gathering, builder, pois, summit, windstone]:
 		if n != null:
 			n.blocked = on or player.ui_blocked
 

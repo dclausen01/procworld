@@ -217,7 +217,10 @@ func _hit_test(p0: Vector3, p1: Vector3, skip: int = -1) -> Dictionary:
 					best_u = sd[1]
 					best = {"what": "creature", "i": i, "pos": p0.lerp(p1, sd[1])}
 	if ponies != null:
+		var own_pony: int = int(player.get("riding_pony")) if player != null and player.get("riding_pony") != null else -1
 		for i in ponies.list.size():
+			if i == own_pony:
+				continue   # T227: das eigene Reittier trifft der Reiter nicht
 			var c2: Vector3 = (ponies.list[i]["pos"] as Vector3) + Vector3(0, Ponies.MID_H, 0)
 			var sd2 := _seg_dist(p0, p1, c2)
 			if sd2[0] <= 0.6 and sd2[1] < best_u:

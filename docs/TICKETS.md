@@ -9059,3 +9059,31 @@ Kommentar sagt es selbst: „im Sattel sind die Werkzeuge weggepackt wie beim Sc
 - Axt im Sattel: weiterhin **0** Hiebe (Gegenprobe, dass nicht alles freigegeben ist).
 - Schild im Sattel: weiterhin gesperrt (0 hoch).
 - Gegenprobe im Stand 2915: `drawing` bleibt **false**, **0** Pfeile in 3 s.
+
+### T227 — erledigt (30.11.2026): Bogen im Sattel
+
+- `HandTool.advance`: im Sattel wird nur noch weggepackt, was **nicht** der Bogen ist (vorher alles, wie beim
+  Schwimmen). Q waehlt im Sattel zwischen Bogen und leerer Hand („Im Sattel nur der Bogen", wenn keiner da ist).
+  Wechselt der Sattelzustand (Auf- oder Absitzen), endet eine laufende Spannung ohne Schuss.
+- `World._set_ride_blocks` sperrt die Hand nicht mehr pauschal - die Axt ist weggepackt (leere Hand: kein Hieb),
+  das Schild sperrt `set_shield` im Sattel wie bisher (T132 bleibt).
+- `Bow._hit_test`: das eigene Reittier wird uebersprungen (Pfeil startet an der Kamera des Reiters).
+- Spickzettel: „Gehen (Pony: A/D lenkt, W reitet, Bogen im Sattel moeglich)" plus Erklaerung der neuen Meldung.
+
+`tools/pony_bow_check.sh` (kopflos, Echtzeit; Q, linke/rechte Maustaste, W, E ueber die Eingabe; Ausweichen aus):
+
+| Fall | neu | Stand 2915 (66bed67) |
+|---|---|---|
+| Q im Sattel: Bogen in der Hand, Modell sichtbar | ja (Wegpack-Phase 0,00) | **nein** (rot) |
+| linke Taste 0,6 s: drawing / Spannung | true / 0,50 | **false / 0,00** (rot) |
+| Loslassen: Pfeil nach 1 s | 1 Pfeil, 22,3 m | **0 Pfeile** (rot) |
+| Ziel 15 m voraus | Treffer 1, Leben 6,0 -> 4,5 (erwartet -1,5) | **0** (rot) |
+| W waehrend des Spannens | 5,53 m in 1 s, Spannung bleibt (1,00) | 5,53 m, **kein Spannen** (rot) |
+| Absitzen mitten im Spannen | 0 Pfeile, drawing false | (spannte nie, rot) |
+| Axt im Sattel, 3 Klicks | 0 Hiebe | 0 Hiebe |
+| Schild im Sattel | 0 hoch | 0 hoch |
+| 3 s linke Taste im Sattel | spannt, 1 Pfeil | **drawing false, 0 Pfeile** (rot) |
+| Grenzfall: steil nach unten (-75 Grad) | Einschlag Boden | ohne Ueberspringen: **trifft das eigene Pony** |
+
+Gegenprobe 7 Fehler, neu 0. Angepasst: `pony_ride_check` (statt „Hand gesperrt": Hieb im Sattel wirkungslos) rc=0,
+`cheat_sheet_check` rc=0, `bow_check` (Godot-Teil) 19/19, tests/run_tests.gd TESTS OK.

@@ -62,7 +62,8 @@ const STOW_S := 0.3
 const STOW_DROP := 0.55   ## so weit sinkt das Ansichtsmodell beim Wegstecken (m)
 var player: PlayerController
 var stowed: StringName = &""
-var swimming_now := false
+var swimming_now := false   ## Hand weggepackt (Wasser; Sattel ausser mit dem Bogen)
+var saddle_now := false     ## T227: im Sattel (Pony)
 var _stow_phase := 0.0
 var _lantern: Node3D
 var _lantern_light: OmniLight3D
@@ -91,6 +92,12 @@ func current_name() -> String:
 ## Naechstes Werkzeug im Handplatz: leer, dann die hergestellten in ORDER, dann wieder leer.
 ## T62: Die Fackel gibt es nur als ein Rezept: beim ersten Q wird sie dazu hergestellt (Kosten des Rezepts `torch`), falls moeglich.
 func cycle() -> StringName:
+	if saddle_now:   # T227: im Sattel nur der Bogen (Axt und Schild bleiben weggepackt, T132)
+		if not owned.has(&"bow"):
+			notice.emit("Im Sattel nur der Bogen")
+			return current
+		select(&"" if current == &"bow" else &"bow")
+		return current
 	if swimming_now:
 		notice.emit("Im Wasser bleibt die Hand leer")
 		return current
@@ -252,7 +259,13 @@ func advance(dt: float) -> void:
 	if bow != null and bow.drawing and (current != &"bow" or blocked):
 		bow.cancel()   # T152: weggesteckt (Wasser, Sattel) oder Dialog: kein Spannen
 	if player != null:
-		update_water(player.swimming or (player.get("riding_pony") != null and player.riding_pony >= 0), dt)   # T132: im Sattel sind die Werkzeuge weggepackt wie beim Schwimmen
+		var riding: bool = player.get("riding_pony") != null and player.riding_pony >= 0
+		if riding != saddle_now:
+			saddle_now = riding
+			if bow != null:
+				bow.cancel()   # T227: Auf-/Absitzen beendet eine laufende Spannung ohne Schuss
+		# T132: im Sattel sind die Werkzeuge weggepackt wie beim Schwimmen - T227: ausser dem Bogen (spannen, zielen, schiessen vom Pony)
+		update_water(player.swimming or (riding and current != &"bow"), dt)
 	if _swing_t >= 0.0:
 		_swing_t += dt
 		if _strike and not _struck and _swing_t >= SWING_S * 0.5:
