@@ -43,6 +43,7 @@ const BODY_RADIUS := 0.3
 const STEP_UP := 0.6
 const STAIR_DESCENT := 1.5    ## T184: hoechste Sinkgeschwindigkeit ueber einer Treppe (m/s)
 const STAIR_STEP_MAX := 0.4   ## T184: ... und hoechstens so viel je Bild
+const GROUND_SNAP_MAX := 0.35 ## T220: Bodenhaftung (bergab am Boden bleiben) hoechstens so tief je Bild; tiefer ist eine Kante - man faellt
 const STAIR_GAP := 0.45       ## T184: Luft zwischen Treppe und Lochrand (0,4 m, ceiling_hole) zaehlt mit - sonst faellt man neben der Treppe durch
 const STAIR_WALK := 1.6       ## T184: waagerecht hoechstens so schnell, solange man ueber der Treppe noch absinkt (Neigung 3 m auf 3,6 m)
 var _stair_lag := 0.0         ## T184: so weit schwebt man gerade ueber der Treppe (Absinken laeuft)
@@ -452,14 +453,19 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 		on_ground = position.y <= floor_y + 0.001
 		# Bergab am Boden bleiben (Bodenhaftung), sonst hebt man an steilen Flanken ab.
 		if was_grounded and not jumped:
-			position.y = floor_y
-			on_ground = true
 			# T184: ueber einer Treppe (auch durch ein Treppenloch) nicht abrasten/fallen, sondern hinuntergehen: hoechstens STAIR_DESCENT m/s und
 			# STAIR_STEP_MAX m je Bild; man bleibt "am Boden" (keine Fallgeschwindigkeit). Ohne Treppe darunter wie bisher.
 			_stair_lag = 0.0
-			if y_before - floor_y > 0.02 and builder != null and builder.stairs_under(position.x, position.z, y_before, BODY_RADIUS + STAIR_GAP):
-				position.y = maxf(floor_y, y_before - minf(STAIR_DESCENT * delta, STAIR_STEP_MAX))
-				_stair_lag = position.y - floor_y
+			var drop := y_before - floor_y
+			var stairs := drop > 0.02 and builder != null and builder.stairs_under(position.x, position.z, y_before, BODY_RADIUS + STAIR_GAP)
+			if drop > GROUND_SNAP_MAX and not stairs:
+				on_ground = false   # T220: Kante (Decke, Dach, Vorsprung) - fallen mit der Schwerkraft statt in einem Bild aufs Gelaende gesetzt zu werden
+			else:
+				position.y = floor_y
+				on_ground = true
+				if stairs:
+					position.y = maxf(floor_y, y_before - minf(STAIR_DESCENT * delta, STAIR_STEP_MAX))
+					_stair_lag = position.y - floor_y
 	if position.y < floor_y:
 		position.y = floor_y
 	if on_ground and velocity.y < 0.0:

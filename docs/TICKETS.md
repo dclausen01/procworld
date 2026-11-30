@@ -8721,6 +8721,40 @@ beim Verlassen der Decke direkt auf die Geländehöhe gesetzt, statt zu fallen.
 - Gegenprobe: heutiger Stand zeigt **≤ 2 Bilder** bis zum Boden (Sprung) — Zahl im Bericht.
 - Sprung von der Decke ins Freie: fällt bis zum Gelände, **eine** Landung, kein Zwischenlanden auf unsichtbaren Flächen.
 
+### T220 — erledigt (30.11.2026)
+
+- **Ursache** (Ticket): `player.gd` setzte bei Bodenhaftung hart `position.y = floor_y`, ohne Grenze fuer den
+  Hoehenunterschied.
+- **Fix:** Die Bodenhaftung greift nur noch bis `GROUND_SNAP_MAX` = **0,35 m je Bild**; tiefer ist eine Kante, man faellt
+  mit der Schwerkraft. Ueber einer Treppe gilt weiter T184.
+- **Hang bergab:** Fuer jeden begehbaren Hang (Gefaelle <= `MAX_SLOPE` 1,0, also 45 Grad) sind es im Sprint
+  (11,7 m/s mit Gangfaktor) hoechstens 0,195 m je Bild; man bleibt am Boden. Erst an Flanken ueber ~62 Grad, die man auch
+  nicht hinaufkommt, faellt man (gemessen: 0,36 m je Bild bei Gefaelle 1,85).
+- **Korrektur am Ticket:** Das Fenster 0,60..0,90 s fuer 2,6 m setzt 9,8 m/s^2 voraus (0,73 s). Das Spiel rechnet mit
+  `GRAVITY = 20` (`player.gd:15`, Sprung 1,23 m hoch); 2,6 m dauern damit 0,51 s. Die Schwerkraft bleibt (Auftrag:
+  „fallen mit Schwerkraft"). Die Pruefung misst gegen sqrt(2h/GRAVITY) +-0,05 s. Ein Wechsel auf 9,8 waere ein eigenes
+  Ticket: er verdoppelt die Sprunghoehe.
+
+`tools/fall_check.sh` (kopflos, Welt klein, Seed 1337, W ueber `Input.parse_input_event`, Schritte 1/60 s; zwei freie
+Decken, die untere 2,60 m tiefer, Gelaende 6 m darunter):
+
+| Fall | neu | Stand 2916 (705c58e) |
+|---|---|---|
+| Ueber die Deckenkante: groesster Sprung je Bild | **0,167 m** | **2,600 m** (rot) |
+| Bilder bis zum Boden / Fallzeit 2,6 m | 30 / **0,500 s** (sqrt(2h/g) = 0,510 s) | **1 / 0,017 s** (rot) |
+| Endpunkt | Decke darunter 145,471 (Gelaende 139,47) | Decke darunter |
+| Ins Freie (8 m): Landungen / Ende | **1** Landung, 56 Bilder in der Luft, Gelaende +-0,000 | **0** Landungen, in einem Bild gesetzt (rot) |
+| Hang bergab im Sprint (begehbar, Gefaelle 0,95 auf 20 m) | 0 Bilder ohne Boden | 0 |
+
+Neu 0 Fehler, Gegenprobe 3 Fehler.
+
+- **Angepasst:** `stairs_check`. Seine Gegenprobe „ohne Treppe: > 1,0 m in einem Bild" war genau der T220-Fehler. Jetzt
+  heisst Fall: > 3,0 m/s und < 1,0 s bis unten; gemessen 11,0 m/s, 0,52 s. Die Treppe selbst ist unveraendert: 0,025 m
+  je Bild, 2,32 s.
+- **Gruen:** `stairs_check`, `tower_check`, `edge_walk_check`, `climb_check`, tests/run_tests.gd TESTS OK.
+- **Nicht ganz durchgelaufen:** `ladder_check` braucht laenger als 585 s und wurde abgebrochen; alle 9 bis dahin
+  erreichten Faelle waren gruen.
+
 ## T221 — Bauteil „Schießscharte" im Steinbereich (Dennis, 29.11.2026)
 
 Neues Bauteil für **Steinmauern und Turmwände**, wie das Rundbogen-Fenster (T204) gebaut,
