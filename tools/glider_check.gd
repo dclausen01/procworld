@@ -38,9 +38,16 @@ func begin_flight_at(pos: Vector3, yaw := 0.0) -> void:
 	p.start_glide()
 
 ## Drachen aus dem Gepaeck auslegen (Tab - Auslegen): Spieler auf pos, die erste von 8 Blickrichtungen, in der place_carried gelingt.
+## T217: Auslegen geht jetzt ueberall an Land - deshalb zuerst die Richtung mit dem groessten Gefaelle (eigene Rechnung, 1,5 .. 26,5 m voraus),
+## damit der Start danach nicht bergauf zeigt.
 func lay_ahead(pos: Vector3) -> bool:
 	var p: PlayerController = w.player
-	for k in 8:
+	var ks := range(8)
+	var fall := func(k: int) -> float:
+		var d := Vector2(-sin(TAU * k / 8.0), -cos(TAU * k / 8.0))
+		return w.terrain.height_at(pos.x + d.x * 1.5, pos.z + d.y * 1.5) - w.terrain.height_at(pos.x + d.x * 26.5, pos.z + d.y * 26.5)
+	ks.sort_custom(func(a, b): return fall.call(a) > fall.call(b))
+	for k in ks:
 		p.position = pos
 		p.yaw = TAU * k / 8.0
 		p.rotation.y = p.yaw
@@ -117,7 +124,7 @@ func _initialize() -> void:
 	var used: bool = w.glider.try_start()
 	check("Start vom Flachland (%.1f m ueber der Umgebung) am ausgelegten Drachen: 'Hang zu flach in Flugrichtung', er bleibt liegen; ohne liegenden Drachen tut E nichts" % h_flat, laid_flat and not none and used and not p.gliding and w.glider._drops.size() == 1 and Glider.TOO_FLAT in msgs, str(msgs))
 	w.glider.pick_index(0)   # den flachen wieder aufnehmen (Gepaeck 1)
-	# Am Gipfel selbst ist es in allen 8 Richtungen steiler als 25 Grad ("Hier nicht auslegbar"): naechster auslegbarer Platz am Gipfel (Spirale bis 60 m)
+	# Gipfel (T212: dort war Auslegen ueber 25 Grad gesperrt, daher die Spirale bis 60 m; seit T217 geht es am Gipfel selbst)
 	var laid_peak := false
 	var top := peak
 	for rad_t in range(0, 61, 3):

@@ -16,7 +16,6 @@ const RING_R := 30.0
 const WIND_DRIFT := 3.0        ## m/s Abdrift bei Windstaerke 1,0 (Stufe 3)
 const PICK_R := 3.0             ## T173: Shift+E nimmt einen liegenden Drachen bis 3 m auf
 const PLACE_AHEAD := 1.5        ## T173: Auslegen aus dem Gepaeck: so weit vor dem Spieler
-const PLACE_MAX_SLOPE := 0.4663 ## tan(25 Grad)
 const START_RUN := 25.0        ## T212: Gefaelle in Flugrichtung ueber so viele Meter ...
 const START_DROP := 4.0        ## T212: ... mindestens so tief, sonst "Hang zu flach in Flugrichtung"
 const START_LIFT := 1.5        ## T212: Start so hoch ueber dem Gelaende (vorher 0: der erste Flugschritt landete schon)
@@ -66,7 +65,7 @@ func drop_ahead(p: Vector3, heading: float) -> float:
 func can_start(p: Vector3, heading: float) -> bool:
 	return drop_ahead(p, heading) >= START_DROP
 
-const FLY_HINT := "Flug: Maus (Taste gedrueckt) oder A/D kurven, W/S oder Maus hoch/runter Tempo"
+const FLY_HINT := "Flug: Maus oder A/D kurven, Maus hoch/runter oder W/S Tempo, rechte Maustaste schaut"
 
 ## T207: E am ausgelegten (liegenden) Drachen startet - wie beim Boot: erst aus dem Gepaeck auslegen, dann los. Kein Start mehr aus dem Gepaeck.
 ## Naechster liegender Drache in PICK_R; gibt true, wenn E verbraucht wurde.
@@ -94,6 +93,7 @@ func start_from(i: int) -> bool:
 	pois.glider_drops.remove_at(i)
 	player.position = Vector3(at.x, terrain.height_at(at.x, at.z) + START_LIFT, at.z)
 	player.start_glide(START_GRACE)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED   # T217: die Maus steuert sofort, ohne vorherigen Klick (nach Esc blieb sie sonst frei)
 	notice.emit(FLY_HINT)
 	return true
 
@@ -316,16 +316,15 @@ func pick_index(i: int) -> bool:
 	notice.emit("Drachen aufgenommen (Tab: Gepaeck - Auslegen)")
 	return true
 
-## T173: Drachen aus dem Gepaeck 1,5 m vor dem Spieler auslegen (Tab-Menue). Nicht im Wasser und nicht an Haengen ueber 25 Grad.
+## T173: Drachen aus dem Gepaeck 1,5 m vor dem Spieler auslegen (Tab-Menue). Nur nicht im Wasser.
+## T217: keine Hanggrenze mehr (vorher 25 Grad) - gestartet wird gerade am Hang; ob es reicht, entscheidet can_start beim Start.
 func place_carried() -> bool:
 	if player == null or inventory.count(ITEM) <= 0 or player.gliding:
 		return false
 	var fwd := Vector2(-sin(player.yaw), -cos(player.yaw))
 	var x := player.global_position.x + fwd.x * PLACE_AHEAD
 	var z := player.global_position.z + fwd.y * PLACE_AHEAD
-	var gx := (terrain.height_at(x + 0.5, z) - terrain.height_at(x - 0.5, z))
-	var gz := (terrain.height_at(x, z + 0.5) - terrain.height_at(x, z - 0.5))
-	if terrain.above_water_at(x, z) < 0.05 or Vector2(gx, gz).length() > PLACE_MAX_SLOPE:
+	if terrain.above_water_at(x, z) < 0.05:
 		notice.emit("Hier nicht auslegbar")
 		return false
 	var pos := Vector3(x, terrain.height_at(x, z), z)

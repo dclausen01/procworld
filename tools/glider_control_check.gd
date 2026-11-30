@@ -91,7 +91,7 @@ func launch_spot() -> Vector3:
 			a.y = w.terrain.height_at(a.x, a.z)
 			var gx: float = w.terrain.height_at(a.x + 0.5, a.z) - w.terrain.height_at(a.x - 0.5, a.z)
 			var gz: float = w.terrain.height_at(a.x, a.z + 0.5) - w.terrain.height_at(a.x, a.z - 0.5)
-			if g.can_start(a, 0.0) and Vector2(gx, gz).length() <= Glider.PLACE_MAX_SLOPE * 0.8 and w.terrain.above_water_at(a.x, a.z) > 1.0:
+			if g.can_start(a, 0.0) and Vector2(gx, gz).length() <= 0.4663 * 0.8 and w.terrain.above_water_at(a.x, a.z) > 1.0:
 				return Vector3(q.x, h, q.y)
 	return Vector3.INF
 
@@ -200,9 +200,11 @@ func _initialize() -> void:
 	# freies Umschauen: Blick dreht, Flug nicht (ohne Steuer-Maus)
 	begin_flight_at(start)
 	var hF0 := p.glide_heading
+	p.glide_look = true   # T217: rechte Maustaste gehalten
 	p.yaw += 1.0
 	step(0.5, Vector2.ZERO)
 	var free_ok := absf(p.glide_heading - hF0) < 1e-6
+	p.glide_look = false
 	print("METRIC Maus: Richtungsaenderung 1 s Maus links 200 px/s %.4f rad gegen A %.4f rad (%.2f %%), Kamera folgt %s; Maus runter -> %.2f m/s, hoch -> %.2f m/s; Radius mit Maus %.2f m; freies Umschauen aendert den Flug nicht %s" % [dM, dA, (dM / dA - 1.0) * 100.0, str(cam_follows), v_down, v_up, radius, str(free_ok)])
 	check("Maus 200 px/s fuer 1 s dreht wie A (+-5 %), Kamera folgt der Flugrichtung", absf(dM / dA - 1.0) <= 0.05 and cam_follows, "%.4f / %.4f" % [dM, dA])
 	check("Maus runter -> Tempo Richtung GLIDE_FAST, hoch -> Richtung GLIDE_SLOW", v_down >= PlayerController.GLIDE_FAST - 0.01 and v_up <= PlayerController.GLIDE_SLOW + 0.01, "%.2f / %.2f" % [v_down, v_up])
@@ -217,6 +219,10 @@ func _initialize() -> void:
 		if not p.gliding:
 			break
 	var land_case := [g._drops.size() - n0, inv.count(Glider.ITEM)]
+	var prof := []
+	for dz in range(0, 130, 10):
+		prof.append("%d:%.1f" % [dz, w.terrain.height_at(land_at.x, land_at.z - dz)])
+	print("INFO DBG land_at %s gliding %s pos %s profil %s" % [str(land_at), str(p.gliding), str(p.position), " ".join(prof)])
 	var sea := Vector3(w.terrain.config.size_m * 0.5 - 20.0, w.terrain.water_level + 3.0, 0.0)
 	for k in 64:
 		var q: Vector2 = Vector2.from_angle(TAU * k / 64.0) * (w.terrain.config.size_m * 0.45)

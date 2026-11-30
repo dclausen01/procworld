@@ -46,6 +46,17 @@ const STAIR_STEP_MAX := 0.4   ## T184: ... und hoechstens so viel je Bild
 const STAIR_GAP := 0.45       ## T184: Luft zwischen Treppe und Lochrand (0,4 m, ceiling_hole) zaehlt mit - sonst faellt man neben der Treppe durch
 const STAIR_WALK := 1.6       ## T184: waagerecht hoechstens so schnell, solange man ueber der Treppe noch absinkt (Neigung 3 m auf 3,6 m)
 var _stair_lag := 0.0         ## T184: so weit schwebt man gerade ueber der Treppe (Absinken laeuft)
+## T216: Leiter. W klettert hinauf, S hinab (LADDER_SPEED), Leertaste laesst los. Einsteigen nur vom Boden aus (nicht in der Luft, nicht im Wasser,
+## nicht mit gespanntem Bogen); oben steigt man auf den Boden daneben, unten ab. Von oben: auf dem Obergeschoss an der Leiter S druecken.
+const LADDER_SPEED := 1.5
+const LADDER_REACH := 0.15    ## so weit (zusaetzlich zum Koerperradius) greift man nach der Leiter
+const LADDER_TOP_REACH := 0.9 ## von oben: so weit (zusaetzlich zum Koerperradius) darf man von der Leiter weg stehen
+const LADDER_GAP := 0.35      ## Abstand Koerpermitte - Leiterebene beim Klettern
+var on_ladder := -1           ## uid der Leiter, an der man haengt (-1 = keine)
+var _ladder_side := 1.0       ## Seite der Leiter (lokal +z = 1), auf der man klettert
+var _ladder_note_t := 0.0
+var _ladder_note_last := ""
+var bow: Object               ## T216: Bogen (world.gd), gespannt = kein Einsteigen
 
 var terrain: HeightField
 var camera: Camera3D
@@ -183,12 +194,14 @@ var glide_speed := GLIDE_SPEED
 var glide_sink_factor := 1.0     ## 1 / Gleitzahlfaktor (Windstein: 1/1,5)
 var glide_wind := Vector2.ZERO   ## Abdrift (m/s, Welt x/z), vom Wetter gesetzt
 var glide_sink := 0.0            ## aktuelle Sinkrate (m/s), zur Anzeige
-## T207: Maus steuert mit, solange eine Maustaste gedrueckt ist: GLIDE_MOUSE_FULL px/s seitlich = volle Drehrate wie A/D (Kurvenradius bleibt),
-## nach unten = schneller wie W, nach oben = bremsen wie S. Ohne Maustaste dreht die Maus nur den Blick (freies Umschauen, Flug unveraendert).
+## T207/T217: im Flug steuert die Maus OHNE Taste: GLIDE_MOUSE_FULL px/s seitlich = volle Drehrate wie A/D (Kurvenradius bleibt),
+## nach unten = schneller wie W, nach oben = bremsen wie S. Rechte Maustaste halten = nur schauen (glide_look, Flug unveraendert); ohne sie folgt
+## der Blick der Flugrichtung. (T207 verlangte eine gedrueckte Taste zum Steuern - im Spiel steuerte die Maus deshalb nicht, Dennis 29.11.)
 const GLIDE_MOUSE_FULL := 200.0
 var glide_mouse := Vector2.ZERO  ## seit dem letzten Flugschritt gesammelte Steuer-Mausbewegung (px)
+var glide_look := false          ## T217: rechte Maustaste gehalten - Maus dreht nur den Blick
 
-## T207: Steuer-Mausbewegung sammeln (die Eingabe ruft das bei gedrueckter Maustaste im Flug).
+## T207: Steuer-Mausbewegung sammeln (die Eingabe ruft das im Flug, solange die rechte Taste nicht gehalten wird).
 func glide_steer_mouse(rel: Vector2) -> void:
 	glide_mouse += rel
 
@@ -209,17 +222,16 @@ func start_glide(grace := 0.0) -> void:
 	swimming = false
 
 func _step_glide(delta: float, move: Vector2) -> void:
-	var steering := glide_mouse != Vector2.ZERO
-	if steering:   # T207: Maus wie A/D und W/S (200 px/s = voll), zusammen hoechstens voll
+	if glide_mouse != Vector2.ZERO:   # T207: Maus wie A/D und W/S (200 px/s = voll), zusammen hoechstens voll
 		var m := glide_mouse / (GLIDE_MOUSE_FULL * maxf(delta, 1e-6))
 		move = Vector2(clampf(move.x + m.x, -1.0, 1.0), clampf(move.y + m.y, -1.0, 1.0))
 		glide_mouse = Vector2.ZERO
 	var target := GLIDE_FAST if move.y > 0.1 else (GLIDE_SLOW if move.y < -0.1 else GLIDE_SPEED)
 	glide_speed = move_toward(glide_speed, target, GLIDE_ACCEL * delta)
 	glide_heading -= move.x * (glide_speed / GLIDE_TURN_R) * delta   # D = rechts = Yaw kleiner
-	if steering:   # die Kamera folgt der Flugrichtung, solange die Maus steuert
+	if not glide_look:   # T217: der Blick folgt der Flugrichtung (Maus wie A/D), ausser beim Umschauen mit der rechten Taste
 		yaw = glide_heading
-		rotation.y = yaw
+	rotation.y = yaw   # auch beim Umschauen: die Maus dreht yaw, gezeigt wird es hier
 	var fwd := Vector2(-sin(glide_heading), -cos(glide_heading))
 	var step := fwd * glide_speed * delta + glide_wind * delta
 	glide_sink = glide_sink_rate(glide_speed) * glide_sink_factor
@@ -377,6 +389,9 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	in_water = ground < surface and position.y < surface
 	var depth := surface - ground
 	swimming = in_water and depth > SWIM_DEPTH
+	_ladder_note_t = maxf(0.0, _ladder_note_t - delta)
+	if _step_ladder(delta, move, jump):   # T216
+		return
 	var speed := SPRINT_SPEED if sprint else WALK_SPEED
 	if swimming:
 		speed = SWIM_SPRINT_SPEED if sprint else SWIM_SPEED
@@ -444,6 +459,98 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	if on_ground and velocity.y < 0.0:
 		velocity.y = 0.0
 	rotation.y = yaw
+
+func _ladder_note(text: String) -> void:
+	if _ladder_note_t <= 0.0 or text != _ladder_note_last:   # gedrosselt wird nur dieselbe Meldung
+		notice.emit(text)
+		_ladder_note_t = 1.5
+		_ladder_note_last = text
+
+## T216: Klettern. Gibt true zurueck, solange man an der Leiter haengt (dann laeuft keine normale Bewegung, keine Schwerkraft).
+func _step_ladder(delta: float, move: Vector2, jump: bool) -> bool:
+	if builder == null:
+		return false
+	var lad := {}
+	if on_ladder < 0:
+		if absf(move.y) < 0.5 or ui_blocked:
+			return false
+		var up := move.y > 0.0
+		lad = builder.ladder_at(position, BODY_RADIUS + (LADDER_REACH if up else LADDER_TOP_REACH))
+		if lad.is_empty():
+			return false
+		var at_top: bool = position.y >= float(lad["top"]) - 0.3
+		if up == at_top:
+			return false   # oben W / unten S: normal weitergehen
+		if in_water or swimming:
+			_ladder_note("Im Wasser kein Klettern")
+			return false
+		if not on_ground:
+			_ladder_note("In der Luft kein Klettern")
+			return false
+		if bow != null and bool(bow.get("drawing")):
+			_ladder_note("Erst den Bogen wegstecken")
+			return false
+		var n: Vector2 = lad["normal"]
+		_ladder_side = float(lad["side"])
+		if not up:   # von oben: auf der Seite einsteigen, auf der unter der Oberkante kein Boden ist (Deckenoeffnung)
+			for sd in [_ladder_side, -_ladder_side]:
+				var c: Vector2 = Vector2(lad["pos"].x, lad["pos"].z) + n * sd * LADDER_GAP
+				if builder.surface_at(c.x, c.y, position.y + 0.1) < float(lad["top"]) - 0.5:
+					_ladder_side = sd
+					break
+		var c2: Vector2 = Vector2(lad["pos"].x, lad["pos"].z) + n * _ladder_side * LADDER_GAP
+		var along := Vector2(n.y, -n.x)
+		var off := clampf((Vector2(position.x, position.z) - Vector2(lad["pos"].x, lad["pos"].z)).dot(along), -0.15, 0.15)
+		c2 += along * off
+		position.x = c2.x
+		position.z = c2.y
+		on_ladder = int(lad["uid"])
+	else:
+		lad = builder.ladder_by_uid(on_ladder)
+		if lad.is_empty():
+			on_ladder = -1
+			return false
+	velocity = Vector3.ZERO
+	if jump:   # loslassen: ab hier faellt man wie sonst
+		on_ladder = -1
+		on_ground = false
+		return false
+	var dir := 0.0 if ui_blocked else signf(move.y) * float(absf(move.y) >= 0.5)
+	position.y += dir * LADDER_SPEED * delta
+	var top: float = lad["top"]
+	if position.y >= top:
+		position.y = top
+		if dir > 0.0 and _ladder_exit_top(lad):
+			return true
+	var floor_y := _ground(position.x, position.z)
+	if dir < 0.0 and position.y <= floor_y + 0.001:
+		position.y = floor_y   # unten angekommen
+		on_ladder = -1
+		on_ground = true
+		return true
+	on_ground = false
+	rotation.y = yaw
+	return true
+
+## T216: oben angekommen - auf den Boden neben der Leiter (in Blickrichtung zuerst), dessen Oberkante hoechstens 0,1 m unter / 0,3 m ueber der Leiteroberkante liegt.
+func _ladder_exit_top(lad: Dictionary) -> bool:
+	var top: float = lad["top"]
+	var base := Vector2(lad["pos"].x, lad["pos"].z)
+	var n: Vector2 = lad["normal"]
+	var look := Vector2(-sin(yaw), -cos(yaw))
+	var dirs: Array[Vector2] = [n, -n, Vector2(n.y, -n.x), Vector2(-n.y, n.x)]
+	dirs.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.dot(look) > b.dot(look))
+	for d in dirs:
+		for dist in [0.45, 0.65, 0.85]:
+			var q: Vector2 = base + d * dist
+			var s := builder.surface_at(q.x, q.y, top + 0.3)
+			if s >= top - 0.1 and s <= top + 0.3 and builder.push_out(q, s, BODY_RADIUS, EYE_HEIGHT - 0.2, STEP_UP).distance_to(q) < 0.01:
+				position = Vector3(q.x, s, q.y)
+				on_ladder = -1
+				on_ground = true
+				velocity = Vector3.ZERO
+				return true
+	return false
 
 ## Rhythmus nur beim Vorwärtslaufen; Stillstand und Rückwärts bleiben gleichmässig.
 ## Die Phase läuft nur dann weiter, daher kein Sprung beim Anhalten/Losgehen.
@@ -523,14 +630,17 @@ func _move_horizontal(d: Vector2) -> void:
 			return
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_RIGHT:
+			glide_look = event.pressed   # T217: rechte Taste halten = im Flug nur schauen
+		if event.pressed:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := MOUSE_SENS * camera.fov / 70.0   # T138: gezoomt dreht die Maus entsprechend weniger
-		if gliding and (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)):
-			glide_steer_mouse(event.relative)   # T207: mit gedrueckter Maustaste steuert die Maus den Drachen
+		if gliding and not glide_look:
+			glide_steer_mouse(event.relative)   # T217: im Flug steuert die Maus ohne Taste den Drachen
 			return
 		yaw -= event.relative.x * sens
 		clamp_sit_yaw()   # T203
