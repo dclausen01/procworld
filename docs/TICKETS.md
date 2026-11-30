@@ -8994,3 +8994,34 @@ Zwei Ursachen im Code:
 - Zweiter Bauversuch bei getragenem Drachen: abgelehnt, **0** zusätzliche Drachen.
 - Gegenprobe im Stand 2915: Geist **0** Delta-Knoten (alter Quader), nach dem Bau
   **0** sichtbare Fläche.
+
+
+## T227 — Bogen vom Pony aus (Dennis, 30.11.2026)
+
+Dennis: „**Können wir den Bogen auf dem Pony aktivieren? Dass man vom Pony aus
+schießen kann?**"
+
+Stand im Code: Im Sattel sind **alle** Werkzeuge weggepackt — `hand_tool.gd:255` schaltet
+sie ab, `:253` bricht ein laufendes Spannen ab, `:197`/`:250` sperren das Schild. Der
+Kommentar sagt es selbst: „im Sattel sind die Werkzeuge weggepackt wie beim Schwimmen".
+
+- **Der Bogen ist im Sattel erlaubt:** auswählen, spannen (linke Taste halten), zielen
+  mit der Maus, loslassen schießt. Pfeilursprung am Reiter (Kamera/Schulter), Richtung
+  wie beim Zielen zu Fuß.
+- **Reiten und Schießen gleichzeitig:** W/A/S/D bewegen das Pony **während** des
+  Spannens weiter (mindestens halbes Tempo, kein Anhalten).
+- **Der Bogen ist im Sattel sichtbar** (Modell in der Hand wie zu Fuß).
+- **Axt und Schild bleiben im Sattel weggepackt** — das ist Absicht (T132) und wird
+  nicht mit aufgehoben. Eine laufende Spannung endet beim Auf-/Absitzen ohne Schuss.
+- Hinweis in der Spickzettel-Zeile zum Reiten: „Bogen im Sattel möglich".
+
+**Abnahme** `tools/pony_bow_check.sh`:
+- Im Sattel, Bogen gewählt, linke Taste **0,6 s**: `drawing` **true**, Spannung
+  **≥ 0,5**; Loslassen → Pfeil fliegt **≥ 20 m in 1 s**, trifft ein Ziel in **15 m**
+  voraus (Treffer **1**, Lebenspunkte sinken um den erwarteten Betrag).
+- **Während** des Spannens W halten: Pony legt in **1 s ≥ 2 m** zurück (nicht
+  angehalten), Spannung bleibt bestehen.
+- Absitzen mitten im Spannen: **0** Pfeile, `drawing` false.
+- Axt im Sattel: weiterhin **0** Hiebe (Gegenprobe, dass nicht alles freigegeben ist).
+- Schild im Sattel: weiterhin gesperrt (0 hoch).
+- Gegenprobe im Stand 2915: `drawing` bleibt **false**, **0** Pfeile in 3 s.
