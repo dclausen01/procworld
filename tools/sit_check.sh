@@ -19,5 +19,6 @@ out=$(XDG_DATA_HOME=$D/ua timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" god
 rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error|Invalid"
 grep -q Traceback "$D/hub.log" && { echo "Traceback im Hub-Log"; grep -A15 Traceback "$D/hub.log" | head -30; exit 1; }
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || { echo "SIT-CHECK ROT (Exit $rc)"; exit 1; }
 echo "SIT-CHECK OK"

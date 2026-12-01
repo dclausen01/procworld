@@ -15,6 +15,7 @@ for pick in default klein archipel; do
     --script res://tools/start_menu_check.gd -- --pick $pick 2>&1)
   rc=$?
   printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error"
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
   { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || RC=1
 done
 [ "$RC" -eq 0 ] || { echo "START-MENU ROT"; exit 1; }

@@ -26,6 +26,7 @@ EOS
   printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error|Invalid"
   for p in $(pgrep -f "hub.py" 2>/dev/null); do grep -qz "PW_DATA=$D/data" /proc/$p/environ 2>/dev/null && kill $p; done
   [ -f "$D/hub.log" ] && grep -q Traceback "$D/hub.log" && { echo "Traceback im Hub-Log"; grep -A12 Traceback "$D/hub.log" | head -20; rc=1; }
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
   { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || { echo "$1: ROT (Exit $rc)"; return 1; }
   echo "$1: OK"
 }

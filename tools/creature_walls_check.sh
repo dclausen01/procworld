@@ -19,6 +19,7 @@ rc=$?
 out=$(cat "${TMPDIR:-/tmp}/creature_walls_$$.txt"); rm -f "${TMPDIR:-/tmp}/creature_walls_$$.txt"
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|ZUSAMMENFASSUNG|SCRIPT ERROR|Parse Error"
 N1=$(printf '%s\n' "$out" | grep -c "^CHECK")
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || RC=1
 if [ -z "${T223_ONLY_LOCAL:-}" ]; then
   HUBT="$SRV/tools/t223_test.py"

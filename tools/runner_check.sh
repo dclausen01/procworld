@@ -14,6 +14,7 @@ rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|INFO|METRIC|SCRIPT ERROR|Parse Error"
 N1=$(printf '%s\n' "$out" | grep -c "^CHECK")
 RC=0
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || RC=1
 # Zwei-Client-Fall ueber einen echten Hub (procworld-server/tools/t150_test.py); ohne ihn kein OK
 HUBT="$(cd .. && pwd)/procworld-server/tools/t150_test.py"

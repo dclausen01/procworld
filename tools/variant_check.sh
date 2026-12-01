@@ -14,6 +14,7 @@ rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error"
 N1=$(printf '%s\n' "$out" | grep -c "^CHECK")
 RC=0
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || RC=1
 HUBT="$(cd .. && pwd)/procworld-server/tools/t154_test.py"
 if [ -f "$HUBT" ]; then

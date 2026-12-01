@@ -22,5 +22,6 @@ rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|SCRIPT ERROR|Parse Error"
 N=$(cat "$D/count" 2>/dev/null || echo 0)
 echo "METRIC verbindungen_serverseitig $N"
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 [ "$N" -ge 3 ] && [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q FAIL || { echo "HUB-SILENT ROT (Exit $rc, Server sah $N Verbindungen)"; exit 1; }
 echo "HUB-SILENT OK"

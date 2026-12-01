@@ -12,6 +12,7 @@ out=$(timeout "${RENDER_TIMEOUT:-300}" xvfb-run -a -s "-screen 0 1280x720x24" \
 rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error"
 RC=0
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || RC=1
 exec 9>&-   # Sperre freigeben: der Koop-Lauf nimmt sie selbst
 kout=$(bash tools/dissolve_hub_check.sh 2>&1); krc=$?

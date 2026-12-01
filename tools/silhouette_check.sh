@@ -15,6 +15,7 @@ for wld in ${SEG_WORLDS:-archipel_gross klein}; do
     --script res://tools/silhouette_check.gd 2>&1)
   rc=$?
   printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error"
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
   { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || { echo "Welt $wld Pixelproben ROT (Exit $rc)"; bad=1; }
   echo "== Welt $wld, Bildpause (ohne Rasterung)"
   out=$(SEG_WORLD="$wld" SIL_MODE=timing timeout "${RENDER_TIMEOUT:-1800}" \

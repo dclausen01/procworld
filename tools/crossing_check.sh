@@ -14,6 +14,7 @@ for wld in ${SEG_WORLDS:-klein archipel_gross}; do
     --script res://tools/crossing_check.gd 2>&1)
   rc=$?
   printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error|previously freed|Invalid"
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
   { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || { echo "Welt $wld ROT (Exit $rc)"; bad=1; }
 done
 [ "$bad" -eq 0 ] || { echo "CROSSING-CHECK ROT"; exit 1; }

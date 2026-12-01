@@ -53,5 +53,6 @@ check("Flucht unveraendert: Ausloesung bei 12 m, Strecke nach Pfeiltreffer wie i
 sys.exit(1 if bad else 0)
 PY
 rc=$?
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 [ "$rc" -eq 0 ] || { echo "DEER-CHECK ROT"; exit 1; }
 echo "DEER-CHECK OK"

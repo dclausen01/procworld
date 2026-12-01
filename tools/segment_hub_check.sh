@@ -18,5 +18,6 @@ rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error"
 echo "INFO Hub-Log (Segmente):"; grep -E "SEGMENT|UEBERFAHRT|Kreaturen in|Ponys in" "$D/hub.log" | sed 's/^/  /' | tail -40
 grep -q Traceback "$D/hub.log" && { echo "Traceback im Hub-Log"; grep -A15 Traceback "$D/hub.log" | head -40; exit 1; }
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL" || { echo "SEGMENT-HUB ROT (Exit $rc)"; tail -8 "$D/hub.log"; exit 1; }
 echo "SEGMENT-HUB OK"

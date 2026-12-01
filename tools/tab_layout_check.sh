@@ -22,5 +22,6 @@ echo "== alter Stand ($(git rev-parse --short "${TAB_OLD:-6edaec0}")): Hoehe des
 out=$(TAB_OLD_H="$oh" run)
 rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error"
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || { echo "TAB-LAYOUT-CHECK ROT (Exit $rc)"; exit 1; }
 echo "TAB-LAYOUT-CHECK OK"

@@ -16,6 +16,7 @@ out=$(XDG_DATA_HOME=$D/ua timeout 150 godot --headless --path . --audio-driver D
 rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error"
 grep -q Traceback "$D/hub.log" && { echo "Traceback im Hub-Log"; tail -20 "$D/hub.log"; exit 1; }
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL" || { echo "AMBER-HUB ROT (Exit $rc)"; tail -5 "$D/hub.log"; exit 1; }
 grep -q "WAECHTER plateau" "$D/hub.log" && { echo "CHECK kein Waechter-Wecken fuer das Plateau FAIL"; exit 1; }
 echo "CHECK kein Waechter-Wecken fuer das Plateau (Hub-Log) OK"

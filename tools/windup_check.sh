@@ -20,5 +20,6 @@ old=$(mkdir -p "$T/png"; WINDUP_OUT="$T/before.json" WINDUP_PNG_DIR="$T/png" run
 printf '%s\n' "$old" | grep -E "METRIC|SCRIPT ERROR" | sed 's/^/[vorher] /'
 out=$(WINDUP_BEFORE="$T/before.json" WINDUP_BEFORE_PNG_DIR="$T/png" run "$PWD"); rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error"
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || { echo "WINDUP-CHECK ROT (Exit $rc)"; exit 1; }
 echo "WINDUP-CHECK OK"

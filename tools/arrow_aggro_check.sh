@@ -17,6 +17,7 @@ rc=$?
 out=$(cat "${TMPDIR:-/tmp}/arrow_aggro_$$.txt"); rm -f "${TMPDIR:-/tmp}/arrow_aggro_$$.txt"
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|ZUSAMMENFASSUNG|SCRIPT ERROR|Parse Error"
 N1=$(printf '%s\n' "$out" | grep -c "^CHECK")
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || RC=1
 N2=0
 if [ -z "${T224_ONLY_LOCAL:-}" ]; then

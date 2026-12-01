@@ -19,4 +19,5 @@ rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|INFO Pruef|SCRIPT ERROR|Parse Error"
 grep WELTREGIE "$D/hub.log"
 grep -q "WELTREGIE Godot setzt allein" "$D/hub.log" || { echo "Hub-Log ohne 'setzt allein'"; rc=1; }
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL" && echo "WORLD-VOTE OK" || { echo "WORLD-VOTE ROT (Exit $rc)"; exit 1; }

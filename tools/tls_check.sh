@@ -10,5 +10,6 @@ printf '%s\n' "$out" | grep -E "CHECK|METRIC|SCRIPT ERROR|Parse Error|mbedtls|ha
 # Der Fall "falscher Hostname" darf EINEN Handshake-Fehler loggen; alle anderen nicht: ein Fehler ist erlaubt, -0x2700 vor dem Gegenprobe-Check nicht.
 first_bad=$(printf '%s\n' "$out" | awk '/CHECK Handshake \+ join/{ok=1} {print}' | grep -c "mbedtls error\|handshake error")
 n_err=$(printf '%s\n' "$out" | grep -c "TLS handshake error")
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL" && [ "$n_err" -le 1 ] || { echo "TLS-CHECK ROT (Exit $rc, $n_err Handshake-Fehler im Log, erlaubt 1 = Gegenprobe falscher Name)"; exit 1; }
 echo "TLS-CHECK OK"

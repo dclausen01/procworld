@@ -10,5 +10,6 @@ out=$(timeout 1500 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rende
   --script res://tools/waystone_multi_check.gd 2>&1)
 rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error|Invalid"
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || { echo "WAYSTONE-MULTI ROT (Exit $rc)"; exit 1; }
 echo "WAYSTONE-MULTI OK"

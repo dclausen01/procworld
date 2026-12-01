@@ -20,5 +20,6 @@ old=$(mkdir -p "$T/png"; ANIM_OUT="$T/before.json" ANIM_PNG_DIR="$T/png" run "$T
 printf '%s\n' "$old" | grep -E "METRIC|SCRIPT ERROR" | sed 's/^/[vorher] /'
 out=$(ANIM_BEFORE="$T/before.json" ANIM_BEFORE_PNG_DIR="$T/png" run "$PWD"); rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error"
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || { echo "ANIMALS-CHECK ROT (Exit $rc)"; exit 1; }
 echo "ANIMALS-CHECK OK"

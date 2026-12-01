@@ -9481,3 +9481,38 @@ Belegt im Code (01.12.2026):
   (`ps -o user=` → `procworld`).
 - Gegenprobe alter Stand: 200 Verbindungen → Ping **> 2 s** oder Timeout; 10 Versuche
   ohne Bremse alle beantwortet; `User` leer (root).
+
+
+## T233 — Prüfungen nach Issue #10 nachschärfen (Drittbefund, 01.12.2026)
+
+Der Dritte hat sechs Prüfungen stichprobenartig gelesen. Sein Urteil: T204/T205 gut,
+T207 eingeschränkt, T208/T209/T210 mit Einschränkung. Die Muster sind berechtigt:
+Eingaben auf die Konstante der Umsetzung zugeschnitten, neue Schnittstellen statt Spielweg,
+Bildzeit-Kriterien ersetzt, sehr lockere Schwellen.
+
+**Bereits erledigt (von mir, 01.12.):** `SCRIPT ERROR` und `Parse Error` zählen in **allen**
+Hüllskripten als Fehler (166 Skripte, `tools/*.sh`, Kennzeichen `SCRIPT-FEHLER`).
+
+**Offen, je ein Grenzfall, den der Umsetzer nicht gewählt hat:**
+
+- **T209 (teilweise vergrabene Platte):** Gelände von `top−1` bis `top+5` — weder entfernt
+  noch abgesenkt, behält mehrere Meter Schnittwand. Prüfung muss diesen Fall anfassen:
+  nach dem Heilen **Schnittwand ≤ 0,05 m** oder Platte entfernt, **eine** Meldung.
+  Zusätzlich: Höhe unabhängig über `b.place(&"stonefloor", …)` an derselben Stelle prüfen
+  (nicht die Formel aus `heal` nachrechnen), Raster x/z wie im Bau.
+- **T208:** bei Deckkraft 0,55 muss die Umgebung **noch erkennbar** sein — messbar über
+  Kantenkontrast im Bild (≥ 40 % des Kontrasts ohne Wirbel), nicht über die selbst
+  gewählte Quantiltabelle. Rauschschwelle auf **5 %** (Grundrauschen gemessen 2,3 %),
+  damit die Prüfung nicht zufällig rot wird.
+- **T204:** Pixelprobe am **echten Wandverbund** (nicht an Kopien der Fenstermeshes);
+  **Glas zählt nicht als dicht** — nur die Bogenöffnung darf verglast sein, im übrigen
+  Ring darf **0** Glasfläche liegen.
+- **T210:** Gegenprobe „ohne Brunnen kein Schlauch-Angebot" und „aus 3 m kein Angebot";
+  das Angebot nicht blind über `offs[0]` nehmen, sondern nach Quelle filtern;
+  Brunnenstand **speichern und laden** (fehlt bisher, im Ticket als Produktfrage notiert).
+- **T205:** Zielband „0,06–0,20 über dem Himmel" **herleiten** (aus Himmelshelligkeit bei
+  drei Nachtzeiten), statt eine Zahl zu setzen, auf die `night_col` hin abgestimmt ist.
+
+**Abnahme:** je Prüfung ein Lauf, in dem der **alte** Stand rot ist und der Grenzfall
+wirklich vorkommt; `tools/test.sh` TESTS OK; im Erledigt-Eintrag die Zahl, die den
+Grenzfall belegt.

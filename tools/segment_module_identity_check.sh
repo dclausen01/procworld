@@ -25,6 +25,7 @@ out=$(XDG_DATA_HOME=$D/ua timeout 2400 xvfb-run -a -s "-screen 0 1280x720x24" go
 rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error|Invalid|ZUSAMMENFASSUNG"
 grep -q Traceback "$D/hub.log" && { echo "Traceback im Hub-Log"; grep -A12 Traceback "$D/hub.log" | head -20; rc=1; }
+printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || { echo "Client: ROT (Exit $rc)"; tail -5 "$D/hub.log"; RC=1; }
 [ "$RC" -eq 0 ] || { echo "SEGMENT-MODULE-IDENTITY ROT"; exit 1; }
 echo "SEGMENT-MODULE-IDENTITY OK"
