@@ -9433,3 +9433,51 @@ andere nicht.
   Gelände (**≤ 0,05 m** Abweichung).
 - Treppe (T184): Abstieg **2,32 s ± 5 %**, Schritt **≤ 1,50 m/s** (unverändert).
 - Gegenprobe Stand 2915: **3,25 m in 0,050 s** (rot, wie gemessen).
+
+
+## T232 — Hub härten (Issues #7/#8, Dennis 01.12.2026: öffentlich lassen, aber gehärtet)
+
+Der Hub hängt öffentlich am Funnel (Port 10000). Dennis: „**Öffentlich lassen, aber
+gehärtet (Passwort-Bremse, Verbindungsgrenze, eigener Benutzer).**"
+
+Belegt im Code (01.12.2026):
+- Die Unit hat **kein `User=`** — der Hub läuft als **root** (`systemctl cat procworld-hub`).
+- `hub.py:988` setzt 60 s Timeout, **bevor** die Anmeldung durch ist; je Verbindung ein
+  Thread (`socketserver`), **keine Obergrenze** → ein paar hundert offene Verbindungen
+  legen den Hub lahm.
+- Passwortprüfung `hmac.compare_digest` (`hub.py:1060`) — aber **ohne Bremse**: beliebig
+  viele Versuche je Sekunde.
+- Statik-Berechnung je Segment **unter der Welt-Sperre** (O(n²), #8) → ein angemeldeter
+  Client friert alle Welten ein.
+- `save.json` schreibt **nicht atomar**, Zahlen werden nicht auf NaN/Infinity geprüft.
+
+**Soll:**
+- **Eigener Benutzer** `procworld` (systemd `User=`, `Group=`, `NoNewPrivileges`,
+  `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp`, `ReadWritePaths` nur
+  `data/`, `LimitNOFILE=1024`). Kein root mehr.
+- **Verbindungsgrenze 64** gleichzeitig; darüber sofort schließen mit Meldung
+  „Server voll" (kein Thread-Aufbau).
+- **Anmeldefenster 10 s**: wer sich nicht anmeldet, wird getrennt (bisher 60 s).
+- **Passwort-Bremse:** je IP **3 Versuche in 10 s**, danach **60 s gesperrt**; jede
+  Fehlanmeldung mit Zeit und IP ins Log (ohne Passwort).
+- **Statik außerhalb der Sperre**: Fingerabdruck je Segment bei Änderung berechnen, unter
+  der Sperre nur lesen.
+- **Zahlen prüfen**: NaN/Infinity abweisen, bevor etwas gespeichert oder verteilt wird.
+- **Atomar speichern**: in `save.json.tmp` schreiben, `os.replace`; **Größenobergrenze
+  8 MB**, darüber Meldung und kein Schreiben.
+
+**Abnahme** `tools/t232_hub_haerten_test.py` (im Server-Repo):
+- 200 gleichzeitige Verbindungen ohne Anmeldung: Hub antwortet weiter (**Ping ≤ 0,5 s**),
+  höchstens **64** offen, Rest sofort „Server voll", **0** Threads mehr als 64.
+- 10 Fehlversuche je Sekunde von einer IP: ab dem **4.** kommt „zu viele Versuche", nach
+  **60 s** wieder erlaubt; Log enthält **10** Zeilen ohne Passwort.
+- Anmeldung, dann 5 s nichts: Verbindung bleibt (kein Rauswurf bei Angemeldeten).
+- NaN/Infinity in `pos`, `rot`, `hp`: Nachricht abgewiesen, `save.json` bleibt gültig.
+- `save.json` schreiben bei 8 MB: abgelehnt, alte Datei unverändert; normales Speichern
+  hinterlässt **keine** `.tmp`-Datei.
+- Statik: 5 Module hinzufügen, während 3 Clients verbunden sind — **längste Pause je
+  Client ≤ 50 ms** (vorher wächst sie mit der Modulzahl).
+- `systemctl show procworld-hub -p User` zeigt **procworld**, Prozess läuft nicht als root
+  (`ps -o user=` → `procworld`).
+- Gegenprobe alter Stand: 200 Verbindungen → Ping **> 2 s** oder Timeout; 10 Versuche
+  ohne Bremse alle beantwortet; `User` leer (root).
