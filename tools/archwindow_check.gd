@@ -188,45 +188,99 @@ func _initialize() -> void:
 	root.add_child(sv)
 	pcam.look_at_from_position(eye, look)
 	pcam.current = true
+	# T233: Pixelprobe am ECHTEN Wandverbund: die Meshes ALLER gebauten Teile (Haus mit Fenster, Turm-, Fachwerkwand) werden fuer die Probe auf die Probenebene
+	# gelegt und schwarz (Glas: rot) unbeleuchtet gefaerbt; danach kommt alles zurueck. Keine Kopien: Lage, Drehung und Nachbarwaende sind die des Spiels.
 	var black := StandardMaterial3D.new()
 	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	black.albedo_color = Color(0, 0, 0)
 	black.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var red := StandardMaterial3D.new()
+	red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	red.albedo_color = Color(1, 0, 0)
+	red.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var saved := []
 	var copies := []
-	for e in meshes_of(aw):
-		var src: MeshInstance3D = e["mi"]
-		var cp := MeshInstance3D.new()
-		cp.mesh = src.mesh
-		cp.layers = MARK
-		cp.material_override = black
-		w.add_child(cp)
-		cp.global_transform = src.global_transform
-		copies.append({"mi": cp, "glass": e["glass"]})
+	for uid in b._nodes.keys():
+		var nd: Node = b._nodes[uid]
+		if nd == null or not is_instance_valid(nd):
+			continue
+		for c in nd.find_children("*", "MeshInstance3D", true, false):
+			var mi := c as MeshInstance3D
+			var is_glass: bool = mi.material_override != null and mi.material_override.has_meta("glass")
+			saved.append({"mi": mi, "layers": mi.layers, "mat": mi.material_override, "vis": mi.visible})
+			mi.layers = MARK
+			mi.material_override = red if is_glass else black
+			if int(uid) == aw:
+				copies.append({"mi": mi, "glass": is_glass})
 	# Wandfeld auf dem Bild: Ecken der Wand (innen, z0 - 2 + 0,15) projiziert, 3 px nach innen
 	var zi := z0 - 2.0 + 0.15
 	var p0 := pcam.unproject_position(Vector3(x0 - 2.0, yh, zi))
 	var p1 := pcam.unproject_position(Vector3(x0 + 2.0, yh + 3.0, zi))
 	var rect := Rect2i(Vector2i(int(minf(p0.x, p1.x)) + 3, int(minf(p0.y, p1.y)) + 3), Vector2i(int(absf(p1.x - p0.x)) - 6, int(absf(p1.y - p0.y)) - 6)).intersection(Rect2i(Vector2i.ZERO, sv.size))
-	var white := func(im: Image) -> int:
-		var n := 0
+	# Bogenoeffnung unabhaengig von den Rezeptboxen: Ticket nennt Oeffnung x +-1,0 m, y 1,0 .. 2,7 m, oben rund. Modell: Halbkreis Radius 1,0 um (0 | 1,7).
+	# Die Scheibe folgt der Rundung in drei Stufen und ragt an den Ecken der Stufen bis 0,4 m ueber den Kreis; deshalb zwei Masse:
+	# (a) Glas ausserhalb Kreis + 0,45 m: 0 Pixel (Glas auf Pfeilern/Zwickeln hoch oben); (b) Glasflaeche (Pixel) <= 1,05 x Kreisflaeche (Pixel): wer die Zwickel
+	# verglast, hat 3,4 m^2 statt 2,86 (Stufenscheibe) und die Kreisflaeche ist 2,97 m^2.
+	var in_arch := func(x: float, yy: float, tol: float) -> bool:
+		return absf(x) <= 1.0 + 0.02 and yy >= 1.0 - 0.02 and yy <= 1.7 + sqrt(maxf(0.0, 1.0 - minf(x * x, 1.0))) + tol
+	var zc := z0 - 2.0   # Wandmitte (Glas sitzt dort)
+	# [Himmel (weiss) im Wandfeld, Glas (rot) ausserhalb Kreis + 0,45, Glas (rot) gesamt, Pixel des Halbkreises (Bezugsflaeche)]
+	var probe := func(im: Image) -> Array:
+		var sky := 0
+		var glass_out := 0
+		var glass_all := 0
+		var disc := 0
 		for yy in range(rect.position.y, rect.end.y):
 			for xx in range(rect.position.x, rect.end.x):
-				if im.get_pixel(xx, yy).r > 0.5:
-					n += 1
-		return n
+				var ro := pcam.project_ray_origin(Vector2(xx, yy))
+				var rd := pcam.project_ray_normal(Vector2(xx, yy))
+				var hit := ro + rd * ((zc - ro.z) / rd.z)
+				var hx := hit.x - x0
+				var hy := hit.y - yh
+				if in_arch.call(hx, hy, 0.0):
+					disc += 1
+				var px := im.get_pixel(xx, yy)
+				if px.r > 0.5 and px.g > 0.5:
+					sky += 1
+				elif px.r > 0.5 and px.g < 0.3:
+					glass_all += 1
+					if not in_arch.call(hx, hy, 0.45):
+						glass_out += 1
+		return [sky, glass_out, glass_all, disc]
 	for i in 3:
 		await RenderingServer.frame_post_draw
-	var with_glass: int = white.call(sv.get_texture().get_image())
+	var pr: Array = probe.call(sv.get_texture().get_image())
+	var with_glass: int = pr[0]
 	for c in copies:
 		if c["glass"]:
 			c["mi"].visible = false
 	for i in 3:
 		await RenderingServer.frame_post_draw
-	var no_glass: int = white.call(sv.get_texture().get_image())
-	print("METRIC Pixelprobe Wandfeld %s: Himmel mit Scheibe %d px, ohne Scheibe (Bogenoeffnung) %d px" % [str(rect), with_glass, no_glass])
-	check("Zwickel dicht: 0 Pixel Himmel im Wandfeld ausserhalb der Scheibe; Gegenprobe: ohne Scheibe ist die Bogenoeffnung offen (> 2000 px)", with_glass == 0 and no_glass > 2000, "%d / %d" % [with_glass, no_glass])
-	for c in copies:
-		c["mi"].queue_free()
+	var pr2: Array = probe.call(sv.get_texture().get_image())
+	var no_glass: int = pr2[0]
+	print("METRIC Pixelprobe am echten Wandverbund, Wandfeld %s: mit Scheibe Himmel %d px, Glas ausserhalb Kreis+0,45 m %d px, Glas gesamt %d px = %.0f %% der Kreisflaeche (%d px); ohne Scheibe Himmel %d px" % [str(rect), with_glass, pr[1], pr[2], 100.0 * pr[2] / maxf(1.0, pr[3]), pr[3], no_glass])
+	check("Zwickel dicht (echter Wandverbund): 0 Pixel Himmel im Wandfeld; Glas zaehlt nicht als dicht: 0 Glaspixel ausserhalb Kreis + 0,45 m; Glasflaeche <= 105 % der Kreisflaeche; Glas sichtbar (> 2000 px)", with_glass == 0 and pr[1] == 0 and pr[2] <= 1.05 * pr[3] and pr[2] > 2000, "%d / %d / %d von %d" % [with_glass, pr[1], pr[2], pr[3]])
+	check("Gegenprobe: ohne Scheibe ist die Bogenoeffnung offen (> 2000 px Himmel)", no_glass > 2000, "%d" % no_glass)
+	# Geometrie unabhaengig: jede Glasbox liegt in der Oeffnung (x +-1,0, y 1,0 .. 2,7) - nichts verglast die Pfeiler oder Zwickel
+	var glass_inside := true
+	var glass_area := 0.0
+	for gb in glass:
+		var gc: Vector3 = gb["c"]
+		var gs: Vector3 = gb["s"]
+		glass_area += gs.x * gs.y
+		for ex in [-0.5, 0.5]:
+			for ey in [-0.5, 0.5]:
+				if not in_arch.call(gc.x + ex * gs.x, gc.y + ey * gs.y, 0.45):
+					glass_inside = false
+	var disc_area := PI * 0.5 + 2.0 * 0.7
+	print("METRIC Glasflaeche (Boxen) %.2f m^2, Halbkreis Radius 1,0 mit Pfeilerstueck %.2f m^2" % [glass_area, disc_area])
+	glass_inside = glass_inside and glass_area <= 1.05 * disc_area
+	check("Alle Glasboxen liegen in der Bogenoeffnung (Halbkreis Radius 1,0 um 1,7 m, Ecken bis +0,45 m) und ihre Flaeche <= 105 % des Halbkreises: nichts verglast Pfeiler oder Zwickel", glass_inside, str(glass.size()))
+	for e in saved:
+		var sm: MeshInstance3D = e["mi"]
+		sm.layers = e["layers"]
+		sm.material_override = e["mat"]
+		sm.visible = e["vis"]
 	sv.queue_free()
 	# ---------------- Nacht, Licht draussen: Scheibe sichtbar
 	w.time_of_day.set_hour(23.0)
