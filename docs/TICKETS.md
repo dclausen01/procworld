@@ -9579,3 +9579,47 @@ Zweiter Befund aus der Messung: **Pfeiler auf Pfeiler** ging nicht. Der Zielpunk
 | Echte Kollision: Stufe halb in der Stufe | **rot (0,70), abgelehnt `Platz belegt`**, kollidierend `[1, 2]` | gleich |
 | Echte Kollision: Wand mitten in der Wand | **rot (0,70), abgelehnt `Platz belegt`**, kollidierend `[wall]` | gleich |
 Gegenprobe: alter Stand (Commit vor dem Fix, gleiche Pruefung) rot mit 2 FAIL; neu 0 FAIL. Beide Richtungen kommen vor (gruen und gesetzt, rot und abgelehnt). Gates: `test.sh` TESTS OK, `stairs_check`, `stone_plans_check` rc=0.
+
+
+## T234 — Kreaturen im Koop: Hub und Client haben verschiedene Listen (02.12.2026)
+
+Dennis: „**Der Schattenwolf auf der Heimatinsel ist treffbar, verliert aber keine HP und ist
+somit unbesiegbar. Der Steinriese ist weder treffbar noch bewegt er sich.**"
+
+**Gemessen (nicht vermutet):**
+- Der Client baut auf der Heimatinsel **27** Kreaturen (`tools/probe_creature_state.gd`).
+  Der Spielstand des Hubs führt für `0_0` **25** (`/var/lib/procworld/data/hauptwelt/save.json`,
+  `hub_segments/0_0/creatures`) — auch mit abweichenden HP (dort u. a. **44,5** und **24,0**,
+  der Client rechnet Riesen mit **56,0**).
+- Der Hub übernimmt die Liste des ersten Clients **nur, wenn er noch keine hat**
+  (`hub.py:1302`, `creature_init`: „der erste Client gewinnt"). Hat er eine aus dem Stand,
+  schickt er seine eigene Liste und die des Clients bleibt unbenutzt.
+- Der Client wendet Hub-Stände **über den Index** an (`creatures.gd:546 apply_hub`,
+  Einträge `[i, x, z, yaw, state, atk, hp]`). Bei 25 gegen 27 zeigt Index 12 zwei
+  verschiedene Tiere: Treffer landen am falschen Tier (HP der Angezeigten bleibt stehen),
+  die zwei überzähligen stehen still und sind nicht treffbar — genau das Bild von Wolf und Riese.
+- Kein Fehler wird gemeldet: beide Seiten halten sich für richtig.
+
+**Soll:**
+- Beim Beitritt prüft der Hub die Liste des Clients gegen seine eigene (Länge **und** Art je
+  Index). Weicht sie ab, **übernimmt der Hub die Liste des Clients** (Geometrie und Arten
+  kennt nur der Client), behält aber HP/Stand der Tiere, die er zuordnen kann (gleiche Art,
+  nächste Heimat innerhalb 5 m). Danach `full` an alle. Ein Eintrag im Hub-Log nennt beide
+  Zahlen.
+- Kommt ein zweiter Client mit abweichender Liste: **keine stille Übernahme**, sondern
+  Meldung an ihn („andere Kreaturenliste — bitte Spiel neu laden") und er bekommt den
+  Hub-Stand; die Welt läuft weiter.
+- **Index ist keine Identität:** `apply_hub` ordnet über (Art, Heimat) zu, nicht über `i`.
+  So bleibt ein Tier dasselbe, auch wenn die Reihenfolge abweicht.
+- Treffer im Koop gehen auf **dieselbe** Kreatur, die der Schütze sieht.
+
+**Abnahme** `tools/hub_creature_roster_check.py` (Server-Repo):
+- Hub mit gespeicherten **25** Kreaturen, Client bringt **27**: nach dem Beitritt haben beide
+  **27**; je Index gleiche Art, HP der 25 bekannten erhalten (Abweichung **0** bei
+  unveränderten Tieren, Übernahme der Treffer-HP bei verletzten), Log nennt „25 -> 27".
+- Pfeil auf den Wolf aus 15 m: HP sinkt **genau um den Schadenswert** beim getroffenen Tier
+  (vorher: 0), die beiden Zusatztiere bewegen sich (≥ 1 m in 2 s) und sind treffbar.
+- Riese: bewegt sich in 2 s **≥ 1 m**, Treffer senkt HP (**56 → 54** bei zwei Pfeilen).
+- Zweiter Client mit **26**: Meldung, er übernimmt den Hub-Stand (27), Welt läuft
+  (Ping ≤ 0,5 s), **kein** Absturz.
+- Gegenprobe am Stand 2919: 25 gegen 27, Treffer am Wolf **0** HP-Verlust, Riese **0 m** in 2 s.
