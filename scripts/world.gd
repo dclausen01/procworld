@@ -593,7 +593,7 @@ func _wire_fauna() -> void:
 	if waystone != null:
 		waystone.creatures = creatures   # T187: Kampf-Abfrage gegen die Kreaturen des aktuellen Segments
 	if hub != null:   # T174 Etappe 3 / T188a: Koop - neue Tiere an den Hub binden; jedes Segment ist geteilt, der Stand kommt mit seg_state
-		creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": i, "dmg": dmg}))
+		creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": creatures.hub_of(i), "dmg": dmg}))
 		ponies.strike_request.connect(func(i): hub.send({"t": "phit", "i": i}))
 		ponies.feed_request.connect(func(i): hub.send({"t": "pfeed", "i": i}))
 		creatures.hub_mode = false   # bis der Stand des Segments da ist (seg_state), laeuft die lokale KI
@@ -1459,7 +1459,7 @@ func _setup_mp() -> void:
 	world_vote.answered.connect(func(vid, yes): hub.send({"t": "world_answer", "vid": vid, "yes": yes}))
 	hub.message.connect(_on_hub_message)
 	hub.welcomed.connect(_on_hub_welcomed)
-	creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": i, "dmg": dmg}))   # T133
+	creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": creatures.hub_of(i), "dmg": dmg}))   # T133
 	hub.online_changed.connect(_on_hub_online)
 	builder.journaling = true
 	_journal_load()
@@ -1476,7 +1476,7 @@ func _setup_mp() -> void:
 	# T152: Pfeilflug an alle (Startpunkt + Geschwindigkeit), Treffer entscheidet der Schuetze, der Hub fuehrt die Lebenspunkte (Antwort als chit)
 	bow.shot.connect(func(st: Vector3, v: Vector3):
 		hub.send({"t": "arrow", "x": snappedf(st.x, 0.01), "y": snappedf(st.y, 0.01), "z": snappedf(st.z, 0.01), "vx": snappedf(v.x, 0.001), "vy": snappedf(v.y, 0.001), "vz": snappedf(v.z, 0.001)}))
-	bow.hit_request.connect(func(i, dmg): hub.send({"t": "arrow_hit", "i": i, "dmg": dmg}))
+	bow.hit_request.connect(func(i, dmg): hub.send({"t": "arrow_hit", "i": creatures.hub_of(i), "dmg": dmg}))
 	loot.take_request.connect(func(id): hub.send({"t": "loot_take", "id": id}))   # T166
 	chat.add_note("Hub: T = Chat, Enter sendet, Esc schliesst")
 
@@ -1643,7 +1643,9 @@ func _apply_hub_creatures(d: Dictionary) -> void:
 		creatures.hub_mode = false   # bis der Hub den Stand bestaetigt (creatures full)
 	else:
 		creatures.hub_mode = true
-		creatures.apply_hub(c, true)
+		creatures.apply_hub(c, true, d.get("roster", []) if d.get("roster") is Array else [])   # T234: Zuordnung ueber Art + Heimat
+		# T234: der Hub gleicht seine Liste mit der des Clients ab (Spielstand-Liste: er uebernimmt unsere; schon bestaetigte: Meldung und Hub-Stand)
+		hub.send({"t": "creature_init", "list": creatures.export_for_hub(), "seg": _seg_arr()})
 
 ## Hub ist massgeblich: Mitspieler und Uhr uebernehmen (die Module des Segments: _apply_hub_seg).
 func _apply_hub_state(d: Dictionary) -> void:
@@ -1752,7 +1754,7 @@ func _on_hub_message(d: Dictionary) -> void:
 			chat.add_line(str(d["name"]), str(d["text"]))
 		"creatures":   # T133: Stand der Kreaturen vom Hub (nur die geweckten Reviere in der Naehe)
 			creatures.hub_mode = true
-			creatures.apply_hub(d["list"], bool(d.get("full", false)))
+			creatures.apply_hub(d["list"], bool(d.get("full", false)), d.get("roster", []) if d.get("roster") is Array else [])
 		"ponies":   # T130: Stand der Ponys vom Hub
 			ponies.hub_mode = true
 			ponies.apply_hub(d["list"], bool(d.get("full", false)))
@@ -1783,8 +1785,9 @@ func _on_hub_message(d: Dictionary) -> void:
 		"chit":
 			if d.get("ok", false):
 				creatures.on_hub_hit(int(d["i"]), float(d["hp"]), bool(d["killed"]), float(d["x"]), float(d["z"]), bool(d.get("dodged", false)))
-				if bool(d["killed"]) and d.has("loot") and int(d["i"]) >= 0 and int(d["i"]) < creatures.list.size():   # T166: Beute mit der Kennung des Hubs
-					loot.drop(Creatures.kind_of(creatures.list[int(d["i"])]), Vector3(float(d["x"]), 0.0, float(d["z"])), str(d["loot"]))
+				var li := creatures.local_of(int(d["i"]))   # T234
+				if bool(d["killed"]) and d.has("loot") and li >= 0 and li < creatures.list.size():   # T166: Beute mit der Kennung des Hubs
+					loot.drop(Creatures.kind_of(creatures.list[li]), Vector3(float(d["x"]), 0.0, float(d["z"])), str(d["loot"]))
 			else:
 				ui.flash(str(d.get("reason", "Treffer abgelehnt")))
 		"loot":   # T166: Antwort auf loot_take

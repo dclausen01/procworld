@@ -9623,3 +9623,9 @@ somit unbesiegbar. Der Steinriese ist weder treffbar noch bewegt er sich.**"
 - Zweiter Client mit **26**: Meldung, er übernimmt den Hub-Stand (27), Welt läuft
   (Ping ≤ 0,5 s), **kein** Absturz.
 - Gegenprobe am Stand 2919: 25 gegen 27, Treffer am Wolf **0** HP-Verlust, Riese **0 m** in 2 s.
+
+### T234 — erledigt (02.12.2026)
+Server-Repo `procworld-server`, Branch `t234-kreaturen`, Commit 4874976; Client-Branch `t234-client`.
+- Hub (`creature_init`): Liste aus dem Spielstand und noch von keinem Client bestaetigt -> Hub uebernimmt die Client-Liste, behaelt HP/Stand je (Art, Heimat <= 5 m), `full` an alle, Log "Kreaturenliste 25 -> 27 ... (25 Staende behalten)". Schon bestaetigte Liste und abweichende Liste -> Meldung "andere Kreaturenliste - bitte Spiel neu laden" und Hub-Stand, keine stille Uebernahme. `welcome`, `seg_state` und jedes `full` tragen `roster` ([Art, Heimat] je Index).
+- Client: `apply_hub`, `on_hub_hit`, `on_hub_damage` und die gesendeten Indizes (`chit`, `arrow_hit`) ordnen ueber `roster` zu (`Creatures.set_roster`, `local_of`, `hub_of`). Ursache zusaetzlich: bei vorhandener Hub-Liste schickte der Client gar kein `creature_init` - der Hub konnte nie abgleichen; jetzt immer.
+- Messung: `tools/hub_creature_roster_check.py` (Server) 0 Fehler, Vorgaenger 11 FAIL; `tools/creature_roster_check.sh` (Client) OK, ohne roster 15 von 27 Tieren mit fremdem Stand. Hinweis: `export_for_hub` kostet 429 ms (27 Tiere) und laeuft jetzt bei jedem Beitritt/Segmentwechsel.

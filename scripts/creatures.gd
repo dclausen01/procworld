@@ -542,10 +542,66 @@ func _walk_grid(home: Vector3, runner: bool = false, n: int = GRID_N, wade: bool
 			s += ("2" if runner and ok and slope_deg(terrain, x, z) >= R_FLAT_DEG else "1") if ok else "0"
 	return s
 
+## T234: Der Index ist keine Identitaet. Der Hub schickt zu jedem Stand (full) je Index [Art, Heimat x, Heimat z]; hier wird jedes Hub-Tier dem lokalen zugeordnet,
+## das gleiche Art und die naechste Heimat (<= ROSTER_R m) hat. Ohne roster (aelterer Hub) und bei gleicher Liste gilt der Index.
+const ROSTER_R := 5.0
+var _h2l: Array = []   ## Hub-Index -> lokaler Index (-1: kein Tier dazu); leer = Identitaet
+var _l2h: Array = []
+
+static func hub_kind(cr: Dictionary) -> String:
+	return "runner" if is_runner(cr) else ("guard" if is_guard(cr) else str(kind_of(cr)))
+
+func set_roster(roster: Array) -> void:
+	_h2l = []
+	_l2h = []
+	if roster.is_empty():
+		return
+	var used := {}
+	var ident := roster.size() == list.size()
+	var map := []
+	for h in roster.size():
+		var r: Array = roster[h]
+		var best := -1
+		var bd := ROSTER_R
+		for l in list.size():
+			if used.has(l) or hub_kind(list[l]) != str(r[0]):
+				continue
+			var home: Vector3 = list[l]["home"]
+			var d := Vector2(home.x - float(r[1]), home.z - float(r[2])).length()
+			if d <= bd:
+				best = l
+				bd = d
+		if best >= 0:
+			used[best] = true
+		if best != h:
+			ident = false
+		map.append(best)
+	if ident:
+		return
+	_h2l = map
+	_l2h.resize(list.size())
+	_l2h.fill(-1)
+	for h in map.size():
+		if int(map[h]) >= 0:
+			_l2h[int(map[h])] = h
+
+func local_of(hi: int) -> int:
+	if _h2l.is_empty():
+		return hi
+	return int(_h2l[hi]) if hi >= 0 and hi < _h2l.size() else -1
+
+func hub_of(li: int) -> int:
+	if _l2h.is_empty():
+		return li
+	return int(_l2h[li]) if li >= 0 and li < _l2h.size() else -1
+
 ## T133: Stand vom Hub: Eintraege [i, x, z, yaw, state, atk, hp]. `full`: alle sofort an die Stelle setzen (Beitritt, Wiederverbinden); sonst gleiten.
-func apply_hub(entries: Array, full: bool = false) -> void:
+## roster (T234): Identitaet je Hub-Index, siehe set_roster; gesetzt nur bei full.
+func apply_hub(entries: Array, full: bool = false, roster: Array = []) -> void:
+	if full and not roster.is_empty():
+		set_roster(roster)
 	for e in entries:
-		var i := int(e[0])
+		var i := local_of(int(e[0]))
 		if i < 0 or i >= list.size():
 			continue
 		var cr := list[i]
@@ -580,6 +636,7 @@ func apply_hub(entries: Array, full: bool = false) -> void:
 
 ## T133: Treffer-Ergebnis vom Hub (an alle in der Naehe): HP uebernehmen, Aufblitzen und Klang.
 func on_hub_hit(i: int, hp: float, killed: bool, x: float, z: float, ducked: bool = false) -> void:
+	i = local_of(i)   # T234
 	if i < 0 or i >= list.size():
 		return
 	var cr := list[i]
@@ -608,6 +665,7 @@ func on_hub_hit(i: int, hp: float, killed: bool, x: float, z: float, ducked: boo
 
 ## T133: Der Hub meldet: Kreatur i hat MICH getroffen. Herz abziehen (Licht und Lebenspunkte kennt nur der Client).
 func on_hub_damage(i: int, ppos: Vector3, rock: bool = false) -> void:
+	i = local_of(i)   # T234
 	_strike_pending.erase(i)
 	_dmg_ts[i] = Time.get_ticks_msec()
 	var blocked := i >= 0 and i < list.size() and shield_blocks(shield_up, player_yaw, ppos, list[i]["pos"])   # T149: die Entscheidung liegt beim Hub; das hier faengt nur eine Meldung ab, die vor dem Heben unterwegs war
