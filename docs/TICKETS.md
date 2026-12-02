@@ -9516,3 +9516,24 @@ Hüllskripten als Fehler (166 Skripte, `tools/*.sh`, Kennzeichen `SCRIPT-FEHLER`
 **Abnahme:** je Prüfung ein Lauf, in dem der **alte** Stand rot ist und der Grenzfall
 wirklich vorkommt; `tools/test.sh` TESTS OK; im Erledigt-Eintrag die Zahl, die den
 Grenzfall belegt.
+
+
+### T219 — Auftrag geschärft (02.12.2026): erst belegen, dann fixen
+
+Stellen, die die Vorschau rot färben können (alle in `scripts/builder.gd`):
+- `_occupied()` (Z. 2023) entscheidet über den Plan; der Geist färbt rot, wenn `plan.ok`
+  falsch ist (`_process`, Z. 2630 ff.).
+- Für freie Module gilt jede **Box-Überschneidung** als Belegung (`_boxes_overlap`,
+  Z. 2113) — mit **eps = 0,01** (1 cm), Berühren allein zählt also nicht.
+- Flächenmodule prüfen zusätzlich `dx/dz < FLUSH − 0,01` und Höhenüberlappung > 0,01.
+
+**Also zuerst messen, nicht raten:** bei „Stufe auf Stufe" den Plan ausgeben
+(`ok`, `message`, `pos`, `rot`, uids der kollidierenden Teile), die Weltboxen beider
+Stufen und den Farbwert des Geists. Erst danach den Fix wählen. Mögliche Ursachen, die
+die Messung entscheiden muss: (a) eps zu klein bei 0,25-m-Raster, (b) Vorschau rechnet auf
+der **ungesnappten** Position, gesetzt wird gesnappt, (c) die Stufe gilt als
+Flächenmodul und stößt mit der Höhenregel zusammen, (d) `support` verlangt Boden.
+
+Die Abnahme aus dem Ticket bleibt unverändert (nicht rot + baubar, echte Kollision rot +
+abgelehnt), plus: die Messwerte aus (a)–(d) im Erledigt-Eintrag, damit belegt ist, welche
+Ursache es war.
