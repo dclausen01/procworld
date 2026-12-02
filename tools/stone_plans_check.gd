@@ -10,6 +10,9 @@ extends SceneTree
 var fails := 0
 var w: Node
 var b: Builder
+var saved_world := {}
+var saved_uid := -1
+var saved_pos := Vector3.ZERO
 
 func check(name: String, ok: bool, value: String = "") -> void:
 	print("CHECK ", name, " ", "OK " if ok else "FAIL ", value)
@@ -106,16 +109,19 @@ func place_try(id: StringName, at: Vector3, rot := 0) -> int:
 		print("INFO %s nicht gesetzt: %s" % [id, b.message])
 	return uid
 
-func water_fill_at(at: Vector3, dist: float) -> Array:
+## T233: Das Angebot wird NACH QUELLE gefiltert (target "water<uid>" = Brunnen/Zisterne; "lake" = See), nicht blind offs[0]: ein See in der Naehe darf
+## weder ein fehlendes Brunnenangebot vortaeuschen noch den Schlauch fuellen. [Text, Wasser nach dem Schoepfen, Abstand, Zahl der Brunnenangebote, alle Ziele]
+func water_fill_at(at: Vector3, dist: float, uid := -1) -> Array:
 	w.inventory.items[WaterSkin.WATER] = 0
 	w.player.place_at(at.x + dist, at.z)
 	await frames(2)
 	var offs: Array = w.water_skin.offers()
-	var text: String = offs[0]["text"] if not offs.is_empty() else ""
-	if not offs.is_empty():
-		offs[0]["act"].call()
+	var src: Array = offs.filter(func(o): return str(o.get("target", "")).begins_with("water") and (uid < 0 or str(o["target"]) == "water%d" % uid))
+	var text: String = src[0]["text"] if not src.is_empty() else ""
+	if not src.is_empty():
+		src[0]["act"].call()
 	var real := Vector2(w.player.position.x - at.x, w.player.position.z - at.z).length()
-	return [text, w.inventory.count(WaterSkin.WATER), real]
+	return [text, w.inventory.count(WaterSkin.WATER), real, src.size(), offs.map(func(o): return str(o.get("target", "")))]
 
 func shot_to(path: String, eye: Vector3, at: Vector3) -> void:
 	var cam := Camera3D.new()
@@ -309,13 +315,37 @@ func _initialize() -> void:
 	var farp: Vector3 = b.piece_by_uid(u_far).get("pos", far_at)
 	var well_block := blocked_at(wlp + Vector3(0.75, 0, 0))
 	var cis_block := blocked_at(cip + Vector3(1.0, 0, 0.5))
-	var f1 := await water_fill_at(wlp, 2.5)
+	var f1 := await water_fill_at(wlp, 2.5, u_wl)
 	w.weather.force_season(10.5)   # Winter: das Wetter haelt die Seen zugefroren
 	w.apply_ice(true)
-	var f2 := await water_fill_at(wlp, 2.5)
+	var f2 := await water_fill_at(wlp, 2.5, u_wl)
 	var frozen: bool = w.terrain.lakes_frozen
 	w.weather.force_season(4.5)
 	w.apply_ice(false)
+	# T233: Gegenproben. (a) aus 3,0 m (Reichweite 2,6 m): kein Brunnenangebot, Schlauch bleibt leer. (b) ohne Brunnen: ein zweiter Brunnen wird gebaut
+	# (Angebot aus 2,0 m da), neben ihm liegt eine Werkbank (ein Bauteil, das KEINE Quelle ist, innerhalb von 2,6 m), dann wird er abgerissen:
+	# am selben Punkt kein Brunnenangebot, Schlauch bleibt leer.
+	var f3 := await water_fill_at(wlp, 3.0, u_wl)
+	var nw_at := base + Vector3(-12, 0, -12)
+	nw_at.y = w.terrain.height_at(nw_at.x, nw_at.z)
+	var u_nw := place_try(&"well", nw_at, 0)
+	var nwp: Vector3 = b.piece_by_uid(u_nw).get("pos", nw_at)
+	var fl_at := nwp + Vector3(3.2, 0, 0.8)   # Werkbank neben dem Standpunkt (2 m vom Brunnen): ein Bauteil, das KEINE Quelle ist
+	fl_at.y = w.terrain.height_at(fl_at.x, fl_at.z)
+	w.player.place_at(fl_at.x + 3.0, fl_at.z + 5.0)
+	var u_nfl: int = b.place(&"workbench", fl_at, 0)
+	print("INFO Werkbank neben dem zweiten Brunnen: uid %d bei %s, Meldung '%s'" % [u_nfl, str(b.piece_by_uid(u_nfl).get("pos", Vector3.ZERO)), b.message])
+	var with_well := await water_fill_at(nwp, 2.0, u_nw)
+	var near_other := 0
+	for pc: Dictionary in b.pieces:
+		if int(pc["uid"]) != u_nw and pc["id"] not in WaterSkin.SOURCES and Vector2(pc["pos"].x - (nwp.x + 2.0), pc["pos"].z - nwp.z).length() <= WaterSkin.SOURCE_R:
+			near_other += 1
+	b.remove(u_nw)
+	await frames(2)
+	var no_well := await water_fill_at(nwp, 2.0, -1)
+	print("METRIC Brunnen-Gegenproben: aus 3,0 m %s; mit Brunnen aus 2,0 m %s; ohne Brunnen aus 2,0 m %s (andere Bauteile in der Naehe: %d)" % [str(f3), str(with_well), str(no_well), near_other])
+	check("Gegenprobe aus 3,0 m: kein Brunnenangebot, Schlauch bleibt leer (Reichweite 2,6 m)", u_wl > 0 and absf(f3[2] - 3.0) <= 0.05 and f3[3] == 0 and f3[1] == 0, str(f3))
+	check("Gegenprobe ohne Brunnen: mit Brunnen 1 Angebot (3/3), nach dem Abriss 0 Brunnenangebote und Schlauch leer; Werkbank als Nicht-Quelle in der Naehe", u_nw > 0 and u_nfl > 0 and with_well[3] == 1 and with_well[1] == 3 and no_well[3] == 0 and no_well[1] == 0 and near_other >= 1, "%s / %s" % [str(with_well), str(no_well)])
 	print("METRIC Brunnen: Sommer %s; Winter (Seen zugefroren %s) %s; Ring blockiert %s, Zisterne blockiert %s" % [str(f1), str(frozen), str(f2), str(well_block), str(cis_block)])
 	check("Brunnen: Schlauch fuellen in 2,5 m (3/3), auch bei zugefrorenem See", u_wl > 0 and f1[1] == 3 and absf(f1[2] - 2.5) <= 0.05 and f2[1] == 3 and frozen and well_block and cis_block, "%s / %s" % [str(f1), str(f2)])
 	var wl_pc := b.piece_by_uid(u_wl)
@@ -332,6 +362,11 @@ func _initialize() -> void:
 	var s119 := WaterSkin.well_stock(wl_pc)
 	w.water_skin.advance(1.0)
 	var s120 := [WaterSkin.well_stock(wl_pc), WaterSkin.well_stock(far_pc)]
+	w.water_skin.advance(240.0)   # T233: Zwischenstand 3 zum Speichern (nicht 0, nicht der Deckel 6)
+	var stock3 := WaterSkin.well_stock(wl_pc)
+	saved_world = JSON.parse_string(JSON.stringify(w.save_dict()))
+	saved_uid = u_wl
+	saved_pos = wlp
 	w.water_skin.advance(120.0 * 9)
 	var s_cap := [WaterSkin.well_stock(wl_pc), WaterSkin.well_stock(far_pc)]
 	w.weather.force(&"clear")
@@ -414,6 +449,24 @@ func _initialize() -> void:
 	await shot_to("res://renders/159_brunnenbauer.png", wlp + Vector3(9, 6, 4), wlp + Vector3(0, 0.8, 5))
 	await shot_to("res://renders/158c_bruecke.png", brp + Vector3(0, 9, 0) - bdir * 9.0 + bside * 6.0, brp)
 	await shot_to("res://renders/159b_steg.png", jp - jdir * 5.0 + Vector3(0, 3, 0) + Vector3(jdir.z, 0, -jdir.x) * 3.0, jp + jdir * 1.0)
+	# T233: Brunnenstand speichern und laden: Welt neu laden aus dem Spielstand mit Zwischenstand 3 (Zisterne 3 x 120 s Regen)
+	w.queue_free()
+	await frames(4)
+	var w2 = load("res://scenes/world.tscn").instantiate()
+	w2.cli_args = PackedStringArray(["--seed", "1337", "--world", "klein"])
+	w2.pending_save = saved_world
+	root.add_child(w2)
+	if not await ToolGuard.await_world(self, w2):
+		return
+	var well2 := {}
+	var far2 := {}
+	for pc: Dictionary in w2.builder.pieces:
+		if pc["id"] == &"well" and (pc["pos"] as Vector3).distance_to(saved_pos) < 0.05:
+			well2 = pc
+		elif pc["id"] == &"well" and (pc["pos"] as Vector3).distance_to(saved_pos + Vector3(0, 0, 19.0)) < 1.0:
+			far2 = pc
+	print("METRIC Brunnenstand speichern/laden: vor dem Speichern %d, nach dem Laden %s (Brunnen 12 m weiter: %s)" % [stock3, str(WaterSkin.well_stock(well2)) if not well2.is_empty() else "Brunnen fehlt", str(WaterSkin.well_stock(far2)) if not far2.is_empty() else "-"])
+	check("Brunnenstand wird gespeichert und geladen: Zwischenstand 3 bleibt 3 (Gegenstand: nicht 0, nicht Deckel 6)", stock3 == 3 and not well2.is_empty() and WaterSkin.well_stock(well2) == 3, "%d -> %s" % [stock3, str(WaterSkin.well_stock(well2)) if not well2.is_empty() else "fehlt"])
 	print("ZUSAMMENFASSUNG ", fails, " Fehler")
 	quit(1 if fails > 0 else 0)
 

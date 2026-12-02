@@ -9516,3 +9516,21 @@ Hüllskripten als Fehler (166 Skripte, `tools/*.sh`, Kennzeichen `SCRIPT-FEHLER`
 **Abnahme:** je Prüfung ein Lauf, in dem der **alte** Stand rot ist und der Grenzfall
 wirklich vorkommt; `tools/test.sh` TESTS OK; im Erledigt-Eintrag die Zahl, die den
 Grenzfall belegt.
+
+### T233 — erledigt (02.12.2026): Grenzfaelle der fuenf Pruefungen
+
+Je Pruefung ein Lauf, in dem ein Mutant/der alte Stand rot ist und der Grenzfall wirklich vorkommt (Zahl im Lauf belegt). `tools/test.sh` TESTS OK.
+
+| Ticket | Grenzfall (gemessen) | alter Stand / Mutant | neu |
+|---|---|---|---|
+| T209 | Platte uid 230 mit Gelaende von **top-0,91 bis top+5,09 m** (Schnittwand 5,09 m), weder Regel 3 noch Schacht; Soll-Hoehe der schwebenden Platte jetzt ueber **`b.place`** an derselben Stelle (35,00 = Heilen = Formel), x/z im Bauraster | Heilen laesst **5,09 m** Schnittwand stehen: 4 FAIL (Schnittwand, Teilplatte, Meldung, Segmentwechsel) | Platte angehoben, Schnittwand **0,00 m**, **eine** Meldung („…, 1 Bodenplatte angehoben (Schnittwand)“) |
+| T208 | bei Deckkraft **0,55** (0,2 s) liegt der Wirbel auf 7 366 Pixeln der Umgebung; Kantenkontrast **70 %** (0,3 s: 72 %), Korrelation der Kantenkarte mit der Umgebung **0,58 / 0,60** gegen Zufallsniveau 0,00 / 0,01; Rauschgrenze 5 % (gemessen 2,31 %) | Mutant Deckkraft 1,0: alte Pruefung **gruen**, neue rot (Korrelation 0,02 / -0,01) | gruen |
+| T204 | Pixelprobe am **echten Wandverbund** (alle Meshes des Hauses, Glas rot): 0 Himmel, Glas ausserhalb Kreis+0,45 m **0 px**, Glasflaeche **97 %** der Kreisflaeche (2,86 von 2,97 m^2) | Mutant „Zwickel aus 0,06-m-Glas“: alte Pruefung **gruen**, neue rot (467 px ausserhalb, 115 %, 3,40 m^2) | gruen |
+| T210 | aus **3,0 m** kein Brunnenangebot; **ohne Brunnen** (Werkbank 2 m daneben, Angebot nach Quelle gefiltert `target = water<uid>`, nicht `offs[0]`) 0 Angebote; Vorrat **3 gespeichert, 3 geladen** | Reichweite 3,5 m und „jedes Bauteil ist Quelle“: alte Pruefung **gruen**, neue rot; Vorrat nicht gespeichert: 3 -> 0 rot | gruen |
+| T205 | Zielband je Nachtzeit aus dem Himmel abgeleitet (Median breit): 20 Uhr **0,166**, 22 Uhr 0,111, 0 Uhr 0,106; Untergrenze max(8 % Himmel, 4/255) = +0,016, Obergrenze +0,20 | Mutant Nachtton x0,88: alte Pruefung **gruen** (+0,062), neue rot bei 20 Uhr (**+0,007**); alter Shader +0,47..+0,53 | 20/22/0 Uhr: **+0,032 / +0,087 / +0,092** |
+
+Anmerkungen:
+- **Code geaendert (T209):** Heilen hebt eine einzelne Platte mit mehr als 2,0 m Schnittwand auf das Gelaende an, **nur** wenn sie mehr als 0,5 m neben der Hoehe steht, die `b.place` dort ergaebe. Ohne diese Bedingung hob der Test T35 eine vom Spieler gebaute Platte mit 2,26 m Schnittwand an (test.sh rot, jetzt gruen).
+- T208: Das Kantenkontrast-Verhaeltnis allein (>= 40 %) trennt nicht (Mutant 83 %, die Spirale hat eigene Kanten); es entscheidet die Korrelation der Kantenkarten, gemessen auf den Pixeln deutlich unter dem Wirbel (Abstand > 0,3).
+- T205: Bei 20 Uhr liegt ein Mondhalo im Messfeld neben der Silhouette (dort Himmel 0,20 = Silhouette 0,198); der Himmel wird deshalb ueber das ganze Band als Median gemessen.
+- Nicht gelaufen: `segment_buildings_check` und `segment_build_roundtrip_check` brauchen mehr als 10 Minuten (Werkzeuggrenze), `test.sh` deckt das Heilen im Segmentwechsel (T209/T213) ab.

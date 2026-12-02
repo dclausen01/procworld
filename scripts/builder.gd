@@ -146,7 +146,7 @@ var last_heal := {}   ## Pruefstand: Zahlen des letzten Heilens
 ## T213: `into` = Segment, in das der Satz geladen wird. Ein Satz mit eigenem Segment (Feld seg) != `into` ist falsch einsortiert: er wird hier nicht
 ## geladen, sondern in last_heal["misfiled"] zurueckgegeben (die Welt legt ihn in SEIN Segment). Saetze ohne seg (vor T213) gelten fuer die Ablage.
 func heal(saved: Array[Dictionary], into := "") -> Array[Dictionary]:
-	var rep := {"unknown": 0, "dup": 0, "buried": 0, "lowered": 0, "misfiled": [], "uids": [], "lowered_info": []}
+	var rep := {"unknown": 0, "dup": 0, "buried": 0, "lowered": 0, "raised": 0, "misfiled": [], "uids": [], "lowered_info": [], "raised_info": []}
 	var out: Array[Dictionary] = []
 	var seen := {}
 	for p in saved:
@@ -175,7 +175,25 @@ func heal(saved: Array[Dictionary], into := "") -> Array[Dictionary]:
 		out = keep
 		for p in out:
 			var g := _heal_ground(p)
-			if g.is_empty() or float(g["top"]) - float(g["tmax"]) <= HEAL_M or _rests_on_other(p, out) or _part_of_building(p, out):
+			if g.is_empty() or _rests_on_other(p, out) or _part_of_building(p, out):
+				continue
+			if float(g["tmax"]) - float(g["top"]) > HEAL_M and absf(float(p["pos"].y) - _floor_height_at(p["pos"].x, p["pos"].z)) > 0.5:
+				# T233: teilweise vergraben (Gelaende von knapp unter bis weit ueber der Oberkante): nicht tief genug fuer Regel 3, aber mit
+				# mehreren Metern Schnittwand. Einzelne Platte, die NICHT auf der Hoehe steht, die b.place am Gelaende ergibt (> 0,5 m daneben; sonst ist die
+				# Schnittwand vom Spieler gebaut, T82) -> so weit anheben, dass das Gelaende nirgends mehr ueber ihr liegt (Schnittwand 0).
+				var pb: Array = _world_boxes({"boxes": [Recipes.find(p["id"])["boxes"][0]]}, p["pos"], p["rot"])[0]
+				var emax := float(g["tmax"])
+				for i in 17:   # wie cut_mesh_of: die Schnittwand steht am Rand, dort in 17 Schritten je Kante pruefen
+					var t := i / 16.0
+					var xx := lerpf(pb[0].x, pb[1].x, t)
+					var zz := lerpf(pb[0].z, pb[1].z, t)
+					emax = maxf(emax, maxf(terrain.height_at(xx, pb[0].z), maxf(terrain.height_at(xx, pb[1].z), maxf(terrain.height_at(pb[0].x, zz), terrain.height_at(pb[1].x, zz)))))
+				var up := ceilf((emax - float(g["top"])) / GRID_Y - 0.0001) * GRID_Y
+				rep["raised_info"].append("uid %d %s y %.2f -> %.2f (Schnittwand %.2f m)" % [int(p["uid"]), str(p["id"]), p["pos"].y, p["pos"].y + up, float(g["tmax"]) - float(g["top"])])
+				p["pos"] = Vector3(p["pos"].x, p["pos"].y + up, p["pos"].z)
+				rep["raised"] += 1
+				continue
+			if float(g["top"]) - float(g["tmax"]) <= HEAL_M:
 				continue
 			var c := Vector2(p["pos"].x, p["pos"].z)
 			var h := terrain.height_at(c.x, c.y)
@@ -187,7 +205,7 @@ func heal(saved: Array[Dictionary], into := "") -> Array[Dictionary]:
 	last_heal = rep
 	var removed: int = rep["unknown"] + rep["dup"] + rep["buried"]
 	var misfiled: int = (rep["misfiled"] as Array).size()
-	if removed + int(rep["lowered"]) + misfiled > 0:
+	if removed + int(rep["lowered"]) + int(rep["raised"]) + misfiled > 0:
 		var parts := []
 		if misfiled > 0:
 			parts.append("%d Bauteil%s in %s Segment zurueckgelegt" % [misfiled, "" if misfiled == 1 else "e", "sein" if misfiled == 1 else "ihr"])
@@ -195,11 +213,20 @@ func heal(saved: Array[Dictionary], into := "") -> Array[Dictionary]:
 			parts.append("%d alte%s Bauteil%s entfernt" % [removed, "s" if removed == 1 else "", "" if removed == 1 else "e"])
 		if int(rep["lowered"]) > 0:
 			parts.append("%d Bodenplatte%s aufs Gelaende gesetzt" % [rep["lowered"], "" if int(rep["lowered"]) == 1 else "n"])
+		if int(rep["raised"]) > 0:
+			parts.append("%d Bodenplatte%s angehoben (Schnittwand)" % [rep["raised"], "" if int(rep["raised"]) == 1 else "n"])
 		var text := "Spielstand bereinigt: " + ", ".join(parts)
 		rep["text"] = text
-		print("HEAL T209: %s (unbekannt %d, doppelt %d, vergraben %d, abgesenkt %d, falsch einsortiert %d; entfernt uids %s; abgesenkt %s)" % [text, rep["unknown"], rep["dup"], rep["buried"], rep["lowered"], misfiled, str(rep["uids"]), "; ".join(rep["lowered_info"])])
+		print("HEAL T209: %s (unbekannt %d, doppelt %d, vergraben %d, abgesenkt %d, angehoben %d, falsch einsortiert %d; entfernt uids %s; abgesenkt %s; angehoben %s)" % [text, rep["unknown"], rep["dup"], rep["buried"], rep["lowered"], rep["raised"], misfiled, str(rep["uids"]), "; ".join(rep["lowered_info"]), "; ".join(rep["raised_info"])])
 		healed.emit(text)
 	return out
+
+## Hoehe, auf die b.place eine einzelne Bodenplatte an (x, z) am Gelaende setzt (Mittel aus Mitte und Ecken, 0,25-m-Raster; wie _snap_floor).
+func _floor_height_at(x: float, z: float) -> float:
+	var h := terrain.height_at(x, z)
+	for o in [Vector2(2, 2), Vector2(-2, 2), Vector2(2, -2), Vector2(-2, -2)]:
+		h += terrain.height_at(x + o.x, z + o.y)
+	return snappedf(h / 5.0, GRID_Y)
 
 ## Oberkante und niedrigster/hoechster Gelaendepunkt unter der Grundflaeche (5 x 5 Proben wie support_of). Ohne `any` nur Bodenplatten (nicht Decken),
 ## dann zaehlt die Platte (erste Box); mit `any` jedes Modul (alle Boxen zusammen). Sonst {}.
