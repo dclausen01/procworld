@@ -9554,3 +9554,28 @@ Anmerkungen:
 - T208: Das Kantenkontrast-Verhaeltnis allein (>= 40 %) trennt nicht (Mutant 83 %, die Spirale hat eigene Kanten); es entscheidet die Korrelation der Kantenkarten, gemessen auf den Pixeln deutlich unter dem Wirbel (Abstand > 0,3).
 - T205: Bei 20 Uhr liegt ein Mondhalo im Messfeld neben der Silhouette (dort Himmel 0,20 = Silhouette 0,198); der Himmel wird deshalb ueber das ganze Band als Median gemessen.
 - Nicht gelaufen: `segment_buildings_check` und `segment_build_roundtrip_check` brauchen mehr als 10 Minuten (Werkzeuggrenze), `test.sh` deckt das Heilen im Segmentwechsel (T209/T213) ab.
+### T219 — erledigt (02.12.2026): Stufe auf Stufe nicht mehr rot
+**Gemessen vor dem Fix** (`tools/build_preview_check.sh`, echter Weg: Blickstrahl, `ghost_target`, Geist, `primary_click`; Seed 1337, kleine Welt):
+| Kandidat | Messung | Ergebnis |
+|---|---|---|
+| (a) eps zu klein | Stufe 2 `y 33,508..33,758` gegen Stufe 1 `33,258..33,508`: Ueberdeckung y **0,0000 m** (beruehrt nur), kollidierende uids `[]` | nicht die Ursache |
+| (b) Vorschau auf ungesnappter Position | Plan und Geist: `pos (-136,0 | 33,50821 | 144,0)`, `rot 0`; gesetzt wird dieselbe Stelle | nicht die Ursache |
+| (c) Flaechenmodul/Hoehenregel | Steinstufe ist `place: free`, die Flaechenregel (`FLUSH`, Hoehe > 0,01) greift nicht | nicht die Ursache |
+| Plan | `ok = true`, Meldung `''`, **Geist gruen (0,3 | 0,9 | 0,3)** wie die Normalvorschau | die **Vorschau ist nicht rot** |
+| (d) Auflage | gesetzte Stufe 2: `supported = false`, Farbe **(0,85 | 0,12 | 0,10)** (Statik-Toenung „ohne Auflage“) statt (0,54 | 0,53 | 0,55) | **Ursache** |
+Ursache: `_has_support` laesst nur Module mit `stack: true` tragen. Die Steinstufe hat `stack: false` (auf einer Stufe sollen keine Waende stehen), und `GROUND_TOL` ist 0,2 m, die zweite Stufe liegt 0,25 m ueber dem Gelaende. Sie gilt als schwebend und wird rot gefaerbt. Das Ticket beschrieb das als „Vorschau rot“; gemessen ist es das **gesetzte** Teil, die Vorschau ist gruen.
+Zweiter Befund aus der Messung: **Pfeiler auf Pfeiler** ging nicht. Der Zielpunkt auf der Kappe (36,38 m) ergab `pos y 33,78` (Gelaende), Plan **rot, `Platz belegt`**. `surface_at` kennt nur begehbare Flaechen, der Steinpfeiler ist nicht begehbar. Beides war also schon konsistent (rot und abgelehnt), aber das Ticket verlangt „baubar“.
+**Fix** (`scripts/builder.gd`):
+- `_has_support`: ein begehbares Modul traegt ein begehbares (Stufe auf Stufe, Stufe auf Treppe).
+- `_snap_free`: ein stapelbares freies Modul (Steinpfeiler) steht auf der Oberkante eines anderen, wenn der Zielpunkt auf diese Flaeche zeigt (`_free_stack_top_at`, +-0,3 m).
+**Abnahme** `tools/build_preview_check.sh` (kopflos, 9 Pruefungen):
+| Fall | alter Stand | neu |
+|---|---|---|
+| Stufe auf Stufe: Vorschau | gruen, Abstand 0,000 | gruen, Abstand 0,000 |
+| Stufe auf Stufe: gesetztes Teil | **rot (0,85 | 0,12 | 0,10), `supported=false` (FAIL)** | Rezeptfarbe (0,54 | 0,53 | 0,55), `supported=true` |
+| Stufe auf Stufe: Module, begehbar | 2 Module, **0,500 m** ohne Sprungtaste | 2 Module, **0,500 m** |
+| Pfeiler auf Pfeiler | **Vorschau rot (Abstand 0,70), `Platz belegt`, nicht gesetzt (FAIL)** | gruen, gesetzt, `y 36,381` (Fuss auf der Kappe, dy 2,6000), nicht rot |
+| Zinne auf Steinwand | gruen, gesetzt, nicht rot | gleich |
+| Echte Kollision: Stufe halb in der Stufe | **rot (0,70), abgelehnt `Platz belegt`**, kollidierend `[1, 2]` | gleich |
+| Echte Kollision: Wand mitten in der Wand | **rot (0,70), abgelehnt `Platz belegt`**, kollidierend `[wall]` | gleich |
+Gegenprobe: alter Stand (Commit vor dem Fix, gleiche Pruefung) rot mit 2 FAIL; neu 0 FAIL. Beide Richtungen kommen vor (gruen und gesetzt, rot und abgelehnt). Gates: `test.sh` TESTS OK, `stairs_check`, `stone_plans_check` rc=0.

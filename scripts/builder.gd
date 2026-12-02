@@ -1255,7 +1255,7 @@ func _has_support(p: Dictionary) -> bool:
 		if o["uid"] == p["uid"]:
 			continue
 		var orr := recipe_of(o)
-		if not orr["stack"]:
+		if not orr["stack"] and not (pr.get("walk", false) and orr.get("walk", false)):   # T219: Stufe auf Stufe (begehbar auf begehbar) traegt
 			continue
 		var top: float = o["pos"].y + Recipes.height(orr)
 		if absf(top - p["pos"].y) > 0.1:
@@ -1898,12 +1898,32 @@ func _snap_free(aim: Vector3, rotation: int, r: Dictionary = {}) -> Dictionary:
 	var surf := surface_at(x, z, aim.y + 0.4)
 	if surf > -INF:
 		y = maxf(y, surf)
+	if r.get("stack", false):
+		# T219: Stapelbares freies Modul (Steinpfeiler) steht auf der Oberkante eines anderen stapelbaren freien Moduls, auf dessen Oberkante der Zielpunkt zeigt
+		var st := _free_stack_top_at(x, z, aim.y)
+		if st > -INF:
+			y = maxf(y, st)
 	if r.get("walk", false):
 		# T142: Treppen stehen auf der Ebene, auf die der Zielpunkt zeigt, auch mitten im Treppenloch (dort hat die Decke keine Box, surface_at fiele eine Ebene tiefer).
 		var storey := _storey_top_at(x, z, aim.y)
 		if not is_nan(storey):
 			y = maxf(y, storey)
 	return {"pos": Vector3(x, y, z), "rot": rotation}
+
+## T219: Oberkante der obersten Box eines stapelbaren FREIEN Moduls (Steinpfeiler), die (x, z) im Grundriss enthaelt und hoechstens 0,3 m um `aim_y` liegt
+## (der Zielpunkt zeigt auf diese Flaeche, nicht auf den Schaft darunter). -INF = keins.
+func _free_stack_top_at(x: float, z: float, aim_y: float) -> float:
+	var best := -INF
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		if pr["place"] != &"free" or not pr["stack"] or absf(p["pos"].x - x) > 2.0 or absf(p["pos"].z - z) > 2.0:
+			continue
+		var local: Vector3 = Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse() * Vector3(x - p["pos"].x, 0, z - p["pos"].z)
+		for b: Dictionary in pr["boxes"]:
+			var top: float = p["pos"].y + b["c"].y + b["s"].y * 0.5
+			if absf(top - aim_y) <= 0.3 and absf(local.x - b["c"].x) <= b["s"].x * 0.5 and absf(local.z - b["c"].z) <= b["s"].z * 0.5:
+				best = maxf(best, top)
+	return best
 
 ## T142: Oberkante der Deckenplatte (Flaechenmodul, 4 x 4 m inkl. Loch), deren Grundflaeche (x, z) enthaelt und die hoechstens 0,4 m ueber dem Zielpunkt liegt, aber nicht
 ## weiter als 0,6 m darunter (sonst ist die Ebene darunter gemeint). NAN = keine.
