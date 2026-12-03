@@ -10181,3 +10181,37 @@ dieselbe Zellenmaske, also auch quadratisch, mit harter Kante zwischen Land und 
   `coast = organic1`; Rundlauf Speichern/Laden identisch.
 - Gegenprobe am Stand 2920: Küstenradius-Streuung **< 2 %**, gerade Läufe **≥ 40 %**,
   Kartenkante **≤ 2 px**.
+
+
+## T249 — Welten im Spiel anlegen (03.12.2026)
+
+Frage aus der Klassenrunde: „Können neue Welten dadurch erstellt werden, dass man einen neuen
+Namen im Hub eingibt?" **Heute nein** — der Hub liest seine Welten beim Start aus der Umgebung
+(`hub.py:1666`): je Welt eine Zeile `WORLD_<name>=<passwort>`. Ein unbekannter Name wird
+abgewiesen (`reject: "Unbekannte Welt"`). Neue Welt = `.env` bearbeiten + Hub neu starten.
+
+**Soll:** Eine neue Welt lässt sich **im Spiel** anlegen — aber nicht von jedem, denn der Hub
+hängt öffentlich am Funnel.
+1. **Anlegen:** Im Verbindungsdialog ein Feld „Neue Welt anlegen" mit Name und Passwort.
+   Der Client schickt `{"t":"world_new","welt":…,"passwort":…}`. Der Hub legt die Welt an,
+   **sofort** nutzbar (ohne Neustart), leer wie jede neue Welt.
+2. **Wer darf:** nur aus dem **Tailnet** (`100.64.0.0/10`), sonst `reject` mit Grund. Alternativ
+   ein **Klassencode** (`WORLD_NEW_CODE` in `.env`), der im Dialog mitgegeben wird — damit
+   können es auch Geräte ohne Tailscale, aber nicht jeder Fremde.
+3. **Grenzen:** höchstens **6** Welten, **40 MB** je Welt, Name **3–16** Zeichen
+   (`[a-z0-9_]`), Passwort **≥ 4** Zeichen. Beim Überschreiten: `reject` mit Grund, keine
+   halbe Welt auf der Platte.
+4. **Löschen** gibt es **nicht** im Spiel (nur auf dem Server) — eine Welt mit Bauten darf nicht
+   versehentlich verschwinden.
+5. Anzeige im Dialog: die vorhandenen Welten mit Einwohnerzahl (der Hub kennt sie).
+
+**Abnahme** `tools/world_new_check.py` (Server-Repo):
+- Anlegen aus dem Tailnet: `world_new` → sofort `welcome` auf der neuen Welt, Ordner unter
+  `PW_DATA` angelegt, Eintrag im Log **ohne** Passwort.
+- Anlegen von einer öffentlichen IP (Prüfstand mit gefälschter Quelle): **abgelehnt**, Grund
+  genannt, **kein** Ordner angelegt.
+- Grenzen: Name mit 2 Zeichen → abgelehnt; 7. Welt → abgelehnt („hoechstens 6"), Log nennt die
+  Zahl; 41 MB Daten → abgelehnt, Welt unverändert.
+- Bestehende Welt mit gleichem Namen: abgelehnt („gibt es schon"), **nichts** überschrieben.
+- Hub-Neustart: die neue Welt ist weiter da (Eintrag in `.env` bzw. in einer Weltenliste).
+- Gegenprobe am Stand 2920: `world_new` unbekannt, Antwort `reject`, 0 neue Ordner.
