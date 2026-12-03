@@ -186,12 +186,12 @@ func near_distance(k: int, p: Vector3) -> float:
 static func lod_for(dist: float, current: int = -1) -> int:
 	var want := 2
 	for s in LOD_DIST.size():
-		if dist < LOD_DIST[s]:
+		if dist < LOD_DIST[s] * Graphics.view_scale():
 			want = s
 			break
 	if current >= 0 and current != want:
 		# innerhalb des Hysteresebandes um die Grenze zwischen current und want die alte Stufe behalten
-		var edge: float = LOD_DIST[mini(current, want)]
+		var edge: float = LOD_DIST[mini(current, want)] * Graphics.view_scale()
 		if absf(dist - edge) < edge * HYSTERESIS:
 			return current
 	return want

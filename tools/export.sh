@@ -22,6 +22,13 @@ export_one() { # preset-name  ausgabedatei
   fi
 }
 case "$which_" in linux|all) export_one "Linux x86_64" export/linux/ProcWorld.x86_64;; esac
-case "$which_" in windows|all) export_one "Windows x86_64" export/windows/ProcWorld.exe;; esac
+case "$which_" in windows|all) export_one "Windows x86_64" export/windows/ProcWorld.exe
+  # T235: zweite Startdatei ohne Vulkan (Intel UHD: Treiberausfall "Vulkan device was lost"). CRLF, damit cmd.exe sie sicher liest.
+  if [ -s export/windows/ProcWorld.exe ]; then
+    printf '%s\r\n' '@echo off' 'rem ProcWorld ohne Vulkan starten (OpenGL). Bei Grafikabsturz diese Datei benutzen.' 'cd /d "%~dp0"' \
+      'start "" /wait ProcWorld.exe --rendering-method gl_compatibility --rendering-driver opengl3 %*' \
+      'if errorlevel 1 echo ProcWorld wurde mit Fehlercode %errorlevel% beendet. Der Spielstand wurde zuletzt beim Speichern gesichert.& pause' > export/windows/ProcWorld-OpenGL.bat
+    echo "EXPORT ProcWorld-OpenGL.bat OK -> export/windows/ProcWorld-OpenGL.bat"
+  fi;; esac
 case "$which_" in mac|all) export_one "macOS" export/mac/ProcWorld.zip;; esac
 exit $rc
