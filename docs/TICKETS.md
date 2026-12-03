@@ -9704,3 +9704,60 @@ und deren Zustand man von außen sieht:
 - Koop: zweite Figur im Bild, Namenstag ab 20 m **≥ 12 px** hoch und lesbar (Pixelprobe),
   Spielerfarben unterscheidbar (Farbabstand **≥ 25** im RGB-Abstand).
 - Gegenprobe am Stand 2920: keine Gliedmaßen (0 Arme/Beine), keine Bewegung (0°).
+
+
+### T235 — Nachtrag 03.12.2026: Ursache steht fest (GPU, nicht Netz)
+
+Log des betroffenen Rechners (Windows, **Intel UHD Graphics**, Vulkan 1.2.187):
+```
+ERROR: VK_EXT_device_fault not available.
+ERROR: Vulkan device was lost. ... driver resetting itself because it was
+unresponsive for too long (TDR).
+```
+Das ist ein **Grafiktreiber-Ausfall (TDR)**: Die GPU antwortet zu lange nicht, Windows setzt
+sie zurück, Godot verliert das Gerät und der Prozess endet. Mit Netzwerk hat es nichts zu tun;
+der Hub hat ihn nie abgewiesen. Die 5-Sekunden-Regel war eine falsche Fährte (bleibt trotzdem
+sinnvoll, siehe oben).
+
+**Soll (drei Stufen, alle messbar):**
+1. **Start ohne Vulkan:** eine zweite Startdatei `ProcWorld-OpenGL.bat` im Windows-Paket, die
+   `ProcWorld.exe --rendering-method gl_compatibility --rendering-driver opengl3` startet.
+   Auf Intel-UHD-Rechnern ist OpenGL deutlich standfester. Im Spiel ein Hinweis in den
+   Einstellungen: „Bei Grafikabsturz diese Datei starten".
+2. **Geräteverlust abfangen:** Stirbt das Gerät, darf das Spiel **nicht** wortlos enden.
+   Vorher sichern (Spielstand + Ort), dann eine lesbare Meldung im Fenster: „Der Grafiktreiber
+   wurde zurückgesetzt. Das Spiel wird beendet; bitte mit ProcWorld-OpenGL.bat starten."
+3. **Last senken, bevor es knallt:** Preset „Sparsam" in den Einstellungen — Schatten aus,
+   Sichtweite 60 % (`lod_bias`), MSAA aus, Bildrate auf 60 begrenzt. Auf Intel UHD messbar
+   weniger Bildzeit.
+
+**Abnahme** `tools/lowgpu_check.sh` (xvfb, llvmpipe — etwa gleich schwach wie Intel UHD):
+- OpenGL-Start: 0 Script-/Parse-Fehler, 300 Bilder ohne Geräteverlust, Bildzeit Median
+  **≤ 33 ms** bei 1280×720.
+- Vulkan-Start bleibt unverändert lauffähig (Gegenprobe: Preset „Hoch" wie bisher).
+- Preset „Sparsam": Bildzeit sinkt gegen „Hoch" um **≥ 25 %**, sichtbare Sichtweite nimmt
+  messbar ab (Anteil Himmel im Bild **+ ≥ 10 %**), Schatten fehlen (0 Schatten-Pixel an einer
+  Prüfstelle, die bei „Hoch" Schatten hat).
+- Geräteverlust: mit erzwungenem Verlust (`--force-device-lost` im Prüfstand) erscheint die
+  Meldung, der Spielstand ist vorher geschrieben (Datei jünger als der Absturz), Rückgabewert
+  **≠ 139**.
+
+## T237 — Bau-Gitter über der Landschaft (03.12.2026, Idee aus der Klassenrunde)
+
+„**Ein Grid über der Landschaft im Baumodus würde beim Bauen helfen.**"
+
+**Soll:** Im Baumodus liegt ein Gitter auf dem Untergrund — Linien im 0,25-m-Raster, die dem
+Gelände folgen (nicht schwebend, nicht durchscheinend über Wasser), **höchstens 12 m** weit,
+Deckkraft **0,35**, Farbe neutral hell, überdeckt nie das Vorschau-Quadrat. Beim Zielen auf
+eine Fläche zeigt eine **kräftigere Linie** die Kante, an der das Modul einrastet;
+die Ecke, an der es landet, ist mit einem **Punkt** markiert. Im Baumodus **aus**schaltbar
+(Taste G), Einstellung bleibt gespeichert.
+
+**Abnahme** `tools/build_grid_check.gd` + Renderbild:
+- Gitter sichtbar: im Baumodus **≥ 40** Gitterpixel im Bild, im Spielmodus **0**.
+- Auflage: Gitter folgt dem Gelände — an drei Messpunkten liegt die Linie **≤ 0,05 m**
+  über dem Boden (Höhenvergleich über `HeightField.height`), kein Gitterpixel über Wasser.
+- Einrasten: die hervorgehobene Kante liegt **≤ 0,01 m** von der Kante des gesetzten Moduls.
+- Deckkraft: Gitterlinie **≤ 0,4** Helligkeitsunterschied gegen den Untergrund (kein Blenden).
+- Taste G: AUS → **0** Gitterpixel; erneut → wieder sichtbar; nach Neustart Zustand erhalten.
+- Gegenprobe am Stand 2920: 0 Gitterpixel.
