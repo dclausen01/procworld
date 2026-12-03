@@ -9761,3 +9761,34 @@ die Ecke, an der es landet, ist mit einem **Punkt** markiert. Im Baumodus **aus*
 - Deckkraft: Gitterlinie **≤ 0,4** Helligkeitsunterschied gegen den Untergrund (kein Blenden).
 - Taste G: AUS → **0** Gitterpixel; erneut → wieder sichtbar; nach Neustart Zustand erhalten.
 - Gegenprobe am Stand 2920: 0 Gitterpixel.
+
+
+## T238 — Andere Spieler auf Karte und Minimap (03.12.2026, Klassenrunde)
+
+Dennis: „**Es wäre schön, wenn man die anderen Spieler in der Maps sehen könnte.**"
+
+Heute zeichnen `minimap.gd` und `map_view.gd` ihre Zeichen über `ExploreMap.markers(...)`
+(Ruinen, gefundene Orte, gebaute Module). Mitspieler fehlen dort ganz — man sieht sie nur,
+wenn sie im Blickfeld stehen.
+
+**Soll:**
+- **Karte (M):** jeder Mitspieler im **selben Segment** als **Punkt in seiner Farbe**
+  (dieselbe Farbe wie die Figur) mit **Namen** daneben; der eigene Standort bleibt
+  unterscheidbar (eigener Ring/Pfeil wie bisher).
+- **Minimap:** Mitspieler als kleiner Punkt in ihrer Farbe, **ohne** Namen; nur innerhalb
+  des Kartenausschnitts, am Rand angeschnitten statt außerhalb gezeichnet.
+- **Anderes Segment:** nicht auf der Karte, dafür ein Hinweis „2 Mitspieler auf anderen
+  Inseln". Kein stilles Weglassen.
+- Aktualisierung höchstens **10 Hz**, keine Flackerpunkte bei Stillstand; Namen
+  überlappen sich nicht (bei Überlappung rücken sie um eine Zeile nach unten).
+
+**Abnahme** `tools/map_players_check.gd` + Renderbild (Prüfstand mit zwei Mitspielern):
+- Zwei Mitspieler 60 m bzw. 200 m entfernt: Karte zeigt **2 Punkte** in **ihren** Farben
+  (Farbabstand ≥ 25), Position je **≤ 3 px** gegen die gerechnete Sollposition bei 1024 px
+  Kartenbreite; Namen lesbar (**≥ 10 px** hoch, Pixelprobe), keine Überlappung.
+- Minimap: Mitspieler bei 60 m **sichtbar** (≥ 3 px), bei 600 m **nicht** (0 px dort, wo der
+  Punkt läge), eigener Standort unverändert.
+- Gleiche Figur, 10 s Stillstand: Punkt **bewegt sich nicht** (≤ 1 px), höchstens 10
+  Aktualisierungen je Sekunde (Zähler im Prüfstand).
+- Mitspieler in anderem Segment: **kein** Punkt auf der Karte, Hinweiszeile vorhanden.
+- Gegenprobe am Stand 2920: **0** Mitspielerpunkte auf Karte und Minimap.
