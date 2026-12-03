@@ -9837,3 +9837,26 @@ Erz, Kohle und Schmiede gibt es nicht** — das ist neu.
   „schon Eisen" → Stahl kostet 4 Barren + 2 Erz).
 - Spielstand: Erz, Barren und Werkzeugstufe überleben Speichern/Laden.
 - Gegenprobe am Stand 2920: **0** Erz aus 8 Stein, Ofen unbekannt, Axt 2/3 unverändert.
+
+
+## T240 — Kompass von Anfang an, Karte weiterhin erst mit dem Plan (03.12.2026)
+
+Dennis: „**Es wäre schön, wenn der Kompass sofort aktiv ist (und die Karte dann später mit
+dem Plan kommt).**"
+
+**Bestand (aus der Quelle):** `world.gd:1129` schaltet das Kompassband mit `has_map()`, und
+`has_map()` (Zeile 1306) prüft nur, ob das Fundstück `verwitterte_karte` im Inventar liegt.
+Kompass und Karte hängen also an **derselben** Bedingung — beides gibt es erst nach dem Fund.
+
+**Soll:** Der Kompass ist **ab dem ersten Bild** da (N/O/S/W-Band wie bisher, korrekt zur
+Blickrichtung). Die **Karte (M)** bleibt hinter `verwitterte_karte`: ohne Fund weiterhin nur
+der Hinweis, mit Fund öffnet sie sich wie bisher. Der Fund schaltet dann nur noch die Karte
+frei, nicht mehr das Band.
+
+**Abnahme** `tools/compass_map_check.gd`:
+- Frischer Spielstand, kein Fundstück: Kompassband **sichtbar** (≥ 100 gezeichnete Pixel in
+  der Bandfläche), Peilung stimmt — Yaw 0 → **N** in der Mitte, Yaw 90° → **O**, Yaw 180° → **S**,
+  Yaw 270° → **W** (je ± 1°). Taste **M** ohne Fund: Karte bleibt zu, Hinweis erscheint.
+- Nach Aufnahme von `verwitterte_karte`: **M** öffnet die Karte, Band unverändert sichtbar.
+- Koop: Beitritt ohne eigenen Fund → Band sichtbar, Karte zu (Zustand je Spieler).
+- Gegenprobe am Stand 2920: frischer Spielstand → **0** Kompasspixel.
