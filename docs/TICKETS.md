@@ -9898,3 +9898,54 @@ sobald man einen Stein erntet. Das würde den Bogen dann aufwerten.**"
 - HUD: F schaltet um, Zähler sinkt je Schuss um **1**; bei 0 Munition fällt es auf „Normal"
   zurück (kein Schuss ins Leere).
 - Gegenprobe am Stand 2920: **0** Schwefel, **0** Kohle aus 2000 Stein, Rezept unbekannt.
+
+
+## T242 — Getötete Kreatur bleibt beim Mitspieler stehen (03.12.2026, Klassenrunde)
+
+Dennis: „**Ein Gegner, den ich gerade getötet habe, wird meinem Mitspieler noch angezeigt,
+er kann ihn aber nicht töten oder treffen.**"
+
+**Was ich weiß (Hub-Protokoll, kein Raten):** Das Segment führt **27** Kreaturen — dieselbe
+Zahl, die der Client baut. Es gab also keine Listen-Abweichung wie in T234. Der Hub führt tote
+Tiere **weiter in der Liste** mit `st = "dead"` und `respawn` (`creature_sim.py:156`), er
+entfernt sie nicht. Der Mitspieler sieht das Tier also mit einem Stand, den er nicht anwenden
+konnte — **und genau das ist der Verdacht:** bleibt beim Zuordnen ein Hub-Eintrag ohne lokales
+Gegenstück (`local_of(hi) == -1`, `creatures.gd:588`), wird der Eintrag **stillschweigend
+übersprungen**; das lokale Tier läuft unverändert weiter (lebendig, unverwundbar), weil Treffer
+über `local_of` ebenfalls ins Leere gehen.
+
+**Vier Kandidaten, in dieser Reihenfolge zu prüfen (nicht raten):**
+1. `local_of` liefert −1 für den Hub-Eintrag (Art oder Heimat weicht ab) → Eintrag fällt weg,
+   lokales Tier bleibt stehen. **Messung:** je `apply_hub`-Aufruf zählen, wie viele Einträge
+   ohne Gegenstück ankommen, und `hi`/Art/Heimat protokollieren.
+2. `set_roster` hat den Kurzschluss `ident` benutzt (`roster.size() == list.size()`,
+   `creatures.gd:559`) und dabei eine **Reihenfolge**-Abweichung übersehen, die erst später
+   auffällt.
+3. Der Tod kam beim Schützen **lokal**, der Hub hat den Treffer nicht übernommen
+   (`hit` abgelehnt) — dann lebt das Tier auf dem Hub weiter, während der Schütze es als tot
+   sieht (umgekehrtes Bild, aber derselbe Fehler: zwei Wahrheiten).
+4. `dead` wird nur bei `full` angewandt; im laufenden Gleiten (`apply_hub(entries, false)`)
+   wird der Zustandswechsel verschluckt.
+
+**Soll:** Es gibt **keine** Kreatur, die auf einem Client lebt, ohne dass der Hub sie kennt —
+und keine, die dort tot ist, während sie hier läuft.
+- Ein Hub-Eintrag **ohne** lokales Gegenstück wird **gemeldet** (Logzeile mit `hi`, Art,
+  Heimat, Abstand) und führt zum **Neuaufbau der Zuordnung** (Client schickt seine Liste erneut),
+  nicht zum stillen Überspringen.
+- Ein lokales Tier **ohne** Hub-Gegenstück wird nach **2 s** ausgeblendet und im Log genannt.
+- `dead` wird **in jedem** `apply_hub` angewandt, nicht nur bei `full`.
+- Treffer auf ein totes Tier: **0** Schaden, Logzeile „bereits tot", keine Ausnahme im Client.
+
+**Abnahme** `tools/creature_death_sync_check.py` (Server-Repo, echter Hub + **zwei** Clients
+über den Prüfstand, wie `hub_creature_roster_check.py`):
+- Client A erschießt einen Wolf: Client B zeigt für **denselben** Hub-Index `st = dead`,
+  `hp = 0` innerhalb **0,3 s**; `alive_count` ist auf beiden gleich.
+- 60 s danach: **0** Kreaturen, die auf einem Client leben und auf dem anderen tot sind
+  (Vergleich über Art + Heimat, nicht über den Index).
+- Treffer von B auf das tote Tier: **0** Schaden, Antwort `bereits tot`, keine Ausnahme.
+- Nach dem Wiederauferstehen (`respawn`) sind beide wieder **lebendig** und treffbar
+  (Gegenprobe: B kann es töten, A sieht denselben Tod).
+- Zuordnung: künstlich eine Liste mit **einer** Kreatur weniger einspeisen → Client meldet
+  „ohne Gegenstück", baut die Zuordnung neu auf, **0** Geister nach 5 s.
+- Gegenprobe am Stand 2920: Client B zeigt das getötete Tier nach 5 s noch lebendig
+  (hp > 0) — die Prüfung ist rot.
