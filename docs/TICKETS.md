@@ -10288,3 +10288,58 @@ Bild, `render.sh`):
 - Schnee (Winter, `snow_cover = 1`): Halme bleiben **≥ 0,70** hell (Schnee darf nicht
   mitgedämpft werden).
 - Gegenprobe am Stand 2920: hellster Halmwert nachts **> 0,40** (die Prüfung ist rot).
+
+
+## T252 — Auto-Updater über GitHub-Releases (03.12.2026)
+
+Dennis: „**Können wir einen Auto-Updater für unsere Apps bauen? Ist vielleicht nicht einfach,
+aber wir könnten mit Releases in den Repos arbeiten.**"
+
+**Bestand:** Die Builds werden von Hand nummeriert (`ProcWorld-2920-linux.tar.gz` usw.), im
+Projekt steht eine feste Version `config/version = "0.1.0"` (`project.godot:5`). Es gibt keine
+Stelle, an der das Spiel nach einer neueren Fassung fragt.
+
+**Soll — drei Stufen, jede für sich nützlich:**
+
+**Stufe 1 (klein, sofort): Hinweis und Ein-Klick-Download.**
+- `tools/release.sh` baut Linux/Windows/macOS, erhöht `config/version` und eine Buildnummer,
+  legt ein **`latest.json`** an (`{"build":2921,"version":"0.2.0","notes":"…","files":{"windows":{"url":…,"sha256":…,"size":…}, …},"min_protocol":1}`),
+  und erzeugt ein **GitHub-Release** mit den Paketen als Assets.
+- Das Spiel liest beim Start (und auf Knopfdruck im Menü) `latest.json` von einer festen Adresse,
+  zeigt „Update verfügbar: 2921 → 2925" mit den Notizen und einem Knopf **„Herunterladen"**
+  (Datei landet neben dem Programm, `.new`), danach **„Beim nächsten Start ersetzen"**.
+- Kein stiller Austausch, keine Änderung an Spielständen.
+
+**Stufe 2 (mittel): Austausch beim Start.**
+- Kleiner Starter (`ProcWorld-Start.bat` bzw. `start.sh`), der beim Start eine vorhandene
+  `.new`-Datei prüft, **SHA-256 gegen `latest.json`** vergleicht und erst dann ersetzt
+  (alte Datei als `.bak`), danach das Spiel startet. Schlägt die Prüfung fehl, wird nichts
+  ersetzt und der Grund angezeigt.
+- Fortschrittsbalken, Abbruch möglich, Wiederaufnahme nicht nötig (Datei ist 30–60 MB).
+
+**Stufe 3 (fern): automatisch im Hintergrund.** Nur wenn 1 und 2 stabil laufen; lädt beim
+Beenden, ersetzt beim nächsten Start. **Nicht** während einer laufenden Koop-Runde.
+
+**Sicherheit (verbindlich):**
+- Download nur über **HTTPS** von der Release-Adresse des eigenen Repos, Prüfung der
+  **SHA-256** aus `latest.json`; passt sie nicht, wird **nichts** ersetzt.
+- `min_protocol` aus `latest.json` verhindert, dass ein zu altes Spiel gegen den neuen Hub
+  läuft (und umgekehrt): bei Abweichung klare Meldung statt Verbindungsfehler.
+- Kein Fremd-Repository, keine Selbstaktualisierung des Hubs vom Client aus.
+
+**Abnahme** `tools/updater_check.py` (Prüfstand mit lokalem HTTP-Server und Attrappen):
+- `release.sh` im Trockenlauf: erzeugt `latest.json` mit Build, Version, drei Dateien, je
+  SHA-256 und Größe; SHA stimmt mit `sha256sum` der Dateien überein.
+- Spiel mit Build 2920 und `latest.json` 2925: Hinweis erscheint, Knopf lädt Datei
+  (`ProcWorld.exe.new`, Größe = Angabe ± 0), Abbruch bricht ab (0 Bytes Rest).
+- Falsche SHA in `latest.json`: Ersetzen **abgelehnt**, `.new` bleibt liegen, `.bak` unverändert,
+  Meldung nennt „Prüfsumme".
+- Kein Netz: 0 Fehlermeldungen im Spiel, nur „keine Update-Prüfung möglich"; Start dauert
+  **≤ 0,2 s** länger.
+- Ersetzen: nach `start.sh`-Lauf ist die neue Datei aktiv (Build im Titel = 2925), die alte
+  liegt als `.bak`; Spielstand im `user://`-Ordner **unverändert** (Hash gleich).
+- `min_protocol` 2 gegen Hub-Protokoll 1: Meldung „Spiel zu neu für diesen Hub", keine Anmeldung.
+- Gegenprobe am Stand 2920: kein `latest.json`, keine Update-Prüfung (0 Netzaufrufe im Log).
+
+**Aufwand:** Stufe 1 + 2 zusammen etwa **zwei Sitzungen**; Stufe 3 eine weitere. Das Muster ist
+auf andere Apps übertragbar (gleiches `latest.json`-Schema, gleicher Prüfcode).
