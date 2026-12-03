@@ -9860,3 +9860,41 @@ frei, nicht mehr das Band.
 - Nach Aufnahme von `verwitterte_karte`: **M** öffnet die Karte, Band unverändert sichtbar.
 - Koop: Beitritt ohne eigenen Fund → Band sichtbar, Karte zu (Zustand je Spieler).
 - Gegenprobe am Stand 2920: frischer Spielstand → **0** Kompasspixel.
+
+
+## T241 — Explosivpfeile: Schwefel, Kohle, Faser (03.12.2026, Klassenrunde)
+
+Dennis: „**Mit Schwefel + Kohle und Faser könnte man auch Explosionspfeile bauen, das wäre
+cool! Könnte auch aus Steinen zusätzlich rauskommen (Schwefel und Kohle) — immer mit Zufall,
+sobald man einen Stein erntet. Das würde den Bogen dann aufwerten.**"
+
+**Soll:**
+1. **Zwei neue Rohstoffe aus dem Stein**, mit **Zufall je geerntetem Stein**:
+   **Schwefel 6 %**, **Kohle 10 %**. Der Zufall ist gesät (Seed des Spielstands), damit er
+   prüfbar bleibt. Anzeige wie Erz im Inventar, Spielstand speichert die Zähler.
+2. **Explosivpfeil** herstellen (Werkbank in der Nähe, wie Stufe 1):
+   **1 Schwefel + 1 Kohle + 2 Faser → 4 Explosivpfeile** (Munition im Inventar, zählt herunter).
+3. **Schießen:** Mit einem Explosivpfeil im Gepäck schaltet **F** die Pfeilart um
+   (Anzeige im HUD: „Normal" / „Explosiv (n)"). Flug wie ein normaler Pfeil (keine neue
+   Ballistik), beim Aufprall (Kreatur, Boden, Wand) **Explosion**:
+   - Radius **3,0 m**, Schaden **4** je Kreatur im Radius (voller Wert, nicht abgestuft),
+   - **kein** Schaden am Schützen und an Mitspielern (Koop),
+   - alle getroffenen Kreaturen werden **gereizt** (wie T224: sie greifen an, auch außerhalb
+     der Reichweite), Lichtblitz **0,25 s**, Rauchwolke **2 s**, Knall hörbar bis **25 m**,
+   - baut **nichts** ab und beschädigt **keine** Module (kein Terrain-Eingriff).
+4. Der Bogen selbst bleibt unverändert (T239 wertet ihn über die Stufen auf); die
+   Explosivpfeile sind Munition, keine Werkzeugstufe.
+
+**Abnahme** `tools/explosive_arrow_check.gd` (gesäter Zufall, Zahlen aus dem Ticket):
+- Ernte: **2000** Stein → Schwefel **6 % ± 1,5** Prozentpunkte, Kohle **10 % ± 1,5**;
+  gleicher Seed → gleiche Folge (zwei Läufe, gleiche Zähler).
+- Rezept: 1 Schwefel + 1 Kohle + 2 Faser → **4** Explosivpfeile; ohne Schwefel Meldung,
+  nichts verbraucht.
+- Treffer auf den Boden neben **drei** Wölfen (Abstand 1,5 m / 2,8 m / 5,0 m): Schaden **4 / 4 / 0**,
+  alle drei gereizt, Suche an der Einschlagstelle.
+- Aufprall auf eine Wand: Explosion **innerhalb** der Wand (Radius reicht nicht durch),
+  Kreatur dahinter nimmt **0**; Modul unverändert (0 Schaden, keine Lücke).
+- Schütze 2 m vom Einschlag: **0** Herzen Schaden, Mitspieler 2 m daneben ebenfalls **0**.
+- HUD: F schaltet um, Zähler sinkt je Schuss um **1**; bei 0 Munition fällt es auf „Normal"
+  zurück (kein Schuss ins Leere).
+- Gegenprobe am Stand 2920: **0** Schwefel, **0** Kohle aus 2000 Stein, Rezept unbekannt.
