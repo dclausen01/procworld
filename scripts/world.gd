@@ -602,6 +602,7 @@ func _wire_fauna() -> void:
 		waystone.creatures = creatures   # T187: Kampf-Abfrage gegen die Kreaturen des aktuellen Segments
 	if hub != null:   # T174 Etappe 3 / T188a: Koop - neue Tiere an den Hub binden; jedes Segment ist geteilt, der Stand kommt mit seg_state
 		creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": creatures.hub_of(i), "dmg": dmg}))
+		creatures.roster_lost.connect(_on_roster_lost)   # T242
 		ponies.strike_request.connect(func(i): hub.send({"t": "phit", "i": i}))
 		ponies.feed_request.connect(func(i): hub.send({"t": "pfeed", "i": i}))
 		creatures.hub_mode = false   # bis der Stand des Segments da ist (seg_state), laeuft die lokale KI
@@ -1470,6 +1471,7 @@ func _setup_mp() -> void:
 	hub.message.connect(_on_hub_message)
 	hub.welcomed.connect(_on_hub_welcomed)
 	creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": creatures.hub_of(i), "dmg": dmg}))   # T133
+	creatures.roster_lost.connect(_on_roster_lost)   # T242
 	hub.online_changed.connect(_on_hub_online)
 	builder.journaling = true
 	_journal_load()
@@ -1644,6 +1646,15 @@ func _apply_hub_ponies(d: Dictionary) -> void:
 		ponies.hub_mode = true
 		ponies.apply_hub(c, true)
 
+var _roster_resend_ms := -100000
+
+## T242: Hub-Eintrag ohne lokales Tier: Liste erneut schicken (der Hub gleicht ab und antwortet mit dem vollen Stand samt Zuordnung). Hoechstens alle 5 s.
+func _on_roster_lost(_info: String) -> void:
+	if hub == null or creatures == null or Time.get_ticks_msec() - _roster_resend_ms < 5000:
+		return
+	_roster_resend_ms = Time.get_ticks_msec()
+	hub.send({"t": "creature_init", "list": creatures.export_for_hub(), "seg": _seg_arr()})
+
 func _apply_hub_creatures(d: Dictionary) -> void:
 	if creatures == null or hub == null:
 		return
@@ -1799,6 +1810,8 @@ func _on_hub_message(d: Dictionary) -> void:
 				if bool(d["killed"]) and d.has("loot") and li >= 0 and li < creatures.list.size():   # T166: Beute mit der Kennung des Hubs
 					loot.drop(Creatures.kind_of(creatures.list[li]), Vector3(float(d["x"]), 0.0, float(d["z"])), str(d["loot"]))
 			else:
+				if bool(d.get("dead", false)):
+					creatures.on_hub_already_dead(int(d.get("i", -1)))   # T242: Logzeile, lokal tot
 				ui.flash(str(d.get("reason", "Treffer abgelehnt")))
 		"loot":   # T166: Antwort auf loot_take
 			loot.on_hub_loot(d)

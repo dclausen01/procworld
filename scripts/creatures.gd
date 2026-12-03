@@ -201,6 +201,7 @@ signal hit_landed(i: int, killed: bool, pos: Vector3)   ## T61: Treffer (fuer Kl
 
 ## T133: Hub-Betrieb. Ist der Hub verbunden und fuehrt die Kreaturen (hub_mode), laeuft die KI im Hub (revierweise, 10 Hz); der Client zeigt nur an: er gleitet
 ## zu den gemeldeten Stellen (HUB_SPEED m/s hoechstens), setzt die Hoehe aus dem Gelaende und spielt die Angriffsanimation nach. Zuhauen wird beim Hub angefragt.
+signal roster_lost(info: String)   ## T242: Hub-Eintrag ohne lokales Gegenstueck - die Welt schickt die Liste erneut (Neuaufbau der Zuordnung)
 signal strike_request(i: int, damage: int)
 const HUB_SPEED := 6.0
 var hub_mode := false
@@ -545,6 +546,12 @@ func _walk_grid(home: Vector3, runner: bool = false, n: int = GRID_N, wade: bool
 ## T234: Der Index ist keine Identitaet. Der Hub schickt zu jedem Stand (full) je Index [Art, Heimat x, Heimat z]; hier wird jedes Hub-Tier dem lokalen zugeordnet,
 ## das gleiche Art und die naechste Heimat (<= ROSTER_R m) hat. Ohne roster (aelterer Hub) und bei gleicher Liste gilt der Index.
 const ROSTER_R := 5.0
+const ORPHAN_S := 2.0   ## T242: lokales Tier ohne Hub-Gegenstueck wird nach so vielen Sekunden ausgeblendet
+var _roster: Array = []   ## zuletzt gesetzte Hub-Identitaeten (fuer die Logzeile)
+var unmatched_count := 0   ## T242: Hub-Eintraege ohne lokales Tier (Pruefstand zaehlt)
+var unmatched_log: Array = []
+var orphans_hidden := 0
+var _unmatched_ms := {}
 var _h2l: Array = []   ## Hub-Index -> lokaler Index (-1: kein Tier dazu); leer = Identitaet
 var _l2h: Array = []
 
@@ -554,6 +561,12 @@ static func hub_kind(cr: Dictionary) -> String:
 func set_roster(roster: Array) -> void:
 	_h2l = []
 	_l2h = []
+	_roster = roster.duplicate()
+	for cr in list:   # T242: neue Zuordnung - ausgeblendete Waisen zurueck (der volle Stand setzt danach die richtigen Zustaende)
+		cr.erase("orphan")
+		if cr.get("orphan_hid", false):
+			cr.erase("orphan_hid")
+			cr["state"] = &"rest"
 	if roster.is_empty():
 		return
 	var used := {}
@@ -603,6 +616,7 @@ func apply_hub(entries: Array, full: bool = false, roster: Array = []) -> void:
 	for e in entries:
 		var i := local_of(int(e[0]))
 		if i < 0 or i >= list.size():
+			_note_unmatched(int(e[0]), e)   # T242: nicht mehr stillschweigend ueberspringen
 			continue
 		var cr := list[i]
 		var st := StringName(str(e[4]))
@@ -633,6 +647,43 @@ func apply_hub(entries: Array, full: bool = false, roster: Array = []) -> void:
 		if full or st == &"dead":
 			cr["pos"] = Vector3(float(e[1]), terrain.height_at(float(e[1]), float(e[2])), float(e[2]))
 	_sync()
+
+## T242: Hub-Eintrag ohne lokales Gegenstueck: Logzeile (hi, Art, Heimat, Abstand zum naechsten lokalen Tier derselben Art) und Neuaufbau anfordern.
+func _note_unmatched(hi: int, e: Array) -> void:
+	unmatched_count += 1
+	var now := Time.get_ticks_msec()
+	if now - int(_unmatched_ms.get(hi, -100000)) < 5000:
+		return   # gezaehlt, aber die Logzeile je Hub-Index nur alle 5 s (der Hub schickt mit 10 Hz)
+	_unmatched_ms[hi] = now
+	var kind := "?"
+	var hx := NAN
+	var hz := NAN
+	if hi >= 0 and hi < _roster.size():
+		kind = str(_roster[hi][0])
+		hx = float(_roster[hi][1])
+		hz = float(_roster[hi][2])
+	var best := INF
+	for cr in list:
+		if hub_kind(cr) == kind and is_finite(hx):
+			best = minf(best, Vector2((cr["home"] as Vector3).x - hx, (cr["home"] as Vector3).z - hz).length())
+	var line := "Kreatur ohne Gegenstueck: hi=%d Art=%s Heimat=(%.0f, %.0f) Abstand zum naechsten lokalen Tier %s - Zuordnung wird neu aufgebaut" % [hi, kind, hx, hz, ("%.1f m" % best) if is_finite(best) else "-"]
+	print(line)
+	if unmatched_log.size() < 40:
+		unmatched_log.append(line)
+	roster_lost.emit(line)
+
+## T242: Treffer auf ein Tier, das der Hub als tot fuehrt: lokal ebenfalls tot (zwei Wahrheiten beenden), 0 Schaden.
+func on_hub_already_dead(hi: int) -> void:
+	var i := local_of(hi)
+	print("Treffer auf totes Tier hi=%d (lokal %d): bereits tot, 0 Schaden" % [hi, i])
+	if i < 0 or i >= list.size():
+		return
+	var cr := list[i]
+	if cr["state"] != &"dead":
+		cr["state"] = &"dead"
+		cr["atk"] = &""
+		cr["hp"] = 0.0
+		_sync()
 
 ## T133: Treffer-Ergebnis vom Hub (an alle in der Naehe): HP uebernehmen, Aufblitzen und Klang.
 func on_hub_hit(i: int, hp: float, killed: bool, x: float, z: float, ducked: bool = false) -> void:
@@ -1337,6 +1388,13 @@ func _advance_hub(dt: float, ppos: Vector3) -> void:
 	for i in list.size():
 		var cr := list[i]
 		cr["flash"] = maxf(float(cr["flash"]) - dt, 0.0)
+		if not _l2h.is_empty() and hub_of(i) < 0 and cr["state"] != &"dead":   # T242: lokales Tier ohne Hub-Gegenstueck
+			cr["orphan"] = float(cr.get("orphan", 0.0)) + dt
+			if float(cr["orphan"]) >= ORPHAN_S and not cr.get("orphan_hid", false):
+				cr["orphan_hid"] = true
+				cr["state"] = &"hidden"
+				orphans_hidden += 1
+				print("Lokales Tier %d (%s, Heimat %.0f, %.0f) ohne Hub-Gegenstueck - nach %.0f s ausgeblendet" % [i, hub_kind(cr), (cr["home"] as Vector3).x, (cr["home"] as Vector3).z, ORPHAN_S])
 		if cr["state"] == &"dead":
 			continue
 		if is_runner(cr) and cr["atk"] == &"jump":   # T150: Sprung aus Start und Landepunkt (vom Hub), nicht gleiten
