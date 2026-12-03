@@ -9949,3 +9949,48 @@ und keine, die dort tot ist, während sie hier läuft.
   „ohne Gegenstück", baut die Zuordnung neu auf, **0** Geister nach 5 s.
 - Gegenprobe am Stand 2920: Client B zeigt das getötete Tier nach 5 s noch lebendig
   (hp > 0) — die Prüfung ist rot.
+
+
+## T243 — Beim Überfahren verschwindet die Insel ganz (03.12.2026, Klassenrunde)
+
+Dennis: „**Wenn eine Schülerin mit dem Ruderboot zu einer anderen Insel aufbricht, verschwindet
+irgendwann die Silhouette, aber die Insel ist dann einfach weg, sie wird gar nicht mehr
+angezeigt.**"
+
+**Bestand (aus der Quelle):** `segments.gd` zeichnet für die **8 Nachbarn** eine Silhouette,
+solange der Abstand zum Landquadrat **≤ SIL_R = 3500 m** ist (`:41`), die Daten werden ab
+**4300 m** im Thread gerechnet (`:42`). Sie wird ausgeblendet, sobald der Nachbar als **echte
+Küste** vorgebaut ist (`real`, `:187`). Seed-Abstand **13 km**, Landquadrat **10 km** — dazwischen
+**3 km** offenes Meer. Im Koop entscheidet der **Hub** über den Wechsel (`seg_req`,
+`hub.py:1276`): verweigert wird nur, wenn eine Kreatur den Spieler in `SEG_COMBAT_R` jagt.
+
+Damit gibt es **genau einen Zustand, der zum Bild passt**: Silhouette aus, echte Küste nicht da.
+Vier Wege dorthin — in dieser Reihenfolge zu prüfen, **nicht raten**:
+1. `real == true`, aber die vor­gebaute Küste ist **nicht sichtbar** (Offset, Deckkraft, falsches
+   Segment angehängt) — Silhouette geht aus, echte Küste fehlt optisch.
+2. Der Wechsel wurde **vom Hub abgelehnt** (Kampf) und der Client fährt weiter; die Silhouette
+   verschwindet mit dem Abstand, auf der anderen Seite liegt nichts.
+3. Der Wechsel **fand statt**, aber das neue Segment hat kein Gelände angehängt (Stash/Restore) —
+   dann fehlt die Insel, auf der man gerade steht.
+4. Silhouette und echte Küste rechnen mit **verschiedenen** Mittelpunkten (z. B. nach einem
+   Wechsel um ein Segment versetzt).
+
+**Soll:** Es gibt **keinen** Abstand, bei dem weder Silhouette noch echte Küste da ist — und
+kein Zustand, in dem man auf einer Insel steht, die nicht gezeichnet wird.
+- Solange die echte Küste nicht sichtbar ist, bleibt die **Silhouette** stehen (auch wenn der
+  Abstand kleiner wird) — notfalls mit Hinweis „Insel wird geladen".
+- Wird ein Wechsel verweigert, sagt das Spiel es deutlich („Überfahrt nicht möglich — Kampf")
+  und der Spieler bleibt sichtbar vor der Insel, statt in leeres Meer zu fahren.
+- Nach einem Wechsel ist das neue Gelände **angehängt und sichtbar**, bevor der Wechsel als
+  fertig gemeldet wird.
+
+**Abnahme** `tools/segment_gap_check.gd` (+ Koop-Teil in `tools/hub_segment_gap_check.py`):
+- Fahrt von der Heimatinsel zum Nachbarn in 50-m-Schritten: an **jedem** Punkt muss entweder
+  Silhouette (**≥ 200 Pixel**) oder echte Küste (**≥ 200 Pixel**) im Bild sein — **0** Lücken
+  im Bereich 100 … 3200 m Abstand. Am Stand 2920 mindestens **ein** Punkt mit 0 Pixeln.
+- Wechsel stattgefunden: Spieler steht auf dem neuen Gelände (`player.y` = Höhe des neuen
+  Feldes **± 0,05 m**), Küste sichtbar (**≥ 500 Pixel**), 0 Sekunden „leeres Meer".
+- Verweigerter Wechsel (Kreatur jagt in 20 m): Meldung im Bild (**≥ 1 Zeile**, Text enthält
+  „nicht möglich"), Silhouette weiterhin **≥ 200 Pixel**, Boot steht nicht in der Luft.
+- 3 Wechsel in Folge (hin und zurück und hin): jedes Mal Küste sichtbar, 0 Absturz,
+  Segmentzähler im Log = 3.
