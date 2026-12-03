@@ -9629,3 +9629,78 @@ Server-Repo `procworld-server`, Branch `t234-kreaturen`, Commit 4874976; Client-
 - Hub (`creature_init`): Liste aus dem Spielstand und noch von keinem Client bestaetigt -> Hub uebernimmt die Client-Liste, behaelt HP/Stand je (Art, Heimat <= 5 m), `full` an alle, Log "Kreaturenliste 25 -> 27 ... (25 Staende behalten)". Schon bestaetigte Liste und abweichende Liste -> Meldung "andere Kreaturenliste - bitte Spiel neu laden" und Hub-Stand, keine stille Uebernahme. `welcome`, `seg_state` und jedes `full` tragen `roster` ([Art, Heimat] je Index).
 - Client: `apply_hub`, `on_hub_hit`, `on_hub_damage` und die gesendeten Indizes (`chit`, `arrow_hit`) ordnen ueber `roster` zu (`Creatures.set_roster`, `local_of`, `hub_of`). Ursache zusaetzlich: bei vorhandener Hub-Liste schickte der Client gar kein `creature_init` - der Hub konnte nie abgleichen; jetzt immer.
 - Messung: `tools/hub_creature_roster_check.py` (Server) 0 Fehler, Vorgaenger 11 FAIL; `tools/creature_roster_check.sh` (Client) OK, ohne roster 15 von 27 Tieren mit fremdem Stand. Hinweis: `export_for_hub` kostet 429 ms (27 Tiere) und laeuft jetzt bei jedem Beitritt/Segmentwechsel.
+
+
+## T235 — Ein Client verliert nach dem Beitritt die Verbindung (03.12.2026, Klassenrunde)
+
+Dennis: „**Ein Spieler (Windows) fliegt unmittelbar nach dem Einloggen wieder raus — aber nur
+dieser eine (Erdnussflip).**"
+
+**Gemessen** (`/var/log/procworld-hub.log`, Klassenrunde auf `testwelt`):
+```
+08:22:18 beigetreten   08:22:22  ging   (4 s)
+08:23:13 beigetreten   08:23:26  ging   (13 s)   davor Schild gesenkt, 4x Schaden von Kreatur 7
+08:24:53 beigetreten   08:25:07  ging   (14 s)
+08:26:17/30/47  ANMELDUNG fehlgeschlagen (Passwort falsch, 3x, dieselbe IP)
+08:26:52 beigetreten   08:27:06  ging   (14 s)
+```
+Der Hub **lehnt ihn nicht ab** — kein `reject`, keine Bremse, keine Verbindungsgrenze
+(6 Spieler, Grenze 64). Die Verbindung **bricht clientseitig ab**: `leave()` feuert, weil der
+Socket zu ist. Andere Teilnehmer derselben IP bleiben 30+ Minuten.
+
+Auffällig: jedes Mal **kurz nach einem Treffer** von Kreatur 7; in einem Fall vier Treffer in
+zwei Sekunden, danach sofort weg. Zweiter Kandidat: die 5-Sekunden-Regel im Client
+(`hub_link.gd:13 OFFLINE_MS = 5000`) — wer 5 s keine Daten liest, trennt sich selbst und
+verbindet neu. Auf einem schwachen Windows-Rechner (erster Frame, Shader-Kompilierung,
+Terrain-Aufbau nach dem Beitritt) sind 5 s schnell erreicht.
+
+**Nicht raten:** die Ursache steht im Client-Protokoll des betroffenen Rechners
+(`%APPDATA%\Godot\app_userdata\ProcWorld\logs\godot.log`, Windows). Erst wenn darin
+steht, ob es ein Absturz, ein Socket-Fehler oder die 5-Sekunden-Regel ist, wird gefixt.
+
+**Vorarbeit ohne Log (beides sinnvoll, unabhängig von der Ursache):**
+- Die 5-Sekunden-Regel unterscheidet „Hub schweigt" nicht von „ich selbst war blockiert".
+  Sie soll einen eigenen Stillstand (Frame-Ausreißer, Shader-Aufbau) **nicht** als Verbindungs-
+  verlust werten: die im Netz-Thread gemessene Lesepause wird auf `last_rx` aufgeschlagen,
+  bevor getrennt wird.
+- Beim Trennen schreibt der Client den Grund in sein Log (`tls_error`, Socket-Status,
+  letzte empfangene Nachricht, Sekunden seit letztem Empfang) und sendet, wenn möglich, ein
+  `leave` mit Grund, damit der Hub „ging (Grund)" protokollieren kann statt nur „ging".
+
+**Abnahme** `tools/client_drop_check.gd` (Client-Repo, gegen einen Prüf-Hub im Repo):
+- Beitritt, dann künstlicher Stillstand von **6 s** im Haupt-Thread: Client bleibt verbunden
+  (`online` bleibt wahr, keine neue Anmeldung im Hub-Log). Gegenprobe am Stand 2920: trennt
+  und verbindet neu (mindestens ein `welcome` mehr).
+- Echtes Schweigen des Hubs von **8 s** (Prüf-Hub schickt nichts): Client trennt und
+  verbindet neu — die Regel greift weiterhin, sie wird nur nicht mehr von eigenem Stillstand
+  ausgelöst.
+- Grund im Log: nach einem erzwungenen Socket-Fehler steht eine Zeile mit Grund und
+  Sekunden seit dem letzten Empfang; der Hub protokolliert `ging (Grund)`.
+
+## T236 — Spielerfiguren ausarbeiten (03.12.2026)
+
+Dennis: „**Die Spielerfiguren sollten etwas elaborierter sein.**" Heute sind es einfache
+Körper ohne Glieder; im Koop sieht man von anderen nur eine farbige Säule.
+
+**Soll:** erkennbare Figur — Kopf, Rumpf, zwei Arme, zwei Beine, Füße —, die sich bewegt
+und deren Zustand man von außen sieht:
+- **Gehen:** Beine und Arme schwingen gegenläufig, Schrittfrequenz aus dem Tempo
+  (4 Schritte je Sekunde bei 4,5 m/s, Amplitude 25°), Stillstand → ruhiges Atmen (Brust
+  hebt 1 cm, 0,3 Hz).
+- **Springen/Fallen:** Beine angezogen, Arme seitlich; **Landung** kurz in die Knie.
+- **Bogen:** Armhaltung wie beim Spannen (Seilhand am Kinn), **Schild:** Arm vor dem Körper.
+- **Reiten und Boot:** sitzen (Oberschenkel waagerecht), Hände vorn am Zügel/Ruder.
+- **Koop:** Farbe je Spieler wie bisher, dazu **Name über dem Kopf** ab 25 m lesbar,
+  Helligkeit an die Tageszeit gekoppelt (nachts gedimmt, nicht schwarz).
+- **Gesicht:** zwei Augen und eine schlichte Nase reichen; keine Texturen, keine
+  Asset-Dateien — alles aus Primitiven im Skript (wie Drachen und Boot).
+
+**Abnahme** `tools/player_figure_check.gd` + Renderbild:
+- Gliederzahl und Maße: Kopf, Rumpf, 2 Arme, 2 Beine, 2 Füße vorhanden; Gesamthöhe
+  1,72 ± 0,06 m; Schulterbreite 0,44 ± 0,05 m.
+- Gehen bei 4,5 m/s: Beinwinkel schwingt **≥ 20°** mit **4,0 ± 0,5 Hz**; linker und rechter
+  Arm gegenläufig (Vorzeichen verschieden); im Stand **≤ 2°** (kein Zappeln).
+- Sprung: Beine mindestens **30°** angezogen; Landung: Kniebeuge **≥ 15°** für **≤ 0,3 s**.
+- Koop: zweite Figur im Bild, Namenstag ab 20 m **≥ 12 px** hoch und lesbar (Pixelprobe),
+  Spielerfarben unterscheidbar (Farbabstand **≥ 25** im RGB-Abstand).
+- Gegenprobe am Stand 2920: keine Gliedmaßen (0 Arme/Beine), keine Bewegung (0°).
