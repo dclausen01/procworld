@@ -31,4 +31,7 @@ case "$which_" in windows|all) export_one "Windows x86_64" export/windows/ProcWo
     echo "EXPORT ProcWorld-OpenGL.bat OK -> export/windows/ProcWorld-OpenGL.bat"
   fi;; esac
 case "$which_" in mac|all) export_one "macOS" export/mac/ProcWorld.zip;; esac
+# T252: Starter neben die Programme (Stufe 2); .bat mit CRLF
+[ -s export/linux/ProcWorld.x86_64 ] && cp -f tools/start/start.sh export/linux/start.sh && chmod +x export/linux/start.sh
+[ -s export/windows/ProcWorld.exe ] && sed 's/$/\r/' tools/start/ProcWorld-Start.bat > export/windows/ProcWorld-Start.bat
 exit $rc

@@ -10351,3 +10351,16 @@ Beenden, ersetzt beim nächsten Start. **Nicht** während einer laufenden Koop-R
 
 **Aufwand:** Stufe 1 + 2 zusammen etwa **zwei Sitzungen**; Stufe 3 eine weitere. Das Muster ist
 auf andere Apps übertragbar (gleiches `latest.json`-Schema, gleicher Prüfcode).
+
+### T252 (Stufen 1 und 2) — erledigt (03.12.2026)
+Gebaut: `scripts/updater.gd` (Abfrage von `latest.json`, Download nach `<Programm>.new`, SHA-256 und Groesse, Abbruch), F1-Menue Zeile mit
+Notizen und Knoepfen "Nach Update suchen / Herunterladen / Abbrechen", `tools/release.sh` (`--dry-run`, `--no-gh`), Starter `tools/start/start.sh`
+und `ProcWorld-Start.bat` (von `tools/export.sh` neben die Programme gelegt), `config/build` in `project.godot` (2920), Fenstertitel mit Build,
+Hub-Abweisung "Protokollversion passt nicht (Hub N)" als lesbare Meldung ("Spiel zu neu/zu alt fuer diesen Hub").
+Abnahme `tools/updater_check.py` (lokaler HTTP-Server, Attrappen, echter Hub): 26 Pruefungen. Abweichungen vom Ticket:
+- Das Spiel schreibt neben `.new` eine `.new.sha256` (Hash aus `latest.json`); der Starter vergleicht dagegen, nicht gegen die JSON selbst (die .bat hat kein JSON-Werkzeug).
+- Adresse: nur `https://github.com/dclausen01/procworld/releases/`; `http://127.0.0.1` nur, wenn `PW_UPDATE_URL` gesetzt ist (Pruefstand). Von selbst fragt nur ein exportiertes Spiel; Editor und Pruefungen bleiben still.
+- `HTTPRequest.timeout` lief gemessen nach 1,0 s statt 2,0 s ab; die 2-s-Grenze zaehlt deshalb `Updater._process` in Echtzeit (gemessen 2008 ms).
+- macOS: Asset ist die ZIP; Download ja, Austausch beim Start nein (Starter nur Linux/Windows). Die `.bat` konnte hier nicht ausgefuehrt werden (nur Linux-Starter geprueft).
+- "Start <= 0,2 s laenger": `check()` blockiert nicht (0 ms), die Antwort kommt asynchron.
+- Ein Hub-Protokollsprung ist nur ueber `PW_PROTOCOL` (Pruefhaken) pruefbar; der Hub meldet seine Protokollnummer im reject-Text, ein Hub-Umbau war nicht noetig.

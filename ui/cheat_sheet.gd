@@ -282,6 +282,7 @@ func _build() -> void:
 	gh.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	gh.add_theme_font_size_override("font_size", fs)
 	_left.add_child(gh)
+	_build_update(fs)
 	_sep(_left)
 	_head(_left, "Steuerung", fs + 2)
 	for i in KEYS.size():
@@ -313,6 +314,61 @@ func _build() -> void:
 			_sep(_right)
 		first = false
 		_row(_right, str(m["match"]).strip_edges() if str(m["match"]).length() > 2 else "(%s)" % m["match"], m["text"], fs)
+
+## T252: Update-Zeile (Zustand aus dem Updater-Knoten der Welt) mit Knoepfen.
+var _upd_label: Label
+var _upd_btn: Button
+var _upd_dl: Button
+var _upd_cancel: Button
+
+func _updater() -> Updater:
+	return get_tree().get_first_node_in_group("pw_updater") as Updater
+
+func _build_update(fs: int) -> void:
+	_upd_label = Label.new()
+	_upd_label.name = "UpdateText"
+	_upd_label.add_theme_font_size_override("font_size", fs)
+	_upd_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_left.add_child(_upd_label)
+	var row := HBoxContainer.new()
+	_left.add_child(row)
+	_upd_btn = Button.new()
+	_upd_btn.name = "UpdateCheck"
+	_upd_btn.text = "Nach Update suchen"
+	_upd_btn.pressed.connect(func(): if _updater() != null: _updater().check())
+	row.add_child(_upd_btn)
+	_upd_dl = Button.new()
+	_upd_dl.name = "UpdateDownload"
+	_upd_dl.text = "Herunterladen"
+	_upd_dl.pressed.connect(func(): if _updater() != null: _updater().download())
+	row.add_child(_upd_dl)
+	_upd_cancel = Button.new()
+	_upd_cancel.name = "UpdateCancel"
+	_upd_cancel.text = "Abbrechen"
+	_upd_cancel.pressed.connect(func(): if _updater() != null: _updater().cancel())
+	row.add_child(_upd_cancel)
+	_update_refresh()
+
+func _process(_d: float) -> void:
+	if is_open:
+		_update_refresh()
+
+func _update_refresh() -> void:
+	var u := _updater()
+	if u == null:
+		_upd_label.text = "Build %d (keine Update-Pruefung in diesem Lauf)" % Updater.build()
+		_upd_dl.visible = false
+		_upd_cancel.visible = false
+		return
+	var t := "Build %d - %s" % [Updater.build(), u.message if u.message != "" else "noch nicht geprueft"]
+	if u.state == "available" or u.state == "downloading" or u.state == "ready":
+		t += "\n" + str(u.info.get("notes", ""))
+	if u.state == "downloading":
+		t += "\n%d %%" % int(u.progress * 100.0)
+	_upd_label.text = t
+	_upd_dl.visible = u.state == "available"
+	_upd_cancel.visible = u.state == "downloading"
+	_upd_btn.disabled = u.state == "checking" or u.state == "downloading"
 
 ## T176: duenne Trennlinie ueber die volle Spaltenbreite, SEP_GAP hoch (Luft ober- und unterhalb).
 func _sep(parent: Control) -> void:

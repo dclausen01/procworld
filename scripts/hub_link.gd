@@ -187,7 +187,7 @@ func _net_loop() -> void:
 			if not joined:
 				joined = true
 				tcp.set_no_delay(true)
-				var j := {"t": "join", "name": player_name, "welt": welt, "passwort": password, "protocol": 1}
+				var j := {"t": "join", "name": player_name, "welt": welt, "passwort": password, "protocol": Updater.proto()}
 				if pid != "":
 					j["pid"] = pid
 				if not create.is_empty():
