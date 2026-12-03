@@ -10249,3 +10249,42 @@ als Dropdown anbieten?**"
   einer Welt (neue Welt erscheint ohne Neustart).
 - Gegenprobe am Stand 2920: `worlds` unbekannt (keine Antwort/`reject`), Dialog hat nur das
   Textfeld.
+
+
+## T251 — Gras im Gegenlicht der Nacht zu hell (03.12.2026)
+
+Dennis (mit Bild, Nacht, Mond tief hinter dem Hang, Spieler auf dem Pony): „**Das Gras ist im
+Durchlicht zu hell.**" Im Bild stehen einzelne Halme fast **weiß-blau** gegen dunkle Halme und
+dunklen Himmel — ein Leuchten, das nach einer Lichtquelle im Halm aussieht, nicht nach einem
+Schatten.
+
+**Bestand (aus der Quelle):** `shaders/grass.gdshader` schreibt nur `ALBEDO`, `ROUGHNESS = 0.9`
+und kennt **keinen** Durchlicht-Anteil. Das Licht kommt also von der Umgebung: Mondlicht
+`time_of_day.gd:82 moon_energy()` bis **0,45** (Farbe 0,55/0,68/1,0), und die
+**Umgebungsbeleuchtung aus dem Himmel** (`time_of_day.gd:128`, nachts **0,30**, tags **0,55**,
+Quelle `AMBIENT_SOURCE_SKY`, `world.gd:2216`). Nachts steht der Mond tief, der Himmel um ihn ist
+sehr hell — die Himmelsbeleuchtung färbt dann **jede** nach oben weisende Fläche ein, und die
+dünnen Halme bekommen das ungefiltert. Der Film-Tonemapper (`TONE_MAPPER_FILMIC`) hebt die
+mittleren Töne zusätzlich an.
+
+**Soll:**
+- Nachts (Sonnenhöhe < 0°, Mond sichtbar) werden Halme **nicht heller als der Untergrund um
+  sie herum**: höchstens **+18 %** Helligkeit gegenüber der Nachbarfläche (heute deutlich mehr).
+- **Kein Halm** übersteigt nachts **0,40** (102/255) Helligkeit; **kein** Pixel über 0,55.
+  Tagsüber bleibt das Bild unverändert (**± 3** Stufen an denselben Messpunkten).
+- Der Effekt ist **an die Tageshelligkeit gekoppelt**, nicht an eine feste Zahl: dieselbe
+  Dämpfung wie bei den Silhouetten (`light`), damit Dämmerung stetig übergeht und nicht springt.
+- Winter/Frost (Schneeauflage) bleibt erkennbar hell — die Dämpfung gilt nur für den
+  Beleuchtungsanteil, nicht für die Schneefarbe.
+
+**Abnahme** `tools/grass_night_check.gd` (fester Zeitpunkt, Mond hinter dem Hang, Kamera wie im
+Bild, `render.sh`):
+- Nachts 22:00: hellster Halmwert **≤ 0,40**, Anzahl Pixel über 0,55 **0**; Verhältnis Halm zu
+  Nachbarfläche **≤ 1,18** an 20 Messpunkten.
+- Mittags 12:00: dieselben 20 Messpunkte weichen **≤ 3** Stufen vom Stand 2920 ab (kein
+  Abdunkeln am Tag).
+- Dämmerung 18:30 / 05:30: stetig — höchster Halmwert zwischen Nacht- und Tageswert, **kein
+  Sprung** über 0,10 zwischen zwei benachbarten Zeitpunkten (15-Minuten-Raster).
+- Schnee (Winter, `snow_cover = 1`): Halme bleiben **≥ 0,70** hell (Schnee darf nicht
+  mitgedämpft werden).
+- Gegenprobe am Stand 2920: hellster Halmwert nachts **> 0,40** (die Prüfung ist rot).
