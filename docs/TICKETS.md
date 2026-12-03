@@ -10024,3 +10024,30 @@ eigene Boot (man steht daneben) ist der Mast **deckend**.
 - Kein Z-Flimmern: Mast bleibt sichtbar (≥ 200 Pixel im Sitz-Bild), Transparenz-Sortierung
   erzeugt keine Lücke zum Himmel (0 Pixel Himmel innerhalb der Mastkontur).
 - Gegenprobe am Stand 2920: Mast im Sitz **1,0**.
+
+
+## T245 — Baumenü mit einer Taste ausblenden (03.12.2026)
+
+Dennis: „**Baumenü sollte einfach ausblendbar sein mit einem Tastendruck.**"
+
+**Bestand:** `B` schaltet den Baumodus ein/aus (`builder.gd:2754 toggle_build()`); im Baumodus
+steht die Rezeptliste dauerhaft im Bild. Wer bauen will, aber die Liste nicht braucht, muss
+heute den Baumodus verlassen.
+
+**Soll:** Im Baumodus blendet **V** die Rezeptliste aus und wieder ein — der **Baumodus bleibt
+aktiv** (Vorschau-Geist, Raster, Setzen mit Linksklick). Solange die Liste aus ist, wählt man
+das Modul mit **1–8** aus der zuletzt sichtbaren Liste (Hotbar-Zahlen) oder mit dem Mausrad
+durch dieselbe Liste; eine schmale Zeile am unteren Rand nennt das gewählte Modul und
+„V: Liste". Der Zustand bleibt über einen Neustart erhalten; beim Verlassen des Baumodus wird
+die Liste beim nächsten Mal wieder gezeigt.
+
+**Abnahme** `tools/build_menu_toggle_check.gd`:
+- Baumodus an, **V**: Rezeptliste **0** sichtbare Pixel im Panelbereich, Baumodus weiter aktiv
+  (Geist vorhanden, Setzen möglich: ein Modul wird platziert). **V** erneut: Liste wieder da
+  (**≥ 500 Pixel**).
+- Bei ausgeblendeter Liste: Taste **3** wählt das dritte Modul (Name in der Zeile stimmt),
+  Linksklick setzt **genau dieses** Modul (uid-Typ wie erwartet).
+- Verlassen des Baumodus mit **B** und erneut **B**: Liste sichtbar (kein „unsichtbarer
+  Baumodus").
+- Zustand nach Neustart: wie vor dem Beenden.
+- Gegenprobe am Stand 2920: **V** ohne Wirkung, Liste bleibt (≥ 500 Pixel).
