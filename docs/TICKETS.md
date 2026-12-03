@@ -10215,3 +10215,37 @@ hängt öffentlich am Funnel.
 - Bestehende Welt mit gleichem Namen: abgelehnt („gibt es schon"), **nichts** überschrieben.
 - Hub-Neustart: die neue Welt ist weiter da (Eintrag in `.env` bzw. in einer Weltenliste).
 - Gegenprobe am Stand 2920: `world_new` unbekannt, Antwort `reject`, 0 neue Ordner.
+
+
+## T250 — Weltenauswahl als Liste statt Textfeld (03.12.2026)
+
+Dennis: „**Können wir — statt Eingabe der Welt als String — eine Auswahl der bestehenden Welten
+als Dropdown anbieten?**"
+
+**Bestand:** Im Verbindungsdialog steht ein freies Textfeld
+(`world.gd:2015 _menu_edit(box, "Welt", cfg["welt"])`). Der Hub kennt seine Welten
+(`hub.py:1666`), sagt sie dem Client aber nie — man muss den Namen kennen.
+
+**Soll:**
+1. **Neue Nachricht `{"t":"worlds"}`** (ohne Anmeldung, nur lesend): Der Hub antwortet
+   `{"t":"worlds","list":[{"name":…,"players":n,"built":n Module,"empty":true|false}]}`,
+   höchstens **20** Einträge, alphabetisch. Kein Passwort, keine IP, keine Spielernamen.
+2. **Dialog:** Auswahlfeld statt Textfeld. Eintrag zeigt `hauptwelt · 104 Module · 0 Mitspieler`
+   bzw. `klasse2 · leer`. Ein Eintrag **„andere Welt (Name eingeben)…"** bleibt — für Welten,
+   die der Hub nicht auflistet.
+3. **Aktualisieren:** Knopf „Neu laden" fragt erneut (Adresse geändert → neu laden).
+4. **Ohne Verbindung:** letzte Liste aus `join.cfg` zeigen, als „zuletzt gesehen" markiert;
+   Eingabe bleibt möglich, Fehler wie bisher.
+5. **Datenschutz:** Liste abschaltbar (`WORLD_LIST=0` in der `.env`) — dann steht im Feld nur
+   „andere Welt (Name eingeben)…". Weltnamen sind damit nicht öffentlich.
+
+**Abnahme** `tools/world_list_check.py` (Server-Repo) + `tools/world_pick_check.gd` (Client):
+- `worlds` an einen unbekannten Client: Liste mit **4** Welten (hauptwelt, testwelt, klasse2,
+  klasse3), je `players` und Modulzahl als Zahl, alphabetisch, **0** Passwörter im Text.
+- 25 Welten in der Prüf-`.env`: Liste **20** Einträge (Grenze), Log nennt die Kürzung.
+- `WORLD_LIST=0`: Antwort `{"t":"worlds","list":[]}`, Dialog zeigt nur „andere Welt".
+- Dialog: Auswahl setzt das Feld `welt` korrekt (Anmeldung mit gewähltem Namen erfolgreich);
+  Wechsel auf „andere Welt" lässt freie Eingabe zu; „Neu laden" aktualisiert nach Anlegen
+  einer Welt (neue Welt erscheint ohne Neustart).
+- Gegenprobe am Stand 2920: `worlds` unbekannt (keine Antwort/`reject`), Dialog hat nur das
+  Textfeld.
