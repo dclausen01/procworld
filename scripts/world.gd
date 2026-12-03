@@ -55,6 +55,9 @@ func _ready() -> void:
 	if config == null:
 		config = WorldConfig.new()
 	get_tree().set_auto_accept_quit(false)
+	get_window().title = "%s %s (Build %d)" % [ProjectSettings.get_setting("application/config/name", "ProcWorld"), Updater.version(), Updater.build()]   # T252
+	if get_node_or_null("Updater") == null and not (cli_args if not cli_args.is_empty() else OS.get_cmdline_user_args()).has("--render"):
+		add_child(Updater.new())   # T252: fragt nur in exportierten Spielen (oder mit PW_UPDATE_URL) einmal nach latest.json
 
 	var cli := cli_args if not cli_args.is_empty() else OS.get_cmdline_user_args()   # cli_args: Tests setzen eigene Argumente je Instanz
 	if not cli.has("--render"):
@@ -1379,7 +1382,8 @@ func _hub_connect(host: String, port: int, who: String, welt: String, pw: String
 	var r: Dictionary = await h.wait_welcome(8.0 if tls else 6.0)
 	if not r["ok"]:
 		h.queue_free()
-		return {"ok": false, "msg": "Hub: %s" % r["reason"]}
+		var hint := Updater.protocol_hint(str(r["reason"]))
+		return {"ok": false, "msg": "Hub: %s" % (hint if hint != "" else r["reason"])}
 	if hub != null:
 		hub.queue_free()
 	hub = h
