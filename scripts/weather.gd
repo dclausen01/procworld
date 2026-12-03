@@ -255,6 +255,10 @@ func _process(delta: float) -> void:
 	_apply()
 
 ## Schreibt den Zustand in Licht, Nebel, Wolken, Niederschlag und Shader.
+## T235: Nebelende neu setzen (Preset Sparsam umgeschaltet).
+func refresh_fog() -> void:
+	_apply()
+
 func _apply() -> void:
 	if tod == null:
 		return
@@ -277,7 +281,7 @@ func _apply() -> void:
 	fog_end = lerpf(fog_end, FOG_SNOW, snow)
 	fog_end = lerpf(fog_end, FOG_RAIN, rain)
 	if env != null:
-		env.fog_depth_end = fog_end
+		env.fog_depth_end = fog_end * Graphics.view_scale()   # T235: Sichtweite im Preset Sparsam
 	if terrain_material != null:
 		terrain_material.set_shader_parameter("snow_cover", snow_cover)
 	if grass_material != null:

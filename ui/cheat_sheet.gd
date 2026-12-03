@@ -186,6 +186,8 @@ const MESSAGES := [
 const TICK_HUD := "Tasten-Hinweise im HUD"
 const TICK_FINDS := "Funde melden"
 const TICK_CENTER := "Hinweis in der Mitte"
+const TICK_GFX := "Grafik sparsam (Schatten aus, Sichtweite 60 %, ohne Kantenglaettung, 60 Bilder/s)"
+const GFX_HINT := "Bei Grafikabsturz (Spiel endet ploetzlich): die Datei ProcWorld-OpenGL.bat starten."
 const SEP_COLOR := Color(0.62, 0.62, 0.70, 0.75)
 const SEP_GAP := 14   ## Hoehe der Trennzeile (Luft ober- und unterhalb der 1-px-Linie)
 
@@ -194,6 +196,7 @@ var _root: Control
 var _hud_check: CheckBox
 var _find_check: CheckBox
 var _center_check: CheckBox
+var _gfx_check: CheckBox
 var _scroll: ScrollContainer
 var _left: Control
 var _right: Control
@@ -264,6 +267,21 @@ func _build() -> void:
 	_center_check.button_pressed = PlayerSettings.get_bool("center_hint")
 	_center_check.toggled.connect(func(on): PlayerSettings.set_bool("center_hint", on))
 	_left.add_child(_center_check)
+	_gfx_check = CheckBox.new()   # T235
+	_gfx_check.name = "TickGfxLow"
+	_gfx_check.text = TICK_GFX
+	_gfx_check.add_theme_font_size_override("font_size", fs)
+	_gfx_check.button_pressed = PlayerSettings.get_bool("gfx_low")
+	_gfx_check.toggled.connect(func(on):
+		PlayerSettings.set_bool("gfx_low", on)
+		Graphics.apply(get_tree().get_first_node_in_group(&"pw_world")))
+	_left.add_child(_gfx_check)
+	var gh := Label.new()
+	gh.name = "GfxHint"
+	gh.text = GFX_HINT
+	gh.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gh.add_theme_font_size_override("font_size", fs)
+	_left.add_child(gh)
 	_sep(_left)
 	_head(_left, "Steuerung", fs + 2)
 	for i in KEYS.size():
@@ -341,6 +359,7 @@ func set_open(open: bool) -> void:
 		_hud_check.set_pressed_no_signal(PlayerSettings.get_bool("hud_hints"))   # Anzeige angleichen, nichts schreiben
 		_find_check.set_pressed_no_signal(PlayerSettings.get_bool("find_banner"))
 		_center_check.set_pressed_no_signal(PlayerSettings.get_bool("center_hint"))
+		_gfx_check.set_pressed_no_signal(PlayerSettings.get_bool("gfx_low"))
 		_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	else:
 		Modals.close(&"cheat_sheet")

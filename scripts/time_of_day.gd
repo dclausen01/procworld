@@ -102,12 +102,12 @@ func _apply() -> void:
 		moon.basis = light_basis(mdir)
 		moon.light_color = Color(0.55, 0.68, 1.0)
 		moon.light_energy = moon_energy()
-		moon.shadow_enabled = mdir.y > 0.05 and moon_energy() > 0.01
+		moon.shadow_enabled = mdir.y > 0.05 and moon_energy() > 0.01 and Graphics.shadows()
 	# Unter dem Horizont leuchtet die Sonne nicht; Licht zeigt trotzdem sauber nach unten.
 	sun.basis = light_basis(dir)
 	sun.light_color = sun_color()
 	sun.light_energy = sun_energy() * (1.0 - 0.65 * overcast)
-	sun.shadow_enabled = dir.y > 0.02 and overcast < 0.9
+	sun.shadow_enabled = dir.y > 0.02 and overcast < 0.9 and Graphics.shadows()
 	# Dämmerung färbt Horizont und Nebel orange, Nacht ist dunkelblau.
 	var dusk := (1.0 - smoothstep(0.1, 0.5, absf(dir.y))) * d
 	var day_top := Color(0.25, 0.45, 0.75)

@@ -585,7 +585,8 @@ func _make_instance(node_name: String, mesh: Mesh, xforms: Array[Transform3D], v
 	inst.name = node_name
 	inst.multimesh = mm
 	if vis_end > 0.0:
-		inst.visibility_range_end = vis_end
+		inst.set_meta(Graphics.META_VIS, vis_end)
+		inst.visibility_range_end = vis_end * Graphics.view_scale()   # T235
 	if vis_end > 0.0 or shadow_off:
 		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(inst)

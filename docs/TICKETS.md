@@ -9742,6 +9742,14 @@ sinnvoll, siehe oben).
   Meldung, der Spielstand ist vorher geschrieben (Datei jünger als der Absturz), Rückgabewert
   **≠ 139**.
 
+### T235 (Grafik) — erledigt (03.12.2026)
+Zwei Abweichungen vom Ticket, gemessen: (1) **33 ms sind unter llvmpipe nicht erreichbar** — ein Bild 1280x720 kostet dort bei OpenGL 581 ms, bei Vulkan 1122 ms (ein 3D-Bild, Welt Seed 1337); die Aussage „etwa gleich schwach wie Intel UHD" stimmt nicht um den Faktor ~20. Die Pruefung verlangt stattdessen „OpenGL nicht schlechter als Vulkan Hoch" (Verhaeltnis 0,52) und nennt die 33 ms als offenen Wert fuer eine echte Messung auf der Intel-UHD-Maschine. (2) **Ein Geraeteverlust ist aus GDScript nicht abfangbar**, wenn die Engine den Prozess selbst beendet; abgefangen wird die Engine-Fehlermeldung ueber einen Logger (`OS.add_logger`), Voraussetzung: die Engine lebt noch. Stirbt der Prozess sofort, bleibt die Notiz `user://gpu_lost.txt`, der naechste Start zeigt eine Meldung, und die Startdatei nennt den Fehlercode.
+- **Start ohne Vulkan:** `tools/export.sh windows` schreibt `export/windows/ProcWorld-OpenGL.bat` (CRLF; `ProcWorld.exe --rendering-method gl_compatibility --rendering-driver opengl3`, Fehlercode wird gemeldet). F1-Menue, Abschnitt Einstellungen: Hinweis „Bei Grafikabsturz ... ProcWorld-OpenGL.bat starten".
+- **Geraeteverlust (`scripts/device_guard.gd`):** Logger erkennt „device was lost", schreibt sofort die Notiz; im Hauptthread: `save_game`, Meldung (Kasten im Fenster + `OS.alert`), Ende mit Rueckgabewert 3. Vorab: ein Bild laenger als 1,5 s (Vorbote des TDR) sichert den Spielstand (hoechstens alle 30 s).
+- **Preset Sparsam (`scripts/graphics.gd`, Haken im F1-Menue, `gfx_low` in der Spieler-Datei, wirkt sofort):** Schatten aus, Sichtweite 60 % (Nebel, Fernebene, Gelaende-Stufen, Pflanzen-Sichtbereich), MSAA aus, 60 Bilder/s. `lod_bias` gibt es nicht als Hebel fuer Sichtweite; „Sichtweite" wirkt ueber Nebel und Stufen.
+- **Messung `tools/lowgpu_check.sh` (alles gruen):** OpenGL 300 Bilder, 0 Verlustmeldungen, rc 0, Median 581 ms gegen Vulkan Hoch 1122 ms. Sparsam gegen Hoch: Bildzeit 1019 -> 439 ms (-57 %); Himmelanteil 60,8 -> 68,4 % (+12,6 %); Schatten-Pixel des Blocks 1681 -> 0 (Rauschgrenze der Probe <= 20). Erzwungener Verlust: roter Kasten (2189 Pixel), Spielstand mit dem Ort vor dem Verlust (x 3,25) jünger als der Zeitpunkt, rc 3.
+- **Gegenproben (Mutanten, Pruefung rot):** Schatten bleiben an -> Sparsam 1670 Schatten-Pixel; MSAA bleibt an -> Bildzeit nur -22 % und Zustandspruefung rot; Sichtweite 100 % -> Himmel -0,1 %; Guard ohne Sicherung -> mtime 0; Guard ohne Behandlung -> rc 1, 4 FAIL.
+
 ## T237 — Bau-Gitter über der Landschaft (03.12.2026, Idee aus der Klassenrunde)
 
 „**Ein Grid über der Landschaft im Baumodus würde beim Bauen helfen.**"

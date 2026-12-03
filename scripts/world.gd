@@ -279,6 +279,11 @@ func _spawn_player() -> void:
 	cheat = CheatSheet.new()   # T157: Spickzettel (F1)
 	cheat.ui = ui
 	add_child(cheat)
+	add_to_group(&"pw_world")
+	Graphics.apply(self)   # T235: Preset Hoch/Sparsam
+	guard = DeviceGuard.new()   # T235: Geraeteverlust abfangen
+	guard.world = self
+	add_child(guard)
 	if not pending_save.is_empty():
 		finds.restore(pending_save.get("announced", []))   # T156: Gemeldetes bleibt gemeldet
 		if waystone != null:
@@ -763,6 +768,7 @@ var interact: Interact   ## T171
 var finds: FindsBanner   ## T156: Hinweis-Band fuer Funde
 var cold: ColdWater   ## T160
 var cheat: CheatSheet   ## T157
+var guard: DeviceGuard   ## T235
 var _finds_t := 0.0
 var _finds_summits: Array = []
 var summit: SummitSecret
