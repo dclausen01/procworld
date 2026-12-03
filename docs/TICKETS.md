@@ -10051,3 +10051,83 @@ die Liste beim nächsten Mal wieder gezeigt.
   Baumodus").
 - Zustand nach Neustart: wie vor dem Beenden.
 - Gegenprobe am Stand 2920: **V** ohne Wirkung, Liste bleibt (≥ 500 Pixel).
+
+
+## T246 — Baupläne: eine gebaute Anordnung wieder aufstellen (03.12.2026)
+
+Dennis: „**Ich habe ein Haus o. ä. gebaut und kann genau diese Zusammenstellung auch an anderer
+Stelle wieder aufbauen, weil es als ‚zusammengesetzter Bau' gespeichert ist.**" Später sollen
+daraus physikalische Objekte werden (Wagen, rollende Dinge) — **das ist ausdrücklich nicht Teil
+dieses Tickets.**
+
+**Soll (Baupläne jetzt):**
+- **Aufnehmen:** ein Werkzeugmodus „Bauplan" — Linksklick auf ein Modul, dann **Radius 12 m**:
+  alle Module **des eigenen Spielers**, die mit dem angeklickten **verbunden** sind
+  (Flächenberührung wie beim Bauen, Türen und Fenster zählen mit), werden zu einem Plan.
+  Name vergeben (Vorschlag: „Haus 1"), höchstens **200** Module je Plan, höchstens **8** Pläne.
+- **Speichern:** Plan liegt im Spielstand (Liste Art, Drehung, Versatz relativ zum Anker,
+  Höhe über Grund); **keine** Inhalte, keine Beute, keine Ponys.
+- **Aufstellen:** Plan wählen, Geist zeigt **alle** Module gleichzeitig; Linksklick setzt.
+  Kosten = **Summe der Modulkosten**; fehlt etwas, wird **nichts** gesetzt und die fehlende
+  Menge genannt. Ist **ein** Platz belegt, wird der ganze Plan abgelehnt („Platz belegt bei
+  Modul 3 von 9"), nicht teilweise gesetzt.
+- **Drehen** mit R dreht den ganzen Plan in 90°-Schritten um den Anker.
+- Koop: Aufnehmen nur eigene Module; Aufstellen ist ein normaler Bauvorgang (Hub prüft wie
+  bisher je Modul).
+
+**Abnahme** `tools/blueprint_check.gd`:
+- 9-Modul-Haus (4 Wände, 1 Tür, 1 Boden, 3 Zier) aufnehmen: Plan hat **9** Einträge, jede
+  Relativlage **≤ 1 mm** gegen die aufgenommene Anordnung, Drehungen gleich.
+- 30 m entfernt aufstellen: 9 Module, Relativlagen **≤ 1 mm** wie im Plan, Gesamtdrehung
+  0/90/180/270 jeweils richtig, Kosten genau **Summe** der Modulkosten (Differenz 0).
+- Fehlmaterial: Aufstellen abgelehnt, **0** Module gesetzt, Meldung nennt das fehlende Material.
+- Ein belegter Platz: abgelehnt, **0** Module gesetzt, Meldung nennt das Modul.
+- 201 Module aufnehmen: abgelehnt mit Meldung (Grenze), 0 Pläne angelegt.
+- Spielstand: Plan überlebt Speichern/Laden (9 Einträge, gleiche Lagen).
+- Gegenprobe am Stand 2920: kein Bauplan-Modus (0 Pläne).
+
+
+## T247 — Angeln: Rute, Zufall, Fisch im Eintopf (03.12.2026)
+
+Dennis: „**Wir haben schon einen Bootssteg, ein Boot, könnten eine Angel bauen und dann mit
+Zufallswerten Fische fangen. Fische könnten im Eintopf landen, gebraten werden usw.**"
+
+**Bestand (aus der Quelle):** Holzsteg `jetty` (4 m, Bohlen 0,35 m über Wasser), Ruder- und
+Segelboot, Wasserflächen, **Eintopf** existiert bereits: `water.gd:28` 1 Wasser + 1 Pilz +
+1 Honig → 1 Eintopf, heilt **4 Viertel** (1 Herz) über 20 s (`STEW_QUARTERS 4`, `STEW_S 20`).
+
+**Soll:**
+1. **Angel** (Werkzeug wie Axt/Bogen, ein Rezept): **2 Holz + 3 Faser**, Freischaltung
+   Werkbank in der Nähe. In der Hand: Zielen aufs Wasser bis **12 m**.
+2. **Auswerfen/ Einholen:** linke Maustaste wirft aus (Wurf 0,6 s), dann Wartezeit bis zum
+   Biss **3,0–12,0 s** (zufällig), **Bissfenster 0,8 s** — wer im Fenster klickt, hakt an;
+   danach **1,5 s** Drill, danach liegt der Fisch im Inventar. Verpasstes Fenster: nichts,
+   Wurf muss erneut.
+3. **Fänge** (Zufall, gesäter Seed, abhängig von Gewässer und Tageszeit):
+   | Fisch | Meer | See/Fluss | Nacht | Häufigkeit |
+   |---|---|---|---|---|
+   | Rotauge | – | ja | ja | 50 % |
+   | Flussbarsch | – | ja | – | 25 % |
+   | Hecht | – | ja | – | 12 % |
+   | Hering | ja | – | – | 45 % |
+   | Makrele | ja | – | – | 20 % |
+   | Aal | ja | ja | **nur** | 20 % |
+   Fänge von einem **Steg oder Boot** aus: **+10 %** Chance auf den seltenen Fisch des Gewässers.
+4. **Verwertung:** neues Rezept **Fisch-Eintopf**: 1 Wasser + 1 Pilz + **1 Fisch** →
+   1 Eintopf, heilt **6 Viertel** über 20 s (kräftiger als der alte). Fisch **braten** an der
+   Feuerstelle/Kamin: 1 Fisch → 1 gebratener Fisch, heilt **2 Viertel** sofort, verderbt nicht.
+5. Fisch ist **kein** Baumaterial und geht **nicht** über den Hub (Inventar bleibt lokal).
+
+**Abnahme** `tools/fishing_check.gd`:
+- Ohne Rute: Wurf nicht möglich (0 Würfe), Meldung.
+- Wurf auf Wasser in 8 m: Biss zwischen **3,0 und 12,0 s** (100 Würfe, min/max im Band);
+  Klick im Fenster → Fisch im Inventar nach **1,4–1,6 s**; Klick 1,0 s nach dem Biss →
+  **kein** Fisch.
+- Verteilung über **2000** Würfe am See: Rotauge **50 % ± 3**, Flussbarsch **25 % ± 3**,
+  Hecht **12 % ± 2,5**; gleicher Seed → gleiche Folge.
+- Nacht (22 Uhr) am See: Aal **> 0 %, ≤ 30 %**; am Tag: **0** Aal.
+- Vom Steg: seltener Fisch des Gewässers **+10 % ± 3** gegenüber Ufer an derselben Stelle.
+- Rezepte: Fisch-Eintopf aus 1 Fisch + 1 Wasser + 1 Pilz → 1 Eintopf heilt **6 Viertel**
+  über 20 s; gebratener Fisch heilt **2 Viertel** sofort; ohne Fisch keine dieser Rezepte.
+- Spielstand: Fisch und gebratener Fisch überleben Speichern/Laden.
+- Gegenprobe am Stand 2920: kein Rezept `angel`, 0 Fänge.
