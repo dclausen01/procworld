@@ -9792,3 +9792,48 @@ wenn sie im Blickfeld stehen.
   Aktualisierungen je Sekunde (Zähler im Prüfstand).
 - Mitspieler in anderem Segment: **kein** Punkt auf der Karte, Hinweiszeile vorhanden.
 - Gegenprobe am Stand 2920: **0** Mitspielerpunkte auf Karte und Minimap.
+
+
+## T239 — Schmiede: Erz schmelzen, Waffen aufwerten (03.12.2026, Klassenrunde)
+
+Dennis: „**Schmiede → Schmelzen von Metallen (die kann man auch aus den Steinen bekommen)
+und weitere Verbesserungen für die Waffen z. B. bauen?**"
+
+**Bestand (aus der Quelle, nicht geschätzt):** Werkzeuge sind `axe` (Schaden **2**, Konstante
+`hand_tool.gd:27`), `bow` (`DMG_FULL 3.0`, `bow.gd:13`), `shield` (blockt den Kegel mit
+**halber Winkel 15°**, `creatures.gd:174`). Werkbank gibt es (`workbench`, Stufe 0). **Metall,
+Erz, Kohle und Schmiede gibt es nicht** — das ist neu.
+
+**Vorschlag (eine Kette, kein zweiter Rohstoffzweig):**
+
+1. **Erz** kommt aus dem Stein, den man schon abbaut: je **8 abgebaute Stein** wandert
+   **1 Erz** ins Inventar (Zähler im Spielstand, kein Zufall — sonst nicht prüfbar).
+   Dazu **Felsadern**: an jeder Ruine **3** Adern (dunkler Streifen im Felsblock), **E** in
+   2,5 m → **2 Erz** je Ader, einmalig.
+2. **Schmelzofen** (neues Modul, Freischaltung **Werkbank in der Nähe** wie Stufe 1):
+   **6 Stein, 2 Holz, 1 Faser**. Panel wie beim Bienenkorb: **3 Erz + 1 Holz** hinein →
+   nach **45 s** Spielzeit **1 Barren** (`barren`), Ergebnis bleibt liegen bis zur Entnahme
+   (höchstens 5). Holz ist der Brennstoff — Kohle gibt es im Spiel nicht, sie wird nicht
+   erfunden.
+3. **Waffen aufwerten** am Ofen (**E** in 2,5 m), drei Stufen je Werkzeug:
+   | Werkzeug | Stufe 0 (heute) | Eisen (2 Barren) | Stahl (4 Barren + 2 Erz) |
+   |---|---|---|---|
+   | Axt | 2 Schaden | **3** | **4** |
+   | Bogen (voller Zug) | 3,0 | **4,0** | **5,0** |
+   | Schild (halber Winkel) | 15° | **20°** | **25°** |
+   Die Aufwertung gilt **je Spieler** (wie Inventar), im Koop also nicht geteilt; das Werkzeug
+   behält seine Handhabung (kein neues Bedienmuster).
+
+**Abnahme** `tools/forge_check.gd` (Zahlen aus der Quelle):
+- Erz: 8 Stein abgebaut → **1** Erz; 7 Stein → **0**; Felsader gibt **2**, ist nach der
+  Entnahme weg (0 beim zweiten Versuch).
+- Ofen: 3 Erz + 1 Holz → nach **45,0 s** genau **1** Barren, Erz 3 → 0, Holz −1;
+  vor 45 s **0** Barren; ohne Holz **kein** Start (Meldung „Holz fehlt").
+- Axt gegen Riesen (56 HP): Stufe 0 **28** Hiebe, Eisen **19**, Stahl **14** (± 1).
+- Bogen voll gegen Riesen: 3,0 → **19** Pfeile, 4,0 → **14**, 5,0 → **12** (± 1).
+- Schild: Treffer aus **18°** Seitenwinkel wird mit Eisen geblockt, mit Stufe 0 **nicht**;
+  aus **22°** erst mit Stahl; aus **30°** blockt keine Stufe.
+- Aufwertung ohne Barren abgelehnt mit Meldung, mit Barren genau einmal (zweite Aufwertung
+  „schon Eisen" → Stahl kostet 4 Barren + 2 Erz).
+- Spielstand: Erz, Barren und Werkzeugstufe überleben Speichern/Laden.
+- Gegenprobe am Stand 2920: **0** Erz aus 8 Stein, Ofen unbekannt, Axt 2/3 unverändert.
