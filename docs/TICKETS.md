@@ -10131,3 +10131,53 @@ Segelboot, Wasserflächen, **Eintopf** existiert bereits: `water.gd:28` 1 Wasser
   über 20 s; gebratener Fisch heilt **2 Viertel** sofort; ohne Fisch keine dieser Rezepte.
 - Spielstand: Fisch und gebratener Fisch überleben Speichern/Laden.
 - Gegenprobe am Stand 2920: kein Rezept `angel`, 0 Fänge.
+
+
+## T248 — Organische Inselformen statt Quadrate (03.12.2026)
+
+Dennis: „**Es gibt zu viele gerade Kanten an der Insel — die Maps sind ja auch noch quadratisch.
+Können wir das bitte organischer machen? Auch, dass offenes Meer und die Buchten der Insel auf
+der Map ineinanderblenden? Organische Inselformen sind schöner als Quadrate.**"
+
+**Bestand (aus der Quelle):** Die Welt ist ein **Quadratgitter** `size_m` × `size_m`
+(Standard **1100 m**, Auflösung 300). Am Rand begrenzt `height_field.gd:112 edge_shape()` die
+Höhe mit einem Deckel: am Rand **3 m unter Wasser**, danach linear mit **0,4** Anstieg, ab
+**64 m** quadratisch steiler. Ergebnis: Die Küste läuft streckenweise **parallel zum
+Gitterrand**, und die Ecken sind rechtwinklig — daher die geraden Kanten. Die Karte zeichnet
+dieselbe Zellenmaske, also auch quadratisch, mit harter Kante zwischen Land und Meer.
+
+**Soll (Terrain):**
+- **Organischer Umriss:** Die Landfläche liegt in einer **radialen, verrauschten Kontur**
+  (Kreis mit Warp aus zwei Rauschoktaven, Amplitude **18–25 %** des Radius), nicht im Quadrat.
+  Land berührt den Gitterrand **nie** — mindestens **60 m** Wasser bis zum Rand.
+- **Buchten und Landzungen:** Der Küstenabstand zum Mittelpunkt schwankt zwischen **0,70** und
+  **1,05** des mittleren Radius; mindestens **3** Buchten (Einbuchtungen tiefer als 12 % des
+  Radius) und **3** Landzungen.
+- **Keine geraden Läufe:** höchstens **5 %** der Küstenlinie darf über **120 m** hinweg
+  weniger als **3°** von einer Geraden abweichen (heute: Randstücke parallel zum Gitter).
+- **Seegang bleibt:** Wasserfläche, Tiefe, Steilheit und die bestehenden Prüfungen
+  (`highland_stats`, Steilheit über 45°/60°) bleiben in ihren Bändern; keine Klippe über
+  1,4 m je Zelle im Randstreifen.
+- **Spielstände:** Neue Erzeugung bekommt im `gen` einen **Versionsschlüssel `coast`**
+  (z. B. `"organic1"`). Alte Spielstände behalten **genau ihre** Welt (gespeichertes `gen`),
+  neue Welten nutzen die organische Form. Kein stilles Umformen bestehender Welten.
+
+**Soll (Karte):**
+- Land und Meer **blenden** über **≥ 10 Pixel** ineinander (weicher Saum statt harter Kante),
+  Küstenlinie als dünne Kontur darüber, Tiefwasser dunkler als Flachwasser.
+- Die Karte endet nicht mehr in einer Rechteckkante: außerhalb der Insel nur Meer, das
+  dunkler wird, ohne Rahmenlinie.
+
+**Abnahme** `tools/organic_coast_check.gd` (vier Seeds × zwei Weltformen):
+- Land berührt den Gitterrand nie: **0** Landzellen in den äußeren 60 m.
+- Küstenradius: **min/max** im Band 0,70 … 1,05 des Mittelwerts, Standardabweichung
+  **≥ 8 %** (heute: quadratisch, also ~0 % auf den Randstücken).
+- Gerade Läufe: Anteil Küste mit < 3° Abweichung über 120 m **≤ 5 %** (heute ≥ 40 %).
+- Gipfel, Startplatz und Fundstücke bleiben gültig: alle POI auf Land (**0** im Wasser),
+  Startplatz ≥ 40 m vom Meer, **2** Massiv-Gipfel wie bisher.
+- Karte: Kantenbreite des Übergangs Land→Meer **≥ 10 px** an 20 Messpunkten (heute 0–2 px),
+  **2** Helligkeitsstufen Unterschied zwischen Flach- und Tiefwasser.
+- Spielstand: alter Stand lädt **unverändert** (Terrain-Hash gleich), neuer Stand hat
+  `coast = organic1`; Rundlauf Speichern/Laden identisch.
+- Gegenprobe am Stand 2920: Küstenradius-Streuung **< 2 %**, gerade Läufe **≥ 40 %**,
+  Kartenkante **≤ 2 px**.
