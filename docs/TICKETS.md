@@ -9994,3 +9994,33 @@ kein Zustand, in dem man auf einer Insel steht, die nicht gezeichnet wird.
   „nicht möglich"), Silhouette weiterhin **≥ 200 Pixel**, Boot steht nicht in der Luft.
 - 3 Wechsel in Folge (hin und zurück und hin): jedes Mal Küste sichtbar, 0 Absturz,
   Segmentzähler im Log = 3.
+
+
+## T244 — Mast halbtransparent, solange man selbst am Steuer sitzt (03.12.2026)
+
+Dennis: „**Beim Segelboot könnte man den Mast halbtransparent machen, sobald man auf dem Boot
+ist? Er ist sonst dauernd im Blickfeld.**"
+
+**Bestand (aus der Quelle):** `boats.gd:361` baut das Rigg als Knoten `Sail`: Mast
+`_box(rig, (0, 1,85, −0,45), (0,09, 3,0, 0,09), braun)`, Baum und ein Dreieck `Cloth` als Segel.
+Alle Teile hängen an **einem** `rig` je Boot, das Material wird über `material_override` gesetzt.
+
+**Soll:** Sitzt **der lokale Spieler** in einem Boot, werden **Mast** (und auf Wunsch der
+Baum) **halbtransparent** — Deckkraft **0,35**, weiterhin beleuchtet und mit Schattenwurf aus —
+und gehen beim Aussteigen wieder auf **1,0**. Das **Segeltuch bleibt deckend** (es ist die
+Fläche, die man sehen will; der Mast ist der störende Pfosten). Boote **anderer** Spieler im
+Koop bleiben unverändert deckend, auch wenn man sie ansieht. Beim Blick von außen auf das
+eigene Boot (man steht daneben) ist der Mast **deckend**.
+
+**Abnahme** `tools/boat_mast_check.gd` + zwei Renderbilder (Sitz, Stand daneben):
+- Sitz im Boot: Deckkraft des Mastmaterials **0,35 ± 0,02**, Segeltuch **1,0**; Stand daneben
+  (2 m entfernt, gleiches Boot): Mast **1,0**.
+- Sichtprüfung Pixel: ein Bildpunkt, der im Sitz-Bild **durch** den Mast aufs Meer zeigt, ist
+  mindestens **15** Helligkeitsstufen heller als derselbe Punkt mit deckendem Mast (Gegenprobe
+  mit Deckkraft 1,0 im Prüfstand) — der Mast verdeckt also nachweislich weniger.
+- Aussteigen: Deckkraft wieder **1,0** innerhalb **0,1 s**; erneutes Einsteigen: wieder **0,35**.
+- Koop: zwei Boote, Spieler A sitzt in Boot 1 — Boot 1 Mast **0,35**, Boot 2 Mast **1,0**;
+  A sieht Boot 2 deckend, B sieht Boot 1 deckend (Zustand ist **lokal je Spieler**).
+- Kein Z-Flimmern: Mast bleibt sichtbar (≥ 200 Pixel im Sitz-Bild), Transparenz-Sortierung
+  erzeugt keine Lücke zum Himmel (0 Pixel Himmel innerhalb der Mastkontur).
+- Gegenprobe am Stand 2920: Mast im Sitz **1,0**.
