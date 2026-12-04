@@ -10423,3 +10423,13 @@ Abnahme `tools/updater_check.py` (lokaler HTTP-Server, Attrappen, echter Hub): 2
 **Hub (`procworld-server`):** Tod und Wiederkehr gehen an ALLE Clients des Segments (`announce_all`), Treffer auf ein totes Tier: Antwort `bereits tot` mit `dead: true`, Stand nachgeschickt, Logzeile; `PW_RESPAWN` verkuerzt die Wiederkehr nur fuer Pruefstaende.
 **Client:** Eintrag ohne lokales Tier wird gemeldet (Logzeile hi/Art/Heimat/Abstand) und fuehrt zum Neuaufbau (`creature_init` erneut, hoechstens alle 5 s); lokales Tier ohne Hub-Gegenstueck wird nach 2 s ausgeblendet; "bereits tot" setzt das lokale Tier tot (0 Schaden, Logzeile).
 **Abnahme** `procworld-server/tools/creature_death_sync_check.py` (Hub mit drei Spielern + zwei echte Spiel-Welten, `tools/creature_death_sync_check.gd`). Abweichungen vom Ticket: Die Tiere sind am Tag ein Steinlaeufer (Wolf nur nachts verborgen); im Hub-Teil ist es ein Wolf (Nacht), im Client-Teil Kreatur 0. "Gegenprobe am Stand 2920" gilt hier fuer den Stand vor T242 (Hub f0dea17, Client master 199e6bd). Der Respawn ist 300 s, die Pruefung setzt ihn per `PW_RESPAWN=6`.
+
+### T240 — erledigt (04.12.2026)
+**Ursache:** `world.gd:1139` uebergab `has_map()` (Fund `verwitterte_karte`) als Freischaltung an das Kompassband; `compass.gd` startete zudem mit `visible = false`.
+**Umsetzung:** Band immer an (`set_state(yaw, true)`, `visible = true` ab `_ready`). Karte (M) und Minikarte haengen unveraendert an `has_map()`. Reiner Client-Teil, Hub unveraendert.
+**Abnahme** `tools/compass_map_check.sh` rc=0 (Teil 1 Bild unter xvfb, Teil 2 Koop am echten Hub mit zwei Welten):
+- Frischer Stand, kein Fund: Band **14 280** Pixel (Bild mit/ohne Band, Rauschen gleicher Zustand 0). "Yaw 0/90/180/270" ist als **Blickrichtung** gelesen (intern `player.yaw = -Peilung`): Mitte N/O/S/W je 0,00 Grad daneben, Band = echte Kameraachse 0,00 Grad. Grenzfaelle 359,4 Grad (N 0,60 Grad) und 44 Grad (NO 1,00 Grad); rotes "N" im Bild bei Blick 0 bei -1 px (= -0,32 Grad), bei Blick NW +134 px (Soll +135).
+- M ohne Fund: Karte zu, Hinweis "Dafuer fehlt die Verwitterte Karte (Aussichtsturm)", keine Minikarte. Nach Aufnahme am Turm (`try_loot`): M oeffnet, Band weiter 14 280 Pixel.
+- Koop: Anna nimmt die Karte, Ben tritt ohne Fund bei: Band bei beiden, M bei Ben zu mit Hinweis, bei Anna offen.
+- Gegenprobe alter Stand (1d30a24): **0** Bandpixel, `compass.visible false`, Ben ohne Band - 9 FAIL.
+- `tools/map_check.sh`: erwartete "kein Kompass ohne Karte" (jetzt "Kompass an") und war schon vorher rot (4 FAIL): `landmarks[1]` ist inzwischen das Plateau (Bernsteinherz), nicht der Turm. Fundstelle jetzt ueber `kind == tower` gesucht, rc=0.

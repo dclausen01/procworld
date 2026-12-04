@@ -50,8 +50,11 @@ func _initialize() -> void:
 	var sp: Vector2 = w.terrain.find_spawn()
 	player.place_at(sp.x, sp.y)
 	await key(KEY_M)
-	check("T71 ohne Verwitterte Karte oeffnet M nichts", not w.map_view.is_open and not w.compass.visible, "offen %s, Kompass %s" % [w.map_view.is_open, w.compass.visible])
-	pois.try_loot(w.ruins.landmarks[1]["relic"])   # Verwitterte Karte (Turm)
+	check("T71 ohne Verwitterte Karte oeffnet M nichts (T240: Kompass trotzdem an)", not w.map_view.is_open and w.compass.visible, "offen %s, Kompass %s" % [w.map_view.is_open, w.compass.visible])
+	for site in w.ruins.all_sites():   # Verwitterte Karte (Turm, data/funde.gd:12); landmarks[1] ist inzwischen das Plateau
+		if site.get("kind", &"") == &"tower" and site.has("relic"):
+			pois.try_loot(site["relic"])
+			break
 	check("T71 Verwitterte Karte im Besitz", w.has_map(), str(pois.funde.keys()))
 	# Weg aufdecken: gerade Linie 500 m durch den Spawn nach Osten, dazu ein Bogen
 	var x: float = sp.x - 250.0
