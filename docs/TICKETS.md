@@ -10433,3 +10433,14 @@ Abnahme `tools/updater_check.py` (lokaler HTTP-Server, Attrappen, echter Hub): 2
 - Koop: Anna nimmt die Karte, Ben tritt ohne Fund bei: Band bei beiden, M bei Ben zu mit Hinweis, bei Anna offen.
 - Gegenprobe alter Stand (1d30a24): **0** Bandpixel, `compass.visible false`, Ben ohne Band - 9 FAIL.
 - `tools/map_check.sh`: erwartete "kein Kompass ohne Karte" (jetzt "Kompass an") und war schon vorher rot (4 FAIL): `landmarks[1]` ist inzwischen das Plateau (Bernsteinherz), nicht der Turm. Fundstelle jetzt ueber `kind == tower` gesucht, rc=0.
+
+### T245 — erledigt (04.12.2026)
+**Bestand korrigiert:** Die "Rezeptliste" ist die Hotbar (9 Plaetze, `game_ui.gd:_build_hotbar`); sie steht **immer** im Bild, nicht nur im Baumodus. 1-9 waehlen schon heute (`game_ui.gd _input -> choose_slot`), nicht 1-8.
+**Umsetzung:** Im Baumodus schaltet **V** die Hotbar aus/ein (`GameUi.set_list_hidden`), Baumodus, Geist und Setzen bleiben. Bei ausgeblendeter Liste: schmale Zeile unten ("[3] Tuer-Rahmen - 1-9 / Mausrad waehlt - V: Liste"), Mausrad waehlt durch die Hotbar-Plaetze und ueberspringt gesperrte. Zustand als Spieler-Einstellung `build_list_hidden` (world_cfg.json, wie T157), ueberlebt den Neustart; jedes Verlassen des Baumodus setzt sie zurueck. Ausserhalb des Baumodus bleibt die Hotbar wie bisher. Tastentafel: V eingetragen.
+**Abnahme** `tools/build_menu_toggle_check.sh` rc=0 (alle Eingaben ueber `Input.parse_input_event`, Neustart = zweiter Prozess mit derselben Einstellungsdatei):
+- Liste im Baumodus **82 609** px, nach V **0** px; Baumodus an, Geist da, Boden per Linksklick gesetzt. V, V: wieder >= 500.
+- Taste 3 = Tuer-Rahmen, Zeile nennt ihn. Grenzfall: der Tuer-Rahmen ersetzt nur eine Wand (`data/recipes.gd:46`), auf freiem Boden "braucht eine Wand an der Stelle" - deshalb erst Taste 2 (Wand gesetzt), dann Taste 3: gesetzt `door` (neue uid, Anzahl gleich).
+- Mausrad: ab Platz 3 vor -> `roof` (Platz 4); ab Platz 1 zurueck -> `workbench` (Platz 6, gesperrte 7-9 uebersprungen).
+- B, B: Liste **82 642** px. Neustart (Phase 2): Einstellung gelesen, Hotbar ausserhalb 82 591 px, nach B **0** px mit Zeile.
+- Gegenprobe Stand 2f667f7: nach V **82 609** px, keine Zeile, Mausrad ohne Wirkung, nach Neustart 82 609 px - 10 FAIL.
+- `tools/test.sh` TESTS OK. `cheat_sheet_check` nach dem Eintrag wie vorher (vorbestehend rot: Meldung "Ueberfahrt nicht moeglich - Kampf" aus T243 fehlt in der Tafel). `photo_check`, `ui_check` vorbestehend je 1 FAIL, am alten Stand gleich.

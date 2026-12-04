@@ -53,6 +53,11 @@ var _special_bar: HBoxContainer   ## T104: Sonderstoffe (Harz, Honig, Pilz, Eisk
 var _special_labels := {}
 var _special_boxes := {}
 var _status: Label
+## T245: V blendet im Baumodus die Bauliste (Hotbar) aus; der Baumodus bleibt. Spieler-Einstellung (build_list_hidden), ueberlebt den Neustart.
+## Verlassen des Baumodus setzt sie zurueck, damit es keinen "unsichtbaren Baumodus" gibt. Ausserhalb des Baumodus bleibt die Hotbar wie bisher.
+var list_hidden := false
+var _was_building := false
+var _build_line: Label
 var _quest_label: Label
 var _hint: Label
 var _hive_label: Label   ## T65: Bienen-Status, nur in Reichweite eines Korbs
@@ -249,6 +254,14 @@ func _build_resource_bar() -> void:
 	_quest_label.position = Vector2(16, 84)
 	_quest_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_quest_label)
+	_build_line = Label.new()   # T245: schmale Zeile unten, solange die Bauliste aus ist
+	_build_line.name = "BuildLine"
+	_style_label(_build_line, 16, COL_TEXT)
+	_build_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_build_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_line.visible = false
+	add_child(_build_line)
+	list_hidden = PlayerSettings.get_bool("build_list_hidden")
 
 func _build_hotbar() -> void:
 	var wrap := VBoxContainer.new()
@@ -467,6 +480,7 @@ func _process(delta: float) -> void:
 		_hint.visible = PlayerSettings.get_bool("hud_hints")   # T157-Ergaenzung: wirkt sofort
 	if _flash_t > 0.0:
 		_flash_t -= delta
+	_update_build_list()
 	_update_hive_label()
 	_refresh(false)
 
@@ -1080,6 +1094,44 @@ func choose(id: StringName) -> bool:
 		close_panel()
 	return true
 
+## T245: Bauliste aus/ein (nur im Baumodus wirksam), sofort in die Spieler-Einstellungen geschrieben.
+func set_list_hidden(on: bool) -> void:
+	list_hidden = on
+	PlayerSettings.set_bool("build_list_hidden", on)
+	_update_build_list()
+
+## T245: Mausrad waehlt das naechste freie Modul der Hotbar (dieselbe Liste wie 1-9), gesperrte werden uebersprungen.
+func wheel_slot(step: int) -> void:
+	var cur := -1
+	for i in SLOTS:
+		if slot_recipe(i).get("id", &"") == builder.selected:
+			cur = i
+	for n in range(1, SLOTS + 1):
+		var i := posmod(cur + step * n, SLOTS)
+		var r := slot_recipe(i)
+		if not r.is_empty() and not is_locked(r, _ctx()):
+			builder.select(r["id"])
+			return
+
+func _update_build_list() -> void:
+	if builder == null or _hotbar == null:
+		return
+	if _was_building and not builder.active and list_hidden:   # Baumodus verlassen: naechstes Mal wieder mit Liste
+		set_list_hidden(false)
+	_was_building = builder.active
+	var hide := builder.active and list_hidden
+	_hotbar.visible = not hide
+	_build_line.visible = hide
+	if hide:
+		var slot := 0
+		for i in SLOTS:
+			if slot_recipe(i).get("id", &"") == builder.selected:
+				slot = i + 1
+		_build_line.text = "%s%s   -   1-%d / Mausrad waehlt   -   V: Liste" % [("[%d] " % slot) if slot > 0 else "", Recipes.find(builder.selected).get("name", "?"), mini(Recipes.list().size(), SLOTS)]
+		var vp := get_viewport().get_visible_rect().size
+		_build_line.size = Vector2(vp.x, 24)
+		_build_line.position = Vector2(0, vp.y - 34)
+
 func choose_slot(i: int) -> bool:
 	var r := slot_recipe(i)
 	return not r.is_empty() and choose(r["id"])
@@ -1133,6 +1185,11 @@ func _set_blocked(b: bool) -> void:
 
 ## Frueher als der GUI-Fokus (Tab wuerde sonst als Fokuswechsel verbraucht), vor Spieler und Bauer.
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		if list_hidden and builder != null and builder.active and not panel_open and not Modals.any_open():   # T245: Mausrad nur bei ausgeblendeter Liste
+			wheel_slot(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
+			get_viewport().set_input_as_handled()
+		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	if Modals.any_open():
@@ -1146,6 +1203,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif k >= KEY_1 and k <= KEY_9:
 		choose_slot(k - KEY_1)
+		get_viewport().set_input_as_handled()
+	elif k == KEY_V and builder != null and builder.active and not panel_open:
+		set_list_hidden(not list_hidden)
 		get_viewport().set_input_as_handled()
 
 # ---------------------------------------------------------------- Zeichnen
