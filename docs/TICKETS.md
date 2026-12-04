@@ -10444,3 +10444,13 @@ Abnahme `tools/updater_check.py` (lokaler HTTP-Server, Attrappen, echter Hub): 2
 - B, B: Liste **82 642** px. Neustart (Phase 2): Einstellung gelesen, Hotbar ausserhalb 82 591 px, nach B **0** px mit Zeile.
 - Gegenprobe Stand 2f667f7: nach V **82 609** px, keine Zeile, Mausrad ohne Wirkung, nach Neustart 82 609 px - 10 FAIL.
 - `tools/test.sh` TESTS OK. `cheat_sheet_check` nach dem Eintrag wie vorher (vorbestehend rot: Meldung "Ueberfahrt nicht moeglich - Kampf" aus T243 fehlt in der Tafel). `photo_check`, `ui_check` vorbestehend je 1 FAIL, am alten Stand gleich.
+
+### T244 — erledigt (04.12.2026)
+**Umsetzung:** `boats.gd`: Mast und Baum heissen jetzt `Sail/Mast`, `Sail/Boom`. `Boats._process -> update_mast()` liest nur `player.riding` (der lokale Spieler) und setzt fuer dieses eine Boot Deckkraft **0,35** (`TRANSPARENCY_ALPHA`, weiter beleuchtet, Schattenwurf aus), alle anderen bleiben 1,0. Tuch unveraendert deckend. Ein neu gebauter Knoten (Segel anbauen, Segmentwechsel/`restore`) uebernimmt den Zustand in `_spawn`. Nichts geht ueber das Netz.
+**Abnahme** `tools/boat_mast_check.sh` rc=0 (Teil 1 xvfb mit E ueber `Input.parse_input_event`, Teil 2 Koop am echten Hub mit zwei Welten); Renders `renders/t244_sitz.png`, `t244_sitz_deckend.png`, `t244_daneben.png`:
+- Stand daneben 2,00 m: Mast **1,00**. Sitz: Mast **0,350**, Baum 0,350, Tuch **1,000**, ohne Schattenwurf. Ein- und Aussteigen je nach **2 Bildern** (< 0,1 s bei 60 Hz; die Wanduhr unter llvmpipe, ~0,5 s je Bild, sagt hier nichts). Erneut eingestiegen: 0,350.
+- Sitz-Bild (Szene eingefroren, Rauschen 0): Mastkontur 59 616 px; durch den Mast aufs Meer (3 201 Probe-Punkte) halbtransparent gegen deckend im Pruefstand **+68,0** Helligkeitsstufen (Median, max 87,6). Himmel in der Kontur **0**; von 54 680 kontrastreichen Konturpixeln 4 ohne Beitrag (ein Probe-Punkt an der Kante, kein Himmel).
+- Grenzfall Knoten-Neuaufbau im Sitzen (`restore`): weiter 0,350; ohne die Uebernahme in `_spawn` gemessen **1,000** (rot).
+- Koop: Anna sitzt in Boot 1 -> Boot 1 **0,35**, Boot 2 **1,00**. **Abweichung:** Boote gehen nicht ueber den Hub, Ben kennt Annas Boote nicht (0 Boote) - "B sieht Boot 1 deckend" ist so nicht pruefbar. Stattdessen: Ben setzt in seiner Welt ein eigenes Segelboot, es bekommt dieselbe uid 0 wie Annas Boot 1 und bleibt **1,00**.
+- Gegenprobe Stand 808bbb0: Mast im Sitz **1,000**, Helligkeitsgewinn 0,0 Stufen - 8 FAIL.
+- `boat_check`, `boat_oars_check`, `boat_look_check` rc=0; `tools/test.sh` TESTS OK.
