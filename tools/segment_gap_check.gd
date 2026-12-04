@@ -30,12 +30,14 @@ func shot() -> Image:
 ## Wasser von Bild zu Bild (gemessen: > 100 000 Pixel Rauschen) - eine Insel ragt immer ueber den Horizont.
 static func diff(a: Image, b: Image, thr: float) -> int:
 	var n := 0
-	for y in range(0, a.get_height() / 2 - 3, 2):   # jede zweite Zeile und Spalte, Zaehlung x4
-		for x in range(0, a.get_width(), 2):
+	var st := 2 if a.get_width() >= 1280 else 1   # 1280x720: jede zweite Zeile und Spalte; kleinere Fenster (Bootsfahrt 640x360): jedes Pixel
+	var wgt := int(round(pow(1280.0 / a.get_width(), 2.0) * st * st))   # gezaehlt wird immer in Pixeln eines 1280x720-Bilds
+	for y in range(0, a.get_height() / 2 - 3, st):
+		for x in range(0, a.get_width(), st):
 			var ca := a.get_pixel(x, y)
 			var cb := b.get_pixel(x, y)
 			if absf(ca.r - cb.r) + absf(ca.g - cb.g) + absf(ca.b - cb.b) > thr:
-				n += 4
+				n += wgt
 	return n
 
 func at(x: float, z: float, yaw: float) -> void:
@@ -324,6 +326,197 @@ func handoff_frames(to: Vector2i, zline: float) -> Array:
 		rows.append([i, sv, bool(sg.pre.get("attached", false)), diff(img, ref, THR)])
 	return rows
 
+# ---------------------------------------------------------------- Bootsfahrt mit Zeitraffer / Autopilot
+## T243 (Karos Fahrt, Zeitraffer X und Autopilot T): echte Bootsfahrt statt gesetzter Punkte. Engine.max_physics_steps_per_frame = 1 (ein Physikschritt
+## je Bild wie bei 60 fps; der Zeitraffer gibt die zwei Zusatzschritte selbst). Ruderboot (5 m/s, GAP_SAIL=1: Segel 9 m/s), W gehalten oder Autopilot (T), dann X -
+## beides ueber Input.parse_input_event. JEDES Bild: Zustand (Abstand, Silhouette gezeigt, Kueste eingehaengt, Kacheln, Faktor); Pixel (wie after_switch:
+## wie gezeigt / ohne Silhouetten / ohne Kueste, bei angehaltenem Baum) in jedem Bild ab BOAT_PX_R vor dem Ziel-Land und nach dem Wechsel, davor jedes
+## BOAT_SPARSE-te Bild. Ende: per_frame_s Spielsekunden nach dem Wechsel.
+const BOAT_UID := 9243
+var BOAT_PX_R := 1400.0
+const BOAT_SPARSE := 15
+
+func key(k: Key, down: bool) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = k
+	ev.physical_keycode = k
+	ev.pressed = down
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+func tap(k: Key) -> void:
+	key(k, true)
+	key(k, false)
+
+func boat_leg(to: Vector2i, auto: bool, lapse: bool, d0: float, tag: String) -> Dictionary:
+	var p: PlayerController = w.player
+	var dir := float(to.x - sg.cur.x)
+	var yaw := -PI * 0.5 if dir > 0.0 else PI * 0.5
+	var half: float = sg.land_m * 0.5
+	var edge: float = float(to.x - sg.cur.x) * sg.spacing - dir * half   # zugewandte Kueste des Ziels (lokal)
+	var zl := find_line(edge, half, dir)
+	var res := {"frames": 0, "px_frames": 0, "gaps": 0, "state_gaps": 0, "worst": 1 << 30, "worst_row": "", "switched": false, "lapse_on": false, "auto_on": false, "steps": 0}
+	# Silhouette des Ziels vorher rechnen lassen (im Spiel: Minuten Fahrt ab 4300 m)
+	var t0 := Time.get_ticks_msec()
+	for dv in [4400.0, 4000.0, 3600.0, d0]:
+		at(edge - dir * dv, zl, yaw)
+		for f in 3:
+			await process_frame
+	var k := Segments.key_of(to)
+	while (not sg.sil.has(k) or sg.sil[k]["node"] == null) and Time.get_ticks_msec() - t0 < 60000:
+		await process_frame
+	# Boot auf der Fahrlinie, einsteigen, Blick nach vorn
+	var q := Vector2(edge - dir * d0, zl)
+	if p.riding >= 0:
+		p.riding = -1
+	w.boats.remove(BOAT_UID)
+	w.boats.add(BOAT_UID, Vector3(q.x, w.terrain.water_surface_at(q.x, q.y), q.y), 0.0)
+	if OS.get_environment("GAP_SAIL") == "1":   # Vorgabe Ruderboot (wie Karo); Segel nur auf Wunsch (Rigg erst nach dem Wechsel gebaut: Mast verdeckt dann die Bildmitte)
+		w.boats.sails[BOAT_UID] = true
+	p.position = Vector3(q.x, w.terrain.water_surface_at(q.x, q.y), q.y)
+	p.yaw = yaw
+	p.rotation.y = yaw
+	p.pitch = 0.0
+	p.camera.rotation.x = 0.0
+	p.set_physics_process(true)
+	var boarded := p.board_boat(BOAT_UID)
+	await process_frame
+	if auto:
+		sg.visited[k] = true   # Karo war schon einmal dort (sonst bietet T das Ziel nicht an)
+		tap(KEY_T)
+		res["auto_on"] = w.boats.auto_active() and w.boats.auto["ij"] == to
+	else:
+		key(KEY_W, true)
+	await process_frame
+	if lapse:
+		tap(KEY_X)
+		res["lapse_on"] = w.time_lapse.active()
+	print("INFO %s: Boot bei %.0f m vor %s (z %.0f), eingestiegen %s, Autopilot %s, Zeitraffer %s (Meldung \"%s\")" % [
+		tag, d0, k, zl, str(boarded), str(res["auto_on"]), str(res["lapse_on"]), w.ui._flash])
+	var sw0 := sg.switches
+	var game_t := 0.0
+	var after_t := -1.0
+	var wall0 := Time.get_ticks_msec()
+	var lapse_off := ""
+	var last_pos := Vector2(p.position.x, p.position.z)
+	while (after_t < 0.0 or after_t < per_frame_s or (per_frame_s <= 0.0 and after_t < 0.0)) and Time.get_ticks_msec() - wall0 < 900000:
+		paused = false
+		var f0: int = w.time_lapse.factor
+		await process_frame
+		var steps := f0   # ein Physikschritt je Bild, mit Zeitraffer zwei zusaetzliche
+		res["steps"] += steps
+		game_t += steps / 60.0
+		if after_t >= 0.0:
+			after_t += steps / 60.0
+		if sg.switches != sw0 and not res["switched"]:
+			res["switched"] = true
+			after_t = 0.0
+			res["switch_t"] = game_t
+		if lapse and not w.time_lapse.active() and lapse_off == "":
+			lapse_off = "%s nach %.1f s Spielzeit" % [w.time_lapse.last_reason, game_t]
+		var pos := Vector2(p.position.x, p.position.z)
+		var tgt: Vector2i = to
+		var dist := sg.land_dist(pos, tgt)
+		var spd := pos.distance_to(last_pos) * 60.0 / float(steps)
+		last_pos = pos
+		var sk := Segments.key_of(tgt)
+		var sil_vis: bool = tgt != sg.cur and sg.sil.has(sk) and sg.sil[sk]["node"] != null and (sg.sil[sk]["node"] as Node3D).visible
+		var attached: bool = tgt == sg.cur or (not sg.pre.is_empty() and sg.pre["ij"] == tgt and bool(sg.pre.get("attached", false)))
+		var tiles := 0
+		var tt: HeightField = w.terrain if tgt == sg.cur else (sg.pre["parts"].get("terrain") if not sg.pre.is_empty() and sg.pre.has("done") else null)
+		if tt != null and tt.chunks != null:
+			tiles = tt.chunks._lazy_tiles.size() if tt.chunks.lazy else tt.chunks.tiles.size()
+		# Zustandsluecke: weder Silhouette gezeigt noch Kueste eingehaengt mit Kacheln
+		if not sil_vis and not (attached and tiles > 0):
+			res["state_gaps"] += 1
+		var px: bool = dist <= BOAT_PX_R or bool(res["switched"]) or int(res["frames"]) % BOAT_SPARSE == 0
+		var row := "%s Bild %4d t %6.2f s%s: Abstand %6.0f m, %4.1f m/s, Faktor %d, Autopilot %s, Silhouette %s, Kueste %s, Kacheln %3d, Segment %s, Vorbau %s" % [
+			tag, res["frames"], game_t, (" (Wechsel+%.2f s)" % after_t) if after_t >= 0.0 else "", dist, spd, w.time_lapse.factor, "an " if w.boats.auto_active() else "aus",
+			"an " if sil_vis else "aus", "ein" if attached else "aus", tiles, sg.cur_key(), sg.prebuild_state()]
+		if px:
+			var full := await shot_now()
+			paused = true
+			var sils := sil_nodes()
+			var sp := 0
+			if not sils.is_empty():
+				for n in sils:
+					(n as Node3D).visible = false
+				var no_sil := await shot_now()
+				for n in sils:
+					(n as Node3D).visible = true
+				sp = diff(full, no_sil, THR)
+			var coast := coast_nodes()
+			var cp := 0
+			if not coast.is_empty():
+				for n in coast:
+					(n as Node3D).visible = false
+				var no_coast := await shot_now()
+				for n in coast:
+					(n as Node3D).visible = true
+				cp = diff(full, no_coast, THR)
+			row += ", Pixel: Silhouette %6d, Kueste %6d" % [sp, cp]
+			if OS.get_environment("GAP_SAVE") != "" and ((after_t >= 0.0 and after_t < 0.2) or (after_t < 0.0 and dist < 1102.0)):   # Bilder rund um den Wechsel
+				full.save_png(OS.get_environment("GAP_SAVE").path_join("boat_%04d.png" % res["frames"]))
+			res["px_frames"] += 1
+			if maxi(sp, cp) < MIN_PX:
+				res["gaps"] += 1
+				res["gap_list"] = res.get("gap_list", []) + ["Bild %d (%.0f m)" % [res["frames"], dist]]
+			if maxi(sp, cp) < res["worst"]:
+				res["worst"] = maxi(sp, cp)
+				res["worst_row"] = row
+			print("FRAME ", row)
+		elif not sil_vis and not (attached and tiles > 0):
+			print("FRAME ", row, " (Zustandsluecke, ohne Pixel)")
+		res["frames"] += 1
+	paused = false
+	key(KEY_W, false)
+	res["lapse_off"] = lapse_off
+	res["wall_s"] = (Time.get_ticks_msec() - wall0) / 1000.0
+	res["game_t"] = game_t
+	res["prep_ms"] = sg.prep_ms
+	print("METRIC %s: %d Bilder (%d mit Pixeln) in %.1f s Spielzeit, %.0f s Wand; Wechsel %s bei %.1f s; Zeitraffer aus: %s; Vorbau-Thread %.0f ms; Luecken (Pixel) %d %s; Zustandsluecken %d; schlechtestes Bild: %s" % [
+		tag, res["frames"], res["px_frames"], game_t, res["wall_s"], str(res["switched"]), res.get("switch_t", -1.0), lapse_off if lapse_off != "" else "-", sg.prep_ms,
+		res["gaps"], str(res.get("gap_list", [])), res["state_gaps"], res["worst_row"]])
+	return res
+
+## T243: am Weltrand (MAX_IJ) gibt es keinen Wechsel mehr. Blick zurueck auf die eigene Insel, waehrend man nach aussen faehrt: Pixel von Kueste
+## (Gelaende des aktuellen Segments) und allen Silhouetten in 100-m-Schritten. Gibt [[Abstand, Silhouette px, Kueste px, Kacheln], ...].
+func edge_probe(d_from: float, d_to: float, step: float) -> Array:
+	var half: float = sg.land_m * 0.5
+	var zl := find_line(-half - 3600.0, half, -1.0)   # offenes Wasser westlich der eigenen Kueste
+	var rows := []
+	var d := d_from
+	while d <= d_to + 0.1:
+		at(-half - d, zl, -PI * 0.5)   # Blick nach Osten, zur eigenen Insel
+		for f in 6:
+			await process_frame
+		paused = true
+		var full := await shot_now()
+		var sils := sil_nodes()
+		var sp := 0
+		if not sils.is_empty():
+			for n in sils:
+				(n as Node3D).visible = false
+			sp = diff(full, await shot_now(), THR)
+			for n in sils:
+				(n as Node3D).visible = true
+		var coast := coast_nodes()
+		var cp := 0
+		if not coast.is_empty():
+			for n in coast:
+				(n as Node3D).visible = false
+			cp = diff(full, await shot_now(), THR)
+			for n in coast:
+				(n as Node3D).visible = true
+		paused = false
+		var tiles: int = w.terrain.chunks._lazy_tiles.size() if w.terrain.chunks != null and w.terrain.chunks.lazy else -1
+		var land := sg.land_dist(Vector2(w.player.position.x, w.player.position.z), sg.cur)
+		rows.append([d, sp, cp, tiles])
+		print("ROW Rand %s: %5.0f m vor der Westkueste (Landquadrat %.0f m), Silhouette %6d px, Kueste %6d px, Kacheln %d, Diagnose %s" % [
+			sg.cur_key(), d, land, sp, cp, tiles, sg.diag_lines[-1] if sg.get("diag_lines") != null and not sg.diag_lines.is_empty() else "-"])
+		d += step
+	return rows
+
 func _initialize() -> void:
 	ToolGuard.watch(self, 3000.0)
 	if OS.get_environment("GAP_THR") != "":
@@ -366,6 +559,73 @@ func _initialize() -> void:
 		print("ZUSAMMENFASSUNG ", fails, " Fehler")
 		quit(1 if fails > 0 else 0)
 		return
+	if OS.get_environment("GAP_MODE") == "diag":
+		# Dauer-Diagnose: am Weltrand der 10-km-Welt verschwindet die eigene Insel ab ~2800 m (Kacheln entladen, keine Silhouette) - ein echter Fall.
+		# Die Diagnose muss ihn melden (Zeile mit Segment, Position, Zustand), und solange die Insel >= 200 px zeigt, darf sie nichts melden.
+		for ij in [Vector2i(-1, 0), Vector2i(-2, 0)]:
+			sg.force_switch(ij)
+			for f in 5:
+				await process_frame
+		var has_diag := sg.get("diag_lines") != null
+		var n0: int = sg.diag_lines.size() if has_diag else 0
+		var rows := await edge_probe(2400.0, 3300.0, 100.0)
+		var lines: Array = sg.diag_lines.slice(n0) if has_diag else []
+		var zero := rows.filter(func(r): return maxi(int(r[1]), int(r[2])) < MIN_PX)
+		var first_zero: float = float(zero[0][0]) if not zero.is_empty() else INF
+		var alarm := lines.filter(func(l): return "keine Insel gezeichnet" in str(l))
+		print("METRIC Diagnose: %d Punkte ohne Insel ab %.0f m, %d Meldungen: %s" % [zero.size(), first_zero, lines.size(), str(lines)])
+		check("Diagnose: echter Fall (eigene Insel 0 px am Weltrand) nachgestellt", zero.size() >= 2, "%d Punkte" % zero.size())
+		check("Diagnose: Logzeile \"INSELDIAG ... keine Insel gezeichnet\" mit Segment, Position und Zustand", alarm.size() >= 1 and "Segment -2_0" in str(alarm[0]) and "Position" in str(alarm[0]) and "ohne Kacheln" in str(alarm[0]),
+			str(alarm[0]) if not alarm.is_empty() else "keine")
+		check("Diagnose: genau eine Meldung je Luecke (nicht jedes Bild)", alarm.size() == 1, "%d" % alarm.size())
+		# kein Fehlalarm: Fahrt ueber die Wechselstelle (Silhouette -> Kueste -> Wechsel) ohne Meldung
+		print("ZUSAMMENFASSUNG ", fails, " Fehler")
+		quit(1 if fails > 0 else 0)
+		return
+	if OS.get_environment("GAP_MODE") == "edge":
+		for ij in [Vector2i(-1, 0), Vector2i(-2, 0)]:
+			sg.force_switch(ij)
+			for f in 5:
+				await process_frame
+		var rows := await edge_probe(float(OS.get_environment("GAP_FROM")) if OS.get_environment("GAP_FROM") != "" else 1000.0, 4000.0, 100.0)
+		var g := rows.filter(func(r): return maxi(int(r[1]), int(r[2])) < MIN_PX and float(r[0]) <= Segments.SIL_R)
+		print("METRIC Rand: %d von %d Punkten bis %.0f m ohne Insel (%s)" % [g.size(), rows.filter(func(r): return float(r[0]) <= Segments.SIL_R).size(), Segments.SIL_R, str(g.map(func(r): return int(r[0])))])
+		check("Rand: eigene Insel bis SIL_R sichtbar (Silhouette oder Kueste >= %d px)" % MIN_PX, g.is_empty(), "%d Luecken" % g.size())
+		print("ZUSAMMENFASSUNG ", fails, " Fehler")
+		quit(1 if fails > 0 else 0)
+		return
+	if OS.get_environment("GAP_MODE") == "boat":
+		per_frame_s = float(OS.get_environment("GAP_PF_S")) if OS.get_environment("GAP_PF_S") != "" else 10.0
+		if OS.get_environment("GAP_PX_R") != "":
+			BOAT_PX_R = float(OS.get_environment("GAP_PX_R"))
+		Engine.max_physics_steps_per_frame = 1
+		w.weather.force_wind(0.0)
+		var auto := OS.get_environment("GAP_AUTO") == "1"
+		var lapse := OS.get_environment("GAP_LAPSE") != "0"
+		var d0 := float(OS.get_environment("GAP_D0")) if OS.get_environment("GAP_D0") != "" else 1700.0
+		var legs_b: Array = [Vector2i(-1, 0), Vector2i(-2, 0)]
+		if OS.get_environment("GAP_LEG") == "2":   # zweite Etappe allein: erst nach -1_0 (Aufbau ohne Messung)
+			sg.force_switch(Vector2i(-1, 0))
+			for f in 5:
+				await process_frame
+			legs_b = [Vector2i(-2, 0)]
+		elif OS.get_environment("GAP_LEG") == "1":
+			legs_b = [Vector2i(-1, 0)]
+		for to in legs_b:
+			var tag := "Boot%s%s->%s" % [" Autopilot" if auto else " W", " Zeitraffer" if lapse else "", Segments.key_of(to)]
+			var r := await boat_leg(to, auto, lapse, d0, tag)
+			if lapse:
+				check("%s: Zeitraffer laeuft (X)" % tag, r["lapse_on"], "")
+			if auto:
+				check("%s: Autopilot faehrt (T)" % tag, r["auto_on"], "")
+			check("%s: gewechselt, 0 Bilder ohne Insel (Pixel, jedes Bild ab %.0f m und %.0f s nach dem Wechsel)" % [tag, BOAT_PX_R, per_frame_s],
+				r["switched"] and sg.cur == to and int(r["gaps"]) == 0, "%d Luecken in %d Bildern, Minimum %d px" % [r["gaps"], r["px_frames"], r["worst"]])
+			check("%s: 0 Bilder mit Zustandsluecke (Silhouette aus und keine Kueste mit Kacheln)" % tag, int(r["state_gaps"]) == 0, "%d von %d" % [r["state_gaps"], r["frames"]])
+			if sg.get("diag_lines") != null:
+				check("%s: Dauer-Diagnose ohne Fehlalarm (keine INSELDIAG-Zeile)" % tag, sg.diag_lines.is_empty(), str(sg.diag_lines))
+		print("ZUSAMMENFASSUNG ", fails, " Fehler")
+		quit(1 if fails > 0 else 0)
+		return
 	if OS.get_environment("GAP_MODE") == "west2":
 		per_frame_s = float(OS.get_environment("GAP_PF_S")) if OS.get_environment("GAP_PF_S") != "" else 10.0
 		var tot := 0
@@ -381,6 +641,8 @@ func _initialize() -> void:
 			check("Karo nach %s: gewechselt, 0 Luecken (50-m-Punkte und jedes Bild der ersten %.0f s nach dem Wechsel)" % [Segments.key_of(to), per_frame_s],
 				r["switched"] and sg.cur == to and int(r["gaps"]) == 0 and int(pf.get("gaps", 1)) == 0, "%d + %d" % [r["gaps"], pf.get("gaps", -1)])
 		print("METRIC karo gesamt: %d Luecken, %d Wechsel" % [tot, sg.switches])
+		if sg.get("diag_lines") != null:
+			check("Karo: Dauer-Diagnose ohne Fehlalarm (keine INSELDIAG-Zeile)", sg.diag_lines.is_empty(), str(sg.diag_lines))
 		print("ZUSAMMENFASSUNG ", fails, " Fehler")
 		quit(1 if fails > 0 else 0)
 		return
@@ -418,5 +680,7 @@ func _initialize() -> void:
 			r["switched"] and sg.cur == to and int(m["real"]) >= 500 and absf(p.position.y - h) <= 0.05, "%s, %d px, dy %.3f" % [sg.cur_key(), m["real"], p.position.y - h])
 	print("METRIC segmentzaehler: %d Wechsel, Luecken gesamt %d" % [sg.switches, total_gaps])
 	check("Wechsel gezaehlt = Fahrten", sg.switches == legs.size(), "%d" % sg.switches)
+	if sg.get("diag_lines") != null:
+		check("Dauer-Diagnose ohne Fehlalarm auf allen Fahrten (keine INSELDIAG-Zeile)", sg.diag_lines.filter(func(l): return "keine Insel gezeichnet" in str(l)).is_empty(), str(sg.diag_lines))
 	print("ZUSAMMENFASSUNG ", fails, " Fehler")
 	quit(1 if fails > 0 else 0)

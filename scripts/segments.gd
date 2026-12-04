@@ -130,6 +130,7 @@ func poll(p: Vector2) -> bool:
 		return false
 	_update_silhouettes(p)
 	_update_prebuild(p)
+	_diag_tick(p, get_process_delta_time() if is_inside_tree() else 0.0)
 	var d := step_for(p)
 	if d == Vector2i.ZERO:
 		blocked_reason = ""
@@ -390,3 +391,87 @@ func switch_to(to: Vector2i) -> void:
 	switched.emit(from, to)
 
 var last_switch_us := 0
+
+# ---------------------------------------------------------------- T243 Dauer-Diagnose
+## Liegt eine Insel (eigenes Land oder Nachbar) innerhalb SIL_R, muss sie gezeichnet sein: als Silhouette oder als echte Kueste (Gelaende sichtbar, mit
+## Kacheln). Ist laenger als DIAG_S keine davon gezeichnet, schreibt der Client EINE Zeile "INSELDIAG" ins Log (Position, Segment, Zustand jeder Insel in
+## Reichweite, Vorbau, Boot/Zeitraffer/Autopilot, fps) und eine zweite, sobald wieder etwas gezeichnet wird. Nur Zustand, kein Pixelzaehlen (kostet < 0,1 ms).
+const DIAG_S := 1.0
+var diag_none_s := 0.0          ## so lange ist gerade keine Insel in Reichweite gezeichnet (s)
+var diag_logged := false
+var diag_lines: Array[String] = []   ## geschriebene Zeilen (Pruefstand; hoechstens die letzten 20)
+
+func _diag_terrain_drawn(t: HeightField) -> bool:
+	if t == null or not t.is_visible_in_tree():
+		return false
+	if t.chunks == null:
+		return true
+	return (t.chunks._lazy_tiles.size() if t.chunks.lazy else t.chunks.tiles.size()) > 0
+
+## Inseln in Reichweite und ob sie gezeichnet sind: {near: ["0_0 1234 m Silhouette gezeigt", ...], drawn: bool}.
+func island_state(p: Vector2) -> Dictionary:
+	var near: Array[String] = []
+	var drawn := false
+	for di in range(-1, 2):
+		for dj in range(-1, 2):
+			var ij := cur + Vector2i(di, dj)
+			if not _in_grid(ij):
+				continue
+			var dist := land_dist(p, ij)
+			if dist > SIL_R:
+				continue
+			var key := key_of(ij)
+			var st := ""
+			var ok := false
+			if ij == cur:
+				var t: HeightField = world.get("terrain") if world != null else null
+				ok = _diag_terrain_drawn(t)
+				st = "Gelaende %s" % ("sichtbar" if ok else ("fehlt" if t == null else ("unsichtbar" if not t.is_visible_in_tree() else "ohne Kacheln")))
+			else:
+				var s_st := "kein Auftrag"
+				if sil.has(key):
+					var n: Node3D = sil[key]["node"]
+					s_st = "Thread laeuft" if n == null else ("gezeigt" if n.is_visible_in_tree() else "aus")
+					ok = n != null and n.is_visible_in_tree()
+				var r_st := "-"
+				if not pre.is_empty() and pre["ij"] == ij:
+					r_st = prebuild_state()
+					if pre.get("attached", false):
+						var a: Node3D = pre.get("anchor")
+						var pt: HeightField = pre["parts"].get("terrain")
+						var vis := a != null and a.is_visible_in_tree() and _diag_terrain_drawn(pt)
+						ok = ok or vis
+						r_st += " (%s)" % ("gezeichnet" if vis else "NICHT gezeichnet")
+				st = "Silhouette %s, Vorbau %s" % [s_st, r_st]
+			drawn = drawn or ok
+			near.append("%s %.0f m %s" % [key, dist, st])
+	return {"near": near, "drawn": drawn}
+
+func _diag_tick(p: Vector2, dt: float) -> void:
+	var s := island_state(p)
+	if s["near"].is_empty() or s["drawn"]:
+		if diag_logged:
+			if s["near"].is_empty():
+				_diag_log("INSELDIAG keine Insel mehr in Reichweite (%.0f m) nach %.1f s ohne: Segment %s, Position %.0f/%.0f" % [SIL_R, diag_none_s, key_of(cur), p.x, p.y])
+			else:
+				_diag_log("INSELDIAG wieder gezeichnet nach %.1f s: Segment %s, Position %.0f/%.0f; %s" % [diag_none_s, key_of(cur), p.x, p.y, "; ".join(s["near"])])
+		diag_none_s = 0.0
+		diag_logged = false
+		return
+	diag_none_s += dt
+	if diag_none_s >= DIAG_S and not diag_logged:
+		diag_logged = true
+		var pl: Node = world.get("player") if world != null else null
+		var tl: Node = world.get("time_lapse") if world != null else null
+		var bt: Node = world.get("boats") if world != null else null
+		var extra := "Boot %s, Zeitraffer %s, Autopilot %s, %d fps, Wechsel %d (letzter %d ms)" % [
+			str(pl != null and int(pl.get("riding")) >= 0), str(int(tl.get("factor")) if tl != null else 1), str(bt != null and bt.call("auto_active")),
+			Engine.get_frames_per_second(), switches, last_switch_ms]
+		_diag_log("INSELDIAG seit %.1f s keine Insel gezeichnet: Segment %s, Position %.0f/%.0f (global %.0f/%.0f); %s; Vorbau %s; %s" % [
+			diag_none_s, key_of(cur), p.x, p.y, p.x + cur.x * spacing, p.y + cur.y * spacing, "; ".join(s["near"]), prebuild_state(), extra])
+
+func _diag_log(line: String) -> void:
+	print(line)
+	diag_lines.append(line)
+	if diag_lines.size() > 20:
+		diag_lines.pop_front()
