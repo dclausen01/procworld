@@ -73,6 +73,7 @@ var _detail: Label
 var _row_buttons := {}   ## Rezept-ID -> Button
 var _flash := ""
 var _flash_t := 0.0
+var _flash_important := false
 var _sig := ""
 
 # ---------------------------------------------------------------- reine Logik (testbar)
@@ -443,9 +444,13 @@ func _slot_style(selected: bool, active: bool, locked: bool) -> StyleBoxFlat:
 
 # ---------------------------------------------------------------- Aktualisieren
 
-func flash(msg: String) -> void:
+## T243: `important` (z. B. "Ueberfahrt nicht moeglich") wird von einer gewoehnlichen Meldung (Autosave "Gespeichert") nicht verdraengt, solange sie steht.
+func flash(msg: String, important := false) -> void:
+	if not important and _flash_important and _flash_t > 0.0:
+		return
 	_flash = msg
 	_flash_t = FLASH_S
+	_flash_important = important
 
 func _process(delta: float) -> void:
 	if panel_open:

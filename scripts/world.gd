@@ -391,7 +391,7 @@ func _segment_hub_message(d: Dictionary) -> void:
 		seg_denied_log.append(line)
 		if chat != null:
 			chat.add_note(line)
-		_toast("Im Kampf - keine Ueberfahrt" if not fight.is_empty() else "Ueberfahrt abgelehnt")
+		_toast("Ueberfahrt nicht moeglich - Kampf" if not fight.is_empty() else "Ueberfahrt nicht moeglich", true)   # T243: deutlich melden, Autosave verdraengt es nicht
 var seg_denied_log: Array[String] = []   ## T174 Etappe 3: abgelehnte Ueberfahrten mit Namen (Pruefstand)
 
 ## Zustand des aktuellen Segments fuer die Ablage (Segments.store[i_j]). Das Boot, in dem der Spieler sitzt, bleibt draussen: es faehrt mit.
@@ -1197,9 +1197,9 @@ func _on_fall_damage(q: int, h: float) -> void:
 	if vitals.damage(q):
 		_toast("Harter Sturz (%.0f m)" % h)
 
-func _toast(msg: String) -> void:
+func _toast(msg: String, important := false) -> void:
 	if ui != null:
-		ui.flash(msg)
+		ui.flash(msg, important)
 
 ## Der Spielstand als Dictionary (wie ihn save_game schreibt; Pruefstaende laden ihn ueber pending_save).
 func save_dict() -> Dictionary:

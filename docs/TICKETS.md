@@ -10004,6 +10004,34 @@ kein Zustand, in dem man auf einer Insel steht, die nicht gezeichnet wird.
   Segmentzähler im Log = 3.
 
 
+**Stand 04.12.2026 — offen, Lücke am Repo-Stand nicht nachstellbar** (Stand master 94fc289 =
+Build 2920; einen Stand 2923 gibt es im Repo nicht). Gemessen mit `tools/segment_gap_check.gd`
+(llvmpipe, 1280×720, Mittag, Schwelle 0,10, gezählt nur oberhalb des Horizonts):
+- archipel_gross, 3 Fahrten (1_0, 0_0, 1_0) in 50-m-Schritten 3200 … 100 m: **0 Lücken**, Minimum
+  5444 px Silhouette bei 3200 m, Küste bei 1200 m 16 864–20 480 px, nach dem Wechsel 138 000–146 000 px.
+- Sparsam + Regen: 0 Lücken, Silhouette ≥ 14 836 px. Übergabe Silhouette → Küste Bild für Bild:
+  schlechtestes Bild 3516 px.
+- Koop über den echten Hub (`procworld-server/tools/hub_segment_gap_check.py`), genehmigt: 0 Lücken,
+  Küste ≥ 17 376 px; verweigert (Kreatur jagt in 19 m): Insel bleibt mit 20 644–21 852 px sichtbar.
+- **Karos Fahrt** (Hub-Log 09:20:20 nach −1/0, 09:34:11 nach −2/0). Die testwelt ist laut
+  `save.json` **klein** (Seed 1337, Land 1100 m, Seed-Abstand 4100 m), nicht 10/13 km wie oben im
+  Bestand. Nachgestellt mit `GAP_MODE=west2`, 50-m-Punkte ab 1150 m und **jedes Bild** der ersten
+  10 s nach jedem Wechsel (je 101 Bilder): **0 Lücken**, schlechtestes Bild Küste 12 692 px (nach −1_0)
+  bzw. 13 492 px (nach −2_0). Die nächste Insel liegt nach dem Wechsel bei ~5200 m (über SIL_R und
+  über dem Thread-Start 4300 m), kein Nachbar ohne Silhouettenknoten bei Abstand ≤ SIL_R.
+  Nebenbefund: die Silhouette der **verlassenen** Insel (1950 m hinter dem Spieler) wird erst
+  1,9–3,4 s nach dem Wechsel gezeigt (Blick zurück nicht gezählt).
+- Gegenprobe „Stand 2920 mindestens ein Punkt mit 0 px“ ist damit **nicht erfüllt** — kein Fix
+  am Sichtbarkeitsweg ohne belegte Ursache.
+
+**Erledigt daraus (Teil):** Verweigerte Überfahrt meldet jetzt „Ueberfahrt nicht moeglich - Kampf“
+als wichtige Meldung, die der Autosave („Gespeichert“) nicht mehr verdrängt — im Lauf am alten
+Stand überschrieb „Gespeichert“ die Ablehnung nach < 4 s. `GAP_MODE=deny GAP_FROM=1300
+hub_segment_gap_check.py`: alter Stand rot („Gespeichert“), neuer Stand grün.
+
+**Noch offen:** Zeitraffer (X) und Autopilot (T) während der Überfahrt messen; sonst eine
+Dauer-Diagnose im Client (Logzeile, wenn > 1 s weder Silhouette noch Küste sichtbar ist).
+
 ## T244 — Mast halbtransparent, solange man selbst am Steuer sitzt (03.12.2026)
 
 Dennis: „**Beim Segelboot könnte man den Mast halbtransparent machen, sobald man auf dem Boot
