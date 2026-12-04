@@ -10004,6 +10004,59 @@ kein Zustand, in dem man auf einer Insel steht, die nicht gezeichnet wird.
   Segmentzähler im Log = 3.
 
 
+**Stand 04.12.2026 — offen, Lücke am Repo-Stand nicht nachstellbar** (Stand master 94fc289 =
+Build 2920; einen Stand 2923 gibt es im Repo nicht). Gemessen mit `tools/segment_gap_check.gd`
+(llvmpipe, 1280×720, Mittag, Schwelle 0,10, gezählt nur oberhalb des Horizonts):
+- archipel_gross, 3 Fahrten (1_0, 0_0, 1_0) in 50-m-Schritten 3200 … 100 m: **0 Lücken**, Minimum
+  5444 px Silhouette bei 3200 m, Küste bei 1200 m 16 864–20 480 px, nach dem Wechsel 138 000–146 000 px.
+- Sparsam + Regen: 0 Lücken, Silhouette ≥ 14 836 px. Übergabe Silhouette → Küste Bild für Bild:
+  schlechtestes Bild 3516 px.
+- Koop über den echten Hub (`procworld-server/tools/hub_segment_gap_check.py`), genehmigt: 0 Lücken,
+  Küste ≥ 17 376 px; verweigert (Kreatur jagt in 19 m): Insel bleibt mit 20 644–21 852 px sichtbar.
+- **Karos Fahrt** (Hub-Log 09:20:20 nach −1/0, 09:34:11 nach −2/0). Die testwelt ist laut
+  `save.json` **klein** (Seed 1337, Land 1100 m, Seed-Abstand 4100 m), nicht 10/13 km wie oben im
+  Bestand. Nachgestellt mit `GAP_MODE=west2`, 50-m-Punkte ab 1150 m und **jedes Bild** der ersten
+  10 s nach jedem Wechsel (je 101 Bilder): **0 Lücken**, schlechtestes Bild Küste 12 692 px (nach −1_0)
+  bzw. 13 492 px (nach −2_0). Die nächste Insel liegt nach dem Wechsel bei ~5200 m (über SIL_R und
+  über dem Thread-Start 4300 m), kein Nachbar ohne Silhouettenknoten bei Abstand ≤ SIL_R.
+  Nebenbefund: die Silhouette der **verlassenen** Insel (1950 m hinter dem Spieler) wird erst
+  1,9–3,4 s nach dem Wechsel gezeigt (Blick zurück nicht gezählt).
+- Gegenprobe „Stand 2920 mindestens ein Punkt mit 0 px“ ist damit **nicht erfüllt** — kein Fix
+  am Sichtbarkeitsweg ohne belegte Ursache.
+
+**Erledigt daraus (Teil):** Verweigerte Überfahrt meldet jetzt „Ueberfahrt nicht moeglich - Kampf“
+als wichtige Meldung, die der Autosave („Gespeichert“) nicht mehr verdrängt — im Lauf am alten
+Stand überschrieb „Gespeichert“ die Ablehnung nach < 4 s. `GAP_MODE=deny GAP_FROM=1300
+hub_segment_gap_check.py`: alter Stand rot („Gespeichert“), neuer Stand grün.
+
+**Zeitraffer (X) und Autopilot (T), 04.12.** — `GAP_MODE=boat`: echte Bootsfahrt (Ruderboot wie
+Karo, ein Physikschritt je Bild wie bei 60 fps, der Zeitraffer gibt seine zwei Zusatzschritte selbst),
+Tasten W/T/X über `Input.parse_input_event`, Welt klein, Seed 1337, 640×360 (gezählt in
+1280er-Pixeln). Ab 1220 m vor dem Ziel und 10 s nach dem Wechsel wird **jedes** Bild gezählt:
+- W + X nach −1_0: 530 + 201 Bilder, **0 Lücken**, Minimum 404 px (das Übergabebild bei 1200 m;
+  ein Bild später 9296 px), nach dem Wechsel ≥ 10 448 px. Nach −2_0: 0 Lücken, Minimum 1108 px,
+  nach dem Wechsel ≥ 10 980 px.
+- T + X nach −1_0: 0 Lücken, Minimum 404 px, nach dem Wechsel ≥ 10 448 px.
+- Vorbau-Thread 10,2–12,4 s (Wand, llvmpipe). Der Zeitraffer schaltet im Koop ohnehin nicht ein
+  (`time_lapse.gd`, `coop()`: „Im Koop kein Zeitraffer“) — in Karos Klassenrunde war X wirkungslos.
+- Nebenbefund Segelboot: das Rigg entsteht erst beim Wechsel neu, danach verdeckt der Mast die
+  Bildmitte (Insel 10 440 → 3 564 px, siehe T244) — keine Lücke.
+
+**Echte Lücke gefunden (nicht Karos Welt):** am **Weltrand** (MAX_IJ, z. B. −2_0 nach Westen) gibt es
+keinen Wechsel; die eigene Insel hat keine Silhouette, ihre Geländekacheln (nur in Welten ≥ 3 km
+gekachelt, also archipel_gross) werden ab 2700 m Kameraabstand entladen. Blick zurück
+(`GAP_MODE=edge`, archipel_gross): 2700 m 252 px, **2800 … 3500 m 0 px**. In der Welt klein
+(nicht gekachelt) bleibt sie bis 4000 m sichtbar (≥ 1244 px). Fix offen (Silhouette auch fürs
+eigene Segment, wenn die Kacheln weg sind, oder Entladen am Rand später).
+
+**Dauer-Diagnose im Client** (`segments.gd`, `_diag_tick`): liegt eine Insel innerhalb SIL_R und ist
+länger als 1 s weder ihre Silhouette noch ihre Küste (sichtbar, mit Kacheln) gezeichnet, schreibt
+der Client **eine** Zeile `INSELDIAG … keine Insel gezeichnet` (Segment, Position lokal/global,
+Zustand jeder Insel in Reichweite, Vorbau, Boot/Zeitraffer/Autopilot, fps, letzter Wechsel) und
+eine zweite, sobald wieder etwas gezeichnet wird. `GAP_MODE=diag` (Weltrand-Fall oben): neuer
+Stand 1 Meldung bei 0 px, alter Stand 0 Meldungen (rot). Kein Fehlalarm: Karo-Fahrt (−1_0 ganz,
+−2_0 bis 690 m), Bootsfahrt T + X bis 1,45 s nach dem Wechsel.
+
 ## T244 — Mast halbtransparent, solange man selbst am Steuer sitzt (03.12.2026)
 
 Dennis: „**Beim Segelboot könnte man den Mast halbtransparent machen, sobald man auf dem Boot
