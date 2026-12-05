@@ -10959,7 +10959,7 @@ heilt 4 Viertel über 20 s).
 Belohnungslogik** (`quests.gd:9`). Ereignisse: `harvest`, `place`, `discover`, `loot`.
 
 **Soll:**
-- Quests bekommen ein Feld `reward` (eine von: `fund` = Plan, `item` = Werkzeug/Waffe,
+- Quests bekommen ein Feld `reward` (eine von: `fund` = Plan, `item` = Veredelung (T325) — keine neuen Waffen, Entscheid Dennis 05.12.2026,
   `heart` = weiteres Herz) und ein Feld `segment_type` (welcher Inseltyp sie anbietet).
 - Neue Ereignisse: `kill` (Art), `craft` (Rezept), `catch` (Fisch, nach T247).
 - Angebot beim **ersten Betreten** einer Insel (Bannerzeile wie T156), Fortschritt im
@@ -11163,7 +11163,7 @@ T241 (Explosivpfeile). Entwurf: `design-archipel-motivation.md` „Vorgemerkt: e
   über dem Gipfel (wie Rauchfahne T177).
 - Leben **750** (mit T314 skaliert), Tempo 4,0 m/s am Boden, **14 m/s** im Flug.
 - **Feuerschlag** am Boden: Fläche **9 m**, **3 Schaden**, Vorwarnung **1,8 s**. Schild hilft
-  nicht (wie T334).
+  nicht (wie T334), außer mit Feuerschild (T325).
 - **Phasen:** Boden 30 s → Flug 20 s (kreist, Feuerstrahl in Linie 15 m lang, 2 m breit,
   Vorwarnung 1,5 s) → Landung. Am Boden mit allem verwundbar, in der Luft nur mit dem Bogen.
 - Unter **30 %** Leben: Phasen kürzer (Boden 20 s, Flug 15 s), kein Rückzug.

@@ -213,7 +213,7 @@ heutigen Arten (6–40 HP, 1–3 Schaden).
 | **Frostwolf-Rudel** | Nord | 8 (Leitwolf 12) | 5,0 | Biss 2,2 m, 2 Schaden | **Rudel aus 3–4** mit Leitwolf, nutzt T313; fällt der Leitwolf, flieht der Rest | Frostfell → Schild-Veredelung (T325) | T331 |
 | **Sumpfechse** | Moor, Tropen | 12 | 1,0 an Land, 4,0 im Wasser | Schnappen 2 m, 2 Schaden | **Lauert getaucht** (nur Augen sichtbar), greift am Ufer an | Echsenhaut → Bogen-Veredelung (T325) | T332 |
 | **Klippenadler** | Fels | 6 | 9,0 im Flug | Sturzflug, 2 Schaden | **Erster Flieger**: in der Luft nur mit Bogen treffbar, nach dem Sturz 1,5 s am Boden verwundbar | Feder → Bogen-Veredelung (T325) | T333 |
-| **Glutgeist** | Vulkan | 10 | 2,0 | Feuerstoß 4 m Fläche, 2 Schaden, Vorwarnung 1,2 s | **Feuer**: Schild hilft nicht; Wasser löscht (Spieler im Wasser 0 Schaden) | Glutstein → Axt-Veredelung (T325), Brennstoff | T334 |
+| **Glutgeist** | Vulkan | 10 | 2,0 | Feuerstoß 4 m Fläche, 2 Schaden, Vorwarnung 1,2 s | **Feuer**: Schild hilft nicht (außer Feuerschild, T325); Wasser löscht (Spieler im Wasser 0 Schaden) | Glutstein → Axt-Veredelung (T325), Brennstoff | T334 |
 | **Drache** (Boss) | Vulkan, einmal je Welt | 750 | 4,0 / 14 im Flug | Feuerschlag 9 m, 3 Schaden, Vorwarnung 1,8 s | **Boss mit Flugphasen**, nutzt Adler-Flug (T333) und Feuer (T334) | Drachenschuppe → **Feuerschild** (T325) | T335 |
 | Irrlicht (nur notiert) | Moor, nachts | — | — | keiner | lockt vom Weg ab, flieht | — | später |
 
