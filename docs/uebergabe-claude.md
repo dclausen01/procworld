@@ -16,7 +16,7 @@ direkt weitermachen kann.
 
 | Datum | Ticket | Branch / PR | Hub-Commit | Status |
 |---|---|---|---|---|
-| 05.12. | **T254** Wächter kehrt zurück | `claude/project-thread-6olikv` (beide Repos) | `98ac313` | gebaut, geprüft, PR offen — nicht auf master |
+| 05.12. | **T254** Wächter kehrt zurück | `claude/project-thread-6olikv`, PR #13 + Server-PR #1 | `98ac313` | gebaut, geprüft, PR offen — nicht auf master |
 
 ## Offene Fäden
 - **T254 berührt T151/T201:** Das 20-s-Warten draußen (G_LEAVE_S) entscheidet nur noch, wann die
