@@ -9,56 +9,58 @@ extends CanvasLayer
 ## T176: dritter Haken "Hinweis in der Mitte" (PlayerSettings "center_hint", Standard an): blendet nur den Hinweis des E-Vermittlers aus. Zwischen allen Eintraegen
 ## (und vor jeder Gruppe) eine duenne Trennlinie ueber die volle Breite mit Luft darueber und darunter (HSeparator "Sep").
 ## Fehlt etwas, wird der Test rot und nennt es. Die Tafel veraltet so nicht stillschweigend.
+## T260: grafisch neu: Fenster mit Reitern (Steuerung, Anzeigen, Meldungen, Einstellungen), Tastenkappen und Maus-Symbole statt Textzeilen,
+## Steuerung in Gruppen, gezeichnete Symbole (ui/help_icon.gd) fuer Anzeigen, Suchfeld ueber alle Seiten. Neue Taste: "group" und "caps" mit eintragen.
 
 const KEYS := [
-	{"keys": "W A S D", "text": "Gehen (Pony: A/D lenkt, W reitet, Bogen im Sattel moeglich); an der Leiter: W hinauf, S hinab, oben auf der Decke S steigt ein", "codes": ["KEY_W", "KEY_A", "KEY_S", "KEY_D"]},
-	{"keys": "Shift", "text": "Rennen (mit Schild nicht moeglich)", "codes": ["KEY_SHIFT"]},
-	{"keys": "Leertaste", "text": "Springen; an der Leiter: loslassen", "codes": ["KEY_SPACE"]},
-	{"keys": "E", "text": "Benutzt, was im Fadenkreuz steht (der Hinweis darunter sagt was): ernten, Fundstueck oder Beute nehmen, Tuer, Boot, Pony fuettern, Bienenkorb, Wasser schoepfen am See/Brunnen/Zisterne (Schlauch fasst 3; eine Zisterne bis 8 m neben dem Brunnen fuellt bei Regen dessen Vorrat, bis 6); im Sattel/Boot: absteigen", "codes": ["KEY_E"]},
-	{"keys": "Shift+E", "text": "Aufnehmen: Boot oder liegenden Flugdrachen (abgelegt wird ueber Tab - Gepaeck)"},
-	{"keys": "Linke Maustaste", "text": "Schlagen / ernten mit der Axt; im Baumodus Modul setzen; mit dem Bogen: halten spannt (1,2 s), loslassen schiesst", "codes": []},
-	{"keys": "Rechte Maustaste", "text": "Schild halten (blockt nur von vorn); im Baumodus Modul entfernen; im Flug: halten = umschauen (die Maus lenkt dann nicht)", "codes": []},
-	{"keys": "Q", "text": "Werkzeug in der Hand wechseln (leer, Axt, Fackel)", "codes": ["KEY_Q"]},
-	{"keys": "Tab", "text": "Rezepte, Gepaeck und Werkzeuge", "codes": ["KEY_TAB"]},
-	{"keys": "B", "text": "Baumodus an / aus", "codes": ["KEY_B"]},
-	{"keys": "V", "text": "Bauliste aus / ein (Baumodus bleibt; Wahl mit 1-9 oder Mausrad, Zeile unten nennt das Modul)", "codes": ["KEY_V"]},
-	{"keys": "1 - 9", "text": "Bauplatz (Hotbar) waehlen; in Dialogen: Antwort", "codes": ["KEY_1", "KEY_2", "KEY_3", "KEY_4", "KEY_5", "KEY_6", "KEY_7", "KEY_8", "KEY_9"]},
-	{"keys": "R", "text": "Modul drehen (Baumodus); gedrueckt halten: Fernrohr", "codes": ["KEY_R"]},
-	{"keys": "Shift+R", "text": "Heimsprung zum gebundenen Heimkehr-Stein (Splitter im Gepaeck; nicht im Kampf, nicht im Wasser, 60 s Pause); mehrere gebundene Steine: Auswahl mit Pfeilen, Enter springt, Esc bricht ab", "codes": ["KEY_R"]},
-	{"keys": "Enter", "text": "In Auswahlmenues (Heimkehr-Stein): gewaehltes Ziel nehmen; im Chat: senden", "codes": ["KEY_ENTER", "KEY_KP_ENTER"]},
-	{"keys": "F", "text": "Modul unter dem Fadenkreuz aufnehmen und verschieben (Baumodus)", "codes": ["KEY_F"]},
-	{"keys": "T", "text": "Chat (nur mit Hub), Enter sendet; am Steuer: Autopilot zur naechsten betretenen Insel (nochmal T: naechstes Ziel)", "codes": ["KEY_T"]},
-	{"keys": "M", "text": "Karte", "codes": ["KEY_M"]},
-	{"keys": "X", "text": "Im Boot auf offener See: Zeitraffer 3x (nur allein; jede Taste, Land unter 80 m, Kreatur unter 40 m oder Schaden beendet ihn)", "codes": ["KEY_X"]},
-	{"keys": "In der Karte: Mausrad, Ziehen, Pfeile, C / Pos1", "text": "Zoomen (1x bis 8x), Ausschnitt verschieben, auf dich zentrieren", "codes": ["KEY_C", "KEY_HOME", "KEY_LEFT", "KEY_RIGHT", "KEY_UP", "KEY_DOWN"]},
-	{"keys": "N", "text": "Ton an / aus (bei einer Abstimmung: Nein)", "codes": ["KEY_N"]},
-	{"keys": "J", "text": "Bei einer Weltregie-Abstimmung: Ja", "codes": ["KEY_J"]},
-	{"keys": "F1", "text": "Diese Tafel", "codes": ["KEY_F1"]},
-	{"keys": "F3", "text": "Debug-Menue (im Hub: Antraege an alle)", "codes": ["KEY_F3"]},
-	{"keys": "F5", "text": "Speichern", "codes": ["KEY_F5"]},
-	{"keys": "F12", "text": "Bildschirmfoto", "codes": ["KEY_F12"]},
-	{"keys": "Esc", "text": "Zurueck: schliesst das oberste Fenster, gibt die Maus frei", "codes": ["KEY_ESCAPE"]},
+	{"keys": "W A S D", "group": "bewegen", "caps": ["W", "A", "S", "D"], "text": "Gehen (Pony: A/D lenkt, W reitet, Bogen im Sattel moeglich); an der Leiter: W hinauf, S hinab, oben auf der Decke S steigt ein", "codes": ["KEY_W", "KEY_A", "KEY_S", "KEY_D"]},
+	{"keys": "Shift", "group": "bewegen", "caps": ["Shift"], "text": "Rennen (mit Schild nicht moeglich)", "codes": ["KEY_SHIFT"]},
+	{"keys": "Leertaste", "group": "bewegen", "caps": ["Leertaste"], "text": "Springen; an der Leiter: loslassen", "codes": ["KEY_SPACE"]},
+	{"keys": "E", "group": "handeln", "caps": ["E"], "text": "Benutzt, was im Fadenkreuz steht (der Hinweis darunter sagt was): ernten, Fundstueck oder Beute nehmen, Tuer, Boot, Pony fuettern, Bienenkorb, Wasser schoepfen am See/Brunnen/Zisterne (Schlauch fasst 3; eine Zisterne bis 8 m neben dem Brunnen fuellt bei Regen dessen Vorrat, bis 6); im Sattel/Boot: absteigen", "codes": ["KEY_E"]},
+	{"keys": "Shift+E", "group": "handeln", "caps": ["Shift", "+", "E"], "text": "Aufnehmen: Boot oder liegenden Flugdrachen (abgelegt wird ueber Tab - Gepaeck)"},
+	{"keys": "Linke Maustaste", "group": "handeln", "caps": ["@mouse_l"], "text": "Schlagen / ernten mit der Axt; im Baumodus Modul setzen; mit dem Bogen: halten spannt (1,2 s), loslassen schiesst", "codes": []},
+	{"keys": "Rechte Maustaste", "group": "handeln", "caps": ["@mouse_r"], "text": "Schild halten (blockt nur von vorn); im Baumodus Modul entfernen; im Flug: halten = umschauen (die Maus lenkt dann nicht)", "codes": []},
+	{"keys": "Q", "group": "handeln", "caps": ["Q"], "text": "Werkzeug in der Hand wechseln (leer, Axt, Fackel)", "codes": ["KEY_Q"]},
+	{"keys": "Tab", "group": "handeln", "caps": ["Tab"], "text": "Rezepte, Gepaeck und Werkzeuge", "codes": ["KEY_TAB"]},
+	{"keys": "B", "group": "bauen", "caps": ["B"], "text": "Baumodus an / aus", "codes": ["KEY_B"]},
+	{"keys": "V", "group": "bauen", "caps": ["V"], "text": "Bauliste aus / ein (Baumodus bleibt; Wahl mit 1-9 oder Mausrad, Zeile unten nennt das Modul)", "codes": ["KEY_V"]},
+	{"keys": "1 - 9", "group": "bauen", "caps": ["1", "bis", "9"], "text": "Bauplatz (Hotbar) waehlen; in Dialogen: Antwort", "codes": ["KEY_1", "KEY_2", "KEY_3", "KEY_4", "KEY_5", "KEY_6", "KEY_7", "KEY_8", "KEY_9"]},
+	{"keys": "R", "group": "bauen", "caps": ["R"], "text": "Modul drehen (Baumodus); gedrueckt halten: Fernrohr", "codes": ["KEY_R"]},
+	{"keys": "Shift+R", "group": "unterwegs", "caps": ["Shift", "+", "R"], "text": "Heimsprung zum gebundenen Heimkehr-Stein (Splitter im Gepaeck; nicht im Kampf, nicht im Wasser, 60 s Pause); mehrere gebundene Steine: Auswahl mit Pfeilen, Enter springt, Esc bricht ab", "codes": ["KEY_R"]},
+	{"keys": "Enter", "group": "system", "caps": ["Enter"], "text": "In Auswahlmenues (Heimkehr-Stein): gewaehltes Ziel nehmen; im Chat: senden", "codes": ["KEY_ENTER", "KEY_KP_ENTER"]},
+	{"keys": "F", "group": "bauen", "caps": ["F"], "text": "Modul unter dem Fadenkreuz aufnehmen und verschieben (Baumodus)", "codes": ["KEY_F"]},
+	{"keys": "T", "group": "unterwegs", "caps": ["T"], "text": "Chat (nur mit Hub), Enter sendet; am Steuer: Autopilot zur naechsten betretenen Insel (nochmal T: naechstes Ziel)", "codes": ["KEY_T"]},
+	{"keys": "M", "group": "unterwegs", "caps": ["M"], "text": "Karte", "codes": ["KEY_M"]},
+	{"keys": "X", "group": "unterwegs", "caps": ["X"], "text": "Im Boot auf offener See: Zeitraffer 3x (nur allein; jede Taste, Land unter 80 m, Kreatur unter 40 m oder Schaden beendet ihn)", "codes": ["KEY_X"]},
+	{"keys": "In der Karte: Mausrad, Ziehen, Pfeile, C / Pos1", "group": "unterwegs", "caps": ["@mouse_w", "@arrows", "C", "/", "Pos1"], "text": "In der Karte: Mausrad zoomt (1x bis 8x), Ziehen oder Pfeile verschieben den Ausschnitt, C / Pos1 zentriert auf dich", "codes": ["KEY_C", "KEY_HOME", "KEY_LEFT", "KEY_RIGHT", "KEY_UP", "KEY_DOWN"]},
+	{"keys": "N", "group": "system", "caps": ["N"], "text": "Ton an / aus (bei einer Abstimmung: Nein)", "codes": ["KEY_N"]},
+	{"keys": "J", "group": "system", "caps": ["J"], "text": "Bei einer Weltregie-Abstimmung: Ja", "codes": ["KEY_J"]},
+	{"keys": "F1", "group": "system", "caps": ["F1"], "text": "Diese Tafel: Reiter oben anklicken, im Suchfeld nach einem Wort suchen (z. B. Pony, Boot, Wand)", "codes": ["KEY_F1"]},
+	{"keys": "F3", "group": "system", "caps": ["F3"], "text": "Debug-Menue (im Hub: Antraege an alle)", "codes": ["KEY_F3"]},
+	{"keys": "F5", "group": "system", "caps": ["F5"], "text": "Speichern", "codes": ["KEY_F5"]},
+	{"keys": "F12", "group": "system", "caps": ["F12"], "text": "Bildschirmfoto", "codes": ["KEY_F12"]},
+	{"keys": "Esc", "group": "system", "caps": ["Esc"], "text": "Zurueck: schliesst das oberste Fenster, gibt die Maus frei", "codes": ["KEY_ESCAPE"]},
 ]
 
 const SCREEN := [
-	{"name": "Herzen (oben)", "text": "Leben: drei Herzen zu je vier Vierteln (das Herz fuellt sich von unten). Treffer kosten Viertel: Nachtkreatur 4, Steinlaeufer, Waechter und Wolf 8, Bergriese 12 - dunkle Varianten mehr, blasse weniger. Kurz nach einem Treffer bist du geschuetzt; 15 s ohne Treffer waechst alle 5 s ein Viertel nach."},
-	{"name": "Kompass mit Norden", "text": "Band oben mit der Blickrichtung; N markiert Norden."},
-	{"name": "Minimap / Karte (M)", "text": "Zeigt, wo du schon warst (aufgedeckt) und die Punkte von Ruinen und Bauten. Eine kleine Brunnen-Ruine etwa 350 m vom Start birgt den Brunnenbauer-Plan (Brunnen, Holzsteg, Zisterne); der Steinmetz-Plan liegt in einer zweiten Truhe der Werkstatt-Ruine auf der Nachbarinsel."},
-	{"name": "Uhr und Jahreszeit", "text": "Tageszeit und Jahreszeit; ein Tag dauert 60 Minuten, eine Jahreszeit drei Tage."},
-	{"name": "Wetterzeichen", "text": "Regen, Schnee oder Wolken; Schnee und Frost veraendern Boden und Pflanzen."},
-	{"name": "Windpfeil (nur mit Windstein)", "text": "Oben rechts: Windrichtung und Staerke."},
-	{"name": "Zutraulichkeit (Pony)", "text": "Beim Zielen auf ein Pony: wie sehr es dir traut. Ab 0,6 und 5 Gaben kannst du aufsteigen."},
-	{"name": "Lebensbalken ueber Kreaturen", "text": "Erscheint in der Naehe; jeder Abschnitt ist ein Axttreffer."},
-	{"name": "Roter Ring am Boden", "text": "Ein Bergriese holt aus: 1,5 s spaeter trifft sein Schlag jeden im Ring (6 m), auch hinter dem Schild. Raus aus dem Ring!"},
-	{"name": "Schattenwolf (nur nachts)", "text": "Tags nicht zu sehen. Er verliert deine Spur, wenn du durch tiefes Wasser (ab 1,5 m) gehst - nach 3 s gibt er auf."},
-	{"name": "Materialzeile oben links", "text": "Holz, Stein, Faser, Wachs (und Harz, Honig) im Gepaeck."},
-	{"name": "Hotbar unten", "text": "Die Bauplaene 1 - 9; ein Schloss heisst: noch gesperrt (Werkbank oder Fundstueck noetig)."},
-	{"name": "Hand unten rechts", "text": "[Q] zeigt, was du in der Hand haelst."},
-	{"name": "Tasten-Hinweise (oben rechts)", "text": "Die Zeile mit den wichtigsten Tasten; unten in dieser Tafel abschaltbar."},
-	{"name": "Fund-Hinweis (Mitte)", "text": "Grosse Schrift: etwas gefunden (Fundstueck, Gipfel, neue Stufe); unten abschaltbar."},
-	{"name": "Hinweis unter dem Fadenkreuz", "text": "Was E (und Shift+E) beim Angeschauten tun; oben in dieser Tafel abschaltbar - die Tasten wirken dann trotzdem."},
-	{"name": "Umrisse am Horizont", "text": "Ein Nachbar-Archipel: blass ab 3,5 km Abstand, ab 1,2 km steht seine echte Kueste."},
-	{"name": "Eis auf den Seen", "text": "Im tiefsten Winter (Jahrestag 10,5 bis 12) tragen die Seen; man rutscht 2 - 3 m nach, kein Kaelteschaden auf dem Eis. Das Meer friert nie."},
+	{"name": "Herzen (oben)", "icon": "heart", "text": "Leben: drei Herzen zu je vier Vierteln (das Herz fuellt sich von unten). Treffer kosten Viertel: Nachtkreatur 4, Steinlaeufer, Waechter und Wolf 8, Bergriese 12 - dunkle Varianten mehr, blasse weniger. Kurz nach einem Treffer bist du geschuetzt; 15 s ohne Treffer waechst alle 5 s ein Viertel nach."},
+	{"name": "Kompass mit Norden", "icon": "compass", "text": "Band oben mit der Blickrichtung; N markiert Norden."},
+	{"name": "Minimap / Karte (M)", "icon": "map", "text": "Zeigt, wo du schon warst (aufgedeckt) und die Punkte von Ruinen und Bauten. Eine kleine Brunnen-Ruine etwa 350 m vom Start birgt den Brunnenbauer-Plan (Brunnen, Holzsteg, Zisterne); der Steinmetz-Plan liegt in einer zweiten Truhe der Werkstatt-Ruine auf der Nachbarinsel."},
+	{"name": "Uhr und Jahreszeit", "icon": "clock", "text": "Tageszeit und Jahreszeit; ein Tag dauert 60 Minuten, eine Jahreszeit drei Tage."},
+	{"name": "Wetterzeichen", "icon": "cloud", "text": "Regen, Schnee oder Wolken; Schnee und Frost veraendern Boden und Pflanzen."},
+	{"name": "Windpfeil (nur mit Windstein)", "icon": "wind", "text": "Oben rechts: Windrichtung und Staerke."},
+	{"name": "Zutraulichkeit (Pony)", "icon": "pony", "text": "Beim Zielen auf ein Pony: wie sehr es dir traut. Ab 0,6 und 5 Gaben kannst du aufsteigen."},
+	{"name": "Lebensbalken ueber Kreaturen", "icon": "bar", "text": "Erscheint in der Naehe; jeder Abschnitt ist ein Axttreffer."},
+	{"name": "Roter Ring am Boden", "icon": "ring", "text": "Ein Bergriese holt aus: 1,5 s spaeter trifft sein Schlag jeden im Ring (6 m), auch hinter dem Schild. Raus aus dem Ring!"},
+	{"name": "Schattenwolf (nur nachts)", "icon": "moon", "text": "Tags nicht zu sehen. Er verliert deine Spur, wenn du durch tiefes Wasser (ab 1,5 m) gehst - nach 3 s gibt er auf."},
+	{"name": "Materialzeile oben links", "icon": "stack", "text": "Holz, Stein, Faser, Wachs (und Harz, Honig) im Gepaeck."},
+	{"name": "Hotbar unten", "icon": "slots", "text": "Die Bauplaene 1 - 9; ein Schloss heisst: noch gesperrt (Werkbank oder Fundstueck noetig)."},
+	{"name": "Hand unten rechts", "icon": "hand", "text": "[Q] zeigt, was du in der Hand haelst."},
+	{"name": "Tasten-Hinweise (oben rechts)", "icon": "text", "text": "Die Zeile mit den wichtigsten Tasten; abschaltbar im Reiter Einstellungen."},
+	{"name": "Fund-Hinweis (Mitte)", "icon": "star", "text": "Grosse Schrift: etwas gefunden (Fundstueck, Gipfel, neue Stufe); abschaltbar im Reiter Einstellungen."},
+	{"name": "Hinweis unter dem Fadenkreuz", "icon": "crosshair", "text": "Was E (und Shift+E) beim Angeschauten tun; abschaltbar im Reiter Einstellungen - die Tasten wirken dann trotzdem."},
+	{"name": "Umrisse am Horizont", "icon": "mountains", "text": "Ein Nachbar-Archipel: blass ab 3,5 km Abstand, ab 1,2 km steht seine echte Kueste."},
+	{"name": "Eis auf den Seen", "icon": "snow", "text": "Im tiefsten Winter (Jahrestag 10,5 bis 12) tragen die Seen; man rutscht 2 - 3 m nach, kein Kaelteschaden auf dem Eis. Das Meer friert nie."},
 ]
 
 ## "match": fester Textteil der Meldung (ohne Platzhalter), "text": was sie bedeutet.
@@ -112,6 +114,7 @@ const MESSAGES := [
 	{"match": "Erst aufstehen", "text": "Im Sitzen geht der Heimsprung nicht - erst aufstehen (E, Leertaste oder W)."},
 	{"match": "Der Waechter zieht sich zurueck", "text": "Ein Ruinenwaechter, der an seiner Reviergrenze steht, waehrend du draussen bist, zieht sich 2 s schnell zu seinem Posten zurueck - in der Zeit prallt jeder Treffer ab. Wer ihn besiegen will, muss ins Revier."},
 	{"match": "Im Kampf - keine Ueberfahrt", "text": "Im Koop setzt jeder allein ueber - nur nicht, solange eine Kreatur dich jagt (30 m). Erst den Kampf beenden oder davonsegeln."},
+	{"match": "Ueberfahrt nicht moeglich", "text": "Der Wechsel in den Nachbar-Archipel wurde abgelehnt; steht \"Kampf\" dabei, jagt dich gerade eine Kreatur. Eine gewoehnliche Meldung (z. B. Gespeichert) verdraengt sie nicht."},
 	{"match": "Ueberfahrt abgelehnt", "text": "Chat-Zeile zur abgelehnten Ueberfahrt: du bist gerade im Kampf."},
 	{"match": "Erst absteigen bzw. landen", "text": "Im Sattel oder im Flug wechselt der Archipel nicht."},
 	{"match": "Abgestiegen", "text": "Das Pony bleibt stehen, wo du abgestiegen bist."},
@@ -192,15 +195,41 @@ const GFX_HINT := "Bei Grafikabsturz (Spiel endet ploetzlich): die Datei ProcWor
 const SEP_COLOR := Color(0.62, 0.62, 0.70, 0.75)
 const SEP_GAP := 14   ## Hoehe der Trennzeile (Luft ober- und unterhalb der 1-px-Linie)
 
+## T260: Gruppen der Steuerung und Reiter. Jeder KEYS-Eintrag nennt seine Gruppe ("group") und die Tastenkappen ("caps"):
+## eine Kappe je Taste; "+", "/", "bis" sind Verbinder; "@mouse_l", "@mouse_r", "@mouse_w", "@arrows" sind gezeichnete Symbole (HelpIcon).
+const GROUPS := [
+	{"id": "bewegen", "title": "Bewegen", "icon": "walk"},
+	{"id": "handeln", "title": "Handeln und Werkzeug", "icon": "hand"},
+	{"id": "bauen", "title": "Bauen", "icon": "hammer"},
+	{"id": "unterwegs", "title": "Unterwegs: Karte, Boot, Heimkehr", "icon": "boat"},
+	{"id": "system", "title": "System und Dialoge", "icon": "system"},
+]
+const TABS := [
+	{"id": "keys", "title": "Steuerung", "icon": "keyboard"},
+	{"id": "screen", "title": "Anzeigen", "icon": "eye"},
+	{"id": "msgs", "title": "Meldungen", "icon": "bubble"},
+	{"id": "settings", "title": "Einstellungen", "icon": "gear"},
+]
+const CONNECTORS := ["+", "/", "bis"]
+const ACCENT := Color(1.0, 0.86, 0.5)
+const TEXT_COL := Color(0.92, 0.92, 0.95)
+const MUTED := Color(0.68, 0.70, 0.76)
+const PANEL_BG := Color(0.075, 0.085, 0.115, 0.96)
+
 var ui: GameUi
 var _root: Control
 var _hud_check: CheckBox
 var _find_check: CheckBox
 var _center_check: CheckBox
 var _gfx_check: CheckBox
-var _scroll: ScrollContainer
-var _left: Control
-var _right: Control
+var _scroll: ScrollContainer   ## Seite "Meldungen" (fuer right_edge_x)
+var _search: LineEdit
+var _pages: Array[ScrollContainer] = []
+var _tab_buttons: Array[Button] = []
+var _empty: Array[Label] = []
+var _rows: Array[Dictionary] = []   ## {node, sep, page, group(Node oder null), q}
+var _tab := 0
+var _fs := 16
 var is_open := false
 var _was_captured := true
 
@@ -218,13 +247,14 @@ func _font(h: float) -> int:
 func _build() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var fs := _font(vp.y)
+	_fs = fs
 	_root = Control.new()
 	_root.name = "Sheet"
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_root)
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.78)
+	dim.color = Color(0, 0, 0, 0.6)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(dim)
@@ -233,88 +263,293 @@ func _build() -> void:
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, int(vp.x * 0.04) if side in ["left", "right"] else int(vp.y * 0.05))
 	_root.add_child(margin)
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", int(vp.x * 0.03))
-	margin.add_child(cols)
-	# linke Spalte: Steuerung, Anzeigen, Haken
-	var lscroll := ScrollContainer.new()
-	lscroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lscroll.size_flags_stretch_ratio = 1.0
-	lscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	cols.add_child(lscroll)
-	_left = VBoxContainer.new()
-	_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lscroll.add_child(_left)
-	_head(_left, "Spickzettel  (F1 oder Esc schliesst)", fs + 6)
-	_head(_left, "Einstellungen", fs + 2)
-	_hud_check = CheckBox.new()
-	_hud_check.name = "TickHudHints"
-	_hud_check.text = TICK_HUD
-	_hud_check.add_theme_font_size_override("font_size", fs)
-	_hud_check.button_pressed = PlayerSettings.get_bool("hud_hints")
-	_hud_check.toggled.connect(func(on): PlayerSettings.set_bool("hud_hints", on))
-	_left.add_child(_hud_check)
-	_find_check = CheckBox.new()
-	_find_check.name = "TickFinds"
-	_find_check.text = TICK_FINDS
-	_find_check.add_theme_font_size_override("font_size", fs)
-	_find_check.button_pressed = PlayerSettings.get_bool("find_banner")
-	_find_check.toggled.connect(func(on): PlayerSettings.set_bool("find_banner", on))
-	_left.add_child(_find_check)
-	_center_check = CheckBox.new()
-	_center_check.name = "TickCenterHint"
-	_center_check.text = TICK_CENTER
-	_center_check.add_theme_font_size_override("font_size", fs)
-	_center_check.button_pressed = PlayerSettings.get_bool("center_hint")
-	_center_check.toggled.connect(func(on): PlayerSettings.set_bool("center_hint", on))
-	_left.add_child(_center_check)
-	_gfx_check = CheckBox.new()   # T235
-	_gfx_check.name = "TickGfxLow"
-	_gfx_check.text = TICK_GFX
-	_gfx_check.add_theme_font_size_override("font_size", fs)
-	_gfx_check.button_pressed = PlayerSettings.get_bool("gfx_low")
-	_gfx_check.toggled.connect(func(on):
-		PlayerSettings.set_bool("gfx_low", on)
-		Graphics.apply(get_tree().get_first_node_in_group(&"pw_world")))
-	_left.add_child(_gfx_check)
-	var gh := Label.new()
-	gh.name = "GfxHint"
-	gh.text = GFX_HINT
-	gh.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	gh.add_theme_font_size_override("font_size", fs)
-	_left.add_child(gh)
-	_build_update(fs)
-	_sep(_left)
-	_head(_left, "Steuerung", fs + 2)
-	for i in KEYS.size():
-		if i > 0:
-			_sep(_left)
-		_row(_left, KEYS[i]["keys"], KEYS[i]["text"], fs)
-	_sep(_left)
-	_head(_left, "Anzeigen", fs + 2)
-	for i in SCREEN.size():
-		if i > 0:
-			_sep(_left)
-		_row(_left, SCREEN[i]["name"], SCREEN[i]["text"], fs)
-	# rechte Spalte: Meldungen (scrollt, damit nichts abgeschnitten wird)
-	_scroll = ScrollContainer.new()
+	var panel := PanelContainer.new()
+	panel.name = "Panel"
+	var psb := StyleBoxFlat.new()
+	psb.bg_color = PANEL_BG
+	psb.border_color = Color(ACCENT, 0.45)
+	psb.set_border_width_all(2)
+	psb.set_corner_radius_all(14)
+	psb.shadow_color = Color(0, 0, 0, 0.5)
+	psb.shadow_size = 12
+	psb.set_content_margin_all(18)
+	psb.content_margin_bottom = 12
+	panel.add_theme_stylebox_override("panel", psb)
+	margin.add_child(panel)
+	var frame := VBoxContainer.new()
+	frame.name = "Frame"
+	frame.add_theme_constant_override("separation", 10)
+	panel.add_child(frame)
+	frame.add_child(_build_header(fs))
+	frame.add_child(_build_tabs(fs))
+	var line := ColorRect.new()
+	line.color = Color(ACCENT, 0.35)
+	line.custom_minimum_size = Vector2(0, 2)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(line)
+	var stack := Control.new()
+	stack.name = "Pages"
+	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frame.add_child(stack)
+	for i in TABS.size():
+		var sc := ScrollContainer.new()
+		sc.name = "Page_" + str(TABS[i]["id"])
+		sc.set_anchors_preset(Control.PRESET_FULL_RECT)
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		stack.add_child(sc)
+		var box := VBoxContainer.new()
+		box.name = "List"
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_theme_constant_override("separation", 0)
+		sc.add_child(box)
+		_pages.append(sc)
+		var e := _label("", fs, MUTED)
+		e.name = "Empty"
+		e.visible = false
+		box.add_child(e)
+		_empty.append(e)
+	_scroll = _pages[2]
 	_scroll.name = "MessagesScroll"
-	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	cols.add_child(_scroll)
-	_right = VBoxContainer.new()
-	_right.name = "Messages"
-	_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.add_child(_right)
-	_head(_right, "Meldungen und was sie bedeuten", fs + 2)
+	_build_keys(_pages[0].get_child(0), fs)
+	_build_screen(_pages[1].get_child(0), fs)
+	_build_messages(_pages[2].get_child(0), fs)
+	_build_settings(_pages[3].get_child(0), fs)
+	_show_tab(0)
+
+# ---------------------------------------------------------------- Kopf und Reiter
+
+func _build_header(fs: int) -> Control:
+	var head := HBoxContainer.new()
+	head.name = "Header"
+	head.add_theme_constant_override("separation", 12)
+	head.add_child(HelpIcon.new(&"help", fs * 2.0, ACCENT))
+	var title := _label("Hilfe", fs + 12, ACCENT)
+	title.name = "Title"
+	head.add_child(title)
+	var sub := _label("Spickzettel", fs, MUTED)
+	sub.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(sub)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(spacer)
+	# Suchfeld mit Lupe
+	var sbox := PanelContainer.new()
+	sbox.name = "SearchBox"
+	var ssb := StyleBoxFlat.new()
+	ssb.bg_color = Color(1, 1, 1, 0.07)
+	ssb.border_color = Color(1, 1, 1, 0.22)
+	ssb.set_border_width_all(1)
+	ssb.set_corner_radius_all(8)
+	ssb.content_margin_left = 8
+	ssb.content_margin_right = 4
+	sbox.add_theme_stylebox_override("panel", ssb)
+	sbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(sbox)
+	var srow := HBoxContainer.new()
+	sbox.add_child(srow)
+	srow.add_child(HelpIcon.new(&"search", fs * 1.2, MUTED))
+	_search = LineEdit.new()
+	_search.name = "Search"
+	_search.placeholder_text = "Suchen: Pony, Boot, Wand ..."
+	_search.custom_minimum_size = Vector2(fs * 16, 0)
+	_search.add_theme_font_size_override("font_size", fs)
+	_search.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	_search.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_search.clear_button_enabled = true
+	_search.text_changed.connect(_apply_filter)
+	srow.add_child(_search)
+	var close := HBoxContainer.new()
+	close.add_theme_constant_override("separation", 6)
+	close.add_child(_cap("F1", fs))
+	close.add_child(_label("oder", fs, MUTED))
+	close.add_child(_cap("Esc", fs))
+	close.add_child(_label("schliesst", fs, MUTED))
+	head.add_child(close)
+	return head
+
+func _build_tabs(fs: int) -> Control:
+	var bar := HBoxContainer.new()
+	bar.name = "Tabs"
+	bar.add_theme_constant_override("separation", 8)
+	var group := ButtonGroup.new()
+	for i in TABS.size():
+		var b := Button.new()
+		b.name = "Tab_" + str(TABS[i]["id"])
+		b.toggle_mode = true
+		b.button_group = group
+		b.focus_mode = Control.FOCUS_NONE
+		b.text = str(TABS[i]["title"])
+		b.add_theme_font_size_override("font_size", fs + 1)
+		b.custom_minimum_size = Vector2(0, fs * 2.4)
+		for st in ["normal", "hover", "pressed", "hover_pressed"]:
+			var sb := StyleBoxFlat.new()
+			sb.set_corner_radius_all(9)
+			sb.content_margin_left = fs * 2.6
+			sb.content_margin_right = fs * 1.0
+			if st.begins_with("pressed") or st == "hover_pressed":
+				sb.bg_color = Color(ACCENT, 0.22)
+				sb.border_color = Color(ACCENT, 0.8)
+				sb.set_border_width_all(2)
+			elif st == "hover":
+				sb.bg_color = Color(1, 1, 1, 0.10)
+			else:
+				sb.bg_color = Color(1, 1, 1, 0.04)
+			b.add_theme_stylebox_override(st, sb)
+		b.add_theme_color_override("font_color", TEXT_COL)
+		b.add_theme_color_override("font_pressed_color", ACCENT)
+		b.add_theme_color_override("font_hover_pressed_color", ACCENT)
+		var ic := HelpIcon.new(StringName(TABS[i]["icon"]), fs * 1.5, ACCENT)
+		ic.position = Vector2(fs * 0.7, fs * 0.45)
+		ic.size = Vector2(fs * 1.5, fs * 1.5)
+		b.add_child(ic)
+		var idx := i
+		b.pressed.connect(func(): _show_tab(idx))
+		bar.add_child(b)
+		_tab_buttons.append(b)
+	return bar
+
+func _show_tab(i: int) -> void:
+	_tab = clampi(i, 0, _pages.size() - 1)
+	for k in _pages.size():
+		_pages[k].visible = k == _tab
+		_tab_buttons[k].set_pressed_no_signal(k == _tab)
+
+# ---------------------------------------------------------------- Seiten
+
+func _build_keys(box: VBoxContainer, fs: int) -> void:
+	for g: Dictionary in GROUPS:
+		var head := _group_head(box, str(g["title"]), StringName(g["icon"]), fs)
+		var first := true
+		for e: Dictionary in KEYS:
+			if str(e.get("group", "system")) != str(g["id"]):
+				continue
+			var sep := _sep(box) if not first else null
+			first = false
+			var row := HBoxContainer.new()
+			row.name = "KeyRow"
+			row.set_meta("help_row", "key")
+			row.add_theme_constant_override("separation", 16)
+			var caps := HBoxContainer.new()
+			caps.name = "Caps"
+			caps.custom_minimum_size = Vector2(fs * 13, 0)
+			caps.add_theme_constant_override("separation", 5)
+			caps.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			for c in e.get("caps", [e["keys"]]):
+				caps.add_child(_cap(str(c), fs))
+			row.add_child(caps)
+			var t := _label(str(e["text"]), fs, TEXT_COL)
+			t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			row.add_child(t)
+			box.add_child(row)
+			_add_row(row, sep, 0, head, "%s %s" % [e["keys"], e["text"]])
+
+func _build_screen(box: VBoxContainer, fs: int) -> void:
+	var first := true
+	for e: Dictionary in SCREEN:
+		var sep := _sep(box) if not first else null
+		first = false
+		var row := HBoxContainer.new()
+		row.name = "ScreenRow"
+		row.set_meta("help_row", "screen")
+		row.add_theme_constant_override("separation", 14)
+		var badge := PanelContainer.new()
+		var bsb := StyleBoxFlat.new()
+		bsb.bg_color = Color(1, 1, 1, 0.06)
+		bsb.set_corner_radius_all(8)
+		bsb.set_content_margin_all(5)
+		badge.add_theme_stylebox_override("panel", bsb)
+		badge.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		badge.add_child(HelpIcon.new(StringName(e.get("icon", "info")), fs * 2.0, ACCENT))
+		row.add_child(badge)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 2)
+		col.add_child(_label(str(e["name"]), fs + 1, ACCENT))
+		var t := _label(str(e["text"]), fs, TEXT_COL)
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(t)
+		row.add_child(col)
+		box.add_child(row)
+		_add_row(row, sep, 1, null, "%s %s" % [e["name"], e["text"]])
+
+func _build_messages(box: VBoxContainer, fs: int) -> void:
+	var intro := _label("Was eine Meldung unten im Bild bedeutet. Links steht ein Stueck des Meldungstexts, rechts die Erklaerung.", fs, MUTED)
+	intro.name = "Intro"
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(intro)
 	var first := true
 	for m: Dictionary in MESSAGES:
 		if str(m["text"]) == "":
 			continue
-		if not first:
-			_sep(_right)
+		var sep := _sep(box) if not first else _gap(box, 8)
 		first = false
-		_row(_right, str(m["match"]).strip_edges() if str(m["match"]).length() > 2 else "(%s)" % m["match"], m["text"], fs)
+		var row := HBoxContainer.new()
+		row.name = "MsgRow"
+		row.set_meta("help_row", "msg")
+		row.add_theme_constant_override("separation", 16)
+		var chip := PanelContainer.new()
+		chip.name = "Chip"
+		var csb := StyleBoxFlat.new()
+		csb.bg_color = Color(0.42, 0.31, 0.10, 0.45)
+		csb.border_color = Color(ACCENT, 0.35)
+		csb.set_border_width_all(1)
+		csb.set_corner_radius_all(6)
+		csb.content_margin_left = 8
+		csb.content_margin_right = 8
+		csb.content_margin_top = 2
+		csb.content_margin_bottom = 2
+		chip.add_theme_stylebox_override("panel", csb)
+		chip.custom_minimum_size = Vector2(fs * 19, 0)
+		chip.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		var match_text := str(m["match"]).strip_edges() if str(m["match"]).length() > 2 else "(%s)" % m["match"]
+		var ml := _label(match_text, fs, ACCENT)
+		ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		chip.add_child(ml)
+		row.add_child(chip)
+		var t := _label(str(m["text"]), fs, TEXT_COL)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(t)
+		box.add_child(row)
+		_add_row(row, sep if sep is HSeparator else null, 2, null, "%s %s" % [m["match"], m["text"]])
+
+func _build_settings(box: VBoxContainer, fs: int) -> void:
+	_group_head(box, "Anzeige im Spiel", &"eye", fs)
+	_hud_check = _tick(box, "TickHudHints", TICK_HUD, "hud_hints", fs, "Die Zeile mit den wichtigsten Tasten oben rechts.")
+	_sep(box)
+	_find_check = _tick(box, "TickFinds", TICK_FINDS, "find_banner", fs, "Grosse Schrift in der Mitte, wenn du etwas findest.")
+	_sep(box)
+	_center_check = _tick(box, "TickCenterHint", TICK_CENTER, "center_hint", fs, "Was E beim Angeschauten tut (die Taste wirkt auch ohne Hinweis).")
+	_group_head(box, "Grafik", &"gear", fs)
+	_gfx_check = _tick(box, "TickGfxLow", TICK_GFX, "gfx_low", fs, "")   # T235
+	_gfx_check.toggled.connect(func(_on): Graphics.apply(get_tree().get_first_node_in_group(&"pw_world")))
+	var gh := _label(GFX_HINT, fs, MUTED)
+	gh.name = "GfxHint"
+	gh.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(gh)
+	_group_head(box, "Version und Update", &"star", fs)
+	_build_update(box, fs)
+
+## Haken mit Erklaerung darunter; schreibt sofort in PlayerSettings (wie T157).
+func _tick(box: VBoxContainer, nm: String, text: String, key: String, fs: int, note: String) -> CheckBox:
+	var cb := CheckBox.new()
+	cb.name = nm
+	cb.text = text
+	cb.add_theme_font_size_override("font_size", fs)
+	cb.button_pressed = PlayerSettings.get_bool(key)
+	cb.toggled.connect(func(on): PlayerSettings.set_bool(key, on))
+	box.add_child(cb)
+	if note != "":
+		var n := _label(note, fs, MUTED)
+		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var mc := MarginContainer.new()
+		mc.add_theme_constant_override("margin_left", 32)
+		mc.add_child(n)
+		box.add_child(mc)
+	return cb
 
 ## T252: Update-Zeile (Zustand aus dem Updater-Knoten der Welt) mit Knoepfen.
 var _upd_label: Label
@@ -325,14 +560,15 @@ var _upd_cancel: Button
 func _updater() -> Updater:
 	return get_tree().get_first_node_in_group("pw_updater") as Updater
 
-func _build_update(fs: int) -> void:
+func _build_update(box: VBoxContainer, fs: int) -> void:
 	_upd_label = Label.new()
 	_upd_label.name = "UpdateText"
 	_upd_label.add_theme_font_size_override("font_size", fs)
 	_upd_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_left.add_child(_upd_label)
+	box.add_child(_upd_label)
 	var row := HBoxContainer.new()
-	_left.add_child(row)
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
 	_upd_btn = Button.new()
 	_upd_btn.name = "UpdateCheck"
 	_upd_btn.text = "Nach Update suchen"
@@ -371,8 +607,132 @@ func _update_refresh() -> void:
 	_upd_cancel.visible = u.state == "downloading"
 	_upd_btn.disabled = u.state == "checking" or u.state == "downloading"
 
+# ---------------------------------------------------------------- Suche
+
+func _add_row(node: Control, sep: Control, page: int, group: Control, q: String) -> void:
+	_rows.append({"node": node, "sep": sep, "page": page, "group": group, "q": q.to_lower()})
+
+## T260: Suchwort filtert alle Seiten gleichzeitig. Reiter zeigen die Trefferzahl; hat der offene Reiter keinen Treffer,
+## springt die Ansicht zum ersten Reiter mit Treffern. Trennlinien und Gruppenkoepfe folgen den sichtbaren Zeilen.
+func _apply_filter(q: String) -> void:
+	var words := q.strip_edges().to_lower().split(" ", false)
+	var hits := []
+	hits.resize(_pages.size())
+	hits.fill(0)
+	var seen_in := {}   # Gruppe (oder Seite) -> schon eine sichtbare Zeile
+	var group_hits := {}
+	for r: Dictionary in _rows:
+		var ok := true
+		for wd in words:
+			if not str(r["q"]).contains(wd):
+				ok = false
+				break
+		(r["node"] as Control).visible = ok
+		var key: Variant = r["group"] if r["group"] != null else r["page"]
+		if r["sep"] != null:
+			(r["sep"] as Control).visible = ok and seen_in.has(key)
+		if ok:
+			seen_in[key] = true
+			hits[r["page"]] += 1
+			if r["group"] != null:
+				group_hits[r["group"]] = true
+	for r: Dictionary in _rows:
+		if r["group"] != null:
+			(r["group"] as Control).visible = words.is_empty() or group_hits.has(r["group"])
+	for k in _pages.size():
+		var searchable := k < 3
+		_tab_buttons[k].text = str(TABS[k]["title"]) + (("   %d" % hits[k]) if not words.is_empty() and searchable else "")
+		_empty[k].visible = searchable and not words.is_empty() and hits[k] == 0
+		_empty[k].text = "Nichts gefunden fuer \"%s\"." % q.strip_edges()
+	if not words.is_empty() and (_tab >= 3 or hits[_tab] == 0):
+		for k in 3:
+			if hits[k] > 0:
+				_show_tab(k)
+				break
+
+func hit_count(page: int) -> int:
+	var n := 0
+	for r: Dictionary in _rows:
+		if r["page"] == page and (r["node"] as Control).visible:
+			n += 1
+	return n
+
+# ---------------------------------------------------------------- Bausteine
+
+## Tastenkappe: helle Taste mit dunklerer Unterkante; "+", "/", "bis" sind Verbinder; "@..." ein gezeichnetes Symbol.
+func _cap(t: String, fs: int) -> Control:
+	if t in CONNECTORS:
+		var l := _label(t, fs, MUTED)
+		l.name = "Join"
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		return l
+	var p := PanelContainer.new()
+	p.name = "Cap"
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.86, 0.84, 0.78)
+	sb.border_color = Color(0.50, 0.47, 0.41)
+	sb.border_width_bottom = 4
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 2
+	if t.begins_with("@"):
+		sb.bg_color = Color(0.26, 0.28, 0.34)
+		sb.border_color = Color(0.13, 0.14, 0.18)
+		sb.content_margin_left = 3
+		sb.content_margin_right = 3
+		sb.content_margin_right = 8
+		p.add_theme_stylebox_override("panel", sb)
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 4)
+		hb.add_child(HelpIcon.new(StringName(t.substr(1)), fs * 1.5, Color(0.93, 0.93, 0.95)))
+		var word: String = {"@mouse_l": "Links", "@mouse_r": "Rechts", "@mouse_w": "Rad", "@arrows": "Pfeile"}.get(t, "")
+		if word != "":
+			var wl := _label(word, fs, Color(0.93, 0.93, 0.95))
+			wl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			hb.add_child(wl)
+		p.add_child(hb)
+	else:
+		p.add_theme_stylebox_override("panel", sb)
+		var l := _label(t, fs, Color(0.12, 0.12, 0.15))
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.custom_minimum_size = Vector2(fs * 0.9, 0)
+		p.add_child(l)
+	p.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+func _group_head(box: VBoxContainer, title: String, icon: StringName, fs: int) -> Control:
+	var mc := MarginContainer.new()
+	mc.name = "GroupHead"
+	mc.add_theme_constant_override("margin_top", 14 if box.get_child_count() > 1 else 2)
+	mc.add_theme_constant_override("margin_bottom", 6)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.add_child(HelpIcon.new(icon, fs * 1.6, ACCENT))
+	row.add_child(_label(title, fs + 4, ACCENT))
+	mc.add_child(row)
+	box.add_child(mc)
+	return mc
+
+func _gap(box: VBoxContainer, h: int) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, h)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(c)
+	return c
+
+func _label(t: String, size: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
 ## T176: duenne Trennlinie ueber die volle Spaltenbreite, SEP_GAP hoch (Luft ober- und unterhalb).
-func _sep(parent: Control) -> void:
+func _sep(parent: Control) -> HSeparator:
 	var s := HSeparator.new()
 	s.name = "Sep"
 	var line := StyleBoxLine.new()
@@ -382,24 +742,7 @@ func _sep(parent: Control) -> void:
 	s.add_theme_constant_override("separation", SEP_GAP)
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(s)
-
-func _head(parent: Control, t: String, size: int) -> void:
-	var l := Label.new()
-	l.text = t
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", Color(1.0, 0.9, 0.55))
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(l)
-
-func _row(parent: Control, a: String, b: String, size: int) -> void:
-	var l := Label.new()
-	l.text = "%s  -  %s" % [a, b]
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", Color(0.92, 0.92, 0.95))
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(l)
+	return s
 
 func toggle() -> void:
 	set_open(not is_open)
@@ -419,6 +762,7 @@ func set_open(open: bool) -> void:
 		_gfx_check.set_pressed_no_signal(PlayerSettings.get_bool("gfx_low"))
 		_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	else:
+		_search.release_focus()
 		Modals.close(&"cheat_sheet")
 	if ui != null:
 		ui._set_blocked(open)
@@ -427,22 +771,34 @@ func set_open(open: bool) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
 
 ## F1 und Esc. Vor GameUi und GUI-Fokus (wie die anderen Modale).
+## T260: Steht der Cursor im Suchfeld, gehen Buchstaben (auch B) und Pfeile ans Feld; Esc leert erst das Feld, dann schliesst es.
+## Sonst wechseln Pfeil links / rechts den Reiter.
 func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	var k: int = event.physical_keycode
+	var typing := is_open and _search != null and _search.has_focus()
 	if k == KEY_F1:
 		toggle()
 		get_viewport().set_input_as_handled()
 	elif k == KEY_ESCAPE and is_open and Modals.top() == &"cheat_sheet":
-		set_open(false)
+		if typing and _search.text != "":
+			_search.text = ""
+			_apply_filter("")
+		else:
+			set_open(false)
 		get_viewport().set_input_as_handled()
+	elif typing:
+		return
 	elif k == KEY_B and is_open:
 		if ui != null:
 			ui.flash("Spickzettel offen - F1 oder Esc schliesst ihn, dann kannst du bauen")
 		get_viewport().set_input_as_handled()
+	elif (k == KEY_LEFT or k == KEY_RIGHT) and is_open and Modals.top() == &"cheat_sheet":
+		_show_tab(wrapi(_tab + (1 if k == KEY_RIGHT else -1), 0, _pages.size()))
+		get_viewport().set_input_as_handled()
 
-## Fuer Tests: wie viele Zeilen und wo die rechte Spalte endet.
+## Fuer Tests: wo die Seiten (rechts) enden.
 func right_edge_x() -> float:
 	var r := _scroll.get_global_rect() if _scroll != null else Rect2()
 	return r.end.x
