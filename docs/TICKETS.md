@@ -10531,3 +10531,44 @@ Grenze sind, sie bleiben dort wie festgenagelt stehen.**"
 - Zähler im Prüfstand: Standzeit am Grenzpunkt (heute vermutlich dauerhaft) — neu **≤ 3 s**.
 - Gegenprobe am Stand b2921: Wächter steht nach 25 s **> 5 m** vom Posten entfernt und bewegt
   sich **0 m** (die Prüfung ist rot).
+
+### T254 — erledigt (05.12.2026, Claude-Projekt-Thread, Branch `claude/project-thread-6olikv`, Hub `98ac313`)
+**Ursache (gemessen, Kandidat 2 im Kern, aber weiter innen als vermutet):** Ohne Spieler im Revier blieb ein jagender Waechter stehen (`creatures.gd:_guard_step`, Zweig "sonst stehen bleiben (G_LEAVE_S laeuft in der Gruppe)", Hub `creature_sim.py:_guard` ebenso). Der T201-Rueckzug greift nur in den letzten `G_EDGE = 1,5` m vor der Grenze und schaltet nach 2 s wieder auf `chase` - also ebenfalls Stand. Erst nach `G_LEAVE_S = 20` s ging er heim, und das mit `G_SPEED = 1,2` m/s: herausgelockt auf 27,6 m -> **20,2 s Stand**, nach 25 s noch **22,9 m** vom Posten; Start genau auf 40 m -> 2 s Rueckzug, dann **18,4 s** Stand ("festgenagelt"). Kandidat 1 (`prov`) haelt ihn nicht fest, aber der Heimweg nach dem Reiz war zu langsam (**32,2 s** ab dem Aufgeben). Kandidat 3 (Wand) ist nicht die Ursache: mit drei Waenden quer derselbe 20-s-Stand, danach fand A* den Weg. Kandidat 4 stimmt nicht: am Posten wechselt er auf `idle`.
+**Umsetzung (Client und Hub gleich):** Kein Spieler im Revier -> sofort `return` (an der Grenze erst der T201-Rueckzug, 2 s, Treffer prallen ab, dann `return`), Merker `leash_home`: Heimweg mit `G_SPEED * G_RETREAT_X = 1,8` m/s bis `idle` am Posten. Ebenso nach dem Aufgeben eines Reizes (`_prov_end`). Der gemaechliche Heimweg 1,2 m/s bleibt fuer den Fall "Aggro der Gruppe aus" (T201-Tempovergleich unveraendert 1,50x). Die Gruppen-Aggro (`G_LEAVE_S`) laeuft weiter: kommt der Spieler binnen 20 s zurueck, verfolgt der Waechter sofort wieder.
+**Abweichung vom Ticket:** Der Ruhezustand der Waechter heisst `idle`, nicht `rest` (`creatures.gd:1203`, seit T151) - geprueft wird `idle`. "Variante mit prov ... nach <= 25 s" ist ab dem Aufgeben an der Leine gezaehlt: der Weg zur Leine (38,5 m mit 1,2 m/s, T224) dauert allein ~30 s.
+**Abnahme** `tools/guard_retreat_check.sh` rc=0 (Seed 1337, klein, `ruin_1`; Creatures.advance mit Spielerposition) und `procworld-server/tools/t254_test.py` rc=0 (echter Hub, Anna + Ben):
+- A herausgelockt (Spieler 30 m, dann 45 m): sichtbar zurueck nach **0,15 / 0,88 s**, am Posten **16,2 / 15,1 s**, `idle`, laengster Stand **0,00 s**, 0 Treffer. Hub: zurueck **0,29 s**, idle **13,8 s**, Anna und Ben beide `idle`.
+- B Pfeil aus 50 m: aufgegeben an der Leine nach 33,6 / 31,0 s, danach am Posten **22,1 / 20,4 s**, Stand 0,00 s. Hub: **19,9 s**.
+- C drei Waende quer auf dem Rueckweg: am Posten **17,5 / 15,7 s**, Stand **0,00 s**.
+- E Grenzfall Start genau auf **40,0 m**: zurueck 0,02 s, Posten 22,3 s; auf **38,0 m** (knapp ausserhalb der T201-Zone): 0,15 s / 21,9 s.
+- D unveraendert: Spieler wieder im Revier -> Verfolgung (Abstand 25,4 -> 20,6 m in 4 s).
+- Gegenprobe alter Stand (b2921, `2faeb13` / Hub `b8aa184`): Client **14 FAIL** (A 20,2 s Stand, E 40 m: 18,4 s Stand), Hub **5 FAIL** (20,2 s Stand, gereizt 28,7 s).
+- Angepasste aeltere Pruefungen (sie hielten genau das alte Stehenbleiben fest): `guard_check.gd` (T151 "Verfolgung endet 20 s" -> "<= 2 s"; Gegenprobe "15 s draussen -> kein Rueckzug" -> "heim, zurueck im Umkreis wieder chase"), `guard_leash_check.gd` (T201 "nach 2 s chase" -> "nach 2 s return"), Hub `t151_test.py` ("reglos nach 20 s" -> "<= 3 s").
+- `tools/test.sh` TESTS OK; `guard_check`, `guard_leash_check`, `arrow_aggro_check`, `creature_walls_check`, `windup_check`, `hearts_check` rc=0; Hub `t151/t152/t193/t201/t223/t224` rc=0. `dodge_check`: Koop-Teil 7 FAIL, am alten Stand identisch (vorbestehend).
+
+### T310 — erledigt (05.12.2026, Claude-Projekt-Thread, Branch `claude/project-thread-6olikv`, Hub `295fcb5`)
+Ticket: `docs/TICKETS.md` auf dem Branch des Zukunftsplans (PR #12, Etappe 2).
+**Umsetzung:** `procworld-server/tools/ai_metrics.py`: treibt `creature_sim.CreatureSim.tick` direkt mit 10 Hz (wie `hub.CREATURE_TICK_S`), je Art 20 Begegnungen mit festem Bot-Muster. Tabelle in `docs/ki-messung.md`.
+**Abnahme:**
+- Deterministisch: zwei Läufe mit Seed 1 byte-gleich (`cmp` rc=0). Laufzeit **0,5 s** (Soll ≤ 60 s, `PW_RESPAWN` nicht nötig: niemand stirbt).
+- 5 Arten × 4 Messgrößen (dazu „direkte Linie abseits des Revierrands").
+- Erwartung „direkte Linie ≥ 80 %": abseits des Revierrands **100 %** bei allen Arten. Insgesamt Nachtkreatur **56,2 %**, weil sie an der 18-m-Grenze entlanggleitet. Das ist kein Bogen, deshalb gilt die Erwartung und T311 bleibt im Zuschnitt. T311 sollte aber die Spalte „abseits des Revierrands" prüfen.
+- Gegenprobe des Messstands (`--selbsttest` rc=0): ein künstlicher Bogen +25° senkt die direkte Linie von 100 % auf 0 % und hebt die Geradheit (Nachtkreatur 1,028 → 1,125). Ohne diese Probe wäre nicht gezeigt, dass der Stand Bögen überhaupt sieht.
+- **Korrekturbedarf T311:** „Wolf ≥ 1,4 s zwischen zwei Angriffen" ist heute schon erfüllt (**1,64 s**), die Schwelle trennt alt und neu nicht. Vorschlag: ≥ 2,2 s.
+
+### T311 — erledigt (05.12.2026, Claude-Projekt-Thread, Branch `claude/project-thread-6olikv`, Hub `524a3d0`)
+Ticket: `docs/TICKETS.md` auf dem Branch des Zukunftsplans (PR #12, Etappe 2).
+**Umsetzung (Hub `creature_sim.py` und Client `creatures.gd` gleiche Formel):** Beim Verfolgen ein seitlicher Versatz **±25°** (`ARC_DEG`), unter **5 m** 0, ab **7 m** voll, dazwischen linear. Die Seite wechselt alle **3–5 s**. Nach jedem Schlag **0,6–1,2 s** Pause, in der die Kreatur den Spieler im Abstand Reichweite + 1 m umkreist (an Wand oder Revierrand dreht sie um). Wolf und Steinläufer täuschen einmal je Begegnung an (Stopp bei 4 m, 0,4 s). Seite und Dauern kommen aus `arc_h01(Index, Zähler)`, einer Ganzzahl-Formel, die in Python und GDScript dieselben Werte liefert (25 Stichproben byte-gleich). Riese: Bogen ja, Pause nein. Wächter: umkreist im Schlagkreis (2,2 m), die Pause endet vor dem nächsten geplanten Schlag, der Takt 2,5 s (T151) bleibt. Steht eine Wand zwischen Kreatur und Spieler, gibt es keine Pause (Umkreisen hinter einer Wand hilft nicht, T223). Schaden, Leben und Tempo sind unverändert.
+**Abnahme** `procworld-server/tools/t311_test.py` rc=0 (Messstand T310) und `tools/arc_pause_check.sh` rc=0 (Client, Seed 1337, klein, Nacht):
+- Direkte Linie abseits des Revierrands: Nachtkreatur **41,8 %**, Steinläufer 25,0 %, Wächter 25,0 %, Wolf 32,2 %, Riese 3,0 % (alt jeweils **100 %**). Client > 7 m: **0,0 %** (alt 100 %).
+- Geradheit: 1,054–1,113, längster Anlauf **1,458** (< 1,5).
+- Wolf-Takt im Messstand **2,38 s** (alt 1,64 s). Client am stehenden Spieler: Mittel **1,98 s** (alt 1,52 s), in der Pause bis **3,20 m** Abstand. Antäuschen **0,40 s** bei 3,93 m.
+- Riese: Schlagabstand unverändert 3,5 s. Wächter-Takt (t151) 2,52 s.
+- Grenzfall Rücken an der Wand (8-m-Wand, Nachtkreatur und Wolf, je 30 s): längster Stand an einem Modul **0,1 s** (Soll ≤ 1 s), deterministisch.
+- Gegenprobe alter Stand: Hub **11 FAIL**, Client **6 FAIL** (arc_h01 fehlt, direkte Linie 100 %, Wolf 1,52 s ohne Abstand und ohne Antäuschen).
+- `tools/test.sh` TESTS OK; `guard_check`, `guard_leash_check`, `guard_retreat_check`, `arrow_aggro_check`, `windup_check`, `hearts_check`, `creature_walls_check` (mit Koop) rc=0; Hub t149–t153, t161, t193, t201, t223, t224, t254, roster, death_sync rc=0. `dodge_check` Koop wie vorher 7 FAIL.
+**Abweichungen vom Ticket (Ticket korrigieren):**
+- Geradheit „1,10–1,35": Mit ±25° liegt sie selbst im Idealfall bei 1/cos 25° ≈ 1,10, und kurze Anläufe sind gerader. Gemessen sind 1,05–1,11. Geprüft wird jetzt Mittel ≥ 1,05 und kein Anlauf > 1,5.
+- Wolf „≥ 1,4 s": Das besteht auch der alte Stand (1,64 s). Geprüft wird ≥ 2,2 s im Messstand.
+- „Koop: zwei Clients sehen denselben Bogen (< 0,3 m)": Im Koop rechnet nur der Hub, die Clients zeigen seinen Stand. Abgedeckt durch `creature_walls_check` Koop (≤ 0,05 m) und die Formelgleichheit `arc_h01`. Beim ersten Lauf zeigte diese Prüfung 0,74 m, weil Wächter hinter einer Wand endlos kreisten. Daher kommt die Wand-Regel oben.
+- Kreis-Messung „direkte Linie" abseits des Revierrands, wie in T310 vorgeschlagen.

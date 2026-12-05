@@ -17,6 +17,22 @@ Sitzungen** gedacht: es ersetzt das Mitschleppen der ganzen Historie.
   (`tools/xxx_check.sh rc=0`).
 - Nie `git push --force`, nie auf fremden Branches arbeiten.
 
+## Parallelarbeit ab 05.12.2026 (Hermes-Pause, Claude-Projekt)
+Neben Hermes arbeiten Claude-Sitzungen im Claude-Projekt "procWorld" — **nur auf eigenen Branches**
+(`claude/...`), immer mit Pull Request, nie direkt auf `master`. Unfertige Hermes-Branches fasst dort
+niemand an. Feste Ticket-Nummernbereiche, damit sich nichts überschneidet:
+
+| Bereich | Wer / was |
+|---|---|
+| bis T254, danach freie Nummern außerhalb der Bereiche unten | Hermes |
+| T255–T259 | Grafik („runder") |
+| T260–T264 | F1-Hilfemenü |
+| T265–T279 | Tickets übernehmen, Gegner-KI, Übersicht |
+| T300–T349 | Zukunftsplan (`docs/plan-zukunft.md`, PR 12) |
+
+Übergabe und offene Fäden: `docs/uebergabe-claude.md`. Erledigt-Einträge stehen wie gewohnt am Ende
+von `docs/TICKETS.md`.
+
 ## Erledigt heißt gepusht (Lehre aus Issue #11)
 Ein Ticket mit Hub-Anteil ist erst erledigt, wenn **beide** Repos auf GitHub stehen
 (`procworld` **und** `procworld-server`), und der Erledigt-Eintrag nennt die

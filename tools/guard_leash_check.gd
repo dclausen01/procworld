@@ -3,7 +3,7 @@ extends SceneTree
 ## T201: Ruinenwaechter an der Reviergrenze (lokale KI, kleine Welt, Seed 1337; der Hub spiegelt dasselbe, procworld-server/tools/t201_test.py).
 ## Spieler 6 m ausserhalb der Grenze, Waechter am Rand (0,5 m innerhalb): nach <= 0,3 s Rueckzug zum Posten, Tempo 1,5x (gemessen gegen den normalen
 ## Heimweg 1,0x), nach 2 s wieder normal; Pfeil auf den zurueckziehenden Waechter prallt ab (Lebenspunkte unveraendert, Meldung); Gegenprobe: Pfeil auf
-## einen ausholenden Waechter trifft mit 3,0 (T152); nach dem Rueckzug kommt er dem Spieler nicht nach. Aggro-Radius, Takt, Schaden unveraendert.
+## einen ausholenden Waechter trifft mit 3,0 (T152); nach dem Rueckzug kommt er dem Spieler nicht nach, sondern geht heim (T254). Aggro-Radius, Takt, Schaden unveraendert.
 var fails := 0
 var w: Node
 var cr_node: Creatures
@@ -103,7 +103,7 @@ func _initialize() -> void:
 	check("An der Grenze nach <= 0,3 s Rueckzug Richtung Posten", t_react > 0.0 and t_react <= 0.3, "%.3f s" % t_react)
 	check("Tempo im Rueckzug 1,5x (+-5 %)", absf(ratio - 1.5) <= 0.075 and still_retreat, "%.3fx" % ratio)
 	check("Pfeil auf den zurueckziehenden Waechter prallt ab: Lebenspunkte unveraendert, Meldung", not shot and hp_after_shot == hp0 and deflects[0] == 1 and hp_during == hp0 and flash_text == "Der Waechter zieht sich zurueck", "%d, Meldung '%s'" % [deflects[0], flash_text])
-	check("Nach 2 s wieder normal (chase), kein Heilen", state_after == &"chase" and float(cr["hp"]) == hp0, str(state_after))
+	check("Nach 2 s heim (T254: return statt stehen bleiben), kein Heilen", state_after == &"return" and float(cr["hp"]) == hp0, str(state_after))
 	check("Nach dem Rueckzug kommt er dem Spieler nicht nach (Abstand nimmt in 3 s nicht ab)", d_later >= d_end - 0.01, "%.2f -> %.2f m" % [d_end, d_later])
 	# ---------------- Gegenprobe: ausholender Waechter (Spieler im Revier, in Reichweite) wird getroffen (3,0 wie T152)
 	cr["state"] = &"chase"
