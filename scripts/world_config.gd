@@ -15,6 +15,8 @@ extends Resource
 @export_range(0.1, 1.0) var ridge_soft: float = 0.30
 ## T103: Rundung der Gipfel ausserhalb schroffer Zonen (0 = spitze Grate wie vor T103, 1 = gerundete Kuppen).
 @export_range(0.0, 1.0) var peak_round: float = 1.0
+## T300: Versionsschluessel der Inseltypen (IslandTypes.VERSION fuer neue Welten, "" = alte Welt: ueberall Heimat-Typ).
+@export var islands: String = "types1"
 
 ## Anteil der Fläche, der unter Wasser liegt (Perzentil, ab dem Land beginnt).
 @export_range(0.0, 0.6) var sea_fraction: float = 0.22

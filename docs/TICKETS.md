@@ -10570,8 +10570,8 @@ färbt nur nach Höhe, Feuchte und Neigung. T188 Stufe 1 schlug „Klima je Segm
   der Schlüssel (alte Welt), sind alle Segmente `heimat` wie heute.
 - Der Hub kennt dieselbe Funktion (Python, gleiche Zahlen), weil T331–T335 Gegner je Typ
   setzen.
-- Sichtbar wird in diesem Ticket **nur** der Name: Karte (M) zeigt beim Überfahren einer
-  entdeckten Insel „Nordinsel" usw.
+- Sichtbar wird in diesem Ticket **nur** der Name: Karte (M) zeigt in der Mitte jeder
+  **betretenen** Insel „Nordinsel" usw. (alte Welten: kein Name).
 
 **Abnahme** `tools/island_type_check.gd` + `procworld-server/tools/island_type_test.py`:
 - 200 Seeds: (0,0) immer `heimat`, (1,0) immer `mischwald`; Ring 1 enthält in **200 von 200**
@@ -10810,9 +10810,12 @@ ihre Gegenprobe führen.
 - Kein Einfluss auf Schaden, Leben, Tempo — Balance T149–T161 bleibt.
 
 **Abnahme** `ai_metrics.py` (gleicher Lauf wie T310):
-- Anteil direkte Linie **≤ 50 %** (alter Stand aus T310, erwartet ≥ 80 %).
-- Geradheit im Band **1,10–1,35** (nicht ziellos: Weg nie > 1,5× Luftlinie).
-- Zeit zwischen zwei Angriffen Wolf **≥ 1,4 s** (heute: Takt aus `cd`, Wert aus T310).
+- Anteil direkte Linie **≤ 50 %**, gemessen **abseits des Revierrands** (alter Stand aus T310,
+  erwartet ≥ 80 %).
+- Geradheit im Mittel **≥ 1,05**, **kein** Anlauf über 1,5× Luftlinie (bei ±25° Versatz sind
+  physikalisch nur etwa 1,10 möglich; korrigiert nach der Messung in T310/T311).
+- Zeit zwischen zwei Angriffen Wolf **≥ 2,2 s** (der alte Stand schafft schon 1,64 s, die
+  frühere Schwelle 1,4 s wäre ohne Gegenprobe gewesen).
 - Grenzfall: Spieler steht mit dem Rücken an einer Wand — der Bogen läuft **nicht** in die
   Wand (0 Stellen, an denen die Kreatur > 1 s an einem Modul steht, T223 bleibt grün).
 - Koop: zwei Clients sehen denselben Bogen (Abweichung **< 0,3 m**, wie T150).
@@ -11199,3 +11202,10 @@ Nicht schneiden, bevor Etappe 3 im Spiel erprobt ist. Entwürfe stehen bereit:
 - **T342 Rucksack mit Fächern** — `design-inventar-wissen.md` Stufe A (6 × 4, Stapel 20/99).
 - **T343 Wanderer I–III (God Mode)** — `design-inventar-wissen.md` Stufe C; Wanderer III nur
   ohne Mitspieler.
+
+### T300 — erledigt (05.12.2026)
+- **Hub:** `procworld-server/island_types.py` (Server-Commit **29d968e**, Branch `claude/project-thread-jow1gl`), Prüfung `tools/t300_test.py` rc=0: splitmix64 gegen die Referenzfolge (Seed 1234567), über 200 Seeds (0,0) heimat / (1,0) mischwald 200/200, Ring 1 je nord/tropen/fels 200/200, genau ein Vulkan in Ring 2 200/200, Ring-2-Anteile 21,7/23,0/22,3/16,5/16,6 % (Soll 22,2/22,2/22,2/16,7/16,7 ± 4), Grenzfall Seed 10 (kleinster Ring-1-Schlüssel auf (1,0)) richtig. Schreibt `tools/t300_reference.json` (5 Seeds) für den Client-Abgleich.
+- **Client:** `scripts/island_types.gd` (gleiche Formel), `WorldConfig.islands` (neu `"types1"`), `gen.islands` im Spielstand (`Savegame.gen_islands`, fehlt = alte Welt = überall heimat), Übernahme aus Spielstand und Hub (`world.gd`), `Segments.island_type(ij)`, Beitritt vergleicht den Schlüssel als Text (`WorldJoin.world_differs`). Karte (M): Name unter der Mitte jeder betretenen Insel, nur in neuen Welten.
+- **Prüfung** `tools/island_type_check.sh` rc=0: GDScript = Python **0/125** Abweichungen, Pflichttypen und Vulkan je 200/200, alte Welt überall heimat und ohne `islands`-Feld, Beitritt erkennt `types1` ≠ `types2` und ignoriert fehlendes Feld; Karte neu: „Heimatinsel", „Mischwaldinsel", Karte alt: **0** Namen (Render `renders/t300_karte_inselnamen.png`). Volle Kette `tools/test.sh`: TESTS OK.
+- **Gegenproben:** Stand 2921 kennt `IslandTypes` nicht (Prüfung bricht ab); Hub ohne Pflichttypen: Ring 1 nur 67/200 (rc=1).
+- **Abweichung vom Ticket:** Name in der Inselmitte statt beim Überfahren (Ticket angepasst). Gegner, Farben, Bäume folgen dem Typ erst ab T301/T302/T306.

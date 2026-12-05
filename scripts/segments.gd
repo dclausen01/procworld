@@ -28,6 +28,7 @@ const _KEEP := [preload("res://shaders/terrain.gdshader"), preload("res://shader
 	preload("res://shaders/flower.gdshader"), preload("res://shaders/water.gdshader"), preload("res://shaders/ice.gdshader")]
 
 var base_seed := 0
+var islands := ""               ## T300: Versionsschluessel der Inseltypen ("" = alte Welt, ueberall Heimat-Typ)
 var spacing := 13000.0
 var cur := Vector2i.ZERO
 var store := {}                 ## "i_j" -> {pieces, regrow, taken, discovered, map, boats, gliders}
@@ -83,6 +84,10 @@ static func segment_seed(base: int, i: int, j: int) -> int:
 	h = splitmix64(h + i)
 	h = splitmix64(h + j)
 	return h & 0x7fffffff
+
+## T300: Inseltyp des Segments ij (rein rechnerisch aus dem Grund-Seed).
+func island_type(ij: Vector2i) -> StringName:
+	return IslandTypes.type_of(base_seed, ij.x, ij.y, islands)
 
 ## T185: Grenze des Segmentgitters (MAX_IJ) in lokalen Koordinaten des aktuellen Segments: jenseits davon ist wirklich "Rand der Welt".
 func local_limits() -> Rect2:
