@@ -363,3 +363,19 @@ Damit sind alle Fragen aus Abschnitt 8 beantwortet.
 
 **Etappe 1 (T300–T304) ist freigegeben.** T300 braucht T248 nicht (eigener Schlüssel
 `islands` im `gen`); erst T305 (Inselformen) wartet auf T248.
+
+## Stand der Umsetzung (Übergabe an Hermes, 05.12.2026 abends)
+
+| Ticket | Stand | Branch / PR | Hub-Commit | Prüfung |
+|---|---|---|---|---|
+| T300 Inseltyp je Segment | **gebaut** | `claude/project-thread-jow1gl`, PR #12 + Server-PR #2 | `29d968e` | `tools/island_type_check.sh`, `procworld-server/tools/t300_test.py` |
+| T301 Klima je Inseltyp | **gebaut** (nur Client) | `claude/project-thread-jow1gl`, PR #12 | — | `tools/climate_check.sh` |
+| T302–T304 Baumarten, Laub | **nicht begonnen** | — | — | warten auf T255 (runde Formen, Thread „Grafik runder gestalten"): dessen Helfer `_lathe/_crown/_trunk/_dome` in `vegetation.gd` sind die Grundlage, sonst Konflikt in derselben Datei |
+| T305 Inselformen | wartet auf T248 | — | — | — |
+| T306 Gegner je Inseltyp | Ticket fertig | — | — | Hub kennt den Typ schon (`island_types.py`), Anschluss an `creature_sim.py` fehlt |
+| T310–T314 Gegner-KI | im Thread „Tickets übernehmen" | PR #13 / Server-PR #1 | siehe dort | — |
+
+**Zum Mergen:** PR #12 und Server-PR #2 gehören zusammen (die Client-Prüfung liest
+`procworld-server/tools/t300_reference.json`). PR #12 ist mit master Build 2922 zusammengeführt,
+`tools/test.sh` meldet TESTS OK. Neue Welten bekommen `gen.islands = "types1"`; alte Spielstände
+bleiben überall Heimat-Typ und sehen unverändert aus.
