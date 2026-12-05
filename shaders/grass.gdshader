@@ -12,6 +12,12 @@ uniform float blade_height = 0.95;      // Meshhoehe (lokal, vor Instanzskalieru
 uniform float time_override = -1.0;                       // >= 0: feste Zeit (Render/Tests)
 uniform vec3 season_tint = vec3(1.0);                    // T47: Jahreszeit-Toenung der Halme
 uniform float snow_cover : hint_range(0.0, 1.0) = 0.0;   // T46/T48: Halme werden frostig (Spitzen zuerst, Fuss bleibt etwas gruen)
+// T251: Tageshelligkeit (TimeOfDay.daylight, gesetzt in Weather._apply), 1 = Tag wie bisher. Nachts faengt der duenne, nach oben
+// weisende Halm Himmelslicht und Mond ungefiltert und glaenzt im Gegenlicht (Spiegelanteil zum tiefen Mond). Wie bei den Silhouetten
+// (T205) blendet `light` stetig in den Nachtwert: Gruen-Albedo und Glanz werden gedaempft, die Schneefarbe NICHT (sie wird danach gemischt).
+uniform float light : hint_range(0.0, 1.0) = 1.0;
+const float NIGHT_ALBEDO = 0.22;    // Anteil der Gruen-Albedo bei light = 0 (gemessen: Halm/Untergrund im Gegenlicht bis 3,4 alt)
+const float NIGHT_SPECULAR = 0.1;   // Anteil des Glanzes (Standard 0,5) bei light = 0
 
 varying float v_h;   // T48: Halmhoehe 0 (Fuss) .. 1 (Spitze)
 
@@ -30,12 +36,15 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 col = COLOR.rgb * season_tint;
+	vec3 col = COLOR.rgb * season_tint * mix(NIGHT_ALBEDO, 1.0, light);
+	float spec = 0.5 * mix(NIGHT_SPECULAR, 1.0, light);
 	if (snow_cover > 0.001) {
 		// T48: Frost: Spitzen weiss mit blauem Hauch, am Fuss bleibt Gruen durchscheinen
 		float frost = clamp(snow_cover * mix(0.55, 1.05, v_h), 0.0, 1.0);
 		col = mix(col, vec3(0.84, 0.89, 0.96), frost * 0.9);
+		spec = mix(spec, 0.5, frost * 0.9);   // T251: Schnee behaelt seinen Glanz
 	}
 	ALBEDO = col;
 	ROUGHNESS = 0.9;
+	SPECULAR = spec;
 }

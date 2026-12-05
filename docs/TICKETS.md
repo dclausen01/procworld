@@ -10351,6 +10351,23 @@ Bild, `render.sh`):
 - Gegenprobe am Stand 2920: hellster Halmwert nachts **> 0,40** (die Prüfung ist rot).
 
 
+### T251 — erledigt (05.12.2026)
+**Ursache (gemessen):** Das Halmlicht ist fast ganz Albedo-proportional (Albedo 0 -> Halm/Boden 0,10), dazu Glanz im Gegenlicht (SPECULAR 0 -> p99 bei tiefem Mond 0,282 -> 0,122). Normale der Halme zeigt nach oben, im Gegenlicht spiegelt der duenne Halm den hellen Himmel um den Mond. Halm/Untergrund im alten Stand bis **3,384** (22 Uhr), Mittag 1,17.
+**Umsetzung:** `shaders/grass.gdshader`: neue Uniform `light` (TimeOfDay.daylight, gesetzt in `Weather._apply` jedes Bild, wie die Silhouetten T205). Gruen-Albedo `* mix(0,22; 1; light)`, Glanz `0,5 * mix(0,1; 1; light)`; die Schneefarbe wird DANACH gemischt (nicht gedaempft), Schnee behaelt Glanz 0,5. Am Tag (light = 1) rechnet der Shader wie vorher.
+**Abnahme** `tools/grass_night_check.sh` rc=0 (Seed 1337, dichteste flache Wiese, Hochsommer Jahrestag 4,5, Blick 6 m vor der Wiese in die Mondrichtung, Wind steht; Halmmaske aus demselben Shader unbeleuchtet, Halme <= 25 m; Renders `renders/t251_*.png`):
+- 22:00 (Mond 34,8 Grad): hellster Halm **0,079** (alt 0,296), 0 Pixel > 0,55, Halm/Untergrund max **1,016** an 20 Punkten (alt **3,384**).
+- Grenzfall tiefer Mond 20:15 (7,2 Grad, das Gegenlicht aus dem Bild): hellster 0,021, Halm/Untergrund max **0,859** (alt **2,646**).
+- 12:00: alle 20 Punkte **0,00** Stufen gegen den alten Shader.
+- Daemmerung 15-min-Raster 17:30-22:00 und 02:00-06:30: Zusatzsprung der Daempfung max 0,045 (abends roher Sprung 0,087 statt 0,240 alt).
+- Winter `snow_cover = 1`: 12 Uhr hellster Halm 1,000; 22 Uhr p99 0,514 gegen 0,524 alt (98 %, nicht mitgedaempft).
+- Gegenprobe Stand b2921 (556806d, gleiche Pruefung): **2 FAIL** (Halm/Untergrund 3,384 und 2,646).
+**Abweichungen vom Ticket (gemessen, nicht geschaetzt):**
+- "Gegenprobe hellster Halmwert nachts > 0,40" ist in dieser Welt nicht nachstellbar: um 22 Uhr steht der Mond nie tiefer als 34,8 Grad (Hochsommer), und der alte Stand liegt bei **0,296** (Einzelpixel 0,392). Rot wird der alte Stand ueber das Verhaeltnis Halm/Untergrund.
+- "Hellster Halmwert" = 99,9-%-Quantil im Halminneren (2 px vom Rand). Das Einzelmaximum haengt an Pixeln, deren Farbe das Wasser dahinter ist: der Wasser-Shader zeichnet um jeden Halm vor dem Meer einen hellen Schaumsaum (Tiefe aus dem MSAA-Tiefenpuffer = Halm ueber dem Wasser -> Schaumtiefe 0), bei gleicher Szene schwankend 0,26-0,39. **Eigener Befund, nicht behoben** (Wasser, nicht Gras) - Kandidat fuer ein Folgeticket; moeglicherweise ist das das "weiss-blau" aus Dennis' Bild.
+- "Kein Sprung ueber 0,10": der Sonnenaufgang springt in dieser Blickrichtung schon mit dem alten Shader um 0,187 je 15 min. Geprueft wird deshalb, was die Daempfung hinzufuegt (|Schritt neu| - |Schritt alt| <= 0,10). Rauschen bei identischem Shader: bis 0,054.
+- "Winter >= 0,70": gilt mittags (1,000). Nachts erreicht auch der alte Shader nur 0,524; dort wird "nicht mitgedaempft" geprueft (>= 90 % des alten).
+- Pruefstand: das erste Bild nach einem Material- oder Sichtbarkeitswechsel ist unfertig (gemessen Mittag -9,8 Stufen bei gleichem Shader); die Pruefung holt Bilder, bis zwei gleich sind.
+
 ## T252 — Auto-Updater über GitHub-Releases (03.12.2026)
 
 Dennis: „**Können wir einen Auto-Updater für unsere Apps bauen? Ist vielleicht nicht einfach,
