@@ -1033,7 +1033,7 @@ func _build_hud() -> void:
 	ui.hand = hand
 	ui.vitals = vitals
 	ui.setup(inventory, builder, player, gathering)
-	compass = Compass.new()   # T71: Kompassband und Karte (nur mit der Verwitterten Karte)
+	compass = Compass.new()   # T71/T240: Kompassband immer, Karte nur mit der Verwitterten Karte
 	compass.name = "Compass"
 	layer.add_child(compass)
 	map_view = MapView.new()
@@ -1136,7 +1136,7 @@ func _process(delta: float) -> void:
 	if player != null and explore_map != null:
 		explore_map.reveal(player.global_position.x, player.global_position.z)   # T71: Weg aufdecken
 		if compass != null:   # Guard: ohne HUD (Aufbau unvollstaendig, Pruefskripte) nicht jedes Bild einen Fehler werfen
-			compass.set_state(player.yaw, has_map())
+			compass.set_state(player.yaw, true)   # T240: Kompassband ab dem ersten Bild, der Fund schaltet nur noch die Karte (M, Minikarte) frei
 			if minimap != null:
 				minimap.visible = has_map() and not map_view.is_open   # T172
 		player.can_climb = hand != null and hand.owned.has(&"climbing")   # T78

@@ -329,6 +329,7 @@ func _spawn(b: Dictionary) -> void:
 	add_child(n)
 	_nodes[b["uid"]] = n
 	_sync(b)
+	_apply_mast(int(b["uid"]), int(b["uid"]) == _mast_faded)   # T244: neu gebauter Knoten (Segel, Segmentwechsel) behaelt den Zustand
 
 ## T105: Ruder: Dollen auf dem Bootsrand, Schaft vom Griff im Boot (innen ueber der Ruderbank) durch die Dolle schraeg nach aussen unten,
 ## Blatt am Ende knapp unter der Wasserlinie (Wasserlinie = lokal y 0,12). Gehoert zum Boot (Kindknoten), keine freistehenden Leisten.
@@ -359,7 +360,9 @@ func _sail(parent: Node3D) -> void:
 	var rig := Node3D.new()
 	rig.name = "Sail"
 	_box(rig, Vector3(0, 1.85, -0.45), Vector3(0.09, 3.0, 0.09), Color(0.50, 0.36, 0.20))   # Mast
+	rig.get_child(-1).name = "Mast"
 	_box(rig, Vector3(0, 0.75, 0.25), Vector3(0.06, 0.06, 1.5), Color(0.50, 0.36, 0.20))    # Baum
+	rig.get_child(-1).name = "Boom"
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var top := Vector3(0.02, 3.25, -0.42)
@@ -378,6 +381,45 @@ func _sail(parent: Node3D) -> void:
 	cloth.material_override = m
 	rig.add_child(cloth)
 	parent.add_child(rig)
+
+## T244: Sitzt der LOKALE Spieler in einem Boot, werden Mast und Baum dieses Boots halbtransparent (Segeltuch bleibt deckend). Rein lokal:
+## `player` ist der eigene Spieler, Mitspieler-Boote und Stand daneben bleiben deckend; nichts davon geht ueber das Netz.
+const MAST_ALPHA := 0.35
+var _mast_faded := -1   ## uid des Boots mit halbtransparentem Mast (-1 = keins)
+
+func _process(_delta: float) -> void:
+	update_mast()
+
+func update_mast() -> void:
+	var want: int = player.riding if player != null and is_instance_valid(player) else -1
+	if want == _mast_faded:
+		return
+	var old := _mast_faded
+	_mast_faded = want
+	_apply_mast(old, false)
+	_apply_mast(want, true)
+
+func _apply_mast(uid: int, faded: bool) -> void:
+	if uid < 0 or not _nodes.has(uid):
+		return
+	for part in ["Sail/Mast", "Sail/Boom"]:
+		var mi := (_nodes[uid] as Node3D).get_node_or_null(part) as MeshInstance3D
+		if mi == null:
+			continue
+		var m := mi.material_override as StandardMaterial3D
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if faded else BaseMaterial3D.TRANSPARENCY_DISABLED
+		m.albedo_color.a = MAST_ALPHA if faded else 1.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if faded else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+## Deckkraft eines Rigg-Teils ("Mast", "Boom", "Cloth") von Boot uid; -1 wenn es das Teil nicht gibt (Pruefstand).
+func rig_alpha(uid: int, part: String) -> float:
+	if not _nodes.has(uid):
+		return -1.0
+	var mi := (_nodes[uid] as Node3D).get_node_or_null("Sail/" + part) as MeshInstance3D
+	if mi == null:
+		return -1.0
+	var m := mi.material_override as StandardMaterial3D
+	return m.albedo_color.a if m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else 1.0
 
 func _box(parent: Node3D, c: Vector3, s: Vector3, col: Color) -> void:
 	var mi := MeshInstance3D.new()

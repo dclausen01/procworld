@@ -8,7 +8,7 @@ const HALF_FOV := 70.0   ## sichtbarer Bereich je Seite (Grad)
 const MARKS := {0: "N", 45: "NO", 90: "O", 135: "SO", 180: "S", 225: "SW", 270: "W", 315: "NW"}
 
 var yaw := 0.0
-var unlocked := false
+var unlocked := true   ## T240: Band ohne Fund; set_state kann es fuer Sonderfaelle weiter abschalten
 
 static func bearing_deg(yaw_rad: float) -> float:
 	return fposmod(-rad_to_deg(yaw_rad), 360.0)
@@ -28,7 +28,7 @@ func _ready() -> void:
 	size = Vector2(420, 34)
 	_fit()
 	get_viewport().size_changed.connect(_fit)
-	visible = false
+	visible = true   # T240: von Anfang an sichtbar
 
 ## Unter einer CanvasLayer liefern Anker keine Flaeche (siehe GameUi._fit): Mitte oben von Hand, unter Herzen und Hinweiszeile.
 func _fit() -> void:

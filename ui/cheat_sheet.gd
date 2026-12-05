@@ -21,6 +21,7 @@ const KEYS := [
 	{"keys": "Q", "text": "Werkzeug in der Hand wechseln (leer, Axt, Fackel)", "codes": ["KEY_Q"]},
 	{"keys": "Tab", "text": "Rezepte, Gepaeck und Werkzeuge", "codes": ["KEY_TAB"]},
 	{"keys": "B", "text": "Baumodus an / aus", "codes": ["KEY_B"]},
+	{"keys": "V", "text": "Bauliste aus / ein (Baumodus bleibt; Wahl mit 1-9 oder Mausrad, Zeile unten nennt das Modul)", "codes": ["KEY_V"]},
 	{"keys": "1 - 9", "text": "Bauplatz (Hotbar) waehlen; in Dialogen: Antwort", "codes": ["KEY_1", "KEY_2", "KEY_3", "KEY_4", "KEY_5", "KEY_6", "KEY_7", "KEY_8", "KEY_9"]},
 	{"keys": "R", "text": "Modul drehen (Baumodus); gedrueckt halten: Fernrohr", "codes": ["KEY_R"]},
 	{"keys": "Shift+R", "text": "Heimsprung zum gebundenen Heimkehr-Stein (Splitter im Gepaeck; nicht im Kampf, nicht im Wasser, 60 s Pause); mehrere gebundene Steine: Auswahl mit Pfeilen, Enter springt, Esc bricht ab", "codes": ["KEY_R"]},

@@ -3,7 +3,7 @@ extends RefCounted
 
 ## T157-Ergaenzung: Einstellungen gehoeren zum Spieler (nicht zum Spielstand), liegen in user://world_cfg.json und gelten sofort ohne Neustart. Im Koop lokal:
 ## nichts davon geht ans Netz. Wer einen Wert braucht, liest ihn im Moment der Verwendung (get_bool), damit eine Aenderung sofort greift.
-const DEFAULTS := {"hud_hints": true, "find_banner": true, "center_hint": true, "gfx_low": false}   ## T176: center_hint = Hinweis des E-Vermittlers in der Bildmitte
+const DEFAULTS := {"hud_hints": true, "find_banner": true, "center_hint": true, "gfx_low": false, "build_list_hidden": false}   ## T176: center_hint = Hinweis des E-Vermittlers in der Bildmitte; T245: build_list_hidden = Bauliste per V aus
 
 const DEFAULT_PATH := "user://world_cfg.json"
 
