@@ -125,5 +125,5 @@ func _apply() -> void:
 		sky_mat.sky_horizon_color = hor
 		sky_mat.ground_horizon_color = hor.darkened(0.1)
 	if env != null:
-		env.ambient_light_energy = lerpf(0.30, 0.55, d) * (1.0 - 0.15 * overcast)
+		env.ambient_light_energy = lerpf(0.30, 0.55, d) * (1.0 - 0.15 * overcast) * Graphics.ambient_k()   # T256: weicheres Licht
 		env.fog_light_color = hor

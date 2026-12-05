@@ -575,17 +575,17 @@ static func _body_mesh() -> ArrayMesh:
 	var hoof := Color(0.22, 0.20, 0.19)
 	# T148: Schulterhoehe 1,05 m (Oberkante Rumpf). T168: Rumpf etwas hoeher angesetzt (Bauch 0,53 m), dafuer laengere, duennere Beine mit
 	# abgesetzten Hufen; Brust und Hinterhand als eigene Kaestchen (Kontur statt Kiste), Schweif in drei Segmenten. Keine Flaeche deckungsgleich (T167).
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.79, 0), Vector3(0.68, 0.52, 1.80), white)              # Rumpf (erstes Kaestchen: T167-Messung)
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.74, -0.81), Vector3(0.66, 0.58, 0.42), white)         # Brust
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.79, 0.61), Vector3(0.76, 0.50, 0.56), white)          # Hinterhand (breiter)
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.485, 0.02), Vector3(0.64, 0.15, 1.40), white.darkened(0.08))   # Bauch (Unterkante 0,43 wie vorher)
+	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.79, 0), Vector3(0.68, 0.52, 1.80), white)              # Rumpf (erstes Kaestchen: T167-Messung)
+	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.74, -0.81), Vector3(0.66, 0.58, 0.42), white)         # Brust
+	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.79, 0.61), Vector3(0.76, 0.50, 0.56), white)          # Hinterhand (breiter)
+	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.485, 0.02), Vector3(0.64, 0.15, 1.40), white.darkened(0.08))   # Bauch (Unterkante 0,43 wie vorher)
 	for lx in [-0.21, 0.21]:
 		for lz in [-0.66, 0.66]:
-			Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.385, lz), Vector3(0.155, 0.57, 0.165), dark)           # Beine
-			Ruins._add_box(verts, norms, cols, idx, Vector3(lx, 0.06, lz), Vector3(0.175, 0.12, 0.185), hoof)             # Hufe
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.935, 0.98), Vector3(0.16, 0.11, 0.22), dark, Basis(Vector3.RIGHT, 0.5))    # Schweif 1
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.82, 1.08), Vector3(0.17, 0.25, 0.13), dark, Basis(Vector3.RIGHT, 0.25))  # Schweif 2
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.60, 1.11), Vector3(0.15, 0.30, 0.12), dark)                               # Schweif 3
+			Ruins._add_rbox(verts, norms, cols, idx, Vector3(lx, 0.385, lz), Vector3(0.155, 0.57, 0.165), dark)           # Beine
+			Ruins._add_rbox(verts, norms, cols, idx, Vector3(lx, 0.06, lz), Vector3(0.175, 0.12, 0.185), hoof)             # Hufe
+	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.935, 0.98), Vector3(0.16, 0.11, 0.22), dark, Basis(Vector3.RIGHT, 0.5))    # Schweif 1
+	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.82, 1.08), Vector3(0.17, 0.25, 0.13), dark, Basis(Vector3.RIGHT, 0.25))  # Schweif 2
+	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.60, 1.11), Vector3(0.15, 0.30, 0.12), dark)                               # Schweif 3
 	return _mesh_of(verts, norms, cols, idx)
 
 const NECK_TILT := -0.45   ## T168: Hals leicht nach vorn geneigt (rad um X)
@@ -601,16 +601,16 @@ static func _head_mesh() -> ArrayMesh:
 	# Nuestern, zwei Ohren, Maehne als Kamm aus fuenf Kaestchen plus Stirnlocke.
 	var tilt := Basis(Vector3.RIGHT, NECK_TILT)
 	var nc := Vector3(0, 0.30, -0.16)
-	Ruins._add_box(verts, norms, cols, idx, nc, Vector3(0.40, 0.82, 0.52), white, tilt)                        # Hals (erstes Kaestchen: T167-Messung)
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.63, -0.45), Vector3(0.30, 0.29, 0.36), white)          # Schaedel
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.555, -0.69), Vector3(0.24, 0.22, 0.30), white)          # Schnauze
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.51, -0.845), Vector3(0.20, 0.08, 0.025), dark.darkened(0.4))   # Nuestern
+	Ruins._add_rbox(verts, norms, cols, idx, nc, Vector3(0.40, 0.82, 0.52), white, tilt)                        # Hals (erstes Kaestchen: T167-Messung)
+	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.63, -0.45), Vector3(0.30, 0.29, 0.36), white)          # Schaedel
+	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.555, -0.69), Vector3(0.24, 0.22, 0.30), white)          # Schnauze
+	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.51, -0.845), Vector3(0.20, 0.08, 0.025), dark.darkened(0.4))   # Nuestern
 	for ex in [-0.085, 0.085]:
-		Ruins._add_box(verts, norms, cols, idx, Vector3(ex * 1.05, 0.81, -0.37), Vector3(0.085, 0.17, 0.065), white, Basis(Vector3.BACK, -signf(ex) * 0.25))   # Ohren
+		Ruins._add_rbox(verts, norms, cols, idx, Vector3(ex * 1.05, 0.81, -0.37), Vector3(0.085, 0.17, 0.065), white, Basis(Vector3.BACK, -signf(ex) * 0.25))   # Ohren
 	for k in 5:
 		var mc: Vector3 = nc + tilt * Vector3(0, -0.28 + 0.14 * k, 0.24)
-		Ruins._add_box(verts, norms, cols, idx, mc, Vector3(0.13 - 0.007 * k, 0.17, 0.19 - 0.006 * k), dark.darkened(0.35), tilt)   # Maehnenkamm (je Kaestchen eigene Masse: keine gemeinsamen Ebenen)
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 0.785, -0.31), Vector3(0.11, 0.09, 0.11), dark.darkened(0.35))        # Stirnlocke
+		Ruins._add_rbox(verts, norms, cols, idx, mc, Vector3(0.13 - 0.007 * k, 0.17, 0.19 - 0.006 * k), dark.darkened(0.35), tilt)   # Maehnenkamm (je Kaestchen eigene Masse: keine gemeinsamen Ebenen)
+	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.785, -0.31), Vector3(0.11, 0.09, 0.11), dark.darkened(0.35))        # Stirnlocke
 	return _mesh_of(verts, norms, cols, idx)
 
 ## T168: Sattel und Zuegel (nur beim Reiten sichtbar): Sitz, Sattelblatt links/rechts, zwei Zuegel vom Sattel zur Schnauze (Kopf oben).
@@ -620,15 +620,15 @@ static func _saddle_mesh() -> ArrayMesh:
 	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
 	var leather := Color(0.36, 0.20, 0.10)
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.08, 0.02), Vector3(0.52, 0.07, 0.50), leather)
-	Ruins._add_box(verts, norms, cols, idx, Vector3(0, 1.125, 0.25), Vector3(0.36, 0.06, 0.08), leather.darkened(0.2))   # Hinterzwiesel
+	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 1.08, 0.02), Vector3(0.52, 0.07, 0.50), leather)
+	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 1.125, 0.25), Vector3(0.36, 0.06, 0.08), leather.darkened(0.2))   # Hinterzwiesel
 	for sx in [-0.355, 0.355]:
-		Ruins._add_box(verts, norms, cols, idx, Vector3(sx, 0.93, 0.02), Vector3(0.035, 0.27, 0.36), leather.darkened(0.1))
+		Ruins._add_rbox(verts, norms, cols, idx, Vector3(sx, 0.93, 0.02), Vector3(0.035, 0.27, 0.36), leather.darkened(0.1))
 	for sx in [-0.11, 0.11]:
 		var from := Vector3(sx * 1.2, 1.13, -0.22)
 		var to := Vector3(sx, HEAD_PIVOT.y + 0.555, HEAD_PIVOT.z - 0.64)
 		var d := to - from
-		Ruins._add_box(verts, norms, cols, idx, (from + to) * 0.5, Vector3(0.018, 0.018, d.length()), leather.darkened(0.3), Basis.looking_at(d.normalized(), Vector3.UP))
+		Ruins._add_rbox(verts, norms, cols, idx, (from + to) * 0.5, Vector3(0.018, 0.018, d.length()), leather.darkened(0.3), Basis.looking_at(d.normalized(), Vector3.UP))
 	return _mesh_of(verts, norms, cols, idx)
 
 static func _mesh_of(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, idx: PackedInt32Array) -> ArrayMesh:
