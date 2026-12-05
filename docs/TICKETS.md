@@ -10547,7 +10547,8 @@ Wo ein Ticket auf ein offenes Ticket aufbaut (T239, T241, T247, T248), steht das
 
 ## T300 — Inseltyp je Segment aus dem Seed (Etappe 1, Plan 05.12.2026)
 
-**Voraussetzung:** T248 (Versionsschlüssel `coast` im `gen`).
+**Freigegeben:** Dennis, 05.12.2026 (Etappe 1).
+**Voraussetzung:** keine; eigener Versionsschlüssel `islands` im `gen` (Muster wie `coast` aus T248).
 
 **Bestand (aus der Quelle):** Segmente −2..+2 (`segments.gd:21`, 25 Stück), Seed je Segment
 `splitmix64(base,i,j)`. Kein Segment weiß, welches Klima es hat; `height_field.gd:689`

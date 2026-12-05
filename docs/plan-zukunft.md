@@ -358,3 +358,8 @@ Erst sehen, ob die Inseln sich schon „anders genug" anfühlen.
 6. **Kokosnuss ja**, als Nahrung **und** Rohstoff (Schale → Faser) (T303).
 
 Damit sind alle Fragen aus Abschnitt 8 beantwortet.
+
+## Freigabe Dennis (05.12.2026, 19:34)
+
+**Etappe 1 (T300–T304) ist freigegeben.** T300 braucht T248 nicht (eigener Schlüssel
+`islands` im `gen`); erst T305 (Inselformen) wartet auf T248.
