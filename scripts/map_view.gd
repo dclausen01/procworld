@@ -337,6 +337,7 @@ func _draw_mates() -> void:
 
 ## T174 Etappe 3: Nachbar-Archipele als blasse Landflaechen (aus dem berechneten Seed, Silhouette.GRID^2), ohne Aufdeckung. Nur was im Rahmen liegt.
 var outline_px := 0   ## gezeichnete Umriss-Zellen im letzten Bild (Pruefstand)
+var island_labels: Array[String] = []   ## T300: im letzten Bild gezeichnete Inselnamen (Pruefstand)
 func _draw_outlines() -> void:
 	outline_px = 0
 	if segments == null:
@@ -346,8 +347,19 @@ func _draw_outlines() -> void:
 	var step := map.size_m / float(g - 1)
 	var cell := maxf(step * px_per_m(), 1.0)
 	var frame := Rect2(Vector2.ZERO, Vector2(VIEW, VIEW))
+	island_labels.clear()
 	for di in range(-1, 2):
 		for dj in range(-1, 2):
+			var ijl := segments.cur + Vector2i(di, dj)
+			if segments.islands != "" and segments.visited.has("%d_%d" % [ijl.x, ijl.y]):   # T300: Name der betretenen Insel in ihrer Mitte
+				var cl := world_to_view(di * segments.spacing, dj * segments.spacing) + Vector2(0, 30)   # unter der Inselmitte, damit der Spielerpfeil frei bleibt
+				if frame.has_point(cl):
+					var nm := IslandTypes.display_name(segments.island_type(ijl))
+					var font := ThemeDB.fallback_font
+					var w := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+					_you.draw_rect(Rect2(cl + Vector2(-w * 0.5 - 4, -16), Vector2(w + 8, 22)), Color(0, 0, 0, 0.5))
+					_you.draw_string(font, cl + Vector2(-w * 0.5, 0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.95, 0.80))
+					island_labels.append(nm)
 			if di == 0 and dj == 0:
 				continue
 			var ij := segments.cur + Vector2i(di, dj)

@@ -87,6 +87,7 @@ func _ready() -> void:
 	segments.name = "Segments"
 	segments.world = self
 	segments.setup(config.world_seed, config.size_m)
+	segments.islands = config.islands   # T300
 	add_child(segments)
 	var start_cfg := config
 	if not pending_save.is_empty():   # T174 Etappe 3: der Spielstand nennt das Segment, in dem der Spieler stand
@@ -129,6 +130,8 @@ func _ready() -> void:
 ## T174: Inhalt eines Segments: Hoehenfeld (Kacheln), Aufdeckung, Seen, Ruinen, Vegetation, Blumen. Das Meer (Wasserflaeche) gehoert keinem Segment.
 ## `cfg` traegt den Seed des Segments (Heimat: die Weltkonfiguration selbst).
 func _build_segment(cfg: WorldConfig) -> void:
+	if segments != null:
+		cfg.island_type = segments.island_type(segments.cur)   # T301
 	terrain = HeightField.new()
 	terrain.name = "HeightField"
 	add_child(terrain)
@@ -587,6 +590,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	_lap("gipfel")
 	weather.terrain_material = terrain.terrain_material
 	weather.grass_material = vegetation.grass_material
+	weather.set_island(segments.island_type(segments.cur), seg_seed)   # T301
 	weather.tree_material = vegetation.tree_material
 	weather.flowers = flowers
 	weather.cover_ruins = ruins
@@ -1400,6 +1404,7 @@ func _hub_connect(host: String, port: int, who: String, welt: String, pw: String
 	config.world_seed = int(_hub_welcome["seed"])
 	config.ridge_soft = Savegame.gen_ridge_soft(hd)
 	config.peak_round = Savegame.gen_peak_round(hd)
+	config.islands = Savegame.gen_islands(hd)   # T300
 	pending_save = {}
 	var loc := Savegame.read(WorldJoin.cache_path("%s:%d" % [host, port], welt))
 	if loc["ok"] and int(loc["data"]["seed"]) == config.world_seed:
@@ -1961,6 +1966,7 @@ func _adopt_save(d: Dictionary) -> void:
 	config.world_seed = int(pending_save["seed"])
 	config.ridge_soft = Savegame.gen_ridge_soft(pending_save)   # T77: alte Spielstaende behalten ihr Gelaende
 	config.peak_round = Savegame.gen_peak_round(pending_save)   # T103: ebenso die Gipfelform
+	config.islands = Savegame.gen_islands(pending_save)   # T300: alte Welten bleiben ueberall Heimat-Typ
 
 var _menu_msg := ""
 

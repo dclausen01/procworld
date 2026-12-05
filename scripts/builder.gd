@@ -106,7 +106,7 @@ static func _snow_material() -> StandardMaterial3D:
 func deck_snow(y: float) -> float:
 	if weather == null:
 		return 0.0
-	var line := Seasons.snow_line(weather.season_day)
+	var line := weather.snow_line_now()   # T301: Schneegrenze des Inseltyps
 	var s := 0.0
 	if line < 164.0:
 		s = smoothstep(line - 8.0, line + 14.0, y) * 0.92
