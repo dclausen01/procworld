@@ -10545,3 +10545,13 @@ Grenze sind, sie bleiben dort wie festgenagelt stehen.**"
 - Gegenprobe alter Stand (b2921, `2faeb13` / Hub `b8aa184`): Client **14 FAIL** (A 20,2 s Stand, E 40 m: 18,4 s Stand), Hub **5 FAIL** (20,2 s Stand, gereizt 28,7 s).
 - Angepasste aeltere Pruefungen (sie hielten genau das alte Stehenbleiben fest): `guard_check.gd` (T151 "Verfolgung endet 20 s" -> "<= 2 s"; Gegenprobe "15 s draussen -> kein Rueckzug" -> "heim, zurueck im Umkreis wieder chase"), `guard_leash_check.gd` (T201 "nach 2 s chase" -> "nach 2 s return"), Hub `t151_test.py` ("reglos nach 20 s" -> "<= 3 s").
 - `tools/test.sh` TESTS OK; `guard_check`, `guard_leash_check`, `arrow_aggro_check`, `creature_walls_check`, `windup_check`, `hearts_check` rc=0; Hub `t151/t152/t193/t201/t223/t224` rc=0. `dodge_check`: Koop-Teil 7 FAIL, am alten Stand identisch (vorbestehend).
+
+### T310 — erledigt (05.12.2026, Claude-Projekt-Thread, Branch `claude/project-thread-6olikv`, Hub `295fcb5`)
+Ticket: `docs/TICKETS.md` auf dem Branch des Zukunftsplans (PR #12, Etappe 2).
+**Umsetzung:** `procworld-server/tools/ai_metrics.py`: treibt `creature_sim.CreatureSim.tick` direkt mit 10 Hz (wie `hub.CREATURE_TICK_S`), je Art 20 Begegnungen mit festem Bot-Muster. Tabelle in `docs/ki-messung.md`.
+**Abnahme:**
+- Deterministisch: zwei Läufe mit Seed 1 byte-gleich (`cmp` rc=0). Laufzeit **0,5 s** (Soll ≤ 60 s, `PW_RESPAWN` nicht nötig: niemand stirbt).
+- 5 Arten × 4 Messgrößen (dazu „direkte Linie abseits des Revierrands").
+- Erwartung „direkte Linie ≥ 80 %": abseits des Revierrands **100 %** bei allen Arten. Insgesamt Nachtkreatur **56,2 %**, weil sie an der 18-m-Grenze entlanggleitet. Das ist kein Bogen, deshalb gilt die Erwartung und T311 bleibt im Zuschnitt. T311 sollte aber die Spalte „abseits des Revierrands" prüfen.
+- Gegenprobe des Messstands (`--selbsttest` rc=0): ein künstlicher Bogen +25° senkt die direkte Linie von 100 % auf 0 % und hebt die Geradheit (Nachtkreatur 1,028 → 1,125). Ohne diese Probe wäre nicht gezeigt, dass der Stand Bögen überhaupt sieht.
+- **Korrekturbedarf T311:** „Wolf ≥ 1,4 s zwischen zwei Angriffen" ist heute schon erfüllt (**1,64 s**), die Schwelle trennt alt und neu nicht. Vorschlag: ≥ 2,2 s.
