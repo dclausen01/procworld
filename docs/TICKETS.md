@@ -10500,3 +10500,19 @@ Beim ersten Release `b2921` aufgefallen:
 - Updater-Prüfstand: ZIP als `.new`, Entpacken ersetzt EXE **und** Starter, Prüfsummenfehler
   verhindert beides; Spielstand unverändert.
 - Gegenprobe am Stand `b2921`: Namen doppelt, Starter fehlen (0 `.bat` im Release).
+
+### T253 — erledigt (05.12.2026)
+**Ursache (gemessen):** `tools/release.sh` haengte jede Exportdatei einzeln an (`name="ProcWorld-$build-$(basename "$f")"`) -> `ProcWorld-2922-ProcWorld.exe` usw. ('ProcWorld' je Asset **2x**), und die Starter aus `tools/export.sh` kamen nie in die Liste (**0** `.bat` im Release).
+**Umsetzung:**
+- `tools/release.sh` packt je Plattform ein Paket: `ProcWorld-<Build>-windows.zip` (ProcWorld.exe, ProcWorld-Start.bat, ProcWorld-OpenGL.bat), `-linux.tar.gz` (ProcWorld.x86_64 + start.sh, beide 0755), `-mac.zip`. Selbstpruefung vor jedem Upload (auch `--dry-run`): Namen eindeutig, 'ProcWorld' genau einmal, Paketinhalt vollstaendig, Pruefsumme und Groesse in `latest.json`; fehlt eine Datei -> rc=1, keine `latest.json`.
+- `scripts/updater.gd`: ist der Eintrag ein Paket, wird es als `<Paket>.new` geladen, die SHA-256 gilt fuer das **ganze Paket**; erst dann wird ausgepackt (ZIPReader bzw. `tar` in einen Wegwerfordner), nur die erwarteten Namen, je Datei `<Name>.new` + `.new.sha256`. Falsche Paketpruefsumme -> nichts ausgepackt.
+- Starter (`tools/start/start.sh`, `ProcWorld-Start.bat`): pruefen ALLE vorhandenen `.new` (Programm, OpenGL-Starter, Starter selbst); nur wenn alle stimmen, wird alles ersetzt, sonst nichts. Der Starter ersetzt sich zuletzt (sh: `mv`; bat: in einer geklammerten Zeile mit `exit /b`).
+**Abnahme** `tools/release_pack_check.py --old 556806d` rc=0 (Trockenlauf mit Attrappen-Export, echter Updater-Prueftreiber, echter Starter: Linux mit bash, Windows-.bat unter wine):
+- Namen `ProcWorld-2922-windows.zip` / `-linux.tar.gz` / `-mac.zip`, 'ProcWorld' je **1x**, Pruefsummen und Groessen stimmen.
+- Windows-ZIP **3** Dateien (exe + 2 bat), Linux-tar **2** (x86_64 + start.sh, 0755).
+- Windows: ZIP geladen, ausgepackt zu 3x `.new` + Pruefdatei; `ProcWorld-Start.bat` ersetzt exe **und** beide Starter, alte exe als `.bak`, 0 `.new` uebrig, Spielstand unveraendert. Linux: `start.sh` ersetzt Programm (meldet BUILD 2925) und sich selbst.
+- Falsche ZIP-Pruefsumme: Meldung "Pruefsumme stimmt nicht", **0** Dateien ausgepackt.
+- Grenzfaelle: `ProcWorld-OpenGL.bat` fehlt im Export -> release.sh rc=1, keine latest.json; nur eine Starter-Pruefdatei falsch -> weder exe noch Starter ersetzt (Windows und Linux, Linux startet weiter BUILD 2920).
+- Ergebnis neu **16/16** gruen; Gegenprobe Stand b2921 (556806d): **12/16 rot** (Namen doppelt 2x, 0 `.bat`, kein Paket, kein Abbruch bei fehlender Datei).
+- `tools/updater_check.py` rc=0 (27 OK). Dort lasen 5 Pruefungen Build/Version fest verdrahtet (2921/2920) und waren schon am Stand b2921 rot; jetzt aus `project.godot`, Altstand-Bezug = Elter des Commits, der `updater.gd` einfuehrte.
+**Grenzen:** Die `.bat` ist unter wine geprueft; dessen `certutil` ist ein leerer Platzhalter, die Pruefung legt ein `certutil.bat` daneben, das das echte certutil-Format (Kopfzeile, Hash, Fusszeile, CRLF) ausgibt. Ein Lauf auf echtem Windows steht aus. macOS-Paket unveraendert (kein Starter, kein Update-Ersatz).
