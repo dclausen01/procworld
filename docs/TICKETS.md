@@ -10454,3 +10454,32 @@ Abnahme `tools/updater_check.py` (lokaler HTTP-Server, Attrappen, echter Hub): 2
 - Koop: Anna sitzt in Boot 1 -> Boot 1 **0,35**, Boot 2 **1,00**. **Abweichung:** Boote gehen nicht ueber den Hub, Ben kennt Annas Boote nicht (0 Boote) - "B sieht Boot 1 deckend" ist so nicht pruefbar. Stattdessen: Ben setzt in seiner Welt ein eigenes Segelboot, es bekommt dieselbe uid 0 wie Annas Boot 1 und bleibt **1,00**.
 - Gegenprobe Stand 808bbb0: Mast im Sitz **1,000**, Helligkeitsgewinn 0,0 Stufen - 8 FAIL.
 - `boat_check`, `boat_oars_check`, `boat_look_check` rc=0; `tools/test.sh` TESTS OK.
+
+
+## T253 — Release-Pakete vollständig und sauber benannt (05.12.2026)
+
+Beim ersten Release `b2921` aufgefallen:
+- Die Assets heißen **doppelt**: `ProcWorld-2921-ProcWorld.exe`, `-ProcWorld.x86_64`,
+  `-ProcWorld.zip` (aus `tools/release.sh`: `name="ProcWorld-$build-$(basename "$f")"`).
+- Im Release fehlen die **Starter**: `ProcWorld-Start.bat` (ersetzt beim Start nach
+  Prüfsumme) und `ProcWorld-OpenGL.bat` (schwache Grafik). Sie liegen nur in den Paketen, die
+  von Hand gebaut werden — im Release findet der Updater sie nicht.
+
+**Soll:**
+- Windows wird ein **ZIP** mit `ProcWorld.exe`, `ProcWorld-Start.bat`, `ProcWorld-OpenGL.bat`;
+  Linux ein **tar.gz** mit `ProcWorld.x86_64` und `start.sh`; macOS wie bisher.
+- Namen ohne Doppelung: `ProcWorld-2921-windows.zip`, `ProcWorld-2921-linux.tar.gz`,
+  `ProcWorld-2921-mac.zip`.
+- `latest.json` verweist auf genau diese Dateien; der Windows-Eintrag ist das ZIP, und der
+  Client entpackt es beim Update (die `.new`-Prüfung gilt für das ZIP, das Entpacken ersetzt
+  danach EXE und Starter gemeinsam).
+- `tools/release.sh --dry-run` prüft das selbst: Namen eindeutig, alle drei Dateien vorhanden,
+  je Prüfsumme und Größe, ZIP enthält die zwei `.bat`, tar.gz enthält `start.sh`.
+
+**Abnahme** `tools/release_pack_check.py`:
+- Trockenlauf: `latest.json` hat drei Einträge mit den neuen Namen, keine doppelten Bestandteile
+  (der Asset-Name enthält `ProcWorld-` genau **einmal**), Prüfsummen stimmen.
+- Windows-ZIP enthält **3** Dateien (exe + 2 bat), Linux-tar enthält **2** (x86_64 + start.sh).
+- Updater-Prüfstand: ZIP als `.new`, Entpacken ersetzt EXE **und** Starter, Prüfsummenfehler
+  verhindert beides; Spielstand unverändert.
+- Gegenprobe am Stand `b2921`: Namen doppelt, Starter fehlen (0 `.bat` im Release).
