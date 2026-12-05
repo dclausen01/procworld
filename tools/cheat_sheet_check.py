@@ -87,7 +87,10 @@ check("alle %d festen Meldungen sind in der Tafel erklaert" % len(msgs), not mis
 # --- 3. Haken ---
 check("Haken 'Tasten-Hinweise im HUD' steht in der Tafel", 'TICK_HUD := "Tasten-Hinweise im HUD"' in sheet and "TICK_HUD" in sheet[sheet.index("func _build"):], "")
 check("Haken 'Funde melden' steht in der Tafel", 'TICK_FINDS := "Funde melden"' in sheet and "TICK_FINDS" in sheet[sheet.index("func _build"):], "")
-check("Tafel schreibt beide Einstellungen (hud_hints, find_banner)", 'set_bool("hud_hints"' in sheet and 'set_bool("find_banner"' in sheet, "")
+# T260: die Haken entstehen ueber _tick(..., "<schluessel>", ...), das PlayerSettings.set_bool(key, on) schreibt (Wirkung prueft der Godot-Teil)
+def writes(k):
+    return ('set_bool("%s"' % k) in sheet or (re.search(r'_tick\([^)]*"%s"' % k, sheet) is not None and "PlayerSettings.set_bool(key, on)" in sheet)
+check("Tafel schreibt beide Einstellungen (hud_hints, find_banner)", writes("hud_hints") and writes("find_banner"), "")
 gui = strip_comments((root / "scripts" / "game_ui.gd").read_text())
 hint_lines = [l.strip() for l in gui.split("\n") if "_hint.visible" in l]
 bad = [l for l in hint_lines if "PlayerSettings.get_bool(\"hud_hints\")" not in l]
