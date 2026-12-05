@@ -2674,6 +2674,8 @@ func _render_only(out_dir: String, which: String) -> void:
 			await _render_t34(out_dir)
 		"t39":
 			await _render_t39(out_dir)
+		"rund":
+			await RenderRound.run(self, out_dir)   # T255
 		_:
 			printerr("unbekannte Serie: ", which)
 			_render_failures += 1

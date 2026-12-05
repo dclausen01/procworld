@@ -598,9 +598,29 @@ func _material() -> StandardMaterial3D:
 	mat.roughness = 0.9
 	return mat
 
+## T255: runde Formen (Vergleich: `round_shapes = false` liefert die Kegel vor T255).
+static var round_shapes := true
+const ROUND_SIDES := 12   ## Seiten der gedrehten Profile (vorher 5..8)
+const CROWN_NY := 0.1     ## Hoehenanteil der Kronen-Normalen (siehe _lathe)
+const CROWN_NY_FOOT := -0.9   ## Normale am Kronenfuss schraeg nach unten (Kegel: Mittel aus Mantel und Bodenkappe)
+const CROWN_NY_TIP := 0.3
+const CROWN_DIM := 1.0    ## Kronenfarbe x Faktor: gleiche Gruen-Helligkeit im Waldblick wie vor T255 (gemessen, siehe TICKETS T255)
+
 ## Stamm + zwei Kronenstufen in einem Mesh (Vertex-Farben), ca. 9 m hoch.
 func _tree_mesh(variant: int = 0) -> ArrayMesh:
 	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
+	if round_shapes:
+		# T255: gleiche Hoehen und Radien wie die Kegel, aber Stufen mit gewoelbtem Mantel und leicht haengendem Saum.
+		if variant == 1:
+			_trunk(d, 0.0, 2.0, 0.35, 0.28, Color(0.34, 0.22, 0.12))
+			_crown(d, 1.4, 3.0, 2.8, Color(0.14, 0.34, 0.12))
+			_crown(d, 3.0, 3.0, 2.2, Color(0.18, 0.38, 0.14))
+			_crown(d, 4.8, 3.2, 1.4, Color(0.22, 0.42, 0.16))
+			return _veg_commit(d)
+		_trunk(d, 0.0, 2.6, 0.35, 0.28, Color(0.30, 0.20, 0.12))
+		_crown(d, 2.0, 4.6, 2.2, Color(0.12, 0.30, 0.13))
+		_crown(d, 4.4, 4.6, 1.6, Color(0.15, 0.36, 0.15))
+		return _veg_commit(d)
 	if variant == 1:
 		# Breite, buschigere Fichte: kürzerer Stamm, drei flache Stufen, 7 Seiten.
 		_cone(d, 0.0, 2.0, 0.35, 0.28, 6, Color(0.34, 0.22, 0.12), 0.0)
@@ -616,6 +636,13 @@ func _tree_mesh(variant: int = 0) -> ArrayMesh:
 ## Felsbrocken: flacher, geschlossener Stumpfkegel in zwei Graustufen.
 func _rock_mesh(variant: int = 0) -> ArrayMesh:
 	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
+	if round_shapes:
+		# T255: gerundeter Kiesel (verformte Kugel), gleiche Grundflaeche und Hoehe wie der Kegel; unten 0,15 m im Boden.
+		if variant == 1:
+			_pebble(d, 0.9, 1.5, Color(0.46, 0.43, 0.40), Color(0.54, 0.51, 0.47), 2)
+		else:
+			_pebble(d, 0.9, 1.05, Color(0.42, 0.41, 0.40), Color(0.50, 0.49, 0.47), 1)
+		return _commit(d)
 	if variant == 1:
 		# Hoher, schmaler Brocken, wärmeres Grau, 5 Seiten.
 		_cone(d, 0.0, 1.1, 0.9, 0.45, 5, Color(0.46, 0.43, 0.40))
@@ -628,6 +655,13 @@ func _rock_mesh(variant: int = 0) -> ArrayMesh:
 ## Busch: breiter, niedriger Kegel in dunklem Grün.
 func _bush_mesh(variant: int = 0) -> ArrayMesh:
 	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
+	if round_shapes:
+		# T255: Kuppel bzw. Ei statt Kegel, gleiche Hoehe und Breite.
+		if variant == 1:
+			_dome(d, 0.55, 1.5, 0.75, Color(0.20, 0.34, 0.10), Color(0.30, 0.46, 0.14))
+		else:
+			_dome(d, 0.72, 1.1, 0.55, Color(0.16, 0.28, 0.08), Color(0.22, 0.38, 0.10))
+		return _veg_commit(d)
 	if variant == 1:
 		# Hoher, spitzer Strauch in hellerem Grün.
 		_cone(d, 0.0, 0.7, 0.55, 0.45, 6, Color(0.20, 0.34, 0.10), 1.0)
@@ -636,6 +670,105 @@ func _bush_mesh(variant: int = 0) -> ArrayMesh:
 	_cone(d, 0.0, 0.5, 0.7, 0.55, 8, Color(0.16, 0.28, 0.08), 1.0)
 	_cone(d, 0.5, 0.6, 0.55, 0.0, 8, Color(0.22, 0.38, 0.10), 1.0)
 	return _veg_commit(d)
+
+## T255: Drehkoerper aus einem Profil (Liste Vector2(radius, hoehe), unten nach oben), Normalen aus dem Profil (glatt),
+## Farbe und Schneegewicht je Profilpunkt (Listen gleicher Laenge). Radius 0 am Ende schliesst zur Spitze, am Anfang zum Boden.
+## `ny_k` daempft den Hoehenanteil der Normalen (1 = echt): die Kegel vor T255 hatten waagrechte Normalen; echte Normalen machen
+## die Kronen mittags deutlich heller (Waldblick +45 % Gruen-Helligkeit); Ausgleich ueber CROWN_NY und CROWN_DIM.
+## `ny_add` (je Profilpunkt, optional) verschiebt den Hoehenanteil danach: Kronen wie die Kegel unten dunkler (Normale schraeg nach unten).
+func _lathe(d: Dictionary, prof: Array, cols: Array, sides: int, ny_k := 1.0, ny_add: Array = []) -> void:
+	var m := prof.size()
+	var nrm := []
+	for k in m:
+		var a: Vector2 = prof[maxi(k - 1, 0)]
+		var b: Vector2 = prof[mini(k + 1, m - 1)]
+		var tg := (b - a).normalized()
+		nrm.append(Vector2(tg.y, -tg.x))   # nach aussen (Profil laeuft aufwaerts)
+	var base: int = d["v"].size()
+	for s in sides + 1:
+		var ang := float(s) / float(sides) * TAU
+		var dir := Vector3(cos(ang), 0, sin(ang))
+		for k in m:
+			var p: Vector2 = prof[k]
+			var nn: Vector2 = nrm[k]
+			d["v"].append(dir * p.x + Vector3(0, p.y, 0))
+			var add: float = ny_add[k] if k < ny_add.size() else 0.0
+			d["n"].append((dir * nn.x + Vector3(0, nn.y * ny_k + add, 0)).normalized())
+			d["c"].append(cols[k])
+	for s in sides:
+		for k in m - 1:
+			var a0 := base + s * m + k
+			var b0 := base + (s + 1) * m + k
+			# Wicklung wie _cone: von aussen im Uhrzeigersinn
+			d["i"].append_array([a0, b0, a0 + 1, b0, b0 + 1, a0 + 1])
+
+func _trunk(d: Dictionary, y0: float, h: float, r0: float, r1: float, col: Color) -> void:
+	var dark := col.darkened(0.25)
+	dark.a = 0.0
+	col.a = 0.0
+	_lathe(d, [Vector2(0.0, y0), Vector2(r0, y0), Vector2(r1, y0 + h), Vector2(0.0, y0 + h)], [dark, dark, col, col], 8)
+
+## Kronenstufe: Saum bei y0 + 0,25 m haengt ueber, Unterseite schliesst nach innen, Mantel gewoelbt (Ogive) bis zur Spitze.
+func _crown(d: Dictionary, y0: float, h: float, r: float, col: Color) -> void:
+	col = Color(col.r * CROWN_DIM, col.g * CROWN_DIM, col.b * CROWN_DIM)
+	var dark := col.darkened(0.25)   # Kegel: Fuss 0,25 dunkler, dazu Schatten aus der Fuss-Normalen (schraeg nach unten); hier in der Farbe
+	var prof := [Vector2(0.0, y0 + 0.45), Vector2(r * 0.55, y0 + 0.22), Vector2(r * 0.96, y0 + 0.02), Vector2(r, y0 + 0.12),
+		Vector2(r * 0.93, y0 + h * 0.22), Vector2(r * 0.74, y0 + h * 0.47), Vector2(r * 0.46, y0 + h * 0.72), Vector2(r * 0.17, y0 + h * 0.92), Vector2(0.0, y0 + h)]
+	var cols := []
+	var adds := []
+	for k in prof.size():
+		var f := clampf(((prof[k] as Vector2).y - y0) / h, 0.0, 1.0)
+		var c := dark.lerp(col, f)
+		c.a = lerpf(0.15, 1.0, f)   # T48: Schneegewicht wie _cone (Fuss 0,15, Spitze 1)
+		cols.append(c)
+		adds.append(lerpf(CROWN_NY_FOOT, CROWN_NY_TIP, f))
+	_lathe(d, prof, cols, ROUND_SIDES, CROWN_NY, adds)
+
+## Kuppel/Ei: Halbellipse Radius r, Hoehe h, Bauch bei `belly` (0..1) der Hoehe; Boden leicht eingezogen.
+func _dome(d: Dictionary, r: float, h: float, belly: float, c0: Color, c1: Color) -> void:
+	var prof := [Vector2(0.0, 0.0), Vector2(r * 0.8, 0.0)]
+	var n := 7
+	for k in range(1, n + 1):
+		var t := float(k) / float(n)   # 0 Bauch .. 1 Spitze
+		var a := t * PI * 0.5
+		prof.append(Vector2(r * cos(a), h * belly * 0.5 + (h - h * belly * 0.5) * sin(a)))
+	prof.insert(2, Vector2(r, h * belly * 0.5))
+	var cols := []
+	for k in prof.size():
+		var f := clampf((prof[k] as Vector2).y / h, 0.0, 1.0)
+		var c := c0.darkened(0.25).lerp(c1, f)
+		c.a = lerpf(0.15, 1.0, f)
+		cols.append(c)
+	_lathe(d, prof, cols, ROUND_SIDES)
+
+## Kiesel: Kugel (10 x 6) mit Radius r, Hoehe h, je Ecke leicht ausgebeult (fester Hash je Variante), unten abgeflacht.
+func _pebble(d: Dictionary, r: float, h: float, c0: Color, c1: Color, salt: int) -> void:
+	var sides := 10
+	var rings := 6
+	var base: int = d["v"].size()
+	for s in sides + 1:
+		var ang := float(s % sides) / float(sides) * TAU
+		for k in rings + 1:
+			var phi := float(k) / float(rings) * PI   # 0 unten .. PI oben
+			var bump := 1.0 + 0.16 * (_rhash(s % sides, k, salt) - 0.5) if k > 0 and k < rings else 1.0
+			var y := (0.5 - 0.5 * cos(phi)) * h * (1.0 + 0.10 * (_rhash(s % sides, k, salt + 7) - 0.5)) - 0.15
+			y = maxf(y, -0.15)
+			var rr := sin(phi) * r * bump
+			if k == 1:
+				rr = maxf(rr, r * 0.75)   # breiter Fuss, liegt auf
+			d["v"].append(Vector3(cos(ang) * rr, y, sin(ang) * rr))
+			d["n"].append(Vector3(cos(ang) * sin(phi), -cos(phi), sin(ang) * sin(phi)).normalized())
+			d["c"].append(c0.lerp(c1, float(k) / float(rings)))
+	for s in sides:
+		for k in rings:
+			var a0 := base + s * (rings + 1) + k
+			var b0 := base + (s + 1) * (rings + 1) + k
+			d["i"].append_array([a0, b0, a0 + 1, b0, b0 + 1, a0 + 1])
+
+static func _rhash(x: int, y: int, salt: int) -> float:
+	var hh: int = (x * 73856093) ^ (y * 19349663) ^ (salt * 83492791)
+	hh = (hh ^ (hh >> 13)) * 1274126177
+	return float((hh ^ (hh >> 16)) & 0xFFFF) / 65535.0
 
 ## Grasbüschel: fünf schmale Halm-Dreiecke, jeweils Vorder- und Rückseite mit
 ## gleicher Aufwärtsnormale (sonst wird die Rückseite schwarz); Backface-Culling bleibt an.
