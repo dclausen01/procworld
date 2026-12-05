@@ -10722,6 +10722,49 @@ Startplatz, Pläne, Gipfelgeheimnisse und Heimsteine bleiben gültig (Prüfungen
   Heimat.
 
 
+## T306 — Gegner je Inseltyp: Farbe, Stärke, Spezialisierung (Etappe 1b, Dennis 05.12.2026)
+
+Dennis (05.12.2026): „**Es wäre schön, wenn jeder Inseltyp eigene Gegner bzw. Gegnerfarben,
+-stärken und Spezialisierungen hätten.**"
+
+**Voraussetzung:** T300 (Inseltyp im Hub und im Client). Ersetzt T188b Stufe 3.
+
+**Bestand (aus der Quelle):** Vier Entfernungsvarianten je Art, Leben ×0,7/1,0/1,4/2,0
+(`creature_sim.py:58`, T154), Körperfarbe je Art (`creatures.gd:152`), Artenzahl je Segment
+fest (`W_COUNT 4`, `GI_COUNT 2`, `creatures.gd:115,130`). Alles überall gleich.
+
+**Soll (Tabellen `plan-zukunft.md` 5.1b):**
+- Jeder Inseltyp prägt **alle** Gegner dort: Farbe (Körper/Akzent), Faktoren für Leben, Tempo,
+  Schaden und **eine** Spezialisierung (Lauern, Frostbiss, Giftbiss, Steinhaut, Nebelgänger,
+  Glut).
+- Die Prägung multipliziert sich mit der T154-Variante; **Deckel** Leben-Faktor gesamt ≤ 2,5,
+  Schaden-Faktor ≤ 2,0.
+- Artenzahl je Segment aus der Tabelle „Welche Arten wo leben" (z. B. Fels: Steinläufer ×2,
+  3 Riesen; Tropen: keine Schattenwölfe). Die eigenen Arten (T330–T335) kommen mit ihren
+  Tickets dazu; bis dahin bleibt ihr Platz leer.
+- Heimat: **alles ×1,0**, Farben und Zahlen wie heute.
+- Hub (`creature_sim.py`) und Client (`creatures.gd`) rechnen mit **derselben** Tabelle; die
+  Prägung geht nicht übers Netz, sie folgt aus dem Inseltyp.
+
+**Abnahme** `tools/island_enemies_check.gd` + `procworld-server/tools/island_enemies_test.py` +
+Render `128_praegung` (dieselbe Art auf sechs Inseltypen nebeneinander):
+- Leben Steinläufer Variante B: Heimat **10**, Nord **12**, Tropen **8,5**, Fels **13**,
+  Vulkan **14** — Hub und Client gleich (Abweichung 0).
+- Deckel (Grenzfall, den die Einzelfaktoren nicht zeigen): Bergriese Variante D auf dem Vulkan
+  = 40 × 2,0 × 1,4 = 112 → **100** (×2,5); Schaden D × Vulkan 1,6 × 1,3 = 2,08 → **2,0**.
+- Frostbiss: Spielertempo nach einem Treffer **3,5 ± 0,1 m/s** (70 % von 5,0) für **2,0 ± 0,1 s**.
+- Giftbiss: 3,0 ± 0,1 s nach dem Treffer genau **1 Viertel** weniger, kein zweites.
+- Steinhaut: voller Pfeil auf Fels-Steinläufer **1,5** statt 3; Axt **2** unverändert.
+- Nebelgänger: nachts aus 10 m **0** Körperpixel, aus 7 m **> 0**.
+- Glut: 1 Viertel nach **2,0 s**; Spieler steht dann in 0,7 m tiefem Wasser → **0**.
+- Farben: mittlerer Farbabstand zwischen zwei Inseltypen derselben Art **≥ 25** (RGB).
+- Artenzahl: Fels-Segment hat **3** Riesen, Tropen-Segment **0** Schattenwölfe (Zählung).
+- Koop: zwei Clients auf einer Nordinsel sehen denselben Lebensstand und dieselbe Farbe.
+- Heimat: alle Werte und Farben wie Stand 2921 (Abweichung 0).
+- Gegenprobe am Stand 2921: Steinläufer auf jeder Insel 10 HP, gleiche Farbe — die Prüfung
+  ist rot.
+
+
 ## T310 — Gegner-KI: Messstand vor jeder Änderung (Etappe 2)
 
 **Bestand:** Hub `creature_sim.py` (988 Zeilen), Zustände `rest/patrol/chase/stun/dead`

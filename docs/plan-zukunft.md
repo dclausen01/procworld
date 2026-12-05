@@ -47,7 +47,7 @@ Offene Tickets ohne Erledigt-Eintrag (Stand `master` 2faeb13, Build 2921):
 T236 Spielerfiguren · T237 Bau-Gitter · T238 Mitspieler auf der Karte · **T239 Schmiede** ·
 **T241 Explosivpfeile** · T243 Insel verschwindet · **T246 Baupläne** · **T247 Angeln** ·
 **T248 Organische Inselformen** · T249/T250 Welten anlegen · T251 Gras nachts · T252 Stufe 3 ·
-T253 Release-Pakete · T254 Wächter an der Reviergrenze · T188b Vielfalt (wird durch T300–T304
+T253 Release-Pakete · T254 Wächter an der Reviergrenze · T188b Vielfalt (wird durch T300–T304 und T306
 ersetzt, siehe dort).
 
 Fett = Ticket, auf das dieser Plan aufbaut. **T248 ist die wichtigste Voraussetzung**
@@ -87,8 +87,8 @@ T198 gültig bleibt.
 | **Moorinsel** | gemäßigt feucht | flach, viele Seen | Birke 40, Weide 30, Totbaum 30 | 165 m | **Torf** (Brennstoff), Pilze ×2 | Sumpfechse (T332), Irrlicht (nachts) | NSC: Kräuterfrau (Kräuter, T321) |
 | **Vulkaninsel** | heiß | Kegel mit Krater | Totbaum 70, Kiefer 30, Dichte 25 % | kein Schnee | **Schwefel ×3**, Obsidian | **Glutgeist** (T334), **Drache** (T335) | Boss |
 
-**Gegner-Schwerpunkt** heißt: Die Art kommt dort **zusätzlich** oder **häufiger** vor; die
-heutigen Arten bleiben überall, damit die Balance aus T149–T161 gültig bleibt.
+**Gegner-Schwerpunkt** heißt: Die Art kommt dort **zusätzlich** oder **häufiger** vor. Dazu
+prägt jeder Typ Farbe, Stärke und Spezialisierung aller Gegner (Abschnitt 5.1b, T306).
 
 ### 3.2 Zuordnung zu den Segmenten (deterministisch)
 
@@ -169,6 +169,37 @@ Formel im Client (`creatures.gd`), wie es T149/T223 vormachen.
 | 4 | **Koop-Skalierung:** Leben × (1 + 0,5 · (n−1)) für n Spieler im 40-m-Umkreis beim Aggro, gleichzeitige Angreifer +1 je zweitem Spieler | HP und Angreiferzahl bei 1/2/3 Spielern | T314 |
 
 **Bewusst nicht:** Lernen über Sitzungen, Schwierigkeitsstufen im Menü, Fernkampf für alle.
+
+### 5.1b Prägung je Inseltyp (Wunsch Dennis, 05.12.2026)
+
+Jeder Inseltyp prägt **alle** Gegner, die dort leben: eigene Farbe, eigene Stärke, **eine**
+Spezialisierung. Die Prägung multipliziert sich mit der Entfernungsvariante aus T154
+(A–D); Deckel: Leben-Faktor gesamt **≤ 2,5**, Schaden-Faktor gesamt **≤ 2,0**. Heimat bleibt
+unverändert (alles ×1,0), Mischwald ist die Bezugsgröße.
+
+| Inseltyp | Farbe (Körper / Akzent) | Leben | Tempo | Schaden | Spezialisierung | Mechanik (vorhandene Bausteine) |
+|---|---|---|---|---|---|---|
+| Heimat | wie heute | ×1,0 | ×1,0 | ×1,0 | — | — |
+| Mischwald | Moosgrün / Rindenbraun | ×1,0 | ×1,0 | ×1,0 | **Lauern**: rastet am Waldrand, Sicht tags 8 m statt 5 | Sichtweite (`SIGHT_DAY`) |
+| Nord | Reifweiß / Eisblau | ×1,2 | ×0,9 | ×1,0 | **Frostbiss**: Treffer bremst den Spieler 2 s auf 70 % Tempo; auch tagsüber wach | Tempo-Faktor wie Schild (T149) |
+| Tropen | Blattgrün / Gelb gefleckt | ×0,85 | ×1,15 | ×1,0 | **Giftbiss**: 3 s nach dem Treffer 1 Viertel extra; verfolgt auch ins Wasser | Viertel (T158), Schwimmen |
+| Fels | Schiefergrau / Quarzweiß | ×1,3 | ×0,85 | ×1,0 | **Steinhaut**: Pfeile machen nur halben Schaden, Axt voll | Schaden je Werkzeug (T161) |
+| Moor | Torfbraun / Olivgrün | ×1,0 | ×1,0 | ×1,0 | **Nebelgänger**: nachts erst ab 8 m sichtbar (ausgeblendet), Pfeil-Ausweichen +0,1 | Sichtbarkeit wie Schattenwolf (T153) |
+| Vulkan | Rußschwarz / Glutorange (leuchtet) | ×1,4 | ×1,0 | ×1,3 | **Glut**: Treffer brennt nach, 1 Viertel nach 2 s; Wasser (≥ 0,6 m) löscht | Viertel (T158), Wassertiefe |
+
+**Welche Arten wo leben** (Anzahl je Segment; heute überall: Nachtkreaturen, Steinläufer,
+Wächter an Fundruinen, 4 Wölfe, 2 Riesen):
+
+| Inseltyp | Nachtkreatur | Steinläufer | Schattenwolf | Bergriese | Eigene Art (5.2) |
+|---|---|---|---|---|---|
+| Mischwald | wie heute | wie heute | 4 | 2 | — |
+| Nord | ½ | wie heute | **ersetzt** durch Frostwolf-Rudel | 2 | Frostwolf-Rudel |
+| Tropen | wie heute | ½ | **ersetzt** durch Sumpfechsen | 1 | Krabbenpanzer, Sumpfechse |
+| Fels | ½ | **×2** | 2 | **3** | Klippenadler |
+| Moor | **×1,5** | ½ | 4 | 1 | Sumpfechse |
+| Vulkan | ½ | wie heute | 0 | 2 | Glutgeist, Drache |
+
+Ticket: **T306**.
 
 ### 5.2 Neue Gegner
 
@@ -252,6 +283,7 @@ streuen (Leitlinie 2).
 |---|---|---|---|---|
 | 0 | was Hermes gerade abarbeitet | T236–T254 | — | läuft |
 | **1 Inseln sehen anders aus** | Typ je Segment, Klima-Parameter, Laub- und Nadelbäume, Laub im Jahreslauf | T300–T304 | T248 | mittel |
+| **1b Gegner je Insel geprägt** | Farbe, Stärke, Spezialisierung je Inseltyp | T306 | T300 | mittel, Hub + Client |
 | **2 Gegner werden klüger** | Messstand, Bogen/Pausen, Suchen/Rückzug, Gruppen, Koop-Skalierung | T310–T314 | — (kann parallel zu 1) | mittel, Hub |
 | 3 Inseln haben einen Grund | eigene Ressourcen, Kräuter, Inselquests, Bauwerk, NSC; Inselformen | T305, T320–T324 | 1 | groß |
 | 4 Neue Gegner | Krabbe, Rudel, Echse, Adler, Glutgeist | T330–T334 | 1, 2 (Rudel: T313) | mittel je Gegner |
@@ -285,3 +317,13 @@ Erst sehen, ob die Inseln sich schon „anders genug" anfühlen.
   `### T3xx — erledigt (Datum)`), hier nur die Etappe in Abschnitt 7 abhaken.
 - Zahlen, die sich beim Bauen als falsch erweisen: Ticket korrigieren, nicht die Prüfung
   verbiegen (CLAUDE.md).
+
+
+## Entscheidungen Dennis (05.12.2026)
+
+1. **Die sechs Inseltypen passen** (Mischwald, Nord, Tropen, Fels, Moor, Vulkan).
+2. **Etappe 1 und 2 laufen parallel** (Inseln im Client, Gegner-KI im Hub).
+3. **Neu:** Jeder Inseltyp soll eigene Gegner bzw. Gegnerfarben, -stärken und
+   Spezialisierungen haben → Abschnitt 5.1b, Ticket T306.
+
+Noch offen: Fragen 3–5 aus Abschnitt 8.
