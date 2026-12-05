@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # T252: Release bauen. Aufruf: tools/release.sh [--dry-run] [--no-gh] [--no-export] [--notes TEXT] [--version X.Y.Z] [--build N] [--out DIR] [--base-url URL] [--repo OWNER/REPO]
 #  - exportiert (ausser --no-export) Linux/Windows/macOS, erhoeht config/version (Patch) und config/build in project.godot
+#  - packt je Plattform ein Paket (T253): ProcWorld-<build>-windows.zip (exe + 2 Starter), -linux.tar.gz (Programm + start.sh), -mac.zip
 #  - schreibt <out>/latest.json {build, version, notes, min_protocol, files:{windows|linux|mac:{url,sha256,size}}}
 #  - legt ein GitHub-Release b<build> mit Paketen und latest.json an (ausser --dry-run)
 # Umgebung: PW_PROJECT (project.godot-Pfad, Pruefstand), PW_EXPORT_DIR (Standard export), PW_PROTOCOL (Standard: Updater.PROTOCOL).
@@ -28,15 +29,58 @@ if [ "$noexp" = 0 ]; then
   tools/export.sh all || { echo "EXPORT FEHLER"; exit 1; }
 fi
 mkdir -p "$out"
-declare -A src=( [linux]="$EXP/linux/ProcWorld.x86_64" [windows]="$EXP/windows/ProcWorld.exe" [mac]="$EXP/mac/ProcWorld.zip" )
+# T253: je Plattform EIN Paket mit eindeutigem Namen (ProcWorld-<build>-<plattform>.<endung>):
+#  windows: ZIP mit ProcWorld.exe, ProcWorld-Start.bat, ProcWorld-OpenGL.bat; linux: tar.gz mit ProcWorld.x86_64 und start.sh; mac: die ZIP aus dem Export.
+#  Vorher hiess das Asset "ProcWorld-$build-$(basename Datei)" (ProcWorld-2921-ProcWorld.exe) und die Starter fehlten im Release.
+declare -A members=( [windows]="ProcWorld.exe ProcWorld-Start.bat ProcWorld-OpenGL.bat" [linux]="ProcWorld.x86_64 start.sh" [mac]="ProcWorld.zip" )
+declare -A ext=( [windows]="zip" [linux]="tar.gz" [mac]="zip" )
 files=""; assets=()
 for p in windows linux mac; do
-  f=${src[$p]}; [ -s "$f" ] || { echo "Datei fehlt: $f"; exit 1; }
-  name="ProcWorld-$build-$(basename "$f")"; cp -f "$f" "$out/$name"
+  for m in ${members[$p]}; do [ -s "$EXP/$p/$m" ] || { echo "Datei fehlt: $EXP/$p/$m"; exit 1; }; done
+  name="ProcWorld-$build-$p.${ext[$p]}"; rm -f "$out/$name"
+  case "$p" in
+    mac) cp -f "$EXP/mac/ProcWorld.zip" "$out/$name";;
+    *) python3 - "$out/$name" "$EXP/$p" ${members[$p]} <<'PY' || { echo "Paket $p FEHLER"; exit 1; }
+import os, sys, tarfile, zipfile
+dst, src, names = sys.argv[1], sys.argv[2], sys.argv[3:]
+if dst.endswith(".zip"):
+    with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as z:
+        for n in names:
+            z.write(os.path.join(src, n), n)
+else:
+    with tarfile.open(dst, "w:gz") as t:
+        for n in names:
+            ti = t.gettarinfo(os.path.join(src, n), n)
+            ti.mode = 0o755 if n in ("ProcWorld.x86_64", "start.sh") else 0o644
+            ti.uid = ti.gid = 0; ti.uname = ti.gname = ""
+            with open(os.path.join(src, n), "rb") as f:
+                t.addfile(ti, f)
+PY
+    ;;
+  esac
   sha=$(sha256sum "$out/$name" | cut -d' ' -f1); size=$(stat -c %s "$out/$name")
   files="$files${files:+,}\"$p\":{\"url\":\"$base/$name\",\"sha256\":\"$sha\",\"size\":$size}"
   assets+=("$out/$name")
 done
+# T253: Selbstpruefung der Pakete (auch im Trockenlauf): Namen eindeutig, "ProcWorld-" genau einmal, Inhalt vollstaendig
+python3 - "${assets[@]}" <<'PY' || { echo "PAKETPRUEFUNG ROT"; exit 1; }
+import os, sys, tarfile, zipfile
+names = [os.path.basename(a) for a in sys.argv[1:]]
+bad = []
+if len(set(names)) != len(names): bad.append("Namen doppelt")
+for a in sys.argv[1:]:
+    n = os.path.basename(a)
+    if n.count("ProcWorld-") != 1: bad.append(f"{n}: 'ProcWorld-' nicht genau einmal")
+    if n.endswith("-windows.zip"):
+        inner = sorted(zipfile.ZipFile(a).namelist())
+        if inner != sorted(["ProcWorld.exe", "ProcWorld-Start.bat", "ProcWorld-OpenGL.bat"]): bad.append(f"{n}: Inhalt {inner}")
+    elif n.endswith("-linux.tar.gz"):
+        inner = sorted(tarfile.open(a).getnames())
+        if inner != sorted(["ProcWorld.x86_64", "start.sh"]): bad.append(f"{n}: Inhalt {inner}")
+    print(f"PAKET {n} {os.path.getsize(a)} Bytes")
+if bad:
+    print("PAKETFEHLER: " + "; ".join(bad)); sys.exit(1)
+PY
 python3 - "$out/latest.json" "$build" "$ver" "$notes" "$proto" "{$files}" <<'PY'
 import json, sys
 p, build, ver, notes, proto, files = sys.argv[1:7]
