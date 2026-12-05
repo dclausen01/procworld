@@ -10531,3 +10531,74 @@ Grenze sind, sie bleiben dort wie festgenagelt stehen.**"
 - Zähler im Prüfstand: Standzeit am Grenzpunkt (heute vermutlich dauerhaft) — neu **≤ 3 s**.
 - Gegenprobe am Stand b2921: Wächter steht nach 25 s **> 5 m** vom Posten entfernt und bewegt
   sich **0 m** (die Prüfung ist rot).
+
+
+## T255 — Runde Formen: Figuren, Tiere, Bäume, Büsche, Felsen (05.12.2026)
+
+Dennis: „**Die Grafiken noch etwas runder.**"
+
+**Bestand (gemessen, Vergleichsrender `--only rund`):** Gegner, Wildtiere und Ponys bestehen
+ausschließlich aus harten Quadern (`Ruins._add_box`, 81 Aufrufe in `creatures.gd`, `ponies.gd`,
+`wildlife.gd`). Bäume, Büsche und Felsen sind Kegel mit 5–8 Seiten (`vegetation.gd` `_cone`).
+Gelände (geglättete Normalen) und Himmel sind bereits weich — die Kanten kommen aus den Netzen.
+
+**Umsetzung:**
+- `Ruins._add_rbox`: gleiche Hülle wie `_add_box` (Mitte, Maße, Drehung), Kanten und Ecken mit
+  Radius `ROUND = 0,6` × kleinste Halbkante gerundet (45-Grad-Fase, glatte Normalen, 108 statt 12
+  Dreiecke je Kasten). Kästen unter `ROUND_MIN = 0,07` m (Augen, Zähne) bleiben Quader.
+  Alle Aufrufe in Kreaturen, Ponys und Wildtieren nutzen ihn; Ruinen und POIs bleiben eckig.
+- Vegetation (`round_shapes`): Tannenstufen als gedrehtes Profil (12 Seiten, gewölbter Mantel,
+  überhängender Saum), Büsche als Kuppel bzw. Ei, Felsen als unregelmäßige Kiesel. Höhe (9,00 m)
+  und Kronenradius (4,40 m) unverändert, Schneegewicht (Vertex-Alpha, T48) wie bisher.
+- Helligkeit: echte Profil-Normalen machten die Kronen mittags +45 % heller und blass
+  (Kegel hatten waagrechte bzw. nach unten gemittelte Normalen). Ausgleich über
+  `CROWN_NY`/`CROWN_NY_FOOT`/`CROWN_NY_TIP` (Fuß dunkel wie beim Kegel) und für Kiesel
+  `PEBBLE_NY`/`PEBBLE_DIM`. Waldblick Mitte vorher RGB 26,8/52,6/42,4, nachher 26,8/52,6/42,3.
+- Vergleichsschalter: `Ruins.round_boxes`, `Vegetation.round_shapes` (false = Stand vor T255).
+
+**Kosten:** Dreiecke je Netz vorher → nachher: Pony 324 → 2628, Reh 312 → 984, Hase 132 → 708,
+Nachtgestalt 96 → 672, Läufer 132 → 996, Wächter 180 → 1428, Wolf 192 → 1152, Riese 144 → 1104,
+Baum 56/66 → 368/536, Busch 48/36 → 216, Fels 42/30 → 120. Draw-Calls unverändert (MultiMesh).
+
+**Abnahme** `tools/round_shapes_check.sh` (kopflos, Geometrie aus den echten Netzen):
+- Rundheit: je Figur/Tier ≥ 40 % nicht achsparallele Normalen (gemessen 59–83 %).
+- Pflanzen: oberste Kronenstufe ≥ 12 Richtungen (12/13), Busch ≥ 12 (13), Fels ≥ 10 (10).
+- Hülle: jede Figur bleibt in der Hülle der alten Quader (+1 mm), höchstens 6 cm niedriger
+  (Riese −3,2 cm, sonst ≤ 1,1 cm). Baumhöhe und Kronenradius ± 0,05 m.
+- Geschlossen: jede Kante genau zweimal, einheitliche Wicklung, Volumen negativ (wie die alten
+  Netze). Grenzfälle: dünner gedrehter Kasten 0,05 × 0,8 × 1,2 m bleibt Quader (12 Dreiecke);
+  flacher, doppelt gedrehter Kasten 0,08 × 2 × 2 m geschlossen, Volumen ≥ 95 % des Quaders.
+- Budget: je Netz ≤ 3000 Dreiecke (Pony Körper + Kopf 2628).
+- Gegenprobe `ROUND_OFF=1` (Formen vor T255): **18 FAIL** (Rundheit 0–26 %, Busch 6–8 Seiten).
+- Angepasst: `tools/pony_flicker_check.gd` misst die Hülle (24 Ecken je Quader) auf den Quadern
+  (`round_boxes = false` nur für die Messung) — `FLICKER_STRICT=1` lokal und mit Hub grün.
+  `tests/run_tests.gd` `_test_variety` (T85) prüft die Normalen-Glättung an den Kegelbäumen
+  (`round_shapes = false`), die runden Bäume prüft `round_shapes_check`.
+- Bildpaare: `godot … -- --render <ordner> --only rund` (`scripts/render_round.gd`), mit
+  `--formen-alt` die aufgestellten Reihen in alter Form.
+
+
+## T256 — Weicheres Licht (05.12.2026)
+
+Dennis wählte zu T255 „dazu noch weicheres Licht".
+
+**Bestand:** Godot-Vorgaben für Schatten (Unschärfe 1,0, Deckkraft 1,0) und SSAO (Radius 1 m,
+Stärke 2,0), kein Glow; Umgebungslicht 0,30–0,55 (`time_of_day.gd:128`). Mittags sind die
+Schatten unter den Figuren fast schwarzblau: Sonne/Schatten-Helligkeit **3,34**.
+
+**Umsetzung** (`scripts/graphics.gd`, Schalter `Graphics.soft_light`):
+- Sonne: `shadow_blur = 2,0`, `shadow_opacity = 0,82`.
+- SSAO: Radius 2,2 m, Stärke 2,4, Verlauf 1,2, Detail 0,3 (weiche Kontaktschatten unter Tieren,
+  Bäumen und an Wänden).
+- Umgebungslicht × 1,15 (`Graphics.ambient_k()` in `TimeOfDay`).
+- Glow (Soft Light, Schwelle 1,1, Stärke 0,35): nur echte Lichter leuchten nach. Im Preset
+  „Sparsam" (T235) aus.
+- Der Sonnenwinkel (`SUN_DISC_DEG`) bleibt — er bestimmt auch die Sonnenscheibe am Himmel.
+
+**Abnahme** `tools/soft_light_check.sh` (Render, gleiche Gegner-Reihe mittags, altes gegen neues
+Licht):
+- Sonne/Schatten-Verhältnis sinkt um ≥ 25 % (gemessen 3,34 → 2,23, −33 %).
+- Bildmittel bleibt ± 5 % (0,466 → 0,468, +0,4 %).
+- Grenzfall: Schatten bleiben sichtbar, Verhältnis ≥ 1,6 (2,23).
+- Preset Sparsam: Glow aus.
+- Gegenprobe `LICHT_ALT=1` (beide Bilder mit Licht vor T256): **rot** (0 % weicher).

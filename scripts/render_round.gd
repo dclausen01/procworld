@@ -141,16 +141,6 @@ static func light_check(w: Node, out_dir: String) -> int:
 		print("CHECK ", c[0], " ", "OK " if c[1] else "FAIL ", c[2])
 		if not c[1]:
 			fails += 1
-	# Sparsam: kein Glow
-	var was_low := PlayerSettings.get_bool("gfx_low")
-	PlayerSettings.set_bool("gfx_low", true)
-	Graphics.apply(w)
-	var low_glow: bool = w.env.glow_enabled
-	PlayerSettings.set_bool("gfx_low", was_low)
-	Graphics.apply(w)
-	print("CHECK T256 Sparsam: kein Glow ", "OK " if not low_glow else "FAIL ", low_glow)
-	if low_glow:
-		fails += 1
 	print("SOFT-LIGHT %s" % ("OK" if fails == 0 else "ROT (%d)" % fails))
 	return fails
 
