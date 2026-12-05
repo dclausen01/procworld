@@ -10561,8 +10561,11 @@ färbt nur nach Höhe, Feuchte und Neigung. T188 Stufe 1 schlug „Klima je Segm
 - Fest: (0,0) = `heimat`, (1,0) = `mischwald` (Pläne aus T198 bleiben gültig).
 - **Ring 1** (Chebyshev 1, ohne (1,0)): mindestens je **ein** `nord`, `tropen`, `fels`;
   Rest gewichtet 40/20/20/10/10 (Mischwald/Nord/Tropen/Fels/Moor).
-- **Ring 2:** gewichtet 20/20/20/15/15/10 (… /Vulkan), **genau ein** `vulkan` je Welt.
-- Pflichttypen gehen an die Segmente mit dem kleinsten Hash, danach Gewichtung.
+- **Ring 2:** **genau ein** `vulkan` je Welt (kleinster Schlüssel), der Rest gewichtet
+  20/20/20/15/15 (Mischwald/Nord/Tropen/Fels/Moor, also 22,2/22,2/22,2/16,7/16,7 %).
+- Schlüssel = `splitmix64(segment_seed(base,i,j) + 0x15A1D)` auf 62 Bit; Pflichttypen gehen an
+  die kleinsten Schlüssel (Ring 1 in der Reihenfolge nord, tropen, fels), Gewichtung über
+  `(Schlüssel >> 8) mod Summe`. Referenz: `procworld-server/island_types.py`.
 - Der Typ steht im `gen` unter `islands` mit Versionsschlüssel (z. B. `"types1"`). Fehlt
   der Schlüssel (alte Welt), sind alle Segmente `heimat` wie heute.
 - Der Hub kennt dieselbe Funktion (Python, gleiche Zahlen), weil T331–T335 Gegner je Typ
