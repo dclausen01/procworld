@@ -125,6 +125,40 @@ static func _pose(n: Node3D, state: String) -> void:
 	(n.get_node("Nose") as Node3D).position.y = 1.0 if sit else 1.55
 	(n.get_node("Nametag") as Node3D).position.y = 1.45 if sit else 2.0
 
+## T238: Mitspieler fuer Karte und Minimap: [{id, name, color: Color, pos: Vector2 (x, z), same: im eigenen Segment}]. Im eigenen Segment nur mit
+## bekannter Position (erstes `pos` angekommen); Mitspieler in anderen Segmenten zaehlen nur (ihre Koordinaten gelten dort).
+func map_entries() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for id in figures:
+		var f: Dictionary = figures[id]
+		var same := same_seg(id)
+		if same and not f["seen"]:
+			continue
+		var gp: Vector3 = (f["node"] as Node3D).global_position if (f["node"] as Node3D).is_inside_tree() else (f["node"] as Node3D).position
+		out.append({"id": id, "name": f["name"], "color": Color.html(f["color"]) if Color.html_is_valid(f["color"]) else Color.WHITE, "pos": Vector2(gp.x, gp.z), "same": same})
+	return out
+
+## T238: Mitspielerpunkte gedrosselt (hoechstens 1 / MAP_DT je Sekunde); `updates` zaehlt die Neuberechnungen fuer Pruefstaende.
+const MAP_DT := 0.1
+class MapFeed:
+	var remote: RemotePlayers
+	var list: Array = []
+	var updates := 0
+	var _t := INF
+	func tick(delta: float) -> void:
+		_t += delta
+		if _t < MAP_DT:
+			return
+		_t = 0.0
+		list = remote.map_entries() if remote != null and is_instance_valid(remote) else []
+		updates += 1
+	func others() -> int:
+		var n := 0
+		for e in list:
+			if not e["same"]:
+				n += 1
+		return n
+
 func position_of(id: int) -> Vector3:
 	return figures[id]["node"].position if figures.has(id) else Vector3(INF, INF, INF)
 

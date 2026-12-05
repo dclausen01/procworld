@@ -9802,6 +9802,24 @@ wenn sie im Blickfeld stehen.
 - Gegenprobe am Stand 2920: **0** Mitspielerpunkte auf Karte und Minimap.
 
 
+### T238 — erledigt (05.12.2026)
+**Ursache:** `map_view.gd` und `minimap.gd` zeichneten nur `ExploreMap.markers(...)`; die Mitspieler aus `RemotePlayers.figures` (Farbe, Segment, Lage ueber den Hub) kamen dort nicht an.
+**Umsetzung:**
+- `scripts/remote_players.gd`: `map_entries()` (Name, Farbe, Lage x/z, selbes Segment ja/nein) und `MapFeed`, das die Liste hoechstens alle 0,1 s neu holt (`MAP_DT`, Zaehler `updates`).
+- `scripts/map_view.gd`: Punkt (Radius 5) in der Figurfarbe mit Namen (16 px, Umriss); deckt sich ein Namensfeld mit einem schon gezeichneten, rueckt es um eine Zeile tiefer. Mitspieler in anderem Segment: kein Punkt, Hinweiszeile "N Mitspieler auf anderen Inseln" bzw. "1 Mitspieler auf einer anderen Insel". Eigener Standort bleibt das rote Quadrat, er wird nach den Mitspielern gezeichnet.
+- `scripts/minimap.gd`: Punkt (Radius 3) ohne Namen, am Rand angeschnitten (`clip_contents`).
+- `scripts/world.gd`: Karte und Minimap bekommen `remote` in `_setup_mp`.
+**Abnahme** `tools/map_players_check.sh` rc=0 (echter Hub auf 127.0.0.1, Wegwerfdaten; Anna, Ben, Cleo als drei Welten in einem Prozess; Anna holt die Karte ueber den Turmfund, M ueber `Input.parse_input_event`; Renders `renders/t238_*.png`):
+- Karte 2x (512 px fuer 654,8 m): Ben 60 m und Cleo 200 m je ein Punkt (78 / 80 px) in der eigenen Farbe (3cb44b / 4363d8, Abstand 162,8), Lage **0,01 / 0,02 px** neben der selbst gerechneten Sollposition; eigener Standort 94 px rot.
+- Namen 12 / 12 Zeilen hoch (Pixelprobe gegen dasselbe Bild ohne Mitspieler), keine Ueberlappung.
+- Grenzfall Ben und Cleo 2,2 m auseinander: beide Punkte da, zweiter Name eine Zeile tiefer (y 244,5 -> 269,1), keine Ueberlappung.
+- 10 s Stillstand: Punkt bewegt **0,00 px**, 0,15 Aktualisierungen je s (llvmpipe ~1 Bild/s). Grenzfall Drossel: 120 Bilder je 1/120 s -> **9** Aktualisierungen (ungedrosselt waeren es 120).
+- Minimap: Ben 60 m 32 px, Lage 0,00 px, eigener Standort pixelgleich mit/ohne Mitspieler, keine Schrift; 600 m: 0 px. Grenzfall 178 m (Punkt 0,8 px vor dem Rand): 18 px im Rahmen, **0 px** ausserhalb.
+- Anderes Segment (Cleo per `segments.switch_to(1,0)`): 0 Punkte, Hinweis "1 Mitspieler auf einer anderen Insel".
+- Gegenprobe Stand b2921 (556806d, `TREE=... tools/map_players_check.sh`): **13 von 18 rot**, Karte **0** Mitspielerpunkte, Minimap **0 px**, kein Hinweis.
+**Pruefstand-Lehren:** Nach einem Versetzen zieht die Fremdfigur weich nach (`remote_players.gd:105`, `1-exp(-14*dt)` je Bild); unter llvmpipe mit drei Welten (~1 Bild/s) dauert das Sekunden. Die Pruefung wartet deshalb, bis Annas Bild der Figur nachgezogen hat (`wait_at`, hoechstens 20 s). Das Fundbanner "Neue Stufe: Verwitterte Karte" lag nach dem Kartenfund ueber der Kartenmitte und deckte Ben und den eigenen Standort - im Pruefstand ausgeblendet (im Spiel verschwindet es nach wenigen Sekunden).
+**Abweichung:** Gegenprobe am Stand b2921 statt 2920 (der erste Release-Stand; Mitspielerpunkte gibt es in keinem von beiden).
+
 ## T239 — Schmiede: Erz schmelzen, Waffen aufwerten (03.12.2026, Klassenrunde)
 
 Dennis: „**Schmiede → Schmelzen von Metallen (die kann man auch aus den Steinen bekommen)
