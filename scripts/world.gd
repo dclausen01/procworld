@@ -2252,6 +2252,7 @@ func _build_environment() -> void:
 	env.fog_sun_scatter = FOG_SUN_SCATTER
 	env.fog_sky_affect = FOG_SKY_AFFECT
 	env.ssao_enabled = true
+	Graphics.soften_env(env)   # T256: weicheres Licht (Kontaktschatten, sanfter Glanz)
 
 	var node := WorldEnvironment.new()
 	node.name = "Environment"
@@ -2266,6 +2267,7 @@ func _build_sun() -> void:
 	sun.light_color = Color(1.0, 0.96, 0.88)
 	sun.shadow_enabled = true
 	sun.light_angular_distance = SUN_DISC_DEG
+	Graphics.soften_sun(sun)   # T256
 	add_child(sun)
 
 func _build_moon() -> void:
@@ -2676,6 +2678,8 @@ func _render_only(out_dir: String, which: String) -> void:
 			await _render_t39(out_dir)
 		"rund":
 			await RenderRound.run(self, out_dir)   # T255
+		"licht":
+			_render_failures += await RenderRound.light_check(self, out_dir)   # T256
 		_:
 			printerr("unbekannte Serie: ", which)
 			_render_failures += 1

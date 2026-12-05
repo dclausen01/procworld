@@ -3,10 +3,16 @@ extends RefCounted
 
 ## T255: Vergleichsrender "runde Formen". Stellt die Meshes von Gegnern, Wildtieren, Pony, Baeumen, Bueschen und Felsen
 ## in einer Reihe auf eine flache Wiese (Mittag, gleiche Kamera) und rendert dazu den Waldblick. Gleiche Serie vor und nach
-## einer Formaenderung ergibt ein direkt vergleichbares Bildpaar. Aufruf: `godot ... -- --render <ordner> --only rund`.
+## einer Formaenderung ergibt ein direkt vergleichbares Bildpaar. Aufruf: `godot ... -- --render <ordner> --only rund [--licht-alt] [--formen-alt]`.
 
 static func run(w: Node, out_dir: String) -> void:
 	w.time_of_day.hour = 12.0
+	var args := OS.get_cmdline_user_args()
+	if args.has("--licht-alt"):
+		Graphics.harden(w.env, w.sun)   # T256: Licht vor T256
+	if args.has("--formen-alt"):
+		Ruins.round_boxes = false   # nur die aufgestellten Reihen; der Wald ist schon gebaut
+		Vegetation.round_shapes = false
 	var m: Array = w._meadow_shot()
 	var cam_p: Vector3 = m[0]
 	var look: Vector3 = m[1] - cam_p
@@ -44,6 +50,18 @@ static func run(w: Node, out_dir: String) -> void:
 	w.camera.position = f[1]
 	w.camera.look_at(f[0])
 	await _shot(w, out_dir, "rund_04_wald")
+	# 5) T256: gleicher Blick am Nachmittag (lange Schatten, Licht weich?)
+	w.time_of_day.hour = 16.5
+	await _shot(w, out_dir, "rund_05_wald_nachmittag")
+	# 6/7) Uebersicht und Kueste (README-Bild, docs/preview.png)
+	w.time_of_day.hour = 10.5
+	w.camera.position = w._overview_position()
+	w.camera.look_at(Vector3(0, 40, 0))
+	await _shot(w, out_dir, "rund_06_uebersicht")
+	var coast: Vector3 = w._coast_point()
+	w.camera.position = coast + Vector3(55, 30, 70)
+	w.camera.look_at(coast + Vector3(0, 12, 0))
+	await _shot(w, out_dir, "rund_07_kueste")
 
 static func _lineup(w: Node, out_dir: String, name: String, items: Array, cam_p: Vector3, look: Vector3, side: Vector3, dist: float, cam_h: float, mat: Material) -> void:
 	var root := Node3D.new()
@@ -83,3 +101,65 @@ static func _shot(w: Node, out_dir: String, name: String) -> void:
 	var path := out_dir.path_join(name + ".png")
 	img.save_png(path)
 	print("RENDER ", path, " ", img.get_size())
+
+## T256: Abnahme weicheres Licht. Gleiche Reihe (Gegner, Mittag), einmal mit dem Licht vor T256 (Graphics.harden), einmal mit T256.
+## Messung: mittlere Helligkeit dreier Schattenflecken (unter den Figuren) gegen zwei sonnige Wiesenflecken, und Bildmittel.
+## Aufruf `--only licht`; `--licht-alt` = Gegenprobe (beide Bilder mit altem Licht: muss rot sein).
+static func light_check(w: Node, out_dir: String) -> int:
+	var fails := 0
+	var m: Array = w._meadow_shot()
+	var cam_p: Vector3 = m[0]
+	var look: Vector3 = m[1] - cam_p
+	look.y = 0.0
+	look = look.normalized()
+	var side := look.cross(Vector3.UP).normalized()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	var foes: Array = []
+	for k in [&"base", &"runner", &"guard", &"wolf", &"giant"]:
+		foes.append([Creatures._kind_mesh(k), 1.0])
+	w.time_of_day.hour = 12.0
+	var res := {}
+	for mode in ["alt", "neu"]:
+		if mode == "alt" or OS.get_cmdline_user_args().has("--licht-alt"):
+			Graphics.harden(w.env, w.sun)
+		else:
+			Graphics.soft_light = true
+			Graphics.soften_env(w.env)
+			Graphics.soften_sun(w.sun)
+		await _lineup(w, out_dir, "licht_" + mode, foes, cam_p, look, side, 7.0, 1.45, mat)
+		var img := Image.load_from_file(out_dir.path_join("licht_" + mode + ".png"))
+		var sh := (_luma(img, Rect2i(1030, 440, 40, 20)) + _luma(img, Rect2i(600, 450, 40, 15)) + _luma(img, Rect2i(170, 425, 40, 15))) / 3.0
+		var lit := (_luma(img, Rect2i(800, 560, 100, 60)) + _luma(img, Rect2i(350, 560, 100, 60))) / 2.0
+		res[mode] = [sh, lit, lit / maxf(sh, 0.001), _luma(img, Rect2i(0, 0, img.get_width(), img.get_height()))]
+		print("METRIC licht %s: Schatten %.3f, Sonne %.3f, Verhaeltnis %.2f, Bildmittel %.3f" % [mode, sh, lit, res[mode][2], res[mode][3]])
+	var drop: float = 1.0 - float(res["neu"][2]) / float(res["alt"][2])
+	var dmean: float = absf(float(res["neu"][3]) / float(res["alt"][3]) - 1.0)
+	for c in [["T256 Schattenkontrast mindestens 25 % weicher", drop >= 0.25, "%.0f %%" % (drop * 100.0)],
+			["T256 Bildhelligkeit bleibt (+-5 %)", dmean <= 0.05, "%.1f %%" % (dmean * 100.0)],
+			["T256 Schatten bleiben sichtbar (Sonne/Schatten >= 1,6)", float(res["neu"][2]) >= 1.6, "%.2f" % res["neu"][2]]]:
+		print("CHECK ", c[0], " ", "OK " if c[1] else "FAIL ", c[2])
+		if not c[1]:
+			fails += 1
+	# Sparsam: kein Glow
+	var was_low := PlayerSettings.get_bool("gfx_low")
+	PlayerSettings.set_bool("gfx_low", true)
+	Graphics.apply(w)
+	var low_glow: bool = w.env.glow_enabled
+	PlayerSettings.set_bool("gfx_low", was_low)
+	Graphics.apply(w)
+	print("CHECK T256 Sparsam: kein Glow ", "OK " if not low_glow else "FAIL ", low_glow)
+	if low_glow:
+		fails += 1
+	print("SOFT-LIGHT %s" % ("OK" if fails == 0 else "ROT (%d)" % fails))
+	return fails
+
+static func _luma(img: Image, r: Rect2i) -> float:
+	var s := 0.0
+	var n := 0
+	for y in range(r.position.y, r.end.y, 2):
+		for x in range(r.position.x, r.end.x, 2):
+			var c := img.get_pixel(x, y)
+			s += 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+			n += 1
+	return s / float(maxi(n, 1))

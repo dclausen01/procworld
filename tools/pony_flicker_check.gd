@@ -86,8 +86,12 @@ static func _range(q: Array, u: Vector3, w: Vector3) -> Array:
 	return r
 
 func geometry() -> void:
+	# T255: Kaesten sind gerundet (Ruins._add_rbox), ihre Huelle ist aber der alte Quader. Die Huellen-Messung (24 Ecken je Quader) laeuft auf den Quadern.
+	var was := Ruins.round_boxes
+	Ruins.round_boxes = false
 	var bm := Ponies._body_mesh()
 	var hm := Ponies._head_mesh()
+	Ruins.round_boxes = was
 	var body := boxes_of(bm, Transform3D.IDENTITY)
 	var rump: Array = body[0]
 	var rz := [1e9, -1e9]

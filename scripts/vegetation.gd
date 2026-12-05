@@ -699,8 +699,11 @@ func _lathe(d: Dictionary, prof: Array, cols: Array, sides: int, ny_k := 1.0, ny
 		for k in m - 1:
 			var a0 := base + s * m + k
 			var b0 := base + (s + 1) * m + k
-			# Wicklung wie _cone: von aussen im Uhrzeigersinn
-			d["i"].append_array([a0, b0, a0 + 1, b0, b0 + 1, a0 + 1])
+			# Wicklung wie _cone: von aussen im Uhrzeigersinn. An Polen (Radius 0) faellt je ein Dreieck weg (sonst entartet).
+			if (prof[k] as Vector2).x > 1e-4:
+				d["i"].append_array([a0, b0, a0 + 1])
+			if (prof[k + 1] as Vector2).x > 1e-4:
+				d["i"].append_array([b0, b0 + 1, a0 + 1])
 
 func _trunk(d: Dictionary, y0: float, h: float, r0: float, r1: float, col: Color) -> void:
 	var dark := col.darkened(0.25)
@@ -731,7 +734,7 @@ func _dome(d: Dictionary, r: float, h: float, belly: float, c0: Color, c1: Color
 	for k in range(1, n + 1):
 		var t := float(k) / float(n)   # 0 Bauch .. 1 Spitze
 		var a := t * PI * 0.5
-		prof.append(Vector2(r * cos(a), h * belly * 0.5 + (h - h * belly * 0.5) * sin(a)))
+		prof.append(Vector2(r * cos(a) if k < n else 0.0, h * belly * 0.5 + (h - h * belly * 0.5) * sin(a)))
 	prof.insert(2, Vector2(r, h * belly * 0.5))
 	var cols := []
 	for k in prof.size():
@@ -751,7 +754,8 @@ func _pebble(d: Dictionary, r: float, h: float, c0: Color, c1: Color, salt: int)
 		for k in rings + 1:
 			var phi := float(k) / float(rings) * PI   # 0 unten .. PI oben
 			var bump := 1.0 + 0.16 * (_rhash(s % sides, k, salt) - 0.5) if k > 0 and k < rings else 1.0
-			var y := (0.5 - 0.5 * cos(phi)) * h * (1.0 + 0.10 * (_rhash(s % sides, k, salt + 7) - 0.5)) - 0.15
+			var jit := 0.10 * (_rhash(s % sides, k, salt + 7) - 0.5) if k < rings else 0.0   # Pol bleibt ein Punkt (geschlossene Huelle)
+			var y := (0.5 - 0.5 * cos(phi)) * h * (1.0 + jit) - 0.15
 			y = maxf(y, -0.15)
 			var rr := sin(phi) * r * bump
 			if k == 1:
@@ -763,7 +767,10 @@ func _pebble(d: Dictionary, r: float, h: float, c0: Color, c1: Color, salt: int)
 		for k in rings:
 			var a0 := base + s * (rings + 1) + k
 			var b0 := base + (s + 1) * (rings + 1) + k
-			d["i"].append_array([a0, b0, a0 + 1, b0, b0 + 1, a0 + 1])
+			if k > 0:
+				d["i"].append_array([a0, b0, a0 + 1])
+			if k < rings - 1:
+				d["i"].append_array([b0, b0 + 1, a0 + 1])
 
 static func _rhash(x: int, y: int, salt: int) -> float:
 	var hh: int = (x * 73856093) ^ (y * 19349663) ^ (salt * 83492791)
