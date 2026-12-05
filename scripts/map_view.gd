@@ -39,6 +39,16 @@ var _dirty := true
 var _drag := false
 var _prev_mouse_mode := Input.MOUSE_MODE_CAPTURED
 var _marks: Array[Dictionary] = []
+## T238: Mitspieler (Punkt in Spielerfarbe mit Namen, gedrosselt auf 10 Hz). `remote` setzt die Welt im Mehrspieler.
+var remote: RemotePlayers:
+	set(v):
+		remote = v
+		feed.remote = v
+var feed := RemotePlayers.MapFeed.new()
+const MATE_R := 5.0          ## Punktradius (px)
+const MATE_FONT := 16        ## Namensschrift (px)
+var mate_dots: Array[Dictionary] = []   ## im letzten Bild: [{id, name, px: Vector2, color, label: Rect2}] (Pruefstand)
+var mate_hint := ""                     ## Hinweiszeile fuer Mitspieler in anderen Segmenten ("" = keiner)
 
 func _ready() -> void:
 	name = "MapView"
@@ -241,6 +251,7 @@ func _process(delta: float) -> void:
 	if pan != Vector2.ZERO:
 		pan_px(pan * PAN_SPEED * delta)
 	keep_player_in_view()
+	feed.tick(delta)
 	_since_render += delta
 	if (_dirty and _since_render >= RERENDER_S) or (map != null and map.revealed_count() != _revealed_seen and _since_render >= 1.0):
 		refresh()
@@ -271,7 +282,8 @@ func _draw_overlay() -> void:
 	var a := world_to_view(lim.position.x, lim.position.y)
 	var b := world_to_view(lim.end.x, lim.end.y)
 	_you.draw_rect(Rect2(a, b - a), Color(1.0, 0.95, 0.70), false, 2.0)
-	# Spieler
+	_draw_mates()
+	# Spieler (eigener Standort: Quadrat mit Blickstrich, ueber den Mitspielern)
 	var p := player_px()
 	var red := Color(0.95, 0.15, 0.15)
 	var f := Vector2(-sin(player.yaw), -cos(player.yaw))
@@ -286,6 +298,42 @@ func _draw_overlay() -> void:
 	_you.draw_line(o + Vector2(0, -5), o + Vector2(0, 3), Color.WHITE, 2.0)
 	_you.draw_line(o + Vector2(float(sb["px"]), -5), o + Vector2(float(sb["px"]), 3), Color.WHITE, 2.0)
 	_you.draw_string(ThemeDB.fallback_font, o + Vector2(4, -6), str(sb["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+
+## T238: Mitspieler im eigenen Segment als Punkt in ihrer Farbe (dunkler Rand) mit Namen rechts daneben; ueberlappt ein Name einen schon gesetzten,
+## rueckt er um eine Zeile nach unten. Mitspieler in anderen Segmenten: Hinweiszeile oben im Rahmen.
+func _draw_mates() -> void:
+	mate_dots.clear()
+	var font := ThemeDB.fallback_font
+	var placed: Array[Rect2] = []
+	for e in feed.list:
+		if not e["same"]:
+			continue
+		var wp: Vector2 = e["pos"]
+		var q := world_to_view(wp.x, wp.y)
+		if q.x < -MATE_R or q.y < -MATE_R or q.x > VIEW + MATE_R or q.y > VIEW + MATE_R:
+			continue
+		var col: Color = e["color"]
+		_you.draw_circle(q, MATE_R + 1.5, Color(0.05, 0.05, 0.05))
+		_you.draw_circle(q, MATE_R, col)
+		var name_s := str(e["name"])
+		var sz := font.get_string_size(name_s, HORIZONTAL_ALIGNMENT_LEFT, -1, MATE_FONT)
+		var line := font.get_height(MATE_FONT)
+		var r := Rect2(q + Vector2(MATE_R + 4.0, -line * 0.5), Vector2(sz.x, line))
+		var guard := 0
+		while guard < 20 and placed.any(func(o: Rect2): return o.intersects(r)):
+			r.position.y += line
+			guard += 1
+		placed.append(r)
+		_you.draw_string_outline(font, r.position + Vector2(0, font.get_ascent(MATE_FONT)), name_s, HORIZONTAL_ALIGNMENT_LEFT, -1, MATE_FONT, 4, Color(0, 0, 0, 0.9))
+		_you.draw_string(font, r.position + Vector2(0, font.get_ascent(MATE_FONT)), name_s, HORIZONTAL_ALIGNMENT_LEFT, -1, MATE_FONT, Color.WHITE)
+		mate_dots.append({"id": e["id"], "name": name_s, "px": q, "color": col, "label": r})
+	var n := feed.others()
+	mate_hint = "" if n == 0 else ("1 Mitspieler auf einer anderen Insel" if n == 1 else "%d Mitspieler auf anderen Inseln" % n)
+	if mate_hint != "":
+		var hs := font.get_string_size(mate_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, MATE_FONT)
+		var o := Vector2(VIEW - hs.x - 18.0, 10.0)
+		_you.draw_rect(Rect2(o - Vector2(6, 2), Vector2(hs.x + 12.0, font.get_height(MATE_FONT) + 4.0)), Color(0, 0, 0, 0.6))
+		_you.draw_string(font, o + Vector2(0, font.get_ascent(MATE_FONT)), mate_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, MATE_FONT, Color.WHITE)
 
 ## T174 Etappe 3: Nachbar-Archipele als blasse Landflaechen (aus dem berechneten Seed, Silhouette.GRID^2), ohne Aufdeckung. Nur was im Rahmen liegt.
 var outline_px := 0   ## gezeichnete Umriss-Zellen im letzten Bild (Pruefstand)

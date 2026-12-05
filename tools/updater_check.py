@@ -56,25 +56,29 @@ godot(["--import"], timeout=120)
 
 # --- 1. release.sh Trockenlauf und --no-gh ---------------------------------
 exp = os.path.join(tmp, "export"); outd = os.path.join(tmp, "rel")
-fake = {"linux/ProcWorld.x86_64": os.urandom(5000), "windows/ProcWorld.exe": os.urandom(7000), "mac/ProcWorld.zip": os.urandom(3000)}
+fake = {"linux/ProcWorld.x86_64": os.urandom(5000), "windows/ProcWorld.exe": os.urandom(7000), "mac/ProcWorld.zip": os.urandom(3000),
+        "linux/start.sh": b"#!/bin/sh\n", "windows/ProcWorld-Start.bat": b"@echo off\r\n", "windows/ProcWorld-OpenGL.bat": b"@echo off\r\n"}   # T253: Starter gehoeren ins Paket
 for k, v in fake.items():
     os.makedirs(os.path.dirname(os.path.join(exp, k)), exist_ok=True); open(os.path.join(exp, k), "wb").write(v)
 proj = os.path.join(tmp, "project.godot"); shutil.copy(os.path.join(ROOT, "project.godot"), proj)
 before = open(proj).read()
+# Zahlen aus project.godot statt fest (vorher 2920/2921 eingetragen: seit dem Release-Commit b2921 stand die Pruefung mit 5 FAIL rot)
+CUR = int(re.search(r"^config/build=(\d+)", before, re.M).group(1)); NEXT = CUR + 1
+_v = re.search(r'^config/version="(\d+)\.(\d+)\.(\d+)"', before, re.M); NEXT_V = f"{_v.group(1)}.{_v.group(2)}.{int(_v.group(3)) + 1}"
 renv = dict(os.environ, PW_PROJECT=proj, PW_EXPORT_DIR=exp)
 r = subprocess.run([os.path.join(ROOT, "tools/release.sh"), "--dry-run", "--no-export", "--notes", "Probe", "--out", outd], env=renv, capture_output=True, text=True, timeout=60)
 lj = json.load(open(os.path.join(outd, "latest.json")))
-check("release.sh Trockenlauf rc=0, latest.json mit Build, Version, Notizen, min_protocol", r.returncode == 0 and lj["build"] == 2921 and lj["version"] == "0.1.1" and lj["notes"] == "Probe" and lj["min_protocol"] == 1, f"rc={r.returncode} build={lj.get('build')} v={lj.get('version')}")
+check("release.sh Trockenlauf rc=0, latest.json mit Build, Version, Notizen, min_protocol", r.returncode == 0 and lj["build"] == NEXT and lj["version"] == NEXT_V and lj["notes"] == "Probe" and lj["min_protocol"] == 1, f"rc={r.returncode} build={lj.get('build')} v={lj.get('version')}")
 ok = set(lj["files"]) == {"windows", "linux", "mac"}
 for p, f in lj["files"].items():
     path = os.path.join(outd, f["url"].rsplit("/", 1)[1])
     real = subprocess.run(["sha256sum", path], capture_output=True, text=True).stdout.split()[0]
-    ok &= f["sha256"] == real and f["size"] == os.path.getsize(path) and f["url"].startswith("https://github.com/dclausen01/procworld/releases/download/b2921/")
+    ok &= f["sha256"] == real and f["size"] == os.path.getsize(path) and f["url"].startswith("https://github.com/dclausen01/procworld/releases/download/b%d/" % NEXT)
 check("drei Dateien, je SHA-256 gleich sha256sum, Groesse gleich, https-Adresse des eigenen Repos", ok, str({p: f["size"] for p, f in lj["files"].items()}))
 check("Trockenlauf laesst project.godot unveraendert", open(proj).read() == before)
 r = subprocess.run([os.path.join(ROOT, "tools/release.sh"), "--no-gh", "--no-export", "--out", outd, "--notes", "x"], env=renv, capture_output=True, text=True, timeout=60)
 pg = open(proj).read()
-check("ohne Trockenlauf: Version und Buildnummer in project.godot", 'config/version="0.1.1"' in pg and "config/build=2921" in pg, f"rc={r.returncode}")
+check("ohne Trockenlauf: Version und Buildnummer in project.godot", f'config/version="{NEXT_V}"' in pg and f"config/build={NEXT}" in pg, f"rc={r.returncode}")
 
 # --- 2. Hinweis, Knopf, Download -------------------------------------------
 target = os.path.join(tmp, "game", "ProcWorld.exe"); os.makedirs(os.path.dirname(target))
@@ -83,7 +87,7 @@ payload = os.urandom(300_000)
 genv = {"PW_UPDATE_URL": BASE + "/latest.json", "PW_UPDATE_TARGET": target, "PW_UPDATE_PLATFORM": "windows"}
 serve_release(2925, {"windows": payload}, notes="Boote segeln jetzt")
 LOG.clear(); res, out = godot(["--script", "res://tools/updater_check.gd", "--", "download"], genv)
-check("Build 2920 gegen latest.json 2925: Hinweis mit Notizen", res.get("state") == "available" and "2920 -> 2925" in res.get("msg", "") and "Boote segeln jetzt" in res.get("update_text", ""), res.get("update_text"))
+check(f"Build {CUR} gegen latest.json 2925: Hinweis mit Notizen", res.get("state") == "available" and f"{CUR} -> 2925" in res.get("msg", "") and "Boote segeln jetzt" in res.get("update_text", ""), res.get("update_text"))
 newf = target + ".new"
 check("Knopf laedt ProcWorld.exe.new, Groesse = Angabe +-0, Zustand bereit", res.get("button_visible") == "true" and res.get("dl_state") == "ready" and os.path.getsize(newf) == len(payload), f"{os.path.getsize(newf) if os.path.exists(newf) else -1} / {len(payload)}")
 check("Sidecar .new.sha256 passt, Programm selbst unberuehrt", open(newf + ".sha256").read().strip() == sha(payload) and open(target, "rb").read() == b"alt")
@@ -104,7 +108,7 @@ for p in (newf,):
     if os.path.exists(p): os.remove(p)
 
 # aktuell / nicht neuer
-serve_release(2920, {"windows": payload})
+serve_release(CUR, {"windows": payload})
 res, _ = godot(["--script", "res://tools/updater_check.gd", "--", "check"], genv)
 check("gleicher Build: kein Hinweis (Zustand current)", res.get("state") == "current", res.get("msg"))
 
@@ -172,11 +176,13 @@ for a, b in zip(sys.argv, sys.argv[1:]):
     if a == "--master": master = b
 if master is None:
     master = os.path.join(tmp, "master"); os.makedirs(master)
-    subprocess.run(f"git -C {ROOT} archive master | tar -x -C {master}", shell=True, check=True)
+    # Stand VOR T252 (master hat den Updater inzwischen selbst): Elternteil des Commits, der scripts/updater.gd anlegte
+    ref = subprocess.run(["git", "-C", ROOT, "log", "--format=%H", "--diff-filter=A", "--", "scripts/updater.gd"], capture_output=True, text=True).stdout.split()[-1] + "^"
+    subprocess.run(f"git -C {ROOT} archive {ref} | tar -x -C {master}", shell=True, check=True)
 godot(["--import"], tree=master, timeout=120)
 LOG.clear()
 godot(["--quit-after", "180"], dict(genv), tree=master, timeout=120)
-check("alter Stand (master): 0 Netzaufrufe, kein Updater im Quelltext", len(LOG) == 0 and not os.path.exists(os.path.join(master, "scripts/updater.gd")), f"{len(LOG)} Aufrufe")
+check("alter Stand (vor T252): 0 Netzaufrufe, kein Updater im Quelltext", len(LOG) == 0 and not os.path.exists(os.path.join(master, "scripts/updater.gd")), f"{len(LOG)} Aufrufe")
 LOG.clear(); godot(["--quit-after", "120"], dict(genv, PW_NO_UPDATE="1"), timeout=120)
 check("PW_NO_UPDATE und Editor-Lauf ohne PW_UPDATE_URL: 0 Netzaufrufe", len(LOG) == 0)
 
