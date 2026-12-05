@@ -158,7 +158,66 @@ func _on_checked(result: int, code: int, _h: PackedStringArray, body: PackedByte
 	var extra := " - Koop danach nur mit Hub ab Protokoll %d" % int(info["min_protocol"]) if int(info["min_protocol"]) > proto() else ""
 	_st("available", "Update verfuegbar: %d -> %d%s" % [build(), int(info["build"]), extra])
 
-## Laedt die Datei nach <Programm>.new (+ .new.sha256 fuer den Starter).
+## T253: Pakete je Plattform (latest.json zeigt auf sie). Windows: ZIP mit Programm und zwei Startern, Linux: tar.gz mit Programm und start.sh.
+## Nach der Pruefsumme des PAKETS (aus latest.json) packt das Spiel aus: jede Datei als <Name>.new mit <Name>.new.sha256 neben das Programm;
+## der Starter ersetzt Programm und Starter dann gemeinsam. Passt die Paket-Pruefsumme nicht, wird nichts ausgepackt.
+const PACK_MEMBERS := {"windows": ["ProcWorld.exe", "ProcWorld-Start.bat", "ProcWorld-OpenGL.bat"], "linux": ["ProcWorld.x86_64", "start.sh"]}
+
+## Ist die Datei dieser Plattform ein Paket (ZIP/tar.gz mit Programm und Startern)? macOS bleibt die ZIP aus dem Export (nur Download).
+static func is_pack(url: String) -> bool:
+	return PACK_MEMBERS.has(platform_key()) and (url.ends_with(".zip") or url.ends_with(".tar.gz"))
+
+## Paket `pack` nach <Ordner>/<Name>.new auspacken (nur die erwarteten Namen, flach). "" = gut, sonst der Grund; bei Fehler bleibt nichts Ausgepacktes liegen.
+static func unpack(pack: String, dir: String, zip: bool) -> String:
+	var want: Array = PACK_MEMBERS.get(platform_key(), [])
+	var got := {}
+	if zip:   # Art aus der Adresse: die geladene Datei heisst <Paket>.new
+		var z := ZIPReader.new()
+		if z.open(pack) != OK:
+			return "Paket nicht lesbar"
+		for n in z.get_files():
+			if not want.has(n):
+				z.close()
+				return "Paket enthaelt Fremdes: %s" % n
+			got[n] = z.read_file(n)
+		z.close()
+	else:
+		var stage := dir.path_join(".update_unpack")
+		DirAccess.make_dir_recursive_absolute(stage)
+		var listing := []
+		if OS.execute("tar", ["-tzf", pack], listing) != 0:
+			return "Paket nicht lesbar"
+		for n in str(listing[0] if listing.size() > 0 else "").split("\n", false):
+			if not want.has(n.strip_edges()):
+				return "Paket enthaelt Fremdes: %s" % n
+		if OS.execute("tar", ["-xzf", pack, "-C", stage]) != 0:
+			return "Paket nicht entpackbar"
+		for n in want:
+			var fp := stage.path_join(n)
+			if FileAccess.file_exists(fp):
+				got[n] = FileAccess.get_file_as_bytes(fp)
+				DirAccess.remove_absolute(fp)
+		DirAccess.remove_absolute(stage)
+	for n in want:
+		if not got.has(n):
+			return "Paket unvollstaendig: %s fehlt" % n
+	for n in want:
+		var out := dir.path_join(n + ".new")
+		var f := FileAccess.open(out, FileAccess.WRITE)
+		if f == null:
+			for m in want:
+				for q in [dir.path_join(m + ".new"), dir.path_join(m + ".new.sha256")]:
+					if FileAccess.file_exists(q):
+						DirAccess.remove_absolute(q)
+			return "kann %s nicht schreiben" % out.get_file()
+		f.store_buffer(got[n])
+		f.close()
+		var sc := FileAccess.open(out + ".sha256", FileAccess.WRITE)
+		sc.store_string(sha256_of(out) + "\n")
+		sc.close()
+	return ""
+
+## Laedt die Datei nach <Programm>.new (+ .new.sha256 fuer den Starter); ein Paket (T253) nach <Ordner>/<Paketname>.new, danach ausgepackt.
 func download() -> void:
 	if state != "available":
 		return
@@ -167,7 +226,7 @@ func download() -> void:
 	if not url_ok(url):
 		_st("error", "Download abgelehnt: Adresse nicht vom eigenen Repo")
 		return
-	_dl_path = target_path() + ".new"
+	_dl_path = (target_path().get_base_dir().path_join(url.get_file()) if is_pack(url) else target_path()) + ".new"
 	_http = HTTPRequest.new()
 	_http.download_file = _dl_path
 	_http.body_size_limit = int(f.get("size", 0)) + 1024 if int(f.get("size", 0)) > 0 else -1
@@ -243,6 +302,15 @@ func _on_downloaded(result: int, code: int, _h: PackedStringArray, _b: PackedByt
 	var have := sha256_of(_dl_path)
 	if have != str(f["sha256"]).to_lower():
 		_st("error", "Pruefsumme stimmt nicht - wird nicht ersetzt (.new bleibt liegen)")
+		return
+	if is_pack(str(f["url"])):
+		var why := unpack(_dl_path, target_path().get_base_dir(), str(f["url"]).ends_with(".zip"))
+		if why != "":
+			_st("error", "Update-Paket: %s - wird nicht ersetzt" % why)
+			return
+		DirAccess.remove_absolute(_dl_path)   # Paket geprueft und ausgepackt: die Einzeldateien .new tragen das Update
+		progress = 1.0
+		_st("ready", "Geladen - beim naechsten Start ersetzen (ueber %s)" % ("ProcWorld-Start.bat" if platform_key() == "windows" else "start.sh"))
 		return
 	var sc := FileAccess.open(_dl_path + ".sha256", FileAccess.WRITE)
 	if sc != null:

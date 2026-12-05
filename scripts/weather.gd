@@ -308,6 +308,7 @@ func _apply() -> void:
 		terrain_material.set_shader_parameter("snow_cover", snow_cover)
 	if grass_material != null:
 		grass_material.set_shader_parameter("snow_cover", snow_cover)
+		grass_material.set_shader_parameter("light", tod.daylight())   # T251: Halme nachts gedaempft (wie Silhouetten T205)
 	if tree_material != null:
 		tree_material.set_shader_parameter("snow_cover", snow_cover)
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null

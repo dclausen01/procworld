@@ -21,6 +21,14 @@ var _tex: TextureRect
 var _dot: Control
 var _center := Vector2.INF
 var _t := 0.0
+## T238: Mitspieler als kleiner Punkt in ihrer Farbe (ohne Namen), nur im Rahmen (am Rand angeschnitten), gedrosselt auf 10 Hz.
+var remote: RemotePlayers:
+	set(v):
+		remote = v
+		feed.remote = v
+var feed := RemotePlayers.MapFeed.new()
+const MATE_R := 3.0
+var mate_dots: Array[Dictionary] = []   ## im letzten Bild: [{id, px}] (Pruefstand)
 
 func _ready() -> void:
 	name = "Minimap"
@@ -41,6 +49,7 @@ func _ready() -> void:
 	add_child(_tex)
 	_dot = Control.new()
 	_dot.size = Vector2(SIZE, SIZE)
+	_dot.clip_contents = true   # T238: Mitspielerpunkte am Rand angeschnitten
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dot.draw.connect(_draw_dot)
 	add_child(_dot)
@@ -72,12 +81,25 @@ func _process(delta: float) -> void:
 	if not visible or player == null:
 		return
 	_t += delta
+	feed.tick(delta)
 	var here := Vector2(player.global_position.x, player.global_position.z)
 	if _center == Vector2.INF or _t >= REFRESH_S or here.distance_to(_center) >= MOVE_M:
 		refresh()
 	_dot.queue_redraw()
 
 func _draw_dot() -> void:
+	mate_dots.clear()
+	if _center != Vector2.INF:
+		for e in feed.list:
+			if not e["same"]:
+				continue
+			var wp: Vector2 = e["pos"]
+			var q: Vector2 = Vector2(SIZE, SIZE) * 0.5 + (wp - _center) * (SIZE / extent())
+			if q.x < -MATE_R or q.y < -MATE_R or q.x > SIZE + MATE_R or q.y > SIZE + MATE_R:
+				continue
+			_dot.draw_circle(q, MATE_R + 1.0, Color(0.05, 0.05, 0.05))
+			_dot.draw_circle(q, MATE_R, e["color"])
+			mate_dots.append({"id": e["id"], "px": q})
 	var p := player_px()
 	var red := Color(0.95, 0.15, 0.15)
 	var yaw := float(player.get("yaw")) if player != null else 0.0

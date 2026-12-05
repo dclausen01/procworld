@@ -1441,6 +1441,8 @@ func _setup_mp() -> void:
 	remote.name = "RemotePlayers"
 	remote.terrain = terrain
 	add_child(remote)
+	map_view.remote = remote   # T238: Mitspieler auf Karte und Minimap
+	minimap.remote = remote
 	chat = ChatBox.new()
 	chat.player = player
 	_hud_layer.add_child(chat)
