@@ -10483,3 +10483,51 @@ Beim ersten Release `b2921` aufgefallen:
 - Updater-Prüfstand: ZIP als `.new`, Entpacken ersetzt EXE **und** Starter, Prüfsummenfehler
   verhindert beides; Spielstand unverändert.
 - Gegenprobe am Stand `b2921`: Namen doppelt, Starter fehlen (0 `.bat` im Release).
+
+
+## T254 — Wächter bleibt an der Reviergrenze stehen, statt zurückzugehen (05.12.2026)
+
+Dennis: „**Die Gegner (z. B. Ruinenwächter) laufen noch nicht wieder zurück, wenn sie an ihrer
+Grenze sind, sie bleiben dort wie festgenagelt stehen.**"
+
+**Bestand (aus der Quelle):** `creatures.gd` kennt drei Rückwege:
+- `G_AGGRO_R = 40` m — Verfolgung nur im Umkreis der Ruine (`:72`),
+- `G_LEAVE_S = 20` s — so lange kein Spieler im Revier → zurück an den Posten, dort reglos (`:73`),
+- `T201` — an der Reviergrenze nicht stehen bleiben: steht der jagende Wächter höchstens
+  `G_EDGE` innerhalb der 40 m und ist kein Spieler im Revier, zieht er sich sofort mit
+  `G_RETREAT_X`-fachem Tempo zurück (`:81-87`), Treffer prallen dabei ab (`RETREAT_MSG`).
+- Seit **T224** gibt es zusätzlich `prov` („Treffer reizt", auch außerhalb der Reichweite) und
+  seit **T223** stoßen gebaute Module ab (`creatures.gd` prüft Wände, nicht nur Ruinen).
+
+**Vier Kandidaten, in dieser Reihenfolge zu messen (nicht raten):**
+1. `prov` überschreibt den Rückweg: Ein gereizter Wächter bleibt im Zustand „Suche/Prov",
+   die Rückkehr-Bedingung greift nicht, weil sie nur im Zustand `chase` geprüft wird.
+2. Er steht **genau auf** `G_AGGRO_R` (40 m) — die Bedingung „höchstens `G_EDGE` innerhalb"
+   trifft nicht mehr zu, und `G_LEAVE_S` wird nie erfüllt, weil der Spieler zwar nicht im
+   Revier, aber dauernd in Sicht ist.
+3. Er hängt **an einer Wand** fest (T223): Die Abstoßung schiebt ihn zurück, der Rückweg ist
+   blockiert, kein Ausweichen → „festgenagelt".
+4. Die Rückkehr endet an `PROV_LEASH = 0,5` m und der Zustand wechselt danach nicht auf `rest`
+   (bleibt sichtbar „wach", obwohl er stehen soll).
+
+**Soll:**
+- Wer die Reviergrenze erreicht und niemanden mehr im Revier hat, geht **innerhalb von 2 s
+  sichtbar zurück** und steht nach spätestens **25 s** wieder am Posten (**≤ 1 m** Abstand),
+  Zustand `rest`.
+- Ein **gereizter** Wächter (T224) verhält sich genauso — Reizung verlängert die Suche, hebt
+  aber die Rückkehr nicht auf.
+- Steht eine **Wand** im Weg, geht er **daran entlang** (kein Stehenbleiben), notfalls bis zur
+  Tor- oder Türöffnung; er bleibt nie länger als 3 s an derselben Stelle stehen, solange kein
+  Spieler in Sicht ist.
+- Koop: gleiches Verhalten auf dem Hub, alle Clients sehen dieselbe Rückkehr.
+
+**Abnahme** `tools/guard_retreat_check.gd` (+ Koop-Teil am Hub):
+- Wächter aus der Ruine herauslocken (Spieler 30 m), dann 45 m weggehen: nach **2 s** bewegt er
+  sich rückwärts, nach **25 s** ist er am Posten (± 1 m), Zustand `rest`, **0** Treffer nötig.
+- Variante mit `prov` (Pfeiltreffer aus 50 m): danach dieselbe Rückkehr, Zustand `rest` nach
+  **≤ 25 s**.
+- Variante mit Wand auf dem Rückweg (3 Module zwischen Wächter und Posten): er bleibt **nie**
+  länger als 3 s an derselben Stelle, kommt am Posten an oder steht an der Toröffnung.
+- Zähler im Prüfstand: Standzeit am Grenzpunkt (heute vermutlich dauerhaft) — neu **≤ 3 s**.
+- Gegenprobe am Stand b2921: Wächter steht nach 25 s **> 5 m** vom Posten entfernt und bewegt
+  sich **0 m** (die Prüfung ist rot).
