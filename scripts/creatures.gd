@@ -108,6 +108,16 @@ const PAUSE_MAX := 1.2
 const PAUSE_RING := 1.0
 const FEINT_R := 4.0              ## Wolf und Steinlaeufer: einmal je Begegnung bei 4 m 0,4 s stehen (Antaeuschen)
 const FEINT_S := 0.4
+## T312: Suchen an der letzten Sichtung, Rueckzug bei wenig Leben (gleiche Zahlen im Hub). Verliert eine jagende Kreatur den Spieler, laeuft sie zur
+## letzten Sichtung (ins Revier geholt, SEEK_IN m vor dem Rand) und sucht dort PROV_SEARCH_S lang (Weg und Suche wie T224). Unter FLEE_FRAC der Leben
+## flieht sie FLEE_S lang vom Spieler weg (Jagdtempo), geht heim und heilt REGEN_HP je REGEN_S bis voll. Waechter und Riese fliehen nicht.
+const SEEK_IN := 1.5
+const FLEE_FRAC := 0.25
+const FLEE_S := 8.0
+const REGEN_S := 10.0
+const REGEN_HP := 1.0
+const FLEE_KINDS := [&"", &"runner", &"wolf"]
+const SEEK_KINDS := [&"", &"runner", &"wolf", &"giant"]
 const G_SCALE := 1.3
 const GRID_NG := 41               ## Hub-Raster der Waechter: 41 x 41 Zellen a 2 m (der 40-m-Umkreis muss begehbar sein)
 ## T153: Schattenwolf (`kind` = &"wolf"): nur nachts (tags verborgen: nicht zu sehen, nicht zu treffen, kein Aggro). Verliert die Spur, wenn der Spieler
@@ -222,6 +232,7 @@ var _dmg_ts := {}           ## i -> Zeit (ms) der letzten cdamage-Meldung (kann 
 var _strike_pending := {}   ## i -> Sekunden seit Beginn des Schlags ohne cdamage (dann "daneben")
 var _bars: Array[MeshInstance3D] = []
 var _ppos := Vector3(INF, 0, INF)   ## Spielerposition des letzten advance (fuer die Lebensanzeige nach einem Treffer)
+var _ppos_prev := Vector3(INF, 0, INF)   ## T312: Spielerposition des vorigen advance (dort sah eine jagende Kreatur ihn zuletzt)
 var _sources: Array = []         ## Lichtquellen des letzten Bildes: [{pos: Vector3, r: float}]
 
 func setup(field: HeightField, veg: Vegetation = null, bld: Builder = null, ru: Ruins = null, vit: Vitals = null) -> void:
@@ -903,6 +914,7 @@ func _walk(cr: Dictionary, ang: float, dist: float, goal := Vector2(INF, INF)) -
 ## Zeit fortschreiben. `ppos` = Fusspunkt des Spielers (INF = kein Spieler), `sources` = Lichtquellen [{pos, r}].
 func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 	_sources = sources
+	_ppos_prev = _ppos
 	_ppos = ppos
 	fx_step(dt)
 	if hub_mode:
@@ -929,6 +941,10 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 		cr["cd"] = maxf(cr["cd"] - dt, 0.0)
 		var to_pl := Vector2(ppos.x - pos.x, ppos.z - pos.z)
 		var dist := to_pl.length() if is_finite(ppos.x) else 1e9
+		_regen(cr, dt)   # T312
+		_seek_check(cr)   # T312: im vorigen Schritt verloren -> zur letzten Sichtung
+		if _flee_step(cr, dt, ppos, dist, is_night):   # T312
+			continue
 		if is_guard(cr):
 			_guard_step(i_of(cr), cr, dt, ppos)   # T151 (vor dem Lichtausweichen: Waechter meiden kein Licht)
 			continue
@@ -1202,6 +1218,99 @@ static func _in_cone(cr: Dictionary, p: Vector3, r: float, deg: float) -> bool:
 	if d.length() < 0.001:
 		return true
 	return d.normalized().dot(Vector2(cos(float(cr["yaw"])), sin(float(cr["yaw"])))) >= cos(deg_to_rad(deg))
+
+## T312: so wenig Leben, dass sie flieht (<= FLEE_FRAC, genau 25 % zaehlt).
+static func low_hp(cr: Dictionary) -> bool:
+	return kind_of(cr) in FLEE_KINDS and float(cr["hp"]) > 0.0 and float(cr["hp"]) <= FLEE_FRAC * max_hp(cr) + 1e-6
+
+func _start_flee(cr: Dictionary, from: Vector3) -> void:
+	cr["state"] = &"flee"
+	cr["atk"] = &""
+	cr["flee"] = FLEE_S
+	cr["fx"] = from.x if is_finite(from.x) else float(cr["pos"].x) - cos(float(cr["yaw"]))
+	cr["fz"] = from.z if is_finite(from.x) else float(cr["pos"].z) - sin(float(cr["yaw"]))
+	cr["regen"] = true
+	cr["pause"] = 0.0
+	cr.erase("path")
+	_prov_clear(cr)
+
+## T312: nach einer Flucht 1 HP je 10 s bis voll, sobald sie nicht mehr flieht oder jagt.
+func _regen(cr: Dictionary, dt: float) -> void:
+	if not cr.get("regen", false) or cr["state"] in [&"flee", &"chase", &"dead"]:
+		return
+	cr["regen_t"] = float(cr.get("regen_t", 0.0)) + dt
+	while float(cr["regen_t"]) >= REGEN_S - 1e-6:
+		cr["regen_t"] = float(cr["regen_t"]) - REGEN_S
+		cr["hp"] = minf(float(cr["hp"]) + REGEN_HP, max_hp(cr))
+	if float(cr["hp"]) >= max_hp(cr) - 1e-6:
+		cr["regen"] = false
+		cr["regen_t"] = 0.0
+
+## T312: Flucht und Heimweg danach. Sieht sie mit wenig Leben den Spieler (Sichtweite), flieht sie erneut statt anzugreifen. true = erledigt.
+func _flee_step(cr: Dictionary, dt: float, ppos: Vector3, dist: float, is_night: bool) -> bool:
+	if not (kind_of(cr) in FLEE_KINDS) or cr["state"] in [&"dead", &"hidden", &"stun"] or (is_wolf(cr) and not is_night):
+		return false
+	var k := kind_of(cr)
+	if cr["state"] != &"flee" and low_hp(cr) and is_finite(ppos.x):
+		var sight: float = W_SIGHT if k == &"wolf" else ((R_SIGHT_NIGHT if is_night else R_SIGHT_DAY) if k == &"runner" else (SIGHT_NIGHT if is_night else SIGHT_DAY))
+		if dist < sight:
+			_start_flee(cr, ppos)
+	var pos: Vector3 = cr["pos"]
+	if cr["state"] == &"flee":
+		if is_finite(ppos.x):   # vor dem Spieler weg (die Bedrohung wandert mit)
+			cr["fx"] = ppos.x
+			cr["fz"] = ppos.z
+		var ang := atan2(pos.z - float(cr["fz"]), pos.x - float(cr["fx"]))
+		var spd: float = W_SPEED if k == &"wolf" else ((R_SPEED_NIGHT if is_night else R_SPEED_DAY) if k == &"runner" else (SPEED_CHASE_NIGHT if is_night else SPEED_CHASE_DAY))
+		for off in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]:
+			if _walk(cr, ang + off, spd * dt):
+				break
+		cr["flee"] = float(cr["flee"]) - dt
+		if float(cr["flee"]) <= 1e-6:
+			cr["state"] = &"return"
+			cr["flee"] = 0.0
+		return true
+	if cr["state"] == &"return" and cr.get("regen", false) and k == &"":   # Nachtkreatur kennt sonst kein "return": heim, dann ruhen
+		var home: Vector3 = cr["home"]
+		var to_home := Vector2(home.x - pos.x, home.z - pos.z)
+		if to_home.length() < 2.0:
+			cr["state"] = &"rest"
+			cr["t"] = 2.0
+		else:
+			_walk(cr, atan2(to_home.y, to_home.x), (SPEED_NIGHT if is_night else SPEED_DAY) * dt, Vector2(home.x, home.z))
+		return true
+	return false
+
+## T312: Jagt sie (ohne Reiz), sah sie den Spieler im vorigen Schritt: Stelle merken. Hat sie ihn im vorigen Schritt verloren (Sicht; nicht Wolf im
+## Wasser, nicht Steinlaeufer auf glattem Boden), geht sie zur letzten Sichtung (ins Revier geholt) und sucht dort - ueber den Weg des Reizes (T224).
+func _seek_check(cr: Dictionary) -> void:
+	if not (kind_of(cr) in SEEK_KINDS):
+		return
+	var chasing: bool = cr["state"] == &"chase" and not cr.has("prov")
+	var was: bool = cr.get("ch", false)
+	cr["ch"] = chasing
+	if chasing:
+		if is_finite(_ppos_prev.x):
+			cr["last_seen"] = Vector2(_ppos_prev.x, _ppos_prev.z)
+		return
+	if not was or cr["state"] in [&"dead", &"flee", &"stun", &"hidden"] or not cr.has("last_seen") or cr.has("prov"):
+		return
+	if (is_wolf(cr) or is_runner(cr)) and cr["state"] == &"return":
+		return   # T153: Spur im Wasser weg / T150: auf glattem Boden verloren - bleibt wie bisher
+	var home: Vector3 = cr["home"]
+	var ls: Vector2 = cr["last_seen"]
+	var off := ls - Vector2(home.x, home.z)
+	var r := revier_r(cr) - SEEK_IN
+	if off.length() > r:
+		ls = Vector2(home.x, home.z) + off.normalized() * r
+	cr.erase("last_seen")
+	cr["prov"] = ls
+	cr["prov_s"] = -1.0
+	cr["prov_block"] = 0.0
+	cr["prov_moved"] = 0.0
+	cr.erase("path")
+	cr["state"] = &"chase"
+	cr["ch"] = false
 
 ## T311: deterministische Zahl 0..1 aus Index und Zaehler (gleiche Formel in creature_sim.arc_h01).
 static func arc_h01(i: int, n: int) -> float:
@@ -1583,6 +1692,8 @@ func _revive(cr: Dictionary) -> void:
 	cr["t"] = 2.0
 	cr["cd"] = 1.0
 	_prov_clear(cr)
+	for key in ["flee", "regen", "regen_t", "last_seen", "ch"]:   # T312
+		cr.erase(key)
 
 ## Alle Kreaturen beruhigen (nach Ohnmacht).
 func calm() -> void:
@@ -1591,6 +1702,8 @@ func calm() -> void:
 		g["away"] = 0.0
 	for cr in list:
 		_prov_clear(cr)   # T224
+		cr.erase("ch")   # T312: beruhigt - keine Suche nach der letzten Sichtung
+		cr.erase("last_seen")
 		if is_guard(cr):
 			if cr["state"] != &"dead" and cr["state"] != &"dormant":
 				cr["state"] = &"return"
@@ -1631,6 +1744,13 @@ func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: boo
 		hit_landed.emit(i, true, cr["pos"])
 		return true
 	if is_giant(cr) and cr["atk"] == &"throw":   # T161: ein Treffer unterbricht den Felswurf nicht
+		_sync()
+		_update_bars(_ppos)
+		hit_landed.emit(i, false, cr["pos"])
+		return false
+	if cr["state"] == &"flee" or low_hp(cr):   # T312: flieht (weiter) - kein Betaeuben, kein Reiz, kein Gegenangriff
+		if cr["state"] != &"flee":
+			_start_flee(cr, from)
 		_sync()
 		_update_bars(_ppos)
 		hit_landed.emit(i, false, cr["pos"])
@@ -1730,7 +1850,7 @@ func provoke(i: int, from: Vector3) -> void:
 
 func _prov_set(cr: Dictionary, goal: Vector2) -> void:
 	var st: StringName = cr["state"]
-	if st == &"dead" or st == &"hidden" or st == &"dormant" or st == &"retreat":
+	if st == &"dead" or st == &"hidden" or st == &"dormant" or st == &"retreat" or st == &"flee":   # T312: wer flieht, laesst sich nicht reizen
 		return
 	cr["prov"] = goal
 	cr["prov_s"] = -1.0       # unterwegs (>= 0: Restzeit der Suche)

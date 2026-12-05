@@ -10572,3 +10572,17 @@ Ticket: `docs/TICKETS.md` auf dem Branch des Zukunftsplans (PR #12, Etappe 2).
 - Wolf „≥ 1,4 s": Das besteht auch der alte Stand (1,64 s). Geprüft wird ≥ 2,2 s im Messstand.
 - „Koop: zwei Clients sehen denselben Bogen (< 0,3 m)": Im Koop rechnet nur der Hub, die Clients zeigen seinen Stand. Abgedeckt durch `creature_walls_check` Koop (≤ 0,05 m) und die Formelgleichheit `arc_h01`. Beim ersten Lauf zeigte diese Prüfung 0,74 m, weil Wächter hinter einer Wand endlos kreisten. Daher kommt die Wand-Regel oben.
 - Kreis-Messung „direkte Linie" abseits des Revierrands, wie in T310 vorgeschlagen.
+
+### T312 — erledigt (05.12.2026, Claude-Projekt-Thread, Branch `claude/project-thread-6olikv`, Hub `3f0ea7b`)
+Ticket: `docs/TICKETS.md` auf dem Branch des Zukunftsplans (PR #12, Etappe 2).
+**Umsetzung (Hub und Client gleich):**
+- **Letzte Sichtung:** Solange eine Kreatur ohne Reiz jagt, merkt sie sich die Stelle des Spielers. Verliert sie ihn, nutzt sie den Weg des Reizes (T224): Sie läuft zur Stelle und sucht dort `PROV_SEARCH_S` = 8 s, dann geht sie heim. Liegt die Stelle außerhalb des Reviers, wird sie 1,5 m vor den Rand geholt (`SEEK_IN`), weil die Leine (T224) sonst sofort aufgibt. Ausnahmen: Wolf mit Spur im Wasser (T153) und Steinläufer auf glattem Boden (T150) geben weiter auf, und der Wächter sucht nicht (T254: draußen geht er heim).
+- **Rückzug:** Bei höchstens 25 % Leben (genau 25 % zählt) fliehen Nachtkreatur, Steinläufer und Wolf 8 s im Jagdtempo vom Spieler weg (Zustand `flee`), gehen dann heim und heilen 1 Leben je 10 s bis voll. Das Heilen läuft auch ohne Spieler in der Nähe. Sieht eine angeschlagene Kreatur den Spieler wieder, flieht sie erneut statt anzugreifen. Auf der Flucht getroffen: kein Betäuben, kein Reiz, sie flieht weiter. Wächter und Riese fliehen nicht.
+**Abnahme** `procworld-server/tools/ai_retreat_test.py` rc=0 und `tools/retreat_seek_check.sh` rc=0 (Client, Seed 1337, klein, Nacht):
+- Sichtverlust: Der Spieler weicht seitlich aus und ist dann weg (Sprung auf 58 m). Hub **20 von 20**, Client **8 von 8** erreichen die letzte Sichtung (≤ 2 m, Weg dorthin 10,1 bzw. 8,5 m) und suchen **8,0 s**.
+- 1 von 6 Leben: Flucht, nach 8 s **18,0 m** vom Spieler entfernt, nach 60 s wieder **6** Leben (Hub und Client).
+- Grenzfall Steinläufer: **2,5** von 10 flieht, **3** nicht. Wächter und Riese auf 1 Leben fliehen nicht. Wolf auf der Flucht von einem Pfeil getroffen: flieht weiter, 0 Angriffe.
+- Gegenprobe Wolf im tiefen Wasser: Spur weg (`return`), keine Suche.
+- Gegenprobe alter Stand: Hub **7 FAIL** (0 von 20 an der Sichtung, auf 1 Leben betäubt statt Flucht), Client **6 FAIL**.
+- `tools/test.sh` TESTS OK; `guard_*`, `arc_pause_check`, `windup_check`, `hearts_check`, `creature_walls_check` rc=0; `arrow_aggro_check` rc=0 nach einer Anpassung: Zwei volle Pfeile bringen den Wolf auf 2 von 8 = 25 % und lassen ihn fliehen, deshalb füllt die Prüfung vor dem zweiten Schuss auf (es geht dort nur ums Erfrischen). `dodge_check` Koop wie vorher 7 FAIL.
+**Abweichungen vom Ticket:** „Sichtverlust hinter einer Wand" lässt sich nicht prüfen, weil die Kreaturen keine Sichtlinie kennen, nur Abstände (`SIGHT_*`, `LOSE`). Geprüft wird der Sichtverlust über den Abstand (Sprung des Spielers). Dass die Stelle ins Revier geholt wird, ist eine Ergänzung (siehe oben). Der Messstand T310 zeigt die Suche für Nachtkreatur und Steinläufer nicht, weil die Sichtung dort außerhalb des Reviers liegt. Beim Wolf (Revier 40 m) sind es jetzt **20 von 20** (alt 0).
