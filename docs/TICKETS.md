@@ -10558,24 +10558,42 @@ Gelände (geglättete Normalen) und Himmel sind bereits weich — die Kanten kom
 
 **Kosten:** Dreiecke je Netz vorher → nachher: Pony 324 → 2628, Reh 312 → 984, Hase 132 → 708,
 Nachtgestalt 96 → 672, Läufer 132 → 996, Wächter 180 → 1428, Wolf 192 → 1152, Riese 144 → 1104,
-Baum 56/66 → 368/536, Busch 48/36 → 216, Fels 42/30 → 120. Draw-Calls unverändert (MultiMesh).
+Baum 56/66 → 224/324, Busch 48/36 → 80, Fels 42/30 → 48. Draw-Calls unverändert (MultiMesh).
+Erste Fassung (Baum 368/536, Busch 216, Fels 120, 12 Seiten) kostete im Spielszenen-Test (Seed 1337, 575 Bäume,
+3306 Felsen, 1879 Büsche) +17 % Bildzeit allein durch die Pflanzen; Busch und Fels haben daher 8 Seiten
+(`SMALL_SIDES`), Tannen 10 Seiten und 7 Profilpunkte.
 
 **Abnahme** `tools/round_shapes_check.sh` (kopflos, Geometrie aus den echten Netzen):
 - Rundheit: je Figur/Tier ≥ 40 % nicht achsparallele Normalen (gemessen 59–83 %).
-- Pflanzen: oberste Kronenstufe ≥ 12 Richtungen (12/13), Busch ≥ 12 (13), Fels ≥ 10 (10).
+- Pflanzen: oberste Kronenstufe ≥ 10 Richtungen (11/11, Kegel 8); Busch gewölbt ≥ 6 Normalen-Höhen (7),
+  Fels ≥ 5 (5, Kegel 4). Budget Baum ≤ 350, Busch ≤ 100, Fels ≤ 60 Dreiecke.
 - Hülle: jede Figur bleibt in der Hülle der alten Quader (+1 mm), höchstens 6 cm niedriger
   (Riese −3,2 cm, sonst ≤ 1,1 cm). Baumhöhe und Kronenradius ± 0,05 m.
 - Geschlossen: jede Kante genau zweimal, einheitliche Wicklung, Volumen negativ (wie die alten
   Netze). Grenzfälle: dünner gedrehter Kasten 0,05 × 0,8 × 1,2 m bleibt Quader (12 Dreiecke);
   flacher, doppelt gedrehter Kasten 0,08 × 2 × 2 m geschlossen, Volumen ≥ 95 % des Quaders.
 - Budget: je Netz ≤ 3000 Dreiecke (Pony Körper + Kopf 2628).
-- Gegenprobe `ROUND_OFF=1` (Formen vor T255): **18 FAIL** (Rundheit 0–26 %, Busch 6–8 Seiten).
+- Gegenprobe `ROUND_OFF=1` (Formen vor T255): **18 FAIL** (Rundheit 0–26 %, Kegel 4 Normalen-Höhen).
 - Angepasst: `tools/pony_flicker_check.gd` misst die Hülle (24 Ecken je Quader) auf den Quadern
   (`round_boxes = false` nur für die Messung) — `FLICKER_STRICT=1` lokal und mit Hub grün.
   `tests/run_tests.gd` `_test_variety` (T85) prüft die Normalen-Glättung an den Kegelbäumen
   (`round_shapes = false`), die runden Bäume prüft `round_shapes_check`.
 - Bildpaare: `godot … -- --render <ordner> --only rund` (`scripts/render_round.gd`), mit
-  `--formen-alt` die aufgestellten Reihen in alter Form.
+  `--formen-alt` die aufgestellten Reihen in alter Form. `docs/preview.png` (README) neu aus dieser Serie.
+
+**Offen für die Prüfung (Hermes):** `tools/animals_check.sh` (T168, Vergleich mit Stand 5005fe5) ist rot:
+- Pixel: Pony +2 % statt ≥ +15 %, Reh +5 % (master: je +15 %). Ursache: die gerundeten Ecken nehmen
+  Silhouettenfläche weg (Pony 65241 → 57738 Pixel, −11,5 %), die Teile und Maße sind gleich.
+  Vorschlag: T168-Kriterium auf „Teile/Hülle" umstellen oder Rundung je Tier kleiner — Entscheidung Dennis.
+- Bildzeit: +11,4 % gegen 5005fe5 (Grenze +10 %; master −6,1 %). Unter llvmpipe streut die Messung
+  stark (gleicher Stand 607–636 ms). Echte GPUs: Dreiecke je Bild ≈ +0,6 Mio., Draw-Calls gleich.
+  Falls nötig: Abstands-LOD (ferne Tiere als Quader) als Folgeticket T257.
+- Auch auf master rot (nicht durch T255/T256, gleiche FAIL-Zeilen): `silhouette_night_check` (700 m: 7017
+  Pixel), `weather_check` (Regen-Pixel 0,32 %, Helligkeit 104 %), `texture_check` (Faktor 1,22).
+- Grün: `tools/test.sh` (TESTS OK), `round_shapes_check`, `soft_light_check`, `pony_flicker_check`
+  (FLICKER_STRICT=1, lokal + Hub), `size_check`, `variety_check`, `flowers_snow_check`,
+  `snow_patch_check`, `lowgpu_check`, `beast_check`, `boat_mast_check`, `windup_check`,
+  `rain_cover_check`, `lights_check`. Kein Hub-Anteil (procworld-server unverändert).
 
 
 ## T256 — Weicheres Licht (05.12.2026)
@@ -10591,14 +10609,12 @@ Schatten unter den Figuren fast schwarzblau: Sonne/Schatten-Helligkeit **3,34**.
 - SSAO: Radius 2,2 m, Stärke 2,4, Verlauf 1,2, Detail 0,3 (weiche Kontaktschatten unter Tieren,
   Bäumen und an Wänden).
 - Umgebungslicht × 1,15 (`Graphics.ambient_k()` in `TimeOfDay`).
-- Glow (Soft Light, Schwelle 1,1, Stärke 0,35): nur echte Lichter leuchten nach. Im Preset
-  „Sparsam" (T235) aus.
+- Kein Glow: probiert, kostete Bildzeit (+7 % mit Glow, ohne +0,6 %) ohne sichtbaren Gewinn am Tag.
 - Der Sonnenwinkel (`SUN_DISC_DEG`) bleibt — er bestimmt auch die Sonnenscheibe am Himmel.
 
-**Abnahme** `tools/soft_light_check.sh` (Render, gleiche Gegner-Reihe mittags, altes gegen neues
+**Abnahme** `tools/soft_light_check.sh` (Render, `--only licht`, gleiche Gegner-Reihe mittags, altes gegen neues
 Licht):
 - Sonne/Schatten-Verhältnis sinkt um ≥ 25 % (gemessen 3,34 → 2,23, −33 %).
 - Bildmittel bleibt ± 5 % (0,466 → 0,468, +0,4 %).
 - Grenzfall: Schatten bleiben sichtbar, Verhältnis ≥ 1,6 (2,23).
-- Preset Sparsam: Glow aus.
 - Gegenprobe `LICHT_ALT=1` (beide Bilder mit Licht vor T256): **rot** (0 % weicher).
