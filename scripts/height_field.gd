@@ -695,6 +695,9 @@ func _biome_color(h: float, slope: float, m: float) -> Color:
 	if slope > 0.34:
 		c = c.lerp(Color(0.40, 0.37, 0.34), clampf((slope - 0.34) * 1.8, 0.0, 1.0))
 	if h > 165.0:
-		c = c.lerp(Color(0.93, 0.95, 0.98), smoothstep(165.0, 195.0, h))
+		var cap := Color(0.93, 0.95, 0.98)
+		if config != null and not IslandClimate.params(config.island_type)["cap"]:
+			cap = IslandClimate.params(config.island_type)["rock"]   # T301: Tropen/Vulkan ohne Gipfelschnee
+		c = c.lerp(cap, smoothstep(165.0, 195.0, h))
 	# Sand am Wasser macht seit T25 der Gelaende-Shader (shaders/terrain.gdshader).
 	return c

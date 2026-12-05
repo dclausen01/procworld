@@ -185,6 +185,7 @@ func _update_silhouettes(p: Vector2) -> void:
 				s["tris"] = Silhouette.triangles(s["arr"])
 				var n := Silhouette.make_node(s["arr"])
 				n.name = "Silhouette_" + key
+				(n.material_override as ShaderMaterial).set_shader_parameter("far_col", IslandClimate.params(island_type(ij))["sil"])   # T301
 				add_child(n)
 				s["node"] = n
 				s["arr"] = []
@@ -310,6 +311,7 @@ func _start_prebuild(ij: Vector2i) -> void:
 		_drop_prebuild()
 	var cfg: WorldConfig = world.config.duplicate()   # Kopie im Hauptthread: der Thread liest nichts von der laufenden Welt
 	cfg.world_seed = segment_seed(base_seed, ij.x, ij.y)
+	cfg.island_type = island_type(ij)   # T301
 	var e := {"ij": ij, "parts": {}, "attached": false, "t0": Time.get_ticks_msec()}
 	var w := world
 	var k := key_of(ij)

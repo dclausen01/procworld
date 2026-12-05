@@ -113,7 +113,7 @@ prägt jeder Typ Farbe, Stärke und Spezialisierung aller Gegner (Abschnitt 5.1b
 | Schneegrenze Basis | 120 m | 165 m | aus | aus | `seasons.gd:13` |
 | Winterabsenkung | 100 m (→ 20 m im Winter) | 100 m | 0 | 0 | `seasons.gd:14` |
 | Regen/Schnee-Gewicht | Schnee ×2 | wie heute | Regen ×1,5, kein Schnee | trocken ×0,3 | `weather.gd` |
-| Temperatur-Versatz (für Abschnitt 6, B) | −8 °C | 0 | +10 °C | +6 °C | neu |
+| Temperatur-Versatz (Regen oder Schnee, später Abschnitt 6, B) | −11 °C (Fels −3) | 0 | +10 °C | +6 °C | neu (T301) |
 | Farbton-Offset je Segment | ±8°, Sättigung ±6 % (T188 Stufe 2) | | | | neu |
 
 ---

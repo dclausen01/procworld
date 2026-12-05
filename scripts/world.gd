@@ -130,6 +130,8 @@ func _ready() -> void:
 ## T174: Inhalt eines Segments: Hoehenfeld (Kacheln), Aufdeckung, Seen, Ruinen, Vegetation, Blumen. Das Meer (Wasserflaeche) gehoert keinem Segment.
 ## `cfg` traegt den Seed des Segments (Heimat: die Weltkonfiguration selbst).
 func _build_segment(cfg: WorldConfig) -> void:
+	if segments != null:
+		cfg.island_type = segments.island_type(segments.cur)   # T301
 	terrain = HeightField.new()
 	terrain.name = "HeightField"
 	add_child(terrain)
@@ -588,6 +590,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	_lap("gipfel")
 	weather.terrain_material = terrain.terrain_material
 	weather.grass_material = vegetation.grass_material
+	weather.set_island(segments.island_type(segments.cur), seg_seed)   # T301
 	weather.tree_material = vegetation.tree_material
 	weather.flowers = flowers
 	weather.cover_ruins = ruins
