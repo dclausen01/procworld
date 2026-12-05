@@ -10531,3 +10531,578 @@ Grenze sind, sie bleiben dort wie festgenagelt stehen.**"
 - Zähler im Prüfstand: Standzeit am Grenzpunkt (heute vermutlich dauerhaft) — neu **≤ 3 s**.
 - Gegenprobe am Stand b2921: Wächter steht nach 25 s **> 5 m** vom Posten entfernt und bewegt
   sich **0 m** (die Prüfung ist rot).
+
+
+# M40 — Zukunftsplan: Inseltypen, Baumarten, Gegner (Entwurf 05.12.2026, noch nicht bauen)
+
+Dennis (05.12.2026): „… die ganzen Ideen für die Zukunft (verschiedene Inseltypen,
+Baumtypen usw., neue Gegner …) konkretisiert und geplant."
+
+Herleitung, Tabellen, Abhängigkeiten und Reihenfolge stehen in **`docs/plan-zukunft.md`**.
+Hier stehen nur die Tickets. **Nummernkreis T300–T349** ist für diesen Plan reserviert
+(parallel geschriebene Tickets laufen ab T255 weiter). **Keines dieser Tickets ist
+freigegeben** — Dennis gibt etappenweise frei (`plan-zukunft.md` Abschnitt 7 und 8).
+Wo ein Ticket auf ein offenes Ticket aufbaut (T239, T241, T247, T248), steht das unter
+**Voraussetzung**; vorher nicht beginnen.
+
+## T300 — Inseltyp je Segment aus dem Seed (Etappe 1, Plan 05.12.2026)
+
+**Voraussetzung:** T248 (Versionsschlüssel `coast` im `gen`).
+
+**Bestand (aus der Quelle):** Segmente −2..+2 (`segments.gd:21`, 25 Stück), Seed je Segment
+`splitmix64(base,i,j)`. Kein Segment weiß, welches Klima es hat; `height_field.gd:689`
+färbt nur nach Höhe, Feuchte und Neigung. T188 Stufe 1 schlug „Klima je Segment" vor
+(30/50/20) — dieses Ticket ersetzt T188b Stufe 1.
+
+**Soll:**
+- Eine reine Funktion `island_type(base_seed, i, j)` liefert einen von sieben Typen:
+  `heimat | mischwald | nord | tropen | fels | moor | vulkan` (Tabelle `plan-zukunft.md` 3.1).
+- Fest: (0,0) = `heimat`, (1,0) = `mischwald` (Pläne aus T198 bleiben gültig).
+- **Ring 1** (Chebyshev 1, ohne (1,0)): mindestens je **ein** `nord`, `tropen`, `fels`;
+  Rest gewichtet 40/20/20/10/10 (Mischwald/Nord/Tropen/Fels/Moor).
+- **Ring 2:** gewichtet 20/20/20/15/15/10 (… /Vulkan), **genau ein** `vulkan` je Welt.
+- Pflichttypen gehen an die Segmente mit dem kleinsten Hash, danach Gewichtung.
+- Der Typ steht im `gen` unter `islands` mit Versionsschlüssel (z. B. `"types1"`). Fehlt
+  der Schlüssel (alte Welt), sind alle Segmente `heimat` wie heute.
+- Der Hub kennt dieselbe Funktion (Python, gleiche Zahlen), weil T331–T335 Gegner je Typ
+  setzen.
+- Sichtbar wird in diesem Ticket **nur** der Name: Karte (M) zeigt beim Überfahren einer
+  entdeckten Insel „Nordinsel" usw.
+
+**Abnahme** `tools/island_type_check.gd` + `procworld-server/tools/island_type_test.py`:
+- 200 Seeds: (0,0) immer `heimat`, (1,0) immer `mischwald`; Ring 1 enthält in **200 von 200**
+  Fällen je mindestens einen `nord`, `tropen`, `fels`; genau **1** `vulkan` je Seed, immer in
+  Ring 2, nie in Ring 1.
+- Verteilung über 200 Seeds × 16 Ring-2-Segmente (ohne Pflicht-Vulkan) im Band der Gewichte
+  **± 4 Prozentpunkte**.
+- Determinismus: gleicher Seed → gleiche 25 Typen in zwei Läufen und in GDScript und Python
+  (**0** Abweichungen über 200 Seeds).
+- Alte Welt ohne `islands`: alle 25 Segmente `heimat`, Terrain-Hash unverändert.
+- Grenzfall, den die Formel nicht vorgibt: Seed, bei dem der kleinste Hash von Ring 1 auf
+  (1,0) fällt — die Pflichttypen landen trotzdem in Ring 1 (Seed im Prüfstand suchen und
+  festhalten).
+- Gegenprobe am Stand 2921: Funktion fehlt, Karte zeigt keinen Inselnamen.
+
+
+## T301 — Klima-Parameter: Farben, Schneegrenze, Wetter je Inseltyp (Etappe 1)
+
+**Voraussetzung:** T300.
+
+**Bestand:** Grasfarbe `height_field.gd:690`, Schneegrenze `seasons.gd:13` (165 m) mit
+Winterabsenkung `seasons.gd:14` (100 m), Sand im `terrain.gdshader`, Wetter in `weather.gd`.
+Alles global, überall gleich.
+
+**Soll (Zahlen aus `plan-zukunft.md` 3.3):**
+- Grasfarbe, Sandfarbe und -breite, Schneegrenze, Winterabsenkung und Wetterhäufigkeit
+  kommen aus einer Tabelle je Klima (nordisch / gemäßigt / tropisch / heiß).
+- Zusätzlich je Segment ein Farbton-Versatz **±8°** und Sättigung **±6 %** auf Vegetation und
+  Stein (T188 Stufe 2), aus dem Segment-Seed.
+- `heimat` und `mischwald` bleiben **pixelgleich** zu heute (Versatz 0).
+- Silhouetten der Nachbarinseln (`segments.gd:41`) bekommen den Grundton ihres Typs, damit
+  man eine Tropeninsel schon von Weitem erkennt.
+
+**Abnahme** `tools/climate_check.gd` + Renders `120_nord`, `121_tropen`, `122_vulkan`:
+- Schneegrenze (`snow_line()`): Nord Sommer **120 m**, Wintertiefpunkt **20 m** (120 − 100);
+  Heimat unverändert 165 / 65 m. Grenzfall: am Wintertiefpunkt liegt auf der Nordinsel
+  **kein** Schnee am Strand (0 Schneepixel unter 15 m), aber ab 25 m. Tropen: kein
+  Schneepixel im ganzen Jahr (12 Stichtage).
+- Mittlere Farbdifferenz Gras Heimat ↔ Nord / Tropen / Vulkan je **≥ 8 %** und **≤ 25 %**
+  (ΔE im Render, gleiche Uhrzeit, gleicher Blick).
+- Heimat: Render-Hash gleich dem Stand 2921 (**0** abweichende Pixel über 1 % Toleranz).
+- Wetter: über 12 Spieltage (Zeitraffer im Prüfstand) Schneestunden Nord **≥ 1,8×** Heimat,
+  Tropen **0**.
+- Silhouette einer Tropeninsel aus 3 500 m: Farbton im Band Tropen-Grundton **± 10°**.
+- Gegenprobe am Stand 2921: Nord-Segment hat Schneegrenze 165 m, Farbdifferenz **< 2 %**.
+
+
+## T302 — Laubbäume: Eiche, Birke, Buche (Etappe 1)
+
+**Voraussetzung:** T300.
+
+**Bestand:** Ein Nadelbaum in zwei Fassungen (`vegetation.gd:602`, `VARIANTS := 2`),
+Kollisionsradius `TRUNK_RADIUS 0.35` (`vegetation.gd:17`), Ernte 3 Holz (`gathering.gd:22`).
+
+**Soll (Maße aus `plan-zukunft.md` 4):**
+- Drei neue Arten aus Primitiven: **Eiche** (Krone aus 4 Kugeln, 8–11 m, Stamm 0,45, Ernte
+  **4 Holz**), **Birke** (weißer Stamm, ovale Krone, 8–10 m, Stamm 0,22, Ernte 2 Holz +
+  1 Faser), **Buche** (hohe ovale Krone, 11–14 m, Stamm 0,38, Ernte 3 Holz).
+- Kronen aus abgeflachten Ikosphären (Unterteilung 1, ≤ 80 Dreiecke je Kugel), Farben als
+  Vertexfarbe wie heute.
+- Anteile je Inseltyp aus der Tabelle 3.1; **höchstens vier Arten je Insel**, je Art ein
+  MultiMesh je Kachel.
+- Kollision und Ernte je Art (Stammradius aus der Tabelle, nicht pauschal 0,35).
+- `heimat` bekommt Eiche 25 % und Birke 15 % **nur bei neuen Welten** (Schlüssel aus T300),
+  alte Welten behalten ihre Bäume.
+
+**Abnahme** `tools/tree_species_check.gd` + Render `123_mischwald`:
+- Zählung in einem Mischwald-Segment: Anteile Eiche/Buche/Birke/Fichte **40/30/15/15 ± 4**.
+- Ernte: Eiche gibt **4** Holz, Birke **2 Holz + 1 Faser**, Buche **3** — Inventar vor/nach.
+- Kollision: kleinster Abstand Spielermitte ↔ Stammmitte beim Anlaufen = Spielerradius
+  **+ 0,45 m ± 0,02** bei der Eiche und **+ 0,22 m** bei der Birke (nicht pauschal + 0,35).
+- Bildzeit: Codeanteil einer Kachel mit 4 Arten **≤ 1,3×** einer Kachel mit 2 Arten
+  (Vorher/Nachher-Verhältnis, llvmpipe).
+- Dreiecke je Eiche **≤ 400**, je Birke **≤ 250**.
+- Alte Welt (ohne `islands`): **0** Laubbäume.
+- Gegenprobe am Stand 2921: **0** Laubbäume, Eiche-Ernte nicht vorhanden.
+
+
+## T303 — Nord-, Tropen- und Sonderbäume (Etappe 1)
+
+**Voraussetzung:** T302 (MultiMesh je Art steht).
+
+**Soll:** Kiefer, Weide, Palme, Mangrove, Bambus, Baumfarn, Totbaum nach Tabelle
+`plan-zukunft.md` 4. Besonderheiten:
+- **Mangrove** wächst nur im Flachwasser **0–0,5 m** tief (sonst nirgends Bäume im Wasser),
+  **Weide** nur bis **8 m** vom Ufer.
+- **Palme**: gebogener Stamm aus 6 Segmenten; Ernte 2 Holz + **1 Kokosnuss** (neues Material).
+- **Bambus**: Horst aus 5–9 Halmen, Kollision als Kreis 0,6 m, Ernte **3 Bambus** (neues
+  Material).
+- **Kiefer**: jede dritte Ernte an derselben Kiefer gibt zusätzlich **1 Harz**.
+- **Baumfarn** ist Unterwuchs: kein Holz, 2 Faser, keine Kollision.
+
+**Abnahme** `tools/tree_species2_check.gd` + Renders `124_tropen_strand`, `125_moor`:
+- Mangroven: **100 %** stehen in Wassertiefe 0–0,5 m (Messung über `HeightField.height`),
+  **0** an Land oder tiefer.
+- Weiden: **100 %** ≤ 8 m vom Ufer.
+- Palme: Ernte gibt 2 Holz + 1 Kokosnuss; Bambus 3 Bambus; Kiefer: 3 Ernten → genau **1** Harz,
+  2 Ernten → **0**.
+- Tropeninsel: **0** Nadelbäume; Nordinsel: **0** Palmen.
+- Neue Materialien überleben Speichern/Laden.
+- Gegenprobe am Stand 2921: keine Palme, Material `bambus` unbekannt.
+
+
+## T304 — Laub im Jahreslauf (Etappe 1)
+
+**Voraussetzung:** T302.
+
+**Bestand:** Jahr 12 Tage, Jahreszeit 3 Tage (T147, `seasons.gd`). Blumen und Schnee folgen
+der Jahreszeit (T200), Bäume nicht.
+
+**Soll:** Laubbäume (Eiche, Birke, Buche, Weide) zeigen die Jahreszeit über eine
+Instanzfarbe im Baum-Shader: Frühjahr hellgrün, Sommer satt, Herbst Laubfarbe der Art
+(Birke gelb, Eiche braun-orange, Buche kupfer), **Winter kahl** (Krone unsichtbar, Äste als
+3 dünne Zylinder bleiben). Übergang über **0,5 Spieltage** weich, **kein** Neuaufbau der
+Kacheln. Nadelbäume und Palmen bleiben immergrün.
+
+**Abnahme** `tools/foliage_season_check.gd` + Render `126_herbstwald`:
+- An den vier Jahreszeit-Mitten (`Seasons.mid(i)`): Kronenfarbe einer Birke im Band ihrer
+  Soll-Farbe **± 8 %**; Winter: **0** Kronenpixel an einer Prüfstelle, Astpixel **> 0**.
+- Wechsel Herbst → Winter: Bildzeit-Spitze **≤ 1,1×** des Mittels (kein Kachel-Neubau;
+  Zähler der Kachelaufbauten im Übergang = **0**).
+- Fichte im Winter unverändert grün (Farbdifferenz **< 2 %**).
+- Grenzfall: Spielstand mitten im Übergang speichern und laden — Farbe gleich (**< 1 %**).
+- Gegenprobe am Stand 2921: Laubbäume fehlen; nach T302 ohne T304 ist die Birke im Winter grün
+  (die Prüfung ist rot).
+
+
+## T305 — Inselformen je Typ: Fjord, Atoll, Hochinsel, Krater (Etappe 3)
+
+**Voraussetzung:** T248 (organischer Umriss), T300.
+
+**Soll:** Der organische Umriss aus T248 bekommt je Typ einen Formparameter:
+| Typ | Form | Messgröße |
+|---|---|---|
+| nord | **Fjorde**: 3–5 Buchten tiefer als **30 %** des Radius, schmal (≤ 120 m breit) | Buchttiefe/-breite |
+| tropen | **Atoll**: Lagune in der Mitte (Wasser 1–3 m tief), Landring 150–400 m breit | Lagunenfläche |
+| fels | **Hochinsel**: Küste zu **≥ 40 %** Klippe (Neigung > 45°), Gipfel ≥ 200 m | Klippenanteil |
+| vulkan | **Kegel mit Krater**: Gipfel 220–260 m, Krater Ø 120–200 m, 25–40 m tief | Kratermaße |
+| moor | flach: **≥ 6** Seen, höchster Punkt ≤ 60 m | Seenzahl |
+| mischwald, heimat | wie T248 | — |
+
+Startplatz, Pläne, Gipfelgeheimnisse und Heimsteine bleiben gültig (Prüfungen aus T248).
+
+**Abnahme** `tools/island_form_check.gd` (4 Seeds je Typ, also 20 Inseln):
+- Je Typ die Messgröße der Tabelle im Band (z. B. Atoll: Lagune **≥ 8 %** der Inselfläche,
+  Vulkan: Krater-Ø 120–200 m).
+- Alle POI auf Land (**0** im Wasser), Landungsstelle für das Boot vorhanden (Ufer mit
+  Neigung < 20° auf **≥ 10 %** der Küste — auch bei der Hochinsel).
+- Grenzfall: Atoll-Lagune ist mit dem Boot **erreichbar** (mindestens eine Durchfahrt ≥ 8 m
+  breit, ≥ 1 m tief) — Prüfung über Wasserpfad vom offenen Meer.
+- Gegenprobe am Stand 2921 / nach T248 ohne T305: Lagunenfläche **0 %**, Klippenanteil wie
+  Heimat.
+
+
+## T310 — Gegner-KI: Messstand vor jeder Änderung (Etappe 2)
+
+**Bestand:** Hub `creature_sim.py` (988 Zeilen), Zustände `rest/patrol/chase/stun/dead`
+(`:129`), A* um Module (T223, `:226`), Pfeil-Ausweichen (T161), Reizung (T224). Es gibt keine
+Messung, wie „mechanisch" ein Gegner wirkt.
+
+**Soll:** Ein Prüfstand `procworld-server/tools/ai_metrics.py`, der für jede Art
+(Nachtkreatur, Steinläufer, Wächter, Wolf, Riese) **20 Begegnungen** mit einem Bot-Spieler
+(festes Bewegungsmuster: anlaufen, seitlich ausweichen, zurückweichen, stehen) simuliert und
+je Begegnung aufzeichnet:
+- **Geradheit** des Anlaufwegs (Weglänge / Luftlinie), Anteil Zeit in direkter Linie zum
+  Spieler (Winkel < 10°),
+- Zeit zwischen zwei Angriffen, Anteil Zeit im Nahkampfabstand,
+- Winkelverteilung mehrerer Angreifer um den Spieler,
+- Verhalten nach Sichtverlust (Weg zur letzten Sichtung ja/nein).
+Ausgabe als Tabelle in `docs/ki-messung.md` — **das ist der alte Stand**, gegen den T311–T314
+ihre Gegenprobe führen.
+
+**Abnahme:**
+- Lauf ist deterministisch (gleicher Seed → gleiche Tabelle, **0** Abweichung).
+- Tabelle enthält 5 Arten × 4 Messgrößen; Dauer des Laufs **≤ 60 s** (`PW_RESPAWN` wie T242).
+- Erwartung, die belegt werden muss: heute Anteil direkte Linie **≥ 80 %** (Verdacht
+  „mechanisch") — wenn nicht, wird T311 neu zugeschnitten (Ticket korrigieren).
+
+
+## T311 — Gegner laufen in Bögen und machen Pausen (Etappe 2)
+
+**Voraussetzung:** T310.
+
+**Soll (Hub und Client gleiche Formel):**
+- **Anlauf im Bogen:** beim Verfolgen ein seitlicher Versatz **±25°** (Seite je Kreatur aus
+  dem Seed, wechselt alle 3–5 s), der unter **5 m** Abstand auf 0 ausläuft.
+- **Pause nach dem Schlag:** nach jedem Angriff **0,6–1,2 s** Abstand halten und den Spieler
+  **umkreisen** (Radius = Reichweite + 1 m), dann neuer Anlauf. Riese ausgenommen (er ist
+  langsam genug).
+- Wolf und Steinläufer **täuschen** einmal je Begegnung einen Anlauf an (Stopp bei 4 m, 0,4 s).
+- Kein Einfluss auf Schaden, Leben, Tempo — Balance T149–T161 bleibt.
+
+**Abnahme** `ai_metrics.py` (gleicher Lauf wie T310):
+- Anteil direkte Linie **≤ 50 %** (alter Stand aus T310, erwartet ≥ 80 %).
+- Geradheit im Band **1,10–1,35** (nicht ziellos: Weg nie > 1,5× Luftlinie).
+- Zeit zwischen zwei Angriffen Wolf **≥ 1,4 s** (heute: Takt aus `cd`, Wert aus T310).
+- Grenzfall: Spieler steht mit dem Rücken an einer Wand — der Bogen läuft **nicht** in die
+  Wand (0 Stellen, an denen die Kreatur > 1 s an einem Modul steht, T223 bleibt grün).
+- Koop: zwei Clients sehen denselben Bogen (Abweichung **< 0,3 m**, wie T150).
+- Gegenprobe am Stand 2921: Anteil direkte Linie aus T310 (≥ 80 %) — die Prüfung ist rot.
+
+
+## T312 — Suchen an der letzten Sichtung, Rückzug bei wenig Leben (Etappe 2)
+
+**Voraussetzung:** T311. Verträgt sich mit T254 (Rückkehr des Wächters) — T254 zuerst.
+
+**Bestand:** `prov` (T224, `creature_sim.py:25`) merkt sich die Stelle nur nach einem
+Pfeiltreffer, `PROV_SEARCH_S 8.0` (`:88`).
+
+**Soll:**
+- **Letzte Sichtung:** Verliert eine jagende Kreatur den Spieler (Sichtweite, Licht, Wasser),
+  läuft sie zur letzten gesehenen Stelle und sucht dort **8 s** (gleiche Konstante wie
+  `PROV_SEARCH_S`), dann zurück ins Revier. Ausnahme: Schattenwolf nach Wasser (T153 — Spur
+  weg) bleibt wie er ist.
+- **Rückzug:** unter **25 %** Leben flieht die Kreatur **8 s** vom Spieler weg (Tempo wie
+  Jagd), danach Rückkehr ins Revier; dort **1 HP je 10 s** bis voll. Wächter und Riese
+  ziehen sich **nicht** zurück (Wächter: T201/T254 regeln die Grenze; Riese: zu stolz).
+- Ein flüchtendes Tier, das getroffen wird, flieht weiter (kein Gegenangriff).
+
+**Abnahme** `ai_metrics.py` + `tools/ai_retreat_test.py`:
+- Sichtverlust hinter einer Wand: Kreatur erreicht die letzte Sichtung (**≤ 2 m**) in
+  **20 von 20** Fällen, Suchdauer **8,0 ± 0,5 s**.
+- Nachtkreatur auf 1 HP (von 6): entfernt sich **≥ 15 m** in 8 s; nach 60 s im Revier wieder
+  auf **6** HP.
+- Grenzfall: Kreatur auf genau 25 % (Steinläufer 2,5 von 10) — **flieht** (≤ zählt), bei 3
+  nicht.
+- Wächter auf 1 HP flieht **nicht** (Gegenprobe der Ausnahme).
+- Gegenprobe am Stand 2921: nach Sichtverlust ohne Pfeiltreffer **0** Wege zur letzten
+  Sichtung; auf 1 HP kein Rückzug.
+
+
+## T313 — Gruppen stimmen sich ab: einer greift an, die anderen flankieren (Etappe 2)
+
+**Voraussetzung:** T311.
+
+**Soll:**
+- Kreaturen derselben Art im Umkreis **20 m** um denselben Spieler bilden eine Gruppe
+  (höchstens 3 aktiv). Der Hub vergibt **Rollen**: ein Angreifer, die anderen **umkreisen** im
+  Abstand Reichweite + 2 m und verteilen sich auf **≥ 90°** Winkelabstand.
+- Alle 4–6 s wechselt die Angreiferrolle (der mit dem kleinsten Abstand).
+- Der Spieler wird nie von mehr als **2** Kreaturen in derselben Sekunde getroffen (heute:
+  unbegrenzt, Wert aus T310).
+- Wird der Angreifer getroffen, rückt ein Flankierer nach (≤ 1 s).
+
+**Abnahme** `ai_metrics.py` mit 3 Nachtkreaturen:
+- Winkelabstand der drei um den Spieler im Mittel **≥ 90°** (alter Stand: Wert aus T310,
+  erwartet < 45°, weil alle direkt anlaufen).
+- Treffer in derselben Sekunde: **≤ 2** in 100 % der Sekunden.
+- Rollenwechsel alle **4–6 s** (Zeitstempel im Log).
+- Grenzfall: Gruppe aus **zwei Arten** (Wolf + Nachtkreatur) — keine gemeinsame Gruppe (Rollen
+  nur je Art).
+- Koop: zwei Spieler, vier Wölfe → Gruppen teilen sich, jede Gruppe ≤ 3 aktiv.
+- Gegenprobe am Stand 2921: drei gleichzeitige Treffer kommen vor (> 0 Sekunden mit 3) — rot.
+
+
+## T314 — Koop-Skalierung: allein machbar, zusammen leichter (Etappe 2)
+
+**Voraussetzung:** T313. Leitlinie: „skalierend statt Gruppenzwang" (29.11.2026).
+
+**Soll:**
+- Beim Aggro zählt der Hub die Spieler **n** im Umkreis **40 m** der Kreatur. Leben =
+  Grundwert × (1 + 0,5 · (n − 1)), höchstens n = 4 (also ×2,5). Kommt ein Spieler später
+  dazu, steigt das Leben anteilig (aktueller Anteil bleibt gleich).
+- Gruppen-Obergrenze aus T313: 3 aktiv + **1 je weiterem Spieler**.
+- Schaden je Treffer bleibt gleich; Beute gibt es **für jeden** Beteiligten (≥ 1 Treffer
+  gelandet) einmal (Inventar lokal).
+
+**Abnahme** `tools/coop_scaling_test.py` (echter Hub, 1/2/3 Bots):
+- Riese (40 HP): bei 1/2/3 Spielern **40 / 60 / 80** HP.
+- Spieler 2 kommt bei Riese 20/40 dazu → **30/60** (Anteil 50 % bleibt).
+- Grenzfall: Spieler 41 m entfernt zählt **nicht**; 5 Spieler → wie 4 (×2,5).
+- Beute: zwei Spieler mit je ≥ 1 Treffer → je **1** Felsherz; ein Spieler ohne Treffer → **0**.
+- Gegenprobe am Stand 2921: Riese hat bei 3 Spielern **40** HP — rot.
+
+
+## T320 — Ortsgebundene Ressourcen je Inseltyp, Freischaltart „Material" (Etappe 3)
+
+**Voraussetzung:** T300, T303 (Bambus, Kokosnuss); für Erz/Schwefel T239 und T241.
+
+**Bestand:** Rezepte kennen `unlock` mit `start`, `werkbank`, `fundstueck`
+(`tech-tree.md` Datenmodell). Rohstoffe sind überall gleich verteilt.
+
+**Soll:**
+- Je Inseltyp **eine** eigene Ressource, die es **nur** dort gibt (Tabelle
+  `plan-zukunft.md` 3.1): Eiskristall (Nord, Eiszapfen an Felsen über 80 m), Bambus (Tropen),
+  Torf (Moor, am Seeufer stechen), Obsidian (Vulkan, Kraterrand), reiche Erzadern (Fels:
+  **3×** so viele Adern wie T239 an Ruinen vorsieht). Schwefel auf der Vulkaninsel **3×**
+  die Rate aus T241.
+- Ressourcen wachsen nach (**2 Spieltage**, wie Kräuter), damit sich Wiederkommen lohnt.
+- Neue Freischaltart `{ "art": "material", "id": … }`: Rezept verfügbar, sobald das Material
+  **einmal** im Inventar war (Merkliste im Spielstand, je Spieler, wie Fundstücke).
+- Erste Rezepte (Tabelle `plan-zukunft.md` 6.1): Bambusboden, Bambuszaun, Floß; Torf als
+  Brennstoff (1 Torf = 2 Holz im Ofen aus T239); Eispfeil; Obsidianklinge; Eisenpfeile.
+  Kosten **vor dem Bau** an `data/recipes.gd` ausrichten und im Erledigt-Eintrag nennen.
+
+**Abnahme** `tools/island_resource_check.gd`:
+- Eiskristall: in **4 von 4** Nord-Seeds ≥ 10 Fundstellen, in Heimat/Tropen **0**.
+- Bambus nur auf Tropen (**0** anderswo), Torf nur Moor, Obsidian nur Vulkan.
+- Nachwachsen: geerntete Stelle nach **2,0** Spieltagen wieder da, nach 1,9 nicht.
+- Freischaltung: Bambusboden gesperrt („Material fehlt: Bambus"), nach 1 Bambus im Inventar
+  frei, **bleibt frei**, wenn der Bambus verbaut ist (Merkliste, nicht Bestand).
+- Spielstand: Merkliste überlebt Speichern/Laden; Koop: je Spieler (Ben hat Bambus, Anna nicht
+  → Anna gesperrt).
+- Gegenprobe am Stand 2921: Freischaltart `material` unbekannt, kein Eiskristall.
+
+
+## T321 — Kräuter aus Blumen, je Jahreszeit und Insel (Etappe 3)
+
+**Voraussetzung:** T300. Entwurf A und Nachtrag aus `design-archipel-motivation.md`
+(29.11.2026) — dieses Ticket macht ihn baubar.
+
+**Bestand:** Blumen (`flowers.gd`), Eintopf (T191: 1 Wasser + 1 Pilz + 1 Honig, `water.gd:28`,
+heilt 4 Viertel über 20 s).
+
+**Soll:**
+- Blumenflächen tragen je Jahreszeit Kräuter: **Sommer** Rosmarin, Thymian; **Herbst**
+  Salbei, Beifuß; **Frühjahr** nur Blumen; **Winter** nur Salbei über 120 m.
+- Je Inseltyp häufiger: Rosmarin Fels/Vulkan, Salbei Nord, Thymian Mischwald, Beifuß Moor
+  (Faktor **×3** gegen die anderen Typen).
+- Ernte E, ein Kraut je Pflanze, nachwachsen nach **2 Spieltagen**.
+- Kräuter-Eintopf an der Werkbank: 1 Wasser + 1 Pilz + **2** gleiche Kräuter (Fleisch gibt es
+  nicht — Entwurf A korrigiert). Wirkungen: Rosmarin **+1 Herz über Maximum, 8 min**; Salbei
+  **halber Kälteschaden, 6 min** (wirkt auf T160 Kaltes Wasser); Thymian **Regeneration im
+  Sitzen ×2, 10 min**; Beifuß **Wasser füllen ×2, 10 min**. Nur **eine** Wirkung gleichzeitig.
+
+**Abnahme** `tools/herbs_check.gd`:
+- Jahreszeit-Mitten: Sommer **> 0** Rosmarin/Thymian, **0** Salbei/Beifuß; Winter **0**
+  Kräuter unter 120 m.
+- Häufigkeit Salbei auf Nord **3,0 ± 0,6×** Mischwald (gleiche Fläche).
+- Rosmarin-Eintopf: Herzen 4 → **5** für 8 min, danach zurück auf 4 (Viertel über 4 verfallen).
+- Salbei halbiert den Schaden aus T160: Schadenstakt doppelt so lang (± 5 %).
+- Zweiter Eintopf ersetzt den ersten (Meldung), Wirkungen addieren sich **nicht**.
+- Grenzfall: Rosmarin-Wirkung endet, während der Spieler genau 5 Herzen hat → **4**, nicht 0.
+- Gegenprobe am Stand 2921: **0** Kräuter, Rezept unbekannt.
+
+
+## T322 — Inselquests mit Belohnung (Etappe 3)
+
+**Voraussetzung:** T300.
+
+**Bestand:** `data/quests.gd` hat nur das Tutorial und ausdrücklich **keine
+Belohnungslogik** (`quests.gd:9`). Ereignisse: `harvest`, `place`, `discover`, `loot`.
+
+**Soll:**
+- Quests bekommen ein Feld `reward` (eine von: `fund` = Plan, `item` = Werkzeug/Waffe,
+  `heart` = weiteres Herz) und ein Feld `segment_type` (welcher Inseltyp sie anbietet).
+- Neue Ereignisse: `kill` (Art), `craft` (Rezept), `catch` (Fisch, nach T247).
+- Angebot beim **ersten Betreten** einer Insel (Bannerzeile wie T156), Fortschritt im
+  Quest-Log, Abschluss je Spieler im Spielstand; jede Quest **einmal je Spieler und Insel**.
+- Regel: je Insel **höchstens ein Herz** (Leitlinie 3). Pläne der dritten Welle (Töpferei,
+  Webstuhl, Stall, Garten, T190) sind Quest-Belohnungen auf Ring-2-Inseln.
+- Sechs Start-Quests (eine je Typ ohne Heimat), Texte und Zahlen im Ticket der Umsetzung,
+  z. B. Nord: „3 Frostfelle" → Herz; Tropen: „Baue den Leuchtturm" (T323) → Plan Töpferei.
+
+**Abnahme** `tools/island_quest_check.gd`:
+- Betreten einer Nordinsel: Angebot erscheint **einmal** (zweites Betreten: kein Banner).
+- `kill`-Ereignis zählt nur die richtige Art (Wolf zählt nicht für Frostwolf).
+- Belohnung `heart`: Herzen +1 genau einmal; zweite Insel desselben Typs bietet **kein** zweites
+  Herz derselben Quest (Kennung je Insel, nicht je Typ — Grenzfall: zwei Nordinseln in einer
+  Welt, je eine eigene Quest-Instanz, Herz nur einmal je Insel).
+- Koop: Quest je Spieler, Anna fertig, Ben nicht → Ben bekommt das Herz nicht.
+- Spielstand-Rundlauf; alter Spielstand ohne Quests lädt fehlerfrei.
+- Gegenprobe am Stand 2921: Feld `reward` wird ignoriert, Herz +0.
+
+
+## T323 — Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm (Etappe 3)
+
+**Voraussetzung:** T320 (Inselmaterial), T322.
+
+**Soll:** Zwei Bauwerke als Mehrteil-Module (wie Kamin T202), je nur mit Inselmaterial
+fertig:
+- **Leuchtturm** (Tropen/Nord): 12 m hoch, Lichtkegel dreht sich nachts (Reichweite 400 m);
+  die Insel ist danach aus jedem Segment als Lichtpunkt sichtbar, der Boot-Autopilot (T229)
+  fährt sie direkt an.
+- **Aussichtsturm** (Mischwald/Fels): 10 m, oben **E** deckt einen Umkreis von **600 m** auf
+  der Karte auf (T71).
+Kosten vor dem Bau an `data/recipes.gd` ausrichten (Größenordnung: 20 Stein + 10
+Inselmaterial).
+
+**Abnahme** `tools/landmark_check.gd` + Render `127_leuchtturm_nacht`:
+- Leuchtturm nur mit Inselmaterial baubar (Meldung ohne); Lichtpunkt aus **3 500 m** in der
+  Silhouette sichtbar (**≥ 4** helle Pixel nachts), tags **0**.
+- Aussichtsturm: Aufdeckung **600 ± 20 m** Radius (Kartenzellen gezählt).
+- Hub: Bauwerk gehört dem Segment (T188a), zweiter Client sieht es (Abweichung 0).
+- Grenzfall: Leuchtturm auf der Heimat (falsches Material vorhanden?) — Rezept zeigt den
+  Inseltyp als Grund („nur auf Tropen- oder Nordinseln").
+- Gegenprobe am Stand 2921: Rezepte unbekannt.
+
+
+## T324 — Ein Bewohner je Insel (Etappe 3, nur vorgemerkt)
+
+Entwurf 2 aus `design-archipel-motivation.md` (Einsiedler, Leuchtturmwärter). Braucht
+Dialoge (neues UI) und eine Figur (T236). Erst schneiden, wenn T322 im Spiel erprobt ist;
+bis dahin übernimmt das Quest-Banner die Rolle des Bewohners. Bewohner je Typ (Vorschlag):
+Nord Fallensteller, Moor Kräuterfrau, Tropen Leuchtturmwärter, Fels Steinmetz-Geselle.
+
+
+## T330 — Krabbenpanzer (Tropen, Etappe 4)
+
+**Voraussetzung:** T300, T313 (Gruppen).
+
+**Soll:** Leben **12**, Tempo **1,5 m/s seitwärts**, Zange Reichweite **1,5 m**, **1 Schaden**,
+Takt 1,5 s; lebt am Strand (Sand, ≤ 3 m über Wasser) in Gruppen zu 2–3; nur Tropen.
+**Panzer vorn:** Treffer aus dem vorderen Kegel (halber Winkel **45°**) machen **0** Schaden
+(Formel wie `shield_blocks`, `creature_sim.py:286`, umgekehrt angewandt), von hinten **×2**.
+Dreht sich mit **90°/s** zum Spieler — man muss umlaufen. Beute: Panzerplatte (Zier).
+
+**Abnahme** `tools/crab_test.py` (Hub) + Render `130_krabbe`:
+- Axt frontal: **0** Schaden; von hinten: **4** (2 × 2); seitlich 60°: **2**.
+- Grenzfall Kegelrand: 44° blockt, 46° trifft.
+- Drehrate 90 ± 5 °/s; Spieler, der mit 5 m/s umläuft, kommt in **≤ 3 s** in den Rücken.
+- Vorkommen: **0** außerhalb von Tropeninseln, **0** weiter als 3 m über Wasser.
+- Koop: zwei Spieler, einer vorn, einer hinten → nur der hintere macht Schaden.
+- Gegenprobe am Stand 2921: Art unbekannt.
+
+
+## T331 — Frostwolf-Rudel (Nord, Etappe 4)
+
+**Voraussetzung:** T313 (Gruppen), T300.
+
+**Soll:** Rudel aus **3–4** Frostwölfen + **1 Leitwolf** je Nordinsel (2 Rudel je Insel).
+Frostwolf: Leben **8**, Tempo **5,0 m/s**, Biss 2,2 m, **2 Schaden** (Werte des Schattenwolfs,
+T153), aber **auch tagsüber** aktiv (Sicht tags 15 m, nachts 22 m). Leitwolf: Leben **12**,
+größer (×1,25), **heult** beim Entdecken des Spielers — das ganze Rudel im Umkreis **60 m**
+kommt. Fällt der Leitwolf, **fliehen** die übrigen 10 s (T312-Rückzug). Beute: Frostfell.
+
+**Abnahme** `tools/frostwolf_test.py` + Render `131_rudel`:
+- Heulen: alle Rudelmitglieder im 60-m-Umkreis wechseln in **≤ 1 s** auf Jagd; ein Wolf in
+  61 m **nicht**.
+- Flanke (aus T313): Winkelabstand im Rudel **≥ 90°**.
+- Leitwolf besiegt → alle übrigen fliehen (Abstand nimmt **10 s** lang zu).
+- Tags Sicht **15 ± 1 m** (anders als Schattenwolf: 0).
+- Grenzfall: Rudel mit 4 Wölfen gegen 1 Spieler → nie mehr als 2 Treffer je Sekunde (T313).
+- Gegenprobe am Stand 2921: Art unbekannt.
+
+
+## T332 — Sumpfechse (Moor/Tropen, Etappe 4)
+
+**Voraussetzung:** T300.
+
+**Soll:** Leben **12**, Tempo **1,0 m/s an Land, 4,0 m/s im Wasser**, Schnappen 2,0 m,
+**2 Schaden**, Vorwarnung **0,5 s** (Maul auf). **Lauert getaucht** im Flachwasser
+(0,4–1,5 m tief), nur Augen und Rücken sichtbar (≤ 15 % des Körpers über Wasser). Greift
+Spieler an, die **≤ 4 m** vom Ufer entfernt sind oder im Wasser schwimmen; verfolgt an Land
+höchstens **6 m** weit. Beute: Echsenhaut.
+
+**Abnahme** `tools/swamp_lizard_test.py` + Render `132_echse_lauert`:
+- Getaucht: sichtbarer Anteil **≤ 15 %** (Pixel gegen aufgetaucht).
+- Spieler 3 m vom Ufer → Angriff; 6 m → **kein** Angriff.
+- Verfolgung an Land endet nach **6 ± 0,5 m**.
+- Tempo im Wasser 4,0 ± 0,2, an Land 1,0 ± 0,1.
+- Grenzfall: Spieler im Boot über der Echse → **kein** Treffer durch den Rumpf (Boot schützt).
+- Gegenprobe am Stand 2921: Art unbekannt.
+
+
+## T333 — Klippenadler: der erste Gegner in der Luft (Fels, Etappe 4)
+
+**Voraussetzung:** T300. Vorbereitung für den Drachen (T335): Flugphasen, Treffer in der Luft.
+
+**Soll:** Leben **6**, kreist in **25–40 m** über Klippen (Fels-Insel, 3–5 je Insel), Tempo
+**9 m/s** im Flug. **Sturzflug** auf Spieler im Umkreis 30 m: Vorwarnung **1,0 s**
+(Schrei + Anlegen der Flügel), **2 Schaden**, danach **1,5 s** am Boden (verwundbar für Axt).
+In der Luft nur mit dem **Bogen** treffbar (Pfeil-Ausweichen 0,2). Greift fliegende Spieler
+(Drachen T140) an: Treffer → Gleitflug endet **nicht**, aber Sinkrate ×2 für 3 s.
+Beute: Feder (Rezept: 2 Holz + 1 Feder → **8** Pfeile statt 4).
+
+**Abnahme** `tools/eagle_test.py` + Render `133_adler_sturz`:
+- Flughöhe im Band 25–40 m über Grund (Messung über 60 s).
+- Vorwarnung **1,0 ± 0,1 s** vor dem Sturz (Zeitstempel), Schaden 2.
+- Am Boden 1,5 ± 0,1 s, Axttreffer zählt; in der Luft zählt Axt **nie** (Reichweite).
+- Bogen in der Luft trifft (Lebensstand sinkt); zwei Clients sehen denselben Lebensstand.
+- Grenzfall: Spieler unter einem Dach/in einem Haus → **kein** Sturz (Sicht nach oben
+  versperrt, Strahl gegen Module).
+- Gleitflieger getroffen: Sinkrate **3,0 m/s** für 3 s (statt 1,5), danach wieder 1,5.
+- Gegenprobe am Stand 2921: Art unbekannt.
+
+
+## T334 — Glutgeist: Feuer, gegen das das Schild nicht hilft (Vulkan, Etappe 4)
+
+**Voraussetzung:** T300; Explosivpfeile T241 erleichtern den Kampf, sind aber nicht nötig.
+
+**Soll:** Leben **10**, Tempo **2,0 m/s**, schwebt 0,5 m über Grund, leuchtet (Lichtquelle,
+Reichweite 6 m). **Feuerstoß**: Fläche Radius **4 m**, **2 Schaden**, Vorwarnung **1,2 s**
+(Aufglühen). **Schild hilft nicht** (Feuer); **Wasser** schützt: Spieler im Wasser (≥ 0,6 m)
+nimmt **0** Schaden. Erlischt im Regen nach 20 s (Wetter T46). Nur Vulkaninsel, 6–8 Stück.
+Beute: Glutstein (Brennstoff: 1 Glutstein = 4 Holz im Ofen T239).
+
+**Abnahme** `tools/ember_test.py` + Render `134_glutgeist`:
+- Feuerstoß trifft alle im 4-m-Radius (zwei Clients, beide −2); Spieler in 4,2 m **0**.
+- Schild oben, frontal: **−2** trotz Schild (Gegensatz zu allen anderen Arten, T149).
+- Spieler im Wasser 0,7 m tief: **0**; 0,5 m tief: **−2** (Grenzfall).
+- Im Regen: nach **20 ± 1 s** erloschen (tot, Beute fällt).
+- Gegenprobe am Stand 2921: Art unbekannt.
+
+
+## T335 — Drache: Boss der Vulkaninsel (Etappe 5)
+
+**Voraussetzung:** T333 (Flug), T334 (Feuer), T314 (Koop-Skalierung), T239 (Stahlbogen),
+T241 (Explosivpfeile). Entwurf: `design-archipel-motivation.md` „Vorgemerkt: ein Drache"
+(29.11.2026).
+
+**Soll:**
+- Einmal je Welt, auf der Vulkaninsel im Krater (T305). Sichtbar von Weitem an Rauch und Glut
+  über dem Gipfel (wie Rauchfahne T177).
+- Leben **750** (mit T314 skaliert), Tempo 4,0 m/s am Boden, **14 m/s** im Flug.
+- **Feuerschlag** am Boden: Fläche **9 m**, **3 Schaden**, Vorwarnung **1,8 s**. Schild hilft
+  nicht (wie T334).
+- **Phasen:** Boden 30 s → Flug 20 s (kreist, Feuerstrahl in Linie 15 m lang, 2 m breit,
+  Vorwarnung 1,5 s) → Landung. Am Boden mit allem verwundbar, in der Luft nur mit dem Bogen.
+- Unter **30 %** Leben: Phasen kürzer (Boden 20 s, Flug 15 s), kein Rückzug.
+- Kehrt nach Niederlage **nicht** wieder (einmalig je Welt, Zustand im Hub-Segment).
+- Beute: **Drachenschuppe** ×5 je beteiligtem Spieler; Verwendung offene Frage 3 in
+  `plan-zukunft.md` (Feuerschild oder schnellerer Flugdrache).
+
+**Abnahme** `tools/dragon_test.py` (echter Hub, 1 und 2 Bots) + Renders `135_drache_boden`,
+`136_drache_flug`:
+- Phasenwechsel nach **30 ± 1 s / 20 ± 1 s**; unter 30 % **20 / 15 s**.
+- Feuerschlag: Vorwarnung **1,8 ± 0,1 s**, trifft alle im 9-m-Radius, Spieler in 9,3 m **0**.
+- In der Luft: Axt **0** Wirkung, Pfeil trifft.
+- Rechenprobe Balance: allein mit Stahlbogen voll gespannt **150 ± 5** Treffer bis zum Sieg;
+  mit zwei Spielern Leben **1 125** (T314).
+- Nach dem Sieg: Hub-Neustart → Drache bleibt besiegt; anderer Seed → Drache lebt.
+- Grenzfall: Spieler flieht mit dem Boot — Drache verfolgt **nicht** über das Wasser hinaus
+  (Revier = Vulkaninsel), Leben regeneriert **nicht** (Kampf kann fortgesetzt werden).
+- Gegenprobe am Stand 2921: Art unbekannt.
+
+
+## T340–T343 — Vorgemerkt: Temperatur, Wissensbuch, Rucksack, Wanderer (Etappe 6)
+
+Nicht schneiden, bevor Etappe 3 im Spiel erprobt ist. Entwürfe stehen bereit:
+- **T340 Temperatur statt Sonderfälle** — `design-archipel-motivation.md` Abschnitt B:
+  `Temperatur = Grundwert(Biom, Jahreszeit, Tageszeit) − 1 °C je 100 m − Nässe − Nacht`,
+  Grundwert je Inseltyp aus `plan-zukunft.md` 3.3. Ersetzt T160 nicht, sondern speist es.
+- **T341 Wissensbuch** — `design-inventar-wissen.md` Stufe B; Einträge kommen jetzt aus
+  Inseltypen (erste Nordinsel, erster Drache …), Ziel **24** Einträge.
+- **T342 Rucksack mit Fächern** — `design-inventar-wissen.md` Stufe A (6 × 4, Stapel 20/99).
+- **T343 Wanderer I–III (God Mode)** — `design-inventar-wissen.md` Stufe C; Wanderer III nur
+  ohne Mitspieler.
