@@ -80,7 +80,8 @@ const G_GAP := 1.2                ## zwei Waechter derselben Ruine beginnen ihre
 const G_POST := 2.5               ## Posten: so weit links/rechts vom Sockel
 ## T201: an der Reviergrenze nicht stehen bleiben. Steht der jagende Waechter hoechstens G_EDGE innerhalb von G_AGGRO_R und ist kein Spieler im Revier,
 ## zieht er sich sofort zurueck: G_RETREAT_S lang mit G_RETREAT_X-fachem Tempo zum Posten, in der Zeit prallt jeder Treffer ab ("Der Waechter zieht sich
-## zurueck"; keine Lebenspunkte weg, keine Heilung). Danach wieder chase - draussen bleibt er stehen, kommt also nicht nach.
+## zurueck"; keine Lebenspunkte weg, keine Heilung). T254: Danach (und ueberall sonst im Revier, sobald kein Spieler mehr darin ist) geht er sofort heim
+## (return, G_RETREAT_X-faches Tempo, "leash_home") und steht am Posten wieder reglos (idle) - kein Stehenbleiben an der Grenze mehr.
 const G_EDGE := 1.5
 const G_RETREAT_S := 2.0
 const G_RETREAT_X := 1.5
@@ -1249,17 +1250,23 @@ func _guard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 		var to_home := Vector2(home.x - pos.x, home.z - pos.z)
 		if to_home.length() > 0.5:
 			cr["state"] = &"return"
-			_walk(cr, atan2(to_home.y, to_home.x), minf(G_SPEED * dt, to_home.length()), Vector2(home.x, home.z))
+			var spd := G_SPEED * (G_RETREAT_X if cr.get("leash_home", false) else 1.0)   # T254: Heimweg von der Leine mit Rueckzugstempo
+			_walk(cr, atan2(to_home.y, to_home.x), minf(spd * dt, to_home.length()), Vector2(home.x, home.z))
 		else:
 			cr["state"] = &"idle"
+			cr.erase("leash_home")
 		return
 	cr["state"] = &"chase"
 	if not inside:
+		cr["leash_home"] = true   # T254: kein Spieler im Revier -> heim, nicht stehen bleiben (G_LEAVE_S laeuft in der Gruppe weiter)
 		if Vector2(pos.x - float(g["gx"]), pos.z - float(g["gz"])).length() >= G_AGGRO_R - G_EDGE:
-			cr["state"] = &"retreat"   # T201: an der Grenze sofort umdrehen
+			cr["state"] = &"retreat"   # T201: an der Grenze sofort umdrehen (2 s, Treffer prallen ab)
 			cr["t"] = G_RETREAT_S
-			_guard_step(i, cr, dt, ppos)
-		return   # sonst stehen bleiben (G_LEAVE_S laeuft in der Gruppe)
+		else:
+			cr["state"] = &"return"
+		_guard_step(i, cr, dt, ppos)
+		return
+	cr.erase("leash_home")
 	var to_pl := Vector2(ppos.x - pos.x, ppos.z - pos.z)
 	var ang := atan2(to_pl.y, to_pl.x)
 	cr["yaw"] = ang
@@ -1662,6 +1669,7 @@ func _prov_end(cr: Dictionary, leash: bool) -> void:
 		var g: Dictionary = guard_groups[cr["site"]]
 		cr["state"] = &"retreat" if leash else &"return"
 		cr["t"] = G_RETREAT_S
+		cr["leash_home"] = true   # T254: Heimweg nach dem Reiz mit Rueckzugstempo (sonst > 25 s von der Leine)
 		var inside: bool = is_finite(_ppos.x) and Vector2(_ppos.x - float(g["gx"]), _ppos.z - float(g["gz"])).length() <= G_AGGRO_R
 		if not inside and not guards_of(cr["site"]).any(func(k): return list[k].has("prov")):
 			g["aggro"] = false
