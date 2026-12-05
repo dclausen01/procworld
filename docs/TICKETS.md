@@ -10655,6 +10655,8 @@ Kollisionsradius `TRUNK_RADIUS 0.35` (`vegetation.gd:17`), Ernte 3 Holz (`gather
 - **Mangrove** wächst nur im Flachwasser **0–0,5 m** tief (sonst nirgends Bäume im Wasser),
   **Weide** nur bis **8 m** vom Ufer.
 - **Palme**: gebogener Stamm aus 6 Segmenten; Ernte 2 Holz + **1 Kokosnuss** (neues Material).
+  Kokosnuss essen (E im Inventar) gibt **1 Viertel** sofort und **2 Faser** (Schale); im Eintopf
+  darf sie das Wasser ersetzen (Entscheid Dennis 05.12.2026).
 - **Bambus**: Horst aus 5–9 Halmen, Kollision als Kreis 0,6 m, Ernte **3 Bambus** (neues
   Material).
 - **Kiefer**: jede dritte Ernte an derselben Kiefer gibt zusätzlich **1 Harz**.
@@ -10664,7 +10666,7 @@ Kollisionsradius `TRUNK_RADIUS 0.35` (`vegetation.gd:17`), Ernte 3 Holz (`gather
 - Mangroven: **100 %** stehen in Wassertiefe 0–0,5 m (Messung über `HeightField.height`),
   **0** an Land oder tiefer.
 - Weiden: **100 %** ≤ 8 m vom Ufer.
-- Palme: Ernte gibt 2 Holz + 1 Kokosnuss; Bambus 3 Bambus; Kiefer: 3 Ernten → genau **1** Harz,
+- Palme: Ernte gibt 2 Holz + 1 Kokosnuss; Kokosnuss essen → +1 Viertel und +2 Faser, Kokosnuss −1; Bambus 3 Bambus; Kiefer: 3 Ernten → genau **1** Harz,
   2 Ernten → **0**.
 - Tropeninsel: **0** Nadelbäume; Nordinsel: **0** Palmen.
 - Neue Materialien überleben Speichern/Laden.
@@ -10903,7 +10905,9 @@ Pfeiltreffer, `PROV_SEARCH_S 8.0` (`:88`).
 - Neue Freischaltart `{ "art": "material", "id": … }`: Rezept verfügbar, sobald das Material
   **einmal** im Inventar war (Merkliste im Spielstand, je Spieler, wie Fundstücke).
 - Erste Rezepte (Tabelle `plan-zukunft.md` 6.1): Bambusboden, Bambuszaun, Floß; Torf als
-  Brennstoff (1 Torf = 2 Holz im Ofen aus T239); Eispfeil; Obsidianklinge; Eisenpfeile.
+  Brennstoff (1 Torf = 2 Holz im Ofen aus T239). Waffen-Rezepte gibt es hier **nicht** — Material
+  für Axt, Bogen und Schild wird zu Veredelungen (T325). Freischaltart `material` freigegeben
+  (Dennis 05.12.2026).
   Kosten **vor dem Bau** an `data/recipes.gd` ausrichten und im Erledigt-Eintrag nennen.
 
 **Abnahme** `tools/island_resource_check.gd`:
@@ -11008,6 +11012,48 @@ bis dahin übernimmt das Quest-Banner die Rolle des Bewohners. Bewohner je Typ (
 Nord Fallensteller, Moor Kräuterfrau, Tropen Leuchtturmwärter, Fels Steinmetz-Geselle.
 
 
+## T325 — Veredelungen für Axt, Bogen und Schild aus Inselbeute (Etappe 3/4, Dennis 05.12.2026)
+
+Dennis (05.12.2026): „**Feuerschild gerne als Upgrade für den Schild — ich möchte prinzipiell
+(fast) nur Modifikationen für die bestehenden Dinge (Schild, Bogen, Axt) haben.**"
+
+**Voraussetzung:** T239 (Werkzeugstufen, Barren), T320 (Freischaltart `material`). Die
+einzelnen Veredelungen kommen mit der Beute ihres Gegners (T330–T335); dieses Ticket baut das
+**System** und die Veredelungen, deren Material es dann schon gibt.
+
+**Bestand (aus der Quelle):** Axt Schaden 2 (`hand_tool.gd:27`), Bogen `DMG_FULL 3.0`
+(`bow.gd:13`), Spannzeit 1,2 s und 35 m/s (T152), 50 % Pfeile aufsammelbar (T152), Schild
+halber Winkel 15° (`creatures.gd:174`). T239 plant Eisen/Stahl als Stufen.
+
+**Soll (Tabelle `plan-zukunft.md` 6.2):**
+- Neun Veredelungen: Axt (Obsidianschneide, Glutklinge), Bogen (Befiederung, Echsengriff,
+  Frostsehne, Eisenspitzen), Schild (Panzerplatte, Frostfellbezug, Feuerschild).
+- Je Werkzeug **höchstens zwei** gleichzeitig; gebaut an der Werkbank (E), danach dauerhaft
+  freigeschaltet und **kostenlos umsteckbar**.
+- Veredelungen addieren sich zu den T239-Stufen (Stahlaxt 4 + Obsidian 1 = 5).
+- Rezept sichtbar über Freischaltart `material` (Beute einmal gehabt).
+- Panel zeigt je Werkzeug Stufe + zwei Plätze (im Tab-Menü, T182).
+- Koop: Veredelung je Spieler (wie Inventar). Der Hub braucht sie dort, wo er entscheidet:
+  Schildwinkel und Feuerschild gehen wie `sh` im `pos` mit (T149), Schaden wie heute im Treffer.
+
+**Abnahme** `tools/upgrade_check.gd` + `procworld-server/tools/upgrade_test.py`:
+- Axt mit Obsidianschneide: Schaden **3** (Stufe 0) bzw. **5** (Stahl).
+- Glutklinge: Treffer **2**, nach **2,0 ± 0,1 s** noch **+1**.
+- Echsengriff: volle Spannung nach **0,9 ± 0,05 s** (vorher 1,2).
+- Befiederung: Pfeil **42 ± 1 m/s**, Reichweite bei 15° **≥ 1,18×** ohne.
+- Frostsehne: getroffener Wolf läuft **2,5 ± 0,15 m/s** (50 % von 5,0) für 3 s.
+- Eisenspitzen: von 100 Pfeilen (fester Seed) **75 ± 5** aufsammelbar.
+- Panzerplatte: Treffer aus **18°** wird geblockt, ohne nicht (Stufe 0: 15° → 20°).
+- Feuerschild: Glutgeist-Feuerstoß frontal **0** Schaden, von der Seite (60°) **−2**; ohne
+  Feuerschild frontal **−2** (Gegenprobe zu T334).
+- Grenzfall: dritte Veredelung auf ein Werkzeug → abgelehnt („höchstens zwei"), Material
+  **nicht** verbraucht; Umstecken kostet **0** Material.
+- Spielstand: Veredelungen und Belegung überleben Speichern/Laden.
+- Koop: Anna mit Feuerschild, Ben ohne, beide frontal vor dem Glutgeist → Anna 0, Ben −2.
+- Gegenprobe am Stand 2921: Veredelungen unbekannt, Schild blockt Feuer nicht (es gibt kein
+  Feuer), Axt 2.
+
+
 ## T330 — Krabbenpanzer (Tropen, Etappe 4)
 
 **Voraussetzung:** T300, T313 (Gruppen).
@@ -11016,7 +11062,7 @@ Nord Fallensteller, Moor Kräuterfrau, Tropen Leuchtturmwärter, Fels Steinmetz-
 Takt 1,5 s; lebt am Strand (Sand, ≤ 3 m über Wasser) in Gruppen zu 2–3; nur Tropen.
 **Panzer vorn:** Treffer aus dem vorderen Kegel (halber Winkel **45°**) machen **0** Schaden
 (Formel wie `shield_blocks`, `creature_sim.py:286`, umgekehrt angewandt), von hinten **×2**.
-Dreht sich mit **90°/s** zum Spieler — man muss umlaufen. Beute: Panzerplatte (Zier).
+Dreht sich mit **90°/s** zum Spieler — man muss umlaufen. Beute: Panzerplatte (Schild-Veredelung, T325).
 
 **Abnahme** `tools/crab_test.py` (Hub) + Render `130_krabbe`:
 - Axt frontal: **0** Schaden; von hinten: **4** (2 × 2); seitlich 60°: **2**.
@@ -11035,7 +11081,7 @@ Dreht sich mit **90°/s** zum Spieler — man muss umlaufen. Beute: Panzerplatte
 Frostwolf: Leben **8**, Tempo **5,0 m/s**, Biss 2,2 m, **2 Schaden** (Werte des Schattenwolfs,
 T153), aber **auch tagsüber** aktiv (Sicht tags 15 m, nachts 22 m). Leitwolf: Leben **12**,
 größer (×1,25), **heult** beim Entdecken des Spielers — das ganze Rudel im Umkreis **60 m**
-kommt. Fällt der Leitwolf, **fliehen** die übrigen 10 s (T312-Rückzug). Beute: Frostfell.
+kommt. Fällt der Leitwolf, **fliehen** die übrigen 10 s (T312-Rückzug). Beute: Frostfell (Schild-Veredelung, T325).
 
 **Abnahme** `tools/frostwolf_test.py` + Render `131_rudel`:
 - Heulen: alle Rudelmitglieder im 60-m-Umkreis wechseln in **≤ 1 s** auf Jagd; ein Wolf in
@@ -11055,7 +11101,7 @@ kommt. Fällt der Leitwolf, **fliehen** die übrigen 10 s (T312-Rückzug). Beute
 **2 Schaden**, Vorwarnung **0,5 s** (Maul auf). **Lauert getaucht** im Flachwasser
 (0,4–1,5 m tief), nur Augen und Rücken sichtbar (≤ 15 % des Körpers über Wasser). Greift
 Spieler an, die **≤ 4 m** vom Ufer entfernt sind oder im Wasser schwimmen; verfolgt an Land
-höchstens **6 m** weit. Beute: Echsenhaut.
+höchstens **6 m** weit. Beute: Echsenhaut (Bogen-Veredelung, T325).
 
 **Abnahme** `tools/swamp_lizard_test.py` + Render `132_echse_lauert`:
 - Getaucht: sichtbarer Anteil **≤ 15 %** (Pixel gegen aufgetaucht).
@@ -11075,7 +11121,7 @@ höchstens **6 m** weit. Beute: Echsenhaut.
 (Schrei + Anlegen der Flügel), **2 Schaden**, danach **1,5 s** am Boden (verwundbar für Axt).
 In der Luft nur mit dem **Bogen** treffbar (Pfeil-Ausweichen 0,2). Greift fliegende Spieler
 (Drachen T140) an: Treffer → Gleitflug endet **nicht**, aber Sinkrate ×2 für 3 s.
-Beute: Feder (Rezept: 2 Holz + 1 Feder → **8** Pfeile statt 4).
+Beute: Feder (Bogen-Veredelung Befiederung, T325).
 
 **Abnahme** `tools/eagle_test.py` + Render `133_adler_sturz`:
 - Flughöhe im Band 25–40 m über Grund (Messung über 60 s).
@@ -11094,9 +11140,9 @@ Beute: Feder (Rezept: 2 Holz + 1 Feder → **8** Pfeile statt 4).
 
 **Soll:** Leben **10**, Tempo **2,0 m/s**, schwebt 0,5 m über Grund, leuchtet (Lichtquelle,
 Reichweite 6 m). **Feuerstoß**: Fläche Radius **4 m**, **2 Schaden**, Vorwarnung **1,2 s**
-(Aufglühen). **Schild hilft nicht** (Feuer); **Wasser** schützt: Spieler im Wasser (≥ 0,6 m)
+(Aufglühen). **Schild hilft nicht** (Feuer), außer mit der Veredelung Feuerschild (T325); **Wasser** schützt: Spieler im Wasser (≥ 0,6 m)
 nimmt **0** Schaden. Erlischt im Regen nach 20 s (Wetter T46). Nur Vulkaninsel, 6–8 Stück.
-Beute: Glutstein (Brennstoff: 1 Glutstein = 4 Holz im Ofen T239).
+Beute: Glutstein (Axt-Veredelung Glutklinge, T325; Brennstoff: 1 Glutstein = 4 Holz im Ofen T239).
 
 **Abnahme** `tools/ember_test.py` + Render `134_glutgeist`:
 - Feuerstoß trifft alle im 4-m-Radius (zwei Clients, beide −2); Spieler in 4,2 m **0**.
@@ -11122,8 +11168,8 @@ T241 (Explosivpfeile). Entwurf: `design-archipel-motivation.md` „Vorgemerkt: e
   Vorwarnung 1,5 s) → Landung. Am Boden mit allem verwundbar, in der Luft nur mit dem Bogen.
 - Unter **30 %** Leben: Phasen kürzer (Boden 20 s, Flug 15 s), kein Rückzug.
 - Kehrt nach Niederlage **nicht** wieder (einmalig je Welt, Zustand im Hub-Segment).
-- Beute: **Drachenschuppe** ×5 je beteiligtem Spieler; Verwendung offene Frage 3 in
-  `plan-zukunft.md` (Feuerschild oder schnellerer Flugdrache).
+- Beute: **Drachenschuppe** ×5 je beteiligtem Spieler → Schild-Veredelung **Feuerschild**
+  (T325, Entscheid Dennis 05.12.2026). Mit Feuerschild blockt der Kegel auch den Feuerschlag.
 
 **Abnahme** `tools/dragon_test.py` (echter Hub, 1 und 2 Bots) + Renders `135_drache_boden`,
 `136_drache_flug`:

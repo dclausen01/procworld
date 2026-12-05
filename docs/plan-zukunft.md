@@ -140,8 +140,8 @@ je Kachel höchstens vier Baum-MultiMeshes entstehen (heute zwei).
 | Baumfarn (Unterwuchs) | kurzer Stamm, 8 Wedel | 2–3 m | 0,15 | 2 Faser | immergrün | Tropen |
 | **Totbaum** | Stamm + 2–3 Aststummel, dunkelgrau | 5–8 m | 0,30 | 2 Holz | — | Moor, Vulkan |
 
-**Neue Rohstoffe aus Bäumen:** Kokosnuss (Nahrung: ¼ Herz sofort, ersetzt Wasser im
-Eintopf), Bambus (leichtes Baumaterial für eine dritte Plan-Welle, siehe 6). Beide sind
+**Neue Rohstoffe aus Bäumen:** Kokosnuss (Nahrung **und** Rohstoff: essen gibt ¼ Herz
+sofort, ersetzt Wasser im Eintopf, die Schale gibt **2 Faser**; Entscheid Dennis 05.12.), Bambus (leichtes Baumaterial für eine dritte Plan-Welle, siehe 6). Beide sind
 **Material**, keine Werte (wie Wasser).
 
 **Laub im Jahreslauf:** Laubbäume tragen die Jahreszeit sichtbar: Frühjahr hellgrün,
@@ -209,12 +209,12 @@ heutigen Arten (6–40 HP, 1–3 Schaden).
 
 | Gegner | Insel | Leben | Tempo | Angriff | Neue Idee | Beute | Ticket |
 |---|---|---|---|---|---|---|---|
-| **Krabbenpanzer** | Tropen (Strand) | 12 | 1,5 seitwärts | Zange 1,5 m, 1 Schaden | **Panzer vorn**: frontal 0 Schaden (Schild-Kegel umgekehrt, 45°), von hinten ×2 | Panzerplatte (Schild +5° Winkel als Zier, nicht nötig) | T330 |
-| **Frostwolf-Rudel** | Nord | 8 (Leitwolf 12) | 5,0 | Biss 2,2 m, 2 Schaden | **Rudel aus 3–4** mit Leitwolf, nutzt T313; fällt der Leitwolf, flieht der Rest | Frostfell | T331 |
-| **Sumpfechse** | Moor, Tropen | 12 | 1,0 an Land, 4,0 im Wasser | Schnappen 2 m, 2 Schaden | **Lauert getaucht** (nur Augen sichtbar), greift am Ufer an | Echsenhaut | T332 |
-| **Klippenadler** | Fels | 6 | 9,0 im Flug | Sturzflug, 2 Schaden | **Erster Flieger**: in der Luft nur mit Bogen treffbar, nach dem Sturz 1,5 s am Boden verwundbar | Feder (Pfeile ×2 aus einem Rezept) | T333 |
-| **Glutgeist** | Vulkan | 10 | 2,0 | Feuerstoß 4 m Fläche, 2 Schaden, Vorwarnung 1,2 s | **Feuer**: Schild hilft nicht; Wasser löscht (Spieler im Wasser 0 Schaden) | Glutstein | T334 |
-| **Drache** (Boss) | Vulkan, einmal je Welt | 750 | 4,0 / 14 im Flug | Feuerschlag 9 m, 3 Schaden, Vorwarnung 1,8 s | **Boss mit Flugphasen**, nutzt Adler-Flug (T333) und Feuer (T334) | Drachenschuppe | T335 |
+| **Krabbenpanzer** | Tropen (Strand) | 12 | 1,5 seitwärts | Zange 1,5 m, 1 Schaden | **Panzer vorn**: frontal 0 Schaden (Schild-Kegel umgekehrt, 45°), von hinten ×2 | Panzerplatte → Schild-Veredelung (T325) | T330 |
+| **Frostwolf-Rudel** | Nord | 8 (Leitwolf 12) | 5,0 | Biss 2,2 m, 2 Schaden | **Rudel aus 3–4** mit Leitwolf, nutzt T313; fällt der Leitwolf, flieht der Rest | Frostfell → Schild-Veredelung (T325) | T331 |
+| **Sumpfechse** | Moor, Tropen | 12 | 1,0 an Land, 4,0 im Wasser | Schnappen 2 m, 2 Schaden | **Lauert getaucht** (nur Augen sichtbar), greift am Ufer an | Echsenhaut → Bogen-Veredelung (T325) | T332 |
+| **Klippenadler** | Fels | 6 | 9,0 im Flug | Sturzflug, 2 Schaden | **Erster Flieger**: in der Luft nur mit Bogen treffbar, nach dem Sturz 1,5 s am Boden verwundbar | Feder → Bogen-Veredelung (T325) | T333 |
+| **Glutgeist** | Vulkan | 10 | 2,0 | Feuerstoß 4 m Fläche, 2 Schaden, Vorwarnung 1,2 s | **Feuer**: Schild hilft nicht; Wasser löscht (Spieler im Wasser 0 Schaden) | Glutstein → Axt-Veredelung (T325), Brennstoff | T334 |
+| **Drache** (Boss) | Vulkan, einmal je Welt | 750 | 4,0 / 14 im Flug | Feuerschlag 9 m, 3 Schaden, Vorwarnung 1,8 s | **Boss mit Flugphasen**, nutzt Adler-Flug (T333) und Feuer (T334) | Drachenschuppe → **Feuerschild** (T325) | T335 |
 | Irrlicht (nur notiert) | Moor, nachts | — | — | keiner | lockt vom Weg ab, flieht | — | später |
 
 Der Drache folgt den vorgemerkten Zahlen aus `design-archipel-motivation.md`
@@ -268,14 +268,38 @@ streuen (Leitlinie 2).
 
 | Stufe | Freischaltung | Rezepte (Vorschlag) | Ticket |
 |---|---|---|---|
-| 8 Schmiede | T239: Schmelzofen an der Werkbank | Eisen-/Stahl-Aufwertung (T239), dazu **Eisenpfeile**: 75 % statt 50 % aufsammelbar (T152) | T239, T320 |
+| 8 Schmiede | T239: Schmelzofen an der Werkbank | Eisen-/Stahl-Aufwertung (T239), dazu Bogen-Veredelung **Eisenspitzen** (T325) | T239, T325 |
 | 9 Bambus | Material `bambus` (Tropen) | Bambusboden (leicht, 2 Bambus), Bambuszaun, Floß | T320 |
-| 10 Eis | Material `eiskristall` (Nord) | **Eisvitrine** (Zier, leuchtet kalt), **Eispfeil** (verlangsamt 3 s auf 50 %); die vorhandene Eislampe `icelamp` bleibt unverändert | T320 |
+| 10 Eis | Material `eiskristall` (Nord) | **Eisvitrine** (Zier, leuchtet kalt), Bogen-Veredelung **Frostsehne** (T325); die vorhandene Eislampe `icelamp` bleibt unverändert | T320, T325 |
 | 11 Torf | Material `torf` (Moor) | Torf als Brennstoff im Ofen (1 Torf = 2 Holz), Räucherofen | T320 |
-| 12 Obsidian | Material `obsidian` (Vulkan) | Obsidianklinge (Axt-Schaden +1, eigene Stufe neben Stahl) | T320 |
+| 12 Obsidian | Material `obsidian` (Vulkan) | Axt-Veredelung **Obsidianschneide** (T325) | T320, T325 |
 | — | Inselquest-Belohnung | dritte Plan-Welle: **Töpferei, Webstuhl, Stall, Garten** (T190 vorgemerkt) je als Quest-Belohnung einer Insel | T322 |
 
 ---
+
+### 6.2 Veredelungen statt neuer Waffen (Entscheid Dennis 05.12.2026)
+
+Dennis: „Ich möchte prinzipiell (fast) nur Modifikationen für die bestehenden Dinge (Schild,
+Bogen, Axt) haben." Deshalb gibt es **keine neuen Waffen**. Inselbeute und Inselmaterial
+werden zu **Veredelungen** der drei vorhandenen Werkzeuge. Sie kommen **zusätzlich** zu den
+Stufen Eisen/Stahl aus T239.
+
+| Werkzeug | Veredelung | Material | Wirkung |
+|---|---|---|---|
+| Axt | **Obsidianschneide** | 3 Obsidian (Vulkan) | Schaden +1 |
+| Axt | **Glutklinge** | 2 Glutstein (Glutgeist) | Treffer brennt nach: +1 Schaden nach 2 s |
+| Bogen | **Befiederung** | 4 Feder (Klippenadler) | Pfeilflug 35 → 42 m/s, Reichweite +20 % |
+| Bogen | **Echsengriff** | 2 Echsenhaut (Sumpfechse) | Spannzeit 1,2 → 0,9 s |
+| Bogen | **Frostsehne** | 3 Eiskristall (Nord) | Treffer bremst die Kreatur 3 s auf 50 % |
+| Bogen | **Eisenspitzen** | 1 Barren (T239) | 75 % statt 50 % der Pfeile aufsammelbar |
+| Schild | **Panzerplatte** | 3 Panzerplatte (Krabbe) | halber Winkel +5° |
+| Schild | **Frostfellbezug** | 2 Frostfell (Frostwolf) | Frostbiss und Giftbiss (T306) wirken nicht |
+| Schild | **Feuerschild** | 5 Drachenschuppe (Drache) | blockt **Feuer** im Kegel (Glutgeist, Drache, Glut-Prägung) |
+
+Regeln: **höchstens zwei** Veredelungen je Werkzeug gleichzeitig; einmal gebaut, bleibt eine
+Veredelung freigeschaltet und lässt sich an der Werkbank kostenlos umstecken. Freigeschaltet
+werden die Rezepte über die Freischaltart **Material** (6.1) — wer die Beute einmal hatte,
+sieht das Rezept. Ticket: **T325**.
 
 ## 7. Reihenfolge (Etappen, jede für sich spielbar)
 
@@ -326,4 +350,11 @@ Erst sehen, ob die Inseln sich schon „anders genug" anfühlen.
 3. **Neu:** Jeder Inseltyp soll eigene Gegner bzw. Gegnerfarben, -stärken und
    Spezialisierungen haben → Abschnitt 5.1b, Ticket T306.
 
-Noch offen: Fragen 3–5 aus Abschnitt 8.
+## Entscheidungen Dennis (05.12.2026, zweite Runde)
+
+4. **Drachenbeute = Feuerschild als Veredelung des Schilds.** Grundsatz: (fast) nur
+   **Modifikationen** für Schild, Bogen und Axt, keine neuen Waffen → Abschnitt 6.2, T325.
+5. **Freischaltart „Material" ist freigegeben:** neue Rezepte automatisch durch Materialfunde (T320).
+6. **Kokosnuss ja**, als Nahrung **und** Rohstoff (Schale → Faser) (T303).
+
+Damit sind alle Fragen aus Abschnitt 8 beantwortet.
