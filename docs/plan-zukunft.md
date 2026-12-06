@@ -12,7 +12,7 @@ Reihenfolge. Die zugehörigen Tickets stehen in `docs/TICKETS.md` unter
 **Status: Entwurf. Nichts davon wird gebaut, bevor Dennis die Etappe freigibt.**
 Die offenen Fragen stehen in Abschnitt 8.
 
-**Nummernkreis:** T300–T349 ist für diesen Plan reserviert, damit parallel geschriebene
+**Nummernkreis:** T300–T340 ist für diesen Plan reserviert (06.12.: ab T341 vergibt Hermes fortlaufend), damit parallel geschriebene
 Tickets (T255 ff.) nicht kollidieren. Wer hier weitermacht (Hermes, Claude), nimmt die
 nächste freie Nummer **in diesem Kreis**.
 
@@ -81,7 +81,7 @@ T198 gültig bleibt.
 |---|---|---|---|---|---|---|---|
 | **Heimat** (0,0) | gemäßigt | wie heute / T248 | Fichte 60, Eiche 25, Birke 15 | 165 m | — | wie heute | Pläne Stufe 2–3, Bernsteinherz |
 | **Mischwald** | gemäßigt | Hauptinsel | Eiche 40, Buche 30, Birke 15, Fichte 15 | 165 m | **Honig ×2**, Flachs | Nachtkreatur, Wolf | Bauwerk: Aussichtsturm |
-| **Nordinsel** | nordisch | Fjord (lange Buchten) | Fichte 50, Kiefer 30, Birke 20 | **120 m** | **Eiskristall**, Harz ×2 | **Frostwolf-Rudel** (T331) | NSC: Fallensteller |
+| **Nordinsel** | nordisch | Fjord (lange Buchten) | Fichte 50, Kiefer 30, Birke 20 | **120 m** | **Frostkristall** (ganzjährig; Eiskristall gibt es im Winter überall), Harz ×2 | **Frostwolf-Rudel** (T331) | NSC: Fallensteller |
 | **Tropeninsel** | tropisch | Atoll / Lagune | Palme 55, Baumfarn 25, Mangrove 10, Bambus 10 | kein Schnee | **Bambus**, Kokosnuss | **Krabbenpanzer** (T330), Sumpfechse (T332) | Bauwerk: Leuchtturm |
 | **Felsinsel** | nordisch/gemäßigt | Hochinsel, steile Klippen | Kiefer 60, Fichte 40, nur 40 % der Dichte | 140 m | **Erzadern ×3** (T239) | Steinläufer, **Klippenadler** (T333) | Gipfelrätsel |
 | **Moorinsel** | gemäßigt feucht | flach, viele Seen | Birke 40, Weide 30, Totbaum 30 | 165 m | **Torf** (Brennstoff), Pilze ×2 | Sumpfechse (T332), Irrlicht (nachts) | NSC: Kräuterfrau (Kräuter, T321) |
@@ -239,13 +239,13 @@ T248 Organische Form ──┐
               T302/T303 Baumarten ──► T304 Laub im Jahreslauf
                        │
                        ▼
-              T320 Ortsgebundene Ressourcen ──► T321 Kräuter je Jahreszeit ──► T340 Temperatur (B)
+              T320 Ortsgebundene Ressourcen ──► T321 Kräuter je Jahreszeit ──► T336 Temperatur (B)
                        │                                                    
                        ▼
               T322 Inselquests mit Belohnung ──► T323 Bauwerk-Ziel (Leuchtturm/Aussichtsturm)
                        │                    └──► T324 NSC je Insel
                        ▼
-              T341 Wissensbuch ──► T342 Rucksack ──► T343 God Mode (Wanderer I–III)
+              T337 Wissensbuch ──► T338 Rucksack ──► T339 God Mode (Wanderer I–III)
 
 T310 KI-Messstand ──► T311 Bogen/Pausen ──► T312 Suchen/Rückzug ──► T313 Gruppen ──► T314 Koop-Skalierung
                                                                          │
@@ -270,7 +270,7 @@ streuen (Leitlinie 2).
 |---|---|---|---|
 | 8 Schmiede | T239: Schmelzofen an der Werkbank | Eisen-/Stahl-Aufwertung (T239), dazu Bogen-Veredelung **Eisenspitzen** (T325) | T239, T325 |
 | 9 Bambus | Material `bambus` (Tropen) | Bambusboden (leicht, 2 Bambus), Bambuszaun, Floß | T320 |
-| 10 Eis | Material `eiskristall` (Nord) | **Eisvitrine** (Zier, leuchtet kalt), Bogen-Veredelung **Frostsehne** (T325); die vorhandene Eislampe `icelamp` bleibt unverändert | T320, T325 |
+| 10 Eis | Material `frost_crystal` (Frostkristall, Nord) | **Eisvitrine** (Zier, leuchtet kalt), Bogen-Veredelung **Frostsehne** (T325); die vorhandene Eislampe `icelamp` bleibt unverändert | T320, T325 |
 | 11 Torf | Material `torf` (Moor) | Torf als Brennstoff im Ofen (1 Torf = 2 Holz), Räucherofen | T320 |
 | 12 Obsidian | Material `obsidian` (Vulkan) | Axt-Veredelung **Obsidianschneide** (T325) | T320, T325 |
 | — | Inselquest-Belohnung | dritte Plan-Welle: **Töpferei, Webstuhl, Stall, Garten** (T190 vorgemerkt) je als Quest-Belohnung einer Insel | T322 |
@@ -290,7 +290,7 @@ Stufen Eisen/Stahl aus T239.
 | Axt | **Glutklinge** | 2 Glutstein (Glutgeist) | Treffer brennt nach: +1 Schaden nach 2 s |
 | Bogen | **Befiederung** | 4 Feder (Klippenadler) | Pfeilflug 35 → 42 m/s, Reichweite +20 % |
 | Bogen | **Echsengriff** | 2 Echsenhaut (Sumpfechse) | Spannzeit 1,2 → 0,9 s |
-| Bogen | **Frostsehne** | 3 Eiskristall (Nord) | Treffer bremst die Kreatur 3 s auf 50 % |
+| Bogen | **Frostsehne** | 3 Frostkristall (Nord) | Treffer bremst die Kreatur 3 s auf 50 % |
 | Bogen | **Eisenspitzen** | 1 Barren (T239) | 75 % statt 50 % der Pfeile aufsammelbar |
 | Schild | **Panzerplatte** | 3 Panzerplatte (Krabbe) | halber Winkel +5° |
 | Schild | **Frostfellbezug** | 2 Frostfell (Frostwolf) | Frostbiss und Giftbiss (T306) wirken nicht |
@@ -312,7 +312,7 @@ sieht das Rezept. Ticket: **T325**.
 | 3 Inseln haben einen Grund | eigene Ressourcen, Kräuter, Inselquests, Bauwerk, NSC; Inselformen | T305, T320–T324 | 1 | groß |
 | 4 Neue Gegner | Krabbe, Rudel, Echse, Adler, Glutgeist | T330–T334 | 1, 2 (Rudel: T313) | mittel je Gegner |
 | 5 Boss | Drache | T335 | T333, T334, T239, T241 | groß |
-| 6 Wissen und Wanderer | Temperatur, Wissensbuch, Rucksack, God Mode | T340–T343 (nur vorgemerkt) | 3 | groß |
+| 6 Wissen und Wanderer | Temperatur, Wissensbuch, Rucksack, God Mode | T336–T339 (nur vorgemerkt, früher T340–T343) | 3 | groß |
 
 **Empfehlung:** Etappe 1 und 2 parallel — 1 ist Client (Godot), 2 ist Hub (Python); sie
 berühren sich nicht. Nach Etappe 1 lohnt sich ein Spielabend, bevor Etappe 3 beginnt:
@@ -364,16 +364,20 @@ Damit sind alle Fragen aus Abschnitt 8 beantwortet.
 **Etappe 1 (T300–T304) ist freigegeben.** T300 braucht T248 nicht (eigener Schlüssel
 `islands` im `gen`); erst T305 (Inselformen) wartet auf T248.
 
-## Stand der Umsetzung (Übergabe an Hermes, 06.12.2026)
+## Stand der Umsetzung (Übergabe an Hermes, 06.12.2026, abends nachgezogen)
 
 | Ticket | Stand | Branch / PR | Hub-Commit | Prüfung |
 |---|---|---|---|---|
-| T300 Inseltyp je Segment | **gebaut** | `claude/project-thread-jow1gl`, PR #12 + Server-PR #2 | `29d968e` | `tools/island_type_check.sh`, `procworld-server/tools/t300_test.py` |
-| T301 Klima je Inseltyp | **gebaut** (nur Client) | `claude/project-thread-jow1gl`, PR #12 | — | `tools/climate_check.sh` |
-| T302–T304 Baumarten, Laub | **gebaut** (nur Client) | `claude/baumarten-t302`, eigener PR (nach PR #15 und PR #12 mergen) | — | `tools/tree_species_check.sh`; offen: Bildzeit 4 gegen 2 Arten, Speichern/Laden der neuen Materialien |
-| T305 Inselformen | wartet auf T248 | — | — | — |
-| T306 Gegner je Inseltyp | Ticket fertig | — | — | Hub kennt den Typ schon (`island_types.py`), Anschluss an `creature_sim.py` fehlt |
-| T310–T314 Gegner-KI | im Thread „Tickets übernehmen" | PR #13 / Server-PR #1 | siehe dort | — |
+| T300 Inseltyp je Segment | **auf master** | `claude/project-thread-jow1gl`, PR #12 + Server-PR #2 | `29d968e` | `tools/island_type_check.sh`, `procworld-server/tools/t300_test.py` |
+| T301 Klima je Inseltyp | **auf master** (nur Client) | `claude/project-thread-jow1gl`, PR #12 | — | `tools/climate_check.sh` |
+| T302–T304 Baumarten, Laub | **auf master** (nur Client) | `claude/baumarten-t302`, eigener PR (nach PR #15 und PR #12 mergen) | — | `tools/tree_species_check.sh`; offen: Bildzeit 4 gegen 2 Arten, Speichern/Laden der neuen Materialien |
+| T305 Inselformen | wartet auf T248 (Hermes-Ticket, noch nicht gebaut) | — | — | — |
+| T310–T314 Gegner-KI | **auf master** | PR #13 / Server-PR #1 | siehe dort | — |
+| T302–T304 Nachtrag (Mangroven, Bildzeit, Laden) | gebaut, wartet auf Prüfung | `claude/baumarten-rest`, PR #17 | — | `tools/tree_species_check.sh` |
+| T306 Gegner je Inseltyp | gebaut, wartet auf Prüfung | `claude/project-thread-6olikv`, PR #18 + Server-PR #3 | `b472819` | siehe Erledigt-Eintrag |
+| **T307** Weide nach Uferabstand | **Ticket fertig**, frei | — | — | Erweiterung `tree_species_check` |
+| **T308** Kokosnuss im Eintopf | **Ticket fertig**, frei | — | — | `tools/coconut_stew_check.gd` |
+| T320–T323 Etappe 3 | Tickets fertig; T320 am 06.12. korrigiert (Frostkristall statt Eiskristall) | — | — | Plan: erst nach einem Spielabend mit Etappe 1 |
 
 **Zum Mergen:** PR #12 und Server-PR #2 gehören zusammen (die Client-Prüfung liest
 `procworld-server/tools/t300_reference.json`). PR #12 ist mit master Build 2922 zusammengeführt,

@@ -10574,7 +10574,7 @@ Dennis (05.12.2026): „… die ganzen Ideen für die Zukunft (verschiedene Inse
 Baumtypen usw., neue Gegner …) konkretisiert und geplant."
 
 Herleitung, Tabellen, Abhängigkeiten und Reihenfolge stehen in **`docs/plan-zukunft.md`**.
-Hier stehen nur die Tickets. **Nummernkreis T300–T349** ist für diesen Plan reserviert
+Hier stehen nur die Tickets. **Nummernkreis T300–T340** ist für diesen Plan reserviert (ab T341 vergibt Hermes, Stand 06.12.)
 (parallel geschriebene Tickets laufen ab T255 weiter). **Keines dieser Tickets ist
 freigegeben** — Dennis gibt etappenweise frei (`plan-zukunft.md` Abschnitt 7 und 8).
 Wo ein Ticket auf ein offenes Ticket aufbaut (T239, T241, T247, T248), steht das unter
@@ -10806,6 +10806,73 @@ Render `128_praegung` (dieselbe Art auf sechs Inseltypen nebeneinander):
   ist rot.
 
 
+## T307 — Weide am Ufer nach Uferabstand statt nach Höhe (Nachtrag T303, 06.12.2026)
+
+**Voraussetzung:** T302/T303 (auf master), PR #17 (Mangroven im Flachwasser, `shore = -1`).
+
+**Bestand (aus der Quelle):** T303 verlangt „Weide: Moor (**nur am Ufer ≤ 8 m**)"
+(`plan-zukunft.md` Abschnitt 4). Gebaut ist eine Höhenregel: `scripts/tree_species.gd:17`
+`"shore": 4.0` = Weide nur bis **4 m über dem Wasser** (Auswahl in `TreeSpecies.pick(t, u,
+above_water)`). Im Erledigt-Eintrag T302–T304 unter „Abweichungen" vermerkt. Folge: Auf
+flachem Moor reicht 4 m Höhe weit ins Land, an einem See im Inselinneren, der höher als 4 m
+über dem Meer liegt, wächst dagegen **keine** Weide.
+
+**Soll:**
+- Weide wächst nur, wo der **waagrechte Abstand** zur nächsten Wasserfläche **≤ 8 m** ist.
+  Wasserfläche = Meer **oder** See (Seen: `HeightField.lake_id_at`, `WaterSkin.is_lake`).
+- Nie im Wasser selbst (Stammfuß über dem Wasserspiegel des Meeres bzw. Sees).
+- Fehlt im Umkreis ein Ufer, verteilen sich die Anteile wie bisher auf die übrigen Moor-Arten
+  (Birke, Totbaum) — die Gesamtdichte des Moors bleibt im Band von T302.
+- Alte Welten (`gen.islands = ""`) unverändert: nur Fichte/Tanne.
+- Kosten der Abfrage: Bildzeit beim Kachelaufbau ×**≤ 1,1** gegen den Stand vor T307 (Messung
+  wie im Nachtrag T302–T304: gleiche Kachel, CPU-Anteil, nicht die llvmpipe-Bildzeit).
+
+**Abnahme** (Erweiterung `tools/tree_species_check.gd`, echte Segmente über
+`Segments.force_switch`, Seed 1337 + 3 weitere Moor-Seeds):
+- Jede Weide: Uferabstand **≤ 8,0 m** (gemessen auf dem Höhenfeld in 0,5-m-Schritten),
+  **0** Weiden weiter weg, **0** im Wasser.
+- **Seeufer zählt:** auf mindestens einer Moorinsel stehen Weiden an einem See, der **> 4 m**
+  über dem Meer liegt (am alten Stand dort **0**).
+- **Grenzfall** (Einheitstest auf `pick` mit gegebenem Uferabstand): 7,9 m → Weide möglich,
+  8,1 m → nie (200 000 Züge, **0** Treffer).
+- Moor-Anteile ohne Weide: Birke : Totbaum bleibt **40 : 30 ± 2 Punkte** (aus `MIX`,
+  `tree_species.gd:33`).
+- **Gegenprobe** am Stand vor T307 (Höhenregel 4 m): Weiden in **> 8 m** Uferabstand **> 0**
+  (Zahl im Erledigt-Eintrag nennen) und **0** Weiden am hohen See → rot.
+
+
+## T308 — Kokosnuss ersetzt Wasser im Eintopf (Nachtrag T303, 06.12.2026)
+
+Entscheid Dennis (05.12.2026, `plan-zukunft.md` „Entscheidungen, zweite Runde" Punkt 6):
+Kokosnuss ist **Nahrung und Rohstoff**. Abschnitt 4 sagt dazu: „essen gibt ¼ Herz sofort,
+**ersetzt Wasser im Eintopf**, die Schale gibt **2 Faser**".
+
+**Bestand (aus der Quelle):** Essen ist gebaut (`scripts/water.gd:231 eat_coconut()`: +1
+Viertel Herz, +2 Faser, Knopf „Essen" im Gepäck). Der Eintopf kennt nur Wasser:
+`scripts/water.gd:28` `{"id": &"stew", "cost": {water 1, mushroom 1, honey 1}}`. Im
+Erledigt-Eintrag T302–T304 als offen vermerkt („Kokosnuss im Eintopf noch nicht").
+
+**Soll:**
+- Zweites Rezept im Tab-Menü, Bereich „Verarbeiten": **Eintopf (Kokosnuss)** = 1 Kokosnuss +
+  1 Pilz + 1 Honig → **1 Eintopf + 2 Faser** (Schale, wie beim Essen). Ergebnis ist derselbe
+  Eintopf (`stew`, heilt 1 Herz über 20 s, `water.gd:23–24`), kein neuer Gegenstand.
+- Das Wasser-Rezept bleibt unverändert. Keine stille Ersetzung: jedes Rezept verbraucht nur
+  seine eigenen Zutaten.
+- Gilt später auch für den Kräuter-Eintopf aus T321 (Kokosnuss statt Wasser), das steht dort.
+- Kein Hub-Anteil (Inventar bleibt lokal).
+
+**Abnahme** `tools/coconut_stew_check.gd` (Knopf im Tab-Menü über den echten UI-Weg,
+`Input.parse_input_event`, danach Eintopf über „Essen" essen und **≥ 21 s** Physik laufen
+lassen):
+- 0 Wasser, 1 Kokosnuss, 1 Pilz, 1 Honig → Kokos-Rezept: Eintopf **1**, Kokosnuss **0**,
+  Faser **+2**; nach dem Essen Herz **+4 Viertel** über 20 s (wie T191).
+- **Grenzfall:** 1 Wasser **und** 1 Kokosnuss, Wasser-Rezept gewählt → Wasser 0, Kokosnuss
+  **bleibt 1**, Faser **+0**.
+- 0 Wasser, 0 Kokosnuss → beide Rezepte abgelehnt, Meldung nennt die fehlende Zutat.
+- Speichern/Laden: Eintopf aus Kokosnuss bleibt Eintopf (1 → 1).
+- **Gegenprobe** am Stand vor T308 (master Build 2924): ohne Wasser **kein** Eintopf möglich → rot.
+
+
 ## T310 — Gegner-KI: Messstand vor jeder Änderung (Etappe 2)
 
 **Bestand:** Hub `creature_sim.py` (988 Zeilen), Zustände `rest/patrol/chase/stun/dead`
@@ -10939,7 +11006,8 @@ Pfeiltreffer, `PROV_SEARCH_S 8.0` (`:88`).
 
 **Soll:**
 - Je Inseltyp **eine** eigene Ressource, die es **nur** dort gibt (Tabelle
-  `plan-zukunft.md` 3.1): Eiskristall (Nord, Eiszapfen an Felsen über 80 m), Bambus (Tropen),
+  `plan-zukunft.md` 3.1): **Frostkristall** (Nord, ganzjährig an Felsen über 80 m, neues
+  Material `frost_crystal`), Bambus (Tropen, gibt es seit T303 schon nur dort),
   Torf (Moor, am Seeufer stechen), Obsidian (Vulkan, Kraterrand), reiche Erzadern (Fels:
   **3×** so viele Adern wie T239 an Ruinen vorsieht). Schwefel auf der Vulkaninsel **3×**
   die Rate aus T241.
@@ -10953,14 +11021,24 @@ Pfeiltreffer, `PROV_SEARCH_S 8.0` (`:88`).
   Kosten **vor dem Bau** an `data/recipes.gd` ausrichten und im Erledigt-Eintrag nennen.
 
 **Abnahme** `tools/island_resource_check.gd`:
-- Eiskristall: in **4 von 4** Nord-Seeds ≥ 10 Fundstellen, in Heimat/Tropen **0**.
+- Frostkristall: in **4 von 4** Nord-Seeds ≥ 10 Fundstellen, in Heimat/Tropen **0** — auch im
+  Winter, wenn dort Eiskristall wächst (Grenzfall: Heimat-Fels über 80 m im Winter gibt
+  Eiskristall, **nie** Frostkristall).
 - Bambus nur auf Tropen (**0** anderswo), Torf nur Moor, Obsidian nur Vulkan.
 - Nachwachsen: geerntete Stelle nach **2,0** Spieltagen wieder da, nach 1,9 nicht.
 - Freischaltung: Bambusboden gesperrt („Material fehlt: Bambus"), nach 1 Bambus im Inventar
   frei, **bleibt frei**, wenn der Bambus verbaut ist (Merkliste, nicht Bestand).
 - Spielstand: Merkliste überlebt Speichern/Laden; Koop: je Spieler (Ben hat Bambus, Anna nicht
   → Anna gesperrt).
-- Gegenprobe am Stand 2921: Freischaltart `material` unbekannt, kein Eiskristall.
+- Gegenprobe am Stand 2921: Freischaltart `material` unbekannt, kein Frostkristall.
+
+**Korrektur 06.12.2026 (Ticket passte nicht zur Quelle):** Eiskristall (`ice`) gibt es schon
+seit T76 **überall**: Fels ab 80 m im Winter (`scripts/gathering.gd:15 ICE_MIN_H`,
+`gathering.gd:241`, `seasons.gd:23`), verbaut in der Eislampe (`icelamp`). Die alte Abnahme
+„in Heimat/Tropen 0" wäre im Winter rot gewesen, und eine Freischaltung über `ice` wäre nicht
+ortsgebunden. Deshalb hat die Nordinsel einen eigenen Stoff **Frostkristall**; Eiskristall
+bleibt saisonal wie bisher. Bezüge in T325 (Frostsehne) und `plan-zukunft.md` 6.1/6.2
+nachgezogen.
 
 
 ## T321 — Kräuter aus Blumen, je Jahreszeit und Insel (Etappe 3)
@@ -10977,7 +11055,7 @@ heilt 4 Viertel über 20 s).
 - Je Inseltyp häufiger: Rosmarin Fels/Vulkan, Salbei Nord, Thymian Mischwald, Beifuß Moor
   (Faktor **×3** gegen die anderen Typen).
 - Ernte E, ein Kraut je Pflanze, nachwachsen nach **2 Spieltagen**.
-- Kräuter-Eintopf an der Werkbank: 1 Wasser + 1 Pilz + **2** gleiche Kräuter (Fleisch gibt es
+- Kräuter-Eintopf an der Werkbank: 1 Wasser (oder 1 Kokosnuss, wie T308) + 1 Pilz + **2** gleiche Kräuter (Fleisch gibt es
   nicht — Entwurf A korrigiert). Wirkungen: Rosmarin **+1 Herz über Maximum, 8 min**; Salbei
   **halber Kälteschaden, 6 min** (wirkt auf T160 Kaltes Wasser); Thymian **Regeneration im
   Sitzen ×2, 10 min**; Beifuß **Wasser füllen ×2, 10 min**. Nur **eine** Wirkung gleichzeitig.
@@ -11069,7 +11147,7 @@ halber Winkel 15° (`creatures.gd:174`). T239 plant Eisen/Stahl als Stufen.
 
 **Soll (Tabelle `plan-zukunft.md` 6.2):**
 - Neun Veredelungen: Axt (Obsidianschneide, Glutklinge), Bogen (Befiederung, Echsengriff,
-  Frostsehne, Eisenspitzen), Schild (Panzerplatte, Frostfellbezug, Feuerschild).
+  Frostsehne aus 3 Frostkristall, Eisenspitzen), Schild (Panzerplatte, Frostfellbezug, Feuerschild).
 - Je Werkzeug **höchstens zwei** gleichzeitig; gebaut an der Werkbank (E), danach dauerhaft
   freigeschaltet und **kostenlos umsteckbar**.
 - Veredelungen addieren sich zu den T239-Stufen (Stahlaxt 4 + Obsidian 1 = 5).
@@ -11226,16 +11304,19 @@ T241 (Explosivpfeile). Entwurf: `design-archipel-motivation.md` „Vorgemerkt: e
 - Gegenprobe am Stand 2921: Art unbekannt.
 
 
-## T340–T343 — Vorgemerkt: Temperatur, Wissensbuch, Rucksack, Wanderer (Etappe 6)
+## T336–T339 — Vorgemerkt: Temperatur, Wissensbuch, Rucksack, Wanderer (Etappe 6)
+
+**Umnummeriert 06.12.2026:** hießen im Plan vom 05.12. T340–T343. Die Nummern T341–T347 sind seit
+06.12. an andere Tickets vergeben (Formstufen, Steinriese, Inselnamen) — nicht verwechseln.
 
 Nicht schneiden, bevor Etappe 3 im Spiel erprobt ist. Entwürfe stehen bereit:
-- **T340 Temperatur statt Sonderfälle** — `design-archipel-motivation.md` Abschnitt B:
+- **T336 Temperatur statt Sonderfälle** — `design-archipel-motivation.md` Abschnitt B:
   `Temperatur = Grundwert(Biom, Jahreszeit, Tageszeit) − 1 °C je 100 m − Nässe − Nacht`,
   Grundwert je Inseltyp aus `plan-zukunft.md` 3.3. Ersetzt T160 nicht, sondern speist es.
-- **T341 Wissensbuch** — `design-inventar-wissen.md` Stufe B; Einträge kommen jetzt aus
+- **T337 Wissensbuch** — `design-inventar-wissen.md` Stufe B; Einträge kommen jetzt aus
   Inseltypen (erste Nordinsel, erster Drache …), Ziel **24** Einträge.
-- **T342 Rucksack mit Fächern** — `design-inventar-wissen.md` Stufe A (6 × 4, Stapel 20/99).
-- **T343 Wanderer I–III (God Mode)** — `design-inventar-wissen.md` Stufe C; Wanderer III nur
+- **T338 Rucksack mit Fächern** — `design-inventar-wissen.md` Stufe A (6 × 4, Stapel 20/99).
+- **T339 Wanderer I–III (God Mode)** — `design-inventar-wissen.md` Stufe C; Wanderer III nur
   ohne Mitspieler.
 
 ### T300 — erledigt (05.12.2026)
