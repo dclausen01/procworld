@@ -17,6 +17,9 @@ RC=0
 printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
 { [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q "FAIL"; } || RC=1
 HUBT="$(cd .. && pwd)/procworld-server/tools/t151_test.py"
+for c in /root/Projekte/procworld-server/tools/t151_test.py /root/pw-t234-srv/tools/t151_test.py; do
+  [ -f "$HUBT" ] || [ ! -f "$c" ] || HUBT="$c"
+done
 if [ -f "$HUBT" ]; then
   hout=$(timeout 300 python3 "$HUBT" 2>&1); hrc=$?
   printf '%s\n' "$hout" | grep -E "^CHECK|^METRIC"
