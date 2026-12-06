@@ -244,6 +244,7 @@ func tree_px(id: int, aim_h: float, crown_y := -1.0) -> Array:
 	var n := 0
 	var nc := 0
 	var acc := Color(0, 0, 0)
+	var acc_c := Color(0, 0, 0)
 	for y in range(0, a.get_height(), 2):
 		for x in range(0, a.get_width(), 2):
 			var ca := a.get_pixel(x, y)
@@ -253,7 +254,8 @@ func tree_px(id: int, aim_h: float, crown_y := -1.0) -> Array:
 				acc += ca
 				if y < crown_y:
 					nc += 1
-	return [n, Color(acc.r / maxf(n, 1), acc.g / maxf(n, 1), acc.b / maxf(n, 1)), a, nc]
+					acc_c += ca
+	return [n, Color(acc.r / maxf(n, 1), acc.g / maxf(n, 1), acc.b / maxf(n, 1)), a, nc, Color(acc_c.r / maxf(nc, 1), acc_c.g / maxf(nc, 1), acc_c.b / maxf(nc, 1))]
 
 func leaves() -> void:
 	var g: Gathering = w.gathering
@@ -290,16 +292,16 @@ func leaves() -> void:
 			row[nm] = r
 			(r[2] as Image).save_png("res://renders/t304_%s_%s.png" % [TreeSpecies.info(sp)["id"], nm.to_lower()])
 		out[sp] = row
-		print("METRIC t304 %s: Sommer %d px %s, Herbst %d px %s, Winter %d px; Krone ueber Stamm/Aesten Sommer %d, Winter %d px" % [TreeSpecies.info(sp)["id"], row["Sommer"][0], str(row["Sommer"][1]), row["Herbst"][0], str(row["Herbst"][1]), row["Winter"][0], row["Sommer"][3], row["Winter"][3]])
+		print("METRIC t304 %s: Sommer %d px %s, Herbst %d px %s, Winter %d px; Krone ueber Stamm/Aesten Sommer %d, Winter %d px; Kronenfarbe Sommer %.0f Grad, Herbst %.0f Grad" % [TreeSpecies.info(sp)["id"], row["Sommer"][0], str(row["Sommer"][1]), row["Herbst"][0], str(row["Herbst"][1]), row["Winter"][0], row["Sommer"][3], row["Winter"][3], (row["Sommer"][4] as Color).h * 360.0, (row["Herbst"][4] as Color).h * 360.0])
 	for sp in [TreeSpecies.BIRKE, TreeSpecies.EICHE]:
 		if not out.has(sp):
 			continue
 		var s: Array = out[sp]["Sommer"]
 		var h: Array = out[sp]["Herbst"]
 		var wi: Array = out[sp]["Winter"]
-		var cs: Color = s[1]
-		var ch: Color = h[1]
-		check("T304 %s: Sommer gruen (Farbton >= 80 Grad), Herbst gelb/braun (<= 65 Grad)" % TreeSpecies.info(sp)["id"], cs.h * 360.0 >= 80.0 and ch.h * 360.0 <= 65.0 and s[0] > 300, "%.0f / %.0f Grad" % [cs.h * 360.0, ch.h * 360.0])
+		var cs: Color = s[4]   # Kronenfarbe: nur Baumpixel ueber dem hoechsten Stamm-/Astpunkt (der weisse Birkenstamm zog das Mittel ins Gruen-Grau)
+		var ch: Color = h[4]
+		check("T304 %s: Krone Sommer gruen (Farbton >= 80 Grad), Herbst gelb/braun (<= 65 Grad)" % TreeSpecies.info(sp)["id"], cs.h * 360.0 >= 80.0 and ch.h * 360.0 <= 65.0 and s[0] > 300, "%.0f / %.0f Grad" % [cs.h * 360.0, ch.h * 360.0])
 		check("T304 %s: Winter kahl - Kronenbereich ueber Stamm und Aesten <= 5 %% der Sommerpixel, Stamm bleibt sichtbar" % TreeSpecies.info(sp)["id"], int(wi[3]) <= 0.05 * int(s[3]) and int(s[3]) > 300 and int(wi[0]) > 100, "Krone %d / %d px, ganzer Baum Winter %d px" % [wi[3], s[3], wi[0]])
 	if out.has(TreeSpecies.FICHTE):
 		var fs: Array = out[TreeSpecies.FICHTE]["Sommer"]

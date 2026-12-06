@@ -25,7 +25,7 @@ float leaf_hash(vec3 p) {
 void fragment() {
 	vec3 col = COLOR.rgb;
 	if (leaf_kind > 0 && v_snow > 0.05) {
-		vec3 autumn = leaf_kind == 1 ? vec3(0.78, 0.62, 0.12) : (leaf_kind == 2 ? vec3(0.58, 0.32, 0.10) : vec3(0.66, 0.34, 0.12));
+		vec3 autumn = leaf_kind == 1 ? vec3(0.80, 0.58, 0.10) : (leaf_kind == 2 ? vec3(0.58, 0.32, 0.10) : vec3(0.66, 0.34, 0.12));
 		float lum = dot(col, vec3(0.3, 0.59, 0.11)) / 0.30;   // Helligkeitsverlauf der Krone behalten
 		vec3 spring = col * vec3(1.12, 1.22, 0.88);
 		vec3 fall = autumn * clamp(lum, 0.6, 1.4);
