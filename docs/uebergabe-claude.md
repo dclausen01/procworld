@@ -25,6 +25,7 @@ Nichts davon ist auf `master`. Dennis merged gemeinsam mit Hermes; die PRs eines
 | 05.12. | **T311** Bögen und Pausen | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `524a3d0` | gebaut, Hub und Client |
 | 05.12. | **T310** KI-Messstand | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `295fcb5` | gebaut, Tabelle `docs/ki-messung.md` |
 | 05.12. | **T254** Wächter kehrt zurück | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `98ac313` | gebaut, geprüft |
+| 06.12. | **T302–T304** Baumarten | `claude/project-thread-jow1gl` (PR #16) | — | gebaut, baut auf #15 und #12 auf: erst nach diesen beiden mergen |
 | 05.12. | **T301** Klima je Inseltyp | `claude/project-thread-jow1gl` (PR #12) | — | gebaut, nur Client, `tools/climate_check.sh` |
 | 05.12. | **T300** Inseltyp je Segment | `claude/project-thread-jow1gl` (PR #12 + Server-PR #2) | `29d968e` | gebaut, PR #12 und Server-PR #2 gehören zusammen |
 | 05.12. | **T300–T343** Zukunftsplan (Entwurf) | `claude/project-thread-jow1gl` (PR #12) | — | `docs/plan-zukunft.md`, Tickets in `docs/TICKETS.md` dieses Branches |
@@ -34,7 +35,7 @@ Nichts davon ist auf `master`. Dennis merged gemeinsam mit Hermes; die PRs eines
 **Merge-Hinweis:** PR #13, #12, #14 und #15 hängen alle an `docs/TICKETS.md` (Erledigt-Einträge am Ende) und zum
 Teil an `docs/uebergabe-claude.md`. Konflikte dort sind reine Anhänge: beide Seiten behalten. PR #12 bringt die
 Ticket-Texte T300–T343, auf die sich die Erledigt-Einträge T310–T314 in PR #13 beziehen; sinnvolle Reihenfolge:
-#12 (+ Server #2), dann #13 (+ Server #1), dann #14 und #15. T313/T314 ändern `scripts/creatures.gd` und
+#12 (+ Server #2), dann #13 (+ Server #1), dann #14 und #15, zuletzt #16 (braucht #12 und #15). T313/T314 ändern `scripts/creatures.gd` und
 `scripts/world.gd`; #15 ändert Formen/Licht (andere Dateien), Überschneidung nur in `docs/`.
 
 ## Offene Fäden
@@ -51,7 +52,9 @@ Ticket-Texte T300–T343, auf die sich die Erledigt-Einträge T310–T314 in PR 
   `SRV=<Pfad zu procworld-server>` (Vorgabe ist `/root/Projekte/procworld-server`).
 - **Grafik (PR #15):** Tierprüfung aus T168 knapp rot (Bildzeit +11,4 % statt ≤ 10 %, runde Ecken nehmen etwas
   Silhouettenfläche), zwei Vorschläge im Ticket; drei weitere Prüfungen sind auch auf master rot.
-- **Zukunftsplan:** T302–T304 (Baumarten) warten auf T255 (runde Formen, PR #15), T305 wartet auf T248.
+- **Zukunftsplan:** T302–T304 (Baumarten) sind in PR #16 gebaut (auf T255/PR #15). Offen dort: Bildzeit mit vier
+  statt zwei Baumarten, und ob Kokosnuss und Bambus Speichern und Laden überstehen. Mangroven wachsen nur am Ufer
+  (so gewollt). T305 wartet auf T248.
   Einzelheiten in `docs/plan-zukunft.md`, Abschnitt „Stand der Umsetzung" (PR #12).
 - **Nächster Kandidat Gegner-KI:** T306 (eigene Gegner/Farben/Stärken je Inseltyp, Dennis' Wunsch vom 05.12.)
   baut auf T300 und T313 auf.
