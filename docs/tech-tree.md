@@ -82,3 +82,8 @@ Tests: `tools/ruin_hint_check.sh` (Hinweis == nächste Ruine mit Fundstück ±1 
   Auffällig: die größte Bildzeit im Lauf war **171,8 ms** (mehrere LOD-0-Kacheln im Hauptthread nacheinander); ein Loch gab es nie, ein kurzes Ruckeln beim Nachladen ist aber möglich.
 - **Mehrspieler:** der Flug läuft über die vorhandene Positionsmeldung (`st: "glide"`, `y` ist Teil der Position): `tools/glider_hub_check.sh`: Ben sieht Anna **40,00 m** über dem Boden (y 103,98 gegen 103,98), im bewegten Flug liegt sein Bild höchstens **0,26 m** neben Annas Bahn der letzten 0,6 s. Der Hub kennt `glide` als Zustand (Hub-Neustart nötig, sonst erscheint der Zustand als `walk`; die Höhe stimmt trotzdem). Der Drachen selbst ist Gepäck (lokal).
 - **Tests/Renders:** `tools/glider_check.sh` (Rezept, Start, Gleitzahlen, W/S, Kurve, Thermik, Wind, Landung/Wasser/Absturz, Spielstand), `tools/glider_flight_check.sh`, `tools/glider_hub_check.sh`, Render `95_drachen_flug` (`tools/glider_render_check.sh`: Fluginfo und Windanzeige mit 3 Strichen). In der Ich-Ansicht ist der Drachen selbst nicht zu sehen (kein Modell am Spieler).
+
+## Geplant (Entwurf 05.12.2026, nicht freigegeben)
+Stufen 8–12 (Schmiede, Bambus, Eis, Torf, Obsidian) und die neue Freischaltart
+`{ "art": "material", "id": … }` (Rezept frei, sobald das Material einmal im Inventar war)
+stehen in `docs/plan-zukunft.md` Abschnitt 6.1, Tickets T320 und T239.

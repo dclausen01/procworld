@@ -567,3 +567,65 @@ static func _add_box(verts: PackedVector3Array, norms: PackedVector3Array, cols:
 			cols.append(Color(col.r * shade, col.g * shade, col.b * shade))
 		# Ecken stehen von aussen gesehen im Uhrzeigersinn (Godot: Vorderseite)
 		idx.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
+
+## T255: Runder Kasten fuer Figuren und Tiere. Gleiche Huelle (Mitte c, Masse s, Drehung rot) wie `_add_box`, aber Kanten und Ecken
+## mit Radius r = ROUND * kleinste Halbkante gerundet (Kugelbogen in zwei Schritten zu je 22,5 Grad je Kante) und glatten Normalen.
+## Die Grundhelligkeit je Richtung (oben 1,0 / Seite 0,85..0,9 / unten 0,6) folgt der Normalen, wie bisher je Flaeche.
+## `round_boxes = false` liefert exakt `_add_box` (Vergleichsrender, Gegenprobe).
+const ROUND := 0.6
+const ROUND_STEPS := 1      ## Bogenschritte je Kante und Flaeche: 1 = 45-Grad-Fase mit glatten Normalen (108 Dreiecke je Kasten), 2 = 22,5 Grad (300)
+const ROUND_MIN := 0.07     ## Kaesten mit kleinster Kante darunter (Augen, Zaehne, Ohrspitzen) bleiben eckig: unsichtbar, spart Dreiecke
+static var round_boxes := true
+
+static func _add_rbox(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, idx: PackedInt32Array, c: Vector3, s: Vector3, col: Color, rot: Basis = Basis.IDENTITY, round_k := ROUND) -> void:
+	if not round_boxes or round_k <= 0.0 or minf(s.x, minf(s.y, s.z)) < ROUND_MIN:
+		_add_box(verts, norms, cols, idx, c, s, col, rot)
+		return
+	var h := s * 0.5
+	var r := minf(h.x, minf(h.y, h.z)) * round_k
+	var core := h - Vector3(r, r, r)
+	# Stuetzstellen je Achse: Kante bei d = r (45 Grad), r*tan(22,5) und 0 (Bogenbeginn) auf beiden Seiten
+	var t := tan(PI / 8.0)
+	var ax := [_axis_steps(core.x, r, t), _axis_steps(core.y, r, t), _axis_steps(core.z, r, t)]
+	# Flaechen: Normalenachse a, Tangentenachsen u, v (Reihenfolge so, dass die Wicklung wie in _add_box im Uhrzeigersinn von aussen liegt)
+	var faces := [[1, 1.0, 0, 2], [1, -1.0, 2, 0], [0, 1.0, 2, 1], [0, -1.0, 1, 2], [2, 1.0, 1, 0], [2, -1.0, 0, 1]]
+	for f in faces:
+		var a: int = f[0]
+		var sg: float = f[1]
+		var ua: int = f[2]
+		var va: int = f[3]
+		var us: PackedFloat32Array = ax[ua]
+		var vs: PackedFloat32Array = ax[va]
+		var base := verts.size()
+		for j in vs.size():
+			for i in us.size():
+				var p := Vector3.ZERO
+				p[a] = sg * h[a]
+				p[ua] = us[i]
+				p[va] = vs[j]
+				var inner := p.clamp(-core, core)
+				var dn := (p - inner).normalized()
+				var q := inner + dn * r
+				verts.append(c + rot * q)
+				norms.append(rot * dn)
+				var shade := lerpf(0.87, 1.0, dn.y) if dn.y >= 0.0 else lerpf(0.87, 0.6, -dn.y)
+				cols.append(Color(col.r * shade, col.g * shade, col.b * shade))
+		var nu := us.size()
+		# Wicklung wie _add_box: Kreuzprodukt der ersten Dreieckskanten zeigt nach innen (Godot: Vorderseite im Uhrzeigersinn)
+		var out_n := Vector3.ZERO
+		out_n[a] = sg
+		var e1 := (verts[base + nu] - verts[base])
+		var e2 := (verts[base + nu + 1] - verts[base])
+		var flip := e1.cross(e2).dot(rot * out_n) > 0.0
+		for j in vs.size() - 1:
+			for i in nu - 1:
+				var k0 := base + j * nu + i
+				if flip:
+					idx.append_array([k0, k0 + nu + 1, k0 + nu, k0, k0 + 1, k0 + nu + 1])
+				else:
+					idx.append_array([k0, k0 + nu, k0 + nu + 1, k0, k0 + nu + 1, k0 + 1])
+
+static func _axis_steps(core: float, r: float, t: float) -> PackedFloat32Array:
+	if ROUND_STEPS <= 1:
+		return PackedFloat32Array([-core - r, -core, core, core + r])
+	return PackedFloat32Array([-core - r, -core - r * t, -core, core, core + r * t, core + r])

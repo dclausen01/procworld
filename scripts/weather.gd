@@ -48,6 +48,8 @@ var snow_cover := 0.0
 var cover_mode := 0
 var _last_sd := NAN
 var cloud := 0.0
+var island_type: StringName = &"heimat"   ## T301: Inseltyp des aktuellen Segments (Klima)
+var island_seed := 0                       ## T301: Segment-Seed (Farbton-Versatz)
 var rain := 0.0
 var snow := 0.0
 ## Windstaerke 0..1 (T51): treibt den Wolkenzug. Aus dem Modell, solange die Zeit laeuft und das Wetter frei ist; sonst `forced_wind`.
@@ -94,8 +96,8 @@ static func _h(seed_v: int, k: int, salt: int) -> float:
 
 ## Zustand eines Abschnitts: {kind (clear/overcast/precip), cloud, precip}. Die Feuchte der Jahreszeit (T47) verschiebt den
 ## Anteil der Niederschlagsabschnitte; ob Regen oder Schnee faellt, entscheidet erst `at` aus der Temperatur.
-static func segment(seed_v: int, k: int) -> Dictionary:
-	var m := Seasons.moisture_shift(Seasons.season_day((float(k) + 0.5) * SEG_H))
+static func segment(seed_v: int, k: int, wet := 0.0) -> Dictionary:
+	var m := Seasons.moisture_shift(Seasons.season_day((float(k) + 0.5) * SEG_H)) + wet   # T301: wet = Feuchte des Inseltyps
 	var roll := _h(seed_v, k, 1)
 	var s := 0.5 + 0.5 * _h(seed_v, k, 2)
 	var c := _h(seed_v, k, 3)
@@ -107,19 +109,20 @@ static func segment(seed_v: int, k: int) -> Dictionary:
 
 ## Wetter zur Spielzeit `th` (Spielstunden seit Beginn) auf `height` m Hoehe: {cloud, rain, snow}. Reine Funktion von
 ## (seed, th, height). Regen oder Schnee nach Temperatur (Seasons.temperature, Schneeregen 0..2 Grad).
-static func at(seed_v: int, th: float, height: float = 0.0) -> Dictionary:
+## T301: `temp` (Grad) und `wet` aus IslandClimate verschieben Temperatur und Niederschlagsanteil des Inseltyps (0 = wie vorher).
+static func at(seed_v: int, th: float, height: float = 0.0, temp := 0.0, wet := 0.0) -> Dictionary:
 	var k := floori(th / SEG_H)
 	var u := (th - float(k) * SEG_H) / TRANS_H
-	var b := segment(seed_v, k)
+	var b := segment(seed_v, k, wet)
 	var cloud_v: float = _cloud_ahead(seed_v, k, (float(k + 1) * SEG_H - th))
 	var precip_v: float = b["precip"]
 	if u < 1.0:
-		var a := segment(seed_v, k - 1)
+		var a := segment(seed_v, k - 1, wet)
 		var w := smoothstep(0.0, 1.0, u)
 		# T51: Der Vorgaenger endete schon verdichtet (Verdichtung am Ende des Abschnitts k-1, t_to = 0): stetiger Uebergang
 		cloud_v = lerpf(_cloud_ahead(seed_v, k - 1, 0.0), cloud_v, w)
 		precip_v = lerpf(a["precip"], b["precip"], w)
-	var f := Seasons.snow_fraction(Seasons.temperature(Seasons.season_day(th), height))
+	var f := Seasons.snow_fraction(Seasons.temperature(Seasons.season_day(th), height) + temp)
 	return {"cloud": cloud_v, "rain": precip_v * (1.0 - f), "snow": precip_v * f}
 
 ## T51: Bewoelkung des Abschnitts k, `t_to` Spielstunden vor dessen Ende. Folgt ein Niederschlagsabschnitt, ziehen die Wolken in den
@@ -187,6 +190,24 @@ static func advance_cover(cover: float, rain_v: float, snow_v: float, hours: flo
 
 # ---------------------------------------------------------------- Knoten
 
+## T301: Inseltyp und Segment-Seed des aktuellen Segments setzen (nach jedem Segmentaufbau) und sofort anwenden.
+func set_island(t: StringName, seg_seed: int) -> void:
+	island_type = t
+	island_seed = seg_seed
+	_apply()
+
+## T304: Gewichte (Fruehling, Sommer, Herbst, Winter) der Jahreszeit fuer das Laub, linear zwischen den Jahreszeitmitten (Seasons._blend_idx).
+static func leaf_weights(sd: float) -> Vector4:
+	var b := Seasons._blend_idx(sd)
+	var w := [0.0, 0.0, 0.0, 0.0]
+	w[int(b[0])] += 1.0 - float(b[2])
+	w[int(b[1])] += float(b[2])
+	return Vector4(w[0], w[1], w[2], w[3])
+
+## T301: Schneegrenze der Jahreszeit fuer den aktuellen Inseltyp (Heimat/Mischwald: Seasons.snow_line).
+func snow_line_now() -> float:
+	return IslandClimate.snow_line(island_type, season_day)
+
 func setup(seed_v: int, time_node: TimeOfDay, environment: Environment, terrain_mat: ShaderMaterial, grass_mat: ShaderMaterial, flowers_node: Flowers = null, tree_mat: ShaderMaterial = null) -> void:
 	seed_value = seed_v
 	tod = time_node
@@ -239,7 +260,8 @@ func _process(delta: float) -> void:
 	_update_season()
 	if running and follow_time:
 		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-		_set_state(at(seed_value, tod.total_hours(), maxf(0.0, cam.global_position.y) if cam != null else 0.0))
+		var ip := IslandClimate.params(island_type)
+		_set_state(at(seed_value, tod.total_hours(), maxf(0.0, cam.global_position.y) if cam != null else 0.0, float(ip["temp"]), float(ip["wet"])))
 		wind = wind_at(seed_value, tod.total_hours(), cloud)
 	else:
 		wind = forced_wind
@@ -267,16 +289,24 @@ func _apply() -> void:
 	if not is_equal_approx(tod.day_shift, k):
 		tod.day_shift = k
 	var tint := Seasons.veg_tint(season_day)
-	var tint_v := Vector3(tint.r, tint.g, tint.b)
+	var it := IslandClimate.veg_tint(island_type, island_seed)   # T301: Gruen des Inseltyps (Heimat/Mischwald 1,0)
+	var tint_v := Vector3(tint.r * it.r, tint.g * it.g, tint.b * it.b)
+	var ip := IslandClimate.params(island_type)
+	var line := snow_line_now()
 	if terrain_material != null:
 		terrain_material.set_shader_parameter("season_tint", tint_v)
-		terrain_material.set_shader_parameter("season_snow_line", Seasons.snow_line(season_day))
+		terrain_material.set_shader_parameter("season_snow_line", line)
+		var sc: Color = ip["sand"]
+		var rc: Color = ip["rock"]
+		terrain_material.set_shader_parameter("sand_color", Vector3(sc.r, sc.g, sc.b))
+		terrain_material.set_shader_parameter("sand_height", float(ip["sand_h"]))
+		terrain_material.set_shader_parameter("rock_color", Vector3(rc.r, rc.g, rc.b))
 	if grass_material != null:
 		grass_material.set_shader_parameter("season_tint", tint_v)
 	if flowers != null and flowers.material != null:
 		flowers.material.set_shader_parameter("bloom", Seasons.bloom(season_day))
 		flowers.material.set_shader_parameter("snow_cover", snow_cover)   # T200: Blumen stecken unter dem Schnee
-		flowers.material.set_shader_parameter("season_snow_line", Seasons.snow_line(season_day))
+		flowers.material.set_shader_parameter("season_snow_line", line)
 	var fog_end := _base_fog_end
 	fog_end = lerpf(fog_end, FOG_SNOW, snow)
 	fog_end = lerpf(fog_end, FOG_RAIN, rain)
@@ -289,6 +319,7 @@ func _apply() -> void:
 		grass_material.set_shader_parameter("light", tod.daylight())   # T251: Halme nachts gedaempft (wie Silhouetten T205)
 	if tree_material != null:
 		tree_material.set_shader_parameter("snow_cover", snow_cover)
+		tree_material.set_shader_parameter("leaf_season", leaf_weights(season_day))   # T304
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var cp := cam.global_position if cam != null else Vector3.ZERO
 	var light := lerpf(0.10, 1.0, tod.daylight())

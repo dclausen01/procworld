@@ -9,6 +9,8 @@ Entstanden als Schulprojekt: gebaut, geprüft und abgenommen mit über 250 numme
 
 ![Übersicht](docs/preview.png)
 
+_Küste, Wald am Nachmittag, Inselübersicht und Wald am Mittag (Stand Build 2921 + T255/T256, gerendert mit `--only rund`)._
+
 ## Spielen
 
 Fertige Pakete liegen unter **Releases** — keine Installation nötig:

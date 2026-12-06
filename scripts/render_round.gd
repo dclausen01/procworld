@@ -1,0 +1,155 @@
+class_name RenderRound
+extends RefCounted
+
+## T255: Vergleichsrender "runde Formen". Stellt die Meshes von Gegnern, Wildtieren, Pony, Baeumen, Bueschen und Felsen
+## in einer Reihe auf eine flache Wiese (Mittag, gleiche Kamera) und rendert dazu den Waldblick. Gleiche Serie vor und nach
+## einer Formaenderung ergibt ein direkt vergleichbares Bildpaar. Aufruf: `godot ... -- --render <ordner> --only rund [--licht-alt] [--formen-alt]`.
+
+static func run(w: Node, out_dir: String) -> void:
+	w.time_of_day.hour = 12.0
+	var args := OS.get_cmdline_user_args()
+	if args.has("--licht-alt"):
+		Graphics.harden(w.env, w.sun)   # T256: Licht vor T256
+	if args.has("--formen-alt"):
+		Ruins.round_boxes = false   # nur die aufgestellten Reihen; der Wald ist schon gebaut
+		Vegetation.round_shapes = false
+	var m: Array = w._meadow_shot()
+	var cam_p: Vector3 = m[0]
+	var look: Vector3 = m[1] - cam_p
+	look.y = 0.0
+	look = look.normalized()
+	var side := look.cross(Vector3.UP).normalized()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	# 1) Gegner
+	var foes: Array = []
+	for k in [&"base", &"runner", &"guard", &"wolf", &"giant"]:
+		foes.append([Creatures._kind_mesh(k), 1.0])
+	await _lineup(w, out_dir, "rund_01_gegner", foes, cam_p, look, side, 7.0, 1.45, mat)
+	# 2) Wildtiere und Pony (Kopf am Halsansatz)
+	var animals: Array = [[Wildlife._mesh_for(&"deer"), 1.0], [Wildlife._mesh_for(&"hare"), 1.6]]
+	var pony := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = Ponies._body_mesh()
+	body.material_override = mat
+	pony.add_child(body)
+	var head := MeshInstance3D.new()
+	head.mesh = Ponies._head_mesh()
+	head.material_override = mat
+	head.position = Ponies.HEAD_PIVOT
+	pony.add_child(head)
+	animals.append([pony, 1.0])
+	await _lineup(w, out_dir, "rund_02_tiere", animals, cam_p, look, side, 5.5, 1.4, mat)
+	# 3) Pflanzen und Felsen
+	var veg: Vegetation = w.vegetation
+	var plants: Array = [[veg._tree_mesh(0), 1.0], [veg._tree_mesh(1), 1.0], [veg._bush_mesh(0), 2.0], [veg._bush_mesh(1), 2.0], [veg._rock_mesh(0), 2.0], [veg._rock_mesh(1), 2.0]]
+	await _lineup(w, out_dir, "rund_03_pflanzen", plants, cam_p, look, side, 20.0, 4.0, mat)
+	# 4) Waldblick (wie 08_forest)
+	var f: Array = w._forest_shot()
+	w.camera.position = f[1]
+	w.camera.look_at(f[0])
+	await _shot(w, out_dir, "rund_04_wald")
+	# 5) T256: gleicher Blick am Nachmittag (lange Schatten, Licht weich?)
+	w.time_of_day.hour = 16.5
+	await _shot(w, out_dir, "rund_05_wald_nachmittag")
+	# 6/7) Uebersicht und Kueste (README-Bild, docs/preview.png)
+	w.time_of_day.hour = 10.5
+	w.camera.position = w._overview_position()
+	w.camera.look_at(Vector3(0, 40, 0))
+	await _shot(w, out_dir, "rund_06_uebersicht")
+	var coast: Vector3 = w._coast_point()
+	w.camera.position = coast + Vector3(55, 30, 70)
+	w.camera.look_at(coast + Vector3(0, 12, 0))
+	await _shot(w, out_dir, "rund_07_kueste")
+
+static func _lineup(w: Node, out_dir: String, name: String, items: Array, cam_p: Vector3, look: Vector3, side: Vector3, dist: float, cam_h: float, mat: Material) -> void:
+	var root := Node3D.new()
+	w.add_child(root)
+	var n := items.size()
+	var spacing := dist * 0.32
+	var center := cam_p + look * dist
+	for i in n:
+		var it = items[i][0]
+		var sc: float = items[i][1]
+		var node: Node3D
+		if it is Mesh:
+			var mi := MeshInstance3D.new()
+			mi.mesh = it
+			if (it as Mesh).surface_get_material(0) == null or (it as Mesh).surface_get_material(0) is ShaderMaterial and (it as Mesh).get_surface_count() > 1:
+				mi.set_surface_override_material(0, mat)   # Pony, Kreaturen: Vertexfarbe statt Instanzfarbe/Varianten-Shader
+			node = mi
+		else:
+			node = it
+		var p: Vector3 = center + side * (float(i) - float(n - 1) * 0.5) * spacing
+		p.y = float(w.terrain.height_at(p.x, p.z))
+		node.position = p
+		node.scale = Vector3.ONE * sc
+		# leicht schraeg zur Kamera, damit Flanke und Front sichtbar sind
+		node.basis = Basis(Vector3.UP, atan2(look.x, look.z) + 0.6 * PI) * Basis.from_scale(Vector3.ONE * sc)
+		root.add_child(node)
+	var ground: float = w.terrain.height_at(center.x, center.z)
+	w.camera.position = Vector3(cam_p.x, maxf(cam_p.y, ground + cam_h), cam_p.z)
+	w.camera.look_at(Vector3(center.x, ground + cam_h * 0.55, center.z))
+	await _shot(w, out_dir, name)
+	root.queue_free()
+
+static func _shot(w: Node, out_dir: String, name: String) -> void:
+	for i in 12:
+		await RenderingServer.frame_post_draw
+	var img: Image = w.get_viewport().get_texture().get_image()
+	var path := out_dir.path_join(name + ".png")
+	img.save_png(path)
+	print("RENDER ", path, " ", img.get_size())
+
+## T256: Abnahme weicheres Licht. Gleiche Reihe (Gegner, Mittag), einmal mit dem Licht vor T256 (Graphics.harden), einmal mit T256.
+## Messung: mittlere Helligkeit dreier Schattenflecken (unter den Figuren) gegen zwei sonnige Wiesenflecken, und Bildmittel.
+## Aufruf `--only licht`; `--licht-alt` = Gegenprobe (beide Bilder mit altem Licht: muss rot sein).
+static func light_check(w: Node, out_dir: String) -> int:
+	var fails := 0
+	var m: Array = w._meadow_shot()
+	var cam_p: Vector3 = m[0]
+	var look: Vector3 = m[1] - cam_p
+	look.y = 0.0
+	look = look.normalized()
+	var side := look.cross(Vector3.UP).normalized()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	var foes: Array = []
+	for k in [&"base", &"runner", &"guard", &"wolf", &"giant"]:
+		foes.append([Creatures._kind_mesh(k), 1.0])
+	w.time_of_day.hour = 12.0
+	var res := {}
+	for mode in ["alt", "neu"]:
+		if mode == "alt" or OS.get_cmdline_user_args().has("--licht-alt"):
+			Graphics.harden(w.env, w.sun)
+		else:
+			Graphics.soft_light = true
+			Graphics.soften_env(w.env)
+			Graphics.soften_sun(w.sun)
+		await _lineup(w, out_dir, "licht_" + mode, foes, cam_p, look, side, 7.0, 1.45, mat)
+		var img := Image.load_from_file(out_dir.path_join("licht_" + mode + ".png"))
+		var sh := (_luma(img, Rect2i(1030, 440, 40, 20)) + _luma(img, Rect2i(600, 450, 40, 15)) + _luma(img, Rect2i(170, 425, 40, 15))) / 3.0
+		var lit := (_luma(img, Rect2i(800, 560, 100, 60)) + _luma(img, Rect2i(350, 560, 100, 60))) / 2.0
+		res[mode] = [sh, lit, lit / maxf(sh, 0.001), _luma(img, Rect2i(0, 0, img.get_width(), img.get_height()))]
+		print("METRIC licht %s: Schatten %.3f, Sonne %.3f, Verhaeltnis %.2f, Bildmittel %.3f" % [mode, sh, lit, res[mode][2], res[mode][3]])
+	var drop: float = 1.0 - float(res["neu"][2]) / float(res["alt"][2])
+	var dmean: float = absf(float(res["neu"][3]) / float(res["alt"][3]) - 1.0)
+	for c in [["T256 Schattenkontrast mindestens 25 % weicher", drop >= 0.25, "%.0f %%" % (drop * 100.0)],
+			["T256 Bildhelligkeit bleibt (+-5 %)", dmean <= 0.05, "%.1f %%" % (dmean * 100.0)],
+			["T256 Schatten bleiben sichtbar (Sonne/Schatten >= 1,6)", float(res["neu"][2]) >= 1.6, "%.2f" % res["neu"][2]]]:
+		print("CHECK ", c[0], " ", "OK " if c[1] else "FAIL ", c[2])
+		if not c[1]:
+			fails += 1
+	print("SOFT-LIGHT %s" % ("OK" if fails == 0 else "ROT (%d)" % fails))
+	return fails
+
+static func _luma(img: Image, r: Rect2i) -> float:
+	var s := 0.0
+	var n := 0
+	for y in range(r.position.y, r.end.y, 2):
+		for x in range(r.position.x, r.end.x, 2):
+			var c := img.get_pixel(x, y)
+			s += 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+			n += 1
+	return s / float(maxi(n, 1))

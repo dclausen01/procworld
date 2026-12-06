@@ -242,6 +242,30 @@ func bonus_for(id: int) -> StringName:
 				return &"ice"
 	return &""
 
+var _pine_harvests := {}   ## T303: Ernten je Kiefer (Knoten-ID), jede dritte gibt Harz
+
+## T302/T303: Ertrag einer Ernte. Holz je Baumart (TreeSpecies: Eiche 4, Birke 2 + 1 Faser, Palme 2 + Kokosnuss, Bambus 3 Bambus ...),
+## alte Welten und Stein/Faser wie vorher (YIELD).
+func _give_yield(id: int, kind: StringName) -> void:
+	if kind != &"wood" or vegetation == null or not vegetation.species_mode():
+		inventory.add(kind, YIELD[kind])
+		harvested.emit(id, kind, YIELD[kind], positions[id])
+		return
+	var sp := vegetation.species_of(indices[id])
+	var info := TreeSpecies.info(sp)
+	if int(info["wood"]) > 0:
+		inventory.add(&"wood", int(info["wood"]))
+		harvested.emit(id, &"wood", int(info["wood"]), positions[id])
+	var extra: Dictionary = info["extra"]
+	for m: StringName in extra:
+		inventory.add(m, int(extra[m]))
+		harvested.emit(id, m, int(extra[m]), positions[id])
+	if sp == TreeSpecies.KIEFER:
+		_pine_harvests[id] = int(_pine_harvests.get(id, 0)) + 1
+		if int(_pine_harvests[id]) % TreeSpecies.PINE_RESIN_EVERY == 0:
+			inventory.add(&"resin", 1)
+			harvested.emit(id, &"resin", 1, positions[id])
+
 func _give_bonus(id: int) -> void:
 	var b := bonus_for(id)
 	if b != &"":
@@ -256,11 +280,10 @@ func harvest_id(id: int) -> int:
 	if inventory.is_full(kind):
 		inventory_full.emit(kind)   # T69: Limit erreicht, der Knoten bleibt stehen
 		return -1
-	inventory.add(kind, YIELD[kind])
+	_give_yield(id, kind)
 	regrow_at[id] = clock + RESPAWN_S
 	_pending.append(id)
 	vegetation.set_node_active(kind, indices[id], false)
-	harvested.emit(id, kind, YIELD[kind], positions[id])
 	_give_bonus(id)
 	return id
 
@@ -273,11 +296,10 @@ func harvest(p: Vector3) -> int:
 	if inventory.is_full(kind):
 		inventory_full.emit(kind)
 		return -1
-	inventory.add(kind, YIELD[kind])
+	_give_yield(id, kind)
 	regrow_at[id] = clock + RESPAWN_S
 	_pending.append(id)
 	vegetation.set_node_active(kind, indices[id], false)
-	harvested.emit(id, kind, YIELD[kind], positions[id])
 	_give_bonus(id)
 	return id
 

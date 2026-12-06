@@ -8,6 +8,45 @@ const FPS_LOW := 60
 const FAR_M := 8000.0
 const META_VIS := &"gfx_vis_base"
 
+## T256: weicheres Licht (Dennis 05.12.: Grafik "runder"). Weiche Schattenkanten (Unschaerfe), breitere, sanftere Kontaktschatten (SSAO),
+## mehr Umgebungslicht. `soft_light = false` liefert das Licht vor T256 (Vergleichsrender, Gegenprobe).
+## Kein Glow: kostete im Spielszenen-Test Bildzeit, ohne sichtbaren Gewinn bei Tageslicht.
+static var soft_light := true
+const SHADOW_BLUR := 2.0        ## Godot-Vorgabe 1,0
+const SSAO_RADIUS := 2.2        ## Vorgabe 1,0 m: Schatten unter Baeumen, Tieren und an Hauswaenden laufen weicher aus
+const SSAO_INTENSITY := 2.4     ## Vorgabe 2,0
+const SSAO_POWER := 1.2         ## Vorgabe 1,5: weicherer Verlauf
+const SSAO_DETAIL := 0.3        ## Vorgabe 0,5: weniger harte Kleinkanten
+const SHADOW_OPACITY := 0.82   ## Vorgabe 1,0: Schatten bleiben sichtbar, saufen aber nicht ab (Himmel hellt sie auf)
+const AMBIENT_K := 1.15         ## Umgebungslicht x Faktor (TimeOfDay setzt die Energie je Bild): weichere Kontraste
+
+static func soften_env(env: Environment) -> void:
+	if not soft_light:
+		return
+	env.ssao_radius = SSAO_RADIUS
+	env.ssao_intensity = SSAO_INTENSITY
+	env.ssao_power = SSAO_POWER
+	env.ssao_detail = SSAO_DETAIL
+
+## Licht wie vor T256 (Godot-Vorgaben), fuer Vergleichsrender zur Laufzeit.
+static func harden(env: Environment, sun: DirectionalLight3D) -> void:
+	env.ssao_radius = 1.0
+	env.ssao_intensity = 2.0
+	env.ssao_power = 1.5
+	env.ssao_detail = 0.5
+	sun.shadow_blur = 1.0
+	sun.shadow_opacity = 1.0
+	soft_light = false   # Umgebungslicht (TimeOfDay, je Bild) wie vorher
+
+static func soften_sun(sun: DirectionalLight3D) -> void:
+	if not soft_light:
+		return
+	sun.shadow_blur = SHADOW_BLUR
+	sun.shadow_opacity = SHADOW_OPACITY
+
+static func ambient_k() -> float:
+	return AMBIENT_K if soft_light else 1.0
+
 static func low() -> bool:
 	return PlayerSettings.get_bool("gfx_low")
 

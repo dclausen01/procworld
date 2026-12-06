@@ -21,7 +21,10 @@ static func world_differs(local: Dictionary, server: Dictionary) -> String:
 	var lg: Dictionary = local.get("gen", {})
 	var sg: Dictionary = server.get("gen", {})
 	for k in lg:
-		if sg.has(k) and absf(float(lg[k]) - float(sg[k])) > 1e-6:
+		if sg.has(k) and typeof(lg[k]) == TYPE_STRING:   # T300: Versionsschluessel (islands) als Text vergleichen
+			if str(lg[k]) != str(sg[k]):
+				return "Weltform (%s) passt nicht zur Server-Welt" % k
+		elif sg.has(k) and absf(float(lg[k]) - float(sg[k])) > 1e-6:
 			return "Weltform (%s) passt nicht zur Server-Welt" % k
 	return ""
 

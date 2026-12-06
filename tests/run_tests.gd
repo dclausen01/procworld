@@ -40,6 +40,7 @@ const TESTS: Array[StringName] = [
 	&"_test_walkable_builds",
 	&"_test_alignment",
 	&"_test_variance",
+	&"_test_species_variants",
 	&"_test_door_in_wall",
 	&"_test_clusters",
 	&"_test_roof_rotation",
@@ -436,10 +437,43 @@ func _test_time_of_day() -> void:
 	sun.free()
 	tod.free()
 
-func _vegetation(seed_value: int) -> Vegetation:
+## Alte Vegetation (Spielstand ohne Inseltypen, gen.islands = ""): zwei Fichten-Varianten, 3 Holz je Baum. Die Baumarten (T302) pruefen
+## _test_species_variants und tools/tree_species_check.sh.
+func _vegetation(seed_value: int, islands := "") -> Vegetation:
+	var cfg := WorldConfig.new()
+	cfg.world_seed = seed_value
+	cfg.islands = islands
 	var v := Vegetation.new()
-	v.build(_field(seed_value))
+	v.build(_field_from(cfg))
 	return v
+
+## T302: Baumarten (neue Welt, Heimat): jeder Holzknoten liegt in genau der MultiMesh-Variante seiner Art (Abbildung bijektiv),
+## leere Arten-Knoten sind unsichtbar, Gegenprobe alte Welt: nur Varianten 0/1.
+func _test_species_variants() -> void:
+	var v := _vegetation(1337, "types1")
+	_expect(v.species_mode(), "T302: neue Welt ohne Baumarten")
+	var seen := {}
+	var ok := true
+	var per := {}
+	for k in v.tree_xf.size():
+		var slot := v.slot_of(&"wood", k)
+		var vi: int = v.variant_nodes[&"wood"].find(slot[0])
+		var key := Vector2i(vi, slot[1])
+		ok = ok and vi == v.wood_variant(v.tree_xf[k].origin) and vi == v.species_of(k) and slot[1] < slot[0].multimesh.instance_count and not seen.has(key)
+		seen[key] = true
+		per[vi] = int(per.get(vi, 0)) + 1
+	_expect(ok and seen.size() == v.tree_xf.size(), "T302: Holz-Abbildung auf Arten nicht bijektiv")
+	_expect(per.has(TreeSpecies.EICHE) and per.has(TreeSpecies.BIRKE) and not per.has(TreeSpecies.PALME), "T302: Heimat-Arten falsch %s" % str(per))
+	var vis_ok := true
+	for n: MultiMeshInstance3D in v.variant_nodes[&"wood"]:
+		vis_ok = vis_ok and (n.visible == (n.multimesh.instance_count > 0))
+	_expect(vis_ok, "T302: leere Arten-Knoten sichtbar oder volle unsichtbar")
+	var old := _vegetation(1337)
+	var olds := {}
+	for k in old.tree_xf.size():
+		olds[old.species_of(k)] = true
+	_expect(olds.keys().all(func(x): return x <= 1) and old.variant_nodes[&"wood"].size() == 2, "T302: alte Welt hat Baumarten %s" % str(olds.keys()))
+	print("INFO T302 Arten Heimat: ", per)
 
 ## Bäume: vorhanden, deterministisch, nie im Wasser/über der Schneegrenze, ein MultiMesh je Typ.
 func _test_vegetation() -> void:
@@ -1996,7 +2030,8 @@ func _test_ui_input() -> void:
 	_expect(player.read_move() == Vector2(0, 1), "T32: Bewegung nach dem Schliessen nicht frei (%s)" % str(player.read_move()))
 	Input.parse_input_event(_key_ev(KEY_W, false))
 	_press_key(KEY_E)
-	_expect(inv.count(&"wood") == wood_before + 3 and not g.is_ready(nid), "T32: E erntet nach dem Schliessen nicht (Gegenprobe)")
+	var want_wood := 3 if not g.vegetation.species_mode() else int(TreeSpecies.info(g.vegetation.species_of(g.indices[nid]))["wood"])   # T302: Ertrag je Art
+	_expect(inv.count(&"wood") == wood_before + want_wood and not g.is_ready(nid), "T32: E erntet nach dem Schliessen nicht (Gegenprobe)")
 	inv.items[&"wood"] = 5
 	_press_key(KEY_TAB)
 	await _settle()
@@ -3144,7 +3179,8 @@ func _test_far_nodes_visible() -> void:
 		var total := 0
 		for n: MultiMeshInstance3D in nodes:
 			_expect(n.visibility_range_end == 0.0 and n.visibility_range_begin == 0.0, "T39: %s (%s) hat Sichtweite %.0f/%.0f" % [name, n.name, n.visibility_range_begin, n.visibility_range_end])
-			_expect(n.multimesh.instance_count > 0 and n.visible, "T39: %s (%s) leer/unsichtbar" % [name, n.name])
+			# T302: Arten, die auf dieser Insel nicht vorkommen, haben leere (und unsichtbare) Knoten
+			_expect((n.multimesh.instance_count > 0 and n.visible) or (name == "Baeume" and n.multimesh.instance_count == 0 and not n.visible), "T39: %s (%s) leer/unsichtbar" % [name, n.name])
 			total += n.multimesh.instance_count
 		_expect(total == xf.size(), "T39: %s: %d Instanzen in den Knoten, %d in der Liste" % [name, total, xf.size()])
 		# Mitte der Instanzhuelle (x/z) und weiteste Instanz davon
@@ -4908,7 +4944,10 @@ func _test_animal_motion() -> void:
 	w.free()
 
 ## T85: Instanzfarben (messbare Streuung, deterministisch), geglaettete Normalen, Blumen; Schalter fuer den Vergleichsrender.
+## T255: Die Normalen-Glaettung (T85) betrifft die Kegelbaeume; die runden Baeume (T255) haben Profil-Normalen und indizierte Eckpunkte
+## (weniger doppelte Positionen) und werden in tools/round_shapes_check.gd geprueft. Hier daher die Kegel (round_shapes = false).
 func _test_variety() -> void:
+	Vegetation.round_shapes = false
 	var v1 := _vegetation(1337)
 	var v2 := _vegetation(1337)
 	var mm1: MultiMesh = v1.trees.multimesh
@@ -4976,6 +5015,7 @@ func _test_variety() -> void:
 			differing += 1
 	_expect(not v4.trees.multimesh.use_colors and differing > verts.size() / 3, "T85: Vergleichsschalter wirkt nicht (Farben %s, %d von %d Normalen anders)" % [v4.trees.multimesh.use_colors, differing, verts.size()])
 	Vegetation.variety = true
+	Vegetation.round_shapes = true   # T255
 	# Blumen: Tonung je Blume, deterministisch
 	var fl := Flowers.new()
 	fl.terrain = _field(1337)
