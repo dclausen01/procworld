@@ -63,6 +63,51 @@ static func run(w: Node, out_dir: String) -> void:
 	w.camera.look_at(coast + Vector3(0, 12, 0))
 	await _shot(w, out_dir, "rund_07_kueste")
 
+## T341: Bildserie fuer den Formenvergleich: Waldblick und eine Reihe Tiere/Gegner/Pflanzen, Mittag, gleiche Kamera. Schreibt <tag>_wald.png und <tag>_reihe.png.
+## Die Funktion nutzt nur Aufrufe, die es auch vor T341 gab (Referenzbilder aus dem Stand b2923 entstehen mit derselben Datei). `--live=<n>`: erst nach dem Aufbau
+## auf Stufe n umschalten (World.set_form_style, Test "wirkt sofort"); Bilder folgen nach einem Bild Wartezeit.
+static func form_shots(w: Node, out_dir: String, tag: String) -> void:
+	w.time_of_day.hour = 12.0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--live=") and w.has_method("set_form_style"):
+			w.set_form_style(int(a.substr(7)))
+	for n in w.vegetation.get_children():   # Gras wiegt sich mit der Zeit (je Lauf anders) und gehoert nicht zu den Formen: aus
+		if String(n.name).begins_with("Grass"):
+			n.visible = false
+	var f: Array = w._forest_shot()
+	w.camera.position = f[1]
+	w.camera.look_at(f[0])
+	await _shot(w, out_dir, tag + "_wald")
+	var m: Array = w._meadow_shot()
+	var cam_p: Vector3 = m[0]
+	var look: Vector3 = m[1] - cam_p
+	look.y = 0.0
+	look = look.normalized()
+	var side := look.cross(Vector3.UP).normalized()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	var items: Array = []
+	for k in [&"guard", &"wolf", &"runner"]:
+		items.append([Creatures._kind_mesh(k), 1.0])
+	items.append([Wildlife._mesh_for(&"deer"), 1.0])
+	var pony := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = Ponies._body_mesh()
+	body.material_override = mat
+	pony.add_child(body)
+	var head := MeshInstance3D.new()
+	head.mesh = Ponies._head_mesh()
+	head.material_override = mat
+	head.position = Ponies.HEAD_PIVOT
+	pony.add_child(head)
+	items.append([pony, 1.0])
+	var veg: Vegetation = w.vegetation
+	items.append([veg._bush_mesh(0), 2.0])
+	items.append([veg._rock_mesh(0), 2.0])
+	items.append([veg._tree_mesh(0), 0.5])
+	await _lineup(w, out_dir, tag + "_reihe", items, cam_p, look, side, 6.0, 1.3, mat)
+
 static func _lineup(w: Node, out_dir: String, name: String, items: Array, cam_p: Vector3, look: Vector3, side: Vector3, dist: float, cam_h: float, mat: Material) -> void:
 	var root := Node3D.new()
 	w.add_child(root)

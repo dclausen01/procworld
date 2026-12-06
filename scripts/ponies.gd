@@ -509,6 +509,17 @@ func set_shown(on: bool) -> void:
 	_hidden = not on
 	_sync()
 
+## T341: Formstufe gewechselt: neue Netze in die vorhandenen MultiMeshes (Material wie beim Aufbau), ab dem naechsten Bild sichtbar.
+func apply_form_style() -> void:
+	if _body == null:
+		return
+	var mat: Material = _body.multimesh.mesh.surface_get_material(0)
+	var ms := [_body_mesh(), _head_mesh(), _saddle_mesh()]
+	var nodes := [_body, _head, _saddle]
+	for part in 3:
+		(ms[part] as ArrayMesh).surface_set_material(0, mat)
+		(nodes[part] as MultiMeshInstance3D).multimesh.mesh = ms[part]
+
 func _rebuild() -> void:
 	if _body != null:
 		_body.queue_free()

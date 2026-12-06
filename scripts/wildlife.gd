@@ -378,6 +378,11 @@ func advance(dt_frame: float, player: Vector3) -> void:
 
 # ---------------------------------------------------------------- Zeichnen
 
+## T341: Formstufe gewechselt: neue Netze in die vorhandenen MultiMeshes, ab dem naechsten Bild sichtbar.
+func apply_form_style() -> void:
+	for sp in _mm:
+		((_mm[sp] as MultiMeshInstance3D).multimesh as MultiMesh).mesh = _mesh_for(sp)
+
 func _rebuild_multimeshes() -> void:
 	for sp in _mm:
 		(_mm[sp] as Node).queue_free()

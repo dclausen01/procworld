@@ -2325,6 +2325,11 @@ static func _kind_mesh(kind: StringName) -> ArrayMesh:
 			return _giant_mesh()
 	return _mesh()
 
+## T341: Formstufe gewechselt: neue Netze in die vorhandenen MultiMeshes, ab dem naechsten Bild sichtbar.
+func apply_form_style() -> void:
+	for kind in _mms:
+		((_mms[kind] as MultiMeshInstance3D).multimesh as MultiMesh).mesh = _kind_mesh(kind)
+
 func _rebuild() -> void:
 	for k in _mms:
 		(_mms[k] as Node).queue_free()

@@ -575,12 +575,24 @@ static func _add_box(verts: PackedVector3Array, norms: PackedVector3Array, cols:
 const ROUND := 0.6
 const ROUND_STEPS := 1      ## Bogenschritte je Kante und Flaeche: 1 = 45-Grad-Fase mit glatten Normalen (108 Dreiecke je Kasten), 2 = 22,5 Grad (300)
 const ROUND_MIN := 0.07     ## Kaesten mit kleinster Kante darunter (Augen, Zaehne, Ohrspitzen) bleiben eckig: unsichtbar, spart Dreiecke
-static var round_boxes := true
+## T341: Ansicht auf FormStyle.level: lesen = Stufe >= 1, setzen = Stufe 2 (true, Stand T255) bzw. 0 (false = Quader).
+static var round_boxes: bool:
+	get:
+		return FormStyle.level >= FormStyle.MID
+	set(v):
+		FormStyle.level = FormStyle.SMOOTH if v else FormStyle.BLOCKS
 
 static func _add_rbox(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, idx: PackedInt32Array, c: Vector3, s: Vector3, col: Color, rot: Basis = Basis.IDENTITY, round_k := ROUND) -> void:
 	if not round_boxes or round_k <= 0.0 or minf(s.x, minf(s.y, s.z)) < ROUND_MIN:
 		_add_box(verts, norms, cols, idx, c, s, col, rot)
 		return
+	if FormStyle.level == FormStyle.MID:
+		_add_fbox(verts, norms, cols, idx, c, s, col, rot, round_k)   # T341: gleiche Huelle, flache Facetten
+		return
+	_rbox_geometry(verts, norms, cols, idx, c, s, col, rot, round_k)
+
+## Geometrie des runden Kastens (Stufe 2); ohne Blick auf die Formstufe, damit Stufe 1 sie ohne Umschalten (Threads!) nutzen kann.
+static func _rbox_geometry(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, idx: PackedInt32Array, c: Vector3, s: Vector3, col: Color, rot: Basis, round_k: float) -> void:
 	var h := s * 0.5
 	var r := minf(h.x, minf(h.y, h.z)) * round_k
 	var core := h - Vector3(r, r, r)
@@ -624,6 +636,31 @@ static func _add_rbox(verts: PackedVector3Array, norms: PackedVector3Array, cols
 					idx.append_array([k0, k0 + nu + 1, k0 + nu, k0, k0 + 1, k0 + nu + 1])
 				else:
 					idx.append_array([k0, k0 + nu, k0 + nu + 1, k0, k0 + nu + 1, k0 + 1])
+
+## T341 (Stufe 1): gleiche Huelle und Dreiecke wie der runde Kasten (45-Grad-Fase je Kante), aber jedes Dreieck mit eigener Flaechennormale: die Fasen
+## stehen als flache Facetten (Querschnitt 8 Flaechen, aus der Seite 4..5 sichtbar). Grundhelligkeit nach der Flaechennormale wie in T255, dazu
+## +-6 % je Flaeche (FormStyle.face_jitter, aus der Position).
+static func _add_fbox(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, idx: PackedInt32Array, c: Vector3, s: Vector3, col: Color, rot: Basis, round_k: float) -> void:
+	var tv := PackedVector3Array()
+	var tn := PackedVector3Array()
+	var tc := PackedColorArray()
+	var ti := PackedInt32Array()
+	_rbox_geometry(tv, tn, tc, ti, c, s, Color.WHITE, rot, round_k)
+	for t in range(0, ti.size(), 3):
+		var a := tv[ti[t]]
+		var b := tv[ti[t + 1]]
+		var e := tv[ti[t + 2]]
+		var fn := FormStyle.face_normal(a, b, e)
+		if fn == Vector3.ZERO:
+			continue
+		var shade := lerpf(0.87, 1.0, fn.y) if fn.y >= 0.0 else lerpf(0.87, 0.6, -fn.y)
+		shade *= FormStyle.face_jitter((a + b + e) / 3.0)
+		var base := verts.size()
+		for q in 3:
+			verts.append(tv[ti[t + q]])
+			norms.append(fn)
+			cols.append(Color(col.r * shade, col.g * shade, col.b * shade))
+		idx.append_array([base, base + 1, base + 2])
 
 static func _axis_steps(core: float, r: float, t: float) -> PackedFloat32Array:
 	if ROUND_STEPS <= 1:

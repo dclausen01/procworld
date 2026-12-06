@@ -526,12 +526,37 @@ func _build_settings(box: VBoxContainer, fs: int) -> void:
 	_group_head(box, "Grafik", &"gear", fs)
 	_gfx_check = _tick(box, "TickGfxLow", TICK_GFX, "gfx_low", fs, "")   # T235
 	_gfx_check.toggled.connect(func(_on): Graphics.apply(get_tree().get_first_node_in_group(&"pw_world")))
+	_build_form_style(box, fs)   # T341
 	var gh := _label(GFX_HINT, fs, MUTED)
 	gh.name = "GfxHint"
 	gh.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(gh)
 	_group_head(box, "Version und Update", &"star", fs)
 	_build_update(box, fs)
+
+## T341: Formstufe (Kloetzchen / Mittel / Glatt) als Auswahl; wirkt sofort, in der Spieler-Datei gesichert (PlayerSettings "form_style").
+const FORM_LABEL := "Formen von Baeumen, Tieren und Gegnern"
+var _form_option: OptionButton
+
+func _build_form_style(box: VBoxContainer, fs: int) -> void:
+	var row := HBoxContainer.new()
+	row.name = "FormStyleRow"
+	row.add_theme_constant_override("separation", 12)
+	row.add_child(_label(FORM_LABEL, fs, TEXT_COL))
+	_form_option = OptionButton.new()
+	_form_option.name = "FormStyleOption"
+	_form_option.add_theme_font_size_override("font_size", fs)
+	for nm in ["Kloetzchen (eckig)", "Mittel (facettiert, Standard)", "Glatt (rund)"]:
+		_form_option.add_item(nm)
+	_form_option.select(clampi(PlayerSettings.get_int(FormStyle.KEY), 0, 2))
+	_form_option.item_selected.connect(func(i: int):
+		var w := get_tree().get_first_node_in_group(&"pw_world")
+		if w != null and w.has_method("set_form_style"):
+			w.set_form_style(i)
+		else:
+			PlayerSettings.set_int(FormStyle.KEY, i))
+	row.add_child(_form_option)
+	box.add_child(row)
 
 ## Haken mit Erklaerung darunter; schreibt sofort in PlayerSettings (wie T157).
 func _tick(box: VBoxContainer, nm: String, text: String, key: String, fs: int, note: String) -> CheckBox:
@@ -760,6 +785,7 @@ func set_open(open: bool) -> void:
 		_find_check.set_pressed_no_signal(PlayerSettings.get_bool("find_banner"))
 		_center_check.set_pressed_no_signal(PlayerSettings.get_bool("center_hint"))
 		_gfx_check.set_pressed_no_signal(PlayerSettings.get_bool("gfx_low"))
+		_form_option.select(clampi(FormStyle.level, 0, 2))   # T341
 		_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	else:
 		_search.release_focus()
