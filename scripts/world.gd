@@ -50,8 +50,23 @@ var pending_save := {}
 var _autosave_t := 0.0
 const AUTOSAVE_S := 60.0
 
+## T341: Formstufe umstellen (F1 > Grafik): merken, in der Spieler-Datei sichern, alle Netze der Welt ersetzen (sichtbar ab dem naechsten Bild).
+func set_form_style(level: int) -> void:
+	level = clampi(level, FormStyle.BLOCKS, FormStyle.SMOOTH)
+	FormStyle.level = level
+	PlayerSettings.set_int(FormStyle.KEY, level)
+	if vegetation != null:
+		vegetation.apply_form_style()
+	if creatures != null:
+		creatures.apply_form_style()
+	if wildlife != null:
+		wildlife.apply_form_style()
+	if ponies != null:
+		ponies.apply_form_style()
+
 func _ready() -> void:
 	Modals.clear()   # T155
+	FormStyle.load_from_settings()   # T341: Formstufe aus der Spieler-Datei, bevor Netze entstehen
 	if config == null:
 		config = WorldConfig.new()
 	get_tree().set_auto_accept_quit(false)
@@ -2693,6 +2708,8 @@ func _render_only(out_dir: String, which: String) -> void:
 			await RenderRound.run(self, out_dir)   # T255
 		"licht":
 			_render_failures += await RenderRound.light_check(self, out_dir)   # T256
+		"formen":
+			await RenderRound.form_shots(self, out_dir, "formen")   # T341
 		_:
 			printerr("unbekannte Serie: ", which)
 			_render_failures += 1

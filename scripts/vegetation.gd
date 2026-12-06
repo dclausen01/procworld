@@ -166,6 +166,20 @@ func _wood_meshes() -> Array:
 			_wood_cache.append(_species_mesh(v))
 	return _wood_cache
 
+## T341: Formstufe gewechselt: neue Netze (einmal gebaut, fuer alle Knoten gleich) in alle MultiMeshes des Gesamtaufbaus und aller Kacheln.
+func apply_form_style() -> void:
+	_wood_cache = []
+	var by_kind := {&"wood": _wood_meshes(), &"stone": [_rock_mesh(0), _rock_mesh(1)], &"fiber": [_bush_mesh(0), _bush_mesh(1)]}
+	for kind in by_kind:
+		var ms: Array = by_kind[kind]
+		var nodes: Array = variant_nodes[kind]
+		for v in mini(nodes.size(), ms.size()):
+			((nodes[v] as MultiMeshInstance3D).multimesh as MultiMesh).mesh = ms[v]
+		for tile in _by_idx.values():
+			var tn: Array = tile.get("nodes_" + String(kind), [])
+			for v in mini(tn.size(), ms.size()):
+				((tn[v] as MultiMeshInstance3D).multimesh as MultiMesh).mesh = ms[v]
+
 func size_jitter(x: float, z: float, salt: int) -> float:
 	return lerpf(SIZE_JITTER_MIN, SIZE_JITTER_MAX, _cell_rand(floori(x * 8.0), floori(z * 8.0), salt, terrain.config.world_seed))
 
@@ -639,7 +653,12 @@ func _material() -> StandardMaterial3D:
 	return mat
 
 ## T255: runde Formen (Vergleich: `round_shapes = false` liefert die Kegel vor T255).
-static var round_shapes := true
+## T341: Ansicht auf FormStyle.level: lesen = Stufe >= 1 (gerundeter Umriss), setzen = Stufe 2 (true, Stand T255) bzw. 0 (false, Stand vor T255).
+static var round_shapes: bool:
+	get:
+		return FormStyle.level >= FormStyle.MID
+	set(v):
+		FormStyle.level = FormStyle.SMOOTH if v else FormStyle.BLOCKS
 const ROUND_SIDES := 10   ## Seiten der gedrehten Profile (vorher 5..8); 12 kostete zu viel Bildzeit
 const SMALL_SIDES := 8    ## Busch und Fels (Tausende Instanzen): Bildzeit vor Seitenzahl
 const CROWN_NY := 0.1     ## Hoehenanteil der Kronen-Normalen (siehe _lathe)
@@ -656,13 +675,13 @@ func _tree_mesh(variant: int = 0) -> ArrayMesh:
 		# T255: gleiche Hoehen und Radien wie die Kegel, aber Stufen mit gewoelbtem Mantel und leicht haengendem Saum.
 		if variant == 1:
 			_trunk(d, 0.0, 2.0, 0.35, 0.28, Color(0.34, 0.22, 0.12))
-			_crown(d, 1.4, 3.0, 2.8, Color(0.14, 0.34, 0.12))
-			_crown(d, 3.0, 3.0, 2.2, Color(0.18, 0.38, 0.14))
-			_crown(d, 4.8, 3.2, 1.4, Color(0.22, 0.42, 0.16))
+			_crown(d, 1.4, 3.0, 2.8, Color(0.14, 0.34, 0.12), 6)
+			_crown(d, 3.0, 3.0, 2.2, Color(0.18, 0.38, 0.14), 6)
+			_crown(d, 4.8, 3.2, 1.4, Color(0.22, 0.42, 0.16), 6)
 			return _veg_commit(d)
 		_trunk(d, 0.0, 2.6, 0.35, 0.28, Color(0.30, 0.20, 0.12))
-		_crown(d, 2.0, 4.6, 2.2, Color(0.12, 0.30, 0.13))
-		_crown(d, 4.4, 4.6, 1.6, Color(0.15, 0.36, 0.15))
+		_crown(d, 2.0, 4.6, 2.2, Color(0.12, 0.30, 0.13), 8)
+		_crown(d, 4.4, 4.6, 1.6, Color(0.15, 0.36, 0.15), 8)
 		return _veg_commit(d)
 	if variant == 1:
 		# Breite, buschigere Fichte: kürzerer Stamm, drei flache Stufen, 7 Seiten.
@@ -836,7 +855,7 @@ func _frond(d: Dictionary, top: Vector3, ang: float, len_m: float, col: Color) -
 
 ## Felsbrocken: flacher, geschlossener Stumpfkegel in zwei Graustufen.
 func _rock_mesh(variant: int = 0) -> ArrayMesh:
-	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
+	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array(), "dim": FormStyle.DIM_ROCK}
 	if round_shapes:
 		# T255: gerundeter Kiesel (verformte Kugel), gleiche Grundflaeche und Hoehe wie der Kegel; unten 0,15 m im Boden.
 		if variant == 1:
@@ -855,7 +874,7 @@ func _rock_mesh(variant: int = 0) -> ArrayMesh:
 
 ## Busch: breiter, niedriger Kegel in dunklem Grün.
 func _bush_mesh(variant: int = 0) -> ArrayMesh:
-	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
+	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array(), "dim": FormStyle.DIM_BUSH}
 	if round_shapes:
 		# T255: Kuppel bzw. Ei statt Kegel, gleiche Hoehe und Breite.
 		if variant == 1:
@@ -907,18 +926,23 @@ func _lathe(d: Dictionary, prof: Array, cols: Array, sides: int, ny_k := 1.0, ny
 				d["i"].append_array([b0, b0 + 1, a0 + 1])
 
 func _trunk(d: Dictionary, y0: float, h: float, r0: float, r1: float, col: Color) -> void:
+	var sides := 5 if FormStyle.level == FormStyle.MID else 6   # T341
 	var dark := col.darkened(0.25)
 	dark.a = 0.0
 	col.a = 0.0
-	_lathe(d, [Vector2(0.0, y0), Vector2(r0, y0), Vector2(r1, y0 + h), Vector2(0.0, y0 + h)], [dark, dark, col, col], 6)
+	_lathe(d, [Vector2(0.0, y0), Vector2(r0, y0), Vector2(r1, y0 + h), Vector2(0.0, y0 + h)], [dark, dark, col, col], sides)
 
 ## Kronenstufe: Saum bei y0 + 0,25 m haengt ueber, Unterseite schliesst nach innen, Mantel gewoelbt (Ogive) bis zur Spitze.
-func _crown(d: Dictionary, y0: float, h: float, r: float, col: Color) -> void:
+func _crown(d: Dictionary, y0: float, h: float, r: float, col: Color, mid_sides := 8) -> void:
 	col = Color(col.r * CROWN_DIM, col.g * CROWN_DIM, col.b * CROWN_DIM)
 	var dark := col.darkened(0.25)   # Kegel: Fuss 0,25 dunkler, dazu Schatten aus der Fuss-Normalen (schraeg nach unten); hier in der Farbe
 	# 7 Profilpunkte (Bildzeit: 9 Punkte und 12 Seiten kosteten im Spielszenen-Test +17 %)
 	var prof := [Vector2(0.0, y0 + 0.4), Vector2(r * 0.96, y0 + 0.02), Vector2(r, y0 + 0.14),
 		Vector2(r * 0.86, y0 + h * 0.33), Vector2(r * 0.56, y0 + h * 0.64), Vector2(r * 0.2, y0 + h * 0.9), Vector2(0.0, y0 + h)]
+	var sides := ROUND_SIDES
+	if FormStyle.level == FormStyle.MID:   # T341: 5 Profilpunkte, 6 Dreiecke je Seite (flach schattiert), 6..8 Seiten
+		prof = [Vector2(0.0, y0 + 0.4), Vector2(r * 0.98, y0 + 0.08), Vector2(r * 0.84, y0 + h * 0.36), Vector2(r * 0.42, y0 + h * 0.72), Vector2(0.0, y0 + h)]
+		sides = mid_sides
 	var cols := []
 	var adds := []
 	for k in prof.size():
@@ -927,12 +951,16 @@ func _crown(d: Dictionary, y0: float, h: float, r: float, col: Color) -> void:
 		c.a = lerpf(0.15, 1.0, f)   # T48: Schneegewicht wie _cone (Fuss 0,15, Spitze 1)
 		cols.append(c)
 		adds.append(lerpf(CROWN_NY_FOOT, CROWN_NY_TIP, f))
-	_lathe(d, prof, cols, ROUND_SIDES, CROWN_NY, adds)
+	_lathe(d, prof, cols, sides, CROWN_NY, adds)
 
 ## Kuppel/Ei: Halbellipse Radius r, Hoehe h, Bauch bei `belly` (0..1) der Hoehe; Boden leicht eingezogen.
 func _dome(d: Dictionary, r: float, h: float, belly: float, c0: Color, c1: Color) -> void:
 	var prof := [Vector2(0.0, 0.0), Vector2(r * 0.8, 0.0)]
 	var n := 4   # 1879 Buesche je Welt: wenige Ringe, glatte Normalen tragen die Rundung
+	var sides := SMALL_SIDES
+	if FormStyle.level == FormStyle.MID:   # T341: 6 Seiten, 2 Ringe = 36 Dreiecke
+		n = 2
+		sides = 6
 	for k in range(1, n + 1):
 		var t := float(k) / float(n)   # 0 Bauch .. 1 Spitze
 		var a := t * PI * 0.5
@@ -944,12 +972,15 @@ func _dome(d: Dictionary, r: float, h: float, belly: float, c0: Color, c1: Color
 		var c := c0.darkened(0.25).lerp(c1, f)
 		c.a = lerpf(0.15, 1.0, f)
 		cols.append(c)
-	_lathe(d, prof, cols, SMALL_SIDES)
+	_lathe(d, prof, cols, sides)
 
 ## Kiesel: Kugel (8 x 4) mit Radius r, Hoehe h, je Ecke leicht ausgebeult (fester Hash je Variante), unten abgeflacht.
 func _pebble(d: Dictionary, r: float, h: float, c0: Color, c1: Color, salt: int) -> void:
 	var sides := SMALL_SIDES   # 3306 Felsen je Welt: 8 x 4 = 48 Dreiecke
 	var rings := 4
+	if FormStyle.level == FormStyle.MID:   # T341: 7 x 3 = 28 Dreiecke, flach schattiert
+		sides = 7
+		rings = 3
 	var base: int = d["v"].size()
 	for s in sides + 1:
 		var ang := float(s % sides) / float(sides) * TAU
@@ -1059,7 +1090,9 @@ static func _smooth_normals(d: Dictionary) -> void:
 	d["n"] = norms
 
 func _commit(d: Dictionary) -> ArrayMesh:
-	if variety:
+	if FormStyle.level == FormStyle.MID:
+		FormStyle.flatten(d, FormStyle.FLAT_NY, float(d.get("dim", FormStyle.DIM_TREE)), FormStyle.SAT_TREE)   # T341: flache Normalen und Flaechenstreuung statt Glaettung
+	elif variety:
 		_smooth_normals(d)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)

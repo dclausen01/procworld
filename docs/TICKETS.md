@@ -11533,6 +11533,23 @@ harte Kanten (Kegel mit 5–8 Seiten) und dadurch sichtbare Flächen.
 Es gibt bereits einen Vergleichsschalter: `Ruins.round_boxes` und `Vegetation.round_shapes`
 (false = Stand vor T255). Der Mittelweg ist also kein Neubau, sondern eine **dritte Stufe**.
 
+**Ist-Werte (gemessen am Stand b9a0973 vor jeder Änderung, `Vegetation._*_mesh`, `Creatures._kind_mesh`, `Ponies`, `Wildlife`;
+„geglättet“ = Eckpunkt-Normale weicht ≥ 10° von der Flächennormale ihres Dreiecks ab):**
+
+| Objektart | Stufe 0 (alt): Dreiecke / geglättet | Stufe 2 (heute, T255): Dreiecke / geglättet |
+|---|---|---|
+| Baum Fichte / Tanne | 56 / 66 — **83 %** | 224 / 324 — 92 % / 91 % |
+| Busch (2 Varianten) | 48 / 36 — **89 %** | 80 / 80 — 97 % |
+| Fels (2 Varianten) | 42 / 30 — **89 %** | 48 / 48 — 100 % |
+| Pony Körper + Kopf | 180 + 144 — 0 % | 1620 + 1008 — 89 % / 86 % |
+| Reh / Hase | 312 / 132 — 0 % | 984 / 708 — 68 % / 81 % |
+| Nachtgestalt, Läufer, Wächter, Wolf, Riese | 96, 132, 180, 192, 144 — 0 % | 672, 996, 1428, 1152, 1104 — 83–87 % |
+
+**Das Ticket stimmt an einer Stelle nicht:** „Stufe 0 ≈ 0 % geglättet“ gilt nur für Tiere und Gegner (Quader). Bäume, Büsche und
+Felsen der Stufe 0 sind schon zu 83–89 % geglättet, weil `Vegetation._commit` seit T85 (`variety`) die Normalen an gemeinsamen
+Eckpunkten mittelt (`_smooth_normals`). Der alte Baum hatte also schon weiche Verläufe, nur grobe Umrisse. Folge für die Bild-Abnahme
+(Kantendichte): siehe Erledigt-Eintrag.
+
 **Soll — drei Stufen, umschaltbar (`form_style`: 0 = Klötzchen, 1 = Mittel, 2 = glatt):**
 - **Stufe 1 (neuer Standard)** behält den runderen Umriss, stellt aber die **Flächigkeit
   wieder her**: **flache Normalen** (pro Dreieck) statt geglätteter, damit Licht Kanten zeichnet.
@@ -11556,3 +11573,16 @@ Es gibt bereits einen Vergleichsschalter: `Ruins.round_boxes` und `Vegetation.ro
   **≤ 2 %**; Stufe 0 = Stand b2922, **≤ 2 %**).
 - Umschalter wirkt sofort (nächster Frame), Zustand überlebt Neustart; Tiere bleiben
   unterscheidbar (Farbabstand unverändert).
+
+### T341 — erledigt (06.12.2026, Branch `t341-formen`, kein Hub-Anteil)
+**Umsetzung:** `scripts/form_style.gd` (`FormStyle.level` 0/1/2, Standard 1; Spieler-Datei `form_style` über `PlayerSettings.get_int/set_int`). Stufe 1: `Vegetation._commit` stellt auf flache Dreiecks-Normalen um (`FormStyle.flatten`, ±6 % Flächenhelligkeit aus der Position, Farbausgleich `DIM_*`/`SAT_TREE`), Krone 5 Profilpunkte × 6–8 Seiten, Busch 6 × 2 Ringe, Fels 7 × 3; Tiere und Gegner: `Ruins._add_fbox` (gleiche Hülle und 108 Dreiecke je Kasten wie Stufe 2, aber flach, Querschnitt 12 Flächen). `Ruins.round_boxes` und `Vegetation.round_shapes` bleiben als Ansicht (lesen: Stufe ≥ 1, setzen: Stufe 2 bzw. 0). Umschalter: F1 > Grafik, `World.set_form_style` tauscht die Netze in allen MultiMeshes (Pflanzen inkl. Kacheln, Gegner, Wild, Ponys) ab dem nächsten Bild.
+**Abnahme** `tools/form_style_check.sh` rc=0 (Geometrie, Welt, Bilder; Referenzstand b9a0973 im eigenen Arbeitsbaum):
+- Dreiecke Stufe 1: Baum 116 / 128 (Band 60–140), Busch 36, Fels 28 (Band 20–45). Geglättete Normalen **0 %** bei jeder Art (Grenze ≤ 20 %); Stufe 2 Baum 92 %, Fels 100 % (Messung kann rot werden).
+- Streuung Krone: 20 Helligkeitsstufen, größter Unterschied 7,3 % (≤ 8 %), bei Sonne 20°: 8 Klassen (≥ 6). Gegenprobe ohne Streuung: 1 Stufe.
+- Kantendichte Waldblick Stufe 0/1/2 = 0,0945 / 0,0963 / 0,0849; Stufe 1 weicht von 0 um 1,9 %, von 2 um 13,4 % ab (≤ 25 %). Tierreihe 0,0607 / 0,0669 / 0,0627 (10,2 % / 6,7 %).
+- Stufe 0 und 2 geben die Bilder des Standes b9a0973 wieder: Wald 1,32 % / 1,10 %, Reihe 0,00 % / 0,00 % (≤ 2 %; nur Pixel, die von der Form abhängen — Wellen und Gras ändern sich je Lauf, Gras ist in der Serie aus). Laufzeit-Umschalten 2→1 gleich dem Stufe-1-Bild: 1,56 % / 0,00 %. Stufe 1 gegen 0 und 2: 10–17 % (Gegenprobe).
+- Welt (kopflos): Standard 1 ohne Datei; F1-Auswahl schaltet in dem Bild um (Wächter 180 / 1428 Dreiecke, Baum 56 / 224 / 116); Datei gesichert; Neustart stellt Stufe wieder her; `7` → 2, `-3` → 0, Text und kaputtes JSON → 1; 2 s weitergespielt. Kastenbau parallel in zwei Threads: je 21600 Dreiecke. Grenzfälle dünner Kasten (Quader), flacher gedrehter Kasten (geschlossen, Volumen ≥ 95 %).
+- Gegenprobe (flatten ausgeschaltet): **2 FAIL** (100 % geglättet, 1 Helligkeitsstufe), Code: grün.
+- `tools/test.sh` TESTS OK; `round_shapes_check`, `pony_flicker_check`, `size_check`, `variety_check` rc=0.
+**Abweichungen vom Ticket:** (1) Stufe 0 ist bei Pflanzen schon 83–89 % geglättet (T85), nicht ≈ 0 %. (2) Die Kantendichte der Stufe 1 liegt **nicht zwischen** 0 und 2, sondern leicht darüber (flache Normalen zeichnen mehr Kanten als die verschweißten alten Kegel); die Forderung „≤ 25 % Abweichung zu beiden“ ist erfüllt. (3) „Winkel < 10°“ im Ticket meint „flach“; geprüft wird „≥ 10° = geglättet“.
+**Offen:** `tools/tree_species_check.sh` ist rot: „Winter kahl“ schon am Stand b9a0973 (7538/12099 px, vorbestehend, schwankt je Lauf); neu in Stufe 1: Birke im Herbst Farbton 68° statt ≤ 65° (Stufe 2: ok). Farbausgleich der Bäume (`DIM_TREE` 0,42) ist nach Augenmaß und Bildhelligkeit gewählt (Waldblick unten +2,4 % gegen Stufe 0) — Dennis soll Stufe 1 im Spiel ansehen.
