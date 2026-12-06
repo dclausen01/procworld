@@ -370,7 +370,7 @@ Damit sind alle Fragen aus Abschnitt 8 beantwortet.
 |---|---|---|---|---|
 | T300 Inseltyp je Segment | **gebaut** | `claude/project-thread-jow1gl`, PR #12 + Server-PR #2 | `29d968e` | `tools/island_type_check.sh`, `procworld-server/tools/t300_test.py` |
 | T301 Klima je Inseltyp | **gebaut** (nur Client) | `claude/project-thread-jow1gl`, PR #12 | — | `tools/climate_check.sh` |
-| T302–T304 Baumarten, Laub | **gebaut** (nur Client) | `claude/baumarten-t302`, eigener PR (nach PR #15 und PR #12 mergen) | — | `tools/tree_species_check.sh`; offen: Bildzeit 4 gegen 2 Arten, Speichern/Laden der neuen Materialien |
+| T302–T304 Baumarten, Laub | **gebaut**, auf master (PR #16); Nachtrag Mangroven/Bildzeit/Speichern in eigenem PR | `claude/baumarten-rest` | — | `tools/tree_species_check.sh`; offen: Weide nach Uferabstand statt Höhe, Kokosnuss im Eintopf |
 | T305 Inselformen | wartet auf T248 | — | — | — |
 | T306 Gegner je Inseltyp | Ticket fertig | — | — | Hub kennt den Typ schon (`island_types.py`), Anschluss an `creature_sim.py` fehlt |
 | T310–T314 Gegner-KI | im Thread „Tickets übernehmen" | PR #13 / Server-PR #1 | siehe dort | — |

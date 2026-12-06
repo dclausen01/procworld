@@ -597,9 +597,13 @@ func _type_cell(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: float
 		return
 	var h := terrain.height_at(x, z)
 	var surface := terrain.water_surface_at(x, z)
+	var in_water := false
 	if h < surface + SHORE_MARGIN:
-		return
-	var m := terrain.moisture_at(x, z)
+		# T303: Mangroven stehen im Flachwasser 0..0,5 m tief (nur auf Inseln mit Mangroven); sonst keine Baeume am/im Wasser
+		if not (is_tree and _mangrove_water(h, surface)):
+			return
+		in_water = true
+	var m := 1.0 if in_water else terrain.moisture_at(x, z)
 	var cl := clump.get_noise_2d(x, z) * 0.5 + 0.5
 	var sl := slope_at(x, z)
 	if is_tree:
@@ -620,6 +624,13 @@ func _type_cell(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: float
 			return
 		var b := aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc, sc), GRASS_ALIGN)
 		xfs.append(Transform3D(b, Vector3(x, h - 0.05, z)))
+
+## T303: Standort im Flachwasser fuer eine Mangrove (Wassertiefe 0..MANGROVE_DEPTH, Inseltyp mit Mangroven).
+func _mangrove_water(h: float, surface: float) -> bool:
+	if not species_mode() or not TreeSpecies.has_species(terrain.config.island_type, TreeSpecies.MANGROVE):
+		return false
+	var depth := surface - h
+	return depth >= 0.0 and depth <= TreeSpecies.MANGROVE_DEPTH
 
 func rng_height(roll: float) -> float:
 	return 0.9 + 0.3 * fposmod(roll * 13.0, 1.0)
