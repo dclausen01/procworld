@@ -382,6 +382,9 @@ func _rebuild_multimeshes() -> void:
 	for sp in _mm:
 		(_mm[sp] as Node).queue_free()
 	_mm.clear()
+	for sp in _mm_far:
+		(_mm_far[sp] as Node).queue_free()
+	_mm_far.clear()
 	_idx.clear()
 	for sp in SPECIES:
 		_idx[sp] = []
@@ -399,14 +402,51 @@ func _rebuild_multimeshes() -> void:
 		mi.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))   # kein Sichtweiten-Fehler wie in T39
 		add_child(mi)
 		_mm[sp] = mi
+		# T257: Fernstufe - dieselbe Form aus eckigen Kaesten (Stand vor T255), ab LOD_M Abstand zur Kamera
+		var was := Ruins.round_boxes
+		Ruins.round_boxes = false
+		var fm := MultiMesh.new()
+		fm.transform_format = MultiMesh.TRANSFORM_3D
+		fm.mesh = _mesh_for(sp)
+		Ruins.round_boxes = was
+		fm.instance_count = _idx[sp].size()
+		var fi := MultiMeshInstance3D.new()
+		fi.name = "WildFar_%s" % sp
+		fi.multimesh = fm
+		fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fi.custom_aabb = mi.custom_aabb
+		add_child(fi)
+		_mm_far[sp] = fi
 	_sync()
 
+## T257: Abstand, ab dem ein Wildtier mit eckigen Kaesten gezeichnet wird (Reh 984 -> 108 Dreiecke). Bei 40 m ist die Rundung
+## (Radius <= 0,1 m) kleiner als 2 Pixel (1280 px, 75 Grad Sichtfeld). Ohne Kamera (kopflose Tests): alle nah.
+const LOD_M := 40.0
+var _mm_far := {}   ## Art -> MultiMeshInstance3D (Fernstufe)
+var near_count := {}   ## Art -> Zahl der nah (rund) gezeichneten Tiere im letzten Bild (Pruefung)
+
 func _sync() -> void:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var lod2 := LOD_M * LOD_M
 	for sp in _mm:
 		var mm := (_mm[sp] as MultiMeshInstance3D).multimesh
+		var fm: MultiMesh = (_mm_far[sp] as MultiMeshInstance3D).multimesh if _mm_far.has(sp) else null
 		var list: Array = _idx[sp]
+		var kn := 0
+		var kf := 0
 		for k in list.size():
-			mm.set_instance_transform(k, pose_of(animals[list[k]]))
+			var a: Dictionary = animals[list[k]]
+			var far: bool = fm != null and cam != null and cam.global_position.distance_squared_to(a["pos"]) > lod2
+			if far:
+				fm.set_instance_transform(kf, pose_of(a))
+				kf += 1
+			else:
+				mm.set_instance_transform(kn, pose_of(a))
+				kn += 1
+		mm.visible_instance_count = kn   # nur die ersten kn Plaetze werden gezeichnet
+		if fm != null:
+			fm.visible_instance_count = kf
+		near_count[sp] = kn
 
 ## T86: Pose eines Tiers: Blickrichtung `facing`, Auf-und-Ab (Hase: hop, Reh: BOB) und leichte Neigung im Schritttakt, mal `bob` (0 im Stand).
 static func pose_of(a: Dictionary) -> Transform3D:

@@ -11516,3 +11516,54 @@ gleich). Fehlende Meldung „Ueberfahrt nicht moeglich" (T243) eingetragen.
   `updater_check.py` 8 FAIL — am Stand 2faeb13 dieselben 8 (vorbestehend, Release-/Hub-Umgebung).
 **Hinweis Hermes:** reiner Client-Teil, kein Hub-Anteil. T238 (Mitspieler auf Karte) beruehrt die Tafel nicht; kommt dort eine
 neue Taste oder Meldung dazu, in KEYS `group`/`caps` setzen bzw. MESSAGES ergaenzen.
+
+
+## T257 — Tierprüfung T168 nach den runden Formen wieder grün (06.12.2026)
+
+Offen aus T255: `tools/animals_check.sh` (T168, Vergleich mit Stand 5005fe5) war auf master
+(Build 2923) rot — Pony +2 % Pixel, Reh +5 % (Soll ≥ +15 %), Bildzeit +11,6 % (Soll ≤ +10 %).
+
+**Ursachen (gemessen, Spielszene Seed 1337, gezeichnete Primitive je Bild):**
+- `creatures.gd` `_rebuild`: jede der 5 Art-MultiMeshes hatte **alle** 27 Kreaturen, fremde mit
+  Maßstab 0 — 135 Instanzen statt 27. Seit T255 (runde Kästen) ≈ 145 000 Dreiecke statt ≈ 30 000.
+- `wildlife.gd`: 266 Wildtiere (134 Rehe × 984, 132 Hasen × 708 Dreiecke) rund, auch weit weg.
+- Tiere zusammen 467 000 Primitive je Bild (vor T255: 93 000).
+- Pixel: die gerundeten Ecken nehmen Silhouettenfläche weg (Pony rund 57 738 gegen Kastenform
+  65 241 Pixel), die Teile aus T168 sind unverändert.
+- Gesamtbildzeit streut unter llvmpipe stark: derselbe Stand maß +1,4 %, +9,7 % und +13,8 %.
+  Sie enthält außerdem Gelände und Pflanzen, die seit T255/T302 gewachsen sind (Primitive ohne
+  Tiere: 0,79 Mio. am Stand 5005fe5, 1,53 Mio. jetzt).
+
+**Umsetzung:**
+- `creatures.gd`: je Art-MultiMesh nur die eigenen Kreaturen (`_slot[i]` = Platz in der Art,
+  `instance_of(i)` → [MultiMesh, Platz]). `tools/beast_check.gd` liest den Wolf über `instance_of`.
+- `wildlife.gd`: Fernstufe `LOD_M = 40 m` — dahinter dieselbe Form aus eckigen Kästen
+  (`WildFar_<Art>`, Reh 108 statt 984 Dreiecke). Je Bild werden die Tiere nach Abstand zur Kamera
+  auf beide MultiMeshes verteilt (`visible_instance_count`); ohne Kamera (kopflos) alle nah.
+  Bei 40 m ist die Rundung (Radius ≤ 0,1 m) kleiner als 2 Pixel.
+- Tiere je Bild jetzt **185 580** Primitive (vorher 467 000).
+
+**Prüfung korrigiert (Dennis 06.12.: „Prüfung an runde Formen anpassen"):** T168 misst „mehr Detail" über
+die sichtbare Fläche. Seit T255 ist die Rundung gewollt; sie kostet Fläche, nicht Detail.
+- T168-Pixel werden an der **Kastenform** derselben Teile gemessen (`round_boxes = false` nur für
+  das Bild, dynamisch über das Skript, damit dieselbe Prüfdatei am Stand 5005fe5 läuft).
+- Neu: je Tier und Gegner kostet die Rundung **höchstens 15 %** Fläche (gemessen 85,4–92,7 %,
+  knappster Fall Steinläufer).
+- Bildzeit: statt Gesamtzeit alt gegen neu der **Anteil der Tiere** in derselben Szene
+  (abwechselnd 4 × 40 Bilder mit und ohne Wild/Ponys/Kreaturen, alt und neu): höchstens
+  10 Prozentpunkte mehr als am Stand 5005fe5. Gesamtzeit bleibt Messwert.
+- Neu: Tier-Primitive je Bild ≤ 250 000; Grenzfall Fernstufe: Reh 38 m vor der Kamera rund,
+  42 m davor eckig.
+
+**Abnahme** `tools/animals_check.sh` rc=0:
+- Pony (Kastenform) +15 % Pixel, +3 % Breite; Reh +15 %, +1 %.
+- Rundung: Pony 88,5 %, Reh 91,5 %, Hase 92,7 %, Nacht 88,5 %, Läufer 85,4 %, Wächter 91,4 %,
+  Wolf 87,9 %, Riese 91,2 % der Kastenfläche.
+- Anteil Tiere an der Bildzeit: alt +2,2 %, neu +3,8 % (Gesamtzeit dieses Laufs +5,1 %).
+- Tier-Primitive 185 580 (≤ 250 000); Reh 38 m → rund, 42 m → eckig.
+- Gegenprobe: dieselbe Prüfung mit `creatures.gd`/`wildlife.gd` vom Stand Build 2923 → **rot**:
+  Tier-Primitive 467 676 (> 250 000), Fernstufe fehlt (`[]`). Das Anteils-Kriterium ist dort
+  grün (alt −0,2 %, neu +5,7 %): es korrigiert die Messung, die Verbesserung belegt die Dreieckszahl.
+- Angepasst: `tests/run_tests.gd` T58 erwartet je Art eine Nah- und eine Fern-MultiMesh (4 statt 2,
+  je Summe = Zahl der Tiere). `tools/test.sh` TESTS OK, `tools/beast_check.sh` rc=0.
+- Kein Hub-Anteil (procworld-server unverändert).

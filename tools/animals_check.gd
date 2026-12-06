@@ -4,7 +4,12 @@ extends SceneTree
 ## Breite und Hoehe der Silhouette. Dazu die Bildzeit in der echten Spielszene (Seed 1337, feste Kamera mit Herde und Wild im Bild, Mittel ueber 150 Bilder
 ## nach 30 Bildern Anlauf). Mit ANIM_OUT/ANIM_PNG_DIR schreibt es Zahlen und Bilder (Lauf auf dem alten Stand), mit ANIM_BEFORE/ANIM_BEFORE_PNG_DIR vergleicht es:
 ## Pony und Reh >= 15 % mehr Pixel, Breite <= +10 %; Bildzeit <= +10 %. Renders 120 (Pony, Reh, Hase) und 121 (fuenf Gegner), je alt (oben) / neu (unten).
+## T257: Pixel-Kriterium an der Kastenform (round_boxes = false), dazu je Tier/Gegner: runde Form >= 85 % der Kastenflaeche.
 var fails := 0
+var animal_prims := -1
+var ms_with := -1.0
+var ms_none := -1.0
+var lod_probe := []
 const BG := Color(0.62, 0.78, 0.95)
 const ANIMALS := ["pony", "reh", "hase"]
 const ENEMIES := ["nacht", "laeufer", "waechter", "wolf", "riese"]
@@ -137,9 +142,72 @@ func frame_time() -> float:
 	for sp in w.wildlife._mm:
 		vis += (w.wildlife._mm[sp] as MultiMeshInstance3D).multimesh.instance_count
 	print("METRIC bildzeit spielszene %.2f ms je Bild (150 Bilder; %d Wildtiere, %d Ponys, %d Kreaturen in der Welt)" % [ms, vis, w.ponies.list.size(), w.creatures.list.size()])
+	# T257: Anteil der Tiere an der Bildzeit in derselben Szene: abwechselnd 4 x 40 Bilder mit und ohne Wild/Ponys/Kreaturen (sichtbar aus,
+	# Logik laeuft weiter). Gleicher Code streute in der Gesamtzeit von +1,4 % bis +13,8 %; der Wechsel hebt Lastschwankungen weitgehend auf.
+	var t_with := 0
+	var t_none := 0
+	for round_i in 4:
+		for show in [true, false]:
+			w.wildlife.visible = show
+			w.ponies.visible = show
+			w.creatures.visible = show
+			await frames(3)
+			var tb := Time.get_ticks_usec()
+			await frames(40)
+			if show:
+				t_with += Time.get_ticks_usec() - tb
+			else:
+				t_none += Time.get_ticks_usec() - tb
+	w.wildlife.visible = true
+	w.ponies.visible = true
+	w.creatures.visible = true
+	await frames(3)
+	ms_with = float(t_with) / 160.0 / 1000.0
+	ms_none = float(t_none) / 160.0 / 1000.0
+	print("METRIC T257 bildzeit mit Tieren %.2f ms, ohne %.2f ms, Anteil Tiere %+.1f %%" % [ms_with, ms_none, (ms_with / ms_none - 1.0) * 100.0])
+	# T257: Dreiecke der Tiere je Bild (unabhaengig von der Rechnerlast): gezeichnete Primitive mit und ohne Wild, Ponys und Kreaturen.
+	var prim_all := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+	w.wildlife.visible = false
+	w.ponies.visible = false
+	w.creatures.visible = false
+	await frames(3)
+	var prim_none := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+	w.wildlife.visible = true
+	w.ponies.visible = true
+	w.creatures.visible = true
+	animal_prims = prim_all - prim_none
+	print("METRIC T257 Tier-Dreiecke je Bild %d (gesamt %d, ohne Tiere %d)" % [animal_prims, prim_all, prim_none])
+	# T257 Grenzfall Fernstufe: ein Reh 38 m vor der Kamera rund, 42 m vor der Kamera eckig (LOD_M 40 m).
+	if w.wildlife.get("near_count") != null:
+		var cam: Camera3D = root.get_viewport().get_camera_3d()
+		var fwd := -cam.global_basis.z
+		fwd.y = 0.0
+		fwd = fwd.normalized()
+		var deer: Dictionary = {}
+		for a in w.wildlife.animals:
+			if a["sp"] == &"deer":
+				deer = a
+				break
+		var res := []
+		for d in [38.0, 42.0]:
+			await frames(2)
+			var n0: int = w.wildlife.near_count[&"deer"]
+			var p: Vector3 = cam.global_position + fwd * 200.0   # erst weit weg (sicher fern) ...
+			deer["pos"] = p
+			await frames(2)
+			var n_far: int = w.wildlife.near_count[&"deer"]
+			p = cam.global_position + fwd * d
+			p.y = cam.global_position.y   # ... dann genau d Meter (waagrecht) vor die Kamera
+			deer["pos"] = p
+			await frames(2)
+			var n_d: int = w.wildlife.near_count[&"deer"]
+			res.append(n_d - n_far)
+			print("METRIC T257 Reh bei %.0f m: nah-Zaehler %d (bei 200 m %d, vorher %d)" % [d, n_d, n_far, n0])
+		lod_probe = res
 	w.queue_free()
 	await frames(2)
 	return ms
+
 
 static func tri_count(m: Mesh) -> int:
 	var t := 0
@@ -156,8 +224,19 @@ func _initialize() -> void:
 		var k: StringName = {"nacht": &"", "laeufer": &"runner", "waechter": &"guard", "wolf": &"wolf", "riese": &"giant"}[e]
 		tris[e] = tri_count(Creatures._kind_mesh(k))
 	var sh: Dictionary = await shots()
+	# T257: seit T255 sind die Kaestchen gerundet (Ruins.round_boxes). Das T168-Kriterium (mehr Teile/Kontur -> mehr Pixel) wird an der
+	# Kastenform derselben Teile gemessen; die Rundung selbst darf hoechstens 15 % Flaeche kosten (eigene Pruefung unten).
+	# Dynamisch ueber das Skript, damit dieselbe Datei auf dem alten Stand (5005fe5, ohne round_boxes) laeuft.
+	var ruins_s: GDScript = load("res://scripts/ruins.gd")
+	var sh_box := {}
+	if ruins_s.get_script_constant_map().has("ROUND") and OS.get_environment("ANIM_OUT") == "":
+		var was = ruins_s.get("round_boxes")
+		ruins_s.set("round_boxes", false)
+		sh_box = await shots()
+		ruins_s.set("round_boxes", was)
+		print("INFO T257 Kastenform gemessen (round_boxes %s -> false -> %s)" % [str(was), str(ruins_s.get("round_boxes"))])
 	var ms: float = -1.0 if OS.get_environment("ANIM_SHOTS_ONLY") == "1" else await frame_time()
-	var res := {"ms": ms, "tris": tris}
+	var res := {"ms": ms, "tris": tris, "ms_with": ms_with, "ms_none": ms_none, "prims": animal_prims}
 	for k in sh:
 		res[k] = {"px": sh[k]["px"], "w": sh[k]["w"], "h": sh[k]["h"]}
 		print("METRIC %s: %d Pixel, Breite %d px, Hoehe %d px (3/4-Ansicht, %.0f m), %d Dreiecke" % [k, sh[k]["px"], sh[k]["w"], sh[k]["h"], sh[k]["dist"], tris[k]])
@@ -187,11 +266,25 @@ func _initialize() -> void:
 		var gw := float(sh[k]["w"]) / maxf(float(b0["w"]), 1.0) - 1.0
 		var gh := float(sh[k]["h"]) / maxf(float(b0["h"]), 1.0) - 1.0
 		print("METRIC vergleich %s: Pixel %d -> %d (%+.0f %%), Breite %d -> %d (%+.0f %%), Hoehe %d -> %d (%+.0f %%), Dreiecke %d -> %d" % [k, b0["px"], sh[k]["px"], gp * 100.0, b0["w"], sh[k]["w"], gw * 100.0, b0["h"], sh[k]["h"], gh * 100.0, int(before["tris"][k]), tris[k]])
+		var sb: Dictionary = sh_box.get(k, sh[k])
+		var gpb := float(sb["px"]) / maxf(float(b0["px"]), 1.0) - 1.0
+		var gwb := float(sb["w"]) / maxf(float(b0["w"]), 1.0) - 1.0
 		if k in ["pony", "reh"]:
-			check("T168 %s: >= 15 %% mehr sichtbare Pixel, Breite hoechstens +10 %%" % k, gp >= 0.15 and gw <= 0.10, "%+.0f %% Pixel, %+.0f %% Breite" % [gp * 100.0, gw * 100.0])
+			check("T168 %s (Kastenform, T257): >= 15 %% mehr sichtbare Pixel, Breite hoechstens +10 %%" % k, gpb >= 0.15 and gwb <= 0.10, "%+.0f %% Pixel, %+.0f %% Breite (rund %+.0f %%)" % [gpb * 100.0, gwb * 100.0, gp * 100.0])
+		if not sh_box.is_empty():
+			var keep := float(sh[k]["px"]) / maxf(float(sb["px"]), 1.0)
+			print("METRIC T257 %s: rund %d / Kasten %d Pixel = %.1f %%" % [k, sh[k]["px"], sb["px"], keep * 100.0])
+			check("T257 %s: Rundung kostet hoechstens 15 %% Flaeche" % k, keep >= 0.85, "%.1f %%" % (keep * 100.0))
 	var gms: float = ms / maxf(float(before["ms"]), 0.001) - 1.0
 	print("METRIC bildzeit vorher %.2f ms, nachher %.2f ms (%+.1f %%)" % [float(before["ms"]), ms, gms * 100.0])
-	check("T168 Bildzeit hoechstens +10 %", gms <= 0.10, "%+.1f %%" % (gms * 100.0))
+	# T257: Bildzeit-Kriterium als Anteil der Tiere (mit/ohne Tiere in derselben Szene), alt gegen neu. Die Gesamtzeit enthaelt seit T255/T302 auch
+	# das gewachsene Gelaende/Pflanzen (Primitive ohne Tiere 0,79 -> 1,53 Mio.) und bleibt nur Messwert.
+	var sh_old: float = float(before.get("ms_with", -1.0)) / maxf(float(before.get("ms_none", 1.0)), 0.001) - 1.0
+	var sh_new: float = ms_with / maxf(ms_none, 0.001) - 1.0
+	print("METRIC T257 Anteil Tiere an der Bildzeit: alt %+.1f %%, neu %+.1f %%" % [sh_old * 100.0, sh_new * 100.0])
+	check("T168/T257 Bildzeit: Tiere kosten hoechstens 10 Prozentpunkte mehr als vor T168", before.has("ms_with") and sh_new - sh_old <= 0.10, "alt %+.1f %%, neu %+.1f %% (Gesamtzeit %+.1f %%)" % [sh_old * 100.0, sh_new * 100.0, gms * 100.0])
+	check("T257 Tier-Dreiecke je Bild hoechstens 250 000 (Spielszene)", animal_prims >= 0 and animal_prims <= 250000, str(animal_prims))
+	check("T257 Fernstufe: Reh bei 38 m rund, bei 42 m eckig", lod_probe == [1, 0], str(lod_probe))
 	# Renders 120/121: oben alt, unten neu
 	var bdir := OS.get_environment("ANIM_BEFORE_PNG_DIR")
 	for pair in [["120_tiere_neu", ANIMALS], ["121_gegner_details", ENEMIES]]:
