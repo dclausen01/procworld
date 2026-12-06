@@ -167,8 +167,8 @@ func _initialize() -> void:
 		cs.advance(DT, ground(xz(cs.list[wi]["home"]) + Vector2(15, 0)), [])
 		t += DT
 		vis_day = vis_day or cs.list[wi]["state"] != &"hidden"
-	var mm: MultiMesh = (cs._mms[&"wolf"] as MultiMeshInstance3D).multimesh
-	var day_scale := mm.get_instance_transform(wi).basis.get_scale().length()
+	var slot: Array = cs.instance_of(wi)   # T257: Platz je Art statt Kreatur-Index
+	var day_scale: float = (slot[0] as MultiMesh).get_instance_transform(slot[1]).basis.get_scale().length()
 	var hp_day: float = cs.list[wi]["hp"]
 	var hit_day := cs.hit(wi, 2, ground(L + Vector2(1.5, 0)))
 	print("METRIC wolf_tag angriffe %d in 60 s (15 m), sichtbar %s, Massstab %.2f" % [starts.size(), str(vis_day), day_scale])
