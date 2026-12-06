@@ -11464,3 +11464,55 @@ Ticket: `docs/TICKETS.md` auf dem Branch des Zukunftsplans (PR #12, Etappe 2).
 - Client: `tools/test.sh` TESTS OK; `creature_hub`, `dodge_hub`, `hit_feedback_coop`, `creature_walls_coop`, `arrow_aggro_coop`, `pack_flank` rc=0 (Koop-Prüfungen mit `SRV=<Pfad zu procworld-server>`).
 **Angepasste ältere Prüfungen (zwei Spieler stehen dort in 40 m, das Leben skaliert jetzt):** t150 (Hieb gelandet = Leben sinkt, statt < 10), t152 (zweiter Pfeil 6,75 → 3,75 statt 4,5 → 1,5), t153 (Riese ≤ 60), `hub_creature_roster_check` (Stand danach × 1,5), `creature_hub_check` („alle HP" bei drei Spielern = 12), t166 (Bot sendet 10 Hz wie der Client; mit 20 Hz plus den Schüssen auf den skalierten Riesen riss die Grenze von 20 Nachrichten/s).
 **Offen:** `coop_n` wird nicht gespeichert; nach einem Hub-Neustart mitten im Kampf gilt der gespeicherte Lebensstand nur, wenn er ≤ Grundwert ist. Vorbestehend rot (auch auf master): Client `runner_check` „Erholungsfenster: Hiebe landen alle" 0 von 4.
+## T260 — F1-Hilfe grafisch und aufgeräumt (05.12.2026)
+
+Dennis: „**Das Hilfe-Menü (F1) deutlich grafischer und aufgeräumter.**"
+
+**Bestand:** `ui/cheat_sheet.gd` (T157/T176): zwei Textspalten über den halbdunklen Bildschirm,
+links Einstellungen + Steuerung + Anzeigen, rechts 119 Meldungen; jede Zeile „Taste - Text".
+Kein Suchen, keine Gliederung der 27 Tasten, Einstellungen zwischen den Tasten.
+`tools/cheat_sheet_check.sh` am Stand 2faeb13 **rot**: Meldung „Ueberfahrt nicht moeglich - Kampf"
+(T243, `world.gd:394`) fehlt in der Tafel.
+
+**Soll:**
+- Ein Fenster mit vier **Reitern**: Steuerung, Anzeigen, Meldungen, Einstellungen (Klick oder
+  Pfeil links/rechts).
+- **Steuerung** in fünf Gruppen (Bewegen, Handeln und Werkzeug, Bauen, Unterwegs, System) mit
+  **Tastenkappen** statt Text; Maustasten als gezeichnete Maus (links/rechts/Rad).
+- **Anzeigen** je mit gezeichnetem Symbol (Herz, Kompass, Karte, Uhr, Wolke ...), keine Bilddateien.
+- **Meldungen**: Textstück als Marke links, Erklärung rechts.
+- **Suchfeld** über alle Seiten (Wörter UND-verknüpft), Reiter zeigen die Trefferzahl; Tippen im
+  Feld darf B, Ziffern, Pfeile nicht ans Spiel geben. Esc leert erst das Feld, dann schließt es.
+- Inhalt bleibt in KEYS/SCREEN/MESSAGES (Vollständigkeitsprüfung T157 unverändert); neue Felder
+  `group`, `caps` (KEYS) und `icon` (SCREEN).
+
+**Abnahme** `tools/help_menu_check.sh` (alle Eingaben über `Input.parse_input_event`):
+- F1 öffnet, 4 Reiter, Mausklick zeigt genau die Seite; Pfeile wechseln (rechts nach dem letzten → erster).
+- Jede der 27 Tastenzeilen hat ≥ 1 Kappe; Kappen-Pixelprobe > 400; drei Maus-Symbole.
+- Auf allen vier Seiten ragt kein Text aus dem Fenster, Kappen überlappen den Text nicht.
+- Suche „boot" (über das echte Feld getippt, enthält ein B): Baumodus bleibt aus, nur Zeilen mit dem Wort.
+- Grenzfälle: „pony flachs" < „pony" > 0; „xyzq" → 0 Treffer mit Hinweis „Nichts gefunden".
+- Esc leert (alle Zeilen wieder da), zweites Esc schließt; danach 1 s Laufen > 3 m, B schaltet den Baumodus.
+- Gegenprobe am Stand 2faeb13: rot (keine Reiter).
+
+### T260 — erledigt (05.12.2026)
+**Umsetzung:** `ui/cheat_sheet.gd` neu aufgebaut (Fenster `Panel`, Kopf mit Suchfeld `Search` und
+F1/Esc-Kappen, Reiterleiste `Tabs`, je Reiter eine eigene ScrollContainer-Seite unter `Pages`).
+Symbole in `ui/help_icon.gd` (`HelpIcon`, 33 Arten, nur `draw_*`). KEYS je Eintrag mit `group`
+und `caps`, SCREEN mit `icon`. Neue Taste künftig: `group` und `caps` mit eintragen.
+Haken, Update-Zeile (T252), Grafik-Haken (T235) unverändert im Reiter Einstellungen (Knotennamen
+gleich). Fehlende Meldung „Ueberfahrt nicht moeglich" (T243) eingetragen.
+`tools/cheat_sheet_check.py`: „Tafel schreibt beide Einstellungen" erkennt jetzt auch
+`_tick(..., "hud_hints", ...)`; Gegenprobe mit verfälschtem Schlüssel `find_bannerX` → FAIL.
+**Abnahme** `tools/help_menu_check.sh` rc=0 (16 CHECK); Renders
+`renders/260_hilfe_steuerung|anzeigen|meldungen|einstellungen|suche.png`:
+- 4 Reiter, Klick auf 2/3/4 zeigt Seite [1, 2, 3]; Pfeil rechts nach Reiter 4 → 0, links → 3.
+- 27 Tastenzeilen, 0 ohne Kappe; Kappen-Pixel **2 116**; 3 Maus-Symbole. Layout: 0 Texte ausserhalb, 0 Ueberlappungen.
+- Suche „boot": Treffer Steuerung **4** / Anzeigen 0 / Meldungen **15** (vorher 27 / 18 / 120), 0 Zeilen ohne das Wort,
+  Baumodus aus. „pony" 12, „pony flachs" **3**; „xyzq" 0 mit Hinweis. Esc → wieder 27 / 18 / 120; nach dem Schliessen 5,02 m in 1 s, B schaltet.
+- Gegenprobe Stand 2faeb13 (neue Pruefung, alte Tafel): **FAIL** „0 Reiter, Seite -1".
+- `cheat_sheet_check.sh` jetzt rc=0 (am Stand 2faeb13 rot, s. Bestand), `center_hint_check.sh` rc=0 (7 Trennlinien im Bild, alle erkannt, 0 auf Text),
+  `lowgpu_check.sh`, `hit_feedback_check.sh`, `water_material_check.sh` rc=0, `tools/test.sh` TESTS OK.
+  `updater_check.py` 8 FAIL — am Stand 2faeb13 dieselben 8 (vorbestehend, Release-/Hub-Umgebung).
+**Hinweis Hermes:** reiner Client-Teil, kein Hub-Anteil. T238 (Mitspieler auf Karte) beruehrt die Tafel nicht; kommt dort eine
+neue Taste oder Meldung dazu, in KEYS `group`/`caps` setzen bzw. MESSAGES ergaenzen.
