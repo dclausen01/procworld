@@ -207,6 +207,7 @@ func hide_case(i: int, L: Vector2, dir: Vector2, refresh: bool) -> Dictionary:
 		elif goal[0] == S2 and res["arr2"] < 0.0 and d <= 2.05:
 			res["arr2"] = t
 		if refresh and res["arr"] >= 0.0 and goal[0] == S1 and t >= res["arr"] + 4.0:
+			cr["hp"] = Creatures.max_hp(cr)   # T312: zwei volle Pfeile (8 - 3 - 3 = 2 von 8 = 25 %) liessen den Wolf fliehen - hier geht es nur ums Erfrischen
 			res["hit2"] = shoot(i, S2)
 			goal[0] = S2
 			hide[0] = ground(dry(S2, -lat, 45.0))

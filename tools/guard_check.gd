@@ -210,7 +210,7 @@ func _initialize() -> void:
 	var at_post := maxf(gpos(gi[0]).distance_to(post0[0]), gpos(gi[1]).distance_to(post0[1]))
 	print("METRIC verlassen umkreis_verlassen %.2f s, waechter_vom_posten_weg %.1f m, rueckzug %.2f s danach, reglos_am_posten %.2f s danach, abstand zum posten %.2f m" % [t_out, lured, t_return - t_out, t_idle - t_out, at_post])
 	check("T151 Waechter folgen dem Spieler (vom Posten weg gelockt)", lured > 5.0, "%.1f m" % lured)
-	check("T151 Spieler auf 45 m: Verfolgung endet 20 s (+-0,2) nach Verlassen des 40-m-Umkreises", absf(t_return - t_out - 20.0) <= 0.2, "%.2f s" % (t_return - t_out))
+	check("T151/T254 Spieler auf 45 m: Verfolgung endet <= 2 s nach Verlassen des 40-m-Umkreises (T254 ersetzt die 20 s Warten)", t_return >= t_out and t_return - t_out <= 2.0, "%.2f s" % (t_return - t_out))
 	check("T151 danach wieder reglos am Posten (idle, Abstand < 0,6 m)", t_idle > 0.0 and at_post < 0.6, "%.2f m" % at_post)
 	var p_idle := [gpos(gi[0]), gpos(gi[1])]
 	starts.clear()
@@ -228,7 +228,7 @@ func _initialize() -> void:
 		cs.advance(DT, ground(stand), [])
 		t += DT
 	check("T151 zurueck im Umkreis: greift wieder an", not strikes.is_empty(), "nach %.1f s" % t)
-	# Gegenprobe: nur 15 s draussen -> keine Rueckkehr
+	# Gegenprobe (T254): 15 s draussen -> Heimweg hat begonnen; zurueck im Umkreis -> Verfolgung sofort wieder (Aggro der Gruppe laeuft G_LEAVE_S weiter)
 	t = 0.0
 	var ret15 := false
 	while t < 15.0:
@@ -241,7 +241,7 @@ func _initialize() -> void:
 		top_up()
 		cs.advance(DT, ground(stand), [])
 		t += DT
-	check("Gegenprobe: 15 s draussen, dann zurueck -> Verfolgung laeuft weiter (kein Rueckzug)", not ret15 and cs.list[gi[0]]["state"] == &"chase", str(cs.list[gi[0]]["state"]))
+	check("Gegenprobe (T254): 15 s draussen -> heim, dann zurueck im Umkreis -> nach 1 s wieder Verfolgung", ret15 and cs.list[gi[0]]["state"] == &"chase", str(cs.list[gi[0]]["state"]))
 
 	# --- Fundstueck nur einmal, Waechter bleibt am POI ---
 	var got2: StringName = w.pois.try_loot(Vector3(relic.x, relic.y, relic.z))

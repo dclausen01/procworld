@@ -1729,6 +1729,8 @@ func _apply_hub_seg(d: Dictionary) -> void:
 		loot.clear_all()
 		for e in d["loot"]:
 			var i := int(e.get("i", -1))
+			if e.has("owner") and int(e["owner"]) != hub.my_id:   # T314: Beute eines anderen Beteiligten
+				continue
 			if i >= 0 and i < creatures.list.size():
 				loot.drop(Creatures.kind_of(creatures.list[i]), Vector3(float(e["x"]), 0.0, float(e["z"])), str(e["id"]), 0.0)
 	hub_seg_states += 1
@@ -1814,8 +1816,11 @@ func _on_hub_message(d: Dictionary) -> void:
 			if d.get("ok", false):
 				creatures.on_hub_hit(int(d["i"]), float(d["hp"]), bool(d["killed"]), float(d["x"]), float(d["z"]), bool(d.get("dodged", false)))
 				var li := creatures.local_of(int(d["i"]))   # T234
-				if bool(d["killed"]) and d.has("loot") and li >= 0 and li < creatures.list.size():   # T166: Beute mit der Kennung des Hubs
-					loot.drop(Creatures.kind_of(creatures.list[li]), Vector3(float(d["x"]), 0.0, float(d["z"])), str(d["loot"]))
+				var lid := str(d.get("loot", ""))
+				if d.get("loot_for") is Dictionary:   # T314: Beute je Beteiligtem - nur die eigene (keine, wenn ich nicht getroffen habe)
+					lid = str(d["loot_for"].get(str(my), ""))
+				if bool(d["killed"]) and lid != "" and li >= 0 and li < creatures.list.size():   # T166: Beute mit der Kennung des Hubs
+					loot.drop(Creatures.kind_of(creatures.list[li]), Vector3(float(d["x"]), 0.0, float(d["z"])), lid)
 			else:
 				if bool(d.get("dead", false)):
 					creatures.on_hub_already_dead(int(d.get("i", -1)))   # T242: Logzeile, lokal tot
