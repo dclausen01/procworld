@@ -11653,3 +11653,26 @@ zurück auf die alte Silhouette, nicht neu erfunden.
 - Bildvergleich: die Busch-Silhouette weicht vom Stand b2922 um **≤ 6 %** ab (alte Form
   getroffen), von 2924 um **≥ 10 %** (Änderung ist sichtbar).
 - Gegenprobe am Stand 2924: rot.
+
+
+## T344 — Felsen wieder in der alten Form (06.12.2026)
+
+Dennis direkt nach T343: „**Aber auch die Steine sahen vorher leider besser aus.**"
+
+**Bestand:** `_rock_mesh(variant)` in `scripts/vegetation.gd`; Stufe 0 = 42/30 Dreiecke (alt),
+Stufe 1 (2924) = 28, Stufe 2 = 48. Die gerundeten Felsen wirken klobig und lesen sich nicht mehr
+als Gestein.
+
+**Soll:** Felsen bekommen **die alte Form aus b2922 zurück** (dieselben Varianten, Kanten,
+Größenverhältnisse), behalten aber **flache Schattierung** und die Helligkeitsstreuung aus T341.
+Stufe 1 und 2 nutzen die alte Felsform; unterschieden wird nur die Schattierung.
+
+**Abnahme** `tools/rock_form_check.gd` + Renderbild (Felsgruppe, gleiche Kamera wie
+`form_style_check`):
+- Grundriss und Höhe je Variante **≤ alt + 5 %**, Dreiecke **≤ 60**; Dreieckszahl je Variante
+  weicht von b2922 um **≤ 10 %** ab.
+- Facettierung bleibt: Anteil geglätteter Normalen **≤ 20 %**.
+- Unverändert: Eingraben (`RING`/Fußradius), Sperrzonen, Erz-Ausbeute (Schwefel/Kohle) und
+  Boden-Raycasts **bitgleich** zu 2924.
+- Bildvergleich: Fels-Silhouette weicht von b2922 um **≤ 6 %** ab, von 2924 um **≥ 10 %**.
+- Gegenprobe am Stand 2924: rot.
