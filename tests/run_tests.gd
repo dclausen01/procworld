@@ -4908,7 +4908,10 @@ func _test_animal_motion() -> void:
 	w.free()
 
 ## T85: Instanzfarben (messbare Streuung, deterministisch), geglaettete Normalen, Blumen; Schalter fuer den Vergleichsrender.
+## T255: Die Normalen-Glaettung (T85) betrifft die Kegelbaeume; die runden Baeume (T255) haben Profil-Normalen und indizierte Eckpunkte
+## (weniger doppelte Positionen) und werden in tools/round_shapes_check.gd geprueft. Hier daher die Kegel (round_shapes = false).
 func _test_variety() -> void:
+	Vegetation.round_shapes = false
 	var v1 := _vegetation(1337)
 	var v2 := _vegetation(1337)
 	var mm1: MultiMesh = v1.trees.multimesh
@@ -4976,6 +4979,7 @@ func _test_variety() -> void:
 			differing += 1
 	_expect(not v4.trees.multimesh.use_colors and differing > verts.size() / 3, "T85: Vergleichsschalter wirkt nicht (Farben %s, %d von %d Normalen anders)" % [v4.trees.multimesh.use_colors, differing, verts.size()])
 	Vegetation.variety = true
+	Vegetation.round_shapes = true   # T255
 	# Blumen: Tonung je Blume, deterministisch
 	var fl := Flowers.new()
 	fl.terrain = _field(1337)

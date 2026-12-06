@@ -600,10 +600,13 @@ func _material() -> StandardMaterial3D:
 
 ## T255: runde Formen (Vergleich: `round_shapes = false` liefert die Kegel vor T255).
 static var round_shapes := true
-const ROUND_SIDES := 12   ## Seiten der gedrehten Profile (vorher 5..8)
+const ROUND_SIDES := 10   ## Seiten der gedrehten Profile (vorher 5..8); 12 kostete zu viel Bildzeit
+const SMALL_SIDES := 8    ## Busch und Fels (Tausende Instanzen): Bildzeit vor Seitenzahl
 const CROWN_NY := 0.1     ## Hoehenanteil der Kronen-Normalen (siehe _lathe)
 const CROWN_NY_FOOT := -0.9   ## Normale am Kronenfuss schraeg nach unten (Kegel: Mittel aus Mantel und Bodenkappe)
 const CROWN_NY_TIP := 0.3
+const PEBBLE_NY := 0.5    ## Kiesel: Hoehenanteil der Normalen gedaempft (wie CROWN_NY), sonst leuchten sie am Hang weiss wie Schnee
+const PEBBLE_DIM := 0.8   ## Kiesel-Farbe x Faktor: Helligkeit wie die Kegelfelsen vor T255 (gemessen im Vergleichsrender)
 const CROWN_DIM := 1.0    ## Kronenfarbe x Faktor: gleiche Gruen-Helligkeit im Waldblick wie vor T255 (gemessen, siehe TICKETS T255)
 
 ## Stamm + zwei Kronenstufen in einem Mesh (Vertex-Farben), ca. 9 m hoch.
@@ -709,14 +712,15 @@ func _trunk(d: Dictionary, y0: float, h: float, r0: float, r1: float, col: Color
 	var dark := col.darkened(0.25)
 	dark.a = 0.0
 	col.a = 0.0
-	_lathe(d, [Vector2(0.0, y0), Vector2(r0, y0), Vector2(r1, y0 + h), Vector2(0.0, y0 + h)], [dark, dark, col, col], 8)
+	_lathe(d, [Vector2(0.0, y0), Vector2(r0, y0), Vector2(r1, y0 + h), Vector2(0.0, y0 + h)], [dark, dark, col, col], 6)
 
 ## Kronenstufe: Saum bei y0 + 0,25 m haengt ueber, Unterseite schliesst nach innen, Mantel gewoelbt (Ogive) bis zur Spitze.
 func _crown(d: Dictionary, y0: float, h: float, r: float, col: Color) -> void:
 	col = Color(col.r * CROWN_DIM, col.g * CROWN_DIM, col.b * CROWN_DIM)
 	var dark := col.darkened(0.25)   # Kegel: Fuss 0,25 dunkler, dazu Schatten aus der Fuss-Normalen (schraeg nach unten); hier in der Farbe
-	var prof := [Vector2(0.0, y0 + 0.45), Vector2(r * 0.55, y0 + 0.22), Vector2(r * 0.96, y0 + 0.02), Vector2(r, y0 + 0.12),
-		Vector2(r * 0.93, y0 + h * 0.22), Vector2(r * 0.74, y0 + h * 0.47), Vector2(r * 0.46, y0 + h * 0.72), Vector2(r * 0.17, y0 + h * 0.92), Vector2(0.0, y0 + h)]
+	# 7 Profilpunkte (Bildzeit: 9 Punkte und 12 Seiten kosteten im Spielszenen-Test +17 %)
+	var prof := [Vector2(0.0, y0 + 0.4), Vector2(r * 0.96, y0 + 0.02), Vector2(r, y0 + 0.14),
+		Vector2(r * 0.86, y0 + h * 0.33), Vector2(r * 0.56, y0 + h * 0.64), Vector2(r * 0.2, y0 + h * 0.9), Vector2(0.0, y0 + h)]
 	var cols := []
 	var adds := []
 	for k in prof.size():
@@ -730,7 +734,7 @@ func _crown(d: Dictionary, y0: float, h: float, r: float, col: Color) -> void:
 ## Kuppel/Ei: Halbellipse Radius r, Hoehe h, Bauch bei `belly` (0..1) der Hoehe; Boden leicht eingezogen.
 func _dome(d: Dictionary, r: float, h: float, belly: float, c0: Color, c1: Color) -> void:
 	var prof := [Vector2(0.0, 0.0), Vector2(r * 0.8, 0.0)]
-	var n := 7
+	var n := 4   # 1879 Buesche je Welt: wenige Ringe, glatte Normalen tragen die Rundung
 	for k in range(1, n + 1):
 		var t := float(k) / float(n)   # 0 Bauch .. 1 Spitze
 		var a := t * PI * 0.5
@@ -742,12 +746,12 @@ func _dome(d: Dictionary, r: float, h: float, belly: float, c0: Color, c1: Color
 		var c := c0.darkened(0.25).lerp(c1, f)
 		c.a = lerpf(0.15, 1.0, f)
 		cols.append(c)
-	_lathe(d, prof, cols, ROUND_SIDES)
+	_lathe(d, prof, cols, SMALL_SIDES)
 
-## Kiesel: Kugel (10 x 6) mit Radius r, Hoehe h, je Ecke leicht ausgebeult (fester Hash je Variante), unten abgeflacht.
+## Kiesel: Kugel (8 x 4) mit Radius r, Hoehe h, je Ecke leicht ausgebeult (fester Hash je Variante), unten abgeflacht.
 func _pebble(d: Dictionary, r: float, h: float, c0: Color, c1: Color, salt: int) -> void:
-	var sides := 10
-	var rings := 6
+	var sides := SMALL_SIDES   # 3306 Felsen je Welt: 8 x 4 = 48 Dreiecke
+	var rings := 4
 	var base: int = d["v"].size()
 	for s in sides + 1:
 		var ang := float(s % sides) / float(sides) * TAU
@@ -761,8 +765,9 @@ func _pebble(d: Dictionary, r: float, h: float, c0: Color, c1: Color, salt: int)
 			if k == 1:
 				rr = maxf(rr, r * 0.75)   # breiter Fuss, liegt auf
 			d["v"].append(Vector3(cos(ang) * rr, y, sin(ang) * rr))
-			d["n"].append(Vector3(cos(ang) * sin(phi), -cos(phi), sin(ang) * sin(phi)).normalized())
-			d["c"].append(c0.lerp(c1, float(k) / float(rings)))
+			d["n"].append(Vector3(cos(ang) * sin(phi), -cos(phi) * PEBBLE_NY, sin(ang) * sin(phi)).normalized())
+			var pc := c0.lerp(c1, float(k) / float(rings))
+			d["c"].append(Color(pc.r * PEBBLE_DIM, pc.g * PEBBLE_DIM, pc.b * PEBBLE_DIM))
 	for s in sides:
 		for k in rings:
 			var a0 := base + s * (rings + 1) + k

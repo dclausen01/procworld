@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# T256: weicheres Licht (Schattenkontrast, Bildhelligkeit, Sparsam ohne Glow). Render unter Xvfb.
+# T256: weicheres Licht (Schattenkontrast, Bildhelligkeit). Render unter Xvfb.
 # LICHT_ALT=1 = Gegenprobe (beide Bilder mit dem Licht vor T256, muss rot sein).
 set -uo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

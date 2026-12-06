@@ -2,7 +2,8 @@ extends SceneTree
 
 ## T255: runde Formen. Kopflos, reine Geometrie aus den echten Netzen (Ponies, Wildlife, Creatures, Vegetation).
 ## (1) Rundheit: Anteil der Eckpunkt-Normalen, die NICHT achsparallel sind (Kasten: 0 %), je Figur/Tier >= 40 %.
-##     Pflanzen: Seitenzahl der Kronen (verschiedene Normalenrichtungen in der Waagrechten) >= 12.
+##     Pflanzen: Seitenzahl der Kronen (verschiedene Normalenrichtungen in der Waagrechten) >= 10 (Kegel: 8); Busch (>= 6) und Fels (>= 5) gewoelbt (Normalen-Hoehen; Kegel 4).
+## (5) Pflanzen-Budget: Baum <= 350, Busch <= 100, Fels <= 60 Dreiecke (Tausende Instanzen; Bildzeit gemessen).
 ## (2) Huelle: jede Figur/jedes Tier bleibt in der Huelle der alten Quader (AABB rund in AABB eckig, +1 mm) und verliert hoechstens 6 cm Hoehe.
 ## (3) Geschlossen: jede Kante genau zweimal, gleiche Wicklung, Volumen negativ (wie die alten Netze). Grenzfaelle: gedrehter, stark gestreckter
 ##     Kasten (0,05 x 0,8 x 1,2 m, unter ROUND_MIN: bleibt eckig) und flacher Kasten (0,08 x 2 x 2 m, knapp ueber ROUND_MIN).
@@ -46,6 +47,14 @@ static func sides(m: Mesh) -> int:
 		var hz := Vector2(v.x, v.z)
 		if hz.length() > 0.3:
 			seen[roundi(rad_to_deg(hz.angle())) % 360] = true
+	return seen.size()
+
+## Zahl verschiedener Normalen-Hoehen (y auf 0,1 gerundet): Kegel haben 2..3 Stufen, gewoelbte Formen mehr.
+static func rings(m: Mesh) -> int:
+	var n: PackedVector3Array = m.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	var seen := {}
+	for v in n:
+		seen[roundi(v.y * 10.0)] = true
 	return seen.size()
 
 static func aabb(m: Mesh) -> AABB:
@@ -128,13 +137,17 @@ func _initialize() -> void:
 		var tm := veg._tree_mesh(k)
 		var bm := veg._bush_mesh(k)
 		var rm := veg._rock_mesh(k)
-		print("METRIC baum%d: %d Richtungen, %d Dreiecke | busch%d: %d | fels%d: %d" % [k, sides(tm), tris(tm), k, sides(bm), k, sides(rm)])
-		check("T255 Baum %d mindestens 12 Seiten" % k, sides(tm) >= 12, str(sides(tm)))
-		check("T255 Busch %d mindestens 12 Seiten" % k, sides(bm) >= 12, str(sides(bm)))
-		check("T255 Fels %d mindestens 10 Seiten" % k, sides(rm) >= 10, str(sides(rm)))
+		print("METRIC baum%d: %d Richtungen, %d Dreiecke | busch%d: %d Hoehen, %d Dreiecke | fels%d: %d Hoehen, %d Dreiecke" % [k, sides(tm), tris(tm), k, rings(bm), tris(bm), k, rings(rm), tris(rm)])
+		check("T255 Baum %d mindestens 10 Seiten" % k, sides(tm) >= 10, str(sides(tm)))
+		check("T255 Busch %d gewoelbt (>= 6 Normalen-Hoehen)" % k, rings(bm) >= 6, "%d Hoehen, %d Seiten" % [rings(bm), sides(bm)])
+		check("T255 Fels %d gewoelbt (>= 5 Normalen-Hoehen, Kegel 4)" % k, rings(rm) >= 5, "%d Hoehen, %d Seiten" % [rings(rm), sides(rm)])
 		for pair in [["Baum", tm], ["Busch", bm], ["Fels", rm]]:
 			var c: Array = closed(pair[1])
 			check("T255 %s %d geschlossen, Wicklung wie bisher" % [pair[0], k], c[0] == 0 and c[1] == 0 and c[2] == 0 and c[3] < 0.0, str(c))
+	for k in 2:
+		check("T255 Budget Baum %d <= 350 Dreiecke" % k, tris(veg._tree_mesh(k)) <= 350, str(tris(veg._tree_mesh(k))))
+		check("T255 Budget Busch %d <= 100 Dreiecke" % k, tris(veg._bush_mesh(k)) <= 100, str(tris(veg._bush_mesh(k))))
+		check("T255 Budget Fels %d <= 60 Dreiecke" % k, tris(veg._rock_mesh(k)) <= 60, str(tris(veg._rock_mesh(k))))
 	# Hoehe Baum unveraendert (Kollision, Faellen und Sichtweite rechnen mit ~9 m)
 	Vegetation.round_shapes = false
 	var t_old := veg._tree_mesh(0).get_aabb()
