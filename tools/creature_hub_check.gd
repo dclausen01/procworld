@@ -129,7 +129,8 @@ func _initialize() -> void:
 	var gleich: bool = await wait_until(func(): return a.creatures.list[0]["hp"] == hp_before - 2 and b.creatures.list[0]["hp"] == hp_before - 2 and c.creatures.list[0]["hp"] == hp_before - 2, 3.0)
 	print("METRIC hp_vorher %d hp_anna %d hp_ben %d hp_cleo %d" % [hp_before, a.creatures.list[0]["hp"], b.creatures.list[0]["hp"], c.creatures.list[0]["hp"]])
 	check("Treffer (Anna, Axt 2): Hub verteilt, bei allen drei HP %d -> %d" % [hp_before, hp_before - 2], idx == 0 and gleich, "Anna %d, Ben %d, Cleo %d" % [a.creatures.list[0]["hp"], b.creatures.list[0]["hp"], c.creatures.list[0]["hp"]])
-	check("lokal wurde NICHT vorab getroffen (Anna hatte vor der Antwort noch alle HP)", hp_before == 6, "hp_vorher %d" % hp_before)
+	# T314: drei Spieler in 40 m -> der Hub fuehrt in der Begegnung 6 x (1 + 0,5 x 2) = 12 Leben; "alle HP" heisst voll fuer drei
+	check("lokal wurde NICHT vorab getroffen (Anna hatte vor der Antwort noch alle HP: 12 = 6 x2,0 fuer drei Spieler, T314)", hp_before == 12, "hp_vorher %d" % hp_before)
 	# --- Hub weg: lokale KI uebernimmt ---
 	a.hub.close()
 	await frames(5)

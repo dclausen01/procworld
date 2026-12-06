@@ -118,6 +118,19 @@ const REGEN_S := 10.0
 const REGEN_HP := 1.0
 const FLEE_KINDS := [&"", &"runner", &"wolf"]
 const SEEK_KINDS := [&"", &"runner", &"wolf", &"giant"]
+## T313: Gruppen. Jagende Kreaturen derselben Art im Umkreis PACK_R um den Spieler bilden eine Gruppe (Waechter haben ihre eigene, T151; der Riese ist
+## allein). Einer greift an, bis zu PACK_ACTIVE - 1 umkreisen ihn im Abstand Reichweite + FLANK_RING auf gleich verteilten Plaetzen (2: 180, 3: je 120
+## Grad), weitere warten weiter aussen (+ WAIT_RING) ohne Angriff. Die Angreiferrolle wechselt alle PACK_SWITCH_MIN..MAX s auf den Naechsten der anderen,
+## sofort, wenn der Angreifer getroffen wird oder aus der Gruppe faellt. Gleiche Formel wie creature_sim.py (Hub).
+const PACK_R := 20.0
+const PACK_ACTIVE := 3
+const FLANK_RING := 2.0
+const WAIT_RING := 4.0
+const PACK_SWITCH_MIN := 4.0
+const PACK_SWITCH_MAX := 6.0
+const PACK_KINDS := [&"", &"runner", &"wolf"]
+const PACK_ANCHOR_RATE := 90.0   ## Grad/s, die der Platzanker dem Angreifer folgt
+const FLANK_X := 1.75            ## Flankierer laufen ihren Platz schneller an als die Jagd (sie greifen nicht an)
 const G_SCALE := 1.3
 const GRID_NG := 41               ## Hub-Raster der Waechter: 41 x 41 Zellen a 2 m (der 40-m-Umkreis muss begehbar sein)
 ## T153: Schattenwolf (`kind` = &"wolf"): nur nachts (tags verborgen: nicht zu sehen, nicht zu treffen, kein Aggro). Verliert die Spur, wenn der Spieler
@@ -232,6 +245,9 @@ var _dmg_ts := {}           ## i -> Zeit (ms) der letzten cdamage-Meldung (kann 
 var _strike_pending := {}   ## i -> Sekunden seit Beginn des Schlags ohne cdamage (dann "daneben")
 var _bars: Array[MeshInstance3D] = []
 var _ppos := Vector3(INF, 0, INF)   ## Spielerposition des letzten advance (fuer die Lebensanzeige nach einem Treffer)
+var packs := {}          ## T313: Art -> {atk: Index, next: Uhr, n: Wechsel, th: Anker, th_atk, hit}
+var role_log: Array = []  ## T313: [Uhr, Art, Index des neuen Angreifers, Grund neu|zeit|treffer|weg]
+var _pack_dt := 0.0
 var _ppos_prev := Vector3(INF, 0, INF)   ## T312: Spielerposition des vorigen advance (dort sah eine jagende Kreatur ihn zuletzt)
 var _sources: Array = []         ## Lichtquellen des letzten Bildes: [{pos: Vector3, r: float}]
 
@@ -666,6 +682,10 @@ func apply_hub(entries: Array, full: bool = false, roster: Array = []) -> void:
 		cr["state"] = st
 		cr["atk"] = atk
 		cr["hp"] = float(e[6])   # T152: Leben mit Kommazahl (Pfeile)
+		if st in [&"rest", &"patrol", &"idle", &"dormant", &"hidden", &"dead"]:   # T314: der Hub skaliert das Leben in der Begegnung mit der Spielerzahl -
+			cr.erase("hp_top")                                                     # der Balken rechnet mit dem hoechsten Stand dieser Begegnung
+		else:
+			cr["hp_top"] = maxf(float(cr.get("hp_top", 0.0)), float(cr["hp"]))
 		if is_guard(cr) and st != &"dormant":
 			guard_groups[cr["site"]]["awake"] = true   # faellt der Hub weg, rechnet die lokale KI mit dem richtigen Stand weiter
 		if full or st == &"dead":
@@ -790,7 +810,7 @@ func _in_light(p: Vector2) -> bool:
 	return false
 
 ## Schritt von `from` nach `to` (xz): Revier, Licht, Wasser, Waende, Ruinenmauern, Staemme. Gibt die Zielposition oder (INF, INF).
-func _try_step(cr: Dictionary, to: Vector2) -> Vector2:
+func _try_step(cr: Dictionary, to: Vector2, extra: float = 0.0) -> Vector2:
 	var from: Vector3 = cr["pos"]
 	var home: Vector3 = cr["home"]
 	var p := to
@@ -803,7 +823,7 @@ func _try_step(cr: Dictionary, to: Vector2) -> Vector2:
 	if vegetation != null:
 		p = vegetation.push_out(p, BODY_R)
 	var off := p - Vector2(home.x, home.z)
-	var rr := revier_r(cr)
+	var rr := revier_r(cr) + extra   # T313: Flankierer duerfen um ihren Ring ueber den Rand (wie der Angreifer mit seiner Reichweite)
 	if off.length() > rr:
 		p = Vector2(home.x, home.z) + off.normalized() * rr   # am Rand des Reviers entlang gleiten
 	if not is_guard(cr) and not is_giant(cr) and _in_light(p) and not _in_light(Vector2(from.x, from.z)):
@@ -897,11 +917,11 @@ func walled(cr: Dictionary, p: Vector3) -> bool:
 	var a: Vector3 = cr["pos"]
 	return builder.creature_line_blocked(Vector2(a.x, a.z), Vector2(p.x, p.z), a.y, 0.0, true)
 
-func _walk(cr: Dictionary, ang: float, dist: float, goal := Vector2(INF, INF)) -> bool:
+func _walk(cr: Dictionary, ang: float, dist: float, goal := Vector2(INF, INF), extra: float = 0.0) -> bool:
 	var pos: Vector3 = cr["pos"]
 	if goal.x != INF and builder != null:
 		ang = _steer(cr, ang, goal)
-	var q := _try_step(cr, Vector2(pos.x + cos(ang) * dist, pos.z + sin(ang) * dist))
+	var q := _try_step(cr, Vector2(pos.x + cos(ang) * dist, pos.z + sin(ang) * dist), extra)
 	if q.x == INF:
 		return false
 	if cr["walled"] and dist > 1e-4 and Vector2(q.x - pos.x, q.y - pos.z).length() < dist * MIN_PROGRESS and not (goal.x != INF and cr.get("stuck", false)):
@@ -923,6 +943,8 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 	var is_night := night >= NIGHT_ACTIVE
 	clock += dt
 	_groups_tick(dt, ppos)
+	_pack_dt = dt
+	_packs_tick(ppos)   # T313
 	var deep := player_deep(ppos)
 	var src_all := sources
 	var src_night := sources.duplicate()
@@ -994,7 +1016,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 			var ang := atan2(to_pl.y, to_pl.x)
 			cr["yaw"] = ang
 			var spd := SPEED_CHASE_NIGHT if is_night else SPEED_CHASE_DAY
-			if _circle(i_of(cr), cr, dt, ppos, spd, ATTACK_R):   # T311
+			if _flank(cr, dt, ppos, spd, ATTACK_R) or _circle(i_of(cr), cr, dt, ppos, spd, ATTACK_R):   # T313 / T311
 				pass
 			elif dist > ATTACK_R * 0.9:
 				var arc := _arc(i_of(cr), cr, dist)   # T311
@@ -1108,7 +1130,7 @@ func _wolf_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, t
 		cr["state"] = &"chase"
 		var ang := atan2(to_pl.y, to_pl.x)
 		cr["yaw"] = ang
-		if _circle(i, cr, dt, ppos, W_SPEED, W_BITE_R) or _feint(cr, dt, dist):   # T311
+		if _flank(cr, dt, ppos, W_SPEED, W_BITE_R) or _circle(i, cr, dt, ppos, W_SPEED, W_BITE_R) or _feint(cr, dt, dist):   # T313 / T311
 			pass
 		elif dist > W_BITE_R * 0.85:
 			var arc := _arc(i, cr, dist)   # T311
@@ -1333,6 +1355,150 @@ func _arc(i: int, cr: Dictionary, dist: float) -> float:
 
 ## T311: Schlag vorbei -> Pause PAUSE_MIN..MAX (aus arc_h01 je Angriff). Wand zwischen ihr und dem Spieler: keine Pause (Umkreisen hinter einer
 ## Wand hilft nicht, sie bleibt an der Stelle, T223).
+## T313: kleinster Winkelabstand (0..PI).
+static func ang_diff(a: float, b: float) -> float:
+	var d := fposmod(a - b, TAU)
+	return minf(d, TAU - d)
+
+## T313: Gruppen je Art bilden und Rollen vergeben. Mitglieder: jagend, ohne Reiz (T224), <= PACK_R vom Spieler. Wie CreatureSim._packs_tick.
+func _packs_tick(ppos: Vector3) -> void:
+	for cr in list:
+		cr.erase("role")
+	if not is_finite(ppos.x):
+		packs = {}
+		return
+	var members := {}
+	for i in list.size():
+		var cr: Dictionary = list[i]
+		var k := kind_of(cr)
+		if not (k in PACK_KINDS) or cr["state"] != &"chase" or cr.has("prov"):
+			continue
+		var pos: Vector3 = cr["pos"]
+		var d := Vector2(ppos.x - pos.x, ppos.z - pos.z).length()
+		if d <= PACK_R:
+			if not members.has(k):
+				members[k] = []
+			members[k].append([d, i])
+	var alive := {}
+	for k in members:
+		var ms: Array = members[k]
+		if ms.size() < 2:
+			continue
+		ms.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+		var idx: Array = []
+		for m in ms:
+			idx.append(int(m[1]))
+		var g: Dictionary = packs.get(k, {"atk": -1, "next": -1.0, "n": 0})
+		var top := idx.slice(0, PACK_ACTIVE)
+		var why := "neu" if int(g["atk"]) < 0 else ("weg" if not (int(g["atk"]) in top) else ("treffer" if g.get("hit", false) else "zeit"))
+		if why != "zeit" or clock >= float(g["next"]) - 1e-9:
+			var nw: int = idx[0]
+			if why == "zeit" or why == "treffer":
+				for j in idx:
+					if j != int(g["atk"]):
+						nw = j
+						break
+			g["atk"] = nw
+			g["hit"] = false
+			g["n"] = int(g["n"]) + 1
+			g["next"] = clock + PACK_SWITCH_MIN + (PACK_SWITCH_MAX - PACK_SWITCH_MIN) * arc_h01(nw + 1000, int(g["n"]))
+			role_log.append([snappedf(clock, 0.01), String(k), nw, why])
+			if role_log.size() > 200:
+				role_log = role_log.slice(role_log.size() - 200)
+		alive[k] = g
+		var a: Dictionary = list[int(g["atk"])]
+		a["role"] = &"atk"
+		var ap: Vector3 = a["pos"]
+		var th_now := atan2(ap.z - ppos.z, ap.x - ppos.x)
+		if not g.has("th") or int(g.get("th_atk", -1)) != int(g["atk"]):   # neuer Angreifer: Anker auf ihn
+			g["th"] = th_now
+			g["th_atk"] = int(g["atk"])
+		else:   # Anker folgt dem Angreifer langsam (sein Bogen soll die Plaetze nicht hin und her werfen)
+			var dth := fposmod(th_now - float(g["th"]) + PI, TAU) - PI
+			var lim := deg_to_rad(PACK_ANCHOR_RATE) * _pack_dt
+			g["th"] = float(g["th"]) + clampf(dth, -lim, lim)
+		var th_a: float = g["th"]
+		var act: Array = []
+		for j in top:
+			if j != int(g["atk"]):
+				act.append(list[j])
+		var kk := act.size()
+		var slots: Array = []
+		for j in kk:
+			slots.append(th_a + TAU * float(j + 1) / float(kk + 1))
+		if kk == 2:   # Zuordnung mit dem kuerzeren Weg (jeder bleibt auf seiner Seite)
+			var p0: Vector3 = act[0]["pos"]
+			var p1: Vector3 = act[1]["pos"]
+			var c0 := atan2(p0.z - ppos.z, p0.x - ppos.x)
+			var c1 := atan2(p1.z - ppos.z, p1.x - ppos.x)
+			if ang_diff(c0, slots[0]) + ang_diff(c1, slots[1]) > ang_diff(c0, slots[1]) + ang_diff(c1, slots[0]):
+				slots.reverse()
+		for j in kk:
+			act[j]["role"] = &"flank"
+			act[j]["slot"] = slots[j]
+		for j in range(PACK_ACTIVE, idx.size()):
+			var w: Dictionary = list[idx[j]]
+			var wp: Vector3 = w["pos"]
+			w["role"] = &"wait"
+			w["slot"] = atan2(wp.z - ppos.z, wp.x - ppos.x)
+	packs = alive
+
+## T313: Flankierer/Wartende: zum Platz auf dem Ring um den Spieler, Blick zum Spieler, kein Angriff. true, wenn die Rolle das uebernimmt.
+func _flank(cr: Dictionary, dt: float, ppos: Vector3, spd: float, reach: float) -> bool:
+	var role: StringName = cr.get("role", &"")
+	if not (role == &"flank" or role == &"wait") or not is_finite(ppos.x) or walled(cr, ppos):   # hinter einer Wand: erst herum wie ohne Gruppe
+		return false
+	var ring := reach + (FLANK_RING if role == &"flank" else WAIT_RING)
+	var home: Vector3 = cr["home"]
+	var rr := revier_r(cr) + ring
+	var br := body_r(cr)
+	var pp := Vector2(ppos.x, ppos.z)
+	var slot: float = cr["slot"]
+	if not _slot_free(pp, ppos.y, slot, ring, Vector2(home.x, home.z), rr, br):   # naechster freie Platz; keiner frei: wie ohne Gruppe
+		var found := false
+		for d in range(10, 181, 10):
+			for sg in [1.0, -1.0]:
+				var cand: float = slot + deg_to_rad(float(d)) * float(sg)
+				if not found and _slot_free(pp, ppos.y, cand, ring, Vector2(home.x, home.z), rr, br):
+					slot = cand
+					found = true
+		if not found:
+			return false
+	var pos: Vector3 = cr["pos"]
+	var cur := atan2(pos.z - ppos.z, pos.x - ppos.x)
+	var rc := maxf(Vector2(pos.x, pos.z).distance_to(pp), 0.1)
+	var dth := fposmod(slot - cur + PI, TAU) - PI
+	var k := kind_of(cr)
+	if role == &"flank" and packs.has(k):   # nicht am Angreifer vorbei: liegt er auf dem kurzen Weg, den langen nehmen
+		var ap: Vector3 = list[int(packs[k]["atk"])]["pos"]
+		var da := fposmod(atan2(ap.z - ppos.z, ap.x - ppos.x) - cur + PI, TAU) - PI
+		if da * dth > 0.0 and absf(da) < absf(dth):
+			dth -= signf(dth) * TAU
+	spd *= FLANK_X
+	var step := maxf(spd * dt * 1.5 / ring, minf(absf(dth), 1.2) if rc > ring + 2.0 else 0.0)   # aus der Ferne schon zum Platz hin, nah um den Kreis
+	var th := cur + clampf(dth, -step, step)
+	var goal := Vector2(ppos.x + cos(th) * ring, ppos.z + sin(th) * ring)
+	var dg := goal.distance_to(Vector2(pos.x, pos.z))
+	if dg > 0.05:
+		var ang := atan2(goal.y - pos.z, goal.x - pos.x)
+		for off in [0.0, 0.7, -0.7, 1.4, -1.4]:
+			if _walk(cr, ang + off, minf(spd * dt, dg), goal, ring):
+				break
+	cr["yaw"] = atan2(ppos.z - float(cr["pos"].z), ppos.x - float(cr["pos"].x))
+	return true
+
+func _slot_free(pp: Vector2, py: float, th: float, ring: float, home: Vector2, rr: float, br: float) -> bool:
+	var g := pp + Vector2(cos(th), sin(th)) * ring
+	if g.distance_to(home) > rr:
+		return false
+	return builder == null or not builder.creature_line_blocked(pp, g, py, br, false)
+
+## T313: der Angreifer wurde getroffen - beim naechsten Schritt rueckt der Naechste nach.
+func _pack_hit(i: int) -> void:
+	for g in packs.values():
+		if int(g["atk"]) == i:
+			g["hit"] = true
+
 func _end_attack(i: int, cr: Dictionary) -> void:
 	cr["n_atk"] = int(cr.get("n_atk", 0)) + 1
 	cr["pause"] = PAUSE_MIN + (PAUSE_MAX - PAUSE_MIN) * arc_h01(i, 100 + int(cr["n_atk"]))
@@ -1349,7 +1515,7 @@ func _circle(i: int, cr: Dictionary, dt: float, ppos: Vector3, spd: float, reach
 	var pos: Vector3 = cr["pos"]
 	var ring := reach + PAUSE_RING
 	var th := atan2(pos.z - ppos.z, pos.x - ppos.x)
-	var th2 := th + float(cr["arc_side"]) * spd * dt / maxf(ring, 0.5)
+	var th2 := th + (0.0 if cr.get("role", &"") == &"atk" else float(cr["arc_side"]) * spd * dt / maxf(ring, 0.5))   # T313: in der Gruppe tritt der Angreifer nur zurueck
 	var goal := Vector2(ppos.x + cos(th2) * ring, ppos.z + sin(th2) * ring)
 	var d := goal.distance_to(Vector2(pos.x, pos.z))
 	if d > 1e-3:
@@ -1553,7 +1719,8 @@ func _runner_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, is_night: bo
 				return
 		else:
 			cr["flat_t"] = 0.0
-		if _circle(i, cr, dt, ppos, R_SPEED_NIGHT if is_night else R_SPEED_DAY, R_JUMP_FROM) or _feint(cr, dt, dist):   # T311
+		var rspd := R_SPEED_NIGHT if is_night else R_SPEED_DAY
+		if _flank(cr, dt, ppos, rspd, R_JUMP_FROM) or _circle(i, cr, dt, ppos, rspd, R_JUMP_FROM) or _feint(cr, dt, dist):   # T313 / T311
 			_prov_seen(cr, ppos)   # T224
 			return
 		if dist <= R_JUMP_FROM:
@@ -1734,6 +1901,7 @@ func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: boo
 		g["aggro"] = true
 		g["away"] = 0.0
 	cr["hp"] -= damage
+	_pack_hit(i)   # T313
 	cr["flash"] = FLASH_S
 	if cr["hp"] <= 0:
 		cr["state"] = &"dead"
@@ -2099,7 +2267,7 @@ func _update_bars(ppos: Vector3) -> void:
 				&"giant":
 					bh = 2.35 * GI_SCALE
 			b.position = (cr["pos"] as Vector3) + Vector3(0, bh, 0)
-			(b.material_override as ShaderMaterial).set_shader_parameter("frac", clampf(float(cr["hp"]) / max_hp(cr), 0.0, 1.0))
+			(b.material_override as ShaderMaterial).set_shader_parameter("frac", clampf(float(cr["hp"]) / maxf(max_hp(cr), float(cr.get("hp_top", 0.0))), 0.0, 1.0))
 
 ## Hieb des Spielers aus `origin` in Richtung `dir` (normiert): trifft die naechste Kreatur in REACH und im Winkel. Gibt deren Index oder -1.
 func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
