@@ -211,6 +211,9 @@ const SHIELD_HALF_DEG := 15.0    ## T149: das Schild blockt nur den Kegel von vo
 const NIGHT_ACTIVE := 0.5        ## ab dieser Dunkelheit (0..1) gilt "Nacht"
 
 var terrain: HeightField
+var isle: StringName = &"heimat"   ## T306: Inseltyp des Segments (praegt alle Gegner hier, IslandEnemies)
+var poison_t := -1.0   ## T306: Tropen-Gift - Sekunden bis zum Extra-Viertel (< 0: keins unterwegs)
+var ember_t := -1.0    ## T306: Vulkan-Glut - Sekunden bis zum Extra-Viertel
 var vegetation: Vegetation
 var builder: Builder
 var ruins: Ruins
@@ -253,6 +256,7 @@ var _sources: Array = []         ## Lichtquellen des letzten Bildes: [{pos: Vect
 
 func setup(field: HeightField, veg: Vegetation = null, bld: Builder = null, ru: Ruins = null, vit: Vitals = null) -> void:
 	terrain = field
+	isle = field.config.island_type if field != null and field.config != null else &"heimat"   # T306
 	vegetation = veg
 	builder = bld
 	ruins = ru
@@ -261,18 +265,23 @@ func setup(field: HeightField, veg: Vegetation = null, bld: Builder = null, ru: 
 ## Pro Ruine (ausser der Tutorial-Ruine) eine Kreatur. Gibt die Zahl zurueck.
 func generate(seed_v: int) -> int:
 	list.clear()
+	var f_night: float = IslandEnemies.counts(isle)["night"]   # T306: je Inseltyp (Moor 1,5 je Ruine, Nord/Fels/Vulkan jede zweite)
+	var k_site := 0
 	if ruins != null:
 		for i in ruins.sites.size():
 			var site: Dictionary = ruins.sites[i]
 			if site.get("tutorial", false):
 				continue
-			var home: Vector3 = site["pos"]
-			var rng := RandomNumberGenerator.new()
-			rng.seed = hash([seed_v, i, 60])
-			var a := rng.randf() * TAU
-			var p := home + Vector3(cos(a) * 5.0, 0, sin(a) * 5.0)
-			p.y = terrain.height_at(p.x, p.z)
-			list.append({"home": home, "pos": p, "yaw": a, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": HP, "rng": rng, "respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0})
+			var n_here := floori((k_site + 1) * f_night + 1e-6) - floori(k_site * f_night + 1e-6)
+			k_site += 1
+			for n in n_here:
+				var home: Vector3 = site["pos"]
+				var rng := RandomNumberGenerator.new()
+				rng.seed = hash([seed_v, i, 60]) if n == 0 else hash([seed_v, i, 60, n])
+				var a := rng.randf() * TAU
+				var p := home + Vector3(cos(a) * 5.0, 0, sin(a) * 5.0)
+				p.y = terrain.height_at(p.x, p.z)
+				list.append({"home": home, "pos": p, "yaw": a, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": HP, "rng": rng, "respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0})
 	_rebuild()
 	return list.size()
 
@@ -303,14 +312,14 @@ static func base_hp(kind: StringName) -> int:
 			return GI_HP
 	return HP
 
-## Leben mit Variante (T154): Grundleben x Faktor (auf 0,1 gerundet).
+## Leben mit Variante (T154) und Inseltyp (T306): Grundleben x Faktor (Variante x Insel, hoechstens 2,5; auf 0,1 gerundet).
 static func max_hp(cr: Dictionary) -> float:
-	return snappedf(float(base_hp(cr.get("kind", &""))) * float(VARIANTS[int(cr.get("var", 1))]["hp"]), 0.1)
+	return snappedf(float(base_hp(cr.get("kind", &""))) * IslandEnemies.hp_factor(cr.get("isle", &"heimat"), float(VARIANTS[int(cr.get("var", 1))]["hp"])), 0.1)
 
 ## Schaden in VIERTELN (T158) mit Variante (T154): Grundschaden in Herzen x 4 x Faktor, auf das naechste Viertel gerundet, mindestens 1.
 ## Nachtkreatur 4, Steinlaeufer/Waechter/Wolf 8, Riese 12 Viertel (Variante B); z. B. A 0,7 x 4 = 2,8 -> 3, D 1,6 x 8 = 12,8 -> 13.
 static func dmg_of(cr: Dictionary, base: int) -> int:
-	return maxi(1, roundi(float(base * Vitals.QUARTERS) * float(VARIANTS[int(cr.get("var", 1))]["dmg"])))
+	return maxi(1, roundi(float(base * Vitals.QUARTERS) * IslandEnemies.dmg_factor(cr.get("isle", &"heimat"), float(VARIANTS[int(cr.get("var", 1))]["dmg"]))))   # T306: x Insel, hoechstens 2,0
 
 static func variant_name(cr: Dictionary) -> String:
 	return VARIANTS[int(cr.get("var", 1))]["name"]
@@ -346,6 +355,7 @@ func assign_variants(seed_v: int, start: Vector2) -> Dictionary:
 		var zone := variant_zone(Vector2(home.x - start.x, home.z - start.y).length())
 		var v := test_variant if test_variant >= 0 else pick_variant(seed_v, i, zone)
 		cr["var"] = v
+		cr["isle"] = isle   # T306: Praegung des Segments
 		cr["hp"] = max_hp(cr)
 		if not count.has(zone):
 			count[zone] = {"A": 0, "B": 0, "C": 0, "D": 0}
@@ -399,7 +409,7 @@ func generate_beasts(seed_v: int, start: Vector2) -> Dictionary:
 	var out := {}
 	for k: StringName in [&"wolf", &"giant"]:
 		var pool: Array = cands[k]
-		var want := W_COUNT if k == &"wolf" else GI_COUNT
+		var want: int = IslandEnemies.counts(isle)[str(k)]   # T306: je Inseltyp (Heimat/Mischwald W_COUNT 4 / GI_COUNT 2)
 		var gap := 80.0 if k == &"wolf" else 150.0
 		var chosen: Array[Vector3] = []
 		var tries := 0
@@ -490,6 +500,7 @@ static func slope_deg(f: HeightField, x: float, z: float) -> float:
 ## T150: Steinlaeufer an Felshaengen (Neigung > R_HABITAT_DEG, Land), im Ring R_BAND_LO..R_BAND_HI um den Start, sonst (zu kleine Welt) ab R_HOME_MIN.
 ## Hoechstens `count`, je mindestens 90 m voneinander. Haengt sie hinter die Ruinen-Kreaturen an (Indizes bleiben stabil). Gibt die Zahl zurueck.
 func generate_runners(seed_v: int, start: Vector2, count: int = 4) -> int:
+	count = roundi(count * float(IslandEnemies.counts(isle)["runner"]))   # T306: Fels doppelt, Tropen/Moor halb
 	var cands: Array[Vector2] = []
 	var extent := 560.0
 	var step := 14.0
@@ -781,7 +792,7 @@ func on_hub_damage(i: int, ppos: Vector3, rock: bool = false) -> void:
 				amount = TH_DAMAGE   # T161: Felswurf
 		amount = dmg_of(list[i], amount)   # T154: Variante
 	var lit := _in_light(Vector2(ppos.x, ppos.z)) and not (i >= 0 and i < list.size() and is_giant(list[i]))   # der Riese meidet kein Licht (wie lokal)
-	var hurt: bool = vitals != null and not blocked and not lit and vitals.damage(amount)
+	var hurt: bool = vitals != null and not blocked and not lit and _hurt(list[i] if i >= 0 and i < list.size() else {}, amount)
 	attack_struck.emit(i, hurt)
 
 ## T149: Blockt das Schild den Schlag einer Kreatur an `cpos`? Nur mit Schild oben und nur im Kegel vor dem Spieler (Blick = -Z, um yaw gedreht).
@@ -918,6 +929,7 @@ func walled(cr: Dictionary, p: Vector3) -> bool:
 	return builder.creature_line_blocked(Vector2(a.x, a.z), Vector2(p.x, p.z), a.y, 0.0, true)
 
 func _walk(cr: Dictionary, ang: float, dist: float, goal := Vector2(INF, INF), extra: float = 0.0) -> bool:
+	dist *= IslandEnemies.speed_factor(cr.get("isle", &"heimat"))   # T306: Tempo des Inseltyps (alle Gangarten, wie im Hub)
 	var pos: Vector3 = cr["pos"]
 	if goal.x != INF and builder != null:
 		ang = _steer(cr, ang, goal)
@@ -937,6 +949,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 	_ppos_prev = _ppos
 	_ppos = ppos
 	fx_step(dt)
+	_isle_fx_step(dt, ppos)   # T306
 	if hub_mode:
 		_advance_hub(dt, ppos)
 		return
@@ -953,6 +966,8 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 			src_night.append({"pos": e["pos"], "r": INCENSE_R})
 	for cr in list:
 		_sources = src_night if kind_of(cr) == &"" else src_all   # T166: Raeucherwerk wirkt nur auf Nachtkreaturen
+		var c_spec := IslandEnemies.spec(cr.get("isle", &"heimat"))   # T306: Nord auch tagsueber wach (rechnet wie nachts), Mischwald lauert
+		var c_night := is_night or c_spec == &"frost"
 		cr["flash"] = maxf(float(cr["flash"]) - dt, 0.0)
 		if cr["state"] == &"dead":
 			cr["respawn"] -= dt
@@ -965,7 +980,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 		var dist := to_pl.length() if is_finite(ppos.x) else 1e9
 		_regen(cr, dt)   # T312
 		_seek_check(cr)   # T312: im vorigen Schritt verloren -> zur letzten Sichtung
-		if _flee_step(cr, dt, ppos, dist, is_night):   # T312
+		if _flee_step(cr, dt, ppos, dist, c_night):   # T312
 			continue
 		if is_guard(cr):
 			_guard_step(i_of(cr), cr, dt, ppos)   # T151 (vor dem Lichtausweichen: Waechter meiden kein Licht)
@@ -973,7 +988,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 		if is_giant(cr):
 			_giant_step(i_of(cr), cr, dt, ppos, dist, to_pl)   # T153: meidet auch kein Licht
 			continue
-		if is_wolf(cr) and not is_night:
+		if is_wolf(cr) and not c_night:
 			_hide_wolf(cr)   # T153: tags verborgen
 			continue
 		# aus dem Licht weichen (hat Vorrang vor allem)
@@ -1000,7 +1015,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 				cr["t"] = 1.0
 			continue
 		if is_runner(cr):
-			_runner_step(i_of(cr), cr, dt, ppos, is_night, dist, to_pl)   # T150
+			_runner_step(i_of(cr), cr, dt, ppos, c_night, dist, to_pl)   # T150
 			continue
 		if is_wolf(cr):
 			_wolf_step(i_of(cr), cr, dt, ppos, dist, to_pl, deep)   # T153
@@ -1008,14 +1023,14 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 		if cr["atk"] != &"":
 			_attack_step(i_of(cr), cr, dt, ppos)
 			continue
-		var sight := SIGHT_NIGHT if is_night else SIGHT_DAY
+		var sight := SIGHT_NIGHT if c_night else (IslandEnemies.LAUERN_SIGHT_DAY if c_spec == &"lauern" else SIGHT_DAY)
 		var chasing: bool = cr["state"] == &"chase"
 		if dist < sight or (chasing and dist < LOSE):
 			if cr["state"] != &"chase":
 				cr["state"] = &"chase"
 			var ang := atan2(to_pl.y, to_pl.x)
 			cr["yaw"] = ang
-			var spd := SPEED_CHASE_NIGHT if is_night else SPEED_CHASE_DAY
+			var spd := SPEED_CHASE_NIGHT if c_night else SPEED_CHASE_DAY
 			if _flank(cr, dt, ppos, spd, ATTACK_R) or _circle(i_of(cr), cr, dt, ppos, spd, ATTACK_R):   # T313 / T311
 				pass
 			elif dist > ATTACK_R * 0.9:
@@ -1029,7 +1044,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 				attack_started.emit(i_of(cr))
 			_prov_seen(cr, ppos)   # T224: sieht ihn - normale Verfolgung, merkt sich die Stelle
 			continue
-		if _prov_step(cr, dt, SPEED_CHASE_NIGHT if is_night else SPEED_CHASE_DAY):
+		if _prov_step(cr, dt, SPEED_CHASE_NIGHT if c_night else SPEED_CHASE_DAY):
 			continue
 		chasing = cr["state"] == &"chase"
 		if chasing:
@@ -1042,7 +1057,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 		if cr["t"] <= 0.0:
 			if cr["state"] == &"patrol":
 				cr["state"] = &"rest"
-				cr["t"] = (1.0 + rng.randf() * 2.0) if is_night else (6.0 + rng.randf() * 6.0)
+				cr["t"] = (1.0 + rng.randf() * 2.0) if c_night else (6.0 + rng.randf() * 6.0)
 			else:
 				cr["state"] = &"patrol"
 				cr["t"] = 2.0 + rng.randf() * 3.0
@@ -1050,7 +1065,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 				var off_home := here - Vector2(home.x, home.z)
 				cr["yaw"] = atan2(-off_home.y, -off_home.x) if off_home.length() > REVIER_R * 0.8 else rng.randf() * TAU
 		if cr["state"] == &"patrol":
-			var sp := SPEED_NIGHT if is_night else SPEED_DAY
+			var sp := SPEED_NIGHT if c_night else SPEED_DAY
 			if not _walk(cr, cr["yaw"], sp * dt):
 				cr["yaw"] += 1.9
 	_sources = src_all
@@ -1062,6 +1077,37 @@ func add_incense(pos: Vector3) -> void:
 	incense.append({"pos": pos, "until": clock + INCENSE_S})
 
 ## T153: steht der Spieler in Wasser von mindestens W_DEEP m Tiefe? (Spur des Wolfs verwischt)
+## T306: Schaden am Spieler mit der Spezialisierung des Inseltyps: Frost bremst, Gift/Glut legen ein Extra-Viertel nach (einmal, ein neuer Treffer setzt
+## die Frist neu). Nur wenn der Treffer zaehlt (nicht im Unverwundbar-Fenster, nicht geblockt).
+func _hurt(cr: Dictionary, amount: int) -> bool:
+	if vitals == null or not vitals.damage(amount):
+		return false
+	match IslandEnemies.spec(cr.get("isle", &"heimat")):
+		&"frost":
+			if player != null and player.has_method("chill"):
+				player.chill(IslandEnemies.FROST_X, IslandEnemies.FROST_S)
+		&"gift":
+			poison_t = IslandEnemies.POISON_S
+		&"glut":
+			ember_t = IslandEnemies.EMBER_S
+	return true
+
+## T306: Gift und Glut nachlaufen lassen (auch im Hub-Betrieb: der Schaden am Spieler gehoert dem Client). Glut erlischt in mindestens 0,6 m tiefem Wasser.
+func _isle_fx_step(dt: float, ppos: Vector3) -> void:
+	if poison_t >= 0.0:
+		poison_t -= dt
+		if poison_t <= 0.0:
+			poison_t = -1.0
+			if vitals != null:
+				vitals.drain(1)
+	if ember_t >= 0.0:
+		ember_t -= dt
+		if ember_t <= 0.0:
+			ember_t = -1.0
+			var wet := is_finite(ppos.x) and terrain != null and terrain.water_surface_at(ppos.x, ppos.z) - terrain.height_at(ppos.x, ppos.z) >= IslandEnemies.EMBER_DEEP
+			if vitals != null and not wet:
+				vitals.drain(1)
+
 func player_deep(ppos: Vector3) -> bool:
 	if not is_finite(ppos.x) or terrain == null:
 		return false
@@ -1102,7 +1148,7 @@ func _wolf_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, t
 				if cr["at"] >= W_WINDUP_S:
 					var near := is_finite(ppos.x) and _in_cone(cr, ppos, W_BITE_R, W_BITE_DEG) and not walled(cr, ppos)   # T223
 					var blocked := near and shield_blocks(shield_up, player_yaw, ppos, pos)
-					var hurt: bool = near and not blocked and not _in_light(Vector2(ppos.x, ppos.z)) and vitals != null and vitals.damage(dmg_of(cr, W_DAMAGE))
+					var hurt: bool = near and not blocked and not _in_light(Vector2(ppos.x, ppos.z)) and vitals != null and _hurt(cr, dmg_of(cr, W_DAMAGE))
 					cr["atk"] = &"strike"
 					cr["at"] = 0.0
 					attack_struck.emit(i, hurt)
@@ -1184,7 +1230,7 @@ func _giant_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, 
 				cr["yaw"] = atan2(tp.y - pos.z, tp.x - pos.x)
 				if cr["at"] >= TH_WARN_S - 1e-6:
 					var near_r: bool = is_finite(ppos.x) and Vector2(ppos.x, ppos.z).distance_to(tp) < TH_R
-					var hurt_r: bool = near_r and vitals != null and vitals.damage(dmg_of(cr, TH_DAMAGE))
+					var hurt_r: bool = near_r and vitals != null and _hurt(cr, dmg_of(cr, TH_DAMAGE))
 					cr["atk"] = &"recover"
 					cr["at"] = 0.0
 					rock_landed.emit(i, Vector3(tp.x, terrain.height_at(tp.x, tp.y), tp.y), hurt_r)
@@ -1192,7 +1238,7 @@ func _giant_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, 
 			&"windup":
 				if cr["at"] >= GI_WARN_S - 1e-6:
 					var near: bool = is_finite(ppos.x) and Vector2(ppos.x - pos.x, ppos.z - pos.z).length() <= GI_SLAM_R and not walled(cr, ppos)   # T223
-					var hurt: bool = near and vitals != null and vitals.damage(dmg_of(cr, GI_DAMAGE))
+					var hurt: bool = near and vitals != null and _hurt(cr, dmg_of(cr, GI_DAMAGE))
 					cr["atk"] = &"strike"
 					cr["at"] = 0.0
 					cr["cd"] = GI_CD
@@ -1585,7 +1631,7 @@ func _guard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 				if cr["at"] >= G_WINDUP_S - 1e-6:   # Rundung beim Aufsummieren von dt
 					var near: bool = is_finite(ppos.x) and guard_cone(cr, ppos.x, ppos.z) and not walled(cr, ppos)   # T223
 					var blocked := near and shield_blocks(shield_up, player_yaw, ppos, pos)
-					var hurt: bool = near and not blocked and vitals != null and vitals.damage(dmg_of(cr, G_DAMAGE))
+					var hurt: bool = near and not blocked and vitals != null and _hurt(cr, dmg_of(cr, G_DAMAGE))
 					cr["atk"] = &"strike"
 					cr["at"] = 0.0
 					attack_struck.emit(i, hurt)
@@ -1680,7 +1726,7 @@ func _runner_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, is_night: bo
 				var land := Vector3(float(cr["lx"]), 0.0, float(cr["lz"]))
 				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - land.x, ppos.z - land.z).length() <= R_HIT_R and not _in_light(Vector2(ppos.x, ppos.z)) and not walled(cr, ppos)   # T223
 				var blocked: bool = near and shield_blocks(shield_up, player_yaw, ppos, land)
-				var hurt: bool = near and not blocked and vitals != null and vitals.damage(dmg_of(cr, R_DAMAGE))
+				var hurt: bool = near and not blocked and vitals != null and _hurt(cr, dmg_of(cr, R_DAMAGE))
 				cr["atk"] = &"recover"
 				cr["at"] = 0.0
 				cr["cd"] = R_CD
@@ -1811,7 +1857,7 @@ func _attack_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 			if cr["at"] >= WINDUP_S:
 				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - cr["pos"].x, ppos.z - cr["pos"].z).length() <= ATTACK_R * STRIKE_REACH and not _in_light(Vector2(ppos.x, ppos.z)) and not walled(cr, ppos)   # T223
 				var blocked := near and shield_blocks(shield_up, player_yaw, ppos, cr["pos"])   # T149
-				var hurt: bool = near and not blocked and vitals != null and vitals.damage(dmg_of(cr, 1))
+				var hurt: bool = near and not blocked and vitals != null and _hurt(cr, dmg_of(cr, 1))
 				cr["atk"] = &"strike"
 				cr["at"] = 0.0
 				cr["cd"] = ATTACK_CD
@@ -1928,7 +1974,7 @@ func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: boo
 	var away := Vector2(cr["pos"].x - from.x, cr["pos"].z - from.z) if is_finite(from.x) else Vector2.ZERO
 	var ang: float = atan2(away.y, away.x) if away.length() > 0.01 else float(cr["yaw"]) + PI
 	if knock and not is_guard(cr) and not is_giant(cr):   # T153: der Riese wankt nicht; T151: Stein, kein Rueckstoss; T152: Pfeile stossen nicht zurueck
-		_walk(cr, ang, KNOCKBACK)
+		_walk(cr, ang, KNOCKBACK / IslandEnemies.speed_factor(cr.get("isle", &"heimat")))   # T306: Rueckstoss unabhaengig vom Inseltempo
 	cr["state"] = &"stun"
 	cr["atk"] = &""   # T100: ein Treffer unterbricht den Angriff
 	cr["t"] = STUN_S
@@ -1950,7 +1996,12 @@ func sees_shooter(cr: Dictionary, from: Vector3) -> bool:
 	return st == &"chase" or d <= float(DODGE_SEE[kind_of(cr)])
 
 static func dodge_chance(cr: Dictionary) -> float:
-	return test_dodge if test_dodge >= 0.0 else float(ARROW_DODGE[kind_of(cr)])
+	if test_dodge >= 0.0:
+		return test_dodge
+	var p := float(ARROW_DODGE[kind_of(cr)])
+	if p > 0.0 and IslandEnemies.spec(cr.get("isle", &"heimat")) == &"nebel":
+		p += IslandEnemies.MIST_DODGE   # T306: Moor weicht oefter aus (der Riese nie)
+	return p
 
 ## T161: Ausweichen ja/nein aus einem gemischten Beutel von 100 Losen je Kreatur (Anteil = Tabellenwert): ueber je 100 Pfeile genau die Quote, ohne
 ## lange Pech- oder Glueckssträhnen. Pruefstand (test_dodge): einfacher Wurf.
@@ -1995,6 +2046,8 @@ func arrow_hit(i: int, damage: float, from: Vector3) -> StringName:
 		dodged.emit(i)
 		_sync()
 		return &"dodged"
+	if IslandEnemies.spec(cr.get("isle", &"heimat")) == &"stein":
+		damage *= IslandEnemies.STONE_ARROW   # T306: Steinhaut - Pfeile halber Schaden (die Axt voll)
 	var throw := is_giant(cr) and throw_ready(cr, from)
 	if hit(i, damage, from, false, false):
 		return &"killed"
@@ -2132,7 +2185,7 @@ func throw_fly_s(cr: Dictionary) -> float:
 
 ## T165: Koerperfarbe einer Kreatur nach Art und Variante (wie im Koerper-Shader).
 static func body_color(cr: Dictionary) -> Color:
-	var c: Color = BODY_COLOR[kind_of(cr)]
+	var c: Color = IslandEnemies.tint(BODY_COLOR[kind_of(cr)], cr.get("isle", &"heimat"))   # T306: erst die Insel, dann die Variante (wie im Shader)
 	match int(cr.get("var", 1)):
 		0:
 			c = c.lerp(Color(0.62, 0.74, 0.52), 0.55)
@@ -2400,13 +2453,20 @@ func _rebuild() -> void:
 		_bars.append(bi)
 	_sync()
 
+## T306: Moor-Nebel - nachts erst ab MIST_R (8 m) sichtbar (versteckt wie ein toter Koerper; Hub und Client gleich, nur Darstellung).
+func misted(cr: Dictionary) -> bool:
+	if IslandEnemies.spec(cr.get("isle", &"heimat")) != &"nebel" or night < NIGHT_ACTIVE or not is_finite(_ppos.x):
+		return false
+	var pos: Vector3 = cr["pos"]
+	return Vector2(pos.x - _ppos.x, pos.z - _ppos.z).length() > IslandEnemies.MIST_R
+
 func _sync() -> void:
 	if _mi == null:
 		return
 	var zero := Basis.IDENTITY.scaled(Vector3.ZERO)
 	for i in list.size():
 		var cr := list[i]
-		var fl := Color(clampf(float(cr["flash"]) / FLASH_S, 0.0, 1.0), float(cr.get("var", 1)) / 3.0, 0, 0)   # x Aufblitzen, y Variante (T154)
+		var fl := Color(clampf(float(cr["flash"]) / FLASH_S, 0.0, 1.0), float(cr.get("var", 1)) / 3.0, float(IslandEnemies.index(cr.get("isle", &"heimat"))) / 8.0, 0)   # x Aufblitzen, y Variante (T154), z Inseltyp (T306)
 		var hidden := Transform3D(zero, cr["pos"])
 		var kind_i: StringName = kind_of(cr) if _mms.has(kind_of(cr)) else &""
 		var mmk: MultiMesh = (_mms[kind_i] as MultiMeshInstance3D).multimesh
@@ -2416,7 +2476,7 @@ func _sync() -> void:
 		if _rings.has(i):
 			_update_ring(i, cr)
 			_update_throw(i, cr)
-		if cr["state"] == &"dead" or cr["state"] == &"hidden":
+		if cr["state"] == &"dead" or cr["state"] == &"hidden" or misted(cr):
 			continue
 		var ang: float = cr["yaw"]
 		var theta := atan2(-cos(ang), -sin(ang))
@@ -2802,20 +2862,41 @@ static func _body_shader() -> Shader:
 	sh.code = """shader_type spatial;
 varying float flash;
 varying float vari;
-void vertex() { flash = INSTANCE_CUSTOM.x; vari = INSTANCE_CUSTOM.y; }
+varying float isle;
+varying vec3 lp;
+%s
+void vertex() { flash = INSTANCE_CUSTOM.x; vari = INSTANCE_CUSTOM.y; isle = INSTANCE_CUSTOM.z; lp = VERTEX; }
 void fragment() {
 	vec3 c = COLOR.rgb;
+	int k = int(round(isle * 8.0));   // T306: Inseltyp (IslandEnemies.ORDER); 0 Heimat = unveraendert
+	if (k > 0) { c = mix(c, ISLE_BODY[k], %s); }
 	int v = int(round(vari * 3.0));   // T154: 0 A blass/gruenlich, 1 B normal, 2 C dunkel/rot, 3 D fast schwarz
 	if (v == 0) { c = mix(c, vec3(0.62, 0.74, 0.52), 0.55); }
 	else if (v == 2) { c = mix(c, vec3(0.42, 0.06, 0.05), 0.6); }
 	else if (v == 3) { c = mix(c, vec3(0.02, 0.02, 0.025), 0.85); }
 	ALBEDO = mix(c, vec3(0.9, 0.75, 0.65), flash * 0.85);
 	EMISSION = vec3(1.0, 0.7, 0.55) * flash * 0.7;
+	if (k == %d) {   // T306: Vulkan glimmt - Russschwarz mit gluehenden Rissen (Muster im Koerper fest, wandert nicht mit der Welt)
+		float crack = smoothstep(0.78, 0.92, 0.5 + 0.5 * sin(lp.x * 17.0 + lp.y * 23.0) * sin(lp.z * 19.0 - lp.y * 13.0 + 1.3));
+		EMISSION += ISLE_ACC[k] * (%s + %s * crack);
+	}
 	ROUGHNESS = 1.0;
 }
 """
+	sh.code = sh.code % [_isle_consts(), IslandEnemies.BODY_MIX, IslandEnemies.index(&"vulkan"), IslandEnemies.GLOW, IslandEnemies.CRACK_GAIN]
 	_body_sh = sh
 	return sh
+
+## T306: Farbtabellen der Inseltypen als Shader-Konstanten (aus IslandEnemies.COLORS; Heimat: Platzhalter, wird nicht gemischt).
+static func _isle_consts() -> String:
+	var body := []
+	var acc := []
+	for t: StringName in IslandEnemies.ORDER:
+		var pair: Array = IslandEnemies.COLORS.get(t, [Color.BLACK, Color.BLACK])
+		body.append("vec3(%.3f, %.3f, %.3f)" % [pair[0].r, pair[0].g, pair[0].b])
+		acc.append("vec3(%.3f, %.3f, %.3f)" % [pair[1].r, pair[1].g, pair[1].b])
+	var n := IslandEnemies.ORDER.size()
+	return "const vec3 ISLE_BODY[%d] = vec3[%d](%s);\nconst vec3 ISLE_ACC[%d] = vec3[%d](%s);" % [n, n, ", ".join(body), n, n, ", ".join(acc)]
 
 ## T154: Augen unbeleuchtet in Vertexfarbe; Variante D: gluehend rot und heller als alles andere.
 static func _eye_material() -> ShaderMaterial:
@@ -2827,13 +2908,17 @@ static func _eye_material() -> ShaderMaterial:
 	sh.code = """shader_type spatial;
 render_mode unshaded;
 varying float vari;
-void vertex() { vari = INSTANCE_CUSTOM.y; }
+varying float isle;
+%s
+void vertex() { vari = INSTANCE_CUSTOM.y; isle = INSTANCE_CUSTOM.z; }
 void fragment() {
 	vec3 c = COLOR.rgb;
+	int k = int(round(isle * 8.0));   // T306: Augen im Akzent des Inseltyps
+	if (k > 0) { c = ISLE_ACC[k] * 1.3; }
 	if (int(round(vari * 3.0)) == 3) { c = vec3(1.0, 0.18, 0.08) * 1.6; }
 	ALBEDO = c;
 }
-"""
+""" % _isle_consts()
 	_eye_sh = sh
 	m.shader = sh
 	return m

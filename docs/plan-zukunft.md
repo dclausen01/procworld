@@ -372,7 +372,7 @@ Damit sind alle Fragen aus Abschnitt 8 beantwortet.
 | T301 Klima je Inseltyp | **gebaut** (nur Client) | `claude/project-thread-jow1gl`, PR #12 | — | `tools/climate_check.sh` |
 | T302–T304 Baumarten, Laub | **gebaut** (nur Client) | `claude/baumarten-t302`, eigener PR (nach PR #15 und PR #12 mergen) | — | `tools/tree_species_check.sh`; offen: Bildzeit 4 gegen 2 Arten, Speichern/Laden der neuen Materialien |
 | T305 Inselformen | wartet auf T248 | — | — | — |
-| T306 Gegner je Inseltyp | Ticket fertig | — | — | Hub kennt den Typ schon (`island_types.py`), Anschluss an `creature_sim.py` fehlt |
+| T306 Gegner je Inseltyp | **gebaut** (06.12.) | `claude/project-thread-6olikv` | `b472819` | Hub + Client, `tools/island_enemies_check.sh`; „verfolgt ins Wasser“ offen |
 | T310–T314 Gegner-KI | im Thread „Tickets übernehmen" | PR #13 / Server-PR #1 | siehe dort | — |
 
 **Zum Mergen:** PR #12 und Server-PR #2 gehören zusammen (die Client-Prüfung liest
