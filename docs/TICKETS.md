@@ -11516,3 +11516,43 @@ gleich). Fehlende Meldung „Ueberfahrt nicht moeglich" (T243) eingetragen.
   `updater_check.py` 8 FAIL — am Stand 2faeb13 dieselben 8 (vorbestehend, Release-/Hub-Umgebung).
 **Hinweis Hermes:** reiner Client-Teil, kein Hub-Anteil. T238 (Mitspieler auf Karte) beruehrt die Tafel nicht; kommt dort eine
 neue Taste oder Meldung dazu, in KEYS `group`/`caps` setzen bzw. MESSAGES ergaenzen.
+
+
+## T341 — Mittelweg bei den Formen: facettiert statt glattgebügelt (06.12.2026)
+
+Dennis nach dem Spielen von 2923: „**Die Welt ist jetzt zu rund — und zu einfach texturiert
+dafür. Da sollten wir einen Mittelweg finden und tendenziell eher zur alten Darstellung
+zurück gehen.**"
+
+**Bestand (aus der Quelle):** `T255/T256` (gemergt in 2923) haben Quader und Kegel durch
+gerundete Netze mit **glatten Normalen** ersetzt — Baum 224/324 Dreiecke, Busch 80, Fels 48,
+dazu weicheres Licht ohne Glow. Die Formen sind dadurch rund, die **Oberfläche aber glatt**:
+ohne Facetten und ohne Textur wirkt eine große glatte Fläche leer. Die alten Netze hatten
+harte Kanten (Kegel mit 5–8 Seiten) und dadurch sichtbare Flächen.
+
+Es gibt bereits einen Vergleichsschalter: `Ruins.round_boxes` und `Vegetation.round_shapes`
+(false = Stand vor T255). Der Mittelweg ist also kein Neubau, sondern eine **dritte Stufe**.
+
+**Soll — drei Stufen, umschaltbar (`form_style`: 0 = Klötzchen, 1 = Mittel, 2 = glatt):**
+- **Stufe 1 (neuer Standard)** behält den runderen Umriss, stellt aber die **Flächigkeit
+  wieder her**: **flache Normalen** (pro Dreieck) statt geglätteter, damit Licht Kanten zeichnet.
+- Segmentzahlen zurück in mittlere Bänder: Baumkrone **60–140** Dreiecke (heute 224/324),
+  Busch und Fels **20–45** (heute 80/48) — runder als ein Kegel, aber sichtbar facettiert.
+- **Ersatz für Textur ohne Textur:** je Fläche **± 6 % Helligkeitsstreuung** (aus der Position
+  abgeleitet, deterministisch), damit große Flächen nicht wie Plastik wirken.
+- Tiere und Gegner behalten den runden Körper, bekommen aber **4–6 flache Facetten** am Rumpf
+  (statt einer glatten Hülle).
+- Stufe 2 bleibt verfügbar (wer es glatt will), Stufe 0 ist der alte Stand. Umschalter in
+  `F1 > Anzeigen` und in der Spieler-Datei gespeichert.
+
+**Abnahme** `tools/form_style_check.gd` + drei Renderbilder (Stufe 0/1/2, gleiche Kamera):
+- Stufe 1: Anteil geglätteter Normalen (Winkel Normale↔Flächennormale < 10°) **≤ 20 %**
+  (heute 100 %, Stufe 0 ≈ 0 %); Dreieckszahlen in den Bändern oben.
+- Kanten im Bild: Anteil Pixel mit Gradient über Schwelle liegt **zwischen** Stufe 0 und 2,
+  Abweichung zu beiden **≤ 25 %** (Mittelweg ist wirklich in der Mitte).
+- Streuung: auf einer Baumkrone **≥ 6** unterscheidbare Helligkeitsflächen bei flacher Sonne
+  (20°), Helligkeitsunterschiede **≤ 8 %** (kein Fleckenmuster).
+- Stufe 0 und 2 verhalten sich wie vorher (Gegenprobe: Stufe 2 = Stand 2923, Bildabweichung
+  **≤ 2 %**; Stufe 0 = Stand b2922, **≤ 2 %**).
+- Umschalter wirkt sofort (nächster Frame), Zustand überlebt Neustart; Tiere bleiben
+  unterscheidbar (Farbabstand unverändert).
