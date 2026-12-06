@@ -25,7 +25,7 @@ Nichts davon ist auf `master`. Dennis merged gemeinsam mit Hermes; die PRs eines
 | 05.12. | **T311** Bögen und Pausen | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `524a3d0` | gebaut, Hub und Client |
 | 05.12. | **T310** KI-Messstand | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `295fcb5` | gebaut, Tabelle `docs/ki-messung.md` |
 | 05.12. | **T254** Wächter kehrt zurück | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `98ac313` | gebaut, geprüft |
-| 06.12. | **T302–T304** Baumarten | `claude/project-thread-jow1gl` (PR #16) | — | gebaut, baut auf #15 und #12 auf: erst nach diesen beiden mergen |
+| 06.12. | **T302–T304** Baumarten | `claude/baumarten-t302` (PR #16) | — | gebaut, baut auf #15 und #12 auf: erst nach diesen beiden mergen |
 | 05.12. | **T301** Klima je Inseltyp | `claude/project-thread-jow1gl` (PR #12) | — | gebaut, nur Client, `tools/climate_check.sh` |
 | 05.12. | **T300** Inseltyp je Segment | `claude/project-thread-jow1gl` (PR #12 + Server-PR #2) | `29d968e` | gebaut, PR #12 und Server-PR #2 gehören zusammen |
 | 05.12. | **T300–T343** Zukunftsplan (Entwurf) | `claude/project-thread-jow1gl` (PR #12) | — | `docs/plan-zukunft.md`, Tickets in `docs/TICKETS.md` dieses Branches |
