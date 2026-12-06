@@ -11586,3 +11586,39 @@ Eckpunkten mittelt (`_smooth_normals`). Der alte Baum hatte also schon weiche Ve
 - `tools/test.sh` TESTS OK; `round_shapes_check`, `pony_flicker_check`, `size_check`, `variety_check` rc=0.
 **Abweichungen vom Ticket:** (1) Stufe 0 ist bei Pflanzen schon 83–89 % geglättet (T85), nicht ≈ 0 %. (2) Die Kantendichte der Stufe 1 liegt **nicht zwischen** 0 und 2, sondern leicht darüber (flache Normalen zeichnen mehr Kanten als die verschweißten alten Kegel); die Forderung „≤ 25 % Abweichung zu beiden“ ist erfüllt. (3) „Winkel < 10°“ im Ticket meint „flach“; geprüft wird „≥ 10° = geglättet“.
 **Offen:** `tools/tree_species_check.sh` ist rot: „Winter kahl“ schon am Stand b9a0973 (7538/12099 px, vorbestehend, schwankt je Lauf); neu in Stufe 1: Birke im Herbst Farbton 68° statt ≤ 65° (Stufe 2: ok). Farbausgleich der Bäume (`DIM_TREE` 0,42) ist nach Augenmaß und Bildhelligkeit gewählt (Waldblick unten +2,4 % gegen Stufe 0) — Dennis soll Stufe 1 im Spiel ansehen.
+
+
+## T342 — Kreaturen brauchen Oberflächenstruktur (06.12.2026)
+
+Dennis nach 2924: „**Die anderen, z. B. Gegner: Wir bräuchten mehr Texturen, wie vorher, damit es
+besser aussieht. So ist es noch zu glatt.**" (Zweiter Teil derselben Rückmeldung: ein Objekt
+„wirkt zu massiv — da könnten wir zur ursprünglichen Form zurück"; welches, klärt Hermes nach.)
+
+**Bestand:** Stufe 1 (T341) gibt allen Formen flache Normalen und ±6 % Helligkeitsstreuung —
+bei Bäumen, Büschen und Felsen sitzt das. **Kreaturen wurden dabei nur am Rumpf facettiert**,
+ihre Flächen tragen aber weiterhin eine einzige, glatte Farbe: kein Muster, keine Struktur.
+Vor T255 hatten sie harte Quaderflächen, die als Struktur gelesen wurden.
+
+**Soll — drei Lagen, jede einzeln messbar, keine neue Texturdatei im Repo:**
+1. **Flächen-Raster statt glatter Hülle:** Rumpf und Gliedmaßen bekommen ein festes
+   Facettenraster (Rumpf **6–10** Flächen je Seite, Kopf **4–6**, Beine **3–4**), flach schattiert.
+2. **Prozedurale Oberfläche:** ein `NoiseTexture2D` (FastNoiseLite, feste Seeds je Art) auf einem
+   Shader, der die Körperfarbe **± 12 %** moduliert — triplanar, damit nichts verzerrt; keine
+   Bewegung, keine Animation, damit es nicht flimmert.
+3. **Zeichnung an den Rändern:** Kantenbetonung (Fresnel-ähnlicher Dunkelrand **≤ 8 %**) so, dass
+   die Silhouette gegen Gras und Wasser steht — vorher haben die harten Quaderkanten das geleistet.
+
+**Tabus:** Trefferboxen, HP, Reichweiten, Geschwindigkeiten und Prüfzahlen dürfen sich **nicht**
+ändern (T254/T310–T314 bleiben gültig). Keine Bilddatei größer als 64 KB, keine zusätzliche
+Textur je Art, kein Shader mit Zeitabhängigkeit.
+
+**Abnahme** `tools/creature_surface_check.gd` + Renderbilder (Wolf, Riese, Pony, Spielerfigur;
+je 8 m und 40 m):
+- **Struktur vorhanden:** Standardabweichung der Helligkeit über die Körperfläche **≥ 3 %**
+  (heute < 0,5 %), dabei **kein** Pixel unter 40 % und über 100 % der Grundfarbe (kein Ausreißer).
+- **Ferne:** bei 40 m bleibt die Streuung **≥ 1,5 %** (die Struktur verschwindet nicht im Matsch).
+- **Kanten:** mittlerer Helligkeitsabfall an der Silhouette **5–8 %** gegen den Hintergrund.
+- **Kampf unverändert:** `creature_roster_check`, `creature_death_sync_check` und
+  `tools/guard_check.sh` rc=0, Treffer- und HP-Zahlen **bitgleich** zu 2924.
+- **Bildzeit:** Median über 60 Bilder steigt um **≤ 5 %** (Gegenprobe: alter Stand).
+- Gegenprobe: am Stand 2924 muss die Struktur-Prüfung **rot** sein.
