@@ -39,3 +39,16 @@ Heimat (Wächter: die 2 einer Ruine).
 direkte Linie bei allen Arten von **100 %** auf **0 %** und hebt die Geradheit, zum Beispiel
 bei der Nachtkreatur von 1,028 auf 1,125. Danach ist die Tabelle wieder byte-gleich. Der Stand
 misst also, was er messen soll.
+
+## Nachtrag T313/T314 (06.12.2026)
+
+`ai_metrics.py` misst zusätzlich (Seed 1, 20 Begegnungen je Art):
+
+| Art | Winkel der drei (alt → neu) | höchstens Kreaturen je Sekunde (alt → neu) | Rollenwechsel |
+|---|---|---|---|
+| Nachtkreatur | 14,5° → **93,9°** | 3 → **1** | 4,3–5,8 s |
+| Steinläufer | 9,7° → 64,5° | 3 → 1 | 4,3–5,8 s |
+| Schattenwolf | 21,4° → 111,1° | 3 → 2 | 4,1–5,8 s |
+
+„Winkel der drei" = kleinster Winkelabstand zweier Kreaturen um den Spieler, nur Takte mit allen drei jagend in ≤ 8 m
+und dem Spieler im Revier. Flankierer zählen nicht als Anlauf (Geradheit/direkte Linie gelten für Angreifer).

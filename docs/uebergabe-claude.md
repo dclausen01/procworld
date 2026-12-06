@@ -12,19 +12,46 @@ direkt weitermachen kann.
 - Nummernbereiche: Grafik T255–T259, F1-Menü T260–T264, Tickets/Gegner-KI/Übersicht T265–T279,
   Zukunftsplan T300–T349. Hermes: bis T254, neue Nummern außerhalb dieser Bereiche.
 
-## Stand
+## Stand (06.12.2026 früh, alle Threads des Claude-Projekts)
+
+Nichts davon ist auf `master`. Dennis merged gemeinsam mit Hermes; die PRs eines Bereichs gehören jeweils zusammen
+(Client-PR + Server-PR).
 
 | Datum | Ticket | Branch / PR | Hub-Commit | Status |
 |---|---|---|---|---|
+| 06.12. | **T314** Koop-Skalierung | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `a2ac079` | gebaut, Hub und Client, `coop_scaling_test.py` |
+| 06.12. | **T313** Gruppen flankieren | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `f208699` | gebaut, Hub und Client, `t313_test.py`, `pack_flank_check.sh` |
 | 05.12. | **T312** Suchen und Rückzug | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `3f0ea7b` | gebaut, Hub und Client |
 | 05.12. | **T311** Bögen und Pausen | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `524a3d0` | gebaut, Hub und Client |
-| 05.12. | **T310** KI-Messstand | `claude/project-thread-6olikv` (wächst in PR #13 / Server-PR #1 mit) | `295fcb5` | gebaut, Tabelle `docs/ki-messung.md` |
-| 05.12. | **T254** Wächter kehrt zurück | `claude/project-thread-6olikv`, PR #13 + Server-PR #1 | `98ac313` | gebaut, geprüft, PR offen — nicht auf master |
+| 05.12. | **T310** KI-Messstand | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `295fcb5` | gebaut, Tabelle `docs/ki-messung.md` |
+| 05.12. | **T254** Wächter kehrt zurück | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `98ac313` | gebaut, geprüft |
+| 05.12. | **T301** Klima je Inseltyp | `claude/project-thread-jow1gl` (PR #12) | — | gebaut, nur Client, `tools/climate_check.sh` |
+| 05.12. | **T300** Inseltyp je Segment | `claude/project-thread-jow1gl` (PR #12 + Server-PR #2) | `29d968e` | gebaut, PR #12 und Server-PR #2 gehören zusammen |
+| 05.12. | **T300–T343** Zukunftsplan (Entwurf) | `claude/project-thread-jow1gl` (PR #12) | — | `docs/plan-zukunft.md`, Tickets in `docs/TICKETS.md` dieses Branches |
+| 05.12. | **T255/T256** Runde Formen, weicheres Licht | `claude/project-thread-3ydh44` (PR #15) | — | gebaut, nur Client; Einträge in `docs/TICKETS.md` dieses Branches |
+| 05.12. | **T260** F1-Hilfe grafisch | `claude/project-thread-m5me06` (PR #14) | — | gebaut, nur Client, ohne Konflikt mergebar |
+
+**Merge-Hinweis:** PR #13, #12, #14 und #15 hängen alle an `docs/TICKETS.md` (Erledigt-Einträge am Ende) und zum
+Teil an `docs/uebergabe-claude.md`. Konflikte dort sind reine Anhänge: beide Seiten behalten. PR #12 bringt die
+Ticket-Texte T300–T343, auf die sich die Erledigt-Einträge T310–T314 in PR #13 beziehen; sinnvolle Reihenfolge:
+#12 (+ Server #2), dann #13 (+ Server #1), dann #14 und #15. T313/T314 ändern `scripts/creatures.gd` und
+`scripts/world.gd`; #15 ändert Formen/Licht (andere Dateien), Überschneidung nur in `docs/`.
 
 ## Offene Fäden
-- **T254 berührt T151/T201:** Das 20-s-Warten draußen (G_LEAVE_S) entscheidet nur noch, wann die
-  Gruppe „ruhig" ist; der Wächter selbst geht sofort heim. Drei ältere Prüfungen sind entsprechend
-  angepasst (siehe Erledigt-Eintrag T254).
-- **dodge_check** Koop-Teil: 7 FAIL, schon am Stand b2921 (nicht von T254).
-- Etappe 2 „Gegner-KI" (T310–T314, Tickets in PR #12): T310 bis T312 fertig, als Nächstes T313 (Gruppen flankieren).
-- T311-Abnahme korrigieren: Wolf-Takt heute schon 1,64 s, Schwelle ≥ 2,2 s statt ≥ 1,4 s; „direkte Linie" abseits des Revierrands prüfen.
+- **Gegner-KI Etappe 2 (T310–T314) ist komplett.** Abweichungen von den Ticket-Texten stehen je Erledigt-Eintrag
+  unter „Abweichungen" (T311: Geradheits-Band und Wolf-Schwelle; T312: „hinter einer Wand" nicht prüfbar; T313:
+  Messung „Winkel der drei", Flankierer 1,75 × Tempo; T314: ältere Prüfungen an das skalierte Leben angepasst).
+  Bitte die Ticket-Texte in PR #12 entsprechend nachziehen.
+- **T254 berührt T151/T201:** Das 20-s-Warten draußen (G_LEAVE_S) entscheidet nur noch, wann die Gruppe „ruhig"
+  ist; der Wächter selbst geht sofort heim (drei ältere Prüfungen angepasst, siehe Erledigt-Eintrag T254).
+- **T314:** `coop_n` wird nicht gespeichert (Hub-Neustart mitten im Kampf). Clients vor T314 sehen die Beute des
+  Erlegers (`loot`), fremde Beute lehnt der Hub ab.
+- **Vorbestehend rot, nicht aus diesem Projekt:** `dodge_check` Koop-Teil (7 FAIL, seit b2921); `runner_check`
+  „Erholungsfenster: Hiebe landen alle" 0 von 4 (auch auf master). Koop-Prüfungen des Clients brauchen
+  `SRV=<Pfad zu procworld-server>` (Vorgabe ist `/root/Projekte/procworld-server`).
+- **Grafik (PR #15):** Tierprüfung aus T168 knapp rot (Bildzeit +11,4 % statt ≤ 10 %, runde Ecken nehmen etwas
+  Silhouettenfläche), zwei Vorschläge im Ticket; drei weitere Prüfungen sind auch auf master rot.
+- **Zukunftsplan:** T302–T304 (Baumarten) warten auf T255 (runde Formen, PR #15), T305 wartet auf T248.
+  Einzelheiten in `docs/plan-zukunft.md`, Abschnitt „Stand der Umsetzung" (PR #12).
+- **Nächster Kandidat Gegner-KI:** T306 (eigene Gegner/Farben/Stärken je Inseltyp, Dennis' Wunsch vom 05.12.)
+  baut auf T300 und T313 auf.
