@@ -11516,3 +11516,19 @@ gleich). Fehlende Meldung „Ueberfahrt nicht moeglich" (T243) eingetragen.
   `updater_check.py` 8 FAIL — am Stand 2faeb13 dieselben 8 (vorbestehend, Release-/Hub-Umgebung).
 **Hinweis Hermes:** reiner Client-Teil, kein Hub-Anteil. T238 (Mitspieler auf Karte) beruehrt die Tafel nicht; kommt dort eine
 neue Taste oder Meldung dazu, in KEYS `group`/`caps` setzen bzw. MESSAGES ergaenzen.
+
+### T302–T304 Nachtrag — erledigt (06.12.2026)
+Die drei offenen Punkte aus dem Erledigt-Eintrag T302–T304.
+- **Mangroven im Flachwasser** (Ticket T303): `Vegetation._type_cell` lässt auf Inseln mit Mangroven (`TreeSpecies.has_species`) Baumstandorte in **0–0,5 m** Wassertiefe zu (`TreeSpecies.MANGROVE_DEPTH`). Dort steht nur die Mangrove (`TreeSpecies.pick`, Höhe über Wasser ≤ 0). An Land wächst sie nie (`shore = -1`), ihr Anteil an Land verteilt sich auf Palme, Farn und Bambus. Andere Inseln haben weiter keine Bäume unter Ufer + 1,5 m.
+  - Messung (Seed 1337, Tropen-Segment (−2, 0)): **41** Mangroven, alle in **0,02–0,50 m** Tiefe; auf allen anderen Segmenten **0** Bäume im/am Wasser. Rein: Mangrove an Land 0 von 20 000 Zügen, im Wasser 20 000 von 20 000, Heimat im Wasser 0.
+  - Gegenprobe (Wasserstandorte aus, Stand vor dem Nachtrag): **FAIL** „0 Mangroven".
+  - Weiter offen: Weide ≤ 4 m über dem Wasser statt ≤ 8 m vom Ufer.
+- **Bildzeit 4 gegen 2 Arten** (Ticket T302): gleiche 575 Baumstandorte der Heimat im selben Blick, einmal als Arten-Knoten (4 Arten), einmal als 2 Fichten-Varianten (Stand vor T302, aus denselben Transformationen gebaut), 40 Zyklen A/B/B, Median.
+  - Codeanteil (CPU) **×0,987**, GPU ×1,002, Gegenprobe B/B ×0,972; Draw-Calls 327 gegen 317. Abnahme ≤ 1,3× erfüllt.
+  - Grenze: die Welt „klein" baut ohne Kacheln (1 Gruppe). Je Kachel kommen höchstens 4 statt 2 Knoten hinzu; leere Arten-Knoten sind unsichtbar.
+- **Speichern/Laden** (Ticket T303): `save_dict` → Datei → neue Welt mit `pending_save`: Kokosnuss **3 → 3**, Bambus **7 → 7**, Welt bleibt im Arten-Modus. Das Inventar speichert jedes Material, dafür war keine Code-Änderung nötig. Eine Gegenprobe ist daher nicht rot zu bekommen; die Prüfung erkennt Verlust (Welt ohne Spielstand: 0 / 0).
+  - Nicht gespeichert: der Zähler „jede dritte Ernte" der Kiefer (beginnt nach dem Laden von vorn).
+- **Laub-Prüfung robuster:** Der Winter zählt jetzt die Baumpixel **über dem höchsten Stamm-/Astpunkt** der Art (reine Krone). Die ganze Baumfläche schwankte mit dem Hintergrund (Licht T256).
+  - Birke Krone Sommer 2147 → Winter **0** px, Eiche 11 669 → **69** px; Fichte 14 039 → 14 334 (bleibt).
+  - Gegenprobe Laub-Shader aus: Krone 2147 / 2147 und 11 818 / 11 669, **4 FAIL**.
+- **Prüfung** `tools/tree_species_check.sh` rc=0; `tools/test.sh` TESTS OK. Kein Hub-Anteil.
