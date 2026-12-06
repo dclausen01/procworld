@@ -2308,6 +2308,12 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 ## Netz je Art (T150/T151/T153): Art -> Name der MultiMesh-Instanz. Jede Instanz hat alle Indizes; was nicht ihre Art ist, steht mit Massstab 0.
 const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants"}
 var _mms := {}   ## Art -> MultiMeshInstance3D
+var _slot := {}  ## T257: Kreatur-Index -> Platz in der MultiMesh ihrer Art
+
+## T257: MultiMesh und Platz, in dem Kreatur i gezeichnet wird.
+func instance_of(i: int) -> Array:
+	var k: StringName = kind_of(list[i]) if _mms.has(kind_of(list[i])) else &""
+	return [(_mms[k] as MultiMeshInstance3D).multimesh, int(_slot[i])]
 var _rings := {}   ## T153: Index eines Riesen -> Warnring am Boden (MeshInstance3D)
 var fx: Array[Dictionary] = []   ## T165: laufende Todeseffekte {i, origin, t, parts, cubes: MultiMeshInstance3D, shadow: MeshInstance3D}
 var _th_rings := {}   ## T161: Index eines Riesen -> Ring am Ziel des Felswurfs
@@ -2334,12 +2340,24 @@ func _rebuild() -> void:
 	for k in _mms:
 		(_mms[k] as Node).queue_free()
 	_mms.clear()
+	# T257: je Art nur ihre eigenen Kreaturen (Platz = _slot[i]). Vorher hatte jede Art-MultiMesh alle Kreaturen, fremde auf Massstab 0:
+	# 5 Arten x 27 = 135 Instanzen statt 27, seit T255 (runde Kaesten) ~145 000 statt ~30 000 Dreiecke je Bild.
+	_slot.clear()
+	var per_kind := {}
+	for kind: StringName in KIND_MESH:
+		per_kind[kind] = 0
+	for i in list.size():
+		var k: StringName = kind_of(list[i])
+		if not per_kind.has(k):
+			k = &""
+		_slot[i] = per_kind[k]
+		per_kind[k] = int(per_kind[k]) + 1
 	for kind: StringName in KIND_MESH:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = _kind_mesh(kind)
 		mm.use_custom_data = true
-		mm.instance_count = list.size()
+		mm.instance_count = per_kind[kind]
 		var inst := MultiMeshInstance3D.new()
 		inst.name = KIND_MESH[kind]
 		inst.multimesh = mm
@@ -2390,17 +2408,16 @@ func _sync() -> void:
 		var cr := list[i]
 		var fl := Color(clampf(float(cr["flash"]) / FLASH_S, 0.0, 1.0), float(cr.get("var", 1)) / 3.0, 0, 0)   # x Aufblitzen, y Variante (T154)
 		var hidden := Transform3D(zero, cr["pos"])
-		for kind in _mms:
-			var m: MultiMesh = (_mms[kind] as MultiMeshInstance3D).multimesh
-			m.set_instance_custom_data(i, fl)
-			m.set_instance_transform(i, hidden)
+		var kind_i: StringName = kind_of(cr) if _mms.has(kind_of(cr)) else &""
+		var mmk: MultiMesh = (_mms[kind_i] as MultiMeshInstance3D).multimesh
+		var si: int = _slot[i]
+		mmk.set_instance_custom_data(si, fl)
+		mmk.set_instance_transform(si, hidden)
 		if _rings.has(i):
 			_update_ring(i, cr)
 			_update_throw(i, cr)
 		if cr["state"] == &"dead" or cr["state"] == &"hidden":
 			continue
-		var kind_i: StringName = kind_of(cr)
-		var mmk: MultiMesh = (_mms[kind_i] as MultiMeshInstance3D).multimesh
 		var ang: float = cr["yaw"]
 		var theta := atan2(-cos(ang), -sin(ang))
 		match kind_i:
@@ -2419,11 +2436,11 @@ func _sync() -> void:
 						squash = 1.12
 					&"recover":
 						squash = lerpf(0.8, 1.0, clampf(float(cr["at"]) / R_RECOVER_S, 0.0, 1.0))
-				mmk.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, rlean) * Basis.from_scale(Vector3(1.0, squash, 1.0)), (cr["pos"] as Vector3) + Vector3(0, lift, 0)))
+				mmk.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, rlean) * Basis.from_scale(Vector3(1.0, squash, 1.0)), (cr["pos"] as Vector3) + Vector3(0, lift, 0)))
 			&"guard":   # T151: reglos (dormant/idle) ohne Wiegen, im Angriff dieselbe Ausholbewegung wie die Nachtkreatur
 				var pose := attack_pose(i)
 				var gs := 1.0 if cr["state"] != &"dormant" else 0.96   # schlafend etwas in sich gesunken
-				mmk.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, pose.x * 0.6) * Basis.from_scale(Vector3(G_SCALE, G_SCALE * gs * (1.0 + pose.y), G_SCALE)), cr["pos"]))
+				mmk.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, pose.x * 0.6) * Basis.from_scale(Vector3(G_SCALE, G_SCALE * gs * (1.0 + pose.y), G_SCALE)), cr["pos"]))
 			&"wolf":   # T153: duckt sich beim Ausholen, schnellt beim Biss vor
 				var duck := 1.0
 				var lunge := 0.0
@@ -2437,7 +2454,7 @@ func _sync() -> void:
 					&"strike":
 						lunge = 0.35
 				var fwd := Vector3(cos(ang), 0, sin(ang)) * lunge
-				mmk.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, wlean) * Basis.from_scale(Vector3(1.0, duck, 1.0)), (cr["pos"] as Vector3) + fwd))
+				mmk.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, wlean) * Basis.from_scale(Vector3(1.0, duck, 1.0)), (cr["pos"] as Vector3) + fwd))
 			&"giant":   # T153: hebt die Arme waehrend der Vorwarnung (Streckung nach oben), schlaegt dann nach vorn
 				var up := 0.0
 				var lean := 0.0
@@ -2456,11 +2473,11 @@ func _sync() -> void:
 							lean = 0.3 * k2
 						else:
 							lean = -0.3
-				mmk.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, lean) * Basis.from_scale(Vector3(GI_SCALE, GI_SCALE * (1.0 + up), GI_SCALE)), cr["pos"]))
+				mmk.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, lean) * Basis.from_scale(Vector3(GI_SCALE, GI_SCALE * (1.0 + up), GI_SCALE)), cr["pos"]))
 			_:
 				var sway := sin(float(Time.get_ticks_msec()) * 0.004 + float(i)) * 0.04 if cr["state"] == &"patrol" or cr["state"] == &"chase" else 0.0
 				var pose2 := attack_pose(i)
-				mmk.set_instance_transform(i, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.BACK, sway) * Basis(Vector3.RIGHT, pose2.x) * Basis.from_scale(Vector3(1.0, 1.0 + pose2.y, 1.0)), cr["pos"]))
+				mmk.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.BACK, sway) * Basis(Vector3.RIGHT, pose2.x) * Basis.from_scale(Vector3(1.0, 1.0 + pose2.y, 1.0)), cr["pos"]))
 
 ## T153: Schattenwolf: schlanker, dunkler Vierbeiner, Kopf vorn (-Z), blaue Augen.
 static func _wolf_mesh() -> ArrayMesh:

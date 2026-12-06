@@ -6829,9 +6829,12 @@ func _test_wildlife() -> void:
 	_expect(bad == 0, "T58: %d Tiere im falschen Lebensraum (Wasser/Gipfel/Steilhang)" % bad)
 	_expect(far > 300.0, "T58: Tiere nur nahe der Kartenmitte (weitester %.0f m)" % far)
 	_expect(float(forest_deer) / float(maxi(deer, 1)) > 0.5, "T58: Rehe nicht an Waldraendern (%d von %d)" % [forest_deer, deer])
-	# Zwei MultiMeshes, keine Sichtweite, keine Kollision
+	# Zwei MultiMeshes (je Art), dazu seit T257 je Art eine Fernstufe (WildFar_*, gleiche Platzzahl); keine Sichtweite, keine Kollision
 	var mms := w.get_children().filter(func(c): return c is MultiMeshInstance3D)
-	_expect(mms.size() == 2 and (mms[0] as MultiMeshInstance3D).multimesh.instance_count + (mms[1] as MultiMeshInstance3D).multimesh.instance_count == n, "T58: MultiMeshes %d" % mms.size())
+	var near_mm := mms.filter(func(c): return String(c.name).begins_with("Wild_"))
+	var far_mm := mms.filter(func(c): return String(c.name).begins_with("WildFar_"))
+	_expect(mms.size() == 4 and near_mm.size() == 2 and far_mm.size() == 2 and (near_mm[0] as MultiMeshInstance3D).multimesh.instance_count + (near_mm[1] as MultiMeshInstance3D).multimesh.instance_count == n
+		and (far_mm[0] as MultiMeshInstance3D).multimesh.instance_count + (far_mm[1] as MultiMeshInstance3D).multimesh.instance_count == n, "T58: MultiMeshes %d (nah %d, fern %d)" % [mms.size(), near_mm.size(), far_mm.size()])
 	var no_range := true
 	for m in mms:
 		no_range = no_range and (m as GeometryInstance3D).visibility_range_end == 0.0 and (m as MultiMeshInstance3D).custom_aabb.size.x >= 1e5
