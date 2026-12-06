@@ -9802,6 +9802,24 @@ wenn sie im Blickfeld stehen.
 - Gegenprobe am Stand 2920: **0** Mitspielerpunkte auf Karte und Minimap.
 
 
+### T238 — erledigt (05.12.2026)
+**Ursache:** `map_view.gd` und `minimap.gd` zeichneten nur `ExploreMap.markers(...)`; die Mitspieler aus `RemotePlayers.figures` (Farbe, Segment, Lage ueber den Hub) kamen dort nicht an.
+**Umsetzung:**
+- `scripts/remote_players.gd`: `map_entries()` (Name, Farbe, Lage x/z, selbes Segment ja/nein) und `MapFeed`, das die Liste hoechstens alle 0,1 s neu holt (`MAP_DT`, Zaehler `updates`).
+- `scripts/map_view.gd`: Punkt (Radius 5) in der Figurfarbe mit Namen (16 px, Umriss); deckt sich ein Namensfeld mit einem schon gezeichneten, rueckt es um eine Zeile tiefer. Mitspieler in anderem Segment: kein Punkt, Hinweiszeile "N Mitspieler auf anderen Inseln" bzw. "1 Mitspieler auf einer anderen Insel". Eigener Standort bleibt das rote Quadrat, er wird nach den Mitspielern gezeichnet.
+- `scripts/minimap.gd`: Punkt (Radius 3) ohne Namen, am Rand angeschnitten (`clip_contents`).
+- `scripts/world.gd`: Karte und Minimap bekommen `remote` in `_setup_mp`.
+**Abnahme** `tools/map_players_check.sh` rc=0 (echter Hub auf 127.0.0.1, Wegwerfdaten; Anna, Ben, Cleo als drei Welten in einem Prozess; Anna holt die Karte ueber den Turmfund, M ueber `Input.parse_input_event`; Renders `renders/t238_*.png`):
+- Karte 2x (512 px fuer 654,8 m): Ben 60 m und Cleo 200 m je ein Punkt (78 / 80 px) in der eigenen Farbe (3cb44b / 4363d8, Abstand 162,8), Lage **0,01 / 0,02 px** neben der selbst gerechneten Sollposition; eigener Standort 94 px rot.
+- Namen 12 / 12 Zeilen hoch (Pixelprobe gegen dasselbe Bild ohne Mitspieler), keine Ueberlappung.
+- Grenzfall Ben und Cleo 2,2 m auseinander: beide Punkte da, zweiter Name eine Zeile tiefer (y 244,5 -> 269,1), keine Ueberlappung.
+- 10 s Stillstand: Punkt bewegt **0,00 px**, 0,15 Aktualisierungen je s (llvmpipe ~1 Bild/s). Grenzfall Drossel: 120 Bilder je 1/120 s -> **9** Aktualisierungen (ungedrosselt waeren es 120).
+- Minimap: Ben 60 m 32 px, Lage 0,00 px, eigener Standort pixelgleich mit/ohne Mitspieler, keine Schrift; 600 m: 0 px. Grenzfall 178 m (Punkt 0,8 px vor dem Rand): 18 px im Rahmen, **0 px** ausserhalb.
+- Anderes Segment (Cleo per `segments.switch_to(1,0)`): 0 Punkte, Hinweis "1 Mitspieler auf einer anderen Insel".
+- Gegenprobe Stand b2921 (556806d, `TREE=... tools/map_players_check.sh`): **13 von 18 rot**, Karte **0** Mitspielerpunkte, Minimap **0 px**, kein Hinweis.
+**Pruefstand-Lehren:** Nach einem Versetzen zieht die Fremdfigur weich nach (`remote_players.gd:105`, `1-exp(-14*dt)` je Bild); unter llvmpipe mit drei Welten (~1 Bild/s) dauert das Sekunden. Die Pruefung wartet deshalb, bis Annas Bild der Figur nachgezogen hat (`wait_at`, hoechstens 20 s). Das Fundbanner "Neue Stufe: Verwitterte Karte" lag nach dem Kartenfund ueber der Kartenmitte und deckte Ben und den eigenen Standort - im Pruefstand ausgeblendet (im Spiel verschwindet es nach wenigen Sekunden).
+**Abweichung:** Gegenprobe am Stand b2921 statt 2920 (der erste Release-Stand; Mitspielerpunkte gibt es in keinem von beiden).
+
 ## T239 — Schmiede: Erz schmelzen, Waffen aufwerten (03.12.2026, Klassenrunde)
 
 Dennis: „**Schmiede → Schmelzen von Metallen (die kann man auch aus den Steinen bekommen)
@@ -10351,6 +10369,23 @@ Bild, `render.sh`):
 - Gegenprobe am Stand 2920: hellster Halmwert nachts **> 0,40** (die Prüfung ist rot).
 
 
+### T251 — erledigt (05.12.2026)
+**Ursache (gemessen):** Das Halmlicht ist fast ganz Albedo-proportional (Albedo 0 -> Halm/Boden 0,10), dazu Glanz im Gegenlicht (SPECULAR 0 -> p99 bei tiefem Mond 0,282 -> 0,122). Normale der Halme zeigt nach oben, im Gegenlicht spiegelt der duenne Halm den hellen Himmel um den Mond. Halm/Untergrund im alten Stand bis **3,384** (22 Uhr), Mittag 1,17.
+**Umsetzung:** `shaders/grass.gdshader`: neue Uniform `light` (TimeOfDay.daylight, gesetzt in `Weather._apply` jedes Bild, wie die Silhouetten T205). Gruen-Albedo `* mix(0,22; 1; light)`, Glanz `0,5 * mix(0,1; 1; light)`; die Schneefarbe wird DANACH gemischt (nicht gedaempft), Schnee behaelt Glanz 0,5. Am Tag (light = 1) rechnet der Shader wie vorher.
+**Abnahme** `tools/grass_night_check.sh` rc=0 (Seed 1337, dichteste flache Wiese, Hochsommer Jahrestag 4,5, Blick 6 m vor der Wiese in die Mondrichtung, Wind steht; Halmmaske aus demselben Shader unbeleuchtet, Halme <= 25 m; Renders `renders/t251_*.png`):
+- 22:00 (Mond 34,8 Grad): hellster Halm **0,079** (alt 0,296), 0 Pixel > 0,55, Halm/Untergrund max **1,016** an 20 Punkten (alt **3,384**).
+- Grenzfall tiefer Mond 20:15 (7,2 Grad, das Gegenlicht aus dem Bild): hellster 0,021, Halm/Untergrund max **0,859** (alt **2,646**).
+- 12:00: alle 20 Punkte **0,00** Stufen gegen den alten Shader.
+- Daemmerung 15-min-Raster 17:30-22:00 und 02:00-06:30: Zusatzsprung der Daempfung max 0,045 (abends roher Sprung 0,087 statt 0,240 alt).
+- Winter `snow_cover = 1`: 12 Uhr hellster Halm 1,000; 22 Uhr p99 0,514 gegen 0,524 alt (98 %, nicht mitgedaempft).
+- Gegenprobe Stand b2921 (556806d, gleiche Pruefung): **2 FAIL** (Halm/Untergrund 3,384 und 2,646).
+**Abweichungen vom Ticket (gemessen, nicht geschaetzt):**
+- "Gegenprobe hellster Halmwert nachts > 0,40" ist in dieser Welt nicht nachstellbar: um 22 Uhr steht der Mond nie tiefer als 34,8 Grad (Hochsommer), und der alte Stand liegt bei **0,296** (Einzelpixel 0,392). Rot wird der alte Stand ueber das Verhaeltnis Halm/Untergrund.
+- "Hellster Halmwert" = 99,9-%-Quantil im Halminneren (2 px vom Rand). Das Einzelmaximum haengt an Pixeln, deren Farbe das Wasser dahinter ist: der Wasser-Shader zeichnet um jeden Halm vor dem Meer einen hellen Schaumsaum (Tiefe aus dem MSAA-Tiefenpuffer = Halm ueber dem Wasser -> Schaumtiefe 0), bei gleicher Szene schwankend 0,26-0,39. **Eigener Befund, nicht behoben** (Wasser, nicht Gras) - Kandidat fuer ein Folgeticket; moeglicherweise ist das das "weiss-blau" aus Dennis' Bild.
+- "Kein Sprung ueber 0,10": der Sonnenaufgang springt in dieser Blickrichtung schon mit dem alten Shader um 0,187 je 15 min. Geprueft wird deshalb, was die Daempfung hinzufuegt (|Schritt neu| - |Schritt alt| <= 0,10). Rauschen bei identischem Shader: bis 0,054.
+- "Winter >= 0,70": gilt mittags (1,000). Nachts erreicht auch der alte Shader nur 0,524; dort wird "nicht mitgedaempft" geprueft (>= 90 % des alten).
+- Pruefstand: das erste Bild nach einem Material- oder Sichtbarkeitswechsel ist unfertig (gemessen Mittag -9,8 Stufen bei gleichem Shader); die Pruefung holt Bilder, bis zwei gleich sind.
+
 ## T252 — Auto-Updater über GitHub-Releases (03.12.2026)
 
 Dennis: „**Können wir einen Auto-Updater für unsere Apps bauen? Ist vielleicht nicht einfach,
@@ -10531,6 +10566,22 @@ Grenze sind, sie bleiben dort wie festgenagelt stehen.**"
 - Zähler im Prüfstand: Standzeit am Grenzpunkt (heute vermutlich dauerhaft) — neu **≤ 3 s**.
 - Gegenprobe am Stand b2921: Wächter steht nach 25 s **> 5 m** vom Posten entfernt und bewegt
   sich **0 m** (die Prüfung ist rot).
+### T253 — erledigt (05.12.2026)
+**Ursache (gemessen):** `tools/release.sh` haengte jede Exportdatei einzeln an (`name="ProcWorld-$build-$(basename "$f")"`) -> `ProcWorld-2922-ProcWorld.exe` usw. ('ProcWorld' je Asset **2x**), und die Starter aus `tools/export.sh` kamen nie in die Liste (**0** `.bat` im Release).
+**Umsetzung:**
+- `tools/release.sh` packt je Plattform ein Paket: `ProcWorld-<Build>-windows.zip` (ProcWorld.exe, ProcWorld-Start.bat, ProcWorld-OpenGL.bat), `-linux.tar.gz` (ProcWorld.x86_64 + start.sh, beide 0755), `-mac.zip`. Selbstpruefung vor jedem Upload (auch `--dry-run`): Namen eindeutig, 'ProcWorld' genau einmal, Paketinhalt vollstaendig, Pruefsumme und Groesse in `latest.json`; fehlt eine Datei -> rc=1, keine `latest.json`.
+- `scripts/updater.gd`: ist der Eintrag ein Paket, wird es als `<Paket>.new` geladen, die SHA-256 gilt fuer das **ganze Paket**; erst dann wird ausgepackt (ZIPReader bzw. `tar` in einen Wegwerfordner), nur die erwarteten Namen, je Datei `<Name>.new` + `.new.sha256`. Falsche Paketpruefsumme -> nichts ausgepackt.
+- Starter (`tools/start/start.sh`, `ProcWorld-Start.bat`): pruefen ALLE vorhandenen `.new` (Programm, OpenGL-Starter, Starter selbst); nur wenn alle stimmen, wird alles ersetzt, sonst nichts. Der Starter ersetzt sich zuletzt (sh: `mv`; bat: in einer geklammerten Zeile mit `exit /b`).
+**Abnahme** `tools/release_pack_check.py --old 556806d` rc=0 (Trockenlauf mit Attrappen-Export, echter Updater-Prueftreiber, echter Starter: Linux mit bash, Windows-.bat unter wine):
+- Namen `ProcWorld-2922-windows.zip` / `-linux.tar.gz` / `-mac.zip`, 'ProcWorld' je **1x**, Pruefsummen und Groessen stimmen.
+- Windows-ZIP **3** Dateien (exe + 2 bat), Linux-tar **2** (x86_64 + start.sh, 0755).
+- Windows: ZIP geladen, ausgepackt zu 3x `.new` + Pruefdatei; `ProcWorld-Start.bat` ersetzt exe **und** beide Starter, alte exe als `.bak`, 0 `.new` uebrig, Spielstand unveraendert. Linux: `start.sh` ersetzt Programm (meldet BUILD 2925) und sich selbst.
+- Falsche ZIP-Pruefsumme: Meldung "Pruefsumme stimmt nicht", **0** Dateien ausgepackt.
+- Grenzfaelle: `ProcWorld-OpenGL.bat` fehlt im Export -> release.sh rc=1, keine latest.json; nur eine Starter-Pruefdatei falsch -> weder exe noch Starter ersetzt (Windows und Linux, Linux startet weiter BUILD 2920).
+- Ergebnis neu **16/16** gruen; Gegenprobe Stand b2921 (556806d): **12/16 rot** (Namen doppelt 2x, 0 `.bat`, kein Paket, kein Abbruch bei fehlender Datei).
+- `tools/updater_check.py` rc=0 (27 OK). Dort lasen 5 Pruefungen Build/Version fest verdrahtet (2921/2920) und waren schon am Stand b2921 rot; jetzt aus `project.godot`, Altstand-Bezug = Elter des Commits, der `updater.gd` einfuehrte.
+**Grenzen:** Die `.bat` ist unter wine geprueft; dessen `certutil` ist ein leerer Platzhalter, die Pruefung legt ein `certutil.bat` daneben, das das echte certutil-Format (Kopfzeile, Hash, Fusszeile, CRLF) ausgibt. Ein Lauf auf echtem Windows steht aus. macOS-Paket unveraendert (kein Starter, kein Update-Ersatz).
+
 
 ### T254 — erledigt (05.12.2026, Claude-Projekt-Thread, Branch `claude/project-thread-6olikv`, Hub `98ac313`)
 **Ursache (gemessen, Kandidat 2 im Kern, aber weiter innen als vermutet):** Ohne Spieler im Revier blieb ein jagender Waechter stehen (`creatures.gd:_guard_step`, Zweig "sonst stehen bleiben (G_LEAVE_S laeuft in der Gruppe)", Hub `creature_sim.py:_guard` ebenso). Der T201-Rueckzug greift nur in den letzten `G_EDGE = 1,5` m vor der Grenze und schaltet nach 2 s wieder auf `chase` - also ebenfalls Stand. Erst nach `G_LEAVE_S = 20` s ging er heim, und das mit `G_SPEED = 1,2` m/s: herausgelockt auf 27,6 m -> **20,2 s Stand**, nach 25 s noch **22,9 m** vom Posten; Start genau auf 40 m -> 2 s Rueckzug, dann **18,4 s** Stand ("festgenagelt"). Kandidat 1 (`prov`) haelt ihn nicht fest, aber der Heimweg nach dem Reiz war zu langsam (**32,2 s** ab dem Aufgeben). Kandidat 3 (Wand) ist nicht die Ursache: mit drei Waenden quer derselbe 20-s-Stand, danach fand A* den Weg. Kandidat 4 stimmt nicht: am Posten wechselt er auf `idle`.

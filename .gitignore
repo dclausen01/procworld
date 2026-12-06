@@ -2,6 +2,7 @@
 .godot/
 *.translation
 export/
+release/
 
 # Render-Ausgaben
 renders/
