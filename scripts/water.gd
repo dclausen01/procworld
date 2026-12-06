@@ -226,6 +226,18 @@ func eat_stew() -> String:
 	vitals.heal_over(STEW_QUARTERS, STEW_S)
 	return _say("Eintopf gegessen: 1 Herz in 20 s")
 
+## T303: Kokosnuss essen: 1 Viertel sofort, die Schale gibt 2 Faser (Entscheid Dennis 05.12.2026). Auch bei vollen Herzen (Faser lohnt sich).
+const COCONUT := &"coconut"
+func eat_coconut() -> String:
+	if inventory == null or inventory.count(COCONUT) <= 0:
+		return _say("Keine Kokosnuss im Gepaeck")
+	inventory.items[COCONUT] = inventory.count(COCONUT) - 1
+	inventory.add(&"fiber", 2)
+	if vitals != null and vitals.quarters < vitals.max_quarters():
+		vitals.quarters += 1
+		vitals.changed.emit()
+	return _say("Kokosnuss gegessen: 1 Viertel Herz, 2 Faser aus der Schale")
+
 func status_text() -> String:
 	if vitals != null and vitals.heal_left > 0:
 		return "%d im Gepaeck - wirkt noch (%d Viertel)" % [inventory.count(STEW), vitals.heal_left]

@@ -8,14 +8,14 @@ extends Control
 
 const SLOTS := 9
 const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber", &"wax"]
-const MAT_NAMES := {&"arrow": "Pfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall",
+const MAT_NAMES := {&"coconut": "Kokosnuss", &"bamboo": "Bambus", &"arrow": "Pfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall",
 	&"waystone_shard": "Heimstein-Splitter", &"shadow_tooth": "Schattenzahn", &"wolf_pelt": "Wolfsfell", &"stone_shard": "Steinsplitter", &"old_coin": "Alte Muenze", &"rock_heart": "Felsenherz",
 	&"water": "Wasser", &"leather": "Leder", &"clay": "Lehm", &"retted_flax": "Roestflachs", &"stew": "Eintopf"}   # T191
 ## T76: Zusatzstoffe, im Panel getrennt von Holz/Stein/Faser (nur mit Bestand). T166: dazu die Beute der Gegner.
-const SEASONAL_MATS: Array[StringName] = [&"resin", &"honey", &"mushroom", &"ice", &"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart", &"leather", &"clay", &"retted_flax"]   # T191: Erzeugnisse aus Wasser
+const SEASONAL_MATS: Array[StringName] = [&"bamboo", &"resin", &"honey", &"mushroom", &"ice", &"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart", &"leather", &"clay", &"retted_flax"]   # T191: Erzeugnisse aus Wasser
 const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30), &"wax": Color(0.95, 0.80, 0.30), &"resin": Color(0.85, 0.55, 0.15), &"honey": Color(1.0, 0.72, 0.10), &"mushroom": Color(0.72, 0.45, 0.30), &"ice": Color(0.65, 0.88, 1.0),
 	&"shadow_tooth": Color(0.90, 0.88, 0.80), &"wolf_pelt": Color(0.36, 0.35, 0.42), &"stone_shard": Color(0.55, 0.55, 0.58), &"old_coin": Color(0.90, 0.72, 0.25), &"rock_heart": Color(0.62, 0.24, 0.18),
-	&"water": Color(0.35, 0.62, 0.95), &"leather": Color(0.55, 0.34, 0.18), &"clay": Color(0.70, 0.48, 0.32), &"retted_flax": Color(0.86, 0.78, 0.52), &"stew": Color(0.66, 0.40, 0.22)}
+	&"water": Color(0.35, 0.62, 0.95), &"leather": Color(0.55, 0.34, 0.18), &"clay": Color(0.70, 0.48, 0.32), &"retted_flax": Color(0.86, 0.78, 0.52), &"stew": Color(0.66, 0.40, 0.22), &"coconut": Color(0.55, 0.40, 0.24), &"bamboo": Color(0.62, 0.70, 0.30)}
 const COL_MISSING := Color(1.0, 0.38, 0.33)
 const COL_TEXT := Color(0.96, 0.96, 0.94)
 const COL_DIM := Color(0.70, 0.72, 0.74)
@@ -517,7 +517,7 @@ func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
-	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0, inventory.count(&"water"), inventory.count(&"stew"), inventory.count(&"leather"), inventory.count(&"clay"), inventory.count(&"retted_flax")]   # T191   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
+	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0, inventory.count(&"water"), inventory.count(&"stew"), inventory.count(&"coconut"), inventory.count(&"bamboo"), inventory.count(&"leather"), inventory.count(&"clay"), inventory.count(&"retted_flax")]   # T191   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
 	var locks := ""
 	var ctx := _ctx()
 	for r in Recipes.list():
@@ -678,7 +678,8 @@ func _build_luggage_block() -> void:
 	var has_shard := waystone != null and waystone.has_shard()   # T187
 	var has_water := water_skin != null and inventory.count(WaterSkin.WATER) > 0   # T191
 	var has_stew := water_skin != null and inventory.count(WaterSkin.STEW) > 0
-	if not has_boat and not has_glider and not has_shard and not has_water and not has_stew:
+	var has_coco := water_skin != null and inventory.count(WaterSkin.COCONUT) > 0   # T303
+	if not has_boat and not has_glider and not has_shard and not has_water and not has_stew and not has_coco:
 		var none := Label.new()
 		none.name = "LuggageEmpty"
 		none.text = "Nichts getragen"
@@ -695,6 +696,13 @@ func _build_luggage_block() -> void:
 			_sig = ""
 			_refresh(true))
 		_inv_box.add_child(_item_row("Luggage_stew", "", MAT_COLORS[&"stew"], "Eintopf", water_skin.status_text(), [ebtn], n, "LuggageState_stew"))
+		n += 1
+	if has_coco:   # T303: Kokosnuss essen (1 Viertel, 2 Faser)
+		var cbtn := _row_button("LuggageBtn_coconut", "Essen", func():
+			water_skin.eat_coconut()
+			_sig = ""
+			_refresh(true))
+		_inv_box.add_child(_item_row("Luggage_coconut", "", MAT_COLORS[&"coconut"], "Kokosnuss", "%d im Gepaeck - 1 Viertel Herz, Schale gibt 2 Faser" % inventory.count(WaterSkin.COCONUT), [cbtn], n, "LuggageState_coconut"))
 		n += 1
 	if has_shard:   # T187: Heimkehr (Zustand bereit / 42 s / Kein Heimstein gebunden wird laufend nachgefuehrt)
 		var hbtn := _row_button("LuggageBtn_waystone", "Heimkehr", func():

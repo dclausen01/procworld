@@ -364,13 +364,13 @@ Damit sind alle Fragen aus Abschnitt 8 beantwortet.
 **Etappe 1 (T300–T304) ist freigegeben.** T300 braucht T248 nicht (eigener Schlüssel
 `islands` im `gen`); erst T305 (Inselformen) wartet auf T248.
 
-## Stand der Umsetzung (Übergabe an Hermes, 05.12.2026 abends)
+## Stand der Umsetzung (Übergabe an Hermes, 06.12.2026)
 
 | Ticket | Stand | Branch / PR | Hub-Commit | Prüfung |
 |---|---|---|---|---|
 | T300 Inseltyp je Segment | **gebaut** | `claude/project-thread-jow1gl`, PR #12 + Server-PR #2 | `29d968e` | `tools/island_type_check.sh`, `procworld-server/tools/t300_test.py` |
 | T301 Klima je Inseltyp | **gebaut** (nur Client) | `claude/project-thread-jow1gl`, PR #12 | — | `tools/climate_check.sh` |
-| T302–T304 Baumarten, Laub | **nicht begonnen** | — | — | warten auf T255 (runde Formen, Thread „Grafik runder gestalten"): dessen Helfer `_lathe/_crown/_trunk/_dome` in `vegetation.gd` sind die Grundlage, sonst Konflikt in derselben Datei |
+| T302–T304 Baumarten, Laub | **gebaut** (nur Client) | `claude/baumarten-t302`, eigener PR (nach PR #15 und PR #12 mergen) | — | `tools/tree_species_check.sh`; offen: Bildzeit 4 gegen 2 Arten, Speichern/Laden der neuen Materialien |
 | T305 Inselformen | wartet auf T248 | — | — | — |
 | T306 Gegner je Inseltyp | Ticket fertig | — | — | Hub kennt den Typ schon (`island_types.py`), Anschluss an `creature_sim.py` fehlt |
 | T310–T314 Gegner-KI | im Thread „Tickets übernehmen" | PR #13 / Server-PR #1 | siehe dort | — |

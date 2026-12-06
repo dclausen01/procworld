@@ -11354,3 +11354,30 @@ Licht):
 - Bildmittel bleibt ± 5 % (0,466 → 0,468, +0,4 %).
 - Grenzfall: Schatten bleiben sichtbar, Verhältnis ≥ 1,6 (2,23).
 - Gegenprobe `LICHT_ALT=1` (beide Bilder mit Licht vor T256): **rot** (0 % weicher).
+
+### T302–T304 — erledigt (06.12.2026, eigener PR auf T255)
+Baut auf den runden Formen (T255, PR #15) und T300/T301 (PR #12) auf; erst nach beiden mergen.
+- **`scripts/tree_species.gd`** (neu): 12 Arten (Fichte, Tanne, Eiche, Birke, Buche, Kiefer, Weide, Palme, Mangrove, Bambus, Baumfarn, Totbaum) mit Stammradius, Ertrag, Laubart, Ufer-Grenze; Anteile und Dichte je Inseltyp nach Tabelle 3.1 (`MIX`, Fels Dichte 0,4, Vulkan 0,25). Höchstens vier Arten je Insel.
+- **`scripts/vegetation.gd`:** jede Art ist eine Holz-Variante (eigenes MultiMesh, im Gesamtaufbau und je Kachel); Art aus `wood_variant()`, Stammradius je Art (`trunk_radius()`) in Kollision und Ernte; Arten, die auf der Insel nicht wachsen, haben leere, unsichtbare Knoten. Formen aus den T255-Helfern (`_trunk`, `_lathe`) plus `_blob` (Krone, 6 Ringe × 8 Seiten = 80 Dreiecke), `_drape` (Weide), `_branches`/`_segment` (Äste, Halme), `_frond` (Palme, Farn). Alte Welten (`gen.islands = ""`): genau die zwei Fichten wie vorher.
+- **`scripts/gathering.gd`:** Ertrag je Art (`_give_yield`): Eiche 4 Holz, Birke 2 Holz + 1 Faser, Palme 2 Holz + 1 Kokosnuss, Bambus 3 Bambus, Baumfarn 2 Faser, Weide 2 Holz + 2 Faser; Kiefer gibt jede dritte Ernte am selben Baum 1 Harz.
+- **Kokosnuss** (`water.gd` `eat_coconut()`, Knopf „Essen" im Gepäck, `game_ui.gd`): +1 Viertel Herz (nicht über voll), +2 Faser, −1 Kokosnuss. Neue Materialien `coconut`, `bamboo` mit Namen und Farben.
+- **T304 Laub** (`shaders/tree.gdshader`, `weather.gd`): `instance uniform leaf_kind` je Art (Birke/Weide gelb, Eiche braun-orange, Buche kupfer), `leaf_season` = Gewichte der vier Jahreszeiten (`Weather.leaf_weights`, linear zwischen den Jahreszeit-Mitten). Laub = Vertex-Alpha > 0,05 (Stamm und Äste 0). Spätherbst dünnt das Laub gerastert aus, Wintermitte kahl, Stamm und 3 Äste bleiben. Nur ein Shader-Parameter, kein Kachel-Neubau.
+- **Prüfung** `tools/tree_species_check.sh` rc=0 (40 CHECK):
+  - Anteile `pick` (200 000 Züge je Typ) = Tabelle, größte Abweichung 0,22 Punkte; Weide über 4 m 0, Mangrove über 2,5 m 0.
+  - Echte Segmente (Seed 1337, Wechsel über `Segments.force_switch`): Heimat Tanne 33 / Fichte 28 / **Eiche 24 / Birke 15 %**; Mischwald Eiche 38 / Buche 27 / Birke 18 / Fichte 17 %; Tropen Palme 56 / Farn 31 / Bambus 12 / Mangrove 1 %, 0 Nadelbäume; Nord 0 Palmen; Bäume je km² Land: Heimat 666, Fels **×0,45**, Vulkan **×0,18** der Typen mit voller Dichte.
+  - Ertrag über den echten Erntevorgang: Fichte/Tanne 3, Eiche **4**, Birke **2 + 1 Faser**, Palme **2 + 1 Kokosnuss**, Bambus **3 Bambus**, Farn 2 Faser; Kiefer Harz je Ernte 1..6 = `[0, 0, 1, 0, 0, 1]`.
+  - Kollision (`Vegetation.push_out`): Stammradius je Maßstab Eiche **0,450**, Birke **0,220**.
+  - Dreiecke je Art ≤ 350 (Budget T255): Eiche 300, Buche 300, Bambus 300, Tanne 324, Birke 236, Palme 236.
+  - Laub im Bild (Baum ein/aus, gleicher Blick): Birke Sommer 96° → Herbst 60°, Winter **38 %** der Sommerfläche; Eiche 116° → 42°, Winter 38 %; Gegenprobe Fichte bleibt grün (Herbst ≥ 80°, Winter ≥ 70 % Fläche). Renders `renders/t304_*.png`.
+  - Kokosnuss über den Gepäck-Knopf: Viertel 9 → 10, Faser +2; bei vollem Herz nur Faser.
+  - Alte Welt: nur Fichte/Tanne (299/276), Ertrag 3 Holz.
+- **Gegenproben:** `species_mode()` immer falsch (Stand vor T302) → **18 FAIL** (keine Eichen/Birken, Mischwald nur Fichte/Tanne, Dichte Fels ×1,17); Laub-Zweig im Shader aus (Stand T302 ohne T304) → **4 FAIL** (Birke im Herbst 85° grün, im Winter 109 % der Sommerfläche).
+- **Einheitstests:** `tools/test.sh` TESTS OK. Die alten Tests (T12, T18, T39) bauen ausdrücklich eine alte Welt (`_vegetation(seed, "")`); neu `_test_species_variants` (Abbildung Knoten → Art bijektiv, leere Arten-Knoten unsichtbar). T32 erwartet den Ertrag der getroffenen Art. Außerdem grün: `round_shapes_check`, `harvest_check`, `climate_check`, `island_type_check`.
+- **Abweichungen vom Ticket:**
+  - Kronen als gedrehte Kugeln (T255-Helfer) statt Ikosphären; Eiche aus 3 statt 4 Kugeln, Bambus 5 Halme (3 mit Laub), wegen Budget 350 aus T255.
+  - **Mangrove am Ufer** (≤ 2,5 m über dem Wasser) statt im Flachwasser: die Baumplatzierung schließt Wasser aus; **Weide** ≤ 4 m über dem Wasser statt ≤ 8 m vom Ufer. Fehlt das Ufer, verteilen sich die Anteile auf die übrigen Arten (Tropen-Mangrove real 1 %).
+  - Kokosnuss essen über den Knopf im Gepäck statt E; Kokosnuss im Eintopf noch nicht.
+  - Übergang der Laubfarbe linear über die ganze Jahreszeit statt in 0,5 Spieltagen.
+  - Alles in einer Prüfung `tree_species_check` statt drei; Renders `123/124/125/126` nicht eigens.
+- **Offen (nicht gemessen):** Bildzeit-Verhältnis Kachel mit 4 gegen 2 Arten (T302); Speichern/Laden der neuen Materialien und mitten im Laub-Übergang; Farbdifferenz der Fichte im Winter als Zahl (geprüft nur Farbton und Fläche).
+- Kein Hub-Anteil (procworld-server unverändert).

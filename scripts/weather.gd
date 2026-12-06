@@ -196,6 +196,14 @@ func set_island(t: StringName, seg_seed: int) -> void:
 	island_seed = seg_seed
 	_apply()
 
+## T304: Gewichte (Fruehling, Sommer, Herbst, Winter) der Jahreszeit fuer das Laub, linear zwischen den Jahreszeitmitten (Seasons._blend_idx).
+static func leaf_weights(sd: float) -> Vector4:
+	var b := Seasons._blend_idx(sd)
+	var w := [0.0, 0.0, 0.0, 0.0]
+	w[int(b[0])] += 1.0 - float(b[2])
+	w[int(b[1])] += float(b[2])
+	return Vector4(w[0], w[1], w[2], w[3])
+
 ## T301: Schneegrenze der Jahreszeit fuer den aktuellen Inseltyp (Heimat/Mischwald: Seasons.snow_line).
 func snow_line_now() -> float:
 	return IslandClimate.snow_line(island_type, season_day)
@@ -311,6 +319,7 @@ func _apply() -> void:
 		grass_material.set_shader_parameter("light", tod.daylight())   # T251: Halme nachts gedaempft (wie Silhouetten T205)
 	if tree_material != null:
 		tree_material.set_shader_parameter("snow_cover", snow_cover)
+		tree_material.set_shader_parameter("leaf_season", leaf_weights(season_day))   # T304
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var cp := cam.global_position if cam != null else Vector3.ZERO
 	var light := lerpf(0.10, 1.0, tod.daylight())

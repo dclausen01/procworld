@@ -122,7 +122,7 @@ func build(field: HeightField) -> void:
 	# Das Nah-Gras (Ring um den Spieler, folgt ihm) behaelt seine Sichtweite: dort ist die AABB-Mitte der Spieler.
 	grass = _make_instance("Grass", _grass_mesh(), grass_xf, 0.0, true)
 	grass_near = _make_instance("GrassNear", _grass_mesh(), near_xf, 70.0)
-	trees = _make_variants(&"wood", "Trees", [_tree_mesh(0), _tree_mesh(1)], tree_xf, 0.0)
+	trees = _make_variants(&"wood", "Trees", _wood_meshes(), tree_xf, 0.0)
 	rocks = _make_variants(&"stone", "Rocks", [_rock_mesh(0), _rock_mesh(1)], rock_xf, 0.0, true)
 	bushes = _make_variants(&"fiber", "Bushes", [_bush_mesh(0), _bush_mesh(1)], bush_xf, 0.0, true)
 	_build_tree_grid()
@@ -130,6 +130,41 @@ func build(field: HeightField) -> void:
 ## Variante deterministisch aus der Weltposition (Zelle 12,5 cm), gleichverteilt.
 func variant_at(p: Vector3, salt: int) -> int:
 	return mini(int(_cell_rand(floori(p.x * 8.0), floori(p.z * 8.0), salt, terrain.config.world_seed) * VARIANTS), VARIANTS - 1)
+
+## T302: Baumarten nur in Welten mit Inseltypen (gen.islands); alte Welten behalten die zwei Fichten-Varianten.
+func species_mode() -> bool:
+	return terrain != null and terrain.config != null and terrain.config.islands != ""
+
+## T302: Art (Variante) eines Holzknotens an p: Anteile des Inseltyps (TreeSpecies.MIX), Ufer-Arten nur nahe am Wasser.
+func wood_variant(p: Vector3) -> int:
+	if not species_mode():
+		return variant_at(p, 21)
+	var u := _cell_rand(floori(p.x * 8.0), floori(p.z * 8.0), 21, terrain.config.world_seed)
+	var above := p.y + 0.2 - terrain.water_surface_at(p.x, p.z)
+	return TreeSpecies.pick(terrain.config.island_type, u, above)
+
+## T302: Stammradius (Massstab 1) einer Holz-Variante.
+func trunk_radius(v: int) -> float:
+	return float(TreeSpecies.info(v)["r"]) if species_mode() else TRUNK_RADIUS
+
+## T302: Art eines Holzknotens (Handle wie in der Ernte); alte Welten: 0/1 = Fichte/Tanne.
+func species_of(idx: int) -> int:
+	if idx >> TILE_SHIFT != 0:
+		var tile: Dictionary = _by_idx.get(idx >> TILE_SHIFT, {})
+		return (tile["var"][&"wood"] as PackedInt32Array)[idx & HANDLE_MASK] if not tile.is_empty() else 0
+	return _var[&"wood"][idx] if idx < (_var[&"wood"] as PackedInt32Array).size() else 0
+
+var _wood_cache: Array = []
+## T302: Meshes aller Holz-Varianten (einmal je Vegetation gebaut, fuer Gesamtaufbau und Kacheln gleich).
+func _wood_meshes() -> Array:
+	if not _wood_cache.is_empty():
+		return _wood_cache
+	if not species_mode():
+		_wood_cache = [_tree_mesh(0), _tree_mesh(1)]
+	else:
+		for v in TreeSpecies.count():
+			_wood_cache.append(_species_mesh(v))
+	return _wood_cache
 
 func size_jitter(x: float, z: float, salt: int) -> float:
 	return lerpf(SIZE_JITTER_MIN, SIZE_JITTER_MAX, _cell_rand(floori(x * 8.0), floori(z * 8.0), salt, terrain.config.world_seed))
@@ -143,7 +178,7 @@ func _make_variants(kind: StringName, node_name: String, meshes: Array, xf: Arra
 	var vars := PackedInt32Array()
 	var locs := PackedInt32Array()
 	for k in xf.size():
-		var v := variant_at(xf[k].origin, 21)
+		var v := wood_variant(xf[k].origin) if kind == &"wood" else variant_at(xf[k].origin, 21)
 		vars.append(v)
 		locs.append(groups[v].size())
 		groups[v].append(xf[k])
@@ -152,6 +187,9 @@ func _make_variants(kind: StringName, node_name: String, meshes: Array, xf: Arra
 	var nodes: Array = []
 	for v in meshes.size():
 		nodes.append(_make_instance(node_name if v == 0 else "%s%d" % [node_name, v + 1], meshes[v], groups[v], vis_end, shadow_off, tint_salt))
+		if kind == &"wood" and species_mode():
+			(nodes[-1] as GeometryInstance3D).set_instance_shader_parameter("leaf_kind", int(TreeSpecies.info(v)["leaf"]))   # T304
+			(nodes[-1] as Node3D).visible = (groups[v] as Array).size() > 0   # T302: Arten, die hier nicht wachsen, zeichnen nichts
 	variant_nodes[kind] = nodes
 	return nodes[0]
 
@@ -169,7 +207,7 @@ func _build_tree_grid() -> void:
 	_tree_radius.resize(tree_xf.size())
 	for k in tree_xf.size():
 		var o := tree_xf[k].origin
-		_tree_radius[k] = TRUNK_RADIUS * tree_xf[k].basis.x.length()
+		_tree_radius[k] = trunk_radius(_var[&"wood"][k]) * tree_xf[k].basis.x.length()
 		var key := Vector2i(floori(o.x / GRID_CELL), floori(o.z / GRID_CELL))
 		if not _tree_grid.has(key):
 			_tree_grid[key] = PackedInt64Array()
@@ -476,7 +514,7 @@ func set_node_active(kind: StringName, idx: int, active: bool) -> void:
 	match kind:
 		&"wood":
 			xf = tree_xf
-			_tree_radius[idx] = TRUNK_RADIUS * tree_xf[idx].basis.x.length() if active else 0.0
+			_tree_radius[idx] = trunk_radius(_var[&"wood"][idx]) * tree_xf[idx].basis.x.length() if active else 0.0
 		&"stone":
 			xf = rock_xf
 		_:
@@ -556,6 +594,8 @@ func _type_cell(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: float
 		# Gruppen: Cluster-Rauschen und Feuchte bestimmen die Dichte.
 		if roll > smoothstep(0.50, 0.62, cl) * smoothstep(0.42, 0.6, m):
 			return
+		if species_mode() and _cell_rand(floori(x * 8.0), floori(z * 8.0), 57, terrain.config.world_seed) > TreeSpecies.density(terrain.config.island_type):
+			return   # T302: lichter Wald auf Fels- und Vulkaninseln (eigener Zufall, die RNG-Folge bleibt gleich)
 		var tsc := sc * size_jitter(x, z, 33)
 		var b := aligned_basis(_grad_at(x, z), yaw, Vector3(tsc, tsc * rng_height(roll), tsc), TREE_ALIGN)
 		xfs.append(Transform3D(b, Vector3(x, h - 0.2, z)))
@@ -635,6 +675,164 @@ func _tree_mesh(variant: int = 0) -> ArrayMesh:
 	_cone(d, 2.0, 4.6, 2.2, 0.0, 8, Color(0.12, 0.30, 0.13), 1.0)
 	_cone(d, 4.4, 4.6, 1.6, 0.0, 8, Color(0.15, 0.36, 0.15), 1.0)
 	return _veg_commit(d)
+
+## T302/T303: Mesh einer Baumart (TreeSpecies-Index). Fichte/Tanne = die Varianten von vorher, die anderen aus runden Primitiven (T255-Helfer).
+## Vertex-Alpha: Stamm und Aeste 0, Laub >= 0,15 (Schneegewicht); der Baum-Shader erkennt daran das Laub (T304).
+func _species_mesh(v: int) -> ArrayMesh:
+	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
+	match v:
+		TreeSpecies.FICHTE:
+			return _tree_mesh(0)
+		TreeSpecies.TANNE:
+			return _tree_mesh(1)
+		TreeSpecies.EICHE:   # kurzer dicker Stamm, Krone aus drei Kugeln, ca. 9,5 m
+			_trunk(d, 0.0, 3.6, 0.45, 0.36, Color(0.33, 0.24, 0.15))
+			_branches(d, 3.0, 2.2, 0.10, Color(0.33, 0.24, 0.15))
+			_blob(d, Vector3(0.0, 5.6, 0.0), 2.6, 3.9, Color(0.16, 0.32, 0.12), Color(0.24, 0.42, 0.16))
+			_blob(d, Vector3(1.7, 4.8, 0.6), 1.9, 2.8, Color(0.15, 0.31, 0.11), Color(0.22, 0.40, 0.15))
+			_blob(d, Vector3(-1.5, 5.0, -0.9), 1.9, 2.8, Color(0.17, 0.33, 0.12), Color(0.24, 0.43, 0.16))
+		TreeSpecies.BIRKE:   # weisser Stamm mit dunklen Ringen, schmale ovale Krone, ca. 9 m
+			_trunk(d, 0.0, 2.0, 0.22, 0.20, Color(0.86, 0.85, 0.80))
+			_trunk(d, 2.0, 0.25, 0.20, 0.20, Color(0.12, 0.12, 0.12))
+			_trunk(d, 2.25, 2.2, 0.20, 0.16, Color(0.88, 0.87, 0.82))
+			_trunk(d, 4.45, 0.2, 0.16, 0.15, Color(0.12, 0.12, 0.12))
+			_trunk(d, 4.65, 1.6, 0.15, 0.10, Color(0.88, 0.87, 0.82))
+			_branches(d, 3.4, 1.4, 0.06, Color(0.80, 0.79, 0.74))
+			_blob(d, Vector3(0.0, 3.4, 0.0), 1.6, 5.6, Color(0.22, 0.40, 0.14), Color(0.34, 0.52, 0.20))
+		TreeSpecies.BUCHE:   # glatter grauer Stamm, hohe ovale Krone aus drei Kugeln, ca. 12,5 m
+			_trunk(d, 0.0, 5.0, 0.38, 0.30, Color(0.46, 0.45, 0.42))
+			_branches(d, 4.6, 2.0, 0.09, Color(0.46, 0.45, 0.42))
+			_blob(d, Vector3(0.0, 5.2, 0.0), 2.5, 4.6, Color(0.14, 0.30, 0.11), Color(0.22, 0.40, 0.15))
+			_blob(d, Vector3(0.0, 8.0, 0.0), 2.0, 4.4, Color(0.16, 0.33, 0.12), Color(0.25, 0.44, 0.17))
+			_blob(d, Vector3(0.9, 6.4, 0.7), 1.6, 3.0, Color(0.15, 0.31, 0.11), Color(0.23, 0.41, 0.15))
+		TreeSpecies.KIEFER:   # hoher kahler Stamm, Schirmkrone aus zwei flachen Ellipsoiden, ca. 11,5 m
+			_trunk(d, 0.0, 8.4, 0.30, 0.22, Color(0.45, 0.28, 0.16))
+			_blob(d, Vector3(0.0, 8.2, 0.0), 2.4, 1.8, Color(0.10, 0.26, 0.12), Color(0.16, 0.34, 0.15))
+			_blob(d, Vector3(0.7, 9.5, 0.3), 1.7, 1.6, Color(0.11, 0.28, 0.13), Color(0.18, 0.36, 0.16))
+		TreeSpecies.WEIDE:   # geneigter Stamm, haengende Krone (Kegel nach unten), ca. 7 m
+			_trunk(d, 0.0, 3.2, 0.35, 0.28, Color(0.36, 0.30, 0.22))
+			_branches(d, 2.8, 1.6, 0.08, Color(0.36, 0.30, 0.22))
+			_drape(d, 6.8, 3.2, 5.0, Color(0.30, 0.44, 0.18), Color(0.40, 0.54, 0.24))
+		TreeSpecies.PALME:   # gebogener Stamm aus 6 Segmenten, 7 Wedel, ca. 8,5 m
+			var top := Vector3.ZERO
+			for k in 6:
+				var nxt := Vector3(0.14 * float(k + 1) * float(k + 1) * 0.12, 1.35 * float(k + 1), 0.0)
+				_segment(d, top, nxt, 0.25 - 0.015 * k, Color(0.52, 0.40, 0.26) if k % 2 == 0 else Color(0.46, 0.35, 0.22))
+				top = nxt
+			for k in 7:
+				_frond(d, top, float(k) / 7.0 * TAU, 3.4, Color(0.18, 0.42, 0.14))
+			_blob(d, top + Vector3(0.0, -0.35, 0.0), 0.35, 0.5, Color(0.40, 0.30, 0.14), Color(0.48, 0.36, 0.18), 0.0)   # Kokosnuesse (kein Laub)
+		TreeSpecies.MANGROVE:   # Stelzwurzeln, runde Krone, ca. 5 m
+			for k in 5:
+				var a := float(k) / 5.0 * TAU
+				_segment(d, Vector3(cos(a) * 1.0, 0.0, sin(a) * 1.0), Vector3(0.0, 1.4, 0.0), 0.07, Color(0.32, 0.26, 0.18))
+			_trunk(d, 1.2, 1.8, 0.30, 0.24, Color(0.34, 0.28, 0.20))
+			_blob(d, Vector3(0.0, 2.6, 0.0), 2.2, 2.6, Color(0.12, 0.30, 0.12), Color(0.20, 0.40, 0.16))
+		TreeSpecies.BAMBUS:   # Horst aus 5 Halmen mit Knoten, 5..8 m
+			for k in 5:
+				var a := float(k) / 5.0 * TAU + 0.3
+				var rr := 0.15 + 0.35 * fposmod(float(k) * 0.618, 1.0)
+				var hgt := 5.0 + 3.0 * fposmod(float(k) * 0.381, 1.0)
+				var base_p := Vector3(cos(a) * rr, 0.0, sin(a) * rr)
+				var lean := Vector3(cos(a) * 0.5, 0.0, sin(a) * 0.5)
+				_segment(d, base_p, base_p + lean + Vector3(0.0, hgt, 0.0), 0.06, Color(0.50, 0.58, 0.24))
+				if k % 2 == 0:   # Laubbuesche an drei der fuenf Halme (Budget)
+					_blob(d, base_p + lean + Vector3(0.0, hgt - 0.6, 0.0), 0.55, 1.4, Color(0.22, 0.44, 0.14), Color(0.32, 0.54, 0.18))
+		TreeSpecies.FARN:   # kurzer Stamm, 8 Wedel, 2..3 m
+			_trunk(d, 0.0, 1.6, 0.15, 0.12, Color(0.30, 0.22, 0.14))
+			for k in 8:
+				_frond(d, Vector3(0.0, 1.6, 0.0), float(k) / 8.0 * TAU, 1.6, Color(0.18, 0.40, 0.14))
+		TreeSpecies.TOTBAUM:   # Stamm mit drei Aststummeln, dunkelgrau, ca. 6,5 m
+			_trunk(d, 0.0, 6.4, 0.30, 0.12, Color(0.30, 0.29, 0.28))
+			_segment(d, Vector3(0.0, 3.2, 0.0), Vector3(1.4, 4.6, 0.3), 0.09, Color(0.30, 0.29, 0.28))
+			_segment(d, Vector3(0.0, 4.2, 0.0), Vector3(-1.1, 5.4, -0.6), 0.08, Color(0.28, 0.27, 0.26))
+			_segment(d, Vector3(0.0, 5.0, 0.0), Vector3(0.4, 6.0, -1.2), 0.06, Color(0.30, 0.29, 0.28))
+	return _veg_commit(d)
+
+## Verschiebt die seit `base` angehaengten Eckpunkte um `off`.
+static func _shift(d: Dictionary, base: int, off: Vector3) -> void:
+	var vs: PackedVector3Array = d["v"]
+	for k in range(base, vs.size()):
+		vs[k] += off
+	d["v"] = vs
+
+## Runde Laubkugel (Ellipsoid) um `c` (Mitte des Bodens); Normalen wie _crown gedaempft (sonst weisslich, siehe T255). snow_a = Schnee-/Laubgewicht oben.
+func _blob(d: Dictionary, c: Vector3, r: float, h: float, c0: Color, c1: Color, leaf := 1.0) -> void:
+	var base: int = d["v"].size()
+	var prof := []
+	var cols := []
+	var adds := []
+	var n := 6   # T302: Budget Baum <= 350 Dreiecke (T255), daher 6 Ringe x SMALL_SIDES je Kugel (ca. 80 Dreiecke)
+	for k in n + 1:
+		var a := -PI * 0.5 + float(k) / float(n) * PI
+		prof.append(Vector2(r * cos(a) if k > 0 and k < n else 0.0, h * 0.5 + h * 0.5 * sin(a)))
+		var f := float(k) / float(n)
+		var col := c0.darkened(0.2).lerp(c1, f)
+		col.a = lerpf(0.15, 1.0, f) * leaf if leaf > 0.0 else 0.0
+		cols.append(col)
+		adds.append(lerpf(CROWN_NY_FOOT, CROWN_NY_TIP, f))
+	_lathe(d, prof, cols, SMALL_SIDES, CROWN_NY, adds)
+	_shift(d, base, c - Vector3(0.0, 0.0, 0.0))
+
+## Haengende Krone (Weide): Kuppel oben bei `top`, Saum `drop` m tiefer, Radius r.
+func _drape(d: Dictionary, top: float, drop: float, r: float, c0: Color, c1: Color) -> void:
+	var prof := [Vector2(0.0, top - drop + 0.6), Vector2(r * 0.85, top - drop), Vector2(r, top - drop * 0.55), Vector2(r * 0.8, top - drop * 0.15), Vector2(r * 0.4, top - 0.1), Vector2(0.0, top)]
+	var cols := []
+	var adds := []
+	for k in prof.size():
+		var f := float(k) / float(prof.size() - 1)
+		var col := c0.lerp(c1, f)
+		col.a = lerpf(0.15, 1.0, f)
+		cols.append(col)
+		adds.append(lerpf(CROWN_NY_FOOT, CROWN_NY_TIP, f))
+	_lathe(d, prof, cols, ROUND_SIDES, CROWN_NY, adds)
+
+## Drei duenne Aeste ab y0 (Stammfarbe, Alpha 0): im Winter sichtbar, wenn das Laub fehlt (T304).
+func _branches(d: Dictionary, y0: float, len_m: float, r: float, col: Color) -> void:
+	for k in 3:
+		var a := float(k) / 3.0 * TAU + 0.5
+		_segment(d, Vector3(0.0, y0, 0.0), Vector3(cos(a) * len_m, y0 + len_m * 0.8, sin(a) * len_m), r, col)
+
+## Zylinderstueck von a nach b (Radius r, 6 Seiten, Alpha 0 = kein Laub, kein Schnee).
+func _segment(d: Dictionary, a: Vector3, b: Vector3, r: float, col: Color) -> void:
+	var axis := b - a
+	var up := axis.normalized()
+	var side := up.cross(Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
+	var side2 := up.cross(side)
+	col.a = 0.0
+	var base: int = d["v"].size()
+	var sides := 6
+	for k in sides + 1:
+		var ang := float(k) / float(sides) * TAU
+		var nn := side * cos(ang) + side2 * sin(ang)
+		d["v"].append(a + nn * r)
+		d["n"].append(nn)
+		d["c"].append(col)
+		d["v"].append(b + nn * r * 0.8)
+		d["n"].append(nn)
+		d["c"].append(col)
+	for k in sides:
+		var i0 := base + k * 2
+		d["i"].append_array([i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2])
+
+## Palm-/Farnwedel: flaches, durchhaengendes Blatt von `top` in Richtung `ang`, Laenge len_m (beidseitig sichtbar).
+func _frond(d: Dictionary, top: Vector3, ang: float, len_m: float, col: Color) -> void:
+	var dir := Vector3(cos(ang), 0.0, sin(ang))
+	var side := Vector3(-dir.z, 0.0, dir.x)
+	var pts := [top, top + dir * len_m * 0.35 + Vector3(0, 0.35, 0), top + dir * len_m * 0.7 + Vector3(0, 0.1, 0), top + dir * len_m + Vector3(0, -0.7, 0)]
+	var wid := [0.05, len_m * 0.16, len_m * 0.12, 0.02]
+	var base: int = d["v"].size()
+	for k in pts.size():
+		var c := col.lerp(col.lightened(0.25), float(k) / 3.0)
+		c.a = lerpf(0.3, 1.0, float(k) / 3.0)
+		for sgn in [-1.0, 1.0]:
+			d["v"].append(pts[k] + side * wid[k] * sgn)
+			d["n"].append(Vector3.UP)
+			d["c"].append(c)
+	for k in pts.size() - 1:
+		var i0 := base + k * 2
+		d["i"].append_array([i0, i0 + 2, i0 + 1, i0 + 1, i0 + 2, i0 + 3])   # oben
+		d["i"].append_array([i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2])   # unten
 
 ## Felsbrocken: flacher, geschlossener Stumpfkegel in zwei Graustufen.
 func _rock_mesh(variant: int = 0) -> ArrayMesh:
@@ -1012,14 +1210,14 @@ func _finalize_tile(key: Vector2i, data: Dictionary) -> Dictionary:
 	for kind in [&"wood", &"stone", &"fiber"]:
 		var xf: Array[Transform3D] = data[kind]
 		tile["xf"][kind] = xf
-		var meshes: Array = {&"wood": [_tree_mesh(0), _tree_mesh(1)], &"stone": [_rock_mesh(0), _rock_mesh(1)], &"fiber": [_bush_mesh(0), _bush_mesh(1)]}[kind]
+		var meshes: Array = _wood_meshes() if kind == &"wood" else {&"stone": [_rock_mesh(0), _rock_mesh(1)], &"fiber": [_bush_mesh(0), _bush_mesh(1)]}[kind]
 		var groups: Array = []
 		for v in meshes.size():
 			groups.append([] as Array[Transform3D])
 		var vars := PackedInt32Array()
 		var locs := PackedInt32Array()
 		for k in xf.size():
-			var v := variant_at(xf[k].origin, 21)
+			var v := wood_variant(xf[k].origin) if kind == &"wood" else variant_at(xf[k].origin, 21)
 			vars.append(v)
 			locs.append(groups[v].size())
 			groups[v].append(xf[k])
@@ -1028,6 +1226,9 @@ func _finalize_tile(key: Vector2i, data: Dictionary) -> Dictionary:
 		var mm_nodes: Array = []
 		for v in meshes.size():
 			var inst := _make_instance("%s%s%d" % [String(kind), tag, v], meshes[v], groups[v], 0.0, kind != &"wood", tint_salt[kind])
+			if kind == &"wood" and species_mode():
+				inst.set_instance_shader_parameter("leaf_kind", int(TreeSpecies.info(v)["leaf"]))   # T304
+				inst.visible = (groups[v] as Array).size() > 0   # T302
 			mm_nodes.append(inst)
 			nodes.append(inst)
 		tile["nodes_" + String(kind)] = mm_nodes
@@ -1043,7 +1244,7 @@ func _finalize_tile(key: Vector2i, data: Dictionary) -> Dictionary:
 	rad.resize(wood.size())
 	for k in wood.size():
 		var o := wood[k].origin
-		rad[k] = TRUNK_RADIUS * wood[k].basis.x.length()
+		rad[k] = trunk_radius((tile["var"][&"wood"] as PackedInt32Array)[k]) * wood[k].basis.x.length()
 		var ck := Vector2i(floori(o.x / GRID_CELL), floori(o.z / GRID_CELL))
 		if not _tree_grid.has(ck):
 			_tree_grid[ck] = PackedInt64Array()
@@ -1141,7 +1342,7 @@ func _tile_set_active(kind: StringName, handle: int, active: bool) -> void:
 	var kk: StringName = kind if kind == &"wood" or kind == &"stone" else &"fiber"
 	var xf: Array = tile["xf"][kk]
 	if kk == &"wood":
-		(tile["radius"] as PackedFloat32Array)[k] = TRUNK_RADIUS * (xf[k] as Transform3D).basis.x.length() if active else 0.0
+		(tile["radius"] as PackedFloat32Array)[k] = trunk_radius((tile["var"][&"wood"] as PackedInt32Array)[k]) * (xf[k] as Transform3D).basis.x.length() if active else 0.0
 	var t: Transform3D = xf[k]
 	if not active:
 		t = Transform3D(Basis().scaled(Vector3.ZERO), t.origin)
