@@ -11765,3 +11765,35 @@ Abnahme `tools/island_migrate_check.py` (Hub) + `island_type_check.sh` (Client):
 - Karte zeigt mindestens zwei Namen (Heimatinsel + eine Nachbarinsel).
 - Neue Welt: unveraendert (keine Migration noetig, Flag false).
 - Gegenprobe am Stand 2924: Migration fehlt, Karte ohne Namen -> rot.
+
+
+## T348 — Gras wirkt bei Tag zu massiv (06.12.2026)
+
+Dennis: "**Das Gras ist im Dunkeln wesentlich besser, aber es wirkt bei Tag nun sehr massiv.**"
+
+**Bestand (aus der Quelle, nicht geschaetzt):** `shaders/grass.gdshader` ist seit b2922
+**unveraendert** (nur ALBEDO/ROUGHNESS, kein Durchlicht). Grasgeometrie (Halme) im Diff
+b2922..2924 ebenfalls unveraendert. Geaendert hat sich das **Licht**: T256 hat den
+Schattenkontrast von **3,34 auf 2,23** gesenkt ("weiches Licht"), T251 hat nur die
+Nacht-Helligkeit gedaempft (0,296 -> 0,079).
+
+Arbeitshypothese: Bei Tag fehlt den Halmen der Schattenkontrast, dadurch verschmelzen sie zu
+einer gleichmaessigen Flaeche — das liest sich als "massiv". Nachts faellt es nicht auf, weil
+die Daempfung ohnehin alles zu einer dunklen Flaeche macht.
+
+**Soll:** Tagsueber wieder **mehr Zeichnung in der Grasflaeche**, ohne das weiche Licht
+insgesamt zu verlieren und ohne die Nacht zu veraendern:
+- Schattenkontrast tagsueber **von 2,23 auf 2,55–2,85** anheben (Mittelweg zu 3,34), nur fuer
+  Vegetation, nicht fuer Gebaeude/Wasser.
+- Halm-Albedo bekommt eine **deterministische Helligkeitsstreuung ± 10 %** (Position als Seed),
+  damit einzelne Halme im Bild stehen bleiben.
+- Kein Durchlicht-Glow addieren (das war der Fehler vor T251).
+- Nachtwerte bleiben: hellster Halm **<= 0,10**, Winter-Schnee 12 Uhr **1,000**.
+
+**Abnahme** `tools/grass_day_check.gd` + Renderbilder (12:00 klar, 12:00 bewoelkt, 20:00):
+- Schattenkontrast tagsueber in 2,55–2,85; Nachtwerte unveraendert (<= 0,10).
+- Streuung der Halm-Helligkeit bei 12:00 **>= 8 %** (heute < 3 %), keine Flaeche unter 60 %.
+- Grasflaeche gegenueber 2924 im Bild **>= 8 %** anders, gegenueber b2922 **<= 20 %** anders
+  (Annaeherung an den alten Stand, keine Rueckkehr zum Glow).
+- Bildzeit-Median + **<= 5 %**; `grass_night_check.sh` rc=0 bleibt gruen.
+- Gegenprobe am Stand 2924: rot.
