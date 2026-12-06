@@ -11466,6 +11466,8 @@ Ticket: `docs/TICKETS.md` auf dem Branch des Zukunftsplans (PR #12, Etappe 2).
 **Offen:** `coop_n` wird nicht gespeichert; nach einem Hub-Neustart mitten im Kampf gilt der gespeicherte Lebensstand nur, wenn er ≤ Grundwert ist. Vorbestehend rot (auch auf master): Client `runner_check` „Erholungsfenster: Hiebe landen alle" 0 von 4.
 ## T260 — F1-Hilfe grafisch und aufgeräumt (05.12.2026)
 
+**Abnahme durch Dennis (06.12.2026, Stand 2924):** "Die Hilfe ist jetzt richtig, richtig gut geworden."
+
 Dennis: „**Das Hilfe-Menü (F1) deutlich grafischer und aufgeräumter.**"
 
 **Bestand:** `ui/cheat_sheet.gd` (T157/T176): zwei Textspalten über den halbdunklen Bildschirm,
@@ -11676,3 +11678,30 @@ Stufe 1 und 2 nutzen die alte Felsform; unterschieden wird nur die Schattierung.
   Boden-Raycasts **bitgleich** zu 2924.
 - Bildvergleich: Fels-Silhouette weicht von b2922 um **≤ 6 %** ab, von 2924 um **≥ 10 %**.
 - Gegenprobe am Stand 2924: rot.
+
+
+## T345 — Steinriese bleibt an Klippen hängen (06.12.2026)
+
+Dennis im Spiel (Stand 2924): "**Der Steinriese bleibt an Klippen manchmal 'hängen', aber durch
+die Steinwürfe ist er auch nicht leicht zu besiegen.**"
+
+**Vermutung, zu prüfen statt zu glauben:** Der Riese nutzt denselben Suchpfad wie die übrigen
+Gegner (T310–T314: Suchen an der letzten Sichtung). Bei einer Klippe liegt das Ziel hinter einer
+Stufe, die größer ist als seine Schrittweite — dann läuft er gegen die Wand, bis die Sichtung
+verfällt, und bleibt stehen. Möglich ist auch, dass er auf einem Felsvorsprung steht und der
+Abstieg als "kein Weg" gewertet wird.
+
+**Soll:** Der Riese darf an einer Klippe **nicht stehen bleiben**. Er soll entweder einen Weg
+herum finden (Umweg über begehbaren Hang, Suche in einem Kegel von ±60°) oder, wenn es keinen
+gibt, zur letzten erreichbaren Position zurückkehren und dort **aktiv** bleiben (Steine werfen,
+solange der Spieler in Reichweite ist). Stehenbleiben ohne Handlung ist der Fehler.
+
+**Abnahme** `tools/giant_cliff_check.gd` (Synthetik-Szene: 4 m hohe Klippe, Riese 20 m davor,
+Spieler 10 m dahinter):
+- Riese bleibt **nie länger als 3 s** am selben Punkt (Verschiebung < 0,2 m über 3 s = hängen).
+- Innerhalb von **20 s** kommt er entweder auf die Höhe des Spielers (Höhenunterschied ≤ 1,5 m)
+  oder er ist auf eine Entfernung **≤ 30 m** herangekommen und wirft Steine (Wurf mindestens
+  1× in 10 s).
+- Determinismus: zwei Läufe mit gleichem Seed ergeben denselben Verlauf (wie T311).
+- Gegenprobe am Stand 2924: Prüfung **rot** (dort bleibt er stehen).
+- Keine Änderung an Trefferboxen, HP, Wurfschaden gegenüber 2924.
