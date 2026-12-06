@@ -11622,3 +11622,34 @@ je 8 m und 40 m):
   `tools/guard_check.sh` rc=0, Treffer- und HP-Zahlen **bitgleich** zu 2924.
 - **Bildzeit:** Median über 60 Bilder steigt um **≤ 5 %** (Gegenprobe: alter Stand).
 - Gegenprobe: am Stand 2924 muss die Struktur-Prüfung **rot** sein.
+
+
+## T343 — Faserpflanze („Flachs") wieder in der alten, schlankeren Form (06.12.2026)
+
+Dennis nach 2924: „**Gerade Flachs wirkt zu massiv — da könnten wir zur ursprünglichen Form
+zurück.**" Nachgefragt: gemeint ist die **Faserpflanze**, also der **Busch, aus dem Faser
+geerntet wird** (Quelle: `tests/run_tests.gd` führt `&"fiber": "Buesche"`).
+
+**Bestand:** `_species_mesh`/Busch-Meshes in `scripts/vegetation.gd`. In T341 bekam der Busch
+36 Dreiecke (Stufe 0: 48, Stufe 2: 80). Der Umriss ist seit T255 runder und **breiter** als
+vorher — er liest sich als Klotz statt als Pflanze.
+
+**Soll:** Der Busch bekommt **die alte, schlankere Form zurück** (Grundriss und Höhe wie Stand
+b2922, Tabelle unten), behält aber die **flache Schattierung** aus T341 (Facetten bleiben
+sichtbar). Formstufe 1 und 2 nutzen dieselbe alte Buschform; nur die Schattierung unterscheidet
+sie. Bäume, Felsen und Tiere bleiben, wie sie sind.
+
+**Messwerte sind zu erheben, nicht zu schätzen:** im Ticket stehen die Ist-Werte für
+Grundriss-Durchmesser, Höhe und Dreiecke je Buschvariante auf Stufe 1 (2924) und auf Stufe 0
+(alt). Die neue Form muss in **Grundriss ≤ alt + 5 %** und **Höhe ± 10 %** liegen — also
+zurück auf die alte Silhouette, nicht neu erfunden.
+
+**Abnahme** `tools/bush_form_check.gd` + Renderbild (Buschreihe, gleiche Kamera wie
+`form_style_check`):
+- Grundriss und Höhe je Variante in den Grenzen oben, Dreiecke **≤ 60**.
+- Facettierung bleibt: Anteil geglätteter Normalen **≤ 20 %** (wie Stufe 1 heute).
+- Ernte unverändert: Faser-Menge je Busch, Trefferbox und Sperrzonen **bitgleich** zu 2924
+  (Prüfung über bestehende Vegetations-Tests).
+- Bildvergleich: die Busch-Silhouette weicht vom Stand b2922 um **≤ 6 %** ab (alte Form
+  getroffen), von 2924 um **≥ 10 %** (Änderung ist sichtbar).
+- Gegenprobe am Stand 2924: rot.
