@@ -12,7 +12,7 @@ export GODOT_SILENCE_ROOT_WARNING=1 VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/s
 part=${1:-all}
 godot --headless --path . --import >/dev/null 2>&1 || true
 T=$(mktemp -d); REF=""
-cleanup() { [ -n "$REF" ] && git worktree remove --force "$REF" >/dev/null 2>&1; rm -rf "$T"; }
+cleanup() { [ -n "${KEEP_DIR:-}" ] && [ -d "$T/img" ] && { mkdir -p "$KEEP_DIR"; cp -f "$T"/img/*.png "$KEEP_DIR"/ 2>/dev/null; }; [ -n "$REF" ] && git worktree remove --force "$REF" >/dev/null 2>&1; rm -rf "$T"; }
 trap cleanup EXIT
 fails=0
 run_part() {   # name, kommando...
