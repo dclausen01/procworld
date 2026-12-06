@@ -248,6 +248,26 @@ func _initialize() -> void:
 		check("E Start %.1f m: zurueck <= 2 s, am Posten <= 25 s, idle, nie > 3 s Stand" % rr, r["back"] >= 0.0 and r["back"] <= 2.0 and dh <= 1.0 and ce["state"] == &"idle" and float(r["stand"]) <= STAND_WIN + 1e-3,
 			"%.2f s / %.2f m / %s / %.2f s" % [r["back"], dh, ce["state"], r["stand"]])
 
+	# ---------------- F: Spieler pendelt an der Grenze (alle 0,5 s zwischen 39 und 41 m) bzw. steht reglos knapp draussen (40,5 m), in Sicht
+	for mode in ["pendel", "steht"]:
+		reset_guards(gi, g)
+		var cf: Dictionary = cs.list[gi[0]]
+		cs.list[gi[1]]["state"] = &"dormant"
+		cf["pos"] = at(c + u * 30.0)
+		cf["state"] = &"chase"
+		g["aggro"] = true
+		var rf := {}
+		for n in 40:   # 20 s in 0,5-s-Stuecken
+			var rr: float = (39.0 if n % 2 == 0 else 41.0) if mode == "pendel" else 40.5
+			watch([gi[0]], at(c + u * rr), 0.5, rf)
+		var rg: Dictionary = rf[gi[0]]
+		var dhf := flat(cf["pos"]).distance_to(flat(cf["home"]))
+		print("METRIC F %s: nach 20 s %.2f m vom Posten, Zustand %s, laengster Stand %.2f s" % [mode, dhf, cf["state"], rg["stand"]])
+		if mode == "steht":
+			check("F steht draussen (40,5 m): Waechter nach 20 s am Posten (<= 1 m), idle, kein Stand > 3 s", dhf <= 1.0 and cf["state"] == &"idle" and float(rg["stand"]) <= STAND_WIN + 1e-3, "%.2f m / %s / %.2f s" % [dhf, cf["state"], rg["stand"]])
+		else:
+			check("F pendelt an der Grenze (39/41 m): Waechter bleibt nie > 3 s an derselben Stelle stehen", float(rg["stand"]) <= STAND_WIN + 1e-3, "%.2f s" % rg["stand"])
+
 	# ---------------- D: Spieler kommt zurueck ins Revier -> Verfolgung wie bisher
 	reset_guards(gi, g)
 	watch(gi, p30, 10.0, {})

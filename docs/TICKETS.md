@@ -11516,3 +11516,10 @@ gleich). Fehlende Meldung „Ueberfahrt nicht moeglich" (T243) eingetragen.
   `updater_check.py` 8 FAIL — am Stand 2faeb13 dieselben 8 (vorbestehend, Release-/Hub-Umgebung).
 **Hinweis Hermes:** reiner Client-Teil, kein Hub-Anteil. T238 (Mitspieler auf Karte) beruehrt die Tafel nicht; kommt dort eine
 neue Taste oder Meldung dazu, in KEYS `group`/`caps` setzen bzw. MESSAGES ergaenzen.
+
+### T254 — Nachpruefung nach T310-T314 (06.12.2026, Branch `t254-waechter`, kein Hub-Aenderung, Hub-Stand `eeef507`)
+**Befund (gemessen):** Der Fehler ist am Stand b2923 (master `35b1c9f`) **nicht** vorhanden. Der Fix `1a18066` (T254) steckt in b2923; das gemeldete "festgenagelt" passt zu b2921 oder frueher. `guard_retreat_check` am Stand b2923: **0 FAIL** (A: zurueck 0,15 s, am Posten 15,4 / 14,2 s; B: 22,1 / 20,4 s nach dem Aufgeben; C Wand 17,5 / 15,7 s; E 40,0 m 22,3 s; laengster Stand 0,00 s). Hub `t254_test.py` rc=0 (zurueck 0,21 s, idle 13,9 s, gereizt 19,9 s, Anna und Ben beide idle).
+**Verdacht T312-Rueckzug widerlegt:** `SEEK_KINDS` (`creatures.gd:120`, Suchen an der letzten Sichtung) und `FLEE_KINDS` (`:119`, Rueckzug bei wenig Leben) enthalten den Waechter nicht; `_guard_step` laeuft vor allem anderen (`:970`), `_seek_check`/`_flee_step` kehren fuer ihn sofort zurueck.
+**Neu in der Pruefung (Grenzfall F, nicht aus der Umsetzung abgeleitet):** Spieler pendelt alle 0,5 s zwischen 39 und 41 m bzw. steht reglos auf 40,5 m in Sicht: pendelnd nie Stand (**0,00 s**), stehend nach 20 s am Posten (**0,50 m, idle**).
+**Gegenprobe:** `scripts/creatures.gd` von `1a18066^` (vor dem Fix) eingesetzt: `guard_retreat_check` **rot, 20 FAIL** (A 20,2 s Stand, E 40 m: 18,4 s Stand, C Wand 7,4 m vom Posten, F stehend 31,3 m, `return`); am Stand b2923 **0 FAIL**.
+**Offen:** Das ist eine Messung, kein neuer Fix. Spielte Dennis b2923 oder neuer und sieht es weiter, bitte Ruine, Abstand und Hinweis aus der Anzeige nennen - dann ein neuer Fall.
