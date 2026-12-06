@@ -11628,6 +11628,8 @@ je 8 m und 40 m):
 
 ## T343 — Faserpflanze („Flachs") wieder in der alten, schlankeren Form (06.12.2026)
 
+**Ueberholt durch T346** (Dennis hat am 06.12. im Spiel entschieden: Steine am besten in Stufe 2 (glatt), Buesche am besten in Stufe 0 (eckig)). Die Pruefungen bleiben gueltig, die Soll-Vorgabe kommt aus T346.
+
 Dennis nach 2924: „**Gerade Flachs wirkt zu massiv — da könnten wir zur ursprünglichen Form
 zurück.**" Nachgefragt: gemeint ist die **Faserpflanze**, also der **Busch, aus dem Faser
 geerntet wird** (Quelle: `tests/run_tests.gd` führt `&"fiber": "Buesche"`).
@@ -11658,6 +11660,8 @@ zurück auf die alte Silhouette, nicht neu erfunden.
 
 
 ## T344 — Felsen wieder in der alten Form (06.12.2026)
+
+**Ueberholt durch T346** (Dennis hat am 06.12. im Spiel entschieden: Steine am besten in Stufe 2 (glatt), Buesche am besten in Stufe 0 (eckig)). Die Pruefungen bleiben gueltig, die Soll-Vorgabe kommt aus T346.
 
 Dennis direkt nach T343: „**Aber auch die Steine sahen vorher leider besser aus.**"
 
@@ -11705,3 +11709,59 @@ Spieler 10 m dahinter):
 - Determinismus: zwei Läufe mit gleichem Seed ergeben denselben Verlauf (wie T311).
 - Gegenprobe am Stand 2924: Prüfung **rot** (dort bleibt er stehen).
 - Keine Änderung an Trefferboxen, HP, Wurfschaden gegenüber 2924.
+
+
+## T346 — Formstufe je Objektart statt einer Stufe fuer alles (06.12.2026)
+
+Dennis hat im Spiel (Stand 2924) alle drei Stufen verglichen:
+- **Baeume:** am besten Stufe **2 "glatt (rund)"**
+- **Tiere:** am besten Stufe **1 "facettiert"** — "koennten generell noch etwas nachgebessert werden"
+- **Steine:** am besten Stufe **2 "glatt"**
+- **Faser-Buesche ("Flachs"):** am besten Stufe **0 "eckig"**
+
+Bestand: `form_style` gilt global (T341). Damit passt immer nur eine Gruppe.
+
+Soll:
+- `form_style` wird **je Objektart** gespeichert: `trees`, `creatures`, `rocks`, `bushes` (je 0/1/2),
+  Standard **Baeume 2, Tiere 1, Steine 2, Buesche 0**. Der globale Wert bleibt als Vorgabe fuer
+  neue Arten und als Schnellumschalter ("Alle auf ...") erhalten.
+- F1 > Anzeigen: vier Zeilen statt einer, jede sofort wirksam und gespeichert; die alte
+  Gesamt-Zeile setzt alle vier.
+- `form_style` aus alten Spielerdateien (Zahl) gilt weiter als Vorgabe fuer alle vier.
+
+Abnahme `tools/form_style_per_kind_check.gd`:
+- Jede der vier Arten folgt **nur** ihrer eigenen Stufe (Dreiecks- und Normalen-Zahl je Art
+  geprueft, wie in T341), Nachbarschaften unbeeinflusst (Baumwechsel aendert Buesche nicht).
+- Vier Kombinationen geprueft, u. a. Baeume 2 + Buesche 0 gleichzeitig; je Art Bildabweichung
+  zum passenden Referenzbild **<= 2 %**.
+- Alte Spielerdatei `{"form_style": 2}` -> alle vier 2; fehlende Felder -> Standard oben;
+  kaputte Werte -> Standard, kein Absturz.
+- Umschalten wirkt im naechsten Bild, ueberlebt Neustart.
+- Bildzeit-Median steigt um **<= 3 %** gegenueber 2924.
+
+## T347 — Inselnamen fuer bestehende Welten nachziehen (06.12.2026)
+
+Dennis: "**Inselnamen sehe ich noch nicht**" (Screenshot: Karte ohne jede Beschriftung).
+
+**Ursache belegt, nicht vermutet:** `save.json` der hauptwelt hat **kein Feld `islands`**
+(Schluessel: builder, day, funde, gathering, gen, hour, hub_segments, inventory, player, poi,
+ponies, quest, seed, version). `gen` enthaelt nur Hoehen-/Meer-Parameter. T300 behandelt Welten
+ohne `islands` bewusst als Altstand: "Server ohne Feld (Altstand) zaehlt nicht" — also **keine
+Inselnamen**, genau wie in der Pruefung `ISLAND-TYPE` als "alte Welt: keine Inselnamen" erwartet.
+
+Soll (vorsichtig, ohne den Spielstand zu veraendern):
+- Beim Laden einer Welt **ohne** `islands` leitet der Hub die Insel-Schluessel aus **Seed und
+  Weltform** ab (dieselbe reine Funktion wie bei neuen Welten), schreibt sie in `save.json`
+  (Feld `islands`, plus `islands_migrated: true`) und legt vorher eine Sicherung an.
+- **Nur die Namen/Typen werden nachgezogen** — Gelaende, Module, Kreaturen und Baumarten bleiben,
+  wie sie sind. Es wird **kein** Biom neu gewuerfelt.
+- Client zeigt danach die Namen auf der Karte (wie in T300 geprueft).
+- Zweiter Start: keine erneute Migration (Flag), dieselben Schluessel.
+
+Abnahme `tools/island_migrate_check.py` (Hub) + `island_type_check.sh` (Client):
+- Alt-Welt ohne `islands`: nach dem ersten Start Feld vorhanden, `islands_migrated` true,
+  Sicherung im Backup-Ordner, Gelaende-Hash und Modulzahl **unveraendert**.
+- Zweiter Start: Datei-Hash der `islands` gleich, keine neue Sicherung.
+- Karte zeigt mindestens zwei Namen (Heimatinsel + eine Nachbarinsel).
+- Neue Welt: unveraendert (keine Migration noetig, Flag false).
+- Gegenprobe am Stand 2924: Migration fehlt, Karte ohne Namen -> rot.
