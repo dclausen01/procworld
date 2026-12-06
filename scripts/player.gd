@@ -364,6 +364,8 @@ func _step_pony(delta: float, move: Vector2) -> void:
 	p["tz"] = position.z
 
 var shielding := false   ## T149: Schild oben (setzt HandTool)
+var chill_t := 0.0     ## T306: Frost (Nord-Gegner) - verbleibende Zeit (s) ...
+var chill_x := 1.0     ## ... und Tempo-Faktor solange
 var scoping := false   ## T138: Fernrohr vor dem Auge: Gehtempo, Maus langsamer
 
 ## T218: Fallschaden. Hoehe = hoechster Punkt in der Luft minus Landepunkt. Unter FALL_MIN_M nichts, sonst ein Viertel je volle FALL_MIN_M,
@@ -451,6 +453,9 @@ func _step_move(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 		speed = minf(speed, SHIELD_SPEED)   # T149: gleichmaessig 2,0 m/s, kein Schrittrhythmus
 	elif not on_ice:   # T175: auf dem Eis gleitet man, kein Schrittrhythmus
 		speed *= _gait_factor(delta, move, sprint)
+	if chill_t > 0.0:
+		chill_t = maxf(chill_t - delta, 0.0)
+		speed *= chill_x   # T306: vom Nord-Gegner getroffen - langsamer
 	# Augenhöhe: an Land 1,7 m, beim Schwimmen knapp über der Oberfläche; weicher Übergang.
 	var eye_target := EYE_HEIGHT
 	if swimming:
@@ -609,6 +614,11 @@ func _ladder_exit_top(lad: Dictionary) -> bool:
 
 ## Rhythmus nur beim Vorwärtslaufen; Stillstand und Rückwärts bleiben gleichmässig.
 ## Die Phase läuft nur dann weiter, daher kein Sprung beim Anhalten/Losgehen.
+## T306: Frost - fuer `s` Sekunden nur `x` des Tempos (ein neuer Treffer setzt die Zeit neu, stapelt nicht).
+func chill(x: float, s: float) -> void:
+	chill_x = x
+	chill_t = s
+
 func _gait_factor(delta: float, move: Vector2, sprint: bool) -> float:
 	if move.y <= 0.0:
 		return 1.0

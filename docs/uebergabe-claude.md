@@ -12,13 +12,14 @@ direkt weitermachen kann.
 - Nummernbereiche: Grafik T255–T259, F1-Menü T260–T264, Tickets/Gegner-KI/Übersicht T265–T279,
   Zukunftsplan T300–T349. Hermes: bis T254, neue Nummern außerhalb dieser Bereiche.
 
-## Stand (06.12.2026 früh, alle Threads des Claude-Projekts)
+## Stand (06.12.2026, alle Threads des Claude-Projekts)
 
-Nichts davon ist auf `master`. Dennis merged gemeinsam mit Hermes; die PRs eines Bereichs gehören jeweils zusammen
-(Client-PR + Server-PR).
+Alles bis einschließlich T314/T302–T304 hat Hermes am 06.12. früh auf `master` zusammengeführt. **Neu und noch nicht
+auf master: T306** (oberste Zeile). Dennis merged gemeinsam mit Hermes; Client-PR und Server-PR gehören jeweils zusammen.
 
 | Datum | Ticket | Branch / PR | Hub-Commit | Status |
 |---|---|---|---|---|
+| 06.12. | **T306** Gegner je Inseltyp | `claude/project-thread-6olikv` (neue PRs, Client + Server, vom master 06.12.) | `b472819` | gebaut, Hub und Client, `tools/island_enemies_check.sh` |
 | 06.12. | **T314** Koop-Skalierung | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `a2ac079` | gebaut, Hub und Client, `coop_scaling_test.py` |
 | 06.12. | **T313** Gruppen flankieren | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `f208699` | gebaut, Hub und Client, `t313_test.py`, `pack_flank_check.sh` |
 | 05.12. | **T312** Suchen und Rückzug | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `3f0ea7b` | gebaut, Hub und Client |
@@ -56,5 +57,6 @@ Ticket-Texte T300–T343, auf die sich die Erledigt-Einträge T310–T314 in PR 
   statt zwei Baumarten, und ob Kokosnuss und Bambus Speichern und Laden überstehen. Mangroven wachsen nur am Ufer
   (so gewollt). T305 wartet auf T248.
   Einzelheiten in `docs/plan-zukunft.md`, Abschnitt „Stand der Umsetzung" (PR #12).
-- **Nächster Kandidat Gegner-KI:** T306 (eigene Gegner/Farben/Stärken je Inseltyp, Dennis' Wunsch vom 05.12.)
-  baut auf T300 und T313 auf.
+- **T306 (Gegner je Inseltyp) gebaut** (06.12., vom master nach dem Merge von #12–#16). Offen: „verfolgt auch ins
+  Wasser" (Tropen) nicht gebaut; die eigenen Arten je Insel (T330–T335) füllen die leeren Plätze (Nord/Tropen/Vulkan
+  ohne Schattenwölfe). `variant_check` und `incense_smoke_check` sind auf master rot (nicht aus T306).

@@ -11516,3 +11516,48 @@ gleich). Fehlende Meldung „Ueberfahrt nicht moeglich" (T243) eingetragen.
   `updater_check.py` 8 FAIL — am Stand 2faeb13 dieselben 8 (vorbestehend, Release-/Hub-Umgebung).
 **Hinweis Hermes:** reiner Client-Teil, kein Hub-Anteil. T238 (Mitspieler auf Karte) beruehrt die Tafel nicht; kommt dort eine
 neue Taste oder Meldung dazu, in KEYS `group`/`caps` setzen bzw. MESSAGES ergaenzen.
+
+### T306 — erledigt (06.12.2026, Claude-Projekt-Thread, Branch `claude/project-thread-6olikv`, Hub `b472819`)
+**Umsetzung:** Eine Tabelle, zweimal gleich: `procworld-server/island_enemies.py` und `scripts/island_enemies.gd` (`IslandEnemies`) —
+Leben/Tempo/Schaden je Inseltyp (`plan-zukunft.md` 5.1b), Deckel Leben ≤ 2,5 und Schaden ≤ 2,0 (Variante × Insel), Spezialisierung, Farben
+(Körper/Akzent), Artenzahl je Segment. Die Prägung geht nicht übers Netz: Hub (`Seg.island()` aus `island_types`, an alle drei
+`CreatureSim(...)`) und Client (`terrain.config.island_type` in `Creatures.setup`, `cr["isle"]` in `assign_variants`) rechnen sie aus dem Inseltyp.
+- Leben/Schaden: `max_hp`/`dmg_of` (Client) und `Creature.max_hp` (Hub) mit Insel-Faktor; Tempo in `_walk`/`walk` (alle Gangarten),
+  Rückstoß durch das Inseltempo geteilt (bleibt 1,5 m).
+- Mischwald **lauern**: Nachtkreatur sieht tags 8 statt 5 m. Nord: rechnet auch tags wie nachts (wach, Sicht 22 m).
+- **Frost** (Nord): Treffer → `player.chill(0,7, 2 s)`. **Gift** (Tropen): 3 s nach dem Treffer 1 Viertel (`vitals.drain`, einmal; ein neuer
+  Treffer setzt die Frist neu). **Glut** (Vulkan): 1 Viertel nach 2 s, außer der Spieler steht in ≥ 0,6 m tiefem Wasser. Alles in
+  `Creatures._hurt`, also auch im Koop (`on_hub_damage`) — der Schaden am Spieler gehört dem Client.
+- **Steinhaut** (Fels): Pfeile halber Schaden (Hub `arrow_hit`, Client `arrow_hit`), Axt voll. **Nebel** (Moor): nachts erst ab 8 m
+  gezeichnet (`Creatures.misted`, nur Darstellung), Pfeil-Ausweichen +0,1 (nicht beim Riesen, der nie ausweicht).
+- Farben: Körper-Shader liest den Inseltyp aus `INSTANCE_CUSTOM.z`, mischt die Körperfarbe zu 80 % auf die Inselfarbe (danach die
+  T154-Variante), Augen im Akzent; Vulkan russschwarz mit glühenden Rissen (Muster im Modellraum). `body_color` (Todeswürfel) gleich.
+- Zahl je Segment: Nachtkreaturen je Ruine × Faktor (Nord/Fels/Vulkan jede zweite Ruine, Moor 1,5), Steinläufer × Faktor, Wolf/Riese
+  absolut (Fels 2/3, Tropen 0/1, Nord 0/2, Vulkan 0/2, Moor 4/1). Heimat ×1,0 überall.
+**Abnahme** `tools/island_enemies_check.sh` rc=0 (kopflos 41 + Bild 4 + Hub 10 = 55 CHECK; Welt Seed 1, Segmentwechsel über
+`Segments.force_switch` in je ein Segment jedes Typs: Mischwald (1,0), Nord (1,−1), Tropen (0,1), Fels (−1,0), Moor (2,0), Vulkan (−1,−2)):
+- Steinläufer B Leben (Client gemessen): Heimat **10**, Mischwald 10, Nord **12**, Tropen **8,5**, Fels **13**, Moor 10, Vulkan **14**; Hub gleich.
+- Deckel: Riese D auf dem Vulkan **100** (statt 112), Schadenfaktor D × Vulkan **2,00** (statt 2,08).
+- Frost (echter Treffer der Nord-Nachtkreatur, dann W über `Input.parse_input_event`, 240 Physikschritte): **3,50 m/s** in 0,3–1,8 s,
+  **5,00 m/s** in 2,4–3,9 s, verlangsamt **2,02 s**.
+- Gift (echter Treffer, 10 s nachgespielt): Verluste `[[3,02 s, 1 Viertel]]` — genau einer.
+- Glut: an Land `[[2,02 s, 1]]`; in **0,70 m** tiefem Wasser `[]`.
+- Steinhaut: Pfeil 3 → **1,50**, Axt 2 → **2,00**. Moor: Steinläufer weicht **0,43** statt 0,33 aus, Riese **0,00** (Grenzfall).
+- Mischwald: tags aus 7 m verfolgt, aus 9,5 m nicht. Nord: tags aus 15 m verfolgt (alter Stand: bleibt liegen).
+- Nebel im Bild (xvfb, Moor-Nachtkreatur nachts vor dem Spieler, Pixel gegen das Bild ohne Kreatur): aus 10 m **0** Körperpixel,
+  aus 7 m **7 823**. Im Spielablauf (Kreatur kommt aus 16 m heran): ab 10 m 0 von 281 Bildern gezeichnet, 2–7 m 216 von 216.
+- Zahl: Fels **3** Riesen / 8 Steinläufer, Tropen **0** Wölfe / 2 Steinläufer / 1 Riese, Nord und Vulkan 0 Wölfe, Moor 10 Nachtkreaturen /
+  2 Steinläufer; Heimat 4 Wölfe, 2 Riesen, 4 Steinläufer (wie vorher).
+- Farben: Pixel der sieben Prägungen (Nachtkreatur B, Render `renders/128_praegung.png`) kleinster Abstand **57,8** RGB
+  (Mischwald/Tropen); Tabelle je Art (Körper oder Risse) kleinster **29,1** (Riese Heimat/Fels). Heimat: Körperfarbe = `BODY_COLOR` (0).
+- Koop (`island_enemies_test.py`, echter Hub, Seed 1, Segment (1,−1)): Anna und Ben sehen beide **12,0** Leben. Die Farbe folgt aus dem
+  Inseltyp, den beide Clients aus demselben Seed rechnen (geht nicht übers Netz).
+- Gegenprobe alter Stand: Client **26 FAIL** (u. a. Steinläufer überall 10, Riese D 80, Frost 5,01 m/s, kein Gift/Glut, 4 Wölfe auf den
+  Tropen, Nebel 3 961 Pixel aus 10 m, Farbabstand 0); Hub (`--hub` alter Stand) **9 FAIL**.
+**Regression:** `tools/test.sh` TESTS OK; arrow_aggro_coop, beast, creature, creature_attack, creature_hub, creature_roster,
+creature_walls(_coop), dodge, dodge_hub, guard, guard_leash, guard_retreat, hit_feedback(_coop), pack_flank, retreat_seek, runner rc=0
+(Koop mit `SRV=`). `variant_check` (Steinläufer/Wolf „D am dunkelsten") und `incense_smoke_check` (Gegenprobe 40 m) rot — **auf master
+genauso** (gleiche Pixelwerte), nicht aus T306. Hub: t149–t154, t161, t166, t179, t193, t201, t206, t209, t213, t223, t224, t232, t254, t300, t311, t313, ai_retreat, coop_scaling, hub_test.sh rc=0 (0 FAIL).
+**Abweichungen:** Render zeigt sieben statt sechs Typen (Heimat links als Bezug). „Verfolgt auch ins Wasser" (Tropen, Plan 5.1b) ist
+nicht gebaut — steht nicht in der Abnahme; eigenes Ticket, wenn gewünscht. Die Abnahme „mittlerer Farbabstand" misst der Vulkan
+über Körper **oder** Risse: im Mittel liegt das Russschwarz mit Glut nah am Torfbraun des Moors, im Bild sind beide klar getrennt.
