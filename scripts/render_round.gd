@@ -108,6 +108,105 @@ static func form_shots(w: Node, out_dir: String, tag: String) -> void:
 	items.append([veg._tree_mesh(0), 0.5])
 	await _lineup(w, out_dir, tag + "_reihe", items, cam_p, look, side, 6.0, 1.3, mat)
 
+## T342: Kreaturen-Oberflaeche. Wolf, Riese, Pony, Spielerfigur je bei 8 m und 40 m, gleiche Kamera, echtes Material der Art (Koerper-Shader bzw. Pony-/Spielermaterial),
+## dazu je Abstand ein leeres Bild (Maske = Pixel, die sich mit der Figur aendern). `--flach`: Oberflaeche aus (Referenz fuer Verhaeltnis je Pixel; nur im neuen Stand).
+## Nutzt nur Aufrufe, die es auch im Stand 2924 gibt (dort entstehen die Gegenprobe-Bilder mit derselben Datei).
+static func creature_shots(w: Node, out_dir: String, tag: String) -> void:
+	w.time_of_day.hour = 12.0
+	for n in w.vegetation.get_children():
+		if String(n.name).begins_with("Grass"):
+			n.visible = false
+	var args := OS.get_cmdline_user_args()
+	var gl := RenderingServer.global_shader_parameter_get_list()
+	if args.has("--flach"):   # Referenz "Grundfarbe": keine Streuung je Flaeche, keine Oberflaeche, kein Rand (im Stand 2924 gibt es nur die Streuung)
+		FormStyle.jitter_amp = 0.0
+		for k in ["cs_amp", "cs_edge"]:
+			if gl.has(StringName(k)):
+				RenderingServer.global_shader_parameter_set(k, 0.0)
+	if args.has("--norand") and gl.has(&"cs_edge"):
+		RenderingServer.global_shader_parameter_set("cs_edge", 0.0)
+	if not args.has("--lit"):   # Albedo-Ansicht: nur Umgebungslicht, gleichmaessig, ohne Sonne/Spiegelung: Helligkeit = Farbe der Flaeche, unabhaengig von der Lage zur Sonne
+		w.sun.visible = false
+		w.env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		w.env.ambient_light_color = Color(1, 1, 1)
+		w.env.ambient_light_energy = 1.0
+		w.env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		w.env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+		w.env.ssao_enabled = false
+		w.env.glow_enabled = false
+		w.env.fog_enabled = false
+	var m: Array = w._meadow_shot()
+	var look: Vector3 = m[1] - m[0]
+	look.y = 0.0
+	look = look.normalized()
+	var center: Vector3 = m[0] + look * 20.0
+	center.y = float(w.terrain.height_at(center.x, center.z))
+	var yaw := atan2(look.x, look.z) + 0.6 * PI
+	var kinds := {}
+	for k in [&"wolf", &"giant"]:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = Creatures._kind_mesh(k)
+		mm.instance_count = 1
+		mm.set_instance_custom_data(0, Color(0.0, 1.0 / 3.0, 0.0, 0.0))   # Variante B (normal), kein Aufblitzen
+		var sc: float = 2.4 if k == &"giant" else 1.0
+		mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3.ONE * sc), center))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+		kinds[String(k)] = mi
+	var pscr: GDScript = load("res://scripts/ponies.gd")
+	var pmat: Material
+	if pscr.has_method("_material"):
+		pmat = pscr.call("_material")
+	else:
+		var sm := StandardMaterial3D.new()
+		sm.vertex_color_use_as_albedo = true
+		sm.roughness = 0.9
+		pmat = sm
+	var pony := Node3D.new()
+	for part in 2:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = Ponies._body_mesh() if part == 0 else Ponies._head_mesh()
+		mm.mesh.surface_set_material(0, pmat)
+		mm.instance_count = 1
+		mm.set_instance_color(0, Color(0.85, 0.72, 0.55))
+		mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, yaw), center + (Vector3.ZERO if part == 0 else Vector3(0, 0, 0))))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+		if part == 1:
+			mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, yaw), center) * Transform3D(Basis.IDENTITY, Ponies.HEAD_PIVOT))
+		pony.add_child(mi)
+	kinds["pony"] = pony
+	var rp := RemotePlayers.new()
+	w.add_child(rp)
+	rp._make(7, "Anna", "#d08040")
+	var fig: Node3D = rp.figures[7]["node"]
+	fig.position = center
+	fig.rotation.y = yaw
+	(fig.get_node("Nametag") as Node3D).visible = false
+	kinds["player"] = fig
+	for node in kinds.values():   # kein Schatten auf den Boden: sonst zaehlt er zur Maske
+		for gi in node.find_children("*", "GeometryInstance3D", true, false) + ([node] if node is GeometryInstance3D else []):
+			(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if node.get_parent() == null:
+			w.add_child(node)
+		node.visible = false
+	for d in [8.0, 40.0]:
+		var cam_p: Vector3 = center - look * d
+		cam_p.y = float(w.terrain.height_at(cam_p.x, cam_p.z)) + 1.4
+		w.camera.position = cam_p
+		w.camera.look_at(center + Vector3(0, 1.5, 0))
+		await _shot(w, out_dir, "%s_leer_%dm" % [tag, int(d)])
+		for k in ["wolf", "giant", "pony", "player"]:
+			(kinds[k] as Node3D).visible = true
+			await _shot(w, out_dir, "%s_%s_%dm" % [tag, k, int(d)])
+			(kinds[k] as Node3D).visible = false
+
 static func _lineup(w: Node, out_dir: String, name: String, items: Array, cam_p: Vector3, look: Vector3, side: Vector3, dist: float, cam_h: float, mat: Material) -> void:
 	var root := Node3D.new()
 	w.add_child(root)
