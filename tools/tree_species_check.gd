@@ -36,26 +36,31 @@ func pure() -> void:
 			cnt[v] = int(cnt.get(v, 0)) + 1
 		var tot := 0
 		for v in w8:
-			tot += int(w8[v])
+			if float(TreeSpecies.info(v)["shore"]) >= 0.0:   # Wasser-Art (Mangrove) waechst an Land nie
+				tot += int(w8[v])
 		var row := []
 		for v in w8:
 			var got := float(cnt.get(v, 0)) / 2000.0
-			var want := 100.0 * float(w8[v]) / tot
+			var want := 100.0 * float(w8[v]) / tot if float(TreeSpecies.info(v)["shore"]) >= 0.0 else 0.0
 			worst = maxf(worst, absf(got - want))
 			row.append("%s %.1f/%d" % [TreeSpecies.info(v)["id"], got, int(w8[v])])
-		check("T302 %s: nur Arten der Tabelle" % t, cnt.keys().all(func(v): return w8.has(v)), str(cnt.keys()))
+		check("T302 %s: nur Arten der Tabelle, an Land keine Mangrove" % t, cnt.keys().all(func(v): return w8.has(v) and v != TreeSpecies.MANGROVE), str(cnt.keys()))
 		print("METRIC t302 Anteile %s: %s" % [t, ", ".join(row)])
 	check("T302 Anteile = Tabelle (+-0,5 Prozentpunkte)", worst <= 0.5, "%.2f" % worst)
-	# Ufer-Arten: Weide (<= 4 m) und Mangrove (<= 2,5 m) nur nahe am Wasser
+	# Ufer-Arten: Weide (<= 4 m ueber Wasser), Mangrove nur im Wasser (Hoehe <= 0) und dort nur sie
 	var far_w := 0
 	var near_w := 0
-	var far_m := 0
+	var land_m := 0
+	var wet_m := 0
+	var wet_other := 0
 	for k in 20000:
 		var u := float(k) / 20000.0
 		far_w += 1 if TreeSpecies.pick(&"moor", u, 10.0) == TreeSpecies.WEIDE else 0
 		near_w += 1 if TreeSpecies.pick(&"moor", u, 3.0) == TreeSpecies.WEIDE else 0
-		far_m += 1 if TreeSpecies.pick(&"tropen", u, 3.0) == TreeSpecies.MANGROVE else 0
-	check("T302 Weide nur bis 4 m ueber Wasser, Mangrove nur bis 2,5 m", far_w == 0 and far_m == 0 and near_w > 5000, "Weide 10 m %d, 3 m %d; Mangrove 3 m %d" % [far_w, near_w, far_m])
+		land_m += 1 if TreeSpecies.pick(&"tropen", u, 0.01) == TreeSpecies.MANGROVE else 0
+		wet_m += 1 if TreeSpecies.pick(&"tropen", u, -0.3) == TreeSpecies.MANGROVE else 0
+		wet_other += 1 if TreeSpecies.pick(&"heimat", u, -0.3) == TreeSpecies.MANGROVE else 0
+	check("T303 Weide nur bis 4 m ueber Wasser; Mangrove an Land 0, im Wasser 100 %, ohne Mangroven im Mix nie", far_w == 0 and near_w > 5000 and land_m == 0 and wet_m == 20000 and wet_other == 0, "Weide 10 m %d, 3 m %d; Mangrove Land %d, Wasser %d, Heimat %d" % [far_w, near_w, land_m, wet_m, wet_other])
 	# T304: Laubgewichte (Fruehling, Sommer, Herbst, Winter)
 	var mids := {"Fruehling": 1.5, "Sommer": 4.5, "Herbst": 7.5, "Winter": 10.5}
 	var ok := true
@@ -132,6 +137,26 @@ func harvest_delta(id: int) -> Dictionary:
 			out[m] = d
 	return out
 
+## Holzknoten unter Ufer + SHORE_MARGIN: [Zahl, davon Mangroven, kleinste und groesste Wassertiefe der Mangroven].
+func water_trees() -> Array:
+	var g: Gathering = w.gathering
+	var f: HeightField = w.terrain
+	var n := 0
+	var nm := 0
+	var dmin := 1e9
+	var dmax := -1e9
+	for id in wood_ids():
+		var p: Vector3 = g.positions[id]
+		var h := f.height_at(p.x, p.z)
+		var s := f.water_surface_at(p.x, p.z)
+		if h < s + Vegetation.SHORE_MARGIN:
+			n += 1
+			if w.vegetation.species_of(g.indices[id]) == TreeSpecies.MANGROVE:
+				nm += 1
+				dmin = minf(dmin, s - h)
+				dmax = maxf(dmax, s - h)
+	return [n, nm, dmin if nm > 0 else 0.0, dmax if nm > 0 else 0.0]
+
 func first_of(sp: int) -> int:
 	for id in wood_ids():
 		if w.vegetation.species_of(w.gathering.indices[id]) == sp:
@@ -194,8 +219,21 @@ func collision() -> void:
 	else:
 		check("T302 Kollision: Eiche und Birke gefunden", false, str(res))
 
-## Abdeckung und Mittelfarbe eines Baums im Bild: Bild mit und ohne Baum vergleichen.
-func tree_px(id: int, aim_h: float) -> Array:
+## Hoechster Punkt von Stamm und Aesten (Vertex-Alpha 0) einer Art in Mesh-Koordinaten.
+func trunk_top(sp: int) -> float:
+	var m: Mesh = w.vegetation._wood_meshes()[sp]
+	var arr := m.surface_get_arrays(0)
+	var top := 0.0
+	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var cs: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+	for k in vs.size():
+		if cs[k].a < 0.05:
+			top = maxf(top, vs[k].y)
+	return top
+
+## Abdeckung und Mittelfarbe eines Baums im Bild: Bild mit und ohne Baum vergleichen. crown_y: Bildzeile ueber dem hoechsten
+## Stamm-/Astpunkt; [3] = Baumpixel nur darueber (reine Krone).
+func tree_px(id: int, aim_h: float, crown_y := -1.0) -> Array:
 	var g: Gathering = w.gathering
 	await frames(4)
 	var a := root.get_viewport().get_texture().get_image()
@@ -204,6 +242,7 @@ func tree_px(id: int, aim_h: float) -> Array:
 	var b := root.get_viewport().get_texture().get_image()
 	w.vegetation.set_node_active(&"wood", g.indices[id], true)
 	var n := 0
+	var nc := 0
 	var acc := Color(0, 0, 0)
 	for y in range(0, a.get_height(), 2):
 		for x in range(0, a.get_width(), 2):
@@ -212,7 +251,9 @@ func tree_px(id: int, aim_h: float) -> Array:
 			if absf(ca.r - cb.r) + absf(ca.g - cb.g) + absf(ca.b - cb.b) > 0.06:
 				n += 1
 				acc += ca
-	return [n, Color(acc.r / maxf(n, 1), acc.g / maxf(n, 1), acc.b / maxf(n, 1)), a]
+				if y < crown_y:
+					nc += 1
+	return [n, Color(acc.r / maxf(n, 1), acc.g / maxf(n, 1), acc.b / maxf(n, 1)), a, nc]
 
 func leaves() -> void:
 	var g: Gathering = w.gathering
@@ -238,15 +279,18 @@ func leaves() -> void:
 		var o: Vector3 = g.positions[best]
 		p.place_at(o.x + 14.0, o.z + 3.0)
 		cam.look_at(o + Vector3(0, 4.5, 0))
+		var hix: int = g.indices[best]
+		var txf: Transform3D = w.vegetation.tree_xf[hix] if hix >> Vegetation.TILE_SHIFT == 0 else (w.vegetation._by_idx[hix >> Vegetation.TILE_SHIFT]["xf"][&"wood"] as Array)[hix & Vegetation.HANDLE_MASK]
+		var cy := cam.unproject_position(txf * Vector3(0.0, trunk_top(sp) + 0.3, 0.0)).y
 		var row := {}
 		for nm in ["Sommer", "Herbst", "Winter"]:
 			w.weather.season_forced = {"Sommer": 4.5, "Herbst": 7.5, "Winter": 10.5}[nm]   # Zeit steht: Weather._update_season nimmt season_forced
 			w.weather.set_cover(0.0)
-			var r: Array = await tree_px(best, 4.5)
+			var r: Array = await tree_px(best, 4.5, cy)
 			row[nm] = r
 			(r[2] as Image).save_png("res://renders/t304_%s_%s.png" % [TreeSpecies.info(sp)["id"], nm.to_lower()])
 		out[sp] = row
-		print("METRIC t304 %s: Sommer %d px %s, Herbst %d px %s, Winter %d px" % [TreeSpecies.info(sp)["id"], row["Sommer"][0], str(row["Sommer"][1]), row["Herbst"][0], str(row["Herbst"][1]), row["Winter"][0]])
+		print("METRIC t304 %s: Sommer %d px %s, Herbst %d px %s, Winter %d px; Krone ueber Stamm/Aesten Sommer %d, Winter %d px" % [TreeSpecies.info(sp)["id"], row["Sommer"][0], str(row["Sommer"][1]), row["Herbst"][0], str(row["Herbst"][1]), row["Winter"][0], row["Sommer"][3], row["Winter"][3]])
 	for sp in [TreeSpecies.BIRKE, TreeSpecies.EICHE]:
 		if not out.has(sp):
 			continue
@@ -256,13 +300,118 @@ func leaves() -> void:
 		var cs: Color = s[1]
 		var ch: Color = h[1]
 		check("T304 %s: Sommer gruen (Farbton >= 80 Grad), Herbst gelb/braun (<= 65 Grad)" % TreeSpecies.info(sp)["id"], cs.h * 360.0 >= 80.0 and ch.h * 360.0 <= 65.0 and s[0] > 300, "%.0f / %.0f Grad" % [cs.h * 360.0, ch.h * 360.0])
-		check("T304 %s: Winter kahl (<= 45 %% der Sommerflaeche)" % TreeSpecies.info(sp)["id"], int(wi[0]) <= 0.45 * int(s[0]), "%d / %d px" % [wi[0], s[0]])
+		check("T304 %s: Winter kahl - Kronenbereich ueber Stamm und Aesten <= 5 %% der Sommerpixel, Stamm bleibt sichtbar" % TreeSpecies.info(sp)["id"], int(wi[3]) <= 0.05 * int(s[3]) and int(s[3]) > 300 and int(wi[0]) > 100, "Krone %d / %d px, ganzer Baum Winter %d px" % [wi[3], s[3], wi[0]])
 	if out.has(TreeSpecies.FICHTE):
 		var fs: Array = out[TreeSpecies.FICHTE]["Sommer"]
 		var fw: Array = out[TreeSpecies.FICHTE]["Winter"]
 		var fh: Color = out[TreeSpecies.FICHTE]["Herbst"][1]
 		check("T304 Gegenprobe Fichte (immergruen): Winterflaeche >= 70 % (Hintergrund wechselt mit der Jahreszeit), Herbst bleibt gruen (>= 80 Grad)", int(fw[0]) >= 0.7 * int(fs[0]) and fh.h * 360.0 >= 80.0, "%d / %d px, Herbst %.0f Grad" % [fw[0], fs[0], fh.h * 360.0])
 	w.ui.visible = true
+
+## T302 Bildzeit: gleiche Baumstandorte, einmal als Arten-Knoten (bis 4 Arten je Kachel), einmal als 2 Fichten-Varianten je Kachel
+## (Stand vor T302, im Pruefstand aus denselben Transformationen gebaut). 40 Zyklen A/B/B im selben Blick, Median der Paardifferenzen.
+func frame_cost() -> void:
+	var veg: Vegetation = w.vegetation
+	var groups := []
+	if veg.tiled:
+		for t in veg._by_idx.values():
+			groups.append(t["nodes_wood"])
+	else:
+		groups.append(veg.variant_nodes[&"wood"])
+	var a_nodes: Array = []
+	var b_nodes: Array = []
+	var meshes := [veg._tree_mesh(0), veg._tree_mesh(1)]
+	var n_trees := 0
+	for grp in groups:
+		var xs := [[], []]
+		for nd: MultiMeshInstance3D in grp:
+			a_nodes.append(nd)
+			for k in nd.multimesh.instance_count:
+				var xf := nd.global_transform * nd.multimesh.get_instance_transform(k)
+				xs[veg.variant_at(xf.origin, 21)].append(xf)
+				n_trees += 1
+		for v in 2:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = meshes[v]
+			mm.instance_count = xs[v].size()
+			for k in xs[v].size():
+				mm.set_instance_transform(k, xs[v][k])
+				mm.set_instance_color(k, Color(1, 1, 1))
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.visible = false
+			root.add_child(mi)
+			b_nodes.append(mi)
+	# Blick in den Wald: vom Spawn zur dichtesten Baumrichtung
+	var p: PlayerController = w.player
+	var sp: Vector2 = w.terrain.find_spawn()
+	p.place_at(sp.x, sp.y)
+	var vp := root.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var vis_a := {}
+	for nd in a_nodes:
+		vis_a[nd] = nd.visible
+	var d_cpu := []
+	var d_gpu := []
+	var d_noise := []
+	var dc := [0, 0]
+	for cyc in 40:
+		var cpu := []
+		var gpu := []
+		for kind in [0, 1, 2]:
+			for nd in a_nodes:
+				nd.visible = vis_a[nd] and kind == 0
+			for nd in b_nodes:
+				nd.visible = kind != 0
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(vp))
+			gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+			if cyc == 0 and kind < 2:
+				dc[kind] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+		var ref: float = (cpu[1] + cpu[2]) * 0.5
+		d_cpu.append(cpu[0] / maxf(ref, 1e-4))
+		d_gpu.append(gpu[0] / maxf((gpu[1] + gpu[2]) * 0.5, 1e-4))
+		d_noise.append(cpu[2] / maxf(cpu[1], 1e-4))
+	RenderingServer.viewport_set_measure_render_time(vp, false)
+	for nd in a_nodes:
+		nd.visible = vis_a[nd]
+	for nd in b_nodes:
+		nd.queue_free()
+	d_cpu.sort()
+	d_gpu.sort()
+	d_noise.sort()
+	var rc: float = d_cpu[20]
+	print("METRIC t302 Bildzeit %d Baeume, %d Kacheln: Arten/2 Varianten CPU x%.3f, GPU x%.3f, Gegenprobe B/B CPU x%.3f; Draw-Calls %d gegen %d" % [n_trees, groups.size(), rc, d_gpu[20], d_noise[20], dc[0], dc[1]])
+	check("T302 Bildzeit Codeanteil (CPU): Arten <= 1,3x 2 Varianten", rc <= 1.3, "x%.3f" % rc)
+
+## T303: Kokosnuss und Bambus ueberstehen Speichern und Laden (echter Weg: save_dict -> Datei -> neue Welt mit pending_save).
+func save_load() -> void:
+	var inv: Inventory = w.inventory
+	inv.items[&"coconut"] = 3
+	inv.items[&"bamboo"] = 7
+	var path := OS.get_user_data_dir().path_join("t303_check.json")
+	var ok := Savegame.write(w.save_dict(), path)
+	var rd := Savegame.read(path)
+	var d: Dictionary = rd.get("data", {})
+	ok = ok and bool(rd.get("ok", false))
+	w.queue_free()
+	await frames(3)
+	var ww = load("res://scenes/world.tscn").instantiate()
+	ww.cli_args = PackedStringArray(["--seed", "1337", "--world", "klein"])
+	ww.pending_save = d
+	root.add_child(ww)
+	if not await ToolGuard.await_world(self, ww):
+		check("T303 Welt mit Spielstand", false)
+		return
+	w = ww
+	var c: int = w.inventory.count(&"coconut")
+	var b: int = w.inventory.count(&"bamboo")
+	print("METRIC t303 Speichern/Laden: Kokosnuss 3 -> %d, Bambus 7 -> %d, Arten-Modus nach dem Laden %s" % [c, b, str(w.vegetation.species_mode())])
+	check("T303 Kokosnuss und Bambus nach Speichern/Laden gleich (3 / 7), Welt bleibt mit Baumarten", ok and c == 3 and b == 7 and w.vegetation.species_mode(), "%d / %d" % [c, b])
+	DirAccess.remove_absolute(path)
 
 func coconut() -> void:
 	var inv: Inventory = w.inventory
@@ -313,6 +462,7 @@ func scene() -> void:
 			kinds[int(lk)] = true
 	check("T304 Laubart (leaf_kind) an den Holzknoten gesetzt (Birke 1, Eiche 2)", kinds.has(1) and kinds.has(2), str(kinds.keys()))
 	await leaves()
+	await frame_cost()
 	collision()
 	yields()
 	await coconut()
@@ -345,6 +495,11 @@ func scene() -> void:
 			parts.append("%s %.0f%%" % [TreeSpecies.info(v)["id"], 100.0 * cnt[v] / maxf(tot, 1)])
 		print("METRIC t302 Segment %s %s: %d Baeume auf %.3f km2 Land (%.0f/km2): %s" % [str(ij), t, tot, area, dens[t], ", ".join(parts)])
 		check("T302 %s: nur Arten der Tabelle, Hauptart vorhanden" % t, only and tot > 0, str(cnt))
+		var wet := water_trees()
+		print("METRIC t303 Segment %s %s: Baeume im/am Wasser %d, davon Mangroven %d, Tiefe %.2f..%.2f m" % [str(ij), t, wet[0], wet[1], wet[2], wet[3]])
+		if t == &"tropen":
+			check("T303 Tropen: Mangroven stehen alle im Flachwasser 0..0,5 m (und es gibt welche)", wet[1] >= 5 and wet[1] == cnt.get(TreeSpecies.MANGROVE, 0) and wet[2] >= -0.001 and wet[3] <= 0.501, "%d Mangroven, im Wasser %d, Tiefe %.2f..%.2f" % [cnt.get(TreeSpecies.MANGROVE, 0), wet[1], wet[2], wet[3]])
+		check("T303 %s: kein anderer Baum unter Ufer+1,5 m" % t, wet[0] == wet[1], "%d am Wasser, %d Mangroven" % [wet[0], wet[1]])
 		if t == &"heimat":
 			var oak: float = 100.0 * cnt.get(TreeSpecies.EICHE, 0) / maxf(tot, 1)
 			var bir: float = 100.0 * cnt.get(TreeSpecies.BIRKE, 0) / maxf(tot, 1)
@@ -361,6 +516,7 @@ func scene() -> void:
 		if dens.has(t):
 			var r: float = dens[t] / maxf(ref, 0.001)
 			check("T302 %s: Baumdichte je km2 Land <= %.2fx der anderen Typen" % [t, TreeSpecies.density(t) + 0.2], r <= TreeSpecies.density(t) + 0.2, "x%.2f" % r)
+	await save_load()
 	w.queue_free()
 	await frames(3)
 	# Gegenprobe alte Welt: keine Laubbaeume, nur die zwei Fichten-Varianten, Ertrag 3 Holz
