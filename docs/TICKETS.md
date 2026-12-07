@@ -11997,7 +11997,8 @@ Ueberlaufschwelle in einen steilen Abhang entwaessert, muss das Wasser sichtbar 
 - Geometrie: senkrechtes Wasserband vom Rand (See-Oberflaeche) bis zur Sohle, **bündig** an die
   See-Oberflaeche angeschlossen (keine Luecke, kein Ueberstand), unten eine **Gischtflaeche**
   (Ring, 0.6–1.2 m) und ein kleiner Tümpel-Anschluss, wenn die Sohle unter dem Wasserstand liegt.
-- Kein Wasserfall, wo der Absturz **< 2.5 m** ist oder die Neigung flacher als 40° (dort bleibt es
+- Kein Wasserfall, wo der Absturz **< 2.5 m** ist; bei Neigung **< 25°** entsteht keiner
+  (auch bei grossem Absturz nicht). Die beiden erlaubten Kombinationen stehen oben.
   beim normalen Ufer). Kein Wasserfall mitten im Meer.
 - Optik passend zum Rest: **keine** glatte Plastikflaeche — eine leichte Streifen-/Rauschstruktur
   (wie die Kreaturen-Oberflaeche aus T342, ohne Zeitabhaengigkeit) und eine Bewegung **nur in der
