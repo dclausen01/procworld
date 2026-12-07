@@ -1,36 +1,38 @@
 extends SceneTree
 
-## T351: Abnahme Wasserfaelle (Aufruf ueber tools/waterfall_check.sh). Reine Pruefung, kein Spielcode.
+## T351: Abnahme Wasserfaelle (Aufruf ueber tools/waterfall_check.sh).
 ## Modi: "welt" (Synthetik + echte Welten 1337/42/9001 + alte Welt ohne islands, Begehbarkeit) und "zeit" (Bildzeit-Median, nur unter xvfb;
 ## das .sh vergleicht den Referenzstand WATERFALL_REF mit dem jetzigen Stand).
 ##
 ## Was gemessen wird (alles ueber das, was es heute gibt):
 ##   - Gelaende-Orakel aus LakeMap (filled/lake_id/heights, unabhaengig von der Umsetzung): je See die Ueberlaufzellen (flache Fuellflaeche des Sees
 ##     mit tieferem Nachbarn), Absturz innerhalb von 3 Zellen und steilster Winkel. Wird als METRIC ausgegeben, damit man sieht, wo das Ticket
-##     Wasserfaelle erwartet (Messung 07.12. am Stand c8f06a1: Kandidaten >= 2,5 m und >= 40 Grad: 1337 -> 3, 42 -> 0, 9001 -> 1).
+##     Wasserfaelle erwartet (Wasser- statt Gelaendehoehe am Fuss, wenn dort ein See oder das Meer liegt).
 ##   - Wasserfaelle in der Welt: alle GeometryInstance3D unter Knoten in der Gruppe "waterfall" oder mit "waterfall"/"wasserfall" im Namen
 ##     (Gross/klein egal). Ihre Dreiecke (MeshInstance3D und MultiMeshInstance3D, Weltkoordinaten) werden waagerecht zu Teilen gebuendelt
 ##     (2-m-Raster): ein Teil = ein Wasserfall (Band + Gischt + Tuempel). Oberkante = hoechster Punkt, Sohle = tiefster Punkt.
 ##   - Anschluss: |Oberkante - Seespiegel des naechsten Sees (3 Zellen Umkreis)| <= 0,3 m. Absturzhoehe = Seespiegel - Sohle im Gelaende
 ##     (max(Gelaende, Wasserflaeche) unter den tiefsten Punkten); Bandlaenge (Oberkante - tiefster Punkt) muss auf +-5 % passen.
-##   - Begehbarkeit (Seed 1337): keine CollisionObject3D unter den Wasserfall-Knoten, und ein echter Lauf (Taste A/D ueber Input.parse_input_event,
+##   - Begehbarkeit (Seed 1337): keine CollisionObject3D unter den Wasserfall-Knoten, und ein echter Lauf (Taste D ueber Input.parse_input_event,
 ##     Spielerphysik an, 2 s) quer durch die Bandebene endet an derselben Stelle wie derselbe Lauf, nachdem die Wasserfall-Knoten entfernt wurden
 ##     (Gegenprobe: mit Kollision bleibt der Spieler am Band haengen). Schwimmen im Tuempel: Spieler im tiefsten Wasser an der Sohle,
 ##     1 s Physik, player.swimming.
 ##   - Determinismus: das .sh startet "welt" zweimal und vergleicht die Zeilen "METRIC lage" (Positionen auf 0,001 m).
 ##
-## Offen (nicht geraten, Erwartung an die Umsetzung):
-##   - Synthetik braucht eine Wasserfall-Liste an LakeMap: eine Eigenschaft oder Methode mit "fall" im Namen (Array; Methode ohne Argumente oder
-##     mit den Hoehen als einzigem Argument). Fehlt sie, ist die Synthetik rot mit "Schnittstelle fehlt". Gelaende: 48 x 48 Zellen a 2 m,
-##     See (Spiegel 20 m) mit einer Rinne zu einer Kante, Absturz 2,4 m / 2,6 m (1 Zelle, steil) und 4,0 m ueber 3 Zellen (33,7 Grad, zu flach).
-##   - Wasserfall-Knoten muessen wie oben auffindbar sein (Gruppe oder Name). Ein einziges Netz fuer alle Wasserfaelle geht auch (Buendelung).
-##   - Optik (Streifen, Scroll in +Y) und "Sturz ins Becken wie ins Wasser" werden hier nicht gemessen.
+## Schnittstelle (seit dem Bau von T351, Doku docs/architektur.md "Wasserfaelle"): LakeMap.falls; Knoten "Waterfalls" (Gruppe "waterfall").
+## Die Pruefung findet beides weiter per Namenssuche (Eigenschaft/Methode mit "fall"; Gruppe oder Knotenname), damit sie auch am alten Stand
+## laeuft (Gegenprobe rot). Synthetik: 48 x 48 Zellen a 2 m, See (Spiegel 20 m) mit Rinne zu einer Kante; Absturz 2,4 / 2,6 m (1 Zelle, 50 Grad),
+## 3,5 m ueber 3 Zellen (30 Grad, unter 4 m: keiner), 4,2 m ueber 3 Zellen (35 Grad, hoher Fall: einer).
+## Regel nach Ticket-Korrektur 07.12.: (>= 2,5 m und >= 40 Grad) oder (>= 4 m und >= 25 Grad). Modus "tabelle": fuenf steilste Ueberlaeufe je Seed.
+## Nicht gemessen: Optik (Streifen, Scroll in +Y) und "Sturz ins Becken wie ins Wasser" (Bestand der Spielerphysik).
 
 const SEEDS := ["1337", "42", "9001"]
 const MIN_DROP := 2.5
 const MAX_GAP := 0.3
 const LEN_TOL := 0.05
 const MIN_ANGLE := 40.0
+const HIGH_DROP := 4.0
+const HIGH_ANGLE := 25.0
 
 var fails := 0
 var w: Node
@@ -50,6 +52,9 @@ func _initialize() -> void:
 		dummy = mode
 	if mode == "zeit":
 		await time_mode()
+	elif mode == "tabelle":
+		for sd in SEEDS:
+			await table(sd)
 	else:
 		synthetic()
 		for sd in SEEDS:
@@ -61,7 +66,7 @@ func _initialize() -> void:
 # ------------------------------------------------------------------ Orakel aus dem Gelaende
 
 ## Ueberlaufkandidaten je See: [{lake, level, cell, drop, angle}] (drop/angle innerhalb von 3 Zellen hinter der Ueberlaufkante).
-static func oracle(lm: LakeMap, hs: PackedFloat32Array, cell: float, region := PackedInt32Array()) -> Array:
+static func oracle(lm: LakeMap, hs: PackedFloat32Array, cell: float, region := PackedInt32Array(), sea := -INF) -> Array:
 	var out := []
 	var n := lm.n
 	region.resize(n * n)
@@ -100,7 +105,9 @@ static func oracle(lm: LakeMap, hs: PackedFloat32Array, cell: float, region := P
 					var qj := j + d.y * k
 					if qi < 0 or qj < 0 or qi >= n or qj >= n:
 						break
-					var dd := level - hs[qj * n + qi]
+					var qq := qj * n + qi
+					var surf := float(lm.lakes[lm.lake_id[qq]]["level"]) if lm.lake_id[qq] >= 0 else maxf(hs[qq], sea)   # Wasser oder Gelaende
+					var dd := level - surf
 					if dd > drop:
 						drop = dd
 						kmax = k
@@ -108,10 +115,14 @@ static func oracle(lm: LakeMap, hs: PackedFloat32Array, cell: float, region := P
 				out.append({"lake": id, "level": level, "cell": c, "dir": d, "k": kmax, "drop": drop, "angle": ang})
 	return out
 
+## Regel nach der Ticket-Korrektur 07.12.: (>= 2,5 m und >= 40 Grad) oder (>= 4,0 m und >= 25 Grad).
+static func qualifies(c: Dictionary) -> bool:
+	return (c["drop"] >= MIN_DROP and c["angle"] >= MIN_ANGLE) or (c["drop"] >= HIGH_DROP and c["angle"] >= HIGH_ANGLE)
+
 static func oracle_count(cands: Array) -> int:
 	var per := {}
 	for c: Dictionary in cands:
-		if c["drop"] >= MIN_DROP and c["angle"] >= MIN_ANGLE:
+		if qualifies(c):
 			per[c["lake"]] = mini(int(per.get(c["lake"], 0)) + 1, 2)
 	var n := 0
 	for k in per:
@@ -139,7 +150,9 @@ func synth_heights(n: int, drop: float, ramp_cells: int) -> PackedFloat32Array:
 	return hs
 
 func synthetic() -> void:
-	var cases := [[2.4, 1, 0], [2.6, 1, 1], [4.0, 3, 0]]   # Absturz m, Zellen fuer den Absturz, erwartete Wasserfaelle
+	# Absturz m, Zellen fuer den Absturz, erwartete Wasserfaelle: 2,4/2,6 m steil (50 Grad); 3,5 m ueber 3 Zellen (30 Grad, unter 4 m: keiner);
+	# 4,2 m ueber 3 Zellen (35 Grad, hoher Fall ab 25 Grad: einer)
+	var cases := [[2.4, 1, 0], [2.6, 1, 1], [3.5, 3, 0], [4.2, 3, 1]]
 	for cs in cases:
 		var n := 48
 		var hs := synth_heights(n, cs[0], cs[1])
@@ -312,12 +325,12 @@ func world_part(sd: String, old: bool) -> void:
 	var f: HeightField = w.terrain
 	print("INFO %s: islands '%s', %d Seen" % [tag, str(w.config.islands), f.lake_map.lakes.size()])
 	var region := PackedInt32Array()
-	var orc := oracle(f.lake_map, f.heights, f.cell, region)
+	var orc := oracle(f.lake_map, f.heights, f.cell, region, f.water_level)
 	var shown := []
 	for c: Dictionary in orc:
 		if c["drop"] >= 2.0:
 			shown.append("See %d %.1f m %.0f Grad" % [c["lake"], c["drop"], c["angle"]])
-	print("METRIC orakel %s: %d Kandidaten (>= 2,5 m und >= 40 Grad, hoechstens 2 je See); Ueberlaeufe >= 2 m: %s" % [tag, oracle_count(orc), ", ".join(shown)])
+	print("METRIC orakel %s: %d Kandidaten (>= 2,5 m und >= 40 Grad oder >= 4 m und >= 25 Grad, hoechstens 2 je See); Ueberlaeufe >= 2 m: %s" % [tag, oracle_count(orc), ", ".join(shown)])
 	if dummy != "":
 		add_dummies(f, orc)
 	var roots := []
@@ -375,7 +388,7 @@ func add_dummies(f: HeightField, orc: Array) -> void:
 	var used := {}
 	orc.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["drop"] > b["drop"])
 	for c: Dictionary in orc:
-		if c["drop"] < MIN_DROP or c["angle"] < MIN_ANGLE or int(used.get(c["lake"], 0)) >= 2:
+		if not qualifies(c) or int(used.get(c["lake"], 0)) >= 2:
 			continue
 		used[c["lake"]] = int(used.get(c["lake"], 0)) + 1
 		var d: Vector2i = c["dir"]
@@ -504,6 +517,29 @@ func walk_part(parts: Array, roots: Array, region: PackedInt32Array) -> void:
 		print("INFO Tuempel: an diesem Wasserfall kein Wasser tiefer als %.1f m (Sohle ueber dem Wasserstand, Tuempel nicht verlangt)" % PlayerController.SWIM_DEPTH)
 	pl.set_physics_process(false)
 
+## Tabelle der fuenf steilsten Ueberlaeufe je Seed (je See und Richtung nur der steilste Ueberlauf), Markdown.
+func table(sd: String) -> void:
+	w = await make_world(sd, false)
+	if w == null:
+		return
+	var f: HeightField = w.terrain
+	var orc := oracle(f.lake_map, f.heights, f.cell, PackedInt32Array(), f.water_level)
+	orc.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["angle"] > b["angle"] or (a["angle"] == b["angle"] and a["drop"] > b["drop"]))
+	var seen := {}
+	var rows := 0
+	print("TABELLE Seed %s" % sd)
+	print("TABELLE | See | Spiegel m | Absturz m | Neigung Grad | Regel 2,5 m/40 Grad | Regel 4 m/25 Grad |")
+	for c: Dictionary in orc:
+		var key := "%d" % c["lake"]
+		if seen.has(key) or rows >= 5:
+			continue
+		seen[key] = true
+		rows += 1
+		var a: bool = c["drop"] >= MIN_DROP and c["angle"] >= MIN_ANGLE
+		var b2: bool = c["drop"] >= HIGH_DROP and c["angle"] >= HIGH_ANGLE
+		print("TABELLE | %d | %.1f | %.2f | %.1f | %s | %s |" % [c["lake"], c["level"], c["drop"], c["angle"], "ja" if a else "nein", "ja" if b2 else "nein"])
+	await drop_world()
+
 # ------------------------------------------------------------------ Bildzeit
 
 ## Blick auf den steilsten Ueberlauf (Orakel, gibt es in jedem Stand) aus 25 m, Median ueber 60 Bilder.
@@ -513,7 +549,7 @@ func time_mode() -> void:
 		check("Bildzeit: Welt gebaut", false)
 		return
 	var f: HeightField = w.terrain
-	var orc := oracle(f.lake_map, f.heights, f.cell)
+	var orc := oracle(f.lake_map, f.heights, f.cell, PackedInt32Array(), f.water_level)
 	orc.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["drop"] > b["drop"])
 	var n := f.lake_map.n
 	var c: int = orc[0]["cell"]

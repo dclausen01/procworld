@@ -19,11 +19,125 @@ var lake_id := PackedInt32Array()
 ## Je See: {level: float, cells: PackedInt32Array, area: float}
 var lakes: Array[Dictionary] = []
 
-func compute(heights: PackedFloat32Array, size: int, cell_m: float, water_level: float) -> void:
+## T351: Wasserfaelle, rein aus dem Gelaende abgeleitet (nichts im Spielstand). Je Eintrag (Weltkoordinaten des Hoehenfelds, m):
+##   lake: int        See, aus dem das Wasser faellt
+##   cell: int        Ueberlaufzelle (Gitterindex j*n+i) am Rand der Fuellflaeche des Sees
+##   dir: Vector2i    Richtung des Abflusses (Gitter)
+##   top: float       Oberkante = Seespiegel (level)
+##   bottom: float    Sohle = Wasser- oder Gelaendehoehe am Fuss (Gitterwert; das Netz nimmt die Hoehenfeld-Abfrage)
+##   drop: float      top - bottom (m)
+##   angle: float     steilste Neigung innerhalb von FALL_CELLS Zellen (Grad)
+##   edge: Vector2    Oberkante (x, z): Mitte der Kante zwischen Ueberlaufzelle und tieferem Nachbarn
+##   foot: Vector2    Fuss (x, z): Mitte der Zelle mit dem groessten Hoehenunterschied
+## Regel (Ticket T351, Korrektur 07.12.): Absturz >= 2,5 m und Neigung >= 40 Grad ODER Absturz >= 4 m und Neigung >= 25 Grad, gemessen innerhalb von
+## FALL_CELLS Zellen hinter dem Ueberlauf. Hoechstens FALL_MAX je See (die tiefsten), mindestens FALL_SPACING Zellen voneinander entfernt.
+const FALL_CELLS := 3
+const FALL_DROP := 2.5
+const FALL_ANGLE := 40.0
+const FALL_DROP_HIGH := 4.0
+const FALL_ANGLE_HIGH := 25.0
+const FALL_MAX := 2
+const FALL_SPACING := 3
+var falls: Array[Dictionary] = []
+var water_level := 0.0
+
+func compute(heights: PackedFloat32Array, size: int, cell_m: float, water_level_m: float) -> void:
 	n = size
 	cell = cell_m
-	_fill(heights, water_level)
-	_label(heights, water_level)
+	water_level = water_level_m
+	_fill(heights, water_level_m)
+	_label(heights, water_level_m)
+	_find_falls(heights)
+
+## Wasser- oder Gelaendehoehe einer Zelle: Seespiegel in Seen, sonst Gelaende, mindestens der Meeresspiegel.
+func surface_of(idx: int, heights: PackedFloat32Array) -> float:
+	var id := lake_id[idx]
+	if id >= 0:
+		return float(lakes[id]["level"])
+	return maxf(heights[idx], water_level)
+
+static func is_fall(drop: float, angle: float) -> bool:
+	return (drop >= FALL_DROP and angle >= FALL_ANGLE) or (drop >= FALL_DROP_HIGH and angle >= FALL_ANGLE_HIGH)
+
+## Alle Ueberlaeufe aller Seen (auch die zu flachen): [{lake, cell, dir, k, top, bottom, drop, angle}]. Fuellflaeche = Seezellen plus angrenzende
+## Zellen mit filled == level (flacher Uferrand bis zur Schwelle); Ueberlauf = Zelle der Fuellflaeche mit einem tieferen Nachbarn.
+func overflows(heights: PackedFloat32Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for id in lakes.size():
+		var level: float = lakes[id]["level"]
+		var seen := {}
+		var stack: Array = Array(lakes[id]["cells"])
+		for c in stack:
+			seen[c] = true
+		while not stack.is_empty():
+			var c: int = stack.pop_back()
+			var i := c % n
+			var j := c / n
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var ni := i + d.x
+				var nj := j + d.y
+				if ni < 0 or nj < 0 or ni >= n or nj >= n:
+					continue
+				var q := nj * n + ni
+				if seen.has(q):
+					continue
+				if absf(filled[q] - level) < 0.001:
+					seen[q] = true
+					stack.append(q)
+					continue
+				if filled[q] > level:
+					continue
+				var drop := 0.0
+				var ang := 0.0
+				var kmax := 1
+				var bottom := level
+				for k in range(1, FALL_CELLS + 1):
+					var qi := i + d.x * k
+					var qj := j + d.y * k
+					if qi < 0 or qj < 0 or qi >= n or qj >= n:
+						break
+					var dd := level - surface_of(qj * n + qi, heights)
+					if dd > drop:
+						drop = dd
+						kmax = k
+						bottom = level - dd
+					ang = maxf(ang, rad_to_deg(atan2(dd, k * cell)))
+				out.append({"lake": id, "cell": c, "dir": d, "k": kmax, "top": level, "bottom": bottom, "drop": drop, "angle": ang})
+	return out
+
+func _find_falls(heights: PackedFloat32Array) -> void:
+	falls.clear()
+	var by_lake := {}
+	for o in overflows(heights):
+		if is_fall(o["drop"], o["angle"]):
+			if not by_lake.has(o["lake"]):
+				by_lake[o["lake"]] = []
+			(by_lake[o["lake"]] as Array).append(o)
+	var ids := by_lake.keys()
+	ids.sort()
+	for id: int in ids:
+		var cands: Array = by_lake[id]
+		cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["drop"] > b["drop"] or (a["drop"] == b["drop"] and a["cell"] < b["cell"]))
+		var chosen: Array[Dictionary] = []
+		for o: Dictionary in cands:
+			if chosen.size() >= FALL_MAX:
+				break
+			var ci: int = o["cell"]
+			var far := true
+			for c2: Dictionary in chosen:
+				var cj: int = c2["cell"]
+				if absi(ci % n - cj % n) + absi(ci / n - cj / n) < FALL_SPACING:
+					far = false
+			if not far:
+				continue
+			chosen.append(o)
+			var d: Vector2i = o["dir"]
+			var k: int = o["k"]
+			var i := ci % n
+			var j := ci / n
+			o["edge"] = Vector2((i + d.x * 0.5 - n * 0.5) * cell, (j + d.y * 0.5 - n * 0.5) * cell)
+			o["foot"] = Vector2((i + d.x * k - n * 0.5) * cell, (j + d.y * k - n * 0.5) * cell)
+			falls.append(o)
 
 ## Priority-Flood mit Binär-Heap über (Höhe, Index).
 func _fill(heights: PackedFloat32Array, water_level: float) -> void:

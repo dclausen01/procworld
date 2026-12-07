@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# T351: Wasserfaelle im Gelaende. Reine Abnahme-Pruefung (Spielcode kommt mit dem Ticket). Exit 1 bei FAIL.
-# Aufruf: tools/waterfall_check.sh [welt|zeit|all|attrappe|attrappe_kollision]   (Vorgabe all)
+# T351: Wasserfaelle im Gelaende. Exit 1 bei FAIL.
+# Aufruf: tools/waterfall_check.sh [welt|zeit|all|tabelle|attrappe|attrappe_kollision]   (Vorgabe all)
+#   tabelle: die fuenf steilsten Ueberlaeufe je Seed (Markdown), Grundlage der Regel im Ticket.
 #   attrappe / attrappe_kollision: Selbsttest der Pruefung mit eingesetzten Baendern an den Gelaende-Kandidaten (ohne/mit Kollision); kein Teil von all.
 #   welt: Synthetik (2,4 m = keiner, 2,6 m = einer, flach = keiner), Seeds 1337/42/9001 + alte Welt, Anschluss, Bandlaenge, Begehbarkeit;
 #         zweimal gestartet, Zeilen "METRIC lage" muessen gleich sein (Determinismus).
-#   zeit: Bildzeit-Median Blick auf den steilsten Ueberlauf, Referenzstand WATERFALL_REF (Vorgabe c8f06a1 = master vor T351) gegen jetzt, <= +5 %.
+#   zeit: Bildzeit-Median Blick auf den steilsten Ueberlauf, Referenzstand WATERFALL_REF (Vorgabe 56d8502 = master vor dem Bau von T351) gegen jetzt, <= +5 %.
 set -uo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export GODOT_SILENCE_ROOT_WARNING=1 VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}"
@@ -24,6 +25,9 @@ gd_part() {  # $1 Modus; zaehlt die FAIL-Zeilen des Laufs in fails
   local n; n=$(printf '%s\n' "$a" | sed -n 's/^RESULT fails=\([0-9]*\).*/\1/p' | tail -1)
   if [ -z "$n" ]; then echo "CHECK Lauf $1 vollstaendig FAIL (kein RESULT, Exit $rc)"; fails=$((fails+1)); else fails=$((fails+n)); fi
 }
+if [ "$mode" = tabelle ]; then
+  run . tabelle | grep -E "TABELLE|SCRIPT ERROR" | sed 's/^TABELLE //'; exit 0
+fi
 if [ "$mode" = attrappe ] || [ "$mode" = attrappe_kollision ]; then
   gd_part "$mode"
 fi
@@ -40,7 +44,7 @@ if [ "$mode" = all ] || [ "$mode" = welt ]; then
   fi
 fi
 if [ "$mode" = all ] || [ "$mode" = zeit ]; then
-  REF=${WATERFALL_REF:-c8f06a1}
+  REF=${WATERFALL_REF:-56d8502}
   if git worktree add --detach "$D.ref" "$REF" >/dev/null 2>&1; then
     cp tools/waterfall_check.gd "$D.ref/tools/"
     godot --headless --path "$D.ref" --import >/dev/null 2>&1 || true
