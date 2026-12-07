@@ -11925,3 +11925,38 @@ ueber den Starter startet, nicht beim Doppelklick auf die `.exe`.
   Ablauf, Bundle-Pfad wird korrekt neu gestartet (im Test als Trockenlauf mit Attrappe).
 - Kein `SCRIPT ERROR`, kein Traceback; Bildzeit unveraendert (Pruefung laeuft vor dem Spielstart).
 - Gegenprobe am Stand 2925: Pruefung rot (dort bleibt `.new` liegen).
+
+
+## T350 — Startbildschirm und Welt anlegen (07.12.2026)
+
+Dennis: Startbildschirm huebscher und nutzerfreundlicher, **inklusive der Option, neue Welten im
+Hub oder im Einzelspieler-Modus anzulegen**. Umsetzung durch den externen Agenten, Abnahme hier.
+
+**Soll (Aussehen ist frei, die Regeln unten sind es nicht):**
+- Startbildschirm mit klarer Gliederung: **Weiterspielen** (letzter Stand), **Welt waehlen**,
+  **Neue Welt**, **Optionen**, **Beenden**; Tastatur und Maus bedienbar, Fokus sichtbar,
+  ESC fuehrt eine Ebene zurueck, kein toter Zustand.
+- **Einzelspieler:** neue Welt lokal anlegen (Name, Seed optional, Weltform/Inseln wie im Spiel
+  vorhanden), Spielstand im ueblichen `user://`-Ablageort, keine Netzverbindung noetig.
+- **Hub:** Welt **auf dem Hub** anlegen — der Client fragt an, **der Hub legt an** (Datei, Passwort,
+  Rechte). Kein Client schreibt Weltdateien direkt. Nach dem Anlegen erscheint die Welt in der
+  Auswahlliste und ist mit dem gesetzten Passwort fuer Mitspieler erreichbar.
+- Weltname: **3–24 Zeichen**, nur Buchstaben, Ziffern, Leerzeichen, `-` und `_`; keine Pfadtrenner,
+  keine Punkte am Anfang; Namen werden **case-insensitiv** auf Dubletten geprueft.
+- Passwort beim Anlegen: mindestens **6 Zeichen**, Bestaetigungsfeld, niemals im Log oder im Repo.
+- Anzahl Welten je Hub begrenzt (Vorgabe **8**), Ueberschreiten gibt eine klare Meldung statt Fehler.
+- Ein Fehlschlag (Hub nicht erreichbar, Name vergeben, Rechte fehlen) aendert **nichts** und sagt,
+  was zu tun ist; die Auswahlliste bleibt wie vorher.
+
+**Abnahme** `tools/start_screen_check.gd` + `tools/hub_world_create_check.py`:
+- Bedienung: jeder Punkt per Tastatur erreichbar, Fokus sichtbar, ESC-Verhalten wie oben
+  (gemessen ueber `Input.parse_input_event`, echte Frames, 1–2 s nach dem Ausloeser weiterspielen).
+- Einzelspieler: angelegte Welt startet, Spielstand liegt im ueblichen Ordner, zweiter Start
+  bietet sie unter "Weiterspielen" an.
+- Hub: Welt anlegen → Datei auf dem Hub vorhanden, Passwort greift (zweiter Client kommt rein,
+  falsches Passwort wird abgelehnt), Welt erscheint **ohne Neustart** in der Liste.
+- Grenzfaelle: `../boese` abgelehnt, 2 und 25 Zeichen abgelehnt, `Testwelt`/`testwelt` als Dublette
+  erkannt, 9. Welt abgelehnt, Hub offline → Meldung und unveraenderte Liste.
+- Keine Passwoerter in Logs, `.env` unangetastet, `mainwelt`/`testwelt`/`klasse2`/`klasse3` nach
+  allen Tests unveraendert (Module und Kreaturen wie vorher).
+- Gegenprobe am Stand 2925/Server 5015ffc: rot (dort gibt es das Anlegen nicht).
