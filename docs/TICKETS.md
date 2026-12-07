@@ -11962,6 +11962,130 @@ Hub oder im Einzelspieler-Modus anzulegen**. Umsetzung durch den externen Agente
 - Gegenprobe am Stand 2925/Server 5015ffc: rot (dort gibt es das Anlegen nicht).
 
 
+## T351 — Wasserfaelle im Gelaende (07.12.2026)
+
+Dennis: "**Koennten wir auch Wasserfaelle zum Gelaende hinzunehmen?**"
+
+**Bestand, auf dem das aufsetzt:** `scripts/lake_map.gd` rechnet die Hydrologie schon richtig —
+Priority-Flood fuellt Senken, jeder See hat `{level, cells, area}` (MIN_DEPTH 0.4 m,
+MIN_AREA_M2 150 m²). Was fehlt: der **Abfluss an der See-Kante**. Wo ein See ueber seine
+Ueberlaufschwelle in einen steilen Abhang entwaessert, muss das Wasser sichtbar **fallen**.
+
+**Soll:**
+- Je See den **Ueberlaufpunkt** bestimmen (Zelle mit `filled == level`, Nachbar tiefer). Faellt das
+  Gelaende dort innerhalb von 3 Zellen um **>= 2.5 m**, entsteht ein **Wasserfall**.
+- Geometrie: senkrechtes Wasserband vom Rand (See-Oberflaeche) bis zur Sohle, **bündig** an die
+  See-Oberflaeche angeschlossen (keine Luecke, kein Ueberstand), unten eine **Gischtflaeche**
+  (Ring, 0.6–1.2 m) und ein kleiner Tümpel-Anschluss, wenn die Sohle unter dem Wasserstand liegt.
+- Kein Wasserfall, wo der Absturz **< 2.5 m** ist oder die Neigung flacher als 40° (dort bleibt es
+  beim normalen Ufer). Kein Wasserfall mitten im Meer.
+- Optik passend zum Rest: **keine** glatte Plastikflaeche — eine leichte Streifen-/Rauschstruktur
+  (wie die Kreaturen-Oberflaeche aus T342, ohne Zeitabhaengigkeit) und eine Bewegung **nur in der
+  Textur** (Scroll in +Y), keine Physik, damit es kein Ticken kostet.
+- Begehbar: Der Wasserfall ist **kein Hindernis** (keine Kollision), man kann hindurchlaufen und
+  unten im Tümpel schwimmen. Sturz ins Becken wird wie ein Sturz ins Wasser behandelt.
+- **Deterministisch aus dem Gelände**: gleicher Seed → dieselben Wasserfaelle, nichts im Spielstand
+  gespeichert (reine Ableitung), damit alte Welten automatisch welche bekommen.
+- Hoechstens **2 Wasserfaelle je See** (die beiden tiefsten Ueberlaeufe), damit ein See mit
+  zerklueftetem Rand nicht 20 Baender erzeugt.
+
+**Abnahme** `tools/waterfall_check.gd` (Synthetik + echte Welt, Seeds 1337, 42, 9001):
+- Zaehlung: je Welt **>= 1** Wasserfall, keiner mit Absturz < 2.5 m (Grenzfall 2.4 m = keiner,
+  2.6 m = einer), keiner im Meer.
+- Anschluss: Luecke zwischen See-Oberflaeche und Oberkante des Bandes **<= 0.3 m**; Bandlänge
+  passt zur Absturzhöhe (± 5 %).
+- Begehbarkeit: Spieler laeuft durch das Band (keine Kollision, gemessen ueber echte
+  Physikschritte), steht im Tümpel und schwimmt.
+- Determinismus: zwei Laeufe gleicher Seed → gleiche Anzahl und Positionen (± 0.001 m).
+- Bildzeit-Median steigt um **<= 5 %**; alte Welt (gen ohne islands) bekommt ebenfalls Wasserfaelle.
+- Gegenprobe am Stand 2925: rot (keine Wasserfaelle vorhanden).
+
+
+## T352 — Eintopf nur am Kamin kochen (07.12.2026)
+
+Dennis: "**Wir koennten 'Eintopf kochen' an den Kamin binden, finde ich.**"
+
+**Bestand (aus der Quelle):** `scripts/water.gd` fuehrt die Verarbeitung — Eintopf kostet
+`water 1, mushroom 1, honey 1` und entsteht **an jeder Stelle** ueber das Verarbeiten-Fenster.
+Wasser muss schon am Brunnen/an der Zisterne geholt werden (`SOURCES`, `SOURCE_R 2.6`), der
+Eintopf selbst braucht aber nichts. Der **Kamin** existiert als Modul (`fireplace`, 6 Stein,
+Freischaltung Zimmermannsplan, `FLUE_ID` in `builder.gd`) und hat `emit` (Feuer/Rauch).
+
+**Soll:**
+- **Kochen nur am Kamin**: Das Rezept Eintopf ist nur angeboten, wenn ein **fertig gebauter
+  Kamin oder ein Lagerfeuer** hoechstens **2.6 m** entfernt ist (gleiche Reichweite wie der
+  Brunnen). Sonst steht im Verarbeiten-Fenster der Hinweis "Kochen braucht einen Kamin" statt
+  des Rezepts — kein stilles Ausblenden, damit man den Grund sieht.
+- **Es dauert**: **8 s** Kochzeit mit sichtbarem Fortschritt am Kamin (Ring oder Balken), nicht
+  sofort fertig. Waehrend des Kochens darf man sich bewegen, aber **> 2.6 m weg oder Schaden
+  oder Kamin zerstört** bricht ab; eingesetzte Zutaten kommen **zurueck** (keine stille
+  Vernichtung), Meldung nennt den Grund.
+- **Feuer muss brennen**: ein erloschener/nasser Kamin kocht nicht (Meldung "Feuer ist aus").
+  Kamin im Regen: bleibt an (er ist ueberdacht) — nur wenn er ohne Dach und bei Regen steht,
+  brennt er nicht (bestehende Regen-/Dachlogik nutzen, keine neue Regel erfinden).
+- Zutaten werden **beim Start** entnommen, Ergebnis **am Ende** ausgegeben; bei Abbruch zurueck.
+- Mehrere Spieler koennen am selben Kamin kochen (jeder seinen eigenen Topf, kein gemeinsamer
+  Fortschritt, keine Verdopplung).
+- Der Rohverzehr/Zubereitung von Wasser bleibt, wie er ist; nur **Eintopf** wird gebunden.
+
+**Abnahme** `tools/stew_cooking_check.gd`:
+- Ohne Kamin in 2.6 m: Rezept nicht kochbar, Hinweis sichtbar, Zutaten unveraendert.
+- Grenzfall: Kamin bei **2,5 m** kochbar, bei **2,7 m** nicht.
+- Kochzeit: Ergebnis nach **8 s ± 0,5 s**, Fortschritt sichtbar, Inventar vorher 3 Zutaten →
+  nachher je -1 und `stew` +1.
+- Abbruch: nach 4 s weglaufen → kein Eintopf, Zutaten wieder da (je +1), Meldung nennt Grund;
+  Schaden waehrend des Kochens bricht ebenfalls ab.
+- Zwei Spieler am selben Kamin: zwei Fortschritte unabhaengig, am Ende **zwei** Eintopf.
+- Kalter Kamin: Meldung "Feuer ist aus", nichts verbraucht.
+- Gegenprobe am Stand 2925: rot (dort entsteht Eintopf ueberall).
+
+
+## T353 — Lagerfeuer (Holz + Schiesspulver) und mitnehmbarer Topf (07.12.2026)
+
+Dennis: "**Wir koennten die Faehigkeit, Lagerfeuer mit Holz und Schiesspulver zu machen hinzufuegen
+und dann den Topf mitnehmen.**"
+
+**Bestand (aus der Quelle, wichtig):** Es gibt **kein** Schiesspulver, **keinen** Schwefel und
+**keine** Kohle im Spiel — die Idee aus T241 (Explosivpfeile aus Schwefel + Kohle + Faser) ist
+bisher nur notiert, nicht gebaut. Es gibt auch **keinen Topf**; Eintopf entsteht heute direkt im
+Verarbeiten-Fenster (T352 bindet ihn an den Kamin). Ein Kamin ist ein **festes Modul** (6 Stein,
+Freischaltung Zimmermannsplan) mit `emit` (Feuer/Rauch) und Waermequelle.
+
+**Soll — in dieser Reihenfolge aufeinander aufbauend:**
+1. **Neue Rohstoffe aus Steinen**, deterministisch und selten: beim Ernten eines Steins
+   **Schwefel** (Vorgabe **6 %**) und **Kohle** (Vorgabe **9 %**) zusaetzlich; nichts anderes
+   aendert sich (Steinmenge bleibt). Beide sind normale Gueter mit Anzeigenamen.
+2. **Schiesspulver**: Rezept `schwefel 1 + kohle 1 -> schiesspulver 1` am Verarbeiten-Fenster,
+   ueberall moeglich (es ist nur Mischen, kein Feuer).
+3. **Lagerfeuer**: Rezept `holz 3 + schiesspulver 1 -> lagerfeuer 1`; wird **als Modul platziert**
+   (flach auf den Boden, keine Auflage auf Waenden noetig) und **brennt 10 Minuten Spielzeit**
+   (Vorgabe), danach bleibt ein Aschehaufen (kein Modul mehr, kein Licht).
+   Es leuchtet und waermt wie der Kamin (Radius/Grad nicht neu erfinden, dieselben Werte nutzen),
+   raucht, und **brennt auch im Freien** (anders als ein Kamin unter Dach, aber ohne Dachlogik:
+   Regen loescht es **nicht**, sonst waere es unbrauchbar).
+4. **Topf mitnehmen**: neues Gut `topf` (Rezept `lehm 2 + stein 1 -> topf 1`), das im Gepaeck
+   liegt und **am Kamin oder Lagerfeuer abgestellt** wird (Taste wie beim Setzen ueblicher Module).
+   Am abgestellten Topf kocht T352 (Kochzeit 8 s), Zutaten kommen hinein; **der Topf nimmt
+   fertigen Eintopf auf** und kann **wieder aufgenommen** werden — mit Inhalt, ohne Verlust.
+   Ein Topf fasst **3 Eintopf** (Vorgabe); voller Topf nimmt keinen weiteren auf (Meldung).
+5. T352 bleibt gueltig: kochen nur an Kamin **oder Lagerfeuer**, Reichweite 2.6 m. Ohne Topf kein
+   Eintopf (das ersetzt den bisherigen freien Weg) — Verzehr vorhandener Eintopf-Reste bleibt.
+
+**Abnahme** `tools/campfire_check.gd` + `tools/pot_check.gd`:
+- Drops: 1000 Steine mit Seed 1337 → Schwefel **6 % ± 1,5**, Kohle **9 % ± 1,5**, Steinertrag
+  unveraendert gegenueber 2925; zwei Laeufe gleicher Seed identisch.
+- Lagerfeuer: platziert, brennt **10 min ± 10 s**, Licht/ Waerme im Kamin-Radius, danach Asche
+  und kein Licht; Regen loescht es nicht (Grenzfall Regen 60 s: brennt weiter).
+- Topf: abgestellt am Feuer, 3 Eintopf gekocht (je 8 s), 4. Versuch abgelehnt mit Meldung;
+  aufgenommen → Inventar +1 Topf mit 3 Inhalt, am neuen Feuer wieder 3 verfuegbar.
+- Ohne Topf: Kochen bietet keinen Eintopf an, Zutaten unveraendert.
+- Koop: Lagerfeuer und Topf sind **hub-autoritativ** (Position und Zustand wie Module), Inhalt des
+  Topfes bleibt lokal beim Besitzer; zwei Spieler am selben Feuer kochen unabhaengig.
+- Kein `SCRIPT ERROR`, Bildzeit + **<= 5 %**, Gegenprobe am Stand 2925 rot (nichts davon vorhanden).
+
+**Nicht Teil dieses Tickets:** Explosivpfeile (T241). Das Schiesspulver ist hier nur Zuender und
+wird **nicht** als Sprengstoff verwendet — erst wenn T241 drankommt, mit eigener Abnahme.
+
 ### T350 — erledigt (07.12.2026, Claude-Projekt-Thread, Branch `claude/project-thread-lt5lex`, Hub `c188872`)
 **Umsetzung Client:** neuer Startbildschirm `ui/start_screen.gd` (`StartScreen`) mit gemaltem Hintergrund `ui/start_backdrop.gd`
 (Morgenhimmel, runde Wolken, Inseln im Dunst, Segelboot, runde Bäume; nur `_draw`, keine Texturen). Eine Tafel, eine Seite zur Zeit:
