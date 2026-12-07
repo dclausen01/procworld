@@ -11822,6 +11822,16 @@ Soll:
   Gesamt-Zeile setzt alle vier.
 - `form_style` aus alten Spielerdateien (Zahl) gilt weiter als Vorgabe fuer alle vier.
 
+**Ist-Werte (gemessen am Stand 9c19de1 = master vor T346, Skript `tools/form_ist.gd` im Referenzbaum, vor der Umsetzung der Pruefung):**
+
+| Stufe (ein globaler Wert) | Baum 0 / 1 | Fels 0 / 1 | Busch 0 / 1 | Waechter | Wolf | Pony-Koerper | Reh |
+|---|---|---|---|---|---|---|---|
+| 0 Kloetzchen | 56 / 66 | 42 / 30 | 48 / 36 | 156 | 168 | 180 | 312 |
+| 1 Mittel | 116 / 128 | 28 / 28 | 36 / 36 | 1072 | 452 | 696 | 984 |
+| 2 Glatt | 224 / 324 | 48 / 48 | 80 / 80 | 1404 | 1128 | 1620 | 984 |
+
+Wirkung heute: **ein** Wert (`FormStyle.level`, Schluessel `form_style`) steuert Baeume, Steine, Buesche, Tiere, Gegner, Ponys und Spielerfiguren gemeinsam (Baum 224 -> 56 Dreiecke beim Umschalten 2 -> 0, alles andere zieht mit). Getrennte Werte gibt es nicht. F1 hat eine Zeile (`FormStyleOption`, 3 Eintraege). Alte Datei: Zahl 0..2, ausserhalb wird geklemmt (7 -> 2), Text -> Vorgabe 1.
+
 Abnahme `tools/form_style_per_kind_check.gd`:
 - Jede der vier Arten folgt **nur** ihrer eigenen Stufe (Dreiecks- und Normalen-Zahl je Art
   geprueft, wie in T341), Nachbarschaften unbeeinflusst (Baumwechsel aendert Buesche nicht).
@@ -12133,3 +12143,31 @@ dazu „String formatting error" in `creatures.gd:2883`): beim Merge T306/T342 g
 mit dem Fix ROT (1): nur noch „Spielerfigur 40 m: Randabfall 0,00 %" — steht am Stand 2925 genauso, nicht Teil von T350.
 **Für Dennis/Hermes:** Auf dem echten Hub `PW_CREATE_PW=<anlege-passwort>` in die `.env` (sonst ist Anlegen gesperrt, mit Meldung).
 Die Weltliste ist vor dem Login abrufbar (nur Namen); wer das nicht will, sagt Bescheid.
+## T346 — erledigt (07.12.2026)
+
+Formstufe je Objektart. Prüfung: `tools/form_style_per_kind_check.sh` (Teile geometry, world, probe, images, time) rc=0; Gegenprobe im Stand 2924/master (9c19de1) rot.
+
+**Umsetzung:** `FormStyle.of(kind)` liefert die Stufe je Art (`trees`, `creatures`, `rocks`, `bushes`; Standard 2/1/2/0). `FormStyle.level` bleibt als Vorgabe (Schluessel `form_style`, "Alle auf ..."). Eigene Schluessel `form_trees`, `form_creatures`, `form_rocks`, `form_bushes` in der Spieler-Datei. Aufloesung je Art: eigener Wert, sonst die alte Gesamtzahl `form_style`, sonst Standard; ein kaputter eigener Wert (Text, 9, 1.5, null, Liste) faellt auf den Standard der Art, eine kaputte Gesamtzahl wird ignoriert. Die Stufen liegen in einem `PackedInt32Array` (kein Dictionary: Segment-Threads lesen waehrend der Hauptprozess umstellt). Baeume (Stamm, Krone) lesen `trees`, Felsen `rocks`, Buesche `bushes`, alle Kaesten und Facettenraster (Tiere, Gegner, Ponys, Spielerfiguren, T342-Oberflaeche) `creatures`. `Vegetation.apply_form_style(only)` baut nur die Netze der gewaehlten Arten neu, `World.set_form_kind` stellt eine Art um und sichert sie, `World.set_form_style` setzt alle vier. F1 > Grafik: vier Zeilen plus "Alle Formen auf ...".
+
+**Messwerte:**
+
+| Pruefung | neu | Stand 2924 (9c19de1) |
+|---|---|---|
+| Netze je Art, 7 Kombinationen (u. a. Baeume 2 + Buesche 0, Baeume 0 / Tiere 2 / Steine 1 / Buesche 1) | jede Art = Tabelle der gemeinsamen Stufe (Dreiecke und geglaettete Normalen) | nicht ausfuehrbar (kein `of`) |
+| Datei mit den vier Werten laden: Baum 224, Fels 48, Busch 48 Dreiecke | 3 von 3 OK | **3 FAIL** (116 / 28 / 36) |
+| Welt, F1-Zeilen: je Art 12 Einzelschritte, eigene Netze sofort, andere Arten gleiches Netzobjekt | 12 von 12 OK | – |
+| Bildabweichung je Art zum Referenzbild der gemeinsamen Stufe (Mittel ueber Maske der Art) | Baeume 0,00 / 1,10 %, Tiere 0,05 / 0,00 %, Steine 0,30 / 0,10 %, Buesche 0,83 / 0,02 % (Grenze 2 %) | Baeume 8,3 %, Steine 12,0 %, Buesche 14,3 % (Tiere 0,0 %: Standard 1 = alter Gesamtwert) |
+| Bildzeit Waldblick, Median ueber 60 Bilder, 4 Durchgaenge abwechselnd | **1,012** (neu Standard 727 ms gegen alt 718 ms); neu mit allen auf 1: 0,991 | – |
+
+Alte Datei `{"form_style": 2}` -> alle vier 2; fehlende Datei/Felder -> 2/1/2/0; kaputte Werte und kaputtes JSON -> Standard, kein Absturz (Welt laeuft 2 s weiter). Umschalten wirkt im selben Bild, ueberlebt Neustart (`PlayerSettings.reload` + `load_from_settings`).
+
+**Kampf unveraendert:** Hash der Konstanten von Creatures/Ponies/Wildlife (248) = 4077837685, gleich wie im Stand vor T346 (9c19de1); gegenueber 2924 sind es 248 statt 247, die zusaetzliche kommt aus T306 (`Steinlaeufer`), nicht aus T346. `creature_roster_check`, `guard_check`, `creature_death_sync_check` (Hub), `pony_check`, `pony_flicker_check` (lokal und Hub), `round_shapes_check`, `form_style_check` (geometry, world, images), `creature_surface_check` (geometry, consts) rc=0, `tools/test.sh` TESTS OK.
+
+**Abweichungen und offene Punkte:**
+- Die Ist-Werte stehen oben im Ticket, sind aber erst nach dem ersten Entwurf der Umsetzung am unveraenderten Stand 9c19de1 gemessen worden (die Zahlen sind dieselben, die der Stand liefert).
+- Gras (`_grass_mesh`) hat keine eigene Art und folgt den Baeumen (vorher dem globalen Wert).
+- `Ruins.round_boxes`/`Vegetation.round_shapes` (Pruefhaken) setzen nur noch ihre Arten (Tiere bzw. Baeume, Steine, Buesche). Fernstufe der Rehe (wildlife) merkte sich die Stufe als bool und machte aus Mittel Glatt; jetzt wird die genaue Stufe gemerkt.
+- Das T341-Pruefstueck (`form_style_check.gd`) nutzt `set_all` und den Schnellumschalter; Datei mit Gesamtzahl 7 oder -3 gilt jetzt als kaputt (Vorgabe 1), vorher wurde geklemmt (2 bzw. 0). Im Ticket verlangt: kaputte Werte -> Standard.
+- Kachelknoten (neue Segmentstuecke): in der kleinen Pruefwelt gibt es keine (Pruefung meldet 0 Knoten, aussagelos); der Code baut sie ueber dieselben Netzfunktionen.
+- `animals_check` (Reh/Bildzeit) und der Koop-Teil von `creature_walls_check` sind unabhaengig davon rot (siehe T342).
+- Die Auswertung der Bilder nutzt nur die Reihe (`--nur-reihe --breit`: Weltpflanzen und -tiere ausgeblendet, acht Plaetze im Bild, Maske je Art = Pixel in der Spalte der Art oberhalb der Fuesse, in denen sich die drei gemeinsamen Bilder unterscheiden). Zeitrauschen unter llvmpipe: einzelne Laeufe 708-773 ms, deshalb vier Durchgaenge mit Median.

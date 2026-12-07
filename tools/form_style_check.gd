@@ -116,7 +116,7 @@ static func mean_color(m: Mesh) -> Vector3:
 	return s / maxf(area, 1e-9)
 
 func meshes(level: int, veg: Vegetation) -> Dictionary:
-	FormStyle.level = level
+	FormStyle.set_all(level)
 	var items := {"baum0": veg._tree_mesh(0), "baum1": veg._tree_mesh(1), "busch0": veg._bush_mesh(0), "busch1": veg._bush_mesh(1),
 		"fels0": veg._rock_mesh(0), "fels1": veg._rock_mesh(1), "pony_koerper": Ponies._body_mesh(), "pony_kopf": Ponies._head_mesh(),
 		"reh": Wildlife._mesh_for(&"deer"), "hase": Wildlife._mesh_for(&"hare")}
@@ -160,7 +160,7 @@ func geometry() -> void:
 	var s0p := smooth_share(m0["baum0"])
 	print("METRIC Stufe 0: Baum %.0f %% geglaettet (T85 verschweisst die Kegelnormalen), Gegner Wächter %.0f %%" % [s0p * 100.0, smooth_share(m0["gegner_guard"]) * 100.0])
 	# Streuung auf einer Baumkrone: Verhaeltnis zu einem Netz ohne Streuung
-	FormStyle.level = 1
+	FormStyle.set_all(1)
 	var with_j: Array = faces(veg._tree_mesh(0))
 	FormStyle.jitter_amp = 0.0
 	var no_j: Array = faces(veg._tree_mesh(0))
@@ -244,7 +244,7 @@ func geometry() -> void:
 	check("Tiere bleiben unterscheidbar: kleinster Farbabstand Stufe 1 >= 95 % von Stufe 2", dmin1 >= 0.95 * dmin2, "%.4f / %.4f" % [dmin1, dmin2])
 	check("Tierfarbe im Mittel wie Stufe 2 (+-3 %)", dev <= 0.03, "%.2f %%" % (dev * 100.0))
 	# Grenzfaelle der Kaesten in Stufe 1
-	FormStyle.level = 1
+	FormStyle.set_all(1)
 	var thin := box_mesh(Vector3(0.3, 0.5, 0.1), Vector3(0.05, 0.8, 1.2), Basis(Vector3.RIGHT, 0.4))
 	check("Grenzfall duenner Kasten (0,05 m < ROUND_MIN) bleibt Quader (12 Dreiecke, geschlossen)", tris(thin) == 12 and closed(thin)[1] == 0, "%d" % tris(thin))
 	var flat := box_mesh(Vector3.ZERO, Vector3(0.08, 2.0, 2.0), Basis(Vector3.UP, 0.7) * Basis(Vector3.FORWARD, 0.3))
@@ -281,7 +281,7 @@ func world_mode() -> void:
 	if FileAccess.file_exists(cfg):
 		DirAccess.remove_absolute(cfg)
 	PlayerSettings.reload()
-	FormStyle.level = 0   # Pruefstand: Voreinstellung der Klasse bewusst falsch, die Welt muss selbst auf 1 kommen
+	FormStyle.set_all(0)   # Pruefstand: Voreinstellung der Klasse bewusst falsch, die Welt muss selbst auf 1 kommen
 	var w: Node = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(["--seed", "1337", "--world", "klein"])
 	root.add_child(w)
@@ -289,17 +289,19 @@ func world_mode() -> void:
 		return
 	check("Standard ohne Spieler-Datei: Stufe 1", FormStyle.level == 1, str(FormStyle.level))
 	var opt: OptionButton = w.cheat.find_child("FormStyleOption", true, false)
-	check("F1 > Grafik hat die Auswahl der Formstufe mit 3 Eintraegen", opt != null and opt.item_count == 3, "" if opt == null else str(opt.item_count))
+	check("F1 > Grafik hat den Schnellumschalter \"Alle auf ...\" (T346: 3 Stufen + Platzhalter)", opt != null and opt.item_count == 4, "" if opt == null else str(opt.item_count))
 	if opt == null:
 		quit(1)
 		return
+	opt.item_selected.emit(2)   # T346: Standard ist je Art verschieden; dieses Pruefstueck gilt der gemeinsamen Stufe 1
+	await process_frame
 	var cs: Creatures = w.creatures
 	var guard_tris := func(): return tris((cs._mms[&"guard"].multimesh as MultiMesh).mesh)
 	var tree_tris := func(): return tris(((w.vegetation as Vegetation).variant_nodes[&"wood"][0].multimesh as MultiMesh).mesh)
 	check("Stufe 1 in der Welt: Waechter 600..1428 Dreiecke (T342: Facettenraster statt Rundhuelle), Fichte 60..140", guard_tris.call() >= 600 and guard_tris.call() <= 1428 and tree_tris.call() >= 60 and tree_tris.call() <= 140, "%d / %d" % [guard_tris.call(), tree_tris.call()])
 	var expect := [[0, 180, 56], [2, 1428, 224], [1, 1096, -1]]   # Stufe 1: T342 Facettenraster (1072 + 24 Augen)
 	for e in expect:
-		opt.item_selected.emit(e[0])
+		opt.item_selected.emit(e[0] + 1)
 		var immediate: int = guard_tris.call()   # gleich nach dem Umschalten, ohne Bild dazwischen
 		await process_frame
 		var gt: int = guard_tris.call()
@@ -307,14 +309,14 @@ func world_mode() -> void:
 		var file := FileAccess.get_file_as_string(PlayerSettings.path())
 		check("Auswahl %d: Netze sofort/naechstes Bild gewechselt (Waechter %d Dreiecke), Datei gesichert" % [e[0], e[1]], immediate == e[1] and gt == e[1] and (e[2] < 0 or tt == e[2]) and file.contains("\"form_style\": %d" % e[0]) and FormStyle.level == e[0], "%d / %d / Baum %d, Stufe %d" % [immediate, gt, tt, FormStyle.level])
 	# Neustart: Zustand aus der Datei
-	opt.item_selected.emit(0)
+	opt.item_selected.emit(1)
 	await process_frame
-	FormStyle.level = 1
+	FormStyle.set_all(1)
 	PlayerSettings.reload()
 	FormStyle.load_from_settings()
 	check("Neustart: Stufe 0 aus der Spieler-Datei wiederhergestellt", FormStyle.level == 0, str(FormStyle.level))
 	# Grenzfaelle der Datei
-	var cases := [["{\"form_style\": 7}", 2, "zu gross -> 2"], ["{\"form_style\": -3}", 0, "negativ -> 0"], ["{\"form_style\": \"glatt\"}", 1, "Text -> Standard 1"], ["{kaputt", 1, "kaputtes JSON -> Standard 1"], ["{\"form_style\": 1.0}", 1, "Zahl als Gleitkomma -> 1"]]
+	var cases := [["{\"form_style\": 7}", 1, "zu gross -> Vorgabe 1 (T346: kaputt = Standard)"], ["{\"form_style\": -3}", 1, "negativ -> Vorgabe 1"], ["{\"form_style\": \"glatt\"}", 1, "Text -> Standard 1"], ["{kaputt", 1, "kaputtes JSON -> Standard 1"], ["{\"form_style\": 1.0}", 1, "Zahl als Gleitkomma -> 1"]]
 	for c in cases:
 		var f := FileAccess.open(PlayerSettings.path(), FileAccess.WRITE)
 		f.store_string(c[0])
@@ -323,7 +325,7 @@ func world_mode() -> void:
 		FormStyle.load_from_settings()
 		check("Spieler-Datei %s (%s)" % [c[0], c[2]], FormStyle.level == c[1], str(FormStyle.level))
 	# Spielbetrieb nach dem Umschalten: Segmentwechsel und Tiere duerfen nicht abstuerzen (zwei Sekunden weiterlaufen)
-	opt.item_selected.emit(1)
+	opt.item_selected.emit(2)
 	for i in 120:
 		await process_frame
 	check("nach dem Umschalten 2 s weitergelaufen ohne Absturz, Welt vollstaendig", ToolGuard.world_problem(w) == "", "")

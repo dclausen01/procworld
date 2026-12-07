@@ -408,12 +408,12 @@ func _rebuild_multimeshes() -> void:
 		add_child(mi)
 		_mm[sp] = mi
 		# T257: Fernstufe - dieselbe Form aus eckigen Kaesten (Stand vor T255), ab LOD_M Abstand zur Kamera
-		var was := Ruins.round_boxes
-		Ruins.round_boxes = false
+		var was: int = FormStyle.of(FormStyle.CREATURES)   # T346: genaue Stufe merken (ein bool machte aus Mittel Glatt)
+		FormStyle.put(FormStyle.CREATURES, FormStyle.BLOCKS)
 		var fm := MultiMesh.new()
 		fm.transform_format = MultiMesh.TRANSFORM_3D
 		fm.mesh = _mesh_for(sp)
-		Ruins.round_boxes = was
+		FormStyle.put(FormStyle.CREATURES, was)
 		fm.instance_count = _idx[sp].size()
 		var fi := MultiMeshInstance3D.new()
 		fi.name = "WildFar_%s" % sp

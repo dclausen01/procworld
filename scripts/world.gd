@@ -52,11 +52,22 @@ const AUTOSAVE_S := 60.0
 
 ## T341: Formstufe umstellen (F1 > Grafik): merken, in der Spieler-Datei sichern, alle Netze der Welt ersetzen (sichtbar ab dem naechsten Bild).
 func set_form_style(level: int) -> void:
-	level = clampi(level, FormStyle.BLOCKS, FormStyle.SMOOTH)
-	FormStyle.level = level
-	PlayerSettings.set_int(FormStyle.KEY, level)
-	if vegetation != null:
-		vegetation.apply_form_style()
+	FormStyle.save_all(clampi(level, FormStyle.BLOCKS, FormStyle.SMOOTH))   # T346: "Alle auf ..." setzt die Vorgabe und alle vier Arten
+	_apply_form_kinds(FormStyle.KINDS)
+
+## T346: nur eine Art umstellen (F1 > Grafik, vier Zeilen): speichern, nur deren Netze ersetzen, sichtbar ab dem naechsten Bild.
+func set_form_kind(kind: StringName, level: int) -> void:
+	if not FormStyle.KINDS.has(kind):
+		return
+	FormStyle.save_kind(kind, level)
+	_apply_form_kinds([kind])
+
+func _apply_form_kinds(kinds: Array) -> void:
+	var veg := kinds.filter(func(k): return k != FormStyle.CREATURES)
+	if vegetation != null and not veg.is_empty():
+		vegetation.apply_form_style(veg)
+	if not kinds.has(FormStyle.CREATURES):
+		return
 	if creatures != null:
 		creatures.apply_form_style()
 	if wildlife != null:
@@ -2760,6 +2771,8 @@ func _render_only(out_dir: String, which: String) -> void:
 			await RenderRound.form_shots(self, out_dir, "formen")   # T341
 		"kreaturen":
 			await RenderRound.creature_shots(self, out_dir, "kr")   # T342
+		"formzeit":
+			await RenderRound.form_time(self, out_dir)   # T346
 		"kreaturzeit":
 			await RenderRound.creature_time(self, out_dir)   # T342
 		_:

@@ -36,14 +36,14 @@ static var cur_amp := AMP     ## zuletzt gesetzte Staerken (der kopflose Server 
 static var cur_edge := EDGE
 static func sync() -> void:
 	ensure_globals()
-	var on := FormStyle.level == FormStyle.MID
+	var on := FormStyle.of(FormStyle.CREATURES) == FormStyle.MID
 	cur_amp = AMP if on else 0.0
 	cur_edge = EDGE if on else 0.0
 	RenderingServer.global_shader_parameter_set("cs_amp", cur_amp)
 	RenderingServer.global_shader_parameter_set("cs_edge", cur_edge)
 
 static func active() -> bool:
-	return FormStyle.level == FormStyle.MID
+	return FormStyle.of(FormStyle.CREATURES) == FormStyle.MID
 
 ## Das gemeinsame Rauschbild: nahtlos, Kontrast gespreizt (Mittel 0,5, volle Spanne), mit Mip-Stufen (Ferne mittelt statt zu flimmern).
 static func noise_tex() -> ImageTexture:
