@@ -12265,3 +12265,107 @@ abwechselnd): 392 -> 380 ms, Verhaeltnis 0,97. `tools/test.sh` TESTS OK, `tree_s
 **Offen / zur Ansicht:** Kahl steht jetzt ein Stamm mit kurzen Stummeln (so verlangt das Soll). Die Rasterloecher im Spaetherbst (T304,
 30-43 % Durchblick) sind unveraendert und koennen wie ein Fehler aussehen. Dunkle Kronen-Unterseiten (T255) unveraendert. Im Spiel nicht
 angesehen, die Bilder sind aus der Pruefszene.
+
+
+## T355 — Pony bleibt am Hang haengen, kein Weg heraus (07.12.2026)
+
+Dennis: "**Ponys bleiben manchmal beim Reiten am Hang haengen und man kommt nicht mehr da raus
+wg. zu steil.**"
+
+**Bestand zu pruefen (nicht raten):** Reiten laeuft ueber `scripts/ponies.gd`/Pony-Reiten; die
+Bewegung ist an die Steigungsgrenze des Spielers gekoppelt (45°, siehe Kletter-Idee T-climb).
+Steht das Pony an einer Stelle, an der **vorwaerts** zu steil ist und **seitwaerts** die Steigung
+erlaubt, blockiert die Vorwaertsbewegung; der Reiter hat dann keinen Weg, weil Drehen allein
+nichts aendert und Absteigen auf steilem Grund verweigert wird.
+
+**Soll — drei Auswege, alle ohne neue Taste zu lernen:**
+1. **Seitwaerts/bergab erlauben:** Wenn vorwaerts blockiert ist, aber seitlich (links/rechts,
+   ±60° zur Blickrichtung) eine begehbare Steigung liegt, bewegt sich das Pony **dorthin**
+   (Gleiten am Hang statt Stehenbleiben). Kein Anheben der Steigungsgrenze, keine Physik-Umgehung.
+2. **Absteigen immer moeglich:** `E` zum Absteigen geht **ueberall** — notfalls setzt es den
+   Spieler auf die letzte begehbare Stelle in <= 3 m Entfernung (Suche im Kreis, naechste Stelle
+   mit Steigung <= 40°), mit kurzer Meldung. Das Pony bleibt stehen, wo es steht.
+3. **Pony "schieben":** Zu Fuss kann der Spieler das stehende Pony anstupsen (`E`), es rutscht
+   ein Stueck bergab bis zur naechsten begehbaren Stelle (max. 5 m).
+
+**Abnahme** `tools/pony_slope_check.gd` (echte Physikschritte, `Input.parse_input_event`):
+- Hang 50° voraus, 25° seitlich: Vorwaerts blockiert, Pony gleitet **seitlich** weiter
+  (>= 1,5 m in 2 s), Spieler bleibt im Sattel.
+- Senkrechte Wand, kein seitlicher Ausweg: Pony bleibt, `E` steigt ab, Spieler landet auf einer
+  Stelle mit Steigung <= 40° in <= 3 m; zweiter Versuch am selben Punkt fuehrt zum selben Ergebnis.
+- Kein Zustand, in dem weder Bewegen noch Absteigen moeglich ist (Pruefung ueber 200 Zufallslagen
+  in einem Klippen-Testgelaende: **0** solche Lagen).
+- Bergauf auf normalem Hang unveraendert (Tempo und Steigungsgrenze wie vorher, +-5 %).
+- Koop: Pony-Bewegung bleibt hub-autoritativ, keine Doppelbewegung bei zwei Reitern.
+- Gegenprobe am Stand 2927: rot.
+
+## T356 — Mehr interessante Punkte in der grossen Welt (Denk-Ticket, 07.12.2026)
+
+Dennis: "**In der grossen Welt sind es schon wenig Ruinen usw. - das ist grundsaetzlich auch ok,
+aber es muessten vielleicht random interessante Punkte dazu, darueber koennen wir mal nachdenken.**"
+
+**Bestand:** POIs entstehen je Typ und Seed (Werkstatt, Turm …), dazu Ruinen. In der 10-km-Welt
+verteilt sich das duenn.
+
+**Vorschlag zur Entscheidung (noch kein Bau):** gestufte Fundorte, deterministisch aus dem Seed,
+mit **Blickfang** statt nur Funktion:
+- **Kleine Fundorte (haeufig, 60–120 m Abstand):** Lagerfeuerstelle mit Asche, umgestuerzter Karren,
+  Steinhaufen mit Zeichen, alter Brunnen ohne Wasser, Heilpflanzen-Insel.
+- **Mittlere Fundorte (200–400 m):** verfallene Huette mit Truhe, Wachturm ruin, Heiligtum mit
+  einem Fundstueck, gestrandetes Boot, Hoehlenmund am Fels.
+- **Grosse Fundorte (600–900 m, selten):** Ruinenkomplex mit mehreren Raeumen, versunkener Tempel
+  im Flachwasser, Drachenknochen-Feld.
+- Jeder Fundort hat **einen Grund zum Hingehen**: Fundstueck, Rezept, Karte-Markierung (T300),
+  oder einen seltenen Rohstoff — nicht nur Deko.
+- Auf der Karte erscheinen entdeckte Fundorte als **Symbol mit Namen** (Karte aus T300/T308).
+
+**Was ich von Dennis brauche:** welche drei Sorten zuerst (Vorschlag: Lagerfeuerstelle, verfallene
+Huette, Hoehlenmund), ob Fundorte **nur Kulisse** oder mit Beute sein sollen, und ob sie in der
+bestehenden Welt **auftauchen sollen** (dann Nachzug wie T347, ohne Gelaendeaenderung).
+
+## T357 — Axt: Kopf schimmert durch, zu wenig massiv (07.12.2026)
+
+Dennis: "**Der Stil der Axt schimmert manchmal durch, der Axt-Kopf koennte etwas massiver.**"
+
+**Bestand:** `scripts/hand_tool.gd` baut das Ansichtsmodell in der Hand (T59). "Schimmert durch"
+ist typisch **Z-Fighting** oder eine Klinge, die bei bestimmten Kameraabstaenden durch die
+Hand/den Arm schneidet (Ansichtsmodell im Nahbereich).
+
+**Soll:**
+- Axt-Kopf **massiver**: breitere Klinge (+25 % Dicke), kuerzerer Hals, keine duenne Klinge, die
+  im Gegenlicht als Linie erscheint.
+- **Kein Durchscheinen**: Der Kopf schneidet weder Hand noch Arm noch Boden (Nahclip sauber),
+  kein Z-Fighting (Versatz der Kopfteile >= 2 mm, kein gleichteiliges Uebereinander).
+- Formsprache wie der Rest: Formstufe des Spielers respektieren (`form_style.creatures`), also
+  facettiert bei Stufe 1, glatt bei 2.
+
+**Abnahme** `tools/hand_tool_check.gd` + Renderbilder (Axt in der Hand, 6 Kamerawinkel, ohne HUD):
+- Durchscheinen: in 60 Bildern (10 Winkel x 6 Schwungphasen) **0** Pixel, an denen die Klinge
+  hinter/aus der Hand scheint (Maskenvergleich), 0 Z-Fighting-Flecken.
+- Masse: Klingendicke **>= 2,2 cm** (heute messen und im Ticket notieren), Kopfvolumen **+20–40 %**
+  gegenueber 2927 — **nicht** massiver als der Unterarm (Anteil der Bildflaeche <= 12 %).
+- Formstufe wirkt (Vergleich Stufe 1/2, Bildabweichung >= 5 %).
+- Bildzeit + **<= 2 %**, `tools/test.sh` gruen, Gegenprobe am Stand 2927 rot.
+
+## T358 — Mehr Gegner in der Welt (07.12.2026)
+
+Dennis: "**...und wir koennten auch sicherlich mehr Gegner insgesamt gebrauchen.**"
+
+**Bestand:** Dichte je Segment ist begrenzt (Welt-Save: 27 Kreaturen im Heimatsegment, 23 im
+Nachbarsegment). Mit T306 kommen Art und Staerke je Inseltyp dazu.
+
+**Soll (Vorgabe, in der Abnahme nachweisbar):**
+- **+60 % Kreaturen je Segment** gegenueber 2927, aber **nie mehr als 48 je Segment** im Koop
+  (Hub-Last und Bildzeit).
+- **Verteilung:** 70 % in der Naehe von Wegen/Kuesten, 30 % im Hinterland — nicht alles am Spawn.
+- **Kein Gegner im Umkreis von 25 m um den Startpunkt** (erster Eindruck), und nicht mehr als
+  3 gleichzeitig im Umkreis von 15 m um einen Spieler (sonst wird es unfair).
+- **Koop-Skalierung aus T314 bleibt**: Leben x(1+0,5(n-1)), nie mehr als 4 gleichzeitig aktiv.
+- Nachts **+25 %** gegenueber Tag (Vorgabe), nie mehr als die Segmentgrenze.
+
+**Abnahme** `tools/enemy_density_check.py` (Hub) + `tools/creature_roster_check.sh`:
+- Zaehlung je Segment und Inseltyp, Grenzen oben eingehalten; Spawn-Abstand 25 m geprueft.
+- Balance-Stichprobe: 10 Kaempfe gegen Wolf/Riese mit Startausruestung — kein Kampf laenger als
+  **90 s**, keiner in unter **3 s** beendet (sonst ist die Dichte nur Frust).
+- Bildzeit + <= 5 %, `export_for_hub` <= 500 ms je Segment.
+- Bestehende Welten unveraendert (Dichte gilt fuer neue Segmente); Gegenprobe am Stand 2927 rot.
