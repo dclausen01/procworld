@@ -1256,7 +1256,9 @@ func save_game(upload := true) -> bool:
 func _local_save_path() -> String:
 	if hub != null:
 		return WorldJoin.cache_path("%s:%d" % [hub.host, hub.port], hub.welt)   # T110: Spielerstand (Inventar, Position) lokal; Module liefert der Hub
-	return Savegame.PATH if link == null else WorldJoin.cache_path(link.base_url, link.welt)
+	if link == null:
+		return solo_path if solo_path != "" else Savegame.PATH   # T350: eigene Datei je Einzelspieler-Welt
+	return WorldJoin.cache_path(link.base_url, link.welt)
 
 var link: WorldLink
 var _join_note := ""
@@ -1304,6 +1306,8 @@ func _renew_lease() -> void:
 		await _connection_lost(r)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if player == null:
+		return   # T350: im Startbildschirm gibt es noch keine Welt (M, F5, F12 haetten nichts, worauf sie wirken)
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_F5:
 			save_game()
@@ -2007,161 +2011,210 @@ func _join_cli(cli: PackedStringArray, ji: int) -> bool:
 		_join_note = r["msg"]
 	return r["ok"]
 
-## Startmenue: Seed-Feld, "Neue Welt", "Fortsetzen" (nur mit gueltigem Spielstand). Kehrt zurueck, wenn gewaehlt.
+## T350: Startbildschirm (ui/start_screen.gd): Weiterspielen, Welt waehlen, Neue Welt (Einzelspieler oder im Hub), Optionen, Beenden.
+## Die Tafel meldet eine Wahl (`action`), hier wird sie ausgefuehrt. Kehrt zurueck, sobald eine Welt feststeht (config, pending_save, hub/link).
+var start_screen: StartScreen
+var solo_path := ""   ## T350: Spielstand der laufenden Einzelspieler-Welt ("" = user://savegame.json wie bisher)
+var menu_quit := func(): get_tree().quit()   ## Pruefungen ersetzen das Beenden
+
 func _start_menu() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	var bg := ColorRect.new()
-	bg.color = Color(0.08, 0.10, 0.13)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(bg)
-	var centered := CenterContainer.new()   # T108: Menue waechst mit den Verbinden-Feldern, bleibt mittig
-	centered.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.add_child(centered)
-	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(380, 0)
-	box.add_theme_constant_override("separation", 8)
-	centered.add_child(box)
-	var title := Label.new()
-	title.text = "ProcWorld"
-	title.add_theme_font_size_override("font_size", 40)
-	box.add_child(title)
-	var seed_edit := LineEdit.new()
-	seed_edit.placeholder_text = "Seed (Zahl oder Text, leer = zufaellig)"
-	box.add_child(seed_edit)
-	var new_btn := Button.new()
-	new_btn.text = "Neue Welt"
-	box.add_child(new_btn)
-	var preset := OptionButton.new()   # T88
-	# T127: Reihenfolge = Anzeige; die Zuordnung zur Voreinstellung steht am Eintrag (Metadaten), NICHT an der Position: Umsortieren baut nie die falsche Welt.
-	# Vorgabe (vorausgewaehlt) ist die grosse Welt: fuer Netzwerkspiele ohnehin der erwartete Standard.
-	for entry: Array in [["Welt: Archipel gross (10 km)", &"archipel_gross"], ["Welt: Archipel (2,2 km, mehrere Inseln)", &"archipel"], ["Welt: Klein (1,1 km)", &"klein"]]:
-		preset.add_item(entry[0])
-		preset.set_item_metadata(preset.item_count - 1, entry[1])
-	preset.select(0)
-	box.add_child(preset)
-	box.move_child(preset, new_btn.get_index())
-	var cont_btn := Button.new()
-	var info := Label.new()
-	var saved := Savegame.read()
-	var mismatch := ""
-	if saved["ok"]:
-		var probe := WorldConfig.new()   # T88: der Spielstand bringt seine Weltform mit; unvollstaendig -> nicht fortsetzbar
-		mismatch = "" if Savegame.adopt_gen(saved["data"], probe) else "Spielstand ohne Welt-Parameter"
-	if saved["ok"] and mismatch == "":
-		cont_btn.text = "Fortsetzen (Seed %d)" % int(saved["data"]["seed"])
-	else:
-		cont_btn.text = "Fortsetzen"
-		cont_btn.disabled = true
-		if FileAccess.file_exists(Savegame.PATH):
-			info.text = mismatch if saved["ok"] else str(saved["error"])
-			info.autowrap_mode = TextServer.AUTOWRAP_WORD
-	box.add_child(cont_btn)
-	box.add_child(info)
-	var cfg := WorldJoin.load_cfg()   # T108: Mit Welt verbinden
-	var sep := HSeparator.new()
-	box.add_child(sep)
-	var join_title := Label.new()
-	join_title.text = "Mit anderen spielen"
-	box.add_child(join_title)
-	var url_edit := _menu_edit(box, "Adresse (tls://...)", cfg["url"])
-	var welt_edit := _menu_edit(box, "Welt", cfg["welt"])
+	var sc := StartScreen.new()
+	start_screen = sc
+	add_child(sc)
+	menu_nodes = sc.nodes
+	var cfg := WorldJoin.load_cfg()
 	var pwcfg := WorldJoin.load_pw()   # T145
-	var pw_edit := _menu_edit(box, "Passwort", pwcfg["pw"])
-	pw_edit.secret = true
-	var pw_keep := CheckBox.new()
-	pw_keep.text = "Passwort merken"
-	pw_keep.tooltip_text = "Wird im Klartext im Spielordner gespeichert (join.cfg), nicht verschluesselt."
-	pw_keep.button_pressed = pwcfg["remember"]
-	box.add_child(pw_keep)
-	var pw_hint := Label.new()
-	pw_hint.text = "wird im Klartext im Spielordner gespeichert"
-	pw_hint.add_theme_font_size_override("font_size", 11)
-	pw_hint.modulate = Color(1, 1, 1, 0.6)
-	box.add_child(pw_hint)
-	var name_edit := _menu_edit(box, "Dein Name", cfg["name"])
-	var hub_check := CheckBox.new()   # T110; T145: Vorgabe an
-	hub_check.text = "Mit anderen spielen (Hub)"
-	hub_check.button_pressed = true
-	box.add_child(hub_check)
-	var adv_btn := Button.new()   # T145: Stufe 1 (Welt-Server mit Sperre) nur noch hier
-	adv_btn.text = "Erweitert >"
-	adv_btn.flat = true
-	adv_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	box.add_child(adv_btn)
-	var adv_box := VBoxContainer.new()
-	adv_box.visible = false
-	box.add_child(adv_box)
-	var s1_check := CheckBox.new()
-	s1_check.text = "Nur Welt-Server (Stufe 1: Sperre, Hochladen; Adresse http://...)"
-	adv_box.add_child(s1_check)
-	adv_btn.pressed.connect(func():
-		adv_box.visible = not adv_box.visible
-		adv_btn.text = "Erweitert v" if adv_box.visible else "Erweitert >")
-	s1_check.toggled.connect(func(on: bool):
-		if on:
-			hub_check.button_pressed = false)
-	hub_check.toggled.connect(func(on: bool):
-		if on:
-			s1_check.button_pressed = false
-		elif not adv_box.visible:
-			adv_box.visible = true   # ohne Hub fuehrt der Weg ueber Erweitert
-			adv_btn.text = "Erweitert v")
-	var join_btn := Button.new()
-	join_btn.text = "Verbinden"
-	box.add_child(join_btn)
-	var join_info := Label.new()
-	join_info.autowrap_mode = TextServer.AUTOWRAP_WORD
-	join_info.text = _menu_msg
-	box.add_child(join_info)
-	menu_nodes = {"preset": preset, "new": new_btn, "url": url_edit, "welt": welt_edit, "pw": pw_edit, "name": name_edit, "join": join_btn, "info": join_info, "hub": hub_check, "pw_keep": pw_keep, "advanced": adv_btn, "stage1": s1_check, "adv_box": adv_box}
-	var choice := [0]
-	new_btn.pressed.connect(func(): choice[0] = 1)
-	seed_edit.text_submitted.connect(func(_t): choice[0] = 1)
-	cont_btn.pressed.connect(func(): choice[0] = 2)
-	join_btn.pressed.connect(func(): choice[0] = 3)
-	seed_edit.grab_focus()
+	(sc.nodes["welt"] as LineEdit).text = cfg["welt"]
+	(sc.nodes["pw"] as LineEdit).text = pwcfg["pw"]
+	(sc.nodes["pw_keep"] as CheckBox).button_pressed = pwcfg["remember"]
+	if _menu_msg != "":
+		sc.show_info("info", _menu_msg, true)
+		sc.show_info("main_info", _menu_msg, true)
+	sc.fill_solo(SoloWorlds.list())
+	var cont := _continue_target()
+	sc.set_continue(cont["text"], cont["ok"])
 	while true:
-		while choice[0] == 0:
-			await get_tree().process_frame
-		if choice[0] != 3:
+		await get_tree().process_frame
+		var a := sc.take_action()
+		if a.is_empty():
+			continue
+		var done := false
+		match str(a["do"]):
+			"quit":
+				menu_quit.call()
+			"continue":
+				done = await _menu_continue(sc, cont)
+			"solo":
+				done = _menu_solo(a["entry"], sc)
+			"new":
+				done = await _menu_new(sc)
+			"hub_list":
+				await _menu_hub_list(sc)
+			"join":
+				done = await _menu_join(sc)
+		if done:
 			break
-		choice[0] = 0
-		join_btn.disabled = true
-		join_info.text = "Verbinde ..."
-		var ask := func() -> bool:
-			if _ask_ctx.get("load_default", false):   # T122: fremde Arbeit auf dem Server -> "Serverstand laden" ist der erste, vorgewaehlte Knopf
-				return not await _menu_ask(box, _ask_ctx["text"], "Serverstand laden", "Trotzdem hochladen (ueberschreibt)")
-			return await _menu_ask(box, _ask_ctx["text"], "Lokalen Stand hochladen", "Serverstand laden")
-		var r: Dictionary
-		if hub_check.button_pressed:
-			config.apply_preset(_preset_of(preset))   # falls die Hub-Welt noch leer ist: diese Form und dieser Seed
-			config.world_seed = Savegame.parse_seed(seed_edit.text)
-			var ep := WorldJoin.hub_endpoint(url_edit.text)
-			r = await _hub_connect(ep[0], ep[1], name_edit.text.strip_edges(), welt_edit.text.strip_edges(), pw_edit.text, ep[2])
-		else:
-			r = await _join_connect(url_edit.text, welt_edit.text.strip_edges(), pw_edit.text, name_edit.text.strip_edges(), ask)
-		join_btn.disabled = false
-		join_info.text = r["msg"]
-		if r["ok"]:
-			WorldJoin.save_pw(pw_keep.button_pressed, pw_edit.text)   # T145: nur nach gelungenem Verbinden
-			choice[0] = 4
-			break
-	if choice[0] == 4:
-		if hub != null:
-			if not pending_save.is_empty():
-				_adopt_save(pending_save)   # eigener Spielerstand dieser Hub-Welt (Seed passt)
-		elif not pending_save.is_empty():
-			pass   # Serverstand bzw. lokaler Stand: _adopt_save lief schon
-		else:
-			config.apply_preset(_preset_of(preset))   # leere Welt auf dem Server: neue Welt, Upload beim ersten Speichern
-			config.world_seed = Savegame.parse_seed(seed_edit.text)
-	elif choice[0] == 2:
+	start_screen = null
+	sc.queue_free()
+
+## Was "Weiterspielen" startet: die zuletzt gespielte Welt (join.cfg [start]), sonst der bisherige Einzelspieler-Stand. {ok, text, mode, entry}.
+func _continue_target() -> Dictionary:
+	var last := WorldJoin.load_last()
+	if last["mode"] == "solo":
+		var e := SoloWorlds.find(last["welt"])
+		if not e.is_empty():
+			return {"ok": true, "text": "Einzelspieler: %s" % e["name"], "mode": "solo", "entry": e}
+	elif last["mode"] == "hub" and last["welt"] != "":
+		return {"ok": true, "text": "Im Hub: %s" % last["welt"], "mode": "hub", "entry": last}
+	var saved := Savegame.read()
+	if saved["ok"] and Savegame.adopt_gen(saved["data"], WorldConfig.new()):
+		return {"ok": true, "text": "Einzelspieler: bisherige Welt (Seed %d)" % int(saved["data"]["seed"]), "mode": "solo", "entry": SoloWorlds.find(SoloWorlds.LEGACY_NAME)}
+	if FileAccess.file_exists(Savegame.PATH):
+		return {"ok": false, "text": "Spielstand nicht lesbar: %s" % (saved["error"] if not saved["ok"] else "ohne Welt-Parameter"), "mode": ""}
+	return {"ok": false, "text": "Noch kein Spielstand - leg unter 'Neue Welt' eine an", "mode": ""}
+
+func _menu_continue(sc: StartScreen, cont: Dictionary) -> bool:
+	if not cont["ok"]:
+		return false
+	if cont["mode"] == "solo":
+		return _menu_solo(cont["entry"], sc)
+	# Hub: mit gemerktem Passwort direkt, sonst auf der Seite "Welt waehlen" nach dem Passwort fragen
+	(sc.nodes["welt"] as LineEdit).text = str(cont["entry"]["welt"])
+	if WorldJoin.load_pw()["remember"]:
+		sc.show_info("main_info", "Verbinde mit %s ..." % cont["entry"]["welt"])
+		var ok: bool = await _menu_join(sc)
+		if not ok:
+			sc.show_info("main_info", str((sc.nodes["info"] as Label).text), true)
+		return ok
+	sc.open("waehlen", sc.nodes["continue"])
+	sc.set_mode("waehlen", false)
+	(sc.nodes["pw"] as LineEdit).grab_focus()
+	sc.show_info("info", "Passwort fuer %s eingeben, dann Beitreten." % cont["entry"]["welt"])
+	return false
+
+## Einzelspieler-Welt starten: vorhandener Stand wird geladen, sonst entsteht sie neu aus Seed und Weltform der Liste.
+func _menu_solo(e: Dictionary, sc: StartScreen) -> bool:
+	if e.is_empty():
+		return false
+	var path := str(e["file"])
+	var saved := Savegame.read(path)
+	if saved["ok"]:
+		var probe := WorldConfig.new()
+		if not Savegame.adopt_gen(saved["data"], probe):
+			sc.show_info("solo_info", "Spielstand ohne Welt-Parameter - nicht fortsetzbar", true)
+			return false
 		_adopt_save(saved["data"])
+	elif FileAccess.file_exists(path):
+		sc.show_info("solo_info", "Spielstand nicht lesbar: %s" % str(saved["error"]), true)
+		return false
 	else:
-		config.apply_preset(_preset_of(preset))   # T88
-		config.world_seed = Savegame.parse_seed(seed_edit.text)
-	layer.queue_free()
+		config.apply_preset(StringName(str(e.get("preset", "archipel_gross"))))
+		config.world_seed = int(e.get("seed", 1337))
+	solo_path = "" if e.get("legacy", false) else path
+	if not e.get("legacy", false):
+		SoloWorlds.touch(str(e["name"]))
+	WorldJoin.save_last("solo", str(e["name"]))
+	return true
+
+func _menu_new(sc: StartScreen) -> bool:
+	var nm := (sc.nodes["new_name"] as LineEdit).text.strip_edges()
+	var seed_text := (sc.nodes["seed"] as LineEdit).text
+	if sc.solo_mode["neu"]:
+		var r := SoloWorlds.add(nm, Savegame.parse_seed(seed_text), sc.preset_id())
+		if not r["ok"]:
+			sc.show_info("new_info", r["error"], true)
+			return false
+		return _menu_solo(r["entry"], sc)
+	# Im Hub: Vorpruefung hier (gleiche Regeln), entscheiden tut der Hub
+	var err := SoloWorlds.name_error(nm)
+	var pw := (sc.nodes["new_pw"] as LineEdit).text
+	if err == "" and pw.length() < 6:
+		err = "Passwort zu kurz (mindestens 6 Zeichen)"
+	if err == "" and pw != (sc.nodes["new_pw2"] as LineEdit).text:
+		err = "Die beiden Passwoerter sind verschieden"
+	if err != "":
+		sc.show_info("new_info", err, true)
+		return false
+	config.apply_preset(sc.preset_id())
+	config.world_seed = Savegame.parse_seed(seed_text)
+	var ep := WorldJoin.hub_endpoint((sc.nodes["url"] as LineEdit).text)
+	sc.show_info("new_info", "Frage den Hub ...")
+	(sc.nodes["new"] as Button).disabled = true
+	var r: Dictionary = await HubQuery.ask(get_tree(), ep[0], ep[1], ep[2], {"t": "world_create", "welt": nm, "passwort": pw, "anlege_pw": (sc.nodes["create_pw"] as LineEdit).text,
+		"seed": config.world_seed, "gen": Savegame.gen_of(config), "name": (sc.nodes["name"] as LineEdit).text.strip_edges(), "protocol": Updater.proto()}, "world_create")
+	(sc.nodes["new"] as Button).disabled = false
+	if not r["ok"]:
+		sc.show_info("new_info", r["error"], true)
+		return false
+	if not r["data"].get("ok", false):
+		sc.show_info("new_info", str(r["data"].get("reason", "abgelehnt")), true)
+		sc.fill_hub(r["data"].get("worlds", []))
+		return false
+	sc.fill_hub(r["data"].get("worlds", []))
+	(sc.nodes["welt"] as LineEdit).text = nm
+	(sc.nodes["pw"] as LineEdit).text = pw
+	sc.show_info("new_info", "Welt '%s' im Hub angelegt - trete bei ..." % nm)
+	var ok: bool = await _menu_join(sc, true)
+	if not ok:
+		sc.show_info("new_info", str((sc.nodes["info"] as Label).text), true)
+	return ok
+
+## Weltliste vom Hub holen. Fehlschlag: Meldung, Liste bleibt wie vorher.
+func _menu_hub_list(sc: StartScreen) -> void:
+	var ep := WorldJoin.hub_endpoint((sc.nodes["url"] as LineEdit).text)
+	sc.show_info("info", "Hole die Liste vom Hub ...")
+	var r: Dictionary = await HubQuery.ask(get_tree(), ep[0], ep[1], ep[2], {"t": "worlds", "protocol": Updater.proto()}, "worlds", 5.0)
+	if not r["ok"]:
+		sc.show_info("info", r["error"], true)
+		return
+	sc.fill_hub(r["data"].get("worlds", []))
+	sc.show_info("info", "%d Welten im Hub - Welt anklicken, Passwort eingeben, Beitreten." % (r["data"].get("worlds", []) as Array).size())
+
+## Beitreten (Hub oder, unter Optionen > Erweitert, Stufe 1). true = verbunden, die Welt kann entstehen.
+func _menu_join(sc: StartScreen, fresh := false) -> bool:
+	var n := sc.nodes
+	var join_btn: Button = n["join"]
+	var info_key := "info"
+	join_btn.disabled = true
+	sc.show_info(info_key, "Verbinde ...")
+	var ask := func() -> bool:
+		if _ask_ctx.get("load_default", false):   # T122: fremde Arbeit auf dem Server -> "Serverstand laden" ist der erste, vorgewaehlte Knopf
+			return not await _menu_ask(n["choose_hub_box"], _ask_ctx["text"], "Serverstand laden", "Trotzdem hochladen (ueberschreibt)")
+		return await _menu_ask(n["choose_hub_box"], _ask_ctx["text"], "Lokalen Stand hochladen", "Serverstand laden")
+	var r: Dictionary
+	var welt := (n["welt"] as LineEdit).text.strip_edges()
+	var who := (n["name"] as LineEdit).text.strip_edges()
+	if (n["hub"] as CheckBox).button_pressed:
+		if not fresh:
+			config.apply_preset(sc.preset_id())   # falls die Hub-Welt noch leer ist: diese Form und dieser Seed
+			config.world_seed = Savegame.parse_seed((n["seed"] as LineEdit).text)
+		var ep := WorldJoin.hub_endpoint((n["url"] as LineEdit).text)
+		r = await _hub_connect(ep[0], ep[1], who, welt, (n["pw"] as LineEdit).text, ep[2])
+	else:
+		r = await _join_connect((n["url"] as LineEdit).text, welt, (n["pw"] as LineEdit).text, who, ask)
+	join_btn.disabled = false
+	sc.show_info(info_key, r["msg"], not r["ok"])
+	if not r["ok"]:
+		return false
+	WorldJoin.save_pw((n["pw_keep"] as CheckBox).button_pressed, (n["pw"] as LineEdit).text)   # T145: nur nach gelungenem Verbinden
+	if hub != null:
+		WorldJoin.save_last("hub", welt, (n["url"] as LineEdit).text.strip_edges())
+		if not pending_save.is_empty():
+			_adopt_save(pending_save)   # eigener Spielerstand dieser Hub-Welt (Seed passt)
+	elif pending_save.is_empty():
+		config.apply_preset(sc.preset_id())   # leere Welt auf dem Server: neue Welt, Upload beim ersten Speichern
+		config.world_seed = Savegame.parse_seed((n["seed"] as LineEdit).text)
+	return true
+
+## T350: Seite des Startbildschirms oeffnen (Pruefungen und Render).
+func menu_show(pg: String) -> void:
+	if start_screen != null:
+		if pg.begins_with("hub_"):
+			start_screen.open(pg.substr(4))
+			start_screen.set_mode(pg.substr(4), false)
+			(start_screen.nodes["%s_tab_hub" % pg.substr(4)] as Button).grab_focus()
+		else:
+			start_screen.open(pg)
 
 var cli_args := PackedStringArray()   # T108: ersetzt die Kommandozeile (nur Tests)
 var menu_nodes := {}   # T108: fuer Tests/Render
@@ -2170,15 +2223,8 @@ var menu_nodes := {}   # T108: fuer Tests/Render
 static func _preset_of(opt: OptionButton) -> StringName:
 	return StringName(opt.get_item_metadata(opt.selected))
 
-func _menu_edit(box: VBoxContainer, hint: String, text: String) -> LineEdit:
-	var e := LineEdit.new()
-	e.placeholder_text = hint
-	e.text = text
-	box.add_child(e)
-	return e
-
 ## Zwei-Knopf-Frage im Menue; true = erster Knopf.
-func _menu_ask(box: VBoxContainer, text: String, yes: String, no: String) -> bool:
+func _menu_ask(box: Control, text: String, yes: String, no: String) -> bool:
 	var lab := Label.new()
 	lab.text = text
 	lab.autowrap_mode = TextServer.AUTOWRAP_WORD

@@ -12085,3 +12085,51 @@ Freischaltung Zimmermannsplan) mit `emit` (Feuer/Rauch) und Waermequelle.
 
 **Nicht Teil dieses Tickets:** Explosivpfeile (T241). Das Schiesspulver ist hier nur Zuender und
 wird **nicht** als Sprengstoff verwendet — erst wenn T241 drankommt, mit eigener Abnahme.
+
+### T350 — erledigt (07.12.2026, Claude-Projekt-Thread, Branch `claude/project-thread-lt5lex`, Hub `c188872`)
+**Umsetzung Client:** neuer Startbildschirm `ui/start_screen.gd` (`StartScreen`) mit gemaltem Hintergrund `ui/start_backdrop.gd`
+(Morgenhimmel, runde Wolken, Inseln im Dunst, Segelboot, runde Bäume; nur `_draw`, keine Texturen). Eine Tafel, eine Seite zur Zeit:
+**Weiterspielen** (zuletzt gespielte Welt aus `join.cfg [start]`, sonst der bisherige `savegame.json`), **Welt wählen**
+(Reiter Einzelspieler | Im Hub), **Neue Welt** (Reiter Einzelspieler | Im Hub), **Optionen** (Name, Hub-Adresse, Formstufe wie F1,
+Grafik sparsam, Hub/Stufe 1 unter „Erweitert"), **Beenden**. Fokus mit goldenem 3-px-Rahmen, Pfeile/Tab/Enter, Esc eine Ebene zurück
+(auch aus Eingabefeldern), auf der Hauptseite bleibt der Fokus stehen. `world.gd _start_menu` führt die Wahl aus (Knotennamen der alten
+Prüfungen `preset/new/url/welt/pw/pw_keep/name/join/info/hub/advanced/stage1/adv_box` bleiben).
+Einzelspieler-Welten: `scripts/solo_worlds.gd` (`user://solo_worlds.json` + je Welt `user://solo_<name>.json` im Savegame-Format;
+`world.solo_path` → `_local_save_path`). Der alte `savegame.json` bleibt unberührt und erscheint als „Bisherige Welt".
+Hub-Anfragen vor dem Beitritt: `scripts/hub_query.gd` (TCP/TLS wie `HubLink`, eine Zeile hin, eine zurück).
+**Umsetzung Hub** (`procworld-server` `c188872`): vor `join` versteht der Hub `worlds` (Namen + Spielerzahl, nie Passwörter) und
+`world_create` (Name, Passwort, Anlege-Passwort, Seed, gen). **Der Hub legt an:** `data/<welt>/save.json` (Skelett mit Seed/gen),
+Zugang in `data/hub_worlds.json` (chmod 600, Salz + PBKDF2-SHA256, nie Klartext), neue Welt sofort in `hub.worlds` (ohne Neustart);
+`.env` unberührt. Rechte: nur mit `PW_CREATE_PW` aus der `.env` (fehlt es: „Rechte fehlen", falsches Anlege-Passwort zählt in der
+Passwort-Bremse T232). Grenze `PW_MAX_WORLDS` (8). Jede Ablehnung ändert nichts.
+**Abnahme** `tools/start_screen_check.sh` rc=0 (30 CHECK, echter Hub, Tasten über `Input.parse_input_event`, nach jedem Auslöser
+1–2 s weiter) und `procworld-server/tools/hub_world_create_check.py` rc=0 (29 CHECK):
+- Bedienung: Welt wählen → Neue Welt → Optionen → Beenden per Pfeiltaste erreicht und zurück; Fokusrahmen 3 px gold; Enter öffnet
+  „Neue Welt" (Fokus im Namensfeld), Esc zurück auf „Neue Welt", Esc auf der Hauptseite: Fokus bleibt auf einem Knopf.
+- Optionen per Tasten: Formstufe 1 → 2 (Spieler-Datei und `FormStyle.level`), Grafik sparsam umgeschaltet, Name „Testerin" in `join.cfg`.
+- Einzelspieler: `../boese` (nur Buchstaben …), `ab` und 25 Zeichen (3 bis 24) abgelehnt, Liste unverändert, keine Datei;
+  „Testinsel" mit Weltform Klein (per Tasten gewählt) startet 1100 m, F5 → `solo_testinsel.json` mit passendem Seed,
+  `savegame.json` nicht angefasst. Zweiter Start: „Weiterspielen" nennt Testinsel (Fokus darauf), `testinsel` = Dublette,
+  Weiterspielen lädt gleichen Seed, Position 0,0 m Abweichung.
+- Hub: Liste hauptwelt/klasse2/klasse3/testwelt; „Klassenfahrt" im Hub angelegt → `data/Klassenfahrt/save.json` auf dem Hub, Beitritt,
+  Welt läuft; dritter Start: Weiterspielen „Im Hub: Klassenfahrt", Liste nennt sie ohne Hub-Neustart; falsches Passwort → „Passwort falsch",
+  Menü bleibt; Hub offline (127.0.0.1:1) → „Hub nicht erreichbar …", Liste unverändert.
+- Hub-Prüfung: Datei + Seed 4242, `hub_worlds.json` 0o600 ohne Klartext, Liste ohne Neustart (gleiche und neue Verbindung), zweiter
+  Client kommt hinein, falsches Passwort abgelehnt; `../boese`, 2/25 Zeichen, `Testwelt` (Dublette zu testwelt), `neuland`, Passwort
+  5 Zeichen, falsches Anlege-Passwort, Hub ohne `PW_CREATE_PW` → abgelehnt, Liste und Datenordner unverändert; 8 Welten gehen, die 9.
+  „hoechstens 8"; nach Hub-Neustart bleiben die Welten und ihr Passwort greift.
+- hauptwelt, testwelt, klasse2, klasse3 nach allen Tests inhaltlich gleich (Module, Kreaturen, Ponys, Seed, gen), kein Passwort im Log,
+  `.env` unberührt (beide Prüfungen).
+- Gegenprobe: Client am Stand 2925 (`origin/master` 4a11145) mit altem Hub → **rot** („Knoten: preset, new, url, …" ohne Weiterspielen);
+  Hub 5015ffc → **rot** (20 FAIL, dann Abbruch: keine Weltliste).
+- `tools/test.sh` TESTS OK; `hub_menu_check.sh`, `start_menu_check.sh` (default/klein/archipel) rc=0 unverändert;
+  `join_menu_check.sh` (lokaler Stufe-1-Server) 5 CHECK OK wie am Stand 2925 (die „Out of bounds"-Skriptfehler beim Bau der 10-km-Welt
+  stehen dort genauso); Hub: `hub_test.sh`, `t124_test.py`, `t232_hub_haerten_test.py` grün.
+- Bilder: `docs/bilder/t350/vorher.png`, `nachher_haupt|waehlen|hub_waehlen|hub_neu|optionen.png` (`tools/start_screen_render.gd`).
+**Nebenbefund (mit behoben):** Am Stand 2925 kompiliert der Körper-Shader der Kreaturen nicht (`SHADER ERROR: Unknown identifier 'isle'`,
+dazu „String formatting error" in `creatures.gd:2883`): beim Merge T306/T342 gingen `varying isle`, `varying lp`, die Farbtabellen
+(`%s`) und die Zuweisung im `vertex()` verloren. Wieder eingesetzt; danach 0 Shader-Fehler im Lauf (vorher 6).
+`island_enemies_check.sh` rc=0 (55 Prüfungen). `creature_surface_check.sh`: am Stand 2925 ROT (2 Abschnitte, u. a. Pony 40 m),
+mit dem Fix ROT (1): nur noch „Spielerfigur 40 m: Randabfall 0,00 %" — steht am Stand 2925 genauso, nicht Teil von T350.
+**Für Dennis/Hermes:** Auf dem echten Hub `PW_CREATE_PW=<anlege-passwort>` in die `.env` (sonst ist Anlegen gesperrt, mit Meldung).
+Die Weltliste ist vor dem Login abrufbar (nur Namen); wer das nicht will, sagt Bescheid.
