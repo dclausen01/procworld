@@ -2861,7 +2861,10 @@ static func _body_shader() -> Shader:
 	sh.code = "shader_type spatial;\n" + CreatureSurface.GLSL + """
 varying float flash;
 varying float vari;
-void vertex() { flash = INSTANCE_CUSTOM.x; vari = INSTANCE_CUSTOM.y; CS_VERTEX }
+varying float isle;
+varying vec3 lp;
+%s
+void vertex() { flash = INSTANCE_CUSTOM.x; vari = INSTANCE_CUSTOM.y; isle = INSTANCE_CUSTOM.z; lp = VERTEX; CS_VERTEX }   // T350-Nebenbefund: isle, lp und die Farbtabellen (T306) gingen im Merge mit T342 verloren
 void fragment() {
 	vec3 c = COLOR.rgb;
 	int k = int(round(isle * 8.0));   // T306: Inseltyp (IslandEnemies.ORDER); 0 Heimat = unveraendert
