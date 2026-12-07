@@ -12380,3 +12380,53 @@ Nachbarsegment). Mit T306 kommen Art und Staerke je Inseltyp dazu.
   **90 s**, keiner in unter **3 s** beendet (sonst ist die Dichte nur Frust).
 - Bildzeit + <= 5 %, `export_for_hub` <= 500 ms je Segment.
 - Bestehende Welten unveraendert (Dichte gilt fuer neue Segmente); Gegenprobe am Stand 2927 rot.
+
+
+## T359 — world.gd entflechten (Refactor, ruhiges Fenster) (07.12.2026)
+
+Dennis: "**Muesen wir die Code-Struktur mal refactoren, damit der Pflegeaufwand im Rahmen
+bleibt?**" → entschieden: ja, aber **gestuft und in einem ruhigen Fenster**, nicht als Grossprojekt.
+
+**Ist-Zahlen (gemessen 07.12.2026):** `scripts/` 78 Dateien / 28.722 Zeilen. Die Klumpen:
+`world.gd` **3.763 Zeilen, 148 Funktionen**, `creatures.gd` 2.966, `builder.gd` 2.912,
+`vegetation.gd` 1.459, `game_ui.gd` 1.422. `tests/run_tests.gd` **8.269 Zeilen** in einer Datei.
+`tools/` 210 Shell-Skripte (54x `mktemp`, nur 6x gemeinsame Vulkan-Umgebung).
+
+`world.gd` traegt bereits thematische Abschnitte — genau die werden zu eigenen Modulen:
+| Abschnitt | Ziel |
+|---|---|
+| T174 Segmentwechsel, Vorbau, Ein-/Ausbau, Materialien | `scripts/segments_world.gd` |
+| T175 Wintereis (Seen zufrieren, Bruchlinie) | `scripts/ice.gd` |
+| T132 Reiten, Pony-Interaktion | `scripts/mount.gd` |
+| T166 Beute/Loot an der Todesstelle | `scripts/loot_spawn.gd` |
+| T32/T191 HUD-Aufbau, Rezept-Panel-Glue | bleibt in `ui/`, nur Aufrufe |
+| Speichern/Laden, Spieler-Datei, `apply_save` | `scripts/save_glue.gd` |
+
+**Regeln (harte Randbedingungen):**
+- **Ein Abschnitt pro Commit**, nie zwei gleichzeitig; nach jedem Commit `tools/test.sh` gruen.
+- **Spielstand byte-gleich**: `save.json` einer Testwelt vor und nach dem Refactor mit SHA-256
+  verglichen — Hash muss **identisch** sein.
+- **Kein Verhalten aendern**: keine Zahlen, keine Reihenfolge, keine neuen Signale. Nur Umzug.
+- Bildzeit-Median **+-3 %**; `export_for_hub` **+-10 %**.
+- Waehrend des Refactors **kein zweiter Agent** im selben Repo (Merges waeren sonst nicht
+  zuzuordnen). Fenster: nach T355–T358, vor Etappe 6 (T336–T339).
+
+**Abnahme:** `tools/refactor_check.sh` (neu) prueft das automatisch:
+1. `save.json`-Hash vor/nach gleich (Testwelt, Seed 1337, 60 s Spielzeit gescriptet),
+2. alle 166+ Pruefskripte unveraendert aufrufbar und gruen,
+3. `world.gd` **<= 1.500 Zeilen** nach Abschluss, jedes neue Modul **<= 900 Zeilen**,
+4. keine Datei importiert zyklisch (Godot-Start ohne `SCRIPT ERROR`, Parse-Fehler 0),
+5. Bildzeit und `export_for_hub` in den Grenzen oben.
+
+## T360 — Testmonolith und Werkzeug-Geruest (Refactor Stufe 2) (07.12.2026)
+
+`tests/run_tests.gd` (8.269 Zeilen) auf **Themen-Dateien** verteilen (Welt/Gelaende, Bauen,
+Kreaturen, Inventar/Kochen, Wasser/Boote, UI), ein Einstiegspunkt `tools/test.sh` bleibt.
+Ergebnis: gleiche Pruefzahl, Laufzeit **+-10 %**, Abbruch bei erstem Fehler wie bisher.
+
+`tools/`: gemeinsame `tools/lib_check.sh` (Vulkan-Umgebung, `mktemp`-Arbeitsordner, FAIL-Zaehler,
+klare Ausgabe) — die 210 Skripte bleiben **unveraendert aufrufbar** und werden **schrittweise**
+umgestellt (5 Skripte als Muster, dann in Ruehe der Rest). Ziel: **>= 1.500 Zeilen** weniger
+Duplikat, kein Skript verliert seine Ausgabe-Zeilen (`CHECK`/`METRIC`/`RESULT` bleiben).
+
+Beide Schritte erst nach T359, jeder mit eigenem Commit und gruenem Gesamtlauf.
