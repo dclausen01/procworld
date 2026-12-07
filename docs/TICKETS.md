@@ -11999,9 +11999,13 @@ Passwort-Bremse T232). Grenze `PW_MAX_WORLDS` (8). Jede Ablehnung ändert nichts
 - Gegenprobe: Client am Stand 2925 (`origin/master` 4a11145) mit altem Hub → **rot** („Knoten: preset, new, url, …" ohne Weiterspielen);
   Hub 5015ffc → **rot** (20 FAIL, dann Abbruch: keine Weltliste).
 - `tools/test.sh` TESTS OK; `hub_menu_check.sh`, `start_menu_check.sh` (default/klein/archipel) rc=0 unverändert;
-  Hub: `hub_test.sh`, `t124_test.py`, `t232_hub_haerten_test.py` grün.
+  `join_menu_check.sh` (lokaler Stufe-1-Server) 5 CHECK OK wie am Stand 2925 (die „Out of bounds"-Skriptfehler beim Bau der 10-km-Welt
+  stehen dort genauso); Hub: `hub_test.sh`, `t124_test.py`, `t232_hub_haerten_test.py` grün.
+- Bilder: `docs/bilder/t350/vorher.png`, `nachher_haupt|waehlen|hub_waehlen|hub_neu|optionen.png` (`tools/start_screen_render.gd`).
 **Nebenbefund (mit behoben):** Am Stand 2925 kompiliert der Körper-Shader der Kreaturen nicht (`SHADER ERROR: Unknown identifier 'isle'`,
 dazu „String formatting error" in `creatures.gd:2883`): beim Merge T306/T342 gingen `varying isle`, `varying lp`, die Farbtabellen
 (`%s`) und die Zuweisung im `vertex()` verloren. Wieder eingesetzt; danach 0 Shader-Fehler im Lauf (vorher 6).
+`island_enemies_check.sh` rc=0 (55 Prüfungen). `creature_surface_check.sh`: am Stand 2925 ROT (2 Abschnitte, u. a. Pony 40 m),
+mit dem Fix ROT (1): nur noch „Spielerfigur 40 m: Randabfall 0,00 %" — steht am Stand 2925 genauso, nicht Teil von T350.
 **Für Dennis/Hermes:** Auf dem echten Hub `PW_CREATE_PW=<anlege-passwort>` in die `.env` (sonst ist Anlegen gesperrt, mit Meldung).
 Die Weltliste ist vor dem Login abrufbar (nur Namen); wer das nicht will, sagt Bescheid.
