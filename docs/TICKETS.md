@@ -12171,3 +12171,45 @@ Alte Datei `{"form_style": 2}` -> alle vier 2; fehlende Datei/Felder -> 2/1/2/0;
 - Kachelknoten (neue Segmentstuecke): in der kleinen Pruefwelt gibt es keine (Pruefung meldet 0 Knoten, aussagelos); der Code baut sie ueber dieselben Netzfunktionen.
 - `animals_check` (Reh/Bildzeit) und der Koop-Teil von `creature_walls_check` sind unabhaengig davon rot (siehe T342).
 - Die Auswertung der Bilder nutzt nur die Reihe (`--nur-reihe --breit`: Weltpflanzen und -tiere ausgeblendet, acht Plaetze im Bild, Maske je Art = Pixel in der Spalte der Art oberhalb der Fuesse, in denen sich die drei gemeinsamen Bilder unterscheiden). Zeitrauschen unter llvmpipe: einzelne Laeufe 708-773 ms, deshalb vier Durchgaenge mit Median.
+
+
+## T354 — Laubbaeume: Krone schwebt, Aeste enden im Nichts (07.12.2026)
+
+Dennis mit Screenshot (Regen, Herbst/Winter, Stand 2926): "**Schau mal, die Laubbaeume haben
+Probleme.**" Im Bild: ein Laubbaum, dessen **Kronen-Blobs den Stamm nicht beruehren** (Luecke
+zwischen Stammende und unterstem Blob), **zwei kahle Aeste, die frei im Nichts enden**, **Spalten
+zwischen den Blobs** (man sieht hindurch) und eine **seitlich versetzte Krone**; das Laub wirkt
+sehr dunkel.
+
+**Bestand (aus der Quelle):** `_species_mesh` baut je Art Stamm + `_branches` + `_blob`-Kugeln.
+Beispiel Eiche: Stamm bis **3.6 m**, Aeste ab 3.0 mit Laenge 2.2, Blobs bei **y 5.6/4.8/5.0** mit
+Radien 2.6/1.9/1.9 und Hoehen 3.9/2.8/2.8 — die Zahlen stammen aus verschiedenen Tickets (T302–T304
+Arten, T341 Schattierung) und wurden nie gegeneinander geprueft.
+
+**Erst messen, dann fixen** (das ist Pflicht, keine Vermutung): je Laubart (Eiche, Birke, Buche,
+Weide, Palme) am **gebauten Mesh** messen:
+1. Ueberlappung Stamm-Oberkante ↔ unterster Blob (m),
+2. Ueberlappung der Blobs untereinander (m) und groesste **Spaltbreite** durch die Krone (m),
+3. Abstand jedes **Ast-Endes** zum naechsten Blob-Mittelpunkt minus Blob-Radius (negativ = im Laub),
+4. horizontaler Versatz Kronenmitte ↔ Stammachse (m),
+5. Ist das Bild ueberhaupt der **kahle** Zustand (T304 Laub im Jahreslauf) oder ein Fehler?
+
+**Soll (erst nach der Messung):**
+- Krone **schliesst an den Stamm** an: Ueberlappung **>= 0.5 m**.
+- Blobs **ueberlappen** sich **>= 0.4 m**; groesste Spaltbreite durch die Krone **<= 0.3 m**
+  (keine Sichtluecher, durch die man die Landschaft sieht).
+- **Kein Ast endet im Nichts**: jedes Ast-Ende liegt **innerhalb** eines Blobs (Messwert 3 < 0).
+  Entweder Aeste kuerzen oder Blobs so setzen, dass sie die Ast-Enden fassen.
+- Kronenmitte hoechstens **0.3 m** neben der Stammachse.
+- Laubfarbe im Herbst/Winter **nicht** dunkler als der Sommer minus 25 %; im kahlen Zustand
+  bleiben nur **Stummel** (kurze Aeste, <= 0.6 m) stehen, keine langen kahlen Aeste.
+
+**Abnahme** `tools/leaf_tree_check.gd` + Renderbilder (Eiche, Birke, Buche, Weide; Sommer, Herbst,
+Winter; 8 m und 25 m):
+- Alle fuenf Messungen je Art in den Grenzen oben; Werte im Ticket dokumentiert (vorher/nachher).
+- Bildpruefung: Anteil "Himmel/Ferne durch die Krone sichtbar" **<= 3 %** der Kronenflaeche
+  (heute laut Screenshot deutlich mehr); Kronen-Masse sitzt ueber dem Stamm (Schwerpunkt ± 0.3 m).
+- Kahler Zustand ist als solcher erkennbar und **nicht** von einem Fehler zu unterscheiden.
+- `tools/test.sh` grün, Bildzeit **<= +5 %**, Gegenprobe am Stand 2926 rot (Messwerte ausserhalb).
+- Die anderen Arten (Fichte, Tanne, Kiefer, Bambus, Mangrove) bleiben unveraendert (Dreieckszahl
+  und Bildabweichung <= 2 %).
