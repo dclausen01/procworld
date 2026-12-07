@@ -12038,3 +12038,50 @@ Freischaltung Zimmermannsplan, `FLUE_ID` in `builder.gd`) und hat `emit` (Feuer/
 - Zwei Spieler am selben Kamin: zwei Fortschritte unabhaengig, am Ende **zwei** Eintopf.
 - Kalter Kamin: Meldung "Feuer ist aus", nichts verbraucht.
 - Gegenprobe am Stand 2925: rot (dort entsteht Eintopf ueberall).
+
+
+## T353 — Lagerfeuer (Holz + Schiesspulver) und mitnehmbarer Topf (07.12.2026)
+
+Dennis: "**Wir koennten die Faehigkeit, Lagerfeuer mit Holz und Schiesspulver zu machen hinzufuegen
+und dann den Topf mitnehmen.**"
+
+**Bestand (aus der Quelle, wichtig):** Es gibt **kein** Schiesspulver, **keinen** Schwefel und
+**keine** Kohle im Spiel — die Idee aus T241 (Explosivpfeile aus Schwefel + Kohle + Faser) ist
+bisher nur notiert, nicht gebaut. Es gibt auch **keinen Topf**; Eintopf entsteht heute direkt im
+Verarbeiten-Fenster (T352 bindet ihn an den Kamin). Ein Kamin ist ein **festes Modul** (6 Stein,
+Freischaltung Zimmermannsplan) mit `emit` (Feuer/Rauch) und Waermequelle.
+
+**Soll — in dieser Reihenfolge aufeinander aufbauend:**
+1. **Neue Rohstoffe aus Steinen**, deterministisch und selten: beim Ernten eines Steins
+   **Schwefel** (Vorgabe **6 %**) und **Kohle** (Vorgabe **9 %**) zusaetzlich; nichts anderes
+   aendert sich (Steinmenge bleibt). Beide sind normale Gueter mit Anzeigenamen.
+2. **Schiesspulver**: Rezept `schwefel 1 + kohle 1 -> schiesspulver 1` am Verarbeiten-Fenster,
+   ueberall moeglich (es ist nur Mischen, kein Feuer).
+3. **Lagerfeuer**: Rezept `holz 3 + schiesspulver 1 -> lagerfeuer 1`; wird **als Modul platziert**
+   (flach auf den Boden, keine Auflage auf Waenden noetig) und **brennt 10 Minuten Spielzeit**
+   (Vorgabe), danach bleibt ein Aschehaufen (kein Modul mehr, kein Licht).
+   Es leuchtet und waermt wie der Kamin (Radius/Grad nicht neu erfinden, dieselben Werte nutzen),
+   raucht, und **brennt auch im Freien** (anders als ein Kamin unter Dach, aber ohne Dachlogik:
+   Regen loescht es **nicht**, sonst waere es unbrauchbar).
+4. **Topf mitnehmen**: neues Gut `topf` (Rezept `lehm 2 + stein 1 -> topf 1`), das im Gepaeck
+   liegt und **am Kamin oder Lagerfeuer abgestellt** wird (Taste wie beim Setzen ueblicher Module).
+   Am abgestellten Topf kocht T352 (Kochzeit 8 s), Zutaten kommen hinein; **der Topf nimmt
+   fertigen Eintopf auf** und kann **wieder aufgenommen** werden — mit Inhalt, ohne Verlust.
+   Ein Topf fasst **3 Eintopf** (Vorgabe); voller Topf nimmt keinen weiteren auf (Meldung).
+5. T352 bleibt gueltig: kochen nur an Kamin **oder Lagerfeuer**, Reichweite 2.6 m. Ohne Topf kein
+   Eintopf (das ersetzt den bisherigen freien Weg) — Verzehr vorhandener Eintopf-Reste bleibt.
+
+**Abnahme** `tools/campfire_check.gd` + `tools/pot_check.gd`:
+- Drops: 1000 Steine mit Seed 1337 → Schwefel **6 % ± 1,5**, Kohle **9 % ± 1,5**, Steinertrag
+  unveraendert gegenueber 2925; zwei Laeufe gleicher Seed identisch.
+- Lagerfeuer: platziert, brennt **10 min ± 10 s**, Licht/ Waerme im Kamin-Radius, danach Asche
+  und kein Licht; Regen loescht es nicht (Grenzfall Regen 60 s: brennt weiter).
+- Topf: abgestellt am Feuer, 3 Eintopf gekocht (je 8 s), 4. Versuch abgelehnt mit Meldung;
+  aufgenommen → Inventar +1 Topf mit 3 Inhalt, am neuen Feuer wieder 3 verfuegbar.
+- Ohne Topf: Kochen bietet keinen Eintopf an, Zutaten unveraendert.
+- Koop: Lagerfeuer und Topf sind **hub-autoritativ** (Position und Zustand wie Module), Inhalt des
+  Topfes bleibt lokal beim Besitzer; zwei Spieler am selben Feuer kochen unabhaengig.
+- Kein `SCRIPT ERROR`, Bildzeit + **<= 5 %**, Gegenprobe am Stand 2925 rot (nichts davon vorhanden).
+
+**Nicht Teil dieses Tickets:** Explosivpfeile (T241). Das Schiesspulver ist hier nur Zuender und
+wird **nicht** als Sprengstoff verwendet — erst wenn T241 drankommt, mit eigener Abnahme.
