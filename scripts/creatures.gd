@@ -2333,6 +2333,7 @@ static func _kind_mesh(kind: StringName) -> ArrayMesh:
 
 ## T341: Formstufe gewechselt: neue Netze in die vorhandenen MultiMeshes, ab dem naechsten Bild sichtbar.
 func apply_form_style() -> void:
+	CreatureSurface.sync()
 	for kind in _mms:
 		((_mms[kind] as MultiMeshInstance3D).multimesh as MultiMesh).mesh = _kind_mesh(kind)
 
@@ -2486,20 +2487,20 @@ static func _wolf_mesh() -> ArrayMesh:
 	var c := PackedColorArray()
 	var ix := PackedInt32Array()
 	var fur := Color(0.10, 0.10, 0.14)
-	Ruins._add_rbox(v, n, c, ix, Vector3(0, 0.62, 0.05), Vector3(0.36, 0.38, 1.1), fur)
-	Ruins._add_rbox(v, n, c, ix, Vector3(0, 0.78, -0.62), Vector3(0.28, 0.3, 0.36), fur.lightened(0.05))   # Kopf
-	Ruins._add_rbox(v, n, c, ix, Vector3(0, 0.7, -0.86), Vector3(0.16, 0.14, 0.2), fur)                      # Schnauze
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.62, 0.05), Vector3(0.36, 0.38, 1.1), fur)
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.78, -0.62), Vector3(0.28, 0.3, 0.36), fur.lightened(0.05))   # Kopf
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.7, -0.86), Vector3(0.16, 0.14, 0.2), fur)                      # Schnauze
 	for ex in [-0.09, 0.09]:
-		Ruins._add_rbox(v, n, c, ix, Vector3(ex, 0.98, -0.6), Vector3(0.06, 0.12, 0.05), fur)               # Ohren
-	Ruins._add_rbox(v, n, c, ix, Vector3(0, 0.70, 0.74), Vector3(0.17, 0.17, 0.36), fur, Basis(Vector3.RIGHT, 0.35))   # T168: buschiger Schwanz
-	Ruins._add_rbox(v, n, c, ix, Vector3(0, 0.60, 0.93), Vector3(0.13, 0.13, 0.15), fur.lightened(0.08), Basis(Vector3.RIGHT, 0.5))   # Schwanzspitze
-	Ruins._add_rbox(v, n, c, ix, Vector3(0, 0.79, -0.40), Vector3(0.40, 0.40, 0.17), fur.lightened(0.03))      # T168: Halskrause
+		CreatureSurface.part(v, n, c, ix, Vector3(ex, 0.98, -0.6), Vector3(0.06, 0.12, 0.05), fur)               # Ohren
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.70, 0.74), Vector3(0.17, 0.17, 0.36), fur, Basis(Vector3.RIGHT, 0.35))   # T168: buschiger Schwanz
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.60, 0.93), Vector3(0.13, 0.13, 0.15), fur.lightened(0.08), Basis(Vector3.RIGHT, 0.5))   # Schwanzspitze
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.79, -0.40), Vector3(0.40, 0.40, 0.17), fur.lightened(0.03))      # T168: Halskrause
 	for fx in [-0.045, 0.045]:
-		Ruins._add_rbox(v, n, c, ix, Vector3(fx, 0.615, -0.935), Vector3(0.025, 0.05, 0.025), Color(0.85, 0.83, 0.76))   # T168: Fangzaehne
+		CreatureSurface.part(v, n, c, ix, Vector3(fx, 0.615, -0.935), Vector3(0.025, 0.05, 0.025), Color(0.85, 0.83, 0.76))   # T168: Fangzaehne
 	for lx in [-0.13, 0.13]:
 		for lz in [-0.35, 0.42]:
-			Ruins._add_rbox(v, n, c, ix, Vector3(lx, 0.22, lz), Vector3(0.1, 0.44, 0.1), fur.darkened(0.2))
-	return _two_surface_mesh(v, n, c, ix, [Vector3(-0.07, 0.84, -0.8), Vector3(0.07, 0.84, -0.8)], Vector3(0.05, 0.04, 0.03), Color(0.45, 0.7, 1.0))
+			CreatureSurface.part(v, n, c, ix, Vector3(lx, 0.22, lz), Vector3(0.1, 0.44, 0.1), fur.darkened(0.2))
+	return _two_surface_mesh(v, n, c, ix, [Vector3(-0.07, 0.84, -0.8), Vector3(0.07, 0.84, -0.8)], Vector3(0.05, 0.04, 0.03), Color(0.45, 0.7, 1.0), &"wolf")
 
 ## T153: Bergriese: grosse Gestalt aus Fels und Erde (Mass vor GI_SCALE), Arme lang, Augen gluehen orange.
 static func _giant_mesh() -> ArrayMesh:
@@ -2508,20 +2509,20 @@ static func _giant_mesh() -> ArrayMesh:
 	var c := PackedColorArray()
 	var ix := PackedInt32Array()
 	var rock := Color(0.38, 0.33, 0.28)
-	Ruins._add_rbox(v, n, c, ix, Vector3(0, 1.05, 0), Vector3(1.0, 1.1, 0.7), rock)
-	Ruins._add_rbox(v, n, c, ix, Vector3(0, 1.72, -0.05), Vector3(0.5, 0.42, 0.48), rock.darkened(0.1))
-	Ruins._add_rbox(v, n, c, ix, Vector3(0, 1.5, 0.08), Vector3(1.3, 0.3, 0.75), Color(0.30, 0.36, 0.22))   # bemooste Schultern
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 1.05, 0), Vector3(1.0, 1.1, 0.7), rock)
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 1.72, -0.05), Vector3(0.5, 0.42, 0.48), rock.darkened(0.1))
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 1.5, 0.08), Vector3(1.3, 0.3, 0.75), Color(0.30, 0.36, 0.22))   # bemooste Schultern
 	for ax in [-0.78, 0.78]:
-		Ruins._add_rbox(v, n, c, ix, Vector3(ax, 0.9, 0.0), Vector3(0.3, 1.3, 0.34), rock.darkened(0.05))
+		CreatureSurface.part(v, n, c, ix, Vector3(ax, 0.9, 0.0), Vector3(0.3, 1.3, 0.34), rock.darkened(0.05))
 	for lx in [-0.26, 0.26]:
-		Ruins._add_rbox(v, n, c, ix, Vector3(lx, 0.27, 0.0), Vector3(0.36, 0.54, 0.4), rock.darkened(0.2))
-	Ruins._add_rbox(v, n, c, ix, Vector3(0, 1.72, 0.30), Vector3(0.74, 0.42, 0.44), rock.darkened(0.06), Basis(Vector3.RIGHT, 0.25))   # T168: Buckel
+		CreatureSurface.part(v, n, c, ix, Vector3(lx, 0.27, 0.0), Vector3(0.36, 0.54, 0.4), rock.darkened(0.2))
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 1.72, 0.30), Vector3(0.74, 0.42, 0.44), rock.darkened(0.06), Basis(Vector3.RIGHT, 0.25))   # T168: Buckel
 	for ax in [-0.78, 0.78]:
-		Ruins._add_rbox(v, n, c, ix, Vector3(ax, 0.20, -0.03), Vector3(0.46, 0.38, 0.48), rock.darkened(0.15))   # T168: grosse Faeuste
-	return _two_surface_mesh(v, n, c, ix, [Vector3(-0.12, 1.78, -0.3), Vector3(0.12, 1.78, -0.3)], Vector3(0.09, 0.06, 0.04), Color(1.0, 0.55, 0.15))
+		CreatureSurface.part(v, n, c, ix, Vector3(ax, 0.20, -0.03), Vector3(0.46, 0.38, 0.48), rock.darkened(0.15))   # T168: grosse Faeuste
+	return _two_surface_mesh(v, n, c, ix, [Vector3(-0.12, 1.78, -0.3), Vector3(0.12, 1.78, -0.3)], Vector3(0.09, 0.06, 0.04), Color(1.0, 0.55, 0.15), &"giant")
 
 ## Koerper (Body-Shader, Aufblitzen) + leuchtende Augen (unbeleuchtet) als zweite Flaeche.
-static func _two_surface_mesh(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, ix: PackedInt32Array, eyes: Array, eye_s: Vector3, eye_c: Color) -> ArrayMesh:
+static func _two_surface_mesh(v: PackedVector3Array, n: PackedVector3Array, c: PackedColorArray, ix: PackedInt32Array, eyes: Array, eye_s: Vector3, eye_c: Color, kind: StringName = &"base") -> ArrayMesh:
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v
@@ -2530,9 +2531,7 @@ static func _two_surface_mesh(v: PackedVector3Array, n: PackedVector3Array, c: P
 	arr[Mesh.ARRAY_INDEX] = ix
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var mat := ShaderMaterial.new()
-	mat.shader = _body_shader()
-	m.surface_set_material(0, mat)
+	m.surface_set_material(0, _body_material(kind))
 	var ev := PackedVector3Array()
 	var en := PackedVector3Array()
 	var ec := PackedColorArray()
@@ -2669,17 +2668,17 @@ static func _guard_mesh() -> ArrayMesh:
 	var idx := PackedInt32Array()
 	var stone := Color(0.46, 0.47, 0.43)
 	var moss := Color(0.30, 0.38, 0.24)
-	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 1.0, 0), Vector3(0.9, 1.0, 0.55), stone)             # Rumpf
+	CreatureSurface.part(verts, norms, cols, idx, Vector3(0, 1.0, 0), Vector3(0.9, 1.0, 0.55), stone)             # Rumpf
 	for sx in [-1.0, 1.0]:   # T168: verwitterte Schulterplatten (je Seite schraeg, mit abgebrochener Ecke)
-		Ruins._add_rbox(verts, norms, cols, idx, Vector3(sx * 0.33, 1.56, 0.02), Vector3(0.55, 0.21, 0.62), moss, Basis(Vector3.BACK, -sx * 0.16))
-		Ruins._add_rbox(verts, norms, cols, idx, Vector3(sx * 0.55, 1.66, 0.20), Vector3(0.16, 0.09, 0.20), moss.darkened(0.25), Basis(Vector3.UP, sx * 0.4))
-	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 1.50, 0.02), Vector3(0.42, 0.13, 0.58), stone.darkened(0.05))   # Nacken zwischen den Platten
-	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 1.85, -0.05), Vector3(0.44, 0.4, 0.42), stone.darkened(0.1))   # Kopf
+		CreatureSurface.part(verts, norms, cols, idx, Vector3(sx * 0.33, 1.56, 0.02), Vector3(0.55, 0.21, 0.62), moss, Basis(Vector3.BACK, -sx * 0.16))
+		CreatureSurface.part(verts, norms, cols, idx, Vector3(sx * 0.55, 1.66, 0.20), Vector3(0.16, 0.09, 0.20), moss.darkened(0.25), Basis(Vector3.UP, sx * 0.4))
+	CreatureSurface.part(verts, norms, cols, idx, Vector3(0, 1.50, 0.02), Vector3(0.42, 0.13, 0.58), stone.darkened(0.05))   # Nacken zwischen den Platten
+	CreatureSurface.part(verts, norms, cols, idx, Vector3(0, 1.85, -0.05), Vector3(0.44, 0.4, 0.42), stone.darkened(0.1))   # Kopf
 	for ax in [-0.68, 0.68]:
-		Ruins._add_rbox(verts, norms, cols, idx, Vector3(ax, 0.95, 0.0), Vector3(0.24, 1.0, 0.26), stone.darkened(0.06))   # Arme
-		Ruins._add_rbox(verts, norms, cols, idx, Vector3(ax, 0.38, -0.04), Vector3(0.32, 0.3, 0.34), moss.darkened(0.1))   # Faeuste
+		CreatureSurface.part(verts, norms, cols, idx, Vector3(ax, 0.95, 0.0), Vector3(0.24, 1.0, 0.26), stone.darkened(0.06))   # Arme
+		CreatureSurface.part(verts, norms, cols, idx, Vector3(ax, 0.38, -0.04), Vector3(0.32, 0.3, 0.34), moss.darkened(0.1))   # Faeuste
 	for lx in [-0.22, 0.22]:
-		Ruins._add_rbox(verts, norms, cols, idx, Vector3(lx, 0.25, 0.0), Vector3(0.3, 0.5, 0.32), stone.darkened(0.15))
+		CreatureSurface.part(verts, norms, cols, idx, Vector3(lx, 0.25, 0.0), Vector3(0.3, 0.5, 0.32), stone.darkened(0.15))
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
@@ -2688,9 +2687,7 @@ static func _guard_mesh() -> ArrayMesh:
 	arr[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var mat := ShaderMaterial.new()
-	mat.shader = _body_shader()
-	m.surface_set_material(0, mat)
+	m.surface_set_material(0, _body_material(&"guard"))
 	var ev := PackedVector3Array()
 	var en := PackedVector3Array()
 	var ec := PackedColorArray()
@@ -2715,13 +2712,13 @@ static func _runner_mesh() -> ArrayMesh:
 	var idx := PackedInt32Array()
 	var rock := Color(0.42, 0.41, 0.40)
 	var dark := Color(0.28, 0.27, 0.27)
-	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.62, 0.05), Vector3(0.62, 0.55, 1.15), rock)
+	CreatureSurface.part(verts, norms, cols, idx, Vector3(0, 0.62, 0.05), Vector3(0.62, 0.55, 1.15), rock)
 	for k in 3:   # T168: drei Rueckenplatten wie Schuppen (vorher eine)
-		Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.95 + 0.015 * k, -0.18 + 0.30 * k), Vector3(0.44 - 0.04 * k, 0.15, 0.30), rock.lightened(0.12 + 0.04 * k), Basis(Vector3.RIGHT, -0.22))
-	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.72, -0.72), Vector3(0.38, 0.36, 0.42), rock.darkened(0.08))   # Kopf
+		CreatureSurface.part(verts, norms, cols, idx, Vector3(0, 0.95 + 0.015 * k, -0.18 + 0.30 * k), Vector3(0.44 - 0.04 * k, 0.15, 0.30), rock.lightened(0.12 + 0.04 * k), Basis(Vector3.RIGHT, -0.22))
+	CreatureSurface.part(verts, norms, cols, idx, Vector3(0, 0.72, -0.72), Vector3(0.38, 0.36, 0.42), rock.darkened(0.08))   # Kopf
 	for lx in [-0.24, 0.24]:
 		for lz in [-0.35, 0.45]:
-			Ruins._add_rbox(verts, norms, cols, idx, Vector3(lx, 0.17, lz), Vector3(0.16, 0.34, 0.16), dark)
+			CreatureSurface.part(verts, norms, cols, idx, Vector3(lx, 0.17, lz), Vector3(0.16, 0.34, 0.16), dark)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
@@ -2730,9 +2727,7 @@ static func _runner_mesh() -> ArrayMesh:
 	arr[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var mat := ShaderMaterial.new()
-	mat.shader = _body_shader()
-	m.surface_set_material(0, mat)
+	m.surface_set_material(0, _body_material(&"runner"))
 	var ev := PackedVector3Array()
 	var en := PackedVector3Array()
 	var ec := PackedColorArray()
@@ -2755,12 +2750,12 @@ static func _mesh() -> ArrayMesh:
 	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
 	var skin := Color(0.06, 0.06, 0.09)
-	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 0.95, 0), Vector3(0.7, 1.1, 0.45), skin)
-	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0, 1.72, -0.05), Vector3(0.42, 0.42, 0.42), skin.lightened(0.05))
-	Ruins._add_rbox(verts, norms, cols, idx, Vector3(-0.47, 0.85, 0.0), Vector3(0.16, 1.0, 0.16), skin)
-	Ruins._add_rbox(verts, norms, cols, idx, Vector3(0.47, 0.85, 0.0), Vector3(0.16, 1.0, 0.16), skin)
+	CreatureSurface.part(verts, norms, cols, idx, Vector3(0, 0.95, 0), Vector3(0.7, 1.1, 0.45), skin)
+	CreatureSurface.part(verts, norms, cols, idx, Vector3(0, 1.72, -0.05), Vector3(0.42, 0.42, 0.42), skin.lightened(0.05))
+	CreatureSurface.part(verts, norms, cols, idx, Vector3(-0.47, 0.85, 0.0), Vector3(0.16, 1.0, 0.16), skin)
+	CreatureSurface.part(verts, norms, cols, idx, Vector3(0.47, 0.85, 0.0), Vector3(0.16, 1.0, 0.16), skin)
 	for lx in [-0.18, 0.18]:
-		Ruins._add_rbox(verts, norms, cols, idx, Vector3(lx, 0.2, 0.0), Vector3(0.22, 0.4, 0.25), skin)
+		CreatureSurface.part(verts, norms, cols, idx, Vector3(lx, 0.2, 0.0), Vector3(0.22, 0.4, 0.25), skin)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
@@ -2769,9 +2764,7 @@ static func _mesh() -> ArrayMesh:
 	arr[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var mat := ShaderMaterial.new()
-	mat.shader = _body_shader()
-	m.surface_set_material(0, mat)
+	m.surface_set_material(0, _body_material(&"base"))
 	# Augen: leuchtend, unbeleuchtet (zweite Flaeche)
 	var ev := PackedVector3Array()
 	var en := PackedVector3Array()
@@ -2795,20 +2788,27 @@ static var _body_sh: Shader
 static var _eye_sh: Shader
 static var _bar_sh: Shader
 
+## T342: Material einer Art: der gemeinsame Koerper-Shader mit dem Versatz der Art und dem gemeinsamen Rauschbild.
+static func _body_material(kind: StringName) -> ShaderMaterial:
+	CreatureSurface.sync()
+	return CreatureSurface.material(_body_shader(), kind)
+
 static func _body_shader() -> Shader:
 	if _body_sh != null:
 		return _body_sh
 	var sh := Shader.new()
-	sh.code = """shader_type spatial;
+	CreatureSurface.ensure_globals()
+	sh.code = "shader_type spatial;\n" + CreatureSurface.GLSL + """
 varying float flash;
 varying float vari;
-void vertex() { flash = INSTANCE_CUSTOM.x; vari = INSTANCE_CUSTOM.y; }
+void vertex() { flash = INSTANCE_CUSTOM.x; vari = INSTANCE_CUSTOM.y; CS_VERTEX }
 void fragment() {
 	vec3 c = COLOR.rgb;
 	int v = int(round(vari * 3.0));   // T154: 0 A blass/gruenlich, 1 B normal, 2 C dunkel/rot, 3 D fast schwarz
 	if (v == 0) { c = mix(c, vec3(0.62, 0.74, 0.52), 0.55); }
 	else if (v == 2) { c = mix(c, vec3(0.42, 0.06, 0.05), 0.6); }
 	else if (v == 3) { c = mix(c, vec3(0.02, 0.02, 0.025), 0.85); }
+	c = cs_apply(c, COLOR.a);   // T342: Oberflaeche + Dunkelrand (Staerke 0 ausserhalb der Formstufe 1)
 	ALBEDO = mix(c, vec3(0.9, 0.75, 0.65), flash * 0.85);
 	EMISSION = vec3(1.0, 0.7, 0.55) * flash * 0.7;
 	ROUGHNESS = 1.0;

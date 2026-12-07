@@ -11682,6 +11682,18 @@ bei Bäumen, Büschen und Felsen sitzt das. **Kreaturen wurden dabei nur am Rump
 ihre Flächen tragen aber weiterhin eine einzige, glatte Farbe: kein Muster, keine Struktur.
 Vor T255 hatten sie harte Quaderflächen, die als Struktur gelesen wurden.
 
+**Ist-Werte am Stand 2924 (06.12.2026, vor dem Umbau; `RenderRound.creature_shots`, Albedo-Ansicht, `--only kreaturen`):**
+Gemessen wird in einer Albedo-Ansicht (nur gleichmäßiges Umgebungslicht, keine Sonne, lineares Tonemapping): Dort ist die Helligkeit die Farbe der Fläche, nicht ihre Lage zur Sonne.
+Im gelit bemalten Bild streut jede Figur um 35–53 % (Licht und Schatten der Facetten) — damit ist „Streuung ≥ 3 %“ nicht messbar. **Streuung = Standardabweichung / Mittel des Verhältnisses Pixel(Stand) / Pixel(gleiche Figur ohne Streuung, Oberfläche, Rand)** über die Körperfläche (Maske = Pixel, die sich gegen ein Leerbild ändern, 2 Pixel nach innen abgetragen).
+| Art | Streuung 8 m | Streuung 40 m | min / max Verhältnis 8 m | Dreiecke Körper (+Augen) |
+|---|---|---|---|---|
+| Wolf | 2,08 % | 1,68 % | 0,96 / 1,04 | 1128 (+24) |
+| Riese | 1,71 % | 1,49 % | 0,97 / 1,04 | 1080 (+24) |
+| Pony | 1,48 % | 1,22 % | 0,96 / 1,03 | Rumpf 1620, Kopf 1008, Sattel 168 |
+| Spielerfigur | **0,00 %** | **0,00 %** | 1,00 / 1,00 | Kapsel 3456, Kopf-Kugel 4224, Nase 12 |
+Je Körperteil: jedes Kästchen der Tiere ist ein T341-Kasten mit **108 Dreiecken** (Wolf 10 Kästchen, Riese 10, Wächter 13, Läufer 9, Pony Rumpf 15, Kopf 9–10); das ergibt **keine** Facettenraster je Seite, sondern Rundungen der Hülle. Die Spielerfigur (`remote_players.gd`) ist glatt (Kapsel/Kugel) und hat keine Streuung.
+**Abweichung vom Ticket:** Die Tiere streuen heute nicht „< 0,5 %“, sondern 1,5–2,1 % (T341 gibt jeder Fläche ±6 %, im Bild über mehrere Dreiecke gemittelt); nur die Spielerfigur liegt bei 0. Die Schwelle ≥ 3 % ist also am Stand 2924 für alle vier Arten **nicht** erreicht (Gegenprobe rot).
+
 **Soll — drei Lagen, jede einzeln messbar, keine neue Texturdatei im Repo:**
 1. **Flächen-Raster statt glatter Hülle:** Rumpf und Gliedmaßen bekommen ein festes
    Facettenraster (Rumpf **6–10** Flächen je Seite, Kopf **4–6**, Beine **3–4**), flach schattiert.

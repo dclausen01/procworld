@@ -63,6 +63,8 @@ func set_form_style(level: int) -> void:
 		wildlife.apply_form_style()
 	if ponies != null:
 		ponies.apply_form_style()
+	if remote != null:
+		remote.apply_form_style()   # T342
 
 func _ready() -> void:
 	Modals.clear()   # T155
@@ -2710,6 +2712,10 @@ func _render_only(out_dir: String, which: String) -> void:
 			_render_failures += await RenderRound.light_check(self, out_dir)   # T256
 		"formen":
 			await RenderRound.form_shots(self, out_dir, "formen")   # T341
+		"kreaturen":
+			await RenderRound.creature_shots(self, out_dir, "kr")   # T342
+		"kreaturzeit":
+			await RenderRound.creature_time(self, out_dir)   # T342
 		_:
 			printerr("unbekannte Serie: ", which)
 			_render_failures += 1
