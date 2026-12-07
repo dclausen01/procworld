@@ -12666,3 +12666,37 @@ Liste im Baumodus aus; `B` schaltet den Baumodus). Im normalen Modus bleibt die 
 - Inventar oeffnen/schliessen aendert den Zustand nicht.
 - F1-Eintrag vorhanden, Text nennt die Taste.
 - Gegenprobe am Stand 2928: rot (im normalen Modus nicht ausblendbar).
+
+
+## T365 — Wasserfall muss sichtbar aus einem ueberlaufenden See kommen (07.12.2026)
+
+Dennis nach 2929: "**Es waere schoen, wenn der Wasserfall wirklich aus einem ueberfliessenden See
+entsteht.**" Im Renderbild von Seed 1337 (See 16) beginnt das Band optisch **an einer Grasskante**;
+eine Wasserflaeche oberhalb des Ueberlaufs ist nicht zu sehen, weil der See hinter der Kante liegt
+und das Band nur bis zum Rand reicht.
+
+**Soll:**
+- **Sichtbarer Zufluss**: Vom Ueberlaufpunkt **zurueck bis zur offenen Seeflaeche** liegt Wasser
+  sichtbar auf dem Boden (eine schmale Rinne/Flaeche, mindestens so breit wie das Band, 0.15 m
+  ueber Gelaende), damit man sieht: *der See laeuft ueber*. Kein trockener Grasrand zwischen See
+  und Fall.
+- **Anschluss ohne Kante**: Uebergang See -> Rinne -> Band in einem Zug, keine Luecke, kein
+  Hoehensprung groesser als 0.05 m, keine sichtbare Fuge (gleiche Wasserfarbe/Shader wie das Band).
+- **Nur wo es passt**: Die Rinne folgt dem Gelaende nur, wenn die Strecke See -> Ueberlauf
+  **<= 12 m** lang ist und mindestens 2 Gitterzellen Seeflaeche beruehrt; sonst bleibt es beim
+  bisherigen Band (kein kuenstlicher Kanal durch einen Berg).
+- **Kein Ueberstand**: Die Rinne liegt nie ueber Luft (keine schwebenden Wasserstreifen), sie
+  schneidet nicht in Module und nicht in Baeume; hohl liegende Abschnitte werden ausgelassen.
+- Bei zugefrorenem See bleibt alles ausgeblendet (wie bisher).
+
+**Abnahme** `tools/waterfall_inflow_check.gd` + Renderbilder (je ein Bild von oben auf den
+Ueberlauf und eins von unten):
+- Sichtbarkeit: Im Bild von oben ist **oberhalb** des Falls Wasser zu sehen, Anteil der Bildflaeche
+  vor der Kante **>= 6 %** (heute 0 %); im Bild von unten ist am oberen Bildrand Wasser erkennbar.
+- Anschluss: Hoehensprung See -> Rinne **<= 0.05 m**, keine Luecke > 0.1 m entlang der Mittellinie;
+  gleicher Shader/Farbwert wie das Band (Farbabweichung <= 3 %).
+- Grenzfall: See mehr als 12 m von der Kante entfernt -> **keine** Rinne (Band wie in 2929);
+  See direkt an der Kante -> Rinne vorhanden.
+- Keine schwebende Rinne: 0 Punkte der Rinne ohne Gelaende darunter (Raycast nach unten).
+- Bildzeit **<= +3 %**, `tools/test.sh` gruen, `tools/waterfall_check.sh` bleibt fails=0,
+  Gegenprobe am Stand 2929 rot.
