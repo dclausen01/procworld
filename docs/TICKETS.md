@@ -11890,3 +11890,38 @@ insgesamt zu verlieren und ohne die Nacht zu veraendern:
   (Annaeherung an den alten Stand, keine Rueckkehr zum Glow).
 - Bildzeit-Median + **<= 5 %**; `grass_night_check.sh` rc=0 bleibt gruen.
 - Gegenprobe am Stand 2924: rot.
+
+
+## T349 — Update wird ohne Starter nicht eingespielt (macOS, Direktstart) (07.12.2026)
+
+Dennis: "**Ich habe über die Einstellungen bei 0.1.4 das Update auf 0.1.5 runtergeladen — aber es
+wird noch nicht automatisch beim Start drübergebügelt.**"
+
+**Ursache belegt:** Das Ersetzen passiert **nicht im Spiel**, sondern im **Starter**
+(`tools/start/start.sh`, `ProcWorld-Start.bat`): er prueft `<Programm>.new` gegen
+`<Programm>.new.sha256` und tauscht dann. Das **macOS-Paket enthaelt aber gar keinen Starter** —
+`ProcWorld-2925-mac.zip` besteht nur aus `ProcWorld.app/Contents/...` (7 Einträge, kein `start.sh`).
+Auf dem Mac kann also nichts eingespielt werden. Auf Windows/Linux passiert es nur, wenn man
+ueber den Starter startet, nicht beim Doppelklick auf die `.exe`.
+
+**Soll — Einspielen ins Spiel selbst, ohne Starter:**
+- Beim Start prueft das Spiel `<Programm>.new` + `.new.sha256` selbst. Stimmt die Pruefsumme
+  **nicht**, passiert nichts (kein Austausch, Meldung wie bisher).
+- Stimmt sie: Das Spiel **schreibt ein kleines Hilfsskript** in den Temp-Ordner, startet es
+  **abgekoppelt** (ueberlebt das Ende des Spiels), zeigt "Update wird eingespielt …" und beendet
+  sich. Das Skript wartet auf das Ende des Prozesses, sichert `<Programm>` nach `.bak`, tauscht
+  `<Programm>.new` ein, setzt das Ausfuehrbar-Bit und startet das Spiel neu — auf macOS ueber den
+  **App-Bundle-Pfad** (`open -a`/Bundle-Root), sonst direkt die Binaerdatei.
+- Nichts an `user://` (Spielstand) wird angefasst, keine Adminrechte vorausgesetzt; scheitert das
+  Tauschen (z.B. Rechte), bleibt die alte Fassung startfaehig und es gibt eine klare Meldung.
+- Der Starter bleibt zusaetzlich bestehen (er tut dasselbe, wenn das Spiel gar nicht startet).
+
+**Abnahme** `tools/update_selfapply_check.py` (wie `updater_check.py`, mit `PW_UPDATE_TARGET`):
+- Gueltige `.new` + passende Pruefsumme: Lauf 1 beendet sich mit "eingespielt"-Meldung, danach
+  ist `<Programm>` die neue Fassung, `.bak` vorhanden, zweiter Start meldet den **neuen Build**.
+- Falsche Pruefsumme: nichts getauscht, alter Build startet normal, `.new` bleibt liegen.
+- `.new` fehlt: kein Hilfsskript, kein Neustart, kein Fehler im Log.
+- **macOS-Form** (nachgebautes Bundle-Verzeichnis `X.app/Contents/MacOS/ProcWorld`): derselbe
+  Ablauf, Bundle-Pfad wird korrekt neu gestartet (im Test als Trockenlauf mit Attrappe).
+- Kein `SCRIPT ERROR`, kein Traceback; Bildzeit unveraendert (Pruefung laeuft vor dem Spielstart).
+- Gegenprobe am Stand 2925: Pruefung rot (dort bleibt `.new` liegen).
