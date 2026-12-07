@@ -71,13 +71,31 @@ static func form_shots(w: Node, out_dir: String, tag: String) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--live=") and w.has_method("set_form_style"):
 			w.set_form_style(int(a.substr(7)))
+		if a.begins_with("--live-kind=") and w.has_method("set_form_kind"):   # T346: "baeume:2,tiere:..." -> je Art zur Laufzeit umschalten
+			for pr in a.substr(12).split(","):
+				var kv := pr.split(":")
+				w.set_form_kind(StringName(kv[0]), int(kv[1]))
 	for n in w.vegetation.get_children():   # Gras wiegt sich mit der Zeit (je Lauf anders) und gehoert nicht zu den Formen: aus
 		if String(n.name).begins_with("Grass"):
 			n.visible = false
-	var f: Array = w._forest_shot()
-	w.camera.position = f[1]
-	w.camera.look_at(f[0])
-	await _shot(w, out_dir, tag + "_wald")
+	var uargs := OS.get_cmdline_user_args()
+	if uargs.has("--nur-reihe"):   # T346: nur die aufgestellte Reihe zaehlt: Weltbaeume, -steine, -buesche und -tiere aus (sonst stoeren sie die Auswertung je Art)
+		for kd in w.vegetation.variant_nodes:
+			for nd in w.vegetation.variant_nodes[kd]:
+				(nd as Node3D).visible = false
+		for tl in w.vegetation._by_idx.values():
+			for kd in ["wood", "stone", "fiber"]:
+				for nd in tl.get("nodes_" + kd, []):
+					(nd as Node3D).visible = false
+		for nm in ["creatures", "wildlife", "ponies", "remote"]:
+			var nn = w.get(nm)
+			if nn is Node3D:
+				(nn as Node3D).visible = false
+	if not uargs.has("--nur-reihe"):   # T346: Waldbild weglassen (spart Zeit)
+		var f: Array = w._forest_shot()
+		w.camera.position = f[1]
+		w.camera.look_at(f[0])
+		await _shot(w, out_dir, tag + "_wald")
 	var m: Array = w._meadow_shot()
 	var cam_p: Vector3 = m[0]
 	var look: Vector3 = m[1] - cam_p
@@ -103,10 +121,11 @@ static func form_shots(w: Node, out_dir: String, tag: String) -> void:
 	pony.add_child(head)
 	items.append([pony, 1.0])
 	var veg: Vegetation = w.vegetation
-	items.append([veg._bush_mesh(0), 2.0])
-	items.append([veg._rock_mesh(0), 2.0])
-	items.append([veg._tree_mesh(0), 0.5])
-	await _lineup(w, out_dir, tag + "_reihe", items, cam_p, look, side, 6.0, 1.3, mat)
+	var big := 1.2 if uargs.has("--breit") else 2.0   # T346: --breit: kleiner, damit die Plaetze sich nicht verdecken
+	items.append([veg._bush_mesh(0), big])
+	items.append([veg._rock_mesh(0), big])
+	items.append([veg._tree_mesh(0), 0.3 if uargs.has("--breit") else 0.5])
+	await _lineup(w, out_dir, tag + "_reihe", items, cam_p, look, side, 7.5 if uargs.has("--breit") else 6.0, 1.3, mat)   # T346: --breit = alle acht Plaetze im Bild (engerer Abstand)
 
 ## T342: Kreaturen-Oberflaeche. Wolf, Riese, Pony, Spielerfigur je bei 8 m und 40 m, gleiche Kamera, echtes Material der Art (Koerper-Shader bzw. Pony-/Spielermaterial),
 ## dazu je Abstand ein leeres Bild (Maske = Pixel, die sich mit der Figur aendern). `--flach`: Oberflaeche aus (Referenz fuer Verhaeltnis je Pixel; nur im neuen Stand).
@@ -285,11 +304,35 @@ static func creature_time(w: Node, out_dir: String) -> void:
 	f.close()
 	print("ZEIT median_ms=%.3f mean_ms=%.3f" % [sorted[30], sum / dts.size()])
 
+## T346: Bildzeit im Waldblick (Baeume, Steine, Buesche, Tiere der Welt): 20 Bilder Anlauf, 60 gemessen, Median nach <out_dir>/zeit.txt.
+## Nutzt nur Aufrufe, die es auch im Stand vor T346 gibt (gleiche Datei im Referenzbaum).
+static func form_time(w: Node, out_dir: String) -> void:
+	w.time_of_day.hour = 12.0
+	w.time_of_day.hours_per_second = 0.0
+	var f: Array = w._forest_shot()
+	w.camera.position = f[1]
+	w.camera.look_at(f[0])
+	for i in 20:
+		await RenderingServer.frame_post_draw
+	var dts: Array[float] = []
+	var last := Time.get_ticks_usec()
+	for i in 60:
+		await RenderingServer.frame_post_draw
+		var now := Time.get_ticks_usec()
+		dts.append(float(now - last) / 1000.0)
+		last = now
+	var sorted := dts.duplicate()
+	sorted.sort()
+	var fh := FileAccess.open(out_dir.path_join("zeit.txt"), FileAccess.WRITE)
+	fh.store_string("median_ms=%.3f n=%d\n" % [sorted[30], dts.size()])
+	fh.close()
+	print("ZEIT median_ms=%.3f" % sorted[30])
+
 static func _lineup(w: Node, out_dir: String, name: String, items: Array, cam_p: Vector3, look: Vector3, side: Vector3, dist: float, cam_h: float, mat: Material) -> void:
 	var root := Node3D.new()
 	w.add_child(root)
 	var n := items.size()
-	var spacing := dist * 0.32
+	var spacing := dist * (0.2 if OS.get_cmdline_user_args().has("--breit") else 0.32)
 	var center := cam_p + look * dist
 	for i in n:
 		var it = items[i][0]
@@ -313,6 +356,13 @@ static func _lineup(w: Node, out_dir: String, name: String, items: Array, cam_p:
 	var ground: float = w.terrain.height_at(center.x, center.z)
 	w.camera.position = Vector3(cam_p.x, maxf(cam_p.y, ground + cam_h), cam_p.z)
 	w.camera.look_at(Vector3(center.x, ground + cam_h * 0.55, center.z))
+	var xs := PackedStringArray()   # T346: Bildspalte (Pixel) jedes Platzes, fuer die Auswertung je Art
+	for i in n:
+		var np: Vector3 = (root.get_child(i) as Node3D).position
+		xs.append("%.1f" % w.camera.unproject_position(np).x)
+	var sf := FileAccess.open(out_dir.path_join(name + ".slots"), FileAccess.WRITE)
+	sf.store_string(" ".join(xs))
+	sf.close()
 	await _shot(w, out_dir, name)
 	root.queue_free()
 

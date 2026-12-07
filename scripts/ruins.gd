@@ -578,15 +578,15 @@ const ROUND_MIN := 0.07     ## Kaesten mit kleinster Kante darunter (Augen, Zaeh
 ## T341: Ansicht auf FormStyle.level: lesen = Stufe >= 1, setzen = Stufe 2 (true, Stand T255) bzw. 0 (false = Quader).
 static var round_boxes: bool:
 	get:
-		return FormStyle.level >= FormStyle.MID
+		return FormStyle.of(FormStyle.CREATURES) >= FormStyle.MID   # T346: Kaesten gehoeren den Tieren
 	set(v):
-		FormStyle.level = FormStyle.SMOOTH if v else FormStyle.BLOCKS
+		FormStyle.put(FormStyle.CREATURES, FormStyle.SMOOTH if v else FormStyle.BLOCKS)
 
 static func _add_rbox(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, idx: PackedInt32Array, c: Vector3, s: Vector3, col: Color, rot: Basis = Basis.IDENTITY, round_k := ROUND) -> void:
 	if not round_boxes or round_k <= 0.0 or minf(s.x, minf(s.y, s.z)) < ROUND_MIN:
 		_add_box(verts, norms, cols, idx, c, s, col, rot)
 		return
-	if FormStyle.level == FormStyle.MID:
+	if FormStyle.of(FormStyle.CREATURES) == FormStyle.MID:
 		_add_fbox(verts, norms, cols, idx, c, s, col, rot, round_k)   # T341: gleiche Huelle, flache Facetten
 		return
 	_rbox_geometry(verts, norms, cols, idx, c, s, col, rot, round_k)

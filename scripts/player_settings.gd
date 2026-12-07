@@ -38,6 +38,11 @@ static func get_int(key: String) -> int:
 	var v: Variant = _data.get(key, DEFAULTS.get(key, 0))
 	return int(v) if typeof(v) == TYPE_FLOAT or typeof(v) == TYPE_INT else int(DEFAULTS.get(key, 0))
 
+## T346: Kopie der gelesenen Datei (rohe Werte, auch kaputte), damit die Formstufen selbst pruefen koennen.
+static func raw() -> Dictionary:
+	_load()
+	return _data.duplicate()
+
 static func set_int(key: String, value: int) -> bool:
 	_load()
 	_data[key] = value

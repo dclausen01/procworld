@@ -167,9 +167,16 @@ func _wood_meshes() -> Array:
 	return _wood_cache
 
 ## T341: Formstufe gewechselt: neue Netze (einmal gebaut, fuer alle Knoten gleich) in alle MultiMeshes des Gesamtaufbaus und aller Kacheln.
-func apply_form_style() -> void:
-	_wood_cache = []
-	var by_kind := {&"wood": _wood_meshes(), &"stone": [_rock_mesh(0), _rock_mesh(1)], &"fiber": [_bush_mesh(0), _bush_mesh(1)]}
+## T346: `only` = Arten (trees/rocks/bushes), die neu gebaut werden; leer = alle. Die anderen behalten ihr Netz unberuehrt.
+func apply_form_style(only: Array = []) -> void:
+	var by_kind := {}
+	if only.is_empty() or only.has(FormStyle.TREES):
+		_wood_cache = []
+		by_kind[&"wood"] = _wood_meshes()
+	if only.is_empty() or only.has(FormStyle.ROCKS):
+		by_kind[&"stone"] = [_rock_mesh(0), _rock_mesh(1)]
+	if only.is_empty() or only.has(FormStyle.BUSHES):
+		by_kind[&"fiber"] = [_bush_mesh(0), _bush_mesh(1)]
 	for kind in by_kind:
 		var ms: Array = by_kind[kind]
 		var nodes: Array = variant_nodes[kind]
@@ -667,9 +674,14 @@ func _material() -> StandardMaterial3D:
 ## T341: Ansicht auf FormStyle.level: lesen = Stufe >= 1 (gerundeter Umriss), setzen = Stufe 2 (true, Stand T255) bzw. 0 (false, Stand vor T255).
 static var round_shapes: bool:
 	get:
-		return FormStyle.level >= FormStyle.MID
+		return FormStyle.of(FormStyle.TREES) >= FormStyle.MID   # T346: je Art siehe _round(kind); Setzen gilt fuer Baeume, Steine und Buesche
 	set(v):
-		FormStyle.level = FormStyle.SMOOTH if v else FormStyle.BLOCKS
+		for k in [FormStyle.TREES, FormStyle.ROCKS, FormStyle.BUSHES]:
+			FormStyle.put(k, FormStyle.SMOOTH if v else FormStyle.BLOCKS)
+
+## T346: Stufe >= 1 (gerundeter Umriss) fuer eine Art.
+static func _round(kind: StringName) -> bool:
+	return FormStyle.of(kind) >= FormStyle.MID
 const ROUND_SIDES := 10   ## Seiten der gedrehten Profile (vorher 5..8); 12 kostete zu viel Bildzeit
 const SMALL_SIDES := 8    ## Busch und Fels (Tausende Instanzen): Bildzeit vor Seitenzahl
 const CROWN_NY := 0.1     ## Hoehenanteil der Kronen-Normalen (siehe _lathe)
@@ -682,7 +694,7 @@ const CROWN_DIM := 1.0    ## Kronenfarbe x Faktor: gleiche Gruen-Helligkeit im W
 ## Stamm + zwei Kronenstufen in einem Mesh (Vertex-Farben), ca. 9 m hoch.
 func _tree_mesh(variant: int = 0) -> ArrayMesh:
 	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
-	if round_shapes:
+	if _round(FormStyle.TREES):
 		# T255: gleiche Hoehen und Radien wie die Kegel, aber Stufen mit gewoelbtem Mantel und leicht haengendem Saum.
 		if variant == 1:
 			_trunk(d, 0.0, 2.0, 0.35, 0.28, Color(0.34, 0.22, 0.12))
@@ -866,8 +878,8 @@ func _frond(d: Dictionary, top: Vector3, ang: float, len_m: float, col: Color) -
 
 ## Felsbrocken: flacher, geschlossener Stumpfkegel in zwei Graustufen.
 func _rock_mesh(variant: int = 0) -> ArrayMesh:
-	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array(), "dim": FormStyle.DIM_ROCK}
-	if round_shapes:
+	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array(), "dim": FormStyle.DIM_ROCK, "kind": FormStyle.ROCKS}
+	if _round(FormStyle.ROCKS):
 		# T255: gerundeter Kiesel (verformte Kugel), gleiche Grundflaeche und Hoehe wie der Kegel; unten 0,15 m im Boden.
 		if variant == 1:
 			_pebble(d, 0.9, 1.5, Color(0.46, 0.43, 0.40), Color(0.54, 0.51, 0.47), 2)
@@ -885,8 +897,8 @@ func _rock_mesh(variant: int = 0) -> ArrayMesh:
 
 ## Busch: breiter, niedriger Kegel in dunklem Grün.
 func _bush_mesh(variant: int = 0) -> ArrayMesh:
-	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array(), "dim": FormStyle.DIM_BUSH}
-	if round_shapes:
+	var d := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array(), "dim": FormStyle.DIM_BUSH, "kind": FormStyle.BUSHES}
+	if _round(FormStyle.BUSHES):
 		# T255: Kuppel bzw. Ei statt Kegel, gleiche Hoehe und Breite.
 		if variant == 1:
 			_dome(d, 0.55, 1.5, 0.75, Color(0.20, 0.34, 0.10), Color(0.30, 0.46, 0.14))
@@ -937,7 +949,7 @@ func _lathe(d: Dictionary, prof: Array, cols: Array, sides: int, ny_k := 1.0, ny
 				d["i"].append_array([b0, b0 + 1, a0 + 1])
 
 func _trunk(d: Dictionary, y0: float, h: float, r0: float, r1: float, col: Color) -> void:
-	var sides := 5 if FormStyle.level == FormStyle.MID else 6   # T341
+	var sides := 5 if FormStyle.of(FormStyle.TREES) == FormStyle.MID else 6   # T341
 	var dark := col.darkened(0.25)
 	dark.a = 0.0
 	col.a = 0.0
@@ -951,7 +963,7 @@ func _crown(d: Dictionary, y0: float, h: float, r: float, col: Color, mid_sides 
 	var prof := [Vector2(0.0, y0 + 0.4), Vector2(r * 0.96, y0 + 0.02), Vector2(r, y0 + 0.14),
 		Vector2(r * 0.86, y0 + h * 0.33), Vector2(r * 0.56, y0 + h * 0.64), Vector2(r * 0.2, y0 + h * 0.9), Vector2(0.0, y0 + h)]
 	var sides := ROUND_SIDES
-	if FormStyle.level == FormStyle.MID:   # T341: 5 Profilpunkte, 6 Dreiecke je Seite (flach schattiert), 6..8 Seiten
+	if FormStyle.of(FormStyle.TREES) == FormStyle.MID:   # T341: 5 Profilpunkte, 6 Dreiecke je Seite (flach schattiert), 6..8 Seiten
 		prof = [Vector2(0.0, y0 + 0.4), Vector2(r * 0.98, y0 + 0.08), Vector2(r * 0.84, y0 + h * 0.36), Vector2(r * 0.42, y0 + h * 0.72), Vector2(0.0, y0 + h)]
 		sides = mid_sides
 	var cols := []
@@ -969,7 +981,7 @@ func _dome(d: Dictionary, r: float, h: float, belly: float, c0: Color, c1: Color
 	var prof := [Vector2(0.0, 0.0), Vector2(r * 0.8, 0.0)]
 	var n := 4   # 1879 Buesche je Welt: wenige Ringe, glatte Normalen tragen die Rundung
 	var sides := SMALL_SIDES
-	if FormStyle.level == FormStyle.MID:   # T341: 6 Seiten, 2 Ringe = 36 Dreiecke
+	if FormStyle.of(FormStyle.BUSHES) == FormStyle.MID:   # T341: 6 Seiten, 2 Ringe = 36 Dreiecke
 		n = 2
 		sides = 6
 	for k in range(1, n + 1):
@@ -989,7 +1001,7 @@ func _dome(d: Dictionary, r: float, h: float, belly: float, c0: Color, c1: Color
 func _pebble(d: Dictionary, r: float, h: float, c0: Color, c1: Color, salt: int) -> void:
 	var sides := SMALL_SIDES   # 3306 Felsen je Welt: 8 x 4 = 48 Dreiecke
 	var rings := 4
-	if FormStyle.level == FormStyle.MID:   # T341: 7 x 3 = 28 Dreiecke, flach schattiert
+	if FormStyle.of(FormStyle.ROCKS) == FormStyle.MID:   # T341: 7 x 3 = 28 Dreiecke, flach schattiert
 		sides = 7
 		rings = 3
 	var base: int = d["v"].size()
@@ -1101,7 +1113,7 @@ static func _smooth_normals(d: Dictionary) -> void:
 	d["n"] = norms
 
 func _commit(d: Dictionary) -> ArrayMesh:
-	if FormStyle.level == FormStyle.MID:
+	if FormStyle.of(d.get("kind", FormStyle.TREES)) == FormStyle.MID:
 		FormStyle.flatten(d, FormStyle.FLAT_NY, float(d.get("dim", FormStyle.DIM_TREE)), FormStyle.SAT_TREE)   # T341: flache Normalen und Flaechenstreuung statt Glaettung
 	elif variety:
 		_smooth_normals(d)

@@ -535,8 +535,11 @@ func _build_settings(box: VBoxContainer, fs: int) -> void:
 	_build_update(box, fs)
 
 ## T341: Formstufe (Kloetzchen / Mittel / Glatt) als Auswahl; wirkt sofort, in der Spieler-Datei gesichert (PlayerSettings "form_style").
-const FORM_LABEL := "Formen von Baeumen, Tieren und Gegnern"
+## T346: vier Zeilen (Baeume, Tiere, Steine, Buesche), jede sofort wirksam und gespeichert; die Zeile "Alle auf ..." setzt alle vier.
+const FORM_LABEL := "Alle Formen auf ..."
+const FORM_STEPS := ["Kloetzchen (eckig)", "Mittel (facettiert)", "Glatt (rund)"]
 var _form_option: OptionButton
+var _kind_options := {}
 
 func _build_form_style(box: VBoxContainer, fs: int) -> void:
 	var row := HBoxContainer.new()
@@ -546,17 +549,47 @@ func _build_form_style(box: VBoxContainer, fs: int) -> void:
 	_form_option = OptionButton.new()
 	_form_option.name = "FormStyleOption"
 	_form_option.add_theme_font_size_override("font_size", fs)
-	for nm in ["Kloetzchen (eckig)", "Mittel (facettiert, Standard)", "Glatt (rund)"]:
+	_form_option.add_item("waehlen ...")
+	for nm in FORM_STEPS:
 		_form_option.add_item(nm)
-	_form_option.select(clampi(PlayerSettings.get_int(FormStyle.KEY), 0, 2))
+	_form_option.select(0)
 	_form_option.item_selected.connect(func(i: int):
+		if i <= 0:
+			return
 		var w := get_tree().get_first_node_in_group(&"pw_world")
 		if w != null and w.has_method("set_form_style"):
-			w.set_form_style(i)
+			w.set_form_style(i - 1)
 		else:
-			PlayerSettings.set_int(FormStyle.KEY, i))
+			FormStyle.save_all(i - 1)
+		_form_sync()
+		_form_option.select(0))   # Schnellumschalter: zeigt danach wieder "waehlen"
 	row.add_child(_form_option)
 	box.add_child(row)
+	for kind in FormStyle.KINDS:
+		var kr := HBoxContainer.new()
+		kr.name = "FormKindRow_" + String(kind)
+		kr.add_theme_constant_override("separation", 12)
+		kr.add_child(_label("Formen: " + String(FormStyle.KIND_NAMES[kind]), fs, TEXT_COL))
+		var ob := OptionButton.new()
+		ob.name = "FormKindOption_" + String(kind)
+		ob.add_theme_font_size_override("font_size", fs)
+		for nm in FORM_STEPS:
+			ob.add_item(nm)
+		ob.select(FormStyle.of(kind))
+		ob.item_selected.connect(func(i: int):
+			var w := get_tree().get_first_node_in_group(&"pw_world")
+			if w != null and w.has_method("set_form_kind"):
+				w.set_form_kind(kind, i)
+			else:
+				FormStyle.save_kind(kind, i))
+		_kind_options[kind] = ob
+		kr.add_child(ob)
+		box.add_child(kr)
+
+## Anzeige der vier Zeilen an die Stufen angleichen (nichts schreiben).
+func _form_sync() -> void:
+	for kind in _kind_options:
+		(_kind_options[kind] as OptionButton).select(FormStyle.of(kind))
 
 ## Haken mit Erklaerung darunter; schreibt sofort in PlayerSettings (wie T157).
 func _tick(box: VBoxContainer, nm: String, text: String, key: String, fs: int, note: String) -> CheckBox:
@@ -785,7 +818,7 @@ func set_open(open: bool) -> void:
 		_find_check.set_pressed_no_signal(PlayerSettings.get_bool("find_banner"))
 		_center_check.set_pressed_no_signal(PlayerSettings.get_bool("center_hint"))
 		_gfx_check.set_pressed_no_signal(PlayerSettings.get_bool("gfx_low"))
-		_form_option.select(clampi(FormStyle.level, 0, 2))   # T341
+		_form_sync()   # T341/T346
 		_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	else:
 		_search.release_focus()

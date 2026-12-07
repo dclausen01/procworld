@@ -55,7 +55,7 @@ func _initialize() -> void:
 
 # ---------------------------------------------------------------- geometry
 func geometry() -> void:
-	FormStyle.level = FormStyle.MID
+	FormStyle.set_all(FormStyle.MID)
 	CreatureSurface.sync()
 	# Raster je Seite: Rumpf (Wolf), Kopf (Wolf), Bein (Wolf), Sattelgurt
 	var torso := build_box(Vector3(0.36, 0.38, 1.1))
@@ -167,7 +167,7 @@ func geometry() -> void:
 	check("Spielerfigur: Material mit Oberflaeche", (fig.get_node("Body") as MeshInstance3D).material_override is ShaderMaterial)
 	# Stufen 0 und 2: Staerken 0, Netz wie vorher (Pony 1620/1008 bzw. Rumpf 12 Dreiecke je Kasten)
 	for lvl in [FormStyle.BLOCKS, FormStyle.SMOOTH]:
-		FormStyle.level = lvl
+		FormStyle.set_all(lvl)
 		CreatureSurface.sync()
 		check("Stufe %d: cs_amp = 0 und cs_edge = 0" % lvl, is_zero_approx(CreatureSurface.cur_amp) and is_zero_approx(CreatureSurface.cur_edge))
 		var wt := body_tris(Creatures._kind_mesh(&"wolf"))
@@ -176,7 +176,7 @@ func geometry() -> void:
 		root.add_child(ft)
 		ft._make(2, "B", "#ffffff")
 		check("Stufe %d: Spielerfigur Kapsel" % lvl, ((ft.figures[2]["node"] as Node3D).get_node("Body") as MeshInstance3D).mesh is CapsuleMesh)
-	FormStyle.level = FormStyle.MID
+	FormStyle.set_all(FormStyle.MID)
 	CreatureSurface.sync()
 	check("Stufe 1: cs_amp = %.2f, cs_edge = %.4f" % [CreatureSurface.AMP, CreatureSurface.EDGE], is_equal_approx(CreatureSurface.cur_amp, CreatureSurface.AMP) and is_equal_approx(CreatureSurface.cur_edge, CreatureSurface.EDGE))
 	# Shader: keine Zeit
