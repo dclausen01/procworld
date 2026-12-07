@@ -718,6 +718,7 @@ func _tree_mesh(variant: int = 0) -> ArrayMesh:
 	_cone(d, 4.4, 4.6, 1.6, 0.0, 8, Color(0.15, 0.36, 0.15), 1.0)
 	return _veg_commit(d)
 
+## T354: _blob nimmt c als BODEN der Kugel (nicht als Mitte) - die Krone muss mindestens 0,5 m unter der Stamm-Oberkante beginnen.
 ## T302/T303: Mesh einer Baumart (TreeSpecies-Index). Fichte/Tanne = die Varianten von vorher, die anderen aus runden Primitiven (T255-Helfer).
 ## Vertex-Alpha: Stamm und Aeste 0, Laub >= 0,15 (Schneegewicht); der Baum-Shader erkennt daran das Laub (T304).
 func _species_mesh(v: int) -> ArrayMesh:
@@ -728,32 +729,32 @@ func _species_mesh(v: int) -> ArrayMesh:
 		TreeSpecies.TANNE:
 			return _tree_mesh(1)
 		TreeSpecies.EICHE:   # kurzer dicker Stamm, Krone aus drei Kugeln, ca. 9,5 m
-			_trunk(d, 0.0, 3.6, 0.45, 0.36, Color(0.33, 0.24, 0.15))
-			_branches(d, 3.0, 2.2, 0.10, Color(0.33, 0.24, 0.15))
-			_blob(d, Vector3(0.0, 5.6, 0.0), 2.6, 3.9, Color(0.16, 0.32, 0.12), Color(0.24, 0.42, 0.16))
-			_blob(d, Vector3(1.7, 4.8, 0.6), 1.9, 2.8, Color(0.15, 0.31, 0.11), Color(0.22, 0.40, 0.15))
-			_blob(d, Vector3(-1.5, 5.0, -0.9), 1.9, 2.8, Color(0.17, 0.33, 0.12), Color(0.24, 0.43, 0.16))
+			_trunk(d, 0.0, 4.8, 0.45, 0.36, Color(0.33, 0.24, 0.15))
+			_stubs(d, 4.4, 0.37, 0.10, Color(0.33, 0.24, 0.15))
+			_blob(d, Vector3(0.0, 4.1, 0.0), 2.6, 5.4, Color(0.16, 0.32, 0.12), Color(0.24, 0.42, 0.16))
+			_blob(d, Vector3(1.35, 4.3, 0.55), 1.9, 3.0, Color(0.15, 0.31, 0.11), Color(0.22, 0.40, 0.15))
+			_blob(d, Vector3(-1.35, 4.3, -0.55), 1.9, 3.0, Color(0.17, 0.33, 0.12), Color(0.24, 0.43, 0.16))
 		TreeSpecies.BIRKE:   # weisser Stamm mit dunklen Ringen, schmale ovale Krone, ca. 9 m
 			_trunk(d, 0.0, 2.0, 0.22, 0.20, Color(0.86, 0.85, 0.80))
 			_trunk(d, 2.0, 0.25, 0.20, 0.20, Color(0.12, 0.12, 0.12))
 			_trunk(d, 2.25, 2.2, 0.20, 0.16, Color(0.88, 0.87, 0.82))
 			_trunk(d, 4.45, 0.2, 0.16, 0.15, Color(0.12, 0.12, 0.12))
 			_trunk(d, 4.65, 1.6, 0.15, 0.10, Color(0.88, 0.87, 0.82))
-			_branches(d, 3.4, 1.4, 0.06, Color(0.80, 0.79, 0.74))
+			_stubs(d, 4.4, 0.17, 0.06, Color(0.80, 0.79, 0.74))
 			_blob(d, Vector3(0.0, 3.4, 0.0), 1.6, 5.6, Color(0.22, 0.40, 0.14), Color(0.34, 0.52, 0.20))
 		TreeSpecies.BUCHE:   # glatter grauer Stamm, hohe ovale Krone aus drei Kugeln, ca. 12,5 m
-			_trunk(d, 0.0, 5.0, 0.38, 0.30, Color(0.46, 0.45, 0.42))
-			_branches(d, 4.6, 2.0, 0.09, Color(0.46, 0.45, 0.42))
-			_blob(d, Vector3(0.0, 5.2, 0.0), 2.5, 4.6, Color(0.14, 0.30, 0.11), Color(0.22, 0.40, 0.15))
+			_trunk(d, 0.0, 5.4, 0.38, 0.30, Color(0.46, 0.45, 0.42))
+			_stubs(d, 4.9, 0.31, 0.09, Color(0.46, 0.45, 0.42))
+			_blob(d, Vector3(0.0, 4.5, 0.0), 2.5, 5.3, Color(0.14, 0.30, 0.11), Color(0.22, 0.40, 0.15))
 			_blob(d, Vector3(0.0, 8.0, 0.0), 2.0, 4.4, Color(0.16, 0.33, 0.12), Color(0.25, 0.44, 0.17))
 			_blob(d, Vector3(0.9, 6.4, 0.7), 1.6, 3.0, Color(0.15, 0.31, 0.11), Color(0.23, 0.41, 0.15))
 		TreeSpecies.KIEFER:   # hoher kahler Stamm, Schirmkrone aus zwei flachen Ellipsoiden, ca. 11,5 m
 			_trunk(d, 0.0, 8.4, 0.30, 0.22, Color(0.45, 0.28, 0.16))
 			_blob(d, Vector3(0.0, 8.2, 0.0), 2.4, 1.8, Color(0.10, 0.26, 0.12), Color(0.16, 0.34, 0.15))
 			_blob(d, Vector3(0.7, 9.5, 0.3), 1.7, 1.6, Color(0.11, 0.28, 0.13), Color(0.18, 0.36, 0.16))
-		TreeSpecies.WEIDE:   # geneigter Stamm, haengende Krone (Kegel nach unten), ca. 7 m
-			_trunk(d, 0.0, 3.2, 0.35, 0.28, Color(0.36, 0.30, 0.22))
-			_branches(d, 2.8, 1.6, 0.08, Color(0.36, 0.30, 0.22))
+		TreeSpecies.WEIDE:   # Stamm bis in die haengende Krone (Kegel nach unten), ca. 7 m
+			_trunk(d, 0.0, 4.8, 0.35, 0.26, Color(0.36, 0.30, 0.22))
+			_stubs(d, 4.35, 0.27, 0.08, Color(0.36, 0.30, 0.22))
 			_drape(d, 6.8, 3.2, 5.0, Color(0.30, 0.44, 0.18), Color(0.40, 0.54, 0.24))
 		TreeSpecies.PALME:   # gebogener Stamm aus 6 Segmenten, 7 Wedel, ca. 8,5 m
 			var top := Vector3.ZERO
@@ -829,11 +830,14 @@ func _drape(d: Dictionary, top: float, drop: float, r: float, c0: Color, c1: Col
 		adds.append(lerpf(CROWN_NY_FOOT, CROWN_NY_TIP, f))
 	_lathe(d, prof, cols, ROUND_SIDES, CROWN_NY, adds)
 
-## Drei duenne Aeste ab y0 (Stammfarbe, Alpha 0): im Winter sichtbar, wenn das Laub fehlt (T304).
-func _branches(d: Dictionary, y0: float, len_m: float, r: float, col: Color) -> void:
+## T354: drei Aststummel (0,6 m, Stammfarbe, Alpha 0) knapp unter y0 aus dem Stamm (Radius rt dort). Sie liegen im Laub und sind nur im
+## kahlen Winter zu sehen (T304). Vorher lange Aeste, deren Enden frei neben der Krone standen.
+func _stubs(d: Dictionary, y0: float, rt: float, r: float, col: Color) -> void:
 	for k in 3:
 		var a := float(k) / 3.0 * TAU + 0.5
-		_segment(d, Vector3(0.0, y0, 0.0), Vector3(cos(a) * len_m, y0 + len_m * 0.8, sin(a) * len_m), r, col)
+		var out := Vector3(cos(a), 0.0, sin(a))
+		var from := out * rt * 0.7 + Vector3(0.0, y0 - 0.15 * k, 0.0)
+		_segment(d, from, from + (out + Vector3(0.0, 0.8, 0.0)).normalized() * 0.6, r, col)
 
 ## Zylinderstueck von a nach b (Radius r, 6 Seiten, Alpha 0 = kein Laub, kein Schnee).
 func _segment(d: Dictionary, a: Vector3, b: Vector3, r: float, col: Color) -> void:
