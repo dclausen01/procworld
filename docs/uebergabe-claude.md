@@ -10,7 +10,21 @@ direkt weitermachen kann.
 - Ticketformat wie bisher (`docs/TICKETS.md`: Ticket mit Abnahme, Erledigt-Eintrag am Ende mit
   Ursache, Umsetzung, Abnahme, Gegenprobe), Commit `T<Nr>: <was> (<Messwert>)`.
 - Nummernbereiche: Grafik T255–T259, F1-Menü T260–T264, Tickets/Gegner-KI/Übersicht T265–T279,
-  Zukunftsplan T300–T349. Hermes: bis T254, neue Nummern außerhalb dieser Bereiche.
+  Zukunftsplan T300–T340. Hermes: bis T254 und fortlaufend ab T341.
+
+## Nachtrag 06.12.2026 abends (Pläne in Tickets)
+
+- **Nummern:** Hermes hat am 06.12. T341–T347 vergeben (Formstufen, Steinriese, Inselnamen). Die im Plan
+  vorgemerkten Etappe-6-Nummern T340–T343 sind deshalb nach **T336–T339** umgezogen. Zukunftsplan ab jetzt
+  T300–T340, Hermes fortlaufend ab T341 (Tabelle in `CLAUDE.md` nachgezogen).
+- **Neue Tickets, frei zur Umsetzung:** **T307** Weide nach Uferabstand ≤ 8 m statt Höhe ≤ 4 m (Nachtrag
+  T303), **T308** Kokosnuss ersetzt Wasser im Eintopf (Nachtrag T303, Entscheid Dennis 05.12.). Beide nur Client.
+- **Ticket korrigiert:** T320 nannte Eiskristall als Nord-Ressource, die es aber seit T76 im Winter überall
+  gibt (`gathering.gd:241`). Nord bekommt jetzt **Frostkristall** (`frost_crystal`), T325/Plan nachgezogen.
+- **Warten auf Prüfung (nicht doppelt anfangen):** PR #17 (T302–T304 Nachtrag), PR #18 + Server-PR #3 (T306),
+  PR #19 (T257).
+- **Blockiert:** T305 (Inselformen) wartet auf T248 (Hermes, noch nicht gebaut). Etappe 3 (T320–T323) laut Plan
+  erst nach einem Spielabend mit Etappe 1.
 
 ## Stand (06.12.2026, alle Threads des Claude-Projekts)
 

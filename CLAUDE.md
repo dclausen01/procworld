@@ -28,7 +28,8 @@ niemand an. Feste Ticket-Nummernbereiche, damit sich nichts überschneidet:
 | T255–T259 | Grafik („runder") |
 | T260–T264 | F1-Hilfemenü |
 | T265–T279 | Tickets übernehmen, Gegner-KI, Übersicht |
-| T300–T349 | Zukunftsplan (`docs/plan-zukunft.md`, PR 12) |
+| T300–T340 | Zukunftsplan (`docs/plan-zukunft.md`, PR 12); freie Lücken: T309, T315–T319, T326–T329 |
+| ab T341 | Hermes (seit 06.12.: T341–T347 vergeben), fortlaufend |
 
 Übergabe und offene Fäden: `docs/uebergabe-claude.md`. Erledigt-Einträge stehen wie gewohnt am Ende
 von `docs/TICKETS.md`.
