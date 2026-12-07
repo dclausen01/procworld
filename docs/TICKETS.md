@@ -12319,9 +12319,20 @@ mit **Blickfang** statt nur Funktion:
   oder einen seltenen Rohstoff — nicht nur Deko.
 - Auf der Karte erscheinen entdeckte Fundorte als **Symbol mit Namen** (Karte aus T300/T308).
 
-**Was ich von Dennis brauche:** welche drei Sorten zuerst (Vorschlag: Lagerfeuerstelle, verfallene
-Huette, Hoehlenmund), ob Fundorte **nur Kulisse** oder mit Beute sein sollen, und ob sie in der
-bestehenden Welt **auftauchen sollen** (dann Nachzug wie T347, ohne Gelaendeaenderung).
+**Entschieden von Dennis (07.12.2026):**
+- Zuerst gebaut werden **Lagerfeuerstelle, verfallene Huette, Hoehlenmund**.
+- Alle Fundorte werfen etwas ab: **Fundstueck, Rezept oder seltener Rohstoff** — es gibt immer
+  einen Grund hinzugehen, keine reine Kulisse.
+
+**Abnahme (fuer die erste Runde, `tools/poi_variety_check.gd`):**
+- Je Welt (Seed 1337, 42, 9001): **>= 12** kleine Fundorte, **>= 4** mittlere, Hoehlenmund **>= 2**;
+  Abstaende in den Baendern oben (60–120 m / 200–400 m / 600–900 m, +-20 %).
+- Deterministisch: gleicher Seed → dieselben Positionen und dieselbe Beute (+-0,001 m).
+- Beute: jeder kleine Fundort gibt **genau einen** Fund (Rohstoff oder Rezept), jeder mittlere
+  **1–2**; Hoehlenmund gibt mindestens ein **seltenes** Gut. Kein Fundort doppelt belegbar.
+- Karte: entdeckte Fundorte erscheinen mit Symbol und Namen, max. **60** Symbole gleichzeitig.
+- Bestehende Welt (Altstand ohne `islands`): Fundorte tauchen ebenfalls auf, **ohne** Gelaende-
+  aenderung und ohne Module zu verschieben; Gegenprobe am Stand 2927 rot.
 
 ## T357 — Axt: Kopf schimmert durch, zu wenig massiv (07.12.2026)
 
