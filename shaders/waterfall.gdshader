@@ -38,7 +38,7 @@ void fragment() {
 	vec3 foam = mix(foam_color, water_color, 0.25 * ring);
 	float foam_a = (0.75 - 0.6 * UV.y) * (0.6 + 0.4 * ring);
 	ALBEDO = mix(band, foam, spray);
-	ALPHA = clamp(mix(band_a, foam_a, spray), 0.0, 1.0);
+	ALPHA = clamp(mix(band_a, foam_a, spray), 0.0, 1.0) * COLOR.a;   // T365: Rinne blendet am See ein
 	ROUGHNESS = 0.35;
 	SPECULAR = 0.4;
 }

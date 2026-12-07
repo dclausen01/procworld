@@ -361,3 +361,8 @@ Regel: Absturz ≥ 2,5 m und Neigung ≥ 40° **oder** Absturz ≥ 4 m und Neigu
 mindestens 3 Zellen auseinander). `LakeMap.overflows(heights)` liefert alle Überläufe (auch die zu flachen) für Prüfungen.
 Netz: `scripts/waterfalls.gd`, Shader `shaders/waterfall.gdshader` (Streifen, Scroll nur in der Textur, `time_override`
 über `world._set_water`). Keine Kollision; bei zugefrorenen Seen ausgeblendet. Prüfung: `tools/waterfall_check.sh`.
+
+**Zufluss (T365):** `LakeMap.falls[..]["inflow"]` ist der Weg vom offenen Seewasser zur Überlaufzelle (4er-Nachbarn durch
+die Füllfläche), leer, wenn das offene Wasser mehr als 12 m vom Überlaufpunkt entfernt ist. `Waterfalls` baut daraus im
+selben Netz eine Rinne (Vertexfarbe g = 1), das Band beginnt dann an der Überlaufschwelle. `world._process` ruft alle 0,5 s
+`Waterfalls.refresh`: Felder, in denen ein Stamm oder Modul steht, fehlen. Prüfung: `tools/waterfall_inflow_check.sh`.

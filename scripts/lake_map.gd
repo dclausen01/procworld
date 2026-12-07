@@ -29,6 +29,8 @@ var lakes: Array[Dictionary] = []
 ##   angle: float     steilste Neigung innerhalb von FALL_CELLS Zellen (Grad)
 ##   edge: Vector2    Oberkante (x, z): Mitte der Kante zwischen Ueberlaufzelle und tieferem Nachbarn
 ##   foot: Vector2    Fuss (x, z): Mitte der Zelle mit dem groessten Hoehenunterschied
+##   inflow: PackedVector2Array  T365: Weg der Rinne (x, z) vom offenen Seewasser bis zur Ueberlaufzelle; leer = keine Rinne (Band wie T351)
+##   inflow_len: float           T365: Strecke offenes Wasser -> Ueberlaufpunkt edge (m), -1 = keine Rinne
 ## Regel (Ticket T351, Korrektur 07.12.): Absturz >= 2,5 m und Neigung >= 40 Grad ODER Absturz >= 4 m und Neigung >= 25 Grad, gemessen innerhalb von
 ## FALL_CELLS Zellen hinter dem Ueberlauf. Hoechstens FALL_MAX je See (die tiefsten), mindestens FALL_SPACING Zellen voneinander entfernt.
 const FALL_CELLS := 3
@@ -38,6 +40,10 @@ const FALL_DROP_HIGH := 4.0
 const FALL_ANGLE_HIGH := 25.0
 const FALL_MAX := 2
 const FALL_SPACING := 3
+## T365: Rinne nur, wenn offenes Wasser (Seezelle, Tiefe >= MIN_DEPTH) hoechstens INFLOW_MAX_M vom Ueberlaufpunkt entfernt ist und dort mindestens
+## INFLOW_MIN_CELLS Seezellen (3 x 3 um die Zielzelle) liegen.
+const INFLOW_MAX_M := 12.0
+const INFLOW_MIN_CELLS := 2
 var falls: Array[Dictionary] = []
 var water_level := 0.0
 
@@ -137,7 +143,52 @@ func _find_falls(heights: PackedFloat32Array) -> void:
 			var j := ci / n
 			o["edge"] = Vector2((i + d.x * 0.5 - n * 0.5) * cell, (j + d.y * 0.5 - n * 0.5) * cell)
 			o["foot"] = Vector2((i + d.x * k - n * 0.5) * cell, (j + d.y * k - n * 0.5) * cell)
+			_find_inflow(o)
 			falls.append(o)
+
+## T365: kuerzester Weg (4er-Nachbarn, also entlang der Gelaendekanten) von der Ueberlaufzelle durch die Fuellflaeche (filled == Spiegel, dort steht
+## das Wasser des Sees) zur naechsten offenen Seezelle.
+func _find_inflow(o: Dictionary) -> void:
+	var path := PackedVector2Array()
+	o["inflow"] = path
+	o["inflow_len"] = -1.0
+	var level: float = o["top"]
+	var start: int = o["cell"]
+	var from := {start: -1}
+	var front: Array[int] = [start]
+	var steps := 0
+	while not front.is_empty() and steps * cell + cell * 0.5 <= INFLOW_MAX_M:
+		var next: Array[int] = []
+		for c in front:
+			if lake_id[c] == int(o["lake"]) and _lake_cells_around(c, int(o["lake"])) >= INFLOW_MIN_CELLS:
+				var q := c
+				while q >= 0:
+					path.append(Vector2((q % n - n * 0.5) * cell, (q / n - n * 0.5) * cell))
+					q = from[q]
+				if path.size() == 1:   # Ueberlaufzelle selbst ist offenes Wasser: kurzes Stueck gegen die Abflussrichtung
+					path.insert(0, path[0] - Vector2(o["dir"]) * minf(cell, 2.0))
+				o["inflow"] = path
+				o["inflow_len"] = steps * cell + cell * 0.5
+				return
+			for d: int in [1, -1, n, -n]:
+				var q := c + d
+				if q < 0 or q >= n * n or (absi(d) == 1 and q / n != c / n):
+					continue
+				if not from.has(q) and absf(filled[q] - level) < 0.001:
+					from[q] = c
+					next.append(q)
+		front = next
+		steps += 1
+
+func _lake_cells_around(c: int, id: int) -> int:
+	var k := 0
+	for dj in range(-1, 2):
+		for di in range(-1, 2):
+			var i := c % n + di
+			var j := c / n + dj
+			if i >= 0 and j >= 0 and i < n and j < n and lake_id[j * n + i] == id:
+				k += 1
+	return k
 
 ## Priority-Flood mit Binär-Heap über (Höhe, Index).
 func _fill(heights: PackedFloat32Array, water_level: float) -> void:

@@ -12700,3 +12700,37 @@ Ueberlauf und eins von unten):
 - Keine schwebende Rinne: 0 Punkte der Rinne ohne Gelaende darunter (Raycast nach unten).
 - Bildzeit **<= +3 %**, `tools/test.sh` gruen, `tools/waterfall_check.sh` bleibt fails=0,
   Gegenprobe am Stand 2929 rot.
+
+**Ist-Werte (07.12.2026, Stand 2929, vor dem Bau gemessen, Seeds 1337/42/9001/7/2024, 19 Wasserfaelle):**
+
+- Ueberlaufzelle bei allen 19 Faellen exakt auf Spiegelhoehe (Wassertiefe 0): dort liegt Gras.
+- Offenes Seewasser (Tiefe >= 0,4 m) meist 5,5 m vom Ueberlaufpunkt entfernt, einmal bis 14,4 m (Seed 7, See 10).
+- Am Ueberlaufpunkt (Bandoberkante) liegt das Gelaende bis 2,7 m unter dem Spiegel: das Band begann frei ueber dem Hang.
+- Bild von oben: zwischen See und Band ein Grasstreifen, Wasser des Wasserfalls oberhalb der Kante 0,0 % der Bildflaeche.
+
+## T365 — erledigt (07.12.2026, noch nicht gepusht)
+
+Rinne vom offenen Seewasser zur Ueberlaufschwelle, im selben Netz und Material wie das Band; das Band beginnt bei diesen
+Faellen an der Schwelle (1,84 m seewaerts). Ohne Rinne ist das Netz wie in T351. Bilder: `docs/bilder/t365/`.
+
+| `tools/waterfall_inflow_check.sh` | Stand 2929 | jetzt |
+|---|---|---|
+| Laengste Luecke See -> Ueberlauf | bis 9,00 m (Seed 1337 See 16: 1,84 m) | 0,00 m |
+| Hoehensprung bis zur Schwelle (Anschluss 0,010 m) | - | max 0,025 m |
+| Rinnenpunkte ueber Luft | keine Rinne | 0 (max 0,15 m) |
+| Wasser oberhalb der Kante, Spielerblick (1,7 m) | 0,0 % | 14,6 % |
+| dasselbe steil aus 5,5 m (nur Messwert) | 0,0 % | 5,1 % |
+
+15 Faelle in 4 Seeds: 14 mit Rinne, 1 ohne (Seed 7 See 10). Synthetik: 3 und 11 m mit Rinne, 13 und 21 m ohne. Wand per
+`builder.place` in der Rinne: 14 -> 0 Dreiecke im Modul, nach dem Entfernen wieder vollstaendig. Zugefroren ausgeblendet.
+Bildzeit mit/ohne Rinne 1,016, gegen 2929 0,979 (llvmpipe); `refresh` 0,2 ms alle 0,5 s.
+`waterfall_check.sh` welt und zeit fails=0, `tools/test.sh` TESTS OK. Gegenprobe Stand 2929: rot.
+
+Abweichungen/Grenzen:
+- Die 6-%-Schwelle haengt an der Kamera (im Ticket nicht festgelegt). Gemessen im Spielerblick; steil aus 5,5 m sind es 5,1 %.
+- In flachen Stellen (< 0,4 m), wo laut Hydrologie Wasser steht, die Seeflaeche aber nichts zeichnet, liegt die Rinne bis
+  0,28 m ueber dem Boden.
+- "Von unten" unterscheidet die Staende nicht (auch 2929 reicht bis an die Oberkante).
+- Farbe: gleiches Netz, Material und gleiche Normale; kein Pixelvergleich.
+- "Mindestens 2 Seezellen" ist eingebaut, greift bei Seen ab 150 m2 praktisch nie und hat keinen eigenen Testfall.
+- Grasbueschel stehen sichtbar in der Rinne. Im Spiel nicht von Hand angesehen.
