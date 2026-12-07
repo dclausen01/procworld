@@ -12700,3 +12700,84 @@ Ueberlauf und eins von unten):
 - Keine schwebende Rinne: 0 Punkte der Rinne ohne Gelaende darunter (Raycast nach unten).
 - Bildzeit **<= +3 %**, `tools/test.sh` gruen, `tools/waterfall_check.sh` bleibt fails=0,
   Gegenprobe am Stand 2929 rot.
+
+
+## T366 — Klettern: Steile Haenge ueber 45° begehbar machen (07.12.2026)
+
+Hintergrund: Dennis fragte frueher schon nach **Kletterausruestung** fuer Haenge ueber der
+45°-Grenze; das Ticket fehlt bisher. Heute ist bei ~45° Schluss, viele Gipfel und Klippen sind
+dadurch nur ueber Umwege erreichbar.
+
+**Soll:**
+- Neues Gut **Kletterhaken** (`stein 2 + faser 3`), im Gepaeck; verbraucht sich **nicht**.
+- Wer ihn hat, kann an Haengen bis **65°** laufen — aber **langsamer** (60 % Tempo) und mit
+  **Ausdauer**: nach **12 s** am Stueck rutscht der Spieler ab (kurze Pause, kein Schaden) und
+  muss 3 s stehen. Kein Klettern im Wasser, nicht mit gezogenem Bogen, nicht im Sattel.
+- **Hinweis statt stiller Wand**: Beruehrt man ohne Haken einen Hang > 45°, sagt eine Zeile
+  "Zu steil — mit Kletterhaken moeglich" (nur einmal je 10 s).
+- Im Koop bleibt die Bewegung lokal (Positionen sind ohnehin lokal), keine Hub-Aenderung.
+- Der Haken erscheint in der F1-Hilfe und im Inventar mit Anzeigename.
+
+**Abnahme** `tools/climb_check.gd` (echte Physikschritte):
+- Ohne Haken: Hang 60° blockiert (kein Hoehengewinn > 0,2 m in 3 s), Hinweis erscheint genau 1x/10 s.
+- Mit Haken: 60° begehbar mit **60 % +-5 %** Tempo; nach **12 s +-0,5 s** rutscht der Spieler ab
+  (Hoehenverlust, kein Schaden); nach 3 s Pause wieder kletterbar.
+- Grenzfall: 44° ohne Haken begehbar wie bisher; 66° auch mit Haken **nicht** begehbar.
+- Kein Klettern im Wasser, mit Bogen in der Hand oder im Sattel (je ein Fall).
+- Bestehende Bewegung unveraendert: Sprunghoehe, Tempo auf flachem Boden, Reiten (+-2 %).
+- `tools/test.sh` gruen, Bildzeit +-2 %, Gegenprobe am Stand 2929 rot.
+
+## T367 — Eigene Markierungen auf der Karte (07.12.2026)
+
+Heute zeigt die Karte nur, was das Spiel kennt (POIs, Inselnamen, Mitspieler). Wer eine Hoehle,
+einen guten Bauplatz oder eine Fundstelle wiederfinden will, muss sie sich merken.
+
+**Soll:**
+- **Markierung setzen** mit einer Taste (Vorschlag `T`): erscheint an der aktuellen Position auf
+  Karte und Minimap, mit waehlbarem Symbol (Punkt, Fahne, Haus, Stern — 4 Symbole) und optional
+  einem **Kurznamen** (max. 16 Zeichen, keine Sonderzeichen-Pflicht).
+- **Verwalten**: Liste der eigenen Markierungen (max. **20**), einzeln loeschbar; volle Liste gibt
+  eine klare Meldung statt Stille.
+- **Persistent** in der Spieler-Datei, ueberlebt Neustart und Tode; je Welt getrennt.
+- **Koop**: eigene Markierungen sind **privat**; optional (Schalter) fuer Mitspieler sichtbar —
+  dann mit Spielerfarbe, nie mit Namen aus fremden Eingaben ungefiltert.
+- **Entfernung**: auf der Karte zeigen Markierungen die Entfernung in Metern (gerundet) und
+  verschwinden nicht, wenn sie ausserhalb des Bildausschnitts liegen (Randpfeil wie bei POIs).
+- Minimap zeigt **hoechstens 5** Markierungen (die naechsten), damit sie nicht zumuellt.
+
+**Abnahme** `tools/map_marks_check.gd`:
+- Setzen/Loeschen/Umbenennen ueber `Input.parse_input_event`, je eine Pruefung; 20. Markierung ok,
+  21. abgelehnt mit Meldung.
+- Persistenz: Neustart zeigt dieselben Markierungen an derselben Stelle (+-0,5 m).
+- Karte: Entfernung stimmt auf **+-1 m** (drei Stichproben 30/120/600 m); Randpfeil bei
+  ausserhalb liegenden Markierungen sichtbar.
+- Minimap: hoechstens 5 Punkte, die naechsten; keine Namen auf der Minimap.
+- Koop: private Markierung ist beim Mitspieler **nicht** sichtbar; mit Schalter sichtbar in
+  dessen Spielerfarbe.
+- `tools/test.sh` gruen, Bildzeit +-2 %, Gegenprobe am Stand 2929 rot.
+
+## T368 — Nachtlager: am Feuer schlafen und die Nacht vorspulen (07.12.2026)
+
+Der Tag dauert 60 Minuten; wer bei Nacht nicht spielen will, hat heute keine Moeglichkeit zu
+warten (ausser Herumstehen). Mit Kamin/Lagerfeuer (T352/T353) liegt die Loesung nahe.
+
+**Soll:**
+- **Schlafen** nur an einem **brennenden** Kamin oder Lagerfeuer in 2,6 m, **nachts** (zwischen
+  21:00 und 05:00 Spielzeit) und **nicht im Kampf** (kein Gegner in 20 m, keine Kreatur mit
+  Aggro). Taste im Kontext-Menue, kein neuer Tastendruck zum Lernen.
+- Vorspulen auf **06:00** Spielzeit (nicht auf einen zufaelligen Punkt); Bildschirm wird dunkel,
+  kurze Meldung "Du schlaefst bis zum Morgen".
+- **Wirkung**: Regeneration wie eine Mahlzeit (1/4 Herz) und **Ausdauer voll**; kein Heilungswunder.
+- **Risiko**: Wer ohne Feuer oder bei Regen schlaeft, wacht mit **Nass** und ohne Regeneration auf
+  (Meldung nennt den Grund) — kein stiller Nachteil.
+- Koop: jeder spult **fuer sich** vor; die Weltzeit laeuft hub-autoritativ weiter, der Schlafende
+  sieht einen Sprung, Mitspieler **nicht**. Kein Zeit-Rennen im Hub (Serverzeit bleibt fuehrend).
+- Bestehende Nacht-Logik (T251 Gras daempfen, Nachtkreaturen) unveraendert.
+
+**Abnahme** `tools/sleep_check.gd`:
+- Tagsueber: kein Angebot. Ohne Feuer: kein Angebot. Im Kampf: abgelehnt mit Meldung.
+- Nacht + Feuer: Zeit springt von 23:00 auf **06:00 +-2 min**, Herz +1/4, Ausdauer voll.
+- Regen ohne Dach: schlafen moeglich, aber **ohne** Regeneration und mit Nass (Meldung).
+- Koop (2 Clients): der Schlafende springt, der andere bleibt bei seiner Zeit; Weltzeit auf dem
+  Hub unveraendert (Serverzeit vor/nach gleich).
+- `tools/test.sh` gruen, Bildzeit unveraendert, Gegenprobe am Stand 2929 rot.
