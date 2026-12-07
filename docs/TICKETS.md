@@ -12487,6 +12487,14 @@ Werte aus `data/recipes.gd`, z.B. Kamin). Konsequenzen: Licht **dringt durch Wae
 Ausleuchtung endet als **harte Kreiskante**, weil nur die Reichweite begrenzt ist, nicht die
 Helligkeitskurve. Mehrere Fackeln addieren sich ungebremst.
 
+**Bildbefund (Screenshot von Dennis, 07.12.2026 abends):** Die Fackel ist **direkt an der Wand**
+montiert, das Bild zeigt einen **weichen runden Lichtfleck auf der Wand** um den Fackelkopf, darunter
+und links davon faellt die Wand ins Fast-Schwarze, waehrend **rechts der Gebaeudekante** eine zweite
+Wandflaeche und die Decke wieder deutlich hell sind. Der Boden ist gleichmaessig orange, der
+getragene Schild davor bleibt schwarz. Das passt zu: Mitte der Lichtkugel **steckt in der Wand**
+(half der Kugel liegt im Bauteil, die Wandflaeche bekommt nur den Rest), **keine Schatten**
+(die Wand blockiert nichts, das Licht "wischt" an ihr entlang) und **harte Reichweite** als Rand.
+
 **Erst messen (Pflicht):** je Lichtquelle ein **Helligkeitsprofil** auf flachem Boden, 0.5-m-Schritte
 von 0 bis 12 m, nachts, ohne andere Lichtquellen; dazu ein **Wandtest** (Licht hinter einem Modul)
 und ein **Mehrfach-Test** (zwei Fackeln 3 m auseinander). Die Ist-Werte kommen ins Ticket, bevor
@@ -12503,6 +12511,8 @@ Absenkung durch die Flammen-Kugel oder eine Ueberlagerung sind.
   Helligkeit einer einzelnen (additive Ueberstrahlung begrenzen), keine doppelte Kreiskante.
 - **Tageszeit**: tagsueber bleibt die Fackel sichtbar, aber ohne die Umgebung zu "verbrennen"
   (max. +15 % Helligkeit auf dem Boden; heute ggf. mehr).
+- **Licht sitzt vor der Wand, nicht in ihr**: platzierte Lichter ruecken **>= 0.2 m** von der
+  Flaeche ab, an der sie haengen; der Lichtkopf darf nicht halb in einem Bauteil stecken.
 - Bildzeit-Median **<= +8 %** (Schatten fuer Feuer kosten); im Koop unveraendert.
 
 **Abnahme** `tools/light_falloff_check.gd` + Renderbilder (Nacht, Fackel in Hand, Kamin, zwei
