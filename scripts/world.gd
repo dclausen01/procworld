@@ -684,6 +684,7 @@ func segment_restore(st: Dictionary) -> void:
 # ---------------------------------------------------------------- T175: Wintereis
 
 var _ice_mat: ShaderMaterial
+var _fall_mat: ShaderMaterial   ## T351: ein Wasserfall-Material fuer alle Segmente
 var _ice_on: Node3D = null   ## Seen-Knoten, auf den der aktuelle Eiszustand angewandt ist (neues Segment: neu anwenden)
 
 ## Seen zufrieren lassen (Eis-Material, Bruchlinie am Ufer, begehbar) oder auftauen (Wasser wie vorher).
@@ -702,6 +703,9 @@ func apply_ice(on: bool) -> void:
 		lakes_node.add_child(edge)
 	if edge != null:
 		edge.visible = on
+	var falls := lakes_node.get_node_or_null(Waterfalls.NODE_NAME)   # T351: zugefrorene Seen laufen nicht ueber
+	if falls != null:
+		falls.visible = not on
 
 ## Duenne Bruchlinie (0,12 m) entlang der Uferkante jedes Sees: die Randkanten der Seeflaeche (Kanten, die nur ein Dreieck hat), knapp ueber dem Eis.
 static func _ice_edge(lakes: Node3D) -> MeshInstance3D:
@@ -2300,6 +2304,9 @@ static func _lake_meshes(field: HeightField) -> Node3D:
 		mi.name = "Lake%d" % k
 		mi.mesh = mesh
 		node.add_child(mi)
+	var falls := Waterfalls.build(field)   # T351: Wasserfaelle an steilen Seeueberlaeufen (reine Ableitung aus dem Gelaende)
+	if falls != null:
+		node.add_child(falls)
 	return node
 
 ## Ein Wassermaterial fuer alle Seen eines Segments (in water_materials, damit Zeit/Wetter-Uniforms es erreichen).
@@ -2309,6 +2316,11 @@ func segment_lake_material(node: Node3D) -> void:
 	for mi in node.get_children():
 		if mi is MeshInstance3D and mi.name.begins_with("Lake"):   # nicht die Bruchlinie des Eises (T175)
 			(mi as MeshInstance3D).material_override = _lake_mat
+	var falls := node.get_node_or_null(Waterfalls.NODE_NAME)   # T351
+	if falls != null:
+		if _fall_mat == null:
+			_fall_mat = Waterfalls.make_material()   # nicht in water_materials (T26-Selbstpruefung erwartet dort Meer + Seen); Zeit ueber _set_water
+		Waterfalls.apply_material(falls, _fall_mat)
 
 func _build_environment() -> void:
 	sky_mat = ProceduralSkyMaterial.new()
@@ -3207,6 +3219,8 @@ func _pick_water_window() -> Array:
 func _set_water(param: String, value: Variant) -> void:
 	for m in water_materials:
 		m.set_shader_parameter(param, value)
+	if _fall_mat != null and param == "time_override":   # T351: Wasserfall-Textur steht mit dem Wasser still (Render/Pruefungen)
+		_fall_mat.set_shader_parameter(param, value)
 
 ## Mittel einer Maske ueber Probepunkte einer Tiefenspanne [lo, hi); gibt [Mittel, Anteil > 0.5, n].
 func _water_bin(img: Image, c: Vector2, lo: float, hi: float, channel: int = 0) -> Array:

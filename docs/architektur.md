@@ -46,7 +46,8 @@ Zeilenzahlen per `wc -l` am oben genannten Stand.
 | `sfx.gd` | 240 | Klänge im Code synthetisiert (`sfx.gd:3`) |
 | `debug_panel.gd` | 236 | F3-Debugmenü: Zeit, Jahreszeit, Wetter (`debug_panel.gd:3`) |
 | `feedback.gd` | 232 | Ernte-Rückmeldung, Kamerawackeln, Schritt-/Windton (`feedback.gd:3`) |
-| `lake_map.gd` | 227 | Hydrologie: Senken füllen (Priority-Flood), Seen (`lake_map.gd:3`) |
+| `lake_map.gd` | 227 | Hydrologie: Senken füllen (Priority-Flood), Seen (`lake_map.gd:3`); T351: Überläufe und `falls` (Wasserfälle) |
+| `waterfalls.gd` | — | T351: Netz der Wasserfälle (Band + Gischtring) aus `LakeMap.falls`, Knoten `Waterfalls` unter dem Seen-Knoten |
 | `pony_interact.gd` | 221 | Pony füttern / Aufsteigen-Wahl (`pony_interact.gd:6`) |
 | `smoke_plume.gd` | 215 | Rauchfahne über der Werkstatt-Ruine (`smoke_plume.gd:3`) |
 | `remote_players.gd` | 210 | Figuren der Mitspieler mit Namensschild (`remote_players.gd:3`) |
@@ -186,7 +187,7 @@ Feldverweise oben **nicht**.
 `_build_segment(cfg)` (`world.gd:160-196`), feste Reihenfolge:
 
 1. `HeightField.generate(cfg)` (`:163-166`) — darin `LakeMap.new()` (`height_field.gd:54`)
-2. `ExploreMap` (`:168`), Meer einmalig (`:169-170`), Seen-Meshes `_build_lakes` (`:171`)
+2. `ExploreMap` (`:168`), Meer einmalig (`:169-170`), Seen-Meshes `_build_lakes` (`:171`); darin seit T351 auch die Wasserfälle (`Waterfalls.build`)
 3. `Ruins.generate(terrain, seed)` (`:173-175`)
 4. `Vegetation` mit `avoid = ruins.avoid_zones()` (`:177-180`)
 5. `Flowers` mit denselben Sperrzonen (`:181-184`); große Welten kachelweise (`:185-188`)
@@ -337,3 +338,26 @@ Nicht in der T359-Tabelle, aber ebenfalls in `world.gd`:
 
 Rechnung: 3.763 − 1.352 (Render-Block) = 2.411 Zeilen; die T359-Grenze von 1.500 Zeilen braucht also
 zusätzlich die Abschnitte der T359-Tabelle.
+
+## Anhang: Wasserfälle (T351)
+
+Rein aus dem Gelände abgeleitet, nichts im Spielstand (alte Welten bekommen sie automatisch). `LakeMap.compute` füllt
+`LakeMap.falls` (Array von Dictionaries, Weltkoordinaten des Höhenfelds):
+
+| Schlüssel | Typ | Bedeutung |
+|---|---|---|
+| `lake` | int | See, aus dem das Wasser fällt |
+| `cell` | int | Überlaufzelle (Gitterindex `j*n+i`) am Rand der Füllfläche |
+| `dir` | Vector2i | Abflussrichtung im Gitter |
+| `k` | int | Zellen bis zum Fuß (1..3) |
+| `top` | float | Oberkante = Seespiegel |
+| `bottom` | float | Sohle am Fuß (Wasser oder Gelände, Gitterwert) |
+| `drop` | float | `top - bottom` |
+| `angle` | float | steilste Neigung innerhalb von 3 Zellen (Grad) |
+| `edge` | Vector2 | Oberkante (x, z), Mitte der Kante zur tieferen Zelle |
+| `foot` | Vector2 | Fuß (x, z), Mitte der Zelle mit dem größten Höhenunterschied |
+
+Regel: Absturz ≥ 2,5 m und Neigung ≥ 40° **oder** Absturz ≥ 4 m und Neigung ≥ 25°, höchstens 2 je See (die tiefsten,
+mindestens 3 Zellen auseinander). `LakeMap.overflows(heights)` liefert alle Überläufe (auch die zu flachen) für Prüfungen.
+Netz: `scripts/waterfalls.gd`, Shader `shaders/waterfall.gdshader` (Streifen, Scroll nur in der Textur, `time_override`
+über `world._set_water`). Keine Kollision; bei zugefrorenen Seen ausgeblendet. Prüfung: `tools/waterfall_check.sh`.
