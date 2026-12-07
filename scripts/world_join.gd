@@ -151,3 +151,17 @@ static func hub_endpoint(text: String) -> Array:
 		if not has_scheme or scheme == "tls":
 			port = int(t.get_slice(":", 1))
 	return [host, port, scheme == "tls" or port == TLS_PORT]
+
+## T350: Zuletzt gespielte Welt fuer "Weiterspielen" (join.cfg, Abschnitt start): {mode: "solo"|"hub"|"", welt, url}. Kein Passwort.
+static func save_last(mode: String, welt: String, url := "") -> void:
+	var c := ConfigFile.new()
+	c.load(CFG_PATH)
+	c.set_value("start", "mode", mode)
+	c.set_value("start", "welt", welt)
+	c.set_value("start", "url", url)
+	c.save(CFG_PATH)
+
+static func load_last() -> Dictionary:
+	var c := ConfigFile.new()
+	c.load(CFG_PATH)
+	return {"mode": str(c.get_value("start", "mode", "")), "welt": str(c.get_value("start", "welt", "")), "url": str(c.get_value("start", "url", ""))}

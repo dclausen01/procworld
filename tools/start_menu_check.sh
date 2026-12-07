@@ -9,6 +9,7 @@ exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"
 flock 9
 ALL=""
 RC=0
+export PW_SOLO_DIR="$(mktemp -d)"   # T350: "Neue Welt" legt eine Einzelspieler-Welt an - nicht im echten user://
 for pick in default klein archipel; do
   out=$(timeout "${RENDER_TIMEOUT:-200}" xvfb-run -a -s "-screen 0 1280x720x24" \
     godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 \

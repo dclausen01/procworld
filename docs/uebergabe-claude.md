@@ -12,6 +12,16 @@ direkt weitermachen kann.
 - Nummernbereiche: Grafik T255–T259, F1-Menü T260–T264, Tickets/Gegner-KI/Übersicht T265–T279,
   Zukunftsplan T300–T340. Hermes: bis T254 und fortlaufend ab T341.
 
+## Nachtrag 07.12.2026 (T350 Startbildschirm)
+
+- **T350 gebaut** (Ticket von Hermes, 07.12.): Branch `claude/project-thread-lt5lex`, Client-PR + Server-PR gehören zusammen
+  (Hub `c188872` + Doku `585df7c`). Neuer Startbildschirm, Einzelspieler-Welten (`user://solo_*.json`), Welten im Hub anlegen
+  (der Hub legt an, `data/hub_worlds.json` mit Hash). Erledigt-Eintrag am Ende von `docs/TICKETS.md`.
+- **Vor dem Einspielen auf dem Hub:** `PW_CREATE_PW=<anlege-passwort>` in die `.env`, sonst meldet das Spiel „Rechte fehlen".
+- **Nebenbefund mit behoben:** Kreaturen-Körper-Shader kompilierte auf master nicht (Merge T306/T342, `creatures.gd`).
+- Merge-Hinweis: berührt `scripts/world.gd` (nur `_start_menu` und `_local_save_path`, `_unhandled_input` erste Zeile) und
+  `scripts/creatures.gd` (nur `_body_shader`); Konflikte in `docs/` sind reine Anhänge.
+
 ## Nachtrag 06.12.2026 abends (Pläne in Tickets)
 
 - **Nummern:** Hermes hat am 06.12. T341–T347 vergeben (Formstufen, Steinriese, Inselnamen). Die im Plan
@@ -33,6 +43,7 @@ auf master: T306** (oberste Zeile). Dennis merged gemeinsam mit Hermes; Client-P
 
 | Datum | Ticket | Branch / PR | Hub-Commit | Status |
 |---|---|---|---|---|
+| 07.12. | **T350** Startbildschirm, Welten anlegen | `claude/project-thread-lt5lex` (Client-PR + Server-PR) | `c188872` | gebaut, `tools/start_screen_check.sh`, `hub_world_create_check.py` |
 | 06.12. | **T306** Gegner je Inseltyp | `claude/project-thread-6olikv` (neue PRs, Client + Server, vom master 06.12.) | `b472819` | gebaut, Hub und Client, `tools/island_enemies_check.sh` |
 | 06.12. | **T314** Koop-Skalierung | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `a2ac079` | gebaut, Hub und Client, `coop_scaling_test.py` |
 | 06.12. | **T313** Gruppen flankieren | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `f208699` | gebaut, Hub und Client, `t313_test.py`, `pack_flank_check.sh` |
