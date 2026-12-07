@@ -22,6 +22,7 @@ static var level := MID
 
 static func load_from_settings() -> void:
 	level = clampi(PlayerSettings.get_int(KEY), BLOCKS, SMOOTH)
+	CreatureSurface.sync()   # T342: Staerke der Kreaturen-Oberflaeche folgt der Stufe
 
 ## Deterministische Zahl 0..1 aus drei ganzen Zahlen (Position in mm).
 static func h01(x: int, y: int, z: int) -> float:

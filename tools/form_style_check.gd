@@ -296,8 +296,8 @@ func world_mode() -> void:
 	var cs: Creatures = w.creatures
 	var guard_tris := func(): return tris((cs._mms[&"guard"].multimesh as MultiMesh).mesh)
 	var tree_tris := func(): return tris(((w.vegetation as Vegetation).variant_nodes[&"wood"][0].multimesh as MultiMesh).mesh)
-	check("Stufe 1 in der Welt: Waechter 1428 Dreiecke (Huelle wie Stufe 2), Fichte 60..140", guard_tris.call() == 1428 and tree_tris.call() >= 60 and tree_tris.call() <= 140, "%d / %d" % [guard_tris.call(), tree_tris.call()])
-	var expect := [[0, 180, 56], [2, 1428, 224], [1, 1428, -1]]
+	check("Stufe 1 in der Welt: Waechter 600..1428 Dreiecke (T342: Facettenraster statt Rundhuelle), Fichte 60..140", guard_tris.call() >= 600 and guard_tris.call() <= 1428 and tree_tris.call() >= 60 and tree_tris.call() <= 140, "%d / %d" % [guard_tris.call(), tree_tris.call()])
+	var expect := [[0, 180, 56], [2, 1428, 224], [1, 1096, -1]]   # Stufe 1: T342 Facettenraster (1072 + 24 Augen)
 	for e in expect:
 		opt.item_selected.emit(e[0])
 		var immediate: int = guard_tris.call()   # gleich nach dem Umschalten, ohne Bild dazwischen

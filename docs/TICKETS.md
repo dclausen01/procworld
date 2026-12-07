@@ -11634,3 +11634,29 @@ je 8 m und 40 m):
   `tools/guard_check.sh` rc=0, Treffer- und HP-Zahlen **bitgleich** zu 2924.
 - **Bildzeit:** Median über 60 Bilder steigt um **≤ 5 %** (Gegenprobe: alter Stand).
 - Gegenprobe: am Stand 2924 muss die Struktur-Prüfung **rot** sein.
+
+
+## T342 — erledigt (07.12.2026): Kreaturen mit Facettenraster, Rauschoberfläche und Dunkelrand
+
+Alle drei Lagen nur in **Formstufe 1** (Mittel, Standard); Stufe 0 und 2 unverändert (`cs_amp = cs_edge = 0`, Netze wie vorher). Neu: `scripts/creature_surface.gd`.
+1. **Facettenraster** (`CreatureSurface.grid_box`, für Wolf, Riese, Wächter, Läufer, Schatten, Pony und die Spielerfigur): Kasten statt Rundhülle, je Seite **Rumpf 9** (3×3), **Kopf 4** (2×2), **Bein 3** (1×3) Flächen, flach schattiert, Gitterpunkte bis 9 % der kleinsten Kante nach **innen** verschoben (Hülle wächst nie), Streuung je Fläche 0…−6 %. Dreiecke **weniger** als 2924: Wolf 1128 → 452, Riese 1080 → 1080, Wächter 1404 → 1072, Läufer 972 → 412, Schatten 648 → 308, Pony Rumpf 1620 → 696 / Kopf 1008 → 312, Spielerfigur (Kapsel + Kugel + Nase) 7692 → 636.
+2. **Rauschoberfläche:** ein gemeinsames FastNoiseLite-Bild (128×128, nahtlos, Seed 4242, nur im Speicher, nie auf Platte), im Shader **triplanar im Körperraum**, je Art fester Versatz (`CreatureSurface.SEEDS`), dunkelt um 0…12 % der Anzeigehelligkeit ab, kein `TIME`.
+3. **Dunkelrand** ≤ 8 % der Anzeigehelligkeit: Gewicht je Gitterpunkt im Vertex-Alpha (1 an Kanten/Ecken der Kästchen, 0 in der Flächenmitte), im Shader ^3.
+**Messwerte** (`tools/creature_surface_check.sh`, Albedo-Ansicht, Streuung = Std/Mittel von Pixel(Stand)/Pixel(gleiche Figur ohne Streuung, Oberfläche, Rand); Randabfall = äußerste Pixelreihe gegen die Variante ohne Rand):
+| Art | Streuung 8 m | Streuung 40 m | min/max Verhältnis 8 m | Rand 8 m | Rand 40 m |
+|---|---|---|---|---|---|
+| Wolf | 6,68 % (vorher 2,08) | 5,29 % (1,68) | 0,75 / 1,00 | 7,47 % | 6,18 % |
+| Riese | 5,49 % (1,71) | 4,48 % (1,49) | 0,78 / 1,00 | 6,59 % | 4,77 % |
+| Pony | 5,88 % (1,48) | 4,57 % (1,22) | 0,78 / 1,00 | 6,50 % | 4,76 % |
+| Spielerfigur | 5,96 % (0,00) | 4,44 % (0,00) | 0,79 / 1,00 | 5,56 % | 3,03 % |
+- **Gegenprobe am Stand 2924 (`c74f419`): 21 FAIL** (Streuung < 3 %, max 1,03–1,04 > 1,00, Rand 0 %), dieselbe Prüfung am neuen Stand 0 FAIL.
+- **Kampf bitgleich:** Hash aller Konstanten von Kreaturen/Ponys/Wildtieren (Trefferradien, HP, Reichweiten, Tempo, Schaden; 247 Stück) gleich 2924 (`1728865433`). `creature_roster_check`, `creature_death_sync_check` (echter Hub, rc=0), `guard_check` rc=0; `tools/test.sh` TESTS OK; `pony_check`, `pony_flicker_check`, `round_shapes_check` rc=0; `form_style_check` (alle drei Teile, T341) rc=0 (zwei Erwartungen auf Stufe 1 angepasst: Wächter 1096 statt 1428 Dreiecke).
+- **Bildzeit:** 160 Kreaturen + 20 Figuren im Bild, abwechselnd je 3 Läufe: alt 1213 ms, neu 1041 ms Median über 60 Bilder = **0,86** (schneller, weil die Netze weniger Dreiecke haben; der Shader-Anteil kostet in diesem Maß nichts Messbares gegen die eingesparten Dreiecke). Grenze ≤ 1,05.
+- Prüfung `tools/creature_surface_check.sh` (Teile geometry, consts, images, time), `.gd` dazu; Renderserie `RenderRound.creature_shots` (`--only kreaturen [--flach|--norand|--lit]`) und `creature_time`. Bilder (beleuchtet, 8 m und 40 m, alt und neu): `renders/t342/{alt,neu}/` (nicht im Repo).
+**Abweichungen vom Ticket (begründet):**
+- **Messraum:** „Streuung ≥ 3 %“ ist im beleuchteten Bild nicht messbar (Licht und Schatten der Facetten: 35–53 %). Gemessen wird in einer Albedo-Ansicht (nur Umgebungslicht) als Verhältnis zur selben Figur ohne Streuung. Heute lagen die Tiere dort bei 1,5–2,1 %, nicht „< 0,5 %“ (T341 gibt jeder Fläche ±6 %).
+- **„± 12 %“ und „kein Pixel über 100 %“** widersprechen sich; umgesetzt: nur abdunkeln (0…−12 % Anzeigehelligkeit, im Shader 0…−24 % linear), Grundfarbe leicht angehoben (×1,03; Spielerfarbe ×1,2), damit das Mittel gleich bleibt. Tierfarben im Mittel weiter ±3 % zu Stufe 2 (T341-Prüfung).
+- **Rauschbild:** ein gemeinsames Bild mit Versatz je Art statt je Art ein eigenes (Tabu „keine zusätzliche Textur je Art“); `ImageTexture` aus `FastNoiseLite.get_seamless_image` statt `NoiseTexture2D` (synchron, ohne Wartezeit beim Start).
+- **Rand:** ein Fresnel-Term aus der Flächennormale lieferte an Kästchen nur 1–3 % (die Randflächen stehen fast frontal zur Kamera); deshalb Randgewicht je Gitterpunkt. Prozente sind Anzeigehelligkeit (sRGB); im Shader linear 16,7 %.
+- **Spielerfigur** (`remote_players.gd`) war Kapsel/Kugel; in Stufe 1 jetzt Kastenfigur (Rumpf, Beine, Arme, Kopf, Nase), Maße und Haltung wie vorher.
+**Offen:** `animals_check` (T168) ist am Stand vor T342 schon rot (Pony +2 %, Reh +5 % Pixel, Bildzeit +79 %), mit T342 Pony +15 % grün, Reh +5 % und Bildzeit +22 % rot (Reh/Hase unverändert, T257 auf master behebt es); `creature_walls_check` Koop-Teil B rot am Stand vor T342 genauso (0 Module, 5,685 m), nicht von T342. Sichtprüfung durch Dennis (Farbton Wolf/Spieler nach den Abdunklungen).

@@ -117,14 +117,10 @@ static func creature_shots(w: Node, out_dir: String, tag: String) -> void:
 		if String(n.name).begins_with("Grass"):
 			n.visible = false
 	var args := OS.get_cmdline_user_args()
-	var gl := RenderingServer.global_shader_parameter_get_list()
-	if args.has("--flach"):   # Referenz "Grundfarbe": keine Streuung je Flaeche, keine Oberflaeche, kein Rand (im Stand 2924 gibt es nur die Streuung)
-		FormStyle.jitter_amp = 0.0
-		for k in ["cs_amp", "cs_edge"]:
-			if gl.has(StringName(k)):
-				RenderingServer.global_shader_parameter_set(k, 0.0)
-	if args.has("--norand") and gl.has(&"cs_edge"):
-		RenderingServer.global_shader_parameter_set("cs_edge", 0.0)
+	var has_cs := ProjectSettings.has_setting("shader_globals/cs_amp")   # im Stand 2924 gibt es die Parameter nicht
+	if args.has("--flach"):   # Referenz "Grundfarbe": keine Streuung je Flaeche (im Stand 2924 gibt es nur die), keine Oberflaeche, kein Rand
+		if ResourceLoader.exists("res://scripts/form_style.gd"):   # fehlt in Staenden vor T341 (dort gibt es auch keine Streuung)
+			(load("res://scripts/form_style.gd") as GDScript).set("jitter_amp", 0.0)
 	if not args.has("--lit"):   # Albedo-Ansicht: nur Umgebungslicht, gleichmaessig, ohne Sonne/Spiegelung: Helligkeit = Farbe der Flaeche, unabhaengig von der Lage zur Sonne
 		w.sun.visible = false
 		w.env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -157,21 +153,20 @@ static func creature_shots(w: Node, out_dir: String, tag: String) -> void:
 		mi.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
 		kinds[String(k)] = mi
 	var pscr: GDScript = load("res://scripts/ponies.gd")
-	var pmat: Material
-	if pscr.has_method("_material"):
-		pmat = pscr.call("_material")
-	else:
-		var sm := StandardMaterial3D.new()
-		sm.vertex_color_use_as_albedo = true
-		sm.roughness = 0.9
-		pmat = sm
+	var has_mat := pscr.has_method("_material")
 	var pony := Node3D.new()
 	for part in 2:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
 		mm.mesh = Ponies._body_mesh() if part == 0 else Ponies._head_mesh()
-		mm.mesh.surface_set_material(0, pmat)
+		if has_mat:
+			mm.mesh.surface_set_material(0, pscr.call("_material", &"pony"))
+		else:
+			var sm := StandardMaterial3D.new()
+			sm.vertex_color_use_as_albedo = true
+			sm.roughness = 0.9
+			mm.mesh.surface_set_material(0, sm)
 		mm.instance_count = 1
 		mm.set_instance_color(0, Color(0.85, 0.72, 0.55))
 		mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, yaw), center + (Vector3.ZERO if part == 0 else Vector3(0, 0, 0))))
@@ -196,6 +191,11 @@ static func creature_shots(w: Node, out_dir: String, tag: String) -> void:
 		if node.get_parent() == null:
 			w.add_child(node)
 		node.visible = false
+	if has_cs:   # nach dem Bau der Netze (jeder Bau gleicht die Staerke mit der Formstufe ab)
+		if args.has("--flach"):
+			RenderingServer.global_shader_parameter_set("cs_amp", 0.0)
+		if args.has("--flach") or args.has("--norand"):
+			RenderingServer.global_shader_parameter_set("cs_edge", 0.0)
 	for d in [8.0, 40.0]:
 		var cam_p: Vector3 = center - look * d
 		cam_p.y = float(w.terrain.height_at(cam_p.x, cam_p.z)) + 1.4
@@ -206,6 +206,84 @@ static func creature_shots(w: Node, out_dir: String, tag: String) -> void:
 			(kinds[k] as Node3D).visible = true
 			await _shot(w, out_dir, "%s_%s_%dm" % [tag, k, int(d)])
 			(kinds[k] as Node3D).visible = false
+
+## T342: Bildzeit mit vielen Kreaturen: je Art 40 Kopien (Wolf, Riese, Wachter, Laeufer, Pony mit Kopf) und 20 Spielerfiguren im Blickfeld, echtes Material der Art.
+## Misst 60 Bilder nach 20 Bildern Anlauf und schreibt Median und Mittel (ms) in <out_dir>/zeit.txt. Gleiche Datei im Stand 2924 -> Vergleich.
+static func creature_time(w: Node, out_dir: String) -> void:
+	w.time_of_day.hour = 12.0
+	for n in w.vegetation.get_children():
+		if String(n.name).begins_with("Grass"):
+			n.visible = false
+	var m: Array = w._meadow_shot()
+	var look: Vector3 = m[1] - m[0]
+	look.y = 0.0
+	look = look.normalized()
+	var side := look.cross(Vector3.UP).normalized()
+	var center: Vector3 = m[0] + look * 16.0
+	var pscr: GDScript = load("res://scripts/ponies.gd")
+	var meshes: Array = []
+	for k in [&"wolf", &"giant", &"guard", &"runner"]:
+		meshes.append([Creatures._kind_mesh(k), null, 1.0])
+	for part in 2:
+		var pm: ArrayMesh = Ponies._body_mesh() if part == 0 else Ponies._head_mesh()
+		if pscr.has_method("_material"):
+			pm.surface_set_material(0, pscr.call("_material", &"pony"))
+		else:
+			var sm := StandardMaterial3D.new()
+			sm.vertex_color_use_as_albedo = true
+			sm.roughness = 0.9
+			pm.surface_set_material(0, sm)
+		meshes.append([pm, null, 1.0])
+	var row := 0
+	for e in meshes:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.use_colors = (e[0] as ArrayMesh).surface_get_material(0) is StandardMaterial3D or row >= 4
+		mm.mesh = e[0]
+		var n := 40
+		mm.instance_count = n
+		for i in n:
+			var p: Vector3 = center + side * (float(i % 8) - 3.5) * 4.0 + look * (float(i / 8) * 3.0 + float(row) * 1.5)
+			p.y = float(w.terrain.height_at(p.x, p.z))
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(i) * 0.7), p))
+			mm.set_instance_custom_data(i, Color(0.0, 1.0 / 3.0, 0.0, 0.0))
+			if mm.use_colors:
+				mm.set_instance_color(i, Color(0.85, 0.72, 0.55))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
+		w.add_child(mi)
+		row += 1
+	var rp := RemotePlayers.new()
+	w.add_child(rp)
+	for i in 20:
+		rp._make(100 + i, "P", "#d08040")
+		var fig: Node3D = rp.figures[100 + i]["node"]
+		var p: Vector3 = center + side * (float(i % 10) - 4.5) * 3.0 - look * (3.0 + float(i / 10) * 2.0)
+		p.y = float(w.terrain.height_at(p.x, p.z))
+		fig.position = p
+		(fig.get_node("Nametag") as Node3D).visible = false
+	w.camera.position = m[0] + Vector3(0, 2.0, 0)
+	w.camera.look_at(center + Vector3(0, 0.5, 0))
+	for i in 20:
+		await RenderingServer.frame_post_draw
+	var dts: Array[float] = []
+	var last := Time.get_ticks_usec()
+	for i in 60:
+		await RenderingServer.frame_post_draw
+		var now := Time.get_ticks_usec()
+		dts.append(float(now - last) / 1000.0)
+		last = now
+	var sorted := dts.duplicate()
+	sorted.sort()
+	var sum := 0.0
+	for d in dts:
+		sum += d
+	var f := FileAccess.open(out_dir.path_join("zeit.txt"), FileAccess.WRITE)
+	f.store_string("median_ms=%.3f mean_ms=%.3f n=%d\n" % [sorted[30], sum / dts.size(), dts.size()])
+	f.close()
+	print("ZEIT median_ms=%.3f mean_ms=%.3f" % [sorted[30], sum / dts.size()])
 
 static func _lineup(w: Node, out_dir: String, name: String, items: Array, cam_p: Vector3, look: Vector3, side: Vector3, dist: float, cam_h: float, mat: Material) -> void:
 	var root := Node3D.new()
