@@ -12430,3 +12430,46 @@ umgestellt (5 Skripte als Muster, dann in Ruehe der Rest). Ziel: **>= 1.500 Zeil
 Duplikat, kein Skript verliert seine Ausgabe-Zeilen (`CHECK`/`METRIC`/`RESULT` bleiben).
 
 Beide Schritte erst nach T359, jeder mit eigenem Commit und gruenem Gesamtlauf.
+
+
+## T361 — Eigener Koerper sichtbar (Embodiment, Ich-Perspektive) (07.12.2026)
+
+Dennis: "**Es wird Zeit, dass der Spieler einen Koerper bekommt — man sieht zum Beispiel beim
+Drachenfliegen nur den Drachen als Schattenwurf. Embodiment ist wichtig.**"
+
+**Bestand:** In der Ich-Perspektive gibt es **keinen eigenen Koerper**: kein Schattenwurf des
+Spielers (nur der Drache wirft einen), beim Blick nach unten keine Beine/Fuesse, in `player.gd`
+gibt es kein Koerper-Mesh. Die Figur fuer **andere** Spieler ist T236 (Kopf, Rumpf, Arme, Beine,
+Gehschwung, Namenstag ab 25 m) — **noch nicht gebaut**. Die Schadens-/Zustandslogik existiert
+schon (Herzen, Nass, Kaelte), nur ohne sichtbaren Traeger.
+
+**Reihenfolge (wichtig):** **zuerst T236** (Figur als Mesh, eine Quelle), **dann T361** — sonst
+entstehen zwei verschiedene Spielerkoerper, die auseinanderlaufen. T361 nutzt das T236-Mesh.
+
+**Soll:**
+- **Eigener Schatten**: Der Spieler wirft in der Ich-Perspektive einen Schatten, der zu seiner
+  Haltung passt (stehen, gehen, schwimmen, reiten, fliegen). Beim Reiten/Fliegen wirft **Reiter +
+  Reittier** gemeinsam einen Schatten; heute wirft der Drache einen, der Reiter fehlt.
+- **Blick nach unten zeigt Koerper**: Rumpf, Beine, Fuesse sichtbar, wenn die Kamera nach unten
+  neigt (bis 60°), ohne durch die Kamera zu schneiden (kein Z-Fighting, kein Durchscheinen).
+- **Zustand sichtbar**: nass (dunklere Arme/Beine, T259 Wasser), Schnee auf Schultern im Winter,
+  roter Schimmer auf den eigenen Armen bei Treffer (bestehende Trefferfarbe nutzen), Matsch an den
+  Fuessen nach dem Gehen durch Schlamm (optional, nur wenn billig).
+- **Kein Selbsthindernis**: Der Koerper kollidiert **nicht** mit der Kamera und **nicht** mit der
+  Spielfigur-Physik (kein Anstossen an sich selbst), keine Kameradurchdringung im Nahbereich.
+- Koerperfarbe/-kleidung folgt der Spielerfarbe im Koop (T236), damit man sich wiedererkennt.
+- Performance: Koerper nur lokal sichtbar, **keine** Netzlast, Bildzeit **<= +5 %**.
+
+**Abnahme** `tools/body_check.gd` + Renderbilder (Blick nach unten, Schatten bei 12/20 Uhr,
+Reiten, Drachenflug, Schwimmen):
+- Schatten: eigener Schatten im Bild **>= 400 px** bei Sonne 12 Uhr, Form passend (Silhouetten-
+  vergleich gegen die Figur: Ueberlappung **>= 60 %**), beim Reiten/Fliegen **zwei** Silhouetten
+  (Reiter + Tier) im Schatten erkennbar.
+- Blick nach unten (60°): Rumpf und beide Fuesse sichtbar **>= 150 px** je, **0** Pixel
+  Kameradurchdringung in 60 Bildern.
+- Nass/Schnee/Treffer: je ein Bild mit messbarer Aenderung (Farbton-Abweichung **>= 6 %**).
+- Selbstkollision: 200 Zufallsbewegungen (laufen, springen, schwimmen, reiten) ohne Blockade;
+  Sprunghoehe und Tempo unveraendert (Feldwerte wie vorher, +-2 %).
+- Koop: Mitspieler sehen dieselbe Figur wie in T236, kein zusaetzlicher Netzverkehr
+  (`export_for_hub` unveraendert +-2 %).
+- Gegenprobe am Stand 2927: rot (kein Koerper, kein Spielerschatten).
