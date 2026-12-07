@@ -11999,3 +11999,42 @@ Ueberlaufschwelle in einen steilen Abhang entwaessert, muss das Wasser sichtbar 
 - Determinismus: zwei Laeufe gleicher Seed → gleiche Anzahl und Positionen (± 0.001 m).
 - Bildzeit-Median steigt um **<= 5 %**; alte Welt (gen ohne islands) bekommt ebenfalls Wasserfaelle.
 - Gegenprobe am Stand 2925: rot (keine Wasserfaelle vorhanden).
+
+
+## T352 — Eintopf nur am Kamin kochen (07.12.2026)
+
+Dennis: "**Wir koennten 'Eintopf kochen' an den Kamin binden, finde ich.**"
+
+**Bestand (aus der Quelle):** `scripts/water.gd` fuehrt die Verarbeitung — Eintopf kostet
+`water 1, mushroom 1, honey 1` und entsteht **an jeder Stelle** ueber das Verarbeiten-Fenster.
+Wasser muss schon am Brunnen/an der Zisterne geholt werden (`SOURCES`, `SOURCE_R 2.6`), der
+Eintopf selbst braucht aber nichts. Der **Kamin** existiert als Modul (`fireplace`, 6 Stein,
+Freischaltung Zimmermannsplan, `FLUE_ID` in `builder.gd`) und hat `emit` (Feuer/Rauch).
+
+**Soll:**
+- **Kochen nur am Kamin**: Das Rezept Eintopf ist nur angeboten, wenn ein **fertig gebauter
+  Kamin oder ein Lagerfeuer** hoechstens **2.6 m** entfernt ist (gleiche Reichweite wie der
+  Brunnen). Sonst steht im Verarbeiten-Fenster der Hinweis "Kochen braucht einen Kamin" statt
+  des Rezepts — kein stilles Ausblenden, damit man den Grund sieht.
+- **Es dauert**: **8 s** Kochzeit mit sichtbarem Fortschritt am Kamin (Ring oder Balken), nicht
+  sofort fertig. Waehrend des Kochens darf man sich bewegen, aber **> 2.6 m weg oder Schaden
+  oder Kamin zerstört** bricht ab; eingesetzte Zutaten kommen **zurueck** (keine stille
+  Vernichtung), Meldung nennt den Grund.
+- **Feuer muss brennen**: ein erloschener/nasser Kamin kocht nicht (Meldung "Feuer ist aus").
+  Kamin im Regen: bleibt an (er ist ueberdacht) — nur wenn er ohne Dach und bei Regen steht,
+  brennt er nicht (bestehende Regen-/Dachlogik nutzen, keine neue Regel erfinden).
+- Zutaten werden **beim Start** entnommen, Ergebnis **am Ende** ausgegeben; bei Abbruch zurueck.
+- Mehrere Spieler koennen am selben Kamin kochen (jeder seinen eigenen Topf, kein gemeinsamer
+  Fortschritt, keine Verdopplung).
+- Der Rohverzehr/Zubereitung von Wasser bleibt, wie er ist; nur **Eintopf** wird gebunden.
+
+**Abnahme** `tools/stew_cooking_check.gd`:
+- Ohne Kamin in 2.6 m: Rezept nicht kochbar, Hinweis sichtbar, Zutaten unveraendert.
+- Grenzfall: Kamin bei **2,5 m** kochbar, bei **2,7 m** nicht.
+- Kochzeit: Ergebnis nach **8 s ± 0,5 s**, Fortschritt sichtbar, Inventar vorher 3 Zutaten →
+  nachher je -1 und `stew` +1.
+- Abbruch: nach 4 s weglaufen → kein Eintopf, Zutaten wieder da (je +1), Meldung nennt Grund;
+  Schaden waehrend des Kochens bricht ebenfalls ab.
+- Zwei Spieler am selben Kamin: zwei Fortschritte unabhaengig, am Ende **zwei** Eintopf.
+- Kalter Kamin: Meldung "Feuer ist aus", nichts verbraucht.
+- Gegenprobe am Stand 2925: rot (dort entsteht Eintopf ueberall).
