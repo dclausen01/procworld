@@ -12010,6 +12010,48 @@ Ueberlaufschwelle in einen steilen Abhang entwaessert, muss das Wasser sichtbar 
 - Hoechstens **2 Wasserfaelle je See** (die beiden tiefsten Ueberlaeufe), damit ein See mit
   zerklueftetem Rand nicht 20 Baender erzeugt.
 
+
+**Ueberlauf-Tabelle (Messung, aus PR 24 uebernommen — `tools/waterfall_check.sh tabelle`):**
+Die fuenf steilsten Ueberlaeufe je Seed. Sie belegt die Regel: Seed 42 haette mit der alten
+Bedingung (2,5 m UND 40°) **keinen** Fall, mit der erweiterten (4 m UND 25°) drei.
+
+## Überlauf-Tabelle (fünf steilste je Seed, `tools/waterfall_check.sh tabelle`)
+
+**Seed 1337**
+
+| See | Spiegel m | Absturz m | Neigung Grad | Regel 2,5 m/40 Grad | Regel 4 m/25 Grad |
+|---|---|---|---|---|---|
+| 22 | 110.4 | 22.79 | 64.2 | ja | ja |
+| 16 | 120.5 | 9.16 | 51.2 | ja | ja |
+| 13 | 98.4 | 4.71 | 23.1 | nein | nein |
+| 2 | 42.5 | 3.94 | 19.6 | nein | nein |
+| 20 | 124.6 | 3.15 | 15.9 | nein | nein |
+
+**Seed 42**
+
+| See | Spiegel m | Absturz m | Neigung Grad | Regel 2,5 m/40 Grad | Regel 4 m/25 Grad |
+|---|---|---|---|---|---|
+| 26 | 80.3 | 7.64 | 34.7 | nein | ja |
+| 11 | 66.8 | 2.73 | 30.1 | nein | nein |
+| 16 | 93.7 | 5.69 | 27.3 | nein | ja |
+| 8 | 102.8 | 5.59 | 26.9 | nein | ja |
+| 1 | 126.9 | 4.94 | 24.1 | nein | nein |
+
+**Seed 9001**
+
+| See | Spiegel m | Absturz m | Neigung Grad | Regel 2,5 m/40 Grad | Regel 4 m/25 Grad |
+|---|---|---|---|---|---|
+| 22 | 113.6 | 14.21 | 52.2 | ja | ja |
+| 12 | 158.2 | 8.45 | 37.4 | nein | ja |
+| 13 | 82.7 | 6.16 | 29.2 | nein | ja |
+| 14 | 99.0 | 5.30 | 25.7 | nein | ja |
+| 9 | 83.1 | 4.36 | 21.5 | nein | nein |
+
+**Ergebnis nach dem Bau (Stand Build 2929, von Hermes selbst gefahren):** `waterfall_check`
+**RESULT fails=0**, Wasserfaelle je Seed: 1337 **2**, 42 **3**, 9001 **4**, alte Welt ebenfalls
+(abgeleitet aus dem Gelaende, nichts im Spielstand). `tools/test.sh` **TESTS OK**. Bildzeit laut PR
+leicht gesunken. Bilder: `docs/bilder/t351/`.
+
 **Abnahme** `tools/waterfall_check.gd` (Synthetik + echte Welt, Seeds 1337, 42, 9001):
 - Zaehlung: je Welt **>= 1** Wasserfall, keiner mit Absturz < 2.5 m (Grenzfall 2.4 m = keiner,
   2.6 m = einer), keiner im Meer. **Vor dem Bau** die Tabelle der fuenf steilsten Ueberlaeufe je
