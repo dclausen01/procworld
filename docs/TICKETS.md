@@ -12561,3 +12561,65 @@ Fackeln, Fackel hinter einer Wand):
 - Doppelfackel: <= 1,8x, keine zweite Kante.
 - Tag: Bodenaufhellung <= 15 %.
 - Bildzeit in der Grenze, `tools/test.sh` gruen, Gegenprobe am Stand 2927 rot.
+
+
+## T363 — Punkte skalieren nicht mit der Weltgroesse (07.12.2026)
+
+Dennis in einer neu angelegten Hub-Welt (10 km): "**Ich finde bisher nur eine einzige Ruine, sonst
+nichts. Die Insel ist riesig und es scheint mir, es gibt darauf nicht mehr als auf der kleinen
+(Ruinen, Aussichtsturm usw.). Das findet man wirklich fast gar nicht, trotz langer Spielzeit.**"
+
+**Ursache belegt:** Die POI-Erzeugung setzt **je Typ genau einen** Punkt pro Welt/Seed — die
+Pruefausgabe sagt es woertlich: "T68: je ein POI je Typ und Seed; 1337: Werkstatt 398 m /
+Turm 403 m vom Spawn". Auf 1,1 km ist das dicht, auf 10 km ist es nichts. Ruinen laufen ueber
+`scripts/ruins.gd` mit eigener, ebenfalls nicht an die Flaeche gekoppelter Zahl.
+
+**Soll — Dichte statt Einzelstueck:**
+- Anzahl **je Typ** skaliert mit der **Landflaeche** des Segments: Vorgabe **1 POI je 1,2 km² Land**,
+  mindestens **1** und hoechstens **12** je Typ und Segment.
+- **Ruinen** ebenso: **1 je 0,8 km²**, mindestens 1, hoechstens 16 je Segment.
+- Verteilung **flaechig**, nicht am Spawn geklumpt: kein POI im Umkreis von 120 m um den Startpunkt,
+  hoechstens **2** im Umkreis von 250 m; mindestens **40 %** weiter als die halbe Inselbreite weg.
+- **Abstaende**: POIs gleichen Typs mindestens **150 m** auseinander, verschiedene Typen
+  mindestens **60 m** (sonst stapelt sich alles in einem Tal).
+- **Deterministisch** aus Seed und Segment — gleicher Seed, gleiche Lage, auch nach Neuladen.
+- **Bestehende Welten** bekommen die neuen Punkte **ohne Gelaendeaenderung** (Nachzug wie T347),
+  bereits gebaute Module bleiben, wo sie sind.
+- Karte: alle entdeckten Punkte mit Symbol und Namen (T300/T308), nicht nur die naechsten.
+
+**Abnahme** `tools/poi_density_check.gd` (Seeds 1337, 42, 9001; kleine 1,1-km-Welt und 10-km-Welt):
+- Zaehlung gegen die Formel oben; 10-km-Welt hat **>= 5x** so viele POIs wie die kleine.
+- Abstands- und Spawn-Regeln eingehalten (gemessen in Metern, nicht geschaetzt).
+- Ruinen: mindestens **8** in der 10-km-Welt (heute 1).
+- Determinismus und Nachzug in eine bestehende Welt (Sicherung vorher, Module unveraendert).
+- Bildzeit der Welt-Erzeugung **<= +15 %**, `export_for_hub` **<= 600 ms** je Segment.
+- Gegenprobe am Stand 2928 rot (dort ein POI je Typ).
+
+## T364 — Bauleiste auch ausserhalb des Baumodus ausblenden (07.12.2026)
+
+Dennis: "**Die 9 Bau-Buttons unten koennen ja ausgeblendet werden - aber nur im Baumodus. Sie
+sollen auch im normalen Modus ausgeblendet werden koennen fuer besseres Spiel- und
+Erkundungserlebnis.**"
+
+**Bestand:** Das Ausblenden der Rezept-/Bauleiste haengt am Baumodus (T245, Taste `V` blendet die
+Liste im Baumodus aus; `B` schaltet den Baumodus). Im normalen Modus bleibt die Leiste stehen.
+
+**Soll:**
+- **Eine Taste blendet die Leiste in JEDEM Modus aus** — im Baumodus wie bisher (`V`), im normalen
+  Modus **dieselbe Taste** (nicht eine neue). Der Baumodus selbst bleibt davon unberuehrt
+  (`B` schaltet weiter um; wer im Baumodus `V` drueckt, sieht die Liste nicht, kann aber bauen).
+- Zustand **persistent** (Spieler-Datei), also nach Neustart wie zuletzt eingestellt.
+- **Entdecken ohne HUD**: Die Leiste bleibt ausgeblendet, auch wenn man baut oder das Inventar
+  oeffnet und schliesst (kein Zurückspringen) — erst ein erneutes `V` holt sie zurueck.
+- Keine Auswirkung auf die Bedienung: Bauen per Hotbar-Tasten 1–9 und Mausrad geht weiter, auch
+  wenn die Leiste ausgeblendet ist.
+- F1-Hilfe nennt die Taste beim Eintrag „Bauleiste ausblenden".
+
+**Abnahme** `tools/hud_toggle_check.gd`:
+- `V` im normalen Modus: Leiste weg, alle 9 Knoepfe nicht sichtbar, Bauen per 1–9 weiter moeglich
+  (Modul wird gesetzt), `V` erneut: Leiste wieder da.
+- `V` im Baumodus: Liste weg, Baumodus-Setzen weiter moeglich (wie T245).
+- Zustand ueberlebt Neustart (Spieler-Datei), auch nach Tod und Wiederbeleben.
+- Inventar oeffnen/schliessen aendert den Zustand nicht.
+- F1-Eintrag vorhanden, Text nennt die Taste.
+- Gegenprobe am Stand 2928: rot (im normalen Modus nicht ausblendbar).
