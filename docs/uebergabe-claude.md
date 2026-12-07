@@ -10,15 +10,30 @@ direkt weitermachen kann.
 - Ticketformat wie bisher (`docs/TICKETS.md`: Ticket mit Abnahme, Erledigt-Eintrag am Ende mit
   Ursache, Umsetzung, Abnahme, Gegenprobe), Commit `T<Nr>: <was> (<Messwert>)`.
 - Nummernbereiche: Grafik T255–T259, F1-Menü T260–T264, Tickets/Gegner-KI/Übersicht T265–T279,
-  Zukunftsplan T300–T349. Hermes: bis T254, neue Nummern außerhalb dieser Bereiche.
+  Zukunftsplan T300–T340. Hermes: bis T254 und fortlaufend ab T341.
 
-## Stand (06.12.2026 früh, alle Threads des Claude-Projekts)
+## Nachtrag 06.12.2026 abends (Pläne in Tickets)
 
-Nichts davon ist auf `master`. Dennis merged gemeinsam mit Hermes; die PRs eines Bereichs gehören jeweils zusammen
-(Client-PR + Server-PR).
+- **Nummern:** Hermes hat am 06.12. T341–T347 vergeben (Formstufen, Steinriese, Inselnamen). Die im Plan
+  vorgemerkten Etappe-6-Nummern T340–T343 sind deshalb nach **T336–T339** umgezogen. Zukunftsplan ab jetzt
+  T300–T340, Hermes fortlaufend ab T341 (Tabelle in `CLAUDE.md` nachgezogen).
+- **Neue Tickets, frei zur Umsetzung:** **T307** Weide nach Uferabstand ≤ 8 m statt Höhe ≤ 4 m (Nachtrag
+  T303), **T308** Kokosnuss ersetzt Wasser im Eintopf (Nachtrag T303, Entscheid Dennis 05.12.). Beide nur Client.
+- **Ticket korrigiert:** T320 nannte Eiskristall als Nord-Ressource, die es aber seit T76 im Winter überall
+  gibt (`gathering.gd:241`). Nord bekommt jetzt **Frostkristall** (`frost_crystal`), T325/Plan nachgezogen.
+- **Warten auf Prüfung (nicht doppelt anfangen):** PR #17 (T302–T304 Nachtrag), PR #18 + Server-PR #3 (T306),
+  PR #19 (T257).
+- **Blockiert:** T305 (Inselformen) wartet auf T248 (Hermes, noch nicht gebaut). Etappe 3 (T320–T323) laut Plan
+  erst nach einem Spielabend mit Etappe 1.
+
+## Stand (06.12.2026, alle Threads des Claude-Projekts)
+
+Alles bis einschließlich T314/T302–T304 hat Hermes am 06.12. früh auf `master` zusammengeführt. **Neu und noch nicht
+auf master: T306** (oberste Zeile). Dennis merged gemeinsam mit Hermes; Client-PR und Server-PR gehören jeweils zusammen.
 
 | Datum | Ticket | Branch / PR | Hub-Commit | Status |
 |---|---|---|---|---|
+| 06.12. | **T306** Gegner je Inseltyp | `claude/project-thread-6olikv` (neue PRs, Client + Server, vom master 06.12.) | `b472819` | gebaut, Hub und Client, `tools/island_enemies_check.sh` |
 | 06.12. | **T314** Koop-Skalierung | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `a2ac079` | gebaut, Hub und Client, `coop_scaling_test.py` |
 | 06.12. | **T313** Gruppen flankieren | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `f208699` | gebaut, Hub und Client, `t313_test.py`, `pack_flank_check.sh` |
 | 05.12. | **T312** Suchen und Rückzug | `claude/project-thread-6olikv` (PR #13 / Server-PR #1) | `3f0ea7b` | gebaut, Hub und Client |
@@ -56,5 +71,6 @@ Ticket-Texte T300–T343, auf die sich die Erledigt-Einträge T310–T314 in PR 
   statt zwei Baumarten, und ob Kokosnuss und Bambus Speichern und Laden überstehen. Mangroven wachsen nur am Ufer
   (so gewollt). T305 wartet auf T248.
   Einzelheiten in `docs/plan-zukunft.md`, Abschnitt „Stand der Umsetzung" (PR #12).
-- **Nächster Kandidat Gegner-KI:** T306 (eigene Gegner/Farben/Stärken je Inseltyp, Dennis' Wunsch vom 05.12.)
-  baut auf T300 und T313 auf.
+- **T306 (Gegner je Inseltyp) gebaut** (06.12., vom master nach dem Merge von #12–#16). Offen: „verfolgt auch ins
+  Wasser" (Tropen) nicht gebaut; die eigenen Arten je Insel (T330–T335) füllen die leeren Plätze (Nord/Tropen/Vulkan
+  ohne Schattenwölfe). `variant_check` und `incense_smoke_check` sind auf master rot (nicht aus T306).
