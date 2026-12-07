@@ -12194,6 +12194,29 @@ Weide, Palme) am **gebauten Mesh** messen:
 4. horizontaler Versatz Kronenmitte ↔ Stammachse (m),
 5. Ist das Bild ueberhaupt der **kahle** Zustand (T304 Laub im Jahreslauf) oder ein Fehler?
 
+**Ist-Werte, gemessen am 07.12.2026 am Stand 2926 (vor jeder Aenderung)** mit `tools/leaf_tree_check.sh` (Netz, Formstufe 2, Stufen 0/1 mit
+denselben Hoehen) und `tools/leaf_tree_check.sh bild` (echter Baum-Shader, 8/25 m):
+
+| Art | Anschluss Stamm-Krone | Blob/Blob | groesster Spalt | Ast-Enden zum Laub (negativ = innen) | Astlaenge | Kronenversatz |
+|---|---|---|---|---|---|---|
+| Eiche | **-2,00 m** (Luecke) | +1,43 m | **2,00 m** | **+0,15 / +1,06 / +0,94 m** | **2,82 m** | 0,08 m |
+| Birke | +2,84 m | ein Blob | 0,00 m | **+0,23 / +0,22 / +0,15 m** | **1,79 m** | 0,00 m |
+| Buche | **-0,20 m** | +1,79 m | 0,20 m | **+0,10 / +0,09 / +0,01 m** | **2,56 m** | 0,04 m |
+| Weide | **-1,00 m** | ein Koerper | **0,40 m** | -0,11 / -0,11 / -0,12 m | **2,05 m** | 0,00 m |
+| Palme | 0 m (Wedel setzen an der Stammspitze an) | Wedel | 1,44 m (zwischen Wedeln, offen gewollt) | keine Aeste | - | 0,00 m |
+
+- **Messgroesse Spalt nachgeschaerft** (am Stand 2926 neu gemessen): zuerst zaehlte jede senkrechte Strecke Laub-Laub, also auch die
+  Einkerbung am aeussersten Umriss zwischen zwei Kugeln (Buche 1,28 m). Jetzt zaehlt ein Loch nur mit Laub auch links und rechts, dazu die
+  Luecke Stamm-Krone in der Stammachse. Tabelle zeigt die neue Groesse (Eiche, Weide unveraendert).
+- **Ursache:** `Vegetation._blob(c, r, h)` nimmt `c` als **Boden** der Kugel; die Werte in `_species_mesh` sind wie Mittelpunkte gesetzt.
+  Eiche: Stamm bis 3,6 m, unterster Blob ab 4,8 m, in der Stammachse erst ab 5,6 m. Weide: Unterseite der Haube bei 4,2 m, Stamm bis 3,2 m.
+- **Frage 5, kahler Zustand oder Fehler? Echter Fehler.** Das Bild der Eiche im **Sommer** zeigt genau den Screenshot (schwebende Krone, freie
+  Aeste). Die Aeste sind immer sichtbar (Alpha 0), nicht erst im Winter. Im vollen Winter gibt es gar keine Blobs. Die Rasterloecher im
+  Spaetherbst (31-43 % Durchblick, T304 "duennt aus") sind gewollt und kommen obendrauf.
+- **Dunkles Laub:** keine Jahreszeit-Ursache (Laubhelligkeit Herbst/Sommer 103-132 %). Dunkel sind die Unterseiten (Normalen schraeg nach
+  unten, T255) im Regenlicht.
+- Bild Eiche: Luecke Stamm-Krone 1,16 m (8 m) / 1,65 m (25 m), Durchblick durch das Laub selbst 0,3-0,7 %.
+
 **Soll (erst nach der Messung):**
 - Krone **schliesst an den Stamm** an: Ueberlappung **>= 0.5 m**.
 - Blobs **ueberlappen** sich **>= 0.4 m**; groesste Spaltbreite durch die Krone **<= 0.3 m**
@@ -12213,3 +12236,32 @@ Winter; 8 m und 25 m):
 - `tools/test.sh` grün, Bildzeit **<= +5 %**, Gegenprobe am Stand 2926 rot (Messwerte ausserhalb).
 - Die anderen Arten (Fichte, Tanne, Kiefer, Bambus, Mangrove) bleiben unveraendert (Dreieckszahl
   und Bildabweichung <= 2 %).
+
+## T354 — erledigt (07.12.2026)
+
+**Ursache:** `_blob` setzt `c` als Boden der Kugel, die Kronenwerte waren wie Mittelpunkte gewaehlt (Ist-Werte im Ticket). Echter Fehler,
+auch im Sommer; nicht der kahle Zustand aus T304.
+
+**Geaendert** (`scripts/vegetation.gd`): Eiche Stamm 3,6 -> 4,8 m, Hauptkugel ab 4,1 m (Spitze bleibt 9,5 m), Seitenkugeln gegenueber bei
++-1,35 m; Buche Stamm 5,0 -> 5,4 m, Hauptkugel ab 4,5 m (Spitze bleibt 12,4 m); Weide Stamm 3,2 -> 4,8 m, Haube unveraendert; Birke Krone
+unveraendert. Lange Aeste (1,8-2,8 m) bei allen vier durch drei Stummel von 0,6 m ersetzt, die im Laub liegen. Palme unveraendert.
+Dreieckszahlen aller Arten unveraendert.
+
+| Art (Netz, Stufe 2) | Anschluss | Blob/Blob | Spalt | Ast-Enden | Astlaenge | Versatz |
+|---|---|---|---|---|---|---|
+| Eiche | -2,00 -> **+0,70 m** | +2,32 m | 2,00 -> **0,00 m** | **-0,30 / -0,07 / -0,16 m** | **0,60 m** | 0,00 m |
+| Birke | +2,84 m | ein Blob | 0,00 m | **-0,60 / -0,54 / -0,50 m** | **0,60 m** | 0,00 m |
+| Buche | -0,20 -> **+0,90 m** | +1,79 m | 0,20 -> **0,00 m** | **-0,54 / -0,40 / -0,27 m** | **0,60 m** | 0,04 m |
+| Weide | -1,00 -> **+0,60 m** | ein Koerper | 0,40 -> **0,00 m** | **-0,61 / -0,46 / -0,32 m** | **0,60 m** | 0,00 m |
+| Palme (unveraendert) | 0 m | Wedel | 1,44 m | keine | - | 0,00 m |
+
+**Bild** (echter Baum-Shader, 8 und 25 m, 4 Richtungen, Sommer/Herbst): Durchblick durch das Laub hoechstens 0,97 %, Luecke Stamm-Krone
+0,00 m (vorher Eiche 1,16/1,65 m), Kronenschwerpunkt hoechstens 0,26 m neben dem Stamm, Herbstlaub 104-132 % der Sommerhelligkeit.
+
+**Abnahme:** `tools/leaf_tree_check.sh netz|bild|fest|zeit` rc=0. Gegenprobe Stand 2926: netz 36 FAIL, bild 4 FAIL. `fest`: Fichte, Tanne,
+Kiefer, Mangrove, Bambus, Farn, Totbaum, Palme in allen drei Formstufen bitgleich. `zeit` (900 Laubbaeume, Median aus 4 Laeufen
+abwechselnd): 392 -> 380 ms, Verhaeltnis 0,97. `tools/test.sh` TESTS OK, `tree_species_check.sh` und `round_shapes_check.sh` rc=0.
+
+**Offen / zur Ansicht:** Kahl steht jetzt ein Stamm mit kurzen Stummeln (so verlangt das Soll). Die Rasterloecher im Spaetherbst (T304,
+30-43 % Durchblick) sind unveraendert und koennen wie ein Fehler aussehen. Dunkle Kronen-Unterseiten (T255) unveraendert. Im Spiel nicht
+angesehen, die Bilder sind aus der Pruefszene.
