@@ -12294,6 +12294,26 @@ Steht das Pony an einer Stelle, an der **vorwaerts** zu steil ist und **seitwaer
 erlaubt, blockiert die Vorwaertsbewegung; der Reiter hat dann keinen Weg, weil Drehen allein
 nichts aendert und Absteigen auf steilem Grund verweigert wird.
 
+**Ist-Werte, gemessen am 07.12.2026 am Stand 2927 (vor jeder Aenderung)** mit `tools/pony_slope_check.sh`:
+
+| Lage | Stand 2927 |
+|---|---|
+| A: 50 Grad voraus, 25 Grad quer, W gehalten | 0,00 m in 2 s (Drehen oder S hilft hier noch) |
+| B: Pony steht selbst auf 45 Grad | W bergauf / quer / bergab und S: je **0,00 m** |
+| C: Sackgasse, E | Reiter landet 1,6 m links **in der Wand** (76 Grad, 8 m ueber dem Gang) |
+| D: E am Pony auf 45 Grad | oeffnet nur Fuettern/Aufsteigen, 0,00 m |
+| E: 200 Lagen Klippengelaende (100 davon ueber 35 Grad) | unbeweglich 101, Absteigen auf nicht begehbaren Grund 107, **festgefahren (beides) 68** |
+| F: 200 Stellen ab 33 Grad im echten Gelaende | unbeweglich 191, **festgefahren 47** (erste Zaehlung 168, siehe unten) |
+| G: bergauf 0 / 20 / 34 / 37 Grad | 7,00 / 7,00 / 7,00 / 0,00 m/s |
+
+**Zaehlweise F nachgeschaerft:** in 118-121 dieser Lagen gibt es in 3 m gar keine Stelle bis 40 Grad. Dort zaehlt das Absteigen als
+gelungen, wenn man danach zu Fuss wegkommt (am Stand 2927 neu gemessen: 47 statt 168).
+
+**Ursache (Quelle):** `PlayerController._pony_blocked` prueft die Steigung **am Zielpunkt ohne Richtung**. Steht das Pony auf mehr als
+35 Grad, ist jeder Nachbarpunkt gesperrt, auch bergab. Dorthin kommt es nicht durch Reiten, sondern ohne Reiter (`Ponies._try_step` laesst
+bis `STEP_SLOPE` 0,9 = 42 Grad zu, der Hub bis 45 Grad) oder durch das Herausschieben aus Baeumen/Bauten. `dismount_pony` verweigert nie,
+setzt den Reiter aber ungeprueft 1,6 m nach links.
+
 **Soll — drei Auswege, alle ohne neue Taste zu lernen:**
 1. **Seitwaerts/bergab erlauben:** Wenn vorwaerts blockiert ist, aber seitlich (links/rechts,
    ±60° zur Blickrichtung) eine begehbare Steigung liegt, bewegt sich das Pony **dorthin**

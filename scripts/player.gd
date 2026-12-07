@@ -278,6 +278,11 @@ const PONY_MAX_SLOPE := 0.7002   ## tan(35 Grad)
 const PONY_MAX_DEPTH := 0.5
 const PONY_EYE := 2.0             ## T148: Ruecken 1,05 m + 0,95 m Augenhoehe des Reiters (vorher Ruecken 1,26 + 0,94)
 const PONY_DISMOUNT_SIDE := 1.6
+const PONY_SLIDE := 2.5           ## T355: Tempo beim seitlichen Ausweichen und beim Abrutschen (m/s)
+const DISMOUNT_MAX_SLOPE := 0.8391   ## T355: tan(40 Grad) - dort darf der Reiter abgesetzt werden
+const DISMOUNT_REACH := 3.0       ## T355: ... hoechstens so weit vom Pony (waagerecht und in der Hoehe)
+var _slide_side := 0.0            ## T355: Seite, nach der gerade ausgewichen wird (-1/1; 0 = noch keine)
+var dismount_note := ""           ## T355: Meldung zum letzten Absteigen ("" = gewoehnlich neben dem Pony)
 var ponies: Ponies
 var riding_pony := -1
 var ride_speed := 0.0
@@ -285,6 +290,7 @@ var ride_heading := 0.0
 
 func mount_pony(i: int) -> void:
 	riding_pony = i
+	ponies.list[i].erase("slide")   # T355
 	ride_heading = yaw
 	ride_speed = 0.0
 	var pp: Vector3 = ponies.list[i]["pos"]
@@ -301,13 +307,102 @@ func dismount_pony() -> void:
 	riding_pony = -1
 	var pp: Vector3 = ponies.list[i]["pos"]
 	var left := Vector2(-cos(ride_heading), sin(ride_heading))   # links von der Laufrichtung (x, z)
-	var spot := Vector2(pp.x, pp.z) + left * PONY_DISMOUNT_SIDE
-	if terrain.water_surface_at(spot.x, spot.y) - terrain.height_at(spot.x, spot.y) > PONY_MAX_DEPTH:
-		spot = Vector2(pp.x, pp.z) - left * PONY_DISMOUNT_SIDE
+	var spot := _dismount_spot(pp, left)
 	position = Vector3(spot.x, _ground(spot.x, spot.y), spot.y)
 	velocity = Vector3.ZERO
 	on_ground = true
 	ride_speed = 0.0
+
+## T355: Absteigen geht immer. Erst links, dann rechts neben dem Pony (wie bisher); ist dort kein fester Grund, die naechste begehbare
+## Stelle im Kreis (bis DISMOUNT_REACH, feste Reihenfolge: gleicher Ort, gleiches Ergebnis). Gibt es keine, steht der Reiter beim Pony.
+func _dismount_spot(pp: Vector3, left: Vector2) -> Vector2:
+	dismount_note = ""
+	var at := Vector2(pp.x, pp.z)
+	for side: Vector2 in [left, -left]:
+		if _stand_ok(pp, at + side * PONY_DISMOUNT_SIDE):
+			return at + side * PONY_DISMOUNT_SIDE
+	for k in range(1, int(DISMOUNT_REACH / 0.25) + 1):
+		for a in 48:
+			var q := at + left.rotated(a / 48.0 * TAU) * (k * 0.25)
+			if _stand_ok(pp, q):
+				dismount_note = "Zu steil - du stehst %.1f m neben dem Pony" % (k * 0.25)
+				return q
+	dismount_note = "Kein fester Grund in der Naehe - bergab gehen"
+	return at
+
+## Begehbar (<= 40 Grad oder gebauter Boden), trocken genug, frei, und ohne Wand oder Abgrund dazwischen.
+func _stand_ok(pp: Vector3, q: Vector2) -> bool:
+	if terrain.water_surface_at(q.x, q.y) - terrain.height_at(q.x, q.y) > PONY_MAX_DEPTH:
+		return false
+	for k in range(1, 5):
+		var m := Vector2(pp.x, pp.z).lerp(q, k / 4.0)
+		if absf(terrain.height_at(m.x, m.y) - pp.y) > DISMOUNT_REACH:
+			return false
+	var floored := builder != null and builder.surface_at(q.x, q.y, pp.y + STEP_UP) > terrain.height_at(q.x, q.y) + 0.01
+	if not floored and slope_of(terrain, q.x, q.y) > DISMOUNT_MAX_SLOPE:
+		return false
+	var h := _ground(q.x, q.y)
+	if vegetation != null and vegetation.push_out(q, BODY_RADIUS).distance_to(q) > 0.01:
+		return false
+	if builder != null and not builder.pieces.is_empty() and builder.push_out(q, h, BODY_RADIUS, EYE_HEIGHT - 0.2, STEP_UP).distance_to(q) > 0.01:
+		return false
+	return ruins == null or ruins.sites.is_empty() or ruins.push_out(q, h, BODY_RADIUS, EYE_HEIGHT - 0.2, STEP_UP).distance_to(q) <= 0.01
+
+## Gelaendeneigung (Steigungsmass tan) ueber 2 m gemittelt - dieselbe Groesse fuer Sperre, Absteigen und Anstupsen.
+static func slope_of(t: HeightField, x: float, z: float) -> float:
+	var gx := (t.height_at(x + 1.0, z) - t.height_at(x - 1.0, z)) * 0.5
+	var gz := (t.height_at(x, z + 1.0) - t.height_at(x, z - 1.0)) * 0.5
+	return Vector2(gx, gz).length()
+
+## T355: Das Pony steht selbst auf zu steilem Grund (Neigung ueber 2 m gemittelt; dann ist jeder Nachbarpunkt gesperrt). Erlaubt ist ein Schritt,
+## der wirklich bergab geht (Wunschrichtung zuerst, dann die Falllinie), oder - auf schmalen Stufen und Kanten, wo es direkt unter dem Pony fast
+## eben ist - einer mit hoechstens 35 Grad echtem Anstieg, nach dem es flacher wird. An einer gleichmaessig steilen Flanke geht es nur hinunter.
+func _pony_slide_off(want: Vector2, delta: float) -> bool:
+	var gx := terrain.height_at(position.x + 1.0, position.z) - terrain.height_at(position.x - 1.0, position.z)
+	var gz := terrain.height_at(position.x, position.z + 1.0) - terrain.height_at(position.x, position.z - 1.0)
+	var fall := -Vector2(gx, gz).normalized()
+	var here := terrain.height_at(position.x, position.z)
+	var steep := slope_of(terrain, position.x, position.z)
+	var step := PONY_SLIDE * delta
+	var dirs: Array[Vector2] = [want]
+	for ang: float in [0.0, 30.0, -30.0, 60.0, -60.0, 90.0, -90.0, 135.0, -135.0, 180.0]:
+		dirs.append(fall.rotated(deg_to_rad(ang)))
+	for flatter: bool in [false, true]:
+		for dir in dirs:
+			var q := Vector2(position.x, position.z) + dir * step
+			var dh := terrain.height_at(q.x, q.y) - here
+			var ok := dh < -1e-4 if not flatter else dh <= PONY_MAX_SLOPE * step and slope_of(terrain, q.x, q.y) < steep - 1e-4
+			if ok and not _pony_wet(q.x, q.y):
+				position.x = q.x
+				position.z = q.y
+				return true
+	return false
+
+## T355: Vorwaerts gesperrt, seitlich begehbar: am Hindernis entlang (30/60/90 Grad zur Laufrichtung), zuerst auf der Seite, die tiefer liegt.
+## Die Seite bleibt, bis die Taste losgelassen wird (kein Zittern links/rechts). Die Steigungsgrenze gilt unveraendert.
+func _pony_sidestep(fwd: Vector2, delta: float) -> bool:
+	var at := Vector2(position.x, position.z)
+	if _slide_side == 0.0:
+		var best := INF
+		_slide_side = 1.0
+		for s: float in [1.0, -1.0]:
+			var q := at + fwd.rotated(s * PI * 0.5) * 1.5
+			var h := terrain.height_at(q.x, q.y) + (1000.0 if _pony_blocked(q.x, q.y) else 0.0)
+			if h < best - 0.01:
+				best = h
+				_slide_side = s
+	for s: float in [_slide_side, -_slide_side]:
+		for ang: float in [PI / 6.0, PI / 3.0, PI * 0.5]:
+			var q := at + fwd.rotated(s * ang) * PONY_SLIDE * delta
+			if not _pony_blocked(q.x, q.y):
+				position.x = q.x
+				position.z = q.y
+				_slide_side = s
+				return true
+	return false
+
+func _pony_wet(x: float, z: float) -> bool:
+	return terrain.ice_at(x, z) > -INF or terrain.water_surface_at(x, z) - terrain.height_at(x, z) > PONY_MAX_DEPTH
 
 func _pony_blocked(x: float, z: float) -> bool:
 	if terrain.ice_at(x, z) > -INF:   # T175: das Pony geht nicht aufs Eis
@@ -318,9 +413,7 @@ func _pony_blocked(x: float, z: float) -> bool:
 		return true
 	if terrain.water_surface_at(x, z) - terrain.height_at(x, z) > PONY_MAX_DEPTH:
 		return true
-	var gx := (terrain.height_at(x + 1.0, z) - terrain.height_at(x - 1.0, z)) * 0.5
-	var gz := (terrain.height_at(x, z + 1.0) - terrain.height_at(x, z - 1.0)) * 0.5
-	return Vector2(gx, gz).length() > PONY_MAX_SLOPE
+	return slope_of(terrain, x, z) > PONY_MAX_SLOPE
 
 func _step_pony(delta: float, move: Vector2) -> void:
 	var p := ponies.list[riding_pony]
@@ -331,10 +424,13 @@ func _step_pony(delta: float, move: Vector2) -> void:
 	ride_speed = move_toward(ride_speed, target, rate * delta)
 	var fwd := Vector2(-sin(ride_heading), -cos(ride_heading))
 	var d := fwd * ride_speed * delta
+	if absf(move.y) <= 0.1:
+		_slide_side = 0.0
 	if d.length() > 1e-6:
 		var moved := false
 		for cand: Vector2 in [d, Vector2(d.x, 0.0), Vector2(0.0, d.y)]:
-			if cand.length() < 1e-6:
+			# T355: ein fast verschwindender Achsenanteil zaehlt nicht als Bewegung (sonst kriecht das Pony statt auszuweichen)
+			if cand.length() < maxf(1e-6, 0.7 * minf(d.length(), PONY_SLIDE * delta)):
 				continue
 			var nx := position.x + cand.x
 			var nz := position.z + cand.y
@@ -343,6 +439,11 @@ func _step_pony(delta: float, move: Vector2) -> void:
 				position.z = nz
 				moved = true
 				break
+		if not moved and absf(move.y) > 0.1:   # T355
+			if slope_of(terrain, position.x, position.z) > PONY_MAX_SLOPE:
+				moved = _pony_slide_off(fwd * signf(move.y), delta)
+			elif move.y > 0.1:
+				moved = _pony_sidestep(fwd, delta)
 		if not moved:
 			ride_speed = 0.0
 	_push_out_of_trees()

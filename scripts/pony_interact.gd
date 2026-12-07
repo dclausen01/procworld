@@ -70,7 +70,9 @@ func _refresh_text() -> void:
 	hud_text = "Pony: %d/%d gefuettert" % [mini(int(p["feeds"]), Ponies.CHOICE_FEEDS), Ponies.CHOICE_FEEDS]
 	var v := _view()
 	if ponies.aimed(v["o"], v["d"], Ponies.FEED_REACH) == i and not menu_open:
-		if ponies.feed_block(i) != "":
+		if ponies.is_steep(i):
+			action_text = "E: Pony anstupsen"
+		elif ponies.feed_block(i) != "":
 			action_text = ponies.feed_block(i)
 		elif bool(p.get("rideable", false)):   # T169: reitbar (einmal 5 Gaben): immer die Wahl
 			action_text = "E: Fuettern oder Aufsteigen"
@@ -117,7 +119,9 @@ func offers() -> Array:
 	for i in ponies.list.size():
 		var p: Dictionary = ponies.list[i]
 		var txt := "Pony fuettern (1 Flachs)"
-		if ponies.feed_block(i) != "":
+		if ponies.is_steep(i):
+			txt = "Pony anstupsen (rutscht bergab)"   # T355
+		elif ponies.feed_block(i) != "":
 			txt = "Pony (%s)" % ponies.feed_block(i).trim_prefix("Das Pony ").trim_prefix("Das ")
 		elif bool(p.get("rideable", false)):
 			txt = "Pony: Fuettern oder Aufsteigen"
@@ -126,6 +130,9 @@ func offers() -> Array:
 
 ## T171: E auf Pony i (vom Vermittler gewaehlt): Grund melden, Auswahl oeffnen oder fuettern.
 func use(i: int) -> void:
+	if ponies.is_steep(i):
+		nudge(i)
+		return
 	var reason := ponies.feed_block(i)
 	if reason != "":
 		notice.emit(reason)
@@ -136,6 +143,10 @@ func use(i: int) -> void:
 		menu_items = ["Fuettern (1 Flachs)", "Aufsteigen"]
 		return
 	feed(i)
+
+## T355: ein Pony auf zu steilem Grund bergab schieben.
+func nudge(i: int) -> void:
+	notice.emit("Du stupst das Pony an" if ponies.nudge(i) else "Das Pony kann hier nirgends hin")
 
 ## E: gibt true, wenn E verbraucht wurde.
 func press_e() -> bool:
@@ -148,6 +159,9 @@ func press_e() -> bool:
 	var i := ponies.aimed(v["o"], v["d"], Ponies.FEED_REACH)
 	if i < 0:
 		return false
+	if ponies.is_steep(i):   # T355
+		nudge(i)
+		return true
 	var reason := ponies.feed_block(i)
 	if reason != "":
 		notice.emit(reason)

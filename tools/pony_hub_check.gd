@@ -58,8 +58,61 @@ func approach(w: Node, i: int, dist: float) -> void:
 	w.player.pitch = atan2(0.8 - 1.7, dist)
 	w.player.camera.rotation.x = w.player.pitch
 
+## T355: Ben reitet an eine steile Stelle und steigt ab; Anna und Ben stupsen GLEICHZEITIG an (E ueber den Vermittler).
+func nudge_part(a: Node, b: Node) -> void:
+	var t: HeightField = b.player.terrain
+	var from: Vector3 = b.player.position
+	var spot := Vector2.INF
+	for r in range(5, 400, 3):
+		for k in 72:
+			var q := Vector2(from.x, from.z) + Vector2.from_angle(k / 72.0 * TAU) * r
+			if t.above_water_at(q.x, q.y) < 3.0 or PlayerController.slope_of(t, q.x, q.y) < 0.8:
+				continue
+			var keep: Vector3 = b.ponies.list[0]["pos"]
+			b.ponies.list[0]["pos"] = Vector3(q.x, t.height_at(q.x, q.y), q.y)
+			var to: Vector2 = b.ponies.slide_target(0)
+			b.ponies.list[0]["pos"] = keep
+			if PlayerController.slope_of(t, to.x, to.y) <= PlayerController.PONY_MAX_SLOPE and to.distance_to(q) > 1.0:
+				spot = q
+				break
+		if spot != Vector2.INF:
+			break
+	b.player.position = Vector3(spot.x, t.height_at(spot.x, spot.y), spot.y)
+	b.player.ride_speed = 0.0
+	b.player.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	# Zeit statt Bilder: kopflos sind 40 Bilder kuerzer als ein Hub-Takt
+	var near_spot := func(w: Node) -> bool: return Vector2(w.ponies.list[0]["pos"].x - spot.x, w.ponies.list[0]["pos"].z - spot.y).length() < 0.3
+	await wait_until(func(): return near_spot.call(a), 8.0)
+	# solange jemand darauf sitzt, lehnt der Hub ab
+	a.ui._flash = ""
+	a.player.place_at(spot.x + 2.0, spot.y)
+	await frames(30)
+	a.hub.send({"t": "pnudge", "i": 0, "x": spot.x + 1.0, "z": spot.y})
+	var refused: bool = await wait_until(func(): return "besetzt" in a.ui._flash, 3.0)
+	check("T355 anstupsen, solange Ben darauf sitzt: Hub lehnt ab ('Pony ist besetzt')", refused and b.player.riding_pony == 0, a.ui._flash)
+	b._dismount_request()
+	await wait_until(func(): return b.player.riding_pony < 0 and a.ponies.list[0]["rider"] == 0, 3.0)
+	await wait_until(func(): return near_spot.call(a) and near_spot.call(b), 8.0)
+	var at := Vector2(a.ponies.list[0]["pos"].x, a.ponies.list[0]["pos"].z)
+	var target: Vector2 = a.ponies.slide_target(0)
+	check("T355 Pony steht nach dem Absteigen bei beiden auf der steilen Stelle", a.ponies.is_steep(0) and b.ponies.is_steep(0) and at.distance_to(spot) < 0.5, "Abstand %.2f m, Neigung %.0f Grad" % [at.distance_to(spot), rad_to_deg(atan(PlayerController.slope_of(t, at.x, at.y)))])
+	for w in [a, b]:
+		aim(w, 0, 2.0)
+	await create_timer(0.5).timeout   # die Position erreicht den Hub mit 10 Hz
+	a.interact.resolve()
+	b.interact.resolve()
+	var hints := [a.interact.hint, b.interact.hint]
+	a.interact.press(false)
+	b.interact.press(false)
+	await wait_until(func(): return not a.ponies.is_steep(0) and not b.ponies.is_steep(0), 5.0)
+	await create_timer(1.5).timeout   # ausrutschen lassen
+	var pa := Vector2(a.ponies.list[0]["pos"].x, a.ponies.list[0]["pos"].z)
+	var pb := Vector2(b.ponies.list[0]["pos"].x, b.ponies.list[0]["pos"].z)
+	print("METRIC t355 anstupsen_koop hinweis '%s' / '%s', Weg %.2f m (Soll %.2f), Anna-Ben %.3f m, Neigung %.1f Grad" % [hints[0], hints[1], pa.distance_to(at), target.distance_to(at), pa.distance_to(pb), rad_to_deg(atan(PlayerController.slope_of(t, pa.x, pa.y)))])
+	check("T355 beide stupsen gleichzeitig: EINE Bewegung (<= 5 m, Ziel +-0,2 m), beide sehen dieselbe Stelle, dort begehbar", "anstupsen" in hints[0] and "anstupsen" in hints[1] and pa.distance_to(target) <= 0.2 and pa.distance_to(at) <= 5.05 and pa.distance_to(at) > 1.0 and pa.distance_to(pb) <= 0.1 and not a.ponies.is_steep(0), "%.2f m" % pa.distance_to(target))
+
 func _initialize() -> void:
-	ToolGuard.watch(self, 170.0)
+	ToolGuard.watch(self, 240.0)
 	await process_frame
 	base_args = OS.get_cmdline_user_args()
 	Ponies.test_start_trust = 0.6   # die Hub-Kurve selbst prueft procworld-server/tools/t134_test.py
@@ -161,4 +214,5 @@ func _initialize() -> void:
 	b._ride_request(0)
 	var b_rode: bool = await wait_until(func(): return b.player.riding_pony == 0, 3.0)
 	check("nach dem Absteigen kann B aufsteigen", b_rode, "")
+	await nudge_part(a, b)
 	quit(1 if fails > 0 else 0)

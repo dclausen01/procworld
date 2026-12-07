@@ -247,6 +247,9 @@ func advance(dt: float, ppos: Vector3, pspeed := -1.0) -> void:
 		return
 	for p in list:
 		_decay_feeds(p, dt)
+		if p.has("slide"):   # T355: angestupst (auch ein eben verlassenes Pony, dessen Zustand noch "ridden" ist)
+			_step_slide(p, dt)
+			continue
 		if p["state"] == &"ridden":
 			continue
 		var pos: Vector3 = p["pos"]
@@ -307,6 +310,51 @@ func _step(p: Dictionary, dt: float, to_pl: Vector2, dist: float) -> void:
 			p["yaw"] += 1.9
 	else:
 		p["head"] = move_toward(float(p["head"]), 1.0, dt * 2.0)   # grasen: Kopf unten
+
+# ---------------------------------------------------------------- T355: anstupsen
+
+const NUDGE_MAX := 5.0      ## so weit rutscht ein angestupstes Pony hoechstens
+const NUDGE_SPEED := 4.0
+signal nudge_request(i: int, to: Vector2)   ## Hub-Betrieb: der Hub kennt kein Gelaende, der Client nennt das Ziel
+
+## Steht Pony i (ohne Reiter) auf Grund, der fuer das Reiten zu steil ist? Der Zustand `state` taugt dafuer nicht: nach dem Absteigen
+## bleibt er lokal "ridden" (und im Koop, solange der Hub fern der Heimat nichts mehr schickt) - massgeblich ist, ob jemand darauf sitzt.
+func is_steep(i: int) -> bool:
+	var p := list[i]
+	if terrain == null or ridden_by_me(i) or int(p.get("rider", 0)) != 0:
+		return false
+	return _slope(p["pos"].x, p["pos"].z) > PlayerController.PONY_MAX_SLOPE
+
+## Wohin rutscht es: in der Falllinie bergab, bis der Grund begehbar ist, hoechstens NUDGE_MAX m, nicht ins Wasser.
+func slide_target(i: int) -> Vector2:
+	var q := Vector2(list[i]["pos"].x, list[i]["pos"].z)
+	var gone := 0.0
+	while gone < NUDGE_MAX - 1e-3 and _slope(q.x, q.y) > PlayerController.PONY_MAX_SLOPE * 0.98:
+		var g := Vector2(terrain.height_at(q.x + 1.0, q.y) - terrain.height_at(q.x - 1.0, q.y), terrain.height_at(q.x, q.y + 1.0) - terrain.height_at(q.x, q.y - 1.0))
+		var n := q - g.normalized() * 0.25
+		if g.length() < 1e-6 or terrain.height_at(n.x, n.y) >= terrain.height_at(q.x, q.y) or terrain.above_water_at(n.x, n.y) < 0.0 or terrain.water_surface_at(n.x, n.y) - terrain.height_at(n.x, n.y) > PlayerController.PONY_MAX_DEPTH:
+			break
+		q = n
+		gone += 0.25
+	return q
+
+## false: es kann nirgends hin.
+func nudge(i: int) -> bool:
+	var to := slide_target(i)
+	if to.distance_to(Vector2(list[i]["pos"].x, list[i]["pos"].z)) < 0.01:
+		return false
+	if hub_mode:
+		nudge_request.emit(i, to)
+	else:
+		list[i]["slide"] = to
+	return true
+
+func _step_slide(p: Dictionary, dt: float) -> void:
+	var at := Vector2(p["pos"].x, p["pos"].z)
+	var q := at.move_toward(p["slide"], NUDGE_SPEED * dt)
+	p["pos"] = Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
+	if q.is_equal_approx(p["slide"]):
+		p.erase("slide")
 
 ## Treffer mit einem Werkzeug (Hieb): -0,50. Gibt den Index des getroffenen Ponys oder -1. Im Hub-Betrieb wird `strike_request` gesendet.
 signal strike_request(i: int)
