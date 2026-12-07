@@ -813,6 +813,7 @@ var windstone: SummitSecret
 var waystone: Waystone   ## T187
 var seat: Seat   ## T203
 var water_skin: WaterSkin   ## T191
+var cooking: Cooking   ## T352
 var wind_gauge: WindGauge
 var scope: Scope
 
@@ -962,6 +963,15 @@ func _setup_summit() -> void:
 	water_skin.weather = weather   # T210: Zisterne sammelt Regen
 	water_skin.notice.connect(_toast)
 	add_child(water_skin)
+	cooking = Cooking.new()   # T352: Eintopf nur am Feuer, 8 s, Abbruch gibt Zutaten zurueck
+	cooking.player = player
+	cooking.builder = builder
+	cooking.inventory = inventory
+	cooking.vitals = vitals
+	cooking.weather = weather
+	cooking.water_skin = water_skin
+	water_skin.cooking = cooking
+	add_child(cooking)
 	summit.picked.connect(func():
 		_toast("Ein Fernrohr! Taste R haelt es vors Auge.")
 		finds.announce("fernrohr", "Fernrohr gefunden"))

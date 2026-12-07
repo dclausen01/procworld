@@ -6,7 +6,7 @@ extends Node
 ## (Suesswasser, nicht das Meer; im Winter durch ein Loch im Eis), am Brunnen oder an der Zisterne (Bauteile aus T190, Rezept-ids in SOURCES):
 ## ein E fuellt bis CAP. Verarbeitet wird im Tab-Menue (Bereich "Verarbeiten"), ueberall, wie die Pfeile:
 ##   Gerben         Wolfsfell + 1 Wasser      -> 1 Leder
-##   Eintopf        1 Wasser + 1 Pilz + 1 Honig -> 1 Eintopf (im Gepaeck "Essen": heilt 1 Herz ueber 20 s, Vitals.heal_over)
+##   Eintopf        1 Wasser + 1 Pilz + 1 Honig -> 1 Eintopf (im Gepaeck "Essen": heilt 1 Herz ueber 20 s, Vitals.heal_over); T352: nur am Feuer, 8 s (Cooking)
 ##   Lehm anruehren 2 Wasser + 2 Stein         -> 1 Lehm
 ##   Flachs roesten 3 Faser + 1 Wasser         -> 2 Roestflachs (nicht der Pony-"Flachs" = Faser)
 ## Das Angebot am See ist "schwach" (Interact: verliert gegen jedes andere Angebot, z. B. Boot oder Ernten am Ufer).
@@ -38,6 +38,7 @@ var vitals: Vitals
 var mediated := false
 var message := ""
 var weather: Node   ## T210: Regen fuer die Zisterne (Weather.rain)
+var cooking: Cooking   ## T352: Eintopf nur am Feuer (Kochzeit, Abbruch); null = alter Weg (sofort, ueberall), nur Pruefstaende
 
 ## T210: Zisterne fuellt Brunnen im Umkreis CISTERN_R nach: je CISTERN_EVERY s Regen (rain >= RAIN_MIN) +1 Vorrat ("stock" am Brunnen-Modul,
 ## im Spielstand), hoechstens WELL_CAP. Ein Brunnen zaehlt einmal, auch mit zwei Zisternen. Der Brunnen bleibt Wasserstelle wie bisher (Grundwasser);
@@ -179,6 +180,10 @@ func craft_state(id: StringName) -> Dictionary:
 	var r := recipe(id)
 	if r.is_empty() or inventory == null:
 		return {"ok": false, "reason": "?"}
+	if id == STEW and cooking != null:   # T352: erst das Feuer (Hinweis statt stillem Ausblenden), dann die Zutaten
+		var cs := cooking.state()
+		if not cs["ok"]:
+			return cs
 	var miss := []
 	for m: StringName in r["cost"]:
 		var need := int(r["cost"][m])
@@ -193,6 +198,8 @@ func craft(id: StringName) -> String:
 	if not st["ok"]:
 		return _say(st["reason"])
 	var r := recipe(id)
+	if id == STEW and cooking != null:   # T352: kochen dauert, Zutaten beim Start, Eintopf am Ende
+		return cooking.start(r["cost"])
 	for m: StringName in r["cost"]:
 		inventory.items[m] = inventory.count(m) - int(r["cost"][m])
 	var parts := []

@@ -5,6 +5,7 @@ extends SceneTree
 ## zugefroren "Loch ins Eis hacken"; am Meer kein Angebot; Boot am Ufer gewinnt gegen das schwache Seeangebot. Brunnen/Zisterne: Vorpruefung mit einem
 ## eingesetzten Bauteil-Eintrag (die echten Bauteile kommen mit T190). Gepaeck: Zeile "Wasserschlauch" mit Tropfen-Symbol (Pixelprobe: blau) und "Wasser n/3".
 ## Rezepte (Tab - Verarbeiten, ueber die Knoepfe): Gerben, Eintopf, Lehm anruehren, Flachs roesten mit genauem Materialabzug und Ergebnis, ohne Zutat gesperrt.
+## T352: Eintopf nur mit Feuer in 2,6 m (ohne: Knopf aus, Hinweis "Kochen braucht einen Kamin"); mit Kamin nach 8,5 s Spielzeit genau -1/-1/-1, +1 Eintopf.
 ## Eintopf: 1 Herz (4 Viertel) ueber 20 s, nicht sofort (Zeit von Hand, 1/60 s, gegen eine Kontrolle ohne Eintopf). Speichern/Laden ueber den echten
 ## Spielstand (Text-Rundreise): Wasser, Erzeugnisse und ein halb gewirkter Eintopf bleiben. Gegenprobe Durst: 10 Minuten Spielzeit mit laufender Welt -
 ## keine Meldung mit Durst/Trinken, Sprintgeschwindigkeit vorher/nachher gleich, Herzen und Wasser unveraendert. Render 144_wasser_tab.
@@ -70,6 +71,49 @@ func shore(lake: bool, near: Vector2) -> Array:
 						bd = d
 						best = [Vector3(c.x, f.height_at(c.x, c.y), c.y), atan2(-dir.x, -dir.y)]
 	return best
+
+## T352: Eintopf-Zeile. Ohne Feuer in 2,6 m: Knopf aus, Hinweis "Kochen braucht einen Kamin", nichts verbraucht. Dann Kamin 2 m vor dem Spieler
+## (echtes Modul), Knopf druecken, 8,5 s Spielzeit warten: Zutaten je -1, Eintopf +1. Kamin danach wieder weg (Gepaeck wie vorher).
+func stew_row(ui: GameUi) -> Array:
+	var inv: Inventory = w.inventory
+	var b: Builder = w.builder
+	var btn := ui._inv_box.find_child("CraftBtn_stew", true, false) as Button
+	var lbl := ui._inv_box.find_child("CraftState_stew", true, false) as Label
+	var txt := lbl.text if lbl != null else "-"
+	var before0 := inv.items.duplicate()
+	if btn != null and not btn.disabled:
+		btn.pressed.emit()
+		await frames(1)
+	print("METRIC eintopf ohne Feuer: Knopf aus %s, Zeile '%s'" % [btn == null or btn.disabled, txt])
+	check("Eintopf ohne Feuer in 2,6 m: Knopf aus, Hinweis 'Kochen braucht einen Kamin', nichts verbraucht", btn != null and btn.disabled and txt.contains("Kochen braucht einen Kamin") and inv.items == before0, txt)
+	b.funde[&"zimmermannsplan"] = true
+	var keep := inv.items.duplicate()
+	inv.add(&"stone", 6)
+	var p: Vector3 = w.player.position
+	var uid := b.place(&"fireplace", Vector3(p.x, w.terrain.height_at(p.x, p.z - 2.0), p.z - 2.0), 0)
+	inv.items = keep
+	ui._refresh(true)
+	await frames(1)
+	var before := inv.items.duplicate()
+	btn = ui._inv_box.find_child("CraftBtn_stew", true, false) as Button
+	var dis := btn == null or btn.disabled
+	if btn != null:
+		btn.pressed.emit()
+	var t := 0.0
+	while t < 8.5:
+		await process_frame
+		t += root.get_process_delta_time()
+	var delta := {}
+	for k in inv.items.keys() + before.keys():
+		var dv := inv.count(k) - int(before.get(k, 0))
+		if dv != 0:
+			delta[k] = dv
+	var after := inv.items.duplicate()
+	if uid > 0:
+		b.remove(uid)
+	inv.items = after
+	print("METRIC eintopf am Kamin (uid %d, 2 m): nach %.1f s %s" % [uid, t, delta])
+	return [&"stew", dis, delta]
 
 func sprint_speed() -> float:
 	var pl: PlayerController = w.player
@@ -177,6 +221,10 @@ func _initialize() -> void:
 	for id in [&"tan", &"stew", &"clay", &"flax"]:
 		ui._refresh(true)
 		await frames(1)
+		if id == &"stew":   # T352: Eintopf nur am Feuer (Hinweis ohne Kamin, mit Kamin 8 s Kochzeit)
+			rows.append(await stew_row(ui))
+			inv.items[&"water"] = 3   # nachgefuellt fuer Lehm (2) und Flachs (1)
+			continue
 		var before := inv.items.duplicate()
 		var btn := ui._inv_box.find_child("CraftBtn_%s" % id, true, false) as Button
 		var dis := btn == null or btn.disabled
@@ -189,8 +237,6 @@ func _initialize() -> void:
 			if dv != 0:
 				delta[k] = dv
 		rows.append([id, dis, delta])
-		if id == &"stew":
-			inv.items[&"water"] = 3   # nachgefuellt fuer Lehm (2) und Flachs (1)
 	print("METRIC rezepte: ohne Wolfsfell Gerben gesperrt %s ('%s'); %s" % [str(locked[0]), tan_state, str(rows)])
 	check("Ohne Zutat gesperrt (Gerben ohne Wolfsfell, Knopf aus, 'Fehlt: Wolfsfell 1')", locked[0] and tan_state.contains("Fehlt: Wolfsfell 1"), tan_state)
 	var want := {&"tan": {&"wolf_pelt": -1, &"water": -1, &"leather": 1}, &"stew": {&"water": -1, &"mushroom": -1, &"honey": -1, &"stew": 1}, &"clay": {&"water": -2, &"stone": -2, &"clay": 1}, &"flax": {&"fiber": -3, &"water": -1, &"retted_flax": 2}}
