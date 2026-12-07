@@ -637,6 +637,7 @@ func _wire_fauna() -> void:
 		creatures.roster_lost.connect(_on_roster_lost)   # T242
 		ponies.strike_request.connect(func(i): hub.send({"t": "phit", "i": i}))
 		ponies.feed_request.connect(func(i): hub.send({"t": "pfeed", "i": i}))
+		ponies.nudge_request.connect(func(i, to): hub.send({"t": "pnudge", "i": i, "x": snappedf(to.x, 0.01), "z": snappedf(to.y, 0.01)}))   # T355
 		creatures.hub_mode = false   # bis der Stand des Segments da ist (seg_state), laeuft die lokale KI
 		ponies.hub_mode = false
 		builder.net_active = hub.online
@@ -855,7 +856,7 @@ func _end_ride() -> void:
 		return
 	player.dismount_pony()
 	_set_ride_blocks(false)
-	_toast("Abgestiegen - das Pony bleibt hier")
+	_toast(player.dismount_note if player.dismount_note != "" else "Abgestiegen - das Pony bleibt hier")
 
 ## T156: Fund-Hinweise. Nur lokale Ereignisse des eigenen Spielers loesen sie aus (im Koop sieht man fremde Funde nicht).
 func _setup_finds() -> void:
@@ -1521,6 +1522,7 @@ func _setup_mp() -> void:
 	_apply_hub_seg(_hub_welcome)
 	ponies.strike_request.connect(func(i): hub.send({"t": "phit", "i": i}))   # T130
 	ponies.feed_request.connect(func(i): hub.send({"t": "pfeed", "i": i}))   # T131
+	ponies.nudge_request.connect(func(i, to): hub.send({"t": "pnudge", "i": i, "x": snappedf(to.x, 0.01), "z": snappedf(to.y, 0.01)}))   # T355
 	_on_hub_online(hub.online)
 	_replay_journal()   # Absturz in der Offline-Zeit: das Journal der letzten Sitzung geht jetzt an den Hub
 	hub.release()   # Nebenbefund T156: was waehrend des Aufbaus kam (Beitritte, Module, Chat), jetzt nach dem Hub-Stand zustellen
@@ -1828,7 +1830,7 @@ func _on_hub_message(d: Dictionary) -> void:
 					_start_ride(ri)
 				elif int(d["rider"]) == 0 and player.riding_pony == ri:
 					_end_ride()
-		"pmount", "pdismount":   # abgelehnt (nur an mich)
+		"pmount", "pdismount", "pnudge":   # abgelehnt (nur an mich)
 			if not d.get("ok", true):
 				ui.flash(str(d.get("reason", "Aufsteigen abgelehnt")))
 		"pfeed":   # T131: Gabe bestaetigt (an alle in der Naehe) oder abgelehnt (nur an mich)

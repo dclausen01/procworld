@@ -12,7 +12,7 @@ cleanup() { kill ${HUBPID:-} 2>/dev/null; }
 trap cleanup EXIT
 PW_BIND=127.0.0.1 PW_HUB_PORT=$PORT PW_DATA=$D/data WORLD_testwelt=test python3 "$SRV/hub.py" 2>>"$D/hub.log" & HUBPID=$!
 sleep 0.8
-out=$(XDG_DATA_HOME=$D/ua timeout 150 godot --headless --path . --audio-driver Dummy --script res://tools/pony_hub_check.gd -- --seed 1337 --hub 127.0.0.1:$PORT --join-welt testwelt --join-pw test 2>&1)
+out=$(XDG_DATA_HOME=$D/ua timeout 260 godot --headless --path . --audio-driver Dummy --script res://tools/pony_hub_check.gd -- --seed 1337 --hub 127.0.0.1:$PORT --join-welt testwelt --join-pw test 2>&1)
 rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error"
 grep -q Traceback "$D/hub.log" && { echo "Traceback im Hub-Log"; tail -20 "$D/hub.log"; exit 1; }

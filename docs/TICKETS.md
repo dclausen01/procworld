@@ -12278,6 +12278,26 @@ Steht das Pony an einer Stelle, an der **vorwaerts** zu steil ist und **seitwaer
 erlaubt, blockiert die Vorwaertsbewegung; der Reiter hat dann keinen Weg, weil Drehen allein
 nichts aendert und Absteigen auf steilem Grund verweigert wird.
 
+**Ist-Werte, gemessen am 07.12.2026 am Stand 2927 (vor jeder Aenderung)** mit `tools/pony_slope_check.sh`:
+
+| Lage | Stand 2927 |
+|---|---|
+| A: 50 Grad voraus, 25 Grad quer, W gehalten | 0,00 m in 2 s (Drehen oder S hilft hier noch) |
+| B: Pony steht selbst auf 45 Grad | W bergauf / quer / bergab und S: je **0,00 m** |
+| C: Sackgasse, E | Reiter landet 1,6 m links **in der Wand** (76 Grad, 8 m ueber dem Gang) |
+| D: E am Pony auf 45 Grad | oeffnet nur Fuettern/Aufsteigen, 0,00 m |
+| E: 200 Lagen Klippengelaende (100 davon ueber 35 Grad) | unbeweglich 101, Absteigen auf nicht begehbaren Grund 107, **festgefahren (beides) 68** |
+| F: 200 Stellen ab 33 Grad im echten Gelaende | unbeweglich 191, **festgefahren 47** (erste Zaehlung 168, siehe unten) |
+| G: bergauf 0 / 20 / 34 / 37 Grad | 7,00 / 7,00 / 7,00 / 0,00 m/s |
+
+**Zaehlweise F nachgeschaerft:** in 118-121 dieser Lagen gibt es in 3 m gar keine Stelle bis 40 Grad. Dort zaehlt das Absteigen als
+gelungen, wenn man danach zu Fuss wegkommt (am Stand 2927 neu gemessen: 47 statt 168).
+
+**Ursache (Quelle):** `PlayerController._pony_blocked` prueft die Steigung **am Zielpunkt ohne Richtung**. Steht das Pony auf mehr als
+35 Grad, ist jeder Nachbarpunkt gesperrt, auch bergab. Dorthin kommt es nicht durch Reiten, sondern ohne Reiter (`Ponies._try_step` laesst
+bis `STEP_SLOPE` 0,9 = 42 Grad zu, der Hub bis 45 Grad) oder durch das Herausschieben aus Baeumen/Bauten. `dismount_pony` verweigert nie,
+setzt den Reiter aber ungeprueft 1,6 m nach links.
+
 **Soll — drei Auswege, alle ohne neue Taste zu lernen:**
 1. **Seitwaerts/bergab erlauben:** Wenn vorwaerts blockiert ist, aber seitlich (links/rechts,
    ±60° zur Blickrichtung) eine begehbare Steigung liegt, bewegt sich das Pony **dorthin**
@@ -12369,3 +12389,33 @@ Nachbarsegment). Mit T306 kommen Art und Staerke je Inseltyp dazu.
   **90 s**, keiner in unter **3 s** beendet (sonst ist die Dichte nur Frust).
 - Bildzeit + <= 5 %, `export_for_hub` <= 500 ms je Segment.
 - Bestehende Welten unveraendert (Dichte gilt fuer neue Segmente); Gegenprobe am Stand 2927 rot.
+
+## T355 — erledigt (07.12.2026, noch nicht gepusht)
+
+Hub-Teil: procworld-server, Branch `t355-pony`, Commit `cf072bc` (`pnudge`). Ohne diesen Hub-Stand wirkt Anstupsen im Koop nicht.
+
+- **Ausweichen:** Vorwaerts gesperrt -> 30/60/90 Grad zur Seite mit 2,5 m/s (tiefere Seite zuerst, bleibt bis zum Loslassen). 90 Grad
+  ueber die genannten +-60 hinaus, weil sonst vor einer quer stehenden Wand nichts geht. Steigungsgrenze 35 Grad unveraendert.
+- **Pony steht selbst zu steil:** nur bergab (oder auf schmalen Stufen mit hoechstens 35 Grad echtem Anstieg dorthin, wo es flacher wird).
+- **Absteigen:** wie bisher 1,6 m links/rechts, sonst naechste Stelle <= 40 Grad in <= 3 m mit Meldung; gibt es keine, beim Pony.
+- **Anstupsen:** E am Pony auf zu steilem Grund, rutscht in der Falllinie bis begehbar, hoechstens 5 m.
+
+| `tools/pony_slope_check.sh` | Stand 2927 | jetzt |
+|---|---|---|
+| A seitlich in 2 s | 0,00 m | 4,96 m, nie ueber 35 Grad |
+| B Pony auf 45 Grad (W/quer/bergab/S) | je 0,00 m | 5,29 / 11,44 / 14,70 / 6,72 m, Hoehengewinn 0 |
+| C Absteigen in der Sackgasse | in der Wand | 0,25 m, zweimal dieselbe Stelle, Meldung |
+| D Anstupsen nach echtem Ritt | 0,00 m | 3,25 m bergab, 32 Grad |
+| E 200 Klippenlagen: festgefahren / Pony unbeweglich | 68 / 101 | **0** / 4 |
+| F 200 echte Steilstellen: festgefahren / unbeweglich | 47 / 191 | **0** / 0 |
+| G bergauf 0/20/34 Grad | 7,00 m/s | 7,00 m/s (37 Grad: nicht betreten, 2,5 m/s seitlich) |
+
+Gegenprobe Stand 2927: 10 FAIL.
+
+**Offen:** In 4 der 200 kuenstlichen Klippenlagen kommt das Pony keine 1,5 m weit (Taschen zwischen senkrechten Stufen); man steigt ab und
+kommt zu Fuss weg, das Pony bleibt dort. `pony_hub_check` "das Pony bleibt stehen (+-0,5 m)" schwankt in beiden Staenden (alt bis 1,03 m,
+neu bis 1,07 m, neu haeufiger rot): die Pruefung steigt bei vollem Tempo ab; mit angehaltenem Pony in beiden Staenden 5/5 mal 0,00 m.
+Ursache der Haeufung nicht geklaert. Nach dem Absteigen bleibt das Pony lokal im Zustand "geritten" (Sattel sichtbar), wie vorher.
+Bestand: `pony_slope`, `pony_check`, `pony_ride`, `pony_feed`, `pony_bow`, `pony_flicker`, `interact_check`, `t134_test.py` gruen,
+`tools/test.sh` TESTS OK. `pony_render`, `pony_ride_render`, `pony_feed_render`: alle Checks OK, danach haengt das Beenden bis zur
+Zeitgrenze (Exit 124) - bei `pony_ride_render` am Stand 2927 genauso. Im Spiel nicht von Hand geritten.
