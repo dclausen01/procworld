@@ -686,6 +686,7 @@ func segment_restore(st: Dictionary) -> void:
 
 var _ice_mat: ShaderMaterial
 var _fall_mat: ShaderMaterial   ## T351: ein Wasserfall-Material fuer alle Segmente
+var _inflow_t := 0.0   ## T365: Takt, in dem die Zufluss-Rinnen Staemmen (kachelweise geladen) und Modulen ausweichen
 var _ice_on: Node3D = null   ## Seen-Knoten, auf den der aktuelle Eiszustand angewandt ist (neues Segment: neu anwenden)
 
 ## Seen zufrieren lassen (Eis-Material, Bruchlinie am Ufer, begehbar) oder auftauen (Wasser wie vorher).
@@ -1159,6 +1160,12 @@ func _apply_terrain_clip() -> void:
 
 func _process(delta: float) -> void:
 	_poll_finds(delta)   # T156
+	_inflow_t -= delta
+	if _inflow_t <= 0.0 and lakes_node != null:   # T365
+		_inflow_t = 0.5
+		var inflows := lakes_node.get_node_or_null(Waterfalls.NODE_NAME)
+		if inflows != null and inflows.visible:
+			Waterfalls.refresh(inflows, terrain, vegetation, builder)
 	if _fade != null:
 		_fade_t = maxf(_fade_t - delta, 0.0)
 		_fade.color.a = clampf(_fade_t / 1.2, 0.0, 1.0)   # Ohnmacht: schwarz, blendet in 1,2 s auf
