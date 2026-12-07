@@ -12473,3 +12473,45 @@ Reiten, Drachenflug, Schwimmen):
 - Koop: Mitspieler sehen dieselbe Figur wie in T236, kein zusaetzlicher Netzverkehr
   (`export_for_hub` unveraendert +-2 %).
 - Gegenprobe am Stand 2927: rot (kein Koerper, kein Spielerschatten).
+
+
+## T362 — Fackel- und Feuerlicht leuchtet unlogisch aus (07.12.2026)
+
+Dennis: "**Die Fackeln leuchten unlogisch aus (rund, mit dunklen Ecken, aber daneben ist es wieder
+hell).**"
+
+**Bestand (aus der Quelle):** Beide Lichtquellen sind `OmniLight3D` mit
+**`shadow_enabled = false`** — Handfackel (`hand_tool.gd`, `omni_range 9.0`, Energie 0, Farbe
+1.0/0.72/0.38, Kugel als Flamme mit `emit`) und platziertes Licht in Modulen (`builder.gd`,
+Werte aus `data/recipes.gd`, z.B. Kamin). Konsequenzen: Licht **dringt durch Waende**, und die
+Ausleuchtung endet als **harte Kreiskante**, weil nur die Reichweite begrenzt ist, nicht die
+Helligkeitskurve. Mehrere Fackeln addieren sich ungebremst.
+
+**Erst messen (Pflicht):** je Lichtquelle ein **Helligkeitsprofil** auf flachem Boden, 0.5-m-Schritte
+von 0 bis 12 m, nachts, ohne andere Lichtquellen; dazu ein **Wandtest** (Licht hinter einem Modul)
+und ein **Mehrfach-Test** (zwei Fackeln 3 m auseinander). Die Ist-Werte kommen ins Ticket, bevor
+etwas geaendert wird — dabei zeigt sich, ob die "dunklen Ecken" eine harte Kante, eine
+Absenkung durch die Flammen-Kugel oder eine Ueberlagerung sind.
+
+**Soll:**
+- **Weicher Rand**: Helligkeit faellt **monoton** und ohne lokale Senke ab; am Ende (Reichweite)
+  **kein Sprung** groesser als 12 % Helligkeit je Meter, kein sichtbarer Kreisbogen.
+- **Kein Licht durch Waende**: Ein Modul zwischen Fackel und Boden **blockiert** das Licht
+  (`shadow_enabled = true` fuer platzierte Lichter; bei der Handfackel zusaetzlich eine
+  billige Sichtpruefung, damit es nicht durch die eigene Hand schattet).
+- **Ueberlagerung gedeckelt**: zwei Fackeln 3 m auseinander ergeben **nicht** mehr als 1,8x die
+  Helligkeit einer einzelnen (additive Ueberstrahlung begrenzen), keine doppelte Kreiskante.
+- **Tageszeit**: tagsueber bleibt die Fackel sichtbar, aber ohne die Umgebung zu "verbrennen"
+  (max. +15 % Helligkeit auf dem Boden; heute ggf. mehr).
+- Bildzeit-Median **<= +8 %** (Schatten fuer Feuer kosten); im Koop unveraendert.
+
+**Abnahme** `tools/light_falloff_check.gd` + Renderbilder (Nacht, Fackel in Hand, Kamin, zwei
+Fackeln, Fackel hinter einer Wand):
+- Profil: monoton fallend, keine Senke unter 90 % des Nachbarwerts (heute messen), Randanstieg
+  <= 12 %/m, Kreisbogen im Bild **nicht** als harte Kante sichtbar (Kantenanteil am Rand <= 15 %
+  des Bildes).
+- Wandtest: hinter dem Modul **<= 5 %** der Helligkeit, die ohne Modul dort ankommt; auf der
+  beleuchteten Seite unveraendert.
+- Doppelfackel: <= 1,8x, keine zweite Kante.
+- Tag: Bodenaufhellung <= 15 %.
+- Bildzeit in der Grenze, `tools/test.sh` gruen, Gegenprobe am Stand 2927 rot.
