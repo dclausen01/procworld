@@ -11982,8 +11982,18 @@ MIN_AREA_M2 150 m²). Was fehlt: der **Abfluss an der See-Kante**. Wo ein See ue
 Ueberlaufschwelle in einen steilen Abhang entwaessert, muss das Wasser sichtbar **fallen**.
 
 **Soll:**
-- Je See den **Ueberlaufpunkt** bestimmen (Zelle mit `filled == level`, Nachbar tiefer). Faellt das
-  Gelaende dort innerhalb von 3 Zellen um **>= 2.5 m**, entsteht ein **Wasserfall**.
+- Je See den **Ueberlaufpunkt** bestimmen (Zelle mit `filled == level`, Nachbar tiefer).
+  Wasserfall-Regel — **zwei Wege, nicht beide Bedingungen gleichzeitig** (Korrektur 07.12.2026,
+  weil Seed 42 sonst keinen einzigen Kandidaten hat: steilster Ueberlauf 7,6 m bei 34,7°):
+  - entweder **Absturz >= 2.5 m UND Neigung >= 40°**,
+  - oder **Absturz >= 4.0 m UND Neigung >= 25°** (ein hoher Fall ueber steilen Hang ist auch
+    bei 30° ein Wasserfall — nicht nur ein Rinnsal).
+  Kein Wasserfall bei Neigung < 25° oder Absturz < 2.5 m.
+- **Vertrag fuer die Pruefung (bewusst offen gelassen, wer ihn baut):** `LakeMap` (oder das
+  Modul, das die Hydrologie haelt) macht die Wasserfaelle **abfragbar** — als Eigenschaft oder
+  Methode, deren Name `fall` enthaelt (`falls`, `waterfalls`, `get_falls()` …). Die Pruefung
+  erkennt sie per Namenssuche; die Form (Dictionary mit Position, Hoehe, Laenge) legt der
+  Umsetzende fest und schreibt sie in die Doku.
 - Geometrie: senkrechtes Wasserband vom Rand (See-Oberflaeche) bis zur Sohle, **bündig** an die
   See-Oberflaeche angeschlossen (keine Luecke, kein Ueberstand), unten eine **Gischtflaeche**
   (Ring, 0.6–1.2 m) und ein kleiner Tümpel-Anschluss, wenn die Sohle unter dem Wasserstand liegt.
@@ -12001,7 +12011,8 @@ Ueberlaufschwelle in einen steilen Abhang entwaessert, muss das Wasser sichtbar 
 
 **Abnahme** `tools/waterfall_check.gd` (Synthetik + echte Welt, Seeds 1337, 42, 9001):
 - Zaehlung: je Welt **>= 1** Wasserfall, keiner mit Absturz < 2.5 m (Grenzfall 2.4 m = keiner,
-  2.6 m = einer), keiner im Meer.
+  2.6 m = einer), keiner im Meer. **Vor dem Bau** die Tabelle der fuenf steilsten Ueberlaeufe je
+  Seed (1337, 42, 9001) ins Ticket schreiben — daraus ist die Regel oben abgeleitet, nicht geraten.
 - Anschluss: Luecke zwischen See-Oberflaeche und Oberkante des Bandes **<= 0.3 m**; Bandlänge
   passt zur Absturzhöhe (± 5 %).
 - Begehbarkeit: Spieler laeuft durch das Band (keine Kollision, gemessen ueber echte
@@ -12047,6 +12058,11 @@ Freischaltung Zimmermannsplan, `FLUE_ID` in `builder.gd`) und hat `emit` (Feuer/
   Schaden waehrend des Kochens bricht ebenfalls ab.
 - Zwei Spieler am selben Kamin: zwei Fortschritte unabhaengig, am Ende **zwei** Eintopf.
 - Kalter Kamin: Meldung "Feuer ist aus", nichts verbraucht.
+- **Bestehende Pruefung anpassen (Pflicht, gehoert zum Ticket):** `tools/water_material_check.*`
+  erwartet heute, dass Eintopf an jeder Stelle entsteht — mit T352 ist das **falsch** und die
+  Pruefung wird rot. Sie wird umgestellt: Eintopf **nur** mit Feuer in 2.6 m, sonst Hinweis.
+  Die uebrigen Faelle darin (Wasser, Lehm, Roestflachs) bleiben unveraendert und muessen weiter
+  gruen sein. Im PR angeben: alte Zeile, neue Zeile, alter und neuer Ausgabewert.
 - Gegenprobe am Stand 2925: rot (dort entsteht Eintopf ueberall).
 
 
