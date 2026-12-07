@@ -11982,8 +11982,18 @@ MIN_AREA_M2 150 m²). Was fehlt: der **Abfluss an der See-Kante**. Wo ein See ue
 Ueberlaufschwelle in einen steilen Abhang entwaessert, muss das Wasser sichtbar **fallen**.
 
 **Soll:**
-- Je See den **Ueberlaufpunkt** bestimmen (Zelle mit `filled == level`, Nachbar tiefer). Faellt das
-  Gelaende dort innerhalb von 3 Zellen um **>= 2.5 m**, entsteht ein **Wasserfall**.
+- Je See den **Ueberlaufpunkt** bestimmen (Zelle mit `filled == level`, Nachbar tiefer).
+  Wasserfall-Regel — **zwei Wege, nicht beide Bedingungen gleichzeitig** (Korrektur 07.12.2026,
+  weil Seed 42 sonst keinen einzigen Kandidaten hat: steilster Ueberlauf 7,6 m bei 34,7°):
+  - entweder **Absturz >= 2.5 m UND Neigung >= 40°**,
+  - oder **Absturz >= 4.0 m UND Neigung >= 25°** (ein hoher Fall ueber steilen Hang ist auch
+    bei 30° ein Wasserfall — nicht nur ein Rinnsal).
+  Kein Wasserfall bei Neigung < 25° oder Absturz < 2.5 m.
+- **Vertrag fuer die Pruefung (bewusst offen gelassen, wer ihn baut):** `LakeMap` (oder das
+  Modul, das die Hydrologie haelt) macht die Wasserfaelle **abfragbar** — als Eigenschaft oder
+  Methode, deren Name `fall` enthaelt (`falls`, `waterfalls`, `get_falls()` …). Die Pruefung
+  erkennt sie per Namenssuche; die Form (Dictionary mit Position, Hoehe, Laenge) legt der
+  Umsetzende fest und schreibt sie in die Doku.
 - Geometrie: senkrechtes Wasserband vom Rand (See-Oberflaeche) bis zur Sohle, **bündig** an die
   See-Oberflaeche angeschlossen (keine Luecke, kein Ueberstand), unten eine **Gischtflaeche**
   (Ring, 0.6–1.2 m) und ein kleiner Tümpel-Anschluss, wenn die Sohle unter dem Wasserstand liegt.
@@ -12001,7 +12011,8 @@ Ueberlaufschwelle in einen steilen Abhang entwaessert, muss das Wasser sichtbar 
 
 **Abnahme** `tools/waterfall_check.gd` (Synthetik + echte Welt, Seeds 1337, 42, 9001):
 - Zaehlung: je Welt **>= 1** Wasserfall, keiner mit Absturz < 2.5 m (Grenzfall 2.4 m = keiner,
-  2.6 m = einer), keiner im Meer.
+  2.6 m = einer), keiner im Meer. **Vor dem Bau** die Tabelle der fuenf steilsten Ueberlaeufe je
+  Seed (1337, 42, 9001) ins Ticket schreiben — daraus ist die Regel oben abgeleitet, nicht geraten.
 - Anschluss: Luecke zwischen See-Oberflaeche und Oberkante des Bandes **<= 0.3 m**; Bandlänge
   passt zur Absturzhöhe (± 5 %).
 - Begehbarkeit: Spieler laeuft durch das Band (keine Kollision, gemessen ueber echte
@@ -12047,6 +12058,11 @@ Freischaltung Zimmermannsplan, `FLUE_ID` in `builder.gd`) und hat `emit` (Feuer/
   Schaden waehrend des Kochens bricht ebenfalls ab.
 - Zwei Spieler am selben Kamin: zwei Fortschritte unabhaengig, am Ende **zwei** Eintopf.
 - Kalter Kamin: Meldung "Feuer ist aus", nichts verbraucht.
+- **Bestehende Pruefung anpassen (Pflicht, gehoert zum Ticket):** `tools/water_material_check.*`
+  erwartet heute, dass Eintopf an jeder Stelle entsteht — mit T352 ist das **falsch** und die
+  Pruefung wird rot. Sie wird umgestellt: Eintopf **nur** mit Feuer in 2.6 m, sonst Hinweis.
+  Die uebrigen Faelle darin (Wasser, Lehm, Roestflachs) bleiben unveraendert und muessen weiter
+  gruen sein. Im PR angeben: alte Zeile, neue Zeile, alter und neuer Ausgabewert.
 - Gegenprobe am Stand 2925: rot (dort entsteht Eintopf ueberall).
 
 
@@ -12430,3 +12446,98 @@ umgestellt (5 Skripte als Muster, dann in Ruehe der Rest). Ziel: **>= 1.500 Zeil
 Duplikat, kein Skript verliert seine Ausgabe-Zeilen (`CHECK`/`METRIC`/`RESULT` bleiben).
 
 Beide Schritte erst nach T359, jeder mit eigenem Commit und gruenem Gesamtlauf.
+
+
+## T361 — Eigener Koerper sichtbar (Embodiment, Ich-Perspektive) (07.12.2026)
+
+Dennis: "**Es wird Zeit, dass der Spieler einen Koerper bekommt — man sieht zum Beispiel beim
+Drachenfliegen nur den Drachen als Schattenwurf. Embodiment ist wichtig.**"
+
+**Bestand:** In der Ich-Perspektive gibt es **keinen eigenen Koerper**: kein Schattenwurf des
+Spielers (nur der Drache wirft einen), beim Blick nach unten keine Beine/Fuesse, in `player.gd`
+gibt es kein Koerper-Mesh. Die Figur fuer **andere** Spieler ist T236 (Kopf, Rumpf, Arme, Beine,
+Gehschwung, Namenstag ab 25 m) — **noch nicht gebaut**. Die Schadens-/Zustandslogik existiert
+schon (Herzen, Nass, Kaelte), nur ohne sichtbaren Traeger.
+
+**Reihenfolge (wichtig):** **zuerst T236** (Figur als Mesh, eine Quelle), **dann T361** — sonst
+entstehen zwei verschiedene Spielerkoerper, die auseinanderlaufen. T361 nutzt das T236-Mesh.
+
+**Soll:**
+- **Eigener Schatten**: Der Spieler wirft in der Ich-Perspektive einen Schatten, der zu seiner
+  Haltung passt (stehen, gehen, schwimmen, reiten, fliegen). Beim Reiten/Fliegen wirft **Reiter +
+  Reittier** gemeinsam einen Schatten; heute wirft der Drache einen, der Reiter fehlt.
+- **Blick nach unten zeigt Koerper**: Rumpf, Beine, Fuesse sichtbar, wenn die Kamera nach unten
+  neigt (bis 60°), ohne durch die Kamera zu schneiden (kein Z-Fighting, kein Durchscheinen).
+- **Zustand sichtbar**: nass (dunklere Arme/Beine, T259 Wasser), Schnee auf Schultern im Winter,
+  roter Schimmer auf den eigenen Armen bei Treffer (bestehende Trefferfarbe nutzen), Matsch an den
+  Fuessen nach dem Gehen durch Schlamm (optional, nur wenn billig).
+- **Kein Selbsthindernis**: Der Koerper kollidiert **nicht** mit der Kamera und **nicht** mit der
+  Spielfigur-Physik (kein Anstossen an sich selbst), keine Kameradurchdringung im Nahbereich.
+- Koerperfarbe/-kleidung folgt der Spielerfarbe im Koop (T236), damit man sich wiedererkennt.
+- Performance: Koerper nur lokal sichtbar, **keine** Netzlast, Bildzeit **<= +5 %**.
+
+**Abnahme** `tools/body_check.gd` + Renderbilder (Blick nach unten, Schatten bei 12/20 Uhr,
+Reiten, Drachenflug, Schwimmen):
+- Schatten: eigener Schatten im Bild **>= 400 px** bei Sonne 12 Uhr, Form passend (Silhouetten-
+  vergleich gegen die Figur: Ueberlappung **>= 60 %**), beim Reiten/Fliegen **zwei** Silhouetten
+  (Reiter + Tier) im Schatten erkennbar.
+- Blick nach unten (60°): Rumpf und beide Fuesse sichtbar **>= 150 px** je, **0** Pixel
+  Kameradurchdringung in 60 Bildern.
+- Nass/Schnee/Treffer: je ein Bild mit messbarer Aenderung (Farbton-Abweichung **>= 6 %**).
+- Selbstkollision: 200 Zufallsbewegungen (laufen, springen, schwimmen, reiten) ohne Blockade;
+  Sprunghoehe und Tempo unveraendert (Feldwerte wie vorher, +-2 %).
+- Koop: Mitspieler sehen dieselbe Figur wie in T236, kein zusaetzlicher Netzverkehr
+  (`export_for_hub` unveraendert +-2 %).
+- Gegenprobe am Stand 2927: rot (kein Koerper, kein Spielerschatten).
+
+
+## T362 — Fackel- und Feuerlicht leuchtet unlogisch aus (07.12.2026)
+
+Dennis: "**Die Fackeln leuchten unlogisch aus (rund, mit dunklen Ecken, aber daneben ist es wieder
+hell).**"
+
+**Bestand (aus der Quelle):** Beide Lichtquellen sind `OmniLight3D` mit
+**`shadow_enabled = false`** — Handfackel (`hand_tool.gd`, `omni_range 9.0`, Energie 0, Farbe
+1.0/0.72/0.38, Kugel als Flamme mit `emit`) und platziertes Licht in Modulen (`builder.gd`,
+Werte aus `data/recipes.gd`, z.B. Kamin). Konsequenzen: Licht **dringt durch Waende**, und die
+Ausleuchtung endet als **harte Kreiskante**, weil nur die Reichweite begrenzt ist, nicht die
+Helligkeitskurve. Mehrere Fackeln addieren sich ungebremst.
+
+**Bildbefund (Screenshot von Dennis, 07.12.2026 abends):** Die Fackel ist **direkt an der Wand**
+montiert, das Bild zeigt einen **weichen runden Lichtfleck auf der Wand** um den Fackelkopf, darunter
+und links davon faellt die Wand ins Fast-Schwarze, waehrend **rechts der Gebaeudekante** eine zweite
+Wandflaeche und die Decke wieder deutlich hell sind. Der Boden ist gleichmaessig orange, der
+getragene Schild davor bleibt schwarz. Das passt zu: Mitte der Lichtkugel **steckt in der Wand**
+(half der Kugel liegt im Bauteil, die Wandflaeche bekommt nur den Rest), **keine Schatten**
+(die Wand blockiert nichts, das Licht "wischt" an ihr entlang) und **harte Reichweite** als Rand.
+
+**Erst messen (Pflicht):** je Lichtquelle ein **Helligkeitsprofil** auf flachem Boden, 0.5-m-Schritte
+von 0 bis 12 m, nachts, ohne andere Lichtquellen; dazu ein **Wandtest** (Licht hinter einem Modul)
+und ein **Mehrfach-Test** (zwei Fackeln 3 m auseinander). Die Ist-Werte kommen ins Ticket, bevor
+etwas geaendert wird — dabei zeigt sich, ob die "dunklen Ecken" eine harte Kante, eine
+Absenkung durch die Flammen-Kugel oder eine Ueberlagerung sind.
+
+**Soll:**
+- **Weicher Rand**: Helligkeit faellt **monoton** und ohne lokale Senke ab; am Ende (Reichweite)
+  **kein Sprung** groesser als 12 % Helligkeit je Meter, kein sichtbarer Kreisbogen.
+- **Kein Licht durch Waende**: Ein Modul zwischen Fackel und Boden **blockiert** das Licht
+  (`shadow_enabled = true` fuer platzierte Lichter; bei der Handfackel zusaetzlich eine
+  billige Sichtpruefung, damit es nicht durch die eigene Hand schattet).
+- **Ueberlagerung gedeckelt**: zwei Fackeln 3 m auseinander ergeben **nicht** mehr als 1,8x die
+  Helligkeit einer einzelnen (additive Ueberstrahlung begrenzen), keine doppelte Kreiskante.
+- **Tageszeit**: tagsueber bleibt die Fackel sichtbar, aber ohne die Umgebung zu "verbrennen"
+  (max. +15 % Helligkeit auf dem Boden; heute ggf. mehr).
+- **Licht sitzt vor der Wand, nicht in ihr**: platzierte Lichter ruecken **>= 0.2 m** von der
+  Flaeche ab, an der sie haengen; der Lichtkopf darf nicht halb in einem Bauteil stecken.
+- Bildzeit-Median **<= +8 %** (Schatten fuer Feuer kosten); im Koop unveraendert.
+
+**Abnahme** `tools/light_falloff_check.gd` + Renderbilder (Nacht, Fackel in Hand, Kamin, zwei
+Fackeln, Fackel hinter einer Wand):
+- Profil: monoton fallend, keine Senke unter 90 % des Nachbarwerts (heute messen), Randanstieg
+  <= 12 %/m, Kreisbogen im Bild **nicht** als harte Kante sichtbar (Kantenanteil am Rand <= 15 %
+  des Bildes).
+- Wandtest: hinter dem Modul **<= 5 %** der Helligkeit, die ohne Modul dort ankommt; auf der
+  beleuchteten Seite unveraendert.
+- Doppelfackel: <= 1,8x, keine zweite Kante.
+- Tag: Bodenaufhellung <= 15 %.
+- Bildzeit in der Grenze, `tools/test.sh` gruen, Gegenprobe am Stand 2927 rot.
