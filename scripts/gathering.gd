@@ -266,11 +266,27 @@ func _give_yield(id: int, kind: StringName) -> void:
 			inventory.add(&"resin", 1)
 			harvested.emit(id, &"resin", 1, positions[id])
 
+## T353: Schwefel (SULFUR_PM Promille) und Kohle (COAL_PM) zusaetzlich aus Steinen, unabhaengig von Jahreszeit und Eiskristall. Wurf aus dem
+## Knotenschluessel mit eigenem Salz (deterministisch, unabhaengig von der Ladereihenfolge und vom Harz-/Pilzwurf); der Steinertrag bleibt YIELD.
+const SULFUR_PM := 60
+const COAL_PM := 90
+const MINERAL_SALT := 0x5ca1ab1e
+
+func mineral_for(id: int) -> StringName:
+	if kinds[id] != &"stone":
+		return &""
+	var r := key_roll(keys[id] ^ MINERAL_SALT) % 1000
+	if r < SULFUR_PM:
+		return &"sulfur"
+	if r < SULFUR_PM + COAL_PM:
+		return &"coal"
+	return &""
+
 func _give_bonus(id: int) -> void:
-	var b := bonus_for(id)
-	if b != &"":
-		inventory.add(b, 1)
-		harvested.emit(id, b, 1, positions[id])
+	for b: StringName in [bonus_for(id), mineral_for(id)]:
+		if b != &"":
+			inventory.add(b, 1)
+			harvested.emit(id, b, 1, positions[id])
 
 ## Erntet den Knoten `id` (bereit vorausgesetzt). Gibt die ID oder -1.
 func harvest_id(id: int) -> int:

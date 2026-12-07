@@ -28,6 +28,8 @@ const RECIPES := [
 	{"id": &"stew", "name": "Eintopf", "cost": {&"water": 1, &"mushroom": 1, &"honey": 1}, "out": {&"stew": 1}},
 	{"id": &"clay", "name": "Lehm anruehren", "cost": {&"water": 2, &"stone": 2}, "out": {&"clay": 1}},
 	{"id": &"flax", "name": "Flachs roesten", "cost": {&"fiber": 3, &"water": 1}, "out": {&"retted_flax": 2}},
+	{"id": &"gunpowder", "name": "Schiesspulver mischen", "cost": {&"sulfur": 1, &"coal": 1}, "out": {&"gunpowder": 1}},   # T353: nur Zuender (Lagerfeuer)
+	{"id": &"pot", "name": "Topf formen", "cost": {&"clay": 2, &"stone": 1}, "out": {&"pot": 1}},   # T353: am Feuer abstellen (Modul "Topf")
 ]
 
 var player: Node3D

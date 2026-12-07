@@ -27,6 +27,8 @@ func _initialize() -> void:
 			"leaf": Recipes.has_leaf(r), "produces": r.has("produces"),
 			"walk": Recipes.walkable(r),   # T223: begehbar (Kreaturen steigen bis 0,3 m hinauf)
 		}
+		if r.has("burns"):   # T353: Lagerfeuer verlischt am Hub nach `burns` s
+			mods[str(r["id"])]["burns"] = float(r["burns"])
 		if Recipes.has_leaf(r):   # T223: Tuerblatt zu = Wand fuer Kreaturen, offen = Durchgang
 			var lb := {}
 			for st in ["open", "closed"]:

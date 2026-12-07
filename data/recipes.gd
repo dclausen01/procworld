@@ -386,6 +386,33 @@ const ALL := [
 		"warms": {"r": 5.0, "bonus": 8.0},
 	},
 	{
+		# T353: Lagerfeuer. Flach auf den Boden (keine Wand noetig), leuchtet und waermt wie der Kamin (gleiche Werte), raucht, brennt `burns` s
+		# (10 min Spielzeit) und verlischt dann zu Asche (Modul weg, kein Material zurueck). Regen loescht es nicht (Cooking.burning).
+		# Schiesspulver ist nur Zuender. Als Feuer zum Kochen zaehlt es wie der Kamin (Cooking.FIRE_IDS).
+		"id": &"campfire", "name": "Lagerfeuer", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wood": 3, &"gunpowder": 1}, "unlock": {"art": &"start"}, "color": Color(0.42, 0.40, 0.38),
+		"boxes": [
+			{"c": Vector3(0, 0.06, 0), "s": Vector3(1.1, 0.12, 1.1)},
+			{"c": Vector3(0, 0.18, 0), "s": Vector3(0.9, 0.12, 0.16), "color": Color(0.40, 0.26, 0.13)},
+			{"c": Vector3(0, 0.26, 0), "s": Vector3(0.16, 0.12, 0.9), "color": Color(0.36, 0.23, 0.12)},
+			{"c": Vector3(0, 0.36, 0), "s": Vector3(0.45, 0.18, 0.45), "emit": true},
+		],
+		"light": {"c": Vector3(0, 0.6, 0), "energy": 1.6, "range": 10.0, "color": Color(1.0, 0.68, 0.34)},
+		"smoke": {"c": Vector3(0, 0.9, 0)},
+		"warms": {"r": 5.0, "bonus": 8.0},
+		"burns": 600.0,
+	},
+	{
+		# T353: Topf, am Feuer abgestellt (Gut "pot" aus dem Gepaeck). Der Eintopf kommt hinein (hoechstens Cooking.POT_CAP), Inhalt lokal beim
+		# Besitzer (Cooking.pots); E nimmt einen Eintopf heraus, Shift+E nimmt den Topf mit Inhalt wieder auf.
+		"id": &"pot", "name": "Topf", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"pot": 1}, "unlock": {"art": &"start"}, "color": Color(0.66, 0.42, 0.28),
+		"boxes": [
+			{"c": Vector3(0, 0.17, 0), "s": Vector3(0.42, 0.34, 0.42)},
+			{"c": Vector3(0, 0.36, 0), "s": Vector3(0.50, 0.05, 0.50), "color": Color(0.52, 0.32, 0.20)},
+		],
+	},
+	{
 		# T106: Decke. Setzt sich wie ein Boden (4 x 4 m, 0,25 m dick), liegt aber auf der Oberkante der Waende (3 m ueber dem Fussboden) und
 		# braucht mindestens eine Wand darunter (`needs`). Waende und Boeden rasten darauf wie auf einem Boden ein (`stack`).
 		"id": &"ceiling", "name": "Decke", "place": &"floor", "shape": &"box", "stack": true, "support": &"stack", "needs": &"wall_below", "elevated": true,

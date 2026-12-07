@@ -6,6 +6,7 @@ extends SceneTree
 ## eingesetzten Bauteil-Eintrag (die echten Bauteile kommen mit T190). Gepaeck: Zeile "Wasserschlauch" mit Tropfen-Symbol (Pixelprobe: blau) und "Wasser n/3".
 ## Rezepte (Tab - Verarbeiten, ueber die Knoepfe): Gerben, Eintopf, Lehm anruehren, Flachs roesten mit genauem Materialabzug und Ergebnis, ohne Zutat gesperrt.
 ## T352: Eintopf nur mit Feuer in 2,6 m (ohne: Knopf aus, Hinweis "Kochen braucht einen Kamin"); mit Kamin nach 8,5 s Spielzeit genau -1/-1/-1, +1 Eintopf.
+## T353: dazu ein Topf am Kamin; der Eintopf kommt in den Topf und wird mit E (Vermittler) ins Gepaeck genommen.
 ## Eintopf: 1 Herz (4 Viertel) ueber 20 s, nicht sofort (Zeit von Hand, 1/60 s, gegen eine Kontrolle ohne Eintopf). Speichern/Laden ueber den echten
 ## Spielstand (Text-Rundreise): Wasser, Erzeugnisse und ein halb gewirkter Eintopf bleiben. Gegenprobe Durst: 10 Minuten Spielzeit mit laufender Welt -
 ## keine Meldung mit Durst/Trinken, Sprintgeschwindigkeit vorher/nachher gleich, Herzen und Wasser unveraendert. Render 144_wasser_tab.
@@ -91,6 +92,8 @@ func stew_row(ui: GameUi) -> Array:
 	inv.add(&"stone", 6)
 	var p: Vector3 = w.player.position
 	var uid := b.place(&"fireplace", Vector3(p.x, w.terrain.height_at(p.x, p.z - 2.0), p.z - 2.0), 0)
+	inv.add(&"pot", 1)   # T353: ohne Topf am Feuer kein Eintopf; Topf 0,9 m vor dem Spieler (zwischen ihm und dem Kamin)
+	var pot := b.place(&"pot", Vector3(p.x, w.terrain.height_at(p.x, p.z - 0.9), p.z - 0.9), 0)
 	inv.items = keep
 	ui._refresh(true)
 	await frames(1)
@@ -103,16 +106,30 @@ func stew_row(ui: GameUi) -> Array:
 	while t < 8.5:
 		await process_frame
 		t += root.get_process_delta_time()
+	# T353: der Eintopf liegt im Topf; mit E (Vermittler, Tab zu) heraus ins Gepaeck
+	var was_open: bool = ui.panel_open
+	if was_open:
+		ui.close_panel()
+		await frames(1)
+	w.player.yaw = 0.0
+	var took: bool = w.interact.press(false)
+	await frames(1)
+	if was_open:
+		ui.open_panel()
+		ui._refresh(true)
+		await frames(1)
 	var delta := {}
 	for k in inv.items.keys() + before.keys():
 		var dv := inv.count(k) - int(before.get(k, 0))
 		if dv != 0:
 			delta[k] = dv
 	var after := inv.items.duplicate()
+	if pot > 0:
+		b.remove(pot)
 	if uid > 0:
 		b.remove(uid)
 	inv.items = after
-	print("METRIC eintopf am Kamin (uid %d, 2 m): nach %.1f s %s" % [uid, t, delta])
+	print("METRIC eintopf am Kamin (uid %d, 2 m, Topf %d): nach %.1f s, E am Topf %s, %s" % [uid, pot, t, took, delta])
 	return [&"stew", dis, delta]
 
 func sprint_speed() -> float:

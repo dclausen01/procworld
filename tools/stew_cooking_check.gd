@@ -14,6 +14,8 @@ extends SceneTree
 ##   7 Kalter Kamin: Kamin im Freien (Builder.sheltered = false) bei Regen (Weather.force rain) -> Meldung enthaelt "Feuer ist aus",
 ##     nichts verbraucht, kein Eintopf in 10 s.
 ##   Koop (Modus koop, zwei Clients am Hub, siehe .sh): beide am selben Kamin, gleichzeitig gestartet -> je genau +1 Eintopf nach 8 s +-0,5 s.
+## T353 (Topf, Ticket Punkt 5 "Ohne Topf kein Eintopf"): an jedes Feuer stellt die Pruefung einen Topf (Modul "Topf", 1,2 m vor dem Feuer); der fertige
+## Eintopf kommt in den Topf, gezaehlt wird Gepaeck + Topfinhalt (stew_n). Sonst unveraendert.
 ## Offen (nicht geraten): "Fortschritt sichtbar (Ring oder Balken)" wird nicht gemessen (keine Schnittstelle; nur der zeitliche Ablauf).
 ## Wortlaut der Abbruch-Meldung ist im Ticket nicht festgelegt: geprueft wird nur, dass nach dem Abbruch eine neue Meldung kommt (METRIC zeigt sie).
 ## Kamin unter Dach im Regen (bleibt an) wird nicht geprueft (braucht ein Haus; Regen-/Dachlogik ist Bestand).
@@ -129,7 +131,35 @@ func place_fire(c: Vector2) -> int:
 	if u > 0:
 		fire_uid = u
 		fire_pos = b.piece_by_uid(u)["pos"]
+	place_pot(Vector3(c.x, 0.0, c.y))
 	return u
+
+## T353: ohne Topf am Feuer kein Eintopf. Topf (Modul "Topf") 1,2 m vor das Feuer, wenn dort noch keiner steht; Inhalt wird mitgezaehlt (stew_n).
+func place_pot(fire: Vector3) -> void:
+	var pot := module_id("Topf")
+	if pot == &"":
+		return
+	for p: Dictionary in b.pieces:
+		if p["id"] == pot and Vector2(p["pos"].x - fire.x, p["pos"].z - fire.z).length() < 2.0:
+			return
+	inv.add(pot, 1)
+	var u := b.place(pot, Vector3(fire.x, w.terrain.height_at(fire.x, fire.z + 1.2), fire.z + 1.2), 0)
+	if not b.net_active:
+		inv.items.erase(pot)
+	print("INFO Topf am Feuer: uid %d '%s'" % [u, b.message])
+
+static func module_id(name: String) -> StringName:
+	for r: Dictionary in Recipes.list():
+		if str(r.get("name", "")) == name:
+			return r["id"]
+	return &""
+
+## Eintopf im Gepaeck plus Inhalt der Toepfe (T353: der fertige Eintopf kommt in den Topf am Feuer).
+func stew_n() -> int:
+	var n := inv.count(&"stew")
+	for p: Dictionary in b.pieces:
+		n += int(p.get("stew", 0))
+	return n
 
 ## Spieler vor den Kamin (+z ist die offene Seite), waagerechter Abstand d zur Kamin-Mitte.
 func stand(d: float) -> void:
@@ -140,9 +170,12 @@ func stand(d: float) -> void:
 func give_few() -> void:
 	for m in [&"water", &"mushroom", &"honey", &"stew"]:
 		inv.items[m] = int(FEW.get(m, 0))
+	for p: Dictionary in b.pieces:
+		if p.has("stew"):
+			p["stew"] = 0   # T353: Topf leeren (Eintopf 0 wie im Gepaeck)
 
 func snap() -> Dictionary:
-	return {&"water": inv.count(&"water"), &"mushroom": inv.count(&"mushroom"), &"honey": inv.count(&"honey"), &"stew": inv.count(&"stew")}
+	return {&"water": inv.count(&"water"), &"mushroom": inv.count(&"mushroom"), &"honey": inv.count(&"honey"), &"stew": stew_n()}
 
 func hint_text() -> String:
 	var found := ""
@@ -177,12 +210,12 @@ func close_tab() -> void:
 func wait_stew(limit: float, stew0: int) -> float:
 	var t := 0.0
 	while t < limit:
-		if inv.count(&"stew") > stew0:
+		if stew_n() > stew0:
 			return t
 		await process_frame
 		poll()
 		t += root.get_process_delta_time()
-	return -1.0 if inv.count(&"stew") <= stew0 else t
+	return -1.0 if stew_n() <= stew0 else t
 
 # ------------------------------------------------------------------ Einzelspieler
 
@@ -266,8 +299,8 @@ func abort_case(label: String, act: Callable) -> void:
 	var said := msgs.duplicate()
 	var t := await wait_stew(7.0, 0)
 	print("METRIC Abbruch %s: nach 4 s %s, Ende %s, Eintopf nach %.2f s, Meldungen nach dem Abbruch %s" % [label, mid, snap(), t, said])
-	check("Abbruch %s: kein Eintopf, Zutaten wieder da (je +1)" % label, inv.count(&"stew") == 0 and snap() == {&"water": 1, &"mushroom": 1, &"honey": 1, &"stew": 0} and mid[&"water"] == 0, "%s -> %s" % [mid, snap()])
-	check("Abbruch %s: Meldung nennt Grund (neue Meldung, kein Eintopf)" % label, not said.is_empty() and inv.count(&"stew") == 0, str(said))
+	check("Abbruch %s: kein Eintopf, Zutaten wieder da (je +1)" % label, stew_n() == 0 and snap() == {&"water": 1, &"mushroom": 1, &"honey": 1, &"stew": 0} and mid[&"water"] == 0, "%s -> %s" % [mid, snap()])
+	check("Abbruch %s: Meldung nennt Grund (neue Meldung, kein Eintopf)" % label, not said.is_empty() and stew_n() == 0, str(said))
 	await close_tab()
 
 ## Echtes Weglaufen: Tab zu, Spielerphysik an, Taste W mit Blick weg vom Kamin, bis > 4 m (hoechstens 3 s).
@@ -339,6 +372,15 @@ func koop(args: PackedStringArray) -> void:
 	check("Kamin vom Hub bestaetigt und bei beiden da", have, "uid %d" % fire_uid)
 	if not have:
 		return
+	if role == "A":
+		place_pot(fire_pos)   # T353: Topf von A, beide kochen hinein (Inhalt je Spieler lokal)
+	var pot := module_id("Topf")
+	var pot_ok: bool = pot == &"" or await wait_until(func():
+		for p: Dictionary in b.pieces:
+			if p["id"] == pot and Vector2(p["pos"].x - fire_pos.x, p["pos"].z - fire_pos.z).length() < 2.0:
+				return true
+		return false, 40.0)
+	check("Topf vom Hub bestaetigt und bei beiden da (T353)", pot_ok)
 	give_few()
 	w.player.place_at(fire_pos.x + (1.5 if role == "A" else -1.5), fire_pos.z + 1.2)
 	await frames(2)
@@ -349,6 +391,6 @@ func koop(args: PackedStringArray) -> void:
 	await wait_s(2.0)
 	print("METRIC koop %s: Eintopf nach %.3f s, Inventar %s" % [role, t, snap()])
 	check("Koop: eigener Eintopf nach 8 s +-0,5 s", t >= COOK_S - COOK_TOL and t <= COOK_S + COOK_TOL, "%.3f s" % t)
-	check("Koop: genau +1 Eintopf (keine Verdopplung)", inv.count(&"stew") == 1, "%d" % inv.count(&"stew"))
+	check("Koop: genau +1 Eintopf (keine Verdopplung)", stew_n() == 1, "%d" % stew_n())
 	mark("done")
 	await wait_mark(("B" if role == "A" else "A") + "_done", 60.0)

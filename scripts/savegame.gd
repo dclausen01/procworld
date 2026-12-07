@@ -42,6 +42,10 @@ static func record_of(p: Dictionary, seg_default: String) -> Dictionary:
 	if p.has("wax"):
 		sp["wax"] = float(p["wax"])   # Wachs im Bienenkorb (T45); aeltere Spielstaende ohne Feld: 0
 		sp["honey"] = float(p.get("honey", 0.0))   # Honig (T76); aeltere Spielstaende: 0
+	if p.has("burn"):
+		sp["burn"] = snappedf(float(p["burn"]), 0.1)   # T353: Restbrennzeit des Lagerfeuers (s)
+	if int(p.get("stew", 0)) > 0:
+		sp["stew"] = int(p["stew"])   # T353: Eintopf im Topf (allein; am Hub haelt ihn der Besitzer lokal)
 	return sp
 
 static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDay, inv: Inventory,
@@ -297,6 +301,10 @@ static func pieces_of(arr: Array) -> Array[Dictionary]:
 		if Recipes.find(np["id"]).has("produces"):
 			np["wax"] = float(p.get("wax", 0.0))
 			np["honey"] = float(p.get("honey", 0.0))
+		if Recipes.find(np["id"]).has("burns"):
+			np["burn"] = Builder.burn_left_of(p, Recipes.find(np["id"]))   # T353 (Hub-Stand: burn_end)
+		if int(p.get("stew", 0)) > 0:
+			np["stew"] = int(p["stew"])   # T353
 		pieces.append(np)
 	return pieces
 

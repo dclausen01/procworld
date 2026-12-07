@@ -1013,7 +1013,7 @@ func _setup_summit() -> void:
 	seat.builder = builder
 	seat.notice.connect(_toast)
 	add_child(seat)
-	for f in [seat.offers, pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, waystone.offers, water_skin.offers, _aim_offers]:
+	for f in [seat.offers, pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, waystone.offers, water_skin.offers, cooking.offers, _aim_offers]:
 		interact.add_provider(f)
 	for n in [pony_interact, boats, glider, loot, pois, summit, windstone, waystone, water_skin, gathering, builder]:
 		n.mediated = true   # ihre eigene E-Behandlung schweigt, E vergibt nur noch der Vermittler
@@ -1928,8 +1928,11 @@ func _on_hub_message(d: Dictionary) -> void:
 					mp["pos"] = Vector3(mp["pos"][0], mp["pos"][1], mp["pos"][2])
 					builder.apply_net_move(mp)
 				"remove":
+					var burnt_at: Vector3 = builder.piece_by_uid(int(d["uid"])).get("pos", Vector3.INF)
 					builder.apply_net_remove(int(d["uid"]), mine)
-					if mine and d.get("community", false):
+					if d.get("burnt", false) and burnt_at != Vector3.INF:   # T353: Lagerfeuer am Hub verloschen - Asche, nichts zurueck
+						builder.spawn_ash(burnt_at)
+					elif mine and d.get("community", false):
 						ui.flash("Gemeinschaftsbau abgerissen (ohne Erbauer) - kein Material zurueck")
 				"set":
 					builder.apply_net_set(int(d["uid"]), d["set"])

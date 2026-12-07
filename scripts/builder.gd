@@ -18,6 +18,7 @@ const GROUND_TOL := 0.2
 const FLUSH := 4.0  # Modulbreite: angrenzende Böden haben genau diesen Mittenabstand
 
 signal piece_placed(id: StringName, uid: int)
+var last_place_mine := true   ## T353: kam das zuletzt gemeldete Modul (piece_placed) vom eigenen Spieler?
 signal door_toggled(uid: int, open: bool)
 signal vehicle_placed(id: StringName, uid: int, pos: Vector3, rot: int)   ## T74: Boot abgesetzt
 signal carry_built(id: StringName, pos: Vector3, yaw: float)   ## T226: Gepaeckstueck (Flugdrachen) gebaut: liegt sichtbar an pos, Nase nach yaw
@@ -83,8 +84,10 @@ func restore(saved: Array[Dictionary], next_uid: int, seg_key := "") -> void:
 	pieces = saved
 	revision += 1
 	_next_uid = next_uid
+	_burn_any = false
 	for p in pieces:
 		_spawn_node(p)
+		_burn_any = _burn_any or p.has("burn")   # T353
 	_refresh_support()
 	_refresh_storage()
 	var dirty := Rect2(-1e5, -1e5, 2e5, 2e5)   # Spielstand laden: ganze Karte neu bewerten
@@ -399,6 +402,9 @@ func apply_net_place(piece: Dictionary, mine: bool) -> void:
 	if r.has("produces"):
 		np["wax"] = float(piece.get("wax", 0.0))
 		np["honey"] = float(piece.get("honey", 0.0))
+	if r.has("burns"):   # T353: Restbrennzeit aus dem Hub-Feld burn_end (Unix-Zeit); der Hub loescht es selbst ("burnt")
+		np["burn"] = burn_left_of(piece, r)
+		_burn_any = true
 	_next_uid = maxi(_next_uid, np["uid"] + 1)
 	revision += 1
 	pieces.append(np)
@@ -406,6 +412,7 @@ func apply_net_place(piece: Dictionary, mine: bool) -> void:
 	_refresh_support()
 	_refresh_storage()
 	_emit_footprint(np)
+	last_place_mine = mine   # T353: der Topf bekommt nur beim eigenen Abstellen den mitgetragenen Inhalt
 	piece_placed.emit(np["id"], np["uid"])
 
 ## Bestaetigter Abriss; `mine`: Material zurueck (wie remove()). Ohne `mine` kein Erstatten (der Erbauer hat es zurueckbekommen).
@@ -726,6 +733,9 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 		piece["open"] = false
 	if r.has("produces"):
 		piece["wax"] = 0.0
+	if r.has("burns"):
+		piece["burn"] = float(r["burns"])   # T353: Lagerfeuer brennt ab jetzt
+		_burn_any = true
 	_next_uid += 1
 	revision += 1
 	pieces.append(piece)
@@ -736,6 +746,7 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 	if journaling:
 		_journal_place(piece, rid, inv_before)
 	_emit_footprint(piece)
+	last_place_mine = true
 	piece_placed.emit(id, piece["uid"])
 	return piece["uid"]
 
@@ -1200,6 +1211,70 @@ func _refresh_storage() -> void:
 
 ## T69: Kamin-Waerme (Grad) an Position q: Summe ueber alle Module mit `warms` in Reichweite (waagerecht <= r, Hoehe +-2,5 m),
 ## voll unter einem Dach (Boden/Dach ueber dem Kopf), sonst halb; nach aussen linear bis 0 am Radius.
+# ---------------------------------------------------------------- T353: Lagerfeuer brennt aus
+
+signal burnt_out(uid: int, pos: Vector3)
+var _burn_any := false   ## gibt es ein Modul mit Restbrennzeit ("burn")? Sonst kostet advance_burn nichts
+var ashes: Array[Vector3] = []   ## Aschehaufen dieser Sitzung (nur Anblick, kein Modul, nicht im Spielstand)
+
+## Restbrennzeit eines Hub-Moduls: burn_end (Unix-Zeit) - jetzt, sonst die volle Zeit des Rezepts.
+static func burn_left_of(piece: Dictionary, r: Dictionary) -> float:
+	if piece.has("burn_end"):
+		return clampf(float(piece["burn_end"]) - Time.get_unix_time_from_system(), 0.0, float(r["burns"]))
+	return float(piece.get("burn", r["burns"]))
+
+## Brennzeit fortschreiben. Allein: bei 0 verlischt das Feuer (Modul weg, kein Material zurueck, Asche). Am Hub entscheidet der Hub (er schickt
+## den Abriss mit "burnt"); hier zaehlt nur die Anzeige herunter.
+func advance_burn(dt: float) -> void:
+	var out: Array[int] = []
+	var any := false
+	for p in pieces:
+		if not p.has("burn"):
+			continue
+		any = true
+		p["burn"] = maxf(0.0, float(p["burn"]) - dt)
+		if float(p["burn"]) <= 0.0 and not net_active:
+			out.append(int(p["uid"]))
+	_burn_any = any
+	for uid in out:
+		burn_out(uid)
+
+## Feuer verlischt: Modul entfernen ohne Erstattung, Aschehaufen an seiner Stelle.
+func burn_out(uid: int) -> bool:
+	var gone := piece_by_uid(uid)
+	if gone.is_empty():
+		return false
+	if uid == moving_uid:
+		cancel_move()
+	var saved_items := inventory.items.duplicate()
+	if not _erase(uid):
+		return false
+	inventory.items = saved_items   # verbrannt: nichts zurueck
+	_refresh_support()
+	_refresh_storage()
+	_emit_footprint(gone)
+	spawn_ash(gone["pos"])
+	burnt_out.emit(uid, gone["pos"])
+	return true
+
+func spawn_ash(pos: Vector3) -> void:
+	ashes.append(pos)
+	var m := MeshInstance3D.new()
+	m.name = "Asche"
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.28
+	cm.bottom_radius = 0.5
+	cm.height = 0.12
+	cm.radial_segments = 12
+	m.mesh = cm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.26, 0.25, 0.24)
+	mat.roughness = 1.0
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	m.position = pos + Vector3(0, 0.06, 0)
+
 func warmth_at(q: Vector3) -> float:
 	var total := 0.0
 	for p in pieces:
@@ -2666,6 +2741,8 @@ func _clear_ghost() -> void:
 func _process(delta: float) -> void:
 	if auto_animate:
 		advance_doors(delta)
+	if _burn_any:
+		advance_burn(delta)
 	_snow_t += delta
 	if _snow_t >= 1.0:   # T210: Schnee auf Bruecke und Steg (einmal je Sekunde reicht, er waechst langsam)
 		_snow_t = 0.0
