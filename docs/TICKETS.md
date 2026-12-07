@@ -11960,3 +11960,42 @@ Hub oder im Einzelspieler-Modus anzulegen**. Umsetzung durch den externen Agente
 - Keine Passwoerter in Logs, `.env` unangetastet, `mainwelt`/`testwelt`/`klasse2`/`klasse3` nach
   allen Tests unveraendert (Module und Kreaturen wie vorher).
 - Gegenprobe am Stand 2925/Server 5015ffc: rot (dort gibt es das Anlegen nicht).
+
+
+## T351 — Wasserfaelle im Gelaende (07.12.2026)
+
+Dennis: "**Koennten wir auch Wasserfaelle zum Gelaende hinzunehmen?**"
+
+**Bestand, auf dem das aufsetzt:** `scripts/lake_map.gd` rechnet die Hydrologie schon richtig —
+Priority-Flood fuellt Senken, jeder See hat `{level, cells, area}` (MIN_DEPTH 0.4 m,
+MIN_AREA_M2 150 m²). Was fehlt: der **Abfluss an der See-Kante**. Wo ein See ueber seine
+Ueberlaufschwelle in einen steilen Abhang entwaessert, muss das Wasser sichtbar **fallen**.
+
+**Soll:**
+- Je See den **Ueberlaufpunkt** bestimmen (Zelle mit `filled == level`, Nachbar tiefer). Faellt das
+  Gelaende dort innerhalb von 3 Zellen um **>= 2.5 m**, entsteht ein **Wasserfall**.
+- Geometrie: senkrechtes Wasserband vom Rand (See-Oberflaeche) bis zur Sohle, **bündig** an die
+  See-Oberflaeche angeschlossen (keine Luecke, kein Ueberstand), unten eine **Gischtflaeche**
+  (Ring, 0.6–1.2 m) und ein kleiner Tümpel-Anschluss, wenn die Sohle unter dem Wasserstand liegt.
+- Kein Wasserfall, wo der Absturz **< 2.5 m** ist oder die Neigung flacher als 40° (dort bleibt es
+  beim normalen Ufer). Kein Wasserfall mitten im Meer.
+- Optik passend zum Rest: **keine** glatte Plastikflaeche — eine leichte Streifen-/Rauschstruktur
+  (wie die Kreaturen-Oberflaeche aus T342, ohne Zeitabhaengigkeit) und eine Bewegung **nur in der
+  Textur** (Scroll in +Y), keine Physik, damit es kein Ticken kostet.
+- Begehbar: Der Wasserfall ist **kein Hindernis** (keine Kollision), man kann hindurchlaufen und
+  unten im Tümpel schwimmen. Sturz ins Becken wird wie ein Sturz ins Wasser behandelt.
+- **Deterministisch aus dem Gelände**: gleicher Seed → dieselben Wasserfaelle, nichts im Spielstand
+  gespeichert (reine Ableitung), damit alte Welten automatisch welche bekommen.
+- Hoechstens **2 Wasserfaelle je See** (die beiden tiefsten Ueberlaeufe), damit ein See mit
+  zerklueftetem Rand nicht 20 Baender erzeugt.
+
+**Abnahme** `tools/waterfall_check.gd` (Synthetik + echte Welt, Seeds 1337, 42, 9001):
+- Zaehlung: je Welt **>= 1** Wasserfall, keiner mit Absturz < 2.5 m (Grenzfall 2.4 m = keiner,
+  2.6 m = einer), keiner im Meer.
+- Anschluss: Luecke zwischen See-Oberflaeche und Oberkante des Bandes **<= 0.3 m**; Bandlänge
+  passt zur Absturzhöhe (± 5 %).
+- Begehbarkeit: Spieler laeuft durch das Band (keine Kollision, gemessen ueber echte
+  Physikschritte), steht im Tümpel und schwimmt.
+- Determinismus: zwei Laeufe gleicher Seed → gleiche Anzahl und Positionen (± 0.001 m).
+- Bildzeit-Median steigt um **<= 5 %**; alte Welt (gen ohne islands) bekommt ebenfalls Wasserfaelle.
+- Gegenprobe am Stand 2925: rot (keine Wasserfaelle vorhanden).
