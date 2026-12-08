@@ -12096,6 +12096,8 @@ leicht gesunken. Bilder: `docs/bilder/t351/`.
 
 ## T352 — Eintopf nur am Kamin kochen (07.12.2026)
 
+**Ergebnis (Build 2934):** `stew_cooking_check` STEW-COOKING OK, fails=0 (die sechs Koop-Fehler vom 07.12. sind behoben, nachdem der Hub-Teil da war). `water_material_check` umgestellt und gruen (Wasser, Lehm, Flachs unveraendert).
+
 Dennis: "**Wir koennten 'Eintopf kochen' an den Kamin binden, finde ich.**"
 
 **Bestand (aus der Quelle):** `scripts/water.gd` fuehrt die Verarbeitung — Eintopf kostet
@@ -12139,6 +12141,8 @@ Freischaltung Zimmermannsplan, `FLUE_ID` in `builder.gd`) und hat `emit` (Feuer/
 
 
 ## T353 — Lagerfeuer (Holz + Schiesspulver) und mitnehmbarer Topf (07.12.2026)
+
+**Ergebnis (Build 2934):** `campfire_check` und `pot_check` je fails=0, Hub-Teil `tools/t353_test.py` fails=0 (Lagerfeuer verlischt nach 600 s, Topf bleibt, nach Neustart: Feuer weg, Topf da). Hub ausgerollt.
 
 Dennis: "**Wir koennten die Faehigkeit, Lagerfeuer mit Holz und Schiesspulver zu machen hinzufuegen
 und dann den Topf mitnehmen.**"
@@ -12357,6 +12361,8 @@ angesehen, die Bilder sind aus der Pruefszene.
 
 ## T355 — Pony bleibt am Hang haengen, kein Weg heraus (07.12.2026)
 
+**Ergebnis (Build 2928, von Hermes selbst gefahren):** `pony_slope_check` RESULT fails=0. Festgefahrene Lagen im Klippengelaende **68 → 0 von 200**. Seitliches Ausweichen, Absteigen immer moeglich (Rettung auf naechste begehbare Stelle ≤ 3 m), Anstupsen zu Fuss. `tools/test.sh` TESTS OK.
+
 Dennis: "**Ponys bleiben manchmal beim Reiten am Hang haengen und man kommt nicht mehr da raus
 wg. zu steil.**"
 
@@ -12443,6 +12449,8 @@ mit **Blickfang** statt nur Funktion:
   aenderung und ohne Module zu verschieben; Gegenprobe am Stand 2927 rot.
 
 ## T357 — Axt: Kopf schimmert durch, zu wenig massiv (07.12.2026)
+
+**Ergebnis (Build 2933):** `hand_tool_check` HAND-TOOL OK, fails=0. Durchschein-Pixel **1741 → 0** (60 Bilder), Klingendicke 3,75 → **4,87 cm**, Kopfvolumen **+31 %**, Bildzeit je Axt **+0,2 %**, Formstufe wirkt (38,2 % der Axtpixel anders).
 
 Dennis: "**Der Stil der Axt schimmert manchmal durch, der Axt-Kopf koennte etwas massiver.**"
 
@@ -12668,6 +12676,8 @@ Fackeln, Fackel hinter einer Wand):
 
 ## T363 — Punkte skalieren nicht mit der Weltgroesse (07.12.2026)
 
+**Ergebnis (Build 2932):** `poi_density_check` POI-DENSITY OK, 0 Fehler. 10-km-Welt **15 → 64** Punkte (je Typ 12, Ruinen 16), Karte beschriftet (64 Punkte), Nachzug in bestehende Welt ohne Gelaendeaenderung, `export_for_hub` **1441 → 286 ms** je Segment.
+
 Dennis in einer neu angelegten Hub-Welt (10 km): "**Ich finde bisher nur eine einzige Ruine, sonst
 nichts. Die Insel ist riesig und es scheint mir, es gibt darauf nicht mehr als auf der kleinen
 (Ruinen, Aussichtsturm usw.). Das findet man wirklich fast gar nicht, trotz langer Spielzeit.**"
@@ -12730,6 +12740,8 @@ Gegner und Pony-Herden bleiben Stueck fuer Stueck wie vorher (Bestand-Hash und G
 
 
 ## T364 — Bauleiste auch ausserhalb des Baumodus ausblenden (07.12.2026)
+
+**Ergebnis (Build 2934):** `hud_toggle_check` HUD-TOGGLE OK, fails=0. Normaler Modus **9 Knoepfe / 82.592 px → 0 / 0**, Zustand ueberlebt Neustart und Tod, Bauen per 1–9 weiter moeglich, F1-Eintrag vorhanden.
 
 Dennis: "**Die 9 Bau-Buttons unten koennen ja ausgeblendet werden - aber nur im Baumodus. Sie
 sollen auch im normalen Modus ausgeblendet werden koennen fuer besseres Spiel- und
