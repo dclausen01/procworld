@@ -18,7 +18,11 @@ const STEW := &"stew"
 const CAP := 3
 const SOURCES: Array[StringName] = [&"well", &"cistern"]   ## T190: Brunnen, Zisterne
 const SOURCE_R := 2.6        ## Reichweite am Brunnen/an der Zisterne (waagerecht)
-const LAKE_REACH := 2.8      ## so weit vor dem Spieler wird nach Seewasser gesucht
+const LAKE_REACH := 6.0      ## so weit vor dem Spieler wird nach Seewasser gesucht (T370: 2,8 reichte an flachen Ufern nicht)
+const LAKE_STEP := 0.4       ## Abstand der Suchpunkte
+const SEA_REACH := 6.0       ## T370: so nah muss das Meer (und Land) fuer den Hinweis sein
+const SEA_ABOVE := 3.0       ## ... und man hoechstens so weit ueber der Wasserlinie
+const SEA_TEXT := "Meerwasser ist salzig — trinkbares Wasser gibt es an Seen und Brunnen."
 const LAKE_MIN_DEPTH := 0.05
 const STEW_QUARTERS := 4     ## 1 Herz
 const STEW_S := 20.0
@@ -56,6 +60,8 @@ func _init() -> void:
 
 func _process(delta: float) -> void:
 	advance(delta)
+	if player != null and player.is_inside_tree():
+		tell_full()
 
 ## Zeit fortschreiben (Pruefstand: von Hand). Gibt die Zahl der Brunnen zurueck, die gerade nachgefuellt wurden.
 func advance(dt: float) -> int:
@@ -118,7 +124,7 @@ func source_near(p: Vector3) -> int:
 				best = int(pc["uid"])
 	return best
 
-## Seepunkt vor dem Spieler (Blickrichtung waagerecht, Faecher +-40 Grad, 1,2..2,8 m); Vector3.INF wenn keiner.
+## Seepunkt vor dem Spieler (Blickrichtung waagerecht, Faecher +-40 Grad, 1,2..LAKE_REACH m); Vector3.INF wenn keiner.
 func lake_point() -> Vector3:
 	if player == null or terrain == null:
 		return Vector3.INF
@@ -132,15 +138,48 @@ func lake_point() -> Vector3:
 			fwd = Vector2(cf.x, cf.z).normalized()
 	for deg: float in [0.0, 20.0, -20.0, 40.0, -40.0]:
 		var dir := fwd.rotated(deg_to_rad(deg))
-		for d: float in [1.2, 1.8, 2.4, LAKE_REACH]:
+		var d := 1.2
+		while d <= LAKE_REACH + 0.001:
 			var x := pp.x + dir.x * d
 			var z := pp.z + dir.y * d
 			if is_lake(x, z):
 				return Vector3(x, terrain.water_surface_at(x, z), z)
+			d += LAKE_STEP
 	return Vector3.INF
 
 func _busy() -> bool:
 	return player == null or int(player.get("riding")) >= 0 or int(player.get("riding_pony")) >= 0 or bool(player.get("gliding"))
+
+## T370: Hinweis ohne Taste an der Kueste ("" = keiner): knapp ueber dem Meer, Meerwasser UND Land in der Naehe (auf hoher See nichts).
+func sea_hint() -> String:
+	if _busy() or terrain == null:
+		return ""
+	var pp := player.global_position
+	var above := pp.y - terrain.water_level
+	if above > SEA_ABOVE or above < -2.0 or source_near(pp) >= 0 or lake_point() != Vector3.INF:
+		return ""
+	var sea := false
+	var land := terrain.height_at(pp.x, pp.z) > terrain.water_level
+	for k in 8:
+		var dir := Vector2.from_angle(k * TAU / 8.0)
+		for d: float in [1.5, 3.0, 4.5, SEA_REACH]:
+			var x := pp.x + dir.x * d
+			var z := pp.z + dir.y * d
+			var h := terrain.height_at(x, z)
+			if h > terrain.water_level:
+				land = true
+			elif h < terrain.water_level - LAKE_MIN_DEPTH and terrain.lake_id_at(x, z) < 0:
+				sea = true
+	return SEA_TEXT if sea and land else ""
+
+var _full_told := false   ## T370: "voll" nur einmal je Betreten der Reichweite
+
+## Voller Schlauch an See, Brunnen oder Zisterne: einmal sagen, warum kein Angebot kommt.
+func tell_full() -> void:
+	var here := not _busy() and inventory != null and (source_near(player.global_position) >= 0 or lake_point() != Vector3.INF)
+	if here and water() >= CAP and not _full_told:
+		_say("Wasserschlauch voll (%d/%d)" % [CAP, CAP])
+	_full_told = here and (_full_told or water() >= CAP)
 
 ## T171: E-Angebote (nur, wenn der Schlauch nicht voll ist).
 func offers() -> Array:
@@ -173,6 +212,7 @@ func fill(where: StringName = &"") -> String:
 		return _say("Der Wasserschlauch ist voll (%d/%d)" % [CAP, CAP])
 	var got := CAP - water()
 	inventory.items[WATER] = CAP
+	_full_told = true   # T370: gerade selbst gefuellt - nicht gleich noch "voll" melden
 	if where == &"lake" and terrain != null and terrain.lakes_frozen:
 		return _say("Loch ins Eis gehackt: %d Wasser geschoepft (%d/%d)" % [got, CAP, CAP])
 	return _say("%d Wasser geschoepft (%d/%d)" % [got, CAP, CAP])
