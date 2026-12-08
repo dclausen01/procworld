@@ -11918,7 +11918,7 @@ Sonnenschatten am Tag voll; je Halm fest -10 % oder +10 % Albedo; Uniform `light
 | hellster Halm 22 Uhr / Winterschnee 12 Uhr | 0,079 / 1,000 | 0,079 / 1,000 |
 | Bildzeit neu/alt (2 Laeufe) | 1 | 1,022 / 1,027 |
 
-`tools/grass_day_check.sh` rc=0 (Teile `tag` und `rest`). Der alte Stand liegt im selben Lauf bei 1,77 und 5,1 %.
+`tools/grass_day_check.sh` rc=0 (Teile `tag` und `rest`), `tools/test.sh` TESTS OK. Der alte Stand liegt im selben Lauf bei 1,77 und 5,1 %.
 
 **Offen:**
 - `tools/grass_night_check.sh` ist **rot**: "Mittag 12 Uhr <= 3 Stufen gegen den Shader von 2921" misst **6,23**. Das ist die
