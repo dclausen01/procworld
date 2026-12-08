@@ -13407,3 +13407,105 @@ unten an der Sohle, oben sitzt es als Kante auf der Seeflaeche.)
 - Schwaerzen im Becken moeglich (Tiefe geprueft), Eis im Winter auch im Becken.
 - Bildzeit **<= +3 %**, `tools/test.sh` gruen, `waterfall_check`/`waterfall_inflow_check` bleiben
   gruen, Gegenprobe am Stand 2936 rot.
+
+
+## T382 — Tech-Tree ohne Fundstuecke erweitern: Erkenntnisse als zweite Waehrung (08.12.2026)
+
+Dennis: "**Das alles kann nicht mehr ueber gefundene Plaene gemacht werden, dazu brauchen wir ein
+anderes Erweiterungssystem fuer den Tech Tree.**"
+
+**Bestand:** Alles schaltet ueber **Fundstuecke/Plaene** frei (`Recipes.unlock {art: fundstueck, id: …}`,
+z. B. Werkbank → Zimmermannsplan → Kamin). Das funktioniert fuer die Grundstufe, aber nicht fuer
+eine Kette wie Korn → Muehle → Baeckerei: dafuer muesste man fuer jeden Schritt einen Plan im
+Boden verstecken, und der Fund ist dann nur noch ein Schluessel, keine Erkenntnis.
+
+**Soll — zwei Stufen, klar getrennt:**
+- **Fundstuecke bleiben** fuer die **Grundstufe** (Werkbank, Kamin, Zimmermannsplan usw.) —
+  bestehende Freischaltungen aendern sich **nicht**.
+- **Erkenntnisse** (neue Zaehlung) schalten **Fortgeschrittenes** frei. Sie entstehen aus **Tun**,
+  nicht aus Finden: je **erster** gelungener Handlung einmalig Punkte, z. B. erste Ernte eines
+  Rohstoffs, erster Bau eines Modultyps, erstes Gekochtes, erste Ueberfahrt, erster besiegter
+  Gegnertyp, erste Nacht draussen ueberlebt. Vorgabe: **1 Erkenntnis je Errungenschaft**, Stufen
+  bei **6 / 12 / 18 / 24**.
+- **Wissensbuch** (Taste `J`, wie in `docs/design-inventar-wissen.md` geplant): zeigt Stufe,
+  Fortschritt zur naechsten Stufe und **was als naechstes freigeschaltet wird** — keine Liste von
+  Geheimnissen, sondern „noch 2 Erkenntnisse bis Muehle".
+- **Rezeptzeile** nennt bei fehlender Freischaltung den Grund: „fehlt: Stufe 2 (Wissen)" oder
+  „fehlt: Zimmermannsplan" — nie nur „gesperrt".
+- Wanderer-Stufen aus der Designnotiz (Stufe III nur allein) bleiben davon getrennt; Erkenntnisse
+  sind die **Spielmechanik**, der Wanderer die **Belohnung**.
+- Koop: Erkenntnisse sind **lokal je Spieler** (jeder lernt fuer sich), nichts im Hub noetig.
+
+**Abnahme** `tools/knowledge_check.gd`:
+- Fortschritt: jede Errungenschaft zaehlt **einmal** (zweite Ernte desselben Rohstoffs zaehlt nicht);
+  Stufen bei 6/12/18/24 exakt; Anzeige im Wissensbuch stimmt mit der Zaehlung.
+- Freischaltung: ein Rezept der Stufe 2 ist vorher gesperrt **mit Grund** und nachher baubar;
+  Stufe 1 (Fundstuecke) unveraendert (Stichprobe Werkbank/Kamin).
+- Persistenz: Erkenntnisse ueberleben Neustart und Tod; Spielstand aelterer Version ohne Feld
+  startet mit 0 und ohne Absturz.
+- Kein stilles Freischalten: neues Rezept erscheint erst nach dem Stufenaufstieg (Pruefung ueber
+  die Rezeptliste vor/nach).
+- `tools/test.sh` gruen, Bildzeit **+-0 %** (reine Daten), Gegenprobe am Stand 2936 rot.
+
+## T383 — Kette Korn → Muehle → Baeckerei → Brot (ganz am Ende) (08.12.2026)
+
+Dennis: "**Korn pflanzen → ernten → Muehle bauen (Windmuehle auf windigem Huegel oder Wassermuehle
+am Fluss) → Baeckerei zum Brot backen.**"
+
+**Abhaengigkeiten:** T382 (Erkenntnisse, sonst keine Freischaltung), T380 (Fluss fuer Wassermuehle),
+T372/T373 (Feuer/Topf-Muster als Vorbild fuer „Verarbeiten an einem Ort").
+
+**Soll:**
+- **Korn**: Feld auf flachem Boden (max. 20 Grad), Saatgut aus Gras/Blumen, **waechst in
+  2 Spieltagen** (Vorgabe), Ertrag **3–5 Korn** je Feld; im Winter **kein** Wachstum (Ernte erst
+  im Fruehjahr) — das ist der Grund, im Herbst Vorraete zu haben.
+- **Muehle**: **Windmuehle** nur auf Huegeln mit Windstaerke **>= 0,45** (Messung aus `Weather`),
+  **Wassermuehle** nur am Fluss (T380) in **<= 4 m** zum Wasser. Beide mahlen Korn zu **Mehl**
+  (1 Korn -> 1 Mehl, 20 s je Sack), nur bei Wind bzw. fliessendem Wasser; Flaute/Frost stoppt.
+- **Baeckerei**: Ofen (Stein + Lehm), backt **Brot** (Mehl 2 + Wasser 1 -> Brot 2, 30 s), braucht
+  Feuer; Brot ist **haltbar** (kein Verfall) und traegt weiter als Eintopf (siehe T384).
+- Alles **nach dem Muster der tragbaren Objekte** (CLAUDE.md): Muehle und Ofen sind **Module**
+  (unbeweglich), Korn/Mehl/Brot sind **Gueter**.
+- Freischaltung ueber T382: Korn Stufe 1, Muehle Stufe 2, Baeckerei Stufe 3.
+
+**Abnahme** `tools/bread_chain_check.gd`:
+- Feld: Aussaat, Wachstum ueber 2 Spieltage (Zeitraffer im Pruefstand), Ertrag 3–5; Winter ohne
+  Wachstum, kein Ertrag.
+- Windmuehle: auf Huegel mit Wind 0,5 mahlt (1 Korn -> 1 Mehl in 20 s +-2 s); bei Wind 0,1 steht
+  sie (keine Ausgabe, Meldung). Wassermuehle: am Fluss in 3 m mahlt; ohne Wasser steht sie.
+- Baeckerei: Mehl 2 + Wasser 1 -> Brot 2 in 30 s +-3 s; ohne Feuer keine Ausgabe, mit Meldung.
+- Kette komplett: 10 Korn -> 10 Mehl -> 10 Brot ohne Verlust (Zaehlung).
+- Freischaltung: ohne Stufe 2 ist die Muehle gesperrt **mit Grund**; nach Aufstieg baubar.
+- `tools/test.sh` gruen, Segment-/Bildzeit **<= +5 %**, Gegenprobe am Stand 2936 rot.
+
+## T384 — Warum backen? Saettigung statt Hunger (Entscheidung + Bau) (08.12.2026)
+
+Dennis: "**Und warum sollten wir Brot backen oder irgendwas anderes? Noch gibt es keinen Hunger
+und so.**"
+
+**Entscheidung (Vorschlag, von Dennis zu bestaetigen):** **Kein Hungerbalken.** Der Grund zu kochen
+und zu backen ist **Leistungsfaehigkeit und Vorrat**, nicht Ueberlebensdruck — Hunger als Strafe
+passt nicht zu einem Erkundungsspiel, und er wuerde die schoenen Momente (Sonnenuntergang, Hoehle,
+Fluss) in Verwaltung verwandeln.
+
+**Soll:**
+- **Saettigung** ist ein **Buff**, kein Balken: Nach einer Mahlzeit (Eintopf, Brot) fuer
+  **10 min Spielzeit**: Ausdauer regeneration **+25 %**, Kletter-/Sprintausdauer **+30 %**,
+  Kaeltegrenze **+10 m** (man kann hoeher/kalter), Heilung **+1/4 Herz ueber 20 s** (wie heute beim
+  Eintopf).
+- **Brot** haelt **laenger und weiter**: Buff **20 min** statt 10, wirkt **auch im Koop fuer alle
+  in 6 m** (geteilte Mahlzeit — sozialer Grund zu backen), Eintopf bleibt der starke Einzelbuff.
+- **Anzeige dezent**: kleines Symbol mit Restzeit, kein Balken, keine Warnungen.
+- **Kein Verfall** von Lebensmitteln (sonst wird Vorrat zur Pflicht), aber **Mengen begrenzt** durch
+  Zutaten und Zeit (Feld, Muehle, Ofen).
+- **Winter begruendet Vorrat**: Felder tragen nicht, also im Herbst backen — der Kreislauf hat einen
+  echten Grund, ohne dass jemand hungert.
+
+**Abnahme** `tools/food_buff_check.gd`:
+- Eintopf: Buff 10 min +-10 s, Ausdauer +25 % +-3 %, Kaeltegrenze +10 m +-1 m, Heilung wie heute.
+- Brot: 20 min +-20 s, wirkt auf Mitspieler in 6 m (Koop-Test, beide bekommen Buff), ausserhalb
+  6 m nicht.
+- Kein Hunger: 30 min Spielzeit ohne Essen → **keine** Meldung, keine Einbusse (Gegenprobe wie
+  T191: Herzen, Tempo, Sprunghoehe unveraendert).
+- Symbol mit Restzeit im HUD, verschwindet beim Ablauf; kein Balken, keine Warnungen.
+- `tools/test.sh` gruen, Bildzeit **<= +2 %**, Gegenprobe am Stand 2936 rot.
