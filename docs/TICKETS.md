@@ -12466,6 +12466,37 @@ Hand/den Arm schneidet (Ansichtsmodell im Nahbereich).
 - Formstufe wirkt (Vergleich Stufe 1/2, Bildabweichung >= 5 %).
 - Bildzeit + **<= 2 %**, `tools/test.sh` gruen, Gegenprobe am Stand 2927 rot.
 
+**Ist-Werte (08.12.2026, Stand 2932):** Klingendicke **3,75 cm** (die 2,2 cm waren schon erfuellt), Kopfvolumen 1081 cm3,
+Kopf in Ruhe 15664 Pixel (1280x720), **1741 Durchschein-Pixel** in 60 Bildern (schlimmstes 207). Ursache: Stiel und Klinge waren
+beide genau 5 cm breit, die Seitenflaechen lagen deckungsgleich (Versatz 0,0 mm).
+
+### T357 — erledigt (08.12.2026, noch nicht gepusht)
+
+Neuer Kopf aus Klinge (Keil, Schneide nach vorn), Auge, Nacken, Bund. In Ruhe 46 Grad um den Stiel gedreht (Profil sichtbar),
+bis zum Treffpunkt dreht die Schneide in die Hiebebene. Formstufe der Kreaturen: 0 eckig, 1 Fasen, 2 rund (F1 > Grafik, sofort).
+
+| Messwert | Stand 2932 | jetzt |
+|---|---|---|
+| Klingendicke (Mitte) | 3,75 cm | 4,87 cm (+30 %) |
+| Kopfvolumen (Stufe 0/1/2) | 1081 cm3 | +39 / +31 / +28 % |
+| Durchschein-Pixel, 10 Winkel x 6 Phasen | 1741 | 0 |
+| kleinster Flaechenversatz | 0,0 mm | 3,7 mm |
+| Kopf in Ruhe, Bildflaeche | 15664 px | 17365 px (+11 %) |
+| Axt gesamt, Anteil am Bild (Hieb) | 2,8 % | 2,7 % |
+| Formstufe 1 gegen 2 | 0 % | 38 % der Axtpixel |
+| Bildzeit je Axt (aus 40 Kopien) | 1,0 | 1,0013 |
+
+`tools/hand_tool_check.sh` rc=0, `tools/hand_check.sh` rc=0, `tools/hand_wall_check.sh` rc=0, `tools/test.sh` TESTS OK.
+Gegenprobe am Stand 2932: 6 FAIL. Bilder: `docs/bilder/t357/` (Vergleich: oben alt, unten neu).
+
+**Anmerkungen:**
+- Zusaetzlich zur Abnahme geprueft: der Kopf muss am Bildschirm groesser sein (>= +10 %). Ohne Drehung waere er trotz
+  +31 % Volumen kleiner erschienen (13117 px), weil man von hinten auf den Nacken schaute.
+- Hand und Arm gibt es im Ansichtsmodell nicht; geprueft sind Nahebene (naechster Punkt 0,37 m) und Boden.
+- Nicht angefasst, gilt vorher wie nachher: ueber Wasser hat jede Silhouette davor einen hellen 1-px-Saum
+  (Schaum-Berechnung in `shaders/water.gdshader` zusammen mit der Kantenglaettung).
+
+
 ## T358 — Mehr Gegner in der Welt (07.12.2026)
 
 Dennis: "**...und wir koennten auch sicherlich mehr Gegner insgesamt gebrauchen.**"
