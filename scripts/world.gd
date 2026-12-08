@@ -127,6 +127,7 @@ func _ready() -> void:
 			seg_seed = segments.cur_seed()
 			start_cfg = config.duplicate()
 			start_cfg.world_seed = seg_seed
+	gegner_alt = _old_density_segments(pending_save)   # T358: bestehende Welten behalten ihre Gegner
 	_build_segment(start_cfg)
 	pois = Pois.new()
 	pois.name = "Pois"
@@ -356,7 +357,9 @@ func _make_creatures() -> void:
 	creatures.generate_runners(seg_seed, terrain.find_spawn())   # T150: Steinlaeufer an Felshaengen
 	creatures.generate_guards(seg_seed)   # T151: Ruinenwaechter an den Fundstellen (nicht an der Tutorial-Ruine)
 	creatures.generate_beasts(seg_seed, terrain.find_spawn())   # T153: Schattenwoelfe und Bergriesen in den aeusseren Ringen
+	creatures.generate_extra(seg_seed, terrain.find_spawn())   # T358: mehr Gegner
 	creatures.assign_variants(seg_seed, terrain.find_spawn())   # T154: Farbvarianten A..D nach Entfernung
+	creatures.use_extras(not gegner_alt.has(segments.cur_key()))
 
 func _make_wildlife() -> void:
 	wildlife = Wildlife.new()   # T58: Rehe und Hasen
@@ -501,7 +504,9 @@ func segment_prebuild_job(cfg: WorldConfig, seg_key := "0_0") -> Dictionary:
 	cr.generate_runners(cfg.world_seed, spawn)
 	cr.generate_guards(cfg.world_seed)
 	cr.generate_beasts(cfg.world_seed, spawn)
+	cr.generate_extra(cfg.world_seed, spawn)
 	cr.assign_variants(cfg.world_seed, spawn)
+	cr.use_extras(not gegner_alt.has(seg_key))
 	return {"cfg": cfg, "terrain": f, "lakes": lakes, "ruins": ru, "veg": veg, "flowers": fl, "creatures": cr,
 		"summit": SummitSecret.pick_pair(f, spawn), "ms": (Time.get_ticks_usec() - t0) / 1000.0}
 
@@ -1268,7 +1273,22 @@ func save_dict() -> Dictionary:
 		d["waystone"] = waystone.to_dict()   # T187: Bindung und Abklingzeit
 	if vitals != null:
 		d["heal"] = vitals.to_dict()   # T191: laufender Eintopf (Wasser, Leder, Lehm, Roestflachs, Eintopf stehen im Inventar)
+	d["gegner_alt"] = gegner_alt   # T358
 	return d
+
+## T358: Segmente mit der alten Gegnerdichte. Neue Welt: keine. Spielstand von vor T358 (ohne Feld): die Heimat und alle schon bekannten Archipele;
+## nie besuchte bekommen die neue Dichte.
+func _old_density_segments(d: Dictionary) -> Array:
+	if d.is_empty():
+		return []
+	if d.get("gegner_alt") is Array:
+		return d["gegner_alt"]
+	var out := ["0_0"]
+	var sg: Array = d.get("segment", [0, 0])
+	for k in [Segments.key_of(Vector2i(int(sg[0]), int(sg[1])))] + (d.get("segments", {}) as Dictionary).keys():
+		if not out.has(k):
+			out.append(k)
+	return out
 
 ## Speichert den Spielstand. Gibt true bei Erfolg zurueck. Mit Welt-Verbindung (T108) wird danach
 ## hochgeladen (ohne zu warten); `upload=false` (Autosave) verlaengert nur die Sperre.
@@ -1369,6 +1389,7 @@ var map_view: MapView
 var minimap: Minimap   ## T172
 var segments: Segments   ## T174
 var seg_seed := 0        ## T174: Seed des geladenen Segments (Heimat: config.world_seed)
+var gegner_alt: Array = []   ## T358: Segmentschluessel mit der Gegnerdichte von vor T358 (steht im Spielstand)
 var _lake_mat: ShaderMaterial
 var _seg_boat := {}      ## T174: Boot, in dem der Spieler beim Wechsel sitzt (faehrt mit)
 var _seg_note_t := 0.0
@@ -1725,10 +1746,12 @@ func _apply_hub_creatures(d: Dictionary) -> void:
 		return
 	var c: Variant = d.get("creatures")
 	if c == null:
+		creatures.use_extras(true)   # T358: der Hub kennt das Segment noch nicht - neu
 		hub.send({"t": "creature_init", "list": creatures.export_for_hub(), "seg": _seg_arr()})   # T188a: fuer dieses Segment
 		creatures.hub_mode = false   # bis der Hub den Stand bestaetigt (creatures full)
 	else:
 		creatures.hub_mode = true
+		creatures.match_density(d.get("roster", []) if d.get("roster") is Array else [])   # T358
 		creatures.apply_hub(c, true, d.get("roster", []) if d.get("roster") is Array else [])   # T234: Zuordnung ueber Art + Heimat
 		# T234: der Hub gleicht seine Liste mit der des Clients ab (Spielstand-Liste: er uebernimmt unsere; schon bestaetigte: Meldung und Hub-Stand)
 		hub.send({"t": "creature_init", "list": creatures.export_for_hub(), "seg": _seg_arr()})

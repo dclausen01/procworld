@@ -546,6 +546,204 @@ func generate_runners(seed_v: int, start: Vector2, count: int = 4) -> int:
 	_rebuild()
 	return chosen.size()
 
+## T358: mehr Gegner. Zusaetze haengen HINTEN an der bisherigen Liste (Indizes, Varianten und Orte der alten bleiben), je Segment abschaltbar
+## (bestehende Welten, siehe World.gegner_alt). Tags EXTRA_X mehr, nachts weitere NIGHT_X obendrauf (nur dann da), nie mehr als SEG_MAX_CREATURES.
+const EXTRA_X := 0.6
+const NIGHT_X := 0.25
+const SEG_MAX_CREATURES := 48     ## gleich creature_sim.MAX_CREATURES (Hub)
+const EXTRA_KINDS := [&"", &"runner", &"wolf"]   ## Waechter und Riesen werden nicht vermehrt
+const EXTRA_SPAWN_MIN := 80.0     ## Heimat so weit vom Start (kein Revier reicht in die 25 m um den Start)
+const EXTRA_REACH := 1800.0       ## ... und hoechstens so weit (in der 10-km-Welt sonst nie zu treffen)
+const EXTRA_GAP := 30.0
+const NEAR_SHARE := 0.7           ## Anteil "nahe Weg oder Kueste" ueber alle Kreaturen des Segments
+const COAST_R := 60.0             ## Kueste: Wasser in so vielen Metern
+const ROUTE_R := 40.0             ## Weg: so nah an der Luftlinie Start - Ruine (Wege als Bauwerk gibt es nicht)
+## T358: hoechstens CROWD_MAX Gegner gehen im Umkreis CROWD_R auf denselben Spieler los (Koop: +1 je weiterem Spieler, nie mehr als CROWD_COOP_MAX);
+## die ueberzaehligen halten Abstand, bis ein Platz frei wird.
+const CROWD_R := 15.0
+const CROWD_MAX := 3
+const CROWD_COOP_MAX := 4
+const CROWD_BACK := 3.0           ## m/s beim Zurueckweichen
+var _extras: Array[Dictionary] = []   ## die Zusaetze dieses Segments (auch wenn abgeschaltet)
+
+## Nahe Weg (Luftlinie Start - Ruine) oder Kueste?
+static func near_way_or_coast(f: HeightField, ru: Ruins, start: Vector2, p: Vector2) -> bool:
+	if ru != null:
+		for site in ru.sites:
+			if Geometry2D.get_closest_point_to_segment(p, start, Vector2(site["pos"].x, site["pos"].z)).distance_to(p) <= ROUTE_R:
+				return true
+	var d := 10.0
+	while d <= COAST_R:
+		for k in 16:
+			var q := p + Vector2.from_angle(k * TAU / 16.0) * d
+			if f.above_water_at(q.x, q.y) < 0.0:
+				return true
+		d += 10.0
+	return false
+
+## Zusaetze erzeugen (nach generate_beasts, vor assign_variants). Gibt ihre Zahl zurueck.
+func generate_extra(seed_v: int, start: Vector2) -> int:
+	_extras.clear()
+	var base := list.size()
+	if base == 0:
+		return 0
+	var day := mini(roundi(base * (1.0 + EXTRA_X)), SEG_MAX_CREATURES)
+	var night_total := mini(roundi(day * (1.0 + NIGHT_X)), SEG_MAX_CREATURES)
+	# Arten der Tages-Zusaetze im Verhaeltnis des Bestands (je Inseltyp: wo keine Woelfe leben, kommen keine dazu)
+	var have := {}
+	var sum := 0
+	for cr in list:
+		var k := kind_of(cr)
+		if k in EXTRA_KINDS:
+			have[k] = int(have.get(k, 0)) + 1
+			sum += 1
+	var kinds: Array[StringName] = []
+	var want := maxi(day - base, 0)
+	var acc := {}
+	for n in want:
+		var best := &""
+		var best_lack := -1e9
+		for k: StringName in have:
+			var lack: float = float(have[k]) / sum * (n + 1) - int(acc.get(k, 0))
+			if lack > best_lack:
+				best_lack = lack
+				best = k
+		acc[best] = int(acc.get(best, 0)) + 1
+		kinds.append(best)
+	var old_near := 0
+	for cr in list:
+		old_near += int(near_way_or_coast(terrain, ruins, start, Vector2(cr["home"].x, cr["home"].z)))
+	var near_day := clampi(roundi(NEAR_SHARE * day) - old_near, 0, want)
+	var plan := []   # [Art, nahe?, nur nachts?]
+	for n in want:   # gleichmaessig gemischt (nicht erst alle nahen)
+		plan.append([kinds[n], (n + 1) * near_day / maxi(want, 1) > n * near_day / maxi(want, 1), false])
+	var nights := night_total - day
+	var near_night := roundi(NEAR_SHARE * nights)
+	for n in nights:
+		plan.append([&"", n < near_night, true])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_v, 358])
+	var half: float = terrain.config.size_m * 0.5
+	var reach: float = minf(EXTRA_REACH, half * 1.4)
+	var sites: Array = ruins.all_sites() if ruins != null else []
+	var homes: Array[Vector2] = []
+	for cr in list:
+		homes.append(Vector2(cr["home"].x, cr["home"].z))
+	for e: Array in plan:
+		var kind: StringName = e[0]
+		var found := false
+		var p := Vector2.ZERO
+		for t in 1500:
+			if t == 600:
+				kind = &""   # kein passender Hang / kein Platz im Wolfsring: dann eine Nachtkreatur
+			var r := sqrt(rng.randf()) * reach
+			if kind == &"wolf":   # Woelfe bleiben in ihrem Ring (T153)
+				var band: Array = bands["wolf"]
+				r = sqrt(lerpf(band[0] * band[0], band[1] * band[1], rng.randf()))
+			p = start + Vector2.from_angle(rng.randf() * TAU) * r
+			if absf(p.x) > half - 20.0 or absf(p.y) > half - 20.0 or p.distance_to(start) < EXTRA_SPAWN_MIN:
+				continue
+			if terrain.above_water_at(p.x, p.y) < 2.0:
+				continue
+			var slope := slope_deg(terrain, p.x, p.y)
+			if (kind == &"runner" and (slope < R_HABITAT_DEG + 2.0 or slope > 38.0)) or (kind != &"runner" and slope > 30.0):
+				continue
+			var gap: float = EXTRA_GAP if t < 900 else 12.0
+			if homes.any(func(h): return h.distance_to(p) < gap):
+				continue
+			if sites.any(func(s): return Vector2(s["pos"].x, s["pos"].z).distance_to(p) < (40.0 if kind == &"wolf" else 20.0)):
+				continue
+			if t < 900 and near_way_or_coast(terrain, ruins, start, p) != e[1]:   # die Verteilung weicht zuletzt, die Zahl nicht
+				continue
+			found = true
+			break
+		if not found:
+			continue
+		homes.append(p)
+		var home := Vector3(p.x, terrain.height_at(p.x, p.y), p.y)
+		var r2 := RandomNumberGenerator.new()
+		r2.seed = hash([seed_v, 358, _extras.size()])
+		var cr := {"home": home, "pos": home, "yaw": r2.randf() * TAU, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": HP, "rng": r2, "respawn": 0.0, "moved": 0.0,
+			"flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0, "extra": true}
+		if kind != &"":
+			cr["kind"] = kind
+			cr["hp"] = base_hp(kind)
+			if kind == &"runner":
+				cr.merge({"flat_t": 0.0, "lx": 0.0, "lz": 0.0, "jx": 0.0, "jz": 0.0})
+			else:
+				cr["scent"] = -1.0
+		if e[2]:
+			cr["nacht"] = true
+		_extras.append(cr)
+		list.append(cr)
+	_rebuild()
+	return _extras.size()
+
+## Zusaetze an- oder abhaengen (bestehende Welten: ab; Hub-Liste ohne Zusaetze: ab).
+func use_extras(on: bool) -> void:
+	var has: bool = not list.is_empty() and list.back().get("extra", false)
+	if on == has or _extras.is_empty():
+		return
+	if on:
+		list.append_array(_extras)
+	else:
+		list.resize(list.size() - _extras.size())
+	_rebuild()
+
+## Hat die Liste des Hubs [Art, Heimat x, z] die Zusaetze? (Sie ist massgeblich: ein Segment von vor T358 bekommt keine.)
+func match_density(roster: Array) -> void:
+	if roster.is_empty():
+		return
+	for r in roster:
+		if not (r is Array and r.size() >= 3):
+			continue
+		for cr in _extras:
+			if str(r[0]) == hub_kind(cr) and Vector2(float(r[1]) - cr["home"].x, float(r[2]) - cr["home"].z).length() <= ROSTER_R:
+				use_extras(true)
+				return
+	use_extras(false)
+
+## Gleichzeitig aktiv = greift an oder jagt, ohne zu warten (wie T313: Wartende zaehlen nicht).
+static func _engaged(cr: Dictionary) -> bool:
+	if cr.get("crowd", false) or cr["state"] in [&"dead", &"hidden", &"dormant", &"stun"]:
+		return false
+	return cr["atk"] != &"" or (cr["state"] == &"chase" and cr.get("role", &"") != &"wait")
+
+## Ein Ueberzaehliger: kein Angriff, weicht aus dem Umkreis zurueck. Der Zustand bleibt (er wartet im Rudel mit).
+func _hold_off(cr: Dictionary, dt: float, to_pl: Vector2) -> void:
+	cr["atk"] = &""
+	if to_pl.length() < CROWD_R + 1.0:
+		var ang := atan2(-to_pl.y, -to_pl.x)
+		cr["yaw"] = ang + PI   # Blick bleibt beim Spieler
+		var yaw: float = cr["yaw"]
+		_walk(cr, ang, CROWD_BACK * dt)
+		cr["yaw"] = yaw
+
+## Nach dem Schritt: wer ueber der Grenze ist, wird zurueckgenommen (wer schon dran war oder getroffen wurde, bleibt dran); freie Plaetze gehen an die
+## naechsten Wartenden. Gleiche Regel wie creature_sim._crowd_limit (Hub), hier fuer einen Spieler.
+func _crowd_limit(ppos: Vector3) -> void:
+	if not is_finite(ppos.x):
+		return
+	var dist := func(cr: Dictionary) -> float: return Vector2(cr["pos"].x - ppos.x, cr["pos"].z - ppos.z).length()
+	var near := list.filter(func(cr): return _engaged(cr) and dist.call(cr) <= CROWD_R)
+	near.sort_custom(func(a, b): return a.get("front", false) if a.get("front", false) != b.get("front", false) else dist.call(a) < dist.call(b))
+	for i in near.size():
+		var cr: Dictionary = near[i]
+		cr["front"] = i < CROWD_MAX
+		if i >= CROWD_MAX:
+			cr["crowd"] = true
+			cr["atk"] = &""
+	var used := mini(near.size(), CROWD_MAX)
+	var waiting := list.filter(func(cr): return cr.get("crowd", false))
+	waiting.sort_custom(func(a, b): return dist.call(a) < dist.call(b))
+	for cr: Dictionary in waiting:
+		var d: float = dist.call(cr)
+		if cr["state"] in [&"dead", &"hidden"] or d > 2.0 * CROWD_R:
+			cr.erase("crowd")
+		elif d > CROWD_R + 2.0 or used < CROWD_MAX:
+			used += int(d <= CROWD_R + 2.0)
+			cr.erase("crowd")
+
 ## T133: Daten fuer den Hub (creature_init): je Kreatur Heimat, Startpunkt, Blick und ein Begehbarkeitsraster (19 x 19 Zellen a 2 m um die Heimat: Land ueber Wasser,
 ## ebenes Gelaende, nicht in Ruinenmauern). Der Hub kennt kein Gelaende und bewegt die Kreaturen darauf.
 const GRID_N := 19
@@ -564,6 +762,8 @@ func export_for_hub() -> Array:
 			e["var"] = int(cr["var"])   # T154: Variante (der Hub rechnet die Leben damit)
 		if is_runner(cr):
 			e["kind"] = "runner"
+		if cr.get("nacht", false):
+			e["nacht"] = true   # T358: nur nachts da
 		if is_guard(cr):   # T151: Ruine und ob sie schon wach sind (der Hub speichert keine Kreaturen; nach seinem Neustart kommt der Stand von hier)
 			var g: Dictionary = guard_groups[cr["site"]]
 			e["kind"] = "guard"
@@ -978,11 +1178,21 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 			if cr["respawn"] <= 0.0:
 				_revive(cr)
 			continue
+		if cr.get("nacht", false):   # T358: nur nachts da (wie die Woelfe tags verborgen)
+			if not is_night:
+				_hide_wolf(cr)
+				continue
+			if cr["state"] == &"hidden":
+				cr["state"] = &"rest"
+				cr["t"] = 1.0
 		var pos: Vector3 = cr["pos"]
 		cr["cd"] = maxf(cr["cd"] - dt, 0.0)
 		var to_pl := Vector2(ppos.x - pos.x, ppos.z - pos.z)
 		var dist := to_pl.length() if is_finite(ppos.x) else 1e9
 		_regen(cr, dt)   # T312
+		if cr.get("crowd", false) and not (is_wolf(cr) and not is_night):
+			_hold_off(cr, dt, to_pl)   # T358
+			continue
 		_seek_check(cr)   # T312: im vorigen Schritt verloren -> zur letzten Sichtung
 		if _flee_step(cr, dt, ppos, dist, c_night):   # T312
 			continue
@@ -1073,6 +1283,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 			if not _walk(cr, cr["yaw"], sp * dt):
 				cr["yaw"] += 1.9
 	_sources = src_all
+	_crowd_limit(ppos)   # T358
 	_sync()
 	_update_bars(ppos)
 
@@ -1434,10 +1645,18 @@ func _packs_tick(ppos: Vector3) -> void:
 		var ms: Array = members[k]
 		if ms.size() < 2:
 			continue
-		ms.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+		var crowded := func(m: Array) -> bool: return list[int(m[1])].get("crowd", false)   # T358: Ueberzaehlige hinten
+		ms.sort_custom(func(a, b): return crowded.call(b) if crowded.call(a) != crowded.call(b) else (a[0] < b[0] or (a[0] == b[0] and a[1] < b[1])))
 		var idx: Array = []
+		var held: Array = []
 		for m in ms:
-			idx.append(int(m[1]))
+			(held if crowded.call(m) else idx).append(int(m[1]))
+		for j in held:
+			var hw: Dictionary = list[j]
+			hw["role"] = &"wait"
+			hw["slot"] = atan2(hw["pos"].z - ppos.z, hw["pos"].x - ppos.x)
+		if idx.is_empty():
+			continue
 		var g: Dictionary = packs.get(k, {"atk": -1, "next": -1.0, "n": 0})
 		var top := idx.slice(0, PACK_ACTIVE)
 		var why := "neu" if int(g["atk"]) < 0 else ("weg" if not (int(g["atk"]) in top) else ("treffer" if g.get("hit", false) else "zeit"))
@@ -1942,6 +2161,8 @@ func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: boo
 	if cr["state"] == &"retreat":   # T201: zieht sich zurueck - kein Ziel
 		deflected.emit(i)
 		return false
+	cr.erase("crowd")   # T358: wer angegriffen wird, ist dran (er wehrt sich, ein anderer weicht)
+	cr["front"] = true
 	if melee_dodge and is_runner(cr) and cr["atk"] != &"recover" and cr["state"] != &"stun" and (cr["rng"] as RandomNumberGenerator).randf() < R_DODGE:
 		dodged.emit(i)   # T150: ausgewichen (nur in Erholung oder benommen trifft jeder Hieb)
 		return false
@@ -2045,6 +2266,8 @@ func arrow_hit(i: int, damage: float, from: Vector3) -> StringName:
 	var cr := list[i]
 	if damage <= 0 or cr["state"] == &"dead" or cr["state"] == &"hidden":
 		return &""
+	cr.erase("crowd")   # T358
+	cr["front"] = true
 	if sees_shooter(cr, from) and _dodge_roll(cr) and _dodge_step(cr, from):
 		cr["dodges"] = int(cr.get("dodges", 0)) + 1
 		dodged.emit(i)

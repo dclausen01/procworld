@@ -48,6 +48,8 @@ func isle_of(cr: Dictionary) -> StringName:
 func count_kinds() -> Dictionary:
 	var c := {"night": 0, "runner": 0, "guard": 0, "wolf": 0, "giant": 0}
 	for cr in cs.list:
+		if cr.get("extra", false):
+			continue   # T358: T306 regelt den Bestand je Inseltyp, die Zusaetze zaehlt enemy_density_check
 		var k: StringName = Creatures.kind_of(cr)
 		c["night" if k == &"" else str(k)] += 1
 	return c
