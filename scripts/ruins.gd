@@ -646,6 +646,10 @@ func rain_cover_into(img: Image, origin: Vector2, cell: float) -> void:
 
 ## Sperrzonen fuer die Vegetation: je Ruine (Mitte x, Radius, Mitte z). Radius deckt Grundflaeche samt Truemmern (<= 7 m) plus Rand.
 const AVOID_R := 8.0
+## T371: Punkte, an die kein Binnensee reichen darf.
+func lake_avoid() -> Array:
+	return all_sites().map(func(s): return Vector2(s["pos"].x, s["pos"].z))
+
 func avoid_zones() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for s in all_sites():

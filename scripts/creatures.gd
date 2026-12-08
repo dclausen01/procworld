@@ -785,7 +785,7 @@ func _walk_grid(home: Vector3, runner: bool = false, n: int = GRID_N, wade: bool
 			var z := home.z + (float(cz) + 0.5 - n / 2.0) * GRID_CELL
 			var k := (cz + 1) * m + cx + 1
 			var h := hs[k]
-			var ok := wade or (h - terrain.water_level if terrain.lazy else terrain.above_water_at(x, z)) >= 0.5   # T153: der Riese geht durch Wasser
+			var ok := wade or ((h - terrain.water_level if terrain.lazy else terrain.above_water_at(x, z)) >= 0.5 and not terrain.in_big_lake(x, z))   # T153: der Riese geht durch Wasser
 			if ok:
 				for d: int in [1, -1, m, -m]:
 					if absf(hs[k + d] - h) > GRID_CELL * 1.0:
@@ -1049,7 +1049,7 @@ func _try_step(cr: Dictionary, to: Vector2, extra: float = 0.0) -> Vector2:
 		if absf(h - from.y) > maxf(d, 0.05) * 2.0 + 0.05:
 			return Vector2(INF, INF)
 		return p
-	if terrain.above_water_at(p.x, p.y) < 0.5 or absf(h - from.y) > maxf(d, 0.05) * 1.0 + 0.05:
+	if terrain.above_water_at(p.x, p.y) < 0.5 or absf(h - from.y) > maxf(d, 0.05) * 1.0 + 0.05 or (terrain.in_big_lake(p.x, p.y) and not terrain.in_big_lake(from.x, from.z)):
 		return Vector2(INF, INF)
 	return p
 

@@ -196,7 +196,7 @@ func _try_step(p: Dictionary, to: Vector2) -> Vector2:
 		q = Vector2(home.x, home.z) + off.normalized() * HOME_R
 	var h := terrain.height_at(q.x, q.y)
 	var d := Vector2(q.x - from.x, q.y - from.z).length()
-	if terrain.above_water_at(q.x, q.y) < 0.8 or absf(h - from.y) > maxf(d, 0.05) * STEP_SLOPE + 0.05:
+	if terrain.above_water_at(q.x, q.y) < 0.8 or absf(h - from.y) > maxf(d, 0.05) * STEP_SLOPE + 0.05 or (terrain.in_big_lake(q.x, q.y) and not terrain.in_big_lake(from.x, from.z)):
 		return Vector2(INF, INF)
 	return q
 
@@ -490,7 +490,7 @@ func _walk_grid(home: Vector3) -> String:
 			var z := home.z + (float(cz) + 0.5 - GRID_N / 2.0) * GRID_CELL
 			var k := (cz + 1) * m + cx + 1
 			var h := hs[k]
-			var ok := (h - terrain.water_level if terrain.lazy else terrain.above_water_at(x, z)) >= 0.8
+			var ok := (h - terrain.water_level if terrain.lazy else terrain.above_water_at(x, z)) >= 0.8 and not terrain.in_big_lake(x, z)
 			if ok:
 				for d: int in [1, -1, m, -m]:
 					if absf(hs[k + d] - h) > GRID_CELL * 1.0:

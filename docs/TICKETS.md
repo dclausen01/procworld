@@ -13028,3 +13028,31 @@ stand, ist das Meer, und Meerwasser ist bewusst nicht trinkbar.
 - Bestehender Spielstand: Module, Kreaturen und Seed unveraendert (Hash), Seen rein abgeleitet.
 - Bildzeit der Segmenterzeugung in der Grenze oben; `tools/test.sh` gruen; Gegenprobe am Stand
   2935 rot.
+
+
+## T371 erledigt (08.12.2026, noch nicht gepusht) — Grosse Welten haben Binnenseen
+
+Branch `t371-seen`. Kein Hub-Anteil (der Hub kennt kein Gelaende). Bilder: `docs/bilder/t371/`.
+
+**Wie:** Ein Flood ueber das ganze Segment ist nicht bezahlbar (schon das grobe 400er-Raster kostet 1,1-1,4 s).
+Senken werden auf dem groben Raster gesucht, `LakeMap.compute` laeuft unveraendert auf Ausschnitten von
+44 x 44 Zellen (162 m), vier gleichzeitig (`scripts/window_lakes.gd`). Die Seen entstehen **nach** den Ruinen.
+
+**Messwerte (9 Segmente, Seeds 514372588 / 1337 / 42):** 7-8 Seen je Segment (vorher 0), je 1-2 Wasserfaelle,
+naechster See 139-553 m vom Start (HuebscheWelt-Heimat 161 m), Seenrechnung 80-133 ms (Median aus 3).
+In der laufenden Welt Seenschritt samt Wassernetzen 131 / 139 / 140 / 166 ms. Ruinen und Kreaturen der Heimat
+bitgleich zu 2935, kleine Welt unveraendert (27 Seen). HuebscheWelt (Kopie des Hub-Standes, nur gelesen): 106
+Bauteile, keines im Wasser, naechster See 163 m; 0 von 48 Kreaturenheimaten im See.
+
+**Pruefungen:** `tools/lakes_big_world_check.sh` rc=0 (Gegenprobe Stand 2935: 38 von 40 Datenpunkten rot, nur die
+beiden Unveraendert-Vergleiche gruen; Welt-Teil rot mit 0 Seen). `test.sh`, `water_material`, `ice`,
+`waterfall welt`, `waterfall_inflow` (Bildzeit Median aus 3: 0,995; ein Lauf 1,035), `segments`, `crossing`,
+`world_load`, `snow_patch` rc=0. `save_load` "Laden unter 10 s" rot wie am Stand 2935 (24,3 s gegen 24,4 s).
+
+**Grenzen:**
+- Gesucht werden mindestens 6 (hoechstens 12) Seen, nicht jede Senke; ein Segment hat 100 km2, sie liegen weit auseinander.
+- Seen weichen Ruinen (30 m) und dem Start aus, **nicht Bauten der Spieler** (sonst haengt die Welt vom Spielstand
+  ab). Nur die HuebscheWelt ist nachgesehen.
+- Baeume, Gras und Steine verschwinden, wo jetzt Wasser steht. Tiere und Kreaturen gehen nicht hinein.
+- Koop: alle brauchen den neuen Build, ein alter Client sieht keine Seen.
+- Nicht gelaufen: `silhouette_check`, `segment_gap_check` (die Silhouetten rechnen keine Seen).
