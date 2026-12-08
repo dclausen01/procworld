@@ -13028,3 +13028,44 @@ stand, ist das Meer, und Meerwasser ist bewusst nicht trinkbar.
 - Bestehender Spielstand: Module, Kreaturen und Seed unveraendert (Hash), Seen rein abgeleitet.
 - Bildzeit der Segmenterzeugung in der Grenze oben; `tools/test.sh` gruen; Gegenprobe am Stand
   2935 rot.
+
+
+## T372 — Topf steht AUF dem Feuer, zeigt „voll" und nennt die naechsten Schritte (08.12.2026)
+
+Dennis nach dem ersten Kochen: "**Kann man den Topf ‚voll' zeigen, wenn er voll ist? Und schoener
+waere, der Topf steht auf dem Feuer, also darueber — die Hinweise sind gut.**"
+
+**Bestand (aus der Quelle):** Der Topf ist ein freies Modul (`data/recipes.gd`, `place: free`,
+`support: ground_or_stack`); gekocht wird, wenn ein Feuer **≤ 2,6 m** und ein Topf **≤ 2,4 m** in der
+Naehe ist (`cooking.gd: REACH 2.6`, `POT_REACH 2.4`). Der Topf steht also **neben** dem Feuer auf dem
+Boden, der Inhalt (0–3) ist im Spiel nicht zu sehen.
+
+**Soll:**
+1. **Topf setzt sich aufs Feuer**: Wer den Topf mit einem brennenden Kamin oder Lagerfeuer in
+   2,6 m aufstellt, setzt ihn **auf** das Feuer — Mittelpunkt hoechstens **0,15 m** neben der
+   Feuerachse, Unterkante des Topfes **0,10–0,25 m** ueber der Feueroberkante (dort, wo die Flamme
+   steht). Ohne Feuer in Reichweite: Meldung „Der Topf braucht ein Feuer" und **nicht** aufstellbar
+   (kein Topf, der sinnlos im Gras steht).
+2. **„Voll" ist sichtbar**: Bei 1–3 Eintopf zeigt der Topf einen **Fuellstand** — sichtbarer Inhalt
+   (Farbe des Eintopfs im Topf, steigend mit der Menge: 1/3 flach, 3/3 fast randvoll) und bei 3/3
+   zusaetzlich **Dampf** und das Label **„Topf voll (3/3)"** am Modul, wenn man davorsteht.
+3. **Hinweis am Topf** nennt den naechsten Schritt, in dieser Reihenfolge:
+   - leer, Feuer brennt: „Topf leer — Zutaten im Verarbeiten-Fenster (Wasser, Pilz, Honig)"
+   - kocht gerade: „Eintopf kocht (n s)"
+   - voll: „Topf voll (3/3) — E nimmt Eintopf heraus"
+   - Feuer aus: „Feuer ist aus — Topf steht bereit"
+   Der Hinweis ist Text am Modul, kein neuer Tastendruck.
+
+**Abnahme** `tools/pot_visual_check.gd` + Renderbilder (Topf leer, 1/3, 3/3, kochend):
+- Platzierung: mit Kamin/Lagerfeuer in 2,6 m → Versatz **≤ 0,15 m** zur Feuerachse, Hoehe
+  **0,10–0,25 m** ueber Feueroberkante (gemessen an der Modulposition); ohne Feuer abgelehnt mit
+  Meldung, Inventar unveraendert.
+- Anschluss: Topf schneidet nicht in die Feuergeometrie (0 Pixel Durchdringung im Bild von der
+  Seite), Flamme bleibt sichtbar (Anteil Flammenpixel im Bild >= 60 % des Werts ohne Topf).
+- Fuellstand: Bildflaeche des Inhalts steigt monoton 1/3 < 2/3 < 3/3 (je **>= 8 %** mehr Pixel);
+  bei 3/3 Dampf sichtbar (Pixel ueber dem Topf, **>= 100 px**); Label „Topf voll (3/3)" vorhanden.
+- Hinweise: alle vier Zustaende Wort fuer Wort geprueft, keiner erscheint im falschen Zustand.
+- Kochen funktioniert unveraendert (8 s, Zutaten, E nimmt heraus, Shift+E nimmt Topf mit Inhalt);
+  `stew_cooking_check`, `campfire_check`, `pot_check` bleiben gruen; `tools/test.sh` gruen.
+- Bildzeit **<= +3 %**, Gegenprobe am Stand 2935 rot (dort steht der Topf neben dem Feuer, kein
+  Fuellstand, kein Hinweis).
