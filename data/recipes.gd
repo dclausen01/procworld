@@ -370,6 +370,7 @@ const ALL := [
 	},
 	{
 		# Kamin: Stein, raucht (`smoke`), Licht wie die Fackel, waermt (`warms`: Radius m, Grad; unter Dach voll, im Freien halb).
+		"pot_seat": Vector3(0, 0.57, 0.08),   # T372: Topf-Unterkante 0,15 m ueber der Glut, etwas vor der Rueckwand
 		"id": &"fireplace", "name": "Kamin", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"stone": 6}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.50, 0.48, 0.46),
 		"boxes": [
@@ -389,6 +390,7 @@ const ALL := [
 		# T353: Lagerfeuer. Flach auf den Boden (keine Wand noetig), leuchtet und waermt wie der Kamin (gleiche Werte), raucht, brennt `burns` s
 		# (10 min Spielzeit) und verlischt dann zu Asche (Modul weg, kein Material zurueck). Regen loescht es nicht (Cooking.burning).
 		# Schiesspulver ist nur Zuender. Als Feuer zum Kochen zaehlt es wie der Kamin (Cooking.FIRE_IDS).
+		"pot_seat": Vector3(0, 0.60, 0),   # T372: Topf-Unterkante 0,15 m ueber der Flamme
 		"id": &"campfire", "name": "Lagerfeuer", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 3, &"gunpowder": 1}, "unlock": {"art": &"start"}, "color": Color(0.42, 0.40, 0.38),
 		"boxes": [
@@ -403,8 +405,9 @@ const ALL := [
 		"burns": 600.0,
 	},
 	{
-		# T353: Topf, am Feuer abgestellt (Gut "pot" aus dem Gepaeck). Der Eintopf kommt hinein (hoechstens Cooking.POT_CAP), Inhalt lokal beim
-		# Besitzer (Cooking.pots); E nimmt einen Eintopf heraus, Shift+E nimmt den Topf mit Inhalt wieder auf.
+		# T353/T373: Topf. Getragenes Gut wie Boot und Drache (Tab - Gepaeck - Auslegen), KEIN Eintrag im Baumenue ("carried"); er geht nur aufs
+		# Feuer ("on_fire", T372). Eintopf bis Cooking.POT_CAP, Inhalt lokal beim Besitzer; E nimmt Eintopf heraus, Shift+E nimmt den Topf auf.
+		"carried": true, "on_fire": true,
 		"id": &"pot", "name": "Topf", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"pot": 1}, "unlock": {"art": &"start"}, "color": Color(0.66, 0.42, 0.28),
 		"boxes": [
@@ -567,6 +570,10 @@ const HIDDEN: Array[Dictionary] = [
 		"light": {"c": Vector3(0, 0.72, 0.3), "energy": 1.4, "range": 9.0, "color": Color(1.0, 0.72, 0.38)},
 	},
 ]
+
+## T373: die Rezepte im Baumenue (Liste, Zahlentasten, Mausrad): ohne getragene Gueter.
+static func menu() -> Array[Dictionary]:
+	return list().filter(func(r: Dictionary) -> bool: return not r.get("carried", false))
 
 static func list() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []

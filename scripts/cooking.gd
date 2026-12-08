@@ -7,6 +7,9 @@ extends Node
 ## Schaden (Vitals.hit_taken), Feuer weg oder aus. Feuer aus = Kamin im Freien (kein Boden/Dach darueber, Builder.sheltered) bei Regen
 ## (Weather.rain >= WaterSkin.RAIN_MIN) - die bestehende Dach-Regel, keine neue. Jeder Spieler kocht lokal fuer sich (Inventar ist lokal):
 ## zwei Spieler am selben Kamin haben zwei unabhaengige Fortschritte.
+## T373: der Topf ist ein getragenes Gut wie Boot und Drache (Tab - Gepaeck - Auslegen, Shift+E nimmt ihn auf). Fuellstaende getragener Toepfe
+## stehen als Warteschlange in einer Zahl (QUEUE, Basis 4, niedrigste Stelle = naechster Topf), so reisen sie mit dem Inventar durch Spielstand und Hub.
+## T372: der Topf haengt auf dem Feuer und zeigt Fuellstand, Kochen (Dampf, Blubbern, Ring) und den naechsten Schritt (PotView).
 ## T353: Feuer ist auch das Lagerfeuer (brennt bis zum Verloeschen, Regen loescht es nicht). Ohne Topf am Feuer (Modul "Topf" hoechstens REACH vom
 ## Feuer) kein Eintopf: "Kochen braucht einen Topf am Feuer". Der fertige Eintopf kommt in den Topf (POT_CAP = 3); ein voller Topf lehnt ab (Meldung,
 ## nichts verbraucht). E am Topf nimmt einen Eintopf heraus, Shift+E nimmt den Topf auf (Gut "pot" zurueck, Inhalt in CARRIED); beim naechsten eigenen
@@ -16,7 +19,9 @@ extends Node
 const FIRE_IDS: Array[StringName] = [&"fireplace", &"campfire"]
 const POT_ID := &"pot"
 const POT_CAP := 3
-const CARRIED := &"pot_stew"   ## Eintopf in mitgetragenen Toepfen (Gepaeck-Zaehler ohne Anzeige)
+const CARRIED := &"pot_stew"   ## Altbestand vor T373: Summe des Eintopfs aller getragenen Toepfe
+const QUEUE := &"pot_queue"    ## T373: Fuellstand je getragenem Topf (Basis 4)
+const HINT_REACH := 4.0        ## T372: so nah steht man "davor"
 const POT_REACH := 2.4         ## Angebot am Topf (E / Shift+E)
 const REACH := 2.6
 const COOK_S := 8.0
@@ -40,6 +45,7 @@ func _init() -> void:
 func _ready() -> void:
 	if builder != null:
 		builder.piece_placed.connect(_on_placed)
+		builder.piece_taken.connect(_on_taken)
 	if vitals != null:
 		vitals.hit_taken.connect(func(_n: int):
 			if not active.is_empty():
@@ -67,12 +73,15 @@ func fire_near(p: Vector3) -> int:
 ## Brennt das Feuer? Ein Kamin im Freien geht bei Regen aus (unter Boden/Dach bleibt er an). T353: ein Lagerfeuer ("burns") brennt, solange
 ## Restbrennzeit da ist - Regen loescht es nicht.
 func burning(pc: Dictionary) -> bool:
+	return is_burning(pc, builder, weather)
+
+static func is_burning(pc: Dictionary, b: Builder, w: Node) -> bool:
 	if pc.is_empty():
 		return false
 	if Recipes.find(pc["id"]).has("burns"):
 		return float(pc.get("burn", 1.0)) > 0.0
-	var rain := float(weather.get("rain")) if weather != null else 0.0
-	return not (rain >= WaterSkin.RAIN_MIN and not builder.sheltered((pc["pos"] as Vector3) + Vector3(0, 0.1, 0)))
+	var rain := float(w.get("rain")) if w != null else 0.0
+	return not (rain >= WaterSkin.RAIN_MIN and not b.sheltered((pc["pos"] as Vector3) + Vector3(0, 0.1, 0)))
 
 ## Zustand fuer die Rezeptzeile im Tab-Fenster: {ok, reason}. Kalter Kamin bleibt waehlbar und meldet beim Start "Feuer ist aus".
 func state() -> Dictionary:
@@ -118,6 +127,40 @@ func abort(reason: String) -> String:
 
 func _process(delta: float) -> void:
 	advance(delta)
+	refresh_views()
+
+## T372: alle Toepfe zeigen ihren Zustand.
+func refresh_views() -> void:
+	if builder == null or player == null:
+		return
+	var pp := player.global_position
+	for pc: Dictionary in builder.pieces:
+		if StringName(pc["id"]) != POT_ID:
+			continue
+		var uid := int(pc["uid"])
+		var view := builder.pot_view(uid)
+		if view == null:
+			continue
+		var cooking := not active.is_empty() and int(active["pot"]) == uid
+		view.set_content(content(pc), cooking)
+		view.set_ring(progress() if cooking else -1.0)
+		var q: Vector3 = pc["pos"]
+		var near := Vector2(q.x - pp.x, q.z - pp.z).length() <= HINT_REACH and absf(q.y - pp.y) < 3.0
+		view.set_hint(pot_hint(pc) if near else "")
+
+## T372: naechster Schritt am Topf ("" bei 1/3 und 2/3 mit brennendem Feuer: dort sagt "E - Eintopf nehmen" genug).
+func pot_hint(pc: Dictionary) -> String:
+	if not active.is_empty() and int(active["pot"]) == int(pc["uid"]):
+		return "Eintopf kocht (%d s)" % ceili(float(active["left"]))
+	var n := content(pc)
+	if n >= POT_CAP:
+		return "Topf voll (%d/%d) — E nimmt Eintopf heraus" % [n, POT_CAP]
+	var f := fire_near(pc["pos"])
+	if f < 0 or not burning(builder.piece_by_uid(f)):
+		return "Feuer ist aus — Topf steht bereit"
+	if n == 0:
+		return "Topf leer — Zutaten im Verarbeiten-Fenster (Wasser, Pilz, Honig)"
+	return ""
 
 ## Zeit fortschreiben (Pruefstand: auch von Hand).
 func advance(dt: float) -> void:
@@ -191,13 +234,73 @@ func set_content(pc: Dictionary, n: int) -> void:
 	if builder.net_active:
 		_net_pots[_pot_key(pc)] = n
 
-## Eigenes Abstellen eines Topfes: mitgetragener Inhalt kommt wieder hinein (bis POT_CAP).
-func _on_placed(id: StringName, uid: int) -> void:
-	if id != POT_ID or not builder.last_place_mine or inventory.count(CARRIED) <= 0:
+# ------------------------------------------------------------------ T373: getragene Toepfe
+
+## Altbestand (Summe) einmal auf die getragenen Toepfe verteilen.
+func _migrate() -> void:
+	var left := inventory.count(CARRIED)
+	if left <= 0:
 		return
-	var n := mini(POT_CAP, inventory.count(CARRIED))
-	inventory.items[CARRIED] = inventory.count(CARRIED) - n
-	set_content(builder.piece_by_uid(uid), n)
+	var q := 0
+	var place := 1
+	while left > 0:
+		var n := mini(POT_CAP, left)
+		q += n * place
+		place *= 4
+		left -= n
+	inventory.items[QUEUE] = q
+	inventory.items.erase(CARRIED)
+
+## Fuellstand des Topfes, der als naechster ausgelegt wird.
+func next_fill() -> int:
+	_migrate()
+	return inventory.count(QUEUE) % 4
+
+## Fuellstaende aller getragenen Toepfe, naechster zuerst.
+func carried_fills() -> Array:
+	_migrate()
+	var out := []
+	var q := inventory.count(QUEUE)
+	for i in inventory.count(POT_ID):
+		out.append(q % 4)
+		q /= 4
+	return out
+
+func luggage_text() -> String:
+	var t := "Topf %d/%d" % [next_fill(), POT_CAP]
+	var n := inventory.count(POT_ID)
+	return t + " (%d im Gepaeck)" % n if n > 1 else t
+
+## Tab - Gepaeck - Auslegen: der erste Topf kommt auf das Feuer in Reichweite. false mit Meldung (nichts verbraucht).
+func place_carried() -> bool:
+	if builder == null or player == null or inventory.count(POT_ID) <= 0:
+		return false
+	if builder.place(POT_ID, player.global_position, 0) < 0:
+		_say(builder.message)
+		return false
+	return true
+
+## Eigenes Abstellen eines Topfes: der Inhalt des ersten getragenen Topfes steht jetzt im Modul.
+func _on_placed(id: StringName, uid: int) -> void:
+	if id != POT_ID or not builder.last_place_mine:
+		return
+	var n := next_fill()
+	inventory.items[QUEUE] = inventory.count(QUEUE) / 4
+	if n > 0:
+		set_content(builder.piece_by_uid(uid), n)
+	refresh_views()
+	_say("Topf steht auf dem Feuer (Shift+E nimmt ihn wieder auf)")   # am Hub erst mit dessen Bestaetigung
+
+## Abgebaut und ins Gepaeck zurueck (Shift+E, im Baumodus Rechtsklick; am Hub erst mit dessen Bestaetigung): Inhalt hinten anstellen.
+func _on_taken(pc: Dictionary) -> void:
+	if StringName(pc["id"]) != POT_ID:
+		return
+	_migrate()
+	var n := content(pc)
+	var slot := maxi(0, inventory.count(POT_ID) - 1)
+	if n > 0 and slot < 31:
+		inventory.items[QUEUE] = inventory.count(QUEUE) + n * (1 << (2 * slot))
+	_net_pots.erase(_pot_key(pc))
 
 ## Einen Eintopf aus dem Topf ins Gepaeck.
 func take_stew(uid: int) -> String:
@@ -215,13 +318,8 @@ func pick_up(uid: int) -> String:
 	if pc.is_empty():
 		return ""
 	var n := content(pc)
-	set_content(pc, 0)
 	if not builder.remove(uid):
-		set_content(pc, n)
 		return _say(builder.message if builder.message != "" else "Der Topf laesst sich nicht aufnehmen")
-	if n > 0:
-		inventory.add(CARRIED, n)
-	_net_pots.erase(_pot_key(pc))
 	return _say("Topf aufgenommen (%d Eintopf darin)" % n)
 
 ## Angebote am Topf fuer den Vermittler (E / Shift+E).

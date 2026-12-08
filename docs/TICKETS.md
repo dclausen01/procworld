@@ -13231,3 +13231,38 @@ das Boot. Bei 13-km-Segmenten und 9 m/s Segelgeschwindigkeit sind Ueberfahrten m
   endet, Meldung nennt den Grund, Boot wird nicht auf Grund gesetzt (Abstand zur Kueste **>= 8 m**).
 - F1-Hilfe nennt die Taste; Zustand ueberlebt keinen Neustart (Autopilot ist immer aus beim Laden).
 - `tools/test.sh` gruen, Bildzeit **<= +2 %**, Gegenprobe am Stand 2935 rot.
+
+
+## T373 erledigt (08.12.2026, noch nicht gepusht) — Topf tragen und auslegen
+
+Branch `t372-topf`. Der Topf ist ein getragenes Gut wie Boot und Drache: **kein Eintrag im Baumenue** (auch nicht auf
+den Zahlentasten), Zeile "Topf n/3" im Gepaeck mit Knopf **Auslegen**, aufnehmen mit **Shift+E**. Boot und Drache haben
+keine eigene Auslege-Taste (Tab - Gepaeck), also bekommt der Topf auch keine.
+
+- Mehrere Toepfe: Fuellstand je Topf (Warteschlange `pot_queue` im Inventar), der naechste wird ausgelegt, ein
+  aufgenommener stellt sich hinten an. Alte Staende (`pot_stew` = Summe) werden verlustfrei verteilt.
+- Am Hub zaehlt der Inhalt erst mit dessen Bestaetigung (vorher wurde er schon beim Tastendruck umgebucht).
+- Verschieben im Baumodus (F) ist fuer den Topf gesperrt; das Rezept bleibt in den Daten, Hub unveraendert.
+
+**Pruefung:** `tools/pot_carried_check.sh` rc=0 (Einzelspieler mit echtem Klick und Shift+E, dazu ein Lauf an einem
+Wegwerf-Hub). Gegenprobe 2936 rot (Topf im Baumenue, keine Gepaeckzeile, keine Meldung, nichts ausgelegt).
+`tests/run_tests.gd` (T37) und `recipe_visibility_check` erwarten den Topf nicht mehr im Menue.
+
+## T372 erledigt (08.12.2026, noch nicht gepusht) — Topf auf dem Feuer, Fuellstand, Kochen sichtbar
+
+- Sitz: Lagerfeuer Versatz 0,00 m, Kamin 0,08 m (sonst steckt er in der Rueckwand), Unterkante 0,15 m ueber der Flamme.
+  Ohne brennendes Feuer in 2,6 m "Der Topf braucht ein Feuer", nichts verbraucht; je Feuer ein Topf.
+- Der Topf haengt in einem Gestell neben der Flamme. Verlischt das Feuer, bleibt er dort haengen. Toepfe aus alten
+  Staenden bleiben am Boden, wo sie standen.
+- Inhalt in drei Hoehen, Dampf bei 3/3, beim Kochen dichterer Dampf, Blubbern und Ring; vier Hinweise am Topf (bis 4 m).
+  Bei 1/3 und 2/3 mit brennendem Feuer erscheint keiner der vier (das Ticket nennt dafuer keinen).
+- **Ticket-Widerspruch:** "ausserhalb des Kochens <= 30 px Dampf" und "bei 3/3 Dampf >= 100 px" - die 30 px gelten fuer
+  0/3 bis 2/3.
+
+**Messwerte** (`tools/pot_visual_check.sh` rc=0, 640x360, Pixelmessung auf neutraler Buehne ohne Meer und Gras):
+Flamme sichtbar 100 % von der Seite, 97 % aus Augenhoehe; Inhaltsflaeche 5370 / 9285 / 13399 px; Dampf 3/3 8602 px,
+kochend 9146 px, 0/3-2/3 0 px; Ring 25/50/75/99 % bei 2/4/6/7,9 s; Oberflaeche 7,1 % je Sekunde. Bildzeit am Kochplatz
+gegen 2936: Median der Paare 1,001 (Einzelpaare 0,95-1,05, llvmpipe). Bilder: `docs/bilder/t372/`.
+Gegenprobe 2936 rot (Versatz 1,00 m, Topf 0,42 m unter der Flammenoberkante, kein Fuellstand, kein Hinweis).
+`pot_check`, `stew_cooking_check`, `campfire_check`, `build_menu_toggle_check`, `test.sh` rc=0.
+Alt und unveraendert rot: `tab_layout_check` (936/1001 px), `cheat_sheet_check` (Kochmeldungen aus T352/T353).
