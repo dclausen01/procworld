@@ -12758,6 +12758,27 @@ Liste im Baumodus aus; `B` schaltet den Baumodus). Im normalen Modus bleibt die 
 - F1-Eintrag vorhanden, Text nennt die Taste.
 - Gegenprobe am Stand 2928: rot (im normalen Modus nicht ausblendbar).
 
+### T364 — erledigt (08.12.2026, noch nicht gepusht)
+
+`V` blendet die Leiste in jedem Modus aus; die Sichtbarkeit haengt nur noch an der Spieler-Einstellung `build_list_hidden`
+(vorher auch am Baumodus, `scripts/game_ui.gd`). Beim Ausblenden ausserhalb des Baumodus sagt eine kurze Meldung, wie man sie
+zurueckholt; unten bleibt sonst nichts stehen. Im Baumodus zeigt wie bei T245 eine schmale Zeile das gewaehlte Modul.
+
+| Messwert (1280x720) | Stand 2933 | jetzt |
+|---|---|---|
+| `V` im normalen Modus: Knoepfe / Leistenpixel | 9 / 82592 | 0 / 0 |
+| nach Baumodus an/aus, Inventar, Rezeptwahl, Tod, F1, Neustart | 9 Knoepfe | 0 / 0 |
+
+`tools/hud_toggle_check.sh` rc=0, Gegenprobe Stand 2933: 24 FAIL. `build_menu_toggle_check`, `cheat_sheet_check`,
+`help_menu_check` rc=0, `tools/test.sh` TESTS OK.
+
+**Aenderung gegenueber T245:** die Liste kommt beim Verlassen des Baumodus nicht mehr von selbst zurueck; zwei Erwartungen in
+`tools/build_menu_toggle_check.gd` sind entsprechend umgestellt. Wer bei T245 mit ausgeblendeter Liste gespielt hat, sieht die
+Leiste nun auch ausserhalb des Baumodus nicht, bis er `V` drueckt.
+
+**Nebenbei:** in der F1-Tafel fehlten seit T355 die beiden Meldungen zum Anstupsen des Ponys (`cheat_sheet_check` war am Stand
+2933 deshalb rot); ergaenzt.
+
 
 ## T365 — Wasserfall muss sichtbar aus einem ueberlaufenden See kommen (07.12.2026)
 

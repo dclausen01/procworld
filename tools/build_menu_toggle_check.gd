@@ -3,6 +3,7 @@ extends SceneTree
 ## T245: Bauliste (Hotbar) im Baumodus mit V aus- und einblenden, Baumodus bleibt; Wahl per 1-9 und Mausrad; Zustand ueber Neustart.
 ## Aufruf ueber tools/build_menu_toggle_check.sh: Phase "eins" (Bedienung, endet mit ausgeblendeter Liste), Phase "zwei" (neuer Prozess,
 ## gleiche Einstellungsdatei = Neustart). Alle Eingaben ueber Input.parse_input_event.
+## T364: die Liste kommt nicht mehr von selbst zurueck (B, B und ausserhalb des Baumodus bleibt sie aus); nur V holt sie.
 var fails := 0
 var w
 var hotbar_rect := Rect2i()
@@ -181,16 +182,15 @@ func phase_one() -> void:
 	print("METRIC t245 Mausrad: ab 3 vor -> %s, ab 1 zurueck -> %s (letzter freier Platz %s)" % [after_down, after_wrap, last_free])
 	check("Mausrad vor: von Platz 3 auf Platz 4 (%s)" % GameUi.slot_recipe(3)["id"], after_down == GameUi.slot_recipe(3)["id"], str(after_down))
 	check("Mausrad zurueck ab Platz 1: letzter freier Platz, kein gesperrter", after_wrap == last_free and last_free != &"", str(after_wrap))
-	# B, B: kein unsichtbarer Baumodus
+	# B, B: bleibt aus (T364), die Zeile unten zeigt den Baumodus
 	await key(KEY_B)
 	check("B: Baumodus aus", not w.builder.active, "")
 	await key(KEY_B)
 	var bb_px: int = await list_pixels()
 	print("METRIC t245 nach B, B: %d px" % bb_px)
-	check("B und erneut B: Liste sichtbar (>= 500 Pixel)", w.builder.active and bb_px >= 500, "%d" % bb_px)
+	check("B und erneut B: Liste bleibt aus, Zeile sichtbar (T364)", w.builder.active and bb_px == 0 and line_visible(), "%d" % bb_px)
 	await key(KEY_V)
-	await key(KEY_V)
-	check("V, V: Liste wieder da (>= 500 Pixel)", await list_pixels() >= 500, "")
+	check("V: Liste wieder da (>= 500 Pixel)", await list_pixels() >= 500, "")
 	await key(KEY_V)   # so beenden: Baumodus an, Liste aus
 	check("Ende Phase 1: Liste aus, Einstellung geschrieben", await list_pixels() == 0 and PlayerSettings.get_bool("build_list_hidden"), "")
 
@@ -202,7 +202,7 @@ func phase_two() -> void:
 	var on_px: int = await list_pixels()
 	print("METRIC t245 nach Neustart: ausserhalb Baumodus %d px, nach B %d px, Zeile '%s'" % [off_px, on_px, line_text()])
 	check("Neustart: wie vor dem Beenden - B zeigt den Baumodus mit ausgeblendeter Liste (0 Pixel)", w.builder.active and on_px == 0 and line_visible(), "%d" % on_px)
-	check("Neustart: ausserhalb des Baumodus Hotbar unveraendert (>= 500 Pixel)", off_px >= 500, "%d" % off_px)
+	check("Neustart: auch ausserhalb des Baumodus ausgeblendet (T364)", off_px == 0, "%d" % off_px)
 
 func _initialize() -> void:
 	ToolGuard.watch(self, 280.0)

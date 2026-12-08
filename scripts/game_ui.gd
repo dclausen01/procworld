@@ -53,10 +53,9 @@ var _special_bar: HBoxContainer   ## T104: Sonderstoffe (Harz, Honig, Pilz, Eisk
 var _special_labels := {}
 var _special_boxes := {}
 var _status: Label
-## T245: V blendet im Baumodus die Bauliste (Hotbar) aus; der Baumodus bleibt. Spieler-Einstellung (build_list_hidden), ueberlebt den Neustart.
-## Verlassen des Baumodus setzt sie zurueck, damit es keinen "unsichtbaren Baumodus" gibt. Ausserhalb des Baumodus bleibt die Hotbar wie bisher.
+## T245/T364: V blendet die Bauliste (Hotbar) in jedem Modus aus. Spieler-Einstellung (build_list_hidden), ueberlebt den Neustart; nur ein erneutes V holt
+## sie zurueck (nicht Baumodus, Inventar oder Rezeptwahl). Im Baumodus nennt eine schmale Zeile unten das gewaehlte Modul.
 var list_hidden := false
-var _was_building := false
 var _build_line: Label
 var _quest_label: Label
 var _hint: Label
@@ -1102,7 +1101,7 @@ func choose(id: StringName) -> bool:
 		close_panel()
 	return true
 
-## T245: Bauliste aus/ein (nur im Baumodus wirksam), sofort in die Spieler-Einstellungen geschrieben.
+## T245/T364: Bauliste aus/ein, sofort in die Spieler-Einstellungen geschrieben.
 func set_list_hidden(on: bool) -> void:
 	list_hidden = on
 	PlayerSettings.set_bool("build_list_hidden", on)
@@ -1124,13 +1123,9 @@ func wheel_slot(step: int) -> void:
 func _update_build_list() -> void:
 	if builder == null or _hotbar == null:
 		return
-	if _was_building and not builder.active and list_hidden:   # Baumodus verlassen: naechstes Mal wieder mit Liste
-		set_list_hidden(false)
-	_was_building = builder.active
-	var hide := builder.active and list_hidden
-	_hotbar.visible = not hide
-	_build_line.visible = hide
-	if hide:
+	_hotbar.visible = not list_hidden
+	_build_line.visible = list_hidden and builder.active   # beim Erkunden bleibt unten alles frei
+	if _build_line.visible:
 		var slot := 0
 		for i in SLOTS:
 			if slot_recipe(i).get("id", &"") == builder.selected:
@@ -1212,8 +1207,10 @@ func _input(event: InputEvent) -> void:
 	elif k >= KEY_1 and k <= KEY_9:
 		choose_slot(k - KEY_1)
 		get_viewport().set_input_as_handled()
-	elif k == KEY_V and builder != null and builder.active and not panel_open:
+	elif k == KEY_V and builder != null and not panel_open:
 		set_list_hidden(not list_hidden)
+		if list_hidden and not builder.active:
+			flash("Bauleiste aus - V holt sie zurueck")
 		get_viewport().set_input_as_handled()
 
 # ---------------------------------------------------------------- Zeichnen
