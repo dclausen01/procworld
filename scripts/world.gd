@@ -618,7 +618,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	_lap("ponys")
 	_wire_fauna()
 	# Uebrige Verweise
-	for n in [bow, loot, glider, boats, feedback, remote]:
+	for n in [bow, loot, glider, boats, feedback, remote, water_skin]:   # T371: ohne water_skin gab es nach der Reise kein Wasser am See
 		if n != null:
 			n.terrain = terrain
 	feedback.vegetation = vegetation

@@ -366,6 +366,33 @@ func world_part() -> void:
 		check("Spielstand laedt", false)
 		return
 	check("nach dem Laden dieselben Seen", signature(w2.terrain) == sig and w2.terrain.lake_map.lakes.size() >= 3)
+	# --- ins Nachbarsegment reisen (echter Weg: ueber die Grenze, die Welt wechselt selbst) und dort schoepfen
+	w = w2
+	w.creatures.set_process(false)
+	w.time_of_day.hours_per_second = 0.0
+	var old_terrain = w.terrain
+	w.player.set_physics_process(false)
+	w.player.position = Vector3(w.segments.spacing * 0.5 + Segments.HYST_M + 60.0, w.terrain.water_level, 0.0)
+	var t1 := Time.get_ticks_msec()
+	while w.segments.cur != Vector2i(1, 0) and Time.get_ticks_msec() - t1 < 240000:
+		await process_frame
+	check("Reise nach 1_0: neues Gelaende", w.segments.cur == Vector2i(1, 0) and w.terrain != old_terrain, str(w.segments.cur))
+	if w.segments.cur != Vector2i(1, 0):
+		return
+	w.creatures.set_process(false)
+	await frames(10)
+	var f2: HeightField = w.terrain
+	var ls2 := shore_of_nearest(f2)
+	check("1_0: Ufer eines Sees gefunden", not ls2.is_empty(), "%d Seen" % f2.lake_map.lakes.size())
+	if ls2.is_empty():
+		return
+	w.player.set_physics_process(true)
+	w.inventory.items = {}
+	await stand(ls2[0], ls2[1])
+	var hint2 := str(w.interact.winner.get("text", "-"))
+	await key(KEY_E)
+	await frames(30)
+	check("1_0: am Ufer 'Wasser schoepfen', E fuellt auf 3", hint2 == "Wasser schoepfen (0/3)" and w.inventory.count(&"water") == 3, "'%s', Wasser %d" % [hint2, w.inventory.count(&"water")])
 
 # ---------------------------------------------------------------- Bilder
 

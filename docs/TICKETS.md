@@ -13056,3 +13056,7 @@ beiden Unveraendert-Vergleiche gruen; Welt-Teil rot mit 0 Seen). `test.sh`, `wat
 - Baeume, Gras und Steine verschwinden, wo jetzt Wasser steht. Tiere und Kreaturen gehen nicht hinein.
 - Koop: alle brauchen den neuen Build, ein alter Client sieht keine Seen.
 - Nicht gelaufen: `silhouette_check`, `segment_gap_check` (die Silhouetten rechnen keine Seen).
+
+**Nachtrag (Segmentwechsel):** `segment_load` hatte dem Wasserschlauch das neue Gelaende nicht gegeben - nach jeder
+Reise in ein anderes Archipel gab es am See keinen Hinweis (auch in kleinen Welten, schon am Stand 2935). Behoben in
+`world.gd`; `lakes_big_world_check welt` reist jetzt nach 1_0 und schoepft dort (ohne Fix rot: kein Hinweis, Wasser 0).
