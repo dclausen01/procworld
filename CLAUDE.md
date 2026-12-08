@@ -96,6 +96,13 @@ Godot liegt auf dem Server als `/usr/local/bin/godot`. Prüfungen laufen unter
 - **Tageslänge 60 min**, Jahr = 12 Tage. Wasser ist **Material**, kein Durstwert.
 - **Heimstein** springt in die Heimat; mehrere Steine mit Auswahl; 60 s Abklingzeit.
 - **Boot und Drache gleich behandeln:** auslegen, dann E daran; Aufnehmen per Shift+E.
+- **Tragbare Objekte immer nach diesem Muster** (Dennis, 08.12.2026: „Das machen wir jetzt
+  immer so"): Gut liegt im Gepäck, wird über **dieselbe** Auslege-Taste wie Boot/Drache platziert
+  (kontextabhängig an Feuer, Wasser, Boden …), mit derselben Taste wieder aufgenommen, **kein
+  Baumenü-Eintrag** für etwas, das man tragen kann. Baumenü = unbewegliche Module.
+  Aktuell betroffen: Topf (T373), künftig Kessel, Fackelständer, Bett, Kletterhaken-Setzling u. ä.
+  Neue Objekte werden **vor** dem Bau gegen diese Regel geprüft.
+
 - Server bindet **nur** an `100.73.221.90`, nie `0.0.0.0`. `client_unsafe` ist tabu.
   Weltpasswörter nur in `procworld-server/.env` (chmod 600), nie im Repo.
 
