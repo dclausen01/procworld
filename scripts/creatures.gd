@@ -576,19 +576,23 @@ func export_for_hub() -> Array:
 
 func _walk_grid(home: Vector3, runner: bool = false, n: int = GRID_N, wade: bool = false) -> String:
 	var s := ""
+	var hs := terrain.height_patch(Vector2(home.x, home.z), n, GRID_CELL)   # T363
+	var m := n + 2
+	var near: Array[Dictionary] = ruins.sites_near(Vector2(home.x, home.z), n * GRID_CELL * 0.75 + 10.0) if ruins != null else ([] as Array[Dictionary])
 	for cz in n:
 		for cx in n:
 			var x := home.x + (float(cx) + 0.5 - n / 2.0) * GRID_CELL
 			var z := home.z + (float(cz) + 0.5 - n / 2.0) * GRID_CELL
-			var ok := terrain.above_water_at(x, z) >= 0.5 or wade   # T153: der Riese geht durch Wasser
+			var k := (cz + 1) * m + cx + 1
+			var h := hs[k]
+			var ok := wade or (h - terrain.water_level if terrain.lazy else terrain.above_water_at(x, z)) >= 0.5   # T153: der Riese geht durch Wasser
 			if ok:
-				var h := terrain.height_at(x, z)
-				for d in [Vector2(GRID_CELL, 0), Vector2(-GRID_CELL, 0), Vector2(0, GRID_CELL), Vector2(0, -GRID_CELL)]:
-					if absf(terrain.height_at(x + d.x, z + d.y) - h) > GRID_CELL * 1.0:
+				for d: int in [1, -1, m, -m]:
+					if absf(hs[k + d] - h) > GRID_CELL * 1.0:
 						ok = false   # steiler als 45 Grad
 						break
-			if ok and ruins != null:
-				var q := ruins.push_out(Vector2(x, z), terrain.height_at(x, z), BODY_R, 1.0, 0.3)
+			if ok and not near.is_empty():
+				var q := ruins.push_out(Vector2(x, z), h, BODY_R, 1.0, 0.3, near)
 				ok = q.distance_to(Vector2(x, z)) < 0.01
 			# T150: beim Steinlaeufer bedeutet "2" begehbar und geneigt (>= R_FLAT_DEG), "1" begehbar und eben
 			s += ("2" if runner and ok and slope_deg(terrain, x, z) >= R_FLAT_DEG else "1") if ok else "0"

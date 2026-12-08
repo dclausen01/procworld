@@ -28,6 +28,40 @@ var landmarks: Array[Dictionary] = []
 ## Lage der uebrigen POIs), verteilt danach. "" = nicht verteilen (alle Fundstellen wie vor T198; Einheitstests der Geometrie).
 var segment := ""
 
+## T363: zusaetzliche Punkte nach Landflaeche (Kulisse ohne Fundstueck, ohne Waechter). Eigene Liste: Ruinen und Landmarken oben bleiben
+## Stueck fuer Stueck wie vorher (Fundstuecke, Kreaturen, Ponys, Spielstaende). Nur im Spielweg (segment != "").
+var extras: Array[Dictionary] = []
+var land_km2 := 0.0
+const EXTRA_KINDS: Array[StringName] = [&"ruin", &"workshop", &"tower", &"plateau", &"well_ruin"]
+const RUIN_KM2 := 0.8            ## eine Ruine je so viel Land
+const RUIN_MAX := 16
+const POI_KM2 := 1.2             ## ein Punkt je Typ je so viel Land
+const POI_MAX := 12
+const EXTRA_SPAWN_MIN := 125.0   ## Ticket: nichts im Umkreis von 120 m um den Start
+const EXTRA_NEAR_R := 250.0      ## hoechstens EXTRA_NEAR_MAX Punkte (alte mitgezaehlt) in diesem Umkreis
+const EXTRA_NEAR_MAX := 2
+const EXTRA_SAME := 150.0        ## Abstand gleicher Typ
+const EXTRA_OTHER := 100.0       ## Abstand verschiedener Typen (Ticket: >= 60)
+const EXTRA_FAR_SHARE := 0.42    ## Anteil weiter als die halbe Inselbreite (Ticket: >= 0,40)
+const EXTRA_SPAN := {&"ruin": 3.0, &"workshop": 4.5, &"tower": 6.0, &"plateau": 3.0, &"well_ruin": 3.0}
+const EXTRA_POOL := 3000
+const NAMES := {&"ruin": "Ruine", &"workshop": "Werkstatt-Ruine", &"tower": "Aussichtsturm", &"plateau": "Steinkreis", &"well_ruin": "Brunnen-Ruine"}
+
+static func target_count(kind: StringName, km2: float) -> int:
+	return clampi(int(km2 / RUIN_KM2), 1, RUIN_MAX) if kind == &"ruin" else clampi(int(km2 / POI_KM2), 1, POI_MAX)
+
+static func measure_land_km2(terrain: HeightField) -> float:
+	var n := 100
+	var size := terrain.config.size_m
+	var land := 0
+	for j in n:
+		for i in n:
+			var x := ((float(i) + 0.5) / n - 0.5) * size
+			var z := ((float(j) + 0.5) / n - 0.5) * size
+			if terrain.height_at(x, z) > terrain.water_surface_at(x, z):
+				land += 1
+	return float(land) / float(n * n) * size * size / 1e6
+
 const LANDMARK_SPANS := [3.0, 4.5, 6.0]   ## Gelaendespanne der Grundflaeche; schrittweise lockern, bis es den POI gibt
 const TOWER_LEG_H := 7.0
 const TOWER_PLATFORM := 5.4
@@ -37,11 +71,20 @@ func all_sites() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	out.append_array(sites)
 	out.append_array(landmarks)
+	out.append_array(extras)
+	return out
+
+## Ruinen und Landmarken wie vor T363 (Ponys: die Herden sollen sich durch neue Punkte nicht verschieben).
+func core_sites() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	out.append_array(sites)
+	out.append_array(landmarks)
 	return out
 
 func generate(terrain: HeightField, seed_v: int) -> void:
 	sites.clear()
 	landmarks.clear()
+	extras.clear()
 	var spawn := terrain.find_spawn()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v * 7919 + 1013
@@ -81,6 +124,120 @@ func generate(terrain: HeightField, seed_v: int) -> void:
 				break
 	_generate_landmarks(terrain, seed_v)
 	_distribute()
+	if segment != "":
+		_generate_extras(terrain, seed_v)
+
+## T363: auffuellen bis zur Zahl nach Landflaeche (nie entfernen). Aus einem festen Vorrat gueltiger Stellen jeweils die, die am weitesten
+## von allem Bisherigen liegt (flaechig statt geklumpt); ein fester Anteil jenseits der halben Inselbreite. Deterministisch aus dem Segment-Seed.
+func _generate_extras(terrain: HeightField, seed_v: int) -> void:
+	land_km2 = measure_land_km2(terrain)
+	var missing := {}
+	var total := 0
+	for k: StringName in EXTRA_KINDS:
+		var have := core_sites().filter(func(s): return s.get("kind", &"") == k).size()
+		missing[k] = maxi(target_count(k, land_km2) - have, 0)
+		total += int(missing[k])
+	var need: Array[StringName] = []   # reihum, damit kein Typ die besten Stellen allein bekommt
+	while need.size() < total:
+		for k: StringName in EXTRA_KINDS:
+			if int(missing[k]) > 0:
+				missing[k] = int(missing[k]) - 1
+				need.append(k)
+	if need.is_empty():
+		return
+	var spawn := terrain.find_spawn()
+	var far_r := terrain.config.size_m * 0.5
+	var half := far_r - 90.0
+	var near_n := 0
+	var far_have := 0
+	for s in core_sites():
+		var d := Vector2(s["pos"].x, s["pos"].z).distance_to(spawn)
+		near_n += 1 if d <= EXTRA_NEAR_R else 0
+		far_have += 1 if d > far_r else 0
+	var far_need := clampi(ceili(EXTRA_FAR_SHARE * (core_sites().size() + need.size())) - far_have, 0, need.size())
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_v, 363])
+	var pool := PackedVector2Array()
+	var gap := PackedFloat32Array()   # Abstand zum naechsten Punkt
+	for k in EXTRA_POOL * 6:
+		if pool.size() >= EXTRA_POOL:
+			break
+		var c := Vector2(rng.randf_range(-half, half), rng.randf_range(-half, half))
+		if c.distance_to(spawn) < EXTRA_SPAWN_MIN or terrain.height_at(c.x, c.y) - terrain.water_surface_at(c.x, c.y) < MIN_ABOVE_WATER:
+			continue
+		pool.append(c)
+		var g := 1e9
+		for s in core_sites():
+			g = minf(g, c.distance_to(Vector2(s["pos"].x, s["pos"].z)))
+		gap.append(g)
+	var span := {}   # Vorratsindex -> Gelaendespanne (nur fuer ernsthafte Kandidaten gerechnet)
+	var far_done := 0
+	for n in need.size():
+		var kind := need[n]
+		var want_far := far_done < roundi(float((n + 1) * far_need) / float(need.size()))
+		var same: Array[Vector2] = []
+		for s in all_sites():
+			if s.get("kind", &"") == kind:
+				same.append(Vector2(s["pos"].x, s["pos"].z))
+		var best := -1
+		for pass_i in 2:   # erst die gewuenschte Seite (fern/nah), sonst irgendwo
+			var best_gap := EXTRA_OTHER
+			for i in pool.size():
+				if gap[i] < best_gap:
+					continue
+				var c := pool[i]
+				var ds := c.distance_to(spawn)
+				if (pass_i == 0 and (ds > far_r) != want_far) or (ds <= EXTRA_NEAR_R and near_n >= EXTRA_NEAR_MAX):
+					continue
+				if same.any(func(q): return q.distance_to(c) < EXTRA_SAME):
+					continue
+				if not span.has(i):
+					span[i] = _span(terrain, c)
+				if float(span[i]) > float(EXTRA_SPAN[kind]):
+					continue
+				best = i
+				best_gap = gap[i]
+			if best >= 0:
+				break
+		if best < 0:
+			continue   # kein Platz mehr (kleine Welt)
+		var c := pool[best]
+		extras.append(_make_extra(terrain, c, seed_v, kind, float(span[best]), n))
+		near_n += 1 if c.distance_to(spawn) <= EXTRA_NEAR_R else 0
+		far_done += 1 if c.distance_to(spawn) > far_r else 0
+		for i in pool.size():
+			gap[i] = minf(gap[i], pool[i].distance_to(c))
+
+func _make_extra(terrain: HeightField, c: Vector2, seed_v: int, kind: StringName, span: float, n: int) -> Dictionary:
+	var id := StringName("%s_x%d" % [kind, n])
+	var site: Dictionary
+	match kind:
+		&"ruin":
+			site = _make_ruin(terrain, c, seed_v, 100 + n, false)
+		&"plateau":
+			site = _make_plateau(terrain, c, seed_v + n)
+		&"well_ruin":
+			site = _make_well_ruin(terrain, c)
+		_:
+			site = _make_landmark(terrain, c, seed_v + n * 17, kind, span)
+	site["id"] = id
+	site["kind"] = kind
+	site["fund"] = &""
+	return site
+
+## T363: neue Punkte weichen Bauten (bestehende Welten): steht ein Modul auf der Grundflaeche, entfaellt der Punkt. Gibt die IDs.
+func drop_extras_under(pieces: Array) -> Array[StringName]:
+	var out: Array[StringName] = []
+	var keep: Array[Dictionary] = []
+	for s in extras:
+		var r: float = maxf(s["size"].x, s["size"].y) * 0.5 + 3.0
+		var c := Vector2(s["pos"].x, s["pos"].z)
+		if pieces.any(func(p): return Vector2(p["pos"].x, p["pos"].z).distance_to(c) < r):
+			out.append(s["id"])
+		else:
+			keep.append(s)
+	extras = keep
+	return out
 
 ## T198: Fundstuecke anderer Segmente entfernen (Ruinen bleiben als Kulisse, Landmarken ohne Fundstueck entfallen).
 func _distribute() -> void:
@@ -176,6 +333,9 @@ func _generate_t210(terrain: HeightField, seed_v: int) -> void:
 
 ## Kleine Ruine eines alten Brunnens: niedriger Steinring (vier Mauerstuecke), zwei Mauerreste, Sockel mit dem Plan daneben.
 func _add_well_ruin(terrain: HeightField, c: Vector2) -> void:
+	landmarks.append(_make_well_ruin(terrain, c))
+
+func _make_well_ruin(terrain: HeightField, c: Vector2) -> Dictionary:
 	var gh := terrain.height_at(c.x, c.y)
 	var site := {"id": &"well_ruin_0", "kind": &"well_ruin", "pos": Vector3(c.x, gh, c.y), "tutorial": false, "span": _span(terrain, c),
 		"fund": Funde.poi_fund(&"well_ruin"), "size": Vector2(5.0, 5.0), "entrance": c + Vector2(0, 2.8)}
@@ -195,7 +355,7 @@ func _add_well_ruin(terrain: HeightField, c: Vector2) -> void:
 	site["rubble"] = [{"c": Vector3(rel.x, pg + 0.25, rel.y), "s": Vector3(0.9, 0.7, 0.9)}] as Array[Dictionary]
 	site["wood"] = [{"c": Vector3(c.x, gh + 1.0, c.y), "s": Vector3(0.12, 0.12, 2.4)}] as Array[Dictionary]   # Querbalken der alten Winde
 	site["relic"] = Vector3(rel.x, pg + 0.6 + RELIC_HOVER, rel.y)
-	landmarks.append(site)
+	return site
 
 ## T198: Fundstellen des Segments `seg` mit Seed `seed_v` (lokal) - fuer den Quest-Hinweis ueber die Inselgrenze. Baut Gelaende und
 ## Ruinen ausserhalb des Baums (laeuft im Hintergrund-Thread). {} ohne Fundstelle.
@@ -245,6 +405,9 @@ func _generate_plateau(terrain: HeightField, seed_v: int) -> void:
 		x += step
 	if best == Vector2.INF:
 		return
+	landmarks.append(_make_plateau(terrain, best, seed_v))
+
+func _make_plateau(terrain: HeightField, best: Vector2, seed_v: int) -> Dictionary:
 	var gh := terrain.height_at(best.x, best.y)
 	var site := {"id": &"plateau_0", "kind": &"plateau", "pos": Vector3(best.x, gh, best.y), "tutorial": false, "span": PLATEAU_SPAN,
 		"fund": Funde.poi_fund(&"plateau"), "size": Vector2(3.0, 3.0), "entrance": best + Vector2(0, 3.0)}
@@ -261,9 +424,12 @@ func _generate_plateau(terrain: HeightField, seed_v: int) -> void:
 	site["rubble"] = rubble
 	site["wood"] = [] as Array[Dictionary]
 	site["relic"] = Vector3(best.x, gh + 0.75 + RELIC_HOVER, best.y)
-	landmarks.append(site)
+	return site
 
 func _add_landmark(terrain: HeightField, c: Vector2, seed_v: int, kind: StringName, span: float) -> void:
+	landmarks.append(_make_landmark(terrain, c, seed_v, kind, span))
+
+func _make_landmark(terrain: HeightField, c: Vector2, seed_v: int, kind: StringName, span: float) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v * 4099 + (3 if kind == &"workshop" else 5)
 	var gh := terrain.height_at(c.x, c.y)
@@ -356,7 +522,7 @@ func _add_landmark(terrain: HeightField, c: Vector2, seed_v: int, kind: StringNa
 	site["rubble"] = rubble
 	site["wood"] = wood
 	site["relic"] = Vector3(relic_xz.x, pgy + pedestal_h - 0.1 + RELIC_HOVER, relic_xz.y)
-	landmarks.append(site)
+	return site
 
 ## Hoehenspanne der Grundflaeche samt Rand (11x9 m); INF, wenn irgendwo weniger als MIN_ABOVE_WATER ueber Meer/See.
 func _span(terrain: HeightField, c: Vector2) -> float:
@@ -374,7 +540,9 @@ func _span(terrain: HeightField, c: Vector2) -> float:
 	return hi - lo
 
 func _add(terrain: HeightField, c: Vector2, seed_v: int, tutorial: bool) -> void:
-	var idx := sites.size()
+	sites.append(_make_ruin(terrain, c, seed_v, sites.size(), tutorial))
+
+func _make_ruin(terrain: HeightField, c: Vector2, seed_v: int, idx: int, tutorial: bool) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v * 104729 + idx * 31 + 5
 	var gh := terrain.height_at(c.x, c.y)
@@ -456,7 +624,7 @@ func _add(terrain: HeightField, c: Vector2, seed_v: int, tutorial: bool) -> void
 	rubble.append({"c": Vector3(px, pg + 0.15, pz), "s": Vector3(1.0, 0.6, 1.0)})
 	site["rubble"] = rubble
 	site["relic"] = Vector3(px, pg + 0.45 + RELIC_HOVER, pz)
-	sites.append(site)
+	return site
 
 ## T53: Mauerkronen als Abdeckung (gleiche Karte wie Builder.rain_cover_into). Ruinen haben kein Dach: innen bleibt es nass.
 func rain_cover_into(img: Image, origin: Vector2, cell: float) -> void:
@@ -486,9 +654,17 @@ func avoid_zones() -> Array[Vector3]:
 
 # ---------------------------------------------------------------- Kollision
 
-## Wie Builder.push_out: Kreis (Radius r) gegen die Mauer-Quader; niedrige Reste (Oberkante <= Fuss + step) sind begehbar.
-func push_out(p: Vector2, y: float, r: float, head: float, step: float) -> Vector2:
+## T363: Punkte, deren Mitte hoechstens `r` m von `c` liegt (Vorauswahl fuer viele push_out-Abfragen in einem Gebiet).
+func sites_near(c: Vector2, r: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	for s in all_sites():
+		if Vector2(s["pos"].x, s["pos"].z).distance_to(c) <= r:
+			out.append(s)
+	return out
+
+## Wie Builder.push_out: Kreis (Radius r) gegen die Mauer-Quader; niedrige Reste (Oberkante <= Fuss + step) sind begehbar.
+func push_out(p: Vector2, y: float, r: float, head: float, step: float, only: Variant = null) -> Vector2:
+	for s: Dictionary in (all_sites() if only == null else only):
 		if Vector2(s["pos"].x, s["pos"].z).distance_to(p) > 9.0:
 			continue
 		for w: Dictionary in s["walls"]:

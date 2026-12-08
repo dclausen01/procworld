@@ -282,6 +282,7 @@ func _draw_overlay() -> void:
 	var a := world_to_view(lim.position.x, lim.position.y)
 	var b := world_to_view(lim.end.x, lim.end.y)
 	_you.draw_rect(Rect2(a, b - a), Color(1.0, 0.95, 0.70), false, 2.0)
+	_draw_pois()
 	_draw_mates()
 	# Spieler (eigener Standort: Quadrat mit Blickstrich, ueber den Mitspielern)
 	var p := player_px()
@@ -298,6 +299,73 @@ func _draw_overlay() -> void:
 	_you.draw_line(o + Vector2(0, -5), o + Vector2(0, 3), Color.WHITE, 2.0)
 	_you.draw_line(o + Vector2(float(sb["px"]), -5), o + Vector2(float(sb["px"]), 3), Color.WHITE, 2.0)
 	_you.draw_string(ThemeDB.fallback_font, o + Vector2(4, -6), str(sb["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+
+## T363: jeder entdeckte Punkt im Ausschnitt mit Symbol je Art und Namen. Der Name bleibt am Symbol und im Rahmen: von acht Plaetzen ringsum der
+## erste freie; ist keiner frei, der mit der kleinsten Ueberdeckung.
+var poi_labels: Array[Dictionary] = []   ## zuletzt gezeichnet: {id, name, px, label} (Pruefstand)
+const POI_FONT := 12
+func _draw_pois() -> void:
+	poi_labels.clear()
+	var font := ThemeDB.fallback_font
+	var h := font.get_height(POI_FONT)
+	var frame := Rect2(0, 0, VIEW, VIEW)
+	var shown: Array[Dictionary] = []
+	var taken: Array[Rect2] = []
+	for m in _marks:
+		if m["kind"] != &"poi" or str(m.get("name", "")) == "":
+			continue
+		var q := world_to_view(m["pos"].x, m["pos"].y)
+		if frame.has_point(q):
+			shown.append({"m": m, "px": q})
+			taken.append(Rect2(q - Vector2(7, 7), Vector2(14, 14)))
+	for e in shown:
+		_poi_symbol(e["px"], e["m"]["poi"])
+	for e in shown:
+		var q: Vector2 = e["px"]
+		var text := str(e["m"]["name"])
+		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, POI_FONT).x
+		var best := Rect2()
+		var best_a := INF
+		for off: Vector2 in [Vector2(9, -h * 0.5), Vector2(-9 - w, -h * 0.5), Vector2(-w * 0.5, 8), Vector2(-w * 0.5, -8 - h), Vector2(7, -3 - h), Vector2(7, 3), Vector2(-7 - w, -3 - h), Vector2(-7 - w, 3)]:
+			var r := Rect2(q + off, Vector2(w, h))
+			r.position = r.position.clamp(Vector2.ZERO, frame.size - r.size)
+			var area := 0.0
+			for o in taken:
+				area += o.intersection(r).get_area()
+			if area < best_a:
+				best_a = area
+				best = r
+			if area <= 0.0:
+				break
+		taken.append(best)
+		var base := best.position + Vector2(0, font.get_ascent(POI_FONT))
+		_you.draw_string_outline(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, POI_FONT, 4, Color(0, 0, 0, 0.9))
+		_you.draw_string(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, POI_FONT, Color(1.0, 0.90, 0.55))
+		poi_labels.append({"id": e["m"]["id"], "name": text, "px": q, "label": best})
+
+## Ruine = Quadrat, Turm = Dreieck, Steinkreis = Ring, Brunnen = Kreis mit Punkt, Werkstatt = Raute.
+func _poi_symbol(q: Vector2, kind: StringName) -> void:
+	var fill := Color(0.98, 0.80, 0.25)
+	var edge := Color(0.15, 0.10, 0.0)
+	match kind:
+		&"tower":
+			var t := PackedVector2Array([q + Vector2(0, -7), q + Vector2(6, 5), q + Vector2(-6, 5)])
+			_you.draw_colored_polygon(t, fill)
+			_you.draw_polyline(PackedVector2Array([t[0], t[1], t[2], t[0]]), edge, 1.5)
+		&"workshop":
+			var t := PackedVector2Array([q + Vector2(0, -7), q + Vector2(7, 0), q + Vector2(0, 7), q + Vector2(-7, 0)])
+			_you.draw_colored_polygon(t, fill)
+			_you.draw_polyline(PackedVector2Array([t[0], t[1], t[2], t[3], t[0]]), edge, 1.5)
+		&"plateau":
+			_you.draw_circle(q, 6.5, edge)
+			_you.draw_arc(q, 4.5, 0.0, TAU, 20, fill, 2.5)
+		&"well_ruin":
+			_you.draw_circle(q, 6.5, edge)
+			_you.draw_circle(q, 5.0, fill)
+			_you.draw_circle(q, 2.0, Color(0.15, 0.40, 0.65))
+		_:
+			_you.draw_rect(Rect2(q - Vector2(6, 6), Vector2(12, 12)), edge)
+			_you.draw_rect(Rect2(q - Vector2(4.5, 4.5), Vector2(9, 9)), fill)
 
 ## T238: Mitspieler im eigenen Segment als Punkt in ihrer Farbe (dunkler Rand) mit Namen rechts daneben; ueberlappt ein Name einen schon gesetzten,
 ## rueckt er um eine Zeile nach unten. Mitspieler in anderen Segmenten: Hinweiszeile oben im Rahmen.

@@ -62,7 +62,8 @@ static func markers(ruins: Ruins, discovered: Dictionary, pieces: Array, player_
 	if ruins != null:
 		for s in ruins.all_sites():
 			if discovered.has(s["id"]):
-				out.append({"kind": &"poi", "pos": Vector2(s["pos"].x, s["pos"].z), "id": s["id"]})
+				var k: StringName = s.get("kind", &"ruin")
+				out.append({"kind": &"poi", "pos": Vector2(s["pos"].x, s["pos"].z), "id": s["id"], "poi": k, "name": Ruins.NAMES.get(k, "")})   # T363
 	var seen := {}
 	for p in pieces:
 		var key := Vector2i(int(floor(p["pos"].x / 12.0)), int(floor(p["pos"].z / 12.0)))

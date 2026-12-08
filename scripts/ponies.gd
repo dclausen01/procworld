@@ -113,7 +113,7 @@ func habitat(x: float, z: float, spawn: Vector2) -> bool:
 	if Vector2(x - spawn.x, z - spawn.y).length() < MIN_SPAWN:
 		return false
 	if ruins != null:
-		for s in ruins.all_sites():
+		for s in ruins.core_sites():
 			if Vector2(x - s["pos"].x, z - s["pos"].z).length() < MIN_RUIN:
 				return false
 	return not _tree_close(x, z, 14.0)
@@ -481,19 +481,23 @@ func export_for_hub() -> Array:
 
 func _walk_grid(home: Vector3) -> String:
 	var s := ""
+	var hs := terrain.height_patch(Vector2(home.x, home.z), GRID_N, GRID_CELL)   # T363
+	var m := GRID_N + 2
+	var near: Array[Dictionary] = ruins.sites_near(Vector2(home.x, home.z), GRID_N * GRID_CELL * 0.75 + 10.0) if ruins != null else ([] as Array[Dictionary])
 	for cz in GRID_N:
 		for cx in GRID_N:
 			var x := home.x + (float(cx) + 0.5 - GRID_N / 2.0) * GRID_CELL
 			var z := home.z + (float(cz) + 0.5 - GRID_N / 2.0) * GRID_CELL
-			var ok := terrain.above_water_at(x, z) >= 0.8
+			var k := (cz + 1) * m + cx + 1
+			var h := hs[k]
+			var ok := (h - terrain.water_level if terrain.lazy else terrain.above_water_at(x, z)) >= 0.8
 			if ok:
-				var h := terrain.height_at(x, z)
-				for dd in [Vector2(GRID_CELL, 0), Vector2(-GRID_CELL, 0), Vector2(0, GRID_CELL), Vector2(0, -GRID_CELL)]:
-					if absf(terrain.height_at(x + dd.x, z + dd.y) - h) > GRID_CELL * 1.0:
+				for d: int in [1, -1, m, -m]:
+					if absf(hs[k + d] - h) > GRID_CELL * 1.0:
 						ok = false
 						break
-			if ok and ruins != null:
-				ok = ruins.push_out(Vector2(x, z), terrain.height_at(x, z), BODY_R, 1.2, 0.4).distance_to(Vector2(x, z)) < 0.01
+			if ok and not near.is_empty():
+				ok = ruins.push_out(Vector2(x, z), h, BODY_R, 1.2, 0.4, near).distance_to(Vector2(x, z)) < 0.01
 			s += "1" if ok else "0"
 	return s
 
