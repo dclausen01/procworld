@@ -13265,3 +13265,40 @@ beides zuverlaessig.
 - Pfütze mit **0.05 m** Tiefe: kein Angebot (kein „Wasser schöpfen" aus dem Boden).
 - Bestehende Pruefungen bleiben gruen: `water_hint_check`, `water_material_check`,
   `lakes_big_world_check`; `tools/test.sh` gruen; Gegenprobe am Stand 2936 rot (dort Meerwasser-Text).
+
+
+## T378 — Drachenflug windabhaengig (spaeter, dezent) (08.12.2026)
+
+Dennis: "**Fuer spaeter: Das Flugverhalten des Drachens sollte windabhaengig sein. Nicht zu krass,
+aber ein bisschen.**"
+
+**Bestand (aus der Quelle):** `Weather` fuehrt `wind` (0..1) und `wind_dir` (Vektor) — sie treiben
+heute nur den Wolkenzug und die Grasbewegung im Shader. Der Flug (`glider.gd` / PlayerController)
+rechnet **ohne** Wind.
+
+**Soll (dezent, nicht kaempferisch):**
+- Der Wind wirkt als **Seitenversatz** und **leichter Auftriebs-/Sinkeffekt**:
+  - Seitenversatz: bei Wind 0,3 (Vorgabe) hoechstens **0,4 m/s** Drift quer zur Flugrichtung,
+    bei Wind 1,0 hoechstens **1,2 m/s**.
+  - Mitwind erhoeht die Vorwaertsgeschwindigkeit um **<= 8 %**, Gegenwind senkt um **<= 8 %**
+    (nie darunter 8 m/s), Gegenwind kostet dafuer **weniger** Hoehe (Gleiten wird besser), Mitwind
+    kostet **mehr**.
+  - Ruhige Luft (Wind < 0,1) verhaelt sich **genau wie heute** (Gegenprobe).
+- **Steuerbar**: Der Spieler kann den Wind ausgleichen (A/D und Neigen wirken dagegen), es bleibt
+  ein spuerbarer, kein dominanter Effekt. Kein Abdriften ueber mehr als **15 Grad** Kursfehler in
+  10 s bei Wind 1,0 ohne Gegensteuern.
+- **Anzeige**: Windpfeil im HUD, nur waehrend des Flugs (Richtung + Staerke als 3 Stufen), damit
+  der Effekt nicht wie ein Fehler wirkt. Keine Anzeige am Boden.
+- **Gleiches Gefuehl, gleiche Grenzen**: keine Aenderung an Kollision, Landung, Sturzverhalten,
+  Segment- oder Hub-Logik. Wind ist **lokal** (jeder Client rechnet ihn, wie heute schon den
+  Wolkenzug) — kein Netzverkehr.
+
+**Abnahme** `tools/glider_wind_check.gd`:
+- Wind 0,0: Strecke und Hoehenverlust **identisch** zu heute (Abweichung <= 1 %).
+- Wind 1,0 von hinten: Vorwaertsgeschwindigkeit **+4…8 %**, Hoehenverlust **+5…15 %**.
+- Wind 1,0 von vorn: Geschwindigkeit **−4…8 %**, Hoehenverlust **−5…15 %** (Gleitwinkel besser).
+- Seitenwind 1,0: Drift **0,8…1,2 m/s** quer, Kursfehler nach 10 s ohne Gegensteuern
+  **<= 15 Grad**; mit Gegensteuern **<= 3 Grad**.
+- Windpfeil nur im Flug sichtbar (0 Pixel am Boden), Richtung stimmt mit `wind_dir` (<= 10 Grad).
+- Landung, Sturz und Kollision unveraendert (bestehende Flugpruefungen gruen).
+- Bildzeit **<= +2 %**, `tools/test.sh` gruen, Gegenprobe am Stand 2936 rot.
