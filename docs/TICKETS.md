@@ -13116,5 +13116,9 @@ Inventar) und mit einer Taste **ausgelegt** (`Boats.place_carried()`), ohne Baum
 - Aufnehmen: Modul weg, Gut +1, **Inhalt erhalten** (2/3 vorher, 2/3 nachher).
 - Zwei Toepfe im Gepaeck: erster wird ausgelegt, zweiter bleibt; Anzeige stimmt.
 - Neustart: Gepaeck-Topf und aufgestellter Topf samt Inhalt wie vorher (wie Boot/Drache geprueft).
+- **Einmal gebaut, dauerhaft nutzbar** (Dennis: "Einmal den Topf bauen lassen ist gut, so wie
+  Drache und Boot"): Auslegen und Aufnehmen **verbraucht nichts** — dreimal hintereinander
+  auslegen/aufnehmen, danach ist die Anzahl Toepfe im Gepaeck **unveraendert** und kein Rezept
+  noetig. Kein Verschleiss, keine Haltbarkeit, kein zweiter Topf zum Weiterkochen.
 - `stew_cooking_check`, `pot_check`, `campfire_check` bleiben gruen (Weg zum Kochen unveraendert);
   `tools/test.sh` gruen; Gegenprobe am Stand 2935 rot.
