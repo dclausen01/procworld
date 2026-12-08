@@ -13302,3 +13302,39 @@ rechnet **ohne** Wind.
 - Windpfeil nur im Flug sichtbar (0 Pixel am Boden), Richtung stimmt mit `wind_dir` (<= 10 Grad).
 - Landung, Sturz und Kollision unveraendert (bestehende Flugpruefungen gruen).
 - Bildzeit **<= +2 %**, `tools/test.sh` gruen, Gegenprobe am Stand 2936 rot.
+
+
+## T379 — Zurueck ins Startmenue (08.12.2026)
+
+Dennis: "**Wir brauchen eine Moeglichkeit, ins Startmenue zurueckzukommen.**" Heute gibt es keinen
+Weg zurueck: wer im Spiel ist, kann hoechstens das Fenster schliessen — Spielstand speichern,
+Hub-Sitzung sauber abmelden und Welt wechseln geht nicht.
+
+**Soll:**
+- **Pause-Menue** auf `ESC` (heute belegt? falls ja: `ESC` im Spiel oeffnet es, `ESC` schliesst):
+  „Weiterspielen · Speichern · Optionen · **Zum Startmenue** · Beenden".
+- **Zum Startmenue** speichert **vorher** (wie F5) und meldet bei Erfolg kurz „Gespeichert";
+  im Hub wird die Welt **geordnet verlassen** (Server sieht den Spieler gehen, Kreaturen/Module
+  bleiben beim Hub), danach erscheint der Startbildschirm (T350) mit derselben Weltliste.
+- **Sicherheitsnetz**: Wenn Speichern scheitert (Sperre, Rechte), bleibt das Spiel stehen und sagt
+  warum — **kein** stiller Weltwechsel mit verlorenem Fortschritt.
+- **Beenden** speichert ebenfalls vorher, mit Rueckfrage („Spiel beenden? Fortschritt wird
+  gespeichert").
+- **Waehrend laufender Aktionen** (Kochen, Bauen, Dialog) oeffnet `ESC` das Menue erst nach
+  Abschluss/Abbrechen der Aktion — kein halbfertiger Zustand (halb gekochter Eintopf, schwebendes
+  Modul).
+- Koop: nur der eigene Spieler geht; andere bleiben. Beim Verlassen keine „Geist"-Leiche auf dem
+  Hub (Verbindung ordentlich schliessen, Segment neu ausliefern).
+
+**Abnahme** `tools/pause_menu_check.gd`:
+- `ESC` im Spiel oeffnet das Menue (5 Punkte), `ESC` schliesst es; Spiel laeuft in der Pause
+  **nicht** weiter (Weltzeit nach 5 s Pause unveraendert).
+- „Zum Startmenue": Spielstand geschrieben (Datei-Hash vor/nach gleich dem F5-Stand), Startmenue
+  sichtbar, Welt in der Liste waehlbar; erneutes Laden liefert exakt denselben Stand.
+- Speichern scheitert (Datei schreibgeschuetzt): Meldung, **kein** Wechsel, Spiel laeuft weiter.
+- „Beenden" nur mit Rueckfrage; Ablehnen kehrt ins Spiel zurueck.
+- Aktion laeuft (Kochen in s 3 von 8): `ESC` → Menue kommt erst nach Abschluss/Abbruch, Zustand
+  konsistent.
+- Koop (2 Clients): einer verlaesst → der andere sieht 1 Spieler, keine Fehlermeldung im Hub-Log,
+  kein doppelter Eintrag im Segment.
+- `tools/test.sh` gruen, Bildzeit im Menue unkritisch (Welt steht), Gegenprobe am Stand 2936 rot.
