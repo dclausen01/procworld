@@ -13338,3 +13338,72 @@ Hub-Sitzung sauber abmelden und Welt wechseln geht nicht.
 - Koop (2 Clients): einer verlaesst → der andere sieht 1 Spieler, keine Fehlermeldung im Hub-Log,
   kein doppelter Eintrag im Segment.
 - `tools/test.sh` gruen, Bildzeit im Menue unkritisch (Welt steht), Gegenprobe am Stand 2936 rot.
+
+
+## T380 — Fluesse und Baeche als Einkerbungen mit fliessendem Wasser (08.12.2026)
+
+Dennis: "**Die Wasserfaelle muessen unten in ein Gewaesser oder einen Fluss/Bach muenden. Damit
+haben wir ein neues Konzept: Fluesse als Einkerbungen in der Landschaft mit fliessendem Wasser.**"
+
+**Bestand:** Wasser gibt es heute als **Meer** (Ebene `water_level`) und als **Seen** (Priority-Flood,
+`lake_map` mit Oberflaeche je See, T351/T371). Ein Wasserfall endet heute an der Sohle, ohne
+Anschluss nach unten (T381). Es gibt **keine Fliessgewaesser**, und das Gelaende hat keine Rinnen.
+
+**Soll — Fluesse aus der vorhandenen Hydrologie ableiten, nicht neu erfinden:**
+- **Quelle:** der Ueberlauf eines Sees (`lake_map.overflows`, schon berechnet).
+- **Verlauf:** von dort **steilster Abstieg** talwaerts bis zum naechsten Ziel: Meer, tieferer See
+  oder Zusammenfluss mit einem anderen Fluss. Laenge je Segment hoechstens **1,5 km**, danach endet
+  der Fluss im naechsten Gewaesser (kein Fluss, der im Nichts aufhoert).
+- **Einkerbung:** das Gelaende wird entlang der Linie **abgesenkt** — Sohle **0,35–0,8 m** unter der
+  Wasseroberflaeche, Breite **2–4 m**, Uferboeschung ueber weitere **1,5–3 m** (kein Spalt, kein
+  Graben mit senkrechten Waenden).
+- **Wasser:** eine **fliessende** Flaeche in der Rinne (Shader wie der Wasserfall, Scroll **in
+  Flussrichtung**, Wellen quer zur Stroemung), Tiefe fuer Schwaerzen/Schwimmen mindestens **0,3 m**
+  an der tiefsten Stelle; Wasserfall (T351) **muendet** in den Fluss und geht dort ohne Kante in
+  das fliessende Wasser ueber.
+- **Gleiche Regeln wie Seen:** begehbar (waten, schwimmen), im Winter **zugefroren** (Eis bricht wie
+  bei Seen), kein Wasser in Modulen (Bauen auf dem Fluss **verweigert** mit Meldung), Tiere meiden
+  die Rinne nicht.
+- **Nur neue Welten** bekommen die Einkerbung: bestehende Spielstaende behalten ihr Gelaende
+  (**keine** nachtraegliche Terrainaenderung, sonst verschieben sich Module). Fliessgewaesser sind
+  aus Seed und Segmenten **deterministisch**, nichts im Spielstand.
+- **Karte** zeigt Fluesse als duenne Linie in Wasserfarbe (T375), nicht als See.
+
+**Abnahme** `tools/river_check.gd` (Seeds 1337, 514372588, 42; neue Welten):
+- Je Segment mit Seen: **>= 1** Fluss, der in einem Gewaesser endet; kein Fluss ohne Muendung.
+- Hoehe faellt entlang des Verlaufs **monoton** (keine Gegensteigung **> 0,05 m** auf 10 m).
+- Querschnitt: Sohle **0,35–0,8 m** unter Wasseroberflaeche, Breite **2–4 m** (Messung an fuenf
+  Stellen), Uferneigung <= 45 Grad (begehbar).
+- Wasser vorhanden und fliesst: Shader-Scroll in Fliessrichtung (Bildvergleich zweier Bilder:
+  Bewegung **>= 2 %** der Flussflaeche), Tiefe an der tiefsten Stelle **>= 0,3 m**.
+- Muendung: Wasserfall -> Fluss ohne Hoehensprung **> 0,05 m**; Fluss -> See/Meer ohne Kante.
+- Winter: Fluss gefroren, begehbar; Bauen im Flussbett verweigert (Meldung, nichts gesetzt).
+- Bestehender Spielstand: Gelaendehash **unveraendert**, Module an alter Stelle, keine Fluesse.
+- Segmenterzeugung **<= +200 ms**, Bildzeit **<= +5 %**, `tools/test.sh` gruen, Gegenprobe am
+  Stand 2936 rot.
+
+## T381 — Wasserfall: unten in ein Gewaesser, oben weich verblendet (08.12.2026)
+
+Dennis zum Wasserfall: "**Sie muessen unten in ein Gewaesser oder einen Fluss/Bach muenden …
+Das obere Ende muss besser mit dem Wasser im See verblenden.**" (Screenshot: das Band haengt
+unten an der Sohle, oben sitzt es als Kante auf der Seeflaeche.)
+
+**Soll:**
+- **Unten:** Jeder Wasserfall endet in **Wasser** — ein **Becken** mit mindestens **3 m
+  Durchmesser** und **0,35 m** Tiefe, das ueber einen **kurzen Abfluss** (Bach, T380) weiterlaeuft
+  oder in einen See/ein Meer muendet. Kein Band, das auf Fels oder Gras endet.
+- **Oben:** Der Uebergang See -> Band wird **weich**: Gischtkante (heller Saum **0,2–0,4 m**) und
+  Ueberlappung (Band **0,15–0,3 m** in die Seeflaeche hinein, gleiche Wasserfarbe), keine sichtbare
+  Fuge, kein Hoehensprung **> 0,05 m**.
+- **Innen:** Das Band bleibt eine billige Flaeche (keine Partikelpflicht); Gischt unten nur als
+  Flaeche/Textur.
+
+**Abnahme** `tools/waterfall_outlet_check.gd` + Bilder (von oben, von unten, Seite):
+- Becken: Durchmesser **>= 3 m**, Tiefe **>= 0,35 m**, Wasserflaeche vorhanden; Wasser laeuft
+  weiter (Bach oder See in **<= 60 m**, sonst Pruefung rot).
+- Anschluss unten: kein Bandende ueber Land (Raycast: unter dem Bandende Wasser), Fuge **<= 0,05 m**.
+- Anschluss oben: Ueberlappung **0,15–0,3 m**, Gischtkante **0,2–0,4 m**, Farbabweichung zur
+  Seeflaeche **<= 3 %**, Hoehensprung **<= 0,05 m**.
+- Schwaerzen im Becken moeglich (Tiefe geprueft), Eis im Winter auch im Becken.
+- Bildzeit **<= +3 %**, `tools/test.sh` gruen, `waterfall_check`/`waterfall_inflow_check` bleiben
+  gruen, Gegenprobe am Stand 2936 rot.
