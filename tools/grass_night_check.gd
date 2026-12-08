@@ -6,8 +6,8 @@ extends SceneTree
 ## Halme am Ufer sind 1 px breit und mischen sich mit der Brandung). Untergrund = dasselbe Bild mit ausgeblendetem Gras.
 ## 20 Messpunkte: Fenster 24 x 24 px mit 25..75 % Halmanteil, deren vier Ecken per Strahl auf Gelaende in <= 45 m treffen (kein Wasser, kein Himmel).
 ## Helligkeit = Rec. 709 aus den sRGB-Werten des Bildes (0..1).
-## Abnahme: 22 Uhr hellster Halmwert <= 0,40, 0 Halmpixel > 0,55, Halm/Untergrund <= 1,18 an allen 20 Punkten; 12 Uhr je Punkt <= 3 Stufen gegen den
-## alten Shader (Stand 2921, hier eingebettet); Daemmerung (15-min-Raster abends 17:30-22:00, morgens 02:00-06:30): kein Sprung > 0,10, jeder Wert
+## Abnahme: 22 Uhr hellster Halmwert <= 0,40, 0 Halmpixel > 0,55, Halm/Untergrund <= 1,18 an allen 20 Punkten; 12 Uhr je Punkt <= 3 Stufen gegen die
+## T348-Referenz und Gras im Schatten >= 8 % anders als mit dem alten Shader (Stand 2921, hier eingebettet); Daemmerung (15-min-Raster abends 17:30-22:00, morgens 02:00-06:30): kein Sprung > 0,10, jeder Wert
 ## <= Tageswert + 0,02, Zusatzsprung der Daempfung <= 0,10; Winter mit snow_cover = 1: hellster Halmwert >= 0,70 (12 Uhr) und nachts p99 >= 90 % des
 ## alten Shaders (Schnee nicht gedaempft; nachts erreicht auch der alte Shader nur ~0,53).
 ## Grenzfall (nicht aus der Formel): die Szene muss den Fehler zeigen koennen - der alte Shader in derselben Szene liegt nachts ueber 0,40.
@@ -49,6 +49,78 @@ void fragment() {
 	}
 	ALBEDO = col;
 	ROUGHNESS = 0.9;
+}
+"""
+## T348-Referenz: Stand von shaders/grass.gdshader nach T348 (ohne Kommentare). Wer das Tagbild absichtlich aendert, zieht sie nach.
+const T348_SHADER := """shader_type spatial;
+render_mode cull_back;
+uniform float wind_strength = 0.22;
+uniform vec2 wind_dir = vec2(0.8, 0.6);
+uniform float wind_speed = 1.6;
+uniform float blade_height = 0.95;
+uniform float time_override = -1.0;
+uniform vec3 season_tint = vec3(1.0);
+uniform float snow_cover : hint_range(0.0, 1.0) = 0.0;
+uniform float day_light : hint_range(0.0, 1.0) = 1.0;
+const float NIGHT_ALBEDO = 0.22;
+const float NIGHT_SPECULAR = 0.1;
+uniform float blade_scatter : hint_range(0.0, 0.3) = 0.10;
+uniform float sun_shadow_opacity : hint_range(0.01, 1.0) = 0.82;
+varying float v_h;
+varying flat float v_blade;
+varying float v_spec;
+void vertex() {
+	v_h = clamp(VERTEX.y / blade_height, 0.0, 1.0);
+	float t = time_override >= 0.0 ? time_override : TIME;
+	vec3 origin = MODEL_MATRIX[3].xyz;
+	v_blade = step(0.5, fract(sin(dot(origin.xz, vec2(12.9898, 78.233)) + float(VERTEX_ID / 6) * 37.719) * 43758.5453)) * 2.0 - 1.0;
+	float w = clamp(VERTEX.y / blade_height, 0.0, 1.0);
+	w *= w;
+	vec2 d = normalize(wind_dir);
+	float phase = dot(origin.xz, d) * 0.12;
+	float gust = 0.6 + 0.4 * sin(t * 0.37 + origin.x * 0.013 + origin.z * 0.009);
+	float sway = 0.5 + 0.6 * sin(t * wind_speed + phase) + 0.25 * sin(t * wind_speed * 2.3 + phase * 1.9 + origin.x * 0.7);
+	vec2 off = d * sway * gust * wind_strength * w;
+	VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(off.x, 0.0, off.y);
+}
+float schlick5(float u) {
+	float m = 1.0 - u;
+	float m2 = m * m;
+	return m2 * m2 * m;
+}
+void light() {
+	float att = ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) {
+		float full = clamp((ATTENUATION - (1.0 - sun_shadow_opacity)) / sun_shadow_opacity, 0.0, 1.0);
+		att = mix(ATTENUATION, full, day_light);
+	}
+	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	float ndv = max(dot(NORMAL, VIEW), 1e-4);
+	vec3 h = normalize(VIEW + LIGHT);
+	float ndh = clamp(dot(NORMAL, h), 0.0, 1.0);
+	float ldh = clamp(dot(LIGHT, h), 0.0, 1.0);
+	DIFFUSE_LIGHT += LIGHT_COLOR * (ndl / PI) * att;
+	float a = ROUGHNESS * ROUGHNESS;
+	float k = a / (1.0 - ndh * ndh + ndh * ndh * a * a);
+	float d = k * k / PI;
+	float g = 0.5 / max(mix(2.0 * ndl * ndv, ndl + ndv, a), 1e-5);
+	float f0 = 0.16 * v_spec * v_spec;
+	float f90 = clamp(f0 * 16.5, 0.0, 1.0);
+	float f = f0 + (f90 - f0) * schlick5(ldh);
+	SPECULAR_LIGHT += LIGHT_COLOR * (ndl * d * f * g) * SPECULAR_AMOUNT * att;
+}
+void fragment() {
+	vec3 col = COLOR.rgb * season_tint * mix(NIGHT_ALBEDO, 1.0, day_light) * (1.0 + v_blade * blade_scatter * day_light);
+	float spec = 0.5 * mix(NIGHT_SPECULAR, 1.0, day_light);
+	if (snow_cover > 0.001) {
+		float frost = clamp(snow_cover * mix(0.55, 1.05, v_h), 0.0, 1.0);
+		col = mix(col, vec3(0.84, 0.89, 0.96), frost * 0.9);
+		spec = mix(spec, 0.5, frost * 0.9);
+	}
+	ALBEDO = col;
+	ROUGHNESS = 0.9;
+	SPECULAR = spec;
+	v_spec = spec;
 }
 """
 const SUMMER := 4.5
@@ -249,7 +321,7 @@ func look_at_moon(h: float, best: Vector3) -> Vector3:
 func night_scene(h: float, best: Vector3, bn: int, png: String) -> Dictionary:
 	var md: Vector3 = await look_at_moon(h, best)
 	var tag := "Nacht %02d:%02d" % [int(h), int(round(fmod(h, 1.0) * 60.0))]
-	print("INFO %s: Wiese %s (%d Halmbueschel in 6 m), Jahrestag %.1f, Mond Hoehe %.1f Grad, Mondenergie %.3f, Tageslicht %.3f, Grasuniform light %s" % [tag, best, bn, SUMMER, rad_to_deg(asin(md.y)), w.time_of_day.moon_energy(), w.time_of_day.daylight(), str(mat.get_shader_parameter("light"))])
+	print("INFO %s: Wiese %s (%d Halmbueschel in 6 m), Jahrestag %.1f, Mond Hoehe %.1f Grad, Mondenergie %.3f, Tageslicht %.3f, Grasuniform day_light %s" % [tag, best, bn, SUMMER, rad_to_deg(asin(md.y)), w.time_of_day.moon_energy(), w.time_of_day.daylight(), str(mat.get_shader_parameter("day_light"))])
 	var m := await grass_mask(new_code)
 	var W := root.get_viewport().get_texture().get_width()
 	var H := root.get_viewport().get_texture().get_height()
@@ -293,6 +365,30 @@ func night_scene(h: float, best: Vector3, bn: int, png: String) -> Dictionary:
 	print("METRIC %s: hellster Halm (99,9 %%) %.3f, p99 %.3f, Einzelmaximum %.3f, > 0,55: %d von %d (Rand %d); alter Shader hellster %.3f, p99 %.3f, Einzelmaximum %.3f, > 0,55: %d (Rand %d)" % [tag, sn["max"], sn["p99"], sn["top"], sn["n55"], sn["n"], sn["n55_rand"], so["max"], so["p99"], so["top"], so["n55"], so["n55_rand"]])
 	print("METRIC %s Halm/Untergrund: max %.3f %s; alter Shader max %.3f %s" % [tag, rmax, str(ratios), rmax_old, str(ratios_old)])
 	return {"tag": tag, "m": m, "m_in": m_in.duplicate(), "pts": pts, "new": sn, "old": so, "rmax": rmax, "rmax_old": rmax_old}
+
+## Dach nur fuer den Schattenwurf (80 x 80 m, in Sonnenrichtung ueber der Wiese), wie in grass_day_check.
+func make_roof(center: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(80, 80)
+	mi.mesh = pm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	w.add_child(mi)
+	var sd: Vector3 = w.time_of_day.sun_direction()
+	mi.global_position = center + sd * (20.0 / sd.y)
+	return mi
+
+## Mittel |a - b| je Halmpixel / mittlere Helligkeit von b.
+func area_diff(a: Image, b: Image, m: PackedByteArray) -> float:
+	var W := a.get_width()
+	var sum := 0.0
+	var sb := 0.0
+	for i in m.size():
+		if m[i] == 1:
+			var lb := lum(b.get_pixel(i % W, i / W))
+			sum += absf(lum(a.get_pixel(i % W, i / W)) - lb)
+			sb += lb
+	return sum / maxf(sb, 1e-6)
 
 func _initialize() -> void:
 	ToolGuard.watch(self, 1700.0)
@@ -351,25 +447,40 @@ func _initialize() -> void:
 	var m: PackedByteArray = night["m"]
 	m_in = night["m_in"]
 	var pts: Array = night["pts"]
-	# ---------------- Mittag 12 Uhr: unveraendert gegen den alten Shader
+	# ---------------- Mittag 12 Uhr: Tag zeigt das Bild von T348 (Referenz), und das ist deutlich anders als vor T348
 	await at_time(12.0)
 	var noon_ground := await ground_shot()
 	var noon := await shot()
 	var noon_st := stats(noon, m)
-	await use_code(OLD_SHADER)
-	var noon_old := await shot()
+	await use_code(T348_SHADER)
+	var noon_ref := await shot()
 	await use_code(new_code)
 	noon.save_png(ProjectSettings.globalize_path("res://renders/t251_mittag.png"))
 	var dmax := 0.0
 	var diffs := []
 	for pt in pts:
 		var a := window(noon, noon_ground, m, pt)
-		var b := window(noon_old, noon_ground, m, pt)
+		var b := window(noon_ref, noon_ground, m, pt)
 		var d: float = (a["grass"] - b["grass"]) * 255.0
 		diffs.append(snappedf(d, 0.01))
 		dmax = maxf(dmax, absf(d))
-	print("METRIC Mittag 12 Uhr: hellster Halm %.3f, Abweichung zum alten Shader je Punkt (Stufen) %s, max %.2f" % [noon_st["max"], str(diffs), dmax])
-	check("Mittag 12 Uhr: <= 3 Stufen Abweichung an allen 20 Punkten", pts.size() == 20 and dmax <= 3.0, "%.2f" % dmax)
+	print("METRIC Mittag 12 Uhr: hellster Halm %.3f, Abweichung zur T348-Referenz je Punkt (Stufen) %s, max %.2f" % [noon_st["max"], str(diffs), dmax])
+	check("Mittag 12 Uhr: <= 3 Stufen Abweichung gegen T348-Referenz an allen 20 Punkten", pts.size() == 20 and dmax <= 3.0, "%.2f" % dmax)
+	# Gegenprobe wie in grass_day_check: Halme im Schatten (Dach nur fuer den Schattenwurf) neu gegen den alten Shader.
+	await use_code(OLD_SHADER)
+	var sun_old := await shot()
+	var roof := make_roof(best)
+	await frames(3)
+	await settle()
+	var sh_old := await shot()
+	await use_code(new_code)
+	var sh_new := await shot()
+	roof.queue_free()
+	await frames(3)
+	await settle()
+	var d_sh := area_diff(sh_new, sh_old, m)
+	print("METRIC Mittag 12 Uhr gegen den alten Stand: Grasflaeche im Schatten %.1f %% anders, besonnt %.1f %%" % [d_sh * 100.0, area_diff(noon, sun_old, m) * 100.0])
+	check("Mittag 12 Uhr: deutlich anders als der alte Stand (Grasflaeche im Schatten >= 8 %)", d_sh >= 0.08, "%.1f %%" % (d_sh * 100.0))
 	# ---------------- Daemmerung: 15-Minuten-Raster
 	var day_max: float = noon_st["max"]
 	for leg in [[17.5, 22.0], [2.0, 6.5]]:
