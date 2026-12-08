@@ -76,6 +76,8 @@ func _apply_form_kinds(kinds: Array) -> void:
 		ponies.apply_form_style()
 	if remote != null:
 		remote.apply_form_style()   # T342
+	if hand != null:
+		hand.apply_form_style()   # T357: Axt in der Hand
 
 func _ready() -> void:
 	Modals.clear()   # T155

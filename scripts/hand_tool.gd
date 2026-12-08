@@ -42,6 +42,18 @@ const BOW_SEG_L := 0.1
 const STRING_W := 0.006
 const DRAW_PULL := 0.22
 const REST_ROT := Vector3(-0.35, 0.25, 0.0)
+## T357: in Ruhe um den Stiel gedreht (rad), damit man das Profil sieht statt des Nackens; bis zum Treffpunkt dreht die Schneide in die Hiebebene.
+const AXE_TURN := 0.8
+## T357: Axt aus Querschnitten. Je Teil: Name, Farbe, Laengsachse ("y" oder "z") und Schnitte [Lage, halbe Breite x, von, bis der anderen Achse].
+## Schneide nach -Z (Hiebrichtung). Gleich gerichtete Flaechen ueberlappender Teile liegen mindestens 2 mm auseinander (kein Z-Fighting);
+## vorher waren Stiel und Klinge beide genau 5 cm breit, die Seitenflaechen flimmerten.
+const AXE_PARTS := [
+	["Handle", Color(0.45, 0.30, 0.16), "y", [[-0.31, 0.025, -0.025, 0.025], [0.31, 0.025, -0.025, 0.025]]],
+	["Blade", Color(0.55, 0.57, 0.60), "z", [[-0.21, 0.029, 0.145, 0.395], [-0.025, 0.036, 0.212, 0.328]]],
+	["Eye", Color(0.46, 0.48, 0.52), "y", [[0.20, 0.047, -0.052, 0.052], [0.34, 0.047, -0.052, 0.052]]],
+	["Poll", Color(0.40, 0.42, 0.46), "z", [[0.02, 0.035, 0.22, 0.32], [0.078, 0.035, 0.22, 0.32]]],
+	["Collar", Color(0.30, 0.30, 0.32), "y", [[0.184, 0.031, -0.031, 0.031], [0.213, 0.031, -0.031, 0.031]]],
+]
 
 var inventory: Inventory
 var builder: Builder
@@ -325,11 +337,13 @@ func light_energy() -> float:
 # ---------------------------------------------------------------- Ansichtsmodell
 
 func _box(parent: Node3D, c: Vector3, s: Vector3, col: Color, emit: bool = false) -> void:
-	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = s
-	mi.mesh = bm
-	mi.position = c
+	_view_part(parent, bm, col, emit).position = c
+
+func _view_part(parent: Node3D, mesh: Mesh, col: Color, emit: bool = false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
 	var m := ShaderMaterial.new()   # T101: Tiefe an die Kamera gedrueckt, Modell nie im Fels
 	m.shader = load("res://shaders/hand_view.gdshader")
 	m.set_shader_parameter("albedo_color", col)
@@ -341,6 +355,61 @@ func _box(parent: Node3D, c: Vector3, s: Vector3, col: Color, emit: bool = false
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
+	return mi
+
+## T357: Umriss eines Querschnitts (halbe Breite a, halbe Hoehe b) mit abgerundeten Ecken: Stufe 0 eckig, 1 eine Fase je Kante, 2 rund.
+static func _ring(a: float, b: float, level: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var steps: int = [0, 1, 5][level]
+	var r: float = [0.0, 0.45, 0.8][level] * minf(a, b)
+	for q in 4:
+		var corner := Vector2((a - r) * (1.0 if q == 0 or q == 3 else -1.0), (b - r) * (1.0 if q < 2 else -1.0))
+		for k in steps + 1:
+			var t := (q + (float(k) / steps if steps > 0 else 0.5)) * PI * 0.5
+			out.append(corner + Vector2(cos(t), sin(t)) * r)
+	return out
+
+## T357: konvexer Koerper aus zwei Querschnitten. Facettiert (Stufe 0/1) mit Flaechennormalen, glatt (2) mit weichen Mantelnormalen.
+static func axe_mesh(axis: String, sections: Array, level: int) -> ArrayMesh:
+	var rings := []
+	var mid := Vector3.ZERO
+	for sec in sections:
+		var half_v: float = (sec[3] - sec[2]) * 0.5
+		var mid_v: float = (sec[3] + sec[2]) * 0.5
+		var ring := PackedVector3Array()
+		for p in _ring(sec[1], half_v, level):
+			ring.append(Vector3(p.x, sec[0], mid_v + p.y) if axis == "y" else Vector3(p.x, mid_v + p.y, sec[0]))
+		rings.append(ring)
+		mid += (Vector3(0, sec[0], mid_v) if axis == "y" else Vector3(0, mid_v, sec[0])) / sections.size()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tri := func(a: Vector3, b: Vector3, c: Vector3, group: int) -> void:
+		if (b - a).cross(c - a).dot((a + b + c) / 3.0 - mid) > 0.0:   # Vorderseite = im Uhrzeigersinn
+			var t := b
+			b = c
+			c = t
+		st.set_smooth_group(group)
+		for v in [a, b, c]:
+			st.add_vertex(v)
+	var n: int = rings[0].size()
+	var side := 0 if level == 2 else -1
+	for i in n:
+		var j := (i + 1) % n
+		tri.call(rings[0][i], rings[0][j], rings[1][j], side)
+		tri.call(rings[0][i], rings[1][j], rings[1][i], side)
+	for ring: PackedVector3Array in rings:
+		for i in range(1, n - 1):
+			tri.call(ring[0], ring[i], ring[i + 1], -1)
+	st.generate_normals()
+	return st.commit()
+
+## T357: Formstufe der Kreaturen gilt auch fuer die Axt (F1 > Grafik).
+func apply_form_style() -> void:
+	var axe: Node3D = _models.get(&"axe")
+	if axe == null:
+		return
+	for part in AXE_PARTS:
+		(axe.get_node(part[0]) as MeshInstance3D).mesh = axe_mesh(part[2], part[3], FormStyle.of(FormStyle.CREATURES))
 
 func _build_models() -> void:
 	_pivot = Node3D.new()
@@ -348,9 +417,8 @@ func _build_models() -> void:
 	add_child(_pivot)
 	var axe := Node3D.new()
 	axe.name = "Axe"
-	_box(axe, Vector3(0, 0.0, 0), Vector3(0.05, 0.62, 0.05), Color(0.45, 0.30, 0.16))
-	_box(axe, Vector3(0, 0.27, 0), Vector3(0.05, 0.16, 0.3), Color(0.55, 0.57, 0.60))
-	_box(axe, Vector3(0, 0.2, 0.0), Vector3(0.07, 0.05, 0.09), Color(0.30, 0.30, 0.32))
+	for part in AXE_PARTS:
+		_view_part(axe, axe_mesh(part[2], part[3], FormStyle.of(FormStyle.CREATURES)), part[1]).name = part[0]
 	_pivot.add_child(axe)
 	_models[&"axe"] = axe
 	var torch := Node3D.new()
@@ -459,6 +527,9 @@ func _pose() -> void:
 	_pivot.position = REST_POS + Vector3(0.0, -STOW_DROP * smoothstep(0.0, 1.0, _stow_phase), 0.0)
 	_pivot.scale = Vector3.ONE * 0.75
 	_pivot.rotation = REST_ROT + Vector3(-swing_angle(), 0.0, 0.0)
+	if _models.has(&"axe"):
+		var hit := sin(PI * clampf(_swing_t / SWING_S, 0.0, 1.0)) if _swing_t >= 0.0 else 0.0
+		(_models[&"axe"] as Node3D).rotation.y = AXE_TURN * (1.0 - hit)
 	if _models.has(&"bow"):   # T152: Spannen zieht den Bogen zur Bildmitte und den Pfeil zurueck
 		var dfrac := bow.draw_frac() if bow != null and current == &"bow" else 0.0
 		var bm: Node3D = _models[&"bow"]
