@@ -135,7 +135,8 @@ func _initialize() -> void:
 	var gd := giants.map(func(i): return snappedf(xz(cs.list[i]["home"]).distance_to(start), 1.0))
 	var gh := giants.map(func(i): return snappedf(cs.list[i]["home"].y, 0.1))
 	print("METRIC lage woelfe %s m, riesen %s m (Hoehe %s m)" % [str(wd), str(gd), str(gh)])
-	check("T153 vier Schattenwoelfe im Wolfsring (Entscheid: Anteil der Welt)", wolves.size() == 4 and wd.all(func(d): return d >= b["wolf"][0] - 1.0 and d < b["wolf"][1] + 1.0), str(wd))
+	var bestand := wolves.filter(func(i): return not cs.list[i].get("extra", false)).size()   # T358: die Zusaetze zaehlt enemy_density_check
+	check("T153 vier Schattenwoelfe im Bestand, alle (auch die T358-Zusaetze) im Wolfsring", bestand == 4 and wd.all(func(d): return d >= b["wolf"][0] - 1.0 and d < b["wolf"][1] + 1.0), str(wd))
 	check("T153 zwei Bergriesen im aeussersten Ring", giants.size() == 2 and gd.all(func(d): return d >= b["giant"][0] - 1.0), str(gd))
 	check("T153 Ringe: Riese weiter draussen als Wolf, Wolf weiter als der Start", b["giant"][0] >= b["wolf"][1] - 1.0 and b["wolf"][0] > 100.0, "")
 	check("T153 Leben: Wolf 8, Riese 40", cs.list[wolves[0]]["hp"] == 8 and cs.list[giants[0]]["hp"] == 40, "")

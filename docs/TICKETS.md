@@ -12893,3 +12893,35 @@ warten (ausser Herumstehen). Mit Kamin/Lagerfeuer (T352/T353) liegt die Loesung 
 - Koop (2 Clients): der Schlafende springt, der andere bleibt bei seiner Zeit; Weltzeit auf dem
   Hub unveraendert (Serverzeit vor/nach gleich).
 - `tools/test.sh` gruen, Bildzeit unveraendert, Gegenprobe am Stand 2929 rot.
+
+
+## T358 erledigt (08.12.2026, noch nicht gepusht) — Mehr Gegner in der Welt
+
+Client: Branch `t358-gegner`. Hub: `procworld-server`, Branch `t358-gegner`, Commit
+`d052580`. **Hub und Client zusammen ausrollen** (ein alter Hub zeigt die Nachtgegner auch tags).
+
+**Ist am Stand 2934:** Heimat 27 (Seed 9001 klein: 24), Mischwald 22-23, Nord 11, Fels 18 je Segment;
+0 Gegner < 25 m vom Start; nahe Weg/Kueste 55-100 %; `export_for_hub` 34-116 ms.
+
+**Neu (21 Segmente):** Heimat 43 tags / 48 nachts, Mischwald 35-37 / 44-46, Nord 18 / 23, Fels 29 / 36;
+naechster Gegner 85 m vom Start; nahe Weg/Kueste 69-78 %; `export_for_hub` 42-152 ms.
+Aktive Angreifer im 15-m-Umkreis 8 -> 3 (Koop 10 -> 4). Balance (Axt): Wolf 3,0-12,9 s, Riese 9,6-22,6 s.
+Bildzeit mit allen 48 im Blick gegen 27: Median aus 3 Laeufen +1,9 % (1,029 / 0,994 / 1,019);
+Kreaturen-Code je Bild 0,70 -> 1,29 ms.
+
+**Auslegungen (bitte bestaetigen):**
+- Wege gibt es im Spiel nicht: "Weg" = gerade Linie Start-Ruine (40 m), "Kueste" = Wasser in 60 m.
+- Waechter und Riesen werden nicht vermehrt; Woelfe bleiben in ihrem Ring (T153).
+- Nachts +25 % endet an der Grenze 48 (Heimat daher nur +12 %).
+- "Hoechstens 3" gilt fuer **aktive** Gegner (greifen an oder jagen); Wartende weichen zurueck.
+- "Nie mehr als 4 aktiv": die Rudelregel aus T314 erlaubte bis 6, jetzt 4.
+- Bestehende Welten: Segmente aus alten Spielstaenden behalten die alte Dichte (`gegner_alt`).
+- Die Kampfdauer zaehlt ab dem Bemerken (Anlauf inklusive); der kuerzeste Wolfskampf liegt genau auf 3,0 s.
+
+**Pruefungen:** `tools/enemy_density_check.sh` rc=0 (`SRV=<Hub-Baum>`); Gegenprobe am Stand 2934 + Hub
+`d1417c5` rot (78 FAIL). `creature_roster_check`, `island_enemies_check`, `test.sh` rc=0.
+`beast_check`/`island_enemies_check` zaehlen jetzt den Bestand ohne die Zusaetze.
+Rot ohne Bezug zu T358: `t133_test` (auch an `d1417c5`), `creature_surface_check` "Kampfkonstanten bitgleich zu
+2924" (auch an 2934; T358 bringt weitere Konstanten), `beast_/runner_/variant_check` finden aus dem
+Arbeitsbaum den Hub-Test nicht (`../procworld-server`; Hub-Tests t150/t153/t154 einzeln gruen).
+**Nicht geprueft:** eine alte Hub-Welt mit echtem Hub-Neustart (nur `match_density` im Client).
