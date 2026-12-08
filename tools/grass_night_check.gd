@@ -249,7 +249,7 @@ func look_at_moon(h: float, best: Vector3) -> Vector3:
 func night_scene(h: float, best: Vector3, bn: int, png: String) -> Dictionary:
 	var md: Vector3 = await look_at_moon(h, best)
 	var tag := "Nacht %02d:%02d" % [int(h), int(round(fmod(h, 1.0) * 60.0))]
-	print("INFO %s: Wiese %s (%d Halmbueschel in 6 m), Jahrestag %.1f, Mond Hoehe %.1f Grad, Mondenergie %.3f, Tageslicht %.3f, Grasuniform light %s" % [tag, best, bn, SUMMER, rad_to_deg(asin(md.y)), w.time_of_day.moon_energy(), w.time_of_day.daylight(), str(mat.get_shader_parameter("light"))])
+	print("INFO %s: Wiese %s (%d Halmbueschel in 6 m), Jahrestag %.1f, Mond Hoehe %.1f Grad, Mondenergie %.3f, Tageslicht %.3f, Grasuniform day_light %s" % [tag, best, bn, SUMMER, rad_to_deg(asin(md.y)), w.time_of_day.moon_energy(), w.time_of_day.daylight(), str(mat.get_shader_parameter("day_light"))])
 	var m := await grass_mask(new_code)
 	var W := root.get_viewport().get_texture().get_width()
 	var H := root.get_viewport().get_texture().get_height()

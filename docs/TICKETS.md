@@ -11901,6 +11901,35 @@ insgesamt zu verlieren und ohne die Nacht zu veraendern:
 - Bildzeit-Median + **<= 5 %**; `grass_night_check.sh` rc=0 bleibt gruen.
 - Gegenprobe am Stand 2924: rot.
 
+**Ist-Werte (08.12.2026, Seed 1337, 12 Uhr, nur Halme; b2922 = altes Licht auf gleichem Gras):**
+Sonne/Schatten auf den Halmen **1,77** (b2922 **2,85**; die 2,23 im Text oben waren an Figuren gemessen), Halm-Streuung
+**5,1 %**, hellster Halm 22 Uhr 0,079, Winterschnee 1,000. Besonntes Gras ist heute und in b2922 fast gleich (0,4 %
+Unterschied): T256 hat nur das **beschattete** Gras aufgehellt.
+
+### T348 — Stand (08.12.2026, nicht gepusht; eine bestehende Pruefung rot)
+
+Gebaut (`shaders/grass.gdshader`): eigene `light()` (Nachbau Lambert + GGX, besonnt 0,20 % Abweichung), Gras nimmt den
+Sonnenschatten am Tag voll; je Halm fest -10 % oder +10 % Albedo; Uniform `light` heisst jetzt `day_light`.
+
+| Messwert | vorher | jetzt |
+|---|---|---|
+| Sonne/Schatten Halme 12 Uhr (3 Laeufe) | 1,77 | 2,73 |
+| Halm-Streuung 12 Uhr | 5,1 % | 8,9 % |
+| hellster Halm 22 Uhr / Winterschnee 12 Uhr | 0,079 / 1,000 | 0,079 / 1,000 |
+| Bildzeit neu/alt (2 Laeufe) | 1 | 1,022 / 1,027 |
+
+`tools/grass_day_check.sh` rc=0 (Teile `tag` und `rest`). Der alte Stand liegt im selben Lauf bei 1,77 und 5,1 %.
+
+**Offen:**
+- `tools/grass_night_check.sh` ist **rot**: "Mittag 12 Uhr <= 3 Stufen gegen den Shader von 2921" misst **6,23**. Das ist die
+  verlangte Halm-Streuung selbst; +-10 % je Halm und <= 3 Stufen Abweichung schliessen sich aus. Toleranz nicht geaendert.
+  Alle Nachtpunkte davor gruen; Daemmerung und Winternacht dieser Pruefung liefen nicht durch (Timeout 580 s).
+- Besonnt ist der Unterschied kaum sichtbar (3,2 % gegen 2924). ">= 8 % anders" gilt in der Pruefung fuer Gras im Schatten
+  (35,4 %). Wirkt die offene Wiese weiter massiv, liegt es nicht am Licht (eher Halmform und -groesse) -> Folgeticket.
+- Nur Gras geaendert, Baeume und Blumen nicht.
+
+Bilder: `docs/bilder/t348/` (12 Uhr klar, 12 Uhr bewoelkt, 20 Uhr, Vergleich vorher/neu).
+
 
 ## T349 — Update wird ohne Starter nicht eingespielt (macOS, Direktstart) (07.12.2026)
 

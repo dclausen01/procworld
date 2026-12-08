@@ -316,7 +316,9 @@ func _apply() -> void:
 		terrain_material.set_shader_parameter("snow_cover", snow_cover)
 	if grass_material != null:
 		grass_material.set_shader_parameter("snow_cover", snow_cover)
-		grass_material.set_shader_parameter("light", tod.daylight())   # T251: Halme nachts gedaempft (wie Silhouetten T205)
+		grass_material.set_shader_parameter("day_light", tod.daylight())   # T251: Halme nachts gedaempft (wie Silhouetten T205)
+		if tod.sun != null:
+			grass_material.set_shader_parameter("sun_shadow_opacity", tod.sun.shadow_opacity)   # T348: Gras nimmt den Schatten voll
 	if tree_material != null:
 		tree_material.set_shader_parameter("snow_cover", snow_cover)
 		tree_material.set_shader_parameter("leaf_season", leaf_weights(season_day))   # T304
