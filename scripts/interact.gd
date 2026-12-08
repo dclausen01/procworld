@@ -23,6 +23,12 @@ var _label: Label
 var winner := {}        ## Gewinner dieser Runde (fuer Pruefstaende und den Hinweis)
 var winner_shift := {}  ## Shift+E-Angebot desselben Ziels oder bester Shift+E-Gewinner
 var hint := ""
+var info := ""          ## T370: schwacher Hinweis ohne Taste (nur, wenn kein Angebot da ist)
+var _info_providers: Array[Callable] = []
+var _info_label: Label
+
+func add_info(f: Callable) -> void:
+	_info_providers.append(f)
 
 func _init() -> void:
 	name = "Interact"
@@ -44,6 +50,13 @@ func setup(layer: CanvasLayer) -> void:
 	_label.size = Vector2(400, 26)
 	_label.visible = false
 	layer.add_child(_label)
+	_info_label = _label.duplicate()   # T370: eigene, breitere und blassere Zeile
+	_info_label.name = "InteractInfo"
+	_info_label.add_theme_font_size_override("font_size", 16)
+	_info_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
+	_info_label.position = Vector2(-400, 26)
+	_info_label.size = Vector2(800, 26)
+	layer.add_child(_info_label)
 
 func _blocked() -> bool:
 	return blocked or player == null or bool(player.get("ui_blocked")) or Modals.any_open()
@@ -97,6 +110,7 @@ static func _better(a: Dictionary, b: Dictionary) -> bool:
 func resolve() -> void:
 	winner = {}
 	winner_shift = {}
+	info = ""
 	if _blocked():
 		hint = ""
 		return
@@ -107,6 +121,9 @@ func resolve() -> void:
 			best = c
 	if best.is_empty():
 		hint = ""
+		for f in _info_providers:
+			if info == "":
+				info = f.call()
 		return
 	var other := {}   # dasselbe Ziel mit der anderen Taste
 	for c in cs:
@@ -130,6 +147,8 @@ func _process(_delta: float) -> void:
 	if _label != null:
 		_label.text = hint
 		_label.visible = hint != "" and PlayerSettings.get_bool("center_hint")   # T176: nur die Anzeige ist abschaltbar, E/Shift+E wirken weiter
+		_info_label.text = info
+		_info_label.visible = info != "" and PlayerSettings.get_bool("center_hint")
 
 ## Taste ausloesen (auch aus Pruefstaenden): fuehrt den Gewinner der Taste aus. true, wenn etwas geschah.
 func press(shift: bool) -> bool:

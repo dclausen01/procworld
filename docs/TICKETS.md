@@ -13060,3 +13060,19 @@ beiden Unveraendert-Vergleiche gruen; Welt-Teil rot mit 0 Seen). `test.sh`, `wat
 **Nachtrag (Segmentwechsel):** `segment_load` hatte dem Wasserschlauch das neue Gelaende nicht gegeben - nach jeder
 Reise in ein anderes Archipel gab es am See keinen Hinweis (auch in kleinen Welten, schon am Stand 2935). Behoben in
 `world.gd`; `lakes_big_world_check welt` reist jetzt nach 1_0 und schoepft dort (ohne Fix rot: kein Hinweis, Wasser 0).
+
+
+## T370 erledigt (08.12.2026, noch nicht gepusht) — Hinweise rund ums Trinkwasser
+
+Branch `t370-hinweis`, **baut auf `t371-seen` auf** (ohne T371 gibt es in grossen Welten keinen See zum Messen).
+
+**Pflichtmessung vorher (Seed 1337, klein und gross):** Angebot nur bei 2 m; bei 4 und 6 m nichts. Nachher: Angebot
+bei 2 / 4 / 6 m (Wasser ab 1,7 / 3,7-3,9 / 5,8 m), nicht bei 8 und 40 m. `LAKE_REACH` 2,8 -> 6,0, Suchpunkte alle 0,4 m.
+
+**Neu:** an der Kueste (hoechstens 3 m ueber dem Meer, Meer und Land in 6 m) ein blasser Hinweis ohne Taste; voller
+Schlauch meldet einmal je Betreten "Wasserschlauch voll (3/3)"; F1-Eintrag unter Anzeigen. Der Hinweis folgt dem
+Haken "Hinweis in der Mitte".
+
+**Pruefungen:** `tools/water_hint_check.sh` rc=0 (vor dem Umbau rot: 4/6 m ohne Angebot, kein Hinweis, kein F1-Text);
+`water_material`, `ice`, `interact`, `boat`, `test.sh` rc=0. `cheat_sheet_check` rot mit denselben 6 Punkten wie am
+Stand 2935 (Kochmeldungen aus T352/T353 ohne Hilfetext, dazu der Selbsttest).

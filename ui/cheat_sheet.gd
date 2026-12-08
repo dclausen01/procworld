@@ -60,6 +60,7 @@ const SCREEN := [
 	{"name": "Fund-Hinweis (Mitte)", "icon": "star", "text": "Grosse Schrift: etwas gefunden (Fundstueck, Gipfel, neue Stufe); abschaltbar im Reiter Einstellungen."},
 	{"name": "Hinweis unter dem Fadenkreuz", "icon": "crosshair", "text": "Was E (und Shift+E) beim Angeschauten tun; abschaltbar im Reiter Einstellungen - die Tasten wirken dann trotzdem."},
 	{"name": "Umrisse am Horizont", "icon": "mountains", "text": "Ein Nachbar-Archipel: blass ab 3,5 km Abstand, ab 1,2 km steht seine echte Kueste."},
+	{"name": "Trinkwasser", "icon": "cloud", "text": "Wasser: Seen, Brunnen, Zisternen — Meerwasser nicht trinkbar"},
 	{"name": "Eis auf den Seen", "icon": "snow", "text": "Im tiefsten Winter (Jahrestag 10,5 bis 12) tragen die Seen; man rutscht 2 - 3 m nach, kein Kaelteschaden auf dem Eis. Das Meer friert nie."},
 ]
 
@@ -100,6 +101,8 @@ const MESSAGES := [
 	{"match": "Das Pony ist erschrocken", "text": "Nach einem Werkzeugtreffer haelt auch ein zahmes Pony 60 s Abstand. Es bleibt zahm."},
 	{"match": "Aufgestiegen", "text": "Du reitest; E steigt ab."},
 	{"match": "Hier gibt es kein Wasser", "text": "Wasser gibt es am See (auch zugefroren), am Brunnen oder an der Zisterne - nicht im Meer. Verarbeitet wird es im Tab-Menue unter Verarbeiten."},
+	{"match": "Wasserschlauch voll", "text": "Mehr als 3 Wasser passen nicht hinein; erst im Tab-Menue unter Verarbeiten etwas verbrauchen."},
+	{"match": "Meerwasser ist salzig", "text": "Am Meer gibt es kein Trinkwasser: suche einen See, einen Brunnen oder eine Zisterne."},
 	{"match": "Kein Heimstein gebunden", "text": "Am Heimkehr-Stein mit E den Splitter herstellen und dann binden - danach bringt Shift+R dich zurueck."},
 	{"match": "Zinnen brauchen eine Steinwand darunter", "text": "Der Zinnenaufsatz sitzt nur auf einer Stein- oder Turmwand (oder einem Rundbogen-Fenster)."},
 	{"match": "Der Grat braucht einen Dachfirst", "text": "Den Schiefer-Dachgrat setzt du auf die obere Kante einer Dachschraege (den First)."},
