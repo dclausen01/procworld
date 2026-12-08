@@ -268,7 +268,7 @@ func try_step(from: Vector3, to: Vector2) -> Vector2:
 		p = vegetation.push_out(p, BODY_R)
 	var h := terrain.height_at(p.x, p.y)
 	var d := Vector2(p.x - from.x, p.y - from.z).length()
-	if terrain.above_water_at(p.x, p.y) < WATER_MARGIN or absf(h - from.y) > maxf(d, 0.05) * STEP_SLOPE + 0.05 or h > terrain.water_level + MAX_ABOVE_WATER + 20.0:
+	if terrain.above_water_at(p.x, p.y) < WATER_MARGIN or absf(h - from.y) > maxf(d, 0.05) * STEP_SLOPE + 0.05 or h > terrain.water_level + MAX_ABOVE_WATER + 20.0 or (terrain.in_big_lake(p.x, p.y) and not terrain.in_big_lake(from.x, from.z)):
 		return Vector2(INF, INF)
 	if absf(y - h) > 5.0:
 		return Vector2(INF, INF)

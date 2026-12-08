@@ -27,7 +27,7 @@ var _crag: FastNoiseLite
 var _moist: FastNoiseLite
 
 ## T93: ab dieser Kantenlaenge (m) wird das Hoehenfeld nicht mehr als ein Array fuer die ganze Karte gebaut, sondern kachelweise bei Bedarf
-## aus demselben Rauschen berechnet (Normierung aus einer groben Stichprobe, keine Binnenseen). Test-Schalter: kleiner setzen.
+## aus demselben Rauschen berechnet (Normierung aus einer groben Stichprobe, Binnenseen nur in Ausschnitten: make_lakes). Test-Schalter: kleiner setzen.
 static var lazy_min_size := 3000.0
 const LAZY_TILE := 64          ## Zellen je Hoehen-Kachel (gleich TerrainChunks.CHUNK_CELLS)
 const LAZY_COARSE := 400       ## Stichprobenraster fuer Normierung und Meeresspiegel
@@ -59,7 +59,7 @@ func generate(cfg: WorldConfig) -> void:
 
 
 ## T93: Normierung aus einem groben Raster (LAZY_COARSE^2 Proben). Spitze/Meeresspiegel sind damit Schaetzungen der Gesamtwerte
-## (Perzentil des Meeresanteils statistisch gleich); es gibt keine Binnenseen (kein globaler Senkenfuellalgorithmus).
+## (Perzentil des Meeresanteils statistisch gleich). Binnenseen entstehen erst mit make_lakes() (T371), nach den Ruinen.
 func _generate_lazy() -> void:
 	var raw := PackedFloat32Array()
 	var sea_raw := 0.0
@@ -80,7 +80,7 @@ func _generate_lazy() -> void:
 		_norm_span = maxf(sorted[sorted.size() - 1] - _norm_lo, 1.0)
 		sea_raw = sorted[int(sorted.size() * config.sea_fraction)]
 	water_level = (sea_raw - _norm_lo) / _norm_span * config.max_height_m
-	lake_map = LakeMap.new()   # leer: keine Binnenseen
+	lake_map = LakeMap.new()   # leer bis make_lakes()
 	lake_map.n = 0
 	_tiles_h.clear()
 	if data_only:
@@ -92,6 +92,17 @@ func _generate_lazy() -> void:
 		chunks = TerrainChunks.new()
 		add_child(chunks)
 		chunks.build_lazy(self, terrain_material)
+
+## T371: Binnenseen grosser Welten. Erst NACH Ruinen.generate aufrufen: die Erzeugung von Ruinen sieht so dasselbe Gelaende wie vorher.
+## `avoid`: Punkte (x, z), an die kein See reichen darf. Kleine Welten haben ihre Seen schon aus generate().
+func make_lakes(avoid: Array) -> void:
+	if lazy:
+		lake_map = WindowLakes.make(self, avoid)
+
+## T371: steht an (x, z) Wasser eines Binnensees einer grossen Welt? (Tiere und Kreaturen gehen dort nicht hinein; above_water_at kennt dort nur das Meer,
+## damit ihre Erzeugung gleich bleibt.)
+func in_big_lake(x: float, z: float) -> bool:
+	return lazy and lake_id_at(x, z) >= 0 and water_surface_at(x, z) > _lazy_height_at(x, z) + 0.3
 
 ## Hoehe des Gitterpunkts (i, j) (Weltgitter, ausserhalb geklemmt), wie _sample_heights + _normalize_heights.
 func _lazy_sample(i: int, j: int) -> float:
@@ -463,30 +474,24 @@ var lakes_frozen := false
 
 ## Hoehe der Eisflaeche an (x, z) oder -INF (kein zugefrorener See dort).
 func ice_at(x: float, z: float) -> float:
-	if not lakes_frozen or lazy or lake_map == null or lake_map.lakes.is_empty():
+	if not lakes_frozen:
 		return -INF
-	var n := config.resolution
-	var i := clampi(roundi(x / cell + n * 0.5), 0, n - 1)
-	var j := clampi(roundi(z / cell + n * 0.5), 0, n - 1)
-	var id := lake_map.lake_id[j * n + i]
+	var id := lake_id_at(x, z)
 	return float(lake_map.lakes[id]["level"]) if id >= 0 else -INF
 
 ## T191: Id des Sees an (x, z), -1 = kein See (Meer oder Land).
 func lake_id_at(x: float, z: float) -> int:
-	if lazy or lake_map == null or lake_map.lakes.is_empty():
+	if lake_map == null or lake_map.lakes.is_empty():
 		return -1
 	var n := config.resolution
 	var i := clampi(roundi(x / cell + n * 0.5), 0, n - 1)
 	var j := clampi(roundi(z / cell + n * 0.5), 0, n - 1)
-	return lake_map.lake_id[j * n + i]
+	return lake_map.id_at(i, j)
 
 func water_surface_at(x: float, z: float) -> float:
-	if lazy:
-		return water_level
-	var n := config.resolution
-	var i := clampi(roundi(x / cell + n * 0.5), 0, n - 1)
-	var j := clampi(roundi(z / cell + n * 0.5), 0, n - 1)
-	var id := lake_map.lake_id[j * n + i]
+	if lake_map.lakes.is_empty():
+		return water_level   # kurzer Weg: die Ruinensuche grosser Welten fragt sehr oft, bevor es Seen gibt (T371)
+	var id := lake_id_at(x, z)
 	if id >= 0:
 		return lake_map.lakes[id]["level"]
 	return water_level

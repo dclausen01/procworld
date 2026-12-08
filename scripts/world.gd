@@ -171,12 +171,13 @@ func _build_segment(cfg: WorldConfig) -> void:
 	explore_map = ExploreMap.new(cfg.size_m)   # T71
 	if water == null:
 		_build_water()
-	_build_lakes()
-	_lap("seen")
 	ruins = Ruins.new()
 	ruins.segment = segments.cur_key() if segments != null else "0_0"   # T198: Fundstellen je Segment
 	ruins.generate(terrain, cfg.world_seed)
 	_lap("ruinen")
+	terrain.make_lakes(ruins.lake_avoid())   # T371: grosse Welt - nach den Ruinen, damit die unveraendert bleiben
+	_build_lakes()
+	_lap("seen")
 	vegetation = Vegetation.new()
 	vegetation.name = "Vegetation"
 	vegetation.avoid = ruins.avoid_zones()
@@ -480,10 +481,11 @@ func segment_prebuild_job(cfg: WorldConfig, seg_key := "0_0") -> Dictionary:
 	var f := HeightField.new()
 	f.name = "HeightField"
 	f.generate(cfg)
-	var lakes := _lake_meshes(f)
 	var ru := Ruins.new()
 	ru.segment = seg_key   # T198
 	ru.generate(f, cfg.world_seed)
+	f.make_lakes(ru.lake_avoid())   # T371
+	var lakes := _lake_meshes(f)
 	var veg := Vegetation.new()
 	veg.name = "Vegetation"
 	veg.avoid = ru.avoid_zones()
@@ -616,7 +618,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	_lap("ponys")
 	_wire_fauna()
 	# Uebrige Verweise
-	for n in [bow, loot, glider, boats, feedback, remote]:
+	for n in [bow, loot, glider, boats, feedback, remote, water_skin]:   # T371: ohne water_skin gab es nach der Reise kein Wasser am See
 		if n != null:
 			n.terrain = terrain
 	feedback.vegetation = vegetation

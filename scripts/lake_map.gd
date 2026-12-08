@@ -55,6 +55,13 @@ func compute(heights: PackedFloat32Array, size: int, cell_m: float, water_level_
 	_label(heights, water_level_m)
 	_find_falls(heights)
 
+## T371: Nachschlagen je Gitterpunkt (WindowLakes haelt nur Ausschnitte und ueberschreibt beides).
+func id_at(i: int, j: int) -> int:
+	return lake_id[j * n + i]
+
+func filled_at(i: int, j: int) -> float:
+	return filled[j * n + i]
+
 ## Wasser- oder Gelaendehoehe einer Zelle: Seespiegel in Seen, sonst Gelaende, mindestens der Meeresspiegel.
 func surface_of(idx: int, heights: PackedFloat32Array) -> float:
 	var id := lake_id[idx]

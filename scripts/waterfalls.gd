@@ -58,9 +58,8 @@ static func support(field: HeightField, p: Vector2, top: float) -> float:
 	var fz := p.y / lm.cell + n * 0.5
 	var i := clampi(int(floor(fx)), 0, n - 2)
 	var j := clampi(int(floor(fz)), 0, n - 2)
-	var a := j * n + i
-	var corner := a if (fx - i) + (fz - j) <= 1.0 else a + n + 1
-	var standing := minf(lm.filled[corner], minf(lm.filled[a + 1], lm.filled[a + n])) >= top - 0.001
+	var far := 0 if (fx - i) + (fz - j) <= 1.0 else 1
+	var standing := minf(lm.filled_at(i + far, j + far), minf(lm.filled_at(i + 1, j), lm.filled_at(i, j + 1))) >= top - 0.001
 	return maxf(ground, top) if standing else ground
 
 ## Zeilen der Rinne vom See zur Ueberlaufschwelle: je Zeile {v: PackedVector3Array (IN_COLS quer), dist, a}; leer ohne Rinne.

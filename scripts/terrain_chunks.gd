@@ -330,7 +330,10 @@ func _lazy_vertex(i: int, j: int, verts: PackedVector3Array, norms: PackedVector
 	norms.append(nr)
 	cols.append(f._biome_color(h, 1.0 - nr.y, f.moisture_at(x, z)))
 	uvs.append(Vector2(float(i) / float(n - 1), float(j) / float(n - 1)) * 40.0)
-	uv2s.append(Vector2(h - f.water_level, 0.0))
+	var ref := f.water_level
+	if f.lake_map is WindowLakes:   # T371: Sandufer an den Binnenseen
+		ref = (f.lake_map as WindowLakes).shore.get(j * f.config.resolution + i, ref)
+	uv2s.append(Vector2(h - ref, 0.0))
 
 # ---------------------------------------------------------------- Kennzahlen
 
