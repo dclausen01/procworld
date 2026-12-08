@@ -12905,3 +12905,36 @@ warten (ausser Herumstehen). Mit Kamin/Lagerfeuer (T352/T353) liegt die Loesung 
 - Koop (2 Clients): der Schlafende springt, der andere bleibt bei seiner Zeit; Weltzeit auf dem
   Hub unveraendert (Serverzeit vor/nach gleich).
 - `tools/test.sh` gruen, Bildzeit unveraendert, Gegenprobe am Stand 2929 rot.
+
+
+## T369 — „fehlt: 1 Topf" versteht niemand (Hinweis im Baumenue) (08.12.2026)
+
+Dennis beim Spielen (Build 2934): "**Wenn ich einen Topf bauen will steht da: fehlt: 1 Topf — was
+muss ich denn wirklich haben, um den Topf zu bauen?**"
+
+**Bestand (aus der Quelle):** Es gibt zwei verschiedene Dinge mit demselben Namen.
+- **Gut** `pot` entsteht im **Verarbeiten**-Fenster (`scripts/water.gd`, Rezept „Topf formen",
+  `clay 2 + stone 1`) — und `clay` selbst entsteht dort aus `water 2 + stone 2`.
+- **Modul** `pot` im **Baumenue** (`data/recipes.gd:408`) kostet `{pot: 1}` — also das Gut.
+
+Die Kette ist richtig gebaut, aber die Meldung sagt nur „fehlt: 1 Topf". Wer im Baumenue steht,
+sucht den Topf im Baumenue und findet ihn nicht.
+
+**Soll:**
+- Fehlt beim Bauen ein **Gut, das anderswo hergestellt wird**, nennt die Meldung **wo**:
+  „fehlt: 1 Topf — im Verarbeiten-Fenster formen (Lehm 2, Stein 1)".
+- Generell für **alle** Baumaterialien, die ein Rezept haben (Topf, Schiesspulver, Lehm,
+  Roestflachs, Leder, Eintopf): Hinweis auf die Herstellungsstelle, nicht nur den Namen.
+- Wenn auch die **Vorstufe** fehlt, nennt die Meldung die **ganze Kette** in einer Zeile:
+  „Topf: Lehm 2 (Wasser 2 + Stein 2) + Stein 1".
+- Kein neues Fenster, keine neue Taste: nur Text im vorhandenen Hinweis.
+- Der Hinweis erscheint **einmal** je fehlendem Material, nicht gestapelt.
+
+**Abnahme** `tools/hint_chain_check.gd`:
+- Frischer Spieler, nichts im Gepaeck, Baumenue „Topf": Meldung nennt „Verarbeiten-Fenster" und
+  die Kette `Lehm 2 (Wasser 2 + Stein 2) + Stein 1` — Zeichen fuer Zeichen geprueft (drei Faelle:
+  gar nichts, nur Stein, Stein+Wasser).
+- Mit Lehm 2 + Stein 1 im Gepaeck: kein Hinweis, Modul baubar.
+- Fuer Schiesspulver und Lehm gilt dieselbe Form (Stichprobe je ein Fall).
+- Bestehende Meldungen ohne Rezept (z. B. „fehlt: 6 Stein" beim Kamin) bleiben **unveraendert**.
+- `tools/test.sh` gruen, Gegenprobe am Stand 2934 rot (dort steht nur „fehlt: 1 Topf").
