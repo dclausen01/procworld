@@ -986,6 +986,7 @@ func _setup_summit() -> void:
 	cooking.weather = weather
 	cooking.water_skin = water_skin
 	water_skin.cooking = cooking
+	ui.cooking = cooking   # T373
 	add_child(cooking)
 	summit.picked.connect(func():
 		_toast("Ein Fernrohr! Taste R haelt es vors Auge.")

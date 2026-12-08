@@ -36,6 +36,7 @@ var player: PlayerController
 var gathering: Gathering
 var hand: HandTool    ## optional (T59): Handplatz
 var boats: Boats      ## optional (T105): getragenes Boot im Bereich Gepaeck
+var cooking: Cooking   ## T373: Topf im Gepaeck
 var glider: Glider   ## T173: Flugdrache im Gepaeck (Auslegen)
 var waystone: Waystone   ## T187: Heimstein-Splitter im Gepaeck (Heimkehr)
 var water_skin: WaterSkin   ## T191: Wasserschlauch und Eintopf im Gepaeck, Bereich Verarbeiten
@@ -141,7 +142,7 @@ static func quest_text(log: QuestLog, hint: Dictionary) -> String:
 
 ## Rezept auf Hotbar-Platz i (0-basiert) oder leeres Dictionary.
 static func slot_recipe(i: int) -> Dictionary:
-	var all := Recipes.list()
+	var all := Recipes.menu()
 	return all[i] if i >= 0 and i < SLOTS and i < all.size() else {}
 
 # ---------------------------------------------------------------- Aufbau
@@ -518,7 +519,7 @@ func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
-	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0, inventory.count(&"water"), inventory.count(&"stew"), inventory.count(&"coconut"), inventory.count(&"bamboo"), inventory.count(&"leather"), inventory.count(&"clay"), inventory.count(&"retted_flax")]   # T191   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
+	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0, inventory.count(&"water"), inventory.count(&"stew"), inventory.count(&"coconut"), inventory.count(&"bamboo"), inventory.count(&"leather"), inventory.count(&"clay"), inventory.count(&"retted_flax"), inventory.count(&"pot"), inventory.count(&"pot_queue")]   # T191   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
 	var locks := ""
 	var ctx := _ctx()
 	for r in Recipes.list():
@@ -680,7 +681,8 @@ func _build_luggage_block() -> void:
 	var has_water := water_skin != null and inventory.count(WaterSkin.WATER) > 0   # T191
 	var has_stew := water_skin != null and inventory.count(WaterSkin.STEW) > 0
 	var has_coco := water_skin != null and inventory.count(WaterSkin.COCONUT) > 0   # T303
-	if not has_boat and not has_glider and not has_shard and not has_water and not has_stew and not has_coco:
+	var has_pot := cooking != null and inventory.count(Cooking.POT_ID) > 0   # T373
+	if not has_boat and not has_glider and not has_shard and not has_water and not has_stew and not has_coco and not has_pot:
 		var none := Label.new()
 		none.name = "LuggageEmpty"
 		none.text = "Nichts getragen"
@@ -710,6 +712,10 @@ func _build_luggage_block() -> void:
 			if waystone.start_jump() == "":
 				close_panel())
 		_inv_box.add_child(_item_row("Luggage_waystone", "H", Color(0.70, 0.55, 0.95), "Heimstein-Splitter", waystone.status_text(), [hbtn], n, "LuggageState_waystone"))
+		n += 1
+	if has_pot:   # T373: der Topf wird wie Boot und Drache aus dem Gepaeck ausgelegt; Fuellstand des naechsten Topfes
+		var pbtn := _row_button("LuggageBtn_pot", "Auslegen", _on_place_pot)
+		_inv_box.add_child(_item_row("Luggage_pot", "T", MAT_COLORS[&"pot"], cooking.luggage_text(), "", [pbtn], n))
 		n += 1
 	if has_glider:
 		var gbtn := _row_button("LuggageBtn_glider", "Auslegen", _on_place_glider)
@@ -843,6 +849,11 @@ func _row_button(node_name: String, text: String, cb: Callable) -> Button:
 	b.pressed.connect(cb)
 	return b
 
+## T373: Topf aus dem Gepaeck auf das Feuer in Reichweite stellen.
+func _on_place_pot() -> void:
+	if cooking != null and cooking.place_carried():
+		close_panel()
+
 ## T173: Flugdrache aus dem Gepaeck 1,5 m vor dem Spieler auslegen.
 func _on_place_glider() -> void:
 	if glider != null and glider.place_carried():
@@ -923,7 +934,7 @@ func _build_craft_block() -> void:
 func _build_tree() -> void:
 	var ctx := _ctx()
 	var groups := {}
-	for r in Recipes.list():
+	for r in Recipes.menu():
 		if hide_missing_plans and plan_hidden(r, ctx):
 			continue   # T195: fehlender Plan - Zeile und (wenn sonst leer) ihre Gruppe erscheinen gar nicht
 		var st := Unlocks.stage(r)
@@ -1132,7 +1143,7 @@ func _update_build_list() -> void:
 		for i in SLOTS:
 			if slot_recipe(i).get("id", &"") == builder.selected:
 				slot = i + 1
-		_build_line.text = "%s%s   -   1-%d / Mausrad waehlt   -   V: Liste" % [("[%d] " % slot) if slot > 0 else "", Recipes.find(builder.selected).get("name", "?"), mini(Recipes.list().size(), SLOTS)]
+		_build_line.text = "%s%s   -   1-%d / Mausrad waehlt   -   V: Liste" % [("[%d] " % slot) if slot > 0 else "", Recipes.find(builder.selected).get("name", "?"), mini(Recipes.menu().size(), SLOTS)]
 		var vp := get_viewport().get_visible_rect().size
 		_build_line.size = Vector2(vp.x, 24)
 		_build_line.position = Vector2(0, vp.y - 34)

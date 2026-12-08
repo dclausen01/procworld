@@ -4453,7 +4453,7 @@ func _test_techtree_input() -> void:
 		_expect(order_key > last_x and panel_rect.position.x <= hx and head.get_global_rect().end.x <= panel_rect.end.x, "T37: Gruppenkopf %d nicht in Leserichtung im Panel (x %.0f y %.0f)" % [st, hx, hy])
 		last_x = order_key
 	# --- Mitgliedschaft der Rezepte je Stufe (Knotennamen)
-	_expect(_row_names(ui, 0) == ["Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench", "Row_campfire", "Row_pot"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))   # T353: Lagerfeuer, Topf von Anfang an
+	_expect(_row_names(ui, 0) == ["Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench", "Row_campfire"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))   # T353: Lagerfeuer von Anfang an; T373: der Topf ist kein Bauteil mehr (getragenes Gut)
 	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair", "Row_beehive", "Row_candle", "Row_window", "Row_ceiling", "Row_ceiling_hole"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))
 	_expect(_row_names(ui, 2) == ["Row_towerwall", "Row_slateroof", "Row_slateridge", "Row_stonepost", "Row_crenel", "Row_archwindow", "Row_stonestep", "Row_glider"] and _row_names(ui, 3) == ["Row_timberwall", "Row_slantwall"], "T37: Stufe 2/3: %s / %s" % [str(_row_names(ui, 2)), str(_row_names(ui, 3))])
 	# --- Grundtexte ueber Knotennamen (nicht ueber Pixel)

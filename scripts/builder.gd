@@ -18,6 +18,7 @@ const GROUND_TOL := 0.2
 const FLUSH := 4.0  # Modulbreite: angrenzende Böden haben genau diesen Mittenabstand
 
 signal piece_placed(id: StringName, uid: int)
+signal piece_taken(piece: Dictionary)   ## T373: ein Modul wurde abgebaut und sein Material an diesen Spieler erstattet
 var last_place_mine := true   ## T353: kam das zuletzt gemeldete Modul (piece_placed) vom eigenen Spieler?
 signal door_toggled(uid: int, open: bool)
 signal vehicle_placed(id: StringName, uid: int, pos: Vector3, rot: int)   ## T74: Boot abgesetzt
@@ -432,6 +433,8 @@ func apply_net_remove(uid: int, mine: bool) -> void:
 	_refresh_support()
 	_refresh_storage()
 	_emit_footprint(gone)
+	if mine and str(gone.get("by", "")) != "":
+		piece_taken.emit(gone)
 
 ## T213: Bestaetigung einer EIGENEN Operation in einem anderen Segment (Offline-Journal nach dem Wechsel, Antwort unterwegs beim Gruppenwechsel). Die
 ## Module jenes Segments sind hier nicht geladen und bleiben unberuehrt; nur der Bestand aendert sich wie bei apply_net_place/apply_net_remove(mine).
@@ -854,6 +857,20 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 			plan["yaw"] = cs["yaw"]
 		plan["ok"] = true
 		return plan
+	if r.get("on_fire", false):
+		# T372: der Topf geht nur auf ein brennendes Feuer in Reichweite des Zielpunkts
+		var seat := fire_seat(r, aim)
+		if seat.has("msg"):
+			plan["message"] = seat["msg"]
+			return plan
+		plan["pos"] = seat["pos"]
+		plan["rot"] = seat["rot"]
+		var miss_p := missing_for(r, {})
+		if not miss_p.is_empty():
+			plan["message"] = "Fehlt: " + _cost_text(miss_p)
+			return plan
+		plan["ok"] = true
+		return plan
 	if r.get("vehicle", false):
 		# T74: Boot: Wasserpunkt nahe dem Zielpunkt, kein Platz-/Raster-Test
 		var bs := boat_spot(aim)
@@ -914,6 +931,31 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	plan["ok"] = true
 	return plan
 
+## T372: Platz auf dem naechsten freien brennenden Feuer hoechstens Cooking.REACH um `aim`: {pos, rot} oder {msg}.
+func fire_seat(r: Dictionary, aim: Vector3) -> Dictionary:
+	var fires := []
+	for p: Dictionary in pieces:
+		if not (StringName(p["id"]) in Cooking.FIRE_IDS):
+			continue
+		var q: Vector3 = p["pos"]
+		var d := Vector2(q.x - aim.x, q.z - aim.z).length()
+		if d <= Cooking.REACH and absf(q.y - aim.y) < 3.0 and Cooking.is_burning(p, self, weather):
+			fires.append([d, p])
+	if fires.is_empty():
+		return {"msg": "Der Topf braucht ein Feuer"}
+	fires.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for e: Array in fires:
+		var f: Dictionary = e[1]
+		var seat: Vector3 = Recipes.find(f["id"])["pot_seat"]
+		var pos: Vector3 = (f["pos"] as Vector3) + seat.rotated(Vector3.UP, int(f["rot"]) * PI * 0.5)
+		if not _occupied(r, pos, int(f["rot"])):
+			return {"pos": pos, "rot": int(f["rot"])}
+	return {"msg": "Auf dem Feuer ist kein Platz fuer den Topf"}
+
+## T373: sichtbarer Topf zum Modul `uid` (oder null).
+func pot_view(uid: int) -> PotView:
+	return (_nodes[uid] as Node3D).get_node_or_null("PotView") as PotView if _nodes.has(uid) else null
+
 ## T106: Steht unter der Platte (Rezept r an pos/rot) mindestens eine Wand, deren Oberkante an der Plattenunterseite liegt (+-0,1 m) und deren Grundflaeche die Platte beruehrt?
 func _wall_below(r: Dictionary, pos: Vector3, rot_k: int) -> bool:
 	var probe := {"pos": pos, "rot": rot_k, "uid": -1}
@@ -966,6 +1008,9 @@ func begin_move(uid: int) -> bool:
 	var r := Recipes.find(p["id"])
 	if r.get("vehicle", false):
 		message = "Fahrzeuge lassen sich nicht verschieben"
+		return false
+	if r.get("carried", false):
+		message = "Den Topf nimmst Du mit Shift+E auf"
 		return false
 	var owner := str(p.get("by", ""))
 	if owner != "" and my_by != "" and owner != my_by:
@@ -1104,6 +1149,7 @@ func remove(uid: int) -> bool:
 	_refresh_support()
 	_refresh_storage()
 	_emit_footprint(gone)
+	piece_taken.emit(gone)
 	return true
 
 ## T121: Offline abgerissen: ein offline gesetztes Modul hebt seinen Eintrag auf, ein Hub-Modul wird zum remove-Eintrag.
@@ -1316,7 +1362,7 @@ func _refresh_support() -> void:
 func _has_support(p: Dictionary) -> bool:
 	var pr := Recipes.find(p["id"])
 	var mode: StringName = pr.get("support", &"none")
-	if mode == &"none":
+	if mode == &"none" or pr.get("on_fire", false):   # T372: der Topf haengt in seinem Gestell, auch wenn das Feuer verlischt
 		return true
 	if mode == &"wall_mount":
 		return _wall_behind(p["pos"], p["rot"])
@@ -2325,7 +2371,7 @@ func _piece_at_point(q: Vector3) -> int:
 func hud_text() -> String:
 	var t := ""
 	if active:
-		t = "[BAUEN] %s%s (R dreht, 1-%d waehlt, LMB setzt, RMB entfernt)\nKosten: %s" % [Recipes.find(selected)["name"], (" (Schraege nach aussen)" if Recipes.find(selected)["shape"] == &"slope" and Recipes.find(selected)["place"] == &"floor" and not rot_manual else (" (an Wand zielen: haengt)" if Recipes.find(selected).has("wall_variant") else "")), mini(Recipes.list().size(), 9), _cost_text(Recipes.find(selected)["cost"])]
+		t = "[BAUEN] %s%s (R dreht, 1-%d waehlt, LMB setzt, RMB entfernt)\nKosten: %s" % [Recipes.find(selected)["name"], (" (Schraege nach aussen)" if Recipes.find(selected)["shape"] == &"slope" and Recipes.find(selected)["place"] == &"floor" and not rot_manual else (" (an Wand zielen: haengt)" if Recipes.find(selected).has("wall_variant") else "")), mini(Recipes.menu().size(), 9), _cost_text(Recipes.find(selected)["cost"])]
 		if message != "":
 			t += "\n" + message
 		if unsupported_count() > 0:
@@ -2406,6 +2452,11 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 	var kind := PieceMaterial.kind_of(r)   # T52: eine Materiallogik fuer Module, Moebel, Tuerblatt, Werkbank
 	if alpha >= 1.0:
 		PieceMaterial.apply(mat, kind)
+	if r.get("on_fire", false):   # T372: statt der Quader der sichtbare Topf
+		var pv := PotView.new()
+		pv.build(color, alpha)
+		root.add_child(pv)
+		return root
 	for b: Dictionary in r["boxes"]:
 		var mi := MeshInstance3D.new()
 		if r["shape"] == &"slope":
@@ -2522,6 +2573,8 @@ func _spawn_node(piece: Dictionary) -> void:
 	n.position = piece["pos"]
 	n.rotation.y = piece["rot"] * PI * 0.5
 	_nodes[piece["uid"]] = n
+	if r.get("on_fire", false):   # T372: Gestell nur, wenn der Topf erhoeht haengt (alte Toepfe am Boden: ohne)
+		(n.get_node("PotView") as PotView).crane.visible = (piece["pos"] as Vector3).y - terrain.height_at(piece["pos"].x, piece["pos"].z) > 0.25
 	if r.has("light"):
 		_apply_lamp(n, r)
 	if r.has("snow"):   # T210: Schneebelag (ohne Kollision), sichtbar nach der Schneeregel aus T200
@@ -2844,7 +2897,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if moving_uid >= 0:
 					cancel_move()
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
-				var all := Recipes.list()
+				var all := Recipes.menu()
 				var idx: int = event.physical_keycode - KEY_1
 				if active and idx < all.size() and not Modals.any_open():   # T155
 					select(all[idx]["id"])

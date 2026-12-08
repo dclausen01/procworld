@@ -8,7 +8,7 @@ interessanten Zweige.
 
 | Stufe | Freischaltung | Rezepte |
 |---|---|---|
-| 0 | von Anfang an | Boden, Wand, Tür-Rahmen, Dachschräge (T353: Lagerfeuer aus Holz + Schießpulver, Topf zum Abstellen am Feuer) |
+| 0 | von Anfang an | Boden, Wand, Tür-Rahmen, Dachschräge (T353: Lagerfeuer aus Holz + Schießpulver, Topf formen und aus dem Gepäck aufs Feuer stellen, T373: kein Bauteil) |
 | 1 | **Werkbank** in der Nähe (4 Holz + 4 Stein) | Steinboden, Steinwand, Leiter, Fackel |
 | 2 | **Fundstück "Verwitterter Plan"** (in der Ruine) | Steinturm-Wand, Schieferdach |
 | 3 | **Fundstück "Alte Werkzeugkiste"** (in der Ruine) | Fachwerkwand, Schräge Wand |

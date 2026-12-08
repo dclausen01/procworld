@@ -56,7 +56,7 @@ func fund_rows(rows: Dictionary) -> Array:
 ## Sollzeilen je Stufe aus den Rezeptdaten bei den Funden `funde`.
 func want_rows(funde: Dictionary) -> Dictionary:
 	var out := {}
-	for r in Recipes.list():
+	for r in Recipes.menu():
 		if GameUi.plan_hidden(r, {"funde": funde}):
 			continue
 		var st := Unlocks.stage(r)
@@ -99,7 +99,7 @@ func _initialize() -> void:
 	var empty_groups := rows.keys().filter(func(k): return (rows[k] as Array).is_empty())
 	var wb_rows := []
 	var wb_ok := true
-	for r in Recipes.list():
+	for r in Recipes.menu():
 		if StringName((r.get("unlock", {}) as Dictionary).get("art", &"")) == &"werkbank":
 			wb_rows.append(str(r["id"]))
 			var rs := ui._panel.find_child("Reason_%s" % r["id"], true, false) as Label
@@ -186,7 +186,7 @@ func _initialize() -> void:
 	var rows4 := shown()
 	var lost := []
 	var ctx := {"funde": w.pois.funde}
-	for r in Recipes.list():
+	for r in Recipes.menu():   # T373: getragene Gueter (Topf) stehen nicht im Baumenue
 		var u: Dictionary = r.get("unlock", {})
 		var was_there: bool = not (StringName(u.get("art", &"")) == &"fundstueck" and not ctx["funde"].has(StringName(u.get("id", &""))))   # vorher frei bzw. ohne Plan-Sperre
 		var now := false
