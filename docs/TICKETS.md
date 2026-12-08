@@ -13122,3 +13122,46 @@ Inventar) und mit einer Taste **ausgelegt** (`Boats.place_carried()`), ohne Baum
   noetig. Kein Verschleiss, keine Haltbarkeit, kein zweiter Topf zum Weiterkochen.
 - `stew_cooking_check`, `pot_check`, `campfire_check` bleiben gruen (Weg zum Kochen unveraendert);
   `tools/test.sh` gruen; Gegenprobe am Stand 2935 rot.
+
+
+## T374 — Weltkarte: welche Inseln habe ich schon besucht (08.12.2026)
+
+Dennis: "**Koennten wir eine Meta-Karte gestalten, auf der man die Inseln sieht, die man schon
+besucht hat? Die koennte in die andere Karte mit integriert werden.**"
+
+**Bestand (aus der Quelle):** Die Karte (`scripts/map_view.gd`, Taste `M`) zeigt **ein** Segment
+(Gelaende, POIs, Mitspieler, Markierungen). Segmente liegen im **13-km-Raster**; ihre Nachbarn
+werden **rein rechnerisch** aus dem Seed abgeleitet (`splitmix64`), damit Silhouetten ohne Laden
+gehen — die Daten fuer eine Uebersicht sind also schon da. Welche Segmente besucht wurden, steht im
+Spielstand (`segments.store` / `hub_segments`).
+
+**Soll — zwei Ansichten in derselben Karte, umschaltbar:**
+- **Inselkarte** (wie heute) und **Weltkarte**; Umschalten mit **einer** Taste innerhalb der Karte
+  (z. B. `W`), Anzeige im Kopf der Karte („Inselkarte · W = Weltkarte").
+- **Weltkarte** zeigt das Raster der Segmente: **besuchte** Segmente mit **Silhouette** (Umriss der
+  Insel aus dem Seed, ohne die Welt zu laden), **unbesuchte** als leere gestrichelte Rasterfelder
+  (kein Spoilern der Form), das **aktuelle** Segment hervorgehoben, eigenes Segment mit Punkt.
+- Je besuchtem Segment: **Name** (falls bekannt aus T300/T347), **Anzahl Module** und ein kleines
+  Symbol, wenn dort ein POI entdeckt wurde; keine Zahlen, die es nicht gibt.
+- **Zoom und Verschieben** wie in der Inselkarte (Mausrad, Ziehen, `C` zentriert), Massstab in **km**
+  statt Metern; Norden oben wie gehabt (`N`).
+- **Nur was man war**: Segmente, die nur aus der Ferne gesehen wurden (Silhouette am Horizont),
+  zaehlen **nicht** als besucht; betreten oder mit dem Boot angelegt zaehlt.
+- Spielstand: besuchte Segmente bleiben erhalten und werden **nicht** neu berechnet; ein Neustart
+  zeigt dieselbe Weltkarte.
+- Koop: die Weltkarte ist **lokal** (eigene Reisen), Mitspieler-Positionen erscheinen nur im
+  eigenen Segment (wie heute).
+
+**Abnahme** `tools/world_map_check.gd`:
+- Umschalten: `W` in der Karte wechselt Ansicht, `W` erneut zurueck; Kopfzeile nennt die Taste.
+- Besuch: frische Welt → nur das Startsegment besucht; nach Ueberfahrt in ein Nachbarsegment sind
+  **2** besucht, das neue hervorgehoben; Fernsicht ohne Betreten zaehlt **nicht** (Grenzfall:
+  Silhouette bei 3200 m sichtbar, Segment bleibt unbesucht).
+- Darstellung: besuchte Segmente mit Silhouette **>= 200 px** Umrisslinie, unbesuchte **0** Pixel
+  Inselfarbe; eigenes Segment markiert; Name und Modulzahl stimmen mit dem Spielstand ueberein.
+- Persistenz: Neustart → gleiche Anzahl besuchter Segmente und dieselben Namen.
+- Bedienung: Zoom, Ziehen, `C`, `N` funktionieren in beiden Ansichten; Massstab in km korrekt
+  (Raster 13 km = **+-1 %**).
+- Bildzeit: Karte mit 9 sichtbaren Segmenten **<= +8 %** gegenueber heute; kein Segment wird
+  dafuer geladen (Messung: Ladezeit bleibt 0 ms).
+- Gegenprobe am Stand 2935: rot (keine Weltkarte vorhanden).
