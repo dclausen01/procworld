@@ -13165,3 +13165,69 @@ Spielstand (`segments.store` / `hub_segments`).
 - Bildzeit: Karte mit 9 sichtbaren Segmenten **<= +8 %** gegenueber heute; kein Segment wird
   dafuer geladen (Messung: Ladezeit bleibt 0 ms).
 - Gegenprobe am Stand 2935: rot (keine Weltkarte vorhanden).
+
+
+## T375 — Karte: offenes Meer soll wie das Meer um die Inseln aussehen (08.12.2026)
+
+Dennis: "**Waere nett, wenn das offene Meer auf der Karte so aussieht wie das Meer direkt um die
+Inseln herum.**"
+
+**Bestand:** `scripts/map_view.gd` zeichnet das Gelaende des aktuellen Segments; die Kuesten- und
+Binnengewaesser bekommen eine Wasserfarbe, das **offene Meer** bleibt leer (dunkler Hintergrund).
+Auf der Karte sieht es dadurch aus, als hoere die Welt an der Kueste auf.
+
+**Soll:**
+- Offenes Meer mit **derselben Wasserfarbe und demselben Wellenmuster** wie die Gewaesser um die
+  Inseln, nur **etwas dunkler** (Vorgabe: Helligkeit 85 % der Kuestenfarbe), damit die Inseln
+  weiterhin die Aufmerksamkeit tragen.
+- Tiefe: Bereiche weit draussen **dunkler** (zwei Stufen: 0–150 m 100 %, ab 150 m 85 %, ab 1000 m
+  70 % der Wasserfarbe) — kein harter Ring, weicher Uebergang ueber 40 m.
+- Die Karte endet damit nicht mehr an einer schwarzen Flaeche, sondern zeigt **durchgehend** Wasser.
+- Auf der **Weltkarte** (T374) gilt dieselbe Farbe zwischen den Segmenten, damit beide Ansichten
+  zusammenpassen.
+- Keine Auswirkung auf POI-Symbole, Namen, Markierungen und Mitspieler-Punkte (Lesbarkeit bleibt:
+  Kontrast der Symbole zur Wasserflaeche **>= 4,5:1**).
+
+**Abnahme** `tools/map_sea_check.gd` + Kartenbilder (Kueste, offene 500 m, offene 2 km):
+- Farbton: offenes Meer ist **gruen-blau** wie die Kueste (Farbton-Abstand **<= 12 Grad**),
+  Helligkeit 85 % +-5 % der Kuestenfarbe.
+- Abstufung: drei Tiefenstufen messbar, Uebergang ueber **>= 30 m** (keine Kante).
+- Kein schwarzes Feld mehr im Kartenbild (**0 Pixel** unter 5 % Helligkeit ausserhalb der
+  Kartenraender).
+- Symbole bleiben lesbar (Kontrast **>= 4,5:1**), Positionen unveraendert (+-1 px gegenueber heute).
+- Weltkarte (T374) zeigt dieselbe Farbe zwischen Segmenten (Stichprobe).
+- Bildzeit der Karte **<= +5 %**, Gegenprobe am Stand 2935 rot (dort leer).
+
+## T376 — Autopilot auf hoher See (08.12.2026)
+
+Dennis: "**Man koennte auf dem offenen Meer ‚Autopilot' anschalten — dann segelt man gerade aus,
+ohne W zu halten.**"
+
+**Bestand:** `Boats.row(uid, wish, dt)` bekommt den Wunschvektor der Steuerung; ohne Eingabe steht
+das Boot. Bei 13-km-Segmenten und 9 m/s Segelgeschwindigkeit sind Ueberfahrten minutenlang.
+
+**Soll:**
+- **Autopilot an/aus** mit **einer** Taste, die im Boot wirkt (Vorschlag `P`; F1-Hilfe nennt sie).
+  Im Angebot am Boot erscheint „Autopilot an/aus".
+- An: Das Boot haelt **den aktuellen Kurs** (Peilung beim Einschalten) und faehrt **Segel-/
+  Rudergeschwindigkeit** weiter, ohne Tastendruck. Kurskorrektur mit A/D wirkt **sofort** und
+  **beendet** den Autopiloten (Mensch gewinnt immer).
+- **Sicherheitsgrenzen** (das ist der Kern): Der Autopilot schaltet sich **automatisch ab** bei
+  - Land oder Untiefe **< 40 m** voraus (Kurslinie geprueft),
+  - Erreichen der Segmentgrenze (Ueberfahrt bleibt manuell — kein Autopilot ueber die Grenze),
+  - Schaden am Boot/Spieler, Kampf (Gegner < 20 m) oder wenn der Spieler das Boot verlaesst.
+  Abschalten wird **genannt** („Autopilot aus: Land voraus").
+- Anzeige: kleines Symbol + Kurslinie im HUD, solange der Autopilot laeuft; keine Meldung im
+  Log/Netz.
+- Koop: Autopilot ist **lokal** (Bewegung des eigenen Bootes), andere Spieler sehen das Boot
+  fahren wie bisher; keine Netz-Nachricht noetig.
+- Kein Autopilot beim Schwimmen, im Ruderboot ohne Segel trotzdem erlaubt (dann Rudertempo).
+
+**Abnahme** `tools/autopilot_check.gd`:
+- An: Boot faehrt 30 s **gerade** weiter (Kursabweichung **<= 3 Grad**, Strecke **>= 250 m** bei
+  Segel), ohne dass W gedrueckt wird.
+- A/D: Kurs aendert sich sofort (innerhalb 0,5 s **>= 5 Grad**), Autopilot ist **aus**.
+- Abschaltgruende: je ein Fall (Land 35 m voraus, Segmentgrenze, Schaden, Gegner 10 m) — Autopilot
+  endet, Meldung nennt den Grund, Boot wird nicht auf Grund gesetzt (Abstand zur Kueste **>= 8 m**).
+- F1-Hilfe nennt die Taste; Zustand ueberlebt keinen Neustart (Autopilot ist immer aus beim Laden).
+- `tools/test.sh` gruen, Bildzeit **<= +2 %**, Gegenprobe am Stand 2935 rot.
