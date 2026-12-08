@@ -12986,3 +12986,45 @@ Abstände erweitern — inklusive Gegenprobe, dass es **nicht** auf 40 m Entfern
   der Messwert im Bericht (das ist der eigentliche Fehler von heute).
 - F1-Eintrag vorhanden; Text Wort fuer Wort geprueft.
 - `tools/test.sh` grün, Gegenprobe am Stand 2934 rot (dort: gar kein Hinweis).
+
+
+## T371 — Grosse Welten haben keine Binnenseen (Trinkwasser fehlt) (08.12.2026)
+
+Dennis: "**Egal, wie dicht ich dran bin, es erscheint kein E-Hinweis — ich bin einen Schritt vom
+Schwimmen entfernt, ich spiele HuebscheWelt auf dem Hub.**"
+
+**Ursache belegt (eigener Messlauf, /root/pw-verify, 08.12.):**
+`HeightField.generate()` waehlt bei `size_m >= lazy_min_size` (10-km-Welten) den Pfad
+`_generate_lazy()`. Dort steht im Code woertlich: „es gibt **keine Binnenseen** (kein globaler
+Senkenfuellalgorithmus)" und `lake_map = LakeMap.new()` bleibt **leer**.
+Messung mit demselben Seed wie HuebscheWelt (514372588, archipel_gross): **0 Seen**
+(kleine Welt, Seed 1337: **27 Seen**, dort funktioniert „Wasser schoepfen" einwandfrei —
+`offers=1`, `lake_point` 0,8 m vor dem Spieler).
+
+Damit hat eine grosse Welt **kein Trinkwasser ausser Brunnen** — und auch **keine Wasserfaelle**
+(T351) und **kein Wintereis** (T175), weil alles am See haengt. Die Wasserflaeche, an der Dennis
+stand, ist das Meer, und Meerwasser ist bewusst nicht trinkbar.
+
+**Soll:**
+- Grosse Welten bekommen **Binnenseen**, berechnet **je Segment** auf dem Segmentgitter
+  (derselbe Priority-Flood wie in `LakeMap.compute`, nur segmentweise statt weltweit, damit die
+  Speicher- und Rechenzeit bezahlbar bleibt).
+- Vorgabe: **mindestens 3 Seen je Segment** mit Flaeche >= 150 m² und Tiefe >= 0,4 m (dieselben
+  Grenzen wie in `LakeMap`), hoechstens 12; Lage deterministisch aus Segment-Seed.
+- Seen muessen **im Spiel funktionieren**: „Wasser schoepfen" am Ufer, Eis im Winter, Wasserfall an
+  steiler Ueberlaufkante (T351/T365), ohne dass die bereits vorhandenen Prüfungen rot werden.
+- Bestehende Spielstaende: Seen erscheinen **ohne Geländeaenderung** (Ableitung aus dem Hoehenfeld,
+  nichts gespeichert) — Module und Kreaturen bleiben, wo sie sind.
+- Bildzeit der Segmenterzeugung **<= +150 ms** je Segment (einmalig beim Betreten).
+
+**Abnahme** `tools/lakes_big_world_check.gd`:
+- Messung wie oben: Seen je Segment **>= 3** in den Seeds 514372588, 1337 (gross) und 42 (gross);
+  kleine Welt unveraendert (27 Seen bei Seed 1337).
+- Am Ufer eines solchen Sees: `offers()` enthaelt „Wasser schoepfen", `fill` fuellt bis 3 —
+  in der **grossen** Welt geprueft (heute 0 Seen, deshalb rot).
+- Winter: See gefriert und „Loch ins Eis hacken" erscheint.
+- Wasserfall: mindestens einer der neuen Seen hat einen Ueberlauf nach T351-Regel (bei Seed
+  514372588 mindestens 1).
+- Bestehender Spielstand: Module, Kreaturen und Seed unveraendert (Hash), Seen rein abgeleitet.
+- Bildzeit der Segmenterzeugung in der Grenze oben; `tools/test.sh` gruen; Gegenprobe am Stand
+  2935 rot.
