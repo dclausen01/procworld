@@ -12667,6 +12667,37 @@ Turm 403 m vom Spawn". Auf 1,1 km ist das dicht, auf 10 km ist es nichts. Ruinen
 - Bildzeit der Welt-Erzeugung **<= +15 %**, `export_for_hub` **<= 600 ms** je Segment.
 - Gegenprobe am Stand 2928 rot (dort ein POI je Typ).
 
+**Ist-Werte (08.12.2026, Stand 2931, Seeds 1337/42/9001):** 1,1 km (0,88 km2 Land): 9-12 Ruinen, Turm, Plateau, Brunnen.
+10 km (50 km2): **12 Ruinen** (nicht 1) und dieselben 3 Landmarken, nur 1-3 von 15 weiter als die halbe Breite.
+`export_for_hub` in 10 km schon vorher 1360-1440 ms (Grenze 600).
+
+### T363 — erledigt (08.12.2026, noch nicht gepusht)
+
+Neue Punkte fuellen bis zur Formel auf und kommen als eigene Liste dazu (`Ruins.extras`): Ruinen, Landmarken, Fundstuecke,
+Gegner und Pony-Herden bleiben Stueck fuer Stueck wie vorher (Bestand-Hash und Gelaende-Hash gleich Stand 2931).
+
+| Messwert | Stand 2931 | jetzt |
+|---|---|---|
+| Punkte 10 km / 1,1 km | 15 / 12-15 | 64 / 13-16 |
+| je Typ 10 km (Ruinen) | 0-1 (12) | 12 (16) |
+| weiter als halbe Breite, 10 km | 1-3 von 15 | 27 von 64 (42 %) |
+| engster Abstand gleicher Typ (neu), 10 km | - | 401-675 m |
+| export_for_hub 10 km / 1,1 km | 1360-1440 / 360-430 ms | 290-330 / 120-200 ms |
+| Ladezeit 10 km / 1,1 km (Median 3) | 20,8 / 7,95 s | 23,4 / 7,84 s (1,13 / 0,99) |
+
+`tools/poi_density_check.sh` rc=0 (daten, welt, bild), `tools/test.sh` TESTS OK, Gegenprobe Stand 2931: 21 FAIL. Karte: `docs/bilder/t363/`.
+
+**Abweichungen vom Text oben:**
+- Ruinen: "1 je 0,8 km2" ergaebe in der kleinen Welt 1 statt 9-12. Es wird nur aufgefuellt, nie entfernt.
+- Start-Regeln (120 m, 2 in 250 m) gelten fuer neue Punkte; alte liegen ab 100 m und bis zu 5 in 250 m.
+- "40 % weiter als die halbe Inselbreite" nur in 10 km erfuellbar (1,1 km: 12-15 %, dort kommt nur 1 Punkt dazu). Der Start
+  liegt in der Mitte, so weit weg sind nur die vier Ecken (18 % des Landes): dort liegen die Punkte dichter.
+- Neue Punkte sind Kulisse: kein Fundstueck, keine Waechter, keine Nachtkreatur, kein Quest-Hinweis.
+- Auch die Heimat bekommt eine (leere) Werkstatt-Ruine ("je Typ mindestens 1"; T198 hatte das vermieden).
+- Bestehende Welten: steht ein Modul auf der Grundflaeche eines neuen Punkts, entfaellt dieser (auch bei spaeter Gebautem
+  nach dem naechsten Laden). Pflanzen im 8-m-Umkreis eines neuen Punkts verschwinden.
+
+
 ## T364 — Bauleiste auch ausserhalb des Baumodus ausblenden (07.12.2026)
 
 Dennis: "**Die 9 Bau-Buttons unten koennen ja ausgeblendet werden - aber nur im Baumodus. Sie

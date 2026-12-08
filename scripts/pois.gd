@@ -176,6 +176,17 @@ func load_world(field: HeightField, r: Ruins, seg: String, discovered: Array, gl
 		if s["fund"] != &"" and is_looted(s["id"]) and _relic_nodes.has(s["id"]):
 			(_relic_nodes[s["id"]] as Node3D).visible = false
 
+## T363: Zusatzpunkte, auf deren Grundflaeche Module stehen, abbauen (Mesh und Eintrag).
+func yield_to(pieces: Array) -> void:
+	if ruins == null:
+		return
+	for id in ruins.drop_extras_under(pieces):
+		discovered_ids.erase(id)
+		var n := get_node_or_null(NodePath(str(id)))
+		if n != null:
+			remove_child(n)
+			n.free()
+
 ## Meldet jede Ruine einmal, wenn p (XZ) innerhalb DISCOVER_R ihrer Mitte liegt.
 func poll_discovery(p: Vector3) -> Array[StringName]:
 	var out: Array[StringName] = []

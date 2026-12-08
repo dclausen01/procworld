@@ -193,6 +193,10 @@ Feldverweise oben **nicht**.
 5. `Flowers` mit denselben Sperrzonen (`:181-184`); große Welten kachelweise (`:185-188`)
 
 Ruinen **vor** Vegetation ist Pflicht: Vegetation braucht die Sperrzonen (`:179,183`).
+
+**Punkte nach Landfläche (T363):** `Ruins.extras` füllt je Typ auf 1 je 1,2 km² (1..12), Ruinen auf 1 je 0,8 km² (..16) auf, nur im
+Spielweg (`segment != ""`). Aus einem festen Vorrat die jeweils am weitesten entfernte Stelle, ein Anteil in den Ecken. Kulisse ohne
+Fundstück und Kreaturen; weichen Modulen (`Builder.restored` → `Pois.yield_to`). `core_sites()` = Bestand ohne Zusatzpunkte.
 Segmentwechsel ruft denselben Aufbau (`segment_load` → `_build_segment`, `world.gd:565-570`) oder
 übernimmt vorgebaute Teile (`_adopt_segment`, `:515`).
 

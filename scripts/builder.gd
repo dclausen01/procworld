@@ -24,6 +24,7 @@ signal carry_built(id: StringName, pos: Vector3, yaw: float)   ## T226: Gepaecks
 ## T226: Callable() -> {pos, yaw} oder {msg}: wohin ein gebautes Gepaeckstueck kommt (Welt: Glider.build_spot). Ohne: altes Verhalten (still ins Gepaeck).
 var carry_spot := Callable()
 signal footprint_changed(dirty: Rect2)   ## T43: Grundflaeche gebauter Boeden geaendert (dirty = betroffener xz-Bereich); Gras/Blumen ziehen nach
+signal restored   ## T363: Modulliste wurde ersetzt (Spielstand, Segmentwechsel, Hub)
 signal notice(text: String)   ## kurze Rueckmeldung ausserhalb des Baumodus (z. B. "Tuer klemmt")
 
 ## T38: Tuerblatt. E in DOOR_REACH schaltet das naechste Blatt; das Blatt dreht sich in DOOR_SWING_S, die Kollision
@@ -90,6 +91,7 @@ func restore(saved: Array[Dictionary], next_uid: int, seg_key := "") -> void:
 	var dirty := Rect2(-1e5, -1e5, 2e5, 2e5)   # Spielstand laden: ganze Karte neu bewerten
 	if not old.is_empty() or not floor_rects(0.0).is_empty():
 		footprint_changed.emit(dirty)
+	restored.emit()
 
 ## T210: Schnee auf begehbaren Decks (Rezeptfeld "snow": Belag-Box). Regel wie T200 (Blumen) fuer eine waagerechte Flaeche: Jahreszeit-Schneegrenze
 ## (season_snow_line) oder Schneedecke des Wetters (snow_cover) ergeben einen Anteil 0..1; ab 0,5 liegt Schnee. Ohne Rauschen (ein Deck ist klein).

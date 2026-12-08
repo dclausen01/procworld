@@ -234,6 +234,7 @@ func _spawn_player() -> void:
 	player.builder = builder
 	weather.cover_builder = builder
 	builder.weather = weather   # T181
+	builder.restored.connect(func(): pois.yield_to(builder.pieces))   # T363: neue Punkte weichen bestehenden Bauten
 	builder.healed.connect(func(t: String): _toast.call_deferred(t))   # T209: eine Meldung nach dem Laden (nach "Spielstand geladen")
 	builder.footprint_changed.connect(func(dirty: Rect2):
 		var rs := builder.floor_rects()

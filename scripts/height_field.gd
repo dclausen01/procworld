@@ -358,6 +358,16 @@ func moisture_at(x: float, z: float) -> float:
 	return clampf(_moist.get_noise_2d(x, z) * 0.5 + 0.5, 0.0, 1.0)
 
 ## Bilineare Höhe an einer Weltposition — Basis für Lauf-Controller u.ä.
+## T363: Hoehen eines (n+2)^2-Rasters um `c` (Zelle `step` m, Reihe fuer Reihe, ein Rand ringsum): die Begehbarkeitsraster fuer den Hub
+## fragten jede Hoehe bis zu fuenfmal ab, in grossen Welten (live gerechnet) kostete das die Haelfte der Zeit.
+func height_patch(c: Vector2, n: int, step: float) -> PackedFloat64Array:
+	var out := PackedFloat64Array()
+	out.resize((n + 2) * (n + 2))
+	for j in n + 2:
+		for i in n + 2:
+			out[j * (n + 2) + i] = height_at(c.x + (float(i - 1) + 0.5 - n / 2.0) * step, c.y + (float(j - 1) + 0.5 - n / 2.0) * step)
+	return out
+
 func height_at(x: float, z: float) -> float:
 	if lazy:
 		return _lazy_height_at(x, z)
