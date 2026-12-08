@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# T191: Wasser als Material (Fuellen See/Eis/Brunnen/Zisterne, vier Rezepte, Eintopf ueber 20 s, Speichern/Laden, kein Durst nach 10 min, Render 144). Exit 1 bei FAIL.
+# T191: Wasser als Material (Fuellen See/Eis/Brunnen/Zisterne, vier Rezepte (T352: Eintopf nur am Kamin), Eintopf ueber 20 s, Speichern/Laden, kein Durst nach 10 min, Render 144). Exit 1 bei FAIL.
 set -uo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export GODOT_SILENCE_ROOT_WARNING=1

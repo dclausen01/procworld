@@ -10,12 +10,14 @@ const SLOTS := 9
 const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber", &"wax"]
 const MAT_NAMES := {&"coconut": "Kokosnuss", &"bamboo": "Bambus", &"arrow": "Pfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall",
 	&"waystone_shard": "Heimstein-Splitter", &"shadow_tooth": "Schattenzahn", &"wolf_pelt": "Wolfsfell", &"stone_shard": "Steinsplitter", &"old_coin": "Alte Muenze", &"rock_heart": "Felsenherz",
-	&"water": "Wasser", &"leather": "Leder", &"clay": "Lehm", &"retted_flax": "Roestflachs", &"stew": "Eintopf"}   # T191
+	&"water": "Wasser", &"leather": "Leder", &"clay": "Lehm", &"retted_flax": "Roestflachs", &"stew": "Eintopf",
+	&"sulfur": "Schwefel", &"coal": "Kohle", &"gunpowder": "Schiesspulver", &"pot": "Topf"}   # T191, T353
 ## T76: Zusatzstoffe, im Panel getrennt von Holz/Stein/Faser (nur mit Bestand). T166: dazu die Beute der Gegner.
-const SEASONAL_MATS: Array[StringName] = [&"bamboo", &"resin", &"honey", &"mushroom", &"ice", &"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart", &"leather", &"clay", &"retted_flax"]   # T191: Erzeugnisse aus Wasser
+const SEASONAL_MATS: Array[StringName] = [&"bamboo", &"resin", &"honey", &"mushroom", &"ice", &"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart", &"leather", &"clay", &"retted_flax", &"sulfur", &"coal", &"gunpowder", &"pot"]   # T191: Erzeugnisse aus Wasser; T353: aus Steinen, Topf
 const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30), &"wax": Color(0.95, 0.80, 0.30), &"resin": Color(0.85, 0.55, 0.15), &"honey": Color(1.0, 0.72, 0.10), &"mushroom": Color(0.72, 0.45, 0.30), &"ice": Color(0.65, 0.88, 1.0),
 	&"shadow_tooth": Color(0.90, 0.88, 0.80), &"wolf_pelt": Color(0.36, 0.35, 0.42), &"stone_shard": Color(0.55, 0.55, 0.58), &"old_coin": Color(0.90, 0.72, 0.25), &"rock_heart": Color(0.62, 0.24, 0.18),
-	&"water": Color(0.35, 0.62, 0.95), &"leather": Color(0.55, 0.34, 0.18), &"clay": Color(0.70, 0.48, 0.32), &"retted_flax": Color(0.86, 0.78, 0.52), &"stew": Color(0.66, 0.40, 0.22), &"coconut": Color(0.55, 0.40, 0.24), &"bamboo": Color(0.62, 0.70, 0.30)}
+	&"water": Color(0.35, 0.62, 0.95), &"leather": Color(0.55, 0.34, 0.18), &"clay": Color(0.70, 0.48, 0.32), &"retted_flax": Color(0.86, 0.78, 0.52), &"stew": Color(0.66, 0.40, 0.22), &"coconut": Color(0.55, 0.40, 0.24), &"bamboo": Color(0.62, 0.70, 0.30),
+	&"sulfur": Color(0.92, 0.86, 0.30), &"coal": Color(0.20, 0.20, 0.22), &"gunpowder": Color(0.38, 0.37, 0.40), &"pot": Color(0.66, 0.42, 0.28)}   # T353
 const COL_MISSING := Color(1.0, 0.38, 0.33)
 const COL_TEXT := Color(0.96, 0.96, 0.94)
 const COL_DIM := Color(0.70, 0.72, 0.74)

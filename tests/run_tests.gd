@@ -1872,9 +1872,11 @@ func _test_harvest_signal() -> void:
 	g.harvested.connect(func(id, kind, amount, pos): calls.append([id, kind, amount, pos]))
 	var id := _isolated(g, &"stone")
 	g.harvest(g.positions[id])
-	_expect(calls.size() == 1 and calls[0][0] == id and calls[0][1] == &"stone" and calls[0][2] == 3 and calls[0][3] == g.positions[id], "T29: harvested-Signal falsch: %s" % str(calls))
+	# T353: ein Stein kann zusaetzlich Schwefel oder Kohle abwerfen (eigenes Signal danach); geprueft wird der Stein-Ertrag als erstes Signal
+	var n0 := calls.size()
+	_expect(n0 >= 1 and calls[0][0] == id and calls[0][1] == &"stone" and calls[0][2] == 3 and calls[0][3] == g.positions[id] and calls.slice(1).all(func(c): return c[1] in [&"sulfur", &"coal"] and c[2] == 1), "T29: harvested-Signal falsch: %s" % str(calls))
 	g.harvest(g.positions[id])
-	_expect(calls.size() == 1, "T29: Signal ohne Ernte (leerer Knoten)")
+	_expect(calls.size() == n0, "T29: Signal ohne Ernte (leerer Knoten)")
 
 
 # ---------------------------------------------------------------- T30 Foto
@@ -2689,14 +2691,14 @@ func _test_quest_end_to_end() -> void:
 	_expect(log.done and pois.funde.size() == 1, "T33 E2E: nach dem Finden nicht fertig (Schritt %d, done %s)" % [log.step, log.done])
 	# Fundstuecke sind kein Material: im Inventar stehen nur die drei Rohstoffe
 	for k in inv.items:
-		_expect(k in [&"wood", &"stone", &"fiber"] or Seasons.is_seasonal(k), "T33 E2E: '%s' im Inventar (Fundstuecke gehoeren nicht hinein)" % k)
+		_expect(k in [&"wood", &"stone", &"fiber", &"sulfur", &"coal"] or Seasons.is_seasonal(k), "T33 E2E: '%s' im Inventar (Fundstuecke gehoeren nicht hinein)" % k)
 	# Nichts freigeschaltet: Rezepte unveraendert, kein Rezept gesperrt/entsperrt durch Quest oder Fundstueck
 	_expect(Recipes.list().map(func(r): return str(r["unlock"])) == unlocks_before, "T33 E2E: Rezept-unlock veraendert")
 	# Der Quest selbst schaltet nichts frei: Sperrzustand ohne Werkbank und OHNE Fundstueck-Kontext vor und nach dem Quest identisch
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 48, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())   # T166: 31 + 5 Trophaeen-Module; T180: + 5 Steinteile; T187: Heimkehr-Stein; T190: + 6 (Steinmetz, Brunnenbauer)
+	_expect(Recipes.list().size() == 50, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())   # T166: 31 + 5 Trophaeen-Module; T180: + 5 Steinteile; T187: Heimkehr-Stein; T190: + 6 (Steinmetz, Brunnenbauer); T353: Lagerfeuer, Topf
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -4451,7 +4453,7 @@ func _test_techtree_input() -> void:
 		_expect(order_key > last_x and panel_rect.position.x <= hx and head.get_global_rect().end.x <= panel_rect.end.x, "T37: Gruppenkopf %d nicht in Leserichtung im Panel (x %.0f y %.0f)" % [st, hx, hy])
 		last_x = order_key
 	# --- Mitgliedschaft der Rezepte je Stufe (Knotennamen)
-	_expect(_row_names(ui, 0) == ["Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))
+	_expect(_row_names(ui, 0) == ["Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench", "Row_campfire", "Row_pot"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))   # T353: Lagerfeuer, Topf von Anfang an
 	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair", "Row_beehive", "Row_candle", "Row_window", "Row_ceiling", "Row_ceiling_hole"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))
 	_expect(_row_names(ui, 2) == ["Row_towerwall", "Row_slateroof", "Row_slateridge", "Row_stonepost", "Row_crenel", "Row_archwindow", "Row_stonestep", "Row_glider"] and _row_names(ui, 3) == ["Row_timberwall", "Row_slantwall"], "T37: Stufe 2/3: %s / %s" % [str(_row_names(ui, 2)), str(_row_names(ui, 3))])
 	# --- Grundtexte ueber Knotennamen (nicht ueber Pixel)
