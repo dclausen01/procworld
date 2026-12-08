@@ -12954,6 +12954,18 @@ heißt kein Angebot.
 Damit sind zwei Fälle für den Spieler nicht unterscheidbar: „hier gibt es kein Trinkwasser" und
 „das Spiel ist kaputt". Genau so ist es Dennis ergangen.
 
+**Nachtrag von Dennis (08.12., Screenshot an einem Binnensee):** Es kommt **auch am See** kein
+Angebot. Verdacht aus der Quelle, vor dem Fix zu messen: `WaterSkin.lake_point()` sucht Wasser nur
+**in Blickrichtung ± 40°** und nur in **1,2 bis 2,8 m** Entfernung (`LAKE_REACH = 2.8`). Wer am
+Ufer steht und die Wasserfläche vor sich hat, ist je nach Uferbreite oft 4–6 m vom nächsten
+Wassergitterpunkt entfernt — dann bleibt die Liste leer, ohne Meldung. Die bestehende Prüfung
+steht offenbar sehr nah am Wasser und deckt das nicht ab.
+
+**Pflichtmessung:** an einem echten See (Seed 1337, kleines und grosses Weltmodell) die Entfernung
+zum nächsten Wasserpunkt in Blickrichtung bestimmen und das Angebot bei **2 / 4 / 6 / 8 m**
+protokollieren. Erst danach `LAKE_REACH` anpassen (Vorschlag **6 m**) und die Prüfung um diese
+Abstände erweitern — inklusive Gegenprobe, dass es **nicht** auf 40 m Entfernung angeboten wird.
+
 **Soll:**
 - Am **Meer** (Küste, bis 3 m über Wasserlinie) erscheint ein schwacher Hinweis, **ohne** E-Aktion:
   „Meerwasser ist salzig — trinkbares Wasser gibt es an Seen und Brunnen."
@@ -12970,5 +12982,7 @@ Damit sind zwei Fälle für den Spieler nicht unterscheidbar: „hier gibt es ke
 - See: E-Angebot wie bisher (kein neuer Hinweis).
 - Voller Schlauch am See: Meldung „voll (3/3)", kein Angebot, nach Verbrauch wieder füllbar.
 - Hohe See (100 m von der Küste): **kein** Hinweis.
+- **Entfernungen am See:** Angebot bei 2 m, 4 m und 6 m vorhanden, bei 8 m und 40 m nicht; je Abstand
+  der Messwert im Bericht (das ist der eigentliche Fehler von heute).
 - F1-Eintrag vorhanden; Text Wort fuer Wort geprueft.
 - `tools/test.sh` grün, Gegenprobe am Stand 2934 rot (dort: gar kein Hinweis).
