@@ -13049,7 +13049,13 @@ Boden, der Inhalt (0–3) ist im Spiel nicht zu sehen.
 2. **„Voll" ist sichtbar**: Bei 1–3 Eintopf zeigt der Topf einen **Fuellstand** — sichtbarer Inhalt
    (Farbe des Eintopfs im Topf, steigend mit der Menge: 1/3 flach, 3/3 fast randvoll) und bei 3/3
    zusaetzlich **Dampf** und das Label **„Topf voll (3/3)"** am Modul, wenn man davorsteht.
-3. **Hinweis am Topf** nennt den naechsten Schritt, in dieser Reihenfolge:
+3. **Kochen ist sichtbar** (Nachtrag von Dennis: "Man sollte sehen, dass Kochen vor sich geht"):
+   Waehrend der 8 Sekunden zeigt der Topf selbst den Fortschritt — **Dampf steigt auf** (dichter als
+   bei „voll"), die **Oberflaeche bewegt sich** (leichtes Blubbern/Wogen, nur in der Textur, keine
+   Physik) und ein **Fortschrittsring am Topf** fuellt sich von 0 auf 100 %. Der Balken im HUD
+   bleibt, aber wer auf den Topf schaut, sieht es auch dort. Nach dem Ende: Dampf aus, Ring weg,
+   Fuellstand +1.
+4. **Hinweis am Topf** nennt den naechsten Schritt, in dieser Reihenfolge:
    - leer, Feuer brennt: „Topf leer — Zutaten im Verarbeiten-Fenster (Wasser, Pilz, Honig)"
    - kocht gerade: „Eintopf kocht (n s)"
    - voll: „Topf voll (3/3) — E nimmt Eintopf heraus"
@@ -13064,6 +13070,10 @@ Boden, der Inhalt (0–3) ist im Spiel nicht zu sehen.
   Seite), Flamme bleibt sichtbar (Anteil Flammenpixel im Bild >= 60 % des Werts ohne Topf).
 - Fuellstand: Bildflaeche des Inhalts steigt monoton 1/3 < 2/3 < 3/3 (je **>= 8 %** mehr Pixel);
   bei 3/3 Dampf sichtbar (Pixel ueber dem Topf, **>= 100 px**); Label „Topf voll (3/3)" vorhanden.
+- Kochen sichtbar: waehrend des Kochens Dampfpixel ueber dem Topf **>= 150 px** (ausserhalb des
+  Kochens **<= 30 px**), Oberflaeche bewegt sich (zwei Bilder 1 s auseinander: **>= 2 %** der
+  Topfflaeche anders), Fortschrittsring monoton 0 → 100 % (vier Stichproben bei 2/4/6/8 s, je
+  **+-10 %** um den Sollwert), nach dem Ende Ring weg (0 Pixel) und Inhalt +1.
 - Hinweise: alle vier Zustaende Wort fuer Wort geprueft, keiner erscheint im falschen Zustand.
 - Kochen funktioniert unveraendert (8 s, Zutaten, E nimmt heraus, Shift+E nimmt Topf mit Inhalt);
   `stew_cooking_check`, `campfire_check`, `pot_check` bleiben gruen; `tools/test.sh` gruen.
