@@ -13079,3 +13079,42 @@ Boden, der Inhalt (0–3) ist im Spiel nicht zu sehen.
   `stew_cooking_check`, `campfire_check`, `pot_check` bleiben gruen; `tools/test.sh` gruen.
 - Bildzeit **<= +3 %**, Gegenprobe am Stand 2935 rot (dort steht der Topf neben dem Feuer, kein
   Fuellstand, kein Hinweis).
+
+
+## T373 — Topf wie Boot und Drache: im Gepaeck tragen, am Feuer auslegen (08.12.2026)
+
+Dennis: "**Es macht mehr Sinn, wenn der Topf nach dem Bauen genau da landet, wo auch Boot und
+Drache sind — wieder bereit zum Auslegen. So sieht es aus, als muesste man immer einen neuen
+bauen.**"
+
+**Bestand (aus der Quelle):** Gut und Modul heissen beide „Topf". Das Gut entsteht im
+Verarbeiten-Fenster (`clay 2 + stone 1`), das **Modul** steht im **Baumenue** und kostet
+`{pot: 1}`. Fuer den Spieler sieht der Baumenue-Eintrag wie ein Rezept aus: „Topf — fehlt: 1 Topf".
+Boot und Drache machen es anders: sie werden im Gepaeck getragen (`boats.carried`, Zahl im
+Inventar) und mit einer Taste **ausgelegt** (`Boats.place_carried()`), ohne Baumenue.
+
+**Soll:**
+- Der Topf verschwindet aus dem **Baumenue** und wird wie Boot/Drache behandelt: **Gut `pot` im
+  Gepaeck**, mit einer Taste **auslegen**, wenn ein brennendes Feuer in 2,6 m ist (dann landet er
+  nach T372 **auf** dem Feuer). Ohne Feuer: Meldung „Der Topf braucht ein Feuer" und **nichts**
+  verbraucht.
+- **Wieder aufnehmen** mit derselben Taste in der Naehe (wie Shift+E heute) — Inhalt bleibt.
+- Bedienung wie bei Boot/Drache, **keine neue Taste erfinden**: der Topf laeuft ueber denselben Weg
+  (Angebot im Vermittler, `p`, `f` oder was Boot/Drache benutzen) und erscheint in derselben
+  Auslege-Zeile.
+- Das Gut zeigt im Gepaeck den **Fuellstand** („Topf 2/3"), damit man sieht, was drin ist, ohne ihn
+  abzustellen.
+- Mehrere Toepfe im Gepaeck: der **erste** wird ausgelegt, die anderen bleiben liegen; Anzeige
+  „Topf 2/3 (2 im Gepaeck)".
+- Verhalten nach Tod, Neustart und Hub-Neuladen wie bei Boot/Drache (Inhalt lokal beim Besitzer).
+
+**Abnahme** `tools/pot_carried_check.gd`:
+- Baumenue enthaelt **keinen** Eintrag „Topf" mehr (Liste durchgesehen, ein Klick darauf existiert
+  nicht), Gut „Topf" liegt nach dem Formen im Inventar.
+- Auslegen: mit brennendem Feuer in 2,6 m Taste druecken → Modul steht **auf** dem Feuer (Versatz
+  <= 0,15 m), Gut -1 im Gepaeck; ohne Feuer: Meldung, Gut bleibt.
+- Aufnehmen: Modul weg, Gut +1, **Inhalt erhalten** (2/3 vorher, 2/3 nachher).
+- Zwei Toepfe im Gepaeck: erster wird ausgelegt, zweiter bleibt; Anzeige stimmt.
+- Neustart: Gepaeck-Topf und aufgestellter Topf samt Inhalt wie vorher (wie Boot/Drache geprueft).
+- `stew_cooking_check`, `pot_check`, `campfire_check` bleiben gruen (Weg zum Kochen unveraendert);
+  `tools/test.sh` gruen; Gegenprobe am Stand 2935 rot.
