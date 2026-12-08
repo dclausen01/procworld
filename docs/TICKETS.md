@@ -12938,3 +12938,37 @@ sucht den Topf im Baumenue und findet ihn nicht.
 - Fuer Schiesspulver und Lehm gilt dieselbe Form (Stichprobe je ein Fall).
 - Bestehende Meldungen ohne Rezept (z. B. „fehlt: 6 Stein" beim Kamin) bleiben **unveraendert**.
 - `tools/test.sh` gruen, Gegenprobe am Stand 2934 rot (dort steht nur „fehlt: 1 Topf").
+
+
+## T370 — Am Meer kommt kein Hinweis, warum es kein Wasser gibt (08.12.2026)
+
+Dennis: "**Ich bekomme am Wasser kein ‚E — Wasser schöpfen' mehr. Muss ich erst den Schlauch
+bauen?**"
+
+**Bestand (aus der Quelle):** `WaterSkin.offers()` bietet Wasser **nur** an Seen
+(`lake_point()`), Brunnen und Zisternen an. Am **Meer** bleibt die Liste **leer — ohne Meldung**.
+Die Prüfung `water_material_check` sagt es sogar ausdrücklich: „am Meer kein Angebot", und sie ist
+grün. Ein Wasserschlauch als Gegenstand ist **nicht** nötig; gefüllt wird bis 3 Einheiten, voll
+heißt kein Angebot.
+
+Damit sind zwei Fälle für den Spieler nicht unterscheidbar: „hier gibt es kein Trinkwasser" und
+„das Spiel ist kaputt". Genau so ist es Dennis ergangen.
+
+**Soll:**
+- Am **Meer** (Küste, bis 3 m über Wasserlinie) erscheint ein schwacher Hinweis, **ohne** E-Aktion:
+  „Meerwasser ist salzig — trinkbares Wasser gibt es an Seen und Brunnen."
+- Ist der **Schlauch voll**, sagt der Hinweis das: „Wasserschlauch voll (3/3)" — einmal beim
+  Betreten der Reichweite, nicht dauerhaft.
+- Ist das **Wasser gefroren**, bleibt es beim vorhandenen „Loch ins Eis hacken".
+- Auf hoher See (weit von jeder Küste) **kein** Hinweis (sonst steht er überall).
+- Der Hinweis kostet keine Aktion und keinen Tastendruck; er verschwindet, sobald man ausser
+  Reichweite ist.
+- F1-Hilfe ergänzt: „Wasser: Seen, Brunnen, Zisternen — Meerwasser nicht trinkbar".
+
+**Abnahme** `tools/water_hint_check.gd`:
+- Küste (3 m vom Wasser, kleines Weltmodell): Hinweis erscheint, **kein** E-Angebot, Wasser unveraendert.
+- See: E-Angebot wie bisher (kein neuer Hinweis).
+- Voller Schlauch am See: Meldung „voll (3/3)", kein Angebot, nach Verbrauch wieder füllbar.
+- Hohe See (100 m von der Küste): **kein** Hinweis.
+- F1-Eintrag vorhanden; Text Wort fuer Wort geprueft.
+- `tools/test.sh` grün, Gegenprobe am Stand 2934 rot (dort: gar kein Hinweis).
