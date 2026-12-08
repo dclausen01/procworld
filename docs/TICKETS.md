@@ -13231,3 +13231,37 @@ das Boot. Bei 13-km-Segmenten und 9 m/s Segelgeschwindigkeit sind Ueberfahrten m
   endet, Meldung nennt den Grund, Boot wird nicht auf Grund gesetzt (Abstand zur Kueste **>= 8 m**).
 - F1-Hilfe nennt die Taste; Zustand ueberlebt keinen Neustart (Autopilot ist immer aus beim Laden).
 - `tools/test.sh` gruen, Bildzeit **<= +2 %**, Gegenprobe am Stand 2935 rot.
+
+
+## T377 — Kleiner Tümpel wird als Meerwasser beschriftet (08.12.2026)
+
+Dennis mit Screenshot: "**Das hier kann doch kein Meerwasser sein, das ist ein eng umgrenzter
+Tümpel**" — und im Bild steht „Meerwasser ist salzig — trinkbares Wasser gibt es an Seen und
+Brunnen."
+
+**Ursache belegt (aus der Quelle):** `WaterSkin.sea_hint()` (T370) prueft nur
+`terrain.lake_id_at(x, z) < 0` — alles, was **nicht** als See in der LakeMap steht, gilt als Meer.
+Ein Binnengewaesser, das die LakeMap-Grenzen nicht erreicht (`MIN_AREA_M2 150`, `MIN_DEPTH 0.4`),
+ist damit „Meer", egal wie hoch es liegt. Nur die Hoehe ueber dem Meeresspiegel unterscheidet
+beides zuverlaessig.
+
+**Soll:**
+- **Meer** = Wasserflaeche auf **Meeresspiegel** (`water_surface <= water_level + 0.35 m`).
+- **Binnengewaesser** = Wasserflaeche **oberhalb** davon (`>= water_level + 0.5 m`), auch wenn es
+  nicht in der LakeMap steht (Tümpel, Teich, Schmelzwasser).
+- Am **Binnengewaesser** gibt es **„Wasser schöpfen"** (trinkbar) und **keinen** Meerwasser-Hinweis —
+  auch für Tümpel, die zu klein für die LakeMap sind. Mindesttiefe **0.10 m**, damit eine Pfütze
+  nicht als Wasserstelle zaehlt.
+- Am **Meer** bleibt der Hinweis wie in T370 (und weiter ohne E-Angebot).
+- Seen aus T351/T371 verhalten sich unveraendert (E-Angebot, Eis im Winter, Wasserfall).
+
+**Abnahme** `tools/water_kind_check.gd`:
+- Tümpel auf **60 m Höhe**, Flaeche **40 m²** (< LakeMap-Grenze): **kein** Meerwasser-Hinweis,
+  „Wasser schöpfen" vorhanden, E füllt auf 3.
+- Grenzfall: Wasserflaeche bei **+0.4 m** über Meeresspiegel → kein Angebot, kein Meer-Hinweis
+  (unklarer Fall bleibt stumm, nicht falsch beschriftet); bei **+0.6 m** → Angebot.
+- Meeresspiegel (Küste, +0.2 m): Meer-Hinweis wie bisher, kein E-Angebot.
+- Hohe See (100 m von der Küste): nichts.
+- Pfütze mit **0.05 m** Tiefe: kein Angebot (kein „Wasser schöpfen" aus dem Boden).
+- Bestehende Pruefungen bleiben gruen: `water_hint_check`, `water_material_check`,
+  `lakes_big_world_check`; `tools/test.sh` gruen; Gegenprobe am Stand 2936 rot (dort Meerwasser-Text).
