@@ -36,6 +36,17 @@ var _bg: ColorRect            ## T374: Wasserflaeche der Weltkarte (ersetzt das 
 var world_mode := false       ## T374: Weltkarte statt Inselkarte
 var _mode_zoom := 1.0         ## Zoom und Mitte der gerade NICHT gezeigten Ansicht
 var _mode_center := Vector2.ZERO
+## T390: Inseln der Weltkarte werden ueberzeichnet (gemeinsamer Faktor, damit die Groessenverhaeltnisse bleiben): die laengste Seite der kleinsten sichtbaren
+## Silhouette soll WORLD_MIN_PX haben, der Faktor ist hoechstens WORLD_MAX_F und so, dass die Insel in ihr Feld passt (WORLD_FIT). Unter der Karte steht dann
+## "Inseln vergroessert dargestellt". Marker im aktuellen Feld (Spieler, Mitspieler) werden mit demselben Faktor um die Feldmitte gerechnet.
+const WORLD_MIN_PX := 90.0
+const WORLD_MAX_F := 2.5
+const WORLD_FIT := 0.9
+const WORLD_START_ZOOM := 2.0   ## die Weltkarte oeffnet bei 2x auf dem Spieler: bei 1x (ganzes Raster) ist ein Feld nur ~86 px breit
+const NOTE_TEXT := "Inseln vergroessert dargestellt"
+var enlarge := true             ## false: massstabsgetreu (Pruefstand: Bildzeit-Vergleich)
+var world_f := 1.0              ## Faktor im letzten Bild
+var _note: Label
 var _cur_seen := Vector2i.ZERO   ## T374: Segment beim letzten Bild (der Ausschnitt der Weltkarte folgt einem Wechsel)
 var world_cells: Array[Dictionary] = []   ## im letzten Bild: {ij, key, rect, visited, current, name, modules, poi, land_cells} (Pruefstand)
 const WORLD_WATER := Color(0.09, 0.17, 0.27)
@@ -113,6 +124,13 @@ func _ready() -> void:
 	_title.add_theme_font_size_override("font_size", 16)
 	_title.add_theme_color_override("font_color", Color(1, 1, 1))
 	add_child(_title)
+	_note = Label.new()
+	_note.name = "ScaleNote"
+	_note.text = NOTE_TEXT
+	_note.add_theme_font_size_override("font_size", 14)
+	_note.add_theme_color_override("font_color", Color(1.0, 0.95, 0.80))
+	_note.visible = false
+	add_child(_note)
 	_set_title()
 	_fit()
 	get_viewport().size_changed.connect(_fit)
@@ -130,6 +148,8 @@ func _fit() -> void:
 	(get_node("Frame") as Control).position = _frame_pos
 	_you.position = _frame_pos
 	_title.position = Vector2(_frame_pos.x, _frame_pos.y - 28.0)
+	if _note != null:
+		_note.position = Vector2(_frame_pos.x, _frame_pos.y + VIEW + 4.0)
 
 # ---------------------------------------------------------------- Umrechnung
 
@@ -163,6 +183,7 @@ func set_world_mode(on: bool) -> void:
 	_mode_zoom = z
 	_mode_center = c
 	_bg.visible = on
+	_note.visible = on
 	_tex.visible = not on
 	_set_title()
 	keep_player_in_view()
@@ -184,7 +205,14 @@ func view_to_world(p: Vector2) -> Vector2:
 func player_px() -> Vector2:
 	if player == null or map == null:
 		return Vector2(-1, -1)
-	return world_to_view(player.global_position.x, player.global_position.z)
+	return world_to_view(player.global_position.x, player.global_position.z) if not world_mode else world_marker_px(Vector2(player.global_position.x, player.global_position.z))
+
+## T390: Marker im aktuellen Feld mit dem Ueberzeichnungsfaktor um die Feldmitte (lokaler Ursprung); bleibt im Feld.
+func world_marker_px(p: Vector2) -> Vector2:
+	if segments == null:
+		return world_to_view(p.x, p.y)
+	var lim := segments.spacing * 0.5
+	return world_to_view(clampf(p.x * world_f, -lim, lim), clampf(p.y * world_f, -lim, lim))
 
 ## Spielerpunkt mindestens EDGE_FRAC * VIEW vom Rand: sonst rueckt der Ausschnitt nach.
 func keep_player_in_view() -> void:
@@ -203,16 +231,16 @@ func keep_player_in_view() -> void:
 func open() -> void:
 	if segments != null:
 		_cur_seen = segments.cur
-	if world_mode:   # jede Ansicht beginnt beim Oeffnen mit 1x
+	if world_mode:   # jede Ansicht beginnt beim Oeffnen mit ihrem Startzoom
 		_mode_zoom = 1.0
 		_mode_center = Vector2.ZERO
-		zoom = 1.0
-		center = world_center() if segments != null else Vector2.ZERO
+		zoom = WORLD_START_ZOOM
+		center = Vector2.ZERO
 	else:
 		zoom = 1
 		center = Vector2.ZERO
-		_mode_zoom = 1.0
-		_mode_center = world_center() if segments != null else Vector2.ZERO
+		_mode_zoom = WORLD_START_ZOOM
+		_mode_center = Vector2.ZERO
 	keep_player_in_view()
 	refresh()
 	is_open = true
@@ -476,7 +504,7 @@ func _draw_mates() -> void:
 		if not e["same"]:
 			continue
 		var wp: Vector2 = e["pos"]
-		var q := world_to_view(wp.x, wp.y)
+		var q := world_to_view(wp.x, wp.y) if not world_mode else world_marker_px(wp)
 		if q.x < -MATE_R or q.y < -MATE_R or q.x > VIEW + MATE_R or q.y > VIEW + MATE_R:
 			continue
 		var col: Color = e["color"]
@@ -597,7 +625,23 @@ func segment_facts(ij: Vector2i) -> Dictionary:
 		return {"modules": -1, "poi": false}
 	return {"modules": (st.get("pieces", []) as Array).size(), "poi": not (st.get("discovered", []) as Array).is_empty()}
 
-## T374: die Weltkarte. Jedes Feld ist `spacing` gross (Land plus Meer ringsum); gezeichnet wird nur, was im Rahmen liegt.
+## T390: Rechteck (Maskenzellen) der kleinsten umschliessenden Box einer Landmaske: [x0, y0, x1, y1] oder leer.
+static func mask_bbox(mask: PackedByteArray, g: int) -> Array:
+	var x0 := g
+	var y0 := g
+	var x1 := -1
+	var y1 := -1
+	for j in g:
+		for i in g:
+			if mask[j * g + i] == 1:
+				x0 = mini(x0, i)
+				y0 = mini(y0, j)
+				x1 = maxi(x1, i)
+				y1 = maxi(y1, j)
+	return [] if x1 < 0 else [x0, y0, x1, y1]
+
+## T374/T390: die Weltkarte. Jedes Feld ist `spacing` gross (Land plus Meer ringsum); gezeichnet wird nur, was im Rahmen liegt. Silhouetten mit dem
+## gemeinsamen Faktor `world_f` um die Feldmitte vergroessert; Name und Modulzahl im Kasten ausserhalb der Silhouette.
 func _draw_world() -> void:
 	world_cells.clear()
 	island_labels.clear()
@@ -610,7 +654,11 @@ func _draw_world() -> void:
 	var ppm := px_per_m()
 	var g := Silhouette.GRID
 	var step := segments.land_m / float(g - 1)
-	var cell := maxf(step * ppm, 1.0)
+	var cell := step * ppm   # exakt (ohne Mindestgroesse): Lage und Groesse der Silhouette muessen zum Faktor passen
+	# 1. sichtbare besuchte Felder mit fertiger Maske sammeln, gemeinsamen Faktor bestimmen
+	var vis: Array[Dictionary] = []
+	var min_side := INF
+	var max_side := 0.0
 	for i in range(-Segments.MAX_IJ, Segments.MAX_IJ + 1):
 		for j in range(-Segments.MAX_IJ, Segments.MAX_IJ + 1):
 			var ij := Vector2i(i, j)
@@ -619,62 +667,111 @@ func _draw_world() -> void:
 			if not r.intersects(frame):
 				continue
 			var key := Segments.key_of(ij)
-			var seen := segments.visited.has(key)
-			var cur := ij == segments.cur
-			var e := {"ij": ij, "key": key, "rect": r, "visited": seen, "current": cur, "name": "", "modules": -1, "poi": false, "land_cells": 0}
-			if seen:
-				_you.draw_rect(r, WORLD_FIELD)
-				var mask := segments.outline_mask(ij)
-				if not mask.is_empty():
-					var half := segments.land_m * 0.5
-					for jj in g:
-						var run := -1
-						for ii in g + 1:
-							var land := ii < g and mask[jj * g + ii] == 1
-							if land and run < 0:
-								run = ii
-							elif not land and run >= 0:
-								var p0 := world_to_view(c.x - half + run * step, c.y - half + jj * step)
-								_you.draw_rect(Rect2(p0 - Vector2(cell, cell) * 0.5, Vector2((ii - run) * cell, cell)), WORLD_LAND)
-								e["land_cells"] += ii - run
-								run = -1
-					# Kuestenlinie: Landzellen mit einem Nicht-Land-Nachbarn
-					for jj in g:
-						for ii in g:
-							if mask[jj * g + ii] != 1:
-								continue
-							var edge := ii == 0 or jj == 0 or ii == g - 1 or jj == g - 1 or mask[jj * g + ii - 1] != 1 or mask[jj * g + ii + 1] != 1 or mask[(jj - 1) * g + ii] != 1 or mask[(jj + 1) * g + ii] != 1
-							if edge:
-								var p1 := world_to_view(c.x - half + ii * step, c.y - half + jj * step)
-								_you.draw_rect(Rect2(p1 - Vector2(cell, cell) * 0.5, Vector2(cell, cell)), WORLD_COAST)
-					outline_px += int(e["land_cells"])
-				var facts := segment_facts(ij)
-				e["modules"] = facts["modules"]
-				e["poi"] = facts["poi"]
-				var nm := IslandTypes.display_name(segments.island_type(ij))
-				e["name"] = nm
-				var lines: Array[String] = [nm]
-				if int(facts["modules"]) >= 0:
-					lines.append("%d Module" % int(facts["modules"]))
-				var y0 := r.position.y + 6.0
-				for k in lines.size():
-					var fs := 13
-					var w := font.get_string_size(lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-					while w > r.size.x - 6.0 and fs > 8:   # Name soll im Feld bleiben (kleine Felder: kleinere Schrift)
-						fs -= 1
-						w = font.get_string_size(lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-					var q := Vector2(r.position.x + (r.size.x - w) * 0.5, y0 + 13.0 + k * 15.0)
-					if r.size.x > 40.0 and w <= r.size.x and frame.has_point(q):
-						_you.draw_string_outline(font, q, lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.9))
-						_you.draw_string(font, q, lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.95, 0.80))
-				island_labels.append(nm)
-				if facts["poi"] and r.size.x > 60.0:
-					_poi_symbol(r.end - Vector2(14.0, 14.0), &"tower")
-			else:
-				_draw_dashed_rect(r, WORLD_DASH)
-			if cur:
-				_you.draw_rect(r.grow(-1.0), WORLD_CUR, false, 3.0)
-			world_cells.append(e)
+			var e := {"ij": ij, "key": key, "rect": r, "c": c, "visited": segments.visited.has(key), "current": ij == segments.cur, "name": "", "modules": -1, "poi": false, "land_cells": 0,
+				"mask": PackedByteArray(), "box": [], "sil": Rect2(), "label": Rect2()}
+			if e["visited"]:
+				e["mask"] = segments.outline_mask(ij)
+				if not (e["mask"] as PackedByteArray).is_empty():
+					e["box"] = mask_bbox(e["mask"], g)
+					if not (e["box"] as Array).is_empty():
+						var bx: Array = e["box"]
+						var side := float(maxi(bx[2] - bx[0], bx[3] - bx[1]) + 1) * cell
+						min_side = minf(min_side, side)
+						max_side = maxf(max_side, side)
+			vis.append(e)
+	var f := 1.0
+	if enlarge and min_side < INF and min_side > 0.0:
+		f = clampf(WORLD_MIN_PX / min_side, 1.0, WORLD_MAX_F)
+		f = maxf(1.0, minf(f, WORLD_FIT * sp * ppm / max_side))
+	world_f = f
+	_note.visible = f > 1.001
+	# 2. zeichnen
+	for e in vis:
+		var r: Rect2 = e["rect"]
+		var c: Vector2 = e["c"]
+		if e["visited"]:
+			_you.draw_rect(r, WORLD_FIELD)
+			var mask: PackedByteArray = e["mask"]
+			var centre := r.get_center()
+			if not mask.is_empty():
+				var half := segments.land_m * 0.5
+				var cs := maxf(cell * f, 1.0)
+				var pos := func(ii: int, jj: int) -> Vector2:   # Mitte der Maskenzelle (ii, jj) im Bild, um die Feldmitte mit f gestreckt
+					return centre + (world_to_view(c.x - half + ii * step, c.y - half + jj * step) - centre) * f
+				for jj in g:
+					var run := -1
+					for ii in g + 1:
+						var land := ii < g and mask[jj * g + ii] == 1
+						if land and run < 0:
+							run = ii
+						elif not land and run >= 0:
+							var p0: Vector2 = pos.call(run, jj)
+							_you.draw_rect(Rect2(p0 - Vector2(cs, cs) * 0.5, Vector2((ii - run) * cs, cs)), WORLD_LAND)
+							e["land_cells"] += ii - run
+							run = -1
+				for jj in g:   # Kuestenlinie: Landzellen mit einem Nicht-Land-Nachbarn
+					for ii in g:
+						if mask[jj * g + ii] != 1:
+							continue
+						var edge := ii == 0 or jj == 0 or ii == g - 1 or jj == g - 1 or mask[jj * g + ii - 1] != 1 or mask[jj * g + ii + 1] != 1 or mask[(jj - 1) * g + ii] != 1 or mask[(jj + 1) * g + ii] != 1
+						if edge:
+							var p1: Vector2 = pos.call(ii, jj)
+							_you.draw_rect(Rect2(p1 - Vector2(cs, cs) * 0.5, Vector2(cs, cs)), WORLD_COAST)
+				outline_px += int(e["land_cells"])
+				if not (e["box"] as Array).is_empty():
+					var bx: Array = e["box"]
+					var a: Vector2 = pos.call(bx[0], bx[1])
+					var z: Vector2 = pos.call(bx[2], bx[3])
+					e["sil"] = Rect2(a - Vector2(cs, cs) * 0.5, (z - a) + Vector2(cs, cs))
+			var facts := segment_facts(e["ij"])
+			e["modules"] = facts["modules"]
+			e["poi"] = facts["poi"]
+			var nm := IslandTypes.display_name(segments.island_type(e["ij"]))
+			e["name"] = nm
+			island_labels.append(nm)
+			e["label"] = _draw_world_label(r, e["sil"], nm, int(facts["modules"]))
+			if facts["poi"] and r.size.x > 60.0:
+				_poi_symbol(r.end - Vector2(14.0, 14.0), &"tower")
+		else:
+			_draw_dashed_rect(r, WORLD_DASH)
+		if e["current"]:
+			_you.draw_rect(r.grow(-1.0), WORLD_CUR, false, 3.0)
+		e.erase("mask")
+		world_cells.append(e)
+
+## T390: Beschriftung im Kasten (60 % Hintergrund) im freien Streifen ueber, sonst unter der Silhouette, immer innerhalb des eigenen Feldes. Passt
+## zweizeilig nichts hin, nur der Name; passt auch der nicht, entfaellt sie. Gibt den Kasten zurueck (leer = keine Beschriftung).
+func _draw_world_label(r: Rect2, sil: Rect2, nm: String, modules: int) -> Rect2:
+	var font := ThemeDB.fallback_font
+	var lines: Array[String] = [nm]
+	if modules >= 0:
+		lines.append("%d Module" % modules)
+	for variant in 2:
+		var ls: Array = lines if variant == 0 else [nm]
+		for fs in range(13, 7, -1):
+			var w := 0.0
+			for t in ls:
+				w = maxf(w, font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+			var lh := font.get_height(fs)
+			var box := Vector2(w + 8.0, lh * ls.size() + 4.0)
+			if box.x > r.size.x - 4.0:
+				continue
+			var top_free := (sil.position.y - r.position.y) if sil.size != Vector2.ZERO else r.size.y
+			var bot_free := (r.end.y - sil.end.y) if sil.size != Vector2.ZERO else r.size.y
+			var y := INF
+			if top_free >= box.y + 4.0:
+				y = r.position.y + 3.0
+			elif bot_free >= box.y + 4.0:
+				y = r.end.y - box.y - 3.0
+			if y == INF:
+				continue
+			var br := Rect2(Vector2(r.position.x + (r.size.x - box.x) * 0.5, y), box)
+			_you.draw_rect(br, Color(0, 0, 0, 0.6))
+			for k in ls.size():
+				var q := br.position + Vector2(4.0 + (w - font.get_string_size(ls[k], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x) * 0.5, 2.0 + k * lh + font.get_ascent(fs))
+				_you.draw_string(font, q, ls[k], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.95, 0.80))
+			return br
+	return Rect2()
 
 func _draw_dashed_rect(r: Rect2, col: Color) -> void:
 	var a := r.position

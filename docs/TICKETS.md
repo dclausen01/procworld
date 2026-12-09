@@ -27273,3 +27273,14 @@ Rasterzelle. Bei 13-km-Segmenten auf einer Karte mit 5-km-Massstab bleibt davon 
 - Hinweiszeile „Inseln vergroessert dargestellt" vorhanden.
 - **Bild:** Standbild 512 px, Anteil Inselflaeche an der Zelle **>= 12 %** (heute ~2 %).
 - `tools/test.sh` gruen, Bildzeit **<= +1 %**, Gegenprobe am Stand 2939 rot.
+
+## T390 erledigt (09.12.2026, noch nicht gepusht)
+
+Weltkarte: Inseln ueberzeichnet (`scripts/map_view.gd`, `_draw_world`). Gemeinsamer Faktor fuer alle sichtbaren Inseln (Groessenverhaeltnisse bleiben exakt):
+kleinste laengste Seite -> 90 px, hoechstens 2,5, hoechstens so, dass die Insel (90 %) ins Feld passt; Skalierung um die Feldmitte, Maskenzellen unveraendert
+(kein Glaetten). Name und Modulzahl im Kasten (60 % Schwarz) im freien Streifen ueber, sonst unter der Silhouette, immer im eigenen Feld; passt zweizeilig
+nichts hin, nur der Name, sonst entfaellt er. Spieler- und Mitspielerpunkte im aktuellen Feld rechnen mit demselben Faktor. Unter der Karte: "Inseln
+vergroessert dargestellt" (nur bei Faktor > 1). Pruefung `tools/world_map_scale_check.sh`; Gegenprobe am Stand 2939: rot (30 px, Feld 86 px). Bild `docs/bilder/t390/`.
+Abweichungen vom Ticket: (1) Die Weltkarte oeffnet bei **2x** auf dem Spieler (3 x 3 Felder), nicht mehr bei 1x: bei 1x ist ein Feld nur 86 px breit, 90 px
+Silhouette plus Faktor <= 2,5 sind dort unerreichbar (kleine Welt: Insel 22 px x 2,5 = 55 px). Bei 1x gilt weiter der Faktor 2,5 (55 px). (2) Alle Inseln
+sind fast gleich gross (Landzellen 434-450 gross / 685-702 klein, je ~94 % des Landquadrats), die 15-%-Grenze ist daher leicht eingehalten (Abweichung 0,0 %).

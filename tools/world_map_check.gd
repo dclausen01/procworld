@@ -122,6 +122,8 @@ func _initialize() -> void:
 	await key_press(KEY_G)
 	await frames(2)
 	var g_ms := (Time.get_ticks_usec() - t_g) / 1000.0
+	mv.set_zoom(1.0)   # T390: die Weltkarte oeffnet bei 2x; die Pruefungen von T374 gelten fuer das ganze Raster bei 1x
+	mv.center = mv.world_center()
 	check("G wechselt zur Weltkarte, Kopfzeile 'Weltkarte · G = Inselkarte'", mv.world_mode and mv._title.text.begins_with("Weltkarte · G = Inselkarte"), mv._title.text.left(40))
 	await settle()
 	var img0 := await frame_shot()
