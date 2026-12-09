@@ -127,8 +127,17 @@ func _ready() -> void:
 	_note = Label.new()
 	_note.name = "ScaleNote"
 	_note.text = NOTE_TEXT
-	_note.add_theme_font_size_override("font_size", 14)
+	_note.add_theme_font_size_override("font_size", 18)
 	_note.add_theme_color_override("font_color", Color(1.0, 0.95, 0.80))
+	_note.add_theme_color_override("font_outline_color", Color(1.0, 0.95, 0.80))   # etwas kraeftiger: bleibt auch bei gedehnter Zeichenflaeche (kleineres Fenster) lesbar
+	_note.add_theme_constant_override("outline_size", 3)
+	var nb := StyleBoxFlat.new()   # T391: Hintergrundbalken, damit der Hinweis auf jeder Karte lesbar bleibt
+	nb.bg_color = Color(0, 0, 0, 0.7)
+	nb.content_margin_left = 6.0
+	nb.content_margin_right = 6.0
+	nb.content_margin_top = 2.0
+	nb.content_margin_bottom = 2.0
+	_note.add_theme_stylebox_override("normal", nb)
 	_note.visible = false
 	add_child(_note)
 	_set_title()
@@ -148,8 +157,20 @@ func _fit() -> void:
 	(get_node("Frame") as Control).position = _frame_pos
 	_you.position = _frame_pos
 	_title.position = Vector2(_frame_pos.x, _frame_pos.y - 28.0)
-	if _note != null:
-		_note.position = Vector2(_frame_pos.x, _frame_pos.y + VIEW + 4.0)
+	_place_note()
+
+## T391: Hinweis "Inseln vergroessert dargestellt" unter dem Rahmen; ist darunter kein Platz (Fensterhoehe <= Karte + NOTE_ROOM), INNEN am unteren Rand des
+## Rahmens, rechts neben dem Massstab. Nie ausserhalb des Fensters.
+const NOTE_ROOM := 30.0
+func _place_note() -> void:
+	if _note == null:
+		return
+	var vp := get_viewport_rect().size
+	var sz := _note.get_combined_minimum_size()
+	_note.size = sz
+	var inside := vp.y <= VIEW + NOTE_ROOM
+	var pos := Vector2(_frame_pos.x + VIEW - sz.x - 6.0, _frame_pos.y + VIEW - sz.y - 6.0) if inside else Vector2(_frame_pos.x, _frame_pos.y + VIEW + 4.0)
+	_note.position = Vector2(clampf(pos.x, 0.0, maxf(vp.x - sz.x, 0.0)), clampf(pos.y, 0.0, maxf(vp.y - sz.y, 0.0)))
 
 # ---------------------------------------------------------------- Umrechnung
 
@@ -685,6 +706,7 @@ func _draw_world() -> void:
 		f = maxf(1.0, minf(f, WORLD_FIT * sp * ppm / max_side))
 	world_f = f
 	_note.visible = f > 1.001
+	_place_note()
 	# 2. zeichnen
 	for e in vis:
 		var r: Rect2 = e["rect"]

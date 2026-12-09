@@ -27314,3 +27314,13 @@ anfassen, sind aussagelos*.
 - Knotenpruefung unveraendert gruen; `tools/test.sh` gruen; Bildzeit **<= +1 %**.
 - Regel fuer kuenftige Tickets (in `CLAUDE.md` ergaenzen): **jede sichtbare Zusage wird im Bild
   gemessen** (Pixelanzahl oder Pixelvergleich), nie nur an Knoten-Eigenschaften.
+
+## T391 erledigt (09.12.2026, noch nicht gepusht)
+
+Pruefung misst das Bild: `tools/world_map_scale_check.gd` zaehlt im gerenderten Fenster-Frame die Pixel der Hinweisfarbe (1,0 / 0,95 / 0,80, Toleranz 12/255) im Hinweis-
+Rechteck (Canvas -> Fensterpixel mit `get_final_transform()`), >= 60 Pixel, ganz im Fenster, richtige Lage; die Knotenpruefung bleibt (zaehlt nicht allein). `.sh` rendert
+1280x720 (voll), 1024x768 und 512x512 (nur Bildzeile; `world_map_scale_check.sh hinweis` fuer nur diese beiden). Anzeige: `MapView._place_note()` setzt den Hinweis
+unter den Rahmen, bei Zeichenflaeche <= Karte + 30 px innen unten rechts im Rahmen, mit Hintergrundbalken (70 % Schwarz), Schrift 18 mit gleichfarbiger Kontur 3.
+Befund-Korrektur: der Pruefstand von T390 rendert 1280x720 (nicht 512x512); das Bild `t390_weltkarte_1337.png` war ein Ausschnitt des Kartenrahmens, daher fehlte der
+Hinweis dort. Ein enges Fenster entsteht in der Zeichenflaeche wegen `canvas_items`/`expand` (Mindestgroesse 1280x720) nie von selbst; der enge Fall (512x512) wird daher
+mit `content_scale_mode = DISABLED` geprueft (Zeichenflaeche = Fensterpixel). Bilder `docs/bilder/t391/`. Regel in `CLAUDE.md` (Pruefungen).
