@@ -27236,3 +27236,40 @@ Oberflaeche gezeichnete Streifen sind darum normal: es gibt keine Pruefung, die 
   Anzahl steigt mit Regenstaerke (0,3 vs. 1,0).
 - Zufluss in einen Fluss/See mit Eis: Streifen enden an der **Eisflaeche** (Hoehe +0,05 m).
 - `tools/test.sh` gruen, Gegenprobe am Stand 2938 rot (dort Streifen unter Wasser).
+
+
+## T390 — Weltkarte: Inseln groesser zeichnen (Silhouetten lesbar) (09.12.2026)
+
+Dennis (nach Blick auf `docs/bilder/t374/t374_weltkarte.png`): "**Ich finde 30 px auch so schon zu klein.**"
+
+**Bestand:** Die Karte (Taste G, T374) zeichnet je Insel die **massstabsgetreue** Silhouette in ihre
+Rasterzelle. Bei 13-km-Segmenten auf einer Karte mit 5-km-Massstab bleibt davon ein Fleck von rund
+**30 px** — die Form ist nicht erkennbar, und Erkennen war der Zweck der Karte.
+
+**Soll — Überzeichnung statt Massstabstreue, aber nachvollziehbar:**
+- **Mindestgroesse:** Die laengste Seite der Silhouette ist **mindestens 90 px** (bei 512 px
+  Kartenfenster), auch bei einer kleinen Insel in einem grossen Segment.
+- **Verzerrung begrenzt:** Der Faktor je Insel ist hoechstens **2,5**; die **Groessenverhaeltnisse
+  bleiben erhalten** (kleine Insel bleibt sichtbar kleiner als die grosse — geprueft: Verhaeltnis
+  der Flacchen vor/nach der Überzeichnung weicht **<= 15 %** voneinander ab).
+- **Form bleibt wahr:** Silhouette wird nur **skaliert**, nicht geglaettet oder vereinfacht; Umriss
+  (Kuestenlinie) muss noch erkennbar sein — mindestens **8** Richtungswechsel im Umriss.
+- **Beschriftung:** Name und Modulzahl in einem **Kasten mit Hintergrund** (60 % Deckkraft), der die
+  Silhouette nicht ueberdeckt: Text sitzt **ausserhalb** des Umrisses, bei Platzmangel oberhalb der
+  Zelle; Text nie ueber zwei Zellen.
+- **Auswahl** bleibt als Rahmen erkennbar; Marker (Spieler, Wegpunkte) werden **mit** der
+  Überzeichnung skaliert, damit sie weiter auf der Insel sitzen.
+- Massstabangabe bleibt **ehrlich**: bei Überzeichnung steht unter der Karte **„Inseln vergroessert
+  dargestellt"** — kein falscher Massstabseindruck.
+
+**Abnahme** `tools/world_map_scale_check.gd`:
+- Silhouette je Zelle: laengste Seite **>= 90 px** (drei Seeds, kleinste und groesste Insel).
+- Faktor je Insel **<= 2,5**; Flaechenverhaeltnis klein/gross weicht **<= 15 %** vom echten ab.
+- Umriss: **>= 8** Richtungswechsel, kein Rechteck (Kantenlaengen-Verteilung zeigt mind. 3
+  verschiedene Stufen).
+- Text: **kein** Textpixel innerhalb des Umrisses (Maskenvergleich), Beschriftung innerhalb der
+  eigenen Zelle; Ueberlappung zweier Beschriftungen **0 px**.
+- Marker: Spielerpunkt liegt nach der Überzeichnung noch innerhalb der Inselflaeche (3 Positionen).
+- Hinweiszeile „Inseln vergroessert dargestellt" vorhanden.
+- **Bild:** Standbild 512 px, Anteil Inselflaeche an der Zelle **>= 12 %** (heute ~2 %).
+- `tools/test.sh` gruen, Bildzeit **<= +1 %**, Gegenprobe am Stand 2939 rot.
