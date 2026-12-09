@@ -27346,3 +27346,11 @@ Namensregel (`ProcWorld-2921-ProcWorld.*`, 240 MB).
 **Offen:** `/root/procworld-builds` (82 Eintraege, 3,7 GB) ist Export-Muell aus frueheren Runden und
 noch nicht aufgeraeumt — eigenes Ticket, weil dort auch Einzeldateien liegen.
 
+**Nachtrag 09.12.:** `/root/procworld-builds` aufgeraeumt (Dennis: "Ja") — **80 Eintraege, 3,6 GB**
+geloescht (alte Exporte 2411–2811, T83/T93/T106, `konsolidiert`, `final`, `hotfix`, `schnitt`,
+`ProcWorld.exe`/`.x86_64`, Icon-Pakete). Behalten: `mitspieler-einladen.md` (Anleitung) und
+`procworld-review-2026-11-23.tar.gz` (Schnappschuss fuer den Drittpruefer). Verzeichnis jetzt
+**152 KB**. Keine Referenz im Repo oder in `/root/.hermes/scripts` zeigte auf die geloeschten
+Dateien (geprueft per `grep -rl`).
+
+
