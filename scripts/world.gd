@@ -632,6 +632,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	weather.tree_material = vegetation.tree_material
 	weather.flowers = flowers
 	weather.cover_ruins = ruins
+	weather.terrain = terrain   # T389: Niederschlag endet an der Wasseroberflaeche
 	map_view.map = explore_map
 	map_view.field = terrain
 	map_view.ruins = ruins
@@ -2438,6 +2439,7 @@ func _build_time_of_day() -> void:
 	add_child(weather)
 	weather.setup(config.world_seed, time_of_day, env, terrain.terrain_material, vegetation.grass_material, flowers, vegetation.tree_material)
 	weather.cover_ruins = ruins
+	weather.terrain = terrain   # T389
 
 func _build_camera() -> void:
 	camera = Camera3D.new()

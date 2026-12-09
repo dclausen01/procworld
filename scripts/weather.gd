@@ -75,6 +75,17 @@ var _cover_img: Image
 var _cover_tex: ImageTexture
 var _cover_origin := Vector2(1e9, 1e9)
 var _cover_rev := -1
+## T389: Wasserkarte (WATER_N x WATER_N Zellen zu WATER_CELL m um die Kamera): R = Hoehe der Wasser-/Eisflaeche (an Land: Meeresspiegel),
+## G = 0 Land / 1 offenes Wasser / 2 zugefrorener See. Der Niederschlag endet dort (shaders/precip.gdshader); unter Wasser entfaellt er.
+const WATER_N := 40
+const WATER_CELL := 2.0
+var terrain: HeightField
+var splash_enabled := true       ## false: Regen ohne Spritzer (Vergleichsbilder)
+var _water_img: Image
+var _water_tex: ImageTexture
+var _water_origin := Vector2(1e9, 1e9)
+var _water_terrain: HeightField
+var _water_frozen := false
 var _base_fog_end := 700.0
 var _clock := 0.0
 var _cloud_mi: MeshInstance3D
@@ -332,6 +343,7 @@ func _apply() -> void:
 		_cloud_mat.set_shader_parameter("brightness", light * (1.0 - 0.35 * maxf(rain, snow)))
 		_cloud_mat.set_shader_parameter("offset", cloud_offset)
 	refresh_cover(cp)
+	refresh_water(cp)
 	_precip(_rain_mi, _rain_mat, rain, RAIN_N, cp, light)
 	_precip(_snow_mi, _snow_mat, snow, SNOW_N, cp, light)
 
@@ -339,6 +351,9 @@ func _precip(mi: MultiMeshInstance3D, mat: ShaderMaterial, amount: float, n: int
 	if mi == null:
 		return
 	var count := int(floor(float(n) * amount)) if show_precip else 0
+	if under_water(cp):
+		count = 0   # T389: unter Wasser kein Niederschlag, auch nicht als Schleier
+	mat.set_shader_parameter("splash_on", 1.0 if splash_enabled else 0.0)
 	mi.multimesh.visible_instance_count = count
 	mi.visible = count > 0
 	mat.set_shader_parameter("t", _clock)
@@ -367,6 +382,55 @@ func refresh_cover(center: Vector3, force: bool = false) -> void:
 	for m in [_rain_mat, _snow_mat]:
 		if m != null:
 			m.set_shader_parameter("cover", _cover_tex)
+
+## T389: Wasserkarte um `center` aufbauen (neu, wenn die Kamera weit aus der Mitte ist, das Gelaende wechselt oder die Seen zufrieren/tauen).
+func refresh_water(center: Vector3, force: bool = false) -> void:
+	if terrain == null:
+		return
+	var mid := _water_origin + Vector2.ONE * float(WATER_N) * WATER_CELL * 0.5
+	var frozen := terrain.lakes_frozen
+	if not force and _water_img != null and terrain == _water_terrain and frozen == _water_frozen \
+			and absf(center.x - mid.x) < 16.0 and absf(center.z - mid.y) < 16.0:
+		return
+	if _water_img == null:
+		_water_img = Image.create(WATER_N, WATER_N, false, Image.FORMAT_RGF)
+		_water_tex = ImageTexture.create_from_image(_water_img)
+	_water_terrain = terrain
+	_water_frozen = frozen
+	_water_origin = Vector2(snappedf(center.x, 8.0), snappedf(center.z, 8.0)) - Vector2.ONE * float(WATER_N) * WATER_CELL * 0.5
+	for j in WATER_N:
+		for i in WATER_N:
+			var x := _water_origin.x + (float(i) + 0.5) * WATER_CELL
+			var z := _water_origin.y + (float(j) + 0.5) * WATER_CELL
+			var surf := terrain.water_surface_at(x, z)
+			var flag := 0.0
+			if terrain.height_at(x, z) < surf:
+				flag = 2.0 if terrain.ice_at(x, z) > -INF else 1.0
+			else:
+				surf = terrain.water_level
+			_water_img.set_pixel(i, j, Color(surf, flag, 0, 0))
+	_water_tex.update(_water_img)
+	for m in [_rain_mat, _snow_mat]:
+		if m != null:
+			m.set_shader_parameter("wmap", _water_tex)
+			m.set_shader_parameter("w_origin", _water_origin)
+			m.set_shader_parameter("w_size", float(WATER_N) * WATER_CELL)
+			m.set_shader_parameter("sea_level", terrain.water_level)
+
+## Wasserzelle an `p`: Color(Flaechenhoehe, Art) oder Color(NAN, 0), wenn ausserhalb der Karte / ohne Gelaende.
+func water_cell_at(p: Vector3) -> Color:
+	if _water_img == null:
+		return Color(NAN, 0, 0, 0)
+	var i := int(floor((p.x - _water_origin.x) / WATER_CELL))
+	var j := int(floor((p.z - _water_origin.y) / WATER_CELL))
+	if i < 0 or j < 0 or i >= WATER_N or j >= WATER_N:
+		return Color(NAN, 0, 0, 0)
+	return _water_img.get_pixel(i, j)
+
+## T389: Liegt der Punkt (Kamera) unter einer offenen Wasseroberflaeche (kein Eis)?
+func under_water(p: Vector3) -> bool:
+	var c := water_cell_at(p)
+	return not is_nan(c.r) and c.g > 0.5 and c.g < 1.5 and p.y < c.r
 
 ## Liegt der Punkt unter einer Abdeckung (Dach, Fenster, Mauerkrone)? Gleiche Karte wie im Shader.
 func covered_at(p: Vector3) -> bool:
