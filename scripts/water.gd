@@ -24,6 +24,11 @@ const SEA_REACH := 6.0       ## T370: so nah muss das Meer (und Land) fuer den H
 const SEA_ABOVE := 3.0       ## ... und man hoechstens so weit ueber der Wasserlinie
 const SEA_TEXT := "Meerwasser ist salzig — trinkbares Wasser gibt es an Seen und Brunnen."
 const LAKE_MIN_DEPTH := 0.05
+const POND_MIN_DEPTH := 0.10   ## T377: Tuempel auf Meereshoehe (nicht in der LakeMap) zaehlt erst ab dieser Tiefe als Wasserstelle (keine Pfuetze)
+const SEA_TIGHT := 0.05        ## T377: Wasserzelle fuer die Verbindungssuche: Gelaende hoechstens so weit ueber dem Meeresspiegel
+const SEA_OPEN_R := 250.0      ## T377: reicht zusammenhaengendes Wasser so weit von seinem Ausgangspunkt, gilt es als offenes Meer
+const FRESH_ABOVE := 0.5       ## T377: Schnellpruefung: Wasserflaeche so weit ueber dem Meer ist sofort Binnengewaesser
+const SEA_BAND := 0.35         ## ... zwischen SEA_BAND und FRESH_ABOVE ist es unklar: weder Angebot noch Meerwasser-Hinweis
 const STEW_QUARTERS := 4     ## 1 Herz
 const STEW_S := 20.0
 
@@ -109,6 +114,80 @@ func _say(t: String) -> String:
 func is_lake(x: float, z: float) -> bool:
 	return terrain != null and terrain.lake_id_at(x, z) >= 0 and terrain.water_surface_at(x, z) > terrain.height_at(x, z) + LAKE_MIN_DEPTH
 
+## T377: Trinkwasser an (x, z): Seewasser ODER ein Tuempel auf Meereshoehe, der keine Verbindung zum offenen Meer hat (eingeschlossene Mulde).
+## Unterschieden wird nach der Verbindung, nicht nach der Hoehe; die Hoehe ist nur die Schnellpruefung (>= FRESH_ABOVE ueber dem Meer: sofort Binnenwasser).
+func is_fresh(x: float, z: float) -> bool:
+	if terrain == null:
+		return false
+	if is_lake(x, z):
+		return true
+	var surf := terrain.water_surface_at(x, z)
+	var depth := surf - terrain.height_at(x, z)
+	if depth < POND_MIN_DEPTH:
+		return false
+	var above := surf - terrain.water_level
+	if above >= FRESH_ABOVE:
+		return true
+	if above > SEA_BAND:
+		return false   # unklar: stumm
+	return not is_open_sea(x, z)
+
+var _sea_terrain: HeightField = null   ## Zwischenspeicher gilt fuer genau dieses Gelaende (Segmentwechsel: neues Objekt)
+var _sea_cache := {}                   ## Gitterzelle -> true (offenes Meer) / false (eingeschlossen)
+
+func reset_sea_cache() -> void:
+	_sea_cache.clear()
+
+## T377: Haengt das Wasser an (x, z) ueber Wasserzellen (Gelaende <= Meeresspiegel + SEA_TIGHT, 4er-Nachbarn) mit dem offenen Meer zusammen?
+## Lokal: eine Flut-Fuellung vom Punkt aus, die den Kartenrand oder SEA_OPEN_R Abstand erreicht, gilt als offen; erschoepft sie sich vorher, ist es eine
+## eingeschlossene Mulde. Tiefensuche (im offenen Meer nach ~70 Zellen fertig); Ergebnisse je Zelle gemerkt.
+func is_open_sea(x: float, z: float) -> bool:
+	if terrain == null:
+		return false
+	if terrain != _sea_terrain:
+		_sea_terrain = terrain
+		_sea_cache.clear()
+	var cell := terrain.cell
+	var n := terrain.config.resolution
+	var half := terrain.config.size_m * 0.5
+	var start := Vector2i(roundi(x / cell + n * 0.5), roundi(z / cell + n * 0.5))
+	var key0 := start.y * n + start.x
+	if _sea_cache.has(key0):
+		return _sea_cache[key0]
+	var lim := terrain.water_level + SEA_TIGHT
+	var origin := Vector2((start.x - n * 0.5) * cell, (start.y - n * 0.5) * cell)
+	var seen := {key0: true}
+	var stack: Array[Vector2i] = [start]
+	var open := false
+	while not stack.is_empty():
+		var c: Vector2i = stack.pop_back()
+		var wx := (c.x - n * 0.5) * cell
+		var wz := (c.y - n * 0.5) * cell
+		if absf(wx) >= half - cell or absf(wz) >= half - cell or Vector2(wx, wz).distance_to(origin) >= SEA_OPEN_R:
+			open = true
+			break
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var q := c + d
+			var k := q.y * n + q.x
+			if seen.has(k):
+				continue
+			seen[k] = true
+			if _sea_cache.has(k):
+				if _sea_cache[k]:
+					open = true
+					break
+				continue   # bekannte eingeschlossene Mulde gehoert nicht zu diesem Wasser
+			if terrain.height_at((q.x - n * 0.5) * cell, (q.y - n * 0.5) * cell) <= lim:
+				stack.append(q)
+		if open:
+			break
+	if open:
+		_sea_cache[key0] = true   # nur der Ausgangspunkt (die Suche im offenen Meer ist billig)
+	else:
+		for k: int in seen:
+			_sea_cache[k] = false      # ganze Mulde ist eingeschlossen
+	return open
+
 ## Naechster Brunnen/Zisterne in Reichweite (uid, sonst -1).
 func source_near(p: Vector3) -> int:
 	if builder == null:
@@ -142,7 +221,7 @@ func lake_point() -> Vector3:
 		while d <= LAKE_REACH + 0.001:
 			var x := pp.x + dir.x * d
 			var z := pp.z + dir.y * d
-			if is_lake(x, z):
+			if is_fresh(x, z):
 				return Vector3(x, terrain.water_surface_at(x, z), z)
 			d += LAKE_STEP
 	return Vector3.INF
@@ -168,7 +247,7 @@ func sea_hint() -> String:
 			var h := terrain.height_at(x, z)
 			if h > terrain.water_level:
 				land = true
-			elif h < terrain.water_level - LAKE_MIN_DEPTH and terrain.lake_id_at(x, z) < 0:
+			elif h < terrain.water_level - LAKE_MIN_DEPTH and terrain.lake_id_at(x, z) < 0 and is_open_sea(x, z):   # T377: eingeschlossene Mulde ist kein Meer
 				sea = true
 	return SEA_TEXT if sea and land else ""
 
@@ -194,7 +273,7 @@ func offers() -> Array:
 	var lp := lake_point()
 	if lp == Vector3.INF:
 		return []
-	var t := "Loch ins Eis hacken, Wasser schoepfen (%d/%d)" % [water(), CAP] if terrain.lakes_frozen else "Wasser schoepfen (%d/%d)" % [water(), CAP]
+	var t := "Loch ins Eis hacken, Wasser schoepfen (%d/%d)" % [water(), CAP] if terrain.ice_at(lp.x, lp.z) > -INF else "Wasser schoepfen (%d/%d)" % [water(), CAP]
 	return [{"text": t, "key": &"e", "pos": lp, "reach": LAKE_REACH + 0.3, "target": "lake", "weak": true, "act": func(): fill(&"lake")}]
 
 ## Fuellt den Schlauch bis CAP. `where`: &"lake" oder &"source" (der Ort wurde vom Angebot geprueft; ohne Angebot prueft fill selbst).
@@ -213,7 +292,8 @@ func fill(where: StringName = &"") -> String:
 	var got := CAP - water()
 	inventory.items[WATER] = CAP
 	_full_told = true   # T370: gerade selbst gefuellt - nicht gleich noch "voll" melden
-	if where == &"lake" and terrain != null and terrain.lakes_frozen:
+	var lp := lake_point() if where == &"lake" else Vector3.INF
+	if where == &"lake" and terrain != null and lp != Vector3.INF and terrain.ice_at(lp.x, lp.z) > -INF:
 		return _say("Loch ins Eis gehackt: %d Wasser geschoepft (%d/%d)" % [got, CAP, CAP])
 	return _say("%d Wasser geschoepft (%d/%d)" % [got, CAP, CAP])
 
