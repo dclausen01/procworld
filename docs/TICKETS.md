@@ -27284,3 +27284,33 @@ vergroessert dargestellt" (nur bei Faktor > 1). Pruefung `tools/world_map_scale_
 Abweichungen vom Ticket: (1) Die Weltkarte oeffnet bei **2x** auf dem Spieler (3 x 3 Felder), nicht mehr bei 1x: bei 1x ist ein Feld nur 86 px breit, 90 px
 Silhouette plus Faktor <= 2,5 sind dort unerreichbar (kleine Welt: Insel 22 px x 2,5 = 55 px). Bei 1x gilt weiter der Faktor 2,5 (55 px). (2) Alle Inseln
 sind fast gleich gross (Landzellen 434-450 gross / 685-702 klein, je ~94 % des Landquadrats), die 15-%-Grenze ist daher leicht eingehalten (Abweichung 0,0 %).
+
+## T391 — Pruefung muss das Bild messen, nicht die Knoten-Eigenschaft (09.12.2026)
+
+**Befund bei der Abnahme von T390 (Hermes, 09.12.):** `world_map_scale_check` meldet
+"unter der Karte 'Inseln vergroessert dargestellt' OK" — die Zeile prueft aber nur
+`_note.visible`, `_note.text` und `_note.position.y >= ...` (`tools/world_map_scale_check.gd:233`).
+Im **gerenderten Bild** (`docs/bilder/t390/t390_weltkarte_1337.png`) steht der Hinweis **nicht**:
+Der Pruefstand rendert 512x512, die Karte ist 512 hoch, der Hinweis sitzt bei
+`frame_pos.y + VIEW + 4` = **y 516** — also **unterhalb des Bildes**. Gruen, ohne dass etwas zu
+sehen ist — genau die Falle, die die Pruefregeln verbieten: *gruene Tests, die den Fehlerfall nicht
+anfassen, sind aussagelos*.
+
+**Soll (zwei Teile):**
+1. **Anzeige robust:** Der Hinweis sitzt **innerhalb** des Kartenrahmens unten (mit Hintergrund,
+   damit er auf jeder Karte lesbar bleibt), wenn unter dem Rahmen kein Platz ist (Fensterhoehe
+   <= Karte + 30 px); sonst wie heute darunter. Nie ausserhalb des Fensters.
+2. **Pruefung misst Pixel:** `world_map_scale_check` bekommt eine **Bildzeile**: im gerenderten
+   Frame muessen **>= 60** Pixel der Hinweisfarbe (1.0, 0.95, 0.80, Toleranz 12) im erwarteten
+   Rechteck liegen. Die Knotenpruefung bleibt, zaehlt aber nicht mehr allein.
+   Zusaetzlich rendert der Pruefstand **1024x768** statt 512x512 (Fenster wie beim Spielen), plus
+   ein zweiter Lauf **512x512** fuer den engen Fall.
+
+**Abnahme:**
+- 1024x768: Hinweis **im Bild** messbar (>= 60 Pixel), Position unter dem Rahmen.
+- 512x512: Hinweis **im Bild** messbar, **innerhalb** des Rahmens (kein Abschneiden), Karte
+  unveraendert lesbar.
+- Gegenprobe: alter Stand (2939) → Bildzeile **rot** (0 Pixel), genau der heutige Fehlbefund.
+- Knotenpruefung unveraendert gruen; `tools/test.sh` gruen; Bildzeit **<= +1 %**.
+- Regel fuer kuenftige Tickets (in `CLAUDE.md` ergaenzen): **jede sichtbare Zusage wird im Bild
+  gemessen** (Pixelanzahl oder Pixelvergleich), nie nur an Knoten-Eigenschaften.
