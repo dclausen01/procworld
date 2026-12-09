@@ -27110,10 +27110,12 @@ wie ein Fehler aus, ist aber eine Jahreszeit.
 
 **Soll — zusammen mit T369 bauen (dieselbe Stelle, dieselbe Meldung):**
 - Fehlt ein **saisonaler** Rohstoff, nennt die Rezeptzeile Saison und Wartezeit:
-  „Pilz (nur Herbst — gerade Winter)" · „Harz (nur Frühling)" · „Honig (nur Frühling/Sommer)" ·
+  „Pilz (nur Herbst — gerade Winter)" · „Harz (nur Frühling)" · „Honig (nur Sommer)" ·
   „Eiskristall (nur Winter)".
+  **Korrektur 09.12.:** Honig gibt es **nur im Sommer** (`Seasons.SEASONAL` = 1, `tick_hives` mit
+  `honey_season`), nicht im Frühling — der erste Entwurf des Tickets war hier falsch.
 - Zusätzlich, wo es hilft: **wo** man ihn findet — „Pilz an Büschen (jeder 6.)", „Harz an Bäumen",
-  „Honig am Bienenkorb".
+  „Honig am Bienenkorb (0,125 je Spielstunde, höchstens 3)".
 - Kein Text, wenn der Stoff vorhanden ist; keine Meldungsschlange (eine Zeile je fehlendem Stoff).
 - Im **Wissensbuch** (T382, falls gebaut) bzw. in der F1-Hilfe eine kurze Jahreszeiten-Übersicht.
 - Winter bleibt Winter: Es wird **nichts** freigeschaltet, was saisonal fehlt — nur erklärt.
