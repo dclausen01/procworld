@@ -91,3 +91,5 @@ if [ "$dry" = 1 ]; then echo "TROCKENLAUF: kein Release, project.godot unveraend
 if [ "$nogh" = 1 ]; then echo "OHNE GH: project.godot auf Build $build / $ver gesetzt, kein Release"; exit 0; fi
 gh release create "b$build" "${assets[@]}" "$out/latest.json" --repo "$repo" --title "ProcWorld $ver (Build $build)" --notes "${notes:-Build $build}" || { echo "GH-RELEASE FEHLER"; exit 1; }
 echo "RELEASE b$build OK (noch committen: project.godot)"
+# T392: lokal nur die letzten Builds behalten - GitHub ist das Archiv (Dennis, 09.12.2026).
+python3 "$(dirname "$0")/release_cleanup.py" "$out" --require-gh || true

@@ -27314,3 +27314,35 @@ anfassen, sind aussagelos*.
 - Knotenpruefung unveraendert gruen; `tools/test.sh` gruen; Bildzeit **<= +1 %**.
 - Regel fuer kuenftige Tickets (in `CLAUDE.md` ergaenzen): **jede sichtbare Zusage wird im Bild
   gemessen** (Pixelanzahl oder Pixelvergleich), nie nur an Knoten-Eigenschaften.
+
+## T392 — Alte Release-Pakete lokal aufraeumen (hoechstens 3 Builds) (09.12.2026)
+
+Dennis: "**Haben wir eigentlich schon eine Logik, um alte Versionen aufzuraeumen? Ich finde, wir
+muessen auf den Server nur die letzten 3 behalten, maximal, alle anderen sind ja auf GitHub.**"
+
+**Bestand:** `tools/release.sh` legte jedes Paket ab und **raeumte nie auf** — im Verzeichnis
+`release/` lagen **61 Dateien / 2,6 GB** (Builds 2922–2940), dazu drei Reste aus der Zeit vor der
+Namensregel (`ProcWorld-2921-ProcWorld.*`, 240 MB).
+
+**Soll:**
+- Aufraeumen **automatisch am Ende jedes Releases**: die letzten **3 Builds** (je drei Pakete)
+  bleiben liegen, aeltere Pakete werden geloescht; `latest.json` bleibt immer.
+- **Sicherheitsnetz:** geloescht wird nur, wenn das GitHub-Release `b<Build>` **existiert**
+  (`--require-gh`) — nie die letzte lokale Kopie eines Builds, der nicht auf GitHub liegt.
+- Anzahl einstellbar ueber `PW_KEEP_BUILDS` (Standard 3).
+- Eigenes Werkzeug `tools/release_cleanup.py` (nicht im Shell-Skript vergraben), damit pruefbar.
+- Fremde Dateien im Verzeichnis werden **nicht** angefasst.
+
+**Ergebnis (09.12.):** 48 Pakete + 3 Reste geloescht, **2,2 GB frei**; `release/` von 2,6 GB auf
+**374 MB**; erhalten: Builds 2938, 2939, 2940 (alle drei auf GitHub vorhanden, geprueft).
+
+**Abnahme** `tools/release_cleanup_check.sh` (Wegwerf-Verzeichnis, kein Netz):
+- Trockenlauf laesst alle 18 Pakete liegen und meldet ein Ergebnis.
+- Echt: von 6 Builds bleiben **genau** die drei neuesten; `latest.json` bleibt; 9 Dateien geloescht.
+- `PW_KEEP_BUILDS=1` behaelt nur den neuesten.
+- Fremde Datei (`notiz.txt`) bleibt.
+- `RELEASE-CLEANUP OK`, 8 Zeilen gruen.
+
+**Offen:** `/root/procworld-builds` (82 Eintraege, 3,7 GB) ist Export-Muell aus frueheren Runden und
+noch nicht aufgeraeumt — eigenes Ticket, weil dort auch Einzeldateien liegen.
+
