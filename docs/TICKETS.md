@@ -27095,3 +27095,14 @@ vorhanden) und in der Wasser-/Grastextur.
 - Deterministisch: gleiche Position + gleiche Zeit → gleiche Form (zwei Läufe, Abweichung <= 2 %).
 - Bildzeit **<= +2 %**, `tools/test.sh` grün, `stew_cooking_check`/`campfire_check` bleiben grün,
   Gegenprobe am Stand 2937 rot (dort stehende Flamme).
+
+## T377 erledigt (09.12.2026, noch nicht gepusht)
+
+Meer oder Binnengewaesser nach der **Verbindung** (Entscheidung Hermes 09.12.), `WaterSkin.is_fresh()` / `is_open_sea()` in `scripts/water.gd`:
+Wasser auf Meereshoehe, das ueber Zellen `<= Meeresspiegel + 0,05 m` (4er-Nachbarn, Tiefensuche) den Kartenrand oder 250 m Abstand erreicht, ist Meer
+(Hinweis aus T370, kein Angebot); erschoepft sich die Suche vorher, ist es eine eingeschlossene Mulde = Trinkwasser ("Wasser schoepfen", ab 0,10 m
+Tiefe, kein Meerwasser-Text, kein Eis-Loch). Schnellpruefung: LakeMap-Seen und Wasser >= +0,5 m sind sofort Binnenwasser; zwischen +0,35 und +0,5 m stumm.
+Ergebnis je Zelle gemerkt (eingeschlossen: ganze Mulde). Pruefung `tools/water_kind_check.sh`; Gegenprobe am Stand 2937 rot (Mulde 501 m2 und 0,15-m-Mulde:
+Meerwasser-Text, kein Angebot).
+Abweichung vom Abnahmetext: Wasser oberhalb des Meeres ausserhalb der LakeMap wird nicht gezeichnet; "+0,4 m" und "+0,6 m" sind daher als trockene Mulde
+(stumm) bzw. als See-Eintrag (Angebot) geprueft. Seen der Welt liegen mindestens 3,3 m ueber dem Meer, die Baender betreffen kein echtes Wasser.
