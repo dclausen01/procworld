@@ -85,6 +85,31 @@ func contour(mask: PackedByteArray, g: int) -> Dictionary:
 				run = 0
 	return {"corners": corners, "levels": lens.size()}
 
+## T391: Hinweis im GERENDERTEN Bild messen (nicht nur die Knoten-Eigenschaften): >= 60 Pixel der Hinweisfarbe (1,0 / 0,95 / 0,80, Toleranz 12/255) im
+## erwarteten Rechteck (Knoten-Rechteck, vom Fenster beschnitten). `where`: "unten" = unter dem Rahmen, "innen" = im Rahmen, "" = egal. Gibt die Pixelzahl zurueck.
+const NOTE_COL := Color(1.0, 0.95, 0.80)
+func note_line(tag: String, where: String) -> int:
+	await frames(3)
+	var win := root.get_viewport().get_texture().get_image()
+	var nr := Rect2(mv._note.global_position, mv._note.size)   # Zeichenflaeche (Canvas)
+	var px: Rect2 = root.get_final_transform() * nr             # Fensterpixel (Dehnung canvas_items beruecksichtigt)
+	var n := 0
+	for y in range(maxi(0, int(px.position.y)), mini(win.get_height(), int(px.end.y) + 1)):
+		for x in range(maxi(0, int(px.position.x)), mini(win.get_width(), int(px.end.x) + 1)):
+			if near(win.get_pixel(x, y), NOTE_COL, 12.0 / 255.0):
+				n += 1
+	var fr := Rect2(mv._frame_pos, Vector2(MapView.VIEW, MapView.VIEW))
+	var in_win := Rect2(Vector2.ZERO, Vector2(win.get_size())).grow(0.5).encloses(px)
+	var place_ok := true
+	if where == "unten":
+		place_ok = nr.position.y >= fr.end.y
+	elif where == "innen":
+		place_ok = fr.encloses(nr)
+	print("METRIC %s: Fenster %dx%d, Hinweis-Rechteck Canvas %s = Pixel %s, %d Pixel Hinweisfarbe im Bild, im Fenster %s, Lage '%s' %s" % [tag, win.get_width(), win.get_height(), str(nr), str(px), n, str(in_win), where, str(place_ok)])
+	check("%s: Hinweis im Bild gemessen (>= 60 Pixel Hinweisfarbe, %dx%d, Lage %s, ganz im Fenster)" % [tag, win.get_width(), win.get_height(), where], n >= 60 and in_win and place_ok, "%d Pixel" % n)
+	win.save_png(ProjectSettings.globalize_path("res://renders/t391_%dx%d.png" % [win.get_width(), win.get_height()]))
+	return n
+
 func bbox_of(mask: PackedByteArray, g: int) -> Array:
 	var b := [g, g, -1, -1]
 	for j in g:
@@ -230,7 +255,9 @@ func world_part(seed_v: int) -> void:
 	print("METRIC %s: Spielerpunkt an %d Landpunkten, groesste Abweichung vom Maskenpunkt %.1f px (Zelle %.1f px)" % [tag, found.size(), worst_d, cs])
 	check("%s: Spielerpunkt liegt an drei Landpunkten auf der gezeichneten Landzelle" % tag, found.size() == 3 and worst_d <= cs * 0.75, "%.1f px" % worst_d)
 	# ---- Hinweiszeile
-	check("%s: unter der Karte 'Inseln vergroessert dargestellt'" % tag, mv._note.visible and mv._note.text == "Inseln vergroessert dargestellt" and mv._note.position.y >= mv._frame_pos.y + MapView.VIEW)
+	check("%s: Knoten: Hinweis 'Inseln vergroessert dargestellt' sichtbar (Eigenschaften; zaehlt allein nicht)" % tag, mv._note.visible and mv._note.text == "Inseln vergroessert dargestellt")
+	var win_h: float = mv.get_viewport_rect().size.y
+	await note_line(tag, "innen" if win_h <= MapView.VIEW + 30.0 else "unten")
 	# ---- Inselanteil am Feld
 	w.player.place_at(sp.x, sp.y)
 	await frames(3)
@@ -267,7 +294,43 @@ func world_part(seed_v: int) -> void:
 func _initialize() -> void:
 	ToolGuard.watch(self, 1500.0)
 	await process_frame
-	for sd in [1337, 7, 42]:
-		await world_part(sd)
+	if "hinweis" in OS.get_cmdline_user_args():   # T391: nur die Bildzeile, in dem Fenster, mit dem gestartet wurde (1024x768, 512x512)
+		await hinweis_part()
+	else:
+		for sd in [1337, 7, 42]:
+			await world_part(sd)
 	print("ZUSAMMENFASSUNG ", fails, " Fehler")
 	quit(1 if fails > 0 else 0)
+
+func hinweis_part() -> void:
+	if "ungedehnt" in OS.get_cmdline_user_args():   # enger Fall: Zeichenflaeche = Fensterpixel (keine canvas_items-Dehnung), Karte fuellt das 512-px-Fenster
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+	if not await new_world(1337):
+		check("Hinweis: Welt baut auf", false)
+		return
+	var sg: Segments = w.segments
+	for i in range(-1, 2):
+		for j in range(-1, 2):
+			sg.visited["%d_%d" % [i, j]] = true
+	var sp: Vector2 = w.terrain.find_spawn()
+	w.player.place_at(sp.x, sp.y)
+	w.toggle_map()
+	await frames(3)
+	await key_press(KEY_G)
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 90000:
+		await frames(4)
+		var ready = mv.world_cells.size() >= 9 and mv.world_cells.all(func(e): return not e["visited"] or e["land_cells"] > 0)
+		if ready:
+			break
+	await frames(3)
+	var win_h: float = mv.get_viewport_rect().size.y   # Zeichenflaeche (Canvas), nicht Fensterpixel
+	var where := "innen" if win_h <= MapView.VIEW + 30.0 else "unten"
+	await note_line("Hinweis", where)
+	# die Karte bleibt lesbar: Beschriftung und Silhouette weiter im Bild (Pixel der Inselfarbe im Rahmen)
+	var img := await shot()
+	var land := 0
+	for e in mv.world_cells:
+		if e["visited"]:
+			land += land_px(img, e["rect"])
+	check("Hinweis: Karte unveraendert lesbar (Inselpixel im Rahmen > 20000)", land > 20000, "%d" % land)
