@@ -13032,6 +13032,8 @@ stand, ist das Meer, und Meerwasser ist bewusst nicht trinkbar.
 
 ## T372 — Topf steht AUF dem Feuer, zeigt „voll" und nennt die naechsten Schritte (08.12.2026)
 
+**Abnahme durch Dennis (09.12.2026, Stand 2937):** "Der Topf und das Gesänge [Gedämpfe/der Dampf] über dem Lagerfeuer sehen fantastisch aus! Genau die Optik, die mir vorschwebt."
+
 Dennis nach dem ersten Kochen: "**Kann man den Topf ‚voll' zeigen, wenn er voll ist? Und schoener
 waere, der Topf steht auf dem Feuer, also darueber — die Hinweise sind gut.**"
 
@@ -13082,6 +13084,8 @@ Boden, der Inhalt (0–3) ist im Spiel nicht zu sehen.
 
 
 ## T373 — Topf wie Boot und Drache: im Gepaeck tragen, am Feuer auslegen (08.12.2026)
+
+**Abnahme durch Dennis (09.12.2026, Stand 2937):** "Der Topf und das Gesänge [Gedämpfe/der Dampf] über dem Lagerfeuer sehen fantastisch aus! Genau die Optik, die mir vorschwebt."
 
 Dennis: "**Es macht mehr Sinn, wenn der Topf nach dem Bauen genau da landet, wo auch Boot und
 Drache sind — wieder bereit zum Auslegen. So sieht es aus, als muesste man immer einen neuen
