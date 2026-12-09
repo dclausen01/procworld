@@ -124,6 +124,11 @@ T121 spielt Türen/Wachstum/Honig offline nicht nach.
   abzufragen reicht nicht. Beispiel T207: `gliding == true` war wahr, der Flug endete
   aber in der ersten Sekunde. Immer mindestens 1–2 s Physik laufen lassen.
 - **Gegenprobe muss im alten Stand rot sein**, nicht nur „anders".
+- **Jede sichtbare Zusage wird im Bild gemessen** (Pixelanzahl oder Pixelvergleich im gerenderten Frame),
+  nie nur an Knoten-Eigenschaften (`visible`, `text`, `position`). Beispiel T390/T391: `_note.visible` und
+  `_note.text` waren gruen, im engen Fenster lag der Hinweis aber ausserhalb des Bildes (0 Pixel). Dazu das
+  Fenster so waehlen, wie gespielt wird (1280x720, 1024x768) und einen engen Fall mit dazunehmen; Koordinaten
+  der Zeichenflaeche (Canvas) mit `get_final_transform()` in Fensterpixel umrechnen (Dehnung canvas_items).
 
 ## Wenn etwas rot ist
 
