@@ -5,6 +5,10 @@ extends Control
 ## Rahmen VIEW x VIEW Pixel. Zoom 1x zeigt die ganze Welt plus EDGE_FRAC Rand ringsum (so liegt auch ein Spieler am Weltrand nie naeher als EDGE_FRAC am
 ## Bildrand); 2x/4x/8x halbieren jeweils den Ausschnitt. Mausrad zoomt um den Punkt unter dem Mauszeiger, Ziehen und Pfeiltasten verschieben, C / Pos1
 ## zentriert auf den Spieler. Der Spielerpunkt bleibt immer mindestens EDGE_FRAC der Bildbreite vom Rand entfernt (der Ausschnitt rueckt nach).
+## T374: zweite Ansicht "Weltkarte" (Taste G, W gehoert dem Laufen; die Karte ist nicht modal): das Segmentraster (-MAX_IJ..+MAX_IJ) als Felder von `spacing`
+## Seitenlaenge. Besuchte Segmente (Segments.visited: auf dem Land gestanden) mit Silhouette aus dem Seed (Silhouette.land_mask im Thread, nichts wird geladen),
+## Name, Modulzahl und POI-Symbol; unbesuchte als leere gestrichelte Felder (kein Spoilern der Form); das aktuelle hervorgehoben. Zoom, Ziehen, C, Pfeile
+## wirken in beiden Ansichten gleich; Massstab in km. Norden ist immer oben (N gehoert dem Ton).
 ## Ausserhalb der Welt: offenes Wasser mit Schraffur, Randlinie und "Rand der Welt". Massstabsbalken unten links.
 const VIEW := 512             ## Rahmen (Pixel je Seite)
 const RES := 256              ## Rechenaufloesung des Ausschnitts (gezeigt 2x)
@@ -28,6 +32,18 @@ var center := Vector2.ZERO    ## Weltpunkt (x, z) in der Bildmitte
 var _tex: TextureRect
 var _dim: ColorRect
 var _title: Label
+var _bg: ColorRect            ## T374: Wasserflaeche der Weltkarte (ersetzt das Gelaendebild)
+var world_mode := false       ## T374: Weltkarte statt Inselkarte
+var _mode_zoom := 1.0         ## Zoom und Mitte der gerade NICHT gezeigten Ansicht
+var _mode_center := Vector2.ZERO
+var _cur_seen := Vector2i.ZERO   ## T374: Segment beim letzten Bild (der Ausschnitt der Weltkarte folgt einem Wechsel)
+var world_cells: Array[Dictionary] = []   ## im letzten Bild: {ij, key, rect, visited, current, name, modules, poi, land_cells} (Pruefstand)
+const WORLD_WATER := Color(0.09, 0.17, 0.27)
+const WORLD_LAND := Color(0.78, 0.86, 0.60)       ## Inselfarbe (Silhouette)
+const WORLD_COAST := Color(0.97, 0.98, 0.80)      ## Kuestenlinie der Silhouette
+const WORLD_FIELD := Color(0.12, 0.23, 0.36)      ## besuchtes Feld (etwas heller als das Wasser)
+const WORLD_DASH := Color(0.55, 0.64, 0.74)       ## unbesuchtes Feld, gestrichelt
+const WORLD_CUR := Color(1.0, 0.88, 0.25)         ## aktuelles Segment
 var _edge_label: Label
 var _you: Control             ## T102: Spielerpunkt, Blickstrich, Randlinie, Massstab - jedes Bild neu gezeichnet
 var _frame_pos := Vector2.ZERO
@@ -70,6 +86,12 @@ func _ready() -> void:
 	_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip.add_child(_tex)
+	_bg = ColorRect.new()
+	_bg.size = Vector2(VIEW, VIEW)
+	_bg.color = WORLD_WATER
+	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bg.visible = false
+	clip.add_child(_bg)
 	_you = Control.new()
 	_you.name = "You"
 	_you.size = Vector2(VIEW, VIEW)
@@ -88,12 +110,14 @@ func _ready() -> void:
 	_edge_label.visible = false
 	add_child(_edge_label)
 	_title = Label.new()
-	_title.text = "Karte   (M schliesst)   Mausrad zoomt, Ziehen/Pfeile verschieben, C zentriert   N oben"
 	_title.add_theme_font_size_override("font_size", 16)
 	_title.add_theme_color_override("font_color", Color(1, 1, 1))
 	add_child(_title)
+	_set_title()
 	_fit()
 	get_viewport().size_changed.connect(_fit)
+	if segments != null:
+		_cur_seen = segments.cur
 	visible = false
 
 ## Unter einer CanvasLayer liefern Anker keine Flaeche (siehe GameUi._fit): alles von Hand nach der Viewport-Groesse.
@@ -111,7 +135,40 @@ func _fit() -> void:
 
 ## Seitenlaenge des Ausschnitts (m) bei der aktuellen Zoomstufe.
 func extent() -> float:
+	if world_mode and segments != null:
+		return world_base() / float(zoom)
 	return (map.size_m if map != null else 1100.0) / (1.0 - 2.0 * EDGE_FRAC) / float(zoom)
+
+## T374: Seitenlaenge (m), die die Weltkarte bei 1x zeigt: das ganze Segmentgitter plus Rand.
+func world_base() -> float:
+	return (2.0 * Segments.MAX_IJ + 1.0) * segments.spacing / (1.0 - 2.0 * EDGE_FRAC)
+
+## T374: Mitte des Segmentgitters in lokalen Koordinaten des aktuellen Segments.
+func world_center() -> Vector2:
+	return -Vector2(segments.cur) * segments.spacing
+
+func _set_title() -> void:
+	var head := "Weltkarte · G = Inselkarte" if world_mode else "Inselkarte · G = Weltkarte"
+	_title.text = "%s   (M schliesst)   Mausrad zoomt, Ziehen/Pfeile verschieben, C zentriert, Norden oben" % head
+
+## T374: Ansicht wechseln (Inselkarte <-> Weltkarte); jede Ansicht behaelt ihren Zoom und Ausschnitt.
+func set_world_mode(on: bool) -> void:
+	if on == world_mode or segments == null:
+		return
+	var z := zoom
+	var c := center
+	world_mode = on
+	zoom = _mode_zoom
+	center = _mode_center
+	_mode_zoom = z
+	_mode_center = c
+	_bg.visible = on
+	_tex.visible = not on
+	_set_title()
+	keep_player_in_view()
+	_dirty = true
+	_rendered_center = Vector2.INF
+	refresh()
 
 func px_per_m() -> float:
 	return VIEW / extent()
@@ -144,8 +201,18 @@ func keep_player_in_view() -> void:
 # ---------------------------------------------------------------- Bedienung
 
 func open() -> void:
-	zoom = 1
-	center = Vector2.ZERO
+	if segments != null:
+		_cur_seen = segments.cur
+	if world_mode:   # jede Ansicht beginnt beim Oeffnen mit 1x
+		_mode_zoom = 1.0
+		_mode_center = Vector2.ZERO
+		zoom = 1.0
+		center = world_center() if segments != null else Vector2.ZERO
+	else:
+		zoom = 1
+		center = Vector2.ZERO
+		_mode_zoom = 1.0
+		_mode_center = world_center() if segments != null else Vector2.ZERO
 	keep_player_in_view()
 	refresh()
 	is_open = true
@@ -163,7 +230,7 @@ func close() -> void:
 ## Zoomstufen: [Uebersicht, 1, 2, 4, 8]. Die Uebersicht zeigt das 3 x 3-Feld der Archipele um den Spieler (nur mit Segmenten).
 func zooms() -> Array:
 	var z: Array = []
-	if segments != null and map != null:
+	if segments != null and map != null and not world_mode:
 		z.append(overview_zoom())
 	z.append_array(ZOOMS.map(func(v): return float(v)))
 	return z
@@ -225,11 +292,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event.physical_keycode == KEY_C or event.physical_keycode == KEY_HOME:
 		center_on_player()
 		get_viewport().set_input_as_handled()
+	elif event.physical_keycode == KEY_G and segments != null:   # T374
+		set_world_mode(not world_mode)
+		get_viewport().set_input_as_handled()
 
 # ---------------------------------------------------------------- Zeichnen
 
 func refresh() -> void:
 	if map == null or field == null:
+		return
+	if world_mode:   # T374: die Weltkarte wird nur im Overlay gezeichnet (kein Gelaendebild, nichts geladen)
+		_rendered_center = center
+		_rendered_zoom = zoom
+		_dirty = false
+		_since_render = 0.0
 		return
 	_marks = ExploreMap.markers(ruins, pois.discovered_ids if pois != null else {}, builder.pieces if builder != null else [], player.global_position if player != null else Vector3.ZERO, map)
 	marker_count = _marks.size()
@@ -250,10 +326,18 @@ func _process(delta: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_UP)) - float(Input.is_physical_key_pressed(KEY_DOWN)))
 	if pan != Vector2.ZERO:
 		pan_px(pan * PAN_SPEED * delta)
+	if segments != null and segments.cur != _cur_seen:   # Wechsel: lokale Koordinaten verschieben sich um das Raster, der Ausschnitt bleibt am selben Ort der Welt
+		var d := Vector2(segments.cur - _cur_seen) * segments.spacing
+		if world_mode:
+			center -= d
+		_cur_seen = segments.cur
+		_dirty = true
 	keep_player_in_view()
 	feed.tick(delta)
 	_since_render += delta
-	if (_dirty and _since_render >= RERENDER_S) or (map != null and map.revealed_count() != _revealed_seen and _since_render >= 1.0):
+	if world_mode:
+		pass
+	elif (_dirty and _since_render >= RERENDER_S) or (map != null and map.revealed_count() != _revealed_seen and _since_render >= 1.0):
 		refresh()
 	elif _rendered_zoom == zoom and _rendered_center != Vector2.INF:
 		_tex.position = (_rendered_center - center) * px_per_m()
@@ -266,6 +350,13 @@ func image_offset() -> Vector2:
 
 ## Laenge (m) und Pixel des Massstabsbalkens: 1 km bei 1x/2x, 250 m bei 4x/8x (kleinere Welten: 250 m / 100 m).
 func scale_bar() -> Dictionary:
+	if world_mode:   # T374: ganze km, Balken zwischen 60 und 200 px
+		var wm := 1000.0
+		for cand: float in [1000.0, 2000.0, 5000.0, 10000.0, 20000.0, 50000.0]:
+			wm = cand
+			if cand * px_per_m() >= 60.0:
+				break
+		return {"m": wm, "px": wm * px_per_m(), "text": "%d km" % roundi(wm / 1000.0)}
 	var m := 1000.0 if zoom <= 2 else 250.0
 	if map != null and map.size_m < 3000.0:
 		m = 250.0 if zoom <= 2 else 100.0
@@ -276,6 +367,11 @@ func scale_bar() -> Dictionary:
 func _draw_overlay() -> void:
 	if player == null or map == null:
 		return
+	if world_mode:
+		_draw_world()
+		_draw_mates()
+		_draw_player_and_scale()
+		return
 	_draw_outlines()
 	# Randlinie der Welt (T185: am Ende des Segmentgitters, nicht an jeder Segmentkante)
 	var lim := limits()
@@ -284,6 +380,9 @@ func _draw_overlay() -> void:
 	_you.draw_rect(Rect2(a, b - a), Color(1.0, 0.95, 0.70), false, 2.0)
 	_draw_pois()
 	_draw_mates()
+	_draw_player_and_scale()
+
+func _draw_player_and_scale() -> void:
 	# Spieler (eigener Standort: Quadrat mit Blickstrich, ueber den Mitspielern)
 	var p := player_px()
 	var red := Color(0.95, 0.15, 0.15)
@@ -454,6 +553,9 @@ func limits() -> Rect2:
 
 ## "Rand der Welt" an die sichtbare Randlinie setzen (die dem Spieler naechste), ausgeblendet, wenn kein Rand im Bild ist.
 func _place_edge_label() -> void:
+	if world_mode:
+		_edge_label.visible = false
+		return
 	var lim := limits()
 	var a := world_to_view(lim.position.x, lim.position.y)
 	var b := world_to_view(lim.end.x, lim.end.y)
@@ -482,3 +584,100 @@ func _place_edge_label() -> void:
 		var outside_top: bool = float(best["v"]) == a.y
 		var y: float = float(best["v"]) + (-26.0 if outside_top else 6.0)
 		_edge_label.position = _frame_pos + Vector2(clampf(p.x - lw * 0.5, 4.0, VIEW - lw - 4.0), clampf(y, 4.0, VIEW - 50.0))
+
+
+## T374: Modulzahl und POI-Entdeckung eines besuchten Segments aus dem Spielstand ({modules: int (-1 = unbekannt), poi: bool}).
+func segment_facts(ij: Vector2i) -> Dictionary:
+	if segments == null:
+		return {"modules": -1, "poi": false}
+	if ij == segments.cur:
+		return {"modules": builder.pieces.size() if builder != null else -1, "poi": pois != null and not pois.discovered_ids.is_empty()}
+	var st: Dictionary = segments.store.get(Segments.key_of(ij), {})
+	if st.is_empty():
+		return {"modules": -1, "poi": false}
+	return {"modules": (st.get("pieces", []) as Array).size(), "poi": not (st.get("discovered", []) as Array).is_empty()}
+
+## T374: die Weltkarte. Jedes Feld ist `spacing` gross (Land plus Meer ringsum); gezeichnet wird nur, was im Rahmen liegt.
+func _draw_world() -> void:
+	world_cells.clear()
+	island_labels.clear()
+	outline_px = 0
+	if segments == null:
+		return
+	var font := ThemeDB.fallback_font
+	var frame := Rect2(Vector2.ZERO, Vector2(VIEW, VIEW))
+	var sp := segments.spacing
+	var ppm := px_per_m()
+	var g := Silhouette.GRID
+	var step := segments.land_m / float(g - 1)
+	var cell := maxf(step * ppm, 1.0)
+	for i in range(-Segments.MAX_IJ, Segments.MAX_IJ + 1):
+		for j in range(-Segments.MAX_IJ, Segments.MAX_IJ + 1):
+			var ij := Vector2i(i, j)
+			var c := Vector2(ij - segments.cur) * sp
+			var r := Rect2(world_to_view(c.x - sp * 0.5, c.y - sp * 0.5), Vector2(sp, sp) * ppm)
+			if not r.intersects(frame):
+				continue
+			var key := Segments.key_of(ij)
+			var seen := segments.visited.has(key)
+			var cur := ij == segments.cur
+			var e := {"ij": ij, "key": key, "rect": r, "visited": seen, "current": cur, "name": "", "modules": -1, "poi": false, "land_cells": 0}
+			if seen:
+				_you.draw_rect(r, WORLD_FIELD)
+				var mask := segments.outline_mask(ij)
+				if not mask.is_empty():
+					var half := segments.land_m * 0.5
+					for jj in g:
+						var run := -1
+						for ii in g + 1:
+							var land := ii < g and mask[jj * g + ii] == 1
+							if land and run < 0:
+								run = ii
+							elif not land and run >= 0:
+								var p0 := world_to_view(c.x - half + run * step, c.y - half + jj * step)
+								_you.draw_rect(Rect2(p0 - Vector2(cell, cell) * 0.5, Vector2((ii - run) * cell, cell)), WORLD_LAND)
+								e["land_cells"] += ii - run
+								run = -1
+					# Kuestenlinie: Landzellen mit einem Nicht-Land-Nachbarn
+					for jj in g:
+						for ii in g:
+							if mask[jj * g + ii] != 1:
+								continue
+							var edge := ii == 0 or jj == 0 or ii == g - 1 or jj == g - 1 or mask[jj * g + ii - 1] != 1 or mask[jj * g + ii + 1] != 1 or mask[(jj - 1) * g + ii] != 1 or mask[(jj + 1) * g + ii] != 1
+							if edge:
+								var p1 := world_to_view(c.x - half + ii * step, c.y - half + jj * step)
+								_you.draw_rect(Rect2(p1 - Vector2(cell, cell) * 0.5, Vector2(cell, cell)), WORLD_COAST)
+					outline_px += int(e["land_cells"])
+				var facts := segment_facts(ij)
+				e["modules"] = facts["modules"]
+				e["poi"] = facts["poi"]
+				var nm := IslandTypes.display_name(segments.island_type(ij))
+				e["name"] = nm
+				var lines: Array[String] = [nm]
+				if int(facts["modules"]) >= 0:
+					lines.append("%d Module" % int(facts["modules"]))
+				var y0 := r.position.y + 6.0
+				for k in lines.size():
+					var fs := 13
+					var w := font.get_string_size(lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+					while w > r.size.x - 6.0 and fs > 8:   # Name soll im Feld bleiben (kleine Felder: kleinere Schrift)
+						fs -= 1
+						w = font.get_string_size(lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+					var q := Vector2(r.position.x + (r.size.x - w) * 0.5, y0 + 13.0 + k * 15.0)
+					if r.size.x > 40.0 and w <= r.size.x and frame.has_point(q):
+						_you.draw_string_outline(font, q, lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.9))
+						_you.draw_string(font, q, lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.95, 0.80))
+				island_labels.append(nm)
+				if facts["poi"] and r.size.x > 60.0:
+					_poi_symbol(r.end - Vector2(14.0, 14.0), &"tower")
+			else:
+				_draw_dashed_rect(r, WORLD_DASH)
+			if cur:
+				_you.draw_rect(r.grow(-1.0), WORLD_CUR, false, 3.0)
+			world_cells.append(e)
+
+func _draw_dashed_rect(r: Rect2, col: Color) -> void:
+	var a := r.position
+	var b := r.end
+	for seg in [[a, Vector2(b.x, a.y)], [Vector2(b.x, a.y), b], [b, Vector2(a.x, b.y)], [Vector2(a.x, b.y), a]]:
+		_you.draw_dashed_line(seg[0], seg[1], col, 1.5, 6.0, true)

@@ -33,6 +33,7 @@ const KEYS := [
 	{"keys": "M", "group": "unterwegs", "caps": ["M"], "text": "Karte", "codes": ["KEY_M"]},
 	{"keys": "X", "group": "unterwegs", "caps": ["X"], "text": "Im Boot auf offener See: Zeitraffer 3x (nur allein; jede Taste, Land unter 80 m, Kreatur unter 40 m oder Schaden beendet ihn)", "codes": ["KEY_X"]},
 	{"keys": "In der Karte: Mausrad, Ziehen, Pfeile, C / Pos1", "group": "unterwegs", "caps": ["@mouse_w", "@arrows", "C", "/", "Pos1"], "text": "In der Karte: Mausrad zoomt (1x bis 8x), Ziehen oder Pfeile verschieben den Ausschnitt, C / Pos1 zentriert auf dich", "codes": ["KEY_C", "KEY_HOME", "KEY_LEFT", "KEY_RIGHT", "KEY_UP", "KEY_DOWN"]},
+	{"keys": "G", "group": "unterwegs", "caps": ["G"], "text": "In der Karte: zwischen Inselkarte und Weltkarte (besuchte Inseln mit Umriss, unbesuchte Felder leer) wechseln", "codes": ["KEY_G"]},
 	{"keys": "N", "group": "system", "caps": ["N"], "text": "Ton an / aus (bei einer Abstimmung: Nein)", "codes": ["KEY_N"]},
 	{"keys": "J", "group": "system", "caps": ["J"], "text": "Bei einer Weltregie-Abstimmung: Ja", "codes": ["KEY_J"]},
 	{"keys": "F1", "group": "system", "caps": ["F1"], "text": "Diese Tafel: Reiter oben anklicken, im Suchfeld nach einem Wort suchen (z. B. Pony, Boot, Wand)", "codes": ["KEY_F1"]},
