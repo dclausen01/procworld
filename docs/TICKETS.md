@@ -27099,3 +27099,29 @@ vorhanden) und in der Wasser-/Grastextur.
 - Deterministisch: gleiche Position + gleiche Zeit → gleiche Form (zwei Läufe, Abweichung <= 2 %).
 - Bildzeit **<= +2 %**, `tools/test.sh` grün, `stew_cooking_check`/`campfire_check` bleiben grün,
   Gegenprobe am Stand 2937 rot (dort stehende Flamme).
+
+
+## T386 — Saisonale Rohstoffe im Rezept benennen (09.12.2026)
+
+Dennis fragte: "**Wo finde ich noch mal Pilze?**" — Antwort: an Büschen, **nur im Herbst**
+(`Seasons.available`, `mushroom` = Saison 2). Seine Welt stand auf **Winter** (Tag 20 → Jahrestag
+9,85 → Index 3), also gab es **keine** Pilze, und im Rezept stand nur „fehlt: 1 Pilz". Das sieht
+wie ein Fehler aus, ist aber eine Jahreszeit.
+
+**Soll — zusammen mit T369 bauen (dieselbe Stelle, dieselbe Meldung):**
+- Fehlt ein **saisonaler** Rohstoff, nennt die Rezeptzeile Saison und Wartezeit:
+  „Pilz (nur Herbst — gerade Winter)" · „Harz (nur Frühling)" · „Honig (nur Frühling/Sommer)" ·
+  „Eiskristall (nur Winter)".
+- Zusätzlich, wo es hilft: **wo** man ihn findet — „Pilz an Büschen (jeder 6.)", „Harz an Bäumen",
+  „Honig am Bienenkorb".
+- Kein Text, wenn der Stoff vorhanden ist; keine Meldungsschlange (eine Zeile je fehlendem Stoff).
+- Im **Wissensbuch** (T382, falls gebaut) bzw. in der F1-Hilfe eine kurze Jahreszeiten-Übersicht.
+- Winter bleibt Winter: Es wird **nichts** freigeschaltet, was saisonal fehlt — nur erklärt.
+
+**Abnahme** `tools/season_hint_check.gd`:
+- Winter, Rezept Eintopf ohne Pilz: Zeile enthält „Pilz (nur Herbst — gerade Winter)" und
+  „an Büschen"; Herbst derselbe Spielstand: Zeile verschwindet, sobald ein Pilz im Gepäck ist.
+- Harz/Eiskristall/Honig je ein Fall mit passender Saison (vier Stichproben).
+- Nicht-saisonale Stoffe (Holz, Stein, Wasser): Meldung unverändert wie heute.
+- Kein doppelter Text, wenn mehrere saisonale Stoffe fehlen (max. eine Zeile je Stoff, sortiert).
+- `tools/test.sh` gruen, Gegenprobe am Stand 2937 rot.
