@@ -27199,3 +27199,40 @@ Die Flutschleife (`level_ok` mit 0,2 m) greift nur beim **Ueberlappen**, nicht b
   Stosslinien **>= 90 %** der Streifenpixel anders, keine hellen/dunklen Stege mehr sichtbar.
 - **Alt:** bestehende Platten (Modul in `hauptwelt`) behalten ihre Hoehe, kein Absturz beim Laden.
 - `tools/test.sh` gruen, Bildzeit **<= +2 %**, Gegenprobe am Stand 2938 rot.
+
+
+## T389 — Regen und Schnee enden an der Wasseroberflaeche (09.12.2026)
+
+Dennis: "**Der Regen faellt durch die Wasseroberflaeche hindurch.**"
+
+**Ursache (aus der Quelle):** Der Niederschlag ist ein reiner GPU-Effekt —
+`Weather.particle_pos()` (CPU-Spiegel) und `shaders/precip.gdshader` verteilen Streifen in einem
+Kasten um die Kamera mit festem Fall (`14 m/s`) und **kennen weder Gelaende noch Wasser**. Unter der
+Oberflaeche gezeichnete Streifen sind darum normal: es gibt keine Pruefung, die sie aufhalten.
+(Das Gelaende verdeckt sie nur, weil es undurchsichtig ist — Wasser nicht.)
+
+**Soll:**
+- **Regen/Schnee endet an der Wasseroberflaeche:** Fragmente unterhalb `water_level` werden
+  **verworfen** (`discard` im Fragment-Shader), mit **Ausblendband 0,35 m** direkt darueber
+  (Regen wird zur Oberflaeche hin kuerzer/blasser, kein harter Schnitt).
+- **Kamera unter Wasser:** **kein** Niederschlag sichtbar (`visible_instance_count = 0` bzw. Shader
+  zeichnet nichts) — auch nicht als Schleier.
+- **Spritzer an der Oberflaeche** statt Streifen darunter: kleine, kurzlebige Ringe/ Punkte auf der
+  Wasserflaeche, im selben Shader, **ohne** neue Draw-Calls; Dichte mit der Regenstaerke. Bei
+  Schnee: keine Spritzer, nur Ende an der Oberflaeche.
+- **Zugefrorene Seen** (T178): Regen endet an der **Eisflaeche**, nicht am offenen Wasser; Spritzer
+  entfallen, Schnee bleibt liegen.
+- Keine Aenderung an Menge, Fallgeschwindigkeit, Klang, Abdeckung (Dach) — nur die Hoehengrenze.
+- Bildzeit **<= +1 %** (Fragment-Discard ist billig), auch auf llvmpipe.
+
+**Abnahme** `tools/precip_water_check.gd`:
+- Ueber Wasser, Blick schraeg in den See: Streifenpixel **unterhalb** `water_level - 0,2 m` =
+  **0** (heute mehrere hundert); oberhalb unveraendert (**>= 95 %** gleiche Pixel wie Stand 2938).
+- Ausblendband: Anteil Streifenpixel zwischen `water_level - 0,05` und `+0,35 m` **> 0** und
+  monoton abnehmend (drei Baender, je weiter unten desto weniger).
+- Kamera unter Wasser (Auge 1,5 m unter der Oberflaeche): **0** Niederschlagsinstanzen, Bild ohne
+  Streifen (Pixelvergleich gegen denselben Frame ohne Regen: **<= 1 %** Unterschied).
+- Spritzer: mindestens **20** Spritzer-Pixel im 2-m-Raster um die Kamera auf der Wasserflaeche,
+  Anzahl steigt mit Regenstaerke (0,3 vs. 1,0).
+- Zufluss in einen Fluss/See mit Eis: Streifen enden an der **Eisflaeche** (Hoehe +0,05 m).
+- `tools/test.sh` gruen, Gegenprobe am Stand 2938 rot (dort Streifen unter Wasser).
