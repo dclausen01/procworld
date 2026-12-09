@@ -27110,10 +27110,10 @@ wie ein Fehler aus, ist aber eine Jahreszeit.
 
 **Soll — zusammen mit T369 bauen (dieselbe Stelle, dieselbe Meldung):**
 - Fehlt ein **saisonaler** Rohstoff, nennt die Rezeptzeile Saison und Wartezeit:
-  „Pilz (nur Herbst — gerade Winter)" · „Harz (nur Frühling)" · „Honig (nur Sommer)" ·
-  „Eiskristall (nur Winter)".
-  **Korrektur 09.12.:** Honig gibt es **nur im Sommer** (`Seasons.SEASONAL` = 1, `tick_hives` mit
-  `honey_season`), nicht im Frühling — der erste Entwurf des Tickets war hier falsch.
+  „Pilz (Sommer und Herbst — gerade Winter)" · „Harz (nur Frühling)" ·
+  „Honig (Frühling und Sommer)" · „Eiskristall (nur Winter)".
+  **Stand 09.12.:** Honig gibt es im **Frühling und Sommer**, Pilze im **Sommer und Herbst** (Entscheidung
+  von Dennis, T387) — das Ticket nennt also künftig beide Jahreszeiten, nicht nur eine.
 - Zusätzlich, wo es hilft: **wo** man ihn findet — „Pilz an Büschen (jeder 6.)", „Harz an Bäumen",
   „Honig am Bienenkorb (0,125 je Spielstunde, höchstens 3)".
 - Kein Text, wenn der Stoff vorhanden ist; keine Meldungsschlange (eine Zeile je fehlendem Stoff).
@@ -27127,3 +27127,35 @@ wie ein Fehler aus, ist aber eine Jahreszeit.
 - Nicht-saisonale Stoffe (Holz, Stein, Wasser): Meldung unverändert wie heute.
 - Kein doppelter Text, wenn mehrere saisonale Stoffe fehlen (max. eine Zeile je Stoff, sortiert).
 - `tools/test.sh` gruen, Gegenprobe am Stand 2937 rot.
+
+
+## T387 — Saisons auf mehrere Jahreszeiten erweitern (Honig, Pilze) (09.12.2026)
+
+Dennis: "**Ja, Honig auch im Frühling und Pilze auch im Sommer!**"
+
+**Bestand (aus der Quelle):** `Seasons.SEASONAL` bildet jeden Rohstoff auf **eine** Jahreszeit ab
+(`{resin: 0, honey: 1, mushroom: 2, ice: 3}`); `available()` vergleicht `index(sd) == int(...)`.
+Mehrere Jahreszeiten kann das Modell nicht. `Builder.tick_hives()` sammelt Honig nur, wenn
+`honey_season` gesetzt ist (Sommer).
+
+**Soll:**
+- `SEASONAL` fuehrt **mehrere** Jahreszeiten je Stoff: **Honig = Frühling + Sommer**,
+  **Pilz = Sommer + Herbst**, **Harz = Frühling**, **Eiskristall = Winter**.
+- `available()` prueft Zugehoerigkeit statt Gleichheit; `season_note()` nennt alle: „(Frühling und
+  Sommer)", bei einer weiter „(nur Winter)".
+- `tick_hives` sammelt Honig in **beiden** Freigaben; die Wachsrate bleibt wie heute (Frühling 1,0,
+  Sommer 2,0, Herbst 1,0, Winter 0) — Honig ist **zusätzlich**, nicht statt Wachs.
+- Wie viel Honig: unverändert **0,125 je Spielstunde, höchstens 3** im Korb.
+- Pilze: Auftrittswahrscheinlichkeit unverändert (jeder 6. Busch), nur in **zwei** Jahreszeiten
+  verfügbar.
+- Kein anderes Rezept aendert sich; keine Zutaten, keine Mengen.
+
+**Abnahme** `tools/season_span_check.gd`:
+- Honig: im **Frühling** und im **Sommer** vorhanden (`available` true), im Herbst und Winter nicht;
+  Korb sammelt in beiden Freigaben (Messung ueber `tick_hives` mit je 8 Spielstunden: Fruehling
+  **>= 1**, Sommer **>= 1**, Herbst **0**, Winter **0**).
+- Pilz: Sommer **ja**, Herbst **ja**, Fruehling und Winter **nein**; Stichprobe: 120 Buesche im
+  Sommer → **>= 1** Pilz, im Winter **0**.
+- Anzeige: `season_note(&"honey")` = „ (Frühling und Sommer)", `season_note(&"ice")` = „ (nur Winter)".
+- Unveraendert: Harz nur Fruehling, Eiskristall nur Winter, Wachsraten, alle bestehenden Rezepte.
+- `tools/test.sh` gruen, Gegenprobe am Stand 2937 rot (dort eine Jahreszeit je Stoff).
