@@ -27159,3 +27159,43 @@ Mehrere Jahreszeiten kann das Modell nicht. `Builder.tick_hives()` sammelt Honig
 - Anzeige: `season_note(&"honey")` = „ (Frühling und Sommer)", `season_note(&"ice")` = „ (nur Winter)".
 - Unveraendert: Harz nur Fruehling, Eiskristall nur Winter, Wachsraten, alle bestehenden Rezepte.
 - `tools/test.sh` gruen, Gegenprobe am Stand 2937 rot (dort eine Jahreszeit je Stoff).
+
+
+## T388 — Boeden bilden eine durchgehende Ebene (keine Zwischenwaende im Fels) (09.12.2026)
+
+Dennis (Screenshot, 09.12.): "**Da bleiben ‚Zwischenwaende', wenn man die Boeden in den Fels baut.**"
+
+**Ursache (aus der Quelle, `scripts/builder.gd:2111-2128`):** Jede Bodenplatte setzt ihre Hoehe
+**einzeln** ans Gelaende — Mittel aus Mitte und vier Ecken, gerundet auf `GRID_Y` (0,25 m). Auf einer
+schiefen Flaeche (und ein Felsloch ist eine schiefe Flaeche) bekommen zwei **aneinandergrenzende**
+Platten dadurch **verschiedene** Hoehen. Die Stufe zwischen ihnen ist eine senkrechte Flaeche der
+Plattendicke — aus dem Innenraum genau der duenne „Zwischenwand"-Streifen, den Dennis sieht.
+Die Flutschleife (`level_ok` mit 0,2 m) greift nur beim **Ueberlappen**, nicht beim Angrenzen.
+
+**Soll:**
+- **Eine Ebene je Deck:** Eine neue Bodenplatte, die eine bestehende Platte gleicher Art **beruehrt**
+  (Kante an Kante, `FLUSH`), uebernimmt **deren Hoehe** — Toleranz **1,25 m** (halb Wandhoehe).
+  Innerhalb der Toleranz wird **nie** gestuft; darueber bleibt die Stufe (Klippe), damit man keine
+  Boeden ueber Abgruende ziehen kann.
+- **Verbundene Platten erkennbar machen:** Der Hoehenbezug kommt von der **aeltesten** Platte des
+  Decks (nicht vom zuletzt gesetzten), damit eine Kette nicht wegdrifttet.
+- **Keine doppelten Seitenflaechen:** Zwischen zwei Platten derselben Ebene und desselben Decks wird
+  die senkrechte Stirnflaeche **nicht** gezeichnet (Nachbarschaftspruefung beim Mesh-Bau, wie bei
+  den Waenden ueblich).
+- **Anzeige beim Bauen:** Die Bauhilfe zeigt die Deckhoehe an, damit sichtbar ist, auf welcher Ebene
+  die naechste Platte landet (`Ebene 12,25 m`).
+- Bestehende Spielstaende: alte Platten behalten ihre Hoehe; die Regel gilt fuer **neue** Platten.
+  Kein Gelaendeeingriff — der Schutz der 113 Module in `hauptwelt` bleibt.
+
+**Abnahme** `tools/floor_deck_check.gd`:
+- **Wiederholung des Falls:** 6 Platten auf einer Flaeche mit 0,5 m Gefaelle ueber 12 m setzen
+  (Felsloch nachstellen) → **alle** auf derselben Hoehe, Streuung **0,00 m**; vorher (Stand 2938)
+  mindestens **2** verschiedene Hoehen (Gegenprobe im Log).
+- **Kante:** 200 Stichproben an den Stosskanten, jeweils Sichtstrahl 5 cm unter der Plattenoberkante
+  in den Nachbarn → **kein** Treffer auf eine senkrechte Flaeche (heute: Treffer an jeder Stufe).
+- **Deck-Bezug:** Kette aus 8 Platten am Hang → alle gleich der **ersten**, Drift **0,00 m**.
+- **Klippe:** Platten mit **2 m** Hoehenunterschied bleiben gestuft (Toleranz greift nicht).
+- **Bild:** Standbild aus dem Innenraum (Kammer im Fels) — Pixelunterschied zum Stand 2938 an den
+  Stosslinien **>= 90 %** der Streifenpixel anders, keine hellen/dunklen Stege mehr sichtbar.
+- **Alt:** bestehende Platten (Modul in `hauptwelt`) behalten ihre Hoehe, kein Absturz beim Laden.
+- `tools/test.sh` gruen, Bildzeit **<= +2 %**, Gegenprobe am Stand 2938 rot.
