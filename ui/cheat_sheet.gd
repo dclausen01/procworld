@@ -75,7 +75,7 @@ const MESSAGES := [
 	{"match": "an der Stelle", "text": "Dem Modul fehlt etwas an der Stelle (Wand, Tischplatte, Boden darunter)."},
 	{"match": "Platz belegt", "text": "Hier steht schon ein Modul; die Zelle ist besetzt."},
 	{"match": "Du hast schon einen", "text": "Diesen Gegenstand (z. B. Flugdrachen) kannst du nur einmal tragen."},
-	{"match": "Fehlt:", "text": "Material fehlt; die Zahl sagt, wie viel."},
+	{"match": "Fehlt:", "text": "Material fehlt; die Zahl sagt, wie viel, dahinter steht, woher es kommt. Jahreszeiten: Harz im Fruehling, Honig in Fruehling und Sommer, Pilz in Sommer und Herbst, Eiskristall im Winter."},
 	{"match": "Gesperrt:", "text": "Das Rezept ist noch nicht freigeschaltet (Werkbank oder Fundstueck)."},
 	{"match": "Werkbank noetig", "text": "In der Naehe einer Werkbank herstellen."},
 	{"match": "Fundstueck fehlt", "text": "Dafuer musst du erst ein bestimmtes Fundstueck in einer Ruine finden."},

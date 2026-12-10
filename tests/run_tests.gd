@@ -5164,7 +5164,7 @@ func _test_seasonal_materials() -> void:
 	_expect(GameUi.missing_text({&"resin": 2, &"wood": 1}) == "Holz 1, Harz 2 (nur Fruehling)", "T76: Panel-Grund '%s'" % GameUi.missing_text({&"resin": 2, &"wood": 1}))
 	b.funde[&"zimmermannsplan"] = true
 	b.inventory.items = {&"wood": 5}
-	_expect(b.place(&"resintorch", Vector3(ox + 3.0, h, oz), 0) < 0 and b.message == "Fehlt: Harz 1 (nur Fruehling)", "T76: Meldung beim Bauen '%s'" % b.message)
+	_expect(b.place(&"resintorch", Vector3(ox + 3.0, h, oz), 0) < 0 and b.message == "Fehlt: Harz 1 (nur Fruehling) an Baeumen", "T76/T386: Meldung beim Bauen '%s'" % b.message)
 	b.inventory.items = {&"wood": 5, &"resin": 1}
 	_expect(b.place(&"resintorch", Vector3(ox + 3.0, h, oz), 0) > 0 and b.inventory.count(&"resin") == 0 and b.inventory.count(&"wood") == 4, "T76: Pechfackel '%s'" % b.message)
 	_expect(Recipes.find(&"herbbed")["bed"] and Recipes.find(&"herbbed")["heals"] and not Recipes.find(&"bed").has("heals"), "T76: Pilzbett heilt, Bett nicht")

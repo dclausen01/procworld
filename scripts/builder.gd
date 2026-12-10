@@ -845,7 +845,7 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 			return plan
 		var miss_c := missing_for(r, {})
 		if not miss_c.is_empty():
-			plan["message"] = "Fehlt: " + _cost_text(miss_c)
+			plan["message"] = "Fehlt: " + CraftHints.text(miss_c, inventory)
 			return plan
 		plan["pos"] = aim
 		if carry_spot.is_valid():   # T226: liegt sichtbar vor dem Spieler; nur einer (auch kein liegender in der Naehe)
@@ -867,7 +867,7 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 		plan["rot"] = seat["rot"]
 		var miss_p := missing_for(r, {})
 		if not miss_p.is_empty():
-			plan["message"] = "Fehlt: " + _cost_text(miss_p)
+			plan["message"] = "Fehlt: " + CraftHints.text(miss_p, inventory)
 			return plan
 		plan["ok"] = true
 		return plan
@@ -881,7 +881,7 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 		plan["rot"] = rotation
 		var miss_b := missing_for(r, {})
 		if not miss_b.is_empty():
-			plan["message"] = "Fehlt: " + _cost_text(miss_b)
+			plan["message"] = "Fehlt: " + CraftHints.text(miss_b, inventory)
 			return plan
 		plan["ok"] = true
 		return plan
@@ -926,7 +926,7 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 		return plan
 	var missing := missing_for(r, refund)
 	if not missing.is_empty():
-		plan["message"] = "Fehlt: " + _cost_text(missing)
+		plan["message"] = "Fehlt: " + CraftHints.text(missing, inventory)
 		return plan
 	plan["ok"] = true
 	return plan
