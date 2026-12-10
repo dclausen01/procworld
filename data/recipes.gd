@@ -316,7 +316,7 @@ const ALL := [
 		"light": {"c": Vector3(0, 1.7, 0), "energy": 1.9, "range": 11.0, "color": Color(1.0, 0.62, 0.28)},
 	},
 	{
-		# Honigkerze (Honig, Sommer): heller als die Kerze, steht auch auf dem Tisch
+		# Honigkerze (Honig, Fruehling und Sommer): heller als die Kerze, steht auch auf dem Tisch
 		"id": &"honeycandle", "name": "Honigkerze", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_table", "on_table": true,
 		"cost": {&"wax": 1, &"honey": 1}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.98, 0.78, 0.30),
 		"boxes": [
@@ -326,7 +326,7 @@ const ALL := [
 		"light": {"c": Vector3(0, 0.3, 0), "energy": 0.9, "range": 6.0, "color": Color(1.0, 0.78, 0.40)},
 	},
 	{
-		# Pilzbett (Pilz, Herbst): Bett, in dem Ausruhen alle Herzen auffuellt
+		# Pilzbett (Pilz, Sommer und Herbst): Bett, in dem Ausruhen alle Herzen auffuellt
 		"id": &"herbbed", "name": "Pilzbett", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "bed": true, "heals": true,
 		"cost": {&"wood": 5, &"fiber": 3, &"mushroom": 2}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.52, 0.40, 0.30),
 		"boxes": [
