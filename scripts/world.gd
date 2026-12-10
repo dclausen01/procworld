@@ -848,6 +848,7 @@ var windstone: SummitSecret
 var waystone: Waystone   ## T187
 var seat: Seat   ## T203
 var water_skin: WaterSkin   ## T191
+var satiety: Satiety        ## T384
 var cooking: Cooking   ## T352
 var wind_gauge: WindGauge
 var scope: Scope
@@ -997,6 +998,14 @@ func _setup_summit() -> void:
 	water_skin.vitals = vitals
 	water_skin.weather = weather   # T210: Zisterne sammelt Regen
 	water_skin.notice.connect(_toast)
+	satiety = Satiety.new()   # T384
+	if pending_save.has("satt"):
+		satiety.restore(pending_save["satt"])
+	add_child(satiety)
+	water_skin.satiety = satiety
+	water_skin.bread_eaten.connect(func():
+		if hub != null and hub.online:
+			hub.send({"t": "meal", "food": "bread"}))
 	add_child(water_skin)
 	cooking = Cooking.new()   # T352: Eintopf nur am Feuer, 8 s, Abbruch gibt Zutaten zurueck
 	cooking.player = player
@@ -1036,6 +1045,7 @@ func _setup_summit() -> void:
 	builder.carry_built.connect(func(_id, pos, yaw): glider.place_built(pos, yaw))
 	ui.waystone = waystone   # T187: Heimkehr im Gepaeck
 	ui.water_skin = water_skin   # T191: Wasserschlauch, Eintopf, Verarbeiten
+	ui.add_satiety(satiety)      # T384
 	ui.glider = glider   # T173: Gepaeck im Tab-Menue   # Absturz kostet 1 Herz (T218), der Drachen bleibt an der Stelle, kein Materialverlust
 	pony_interact = PonyInteract.new()   # T131: Fuettern (nach dem Glider angelegt: bekommt E zuerst)
 	pony_interact.name = "PonyInteract"
@@ -1319,6 +1329,8 @@ func save_dict() -> Dictionary:
 	d["gegner_alt"] = gegner_alt   # T358
 	if knowledge != null:
 		d["wissen"] = knowledge.to_list()   # T382
+	if satiety != null:
+		d["satt"] = satiety.to_dict()   # T384
 	return d
 
 ## T358: Segmente mit der alten Gegnerdichte. Neue Welt: keine. Spielstand von vor T358 (ohne Feld): die Heimat und alle schon bekannten Archipele;
@@ -1919,6 +1931,9 @@ func _on_hub_message(d: Dictionary) -> void:
 		"pos":
 			for p in d["players"]:
 				remote.apply_pos(p)
+		"meal":   # T384: geteiltes Brot (der Hub hat die 6 m schon geprueft)
+			if water_skin != null and str(d.get("food", "")) == "bread":
+				water_skin.shared_bread(str(d.get("name", "Jemand")))
 		"players":
 			remote.set_roster(d["players"], my)
 			var who := str(d["player"]["name"])
