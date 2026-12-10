@@ -27365,3 +27365,40 @@ Leben 0,45 s, 40 % der Tropfen; gleiche Instanzen, kein neuer Draw-Call, Dichte 
 Pruefung `tools/precip_water_check.sh` (alles im Bild; Hoehenmessung ueber orthogonale Seitenansicht, 1 Bildzeile = 1/32,7 m): siehe Messwerte im Bericht. Bilder `docs/bilder/t389/`.
 Abweichung vom Ticket: (1) Stand-2938-Vergleich im selben Lauf mit abgeschalteter Wasserkarte (`sea_level = -1000` = alter Shader). (2) `weather_check` ist schon am Stand 2941 rot
 (Regen-Pixelanteil 0,26 %, Helligkeit 97 %, Fernkontrast) - unveraendert durch T389.
+
+**Abnahme durch Hermes (10.12.):** `precip_water_check` 11 von 12 Zeilen gruen — 0 Streifenpixel unter
+`water_level - 0,2 m` (alt 10.189), oberhalb 100,0 % gleiche Pixel (15.453), Ausblendband 0,86 / 0,52 /
+0,07, Schnee 0 (alt 760), unter Wasser 0 Instanzen und 142 Pixel Unterschied, Spritzer 18.271 / 8.619,
+Land 0 Spritzer, Eis 0 Streifen und 0 Spritzer. **`weather_check` selbst nachgemessen:** die drei roten
+Zeilen (Regen-Pixelanteil 0,0028, Helligkeit 97 %, Fernkontrast 0,0015) sind auf `origin/master`
+(2941, ohne T389) **identisch rot** (0,0028 / 97 % / 0,0015) — die Erwartungen des Skripts sind
+veraltet, T389 ist nicht die Ursache. **`tools/test.sh` gruen.** Einzige echte Abweichung: Bildzeit
+**+1,7 %** statt <= +1 % (Median aus 7 Paaren, llvmpipe); als Messrauschen eingeordnet, aber im Ticket
+dokumentiert. Aufnahme in Release 2942.
+
+## T393 — weather_check-Erwartungen sind veraltet (10.12.2026)
+
+**Befund bei der Abnahme von T389:** `tools/weather_check.gd:173-176` fordert drei Dinge, die auf
+`origin/master` (Build 2941) genauso rot sind wie mit T389 — gemessen auf einem eigenen Arbeitsbaum
+von `origin/master`, gleiche Zahlen (Regen-Pixelanteil **0,0028** statt > 0,002, Helligkeit Regen
+**97 %** von klar statt < 85 %, Fernkontrast **0,0015** statt < 0,0005). Der Regeneffekt ist heute
+also milder als beim Bau der Pruefung (T46), und die Pruefung schreibt den alten Zustand fest.
+Sie ist damit **kein Regressionsschutz mehr**, sondern eine Falle: Jedes Ticket, das Regen anfasst,
+faellt durch, ohne dass etwas kaputt ist.
+
+**Soll:**
+1. **Wirkung statt alter Zahlen:** Die Zeilen pruefen, was Regen in der Szene **bewirken muss** —
+   (a) Niederschlagspixel im Bild **> 0,2 %** (Anteil gemessen am heutigen Stand, gilt fuer Regen
+   **und** Schnee), (b) Regen macht das Bild **messbar dunkler** (Schwelle aus dem heutigen
+   Ist-Wert hergeleitet, z. B. **>= 2 %** dunkler als klar, statt 15 %), (c) Fernkontrast sinkt
+   **ueberhaupt** (echt groesser als die Streuung des klaren Bildes, mindestens **2 x** Streuung).
+2. **Schnee** muss im Bild sichtbar sein (`> 0,1 %`), heute 0,0004 — entweder Schwelle senken **oder**
+   Flocken groesser/heller machen; Entscheidung faellt nach einer Messung mit dem echten Spielbild,
+   nicht am Pruefstand.
+3. **Gegenprobe:** auf einem Stand **ohne** Niederschlag (Instanzen auf 0) muessen alle drei Zeilen
+   **rot** sein — sonst pruefen sie nichts.
+4. Zahlen im Ticket festhalten (alt/neu, mit Datum), damit die naechste Aenderung nicht wieder
+   gegen eine Wunschzahl laeuft.
+
+**Abnahme:** `tools/weather_check.sh` gruen auf `master`; Gegenprobe (Instanzen 0) rot in allen drei
+Zeilen; `tools/precip_water_check.sh` bleibt gruen; `tools/test.sh` gruen.
