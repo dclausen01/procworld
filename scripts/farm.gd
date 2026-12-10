@@ -1,0 +1,287 @@
+class_name Farm
+extends Node
+
+## T383: Korn -> Muehle -> Backofen -> Brot. Feld, Muehlen und Ofen sind Bau-Module; ihr Zustand steht am Modul ("grow" bzw. "in"/"out"/"work")
+## und wandert mit in den Spielstand. Korn, Mehl, Brot und Saatgut sind Gueter im Gepaeck. Alles laeuft lokal.
+##   Feld     E mit Saatgut saet; nach GROW_H Spielstunden reif (im Winter kein Wachstum, keine Ernte); E erntet 3-5 Korn.
+##   Muehle   E legt alles Korn ein und nimmt fertiges Mehl; je Korn MILL_S s, nur bei Wind (Windmuehle) bzw. fliessendem Wasser (Wassermuehle).
+##   Backofen E legt Mehl 2 + Wasser 1 je Schub ein und nimmt Brot; je Schub BAKE_S s, nur mit brennendem Feuer in FIRE_R m.
+const KINDS := {&"field": &"field", &"windmill": &"wind", &"watermill": &"water", &"bakeoven": &"oven"}
+const GROW_H := 48.0          ## 2 Spieltage
+const YIELD_MIN := 3
+const YIELD_MAX := 5
+const MILL_S := 20.0
+const BAKE_S := 30.0
+const WIND_MIN := 0.45
+const FIRE_R := 3.0
+const REACH := 2.8
+const WINTER := 3
+const MAX_SLOPE_DEG := 20.0
+const HILL_R := 40.0          ## Huegel: so viel hoeher als das Mittel im Umkreis HILL_R ...
+const HILL_M := 3.0           ## ... mindestens
+const RIVER_R := 4.0
+
+signal notice(text: String)
+
+## T380 liefert die Fluesse: Funktion (Vector3) -> Abstand zum naechsten fliessenden Wasser in m. Bis dahin leer = kein Fluss.
+static var river_distance := Callable()
+
+var builder: Builder
+var inventory: Inventory
+var player: Node3D
+var weather: Node
+var tod: TimeOfDay
+var message := ""
+var _last_h := -1.0
+var _acc := 0.0
+var _crops := {}              ## uid -> {node, mat, stage}
+
+func _init() -> void:
+	name = "Farm"
+
+static func river_at(p: Vector3) -> float:
+	return float(river_distance.call(p)) if river_distance.is_valid() else INF
+
+## Hoechster Gelaendepunkt unter der Feldflaeche (2 x 2 m): dort liegt das Feld auf, sonst verschwindet am Hang die obere Ecke im Boden.
+static func field_height(p: Vector3, t: HeightField) -> float:
+	var top := -INF
+	for dx: float in [-1.0, 0.0, 1.0]:
+		for dz: float in [-1.0, 0.0, 1.0]:
+			top = maxf(top, t.height_at(p.x + dx, p.z + dz))
+	return top
+
+## Warum darf das Modul nicht dorthin? "" = geht.
+static func site_problem(site: StringName, p: Vector3, t: HeightField) -> String:
+	if t == null:
+		return ""
+	match site:
+		&"field":
+			var dx := (t.height_at(p.x + 1.0, p.z) - t.height_at(p.x - 1.0, p.z)) * 0.5
+			var dz := (t.height_at(p.x, p.z + 1.0) - t.height_at(p.x, p.z - 1.0)) * 0.5
+			if rad_to_deg(atan(Vector2(dx, dz).length())) > MAX_SLOPE_DEG:
+				return "Zu steil fuer ein Feld (hoechstens 20 Grad)"
+		&"hill":
+			var sum := 0.0
+			for k in 8:
+				var q := Vector2.from_angle(TAU * k / 8.0) * HILL_R
+				sum += maxf(t.height_at(p.x + q.x, p.z + q.y), t.water_level)
+			if t.height_at(p.x, p.z) - sum / 8.0 < HILL_M:
+				return "Die Windmuehle braucht einen Huegel (freie Lage ueber der Umgebung)"
+		&"river":
+			if river_at(p) > RIVER_R:
+				return "Die Wassermuehle braucht einen Fluss in hoechstens 4 m"
+	return ""
+
+func _winter() -> bool:
+	return tod != null and Seasons.index(Seasons.season_day(tod.total_hours())) == WINTER
+
+## Warum arbeitet Muehle/Ofen gerade nicht? "" = arbeitet.
+func stopped(pc: Dictionary) -> String:
+	match KINDS.get(pc["id"], &""):
+		&"wind":
+			var w := float(weather.get("wind")) if weather != null else 0.0
+			if w < WIND_MIN:
+				return "Die Muehle steht: zu wenig Wind (%.2f, noetig %.2f)" % [w, WIND_MIN]
+		&"water":
+			if river_at(pc["pos"]) > RIVER_R:
+				return "Die Muehle steht: kein fliessendes Wasser"
+			if _winter():
+				return "Die Muehle steht: Frost, das Wasser fliesst nicht"
+		&"oven":
+			if not has_fire(pc["pos"]):
+				return "Der Backofen ist kalt: er braucht ein brennendes Feuer in 3 m"
+	return ""
+
+func has_fire(p: Vector3) -> bool:
+	for f: Dictionary in builder.pieces:
+		if not (StringName(f["id"]) in Cooking.FIRE_IDS):
+			continue
+		var q: Vector3 = f["pos"]
+		if Vector2(q.x - p.x, q.z - p.z).length() <= FIRE_R and absf(q.y - p.y) < 3.0 and Cooking.is_burning(f, builder, weather):
+			return true
+	return false
+
+## `dt` Echtsekunden (Muehle, Ofen) und `hours` Spielstunden (Feld) weiterfuehren.
+func advance(dt: float, hours: float) -> void:
+	if builder == null:
+		return
+	var winter := _winter()
+	for pc: Dictionary in builder.pieces:
+		var kind: StringName = KINDS.get(pc["id"], &"")
+		if kind == &"":
+			continue
+		if kind == &"field":
+			var g := float(pc.get("grow", -1.0))
+			if g >= 0.0 and g < GROW_H and not winter and hours > 0.0:
+				pc["grow"] = minf(GROW_H, g + hours)
+			continue
+		if int(pc.get("in", 0)) <= 0 or stopped(pc) != "":
+			continue
+		var each := BAKE_S if kind == &"oven" else MILL_S
+		var work := float(pc.get("work", 0.0)) + dt
+		while work >= each - 0.0001 and int(pc.get("in", 0)) > 0:
+			work -= each
+			pc["in"] = int(pc["in"]) - 1
+			pc["out"] = int(pc.get("out", 0)) + (2 if kind == &"oven" else 1)
+		pc["work"] = maxf(work, 0.0) if int(pc["in"]) > 0 else 0.0
+
+func _process(delta: float) -> void:
+	if builder == null or tod == null:
+		return
+	_acc += delta
+	if _acc < 0.25:
+		return
+	var th := tod.total_hours()
+	var dh := th - _last_h if _last_h >= 0.0 else 0.0
+	_last_h = th
+	advance(_acc, maxf(dh, 0.0))
+	_acc = 0.0
+	refresh_crops()
+
+# ---------------------------------------------------------------- Bedienen
+
+func _say(t: String) -> String:
+	message = t
+	notice.emit(t)
+	return t
+
+## Was zeigt der Hinweis an diesem Modul?
+func hint(pc: Dictionary) -> String:
+	var kind: StringName = KINDS.get(pc["id"], &"")
+	if kind == &"field":
+		var g := float(pc.get("grow", -1.0))
+		if g < 0.0:
+			return "Feld besaeen (1 Saatgut, du hast %d)" % inventory.count(&"seed")
+		if _winter():
+			return "Im Winter waechst nichts - Ernte erst im Fruehling"
+		if g < GROW_H:
+			return "Korn waechst (%d %%)" % int(100.0 * g / GROW_H)
+		return "Korn ernten"
+	var what := "Backofen" if kind == &"oven" else "Muehle"
+	var thing := "Brot" if kind == &"oven" else "Mehl"
+	var t := "%s: %d %s fertig, %d wartet" % [what, int(pc.get("out", 0)), thing, int(pc.get("in", 0))]
+	var why := stopped(pc)
+	return t if why == "" else "%s - %s" % [t, why]
+
+## E an Feld, Muehle oder Ofen.
+func use(uid: int) -> String:
+	var pc := builder.piece_by_uid(uid)
+	if pc.is_empty() or inventory == null:
+		return ""
+	var kind: StringName = KINDS.get(pc["id"], &"")
+	if kind == &"field":
+		var g := float(pc.get("grow", -1.0))
+		if g < 0.0:
+			if inventory.count(&"seed") <= 0:
+				return _say("Kein Saatgut - es faellt beim Ernten von Faser ab")
+			inventory.items[&"seed"] = inventory.count(&"seed") - 1
+			pc["grow"] = 0.0
+			refresh_crops()
+			return _say("Korn gesaet: reif in 2 Tagen")
+		if _winter():
+			return _say("Im Winter waechst nichts - Ernte erst im Fruehling")
+		if g < GROW_H:
+			return _say("Das Korn ist noch nicht reif (%d %%)" % int(100.0 * g / GROW_H))
+		var n := randi_range(YIELD_MIN, YIELD_MAX)
+		inventory.add(&"grain", n)
+		pc["grow"] = -1.0
+		refresh_crops()
+		return _say("+%d Korn" % n)
+	var thing: StringName = &"bread" if kind == &"oven" else &"flour"
+	var parts: Array[String] = []
+	var out := int(pc.get("out", 0))
+	if out > 0:
+		inventory.add(thing, out)
+		pc["out"] = 0
+		parts.append("+%d %s" % [out, GameUi.MAT_NAMES[thing]])
+	if kind == &"oven":
+		var batches := mini(inventory.count(&"flour") / 2, inventory.count(&"water"))
+		if batches > 0:
+			inventory.items[&"flour"] = inventory.count(&"flour") - 2 * batches
+			inventory.items[&"water"] = inventory.count(&"water") - batches
+			pc["in"] = int(pc.get("in", 0)) + batches
+			parts.append("eingeschoben: Mehl %d, Wasser %d" % [2 * batches, batches])
+	elif inventory.count(&"grain") > 0:
+		var g2 := inventory.count(&"grain")
+		inventory.items[&"grain"] = 0
+		pc["in"] = int(pc.get("in", 0)) + g2
+		parts.append("Korn %d eingefuellt" % g2)
+	var why := stopped(pc)
+	if why != "":
+		parts.append(why)
+	if parts.is_empty():
+		if int(pc.get("in", 0)) > 0:
+			return _say(hint(pc))
+		return _say("Der Backofen braucht Mehl 2 und Wasser 1" if kind == &"oven" else "Die Muehle braucht Korn")
+	return _say(", ".join(parts))
+
+func offers() -> Array:
+	var out := []
+	if player == null or builder == null or inventory == null:
+		return out
+	var pp := player.global_position
+	for pc: Dictionary in builder.pieces:
+		if not KINDS.has(pc["id"]):
+			continue
+		var q: Vector3 = pc["pos"]
+		if Vector2(q.x - pp.x, q.z - pp.z).length() > REACH or absf(q.y - pp.y) > 2.5:
+			continue
+		var uid := int(pc["uid"])
+		out.append({"text": hint(pc), "key": &"e", "pos": q + Vector3(0, 0.6, 0), "reach": REACH, "target": "farm%d" % uid, "act": func(): use(uid)})
+	return out
+
+## Modul abgebaut: Eingelegtes und Fertiges zurueck ins Gepaeck.
+func on_taken(pc: Dictionary) -> void:
+	var kind: StringName = KINDS.get(pc.get("id", &""), &"")
+	if kind == &"" or kind == &"field" or inventory == null:
+		return
+	var waiting := int(pc.get("in", 0))
+	if kind == &"oven":
+		inventory.add(&"flour", 2 * waiting)
+		inventory.add(&"water", waiting)
+		inventory.add(&"bread", int(pc.get("out", 0)))
+	else:
+		inventory.add(&"grain", waiting)
+		inventory.add(&"flour", int(pc.get("out", 0)))
+
+# ---------------------------------------------------------------- Halme auf dem Feld
+
+## Halme je besaetem Feld: wachsen von 0,1 auf 0,8 m, gruen, reif goldgelb.
+func refresh_crops() -> void:
+	var seen := {}
+	for pc: Dictionary in builder.pieces:
+		if pc["id"] != &"field" or float(pc.get("grow", -1.0)) < 0.0:
+			continue
+		var uid := int(pc["uid"])
+		seen[uid] = true
+		var share := clampf(float(pc["grow"]) / GROW_H, 0.0, 1.0)
+		if not _crops.has(uid):
+			_crops[uid] = _make_crop()
+		var c: Dictionary = _crops[uid]
+		var node: Node3D = c["node"]
+		node.position = (pc["pos"] as Vector3) + Vector3(0, 0.12, 0)
+		node.scale = Vector3(1.0, 0.12 + 0.88 * share, 1.0)
+		(c["mat"] as StandardMaterial3D).albedo_color = Color(0.93, 0.76, 0.22) if share >= 1.0 else Color(0.30, 0.62, 0.18)
+	for uid in _crops.keys():
+		if not seen.has(uid):
+			(_crops[uid]["node"] as Node).queue_free()
+			_crops.erase(uid)
+
+func _make_crop() -> Dictionary:
+	var mat := StandardMaterial3D.new()
+	mat.roughness = 1.0
+	var stalk := BoxMesh.new()
+	stalk.size = Vector3(0.07, 0.8, 0.07)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = stalk
+	mm.instance_count = 64
+	for i in 64:
+		var jit := Vector3(0.06 * sin(i * 12.9), 0.0, 0.06 * cos(i * 7.7))
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(-0.77 + 0.22 * (i % 8), 0.4, -0.77 + 0.22 * (i / 8)) + jit))
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "Crop"
+	mi.multimesh = mm
+	mi.material_override = mat
+	add_child(mi)
+	return {"node": mi, "mat": mat}

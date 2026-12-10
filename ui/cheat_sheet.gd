@@ -36,7 +36,7 @@ const KEYS := [
 	{"keys": "In der Karte: Mausrad, Ziehen, Pfeile, C / Pos1", "group": "unterwegs", "caps": ["@mouse_w", "@arrows", "C", "/", "Pos1"], "text": "In der Karte: Mausrad zoomt (1x bis 8x), Ziehen oder Pfeile verschieben den Ausschnitt, C / Pos1 zentriert auf dich", "codes": ["KEY_C", "KEY_HOME", "KEY_LEFT", "KEY_RIGHT", "KEY_UP", "KEY_DOWN"]},
 	{"keys": "G", "group": "unterwegs", "caps": ["G"], "text": "In der Karte: zwischen Inselkarte und Weltkarte (besuchte Inseln mit Umriss, unbesuchte Felder leer) wechseln", "codes": ["KEY_G"]},
 	{"keys": "N", "group": "system", "caps": ["N"], "text": "Ton an / aus (bei einer Abstimmung: Nein)", "codes": ["KEY_N"]},
-	{"keys": "J", "group": "system", "caps": ["J"], "text": "Bei einer Weltregie-Abstimmung: Ja", "codes": ["KEY_J"]},
+	{"keys": "J", "group": "system", "caps": ["J"], "text": "Wissensbuch: Erkenntnisse, Stufe und was als naechstes frei wird (bei einer Weltregie-Abstimmung: Ja)", "codes": ["KEY_J"]},
 	{"keys": "F1", "group": "system", "caps": ["F1"], "text": "Diese Tafel: Reiter oben anklicken, im Suchfeld nach einem Wort suchen (z. B. Pony, Boot, Wand)", "codes": ["KEY_F1"]},
 	{"keys": "F3", "group": "system", "caps": ["F3"], "text": "Debug-Menue (im Hub: Antraege an alle)", "codes": ["KEY_F3"]},
 	{"keys": "F5", "group": "system", "caps": ["F5"], "text": "Speichern", "codes": ["KEY_F5"]},
@@ -68,6 +68,16 @@ const SCREEN := [
 
 ## "match": fester Textteil der Meldung (ohne Platzhalter), "text": was sie bedeutet.
 const MESSAGES := [
+	{"match": "Aufprall im flachen Wasser", "text": "Sprung aus 3 m oder mehr in Wasser, das flacher als 1,2 m ist, tut weh (1 Herz, ab 6 m 2). In tiefes Wasser nicht."},
+	{"match": "Zu steil fuer ein Feld", "text": "Ein Feld braucht Boden mit hoechstens 20 Grad Hang."},
+	{"match": "Die Windmuehle braucht einen Huegel", "text": "Baue sie dort, wo der Boden deutlich hoeher liegt als ringsum."},
+	{"match": "Die Wassermuehle braucht einen Fluss", "text": "Sie gehoert an fliessendes Wasser (hoechstens 4 m)."},
+	{"match": "Die Muehle steht", "text": "Die Windmuehle mahlt erst ab Windstaerke 0,45; die Wassermuehle nicht bei Frost oder ohne fliessendes Wasser."},
+	{"match": "Der Backofen ist kalt", "text": "Mach in hoechstens 3 m ein Feuer an (Lagerfeuer oder Kamin)."},
+	{"match": "Kein Saatgut", "text": "Saatgut faellt ab Wissensstufe 1 beim Ernten von Faser ab."},
+	{"match": "Im Winter waechst nichts", "text": "Das Korn ruht im Winter; ernte vor dem Winter Vorraete."},
+	{"match": "fehlt: Stufe", "text": "Das Rezept braucht eine hoehere Erkenntnisstufe; J zeigt den Fortschritt."},
+	{"match": "Wissen: Stufe", "text": "Du hast genug Erkenntnisse fuer eine neue Stufe; J zeigt, was jetzt frei ist."},
 	{"match": "Speichern fehlgeschlagen - du bleibst", "text": "Die Spielstanddatei laesst sich nicht schreiben; das Spiel laeuft weiter, pruefe Platz und Rechte."},
 	{"match": "Menue kommt nach dem Kochen", "text": "Das Pause-Menue wartet, bis der Eintopf fertig ist."},
 	{"match": "braucht Waende darunter", "text": "Eine Decke ruht nur auf Waenden: erst Waende bauen, dann die Decke."},

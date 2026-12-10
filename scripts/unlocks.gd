@@ -5,6 +5,7 @@ extends RefCounted
 ##   {"art": &"start"}                       immer frei (leeres {} gilt ebenso)
 ##   {"art": &"werkbank"}                    frei, solange eine Werkbank im Umkreis WORKBENCH_R steht
 ##   {"art": &"fundstueck", "id": ...}       T36: frei, wenn ctx["funde"] die ID enthaelt (dauerhaft, ortsunabhaengig); ohne `funde` im Kontext gesperrt
+##   {"art": &"wissen", "stufe": n}          T382: frei ab Erkenntnisstufe n (ctx["wissen"]; ohne Angabe 0)
 ##   {"art": &"trophaee"}                    T166: immer frei (es kostet nur Beute); eigene Gruppe "Trophaeen" im Baumodus
 ##   alles andere / unbekannte Art           gesperrt (Grund = die Bedingung als Text)
 ## Kontext: {"pos": Vector3 (Bezugspunkt, i. d. R. der Spieler), "pieces": Array (Builder.pieces), "funde": Dictionary (optional)}
@@ -27,6 +28,11 @@ static func check(r: Dictionary, ctx: Dictionary) -> Dictionary:
 			if workbench_near(ctx):
 				return {"ok": true, "reason": ""}
 			return {"ok": false, "reason": "Werkbank noetig"}
+		&"wissen":
+			var need := int(u.get("stufe", 1))
+			if int(ctx.get("wissen", 0)) >= need:
+				return {"ok": true, "reason": ""}
+			return {"ok": false, "reason": "fehlt: Stufe %d (Wissen)" % need}
 		&"fundstueck":
 			var funde: Dictionary = ctx.get("funde", {})
 			var fid := StringName(u.get("id", &""))
@@ -39,6 +45,7 @@ static func check(r: Dictionary, ctx: Dictionary) -> Dictionary:
 ## Stufe eines Rezepts im Tech-Tree (T37): 0 start, 1 Werkbank, 2/3 je Fundstueck (`stage` in data/funde.gd), STAGE_OTHER sonst.
 const STAGE_OTHER := 9
 const STAGE_TROPHY := 8   ## T166
+const STAGE_KNOWLEDGE := 7   ## T382
 
 static func stage(r: Dictionary) -> int:
 	var u: Variant = r.get("unlock", {})
@@ -53,6 +60,8 @@ static func stage(r: Dictionary) -> int:
 			return 1
 		&"trophaee":
 			return STAGE_TROPHY
+		&"wissen":
+			return STAGE_KNOWLEDGE
 		&"fundstueck":
 			return int(Funde.find(StringName(u.get("id", &""))).get("stage", STAGE_OTHER))
 	return STAGE_OTHER
@@ -68,6 +77,8 @@ static func stage_title(stage_no: int) -> String:
 			return "Weitere"
 		STAGE_TROPHY:
 			return "Trophaeen"
+		STAGE_KNOWLEDGE:
+			return "Wissen"
 	for f: Dictionary in Funde.ALL:
 		if int(f.get("stage", -1)) == stage_no:
 			return "Stufe %d - %s" % [stage_no, f["name"]]

@@ -43,6 +43,7 @@ var player: Node3D
 var gathering: Gathering   ## optional (T54-Nachtrag): damit das naechste Ziel unter dem Kreuz gewinnt
 ## Gefundene Fundstuecke (T36): dasselbe Dictionary wie Pois.funde, vom World gesetzt. Fuer Unlocks.
 var funde := {}
+var knowledge: Knowledge   ## T382: Erkenntnisstufe fuer Unlocks (null: Stufe 0)
 ## UI offen: E schaltet keine Tuer.
 var blocked := false
 ## Tests/Render koennen die Tuer-Animation selbst mit advance_doors() steuern.
@@ -898,6 +899,14 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 		refund = Recipes.find(old["id"])["cost"]
 	plan["pos"] = s["pos"]
 	plan["rot"] = s["rot"]
+	if r.has("site"):   # T383: Feld nicht am Steilhang, Muehle nur auf Huegel bzw. am Fluss
+		var bad := Farm.site_problem(r["site"], s["pos"], terrain)
+		if bad != "":
+			plan["message"] = bad
+			return plan
+		if r["site"] == &"field" and terrain != null:
+			s["pos"] = Vector3(s["pos"].x, maxf(s["pos"].y, Farm.field_height(s["pos"], terrain)), s["pos"].z)
+			plan["pos"] = s["pos"]
 	if s.get("no_wall", false):
 		plan["message"] = "%s braucht eine Wand" % r["name"]
 		return plan
@@ -974,7 +983,7 @@ func unlock_ctx(aim: Vector3 = Vector3.ZERO) -> Dictionary:
 	var ppos := aim
 	if player != null:
 		ppos = player.global_position if player.is_inside_tree() else player.position
-	return {"pos": ppos, "pieces": pieces, "funde": funde}
+	return {"pos": ppos, "pieces": pieces, "funde": funde, "wissen": knowledge.level() if knowledge != null else 0}
 
 ## Vorhandenes Modul, das `r` ersetzen soll (Art aus `replaces`), unter dem Zielpunkt.
 func _find_replaceable(r: Dictionary, aim: Vector3) -> Dictionary:

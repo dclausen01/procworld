@@ -325,6 +325,12 @@ func _spawn_player() -> void:
 	cold.banner = finds
 	cold.hearts_bar = ui._hearts
 	add_child(cold)
+	knowledge = Knowledge.new()   # T382: Erkenntnisse (J)
+	knowledge.world = self
+	add_child(knowledge)
+	builder.knowledge = knowledge
+	if not pending_save.is_empty():
+		knowledge.restore(pending_save.get("wissen", []))   # Spielstand von vor T382: 0
 	cheat = CheatSheet.new()   # T157: Spickzettel (F1)
 	cheat.ui = ui
 	add_child(cheat)
@@ -1002,6 +1008,16 @@ func _setup_summit() -> void:
 	water_skin.cooking = cooking
 	ui.cooking = cooking   # T373
 	add_child(cooking)
+	farm = Farm.new()   # T383: Feld, Muehle, Backofen
+	farm.builder = builder
+	farm.inventory = inventory
+	farm.player = player
+	farm.weather = weather
+	farm.tod = time_of_day
+	farm.notice.connect(_toast)
+	builder.piece_taken.connect(farm.on_taken)
+	gathering.harvested.connect(_seed_drop)
+	add_child(farm)
 	summit.picked.connect(func():
 		_toast("Ein Fernrohr! Taste R haelt es vors Auge.")
 		finds.announce("fernrohr", "Fernrohr gefunden"))
@@ -1043,7 +1059,7 @@ func _setup_summit() -> void:
 	seat.builder = builder
 	seat.notice.connect(_toast)
 	add_child(seat)
-	for f in [seat.offers, pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, waystone.offers, water_skin.offers, cooking.offers, _aim_offers]:
+	for f in [seat.offers, pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, waystone.offers, water_skin.offers, cooking.offers, farm.offers, _aim_offers]:
 		interact.add_provider(f)
 	interact.add_info(water_skin.sea_hint)   # T370: am Meer sagen, warum es hier kein Wasser gibt
 	for n in [pony_interact, boats, glider, loot, pois, summit, windstone, waystone, water_skin, gathering, builder]:
@@ -1277,6 +1293,11 @@ func _on_strike(dmg: int) -> void:
 		gathering.strike_harvest(o, d)
 
 ## T218: Sturz ab 10 m - Viertel abziehen (Flash ueber hit_taken wie beim Gegnertreffer), Hinweis mit der Hoehe.
+## T383: ab Wissensstufe 1 faellt beim Ernten von Faser Saatgut mit ab.
+func _seed_drop(_id: int, kind: StringName, amount: int, _pos: Vector3) -> void:
+	if kind == &"fiber" and amount > 0 and knowledge != null and knowledge.level() >= 1:
+		inventory.add(&"seed", 1)
+
 func _on_fall_damage(q: int, h: float) -> void:
 	if vitals.damage(q):
 		_toast("Harter Sturz (%.0f m)" % h)
@@ -1296,6 +1317,8 @@ func save_dict() -> Dictionary:
 	if vitals != null:
 		d["heal"] = vitals.to_dict()   # T191: laufender Eintopf (Wasser, Leder, Lehm, Roestflachs, Eintopf stehen im Inventar)
 	d["gegner_alt"] = gegner_alt   # T358
+	if knowledge != null:
+		d["wissen"] = knowledge.to_list()   # T382
 	return d
 
 ## T358: Segmente mit der alten Gegnerdichte. Neue Welt: keine. Spielstand von vor T358 (ohne Feld): die Heimat und alle schon bekannten Archipele;
@@ -1413,7 +1436,9 @@ var segments: Segments   ## T174
 var seg_seed := 0        ## T174: Seed des geladenen Segments (Heimat: config.world_seed)
 var gegner_alt: Array = []   ## T358: Segmentschluessel mit der Gegnerdichte von vor T358 (steht im Spielstand)
 var _lake_mat: ShaderMaterial
+var knowledge: Knowledge   ## T382
 var dive_fx: DiveFx   ## T394
+var farm: Farm   ## T383
 var _seg_boat := {}      ## T174: Boot, in dem der Spieler beim Wechsel sitzt (faehrt mit)
 var _seg_note_t := 0.0
 var seg_poll_ms := 0.0   ## T174 Etappe 2: Zeit des Segmentcodes im letzten Bild (Silhouetten, Vorbau, Wechsel) - Pruefstand

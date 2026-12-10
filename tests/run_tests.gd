@@ -2700,7 +2700,7 @@ func _test_quest_end_to_end() -> void:
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 50, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())   # T166: 31 + 5 Trophaeen-Module; T180: + 5 Steinteile; T187: Heimkehr-Stein; T190: + 6 (Steinmetz, Brunnenbauer); T353: Lagerfeuer, Topf
+	_expect(Recipes.list().size() == 53, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())   # T383: + 3 (Feld, Windmuehle, Backofen); T166: 31 + 5 Trophaeen-Module; T180: + 5 Steinteile; T187: Heimkehr-Stein; T190: + 6 (Steinmetz, Brunnenbauer); T353: Lagerfeuer, Topf
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -4512,11 +4512,11 @@ func _test_techtree_input() -> void:
 	await _settle(2)
 	_expect(b.selected == &"towerwall" and b.active and not ui.panel_open, "T37: Klick auf die Karte: gewaehlt %s, offen %s" % [b.selected, ui.panel_open])
 	# --- T195: fehlende Plaene ausgeblendet (Verwitterter Plan gefunden, Werkzeugkiste/Zimmermannsplan/Karte fehlen): keine Zeile, keine Gruppe
-	ui.hide_missing_plans = true
+	ui.hide_missing_plans = true   # T383: Stage_7 (Wissen) ist kein Plan und bleibt sichtbar
 	ui.open_panel()
 	await _settle(2)
 	var cols195 := ui._rows_box.get_children().map(func(c): return str(c.name))
-	_expect(cols195 == ["Stage_0", "Stage_1", "Stage_2", "Stage_8"] and ui._panel.find_child("Row_timberwall", true, false) == null and ui._panel.find_child("Row_stairs", true, false) == null, "T195: Spalten ohne fehlende Plaene %s" % str(cols195))
+	_expect(cols195 == ["Stage_0", "Stage_1", "Stage_2", "Stage_7", "Stage_8"] and ui._panel.find_child("Row_timberwall", true, false) == null and ui._panel.find_child("Row_stairs", true, false) == null, "T195: Spalten ohne fehlende Plaene %s" % str(cols195))
 	ui.close_panel()
 	ui.queue_free()
 	pois.queue_free()

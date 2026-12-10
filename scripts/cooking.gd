@@ -188,9 +188,12 @@ func advance(dt: float) -> void:
 		return
 	_update_bar(q)
 
+signal cooked   ## T382: ein Eintopf ist fertig
+
 func _finish() -> void:
 	var pot := builder.piece_by_uid(int(active["pot"]))
 	active = {}
+	cooked.emit()
 	_hide_bar()
 	var n := content(pot) + 1
 	set_content(pot, n)
