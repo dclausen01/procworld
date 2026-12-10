@@ -9,7 +9,7 @@ exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"
 flock 9
 out=$(timeout "${RENDER_TIMEOUT:-600}" xvfb-run -a -s "-screen 0 1280x720x24" \
   godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 \
-  --script res://tools/weather_check.gd -- --seed 1337 2>&1)
+  --script res://tools/weather_check.gd -- --seed 1337 "$@" 2>&1)   # "--trocken": Gegenprobe T393
 rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|INFO T46|SCRIPT ERROR|Parse Error"
 printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }   # Issue #10
