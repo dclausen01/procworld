@@ -31,25 +31,47 @@ const SUB := 4                ## Unterteilung einer Gelaendezelle an der Rinne (
 
 var list: Array[Dictionary] = []   ## {lake, points, levels, end, length, cut} - Stuetzpunkte alle STEP m
 var cells := {}                    ## Gitterzelle (j * n + i) -> true: im Netz verfeinern
+var _blocks := {}                  ## grosse Welten: schon gerechnete Hoehenbloecke
 var _falls: Array = []             ## Punkte, an denen die Wasserfaelle das Gelaende brauchen
 var _seg := PackedFloat32Array()   ## je Abschnitt: ax, az, bx, bz, Spiegel a, Spiegel b
 var _buckets := {}                 ## Vector2i -> PackedInt32Array (Abschnitte in Reichweite)
 var _cell := 0.0
 var _n := 0
 
-## Gitterhoehe; grosse Welten: die zuletzt benutzten Kacheln ohne Sperre merken (die Wegsuche fragt Zehntausende Nachbarn ab).
-static func _h(f: HeightField, i: int, j: int, tiles: Dictionary) -> float:
+const BLOCK_BITS := 4   ## grosse Welten: Hoehen in Bloecken zu 16 x 16 Gitterpunkten
+const BLOCK := 1 << BLOCK_BITS
+
+## Gitterhoehe. Grosse Welten rechnen nur die Bloecke, die wirklich gefragt werden: eine ganze Hoehenkachel (65 x 65, rund 8 ms) je beruehrter
+## Stelle kostete 90-160 ms, die Wegsuche braucht davon nur einen schmalen Streifen. Gleiche Werte wie in der Kachel (float32).
+static func _h(f: HeightField, i: int, j: int, blocks: Dictionary) -> float:
 	if not f.lazy:
 		return f.heights[j * f.config.resolution + i]
-	var size := HeightField.LAZY_TILE
-	var ti := mini(i / size, (f.config.resolution - 2) / size)
-	var tj := mini(j / size, (f.config.resolution - 2) / size)
-	var key := (tj << 16) | ti
-	var t: Variant = tiles.get(key)
+	var key := ((j >> BLOCK_BITS) << 16) | (i >> BLOCK_BITS)
+	var t: Variant = blocks.get(key)
 	if t == null:
-		t = f.lazy_tile(Vector2i(ti, tj))
-		tiles[key] = t
-	return (t as PackedFloat32Array)[(j - tj * size) * (size + 1) + (i - ti * size)]
+		var fresh := PackedFloat32Array()
+		fresh.resize(BLOCK * BLOCK)
+		var i0 := (i >> BLOCK_BITS) << BLOCK_BITS
+		var j0 := (j >> BLOCK_BITS) << BLOCK_BITS
+		for b in BLOCK:
+			for a in BLOCK:
+				fresh[(b << BLOCK_BITS) | a] = f._lazy_sample(i0 + a, j0 + b)
+		blocks[key] = fresh
+		t = fresh
+	return (t as PackedFloat32Array)[((j & (BLOCK - 1)) << BLOCK_BITS) | (i & (BLOCK - 1))]
+
+## Wie HeightField.base_height_at, in grossen Welten aber aus denselben Bloecken (sonst wuerden doch wieder ganze Kacheln gerechnet).
+func _base(f: HeightField, x: float, z: float) -> float:
+	if not f.lazy:
+		return f.base_height_at(x, z)
+	var n := f.config.resolution
+	var fx := x / f.cell + n * 0.5
+	var fz := z / f.cell + n * 0.5
+	var i := clampi(int(floor(fx)), 0, n - 2)
+	var j := clampi(int(floor(fz)), 0, n - 2)
+	var tx := clampf(fx - float(i), 0.0, 1.0)
+	var tz := clampf(fz - float(j), 0.0, 1.0)
+	return lerp(lerp(_h(f, i, j, _blocks), _h(f, i + 1, j, _blocks), tx), lerp(_h(f, i, j + 1, _blocks), _h(f, i + 1, j + 1, _blocks), tx), tz)
 
 static func _push(heap: Array, item: Array) -> void:
 	heap.append(item)
@@ -84,13 +106,12 @@ static func _pop(heap: Array) -> Array:
 		k = a
 	return top
 
-static func derive(f: HeightField) -> Array[Dictionary]:
+static func derive(f: HeightField, tiles: Dictionary = {}) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var lm := f.lake_map
 	if lm == null:
 		return out
 	var used := {}   # Zelle -> Wasserspiegel eines schon vorhandenen Flusses
-	var tiles := {}
 	var order := range(lm.lakes.size())
 	var ids: Array = Array(order)
 	ids.sort_custom(func(a: int, b: int) -> bool: return lm.lakes[a]["level"] > lm.lakes[b]["level"] or (lm.lakes[a]["level"] == lm.lakes[b]["level"] and a < b))
@@ -188,13 +209,11 @@ static func _trace(f: HeightField, id: int, used: Dictionary, tiles: Dictionary)
 
 ## Fluesse eines Hoehenfelds (braucht die Seen). `avoid`: Punkte (x, z), die kein Fluss streifen darf. null: keiner.
 static func build(f: HeightField, avoid: Array) -> Rivers:
-	if f.lazy:
-		_prefetch(f)
-	var raw := derive(f)
+	var net := Rivers.new()
+	var raw := derive(f, net._blocks)
 	raw.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["length"] > b["length"] or (a["length"] == b["length"] and a["lake"] < b["lake"]))
 	var keep_off: Array = avoid.duplicate()
 	keep_off.append(f.find_spawn())
-	var net := Rivers.new()
 	# Zufluss und Oberkante der Wasserfaelle (T351/T365) liegen auf dem Gelaende: dort wird nichts ausgehoben
 	for fall: Dictionary in f.lake_map.falls:
 		net._falls.append(fall["edge"])
@@ -214,22 +233,6 @@ static func build(f: HeightField, avoid: Array) -> Rivers:
 			if r["end"] != &"river" and net._add(f, r, keep_off):
 				break
 	return net if not net.list.is_empty() else null
-
-## Grosse Welten: die Hoehenkacheln um die Seen auf allen Kernen vorrechnen (die Wegsuche braucht sie ohnehin; lazy_tile ist threadsicher).
-static func _prefetch(f: HeightField) -> void:
-	var size := HeightField.LAZY_TILE
-	var n := f.config.resolution
-	var last := (n - 2) / size
-	var want := {}
-	for lake: Dictionary in f.lake_map.lakes:
-		for c: int in lake["cells"]:
-			for d: Vector2i in [Vector2i(0, 0), Vector2i(-12, -12), Vector2i(12, -12), Vector2i(-12, 12), Vector2i(12, 12)]:   # 12 Zellen = 44 m ringsum
-				want[Vector2i(clampi((c % n + d.x) / size, 0, last), clampi((c / n + d.y) / size, 0, last))] = true
-	var keys := want.keys()
-	if keys.is_empty():
-		return
-	var group := WorkerThreadPool.add_group_task(func(i: int) -> void: f.lazy_tile(keys[i]), keys.size(), -1, true, "Flusskacheln")
-	WorkerThreadPool.wait_for_group_task_completion(group)
 
 ## Weg glaetten, Wasserspiegel legen, pruefen, uebernehmen.
 func _add(f: HeightField, r: Dictionary, keep_off: Array) -> bool:
@@ -276,7 +279,7 @@ func _add(f: HeightField, r: Dictionary, keep_off: Array) -> bool:
 		if not in_source:
 			var tang := (pts[mini(k + 1, pts.size() - 1)] - pts[maxi(k - 1, 0)]).normalized()
 			var side := Vector2(-tang.y, tang.x) * (WET_HALF + 0.4)
-			var ground := minf(f.base_height_at(p.x, p.y), minf(f.base_height_at(p.x + side.x, p.y + side.y), f.base_height_at(p.x - side.x, p.y - side.y)))
+			var ground := minf(_base(f, p.x, p.y), minf(_base(f, p.x + side.x, p.y + side.y), _base(f, p.x - side.x, p.y - side.y)))
 			w = minf(w, ground - BELOW)
 		w = maxf(w, end_level)
 		# auf den letzten Metern gleichmaessig zum Zielspiegel (keine Kante an der Muendung); s ist hier die Gesamtlaenge
@@ -286,7 +289,7 @@ func _add(f: HeightField, r: Dictionary, keep_off: Array) -> bool:
 	for k in pts.size():
 		var p := pts[k]
 		if f.lake_id_at(p.x, p.y) < 0:
-			cut = maxf(cut, f.base_height_at(p.x, p.y) - levels[k])
+			cut = maxf(cut, _base(f, p.x, p.y) - levels[k])
 	if cut > CUT_LIMIT:
 		return false
 	if _too_steep(f, pts, levels):
@@ -310,7 +313,7 @@ func _too_steep(f: HeightField, pts: PackedVector2Array, levels: PackedFloat32Ar
 		var before := (pts[k] - pts[maxi(k - 3, 0)]).normalized()
 		if before.dot((pts[mini(k + 3, last_k)] - pts[k]).normalized()) > 0.999:
 			continue   # schnurgerade Strecke (unter 2,5 Grad Richtungswechsel): ebenso
-		if f.base_height_at(pts[k].x, pts[k].y) <= levels[k] + 0.05 or f.lake_id_at(pts[k].x, pts[k].y) >= 0:
+		if _base(f, pts[k].x, pts[k].y) <= levels[k] + 0.05 or f.lake_id_at(pts[k].x, pts[k].y) >= 0:
 			continue
 		var tang := (pts[k + 1] - pts[k - 1]).normalized()
 		for sg: float in [-1.0, 1.0]:
@@ -318,7 +321,7 @@ func _too_steep(f: HeightField, pts: PackedVector2Array, levels: PackedFloat32Ar
 			var last := INF
 			for q in 8:   # vom Wasserrand 1,75 m nach aussen
 				var at := pts[k] + side * (WET_HALF + q * 0.25)
-				var base := f.base_height_at(at.x, at.y)
+				var base := _base(f, at.x, at.y)
 				var h := probe.carve(at.x, at.y, base)
 				if h < base - 0.01 and h - last > 0.25:
 					return true
@@ -416,7 +419,7 @@ func mesh_node(f: HeightField) -> Node3D:
 			var tang := (pts[mini(m + 1, pts.size() - 1)] - pts[maxi(m - 1, 0)]).normalized()
 			var side := Vector2(-tang.y, tang.x) * (WET_HALF + 0.2)
 			# unter einer stehenden Wasserflaeche gleicher Hoehe wird nichts gezeichnet (sonst flimmern beide)
-			var ok := not (f.base_height_at(p.x, p.y) < levels[m] - 0.15 and f.standing_water_at(p.x, p.y) >= levels[m] - 0.03)
+			var ok := not (_base(f, p.x, p.y) < levels[m] - 0.15 and f.standing_water_at(p.x, p.y) >= levels[m] - 0.03)
 			var base := verts.size()
 			for c in COLS:
 				var q := p + side * (2.0 * c / (COLS - 1) - 1.0)
