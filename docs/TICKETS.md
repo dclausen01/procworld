@@ -27487,3 +27487,44 @@ mit dem Pause-Menue nichts zu tun; sie ist bei der Abnahme von T350 gruen gewese
 
 **Abnahme:** `tools/start_screen_check.sh` gruen; Gegenprobe mit absichtlich falschem Fokus rot;
 `tools/pause_menu_check.sh` bleibt gruen; `tools/test.sh` gruen.
+
+
+## T393 erledigt (10.12.2026, Release 2947)
+
+**Abnahme durch Hermes:** `weather_check` alle Zeilen gruen — Regen im Bild **1,77 %** (Soll > 0,2),
+Schnee **0,31 %** (Soll > 0,1), klar 0,02 %; Regen dunkelt das Gelaende auf **91,8 %** (Soll >= 2 %
+dunkler); Fernkontrast **0,0193 gegen 0,1060** (Regen nimmt der Ferne den Kontrast); Sichtweite
+260 < 360 < 700 m; Bildzeit Regen **−18,2 %**, Schnee **−15,5 %** gegen klar (llvmpipe).
+`precip_water_check` und `tools/test.sh` gruen. Die drei vorher dauerhaft roten Zeilen sind damit
+sinnvolle Waechter statt Fallen.
+
+## T385 erledigt (10.12.2026, Release 2947)
+
+**Abnahme durch Hermes:** `FIRE-ANIM OK`, `CAMPFIRE-CHECK OK`, `RESULT fails=0`, `tools/test.sh` gruen.
+- Lagerfeuer und Kamin: **5 von 5** Bildern in 5 s verschiedene Form, gleiche Zeit = gleiche Form
+  (0,00 % Abweichung), Flaeche **30,9 %** zwischen zwei Bildern (>= 3 % gefordert).
+- Licht flackert: Mittel **1,60**, Streuung **7,1 %** (Soll 6–12 %), Bereich 1,38–1,82 (vorher 0 %).
+- Wind: **0,00°** bei Windstille, **10,50°** bei Wind 1,0 — Spitze wandert im Bild 640 → 664 px.
+- Erloeschen: in den letzten 20 % Brennzeit Faktor **0,57**, Bildhoehe 165 → 90 px, Flaeche
+  9886 → 2964; aus = sichtbar false, Licht 0,00, **0** bewegte Pixel.
+- Kosten **28,6 µs** je Feuer und Bild (Grenze 333 µs).
+
+**Verfahrensfehler von Hermes (festgehalten):** Der Merge von T385 lag schon auf `master`, als
+Release **2947** gebaut wurde — die Pruefung lief erst danach und wurde gruen. Der Build enthielt
+T385 also **vor** der Abnahme. Kein Schaden, aber die Reihenfolge war falsch: erst messen, dann
+mergen, dann Release. Ab jetzt: Merge erst nach gruener Abnahme, auch wenn es Zeit kostet.
+
+## T396 — Feuer-Optik (Vorschlag, noch nicht beauftragt) (10.12.2026)
+
+Befund aus dem Bild `docs/bilder/t385/t385_lagerfeuer_a.png` (Standbild der Animation): Die
+**Bewegung** ist da (30,9 % Flaechenaenderung, Flackern 7,1 %, Windneigung 10,5°), die **Form**
+wirkt aber noch wie ein Platzhalter — leuchtender gelber Wuerfel als Basis, flache Dreieckszungen,
+harter Uebergang Gelb→Orange, kein Glutkern, keine Glut/Abtrag am Holz, kaum Licht auf dem Boden
+davor. Dennis hat nur „minimal Bewegung und Formaenderung" verlangt; die Optik selbst ist eine
+eigene Entscheidung.
+
+**Vorschlag, falls gewuenscht:** Glutkern hell (fast weiss) unten, Aussenkanten rot statt orange,
+Holz mit Glutspuren und Russsaum, 2–3 Funken (nur wenn Feuer nah), Lichtkegel auf dem Boden
+deutlicher (Boden vor dem Feuer messbar heller, >= 8 %). Abnahme im Bild: vertikaler Farbverlauf
+weiss → gelb → orange → rot messbar (drei Baender, je >= 8 % Unterschied), Bodenhelligkeit,
+Funkenzahl. **Bewusst nicht beauftragt** — erst Dennis' Auge.
