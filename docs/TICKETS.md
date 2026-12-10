@@ -27552,3 +27552,33 @@ Alle selbst gemessen, jeweils `tools/test.sh` gruen am Kombistand, Gegenprobe am
 2. Neue Skripte mit `class_name` brauchen vor der Abnahme `godot --headless --path . --import`, sonst "Identifier not declared" (kam bei T394 vor).
 3. Reihenfolge strikt: messen -> mergen -> Release. Bei T385 lag der Merge vor der Abnahme im Build.
 
+
+
+## T398 — Gras bei 22 Uhr zu hell gegen den Untergrund (11.12.2026)
+
+**Befund beim Nachfahren von `grass_night_check` (Stand 2952, Release nach T304):**
+`CHECK Nacht 22:00: Halm/Untergrund <= 1,18 an allen 20 Punkten FAIL 5.952`
+(`tools/grass_night_check.gd:445`). Um **20:15** ist derselbe Punkt mit **0,901** gruen, die
+Grenzfall-Zeile zeigt den alten Shader bei 22 Uhr mit 20,143. Alles andere im Lauf ist gruen:
+hellster Halm 0,007, 0 Halmpixel > 0,55, Mittag 0,00 Stufen gegen die T348-Referenz, Mittag 34,1 %
+anders als der alte Stand, Daemmerung ohne Sprung (0,023 / 0,016), Winter 1,000, Schnee nachts
+0,514 gegen 0,524. **Nur die 22-Uhr-Verhaeltniszeile reisst.**
+
+**Verdacht (zu pruefen, nicht behauptet):** Zwischen 20:15 und 22:00 kommt der **Mond** hoch; die
+Halme nehmen Licht anders an als der Boden (`light()` im Shader, `blade_scatter`). Die Daempfung
+greift (Halm absolut 0,007 bei 20:15), aber **relativ zum Untergrund** werden die Halme bei
+Mondlicht zu hell. Denkbar auch, dass der Untergrund in diesen 20 Punkten dunkler geworden ist
+(Nachtwerte des Gelaendes nach T389/Nebel) — dann misst die Zeile einen anderen Bezug als beim Bau.
+
+**Soll:**
+1. **Erst messen, was sich aendert:** Verhaeltnis bei 20:15, 21:00, 22:00 je Punkt; getrennt
+   Halmwert und Untergrundwert, nicht nur den Quotienten. Damit steht fest, ob die Halme heller
+   oder der Boden dunkler wurde.
+2. **Dann entscheiden:** Steigen die Halme mit dem Mond, gehoert die Mondhelligkeit ins Verhaeltnis
+   (Daempfung fuer Mondlicht, Ziel: Verhaeltnis <= 1,18 auch bei Vollmond). Wird nur der Boden
+   dunkler, ist die Zeile zu starr und der Bezug muss die **Tageshelligkeit des Untergrunds** sein.
+3. **Nicht die Schwelle aufweichen**, bevor die Ursache steht.
+
+**Abnahme:** `tools/grass_night_check.sh` gruen bei 20:15 **und** 22:00 (Vollmond und Neumond, je
+20 Punkte), Mondphasen-Abhaengigkeit im Ticket dokumentiert (alt/neu), Mittag- und Daemmerungszeilen
+unveraendert gruen, `tools/test.sh` gruen, Bildzeit **<= +2 %**, Gegenprobe am Stand 2952 rot.
