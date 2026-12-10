@@ -13,6 +13,10 @@ godot --headless --path . --import >/dev/null 2>&1 || true
 work="$(mktemp -d)"
 data="$work/data"
 mkdir -p "$data" "$work/solo"
+# T395: eigenes user:// je Lauf. Sonst bietet "Weiterspielen" einen zufaellig auf der Maschine liegenden user://savegame.json an
+# (zu Recht), und die Zeile "ohne Spielstand" ist rot, obwohl die Anzeige stimmt.
+export XDG_DATA_HOME="$work/xdg"
+mkdir -p "$XDG_DATA_HOME"
 python3 - "$SRV" "$data" <<'PY'
 import json, sys
 from pathlib import Path
