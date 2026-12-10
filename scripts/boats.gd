@@ -239,6 +239,11 @@ func has_sail(uid: int) -> bool:
 	return sails.has(uid)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == COURSE_KEY and player != null and player.riding >= 0 \
+			and not player.ui_blocked:
+		if course_key():   # T376: am Steuer haelt P den Kurs (Autopilot auf hoher See)
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T and player != null and player.riding >= 0 \
 			and not player.ui_blocked:
 		if autopilot_key():   # T229: am Steuer startet T den Autopiloten (statt des Chats)
@@ -259,7 +264,13 @@ func offers() -> Array:
 	if player == null:
 		return []
 	if player.riding >= 0:
-		return [{"text": "Aussteigen", "key": &"e", "force": true, "act": interact}, {"text": "Aussteigen", "key": &"shift_e", "force": true, "act": interact}]
+		var ap := ""   # T376: Hinweis auf den Autopiloten (Taste P), solange er etwas bewirken kann
+		var bb := by_uid(player.riding)
+		if course_active():
+			ap = "   -   P: Autopilot an/aus (an)"
+		elif not bb.is_empty() and open_sea(bb["pos"].x, bb["pos"].z):
+			ap = "   -   P: Autopilot an/aus"
+		return [{"text": "Aussteigen" + ap, "key": &"e", "force": true, "act": interact}, {"text": "Aussteigen", "key": &"shift_e", "force": true, "act": interact}]
 	if player.gliding or player.riding_pony >= 0:
 		return []
 	var out := []
@@ -387,7 +398,46 @@ func _sail(parent: Node3D) -> void:
 const MAST_ALPHA := 0.35
 var _mast_faded := -1   ## uid des Boots mit halbtransparentem Mast (-1 = keins)
 
+## T376: Anzeige: Symbol, Peilung und Kurslinie (Strich = Kurs relativ zur Blickrichtung) oben in der Mitte, solange der Kurs gehalten wird.
+var _course_box: Control
+
+func setup_hud(hud: CanvasLayer) -> void:
+	_course_box = Control.new()
+	_course_box.name = "CourseHud"
+	_course_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_course_box.size = Vector2(240.0, 44.0)
+	_course_box.anchor_left = 0.5
+	_course_box.anchor_right = 0.5
+	_course_box.offset_left = -120.0
+	_course_box.offset_right = 120.0
+	_course_box.offset_top = 96.0
+	_course_box.offset_bottom = 140.0
+	_course_box.visible = false
+	_course_box.draw.connect(_draw_course)
+	hud.add_child(_course_box)
+
+func _draw_course() -> void:
+	var c := _course_box
+	var f := ThemeDB.fallback_font
+	c.draw_rect(Rect2(Vector2.ZERO, c.size), Color(0, 0, 0, 0.45))
+	c.draw_string(f, Vector2(8.0, 18.0), "\u25B2 Autopilot - Kurs %03d" % course_bearing(), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 16, Color(1.0, 0.95, 0.80))
+	c.draw_line(Vector2(10.0, 34.0), Vector2(230.0, 34.0), Color(1, 1, 1, 0.5), 2.0)
+	var dir: Vector2 = course.get("dir", Vector2.UP)
+	var yaw := float(player.get("yaw")) if player != null else 0.0
+	var fw := Vector2(-sin(yaw), -cos(yaw))
+	var rt := Vector2(cos(yaw), -sin(yaw))
+	var diff := atan2(dir.dot(rt), dir.dot(fw))
+	var x := 120.0 + clampf(diff / (PI * 0.5), -1.0, 1.0) * 100.0
+	c.draw_line(Vector2(x, 26.0), Vector2(x, 42.0), Color(1.0, 0.85, 0.25), 3.0)
+	c.draw_line(Vector2(120.0, 30.0), Vector2(120.0, 38.0), Color(1, 1, 1, 0.9), 1.0)
+
 func _process(_delta: float) -> void:
+	if _course_box != null:
+		_course_box.visible = course_active()
+		if _course_box.visible:
+			_course_box.queue_redraw()
+	if course_active() and (player == null or player.riding < 0 or int(course["uid"]) != player.riding):
+		course_off("Boot verlassen")
 	update_mast()
 
 func update_mast() -> void:
@@ -461,7 +511,104 @@ var auto_runs := 0             ## Zahl der begonnenen Zielfahrten (Pruefstand)
 var auto_last_ij := Vector2i(99, 99)
 
 func auto_active() -> bool:
-	return not auto.is_empty()
+	return not auto.is_empty() or not course.is_empty()
+
+# ---------------------------------------------------------------- T376: Kurshalten auf hoher See (Taste P)
+
+const COURSE_AHEAD := 40.0     ## Land oder Untiefe in dieser Entfernung voraus (Kurslinie) schaltet ab
+const COURSE_STEP := 8.0       ## Abtastabstand auf der Kurslinie
+const COURSE_SHALLOW := 1.0    ## Wassertiefe darunter gilt als Untiefe
+const COURSE_ENEMY_R := 20.0   ## Gegner naeher als das schaltet ab
+const COURSE_KEY := KEY_P
+var course := {}               ## laufender Kurs: {dir: Vector2 (Welt x/z, Laenge 1), uid, q0 (Herzviertel beim Einschalten)}
+var course_runs := 0           ## Zahl der Einschaltungen (Pruefstand)
+var vitals: Vitals
+var creatures: Creatures
+
+func course_active() -> bool:
+	return not course.is_empty()
+
+## Grund, warum der Kurs hier nicht mehr gehalten werden darf ("" = frei). b = das gefahrene Boot.
+func course_violation(b: Dictionary) -> String:
+	var p := Vector2(b["pos"].x, b["pos"].z)
+	var dir: Vector2 = course["dir"]
+	var r := COURSE_STEP
+	while r <= COURSE_AHEAD + 0.01:
+		var q := p + dir * r
+		if not in_water(q.x, q.y):
+			return "Land voraus"
+		if depth_at(q.x, q.y) < COURSE_SHALLOW:
+			return "Untiefe voraus"
+		r += COURSE_STEP
+	if segments != null and segments.enabled:
+		var lim := segments.spacing * 0.5 + Segments.HYST_M
+		var f := p + dir * COURSE_AHEAD
+		if absf(f.x) >= lim or absf(f.y) >= lim:
+			return "Segmentgrenze erreicht"
+	if vitals != null and vitals.quarters < int(course["q0"]):
+		return "Schaden"
+	if creatures != null:
+		for cr in creatures.list:
+			if cr["state"] == &"dead" or cr["state"] == &"hidden":
+				continue
+			var cp: Vector3 = cr["pos"]
+			if Vector2(cp.x - p.x, cp.z - p.y).length() < COURSE_ENEMY_R:
+				return "Gegner in der Naehe"
+	return ""
+
+func course_off(why: String) -> void:
+	if course.is_empty():
+		return
+	course = {}
+	notice.emit("Autopilot aus: " + why)
+
+## P am Steuer: Kurs halten an/aus. true, wenn die Taste verbraucht wurde.
+func course_key() -> bool:
+	if player == null or player.riding < 0:
+		return false
+	if course_active():
+		course_off("Taste")
+		return true
+	var b := by_uid(player.riding)
+	if b.is_empty():
+		return false
+	var from := Vector2(b["pos"].x, b["pos"].z)
+	if not open_sea(from.x, from.y):
+		notice.emit(AUTO_NOT_SEA)
+		return true
+	auto = {}   # eine Zielfahrt (T) wird durch den Kurs abgeloest
+	var yaw_b := float(b["yaw"])
+	var dir := Vector2(-sin(yaw_b), -cos(yaw_b))   # Bug des Bootes (row(): yaw = atan2(-x, -z))
+	course = {"dir": dir, "uid": player.riding, "q0": vitals.quarters if vitals != null else 0}
+	var why := course_violation(b)
+	if why != "":
+		course = {}
+		notice.emit("Kein Autopilot: " + why)
+		return true
+	course_runs += 1
+	notice.emit("Autopilot an: Kurs %03d (P: aus)" % course_bearing())
+	return true
+
+## Peilung des gehaltenen Kurses in Grad (0 = Nord = -z, im Uhrzeigersinn).
+func course_bearing() -> int:
+	if course.is_empty():
+		return 0
+	var d: Vector2 = course["dir"]
+	return int(round(fposmod(rad_to_deg(atan2(d.x, -d.y)), 360.0))) % 360
+
+func _course_wish(uid: int, hand: Vector2, dt: float) -> Vector2:
+	if hand.length() > 0.1:
+		course_off("Hand am Ruder")
+		return Vector2.ZERO
+	var b := by_uid(uid)
+	if b.is_empty() or uid != int(course["uid"]):
+		course = {}
+		return Vector2.ZERO
+	var why := course_violation(b)
+	if why != "":
+		course_off(why)
+		return Vector2.ZERO
+	return course["dir"]
 
 func _cur_ij() -> Vector2i:
 	return segments.cur if segments != null else Vector2i.ZERO
@@ -558,6 +705,7 @@ func autopilot_targets(from: Vector2) -> Array:
 func autopilot_key() -> bool:
 	if player == null or player.riding < 0:
 		return false
+	course = {}   # T376: die Zielfahrt loest einen gehaltenen Kurs ab
 	var b := by_uid(player.riding)
 	if b.is_empty():
 		return false
@@ -590,6 +738,8 @@ func autopilot_off(msg: String) -> void:
 ## Je Bootsschritt (PlayerController._step_boat): Wunschrichtung des Autopiloten (Welt x/z, Laenge = Anteil der vollen Fahrt), ZERO = steht.
 ## `hand` = Eingabe des Spielers (A/D/W/S): uebernimmt sofort.
 func autopilot_wish(uid: int, hand: Vector2, dt: float) -> Vector2:
+	if course_active():
+		return _course_wish(uid, hand, dt)
 	if not auto_active():
 		return Vector2.ZERO
 	if hand.length() > 0.1:

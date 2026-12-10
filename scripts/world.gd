@@ -1126,9 +1126,12 @@ func _build_hud() -> void:
 	boats.setup(terrain)
 	boats.player = player
 	boats.segments = segments   # T229: Autopilot-Ziele
+	boats.vitals = vitals       # T376: Kurs halten schaltet bei Schaden und Gegnern ab
+	boats.creatures = creatures
 	time_lapse = TimeLapse.new()   # T230: Zeitraffer 3x auf offener See (allein)
 	add_child(time_lapse)
 	time_lapse.setup(self, layer)
+	boats.setup_hud(layer)   # T376
 	player.boats = boats
 	builder.boats = boats
 	boats.notice.connect(func(t): ui.flash(t))
