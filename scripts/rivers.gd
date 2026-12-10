@@ -25,11 +25,13 @@ const STEP := 1.5             ## Stuetzpunkte der Mittellinie
 const MIN_LENGTH := 40.0      ## kuerzere Rinnen wirken wie Pfuetzengraeben
 const MAX_RIVERS := 8         ## je Segment, die laengsten
 const AVOID_R := 12.0         ## Abstand zu Ruinen und Startpunkt
+const FALL_R := 7.5           ## Abstand zu Zufluss und Oberkante eines Wasserfalls (REACH + Rinnenbreite)
 const BUCKET := 16.0
 const SUB := 4                ## Unterteilung einer Gelaendezelle an der Rinne (3,7 m -> 0,92 m)
 
 var list: Array[Dictionary] = []   ## {lake, points, levels, end, length, cut} - Stuetzpunkte alle STEP m
 var cells := {}                    ## Gitterzelle (j * n + i) -> true: im Netz verfeinern
+var _falls: Array = []             ## Punkte, an denen die Wasserfaelle das Gelaende brauchen
 var _seg := PackedFloat32Array()   ## je Abschnitt: ax, az, bx, bz, Spiegel a, Spiegel b
 var _buckets := {}                 ## Vector2i -> PackedInt32Array (Abschnitte in Reichweite)
 var _cell := 0.0
@@ -193,6 +195,10 @@ static func build(f: HeightField, avoid: Array) -> Rivers:
 	var keep_off: Array = avoid.duplicate()
 	keep_off.append(f.find_spawn())
 	var net := Rivers.new()
+	# Zufluss und Oberkante der Wasserfaelle (T351/T365) liegen auf dem Gelaende: dort wird nichts ausgehoben
+	for fall: Dictionary in f.lake_map.falls:
+		net._falls.append(fall["edge"])
+		net._falls.append_array(Array(fall.get("inflow", PackedVector2Array())))
 	net._cell = f.cell
 	net._n = f.config.resolution
 	# Erst die Fluesse mit eigenem Ziel (Meer, See), dann Zuflusse: die muessen einen schon angelegten Fluss treffen.
@@ -261,6 +267,9 @@ func _add(f: HeightField, r: Dictionary, keep_off: Array) -> bool:
 		var p := pts[k]
 		for a: Vector2 in keep_off:
 			if p.distance_to(a) < AVOID_R:
+				return false
+		for a: Vector2 in _falls:
+			if p.distance_to(a) < FALL_R:
 				return false
 		if in_source and f.lake_id_at(p.x, p.y) != lake:
 			in_source = false
