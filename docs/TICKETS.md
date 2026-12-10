@@ -27376,6 +27376,10 @@ veraltet, T389 ist nicht die Ursache. **`tools/test.sh` gruen.** Einzige echte A
 **+1,7 %** statt <= +1 % (Median aus 7 Paaren, llvmpipe); als Messrauschen eingeordnet, aber im Ticket
 dokumentiert. Aufnahme in Release 2942.
 
+**Abnahme durch Dennis (10.12.2026, Stand 2942):** "Regen klappt nun super im Wasser, besonders schoen
+mit den Tropfen auf der Wasseroberflaeche!" — die Spritzerringe sind damit ausdruecklich gewuenscht
+und kein Messartefakt.
+
 ## T393 — weather_check-Erwartungen sind veraltet (10.12.2026)
 
 **Befund bei der Abnahme von T389:** `tools/weather_check.gd:173-176` fordert drei Dinge, die auf
