@@ -90,6 +90,8 @@ func _ready() -> void:
 		add_child(Updater.new())   # T252: fragt nur in exportierten Spielen (oder mit PW_UPDATE_URL) einmal nach latest.json
 
 	var cli := cli_args if not cli_args.is_empty() else OS.get_cmdline_user_args()   # cli_args: Tests setzen eigene Argumente je Instanz
+	if skip_cli:
+		cli = PackedStringArray()   # T379: zurueck im Startmenue gilt die Kommandozeile (--seed, --hub) nicht mehr
 	if not cli.has("--render"):
 		var si := cli.find("--seed")
 		var wi := cli.find("--world")   # T88: Voreinstellung (klein, archipel)
@@ -318,6 +320,9 @@ func _spawn_player() -> void:
 	cheat = CheatSheet.new()   # T157: Spickzettel (F1)
 	cheat.ui = ui
 	add_child(cheat)
+	pause_menu = PauseMenu.new()   # T379: Esc
+	pause_menu.world = self
+	add_child(pause_menu)
 	add_to_group(&"pw_world")
 	Graphics.apply(self)   # T235: Preset Hoch/Sparsam
 	guard = DeviceGuard.new()   # T235: Geraeteverlust abfangen
@@ -1453,6 +1458,26 @@ func quit_clean() -> void:
 		await get_tree().process_frame
 		t += 1
 	await link.release()
+
+# ---------------------------------------------------------------- Zurueck ins Startmenue (T379)
+
+var pause_menu: PauseMenu
+var skip_cli := false   ## diese Instanz beginnt immer im Startmenue
+
+## Welt geordnet verlassen (Hub trennen, Sperre freigeben) und durch eine frische Instanz im Startmenue ersetzen. Gespeichert hat der Aufrufer.
+func back_to_menu() -> void:
+	await quit_clean()
+	var tree := get_tree()
+	var parent := get_parent()
+	var nw: Node = load("res://scenes/world.tscn").instantiate()
+	nw.skip_cli = true
+	nw.menu_quit = menu_quit
+	var was_current := tree.current_scene == self
+	parent.remove_child(self)
+	queue_free()
+	parent.add_child(nw)
+	if was_current:
+		tree.current_scene = nw
 
 # ---------------------------------------------------------------- Mehrspieler Stufe 2 (T110)
 

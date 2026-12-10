@@ -40,7 +40,7 @@ const KEYS := [
 	{"keys": "F3", "group": "system", "caps": ["F3"], "text": "Debug-Menue (im Hub: Antraege an alle)", "codes": ["KEY_F3"]},
 	{"keys": "F5", "group": "system", "caps": ["F5"], "text": "Speichern", "codes": ["KEY_F5"]},
 	{"keys": "F12", "group": "system", "caps": ["F12"], "text": "Bildschirmfoto", "codes": ["KEY_F12"]},
-	{"keys": "Esc", "group": "system", "caps": ["Esc"], "text": "Zurueck: schliesst das oberste Fenster, gibt die Maus frei", "codes": ["KEY_ESCAPE"]},
+	{"keys": "Esc", "group": "system", "caps": ["Esc"], "text": "Zurueck: schliesst das oberste Fenster; ist keins offen, oeffnet es das Pause-Menue (Weiterspielen, Speichern, Optionen, Zum Startmenue, Beenden)", "codes": ["KEY_ESCAPE"]},
 ]
 
 const SCREEN := [
@@ -67,6 +67,8 @@ const SCREEN := [
 
 ## "match": fester Textteil der Meldung (ohne Platzhalter), "text": was sie bedeutet.
 const MESSAGES := [
+	{"match": "Speichern fehlgeschlagen - du bleibst", "text": "Die Spielstanddatei laesst sich nicht schreiben; das Spiel laeuft weiter, pruefe Platz und Rechte."},
+	{"match": "Menue kommt nach dem Kochen", "text": "Das Pause-Menue wartet, bis der Eintopf fertig ist."},
 	{"match": "braucht Waende darunter", "text": "Eine Decke ruht nur auf Waenden: erst Waende bauen, dann die Decke."},
 	{"match": "Darunter fehlt die Stuetze", "text": "Unter der Platte stehen keine tragenden Waende."},
 	{"match": "Die Decke darueber verliert ihre Wand", "text": "Wenn du diese Wand entfernst oder verschiebst, haengt die Decke darueber in der Luft."},
