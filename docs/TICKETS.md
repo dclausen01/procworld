@@ -27354,3 +27354,14 @@ geloescht (alte Exporte 2411–2811, T83/T93/T106, `konsolidiert`, `final`, `hot
 Dateien (geprueft per `grep -rl`).
 
 
+
+## T388 erledigt (10.12.2026, noch nicht gepusht)
+
+Boeden bilden eine Ebene je Deck (`scripts/builder.gd`): `_snap_floor` uebernimmt die Hoehe des **Decks** (verbundene Platten gleicher Art und Hoehe, `deck_of`), dessen aelteste Platte die kleinste uid hat
+(`deck_level_for`), wenn die Gelaendehoehe der neuen Platte hoechstens `DECK_TOL = 1,25 m` davon abweicht; darueber bleibt die Stufe. "Beruehren" heisst Kante an Kante, auch **versetzt** (Ziegelmuster, bis 2 m).
+Netze: `bevel_box(size, k, hidden)` laesst Stirnflaeche und Kantenneigung zu Platten derselben Ebene weg (`seam_mask`, nachgefuehrt beim Setzen/Entfernen/Verschieben/Laden). Bauhilfe: `ghost_level`, Statuszeile "... - Ebene 38,50 m" (Oberkante).
+Alte Platten behalten ihre Hoehe (nur `_snap_floor` aendert sich). Pruefung `tools/floor_deck_check.sh`; Bilder `docs/bilder/t388/`.
+Befund-Korrekturen zum Ticket: (1) Eine **gerade** Reihe am Hang ergab schon am Stand 2941 eine Hoehe: die alte Uebernahme galt bei `|aim.y - p.y| <= 3 m` (nicht 0,6 m) und lief nur bei exakter Ausrichtung. Rot war: Platten, die nur mit einem
+Stueck der Kante beruehren (versetzt): 5 Hoehen, 1,00 m Streuung auf 0,5-m-Gefaelle; und die Klippe: 2 m Gelaendesprung wurde am alten Stand eingeebnet (0,00 m). (2) Zwischen Platten derselben Ebene ist im Bild kein Steg messbar
+(ohne Maserung 0,0002 Helligkeit, mit Maserung dominiert die Plankentextur); die Stirnflaechen-Regel wird darum an den Netzen (Sichtstrahlen) gemessen, die Hoehen im Bild (Kette gegen ideales Deck). (3) `tests/run_tests.gd`: der
+Ostnachbar-Test nutzte einen Hang mit 1,5 m Sprung (der alte Stand ebnete ihn ein); er nimmt jetzt die ebene Stelle (`_flat_spot_wide`). (4) `floor_check` (T43) ist schon am Stand 2941 rot (8284 Pixel), unveraendert.

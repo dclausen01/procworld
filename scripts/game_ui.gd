@@ -546,6 +546,8 @@ func _refresh(force: bool) -> void:
 		msg = _flash
 	elif builder.active:
 		msg = "Bauen: %s   (LMB setzt, RMB entfernt, R dreht, B beendet)" % Recipes.find(builder.selected).get("name", "?")
+		if not is_nan(builder.ghost_level):
+			msg += "   -   Ebene %s m" % ("%.2f" % builder.ghost_level).replace(".", ",")   # T388
 	_status.text = msg
 	if _hand_label != null:
 		_hand_label.text = "[Q] Hand: %s" % (hand.current_name() if hand != null else "leer")
