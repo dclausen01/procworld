@@ -11,13 +11,15 @@ const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber", &"wax"]
 const MAT_NAMES := {&"coconut": "Kokosnuss", &"bamboo": "Bambus", &"arrow": "Pfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall",
 	&"waystone_shard": "Heimstein-Splitter", &"shadow_tooth": "Schattenzahn", &"wolf_pelt": "Wolfsfell", &"stone_shard": "Steinsplitter", &"old_coin": "Alte Muenze", &"rock_heart": "Felsenherz",
 	&"water": "Wasser", &"leather": "Leder", &"clay": "Lehm", &"retted_flax": "Roestflachs", &"stew": "Eintopf",
-	&"sulfur": "Schwefel", &"coal": "Kohle", &"gunpowder": "Schiesspulver", &"pot": "Topf"}   # T191, T353
+	&"sulfur": "Schwefel", &"coal": "Kohle", &"gunpowder": "Schiesspulver", &"pot": "Topf",
+	&"seed": "Saatgut", &"grain": "Korn", &"flour": "Mehl", &"bread": "Brot"}   # T191, T353, T383
 ## T76: Zusatzstoffe, im Panel getrennt von Holz/Stein/Faser (nur mit Bestand). T166: dazu die Beute der Gegner.
-const SEASONAL_MATS: Array[StringName] = [&"bamboo", &"resin", &"honey", &"mushroom", &"ice", &"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart", &"leather", &"clay", &"retted_flax", &"sulfur", &"coal", &"gunpowder", &"pot"]   # T191: Erzeugnisse aus Wasser; T353: aus Steinen, Topf
+const SEASONAL_MATS: Array[StringName] = [&"bamboo", &"resin", &"honey", &"mushroom", &"ice", &"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart", &"leather", &"clay", &"retted_flax", &"sulfur", &"coal", &"gunpowder", &"pot", &"seed", &"grain", &"flour", &"bread"]   # T383; T191: Erzeugnisse aus Wasser; T353: aus Steinen, Topf
 const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30), &"wax": Color(0.95, 0.80, 0.30), &"resin": Color(0.85, 0.55, 0.15), &"honey": Color(1.0, 0.72, 0.10), &"mushroom": Color(0.72, 0.45, 0.30), &"ice": Color(0.65, 0.88, 1.0),
 	&"shadow_tooth": Color(0.90, 0.88, 0.80), &"wolf_pelt": Color(0.36, 0.35, 0.42), &"stone_shard": Color(0.55, 0.55, 0.58), &"old_coin": Color(0.90, 0.72, 0.25), &"rock_heart": Color(0.62, 0.24, 0.18),
 	&"water": Color(0.35, 0.62, 0.95), &"leather": Color(0.55, 0.34, 0.18), &"clay": Color(0.70, 0.48, 0.32), &"retted_flax": Color(0.86, 0.78, 0.52), &"stew": Color(0.66, 0.40, 0.22), &"coconut": Color(0.55, 0.40, 0.24), &"bamboo": Color(0.62, 0.70, 0.30),
-	&"sulfur": Color(0.92, 0.86, 0.30), &"coal": Color(0.20, 0.20, 0.22), &"gunpowder": Color(0.38, 0.37, 0.40), &"pot": Color(0.66, 0.42, 0.28)}   # T353
+	&"sulfur": Color(0.92, 0.86, 0.30), &"coal": Color(0.20, 0.20, 0.22), &"gunpowder": Color(0.38, 0.37, 0.40), &"pot": Color(0.66, 0.42, 0.28),
+	&"seed": Color(0.62, 0.52, 0.22), &"grain": Color(0.93, 0.76, 0.22), &"flour": Color(0.95, 0.93, 0.86), &"bread": Color(0.76, 0.50, 0.22)}   # T353, T383
 const COL_MISSING := Color(1.0, 0.38, 0.33)
 const COL_TEXT := Color(0.96, 0.96, 0.94)
 const COL_DIM := Color(0.70, 0.72, 0.74)
@@ -1359,6 +1361,23 @@ class MaterialIcon extends Control:
 					var x := s * (0.3 + 0.13 * k)
 					draw_line(Vector2(x, s * 0.9), Vector2(x + (k - 1.5) * s * 0.06, s * 0.1), col, 2.5)
 				draw_rect(Rect2(s * 0.24, s * 0.5, s * 0.56, s * 0.1), dark)
+			&"seed", &"grain":
+				# T383: Koerner
+				for q: Vector2 in [Vector2(0.35, 0.62), Vector2(0.65, 0.62), Vector2(0.5, 0.35)]:
+					draw_circle(q * s, s * 0.17, col)
+					draw_arc(q * s, s * 0.17, 0, TAU, 14, dark, 1.2)
+			&"flour":
+				# T383: Sack
+				var sack := PackedVector2Array([Vector2(s * 0.38, s * 0.15), Vector2(s * 0.62, s * 0.15), Vector2(s * 0.58, s * 0.3), Vector2(s * 0.82, s * 0.85), Vector2(s * 0.18, s * 0.85), Vector2(s * 0.42, s * 0.3)])
+				draw_colored_polygon(sack, col)
+				draw_polyline(sack + PackedVector2Array([sack[0]]), dark, 1.5)
+			&"bread":
+				# T383: Laib mit Kerben
+				var loaf := PackedVector2Array([Vector2(s * 0.12, s * 0.75), Vector2(s * 0.16, s * 0.48), Vector2(s * 0.34, s * 0.32), Vector2(s * 0.66, s * 0.32), Vector2(s * 0.84, s * 0.48), Vector2(s * 0.88, s * 0.75)])
+				draw_colored_polygon(loaf, col)
+				draw_polyline(loaf + PackedVector2Array([loaf[0]]), dark, 1.5)
+				for k in 3:
+					draw_line(Vector2(s * (0.32 + 0.16 * k), s * 0.42), Vector2(s * (0.4 + 0.16 * k), s * 0.56), dark, 1.5)
 			&"resin", &"honey", &"mushroom", &"ice":
 				# T76: Zusatzstoff als Tropfen/Kristall (Kreis mit Glanzpunkt)
 				draw_circle(Vector2(s * 0.5, s * 0.55), s * 0.34, col)

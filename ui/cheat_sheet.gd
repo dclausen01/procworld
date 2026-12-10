@@ -68,6 +68,14 @@ const SCREEN := [
 
 ## "match": fester Textteil der Meldung (ohne Platzhalter), "text": was sie bedeutet.
 const MESSAGES := [
+	{"match": "Aufprall im flachen Wasser", "text": "Sprung aus 3 m oder mehr in Wasser, das flacher als 1,2 m ist, tut weh (1 Herz, ab 6 m 2). In tiefes Wasser nicht."},
+	{"match": "Zu steil fuer ein Feld", "text": "Ein Feld braucht Boden mit hoechstens 20 Grad Hang."},
+	{"match": "Die Windmuehle braucht einen Huegel", "text": "Baue sie dort, wo der Boden deutlich hoeher liegt als ringsum."},
+	{"match": "Die Wassermuehle braucht einen Fluss", "text": "Sie gehoert an fliessendes Wasser (hoechstens 4 m)."},
+	{"match": "Die Muehle steht", "text": "Die Windmuehle mahlt erst ab Windstaerke 0,45; die Wassermuehle nicht bei Frost oder ohne fliessendes Wasser."},
+	{"match": "Der Backofen ist kalt", "text": "Mach in hoechstens 3 m ein Feuer an (Lagerfeuer oder Kamin)."},
+	{"match": "Kein Saatgut", "text": "Saatgut faellt ab Wissensstufe 1 beim Ernten von Faser ab."},
+	{"match": "Im Winter waechst nichts", "text": "Das Korn ruht im Winter; ernte vor dem Winter Vorraete."},
 	{"match": "fehlt: Stufe", "text": "Das Rezept braucht eine hoehere Erkenntnisstufe; J zeigt den Fortschritt."},
 	{"match": "Wissen: Stufe", "text": "Du hast genug Erkenntnisse fuer eine neue Stufe; J zeigt, was jetzt frei ist."},
 	{"match": "Speichern fehlgeschlagen - du bleibst", "text": "Die Spielstanddatei laesst sich nicht schreiben; das Spiel laeuft weiter, pruefe Platz und Rechte."},

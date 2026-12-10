@@ -21,6 +21,7 @@ extends RefCounted
 ##             Modul dieser Art gesetzt und tauscht es aus (Tür ersetzt Wand)
 ##   produces  optional (T45): {kind, per_hour, cap}: Bienenkorb erzeugt `kind` ueber Spielzeit
 ##   light     optional: {c, energy, range, color}: OmniLight, nachts an, tagsueber aus (Builder.set_daylight)
+##   site      optional (T383): Standortregel (&"field", &"hill", &"river"), geprueft in Farm.site_problem
 ##   walk      optional (T69): begehbar wie ein Boden (Treppe), obwohl freistehend
 ##   vehicle   optional (T74): wird als bewegliche Einheit (Boats) abgesetzt, nicht als Modul; braucht Wasser am Ufer
 ##   bed       optional (T70): Schlafplatz (E): Zeit bis zum Morgen, Aufwachpunkt nach einer Ohnmacht
@@ -549,6 +550,36 @@ const ALL := [
 			{"c": Vector3(0, 1.25, 0), "s": Vector3(2.0, 0.1, 2.0), "color": Color(0.42, 0.30, 0.18)},
 		],
 	},
+	# ---- T383: Korn -> Muehle -> Backofen -> Brot (Freischaltung ueber Erkenntnisse, T382; Ablauf in Farm)
+	{
+		# Feld 2 x 2 m auf hoechstens 20 Grad Hang; E saet und erntet.
+		"id": &"field", "name": "Feld", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"none", "site": &"field",   # liegt immer auf dem Boden auf (builder._plan hebt es an den hoechsten Punkt)
+		"cost": {&"wood": 2}, "unlock": {"art": &"wissen", "stufe": 1}, "color": Color(0.34, 0.23, 0.14),
+		"boxes": [{"c": Vector3(0, -0.34, 0), "s": Vector3(2.0, 0.92, 2.0)}],   # Oberkante 0,12 m; reicht am Hang bis in den Boden
+	},
+	{
+		# Windmuehle: Steinsockel, Holzturm, Fluegelkreuz; nur auf einem Huegel.
+		"id": &"windmill", "name": "Windmuehle", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "site": &"hill",
+		"cost": {&"wood": 12, &"stone": 6}, "unlock": {"art": &"wissen", "stufe": 2}, "color": Color(0.60, 0.45, 0.28),
+		"boxes": [
+			{"c": Vector3(0, 0.4, 0), "s": Vector3(1.9, 0.8, 1.9), "color": Color(0.55, 0.54, 0.53)},
+			{"c": Vector3(0, 2.2, 0), "s": Vector3(1.5, 2.8, 1.5)},
+			{"c": Vector3(0, 3.8, 0), "s": Vector3(1.8, 0.4, 1.8), "color": Color(0.45, 0.22, 0.16)},
+			{"c": Vector3(0, 3.0, 0.86), "s": Vector3(3.4, 0.3, 0.08), "color": Color(0.90, 0.86, 0.74)},
+			{"c": Vector3(0, 3.0, 0.92), "s": Vector3(0.3, 3.4, 0.08), "color": Color(0.90, 0.86, 0.74)},
+		],
+	},
+	{
+		# Backofen: Steinsockel, Lehmkuppel, dunkles Ofenloch; braucht ein Feuer daneben.
+		"id": &"bakeoven", "name": "Backofen", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"stone": 8, &"clay": 2}, "unlock": {"art": &"wissen", "stufe": 3}, "color": Color(0.70, 0.48, 0.32),
+		"boxes": [
+			{"c": Vector3(0, 0.35, 0), "s": Vector3(1.4, 0.7, 1.2), "color": Color(0.55, 0.54, 0.53)},
+			{"c": Vector3(0, 0.95, 0), "s": Vector3(1.2, 0.5, 1.0)},
+			{"c": Vector3(0, 1.3, 0), "s": Vector3(0.8, 0.2, 0.7)},
+			{"c": Vector3(0, 0.88, 0.5), "s": Vector3(0.5, 0.32, 0.04), "color": Color(0.12, 0.08, 0.06)},
+		],
+	},
 ]
 
 ## Zusätzliche Rezepte zur Laufzeit (Tech-Tree, Mods, Tests): kommen in dieselbe
@@ -558,6 +589,16 @@ static var extra: Array[Dictionary] = []
 ## T56: Rezepte, die nur als Setzart eines anderen Rezepts vorkommen (nicht in Hotbar/Panel, aber bau-, speicher- und ladbar).
 ## Ursprung der Wandfackel = Mittelpunkt der Halterung auf der Wandflaeche; lokal +z zeigt von der Wand weg.
 const HIDDEN: Array[Dictionary] = [
+	{
+		# T383: Wassermuehle - vorbereitet, aber nicht im Baumenue: sie braucht die Fluesse aus T380 (Farm.river_distance).
+		"id": &"watermill", "name": "Wassermuehle", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "site": &"river",
+		"cost": {&"wood": 12, &"stone": 6}, "unlock": {"art": &"wissen", "stufe": 2}, "color": Color(0.52, 0.38, 0.22),
+		"boxes": [
+			{"c": Vector3(0, 1.0, 0), "s": Vector3(1.8, 2.0, 1.6)},
+			{"c": Vector3(0, 2.15, 0), "s": Vector3(2.0, 0.3, 1.8), "color": Color(0.45, 0.22, 0.16)},
+			{"c": Vector3(1.05, 0.8, 0), "s": Vector3(0.2, 1.6, 1.6), "color": Color(0.36, 0.26, 0.16)},
+		],
+	},
 	{
 		"id": &"walltorch", "name": "Wandfackel", "place": &"free", "shape": &"box", "stack": false, "support": &"wall_mount", "wall_mount": true,
 		"cost": {&"wood": 1, &"fiber": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.42, 0.30, 0.18),

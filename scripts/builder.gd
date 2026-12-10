@@ -899,6 +899,14 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 		refund = Recipes.find(old["id"])["cost"]
 	plan["pos"] = s["pos"]
 	plan["rot"] = s["rot"]
+	if r.has("site"):   # T383: Feld nicht am Steilhang, Muehle nur auf Huegel bzw. am Fluss
+		var bad := Farm.site_problem(r["site"], s["pos"], terrain)
+		if bad != "":
+			plan["message"] = bad
+			return plan
+		if r["site"] == &"field" and terrain != null:
+			s["pos"] = Vector3(s["pos"].x, maxf(s["pos"].y, Farm.field_height(s["pos"], terrain)), s["pos"].z)
+			plan["pos"] = s["pos"]
 	if s.get("no_wall", false):
 		plan["message"] = "%s braucht eine Wand" % r["name"]
 		return plan
