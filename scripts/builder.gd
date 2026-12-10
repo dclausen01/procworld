@@ -1128,6 +1128,7 @@ func _apply_move(uid: int, pos: Vector3, rot_k: int) -> void:
 	_spawn_node(p)
 	_refresh_support()
 	_refresh_storage()
+	_refresh_seams_near(old["pos"])   # T388
 	_emit_footprint(old)
 	_emit_footprint(p)
 	piece_moved.emit(uid)
@@ -1215,12 +1216,14 @@ func _erase(uid: int) -> bool:
 			var r := Recipes.find(pieces[k]["id"])
 			for m: StringName in r["cost"]:
 				inventory.add(m, r["cost"][m])
+			var gone: Vector3 = pieces[k]["pos"]
 			pieces.remove_at(k)
 			revision += 1
 			if _nodes.has(uid):
 				_nodes[uid].queue_free()
 				_nodes.erase(uid)
 			_leaves.erase(uid)
+			_refresh_seams_near(gone)   # T388
 			return true
 	return false
 
@@ -2150,21 +2153,101 @@ func _snap_floor(r: Dictionary, aim: Vector3, rotation: int) -> Dictionary:
 				moved = true
 		if not moved:
 			break
-	# Bündig neben einem Nachbarn: dessen Höhe übernehmen, wenn sie nah genug ist
-	# (nicht, wenn das Modul auf einer Auflage liegt: dann gilt deren Oberkante).
-	for p in pieces:
-		if not sup.is_empty():
-			break
-		var pr := Recipes.find(p["id"])
-		if pr["id"] != r["id"]:
-			continue
-		var dx: float = absf(c.x - p["pos"].x)
-		var dz: float = absf(c.y - p["pos"].z)
-		var adjacent := (absf(dx - FLUSH) < 0.01 and dz < 0.01) or (absf(dz - FLUSH) < 0.01 and dx < 0.01)
-		if adjacent and (absf(p["pos"].y - y) <= SNAP_DIST or absf(aim.y - p["pos"].y) <= 3.0):
-			y = p["pos"].y
-			break
+	# T388: Eine Ebene je Deck. Beruehrt die neue Platte (Kante an Kante) Platten gleicher Art, deren Hoehe nicht mehr als DECK_TOL vom
+	# Gelaendewert abweicht, uebernimmt sie die Hoehe des Decks, dessen AELTESTE Platte die kleinste uid hat (kein Wegdriften in einer
+	# Kette: das Deck hat genau eine Hoehe, die der ersten Platte). Ueber DECK_TOL bleibt die Stufe (Klippe). Nicht auf einer Auflage.
+	if sup.is_empty():
+		var ref := deck_level_for(r["id"], c, y)
+		if not is_nan(ref):
+			y = ref
 	return {"pos": Vector3(c.x, y, c.y), "rot": rotation}
+
+var seam_cull := true   ## T388: false = alte Netze (Vergleichsbilder der Pruefung)
+
+## T388: Naehte zwischen Platten derselben Ebene: Stirnflaeche und Kantenrundung entfallen (kein heller/dunkler Steg an der Stosslinie).
+func seam_mask(p: Dictionary) -> int:
+	var inv := Basis(Vector3.UP, int(p["rot"]) * PI * 0.5).inverse()
+	var mask := 0
+	for q in pieces:
+		if q["id"] != p["id"] or q["uid"] == p["uid"] or absf(q["pos"].y - p["pos"].y) > 0.01:
+			continue
+		var d: Vector3 = q["pos"] - p["pos"]
+		if absf(d.x) > FLUSH + 0.01 or absf(d.z) > FLUSH + 0.01 or absf(d.length() - FLUSH) > 0.01:
+			continue
+		var l: Vector3 = inv * d
+		if l.x > FLUSH - 0.01:
+			mask |= 1
+		elif l.x < -FLUSH + 0.01:
+			mask |= 2
+		elif l.z > FLUSH - 0.01:
+			mask |= 4
+		elif l.z < -FLUSH + 0.01:
+			mask |= 8
+	return mask
+
+func _refresh_seam(p: Dictionary) -> void:
+	var r := recipe_of(p)
+	if not Recipes.is_floor(r) or not _nodes.has(p["uid"]) or r["boxes"].size() != 1:
+		return
+	var n: Node3D = _nodes[p["uid"]]
+	var mi := n.get_child(0) as MeshInstance3D
+	if mi == null:
+		return
+	var mask := seam_mask(p) if seam_cull else 0
+	if int(mi.get_meta("seam", 0)) == mask and mi.has_meta("seam"):
+		return
+	mi.set_meta("seam", mask)
+	if mask == 0 and not bevel:
+		mi.mesh = _plain_box(r["boxes"][0]["s"])
+	else:
+		mi.mesh = bevel_box(r["boxes"][0]["s"], BEVEL_K if bevel else 0.0, mask)
+
+## Naehte der Platte bei `pos` und ihrer vier Nachbarn neu bestimmen (nach Setzen, Entfernen, Verschieben, Laden).
+func _refresh_seams_near(pos: Vector3) -> void:
+	for p in pieces:
+		var dx := absf(p["pos"].x - pos.x)
+		var dz := absf(p["pos"].z - pos.z)
+		if dx <= FLUSH + 0.01 and dz <= FLUSH + 0.01:
+			_refresh_seam(p)
+
+const DECK_TOL := 1.25   ## T388: halbe Wandhoehe; bis hierhin wird nie gestuft
+
+## T388: Beruehrt die Platte bei (cx, cz) die Platte `a` Kante an Kante (auch versetzt um bis zu 2 m, wie im Ziegelmuster)?
+static func _touches(a: Vector3, cx: float, cz: float) -> bool:
+	var dx := absf(cx - a.x)
+	var dz := absf(cz - a.z)
+	# Kante an Kante, auch versetzt (Ziegelmuster): ein Stueck der Kante gemeinsam
+	return (absf(dx - FLUSH) < 0.01 and dz < FLUSH - 0.01) or (absf(dz - FLUSH) < 0.01 and dx < FLUSH - 0.01)
+
+## T388: uids des Decks von `start` (verbundene Platten gleicher Art und gleicher Hoehe, Kante an Kante).
+func deck_of(start: Dictionary) -> Array:
+	var members := [start]
+	var seen := {int(start["uid"]): true}
+	var i := 0
+	while i < members.size():
+		var a: Dictionary = members[i]
+		i += 1
+		for p in pieces:
+			if seen.has(int(p["uid"])) or p["id"] != start["id"]:
+				continue
+			if absf(p["pos"].y - start["pos"].y) > 0.01 or not _touches(a["pos"], p["pos"].x, p["pos"].z):
+				continue
+			seen[int(p["uid"])] = true
+			members.append(p)
+	return members
+
+## T388: Hoehe, die eine neue Platte `id` bei Mitte `c` und Gelaendehoehe `y_terrain` uebernimmt (NAN = keine: eigene Hoehe).
+func deck_level_for(id: StringName, c: Vector2, y_terrain: float) -> float:
+	var best_uid := 1 << 60
+	var best_y := NAN
+	for p in pieces:
+		if p["id"] != id or not _touches(p["pos"], c.x, c.y) or absf(p["pos"].y - y_terrain) > DECK_TOL:
+			continue
+		for m in deck_of(p):
+			if int(m["uid"]) < best_uid:
+				best_uid = int(m["uid"])
+				best_y = m["pos"].y
+	return best_y
 
 ## Stapelbares Modul, auf dessen Oberkante `aim` liegt (Höhe auf 0,3 m genau); leer = keins.
 func _support_piece(aim: Vector3) -> Dictionary:
@@ -2400,7 +2483,8 @@ static func _plain_box(size: Vector3) -> BoxMesh:
 	bm.size = size
 	return bm
 
-static func bevel_box(size: Vector3, k: float = BEVEL_K) -> ArrayMesh:
+## T388: `hidden` (Bits 1 = +x, 2 = -x, 4 = +z, 8 = -z): diese Seitenflaechen entfallen (Stoss an eine Platte derselben Ebene), die Kantenneigung dorthin auch.
+static func bevel_box(size: Vector3, k: float = BEVEL_K, hidden: int = 0) -> ArrayMesh:
 	var h := size * 0.5
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
@@ -2414,14 +2498,23 @@ static func bevel_box(size: Vector3, k: float = BEVEL_K) -> ArrayMesh:
 		[Vector3.BACK, Vector3.LEFT, Vector3.UP],
 		[Vector3.FORWARD, Vector3.RIGHT, Vector3.UP],
 	]
+	var hid := []
+	for bit in [[1, Vector3.RIGHT], [2, Vector3.LEFT], [4, Vector3.BACK], [8, Vector3.FORWARD]]:
+		if hidden & int(bit[0]) != 0:
+			hid.append(bit[1])
 	for f in faces:
 		var n: Vector3 = f[0]
 		var u: Vector3 = f[1]
 		var v: Vector3 = f[2]
+		if hid.has(n):
+			continue
 		var base := verts.size()
 		for su in [-1.0, 1.0]:
 			for sv in [-1.0, 1.0]:
 				var corner_dir: Vector3 = u * su + v * sv   # Richtung zur Ecke in der Flaechenebene
+				for hd: Vector3 in hid:
+					if corner_dir.dot(hd) > 0.0:
+						corner_dir -= hd * corner_dir.dot(hd)   # T388: zur Naht hin keine Kantenrundung
 				var p: Vector3 = n * (h * n.abs()).length() + u * (h * u.abs()).length() * su + v * (h * v.abs()).length() * sv
 				verts.append(p)
 				norms.append((n + corner_dir * k).normalized())
@@ -2612,6 +2705,7 @@ func _spawn_node(piece: Dictionary) -> void:
 		cmat.set_meta("keep", true)
 		cm.material_override = cmat
 		n.add_child(cm)
+	_refresh_seams_near(piece["pos"])   # T388
 	var sup := support_of(piece)
 	if not sup.is_empty():
 		var sm := MeshInstance3D.new()   # T82: Unterbau (Holzsockel) bis zum Gelaende
@@ -2793,6 +2887,9 @@ func _clear_ghost() -> void:
 		_ghost = null
 		_ghost_key = ""
 
+## T388: Oberkante (Ebene) der Bodenplatte, die der Geist gerade zeigt; NAN = kein Boden im Ziel. Die Bauhilfe zeigt "Ebene 12,25 m".
+var ghost_level := NAN
+
 func _process(delta: float) -> void:
 	if auto_animate:
 		advance_doors(delta)
@@ -2803,12 +2900,14 @@ func _process(delta: float) -> void:
 		_snow_t = 0.0
 		update_snow()
 	if not active or camera == null:
+		ghost_level = NAN
 		_clear_ghost()
 		return
 	var origin := camera.global_position
 	var dir := -camera.global_transform.basis.z
 	var hit := raycast(origin, dir)
 	if not hit["hit"]:
+		ghost_level = NAN
 		if _ghost != null:
 			_ghost.visible = false
 		return
@@ -2817,6 +2916,7 @@ func _process(delta: float) -> void:
 	var s: Dictionary = target["snap"]
 	var r := Recipes.find(target["id"])
 	var ok: bool = plan["ok"]
+	ghost_level = (s["pos"] as Vector3).y + Recipes.height(r) if Recipes.is_floor(r) else NAN   # T388: Deckhoehe fuer die Bauhilfe
 	var key := "%s%s" % [target["id"], ok]
 	if _ghost == null or _ghost_key != key:
 		_clear_ghost()

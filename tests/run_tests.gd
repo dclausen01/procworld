@@ -870,7 +870,9 @@ func _test_builder() -> void:
 			_expect(_on_grid(b, b.piece_by_uid(uid)), "%s nicht auf Raster: %s" % [id, b.piece_by_uid(uid).get("pos")])
 	# Snap an Kante: Boden bei (ox, oz), dann dicht an der Ostkante zielen.
 	var c := _builder(f)
-	var first := c.place(&"floor", Vector3(ox, h, oz), 0)
+	# T388: der Nachbar uebernimmt die Hoehe nur innerhalb 1,25 m (darueber Klippe): ebene Stelle mit ebenem Osten waehlen
+	var sw := _flat_spot_wide(f)
+	var first := c.place(&"floor", Vector3(snappedf(sw.x, 2.0), f.height_at(sw.x, sw.y), snappedf(sw.y, 2.0)), 0)
 	var fp: Vector3 = c.piece_by_uid(first)["pos"]
 	var east := c.snap(&"floor", Vector3(fp.x + 2.5, fp.y, fp.z + 0.3), 0)
 	_expect(is_equal_approx(east["pos"].x, fp.x + 4.0) and is_equal_approx(east["pos"].z, fp.z), "Boden snappt nicht an Ostkante: %s" % east["pos"])
