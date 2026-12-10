@@ -259,6 +259,14 @@ func _spawn_player() -> void:
 	add_child(hit_fb)
 	vitals.hit_taken.connect(hit_fb.trigger)
 	player.fall_damage.connect(_on_fall_damage)   # T218: Fallschaden ab 10 m
+	dive_fx = DiveFx.new()   # T394: Spritzer, Platschen, Wasserschleier
+	dive_fx.world = self
+	add_child(dive_fx)
+	player.dived.connect(dive_fx.on_dived)
+	player.surfaced.connect(dive_fx.on_surfaced)
+	player.dive_damage.connect(func(q, h):
+		if vitals.damage(q):
+			_toast("Aufprall im flachen Wasser (%.0f m)" % h))
 	hand = HandTool.new()   # T59: Werkzeug in der Hand (Ansichtsmodell an der Kamera)
 	hand.setup(inventory, builder, player.camera)
 	hand.player = player   # T81: Werkzeug im tiefen Wasser wegstecken
@@ -1405,6 +1413,7 @@ var segments: Segments   ## T174
 var seg_seed := 0        ## T174: Seed des geladenen Segments (Heimat: config.world_seed)
 var gegner_alt: Array = []   ## T358: Segmentschluessel mit der Gegnerdichte von vor T358 (steht im Spielstand)
 var _lake_mat: ShaderMaterial
+var dive_fx: DiveFx   ## T394
 var _seg_boat := {}      ## T174: Boot, in dem der Spieler beim Wechsel sitzt (faehrt mit)
 var _seg_note_t := 0.0
 var seg_poll_ms := 0.0   ## T174 Etappe 2: Zeit des Segmentcodes im letzten Bild (Silhouetten, Vorbau, Wechsel) - Pruefstand

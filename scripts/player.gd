@@ -492,14 +492,87 @@ func _fall_free() -> bool:
 func reset_fall() -> void:
 	_fall_top = position.y
 	_fall_last = position
+	dive_t = -1.0
+
+# ---------------------------------------------------------------- T394: Sprung ins Wasser
+
+const DIVE_DIP_M := 1.5          ## ab dieser Fallhoehe ueber dem Wasser kurz eintauchen ...
+const DIVE_UNDER_M := 3.0        ## ... ab dieser ganz untertauchen
+const DIVE_PER_M := 0.25         ## Tauchtiefe (Auge) je Meter Fall
+const DIVE_MAX := 2.5
+const DIP_DEPTH := 0.4           ## kurzes Eintauchen: Koerper sinkt so weit, das Auge bleibt oben
+const SHALLOW_M := 1.2           ## Wassertiefe darunter: der Aufprall tut weh
+const SHALLOW_HARD_M := 6.0      ## darueber zwei Herzen, ab DIVE_UNDER_M eines
+signal dived(pos: Vector3, height: float)     ## Aufschlag auf dem Wasser (Platschen, Spritzer)
+signal surfaced(pos: Vector3)                 ## wieder oben
+signal dive_damage(quarters: int, height: float)
+var dive_t := -1.0               ## laufendes Eintauchen: Zeit seit dem Aufschlag (< 0: keins)
+var dive_dur := 0.0
+var dive_depth := 0.0            ## Auge so weit unter der Flaeche (0: nur Koerper, kurzes Eintauchen)
+var _dive_eye0 := 0.0            ## Augenhoehe ueber der Flaeche beim Aufschlag
+var _dive_y0 := 0.0              ## Fusspunkt beim Aufschlag (von dort weich in die Schwimmlage)
+
+## Nach dem Schritt: hat der Fall gerade die Wasserflaeche durchstossen?
+func _check_water_entry(y_before: float) -> void:
+	var surface := terrain.water_surface_at(position.x, position.z)
+	var ground := terrain.height_at(position.x, position.z)
+	if terrain.ice_at(position.x, position.z) > -INF or ground >= surface or y_before < surface or position.y >= surface:
+		return
+	var h := _fall_top - surface
+	if h < DIVE_DIP_M:
+		return
+	_fall_top = position.y   # Wasser faengt den Sturz: kein Landschaden
+	dived.emit(Vector3(position.x, surface, position.z), h)
+	if surface - ground < SHALLOW_M:
+		if h >= DIVE_UNDER_M:
+			dive_damage.emit(8 if h > SHALLOW_HARD_M else 4, h)
+		return
+	dive_depth = minf(DIVE_PER_M * h, DIVE_MAX) if h >= DIVE_UNDER_M else 0.0
+	dive_dur = 0.6 + 0.4 * clampf((dive_depth - 0.75) / (DIVE_MAX - 0.75), 0.0, 1.0) if dive_depth > 0.0 else 0.4
+	dive_t = 0.0
+	_dive_eye0 = position.y + eye_height - surface
+	_dive_y0 = position.y
+
+## Waehrend des Eintauchens: Lage und Augenhoehe folgen der Kurve (hin und zurueck), die Waagerechte bleibt bei der normalen Bewegung.
+func _step_dive(delta: float) -> void:
+	dive_t += delta
+	var surface := terrain.water_surface_at(position.x, position.z)
+	var ground := terrain.height_at(position.x, position.z)
+	var s := clampf(dive_t / dive_dur, 0.0, 1.0)
+	var float_eye := swim_eye_above_water
+	var base := lerpf(_dive_eye0, float_eye, minf(s / 0.15, 1.0))
+	var wave := sin(PI * s)
+	var eye := base - (dive_depth + float_eye) * wave if dive_depth > 0.0 else maxf(base, 0.02)
+	var feet := lerpf(_dive_y0, surface - SWIM_DEPTH, minf(s / 0.25, 1.0)) - (DIP_DEPTH if dive_depth <= 0.0 else dive_depth) * wave
+	position.y = maxf(ground, minf(feet, surface + eye - 0.2))
+	eye_height = surface + eye - position.y
+	if camera != null:
+		camera.position.y = eye_height
+	velocity.y = 0.0
+	on_ground = false
+	if s >= 1.0:
+		dive_t = -1.0
+		eye_height = SWIM_DEPTH + swim_eye_above_water
+		position.y = maxf(ground, surface - SWIM_DEPTH)
+		surfaced.emit(Vector3(position.x, surface, position.z))
 
 ## move: x = rechts/links, y = vor/zurück (−1..1), Blick nach yaw.
 func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	if _fall_top == -INF or (_fall_last != Vector3.INF and position.distance_to(_fall_last) > FALL_TELEPORT_M):
 		_fall_top = position.y
 	var air_before := _fall_free() and not on_ground and not swimming
+	var y_before := position.y
 	_step_move(delta, move, jump, sprint)
-	if not _fall_free() or swimming or in_water:
+	if dive_t >= 0.0:
+		if _fall_free():
+			_step_dive(delta)
+		else:
+			dive_t = -1.0
+	elif air_before and _fall_free():
+		_check_water_entry(y_before)
+		if dive_t >= 0.0:
+			_step_dive(0.0)
+	if not _fall_free() or swimming or in_water or dive_t >= 0.0:
 		_fall_top = position.y
 	elif on_ground:
 		if air_before:
