@@ -120,6 +120,51 @@ func _initialize() -> void:
 	print("START-SCREEN %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
 	quit(1 if fails > 0 else 0)
 
+## Rechteck eines Knopfes in Fensterpixeln (Dehnung canvas_items).
+func px_rect(c: Control) -> Rect2i:
+	var r := c.get_global_rect()
+	var t := root.get_final_transform()
+	return Rect2i(Vector2i(t * r.position), Vector2i(t * r.end - t * r.position))
+
+## Schrifthelligkeit: Mittel der hellsten 3 % im Inneren des Knopfes.
+func text_light(img: Image, r: Rect2i) -> float:
+	var v := []
+	for y in range(r.position.y + 6, r.end.y - 6):
+		for x in range(r.position.x + 6, r.end.x - 6):
+			v.append(img.get_pixel(x, y).get_luminance())
+	v.sort()
+	var n := maxi(1, v.size() * 3 / 100)
+	var sum := 0.0
+	for i in n:
+		sum += v[v.size() - 1 - i]
+	return sum / n
+
+## Goldene Pixel im Randstreifen (5 px) des Knopfes.
+func gold_ring(img: Image, r: Rect2i) -> int:
+	var n := 0
+	for y in range(r.position.y - 1, r.end.y + 1):
+		for x in range(r.position.x - 1, r.end.x + 1):
+			if x >= r.position.x + 5 and x < r.end.x - 5 and y >= r.position.y + 5 and y < r.end.y - 5:
+				continue
+			var c := img.get_pixel(x, y)
+			if c.r > 0.85 and c.g > 0.6 and c.b < 0.55 and c.r - c.b > 0.35:
+				n += 1
+	return n
+
+## T395: im Bild - gesperrter Knopf sichtbar blasser als ein aktiver, Fokusrahmen auf "Welt waehlen".
+func measure_locked(n: Dictionary) -> void:
+	for i in 6:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var img := root.get_texture().get_image()
+	img.save_png("res://renders/t395_start.png")
+	var off := text_light(img, px_rect(n["continue"]))
+	var on := text_light(img, px_rect(n["new_world"]))
+	check("A im Bild: gesperrtes Weiterspielen mindestens 10 % blasser als ein aktiver Knopf", on > 0.0 and (on - off) / on >= 0.10, "gesperrt %.3f, aktiv %.3f" % [off, on])
+	var g_choose := gold_ring(img, px_rect(n["choose"]))
+	var g_cont := gold_ring(img, px_rect(n["continue"]))
+	check("A im Bild: goldener Rahmen auf Welt waehlen, nicht auf Weiterspielen", g_choose >= 300 and g_cont < 50, "waehlen %d, weiterspielen %d Pixel" % [g_choose, g_cont])
+
 func _run() -> void:
 	# ---------------------------------------------------------------- A Bedienung
 	var w = await new_world()
@@ -129,6 +174,7 @@ func _run() -> void:
 		return
 	var sc = w.start_screen
 	check("A ohne Spielstand: Weiterspielen gesperrt, Fokus auf Welt waehlen", (n["continue"] as Button).disabled and focus() == n["choose"], fname())
+	await measure_locked(n)
 	var reached := []
 	for k in ["new_world", "options", "quit"]:
 		if await walk_to(n[k]):
