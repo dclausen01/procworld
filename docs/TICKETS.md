@@ -27465,3 +27465,25 @@ Meer fuehlt sich darum an wie ein Schritt vom Ufer.
 - Koop-Stichprobe: zweiter Client sieht den Sprung (Position folgt, keine Sprünge in der Hoehe).
 - `tools/test.sh` gruen, `water_check` und `precip_water_check` bleiben gruen, Bildzeit **<= +2 %**,
   Gegenprobe am Stand 2944 rot (dort kein Eintauchen).
+
+
+## T395 — start_screen_check: Fokus-Erwartung ist veraltet (10.12.2026)
+
+**Befund bei der Abnahme von T379:** `tools/start_screen_check.gd:131` fordert, dass ohne Spielstand
+"Weiterspielen" **gesperrt** ist **und** der Fokus auf "Welt waehlen" liegt. Gemessen: `FAIL continue`
+— der Fokus steht auf "Weiterspielen". **Gegenprobe auf einem sauberen Arbeitsbaum von 2945 (ohne
+T379): identisch rot** (`FAIL continue`). Die Zeile ist also seit einem frueheren Umbau rot und hat
+mit dem Pause-Menue nichts zu tun; sie ist bei der Abnahme von T350 gruen gewesen.
+
+**Soll:**
+- **Erst entscheiden, was richtig ist:** Ist der Fokus auf "Weiterspielen" bei fehlendem Spielstand
+  schlicht **falsch** (man drueckt Enter und es passiert nichts) → Anzeige soll auf "Neue Welt" (oder
+  "Welt waehlen") stehen und der Knopf sichtbar gesperrt sein. Das ist die wahrscheinliche Absicht.
+- Danach **Pruefung und Anzeige in Einklang** bringen, mit Gegenprobe: auf einem Stand, in dem der
+  Fokus absichtlich auf "Weiterspielen" liegt, muss die Zeile **rot** sein.
+- Zusaetzlich im Bild messen (CLAUDE.md-Regel): gesperrter Knopf ist **optisch** als gesperrt
+  erkennbar (Farbe/Helligkeit anders als aktive Knoepfe, >= 10 % Unterschied) und der goldene
+  Fokusrahmen sitzt auf dem richtigen Knopf.
+
+**Abnahme:** `tools/start_screen_check.sh` gruen; Gegenprobe mit absichtlich falschem Fokus rot;
+`tools/pause_menu_check.sh` bleibt gruen; `tools/test.sh` gruen.
