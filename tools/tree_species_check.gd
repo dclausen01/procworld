@@ -185,7 +185,15 @@ func yields_tropen_nord() -> void:
 			var d := harvest_delta(id) if id >= 0 else {}
 			d.erase(&"resin")   # Bonusfund (Gathering.bonus_for), zufaellig
 			d.erase(&"honey")
+			# T383: ab Wissensstufe 1 faellt beim Ernten von Faser Saatgut mit ab (World._seed_drop).
+			# Saatgut ist hier kein Artertrag, sondern eine Wissens-Folge - deshalb fuer den Vergleich entfernen
+			# und separat pruefen, dass es unter Stufe 1 NICHT kommt.
+			var seed_drop: bool = int(d.get(&"seed", 0)) >= 1
+			if seed_drop:
+				d.erase(&"seed")
 			check("T303 Ertrag %s = %s" % [TreeSpecies.info(e[0])["id"], str(e[1])], id >= 0 and d == e[1], str(d))
+			if e[0] == TreeSpecies.FARN:
+				check("T383 Faser-Ernte gibt Saatgut ab Stufe 1 (hier Stufe %d)" % w.knowledge.level(), seed_drop == (w.knowledge.level() >= 1), "Saatgut %s" % str(seed_drop))
 	if t == &"nord":
 		var id := first_of(TreeSpecies.KIEFER)
 		var seq := []
