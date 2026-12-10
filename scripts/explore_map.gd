@@ -105,7 +105,7 @@ func render(field: HeightField, marks: Array[Dictionary], yaw: float = 0.0, draw
 			&"poi":
 				_dot(img, p, 4, Color(0.98, 0.80, 0.25), Color(0.2, 0.15, 0.0))
 			&"build":
-				_dot(img, p, 3, Color(0.95, 0.45, 0.15), Color(0.2, 0.08, 0.0))
+				_dot(img, p, 3, Color(1.0, 0.62, 0.25), Color(0.2, 0.08, 0.0))   # T375
 			&"player":
 				if not draw_player:
 					continue   # T102: MapView zeichnet den Punkt live als eigenes Overlay
@@ -120,8 +120,90 @@ func render(field: HeightField, marks: Array[Dictionary], yaw: float = 0.0, draw
 
 ## T172: Ausschnitt `extent` m (Seitenlaenge) um `center` (Welt-xz) als Bild mit `res` Pixeln je Seite. Ausserhalb der Welt: offenes Wasser mit Schraffur
 ## (Rand der Welt). Marker wie in render(); der Spieler wird nicht gezeichnet (Overlay). Pixel (px, py) = Weltpunkt center + ((px+0.5)/res - 0.5) * extent.
-const OUTSIDE := Color(0.16, 0.34, 0.52)
-const HATCH := Color(0.08, 0.18, 0.30)
+## T375: Meerfarbe. Kuestenwasser (tief) = SEA_COAST; offenes Meer = dieselbe Farbe, dunkler: ab OPEN_FROM m Abstand von jedem Land 85 %, ab FAR_FROM m 70 %,
+## Uebergang je ueber SEA_BLEND m (kein harter Ring). Nicht aufgedecktes Meer erscheint erst ab OPEN_FROM m Abstand zum Land (naeher bleibt Nebel:
+## sonst verriete die Meerlinie die Umrisse unentdeckter Inseln).
+const SEA_COAST := Color(0.12, 0.30, 0.52)
+const SEA_OPEN_K := 0.85
+const SEA_FAR_K := 0.70
+const OPEN_FROM := 150.0
+const FAR_FROM := 1000.0
+const SEA_BLEND := 40.0
+const COAST_CELL := 128.0
+const OUTSIDE := Color(0.12 * 0.70, 0.30 * 0.70, 0.52 * 0.70)   ## ausserhalb der Welt: wie das ferne offene Meer
+const HATCH := Color(0.07, 0.16, 0.28)
+
+## Helligkeitsfaktor der Meerfarbe im Abstand `d` m vom Land (1,0 an der Kueste).
+static func sea_factor(d: float) -> float:
+	var k := 1.0
+	k -= (1.0 - SEA_OPEN_K) * smoothstep(OPEN_FROM - SEA_BLEND * 0.5, OPEN_FROM + SEA_BLEND * 0.5, d)
+	k -= (SEA_OPEN_K - SEA_FAR_K) * smoothstep(FAR_FROM - SEA_BLEND * 0.5, FAR_FROM + SEA_BLEND * 0.5, d)
+	return k
+
+var open_sea := true   ## T375: false = Karte wie bis Stand 2941 (Pruefstand: Zeitvergleich)
+var _coast := PackedFloat32Array()   ## Abstand zum naechsten Land (m) je Zelle (COAST_CELL), ueber die ganze Welt
+var _coast_n := 0
+var _coast_field: HeightField = null
+
+func _build_coast(field: HeightField) -> void:
+	_coast_field = field
+	var half := size_m * 0.5
+	_coast_n = int(ceil(size_m / COAST_CELL)) + 1
+	var n := _coast_n
+	_coast.resize(n * n)
+	for j in n:
+		for i in n:
+			var x := -half + float(i) * COAST_CELL
+			var z := -half + float(j) * COAST_CELL
+			_coast[j * n + i] = 0.0 if field.height_at(x, z) > field.water_level else 1e9
+	var diag := COAST_CELL * 1.4142
+	for pass_i in 2:   # Fasen-Abstand (8 Nachbarn), vorwaerts und rueckwaerts
+		var rng_j := range(n) if pass_i == 0 else range(n - 1, -1, -1)
+		var rng_i := range(n) if pass_i == 0 else range(n - 1, -1, -1)
+		var st := 1 if pass_i == 0 else -1
+		for j in rng_j:
+			for i in rng_i:
+				var v: float = _coast[j * n + i]
+				for o: Vector3i in [Vector3i(-st, 0, 0), Vector3i(0, -st, 0), Vector3i(-st, -st, 1), Vector3i(st, -st, 1)]:
+					var qi: int = i + o.x
+					var qj: int = j + o.y
+					if qi < 0 or qj < 0 or qi >= n or qj >= n:
+						continue
+					v = minf(v, float(_coast[qj * n + qi]) + (diag if o.z == 1 else COAST_CELL))
+				_coast[j * n + i] = v
+
+const LUT_STEP := 2.0
+const LUT_N := 1100   ## bis 2200 m; weiter ist alles gleich
+static var _lut_un := PackedColorArray()   ## ungesehenes Meer: Nebel -> Meerfarbe nach Abstand
+static var _lut_k := PackedFloat32Array()  ## Helligkeitsfaktor nach Abstand
+
+static func _ensure_lut() -> void:
+	if not _lut_k.is_empty():
+		return
+	_lut_un.resize(LUT_N)
+	_lut_k.resize(LUT_N)
+	for i in LUT_N:
+		var d := float(i) * LUT_STEP
+		var k := sea_factor(d)
+		var t := smoothstep(OPEN_FROM - SEA_BLEND * 0.5, OPEN_FROM + SEA_BLEND * 0.5, d)
+		_lut_k[i] = k
+		_lut_un[i] = HIDDEN.lerp(Color(SEA_COAST.r * k, SEA_COAST.g * k, SEA_COAST.b * k), t)
+
+## Abstand (m) vom Punkt zum naechsten Land (bilinear aus dem groben Raster; Land selbst = 0).
+func coast_distance(field: HeightField, x: float, z: float) -> float:
+	if _coast_field != field or _coast.is_empty():
+		_build_coast(field)
+	var half := size_m * 0.5
+	var fx := clampf((x + half) / COAST_CELL, 0.0, float(_coast_n - 1) - 0.001)
+	var fz := clampf((z + half) / COAST_CELL, 0.0, float(_coast_n - 1) - 0.001)
+	var i := int(fx)
+	var j := int(fz)
+	var tx := fx - float(i)
+	var tz := fz - float(j)
+	var n := _coast_n
+	var a := lerpf(_coast[j * n + i], _coast[j * n + i + 1], tx)
+	var b := lerpf(_coast[(j + 1) * n + i], _coast[(j + 1) * n + i + 1], tx)
+	return lerpf(a, b, tz)
 
 ## T185: `limits` = Rand der Welt (lokal); leer = das Landquadrat (eine Welt ohne Segmente). Ausserhalb des Landquadrats, aber innerhalb der Grenzen:
 ## offenes Meer ohne Schraffur (dort liegen die Nachbar-Archipele, MapView zeichnet ihre Umrisse).
@@ -129,6 +211,27 @@ func render_region(field: HeightField, center: Vector2, extent: float, res: int,
 	var img := Image.create(res, res, false, Image.FORMAT_RGBA8)
 	var step := extent / res
 	var half := size_m * 0.5
+	var kimg: Image = null
+	if open_sea:
+		# T375: Meer-Untergrund aus einem groben Raster (res/8) bilinear hochgezogen: Nebel -> Meerfarbe nach Abstand vom Land (weicher Uebergang);
+		# die Pixelschleife schreibt dann nur noch Land, Kuestenwasser und Randschraffur
+		_ensure_lut()
+		var lr := maxi(res / 8, 8)
+		var low := Image.create(lr, lr, false, Image.FORMAT_RGBA8)
+		kimg = Image.create(lr, lr, false, Image.FORMAT_RF)
+		for qy in lr:
+			for qx in lr:
+				var wx := center.x + ((float(qx) + 0.5) / lr - 0.5) * extent
+				var wz := center.y + ((float(qy) + 0.5) / lr - 0.5) * extent
+				var over := Vector2(maxf(absf(wx) - half, 0.0), maxf(absf(wz) - half, 0.0)).length()
+				var dq := coast_distance(field, clampf(wx, -half, half), clampf(wz, -half, half)) + over
+				var li := mini(int(dq * (1.0 / LUT_STEP)), LUT_N - 1)
+				var kq: float = _lut_k[li]
+				low.set_pixel(qx, qy, Color(SEA_COAST.r * kq, SEA_COAST.g * kq, SEA_COAST.b * kq) if over > 0.0 else _lut_un[li])
+				kimg.set_pixel(qx, qy, Color(kq, 0, 0))
+		low.resize(res, res, Image.INTERPOLATE_BILINEAR)
+		kimg.resize(res, res, Image.INTERPOLATE_BILINEAR)
+		img = low
 	if limits.size == Vector2.ZERO:
 		limits = Rect2(-half, -half, size_m, size_m)
 	for py in res:
@@ -137,16 +240,23 @@ func render_region(field: HeightField, center: Vector2, extent: float, res: int,
 			var z := center.y + ((float(py) + 0.5) / res - 0.5) * extent
 			if absf(x) > half or absf(z) > half:
 				var beyond := x < limits.position.x or z < limits.position.y or x > limits.end.x or z > limits.end.y
-				img.set_pixel(px, py, HATCH if beyond and (px + py) % 6 < 2 else OUTSIDE)   # Rand der Welt: Wasser mit Schraffur; davor offenes Meer
+				if beyond and (px + py) % 6 < 2:
+					img.set_pixel(px, py, HATCH)   # Rand der Welt: Wasser mit Schraffur
+				elif not open_sea:
+					img.set_pixel(px, py, Color(0.16, 0.34, 0.52))   # davor offenes Meer (alt: ohne Abstufung)
 				continue
 			if not is_revealed(x, z):
-				img.set_pixel(px, py, HIDDEN)
+				if not open_sea:
+					img.set_pixel(px, py, HIDDEN)
 				continue
 			var h := field.height_at(x, z)
 			var ws := field.water_surface_at(x, z)
 			var col: Color
 			if h < ws:
-				col = Color(0.12, 0.30, 0.52).lerp(Color(0.25, 0.55, 0.70), clampf(1.0 - (ws - h) / 8.0, 0.0, 1.0))
+				col = SEA_COAST.lerp(Color(0.25, 0.55, 0.70), clampf(1.0 - (ws - h) / 8.0, 0.0, 1.0))
+				if open_sea and ws == field.water_level:   # Meer (kein Binnensee): weit vom Land dunkler wie das ungesehene
+					var kd := kimg.get_pixel(px, py).r
+					col = Color(col.r * kd, col.g * kd, col.b * kd)
 			else:
 				var t := clampf((h - field.water_level) / 140.0, 0.0, 1.0)
 				col = Color(0.78, 0.72, 0.52) if h < ws + 2.5 else Color(0.30, 0.55, 0.25).lerp(Color(0.50, 0.40, 0.28), smoothstep(0.1, 0.5, t)).lerp(Color(0.92, 0.93, 0.96), smoothstep(0.65, 0.9, t))
@@ -159,7 +269,7 @@ func render_region(field: HeightField, center: Vector2, extent: float, res: int,
 			&"poi":
 				_dot_res(img, p, 3, Color(0.98, 0.80, 0.25), Color(0.2, 0.15, 0.0))
 			&"build":
-				_dot_res(img, p, 2, Color(0.95, 0.45, 0.15), Color(0.2, 0.08, 0.0))
+				_dot_res(img, p, 2, Color(1.0, 0.62, 0.25), Color(0.2, 0.08, 0.0))   # T375: Kontrast zum Meer >= 4,5:1
 	return img
 
 static func _dot_res(img: Image, c: Vector2, r: int, fill: Color, edge: Color) -> void:

@@ -26,14 +26,14 @@ func shot() -> Image:
 func frame_img(img: Image) -> Image:
 	return img.get_region(Rect2i(Vector2i(mv._frame_pos), Vector2i(MapView.VIEW, MapView.VIEW)))
 
-## Mittelpunkte orange Bau-Marker (Fuellfarbe 0.95/0.45/0.15) im Rahmen: einfache Flutfuellung.
+## Mittelpunkte orange Bau-Marker (Fuellfarbe 1.0/0.62/0.25, T375) im Rahmen: einfache Flutfuellung.
 func orange_blobs(img: Image) -> Array:
 	var seen := {}
 	var out := []
 	for y in img.get_height():
 		for x in img.get_width():
 			var c := img.get_pixel(x, y)
-			if seen.has(Vector2i(x, y)) or not (c.r > 0.8 and c.g > 0.3 and c.g < 0.6 and c.b < 0.3):
+			if seen.has(Vector2i(x, y)) or not (c.r > 0.8 and c.g > 0.3 and c.g < 0.7 and c.b < 0.35):
 				continue
 			var stack := [Vector2i(x, y)]
 			var sum := Vector2.ZERO
@@ -43,7 +43,7 @@ func orange_blobs(img: Image) -> Array:
 				if seen.has(q) or q.x < 0 or q.y < 0 or q.x >= img.get_width() or q.y >= img.get_height():
 					continue
 				var cq := img.get_pixelv(q)
-				if not (cq.r > 0.8 and cq.g > 0.3 and cq.g < 0.6 and cq.b < 0.3):
+				if not (cq.r > 0.8 and cq.g > 0.3 and cq.g < 0.7 and cq.b < 0.35):
 					continue
 				seen[q] = true
 				sum += Vector2(q)

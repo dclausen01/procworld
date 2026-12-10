@@ -49,10 +49,10 @@ var world_f := 1.0              ## Faktor im letzten Bild
 var _note: Label
 var _cur_seen := Vector2i.ZERO   ## T374: Segment beim letzten Bild (der Ausschnitt der Weltkarte folgt einem Wechsel)
 var world_cells: Array[Dictionary] = []   ## im letzten Bild: {ij, key, rect, visited, current, name, modules, poi, land_cells} (Pruefstand)
-const WORLD_WATER := Color(0.09, 0.17, 0.27)
+const WORLD_WATER := Color(0.12 * 0.85, 0.30 * 0.85, 0.52 * 0.85)   ## T375: wie das offene Meer der Inselkarte (ExploreMap.SEA_COAST x 85 %)
 const WORLD_LAND := Color(0.78, 0.86, 0.60)       ## Inselfarbe (Silhouette)
 const WORLD_COAST := Color(0.97, 0.98, 0.80)      ## Kuestenlinie der Silhouette
-const WORLD_FIELD := Color(0.12, 0.23, 0.36)      ## besuchtes Feld (etwas heller als das Wasser)
+const WORLD_FIELD := Color(0.14, 0.34, 0.58)      ## besuchtes Feld (etwas heller als das Wasser)
 const WORLD_DASH := Color(0.55, 0.64, 0.74)       ## unbesuchtes Feld, gestrichelt
 const WORLD_CUR := Color(1.0, 0.88, 0.25)         ## aktuelles Segment
 var _edge_label: Label
