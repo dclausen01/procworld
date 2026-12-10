@@ -67,6 +67,7 @@ const SCREEN := [
 
 ## "match": fester Textteil der Meldung (ohne Platzhalter), "text": was sie bedeutet.
 const MESSAGES := [
+	{"match": "Aufprall im flachen Wasser", "text": "Sprung aus 3 m oder mehr in Wasser, das flacher als 1,2 m ist, tut weh (1 Herz, ab 6 m 2). In tiefes Wasser nicht."},
 	{"match": "braucht Waende darunter", "text": "Eine Decke ruht nur auf Waenden: erst Waende bauen, dann die Decke."},
 	{"match": "Darunter fehlt die Stuetze", "text": "Unter der Platte stehen keine tragenden Waende."},
 	{"match": "Die Decke darueber verliert ihre Wand", "text": "Wenn du diese Wand entfernst oder verschiebst, haengt die Decke darueber in der Luft."},
