@@ -513,6 +513,7 @@ func _ctx() -> Dictionary:
 	var ctx := {"pos": pos, "pieces": builder.pieces}
 	if pois != null:
 		ctx["funde"] = pois.funde
+	ctx["wissen"] = builder.knowledge.level() if builder.knowledge != null else 0   # T382
 	return ctx
 
 func _signature() -> String:

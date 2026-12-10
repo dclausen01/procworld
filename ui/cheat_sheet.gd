@@ -35,7 +35,7 @@ const KEYS := [
 	{"keys": "In der Karte: Mausrad, Ziehen, Pfeile, C / Pos1", "group": "unterwegs", "caps": ["@mouse_w", "@arrows", "C", "/", "Pos1"], "text": "In der Karte: Mausrad zoomt (1x bis 8x), Ziehen oder Pfeile verschieben den Ausschnitt, C / Pos1 zentriert auf dich", "codes": ["KEY_C", "KEY_HOME", "KEY_LEFT", "KEY_RIGHT", "KEY_UP", "KEY_DOWN"]},
 	{"keys": "G", "group": "unterwegs", "caps": ["G"], "text": "In der Karte: zwischen Inselkarte und Weltkarte (besuchte Inseln mit Umriss, unbesuchte Felder leer) wechseln", "codes": ["KEY_G"]},
 	{"keys": "N", "group": "system", "caps": ["N"], "text": "Ton an / aus (bei einer Abstimmung: Nein)", "codes": ["KEY_N"]},
-	{"keys": "J", "group": "system", "caps": ["J"], "text": "Bei einer Weltregie-Abstimmung: Ja", "codes": ["KEY_J"]},
+	{"keys": "J", "group": "system", "caps": ["J"], "text": "Wissensbuch: Erkenntnisse, Stufe und was als naechstes frei wird (bei einer Weltregie-Abstimmung: Ja)", "codes": ["KEY_J"]},
 	{"keys": "F1", "group": "system", "caps": ["F1"], "text": "Diese Tafel: Reiter oben anklicken, im Suchfeld nach einem Wort suchen (z. B. Pony, Boot, Wand)", "codes": ["KEY_F1"]},
 	{"keys": "F3", "group": "system", "caps": ["F3"], "text": "Debug-Menue (im Hub: Antraege an alle)", "codes": ["KEY_F3"]},
 	{"keys": "F5", "group": "system", "caps": ["F5"], "text": "Speichern", "codes": ["KEY_F5"]},
@@ -67,6 +67,8 @@ const SCREEN := [
 
 ## "match": fester Textteil der Meldung (ohne Platzhalter), "text": was sie bedeutet.
 const MESSAGES := [
+	{"match": "fehlt: Stufe", "text": "Das Rezept braucht eine hoehere Erkenntnisstufe; J zeigt den Fortschritt."},
+	{"match": "Wissen: Stufe", "text": "Du hast genug Erkenntnisse fuer eine neue Stufe; J zeigt, was jetzt frei ist."},
 	{"match": "braucht Waende darunter", "text": "Eine Decke ruht nur auf Waenden: erst Waende bauen, dann die Decke."},
 	{"match": "Darunter fehlt die Stuetze", "text": "Unter der Platte stehen keine tragenden Waende."},
 	{"match": "Die Decke darueber verliert ihre Wand", "text": "Wenn du diese Wand entfernst oder verschiebst, haengt die Decke darueber in der Luft."},
