@@ -41,8 +41,48 @@ static func build(field: HeightField) -> Node3D:
 		mi.set_meta("fall", f)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mi)
+		if field.rivers != null:
+			mi.add_child(_lip(field, f))   # T381: weicher Uebergang oben (nur neue Welten)
 		k += 1
 	return node
+
+const LIP_OVERLAP := 0.22   ## T381: so weit reicht das Wasser ueber die Schwelle zurueck in den See (dort ganz durchsichtig)
+const LIP_FOAM := 0.3       ## Breite der Gischtkante an der Schwelle
+const LIP_UP := 0.015
+
+## T381: oberer Anschluss als eigenes Kind "Lip": ein Streifen, der hinter der Schwelle durchsichtig in der Seefarbe beginnt, und darauf
+## ein heller Saum. Liegt am Beginn des Bandes (mit Zufluss-Rinne: an deren Ende).
+static func _lip(field: HeightField, f: Dictionary) -> MeshInstance3D:
+	var top: float = f["top"]
+	var start: Vector2 = f["edge"]
+	var y := top
+	if not inflow_rows(field, f).is_empty():
+		var way: PackedVector2Array = f["inflow"]
+		start = way[way.size() - 1]
+		y = top + IN_LIFT
+	var dir := ((f["foot"] as Vector2) - start).normalized()
+	var side := Vector2(-dir.y, dir.x) * WIDTH * 0.5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# [von, bis] entlang der Fliessrichtung, Alpha am Anfang/Ende, Gischtanteil, Hoehe. Die Ueberlappung laeuft sanft an (zwei Stuecke).
+	for part: Array in [[-LIP_OVERLAP, -0.12, 0.0, 0.15, 0.0, LIP_UP], [-0.12, 0.0, 0.15, 1.0, 0.0, LIP_UP], [-0.05, -0.05 + LIP_FOAM, 1.0, 1.0, 1.0, LIP_UP + 0.01], [-0.05, -0.05 + LIP_FOAM, 1.0, 1.0, 1.0, LIP_UP + 0.02]]:   # Gischt zweilagig: deckt auf hellem Wasser
+		var corners := []
+		for e in 2:
+			var c: Vector2 = start + dir * float(part[e])
+			for side_s: float in [-1.0, 1.0]:
+				# UV.y klein halten: der Gischt-Teil des Shaders wird mit UV.y durchsichtiger
+				corners.append([Vector3(c.x + side.x * side_s, y + float(part[5]), c.y + side.y * side_s), Vector2((side_s + 1.0) * 0.5, (float(part[e]) - float(part[0])) * 0.3), float(part[2 + e])])
+		for q: int in [0, 2, 1, 1, 2, 3]:   # Vorderseite oben (Uhrzeigersinn), sonst im Bild dunkel
+			st.set_color(Color(part[4], 0, 0, corners[q][2]))
+			st.set_uv(corners[q][1])
+			st.set_normal(Vector3.UP)
+			st.add_vertex(corners[q][0])
+	var mi := MeshInstance3D.new()
+	mi.name = "Lip"
+	mi.sorting_offset = 1.0   # nach dem Band zeichnen (beide durchsichtig), sonst deckt es den Saum wieder zu
+	mi.mesh = st.commit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 ## Sohle am Fuss: Wasserflaeche (See/Meer) oder Gelaende, je nachdem, was hoeher liegt (Hoehenfeld-Abfrage wie beim Spieler).
 static func sole(field: HeightField, p: Vector2) -> float:
@@ -249,3 +289,4 @@ static func apply_material(node: Node, mat: Material) -> void:
 	for c in node.get_children():
 		if c is MeshInstance3D:
 			(c as MeshInstance3D).material_override = mat
+			apply_material(c, mat)   # T381: Kind "Lip"
