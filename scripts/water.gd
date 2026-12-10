@@ -306,13 +306,13 @@ func craft_state(id: StringName) -> Dictionary:
 		var cs := cooking.state()
 		if not cs["ok"]:
 			return cs
-	var miss := []
+	var miss := {}
 	for m: StringName in r["cost"]:
 		var need := int(r["cost"][m])
 		if inventory.count(m) < need:
-			miss.append("%s %d" % [GameUi.MAT_NAMES.get(m, str(m)), need - inventory.count(m)])
+			miss[m] = need - inventory.count(m)
 	if not miss.is_empty():
-		return {"ok": false, "reason": "Fehlt: " + ", ".join(miss)}
+		return {"ok": false, "reason": "Fehlt: " + CraftHints.text(miss, inventory)}   # T369/T386: mit Herkunft
 	return {"ok": true, "reason": ""}
 
 func craft(id: StringName) -> String:

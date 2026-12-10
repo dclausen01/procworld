@@ -5068,10 +5068,11 @@ func _test_gentle_terrain() -> void:
 ## T76: Saisonale Rohstoffe: nur in ihrer Jahreszeit erntbar, getrennt vom Grundlimit, je ein Rezept (nie Stufe 0-3), Jahreszeit als Grund.
 func _test_seasonal_materials() -> void:
 	var mids := {&"resin": Seasons.mid(0), &"honey": Seasons.mid(1), &"mushroom": Seasons.mid(2), &"ice": Seasons.mid(3)}
+	var spans := {&"resin": [0], &"honey": [0, 1], &"mushroom": [1, 2], &"ice": [3]}   # T387: Jahreszeiten je Stoff
 	var ok := true
-	for m in mids:
-		for other in mids:
-			ok = ok and (Seasons.available(m, mids[other]) == (m == other))
+	for m in spans:
+		for i in 4:
+			ok = ok and (Seasons.available(m, Seasons.mid(i)) == (spans[m] as Array).has(i))
 	_expect(ok and Seasons.available(&"wood", Seasons.mid(3)) and Seasons.available(&"wax", Seasons.mid(3)), "T76: Verfuegbarkeit je Jahreszeit")
 	# Ernte ueber die vier Jahreszeiten
 	var w := _sg_world(1337)
@@ -5104,7 +5105,7 @@ func _test_seasonal_materials() -> void:
 			g.harvest_id(cand[src])
 			var got := inv.count(src)
 			row.append("%s %d" % [src, got])
-			right = right and got == (1 if src == season_m else 0)
+			right = right and got == (1 if (spans[src] as Array).has(mids.keys().find(season_m)) else 0)
 		for kind in plain:
 			g.regrow_at[plain[kind]] = 0.0
 			inv.items = {}
@@ -5163,7 +5164,7 @@ func _test_seasonal_materials() -> void:
 	_expect(GameUi.missing_text({&"resin": 2, &"wood": 1}) == "Holz 1, Harz 2 (nur Fruehling)", "T76: Panel-Grund '%s'" % GameUi.missing_text({&"resin": 2, &"wood": 1}))
 	b.funde[&"zimmermannsplan"] = true
 	b.inventory.items = {&"wood": 5}
-	_expect(b.place(&"resintorch", Vector3(ox + 3.0, h, oz), 0) < 0 and b.message == "Fehlt: Harz 1 (nur Fruehling)", "T76: Meldung beim Bauen '%s'" % b.message)
+	_expect(b.place(&"resintorch", Vector3(ox + 3.0, h, oz), 0) < 0 and b.message == "Fehlt: Harz 1 (nur Fruehling) an Baeumen", "T76/T386: Meldung beim Bauen '%s'" % b.message)
 	b.inventory.items = {&"wood": 5, &"resin": 1}
 	_expect(b.place(&"resintorch", Vector3(ox + 3.0, h, oz), 0) > 0 and b.inventory.count(&"resin") == 0 and b.inventory.count(&"wood") == 4, "T76: Pechfackel '%s'" % b.message)
 	_expect(Recipes.find(&"herbbed")["bed"] and Recipes.find(&"herbbed")["heals"] and not Recipes.find(&"bed").has("heals"), "T76: Pilzbett heilt, Bett nicht")

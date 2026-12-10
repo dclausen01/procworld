@@ -35,7 +35,8 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 12 | T382 | Erkenntnisse als zweite Währung (Tech-Tree ohne Fundpläne) | |
 | 13 | T383 | Korn → Mühle → Bäckerei → Brot | nach T382 und T380 |
 | 14 | T384 | Sättigung statt Hunger (Brot länger, Koop-Buff) | nach T383 |
-| 15 | T394 | Sprung ins Wasser: eintauchen, auftauchen (nach Fallhoehe), Spritzer, Flachwasser-Schaden | letzter Eintrag, bewusst |
+| 15 | T395 | `start_screen_check` Fokus-Erwartung veraltet (ist auf 2945 genauso rot) | kleiner Fix, vor T394 |
+| 16 | T394 | Sprung ins Wasser: eintauchen, auftauchen (nach Fallhoehe), Spritzer, Flachwasser-Schaden | letzter Eintrag, bewusst |
 
 ## Offene Blocker (nicht bauen, bis gelöst)
 

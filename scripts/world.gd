@@ -90,6 +90,8 @@ func _ready() -> void:
 		add_child(Updater.new())   # T252: fragt nur in exportierten Spielen (oder mit PW_UPDATE_URL) einmal nach latest.json
 
 	var cli := cli_args if not cli_args.is_empty() else OS.get_cmdline_user_args()   # cli_args: Tests setzen eigene Argumente je Instanz
+	if skip_cli:
+		cli = PackedStringArray()   # T379: zurueck im Startmenue gilt die Kommandozeile (--seed, --hub) nicht mehr
 	if not cli.has("--render"):
 		var si := cli.find("--seed")
 		var wi := cli.find("--world")   # T88: Voreinstellung (klein, archipel)
@@ -257,6 +259,14 @@ func _spawn_player() -> void:
 	add_child(hit_fb)
 	vitals.hit_taken.connect(hit_fb.trigger)
 	player.fall_damage.connect(_on_fall_damage)   # T218: Fallschaden ab 10 m
+	dive_fx = DiveFx.new()   # T394: Spritzer, Platschen, Wasserschleier
+	dive_fx.world = self
+	add_child(dive_fx)
+	player.dived.connect(dive_fx.on_dived)
+	player.surfaced.connect(dive_fx.on_surfaced)
+	player.dive_damage.connect(func(q, h):
+		if vitals.damage(q):
+			_toast("Aufprall im flachen Wasser (%.0f m)" % h))
 	hand = HandTool.new()   # T59: Werkzeug in der Hand (Ansichtsmodell an der Kamera)
 	hand.setup(inventory, builder, player.camera)
 	hand.player = player   # T81: Werkzeug im tiefen Wasser wegstecken
@@ -324,6 +334,9 @@ func _spawn_player() -> void:
 	cheat = CheatSheet.new()   # T157: Spickzettel (F1)
 	cheat.ui = ui
 	add_child(cheat)
+	pause_menu = PauseMenu.new()   # T379: Esc
+	pause_menu.world = self
+	add_child(pause_menu)
 	add_to_group(&"pw_world")
 	Graphics.apply(self)   # T235: Preset Hoch/Sparsam
 	guard = DeviceGuard.new()   # T235: Geraeteverlust abfangen
@@ -1132,9 +1145,12 @@ func _build_hud() -> void:
 	boats.setup(terrain)
 	boats.player = player
 	boats.segments = segments   # T229: Autopilot-Ziele
+	boats.vitals = vitals       # T376: Kurs halten schaltet bei Schaden und Gegnern ab
+	boats.creatures = creatures
 	time_lapse = TimeLapse.new()   # T230: Zeitraffer 3x auf offener See (allein)
 	add_child(time_lapse)
 	time_lapse.setup(self, layer)
+	boats.setup_hud(layer)   # T376
 	player.boats = boats
 	builder.boats = boats
 	boats.notice.connect(func(t): ui.flash(t))
@@ -1206,6 +1222,7 @@ func _process(delta: float) -> void:
 			creatures.night = 1.0 - smoothstep(0.05, 0.55, time_of_day.daylight())
 		builder.tick_hives(time_of_day.hours_per_second * delta, Seasons.wax_factor(Seasons.season_day(time_of_day.total_hours())), Seasons.available(&"honey", Seasons.season_day(time_of_day.total_hours())))   # Wachs waechst mit der Spielzeit, im Sommer auch Honig (T76)
 		gathering.season_day = Seasons.season_day(time_of_day.total_hours())   # T76: saisonale Rohstoffe
+		CraftHints.season_day = gathering.season_day   # T386: Hinweise nennen die laufende Jahreszeit
 	if player != null and explore_map != null:
 		explore_map.reveal(player.global_position.x, player.global_position.z)   # T71: Weg aufdecken
 		if compass != null:   # Guard: ohne HUD (Aufbau unvollstaendig, Pruefskripte) nicht jedes Bild einen Fehler werfen
@@ -1405,6 +1422,7 @@ var seg_seed := 0        ## T174: Seed des geladenen Segments (Heimat: config.wo
 var gegner_alt: Array = []   ## T358: Segmentschluessel mit der Gegnerdichte von vor T358 (steht im Spielstand)
 var _lake_mat: ShaderMaterial
 var knowledge: Knowledge   ## T382
+var dive_fx: DiveFx   ## T394
 var _seg_boat := {}      ## T174: Boot, in dem der Spieler beim Wechsel sitzt (faehrt mit)
 var _seg_note_t := 0.0
 var seg_poll_ms := 0.0   ## T174 Etappe 2: Zeit des Segmentcodes im letzten Bild (Silhouetten, Vorbau, Wechsel) - Pruefstand
@@ -1462,6 +1480,26 @@ func quit_clean() -> void:
 		await get_tree().process_frame
 		t += 1
 	await link.release()
+
+# ---------------------------------------------------------------- Zurueck ins Startmenue (T379)
+
+var pause_menu: PauseMenu
+var skip_cli := false   ## diese Instanz beginnt immer im Startmenue
+
+## Welt geordnet verlassen (Hub trennen, Sperre freigeben) und durch eine frische Instanz im Startmenue ersetzen. Gespeichert hat der Aufrufer.
+func back_to_menu() -> void:
+	await quit_clean()
+	var tree := get_tree()
+	var parent := get_parent()
+	var nw: Node = load("res://scenes/world.tscn").instantiate()
+	nw.skip_cli = true
+	nw.menu_quit = menu_quit
+	var was_current := tree.current_scene == self
+	parent.remove_child(self)
+	queue_free()
+	parent.add_child(nw)
+	if was_current:
+		tree.current_scene = nw
 
 # ---------------------------------------------------------------- Mehrspieler Stufe 2 (T110)
 

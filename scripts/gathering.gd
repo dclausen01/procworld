@@ -11,7 +11,7 @@ signal harvested(id: int, kind: StringName, amount: int, pos: Vector3)
 ## T76: aktuelle Jahreszeit (season_day, von der Welt gesetzt). Sie entscheidet, ob ein geernteter Knoten zusaetzlich einen saisonalen Stoff abwirft.
 var season_day := Seasons.START_OFFSET
 const RESIN_EVERY := 10        ## jeder 10. Baum (nach stabilem Schluessel-Hash, T93) ist ein Harzbaum (nur Fruehling)
-const MUSHROOM_EVERY := 6      ## jeder 6. Busch ist ein Pilzplatz (nur Herbst)
+const MUSHROOM_EVERY := 6      ## jeder 6. Busch ist ein Pilzplatz (Sommer und Herbst)
 const ICE_MIN_H := 80.0        ## Fels ab dieser Hoehe traegt Eiskristalle (nur Winter)
 signal inventory_full(kind: StringName)   ## T69: Grundlimit erreicht, Ernte abgelehnt
 

@@ -846,7 +846,7 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 			return plan
 		var miss_c := missing_for(r, {})
 		if not miss_c.is_empty():
-			plan["message"] = "Fehlt: " + _cost_text(miss_c)
+			plan["message"] = "Fehlt: " + CraftHints.text(miss_c, inventory)
 			return plan
 		plan["pos"] = aim
 		if carry_spot.is_valid():   # T226: liegt sichtbar vor dem Spieler; nur einer (auch kein liegender in der Naehe)
@@ -868,7 +868,7 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 		plan["rot"] = seat["rot"]
 		var miss_p := missing_for(r, {})
 		if not miss_p.is_empty():
-			plan["message"] = "Fehlt: " + _cost_text(miss_p)
+			plan["message"] = "Fehlt: " + CraftHints.text(miss_p, inventory)
 			return plan
 		plan["ok"] = true
 		return plan
@@ -882,7 +882,7 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 		plan["rot"] = rotation
 		var miss_b := missing_for(r, {})
 		if not miss_b.is_empty():
-			plan["message"] = "Fehlt: " + _cost_text(miss_b)
+			plan["message"] = "Fehlt: " + CraftHints.text(miss_b, inventory)
 			return plan
 		plan["ok"] = true
 		return plan
@@ -927,7 +927,7 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 		return plan
 	var missing := missing_for(r, refund)
 	if not missing.is_empty():
-		plan["message"] = "Fehlt: " + _cost_text(missing)
+		plan["message"] = "Fehlt: " + CraftHints.text(missing, inventory)
 		return plan
 	plan["ok"] = true
 	return plan
@@ -2687,6 +2687,10 @@ func _spawn_node(piece: Dictionary) -> void:
 		cs.weather = weather
 		cs.position = r["smoke"]["c"]
 		n.add_child(cs)
+	if r.has("light") and FireAnim.has_flame(piece["id"]):   # T385: bewegte Flamme, flackerndes Licht
+		var fa := FireAnim.new()
+		fa.setup(self, piece, r)
+		n.add_child(fa)
 	if r.get("incense", false):   # T181: winzige Rauchsaeule ueber der Glutspitze (Box mit "emit"), Wind aus weather
 		var sp := SmokePlume.incense()
 		sp.weather = weather
@@ -3019,6 +3023,10 @@ func _unhandled_input(event: InputEvent) -> void:
 const HIVE_REACH := 2.2
 var _night := 1.0   ## 0 = Tag (Lichter aus) .. 1 = Nacht (voll an)
 
+## Nachtanteil der Lichter (0 = Tag, 1 = Nacht), fuer das Flackern der Feuer (T385).
+func night() -> float:
+	return _night
+
 ## Tageslichtanteil 0..1 (TimeOfDay.daylight): nachts leuchten Fackel und Kerze, tagsueber sind sie aus.
 func set_daylight(daylight: float) -> void:
 	var n := 1.0 - smoothstep(0.05, 0.55, daylight)
@@ -3094,7 +3102,7 @@ var hive_rate := 1.0
 func tick_hives(hours: float, rate: float = 1.0, honey_season: bool = false) -> void:
 	hive_rate = rate
 	if honey_season:
-		# T76: im Sommer sammelt der Korb zusaetzlich Honig (unabhaengig von der Wachsrate)
+		# T76/T387: im Fruehling und Sommer sammelt der Korb zusaetzlich Honig (unabhaengig von der Wachsrate)
 		for p in pieces:
 			if p.has("wax"):
 				p["honey"] = minf(HONEY_CAP, float(p.get("honey", 0.0)) + HONEY_PER_HOUR * hours)
@@ -3106,7 +3114,7 @@ func tick_hives(hours: float, rate: float = 1.0, honey_season: bool = false) -> 
 			var pr: Dictionary = Recipes.find(p["id"])["produces"]
 			p["wax"] = minf(float(pr["cap"]), float(p["wax"]) + float(pr["per_hour"]) * hours)
 
-const HONEY_PER_HOUR := 0.125   ## T76/T147: Honig je Spielstunde im Sommer (1 je 8 Spielstunden = 20 Echtminuten, wie vor dem Zeitraffer)
+const HONEY_PER_HOUR := 0.125   ## T76/T147: Honig je Spielstunde in der Honigzeit (1 je 8 Spielstunden = 20 Echtminuten, wie vor dem Zeitraffer)
 const HONEY_CAP := 3.0
 
 func hive_honey(uid: int) -> int:

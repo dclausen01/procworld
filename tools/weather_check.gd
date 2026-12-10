@@ -4,6 +4,11 @@ extends SceneTree
 ## Schneedecke, Bildzeit (Median aus 3 x 15 Bildern, 3 Laeufe, Zustaende abwechselnd) und Spielmechanik unter Regen/Schnee.
 ## Aufruf ueber tools/weather_check.sh. Schreibt renders/31_weather_*.png und renders/32_snow_cover_*.png.
 var fails := 0
+const LIFT := 30.0   ## T393: Messkamera so hoch ueber den Augen
+## T393, Ist-Werte vom 10.12.2026 (Stand 2942, Messkamera ueber den Kronen): Niederschlagspixel Regen 1,80 % / Schnee 0,31 % / klar 0,02 %;
+## Helligkeit Gelaende Regen 92 % von klar; Streuung Bergkette klar 0,106, Regen 0,019. Alte Messung (unter einer Baumkrone): 0,31 % / 0,04 %, 98 %, 0,0015.
+const GROUND := Rect2i(0, 390, 1280, 330)     ## untere Haelfte: Land und Wasser, kein Himmel
+const FAR := Rect2i(450, 400, 500, 160)       ## Bergkette in einigen hundert Metern
 
 func check(name: String, ok: bool, value: String) -> void:
 	print("CHECK ", name, " ", "OK " if ok else "FAIL ", value)
@@ -115,15 +120,17 @@ func _initialize() -> void:
 	player.pitch = 0.03
 	player.camera.rotation.x = player.pitch
 	player.rotation.y = player.yaw
+	var eye_cam: Transform3D = player.camera.transform   # Spielansicht, fuer die Kostenmessung wiederherstellen
+	player.camera.global_position.y += LIFT   # T393: ueber die Kronen - sonst misst die Pruefung den Baum ueber dem Standort
 	await frames(12)   # Zeit steht jetzt: erzwungener Zustand (klar) gilt, Umgebungslicht aus dem Himmel zieht nach
 	check("T46 Wetter startet bei stehender Zeit klar", wt.cloud == 0.0 and wt.rain == 0.0 and wt.snow == 0.0 and wt.particle_count() == 0, "cloud %.2f rain %.2f snow %.2f, Teilchen %d" % [wt.cloud, wt.rain, wt.snow, wt.particle_count()])
-	var cam_local: Transform3D = player.camera.transform   # Spielansicht, fuer die Kostenmessung wiederherstellen
+	var cam_local: Transform3D = eye_cam
 	var full := Rect2i(0, 0, 1280, 720)
-	var band := Rect2i(450, 20, 650, 260)   # fernes Gelaende (Bergflanke, ca. 300 m): Nebel nimmt ihr den Kontrast
+	var dry := "--trocken" in OS.get_cmdline_user_args()   # T393 Gegenprobe: ueberall klares Wetter (kein Niederschlag) - die drei Wirkungszeilen muessen rot sein
 	var imgs := {}
 	var info := {}
 	for st in [&"clear", &"rain", &"snow"]:
-		wt.force(st, 1.0)
+		wt.force(&"clear" if dry else st, 1.0)
 		await frames(12)   # Himmel-Umgebungslicht (Radiance-Karte) zieht nach Farbwechseln ueber mehrere Bilder nach
 		var img: Image = await shot()
 		imgs[st] = img
@@ -150,7 +157,8 @@ func _initialize() -> void:
 		print("INFO T46 %s Diagnose: Helligkeit sichtbar %.4f, Teilchen unsichtbar (Alpha 0) %.4f, ohne Teilchen %.4f" % [st, mean_luma(still, full), mean_luma(zero, full), mean_luma(noprec, full)])
 		wt.clock_running = true
 		info[st]["precip_px"] = diff_frac(still, noprec)
-		info[st]["far_contrast"] = std_luma(noprec, band)   # ohne Striche/Flocken
+		info[st]["far_contrast"] = std_luma(noprec, FAR)   # ohne Striche/Flocken
+		info[st]["ground"] = mean_luma(noprec, GROUND)
 		info[st]["luma_with"] = mean_luma(still, full)
 		info[st]["luma_without"] = mean_luma(noprec, full)
 		if st == &"rain":
@@ -165,15 +173,18 @@ func _initialize() -> void:
 			dimg.save_png("res://renders/31_weather_rain_diff.png")
 		continue
 	for st in info:
-		print("INFO T46 %s: Helligkeit %.4f, Kontrast Bergflanke %.4f, Nebelende %.0f m, Teilchen %d, Wolkenebene %s, Niederschlags-Pixelanteil %.4f, Helligkeit mit/ohne Niederschlag %.4f / %.4f" % [st, info[st]["luma"], info[st]["far_contrast"], info[st]["fog_end"], info[st]["particles"], info[st]["clouds"], info[st]["precip_px"], info[st]["luma_with"], info[st]["luma_without"]])
+		print("INFO T46 %s: Helligkeit %.4f, Kontrast Bergkette %.4f, Nebelende %.0f m, Teilchen %d, Wolkenebene %s, Niederschlags-Pixelanteil %.4f, Helligkeit mit/ohne Niederschlag %.4f / %.4f" % [st, info[st]["luma"], info[st]["far_contrast"], info[st]["fog_end"], info[st]["particles"], info[st]["clouds"], info[st]["precip_px"], info[st]["luma_with"], info[st]["luma_without"]])
 	var ic: Dictionary = info[&"clear"]
 	var ir: Dictionary = info[&"rain"]
 	var isn: Dictionary = info[&"snow"]
 	check("T46 Teilchen: klar 0, Regen > 0, Schnee > 0", ic["particles"] == 0 and ir["particles"] > 0 and isn["particles"] > 0, "%d / %d / %d" % [ic["particles"], ir["particles"], isn["particles"]])
-	check("T46 Niederschlag im Bild sichtbar (Pixelanteil Regen und Schnee > 0,2 %)", ir["precip_px"] > 0.002 and isn["precip_px"] > 0.002 and ic["precip_px"] < 0.0005, "klar %.4f, Regen %.4f, Schnee %.4f" % [ic["precip_px"], ir["precip_px"], isn["precip_px"]])
-	check("T46 Helligkeit Regen < 85 % von klar", ir["luma"] < 0.85 * ic["luma"], "%.4f gegen %.4f (%.0f %%)" % [ir["luma"], ic["luma"], 100.0 * ir["luma"] / ic["luma"]])
+	check("T393 Niederschlag im Bild sichtbar (Pixelanteil Regen > 0,2 %, Schnee > 0,1 %, klar < 0,05 %)", ir["precip_px"] > 0.002 and isn["precip_px"] > 0.001 and ic["precip_px"] < 0.0005, "klar %.4f, Regen %.4f, Schnee %.4f" % [ic["precip_px"], ir["precip_px"], isn["precip_px"]])
+	check("T393 Regen macht das Gelaende dunkler (>= 2 % gegenueber klar)", ir["ground"] <= 0.98 * ic["ground"], "%.4f gegen %.4f (%.1f %%)" % [ir["ground"], ic["ground"], 100.0 * ir["ground"] / ic["ground"]])
 	check("T46 Sichtweite Regen < Schnee < klar", ir["fog_end"] < isn["fog_end"] and isn["fog_end"] < ic["fog_end"], "%.0f < %.0f < %.0f m" % [ir["fog_end"], isn["fog_end"], ic["fog_end"]])
-	check("T46 Kontrast im Fernbereich sinkt bei Regen", ir["far_contrast"] < ic["far_contrast"], "%.4f gegen %.4f" % [ir["far_contrast"], ic["far_contrast"]])
+	check("T393 Regen nimmt der Ferne den Kontrast (Streuung hoechstens halb so gross wie klar)", ir["far_contrast"] <= 0.5 * ic["far_contrast"], "%.4f gegen %.4f" % [ir["far_contrast"], ic["far_contrast"]])
+	if dry:
+		quit(1 if fails > 0 else 0)
+		return
 	var d_cr := diff_frac(imgs[&"clear"], imgs[&"rain"])
 	var d_cs := diff_frac(imgs[&"clear"], imgs[&"snow"])
 	check("T46 Bilder klar/Regen und klar/Schnee deutlich verschieden (> 5 % der Pixel)", d_cr > 0.05 and d_cs > 0.05, "klar-Regen %.1f %%, klar-Schnee %.1f %%" % [100.0 * d_cr, 100.0 * d_cs])

@@ -1098,7 +1098,12 @@ func _show_detail(id: StringName) -> void:
 	if r.is_empty():
 		_detail.text = ""
 		return
-	_detail.text = "%s - %s" % [r["name"], state_text(r, inventory, _ctx())]
+	var ctx := _ctx()
+	var st := state_text(r, inventory, ctx)
+	var miss := missing(r, inventory)
+	if st.begins_with("Fehlt: ") and not miss.is_empty():
+		st = "Fehlt: " + CraftHints.text(miss, inventory)   # T369/T386: woher das Fehlende kommt
+	_detail.text = "%s - %s" % [r["name"], st]
 
 # ---------------------------------------------------------------- Bedienung
 

@@ -161,7 +161,7 @@ func reset() -> void:
 func launch_high(high: Dictionary) -> bool:
 	reset()
 	await lay(high)
-	tap(KEY_ESCAPE)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE   # T379: Esc oeffnet jetzt das Pause-Menue
 	await frames(2)
 	await press_e()
 	return await ticks(42)
@@ -282,7 +282,7 @@ func _initialize() -> void:
 	check("Kurzflug-Platz (Landung binnen Sekunden) gefunden", not short.is_empty(), str(short))
 	if not short.is_empty():
 		await lay(short)
-		tap(KEY_ESCAPE)
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE   # T379: Esc oeffnet jetzt das Pause-Menue
 		await frames(2)
 		await press_e()
 		var started := p.gliding
