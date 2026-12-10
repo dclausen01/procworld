@@ -2686,6 +2686,10 @@ func _spawn_node(piece: Dictionary) -> void:
 		cs.weather = weather
 		cs.position = r["smoke"]["c"]
 		n.add_child(cs)
+	if r.has("light") and FireAnim.has_flame(piece["id"]):   # T385: bewegte Flamme, flackerndes Licht
+		var fa := FireAnim.new()
+		fa.setup(self, piece, r)
+		n.add_child(fa)
 	if r.get("incense", false):   # T181: winzige Rauchsaeule ueber der Glutspitze (Box mit "emit"), Wind aus weather
 		var sp := SmokePlume.incense()
 		sp.weather = weather
@@ -3017,6 +3021,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 const HIVE_REACH := 2.2
 var _night := 1.0   ## 0 = Tag (Lichter aus) .. 1 = Nacht (voll an)
+
+## Nachtanteil der Lichter (0 = Tag, 1 = Nacht), fuer das Flackern der Feuer (T385).
+func night() -> float:
+	return _night
 
 ## Tageslichtanteil 0..1 (TimeOfDay.daylight): nachts leuchten Fackel und Kerze, tagsueber sind sie aus.
 func set_daylight(daylight: float) -> void:
