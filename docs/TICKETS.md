@@ -27354,3 +27354,14 @@ geloescht (alte Exporte 2411–2811, T83/T93/T106, `konsolidiert`, `final`, `hot
 Dateien (geprueft per `grep -rl`).
 
 
+
+## T389 erledigt (09.12.2026, noch nicht gepusht)
+
+Regen und Schnee enden an der Wasseroberflaeche. `Weather.refresh_water()` baut um die Kamera eine Wasserkarte (40 x 40 Zellen zu 2 m, R = Flaechenhoehe, G = Land/offen/Eis; Neuaufbau erst
+bei > 16 m Abstand von der Kartenmitte, Geländewechsel oder Zufrieren/Tauen), `shaders/precip.gdshader` liest sie: Fragmente unter der Flaeche werden verworfen, 0,35 m Ausblendband
+darueber, Eis endet bei +0,05 m. Auf offenem Wasser wird jede Regeninstanz, die unter die Flaeche faellt, zum Spritzerring an ihrem Auftreffpunkt (Alter = Tiefe / Fallgeschwindigkeit,
+Leben 0,45 s, 40 % der Tropfen; gleiche Instanzen, kein neuer Draw-Call, Dichte folgt der Regenstaerke). Unter Wasser entfallen alle Instanzen (CPU, `under_water`). Instanzen ausserhalb
+(unter Wasser/Eis) werden ausserhalb des Clip-Raums platziert (kosten keine Fragmente). Zugefrorene Seen: Ende am Eis, keine Spritzer. Menge/Fall/Klang/Abdeckung unveraendert.
+Pruefung `tools/precip_water_check.sh` (alles im Bild; Hoehenmessung ueber orthogonale Seitenansicht, 1 Bildzeile = 1/32,7 m): siehe Messwerte im Bericht. Bilder `docs/bilder/t389/`.
+Abweichung vom Ticket: (1) Stand-2938-Vergleich im selben Lauf mit abgeschalteter Wasserkarte (`sea_level = -1000` = alter Shader). (2) `weather_check` ist schon am Stand 2941 rot
+(Regen-Pixelanteil 0,26 %, Helligkeit 97 %, Fernkontrast) - unveraendert durch T389.
