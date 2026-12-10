@@ -27425,3 +27425,43 @@ Zeilen; `tools/precip_water_check.sh` bleibt gruen; `tools/test.sh` gruen.
 Nach Beruhigung der Maschine (0 Prozesse) derselbe Stand: **0,988** (−1,2 %, gruen), Streuung der
 11 Paare 0,822–1,015. Bildzeit-Zahlen aus einem Lauf mit fremder Renderlast sind **unbrauchbar** —
 erst wenn `ps | grep godot` leer ist, messen, sonst warten und nachholen.
+
+
+## T394 — Sprung ins Wasser: eintauchen, wieder auftauchen (09.12.2026, ganz ans Ende)
+
+Dennis: "**Beim Sprung ins Wasser (also nicht vom Ufer, sondern etwas groesserer Hoehe) benoetigen
+wir ein Eintauchen ins Wasser, dann wieder auftauchen und schwimmen. Nicht wichtig, aber fuer die
+Logik und Optik.**"
+
+**Bestand:** Beim Uebergang vom Land ins Wasser wird der Spieler sofort zum Schwimmer; eine
+Fallhoehe ueber dem Wasser wird nicht in eine Tauchtiefe umgesetzt. Ein Sprung von einer Klippe ins
+Meer fuehlt sich darum an wie ein Schritt vom Ufer.
+
+**Soll:**
+- **Eintauchen nach Fallhoehe:** Sturz ins Wasser aus **>= 3 m** Hoehe ueber der Wasserflaeche →
+  der Spieler geht **unter Wasser** (Auge unter der Flaeche), Tauchtiefe **0,25 m je Meter Fall**,
+  hoechstens **2,5 m**; aus **1,5–3 m** nur ein kurzes Eintauchen (0,4 m) ohne Unterwassersicht.
+  Unter 1,5 m bleibt es wie heute (Plopp, kein Tauchen).
+- **Auftauchen:** nach **0,6–1,0 s** (je nach Tiefe) mit Aufwaertsbewegung, dann normaler Schwimm-
+  zustand; kein Steckenbleiben, keine zweite Physik: dieselbe Wasserlogik, nur zeitlich versetzt.
+- **Was der Spieler sieht und hoert:** Wasserlinie wandert beim Eintauchen ueber die Sicht (blauer
+  Schleier wie beim Schwimmen), Spritzer **auf** der Oberflaeche beim Auftauchen, ein Platschen
+  statt eines Schritts. Unter Wasser **kein** Regen (T389 gilt weiter).
+- **Schaden:** Sprung ins **Flache** (Wassertiefe **< 1,2 m** an der Aufprallstelle) tut weh:
+  **1 Herz** bei 3–6 m Fall, **2 Herzen** ueber 6 m (kein Tod, ausser Herzen reichen nicht); in
+  tiefes Wasser **kein** Schaden. An Land bleibt der Sturzschaden wie heute.
+- **Koop:** die Bewegung ist lokal (kein Hub-Autoritaetsthema), Mitspieler sehen den Sprung ueber
+  die vorhandene Positionsuebertragung; kein neues Netzpaket.
+- **Tiefes Wasser am Ufer:** beim Hineingehen (nicht springen) bleibt alles wie heute.
+
+**Abnahme** `tools/dive_check.gd`:
+- Sprung aus **5 m** ueber Wasser: Auge **>= 0,5 m** unter der Flaeche fuer **>= 0,3 s**, danach
+  wieder an der Oberflaeche; gesamter Ablauf **<= 1,5 s** (Messung ueber echte Physikschritte).
+- Sprung aus **1 m**: **kein** Untertauchen (Auge bleibt ueber der Flaeche, Toleranz 0,1 m).
+- Flachwasser (< 1,2 m) aus 5 m: **1 Herz** Schaden; aus 8 m: **2 Herzen**; tiefes Wasser: **0**.
+- Spritzer beim Auftauchen im Bild messbar (>= 40 Pixel Wasseroberflaechen-Spritzer);
+  kein Regen unter Wasser (Verweis auf T389-Messung, 0 Streifenpixel).
+- Schwimmzustand danach normal (Geschwindigkeit wie heute, +-5 %), kein Haengenbleiben an der Kante.
+- Koop-Stichprobe: zweiter Client sieht den Sprung (Position folgt, keine Sprünge in der Hoehe).
+- `tools/test.sh` gruen, `water_check` und `precip_water_check` bleiben gruen, Bildzeit **<= +2 %**,
+  Gegenprobe am Stand 2944 rot (dort kein Eintauchen).
