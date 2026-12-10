@@ -27402,3 +27402,22 @@ faellt durch, ohne dass etwas kaputt ist.
 
 **Abnahme:** `tools/weather_check.sh` gruen auf `master`; Gegenprobe (Instanzen 0) rot in allen drei
 Zeilen; `tools/precip_water_check.sh` bleibt gruen; `tools/test.sh` gruen.
+
+## T388 erledigt — Boeden bilden eine Ebene je Deck (10.12.2026)
+
+**Abnahme durch Hermes (Release 2943):**
+- 6 Platten mit 2 m Versatz: **Streuung 0,00 m** (vorher mindestens 2 Hoehen), 2 x 3 am Hang
+  0,00 m, Kette aus 8 Platten Drift **0,00 m**.
+- **200 Sichtstrahlen** an den Stosskanten treffen **0 von 200** eine senkrechte Flaeche (vorher an
+  jeder Stufe) — genau das Artefakt, das Dennis im Fels gesehen hat.
+- Klippe: Zellen mit ~2 m Unterschied bleiben **2,00 m** gestuft; alte gespeicherte Platten
+  (0,25 m Stufen) behalten ihre Hoehe, Laden ohne Absturz.
+- Bild: ideale Kette **2 Pixel** Unterschied, Kontrollstufe **1765 Pixel** — die Bildzeile beisst.
+- Bauhilfe: `Ebene 38,50 m`, Boden-Oberkante = Hoehe + 0,25 m.
+- `tools/test.sh` gruen.
+
+**Messfehler auf meiner Seite, festgehalten als Regel:** Der erste Bildzeit-Lauf meldete **1,031**
+(+3,1 %, rot) — gemessen **waehrend der Baumeister parallel renderte** (3 `godot`-Prozesse).
+Nach Beruhigung der Maschine (0 Prozesse) derselbe Stand: **0,988** (−1,2 %, gruen), Streuung der
+11 Paare 0,822–1,015. Bildzeit-Zahlen aus einem Lauf mit fremder Renderlast sind **unbrauchbar** —
+erst wenn `ps | grep godot` leer ist, messen, sonst warten und nachholen.
