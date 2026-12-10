@@ -27528,3 +27528,27 @@ Holz mit Glutspuren und Russsaum, 2–3 Funken (nur wenn Feuer nah), Lichtkegel 
 deutlicher (Boden vor dem Feuer messbar heller, >= 8 %). Abnahme im Bild: vertikaler Farbverlauf
 weiss → gelb → orange → rot messbar (drei Baender, je >= 8 % Unterschied), Bodenhelligkeit,
 Funkenzahl. **Bewusst nicht beauftragt** — erst Dennis' Auge.
+
+## Abnahme-Sammelblock 10.12.2026 (Releases 2943–2950)
+
+Alle selbst gemessen, jeweils `tools/test.sh` gruen am Kombistand, Gegenprobe am Vorstand rot.
+
+| Ticket | Release | Kernzahl |
+|--------|---------|----------|
+| T388 Boeden eine Ebene | 2943 | Streuung 0,00 m · 0/200 Sichtstrahlen treffen eine Stufe · Klippe bleibt 2,00 m · Bildzeit 0,988 |
+| T375 Kartenmeer | 2944 | Tiefen 1,00 / 0,86 / 0,70 · Uebergaenge 48 m · Symbolkontrast 5,02:1 · Weltkarte +-3/255 · Bildzeit 0,988 |
+| T376 Autopilot | 2945 | 30 s = 270 m bei 0,00° · schaltet bei Land 42 m / Untiefe / Segmentgrenze / Schaden / Gegner ab · 62 us je Bild |
+| T379 Pause-Menue | 2946 | speichert vor Wechsel (Abweichung: keine) · Schreibfehler = kein Wechsel · Koop danach 1 Spieler · Kochen erst nach Abschluss |
+| T393 weather_check | 2947 | Regen 1,77 % sichtbar, dunkelt auf 91,8 %, Fernkontrast 0,0193 gegen 0,1060 · Schnee 0,31 % |
+| T385 Feuer animiert | 2947 | 30,9 % Flaechenaenderung · Flackern 7,1 % · Wind 0,00°/10,50° · Erloeschen Faktor 0,57 · 28,6 us |
+| T387 Saisons | 2948 | Honig [true,true,false,false] · Korb 1,03/1,03/0/0 je 8 h · Pilze 0/21/21/0 aus 120 Bueschen |
+| T369/T386 Hinweise | 2948 | "Fehlt: Pilz 1 (Sommer und Herbst — gerade Winter) an Bueschen (jeder 6.)" · 3149 Schriftpixel im Fenster |
+| T382 Erkenntnisse | 2949 | Stufen [0..4] exakt bei 6/12/18/24 · Sperre "fehlt: Stufe 2 (Wissen)" · 13 -> 13 nach Tod/Neustart · alter Stand -> 0 |
+| T394 Sprung ins Wasser | 2949 | 5 m: 0,50 s unter Wasser, oben nach 0,70 s · 1 m: kein Tauchen · Flachwasser 1/2 Herzen · Spritzer 4099 px · 69,5 us |
+| T395 Fokus Startbildschirm | 2950 | Fokus auf "Waehlen" · gesperrt 0,518 gegen aktiv 0,879 · Rahmen 2798 px |
+
+**Lehren aus diesem Block (jeweils auch im Skill):**
+1. Bildzeit nur bei leerem `ps | grep godot` messen — unter Fremdlast kippt das Urteil (1,031 gegen 0,988 am selben Stand).
+2. Neue Skripte mit `class_name` brauchen vor der Abnahme `godot --headless --path . --import`, sonst "Identifier not declared" (kam bei T394 vor).
+3. Reihenfolge strikt: messen -> mergen -> Release. Bei T385 lag der Merge vor der Abnahme im Build.
+
