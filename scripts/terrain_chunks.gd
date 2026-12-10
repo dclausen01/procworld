@@ -243,12 +243,16 @@ func _build_tile(i0: int, j0: int, i1: int, j1: int, step: int) -> ArrayMesh:
 			cols.append(_cols[g])
 			uvs.append(_uvs[g])
 			uv2s.append(_uv2s[g])
+	var fine: Array[Vector2i] = []   # T380: Zellen an einem Fluss (nur in der nahen Stufe)
 	for b in nz - 1:
 		for a in nx - 1:
 			var p := b * nx + a
 			var q := p + 1
 			var r := p + nx
 			var s := r + 1
+			if step == 1 and field.rivers != null and field.rivers.cells.has(zs[b] * n + xs[a]):
+				fine.append(Vector2i(a, b))
+				continue
 			idxs.append_array([p, q, r, q, s, r])   # Winkel wie der Einzelmesh vor T87
 	# Rock: je Kachelseite eine Reihe um skirt_d nach unten versetzter Kopien, beide Windungen
 	var sides: Array = []
@@ -277,6 +281,8 @@ func _build_tile(i0: int, j0: int, i1: int, j1: int, step: int) -> ArrayMesh:
 			var b0 := base + m
 			var b1 := base + m + 1
 			idxs.append_array([t0, t1, b0, t1, b1, b0, t0, b0, t1, t1, b0, b1])
+	for c: Vector2i in fine:
+		_fine_cell(c.y * nx + c.x, nx, xs[c.x], zs[c.y], verts, norms, cols, uvs, uv2s, idxs)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -288,6 +294,62 @@ func _build_tile(i0: int, j0: int, i1: int, j1: int, step: int) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+## T380: eine Zelle an der Rinne in SUB x SUB Felder teilen, Hoehen aus height_at (mit Rinne). Am Rand zu einer ungeteilten Zelle liegt die
+## Hoehe linear zwischen den Gitterpunkten (die Rinne reicht nie bis dorthin): keine Spalte. Farbe und UV aus den vier Ecken gemischt,
+## nahe am Wasser Sandufer wie an den Seen (UV2.x = Hoehe ueber dem Wasser).
+func _fine_cell(p: int, nx: int, i: int, j: int, verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, uvs: PackedVector2Array, uv2s: PackedVector2Array, idxs: PackedInt32Array) -> void:
+	var sub := Rivers.SUB
+	var n := field.config.resolution
+	var d := field.cell / sub
+	var x0 := (i - n * 0.5) * field.cell
+	var z0 := (j - n * 0.5) * field.cell
+	var w := sub + 3   # Hoehen mit einem Rand ringsum (Normalen)
+	var hs := PackedFloat32Array()
+	hs.resize(w * w)
+	for b in w:
+		for a in w:
+			hs[b * w + a] = field.height_at(x0 + (a - 1) * d, z0 + (b - 1) * d)
+	var base := verts.size()
+	for b in sub + 1:
+		for a in sub + 1:
+			var o := (b + 1) * w + a + 1
+			var x := x0 + a * d
+			var z := z0 + b * d
+			var h := hs[o]
+			var u := float(a) / sub
+			var v := float(b) / sub
+			verts.append(Vector3(x, h, z))
+			norms.append(Vector3(hs[o - 1] - hs[o + 1], 2.0 * d, hs[o - w] - hs[o + w]).normalized())
+			cols.append(cols[p].lerp(cols[p + 1], u).lerp(cols[p + nx].lerp(cols[p + nx + 1], u), v))
+			uvs.append(uvs[p].lerp(uvs[p + 1], u).lerp(uvs[p + nx].lerp(uvs[p + nx + 1], u), v))
+			var above := lerpf(lerpf(uv2s[p].x, uv2s[p + 1].x, u), lerpf(uv2s[p + nx].x, uv2s[p + nx + 1].x, u), v)
+			var q := field.rivers.nearest(x, z)
+			if q.x < Rivers.WET_HALF + 1.2:
+				above = minf(above, h - q.y)
+			uv2s.append(Vector2(above, 0.0))
+	for b in sub:
+		for a in sub:
+			var k := base + b * (sub + 1) + a
+			idxs.append_array([k, k + 1, k + sub + 1, k + 1, k + sub + 2, k + sub + 1])
+
+## T380: Kacheln neu bauen, in denen eine dieser Gitterzellen liegt (die Fluesse entstehen erst nach dem Gelaendenetz).
+func rebuild_cells(cells: Dictionary) -> void:
+	var n := field.config.resolution
+	var hit := {}
+	for c: int in cells:
+		hit[Vector2i((c % n) / CHUNK_CELLS, (c / n) / CHUNK_CELLS)] = true
+	if lazy:
+		for key: Vector2i in _lazy_tiles.keys():
+			if hit.has(key):
+				(_lazy_tiles[key]["node"] as Node).queue_free()
+				_lazy_tiles.erase(key)
+		return
+	for k in tiles.size():
+		if hit.has(Vector2i(int(tiles[k]["i0"]) / CHUNK_CELLS, int(tiles[k]["j0"]) / CHUNK_CELLS)):
+			var lod := int(tiles[k]["lod"])
+			(tiles[k]["meshes"] as Dictionary).clear()
+			(tiles[k]["node"] as MeshInstance3D).mesh = mesh_for(k, lod)
 
 ## Groesster Hoehenunterschied zwischen der Sehne der Stufe und den Kartenhoehen entlang aller Kachelkanten.
 func edge_error(lod: int) -> float:
