@@ -1,45 +1,40 @@
 # Auftrags-Queue ProcWorld (nur Hermes pflegt diese Datei)
 
-Stand: 10.12.2026. Zweck: Der Baumeister wartet **nie** auf einen neuen Auftrag. Nach jedem
+Stand: 10.12.2026, 21:10. Zweck: Der Baumeister wartet **nie** auf einen neuen Auftrag. Nach jedem
 abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 ## Regel für den Baumeister (Claude)
 
-1. Nach dem Commit eines Tickets weitermachen: Diese Datei lesen, den **ersten Eintrag** nehmen, zu
-   dem es noch **keinen** Branch gibt (`git branch -a | grep -i "<nummer>"`), und ihn bauen.
-2. Ein Eintrag gilt als erledigt, wenn ein Branch mit seiner Nummer existiert **oder** der Abnehmer
-   ihn abgenommen hat (Kommentar „abgenommen" im Ticket).
-3. Ein Ticket **überspringen** (und den nächsten nehmen), wenn dort steht „wartet auf Hermes" oder
-   „blockiert durch <Ticket>" und dieser Blocker noch offen ist.
+1. Nach dem Commit eines Tickets weitermachen: Diese Datei lesen, den **ersten offenen Eintrag**
+   nehmen, zu dem es noch **keinen** Branch gibt (`git branch -a | grep -i "<nummer>"`), und ihn
+   bauen. Die Liste unten enthält **nur noch offene** Tickets — abgenommene nicht neu bauen.
+2. Ein Eintrag gilt als erledigt, wenn er hier **nicht mehr steht**.
+3. Ein Ticket **überspringen**, wenn dort „blockiert durch <Ticket>" steht und der Blocker offen ist.
 4. `docs/TICKETS.md` **nicht** ändern. Fortschritt, Messwerte und Abweichungen in die eigene
    Abschlussnachricht schreiben.
 5. **Eine Godot-Prüfung gleichzeitig.** Meine Abnahme läuft im Hauptbaum (`/root/Projekte/procworld`);
    wenn dort eine Prüfung läuft, kurz warten, nicht parallel messen.
-6. Kein Push, kein Release, kein Deploy — das macht Hermes.
+6. Neue Skripte mit `class_name` → vor der eigenen Prüfung `godot --headless --path . --import`.
+7. Kein Push, kein Release, kein Deploy — das macht Hermes.
 
-## Queue
+## Offen (in dieser Reihenfolge)
 
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1 | T375 | Kartenmeer: offenes Meer sieht auf der Karte aus wie das Meer um die Inseln | |
-| 2 | T376 | Autopilot auf offener See (geradeaus segeln ohne W zu halten) | |
-| 3 | T379 | Zurück ins Startmenü (ESC-Pause, speichert vorher, kein stiller Weltwechsel) | |
-| 4 | T393 | `weather_check`-Erwartungen veraltet — Wirkung statt Wunschzahlen, Gegenprobe | braucht ruhige Messzeit |
-| 5 | T385 | Feuer animieren (2–4 Flammenlappen, Flackern ±8 %, Neigung mit Wind) | |
-| 6 | T387 | Honig Frühling+Sommer, Pilze Sommer+Herbst (mehrere Jahreszeiten je Stoff) | |
-| 7 | T369 | Hinweise „wo stellt man es her" (mit T386 zusammen bauen) | |
-| 8 | T386 | Saisonale Rohstoffe im Rezept benennen (mit T369 zusammen) | |
-| 9 | T380 | Flüsse als Einkerbungen (nur neue Welten) | Vorarbeit für T383 |
-| 10 | T381 | Wasserfall mündet in ein Gewässer, oberer Anschluss verblendet | nach T380 |
-| 11 | T357b/offen | Laubbäume: schwebende Kronen, kahle Äste, zu dunkles Grün | Ticketnummer prüfen |
-| 12 | T382 | Erkenntnisse als zweite Währung (Tech-Tree ohne Fundpläne) | |
-| 13 | T383 | Korn → Mühle → Bäckerei → Brot | nach T382 und T380 |
-| 14 | T384 | Sättigung statt Hunger (Brot länger, Koop-Buff) | nach T383 |
-| 15 | T395 | `start_screen_check` Fokus-Erwartung veraltet (ist auf 2945 genauso rot) | kleiner Fix, vor T394 |
-| 16 | T394 | Sprung ins Wasser: eintauchen, auftauchen (nach Fallhoehe), Spritzer, Flachwasser-Schaden | letzter Eintrag, bewusst |
+| 1 | T380 | Flüsse als Einkerbungen, nur neue Welten | **läuft** (Branch `t380-fluesse`, Stufe 1) |
+| 2 | T381 | Wasserfall mündet in ein Gewässer, oberer Anschluss verblendet | nach T380 |
+| 3 | T384 | Sättigung statt Hunger (Brot länger, Koop-Buff) | nach T383 — das liegt in Abnahme |
+| 4 | Laubbäume | schwebende Kronen, kahle Äste, zu dunkles Grün | Ticketnummer in TICKETS.md prüfen |
+| 5 | T396 | Feuer-Optik (Glutkern, Farbverlauf, Funken) | **nur wenn Dennis es freigibt** — Vorschlag |
+
+## Abgenommen und ausgeliefert (nicht neu bauen)
+
+T375 Kartenmeer (2944) · T376 Autopilot (2945) · T379 Pause-Menü (2946) · T393 weather_check (2947) ·
+T385 Feuer animiert (2947) · T387 Saisons (2948) · T369+T386 Hinweise (2948) · T382 Erkenntnisse
+(2949) · T394 Sprung ins Wasser (2949) · T395 Fokus Startbildschirm (2950) · T388 Boden-Ebenen (2943) ·
+T383 Brot-Kette (in Abnahme).
 
 ## Offene Blocker (nicht bauen, bis gelöst)
 
 - **T304 Birke**: Herbstfarbe 77° statt ≤ 65° — beim Autor, Merge zurückgerollt.
 - **`grass_night_check` Mittag-Zeile**: veraltete Erwartung, Umstellung beim Autor beauftragt.
-- **Laubbäume (visuell)**: Ticket fehlt noch, wird nachgezogen.
