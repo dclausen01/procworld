@@ -31,6 +31,10 @@ var segment := ""
 ## T363: zusaetzliche Punkte nach Landflaeche (Kulisse ohne Fundstueck, ohne Waechter). Eigene Liste: Ruinen und Landmarken oben bleiben
 ## Stueck fuer Stueck wie vorher (Fundstuecke, Kreaturen, Ponys, Spielstaende). Nur im Spielweg (segment != "").
 var extras: Array[Dictionary] = []
+## T403: vier neue Ortsarten (Fischerhuette, Einsiedlerhuette, Signalstein, Schiffswrack) mit Fund (`goods`), siehe Places. Eigene Liste wie `extras`.
+var places: Array[Dictionary] = []
+## T403: false = ohne die neuen Orte (Vergleich "Bestand unveraendert", Gegenprobe); im Spiel immer true.
+static var with_places := true
 var land_km2 := 0.0
 const EXTRA_KINDS: Array[StringName] = [&"ruin", &"workshop", &"tower", &"plateau", &"well_ruin"]
 const RUIN_KM2 := 0.8            ## eine Ruine je so viel Land
@@ -45,7 +49,8 @@ const EXTRA_OTHER := 100.0       ## Abstand verschiedener Typen (Ticket: >= 60)
 const EXTRA_FAR_SHARE := 0.42    ## Anteil weiter als die halbe Inselbreite (Ticket: >= 0,40)
 const EXTRA_SPAN := {&"ruin": 3.0, &"workshop": 4.5, &"tower": 6.0, &"plateau": 3.0, &"well_ruin": 3.0}
 const EXTRA_POOL := 3000
-const NAMES := {&"ruin": "Ruine", &"workshop": "Werkstatt-Ruine", &"tower": "Aussichtsturm", &"plateau": "Steinkreis", &"well_ruin": "Brunnen-Ruine"}
+const NAMES := {&"ruin": "Ruine", &"workshop": "Werkstatt-Ruine", &"tower": "Aussichtsturm", &"plateau": "Steinkreis", &"well_ruin": "Brunnen-Ruine",
+	&"fisher": "Fischerhuette", &"hermit": "Einsiedlerhuette", &"signal": "Signalstein", &"wreck": "Schiffswrack"}   # T403
 
 static func target_count(kind: StringName, km2: float) -> int:
 	return clampi(int(km2 / RUIN_KM2), 1, RUIN_MAX) if kind == &"ruin" else clampi(int(km2 / POI_KM2), 1, POI_MAX)
@@ -72,6 +77,7 @@ func all_sites() -> Array[Dictionary]:
 	out.append_array(sites)
 	out.append_array(landmarks)
 	out.append_array(extras)
+	out.append_array(places)
 	return out
 
 ## Ruinen und Landmarken wie vor T363 (Ponys: die Herden sollen sich durch neue Punkte nicht verschieben).
@@ -85,6 +91,7 @@ func generate(terrain: HeightField, seed_v: int) -> void:
 	sites.clear()
 	landmarks.clear()
 	extras.clear()
+	places.clear()
 	var spawn := terrain.find_spawn()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v * 7919 + 1013
@@ -126,6 +133,15 @@ func generate(terrain: HeightField, seed_v: int) -> void:
 	_distribute()
 	if segment != "":
 		_generate_extras(terrain, seed_v)
+		if with_places:
+			_generate_places(terrain, seed_v)
+
+## T403: neue Ortsarten nach allen anderen Punkten (sie weichen allem Vorhandenen um mindestens Places.OTHER_MIN).
+func _generate_places(terrain: HeightField, seed_v: int) -> void:
+	var others: Array[Vector2] = []
+	for s in all_sites():
+		others.append(Vector2(s["pos"].x, s["pos"].z))
+	places = Places.generate(terrain, seed_v, others, terrain.find_spawn(), land_km2)
 
 ## T363: auffuellen bis zur Zahl nach Landflaeche (nie entfernen). Aus einem festen Vorrat gueltiger Stellen jeweils die, die am weitesten
 ## von allem Bisherigen liegt (flaechig statt geklumpt); ein fester Anteil jenseits der halben Inselbreite. Deterministisch aus dem Segment-Seed.
@@ -237,6 +253,15 @@ func drop_extras_under(pieces: Array) -> Array[StringName]:
 		else:
 			keep.append(s)
 	extras = keep
+	var keep_p: Array[Dictionary] = []   # T403: ebenso die neuen Orte (bestehende Welten: Module gehen nie verloren, der Ort weicht)
+	for s in places:
+		var r: float = maxf(s["size"].x, s["size"].y) * 0.5 + 3.0
+		var c := Vector2(s["pos"].x, s["pos"].z)
+		if pieces.any(func(p): return Vector2(p["pos"].x, p["pos"].z).distance_to(c) < r):
+			out.append(s["id"])
+		else:
+			keep_p.append(s)
+	places = keep_p
 	return out
 
 ## T198: Fundstuecke anderer Segmente entfernen (Ruinen bleiben als Kulisse, Landmarken ohne Fundstueck entfallen).
@@ -716,6 +741,8 @@ static func build_mesh(site: Dictionary) -> ArrayMesh:
 				col = col.darkened(0.08)
 			elif list_name == "wood":
 				col = Color(0.22 + 0.04 * rng.randf(), 0.12, 0.05)   # T68: Holzteile (linear), dunkler als Stein, warm
+			if b.get("wood", false):
+				col = Color(0.22 + 0.04 * rng.randf(), 0.12, 0.05)   # T403: Holzwand der Fischerhuette / Wrack
 			_add_box(verts, norms, cols, idx, b["c"] - origin, b["s"], col)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)

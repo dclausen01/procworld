@@ -315,6 +315,7 @@ func _spawn_player() -> void:
 	creatures.hit_landed.connect(feedback.on_creature_hit)   # T61: Trefferklang
 	pois.looted.connect(func(_id, _fund, pos): feedback.on_harvest(-1, &"fund", 1, pos))
 	pois.empty_ruin_near.connect(func(_id): _toast("Hier ist nichts zu holen - das Fundstueck liegt woanders"))   # T136
+	pois.goods_taken.connect(_on_goods_taken)   # T403
 	_build_hud()
 	player.camera.current = true
 	_setup_finds()   # T156
@@ -344,6 +345,7 @@ func _spawn_player() -> void:
 	add_child(guard)
 	if not pending_save.is_empty():
 		finds.restore(pending_save.get("announced", []))   # T156: Gemeldetes bleibt gemeldet
+		pois.restore_places(pending_save.get("orte", {}) as Dictionary)   # T403: genommene Vorraete der neuen Orte
 		if waystone != null:
 			waystone.restore(pending_save.get("waystone", {}))   # T187
 		if vitals != null and typeof(pending_save.get("heal")) == TYPE_DICTIONARY:
@@ -916,7 +918,10 @@ func _setup_finds() -> void:
 			finds.announce("stage:%d" % st, "Neue Stufe: %s" % Funde.name_of(fund)))
 	pois.discovered.connect(func(id):
 		var s := pois._site(id)
-		if not s.is_empty() and s.get("fund", &"") != &"" and not pois.is_looted(id):
+		if not s.is_empty() and Places.FOUND.has(s.get("kind", &"")):   # T403: jede neue Ortsart mit eigenem Text (Vorraete zaehlen, solange sie da sind)
+			if pois.goods_available(id):
+				finds.announce("ruine:%s" % id, Places.FOUND[s["kind"]])
+		elif not s.is_empty() and s.get("fund", &"") != &"" and not pois.is_looted(id):
 			finds.announce("ruine:%s" % id, "Ein Felsplateau - hier liegt etwas" if s.get("kind", &"") == &"plateau" else "Eine Ruine - hier liegt etwas"))   # T159
 
 ## Je halbe Sekunde: Gipfel erreicht, Werkbank (Stufe 1). Gipfelliste einmal berechnet.
@@ -1260,6 +1265,9 @@ func _process(delta: float) -> void:
 			hand.set_daylight(time_of_day.daylight())
 		if creatures != null:
 			creatures.night = 1.0 - smoothstep(0.05, 0.55, time_of_day.daylight())
+		if pois != null:
+			pois.tod = time_of_day   # T403: Nachwachsen nach Spieltagen, Signalfeuer im Dunkeln
+			pois.dark = 1.0 - smoothstep(0.05, 0.55, time_of_day.daylight())
 		builder.tick_hives(time_of_day.hours_per_second * delta, Seasons.wax_factor(Seasons.season_day(time_of_day.total_hours())), Seasons.available(&"honey", Seasons.season_day(time_of_day.total_hours())))   # Wachs waechst mit der Spielzeit, im Sommer auch Honig (T76)
 		gathering.season_day = Seasons.season_day(time_of_day.total_hours())   # T76: saisonale Rohstoffe
 		CraftHints.season_day = gathering.season_day   # T386: Hinweise nennen die laufende Jahreszeit
@@ -1332,6 +1340,24 @@ func _on_fall_damage(q: int, h: float) -> void:
 	if vitals.damage(q):
 		_toast("Harter Sturz (%.0f m)" % h)
 
+## T403: Vorraete eines neuen Ortes ins Gepaeck; Karte der Umgebung deckt 300 m auf, die Notiz erscheint als Meldung.
+func _on_goods_taken(_id: StringName, goods: Array, pos: Vector3) -> void:
+	var parts: Array[String] = []
+	var notes: Array[String] = []
+	for g: Dictionary in goods:
+		if g.has("item"):
+			var got := inventory.add(g["item"], int(g["n"]))
+			parts.append("%d %s" % [got, GameUi.MAT_NAMES.get(g["item"], str(g["item"]))])
+		elif g.has("reveal") and explore_map != null:
+			explore_map.reveal(pos.x, pos.z, float(g["reveal"]))
+			parts.append("Karte der Umgebung")
+		elif g.has("note"):
+			notes.append(str(g["note"]))
+	feedback.on_harvest(-1, &"fund", 1, pos)
+	_toast("Genommen: " + ", ".join(parts))
+	for n in notes:
+		_toast(n)
+
 func _toast(msg: String, important := false) -> void:
 	if ui != null:
 		ui.flash(msg, important)
@@ -1347,6 +1373,7 @@ func save_dict() -> Dictionary:
 	if vitals != null:
 		d["heal"] = vitals.to_dict()   # T191: laufender Eintopf (Wasser, Leder, Lehm, Roestflachs, Eintopf stehen im Inventar)
 	d["gegner_alt"] = gegner_alt   # T358
+	d["orte"] = pois.places_state()   # T403
 	if knowledge != null:
 		d["wissen"] = knowledge.to_list()   # T382
 	if satiety != null:

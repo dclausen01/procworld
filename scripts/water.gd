@@ -39,6 +39,8 @@ const RECIPES := [
 	{"id": &"flax", "name": "Flachs roesten", "cost": {&"fiber": 3, &"water": 1}, "out": {&"retted_flax": 2}},
 	{"id": &"gunpowder", "name": "Schiesspulver mischen", "cost": {&"sulfur": 1, &"coal": 1}, "out": {&"gunpowder": 1}},   # T353: nur Zuender (Lagerfeuer)
 	{"id": &"pot", "name": "Topf formen", "cost": {&"clay": 2, &"stone": 1}, "out": {&"pot": 1}},   # T353/T373: aus dem Gepaeck aufs Feuer stellen
+	{"id": &"fishnet", "name": "Fischernetz knuepfen", "cost": {&"fiber": 3, &"wood": 1}, "out": {&"fishnet": 1}},   # T403: auch als Fund in der Fischerhuette
+	{"id": &"rope", "name": "Tau drehen", "cost": {&"fiber": 2}, "out": {&"rope": 1}},   # T403: auch als Fund im Wrack
 ]
 
 var player: Node3D
@@ -396,6 +398,18 @@ func shared_bread(from: String) -> void:
 	if vitals.heal_left == 0:
 		vitals.heal_over(BREAD_QUARTERS, STEW_S)
 	_say("%s teilt Brot mit dir: 20 min satt" % from)
+
+## T403: Kraeuterbuendel essen: 1 Viertel sofort (Fund der Einsiedlerhuette, 3 Stueck). Bei vollen Herzen wird nichts verbraucht.
+const HERBS := &"herbs"
+func eat_herbs() -> String:
+	if inventory == null or inventory.count(HERBS) <= 0:
+		return _say("Kein Kraeuterbuendel im Gepaeck")
+	if vitals == null or vitals.quarters >= vitals.max_quarters():
+		return _say("Deine Herzen sind voll")
+	inventory.items[HERBS] = inventory.count(HERBS) - 1
+	vitals.quarters += 1
+	vitals.changed.emit()
+	return _say("Kraeuterbuendel gegessen: 1 Viertel Herz")
 
 ## T303: Kokosnuss essen: 1 Viertel sofort, die Schale gibt 2 Faser (Entscheid Dennis 05.12.2026). Auch bei vollen Herzen (Faser lohnt sich).
 const COCONUT := &"coconut"

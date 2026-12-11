@@ -491,7 +491,11 @@ func _draw_pois() -> void:
 		_you.draw_string(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, POI_FONT, Color(1.0, 0.90, 0.55))
 		poi_labels.append({"id": e["m"]["id"], "name": text, "px": q, "label": best})
 
+## T403: Farbe je neuer Ortsart (auf Karte und Minikarte unterscheidbar von dem Gold der alten Punkte und untereinander).
+const PLACE_COLORS := {&"fisher": Color(0.25, 0.85, 0.85), &"hermit": Color(0.50, 0.90, 0.35), &"signal": Color(1.0, 0.42, 0.12), &"wreck": Color(0.78, 0.82, 1.0)}
+
 ## Ruine = Quadrat, Turm = Dreieck, Steinkreis = Ring, Brunnen = Kreis mit Punkt, Werkstatt = Raute.
+## T403: Fischerhuette = Netz (Raster im Kreis), Einsiedlerhuette = Huette (Haus), Signalstein = Stein mit Flamme, Wrack = Rumpf mit Mast.
 func _poi_symbol(q: Vector2, kind: StringName) -> void:
 	var fill := Color(0.98, 0.80, 0.25)
 	var edge := Color(0.15, 0.10, 0.0)
@@ -511,6 +515,36 @@ func _poi_symbol(q: Vector2, kind: StringName) -> void:
 			_you.draw_circle(q, 6.5, edge)
 			_you.draw_circle(q, 5.0, fill)
 			_you.draw_circle(q, 2.0, Color(0.15, 0.40, 0.65))
+		&"fisher":
+			var col: Color = PLACE_COLORS[&"fisher"]
+			_you.draw_circle(q, 7.0, edge)
+			_you.draw_circle(q, 5.5, col)
+			for k in [-3.0, 0.0, 3.0]:   # Netzmaschen
+				_you.draw_line(q + Vector2(k, -5.0), q + Vector2(k, 5.0), edge, 1.2)
+				_you.draw_line(q + Vector2(-5.0, k), q + Vector2(5.0, k), edge, 1.2)
+		&"hermit":
+			var col: Color = PLACE_COLORS[&"hermit"]
+			var roof := PackedVector2Array([q + Vector2(0, -8), q + Vector2(8, -1), q + Vector2(-8, -1)])
+			_you.draw_rect(Rect2(q + Vector2(-5.5, -1.5), Vector2(11, 8.5)), edge)
+			_you.draw_rect(Rect2(q + Vector2(-4.5, -0.5), Vector2(9, 6.5)), col)
+			_you.draw_colored_polygon(roof, edge)
+			_you.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -6.5), q + Vector2(5.5, -1.8), q + Vector2(-5.5, -1.8)]), col)
+			_you.draw_rect(Rect2(q + Vector2(-1.2, 2.0), Vector2(2.4, 4.0)), edge)
+		&"signal":
+			var col: Color = PLACE_COLORS[&"signal"]
+			var stone := PackedVector2Array([q + Vector2(-4, 8), q + Vector2(-3, -1), q + Vector2(3, -1), q + Vector2(4, 8)])
+			_you.draw_colored_polygon(stone, Color(0.55, 0.56, 0.60))
+			_you.draw_polyline(PackedVector2Array([stone[0], stone[1], stone[2], stone[3], stone[0]]), edge, 1.4)
+			var flame := PackedVector2Array([q + Vector2(0, -11), q + Vector2(5.5, -4.5), q + Vector2(4, -0.5), q + Vector2(-4, -0.5), q + Vector2(-5.5, -4.5)])
+			_you.draw_colored_polygon(flame, col)
+			_you.draw_polyline(PackedVector2Array([flame[0], flame[1], flame[2], flame[3], flame[4], flame[0]]), edge, 1.2)
+		&"wreck":
+			var col: Color = PLACE_COLORS[&"wreck"]
+			var hull := PackedVector2Array([q + Vector2(-8, 0), q + Vector2(8, 0), q + Vector2(5, 6), q + Vector2(-5, 6)])
+			_you.draw_colored_polygon(hull, col)
+			_you.draw_polyline(PackedVector2Array([hull[0], hull[1], hull[2], hull[3], hull[0]]), edge, 1.4)
+			_you.draw_line(q + Vector2(-1, 0), q + Vector2(-1, -9), edge, 2.0)   # Mast
+			_you.draw_line(q + Vector2(-5, -6), q + Vector2(3, -6), edge, 1.4)   # Rah
 		_:
 			_you.draw_rect(Rect2(q - Vector2(6, 6), Vector2(12, 12)), edge)
 			_you.draw_rect(Rect2(q - Vector2(4.5, 4.5), Vector2(9, 9)), fill)
