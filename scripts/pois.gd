@@ -9,6 +9,7 @@ var mediated := false
 
 signal discovered(poi_id: StringName)
 signal looted(poi_id: StringName, fund_id: StringName, pos: Vector3)
+signal goods_taken(poi_id: StringName, goods: Array, pos: Vector3)   ## T403: Vorraete eines neuen Ortes genommen (die Welt legt sie ins Gepaeck)
 signal empty_ruin_near(poi_id: StringName)   ## T136: erstmals nahe an einer Ruine ohne Fundstueck (einmal je Ruine und Sitzung)
 
 const LOOT_REACH := 2.5
@@ -53,6 +54,15 @@ func glider_entries() -> Array:
 		gl.append(e)
 	return gl
 var _relic_nodes := {}     ## Ruinen-ID -> Node3D (nur Ruinen mit Fundstueck)
+## T403: Vorraete der neuen Orte (Places). Genommen wird je Spieler lokal: "seg:id" -> true (einmalige Gueter) und "seg:id" -> Spieltag (nachwachsende Gueter).
+var places_got := {}
+var places_regrow := {}
+var tod: TimeOfDay          ## T403: Spieltag fuer das Nachwachsen (die Welt setzt ihn); null = Tag 0
+var dark := 0.0             ## T403: Dunkelheit 0..1 (die Welt setzt sie): Signalstein-Feuer leuchtet erst im Dunkeln
+var _goods_nodes := {}      ## Ort-ID -> Node3D (Vorratskorb/Kiste, nur sichtbar solange etwas zu holen ist)
+var _fires := {}            ## Ort-ID -> {light: OmniLight3D, flame: MeshInstance3D}
+const FIRE_RANGE := 8.0
+const FIRE_DARK := 0.25
 var _time := 0.0
 var _poll := 0.0
 const POLL_S := 0.5
@@ -79,6 +89,10 @@ func setup(field: HeightField, r: Ruins) -> void:
 		mi.material_override = stone
 		mi.position = s["pos"]
 		add_child(mi)
+		if not (s.get("goods", []) as Array).is_empty():
+			_make_goods_node(s)
+		if s.has("fire"):
+			_make_fire(s)
 		if s["fund"] == &"":
 			continue
 		var rm := MeshInstance3D.new()
@@ -100,6 +114,54 @@ func setup(field: HeightField, r: Ruins) -> void:
 		rm.position = s["relic"]
 		add_child(rm)
 		_relic_nodes[s["id"]] = rm
+
+## T403: Vorratskorb / Kiste an der Fundstelle (kleiner brauner Kasten mit hellem Deckel), verschwindet, solange nichts zu holen ist.
+func _make_goods_node(s: Dictionary) -> void:
+	var n := MeshInstance3D.new()
+	n.name = str(s["id"]) + "_goods"
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.6, 0.45, 0.45)
+	n.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.55, 0.36, 0.17)
+	m.roughness = 0.9
+	n.material_override = m
+	n.position = (s["relic"] as Vector3) - Vector3(0, 0.1, 0)
+	add_child(n)
+	_goods_nodes[s["id"]] = n
+	n.visible = not is_looted(s["id"])
+
+## T403: Signalstein-Feuer: Flamme (leuchtend) und Licht mit 8 m Reichweite, beides erst im Dunkeln.
+func _make_fire(s: Dictionary) -> void:
+	var flame := Node3D.new()   # drei Kloetze uebereinander, nach oben schmaler und heller (Glut, Flamme, Spitze)
+	flame.name = str(s["id"]) + "_flame"
+	var tiers := [[Vector3(0.9, 0.45, 0.9), 0.22, Color(1.0, 0.38, 0.06)], [Vector3(0.65, 0.6, 0.65), 0.65, Color(1.0, 0.55, 0.12)], [Vector3(0.32, 0.55, 0.32), 1.18, Color(1.0, 0.85, 0.3)]]
+	for t: Array in tiers:
+		var mi := MeshInstance3D.new()
+		var fm := BoxMesh.new()
+		fm.size = t[0]
+		mi.mesh = fm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = t[2]
+		m.emission_enabled = true
+		m.emission = t[2]
+		m.emission_energy_multiplier = 3.0
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mi.material_override = m
+		mi.position = Vector3(0, float(t[1]), 0)
+		flame.add_child(mi)
+	flame.position = (s["fire"] as Vector3)
+	add_child(flame)
+	var light := OmniLight3D.new()
+	light.name = str(s["id"]) + "_light"
+	light.omni_range = FIRE_RANGE
+	light.light_color = Color(1.0, 0.62, 0.28)
+	light.light_energy = 2.4
+	light.position = (s["fire"] as Vector3) + Vector3(0, 0.9, 0)
+	add_child(light)
+	_fires[s["id"]] = {"light": light, "flame": flame}
+	flame.visible = false
+	light.visible = false
 
 ## T159: Herz aus Kloetzen (zwei Boegen oben, Spitze unten), etwa 0,6 m breit.
 static func _heart_mesh() -> ArrayMesh:
@@ -125,6 +187,15 @@ static func _heart_mesh() -> ArrayMesh:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if not _fires.is_empty():
+		var lit := dark >= FIRE_DARK
+		for id in _fires:
+			var e: Dictionary = _fires[id]
+			(e["light"] as OmniLight3D).visible = lit
+			(e["flame"] as Node3D).visible = lit
+			if lit:
+				(e["light"] as OmniLight3D).light_energy = 2.4 + sin(_time * 9.0 + float(hash(id) % 7)) * 0.35
+				(e["flame"] as Node3D).scale = Vector3(1.0, 1.0 + sin(_time * 11.0 + float(hash(id) % 5)) * 0.12, 1.0)
 	for id in _relic_nodes:
 		var n: MeshInstance3D = _relic_nodes[id]
 		if n.visible:
@@ -136,6 +207,7 @@ func _process(delta: float) -> void:
 			_poll = 0.0
 			poll_discovery(player.global_position)
 			poll_empty(player.global_position)
+			_refresh_goods()
 
 func _site(id: StringName) -> Dictionary:
 	for s in ruins.all_sites():
@@ -157,6 +229,8 @@ func clear_world() -> void:
 		remove_child(c)
 		c.free()
 	_relic_nodes.clear()
+	_goods_nodes.clear()
+	_fires.clear()
 	_told_empty.clear()
 	discovered_ids.clear()
 	glider_drops.clear()
@@ -186,6 +260,12 @@ func yield_to(pieces: Array) -> void:
 		if n != null:
 			remove_child(n)
 			n.free()
+		for extra: Variant in [_goods_nodes.get(id), (_fires[id]["light"] if _fires.has(id) else null), (_fires[id]["flame"] if _fires.has(id) else null)]:   # T403
+			if extra != null and is_instance_valid(extra):
+				remove_child(extra as Node)
+				(extra as Node).free()
+		_goods_nodes.erase(id)
+		_fires.erase(id)
 
 ## Meldet jede Ruine einmal, wenn p (XZ) innerhalb DISCOVER_R ihrer Mitte liegt.
 func poll_discovery(p: Vector3) -> Array[StringName]:
@@ -205,7 +285,7 @@ func poll_empty(p: Vector3) -> Array[StringName]:
 	var out: Array[StringName] = []
 	for s in ruins.all_sites():
 		var id: StringName = s["id"]
-		if s["fund"] != &"" or _told_empty.has(id):
+		if s["fund"] != &"" or _told_empty.has(id) or not (s.get("goods", []) as Array).is_empty():   # T403: Orte mit Vorraeten sind nicht leer
 			continue
 		if Vector2(s["pos"].x, s["pos"].z).distance_to(Vector2(p.x, p.z)) <= EMPTY_R:
 			_told_empty[id] = true
@@ -225,11 +305,79 @@ func try_loot(p: Vector3) -> StringName:
 			best_d = dh
 			best = s["id"]
 	if best == &"":
-		return &""
+		return try_take_goods(p)   # T403
 	var site := _site(best)
 	_take(site["fund"], best)
 	looted.emit(best, site["fund"], site["relic"])
 	return best
+
+# ---------------------------------------------------------------- T403: Vorraete der neuen Orte
+
+func now_days() -> float:
+	return float(tod.day) + tod.hour / 24.0 if tod != null else 0.0
+
+## Was am Ort `id` jetzt zu holen ist: einmalige Gueter, solange nie genommen; nachwachsende (`regrow` Tage), wenn nie genommen oder die Frist um ist.
+func goods_available(id: StringName) -> Array:
+	var out := []
+	var site := _site(id)
+	var key := taken_key(id)
+	for g: Dictionary in site.get("goods", []):
+		if g.has("regrow"):
+			if not places_regrow.has(key) or now_days() - float(places_regrow[key]) >= float(g["regrow"]):
+				out.append(g)
+		elif not places_got.has(key):
+			out.append(g)
+	return out
+
+## Nimmt die Vorraete des naechsten Ortes in Reichweite (Quader der Fundstelle, LOOT_REACH). Gibt die Orts-ID oder &"".
+func try_take_goods(p: Vector3) -> StringName:
+	if ruins == null:
+		return &""
+	var best: StringName = &""
+	var best_d := LOOT_REACH * LOOT_REACH
+	for s in ruins.places:
+		var r: Vector3 = s["relic"]
+		var dh := Vector2(r.x - p.x, r.z - p.z).length_squared()
+		if dh <= best_d and absf(r.y - p.y) <= 3.0 and not goods_available(s["id"]).is_empty():
+			best_d = dh
+			best = s["id"]
+	if best == &"":
+		return &""
+	var got := goods_available(best)
+	var key := taken_key(best)
+	for g: Dictionary in got:
+		if g.has("regrow"):
+			places_regrow[key] = now_days()
+		else:
+			places_got[key] = true
+	_refresh_goods()
+	goods_taken.emit(best, got, _site(best)["relic"])
+	return best
+
+## Vorratskorb nur zeigen, solange etwas zu holen ist (auch nach dem Nachwachsen wieder).
+func _refresh_goods() -> void:
+	for id in _goods_nodes:
+		(_goods_nodes[id] as Node3D).visible = not goods_available(id).is_empty()
+
+func places_state() -> Dictionary:
+	var got := []
+	for k in places_got:
+		got.append(str(k))
+	got.sort()
+	var rg := {}
+	for k in places_regrow:
+		rg[str(k)] = snappedf(float(places_regrow[k]), 0.001)
+	return {"got": got, "regrow": rg}
+
+func restore_places(d: Dictionary) -> void:
+	places_got.clear()
+	places_regrow.clear()
+	for k in d.get("got", []):
+		places_got[str(k)] = true
+	var rg: Dictionary = d.get("regrow", {})
+	for k in rg:
+		places_regrow[str(k)] = float(rg[k])
+	_refresh_goods()
 
 func _take(fund: StringName, ruin_id: StringName) -> void:
 	funde[fund] = true
@@ -253,6 +401,13 @@ func offers() -> Array:
 		if absf(r.y - player.global_position.y) > 3.0:
 			continue
 		out.append({"text": "Fundstueck nehmen", "key": &"e", "pos": r, "reach": LOOT_REACH, "target": "relic" + str(s["id"]), "act": func(): try_loot(Vector3(r.x, player.global_position.y, r.z))})
+	for s in ruins.places:   # T403: Vorraete der neuen Orte
+		if goods_available(s["id"]).is_empty():
+			continue
+		var r: Vector3 = s["relic"]
+		if absf(r.y - player.global_position.y) > 3.0:
+			continue
+		out.append({"text": "Vorraete nehmen", "key": &"e", "pos": r, "reach": LOOT_REACH, "target": "goods" + str(s["id"]), "act": func(): try_take_goods(Vector3(r.x, player.global_position.y, r.z))})
 	return out
 
 ## Naechste unentdeckte Ruine MIT noch nicht eingesammeltem Fundstueck: {id, dist, dir (Text), pos} oder leer. Norden = -Z, Osten = +X.

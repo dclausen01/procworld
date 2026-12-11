@@ -192,6 +192,8 @@ const MESSAGES := [
 	{"match": "Im Wasser bleibt die Hand leer", "text": "Im tiefen Wasser steckst du das Werkzeug weg."},
 	{"match": "Inventar voll", "text": "Von dieser Sorte passt nichts mehr ins Gepaeck; eine Lagerkiste schafft Platz."},
 	{"match": "Hier ist nichts zu holen", "text": "Diese Ruine hat kein Fundstueck."},
+	{"match": "Genommen: ", "text": "Die vier neuen Orte (Fischerhuette, Einsiedlerhuette, Signalstein, Schiffswrack) geben ihre Vorraete mit E ins Gepaeck. Trockenfleisch und Salz wachsen nach 2 Spieltagen nach."},
+	{"match": "Notiz: ", "text": "Ein Zettel aus der Einsiedlerhuette - nur zum Lesen, er bleibt nicht im Gepaeck."},
 	{"match": "Ein Fernrohr", "text": "Du hast das Fernrohr vom Gipfel: R haelt es vors Auge."},
 	{"match": "Ein Windstein", "text": "Der Windstein zeigt oben rechts Windrichtung und Staerke."},
 	{"match": "Gut geschlafen", "text": "Das Bett ist jetzt dein Aufwachpunkt."},

@@ -103,7 +103,7 @@ func render(field: HeightField, marks: Array[Dictionary], yaw: float = 0.0, draw
 		var p := px_of(m["pos"].x, m["pos"].y)
 		match m["kind"]:
 			&"poi":
-				_dot(img, p, 4, Color(0.98, 0.80, 0.25), Color(0.2, 0.15, 0.0))
+				_dot(img, p, 4, MapView.PLACE_COLORS.get(m.get("poi", &""), Color(0.98, 0.80, 0.25)), Color(0.2, 0.15, 0.0))   # T403: eigene Farbe je neuer Ortsart
 			&"build":
 				_dot(img, p, 3, Color(1.0, 0.62, 0.25), Color(0.2, 0.08, 0.0))   # T375
 			&"player":

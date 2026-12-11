@@ -4,7 +4,7 @@ extends RefCounted
 ## T369/T386: "Fehlt: ..." sagt, woher das Fehlende kommt. Hergestelltes (alles, was ein Rezept in WaterSkin.RECIPES hat) nennt die Stelle und die
 ## Zutaten, bei fehlender Vorstufe die ganze Kette: "Topf 1 — im Verarbeiten-Fenster formen: Lehm 2 (Wasser 2 + Stein 2) + Stein 1".
 ## Saisonales nennt Jahreszeiten, die laufende (wenn es gerade nichts gibt) und den Fundort. Alles andere bleibt "Name Zahl".
-const VERBS := {&"leather": "gerben", &"clay": "anruehren", &"retted_flax": "roesten", &"gunpowder": "mischen", &"pot": "formen"}
+const VERBS := {&"leather": "gerben", &"clay": "anruehren", &"retted_flax": "roesten", &"gunpowder": "mischen", &"pot": "formen", &"fishnet": "knuepfen", &"rope": "drehen"}
 const SOURCES := {
 	&"mushroom": "an Bueschen (jeder 6.)",
 	&"resin": "an Baeumen",
