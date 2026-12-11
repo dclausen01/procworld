@@ -7,7 +7,7 @@ mkdir -p renders
 godot --headless --path . --import >/dev/null 2>&1 || true
 exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"; flock 9
 bad=0
-for mode in ${@:-daten welt zeit bild}; do
+for mode in ${@:-daten regeln welt zeit bild}; do
   log="renders/poi_kinds_$mode.log"
   if [ "$mode" = bild ] || [ "$mode" = zeit ]; then
     timeout "${RENDER_TIMEOUT:-900}" xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 \

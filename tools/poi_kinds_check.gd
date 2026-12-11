@@ -1,6 +1,7 @@
 extends SceneTree
 
 ## T403: vier neue Ortsarten (Fischerhuette, Einsiedlerhuette, Signalstein, Schiffswrack). Teile (Argument):
+##   regeln: zwoelf 10-km-Welten, nur die Regeln des Tickets, Stichprobe >= 50 Orte je Art
 ##   daten: drei Seeds, 1,1-km- und 10-km-Welt: jede Art vorhanden (10 km: je >= 3), Grenzen (Wrack/Insel, Signal/Insel, Abstaende, Hoehen, Meeresabstand),
 ##          Determinismus, Bestand (Ruinen/Landmarken/Zusatzpunkte) unveraendert
 ##   welt:  echte Welt: Fund ueber E (Zaehlung genau einmal, neun Gueter), Nachwachsen nach 2 Tagen (1,9 -> nein, 2,0 -> ja), Spielstand, Nachzug in eine
@@ -46,6 +47,8 @@ func _initialize() -> void:
 	match args[0] if args.size() > 0 else "daten":
 		"daten":
 			data_part()
+		"regeln":
+			data_part([&"archipel_gross"], range(2000, 2012), true)
 		"welt":
 			await world_part()
 		"bild":
@@ -112,28 +115,32 @@ func island_labels(f: HeightField) -> Callable:
 		return 0
 
 ## Naechster Meerpunkt (offenes Meer, wie Places.is_sea) im Umkreis `r`, gesucht auf einem 7-m-Raster (die Erzeugung tastet mit 8 m und Strahlen ab).
-func nearest_sea(f: HeightField, isl: Dictionary, c: Vector2, r: float) -> float:
+func nearest_sea(f: HeightField, isl: Dictionary, c: Vector2, r: float, step := 7.0) -> float:
 	var best := INF
-	var k := int(ceil(r / 7.0))
+	var k := int(ceil(r / step))
 	for dz in range(-k, k + 1):
 		for dx in range(-k, k + 1):
-			var q := c + Vector2(float(dx), float(dz)) * 7.0
+			var q := c + Vector2(float(dx), float(dz)) * step
 			var d := q.distance_to(c)
 			if d < best and d <= r and PL.call("is_sea", f, isl, q.x, q.y):
 				best = d
 	return best
 
-func data_part() -> void:
+## Regeln des Tickets je Welt. `light`: nur die Regeln (ohne Bestandsvergleich und Determinismus) - fuer die grosse Stichprobe.
+func data_part(presets: Array = [&"klein", &"archipel_gross"], seeds: Array = SEEDS, light := false) -> void:
 	var worst_gen := 0.0
-	for preset: StringName in [&"klein", &"archipel_gross"]:
+	var big := {}
+	for preset: StringName in presets:
 		var sample := {}   # Art -> Zahl geprueft (Stichprobe bis 50)
-		for sd in SEEDS:
+		for sd in seeds:
 			var f := field_for(preset, sd)
 			var t0 := Time.get_ticks_msec()
 			var r := gen(f, sd)
-			with_places(false)
-			var base := gen(f, sd)   # derselbe Stand ohne die neuen Orte (Bestand)
-			with_places(true)
+			var base: Ruins = null
+			if not light:
+				with_places(false)
+				base = gen(f, sd)   # derselbe Stand ohne die neuen Orte (Bestand)
+				with_places(true)
 			var tag := "%s %d" % [preset, sd]
 			var isl: Dictionary = PL.call("island_grid", f) if PL != null else {}
 			var lab := island_labels(f)
@@ -172,12 +179,24 @@ func data_part() -> void:
 			var fisher_ok := true
 			var fisher_max := 0.0
 			var coast_far := 0.0
+			var boat_ok := true
+			var boat_txt := ""
 			for s in by[&"fisher"]:
 				var a := f.above_water_at(s["pos"].x, s["pos"].z)
 				fisher_max = maxf(fisher_max, a)
 				fisher_ok = fisher_ok and a <= 25.0 and a >= 0.0
-				coast_far = maxf(coast_far, minf(nearest_sea(f, isl, xz(s), 70.0), 999.0))
-			check("%s: Fischerhuette <= 25 m ueber Wasser und am Meer (<= 70 m)" % tag, fisher_ok and coast_far <= 70.0, "hoechstens %.1f m ueber Wasser, Meer in %.0f m" % [fisher_max, coast_far])
+				var d_hut := minf(nearest_sea(f, isl, xz(s), 45.0, 2.0), 999.0)
+				coast_far = maxf(coast_far, d_hut)
+				var boat: Array = (s["wood"] as Array).filter(func(b): return b.get("part", "") == "boat")
+				var bc := Vector2.ZERO
+				for b in boat:
+					bc += Vector2(b["c"].x, b["c"].z) / float(boat.size())
+				var d_boat := minf(nearest_sea(f, isl, bc, 45.0, 2.0), 999.0)
+				boat_ok = boat_ok and boat.size() >= 5 and d_boat < d_hut
+				boat_txt += "%.0f>%.0f " % [d_hut, d_boat]
+			var n_f: int = (by[&"fisher"] as Array).size()
+			check("%s: Fischerhuette <= 25 m ueber Wasser und an der Kueste (Meer <= 35 m)" % tag, fisher_ok and coast_far <= 35.0, "%d Stueck, hoechstens %.1f m ueber Wasser, Meer in %.0f m" % [n_f, fisher_max, coast_far])
+			check("%s: Fischerhuette: Bootsplatz (Boot >= 5 Teile) liegt dem Meer naeher als die Huette (Meeresabstand Huette>Boot: %s)" % [tag, boat_txt.strip_edges()], boat_ok, "")
 			var hermit_min := INF
 			var hermit_h := Vector2(1e9, -1e9)
 			for s in by[&"hermit"]:
@@ -195,7 +214,7 @@ func data_part() -> void:
 				wr_h = Vector2(minf(wr_h.x, a), maxf(wr_h.y, a))
 			check("%s: Wrack am Strand (0-3 m ueber Wasser)" % tag, wr_h.x >= 0.0 and wr_h.y <= 3.0, "%.1f-%.1f m" % [wr_h.x, wr_h.y])
 			# Abstand zu allem anderen, Start, Bestand
-			var others: Array = base.all_sites()
+			var others: Array = base.all_sites() if base != null else r.all_sites().filter(func(q): return not NAMES.has(q["kind"]) if q.has("kind") else true)
 			var other_min := INF
 			for s in places_of(r):
 				for o in others:
@@ -206,17 +225,19 @@ func data_part() -> void:
 				spawn_min = minf(spawn_min, xz(s).distance_to(sp))
 			check("%s: neue Orte >= 60 m von jedem anderen Punkt, >= 100 m vom Start" % tag, other_min >= 60.0 and spawn_min >= 100.0, "%.0f m / %.0f m" % [other_min, spawn_min])
 			var same := true
-			var core: Array = base.all_sites()
+			var core: Array = base.all_sites() if base != null else []
 			var core2: Array = r.all_sites().filter(func(q): return not NAMES.has(q["kind"]) if q.has("kind") else true)
 			same = core.size() == core2.size()
 			for i in mini(core.size(), core2.size()):
 				same = same and xz(core[i]).is_equal_approx(xz(core2[i])) and str(core[i]["id"]) == str(core2[i]["id"]) and core[i]["fund"] == core2[i]["fund"] and core[i]["walls"] == core2[i]["walls"]
-			check("%s: Ruinen, Landmarken und Zusatzpunkte unveraendert (%d Stueck, gleiche Lage, Mauern, Fundstuecke)" % [tag, core.size()], same and places_of(base).is_empty(), "")
-			var again := gen(f, sd)
+			if not light:
+				check("%s: Ruinen, Landmarken und Zusatzpunkte unveraendert (%d Stueck, gleiche Lage, Mauern, Fundstuecke)" % [tag, core.size()], same and places_of(base).is_empty(), "")
+			var again := r if light else gen(f, sd)
 			var det := places_of(again).size() == places_of(r).size()
 			for i in mini(places_of(again).size(), places_of(r).size()):
 				det = det and str(places_of(again)[i]["id"]) == str(places_of(r)[i]["id"]) and xz(places_of(again)[i]).is_equal_approx(xz(places_of(r)[i])) and places_of(again)[i]["goods"] == places_of(r)[i]["goods"]
-			check("%s: deterministisch (gleicher Seed, gleiche Orte und Gueter)" % tag, det, "%d Orte" % places_of(r).size())
+			if not light:
+				check("%s: deterministisch (gleicher Seed, gleiche Orte und Gueter)" % tag, det, "%d Orte" % places_of(r).size())
 			var geo := true   # jede Art: eigene Form (Anzahl Teile) und Gueter wie im Ticket
 			var shapes := {}
 			for s in places_of(r):
@@ -246,6 +267,9 @@ func data_part() -> void:
 				sample[k] = int(sample.get(k, 0)) + (by[k] as Array).size()
 			f.free()
 		print("METRIC Stichprobe %s: %s Orte je Art geprueft" % [preset, str(sample)])
+		if light:
+			var low := KINDS.filter(func(k): return int(sample.get(k, 0)) < 50)
+			check("Stichprobe >= 50 Orte je Art ueber %d Welten (%s): %s" % [seeds.size(), preset, str(sample)], low.is_empty(), "zu wenig: %s" % str(low))
 	print("METRIC Erzeugung samt Pruefung je Welt hoechstens %.1f s" % worst_gen)
 	# Zahl der Orte je Art ueber alle Seeds (Stichprobe >= 50 gibt es erst in der 10-km-Welt zusammen: Orte je Art siehe METRIC oben)
 
@@ -331,6 +355,20 @@ func world_part() -> void:
 	for k in KINDS:
 		by[k] = sites.filter(func(s): return s["kind"] == k)
 		check("Welt: %s als Netz in der Szene (Mesh) und entdeckbar" % NAMES[k], (by[k] as Array).size() > 0 and w.pois.get_node_or_null(NodePath(str((by[k] as Array)[0]["id"]))) != null, "")
+	# --- Meldung beim Entdecken: jede Ortsart mit eigenem Text, nie "Eine Ruine"
+	for k in KINDS:
+		var s0: Dictionary = (by[k] as Array)[0]
+		var n0: int = w.finds.log.size()
+		w.pois.poll_discovery(s0["pos"])
+		await frames(2)
+		var texts: Array = w.finds.log.slice(n0)
+		w.finds._queue.clear()
+		var want_txt: String = PL.FOUND[k] if PL != null and PL.get("FOUND") != null else "?"
+		check("Meldung %s: eigener Text \"%s\", nicht die Ruinenmeldung" % [NAMES[k], want_txt], texts == [want_txt], str(texts))
+	var all_txt := {}
+	for k in KINDS:
+		all_txt[PL.FOUND[k]] = true
+	check("Meldungen der vier Ortsarten sind voneinander und von der Ruine verschieden", all_txt.size() == 4 and not all_txt.has("Eine Ruine - hier liegt etwas"), str(all_txt.keys()))
 	var t0 := Time.get_ticks_usec()
 	var ce: Array = w.creatures.export_for_hub()
 	var t1 := Time.get_ticks_usec()
@@ -583,8 +621,85 @@ func picture_part() -> void:
 	print("METRIC Boden im Bild: mit Licht %.3f, ohne Licht %.3f" % [lit, unlit])
 	check("Signalfeuer beleuchtet den Boden (untere Bildhaelfte heller als ohne Licht)", lit > unlit * 1.15, "%.3f gegen %.3f" % [lit, unlit])
 	w.pois.set_process(true)
+	# --- Fischerhuette im Bild: Meer dahinter, Netz, Trockengestell und Boot sichtbar (Pixelunterschied mit/ohne das Teil bzw. das Wasser)
+	var fs: Dictionary = (w.ruins.places.filter(func(q): return q["kind"] == &"fisher"))[0]
+	w.time_of_day.hour = 12.0
+	var dsea: Vector2 = PL.call("rot", int(fs["turn"]), 0.0, 1.0)
+	var hut2 := xz(fs)
+	var perp := Vector2(-dsea.y, dsea.x)
+	var cam_ok := false
+	var target := Vector3(hut2.x + dsea.x * 2.5, fs["pos"].y + 1.0, hut2.y + dsea.y * 2.5)
+	# Standort schraeg vor der Huette (zum Meer hin versetzt, seitlich): Huette, Netz, Gestell und Boot im Bild, das Meer seitlich dahinter
+	for fl: Array in [[6.0, 9.0], [6.0, -9.0], [8.0, 8.0], [8.0, -8.0], [3.0, 10.0], [3.0, -10.0], [10.0, 6.0], [10.0, -6.0], [0.0, 12.0], [0.0, -12.0]]:
+		var q2: Vector2 = hut2 + dsea * float(fl[0]) + perp * float(fl[1])
+		var qy: float = w.terrain.height_at(q2.x, q2.y) + 1.7
+		var clear: bool = w.terrain.above_water_at(q2.x, q2.y) > 0.5
+		for ti in range(1, 24):
+			var m := Vector3(q2.x, qy, q2.y).lerp(target, float(ti) / 24.0)
+			if w.terrain.height_at(m.x, m.z) > m.y - 0.3:
+				clear = false
+				break
+		if clear and not cam_ok:
+			p.global_position = Vector3(q2.x, qy - 1.6, q2.y)
+			var dd := Vector2(target.x - q2.x, target.z - q2.y)
+			p.yaw = atan2(-dd.x, -dd.y)
+			p.rotation.y = p.yaw
+			p.pitch = clampf(atan2(target.y - qy, dd.length()) * 0.9, -1.2, 1.2)
+			cam_ok = true
+	check("Bild Fischerhuette: Standort mit freier Sicht (Huette mit Meer dahinter) gefunden", cam_ok, str(p.global_position))
+	p.camera.rotation.x = p.pitch
+	w.finds._queue.clear()   # Banner der Anfangsruine soll nicht im Bild stehen
+	w.finds._apply()
+	await frames(6)
+	var fimg := await shot()
+	fimg.save_png(out.path_join("t403_fisher.png"))
+	await frames(2)
+	var again_img := await shot()   # Rauschen: dieselbe Ansicht nochmal (Wasser, Gras bewegen sich)
+	var water: MeshInstance3D = w.water
+	water.visible = false
+	await frames(4)
+	var no_sea := await shot()
+	water.visible = true
+	var sea_px := diff_pixels(fimg, no_sea, Rect2(0, 0, fimg.get_width(), fimg.get_height()))
+	print("METRIC Fischerhuette im Bild: %d Pixel Meer (Unterschied mit/ohne Wasser)" % sea_px)
+	var sea_noise := diff_pixels(fimg, again_img, Rect2(0, 0, fimg.get_width(), fimg.get_height()))
+	check("Bild Fischerhuette: Meer im Bild (Unterschied mit/ohne Wasser >= 20000 Pixel und >= 3 x Rauschen)", sea_px >= 20000 and sea_px >= 3 * sea_noise, "%d Pixel gegen Rauschen %d" % [sea_px, sea_noise])
+	var mi: MeshInstance3D = w.pois.get_node(str(fs["id"]))
+	var full_mesh: Mesh = mi.mesh
+	var cam3: Camera3D = p.camera
+	for part: String in ["net", "rack", "boat"]:
+		var rect := Rect2()
+		var first := true
+		for b: Dictionary in fs["wood"]:
+			if b.get("part", "") != part:
+				continue
+			for cx in [-0.5, 0.5]:
+				for cy in [-0.5, 0.5]:
+					for cz in [-0.5, 0.5]:
+						var wp: Vector3 = b["c"] + Vector3(cx * b["s"].x, cy * b["s"].y, cz * b["s"].z)
+						if cam3.is_position_behind(wp):
+							continue
+						var sp2: Vector2 = tr * cam3.unproject_position(wp)
+						rect = Rect2(sp2, Vector2.ZERO) if first else rect.expand(sp2)
+						first = false
+		var variant := fs.duplicate()
+		var vw: Array[Dictionary] = []
+		for b: Dictionary in fs["wood"]:   # Teil auf Groesse 0 setzen statt entfernen: die Zufallsfolge der Farben bleibt, nur das Teil fehlt
+			var b2 := b.duplicate()
+			if b2.get("part", "") == part:
+				b2["s"] = Vector3.ZERO
+			vw.append(b2)
+		variant["wood"] = vw
+		mi.mesh = Ruins.build_mesh(variant)
+		await frames(4)
+		var without := await shot()
+		mi.mesh = full_mesh
+		var n_px := diff_pixels(fimg, without, rect)
+		var noise := diff_pixels(fimg, again_img, rect)
+		print("METRIC Fischerhuette im Bild: %s %d Pixel im Rahmen %s, Rauschen (gleiche Ansicht zweimal) %d" % [part, n_px, str(rect), noise])
+		check("Bild Fischerhuette: %s im Bild (Unterschied mit/ohne das Teil >= 150 Pixel und >= 3 x Rauschen)" % {"net": "Netz", "rack": "Trockengestell", "boat": "Boot am Bootsplatz"}[part], n_px - noise >= 150 and n_px >= 3 * noise, "%d Pixel gegen Rauschen %d" % [n_px, noise])
 	# --- Orte im Bild: jede Art von aussen gesehen (Pixel, die nicht Gelaende sind: Holz/Stein-Farben der Teile)
-	for k: StringName in [&"fisher", &"hermit", &"wreck", &"signal"]:
+	for k: StringName in [&"hermit", &"wreck", &"signal"]:
 		var s: Dictionary = (w.ruins.places.filter(func(q): return q["kind"] == k))[0]
 		var ok := aim(w, (s["pos"] as Vector3) + Vector3(0, 1.4 if k != &"signal" else 4.0, 0), [13.0, 17.0, 10.0, 22.0])
 		p.camera.rotation.x = p.pitch
@@ -616,6 +731,17 @@ func aim(w: Node, target: Vector3, dists: Array) -> bool:
 				p.pitch = clampf(atan2(target.y - q.y, dxz.length()) * 0.9, -1.2, 1.2)
 				return true
 	return false
+
+## Pixel, die sich zwischen zwei Bildern im Rahmen merklich unterscheiden (Summe der Kanalunterschiede > 0.12).
+static func diff_pixels(a: Image, b: Image, r: Rect2) -> int:
+	var n := 0
+	for y in range(maxi(int(r.position.y), 0), mini(int(r.end.y) + 1, a.get_height()), 1):
+		for x in range(maxi(int(r.position.x), 0), mini(int(r.end.x) + 1, a.get_width()), 1):
+			var ca := a.get_pixel(x, y)
+			var cb := b.get_pixel(x, y)
+			if absf(ca.r - cb.r) + absf(ca.g - cb.g) + absf(ca.b - cb.b) > 0.12:
+				n += 1
+	return n
 
 static func flame_pixels(img: Image, at: Vector2, r: int) -> int:
 	var n := 0

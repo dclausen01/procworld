@@ -918,7 +918,10 @@ func _setup_finds() -> void:
 			finds.announce("stage:%d" % st, "Neue Stufe: %s" % Funde.name_of(fund)))
 	pois.discovered.connect(func(id):
 		var s := pois._site(id)
-		if not s.is_empty() and s.get("fund", &"") != &"" and not pois.is_looted(id):
+		if not s.is_empty() and Places.FOUND.has(s.get("kind", &"")):   # T403: jede neue Ortsart mit eigenem Text (Vorraete zaehlen, solange sie da sind)
+			if pois.goods_available(id):
+				finds.announce("ruine:%s" % id, Places.FOUND[s["kind"]])
+		elif not s.is_empty() and s.get("fund", &"") != &"" and not pois.is_looted(id):
 			finds.announce("ruine:%s" % id, "Ein Felsplateau - hier liegt etwas" if s.get("kind", &"") == &"plateau" else "Eine Ruine - hier liegt etwas"))   # T159
 
 ## Je halbe Sekunde: Gipfel erreicht, Werkbank (Stufe 1). Gipfelliste einmal berechnet.

@@ -10,6 +10,9 @@ extends RefCounted
 ## dazu: Ruinen, Landmarken und Zusatzpunkte (T363) bleiben Stueck fuer Stueck wie vorher. Fundzustand je Spieler lokal (Pois.places_got).
 
 const KINDS: Array[StringName] = [&"wreck", &"signal", &"fisher", &"hermit"]   # Reihenfolge der Vergabe: die knappsten Orte zuerst
+## Meldung beim ersten Entdecken (Finds-Banner), je Ortsart eigener Text
+const FOUND := {&"fisher": "Eine Fischerhuette - hier liegen Vorraete", &"hermit": "Eine Einsiedlerhuette - hier liegt etwas",
+	&"signal": "Ein Signalstein - hier liegt etwas", &"wreck": "Ein Schiffswrack - hier liegt etwas"}
 const NAMES := {&"fisher": "Fischerhuette", &"hermit": "Einsiedlerhuette", &"signal": "Signalstein", &"wreck": "Schiffswrack"}
 const HUT_GAP := 200.0        ## Mindestabstand zweier Huetten (Fischer/Einsiedler)
 const WRECK_GAP := 400.0      ## zwischen zwei Wracks
@@ -21,7 +24,7 @@ const MAX_SIGNAL_ISLE := 2    ## je Insel
 const MAX_WRECK_ISLE := 1
 const SEA_CLEAR := 200.0      ## Einsiedlerhuette: kein Meer naeher (Pruefung nimmt das feine Raster)
 const SEA_CLEAR_GEN := 215.0  ## Erzeugung rechnet mit Rand, weil sie nur Strahlen abtastet
-const COAST_R := 60.0         ## Fischerhuette: Meer in dieser Naehe
+const COAST_R := 32.0         ## Fischerhuette: Meer in dieser Naehe (Bootsplatz zeigt zum Meer)
 const BEACH_R := 30.0         ## Wrack: Meer in dieser Naehe
 const FISHER_MAX_H := 25.0
 const HERMIT_H := Vector2(5.0, 60.0)
@@ -252,7 +255,7 @@ static func generate(t: HeightField, seed_v: int, others: Array[Vector2], spawn:
 			n_all += 1
 			n_far += 1 if (pick["c"] as Vector2).distance_to(spawn) > far_r else 0
 			var c: Vector2 = pick["c"]
-			var site := _make(t, kind, c, seed_v, int(placed.get(kind, 0)), float(pick["span"]))
+			var site := _make(t, kind, c, seed_v, int(placed.get(kind, 0)), float(pick["span"]), isl)
 			out.append(site)
 			var key := "%s:%d" % [kind, int(pick["isle"])]
 			counts[key] = int(counts.get(key, 0)) + 1
@@ -354,7 +357,7 @@ static func _g(t: HeightField, x: float, z: float) -> float:
 	return t.height_at(x, z)
 
 ## Quader auf dem Gelaende: Mitte (x,z), Breite/Tiefe, von `lo` (relativ zum Fusspunkt y0) bis `hi`. Reicht tiefer in den Boden, damit nichts schwebt.
-static func _col(t: HeightField, list: Array[Dictionary], x: float, z: float, w: float, d: float, y0: float, hi: float, wood := false) -> void:
+static func _col(t: HeightField, list: Array[Dictionary], x: float, z: float, w: float, d: float, y0: float, hi: float, wood := false, part := "") -> void:
 	var gmin := 1e9
 	for cx in [-0.5, 0.5]:
 		for cz in [-0.5, 0.5]:
@@ -364,13 +367,55 @@ static func _col(t: HeightField, list: Array[Dictionary], x: float, z: float, w:
 	var e := {"c": Vector3(x, (lo + top) * 0.5, z), "s": Vector3(w, top - lo, d)}
 	if wood:
 		e["wood"] = true
+	if part != "":
+		e["part"] = part   # T403: Teilgruppe (Netz, Gestell, Boot) - fuer die Bildpruefung
 	list.append(e)
 
 ## Freischwebendes Teil (Dach, Querbalken, Netz): Mitte (x, y, z).
-static func _part(list: Array[Dictionary], x: float, y: float, z: float, w: float, h: float, d: float) -> void:
-	list.append({"c": Vector3(x, y, z), "s": Vector3(w, h, d), "wood": true})
+static func _part(list: Array[Dictionary], x: float, y: float, z: float, w: float, h: float, d: float, part := "") -> void:
+	var e := {"c": Vector3(x, y, z), "s": Vector3(w, h, d), "wood": true}
+	if part != "":
+		e["part"] = part
+	list.append(e)
 
-static func _make(t: HeightField, kind: StringName, c: Vector2, seed_v: int, n: int, sp: float) -> Dictionary:
+## Ortsversatz (dx, dz) der Huette um k Vierteldrehungen: k = 0 -> Tuer und Bootsplatz nach +z, 1 -> +x, 2 -> -z, 3 -> -x.
+static func rot(k: int, dx: float, dz: float) -> Vector2:
+	match k & 3:
+		0: return Vector2(dx, dz)
+		1: return Vector2(dz, -dx)
+		2: return Vector2(-dx, -dz)
+		_: return Vector2(-dz, dx)
+
+static func _lcol(t: HeightField, list: Array[Dictionary], c: Vector2, k: int, dx: float, dz: float, w: float, d: float, y0: float, hi: float, wood := true, part := "") -> void:
+	var q := c + rot(k, dx, dz)
+	_col(t, list, q.x, q.y, d if k & 1 else w, w if k & 1 else d, y0, hi, wood, part)
+
+static func _lpart(list: Array[Dictionary], c: Vector2, k: int, dx: float, y: float, dz: float, w: float, h: float, d: float, part := "") -> void:
+	var q := c + rot(k, dx, dz)
+	_part(list, q.x, y, q.y, d if k & 1 else w, h, w if k & 1 else d, part)
+
+## Vierteldrehung, bei der der Bootsplatz (5,8 m von der Mitte) dem naechsten Meer am naechsten liegt (24 Richtungen, 2-m-Schritte bis 40 m);
+## ohne Meer in der Naehe nach dem Seed.
+static func sea_turn(t: HeightField, isl: Dictionary, c: Vector2, seed_v: int) -> int:
+	var best := -1
+	var best_d := 1e9
+	for k in 4:
+		var b := c + rot(k, 0.0, 5.8)
+		var d := 2.0
+		var found := 1e9
+		while d <= 40.0 and found > 1e8:
+			for i in 24:
+				var q := b + Vector2.from_angle(float(i) * TAU / 24.0) * d
+				if is_sea(t, isl, q.x, q.y):
+					found = d
+					break
+			d += 2.0
+		if found < best_d - 0.01:
+			best_d = found
+			best = k
+	return best if best >= 0 else int(absi(seed_v)) % 4
+
+static func _make(t: HeightField, kind: StringName, c: Vector2, seed_v: int, n: int, sp: float, isl: Dictionary = {}) -> Dictionary:
 	var gh := _g(t, c.x, c.y)
 	var id := StringName("%s_p%d" % [kind, n])
 	var site := {"id": id, "kind": kind, "pos": Vector3(c.x, gh, c.y), "tutorial": false, "span": sp, "fund": &""}
@@ -381,14 +426,16 @@ static func _make(t: HeightField, kind: StringName, c: Vector2, seed_v: int, n: 
 	rng.seed = hash([seed_v, 4031, str(id)])
 	var relic_xz := c
 	var goods: Array = []
+	var fk := sea_turn(t, isl, c, seed_v + n) if kind == &"fisher" and not isl.is_empty() else 0
 	match kind:
 		&"fisher":
-			site["size"] = Vector2(9.0, 6.0)
-			_fisher(t, c, gh, walls, wood, rubble)
-			relic_xz = c + Vector2(0.0, 0.2)
+			site["size"] = Vector2(12.0, 12.0)
+			site["turn"] = fk   # Vierteldrehungen: Bootsplatz zeigt zum Meer
+			_fisher(t, c, gh, walls, wood, rubble, fk)
+			relic_xz = c + rot(fk, 0.0, 0.2)
 			var jerky := n % 2 == 0   # abwechselnd Trockenfleisch / Salz (jede Welt mit Huetten hat beides, sobald es zwei gibt)
 			goods = [{"item": &"fishnet", "n": 1}, {"item": &"jerky" if jerky else &"salt", "n": 2, "regrow": REGROW_DAYS}]
-			site["entrance"] = c + Vector2(0.0, 2.6)
+			site["entrance"] = c + rot(fk, 0.0, 2.6)
 		&"hermit":
 			site["size"] = Vector2(5.0, 5.0)
 			_hermit(t, c, gh, walls, wood, rubble)
@@ -415,37 +462,42 @@ static func _make(t: HeightField, kind: StringName, c: Vector2, seed_v: int, n: 
 	site["relic"] = Vector3(relic_xz.x, rg + 0.3, relic_xz.y)
 	return site
 
-## Fischerhuette: Holzhuette 4 x 3 m (Tuer nach +z), Trockengestell mit Fischen, Netz an zwei Pfosten, Boot am Bootsplatz.
-static func _fisher(t: HeightField, c: Vector2, y0: float, walls: Array[Dictionary], wood: Array[Dictionary], rubble: Array[Dictionary]) -> void:
+## Fischerhuette: Holzhuette 4 x 3 m (Tuer nach lokal +z), Trockengestell mit Fischen, aufgespanntes Netz, Boot auf Rollen am Bootsplatz.
+## `k` dreht alles so, dass der Bootsplatz zum Meer zeigt (lokal +z -> Meer).
+static func _fisher(t: HeightField, c: Vector2, y0: float, walls: Array[Dictionary], wood: Array[Dictionary], rubble: Array[Dictionary], k: int) -> void:
 	var H := 2.3
-	_col(t, walls, c.x, c.y - 1.4, 4.0, 0.25, y0, H, true)          # Rueckwand
-	_col(t, walls, c.x - 1.9, c.y, 0.25, 3.0, y0, H, true)          # links
-	_col(t, walls, c.x + 1.9, c.y, 0.25, 3.0, y0, H, true)          # rechts
-	_col(t, walls, c.x - 1.25, c.y + 1.4, 1.5, 0.25, y0, H, true)   # vorn links
-	_col(t, walls, c.x + 1.25, c.y + 1.4, 1.5, 0.25, y0, H, true)   # vorn rechts (Tuer 1 m dazwischen)
-	_part(wood, c.x, y0 + H + 0.15, c.y, 4.6, 0.25, 3.6)             # Dach
-	_part(wood, c.x, y0 + H + 0.4, c.y - 0.3, 4.2, 0.2, 2.4)         # Dachfirst
-	_part(wood, c.x, y0 + 0.05, c.y, 3.6, 0.1, 2.6)                  # Boden
-	# Trockengestell rechts: zwei Pfosten, Querstange, drei Fische
-	var rx := c.x + 3.4
-	for dz in [-1.0, 1.0]:
-		_col(t, wood, rx, c.y + dz, 0.15, 0.15, y0, 2.0, true)
-	_part(wood, rx, y0 + 1.9, c.y, 0.12, 0.12, 2.3)
-	for k in 3:
-		_part(wood, rx, y0 + 1.5, c.y - 0.7 + float(k) * 0.7, 0.1, 0.7, 0.2)
-	# Netz links: Pfosten und aufgespanntes Netz
-	var lx := c.x - 3.4
-	for dz in [-1.1, 1.1]:
-		_col(t, wood, lx, c.y + dz, 0.15, 0.15, y0, 2.0, true)
-	_part(wood, lx, y0 + 1.2, c.y, 0.06, 1.4, 2.2)
-	# Bootsplatz: Steg und flaches Boot (Rumpf, zwei Borde)
-	var bx := c.x
-	var bz := c.y + 4.2
-	_part(wood, bx - 1.6, _g(t, bx - 1.6, bz) + 0.2, bz, 2.6, 0.15, 1.0)
-	_part(wood, bx + 1.2, _g(t, bx + 1.2, bz) + 0.15, bz, 2.4, 0.2, 1.0)
-	_part(wood, bx + 1.2, _g(t, bx + 1.2, bz) + 0.4, bz - 0.5, 2.4, 0.25, 0.1)
-	_part(wood, bx + 1.2, _g(t, bx + 1.2, bz) + 0.4, bz + 0.5, 2.4, 0.25, 0.1)
-	_part(wood, c.x, _g(t, c.x, c.y + 0.5) + 0.3, c.y + 0.5, 0.7, 0.6, 0.6)   # Vorratskorb (Fundstelle)
+	_lcol(t, walls, c, k, 0.0, -1.4, 4.0, 0.25, y0, H)           # Rueckwand
+	_lcol(t, walls, c, k, -1.9, 0.0, 0.25, 3.0, y0, H)           # links
+	_lcol(t, walls, c, k, 1.9, 0.0, 0.25, 3.0, y0, H)            # rechts
+	_lcol(t, walls, c, k, -1.25, 1.4, 1.5, 0.25, y0, H)          # vorn links
+	_lcol(t, walls, c, k, 1.25, 1.4, 1.5, 0.25, y0, H)           # vorn rechts (Tuer 1 m dazwischen)
+	for w in walls:
+		w["wood"] = true
+	_lpart(wood, c, k, 0.0, y0 + H + 0.15, 0.0, 4.6, 0.25, 3.6)  # Dach
+	_lpart(wood, c, k, 0.0, y0 + H + 0.4, -0.3, 4.2, 0.2, 2.4)   # Dachfirst
+	_lpart(wood, c, k, 0.0, y0 + 0.05, 0.0, 3.6, 0.1, 2.6)       # Boden
+	# Trockengestell rechts: zwei hohe Pfosten, Querstange, fuenf Fische
+	for dz in [-1.6, 1.6]:
+		_lcol(t, wood, c, k, 3.6, dz, 0.2, 0.2, y0, 2.4, true, "rack")
+	_lpart(wood, c, k, 3.6, y0 + 2.3, 0.0, 0.16, 0.16, 3.4, "rack")
+	for i in 5:
+		_lpart(wood, c, k, 3.6, y0 + 1.7, -1.2 + float(i) * 0.6, 0.12, 0.8, 0.25, "rack")
+	# Netz links: zwei Pfosten, breites aufgespanntes Netz, Schwimmer unten
+	for dz in [-1.8, 1.8]:
+		_lcol(t, wood, c, k, -3.6, dz, 0.2, 0.2, y0, 2.4, true, "net")
+	_lpart(wood, c, k, -3.6, y0 + 1.4, 0.0, 0.08, 1.8, 3.6, "net")
+	_lpart(wood, c, k, -3.6, y0 + 0.4, 0.0, 0.2, 0.2, 3.6, "net")
+	# Bootsplatz zum Meer: Boot (Rumpf, Borde, Bug) auf zwei Rollen, Steg davor
+	var b := c + rot(k, 0.0, 5.8)
+	var by := _g(t, b.x, b.y)
+	_lpart(wood, c, k, -0.9, by + 0.08, 5.8, 0.25, 0.16, 1.6, "boat")   # Rollen
+	_lpart(wood, c, k, 0.9, by + 0.08, 5.8, 0.25, 0.16, 1.6, "boat")
+	_lpart(wood, c, k, 0.0, by + 0.3, 5.8, 4.0, 0.22, 1.5, "boat")      # Rumpf
+	_lpart(wood, c, k, 0.0, by + 0.7, 5.1, 4.0, 0.5, 0.14, "boat")      # Bord
+	_lpart(wood, c, k, 0.0, by + 0.7, 6.5, 4.0, 0.5, 0.14, "boat")      # Bord
+	_lpart(wood, c, k, 2.1, by + 0.9, 5.8, 0.3, 0.9, 1.5, "boat")       # Bug
+	_lpart(wood, c, k, 0.0, by + 0.65, 5.8, 0.15, 0.1, 1.3, "boat")     # Ruderbank
+	_lpart(wood, c, k, 0.0, _g(t, c.x, c.y) + 0.35, 0.0, 0.7, 0.6, 0.6)  # Vorratskorb (Fundstelle, mitte der Huette)
 
 ## Einsiedlerhuette: Steinhuette 4 x 4 m (Tuer nach +z), Rauchschlot hinten, Bett, Vorratskiste.
 static func _hermit(t: HeightField, c: Vector2, y0: float, walls: Array[Dictionary], wood: Array[Dictionary], rubble: Array[Dictionary]) -> void:
