@@ -22,6 +22,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
 | 0 | T358 | Mehr Gegner: +60 % je Segment, Grenze 48 im Koop (Ticket steht, Pruefung vorhanden) | zuerst, Dennis will mehr Gegner |
+| 0 | T408 | 6 Module beim Wiederverbinden stumm verloren (Log zeigt 21 -> 31 -> 42) | zuerst: Datenverlust |
 | 1 | T407 | Wildkorn in der Welt + Beet ohne Holz (Faser 3 statt Holz 2) | nach T406 |
 | 2 | T406 | Kornfeld als Beet mit Einfassung statt Holzkasten | klein, nach T403 |
 | 2 | T404 | Welten loeschen im Startmenue (Papierkorb, Hub mit Anlege-Passwort) | nach T403 |

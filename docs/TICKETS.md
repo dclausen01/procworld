@@ -27834,3 +27834,41 @@ die Kette nicht in der Welt, sondern im Baumenue — genau Dennis' Einwand.
   mit 0 Holz, 3 Faser -> baubar), Ertrag der Kette **10 Korn -> 10 Mehl -> 10 Brot** unveraendert.
 - `tools/test.sh` gruen, `bread_chain_check` bleibt gruen, Bildzeit **<= +3 %**, `export_for_hub`
   **<= 400 ms**, Gegenprobe am Stand 2958 rot (dort kein Wildkorn).
+
+## T408 — Beim Wiederverbinden gingen 6 Module verloren (12.12.2026)
+
+Dennis (11.12.2026, nach einem echten Ausfall): "**Der Hub war zwischendurch offline und ich habe
+Dinge gebaut - beim neuen Starten und Verbinden wurden die Module nachgezogen - alle, bis auf 6. Das
+hat sehr gut geklappt!**"
+
+**Bestand (aus dem Hub-Log `TolleWelt2`):** Der Nachzug lief in Stufen — **21 → 31 → 42 Module** in
+vier Sekunden (22:36:48 bis 22:36:52), danach keine weitere Zeile. Der Hub hat also uebernommen und
+gespeichert; **sechs Module** aus Dennis' lokalem Bau sind nie angekommen. Im Log steht **keine**
+Ablehnung, kein Grund, keine Kennung — der Verlust war **stumm**.
+
+**Soll:**
+1. **Nichts stumm verlieren.** Jedes Modul, das lokal existiert und der Hub nicht uebernimmt, wird
+   **einzeln protokolliert** (uid, id, Position, Grund: „Platz belegt", „kein Halt", „im Wasser",
+   „unbekannte id") und dem Spieler **einmal** gemeldet: „6 Module nicht uebernommen — 4 im Wasser,
+   2 ohne Halt (Positionen im Log)".
+2. **Nachzug vollstaendig:** Nach dem Verbinden vergleicht der Client seine Liste mit der Hub-Liste
+   und schickt **jede** fehlende Kennung, bis die Antwort „uebernommen" ist; erst dann gilt der
+   Nachzug als fertig (jetzt endet er nach ein paar Stapeln).
+3. **Reihenfolge:** Module, die auf anderen stehen (Wand auf Boden), gehen **vor** ihren Traegern —
+   sonst scheitern sie am fehlenden Halt und werden verworfen.
+4. **Anzeige:** waehrend des Nachzugs „Module werden abgeglichen (42/48)"; am Ende entweder „48
+   Module abgeglichen" oder die Liste der nicht uebernommenen mit Grund.
+5. **Spielstand lokal behalten:** Was der Hub ablehnt, **bleibt lokal** erhalten (nicht loeschen),
+   damit nichts verschwindet, waehrend die Ursache geklaert wird.
+
+**Abnahme** `tools/hub_resync_check.py` + `tools/resync_check.gd`:
+- 20 Module offline bauen (5 davon Grenzfaelle: auf 30 Grad Hang, an der Wasserlinie, auf einem
+  anderen Modul, doppelt an derselben Stelle, an einer Klippe), Hub aus, verbinden.
+- Erwartung: **alle** uebernommenen Module stehen danach auf dem Hub (Zaehlung), und fuer **jedes**
+  nicht uebernommene gibt es **genau eine** Log-Zeile mit Grund und Position (0 stumme Verluste).
+- Traeger-Reihenfolge: 5 Waende auf 5 Boeden offline gebaut → **5 von 5** uebernommen.
+- Wiederholtes Verbinden: zweiter Nachzug schickt **0** Module (keine Doppelten).
+- Anzeige im Bild: Fortschrittszeile und Abschlussmeldung (>= 100 Schriftpixel), Dauer des Nachzugs
+  bei 48 Modulen **<= 3 s**.
+- Gegenprobe am Stand 2959: mit demselben Versuch gehen Module stumm verloren (Zaehlung < Soll,
+  keine Log-Zeile) → rot.
