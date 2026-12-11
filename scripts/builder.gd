@@ -1956,7 +1956,7 @@ func in_river(r: Dictionary, pos: Vector3, rot: int) -> bool:
 		for dx: float in [-1.0, 0.0, 1.0]:
 			for dz: float in [-1.0, 0.0, 1.0]:
 				var q := pos + turn * (c + Vector3(h.x * dx, 0.0, h.z * dz))
-				if terrain.rivers.nearest(q.x, q.z).x <= Rivers.WET_HALF:
+				if terrain.rivers.wet(q.x, q.z):
 					return true
 	return false
 

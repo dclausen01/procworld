@@ -214,7 +214,13 @@ func _initialize() -> void:
 	w.time_of_day.hours_per_second = 0.0
 	w.time_of_day.set_hour(12.0)
 	var node: Node3D = w.lakes_node.get_node_or_null("Rivers")
-	check("Welt klein: Fluesse im Spiel, Wasserflaeche je Fluss", t.rivers != null and node != null and node.get_child_count() == t.rivers.list.size(), "%d Fluesse, %d Flaechen" % [t.rivers.list.size() if t.rivers != null else 0, node.get_child_count() if node != null else 0])
+	var surfaces := 0   # nur die Flussbaender; die Becken der Wasserfaelle (T381, "Pool<n>") haengen im selben Knoten
+	var basins := 0
+	if node != null:
+		for c in node.get_children():
+			surfaces += 1 if str(c.name).begins_with("River") else 0
+			basins += 1 if str(c.name).begins_with("Pool") else 0
+	check("Welt klein: Fluesse im Spiel, Wasserflaeche je Fluss und je Becken", t.rivers != null and node != null and surfaces == t.rivers.list.size() and basins == t.rivers.pools.size(), "%d Fluesse, %d Flaechen, %d Becken" % [t.rivers.list.size() if t.rivers != null else 0, surfaces, basins])
 	if t.rivers == null or node == null:
 		quit(1)
 		return

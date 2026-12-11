@@ -27,12 +27,20 @@ const MAX_RIVERS := 8         ## je Segment, die laengsten
 const AVOID_R := 12.0         ## Abstand zu Ruinen und Startpunkt
 const FALL_R := 7.5           ## Abstand zu Zufluss und Oberkante eines Wasserfalls (REACH + Rinnenbreite)
 const BUCKET := 16.0
+# T381: Becken am Fuss jedes Wasserfalls - eine ebene Stufe im Hang (bergseits ausgehoben, talseits aufgeschuettet), von dort ein Bach
+const POOL_WET := 1.9         ## Wasserradius (Durchmesser 3,8 m)
+const POOL_LIP := 0.5         ## Breite der Lippe um das Wasser
+const POOL_LIP_H := 0.2       ## ihre Hoehe ueber dem Wasser
+const POOL_SLOPE := 1.0       ## 45 Grad zurueck zum Gelaende
+const POOL_REACH := 9.0
+const OUTLET_CUT := 6.0       ## der Bach vom Becken muss sein: er darf tiefer einschneiden
 const SUB := 4                ## Unterteilung einer Gelaendezelle an der Rinne (3,7 m -> 0,92 m)
 
 var list: Array[Dictionary] = []   ## {lake, points, levels, end, length, cut} - Stuetzpunkte alle STEP m
 var cells := {}                    ## Gitterzelle (j * n + i) -> true: im Netz verfeinern
 var _blocks := {}                  ## grosse Welten: schon gerechnete Hoehenbloecke
 var _falls: Array = []             ## Punkte, an denen die Wasserfaelle das Gelaende brauchen
+var pools: Array[Dictionary] = []  ## T381: {pos: Vector2, level, edge: Vector2 (Oberkante des Falls), outlet: bool}
 var _seg := PackedFloat32Array()   ## je Abschnitt: ax, az, bx, bz, Spiegel a, Spiegel b
 var _buckets := {}                 ## Vector2i -> PackedInt32Array (Abschnitte in Reichweite)
 var _cell := 0.0
@@ -116,7 +124,7 @@ static func derive(f: HeightField, tiles: Dictionary = {}) -> Array[Dictionary]:
 	var ids: Array = Array(order)
 	ids.sort_custom(func(a: int, b: int) -> bool: return lm.lakes[a]["level"] > lm.lakes[b]["level"] or (lm.lakes[a]["level"] == lm.lakes[b]["level"] and a < b))
 	for id: int in ids:
-		var r := _trace(f, id, used, tiles)
+		var r := _trace(f, PackedInt32Array(lm.lakes[id]["cells"]), float(lm.lakes[id]["level"]), id, used, tiles, MAX_CUT)
 		if r.is_empty():
 			continue
 		var cells: PackedInt32Array = r["cells"]
@@ -127,14 +135,13 @@ static func derive(f: HeightField, tiles: Dictionary = {}) -> Array[Dictionary]:
 		out.append(r)
 	return out
 
-static func _trace(f: HeightField, id: int, used: Dictionary, tiles: Dictionary) -> Dictionary:
+static func _trace(f: HeightField, seeds: PackedInt32Array, level: float, id: int, used: Dictionary, tiles: Dictionary, max_cut: float) -> Dictionary:
 	var lm := f.lake_map
 	var n := f.config.resolution
-	var level: float = lm.lakes[id]["level"]
 	var parent := {}
 	var dist := {}
 	var heap: Array = []
-	for c: int in lm.lakes[id]["cells"]:
+	for c: int in seeds:
 		parent[c] = -1
 		dist[c] = 0.0
 		_push(heap, [level, c])
@@ -201,7 +208,7 @@ static func _trace(f: HeightField, id: int, used: Dictionary, tiles: Dictionary)
 			cut = maxf(cut, h - w)
 		pts.append(Vector2((c % n - n * 0.5) * f.cell, (c / n - n * 0.5) * f.cell))
 		levels.append(w)
-	if cut > MAX_CUT or cells.size() < 3:
+	if cut > max_cut or cells.size() < (3 if id >= 0 else 2):   # ein Bach vom Becken darf sehr kurz sein
 		return {}
 	return {"lake": id, "points": pts, "levels": levels, "end": kind, "length": dist[goal], "cut": cut, "cells": cells}
 
@@ -220,19 +227,85 @@ static func build(f: HeightField, avoid: Array) -> Rivers:
 		net._falls.append_array(Array(fall.get("inflow", PackedVector2Array())))
 	net._cell = f.cell
 	net._n = f.config.resolution
+	net._add_pools(f)   # T381
 	# Erst die Fluesse mit eigenem Ziel (Meer, See), dann Zuflusse: die muessen einen schon angelegten Fluss treffen.
 	for pass_i in 2:
 		for r: Dictionary in raw:
-			if net.list.size() >= MAX_RIVERS:
+			if net.list.size() - net.outlets() >= MAX_RIVERS:
 				break
 			if (r["end"] == &"river") != (pass_i == 1) or float(r["length"]) < MIN_LENGTH:
 				continue
 			net._add(f, r, keep_off)
-	if net.list.is_empty():   # Segment mit Seen, aber nur kurzen Wegen: lieber ein kurzer Fluss als keiner
+	if net.list.size() == net.outlets():   # Segment mit Seen, aber nur kurzen Wegen: lieber ein kurzer Fluss als keiner
 		for r: Dictionary in raw:
 			if r["end"] != &"river" and net._add(f, r, keep_off):
 				break
-	return net if not net.list.is_empty() else null
+	return net if not net.list.is_empty() or not net.pools.is_empty() else null
+
+func outlets() -> int:
+	return list.filter(func(r): return int(r["lake"]) < 0).size()
+
+## T381: je Wasserfall, der nicht schon in tiefes Wasser faellt, ein Becken am Fuss und ein Bach talwaerts.
+func _add_pools(f: HeightField) -> void:
+	var n := f.config.resolution
+	for fall: Dictionary in f.lake_map.falls:
+		var foot: Vector2 = fall["foot"]
+		if f.standing_water_at(foot.x, foot.y) - _base(f, foot.x, foot.y) >= 0.35:
+			continue
+		var level := _base(f, foot.x, foot.y)
+		var pool := {"pos": foot, "level": level, "edge": fall["edge"], "outlet": false}
+		pools.append(pool)
+		_mark(foot - Vector2.ONE * POOL_REACH, foot + Vector2.ONE * POOL_REACH)
+		var cell := clampi(roundi(foot.y / f.cell + n * 0.5), 1, n - 2) * n + clampi(roundi(foot.x / f.cell + n * 0.5), 1, n - 2)
+		var r := _trace(f, PackedInt32Array([cell]), level, -1, {}, _blocks, 1e9)
+		if r.is_empty():
+			continue
+		var way: PackedVector2Array = r["points"]
+		way[0] = foot
+		r["points"] = way
+		pool["outlet"] = _add(f, r, [])
+
+## Gelaendezellen im Rechteck zum Verfeinern vormerken.
+func _mark(lo: Vector2, hi: Vector2) -> void:
+	for j in range(floori(lo.y / _cell + _n * 0.5), floori(hi.y / _cell + _n * 0.5) + 1):
+		for i in range(floori(lo.x / _cell + _n * 0.5), floori(hi.x / _cell + _n * 0.5) + 1):
+			if i >= 0 and j >= 0 and i < _n - 1 and j < _n - 1:
+				cells[j * _n + i] = true
+
+## T381: Gelaendehoehe `h` an (x, z) mit Becken.
+func _carve_pools(x: float, z: float, h: float) -> float:
+	for pool: Dictionary in pools:
+		var c: Vector2 = pool["pos"]
+		var dx := x - c.x
+		var dz := z - c.y
+		var d2 := dx * dx + dz * dz
+		if d2 >= POOL_REACH * POOL_REACH:
+			continue
+		var d := sqrt(d2)
+		var level: float = pool["level"]
+		if d <= POOL_WET:
+			return level - DEPTH * minf((POOL_WET - d) / 0.8, 1.0)
+		var rim := POOL_WET + POOL_LIP
+		var lip := level + POOL_LIP_H * minf((d - POOL_WET) / POOL_LIP, 1.0)
+		var spread := maxf(d - rim, 0.0) * POOL_SLOPE
+		var out := clampf(h, lip - spread, lip + spread)
+		if Vector2(x, z).distance_to(pool["edge"]) < 2.0:
+			out = maxf(out, h)   # unter der Oberkante des Falls nichts wegnehmen (Seerand)
+		if d > POOL_REACH - 1.0:
+			out = lerpf(out, h, d - POOL_REACH + 1.0)
+		h = out
+	return h
+
+## T381: Wasserspiegel eines Beckens an (x, z) oder -INF.
+func pool_at(x: float, z: float) -> float:
+	for pool: Dictionary in pools:
+		if Vector2(x, z).distance_squared_to(pool["pos"]) <= POOL_WET * POOL_WET:
+			return pool["level"]
+	return -INF
+
+## Liegt (x, z) im Wasserbett (Fluss oder Becken)? Dort wird nicht gebaut.
+func wet(x: float, z: float) -> bool:
+	return water_at(x, z) > -INF
 
 ## Weg glaetten, Wasserspiegel legen, pruefen, uebernehmen.
 func _add(f: HeightField, r: Dictionary, keep_off: Array) -> bool:
@@ -248,7 +321,8 @@ func _add(f: HeightField, r: Dictionary, keep_off: Array) -> bool:
 			sm[k] = (pts[k - 1] + pts[k] * 2.0 + pts[k + 1]) * 0.25
 		pts = sm
 	var lake: int = r["lake"]
-	var start: float = f.lake_map.lakes[lake]["level"]
+	var outlet := lake < 0   # T381: Bach aus einem Becken
+	var start: float = (r["levels"] as PackedFloat32Array)[0] if outlet else float(f.lake_map.lakes[lake]["level"])
 	var last: Vector2 = pts[pts.size() - 1]
 	var end_level: float = (r["levels"] as PackedFloat32Array)[(r["levels"] as PackedFloat32Array).size() - 1]
 	if r["end"] == &"river":
@@ -271,10 +345,11 @@ func _add(f: HeightField, r: Dictionary, keep_off: Array) -> bool:
 		for a: Vector2 in keep_off:
 			if p.distance_to(a) < AVOID_R:
 				return false
-		for a: Vector2 in _falls:
-			if p.distance_to(a) < FALL_R:
-				return false
-		if in_source and f.lake_id_at(p.x, p.y) != lake:
+		if not outlet:
+			for a: Vector2 in _falls:
+				if p.distance_to(a) < FALL_R:
+					return false
+		if in_source and (p.distance_to(pts[0]) > POOL_WET if outlet else f.lake_id_at(p.x, p.y) != lake):
 			in_source = false
 		if not in_source:
 			var tang := (pts[mini(k + 1, pts.size() - 1)] - pts[maxi(k - 1, 0)]).normalized()
@@ -290,9 +365,7 @@ func _add(f: HeightField, r: Dictionary, keep_off: Array) -> bool:
 		var p := pts[k]
 		if f.lake_id_at(p.x, p.y) < 0:
 			cut = maxf(cut, _base(f, p.x, p.y) - levels[k])
-	if cut > CUT_LIMIT:
-		return false
-	if _too_steep(f, pts, levels):
+	if not outlet and (cut > CUT_LIMIT or _too_steep(f, pts, levels)):
 		return false
 	list.append({"lake": lake, "points": pts, "levels": levels, "end": r["end"], "length": s, "cut": cut})
 	for k in pts.size() - 1:
@@ -361,6 +434,8 @@ static func profile(d: float, level: float) -> float:
 ## Gelaendehoehe `h` an (x, z) mit Rinne (nur absenken). Massgeblich ist der naechste Abschnitt: sonst hoehlt ein tiefer liegender
 ## Abschnitt weiter flussabwaerts den oberen mit aus.
 func carve(x: float, z: float, h: float) -> float:
+	if not pools.is_empty():
+		h = _carve_pools(x, z, h)
 	var q := nearest(x, z)
 	if q.x >= REACH:
 		return h
@@ -390,7 +465,11 @@ func nearest(x: float, z: float) -> Vector2:
 ## Wasserspiegel des Flusses an (x, z) oder -INF.
 func water_at(x: float, z: float) -> float:
 	var q := nearest(x, z)
-	return q.y if q.x <= WET_HALF else -INF
+	var river := q.y if q.x <= WET_HALF else -INF
+	if pools.is_empty():
+		return river
+	var pool := pool_at(x, z)
+	return pool if pool > -INF else river
 
 # ---------------------------------------------------------------- Wasserflaeche
 
@@ -447,4 +526,43 @@ func mesh_node(f: HeightField) -> Node3D:
 		mi.mesh = mesh
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mi)
+	for k in pools.size():
+		node.add_child(_pool_mesh(k))
 	return node
+
+## T381: Wasserscheibe "Pool<n>"; UV.y waechst nach aussen, die Stroemung laeuft also vom Aufschlag zum Rand. Rand mit Schaumsaum aus dem Shader.
+func _pool_mesh(k: int) -> MeshInstance3D:
+	var c: Vector2 = pools[k]["pos"]
+	var y: float = pools[k]["level"] - 0.005
+	var verts := PackedVector3Array([Vector3(c.x, y, c.y)])
+	var uvs := PackedVector2Array([Vector2(0.5, 0.0)])
+	var norms := PackedVector3Array([Vector3.UP])
+	var idxs := PackedInt32Array()
+	var segs := 28
+	for ring in range(1, 4):
+		var rr := (POOL_WET + 0.1) * ring / 3.0
+		for q in segs:
+			var a := TAU * q / segs
+			verts.append(Vector3(c.x + cos(a) * rr, y, c.y + sin(a) * rr))
+			uvs.append(Vector2(0.5 if ring < 3 else 0.97, rr))
+			norms.append(Vector3.UP)
+	for q in segs:
+		var q2 := (q + 1) % segs
+		idxs.append_array([0, 1 + q, 1 + q2])
+		for ring in 2:
+			var i0 := 1 + ring * segs
+			var o0 := i0 + segs
+			idxs.append_array([i0 + q, o0 + q, i0 + q2, i0 + q2, o0 + q, o0 + q2])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idxs
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.name = "Pool%d" % k
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
