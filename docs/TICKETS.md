@@ -27594,8 +27594,9 @@ Sprintzeiten beeinflussen.**"
 
 **Soll:**
 - **Wert 0–100**, unsichtbar solange voll: ein **duenner Balken** erscheint **nur** beim Sprinten,
-  Klettern oder wenn erschoepft (2 s nachleuchtend), sitzt **unter den Herzen**, keine Zahl, keine
-  Warnungen.
+  **Schwimmen** (Sprint im Wasser), Klettern oder wenn erschoepft (2 s nachleuchtend), sitzt **unter
+  den Herzen**, keine Zahl, keine Warnungen. **Entscheidung Dennis (11.12.): genau so** — nur bei
+  Benutzung, kein Dauerbalken; Schwimmen verbraucht deutlich langsamer als Sprinten (2/s gegen 12/s).
 - **Kosten:** Sprint **12/s** (volle Leiste = **8,3 s** Sprint), Sprung **5**, Klettern **4/s**,
   Schwimmen **2/s** nur beim Sprinten im Wasser. Gehen, Stehen, Arbeiten kosten nichts.
 - **Erholung:** nach **1,5 s** ohne Verbrauch **8/s**; im Gehen **3/s**; im Wasser **4/s**;
@@ -27638,6 +27639,18 @@ Feuer, Daecher (Regenabdeckung) und Wind existieren.
 - **Koop:** gefuehlte Temperatur ist **lokal** (Wetter ist synchron), kein Hub-Thema.
 - **Sommer unberuehrt:** bei ueber +5 °C aendert sich nichts, keine Anzeige.
 
+
+**Entscheidungen Dennis (11.12.2026):**
+- **Kälteschaden bleibt**: Schaden erst ab **-5 °C**, gestoppt bei **1/4 Herz**. Dazu kommt eine
+  **Temperaturanzeige** (unten).
+- **Temperaturanzeige:** kleines **Thermometer-Symbol mit Zahl** (`-3 °C`) links unter den Herzen,
+  **neben dem Sättigungs-Zeichen**; sie erscheint, sobald die gefuehlte Temperatur **unter +10 °C**
+  liegt, im Wasser oder bei Regen — sonst **0 Pixel** (kein Dauer-HUD). Farbe nach Stufe
+  (kuehl hellblau, kalt blau, beissend violett), **Zahl in 1 °C**, im Bild lesbar (>= 100
+  Schriftpixel), ganz im Fenster, beide Fenstergroessen. Beim Auftauen verschwindet sie.
+  Wichtig: angezeigt wird die **gefuehlte** Temperatur (mit Wind, Nässe, Feuer, Dach, Brot), nicht
+  die Lufttemperatur — sonst widerspricht die Zahl dem Verhalten.
+
 **Abnahme** `tools/cold_check.gd`:
 - Rechnung: gefuehlte Temperatur an fuenf Lagen (Meer + Sommer, Berg 400 m Winter, Wind 1,0,
   Regen, im Wasser) gegen die Formel, Abweichung **<= 0,2 K**.
@@ -27645,6 +27658,8 @@ Feuer, Daecher (Regenabdeckung) und Wind existieren.
   (1/4 Herz in **20 s +-2 s**), bei -4,5 °C **kein** Schaden.
 - Gegenmittel: Feuer in 3 m hebt um **8 K +-0,5**, Dach um **4 K +-0,5**; Brot **+5 K +-0,3**.
 - Schutz: ueber 20 min in „beissend" faellt man **nicht** unter **1/4 Herz**.
-- Anzeige: Symbol erscheint erst unter +5 °C (0 Pixel darueber), wechselt die Stufe, im Bild lesbar.
+- Anzeige: Thermometer + Zahl erscheint erst unter **+10 °C** (0 Pixel darueber), Zahl entspricht der
+  gefuehlten Temperatur (+-0,3 K), Farbe wechselt je Stufe (drei Stichproben), Schriftpixel **>= 100**
+  in 1280x720 und 1024x768; im Wasser erscheint sie auch bei +20 °C (nass), verschwindet beim Auftauen.
 - Sommer/Wueste: keine Anzeige, keine Wirkung, Bildzeit **<= +1 %**.
 - `tools/test.sh` gruen, Gegenprobe am Stand 2956 rot.
