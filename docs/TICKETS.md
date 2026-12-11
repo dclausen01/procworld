@@ -27582,3 +27582,69 @@ Mondlicht zu hell. Denkbar auch, dass der Untergrund in diesen 20 Punkten dunkle
 **Abnahme:** `tools/grass_night_check.sh` gruen bei 20:15 **und** 22:00 (Vollmond und Neumond, je
 20 Punkte), Mondphasen-Abhaengigkeit im Ticket dokumentiert (alt/neu), Mittag- und Daemmerungszeilen
 unveraendert gruen, `tools/test.sh` gruen, Bildzeit **<= +2 %**, Gegenprobe am Stand 2952 rot.
+
+
+## T400 — Ausdauer (Sprint mit Kosten) (11.12.2026)
+
+Dennis: "**Wollen wir denn Ausdauersystem und Kaeltegrenze mal mit dazunehmen? Ausdauer koennte z. B.
+Sprintzeiten beeinflussen.**"
+
+**Bestand:** Sprint ist heute **unbegrenzt** (kein Verbrauch), Sattigung (T384) verspricht
+"Regeneration +25 %", hat aber nichts, worauf sie wirken kann.
+
+**Soll:**
+- **Wert 0–100**, unsichtbar solange voll: ein **duenner Balken** erscheint **nur** beim Sprinten,
+  Klettern oder wenn erschoepft (2 s nachleuchtend), sitzt **unter den Herzen**, keine Zahl, keine
+  Warnungen.
+- **Kosten:** Sprint **12/s** (volle Leiste = **8,3 s** Sprint), Sprung **5**, Klettern **4/s**,
+  Schwimmen **2/s** nur beim Sprinten im Wasser. Gehen, Stehen, Arbeiten kosten nichts.
+- **Erholung:** nach **1,5 s** ohne Verbrauch **8/s**; im Gehen **3/s**; im Wasser **4/s**;
+  **erschoepft** (< 5) kein Sprint fuer **2 s**, Meldung „Ausser Atem".
+- **Sprint bleibt schneller** (wie heute, Faktor unveraendert), aber nicht mehr endlos: mit voller
+  Leiste kommt man **~13 m** weit, danach faellt man in den Gehtempo zurueck.
+- **Sattigung wirkt jetzt:** Eintopf **+25 %** Regeneration, Brot **+50 %** (Kohlenhydrate) — die
+  Zeile aus T384 bekommt damit ihren Sinn.
+- **Koop:** Ausdauer ist **lokal** (kein Hub-Thema), Mitspieler sehen nur die Bewegung.
+- **Kein Ausdauertod**, keine Strafe beim Bauen, keine Auswirkung auf Kampfschaden.
+
+**Abnahme** `tools/stamina_check.gd`:
+- Sprint leer: volle Leiste **8,3 s +-0,3 s** bis 0, danach Gehtempo (Messung ueber echte Schritte).
+- Erholung: nach 1,5 s Pause steigt der Wert; 8/s +-0,5; im Gehen 3/s +-0,3.
+- Erschoepft: unter 5 kein Sprint fuer 2 s, Meldung erscheint einmal (nicht spammend).
+- Sattigung: mit Eintopf +25 % +-3 %, mit Brot +50 % +-3 % Regeneration; ohne Mahlzeit Basiswert.
+- HUD: Balken **0 Pixel** bei vollem Wert, **> 40 Pixel** beim Sprinten; Position unter den Herzen,
+  ganz im Fenster (1280x720 und 1024x768), im Bild gemessen.
+- Spielstand: Ausdauer wird **nicht** gespeichert (Start immer voll), Laden ohne Absturz.
+- `tools/test.sh` gruen, Bildzeit **<= +2 %**, Gegenprobe am Stand 2956 rot.
+
+## T401 — Kaeltegrenze (Temperatur wirkt) (11.12.2026)
+
+Dennis: "**… und Kaeltegrenze.**" — in T384 stand „+10 m", das war ein Platzhalter und ist bei
+`Seasons.LAPSE = 0,65 K/100 m` **wirkungslos** (10 m = 0,065 K). Hier wird es richtig gerechnet.
+
+**Bestand:** `Seasons.temperature(sd, hoehe)` liefert die Lufttemperatur, sie **wirkt aber nirgends**.
+Feuer, Daecher (Regenabdeckung) und Wind existieren.
+
+**Soll — gefuehlte Temperatur:**
+`gefuehlt = Seasons.temperature(sd, hoehe) - 3 * wind - 2 * nass + Waerme`
+- **Wind** 0–1 (`Weather.wind_dir`/Staerke), **nass** = 1 bei Regen/Schnee oder im Wasser,
+  **Waerme** = Feuer in 4 m **+8 K**, Dach ueber dem Kopf **+4 K**, Sonne am Tag **+2 K**.
+- **Stufen** (Anzeige neben dem Sattigungs-Zeichen, kein Balken):
+  - **kuehl** (unter +5 °C): nur Symbol, keine Wirkung.
+  - **kalt** (unter 0 °C): Sprint **-20 %**, Ausdauer-Erholung **halb**.
+  - **beissend** (unter **-5 °C**): zusaetzlich **1/4 Herz je 20 s**, Meldung „Beissende Kaelte".
+- **Brot (T384) hebt die Grenze um +5 K** statt „10 m" — damit ist der Buff messbar; Eintopf +3 K.
+- **Kein Tod durch Kaelte:** Herzschaden stoppt bei **1/4 Herz** (man friert, stirbt aber nicht).
+- **Koop:** gefuehlte Temperatur ist **lokal** (Wetter ist synchron), kein Hub-Thema.
+- **Sommer unberuehrt:** bei ueber +5 °C aendert sich nichts, keine Anzeige.
+
+**Abnahme** `tools/cold_check.gd`:
+- Rechnung: gefuehlte Temperatur an fuenf Lagen (Meer + Sommer, Berg 400 m Winter, Wind 1,0,
+  Regen, im Wasser) gegen die Formel, Abweichung **<= 0,2 K**.
+- Schwellen: bei -0,5 °C „kalt" (Sprint -20 % +-3 %, Erholung halb), bei -5,5 °C „beissend"
+  (1/4 Herz in **20 s +-2 s**), bei -4,5 °C **kein** Schaden.
+- Gegenmittel: Feuer in 3 m hebt um **8 K +-0,5**, Dach um **4 K +-0,5**; Brot **+5 K +-0,3**.
+- Schutz: ueber 20 min in „beissend" faellt man **nicht** unter **1/4 Herz**.
+- Anzeige: Symbol erscheint erst unter +5 °C (0 Pixel darueber), wechselt die Stufe, im Bild lesbar.
+- Sommer/Wueste: keine Anzeige, keine Wirkung, Bildzeit **<= +1 %**.
+- `tools/test.sh` gruen, Gegenprobe am Stand 2956 rot.

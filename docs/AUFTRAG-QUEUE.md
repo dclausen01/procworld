@@ -24,7 +24,9 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 1 | T380 | Flüsse als Einkerbungen, nur neue Welten | **läuft** (Branch `t380-fluesse`, Stufe 1) |
 | 2 | T381 | Wasserfall mündet in ein Gewässer, oberer Anschluss verblendet | nach T380 |
 | 3 | T398 | Gras 22 Uhr zu hell gegen den Untergrund (gemessen 5,952 statt <= 1,18) | Messung zuerst |
-| 4 | T384 | Sättigung statt Hunger (Brot länger, Koop-Buff) | nach T383 — das liegt in Abnahme |
+| 4 | T400 | Ausdauer: Sprint kostet, Sättigung wirkt (+25 %/+50 %) | nach T384 |
+| 5 | T401 | Kältegrenze: gefühlte Temperatur, Stufen, Brot +5 K | nach T400 |
+| 6 | T384 | Sättigung statt Hunger (Brot länger, Koop-Buff) | nach T383 — das liegt in Abnahme |
 | 5 | Laubbäume | schwebende Kronen, kahle Äste, zu dunkles Grün | Ticketnummer in TICKETS.md prüfen |
 | 6 | T396 | Feuer-Optik (Glutkern, Farbverlauf, Funken) | **nur wenn Dennis es freigibt** — Vorschlag |
 
