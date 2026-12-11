@@ -276,6 +276,25 @@ func _initialize() -> void:
 	await wait_s(2.0)
 	check("Gehen und Shift im Stand kosten nichts", walked == 100.0 and st.value == 100.0, "gehen %.1f, Shift im Stand %.1f" % [walked, st.value])
 
+	# ---- Balken nur bei Benutzung (Entscheidung Dennis 11.12.)
+	await stand(lane, 0.0)
+	await wait_s(2.5)
+	st.value = 50.0
+	key(KEY_W, true)
+	await wait_s(0.5)
+	var walking_px: int = (await bar_pixels())[0]
+	check("Gehen mit halber Ausdauer: kein Balken", walking_px == 0 and st.value < 100.0, "%d Punkte bei Wert %.1f" % [walking_px, st.value])
+	release_all()
+	await wait_s(2.5)
+	st.value = 3.0
+	key(KEY_W, true)
+	key(KEY_SHIFT, true)
+	await wait_s(0.1)
+	var tired_px: int = (await bar_pixels())[0]
+	check("Ausser Atem: Balken da", tired_px > 0, "%d Punkte" % tired_px)
+	release_all()
+	await wait_s(2.5)   # Sperre ablaufen lassen, sonst sprintet der naechste Teil nicht
+
 	# ---- Erholung
 	var rates := {}
 	for food in [&"", &"stew", &"bread"]:
@@ -333,6 +352,11 @@ func _initialize() -> void:
 		await wait_s(0.5)
 		var swim := -await rate_over(4.0)
 		check("Schwimm-Sprint kostet 2/s", p.swimming and absf(swim - 2.0) <= 0.2, "%.2f/s, schwimmt %s" % [swim, str(p.swimming)])
+		var swim_px: int = (await bar_pixels())[0]
+		key(KEY_SHIFT, false)   # ruhig weiterschwimmen
+		await wait_s(2.6)
+		var calm_px: int = (await bar_pixels())[0]
+		check("Balken beim Schwimm-Sprint da, beim ruhigen Schwimmen weg", swim_px > 40 and calm_px == 0 and p.swimming and st.value < 100.0, "%d -> %d Punkte bei Wert %.1f" % [swim_px, calm_px, st.value])
 		release_all()
 		st.value = 20.0
 		await wait_s(1.8)
@@ -358,6 +382,8 @@ func _initialize() -> void:
 	key(KEY_W, false)
 	var hang := await rate_over(0.5)
 	check("Still an der Leiter kostet nichts", p.on_ladder >= 0 and hang >= 0.0, "%+.2f/s" % hang)
+	var ladder_px: int = (await bar_pixels())[0]
+	check("Balken beim Klettern da (leuchtet nach)", ladder_px > 40, "%d Punkte" % ladder_px)
 	var none: Array[Dictionary] = []
 	w.builder.restore(none, 2)
 	p.on_ladder = -1
