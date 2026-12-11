@@ -113,6 +113,8 @@ func clamp_sit_yaw() -> void:
 ## T78: Kletterausruestung im Besitz (von der Welt gesetzt) und: kletterte der letzte Schritt?
 var can_climb := false
 var climbing := false
+var stamina: Stamina          ## T400; null = unbegrenzt wie vor T400 (Pruefstaende)
+var _jumped := false          ## T400: Absprung im letzten Schritt
 
 ## Einsteigen: Boot in Reichweite und im Wasser. true bei Erfolg.
 func board_boat(uid: int) -> bool:
@@ -562,7 +564,15 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 		_fall_top = position.y
 	var air_before := _fall_free() and not on_ground and not swimming
 	var y_before := position.y
+	# T400: nur zu Fuss und schwimmend wird gerannt; im Sattel, Boot, Flug und im Sitzen ruht man.
+	var on_foot := not gliding and riding_pony < 0 and riding < 0 and sitting_on < 0
+	if stamina != null:
+		sprint = stamina.gate(sprint, on_foot and move != Vector2.ZERO and on_ladder < 0 and not scoping and not shielding and (swimming or not in_water))
+	var from := position
+	_jumped = false
 	_step_move(delta, move, jump, sprint)
+	if stamina != null:
+		_spend_stamina(delta, from, on_foot, move, sprint)
 	if dive_t >= 0.0:
 		if _fall_free():
 			_step_dive(delta)
@@ -584,6 +594,20 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	else:
 		_fall_top = maxf(_fall_top, position.y)
 	_fall_last = position
+
+## T400: Verbrauch aus dem, was der Schritt wirklich bewegt hat - gegen die Wand rennen kostet nichts.
+func _spend_stamina(delta: float, from: Vector3, on_foot: bool, move: Vector2, sprint: bool) -> void:
+	var moved := Vector2(position.x - from.x, position.z - from.z).length() > 0.001
+	var cost := 0.0
+	if on_ladder >= 0:
+		if absf(position.y - from.y) > 0.001:
+			cost = Stamina.CLIMB_COST
+	elif on_foot and moved:
+		if climbing:
+			cost = Stamina.CLIMB_COST
+		elif sprint:
+			cost = Stamina.SWIM_COST if swimming else Stamina.SPRINT_COST
+	stamina.advance(delta, cost, _jumped, on_foot and on_ladder < 0 and move != Vector2.ZERO, in_water)
 
 func _step_move(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	_pos_before_step = position
@@ -659,6 +683,7 @@ func _step_move(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	else:
 		if jumped and not in_water:
 			velocity.y = JUMP_SPEED
+			_jumped = true
 		velocity.y -= GRAVITY * delta
 	var hv := Vector2(velocity.x, velocity.z)
 	if _stair_lag > 0.02 and hv.length() > STAIR_WALK:

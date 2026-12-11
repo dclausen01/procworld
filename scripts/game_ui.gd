@@ -1260,6 +1260,45 @@ func add_satiety(s: Satiety) -> void:
 	badge.offset_right = -96.0
 	badge.offset_bottom = 40.0
 
+## T400: duenner Balken unter den Herzen, so breit wie sie. Keine Zahl, keine Warnung.
+func add_stamina(s: Stamina) -> void:
+	if _hearts == null:
+		return
+	var bar := StaminaBar.new()
+	bar.name = "Stamina"
+	bar.stamina = s
+	bar.vitals = vitals
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bar)
+	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	bar.offset_left = _hearts.offset_left
+	bar.offset_right = _hearts.offset_right
+	bar.offset_top = 45.0
+	bar.offset_bottom = 51.0
+
+class StaminaBar extends Control:
+	var stamina: Stamina
+	var vitals: Vitals
+	var _shown := -1   ## gezeichnete Fuellung in halben Pixeln (-1 = unsichtbar)
+
+	func _width() -> float:
+		return vitals.max_hearts * 34.0 - 8.0
+
+	func _process(_delta: float) -> void:
+		var v := roundi(_width() * 2.0 * stamina.value / Stamina.MAX) if stamina != null and stamina.visible() else -1
+		if v != _shown:
+			_shown = v
+			queue_redraw()
+
+	func _draw() -> void:
+		if _shown < 0:
+			return
+		var w := _width()
+		var x := size.x - w - 4.0   # rechtsbuendig wie die Herzen
+		draw_rect(Rect2(x, 0, w, size.y), Color(0.0, 0.0, 0.0, 0.5))
+		var col := Color(0.95, 0.55, 0.20) if stamina.lock > 0.0 or stamina.value < Stamina.LOW else Color(0.62, 0.90, 0.45)
+		draw_rect(Rect2(x + 1.0, 1.0, (w - 2.0) * stamina.value / Stamina.MAX, size.y - 2.0), col)
+
 ## T384: Brotlaib und Restzeit, kein Balken. Ohne Mahlzeit unsichtbar.
 class SatietyBadge extends Control:
 	var satiety: Satiety

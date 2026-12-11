@@ -1008,6 +1008,9 @@ func _setup_summit() -> void:
 		satiety.restore(pending_save["satt"])
 	add_child(satiety)
 	water_skin.satiety = satiety
+	player.stamina = Stamina.new()   # T400: nicht im Spielstand, jeder Start ist voll
+	player.stamina.satiety = satiety
+	player.stamina.exhausted.connect(func(): _toast("Ausser Atem"))
 	water_skin.bread_eaten.connect(func():
 		if hub != null and hub.online:
 			hub.send({"t": "meal", "food": "bread"}))
@@ -1051,6 +1054,7 @@ func _setup_summit() -> void:
 	ui.waystone = waystone   # T187: Heimkehr im Gepaeck
 	ui.water_skin = water_skin   # T191: Wasserschlauch, Eintopf, Verarbeiten
 	ui.add_satiety(satiety)      # T384
+	ui.add_stamina(player.stamina)   # T400
 	ui.glider = glider   # T173: Gepaeck im Tab-Menue   # Absturz kostet 1 Herz (T218), der Drachen bleibt an der Stelle, kein Materialverlust
 	pony_interact = PonyInteract.new()   # T131: Fuettern (nach dem Glider angelegt: bekommt E zuerst)
 	pony_interact.name = "PonyInteract"
