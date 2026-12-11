@@ -24,6 +24,7 @@ const LINGER_S := 2.0        ## so lange leuchtet der Balken nach
 
 var value := MAX
 var satiety: Satiety         ## null = ohne Mahlzeit
+var cold_x := 1.0            ## T401: in der Kaelte erholt man sich halb so schnell
 var lock := 0.0              ## Rest der Sperre (s)
 var _show := 0.0
 var _rest := REST_DELAY
@@ -57,7 +58,7 @@ func advance(dt: float, cost: float, jumped: bool, walking: bool, in_water: bool
 		_rest += dt
 		if _rest > REST_DELAY:
 			var rate := REGEN_WATER if in_water else (REGEN_WALK if walking else REGEN_REST)
-			value = minf(value + rate * regen_factor() * (_rest - maxf(before, REST_DELAY)), MAX)
+			value = minf(value + rate * regen_factor() * cold_x * (_rest - maxf(before, REST_DELAY)), MAX)
 	if cost > 0.0 or lock > 0.0:
 		_show = LINGER_S
 	else:

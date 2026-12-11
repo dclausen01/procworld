@@ -68,6 +68,7 @@ const SCREEN := [
 
 ## "match": fester Textteil der Meldung (ohne Platzhalter), "text": was sie bedeutet.
 const MESSAGES := [
+	{"match": "Beissende Kaelte", "text": "Unter -5 Grad gefuehlt geht alle 20 s ein Viertel Herz verloren (nie das letzte). Ans Feuer, unter ein Dach, oder Brot essen."},
 	{"match": "Ausser Atem", "text": "Die Ausdauer ist aufgebraucht: Shift loslassen, kurz gehen oder stehen bleiben. Wer satt ist, erholt sich schneller."},
 	{"match": "Du bist noch satt", "text": "Bei vollen Herzen lohnt Essen erst wieder, wenn das Brotzeichen oben abgelaufen ist."},
 	{"match": "Die letzte Mahlzeit wirkt noch", "text": "Warte, bis die Heilung durch ist (20 s)."},

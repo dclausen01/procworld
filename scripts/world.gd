@@ -854,6 +854,7 @@ var waystone: Waystone   ## T187
 var seat: Seat   ## T203
 var water_skin: WaterSkin   ## T191
 var satiety: Satiety        ## T384
+var frost: Frost            ## T401
 var cooking: Cooking   ## T352
 var wind_gauge: WindGauge
 var scope: Scope
@@ -1011,6 +1012,15 @@ func _setup_summit() -> void:
 	player.stamina = Stamina.new()   # T400: nicht im Spielstand, jeder Start ist voll
 	player.stamina.satiety = satiety
 	player.stamina.exhausted.connect(func(): _toast("Ausser Atem"))
+	frost = Frost.new()   # T401: Kaeltegrenze
+	frost.player = player
+	frost.vitals = vitals
+	frost.weather = weather
+	frost.tod = time_of_day
+	frost.builder = builder
+	frost.satiety = satiety
+	frost.bite_started.connect(func(): _toast("Beissende Kaelte"))
+	add_child(frost)
 	water_skin.bread_eaten.connect(func():
 		if hub != null and hub.online:
 			hub.send({"t": "meal", "food": "bread"}))
@@ -1055,6 +1065,7 @@ func _setup_summit() -> void:
 	ui.water_skin = water_skin   # T191: Wasserschlauch, Eintopf, Verarbeiten
 	ui.add_satiety(satiety)      # T384
 	ui.add_stamina(player.stamina)   # T400
+	ui.add_frost(frost)              # T401
 	ui.glider = glider   # T173: Gepaeck im Tab-Menue   # Absturz kostet 1 Herz (T218), der Drachen bleibt an der Stelle, kein Materialverlust
 	pony_interact = PonyInteract.new()   # T131: Fuettern (nach dem Glider angelegt: bekommt E zuerst)
 	pony_interact.name = "PonyInteract"

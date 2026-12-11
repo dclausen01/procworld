@@ -1354,9 +1354,13 @@ func warmth_at(q: Vector3) -> float:
 		total += float(w["bonus"]) * k * (1.0 if sheltered(q) else 0.5)
 	return total
 
+const SHELTER_NEAR := 12.0   ## kein Modul reicht weiter als so von seiner Position
 ## Liegt ueber dem Kopf (y + 1,8 m) bei q ein Boden oder Dach? (Grundflaeche aller Flaechenmodule)
 func sheltered(q: Vector3) -> bool:
 	for p in pieces:
+		var at: Vector3 = p["pos"]
+		if absf(at.x - q.x) > SHELTER_NEAR or absf(at.z - q.z) > SHELTER_NEAR:
+			continue   # T401: weit weg - Boxen gar nicht erst rechnen (die Kaelte fragt das viermal je Sekunde)
 		var pr := Recipes.find(p["id"])
 		if pr["place"] != &"floor" and not pr.get("seals", false):
 			continue
