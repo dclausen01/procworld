@@ -14,7 +14,7 @@ extends CanvasLayer
 
 const KEYS := [
 	{"keys": "W A S D", "group": "bewegen", "caps": ["W", "A", "S", "D"], "text": "Gehen (Pony: A/D lenkt, W reitet, Bogen im Sattel moeglich); an der Leiter: W hinauf, S hinab, oben auf der Decke S steigt ein", "codes": ["KEY_W", "KEY_A", "KEY_S", "KEY_D"]},
-	{"keys": "Shift", "group": "bewegen", "caps": ["Shift"], "text": "Rennen (mit Schild nicht moeglich)", "codes": ["KEY_SHIFT"]},
+	{"keys": "Shift", "group": "bewegen", "caps": ["Shift"], "text": "Rennen, solange die Ausdauer reicht (Balken unter den Herzen; mit Schild nicht moeglich)", "codes": ["KEY_SHIFT"]},
 	{"keys": "Leertaste", "group": "bewegen", "caps": ["Leertaste"], "text": "Springen; an der Leiter: loslassen", "codes": ["KEY_SPACE"]},
 	{"keys": "E", "group": "handeln", "caps": ["E"], "text": "Benutzt, was im Fadenkreuz steht (der Hinweis darunter sagt was): ernten, Fundstueck oder Beute nehmen, Tuer, Boot, Pony fuettern, Bienenkorb, Wasser schoepfen am See/Brunnen/Zisterne (Schlauch fasst 3; eine Zisterne bis 8 m neben dem Brunnen fuellt bei Regen dessen Vorrat, bis 6); im Sattel/Boot: absteigen", "codes": ["KEY_E"]},
 	{"keys": "Shift+E", "group": "handeln", "caps": ["Shift", "+", "E"], "text": "Aufnehmen: Boot oder liegenden Flugdrachen (abgelegt wird ueber Tab - Gepaeck)"},
@@ -68,6 +68,7 @@ const SCREEN := [
 
 ## "match": fester Textteil der Meldung (ohne Platzhalter), "text": was sie bedeutet.
 const MESSAGES := [
+	{"match": "Ausser Atem", "text": "Die Ausdauer ist aufgebraucht: Shift loslassen, kurz gehen oder stehen bleiben. Wer satt ist, erholt sich schneller."},
 	{"match": "Du bist noch satt", "text": "Bei vollen Herzen lohnt Essen erst wieder, wenn das Brotzeichen oben abgelaufen ist."},
 	{"match": "Die letzte Mahlzeit wirkt noch", "text": "Warte, bis die Heilung durch ist (20 s)."},
 	{"match": "teilt Brot mit dir", "text": "Wer im Koop hoechstens 6 m neben jemandem steht, der Brot isst, wird mit 20 min satt."},
