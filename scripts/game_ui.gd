@@ -1276,6 +1276,50 @@ func add_stamina(s: Stamina) -> void:
 	bar.offset_top = 45.0
 	bar.offset_bottom = 51.0
 
+## T401: Thermometer mit der gefuehlten Temperatur, links neben dem Brotzeichen. Warm und trocken unsichtbar.
+func add_frost(f: Frost) -> void:
+	var badge := FrostBadge.new()
+	badge.name = "Frost"
+	badge.frost = f
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(badge)
+	badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	badge.offset_top = 12.0
+	badge.offset_left = -286.0
+	badge.offset_right = -174.0
+	badge.offset_bottom = 42.0
+
+## Farbe nach Stufe: warm (nur nass) weiss, kuehl hellblau, kalt blau, beissend violett.
+class FrostBadge extends Control:
+	const INK: Array[Color] = [Color(0.96, 0.96, 0.92), Color(0.66, 0.91, 1.0), Color(0.33, 0.60, 1.0), Color(0.80, 0.42, 1.0)]
+	var frost: Frost
+	var text := ""            ## was gerade dasteht ("" = nichts)
+	var stage := Frost.WARM
+	var _font: FontVariation
+
+	func _init() -> void:
+		_font = FontVariation.new()
+		_font.base_font = ThemeDB.fallback_font
+		_font.variation_embolden = 0.8
+
+	func _process(_delta: float) -> void:
+		var t := "%d °C" % roundi(frost.felt) if frost != null and frost.shown else ""
+		var s: int = frost.stage if frost != null else Frost.WARM
+		if t != text or s != stage:
+			text = t
+			stage = s
+			queue_redraw()
+
+	func _draw() -> void:
+		if text == "":
+			return
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.55))
+		var ink := INK[stage]
+		draw_rect(Rect2(7, 5, 6, 16), ink, false, 1.5)   # Roehre
+		draw_rect(Rect2(8.5, 13, 3, 9), ink)             # Saeule
+		draw_circle(Vector2(10, 22), 5.5, ink)           # Kugel
+		draw_string(_font, Vector2(20, 24), text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 22.0, 24, ink)
+
 class StaminaBar extends Control:
 	var stamina: Stamina
 	var vitals: Vitals

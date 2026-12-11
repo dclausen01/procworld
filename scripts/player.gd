@@ -115,6 +115,7 @@ var can_climb := false
 var climbing := false
 var stamina: Stamina          ## T400; null = unbegrenzt wie vor T400 (Pruefstaende)
 var _jumped := false          ## T400: Absprung im letzten Schritt
+var cold_x := 1.0             ## T401: Faktor auf das Sprinttempo in der Kaelte
 
 ## Einsteigen: Boot in Reichweite und im Wasser. true bei Erfolg.
 func board_boat(uid: int) -> bool:
@@ -647,6 +648,8 @@ func _step_move(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 		speed = SWIM_SPRINT_SPEED if sprint else SWIM_SPEED
 	elif in_water:
 		speed = WALK_SPEED * WADE_FACTOR
+	if sprint and (swimming or not in_water):
+		speed *= cold_x   # T401
 	if shielding and not swimming:
 		speed = minf(speed, SHIELD_SPEED)   # T149: gleichmaessig 2,0 m/s, kein Schrittrhythmus
 	elif not on_ice:   # T175: auf dem Eis gleitet man, kein Schrittrhythmus

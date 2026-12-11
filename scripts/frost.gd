@@ -1,0 +1,120 @@
+class_name Frost
+extends Node
+
+## T401: Kaeltegrenze. Gefuehlt = Lufttemperatur - 3 * Wind - 2 * nass + Waerme (Feuer 8, Dach 4, Sonne 2, Brot 5, Eintopf 3).
+## Im HUD steht die GEFUEHLTE Temperatur (Thermometer + Zahl), sobald sie unter +10 liegt, im Wasser oder bei Regen/Schnee; sonst nichts.
+## Unter +5: nur die Farbe der Anzeige. Unter 0: Sprint -20 %, Ausdauer erholt sich halb so schnell. Unter -5: dazu ein Viertel Herz je 20 s,
+## aber nie das letzte - man friert, stirbt aber nicht daran. Rein lokal (Wetter und Jahreszeit sind im Koop ohnehin gleich).
+## Die Lufttemperatur ist Seasons.temperature plus der Versatz des Inseltyps (Heimat 0), wie beim Regen/Schnee (Weather.at).
+## Unabhaengig davon kostet Schwimmen im Winter weiter Herzen (ColdWater, T160).
+
+signal bite_started   ## Eintritt in "beissend" (hoechstens einmal je NOTE_S)
+
+enum { WARM, COOL, COLD, BITING }
+const BELOW_COOL := 5.0
+const BELOW_COLD := 0.0
+const BELOW_BITING := -5.0
+const WIND_K := 3.0
+const WET_K := 2.0
+const FIRE_K := 8.0
+const FIRE_R := 4.0
+const ROOF_K := 4.0
+const SUN_K := 2.0
+const BREAD_K := 5.0
+const STEW_K := 3.0
+const SHOW_BELOW := 10.0   ## ab hier zeigt das HUD die Temperatur (nass: immer)
+const SPRINT_X := 0.8
+const REGEN_X := 0.5
+const BITE_S := 20.0
+const EVERY_S := 0.25      ## so oft wird neu gemessen (Dach und Feuer gehen alle Bauteile durch)
+const NOTE_S := 60.0
+
+var player: Node          ## PlayerController
+var vitals: Vitals
+var weather: Weather
+var tod: TimeOfDay
+var builder: Builder
+var satiety: Satiety
+
+var felt := 20.0          ## zuletzt gemessene gefuehlte Temperatur
+var stage := WARM
+var shown := false        ## Temperatur im HUD zeigen?
+var _wait := 0.0
+var _bite := 0.0
+var _note := 0.0
+
+func _init() -> void:
+	name = "Frost"
+
+static func stage_of(t: float) -> int:
+	if t < BELOW_BITING:
+		return BITING
+	if t < BELOW_COLD:
+		return COLD
+	return COOL if t < BELOW_COOL else WARM
+
+## Regnet oder schneit es?
+func falling() -> bool:
+	return weather.rain >= WaterSkin.RAIN_MIN or weather.snow >= WaterSkin.RAIN_MIN
+
+## Gefuehlte Temperatur jetzt.
+func measure() -> float:
+	var at: Vector3 = player.position
+	var air := Seasons.temperature(weather.season_day, maxf(0.0, at.y)) + float(IslandClimate.params(weather.island_type)["temp"])
+	var wet: bool = falling() or bool(player.in_water)
+	var t := air - WIND_K * clampf(weather.wind, 0.0, 1.0) - (WET_K if wet else 0.0)
+	if tod != null and tod.daylight() > 0.5 and weather.cloud < 0.7 and not falling():
+		t += SUN_K
+	if satiety != null and satiety.full():
+		t += BREAD_K if satiety.food == &"bread" else STEW_K
+	if builder != null:
+		if _fire_at(at):
+			t += FIRE_K
+		if builder.sheltered(at):
+			t += ROOF_K
+	return t
+
+func _fire_at(at: Vector3) -> bool:
+	for pc: Dictionary in builder.pieces:
+		if not (StringName(pc["id"]) in Cooking.FIRE_IDS):
+			continue
+		var q: Vector3 = pc["pos"]
+		if Vector2(q.x - at.x, q.z - at.z).length() <= FIRE_R and absf(q.y - at.y) < 3.0 and Cooking.is_burning(pc, builder, weather):
+			return true
+	return false
+
+## Neu messen und die Wirkung auf Sprint, Ausdauer und Nachwachsen setzen.
+func update() -> void:
+	if player == null or weather == null:
+		return
+	felt = measure()
+	var was := stage
+	stage = stage_of(felt)
+	shown = felt < SHOW_BELOW or falling() or bool(player.in_water)
+	var cold := stage >= COLD
+	player.cold_x = SPRINT_X if cold else 1.0
+	if player.stamina != null:
+		player.stamina.cold_x = REGEN_X if cold else 1.0
+	if vitals != null:
+		vitals.no_regen = stage == BITING   # sonst wuechse in den 20 s alles nach
+	if stage == BITING and was != BITING and _note <= 0.0:
+		_note = NOTE_S
+		bite_started.emit()
+
+func advance(dt: float) -> void:
+	_note = maxf(_note - dt, 0.0)
+	_wait -= dt
+	if _wait <= 0.0:
+		_wait = EVERY_S
+		update()
+	if stage != BITING:
+		_bite = 0.0
+		return
+	_bite += dt
+	if _bite >= BITE_S - 1e-6:
+		_bite -= BITE_S
+		if vitals != null and vitals.quarters > 1:
+			vitals.drain(1)
+
+func _process(delta: float) -> void:
+	advance(delta)

@@ -21,6 +21,7 @@ var quarters := MAX_HEARTS * QUARTERS
 var invuln := 0.0
 var since_hit := 1e9
 var _regen := 0.0
+var no_regen := false   ## T401: in beissender Kaelte waechst nichts nach (Heilung durch Essen wirkt weiter)
 ## T191: Heilung ueber Zeit (Eintopf): noch zu gebende Viertel, Abstand je Viertel, Uhr bis zum naechsten. Laeuft neben dem Nachwachsen, auch nach Treffern.
 var heal_left := 0
 var heal_every := 5.0
@@ -98,7 +99,7 @@ func advance(dt: float) -> void:
 			changed.emit()
 	var before := since_hit
 	since_hit += dt
-	if quarters > 0 and quarters < max_quarters() and since_hit >= REGEN_DELAY_S:
+	if quarters > 0 and quarters < max_quarters() and since_hit >= REGEN_DELAY_S and not no_regen:
 		_regen += minf(dt, since_hit - maxf(before, REGEN_DELAY_S))   # nur die Zeit nach der Wartefrist zaehlt (auch bei grossen Schritten)
 		var grew := false
 		while _regen >= REGEN_EVERY_S - 1e-6 and quarters < max_quarters():

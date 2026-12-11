@@ -3,7 +3,7 @@ extends Node
 
 ## T384: Saettigung ist ein Buff, kein Hunger: nach einer Mahlzeit laeuft eine Restzeit (Eintopf 10 min, Brot 20 min Spielzeit), im HUD ein
 ## kleines Zeichen mit Restzeit. Ohne Essen passiert nichts - keine Meldung, keine Einbusse. Eine kuerzere Mahlzeit verkuerzt nie die Restzeit.
-## T400: wer satt ist, erholt seine Ausdauer schneller (Stamina.regen_factor). Offen: der Kaeltebonus (T401).
+## T400: wer satt ist, erholt seine Ausdauer schneller (Stamina.regen_factor). In der Kaelte waermt eine Mahlzeit (Frost, T401).
 
 const STEW_S := 600.0
 const BREAD_S := 1200.0
