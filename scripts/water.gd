@@ -341,7 +341,20 @@ static func recipe_text(id: StringName) -> String:
 		b.append("%d %s" % [int(r["out"][m]), GameUi.MAT_NAMES.get(m, str(m))])
 	return "%s -> %s" % [", ".join(a), ", ".join(b)]
 
-## Eintopf essen: 1 Herz ueber 20 s (nicht sofort). Abgelehnt bei vollen Herzen oder solange ein Eintopf noch wirkt.
+const BREAD := &"bread"
+const BREAD_QUARTERS := 1    ## T384: Brot heilt wenig, haelt aber doppelt so lange satt und wird geteilt
+var satiety: Satiety         ## T384; null = Verhalten wie vor T384 (Pruefstaende)
+signal bread_eaten           ## T384: die Welt meldet es dem Hub (geteilte Mahlzeit)
+
+## T384: Bei vollen Herzen lohnt Essen nur, wenn man nicht mehr satt ist.
+func _no_use() -> String:
+	if vitals.quarters < vitals.max_quarters():
+		return ""
+	if satiety == null:
+		return "Deine Herzen sind voll"
+	return "Du bist noch satt" if satiety.full() else ""
+
+## Eintopf essen: 1 Herz ueber 20 s (nicht sofort) und 10 min satt. Abgelehnt, solange ein Eintopf noch heilt.
 func eat_stew() -> String:
 	if inventory == null or inventory.count(STEW) <= 0:
 		return _say("Kein Eintopf im Gepaeck")
@@ -349,11 +362,40 @@ func eat_stew() -> String:
 		return ""
 	if vitals.heal_left > 0:
 		return _say("Der Eintopf wirkt noch")
-	if vitals.quarters >= vitals.max_quarters():
-		return _say("Deine Herzen sind voll")
+	var why := _no_use()
+	if why != "":
+		return _say(why)
 	inventory.items[STEW] = inventory.count(STEW) - 1
 	vitals.heal_over(STEW_QUARTERS, STEW_S)
+	if satiety != null:
+		satiety.meal(STEW)
 	return _say("Eintopf gegessen: 1 Herz in 20 s")
+
+## T384: Brot essen: 1 Viertel ueber 20 s, 20 min satt - und wer im Koop daneben steht, wird mit satt.
+func eat_bread() -> String:
+	if inventory == null or inventory.count(BREAD) <= 0:
+		return _say("Kein Brot im Gepaeck")
+	if vitals == null or satiety == null:
+		return ""
+	if vitals.heal_left > 0:
+		return _say("Die letzte Mahlzeit wirkt noch")
+	var why := _no_use()
+	if why != "":
+		return _say(why)
+	inventory.items[BREAD] = inventory.count(BREAD) - 1
+	vitals.heal_over(BREAD_QUARTERS, STEW_S)
+	satiety.meal(BREAD)
+	bread_eaten.emit()
+	return _say("Brot gegessen: 20 min satt")
+
+## T384: Ein Mitspieler hat in der Naehe Brot gegessen.
+func shared_bread(from: String) -> void:
+	if vitals == null or satiety == null:
+		return
+	satiety.meal(BREAD)
+	if vitals.heal_left == 0:
+		vitals.heal_over(BREAD_QUARTERS, STEW_S)
+	_say("%s teilt Brot mit dir: 20 min satt" % from)
 
 ## T303: Kokosnuss essen: 1 Viertel sofort, die Schale gibt 2 Faser (Entscheid Dennis 05.12.2026). Auch bei vollen Herzen (Faser lohnt sich).
 const COCONUT := &"coconut"

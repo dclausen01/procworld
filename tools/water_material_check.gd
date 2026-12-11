@@ -286,6 +286,7 @@ func _initialize() -> void:
 	ui.close_panel()
 	vit.restore()
 	inv.items[&"stew"] = 2
+	w.satiety.meal(&"stew")   # T384: bei vollen Herzen wird nur abgelehnt, solange man noch satt ist
 	var r_fullh := ws.eat_stew()
 	vit.quarters = 4
 	vit.since_hit = 0.0
@@ -312,7 +313,7 @@ func _initialize() -> void:
 		by[e[0]] = int(e[1]) - int(e[2])
 	check("Eintopf heilt nicht sofort (Viertel direkt nach dem Essen unveraendert)", q0 == 4 and by[0.5] == 0, str(by))
 	check("Eintopf: ein Viertel je 5 s, 1 Herz (4 Viertel) nach 20 s, danach nichts mehr (gegen Kontrolle)", by[4.9] == 0 and by[5.1] == 1 and by[10.1] == 2 and by[15.1] == 3 and by[19.9] == 3 and by[20.1] == 4 and by[30.0] == 4, str(by))
-	check("Bei vollen Herzen nicht gegessen; waehrend der Wirkung kein zweiter", r_fullh == "Deine Herzen sind voll" and r_again == "Der Eintopf wirkt noch", r_fullh + " / " + r_again)
+	check("Bei vollen Herzen und satt nicht gegessen; waehrend der Wirkung kein zweiter", r_fullh == "Du bist noch satt" and r_again == "Der Eintopf wirkt noch", r_fullh + " / " + r_again)
 	# --- Speichern/Laden (echter Spielstand, Text-Rundreise) mit halb gewirktem Eintopf
 	inv.items = {&"water": 2, &"leather": 1, &"clay": 1, &"retted_flax": 2, &"stew": 1}
 	vit.quarters = 4

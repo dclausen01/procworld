@@ -522,7 +522,7 @@ func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
-	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0, inventory.count(&"water"), inventory.count(&"stew"), inventory.count(&"coconut"), inventory.count(&"bamboo"), inventory.count(&"leather"), inventory.count(&"clay"), inventory.count(&"retted_flax"), inventory.count(&"pot"), inventory.count(&"pot_queue")]   # T191   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
+	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0, inventory.count(&"water"), inventory.count(&"stew"), inventory.count(&"bread"), inventory.count(&"coconut"), inventory.count(&"bamboo"), inventory.count(&"leather"), inventory.count(&"clay"), inventory.count(&"retted_flax"), inventory.count(&"pot"), inventory.count(&"pot_queue")]   # T191   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
 	var locks := ""
 	var ctx := _ctx()
 	for r in Recipes.list():
@@ -686,8 +686,9 @@ func _build_luggage_block() -> void:
 	var has_water := water_skin != null and inventory.count(WaterSkin.WATER) > 0   # T191
 	var has_stew := water_skin != null and inventory.count(WaterSkin.STEW) > 0
 	var has_coco := water_skin != null and inventory.count(WaterSkin.COCONUT) > 0   # T303
+	var has_bread := water_skin != null and inventory.count(WaterSkin.BREAD) > 0   # T384
 	var has_pot := cooking != null and inventory.count(Cooking.POT_ID) > 0   # T373
-	if not has_boat and not has_glider and not has_shard and not has_water and not has_stew and not has_coco and not has_pot:
+	if not has_boat and not has_glider and not has_shard and not has_water and not has_stew and not has_coco and not has_pot and not has_bread:
 		var none := Label.new()
 		none.name = "LuggageEmpty"
 		none.text = "Nichts getragen"
@@ -704,6 +705,13 @@ func _build_luggage_block() -> void:
 			_sig = ""
 			_refresh(true))
 		_inv_box.add_child(_item_row("Luggage_stew", "", MAT_COLORS[&"stew"], "Eintopf", water_skin.status_text(), [ebtn], n, "LuggageState_stew"))
+		n += 1
+	if has_bread:   # T384: Brot essen (20 min satt, im Koop fuer alle in 6 m)
+		var bbtn := _row_button("LuggageBtn_bread", "Essen", func():
+			water_skin.eat_bread()
+			_sig = ""
+			_refresh(true))
+		_inv_box.add_child(_item_row("Luggage_bread", "", MAT_COLORS[&"bread"], "Brot", "%d im Gepaeck - 20 min satt, teilt im Koop" % inventory.count(WaterSkin.BREAD), [bbtn], n, "LuggageState_bread"))
 		n += 1
 	if has_coco:   # T303: Kokosnuss essen (1 Viertel, 2 Faser)
 		var cbtn := _row_button("LuggageBtn_coconut", "Essen", func():
@@ -1239,6 +1247,42 @@ func _input(event: InputEvent) -> void:
 # ---------------------------------------------------------------- Zeichnen
 
 ## T60/T158: Herzen mit Viertelfuellung: jedes Herz fuellt sich von unten nach oben (0, 1/4, 1/2, 3/4, voll; je Viertel ein Viertel der Hoehe), dunkler
+## T384: kleines Zeichen links neben den Herzen, solange eine Mahlzeit wirkt.
+func add_satiety(s: Satiety) -> void:
+	var badge := SatietyBadge.new()
+	badge.name = "Satiety"
+	badge.satiety = s
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(badge)
+	badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	badge.offset_top = 14.0
+	badge.offset_left = -170.0
+	badge.offset_right = -96.0
+	badge.offset_bottom = 40.0
+
+## T384: Brotlaib und Restzeit, kein Balken. Ohne Mahlzeit unsichtbar.
+class SatietyBadge extends Control:
+	var satiety: Satiety
+	var _shown := ""
+
+	func _process(_delta: float) -> void:
+		var t := satiety.text() if satiety != null and satiety.full() else ""
+		if t != _shown:
+			_shown = t
+			queue_redraw()
+
+	func _draw() -> void:
+		if _shown == "":
+			return
+		draw_rect(Rect2(0, 0, size.x, size.y), Color(0.0, 0.0, 0.0, 0.35))
+		var crust := Color(0.80, 0.55, 0.24)
+		draw_circle(Vector2(11, 14), 6.0, crust)
+		draw_circle(Vector2(19, 14), 6.0, crust)
+		draw_rect(Rect2(11, 8, 8, 12), crust)
+		for k in 3:
+			draw_line(Vector2(10 + k * 5, 10), Vector2(13 + k * 5, 14), Color(0.95, 0.80, 0.50), 1.5)
+		draw_string(ThemeDB.fallback_font, Vector2(30, 19), _shown, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.98, 0.96, 0.90))
+
 ## Grund = verloren. Anzahl = vitals.max_hearts (T159: vier). `pulse` > 0 laesst die Herzen kurz rot pulsieren (T160).
 class HeartsBar extends Control:
 	var vitals: Vitals
