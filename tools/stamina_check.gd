@@ -420,6 +420,22 @@ func _initialize() -> void:
 		var under: bool = box.position.y >= hearts.end.y - 1.0 and box.position.x >= hearts.position.x - 1.0 and box.end.x <= hearts.end.x + 1.0
 		var inside := Rect2i(Vector2i.ZERO, res).encloses(box)
 		check("HUD %dx%d: voll 0, beim Sprinten > 40 Punkte, unter den Herzen, im Fenster" % [res.x, res.y], full[0] == 0 and run[0] > 40 and under and inside, "voll %d, Sprint %d, Balken %s, Herzen bis y %.0f" % [full[0], run[0], str(box), hearts.end.y])
+		# T402: Beschriftung "Ausdauer" links neben dem Balken - im Bild gemessen, nicht am Knoten.
+		var cap: Label = w.ui.get_node("StaminaLabel")
+		var cap_rect: Rect2i = Rect2i((root.get_final_transform() * cap.get_global_rect()).grow(2.0)).intersection(Rect2i(Vector2i.ZERO, res))
+		var cap_px := 0
+		var with_img := await shot()
+		var cap_text := cap.text
+		cap.text = ""          # Beschriftung leeren statt ausblenden: _process setzt visible jeden Frame neu
+		var without := await shot()
+		cap.text = cap_text
+		for y in range(cap_rect.position.y, cap_rect.end.y):
+			for x in range(cap_rect.position.x, cap_rect.end.x):
+				var a := with_img.get_pixel(x, y)
+				var b := without.get_pixel(x, y)
+				if absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > 0.15:
+					cap_px += 1
+		check("HUD %dx%d: Beschriftung 'Ausdauer' sichtbar (>= 60 Pixel) und links vom Balken" % [res.x, res.y], cap_px >= 60 and cap_rect.end.x <= box.position.x + 1 and Rect2i(Vector2i.ZERO, res).encloses(cap_rect), "%d Pixel, Beschriftung %s, Balken ab x %d" % [cap_px, str(cap_rect), box.position.x])
 		root.disable_3d = false
 		(await shot()).save_png("res://docs/bilder/t400/t400_%d.png" % res.x)
 		root.disable_3d = true
