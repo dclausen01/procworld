@@ -379,3 +379,26 @@ Damit sind alle Fragen aus Abschnitt 8 beantwortet.
 `procworld-server/tools/t300_reference.json`). PR #12 ist mit master Build 2922 zusammengeführt,
 `tools/test.sh` meldet TESTS OK. Neue Welten bekommen `gen.islands = "types1"`; alte Spielstände
 bleiben überall Heimat-Typ und sehen unverändert aus.
+
+## Geparkt: mobiler Client (Android/iOS), Entscheid Dennis 11.12.2026
+
+**Liegt, bis Nutzer danach fragen.** Nicht neu recherchieren — hier steht, was am 11.12.2026
+im Repo gemessen wurde.
+
+| Befund (gemessen) | Wert |
+|---|---|
+| Code | 94 GDScript-Dateien, 33.700 Zeilen, **keine Binaer-Assets** (alles prozedural) |
+| Startwelt | **157 MB** statisch, 1827 Nodes, 160.390 Vertices direkt + 31.080 Multimesh-Instanzen |
+| Renderer | Forward Plus; SSAO, MSAA 4x, Shadow-Blur, Nebel, `far = 8000 m` |
+| Presets | `gfx_low` („Sparsam", Intel UHD) existiert: Schatten aus, Sicht 60 %, MSAA aus, 60 fps |
+| Steuerung | `MOUSE_MODE_CAPTURED`, Tasten direkt im Code, `[input]`-Map leer; Maus/Klick in 25+ Skripten |
+| UI | Control-basiert, geprueft nur fuer 16:9 (1280x720, 2560x1440, 1120x720) |
+| Export-Templates da | nur Linux, Windows, macOS — kein Android, kein iOS, kein SDK/JDK |
+
+**Aufwand:** Spike 2–3 Tage · Touch 4–6 · UI klein/Hochformat 4–6 · Mobil-Preset 3–5 ·
+Android-Paket 2–3 · iOS 3–5 zusaetzlich (braucht Mac + Xcode + 99 $/Jahr; auf dem Server
+nicht baubar). Also Android spielbar 2–3 Wochen, Android fertig 4–5 Wochen.
+
+**Billigere Alternative fuer Familie/Unterricht:** Remote-Play (Sunshine auf dem PC,
+Moonlight auf Handy/iPad) — ca. 1 Tag, volle Grafik, kein Portierungsrisiko; braucht
+laufenden PC im Netz. Erst pruefen, bevor ein Port gebaut wird.
