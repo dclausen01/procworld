@@ -27872,3 +27872,21 @@ Ablehnung, kein Grund, keine Kennung — der Verlust war **stumm**.
   bei 48 Modulen **<= 3 s**.
 - Gegenprobe am Stand 2959: mit demselben Versuch gehen Module stumm verloren (Zaehlung < Soll,
   keine Log-Zeile) → rot.
+
+**Abnahme durch Hermes (11.12.2026, Release 2960):** Nachbesserung geprueft — `poi_kinds_check` jetzt
+**29 Zeilen** (vorher 14), alle gruen; `poi_density_check` gruen; `tools/test.sh` gruen.
+Neu gemessen und bestanden: Rezepte (Fischernetz 3 Faser + 1 Holz, Tau 2 Faser), Signalfeuer mittags
+aus / um 23 Uhr an mit 8 m Licht, Nachzug in bestehende Welt (**Modulzahl und Module identisch, kein
+Modulverlust**, Gelaendehash unveraendert, ueberbauter Ort weicht), Spielstand (Genommenes bleibt
+genommen, Trockenfleisch nach 2 Tagen wieder da), Bildzeit je Ort <= 3 % (Huetten >= 200 m,
+Wracks >= 400 m), vier Kartensymbole mit eigenem Farbton, **Fischerhuette jetzt am Wasser mit Netz,
+Trockengestell und Boot im Bild** (je >= 150 Pixel Unterschied, >= 3 x Rauschen).
+**Offene Luecke:** die Obergrenzen je Insel (Wrack <= 1, Signalstein <= 2) werden nicht einzeln
+gezaehlt — als T403b nachgezogen, kein Blocker fuer die Auslieferung.
+
+## T403b — Obergrenzen je Insel pruefen (11.12.2026)
+
+Reine Pruefaufgabe zu T403: `tools/poi_kinds_check.gd` bekommt drei Zeilen —
+**Wrack <= 1 je Insel**, **Signalstein <= 2 je Insel**, **Fischerhuette <= 25 m ueber Wasser /
+Einsiedlerhuette >= 200 m vom Meer** (Stichprobe 50 je Typ). Gegenprobe: kuenstlich zwei Wracks auf
+eine Insel setzen → rot. Kein Spielcode, nur Pruefung; `tools/test.sh` gruen.
