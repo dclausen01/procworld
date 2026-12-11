@@ -27796,3 +27796,41 @@ Umrandung zu machen?**"
 - Alte Felder (Spielstand 2958 mit `grow`) laden ohne Absturz und zeigen das Beet.
 - `tools/test.sh` gruen, `bread_chain_check` bleibt gruen, Bildzeit **<= +2 %**, Gegenprobe am
   Stand 2958 rot (dort Holzkasten).
+
+## T407 — Wildkorn und Beet ohne Holz (11.12.2026)
+
+Dennis (11.12.2026): "**Waechst darin dann wirklich Korn? Muesste man vorher nicht in freier Wildbahn
+Korn finden, vielleicht zwischen dem Gras mal hier und da? Dann koennte man Koerner sammeln, die man
+dann dort pflanzen kann. Dann brauchen wir noch weniger oder gar kein Holz.**"
+
+**Bestand:** Saatgut kommt heute **unsichtbar** aus der Faser-Ernte (ab Wissensstufe 1, `world.gd`),
+das Feld kostet **2 Holz** und sieht wie ein Holzkasten aus (T406 behebt das Aussehen). Damit beginnt
+die Kette nicht in der Welt, sondern im Baumenue — genau Dennis' Einwand.
+
+**Soll:**
+- **Wildkorn in der Welt:** seltene, **goldene Aehrenbueschel** im Gras (nicht auf Strand/Fels/Schnee),
+  Dichte **1 je ~250 m²** Grasland, in **Gruppen von 2–5**; erkennbar aus **>= 8 m** (goldgelb, aufrecht,
+  halbe Koerperhoehe wie das Gras drumherum).
+- **Ernte:** `E` an einem Aehrenbueschel gibt **1 Korn + 1 Saatgut**, das Bueschel ist danach
+  **abgeerntet** (Stoppeln, 2 Spieltage bis Nachwachsen). Kein Werkzeug noetig.
+- **Saison:** Wildkorn gibt es **im Sommer und Herbst** (reif), im Fruehling nur gruene Halme ohne
+  Ertrag, im Winter nichts. Passt zu T387 (Pilze/Honig) und macht den Herbst zur Erntezeit.
+- **Beet ohne Holz:** Rezept `field` kostet statt `{wood: 2}` jetzt **`{fiber: 3}`** (Fasern zu einer
+  Einfassung flechten). **Kein Holz** mehr im Feld. Ertrag und Wachstum unveraendert.
+- **Saatgut-Wege:** (a) Wildkorn, (b) die bestehende Faser-Ernte ab Wissensstufe 1 bleibt — wer kein
+  Wildkorn findet, kommt weiter.
+- **Karte/Anzeige:** Wildkorn erscheint **nicht** auf der Karte (es ist kein Ort, sondern Flora).
+- **Koop:** Wildkorn ist abgeleitet (Seed) und lokal abgeerntet; kein Hub-Thema.
+
+**Abnahme** `tools/wild_grain_check.gd`:
+- Vorkommen: in drei Seeds je **>= 6** Bueschel auf einem 200 x 200 m Grasstueck; **0** auf Strand,
+  Fels und Schnee (Stichprobe 200 Punkte je Untergrund).
+- Gruppen 2–5 (Messung der Nachbarschaft), Dichte im Rahmen **1 je 180–320 m²**.
+- Sichtbarkeit: aus 8 m Entfernung **>= 60 goldene Pixel** je Bueschel im Bild, Farbton **40–60 Grad**.
+- Ernte: `E` gibt **1 Korn + 1 Saatgut**; danach Stoppeln (kein Gold), Nachwachsen nach **2 Spieltagen**
+  (+-2 h), Zaehlung ueber zwei Ernten.
+- Saison: Sommer/Herbst Ertrag, Fruehling/Winter **0** (je 20 Bueschel geprueft).
+- Beet: Rezept kostet **Faser 3, Holz 0** (Rezeptpruefung), Feld laesst sich ohne Holz bauen (Inventar
+  mit 0 Holz, 3 Faser -> baubar), Ertrag der Kette **10 Korn -> 10 Mehl -> 10 Brot** unveraendert.
+- `tools/test.sh` gruen, `bread_chain_check` bleibt gruen, Bildzeit **<= +3 %**, `export_for_hub`
+  **<= 400 ms**, Gegenprobe am Stand 2958 rot (dort kein Wildkorn).
