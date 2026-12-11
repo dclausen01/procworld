@@ -27759,3 +27759,40 @@ Spielstaende unter `app_userdata`.
 - Verbindungsversuch auf eine geloeschte Welt: klare Meldung, **kein** Timeout (<= 3 s).
 - `tools/test.sh` gruen, `start_screen_check` und `pause_menu_check` bleiben gruen, Bildzeit
   **<= +1 %**, Gegenprobe am Stand 2958 rot.
+
+
+## T406 — Kornfeld als Beet, nicht als Holzkasten (11.12.2026)
+
+Dennis (11.12.2026): "**Etwas irritierend: Das ‚Feld' besteht aus Holz. Waere es nicht besser, nur eine
+Umrandung zu machen?**"
+
+**Bestand:** Das Modul `field` (T383) wird wie andere Module aus Holz gezeichnet — man sieht einen
+**Holzkasten** auf dem Boden, in dem das Korn waechst. Fuer ein Feld ist das falsch: ein Beet ist
+**Erde** mit einer niedrigen Einfassung, nicht ein Holzrahmen mit Fuellung.
+
+**Soll:**
+- **Flaeche = Erde:** Die Beetflaeche ist **dunkelbraune, leicht unebene Erde** (aufgelockert, mit
+  kleinen Schollen), kein Holz, keine Dielen, keine Fugen. Farbe deutlich anders als Gras und als
+  Holz (Farbton-Abstand zu Holz **>= 25 Grad**, Helligkeit **<= 60 %** der Holzbretter).
+- **Nur eine Umrandung:** eine **niedrige Einfassung** aus Holzpfloecken/Brettern, Hoehe
+  **6–10 cm**, Dicke **4–6 cm**, nur an den Raendern — die Flaeche dazwischen ist frei.
+- **Wachstum sichtbar:** 3 Stufen — gesaet (kleine gruene Spitzen, 10–20 % Flaeche), halbhoch
+  (40–60 %), reif **goldgelb** (>= 85 %; das ist der Zustand, den Dennis schon gelobt hat).
+- **Form bleibt:** gleiche Grundflaeche wie heute (2 x 2 m), gleiche Kollision, gleicher Ertrag,
+  gleiches Rezept. Nur die Darstellung aendert sich.
+- **Koop/Save:** Feldzustand unveraendert gespeichert (`grow`), alte Felder sehen nach dem Update
+  sofort wie Beete aus (Darstellung, kein Datenumbau).
+- **Kein Gelaendeeingriff.**
+
+**Abnahme** `tools/field_look_check.gd`:
+- Bild von oben: **Anteil Holzpixel** in der Beetflaeche **<= 8 %** (heute ~100 %), Anteil
+  Erdpixel **>= 70 %**; Einfassung nur am Rand (Pixel innerhalb der Flaeche mit Holz **<= 8 %**).
+- Farbe: Erdpixel im Farbton-Abstand **>= 25 Grad** zu den Brettern des Zauns daneben, Helligkeit
+  **<= 60 %** davon.
+- Hoehe der Einfassung **6–10 cm** (Netz-Messung, Toleranz 1 cm), Dicke **4–6 cm**.
+- Drei Wachstumsstufen im Bild unterscheidbar: gesaet **10–20 %** Gruenflaeche, halb **40–60 %**,
+  reif **>= 85 %** Goldflaeche (je >= 200 Pixel Unterschied zur Vorstufe).
+- Ertrag unveraendert: 10 Korn -> 10 Mehl -> 10 Brot (Stichprobe aus `bread_chain_check`).
+- Alte Felder (Spielstand 2958 mit `grow`) laden ohne Absturz und zeigen das Beet.
+- `tools/test.sh` gruen, `bread_chain_check` bleibt gruen, Bildzeit **<= +2 %**, Gegenprobe am
+  Stand 2958 rot (dort Holzkasten).
