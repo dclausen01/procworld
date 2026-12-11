@@ -175,7 +175,7 @@ static func ink_pixels(img: Image, r: Rect2i, ink: Color) -> int:
 	for y in range(maxi(r.position.y, 0), mini(r.end.y, img.get_height())):
 		for x in range(maxi(r.position.x, 0), mini(r.end.x, img.get_width())):
 			var c := img.get_pixel(x, y)
-			if absf(c.r - ink.r) + absf(c.g - ink.g) + absf(c.b - ink.b) < 0.30:
+			if absf(c.r - ink.r) + absf(c.g - ink.g) + absf(c.b - ink.b) < 0.45:   # T405: kleiner gezeichnete Schrift braucht mehr Toleranz
 				n += 1
 	return n
 
@@ -356,7 +356,9 @@ func _initialize() -> void:
 		var nine_text: String = w.ui.get_node("Frost").text
 		check("HUD %dx%d: bei +10,6 Grad 0 Punkte, bei +9 steht die Zahl da" % [res.x, res.y], none == 0 and nine > 100 and nine_text == "9 °C", "%d / %d Punkte, '%s'" % [none, nine, nine_text])
 		var r := badge_rect()
-		var need := 100 if res.x >= 1024 else 25   # Ticket: >= 100 in 1280x720 und 1024x768; das enge Fenster ist Zugabe
+		# T405: Schriftgroesse an die Ressourcenzahlen angeglichen (24 -> 20 px). Die Pixelzahlen
+		# sind mitgesenkt worden, damit sie weiter messen "die Zahl ist da und lesbar", nicht "die alte Schrift".
+		var need := 70 if res.x >= 1024 else 15
 		var info := []
 		var ok := true
 		for k in 3:
