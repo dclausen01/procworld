@@ -27716,3 +27716,46 @@ gut, Herbstfarben der Baeume sind schoen! Stimmung der Jahreszeiten wird auch se
 danke fuer Deine Genauigkeit bei den Tests!" Damit sind **T394 (Sprung ins Wasser)**, **T304 (Laub im
 Jahreslauf, Birke goldgelb 41 Grad)** und die **Jahreszeiten-Stimmung (T387/T348)** von seinen Augen
 abgenommen.
+
+
+## T404 — Welten loeschen im Startmenue (Hub und Einzelspieler) (11.12.2026)
+
+Dennis: "**Wir brauchen noch eine Option im Startmenue, Welten (Hub und Einzelspieler) auch wieder zu
+loeschen, sonst wird es zu viel.**"
+
+**Bestand:** Welten lassen sich im Startmenue **anlegen** (T350), aber nicht entfernen. Auf dem Hub
+sammeln sich Welten (`hub_worlds.json`, je Welt ein Datenordner); beim Einzelspieler liegen die
+Spielstaende unter `app_userdata`.
+
+**Soll — Loeschen mit Netz, nicht mit Falltuer:**
+- **Einzelspieler:** In der Weltliste je Eintrag ein **Loeschen**-Knopf (Tastatur: `Entf`, wenn der
+  Eintrag gewaehlt ist). Ablauf: Rueckfrage **„Welt ‚X' loeschen? Tippe den Namen"** — ohne den
+  Namen passiert nichts. Danach landet der Spielstand **nicht im Nichts**, sondern in einem
+  **Papierkorb** (`Geloescht/<name>-<datum>/`), aus dem man ihn **wiederherstellen** kann; im Menue
+  gibt es **„Papierkorb leeren"** (eigene Rueckfrage). Grund: ein Fehlgriff darf keine 200 Stunden
+  kosten.
+- **Hub:** derselbe Ablauf, aber die Welt wird **auf dem Server** geloescht: Eintrag in
+  `hub_worlds.json` **und** Datenordner. Absicherung: das **Anlege-Passwort** (PW_CREATE_PW) wird
+  verlangt, **nicht** das Welt-Passwort — sonst koennte jeder Spieler die Welt eines anderen
+  loeschen.
+- **Nie loeschbar:** die Welt, in der man gerade spielt (Menue ist nur im Startmenue erreichbar), die
+  **letzte verbleibende** Welt (Hinweis: „Das ist die letzte Welt"), und eine **Hub-Welt mit
+  Mitspielern drin** — dort kommt „Es spielen noch 2 Mitspieler — erst rausgehen lassen" statt
+  Loeschen.
+- **Rueckmeldung:** „Welt ‚X' geloescht (im Papierkorb)" mit Ziel, damit klar ist, wo sie liegt.
+- **Koop-Folgen:** wartende Clients einer geloeschten Hub-Welt bekommen beim Verbinden „Diese Welt
+  gibt es nicht mehr" statt eines Timeouts.
+
+**Abnahme** `tools/world_delete_check.gd` (+ `tools/world_delete_test.py` fuer den Hub):
+- Einzelspieler: Welt anlegen, loeschen mit richtigem Namen → Ordner im **Papierkorb** vorhanden,
+  Original weg; **Wiederherstellen** bringt Welt mit Seed und Modulen zurueck (Stichprobe 3 Module).
+- Falscher Name in der Rueckfrage → **nichts** passiert (Welt noch da), keine Datei angefasst.
+- Letzte Welt: Loeschen gesperrt, Meldung im Bild lesbar (>= 100 Schriftpixel).
+- Papierkorb leeren: Ordner wirklich weg, danach **0** Eintraege.
+- Hub: Welt ueber die API loeschen mit **Anlege-Passwort** → Eintrag in `hub_worlds.json` weg,
+  Ordner weg, **andere Welten unveraendert** (Modulzahl vor/nach); mit **Welt-Passwort** →
+  **abgelehnt** (403), Welt bleibt.
+- Hub-Welt mit 2 verbundenen Clients: Loeschen **abgelehnt** mit Meldung; nach Verlassen erlaubt.
+- Verbindungsversuch auf eine geloeschte Welt: klare Meldung, **kein** Timeout (<= 3 s).
+- `tools/test.sh` gruen, `start_screen_check` und `pause_menu_check` bleiben gruen, Bildzeit
+  **<= +1 %**, Gegenprobe am Stand 2958 rot.

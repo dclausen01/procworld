@@ -22,7 +22,8 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
 | 0 | T358 | Mehr Gegner: +60 % je Segment, Grenze 48 im Koop (Ticket steht, Pruefung vorhanden) | zuerst, Dennis will mehr Gegner |
-| 1 | T403 | Mehr Orte: Fischerhuette, Einsiedlerhuette, Signalstein, Schiffswrack | nach T358 |
+| 1 | T404 | Welten loeschen im Startmenue (Papierkorb, Hub mit Anlege-Passwort) | nach T403 |
+| 2 | T403 | Mehr Orte: Fischerhuette, Einsiedlerhuette, Signalstein, Schiffswrack | nach T358 |
 | 2 | T380 | Flüsse als Einkerbungen, nur neue Welten | **läuft** (Branch `t380-fluesse`, Stufe 1) |
 | 2 | T381 | Wasserfall mündet in ein Gewässer, oberer Anschluss verblendet | nach T380 |
 | 3 | T398 | Gras 22 Uhr zu hell gegen den Untergrund (gemessen 5,952 statt <= 1,18) | Messung zuerst |
