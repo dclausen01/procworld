@@ -27710,3 +27710,9 @@ Typen, und die sehen alle gleich aus (Stein, Zelt, Ruine).
 - `tools/test.sh` gruen, `poi_density_check` und `map_players_check` bleiben gruen,
   `export_for_hub` **<= 400 ms** je Segment, Bildzeit **<= +3 %**.
 - Gegenprobe am Stand 2957 rot (dort keine neuen Typen).
+
+**Abnahme durch Dennis (11.12.2026, Stand 2958):** "Eintauchen ins Wasser funktioniert uebrigens sehr
+gut, Herbstfarben der Baeume sind schoen! Stimmung der Jahreszeiten wird auch sehr gut getroffen — und
+danke fuer Deine Genauigkeit bei den Tests!" Damit sind **T394 (Sprung ins Wasser)**, **T304 (Laub im
+Jahreslauf, Birke goldgelb 41 Grad)** und die **Jahreszeiten-Stimmung (T387/T348)** von seinen Augen
+abgenommen.
