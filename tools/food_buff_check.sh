@@ -5,6 +5,8 @@ set -uo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRV=${SRV:-/root/Projekte/procworld-server}
 PORT=${PORT:-18884}
+echo "INFO Hub: $SRV/hub.py ($(git -C "$SRV" log -1 --format=%h 2>/dev/null))"
+grep -q 'def meal(' "$SRV/hub.py" || echo "INFO ACHTUNG: dieser Hub kennt \"meal\" nicht (ohne T384), 'Brot geteilt' wird rot - SRV=<procworld-server mit T384> setzen"
 export GODOT_SILENCE_ROOT_WARNING=1
 mkdir -p renders
 godot --headless --path . --import >/dev/null 2>&1 || true
