@@ -27663,3 +27663,50 @@ Feuer, Daecher (Regenabdeckung) und Wind existieren.
   in 1280x720 und 1024x768; im Wasser erscheint sie auch bei +20 °C (nass), verschwindet beim Auftauen.
 - Sommer/Wueste: keine Anzeige, keine Wirkung, Bildzeit **<= +1 %**.
 - `tools/test.sh` gruen, Gegenprobe am Stand 2956 rot.
+
+
+## T403 — Mehr Orte: neue POI-Arten statt nur mehr Punkte (11.12.2026)
+
+Dennis (11.12.2026): "**Ich freue mich auf mehr Orte und mehr Gegner.**" T363 hat die **Dichte**
+erhoeht (10-km-Welt 15 → 64 Punkte, 12 je Typ); was fehlt, ist **Vielfalt**: es gibt wenige
+Typen, und die sehen alle gleich aus (Stein, Zelt, Ruine).
+
+**Soll — vier neue Ortsarten, jede mit eigener Form, eigenem Fund und eigener Geschichte:**
+1. **Fischerhuette** (nur Kueste, <= 25 m ueber Wasser): Holzhuette mit Netz, Trockengestell und
+   Bootsplatz; Fund: **Netz** (Rezept: 3 Faser + 1 Holz -> Fischernetz, damit Fisch spaeter),
+   respawnendes **Trockenfleisch** oder **Salz** (neu: Salz fuer Haltbarmachung, T384-Anschluss).
+2. **Einsiedlerhuette** (nur Binnenland, 5–60 m Hoehe, >= 200 m vom Meer): kleine Steinhütte mit
+   Rauchschlot, Bett, Vorratskiste; Fund: **Kraeuterbuendel** (Heilung 1/4 Herz, 3 Stueck) und ein
+   **Notiz-Fundstueck** (Textzeile im Fund-Text, kein neues System).
+3. **Signalstein** (nur Huegel >= 80 m): hoher Stein mit Feuerstelle auf der Krone; im Dunkeln
+   **sichtbares Feuer** (Licht 8 m), Fund: **Kohle 3** + Fundstueck „Karte der Umgebung" (deckt
+   300 m Radius auf der Karte auf, einmalig).
+4. **Schiffswrack** (nur Strand, 0–3 m ueber Wasser, 1 je Insel maximal): gebrochener Rumpf mit
+   Mast; Fund: **Bretter 4**, **Tau** (Rezept: 2 Faser -> 1 Tau), **Kiste** mit zufaelligem Inhalt
+   (Holz/Stein/Faser, 3–6).
+
+**Regeln:**
+- **Verteilung:** je Insel maximal **1 Schiffswrack**, hoechstens **2 Signalsteine**, Fischerhuetten
+  nur an Kuesten mit Strand, Einsiedlerhuetten nur im Binnenland; **Mindestabstand 200 m** zwischen
+  zwei Huetten, 400 m zwischen zwei Wracks.
+- **Bestehende Welten** bekommen die neuen Orte **nachgezogen** (POIs sind abgeleitet, kein
+  Gelaendeeingriff) — kein Modulverlust, `hauptwelt` bleibt unveraendert was Module betrifft.
+- **Koop:** POIs sind **abgeleitet** (gleicher Seed = gleiche Orte), nichts im Hub noetig; Fund-Zustand
+  je Spieler lokal wie heute.
+- **Karte:** jeder neue Typ ein eigenes Symbol (Netz, Hütte, Stein mit Flamme, Wrack) und eine
+  eigene Farbe; Beschriftung wie bei den bestehenden Typen.
+- **Kein neues Soundsystem**, keine Sprachausgabe.
+
+**Abnahme** `tools/poi_kinds_check.gd` (drei Seeds, kleine und 10-km-Welt):
+- Jeder der vier neuen Typen kommt **in jeder Welt mindestens einmal** vor (10-km-Welt: je >= 3).
+- Grenzen: Wrack **<= 1 je Insel**, Signalstein **<= 2**, Huetten **>= 200 m** auseinander,
+  Wracks **>= 400 m**; Fischerhuette immer <= 25 m ueber Wasser, Einsiedlerhuette immer >= 200 m
+  vom Meer entfernt (Stichprobe 50 Stueck je Typ).
+- Fund: jedes der neun Objekte liefert die genannten Gueter genau einmal (Zaehlung), Nachwachsen
+  (Trockenfleisch) nach **2 Spieltagen**.
+- Karte: vier neue Symbole im Bild sichtbar (>= 40 Pixel je Symbol), Farben unterscheidbar,
+  kein Symbol ueberlappt eine Beschriftung.
+- Bestehende Welt: Modulzahl vor/nach dem Nachziehen **identisch**, Geländehash unveraendert.
+- `tools/test.sh` gruen, `poi_density_check` und `map_players_check` bleiben gruen,
+  `export_for_hub` **<= 400 ms** je Segment, Bildzeit **<= +3 %**.
+- Gegenprobe am Stand 2957 rot (dort keine neuen Typen).
