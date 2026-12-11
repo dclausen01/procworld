@@ -15,6 +15,7 @@ const HUT_GAP := 200.0        ## Mindestabstand zweier Huetten (Fischer/Einsiedl
 const WRECK_GAP := 400.0      ## zwischen zwei Wracks
 const SIGNAL_GAP := 250.0
 const OTHER_MIN := 60.0       ## zu jedem anderen Punkt
+const FAR_SHARE := 0.43       ## Anteil aller Punkte (alte + neue) weiter als die halbe Weltbreite vom Start (T363: >= 0,40)
 const SPAWN_MIN := 100.0
 const MAX_SIGNAL_ISLE := 2    ## je Insel
 const MAX_WRECK_ISLE := 1
@@ -228,6 +229,12 @@ static func generate(t: HeightField, seed_v: int, others: Array[Vector2], spawn:
 	for kind: StringName in KINDS:
 		want[kind] = target_count(kind, km2)
 	var placed := {}
+	# T363 bleibt gueltig: mindestens FAR_SHARE aller Punkte liegen weiter als die halbe Weltbreite vom Start - die neuen Orte ziehen dafuer bevorzugt nach aussen
+	var far_r := t.config.size_m * 0.5
+	var n_all := others.size()
+	var n_far := 0
+	for q in others:
+		n_far += 1 if q.distance_to(spawn) > far_r else 0
 	var rounds := 0
 	var progress := true
 	while progress and rounds < 12:   # reihum, damit keine Art die besten Stellen allein bekommt
@@ -236,9 +243,14 @@ static func generate(t: HeightField, seed_v: int, others: Array[Vector2], spawn:
 		for kind: StringName in KINDS:
 			if int(placed.get(kind, 0)) >= int(want[kind]):
 				continue
-			var pick := _pick(t, kind, pools[kind], out, others, spawn, isl, counts)
+			var want_far := float(n_far) < FAR_SHARE * float(n_all + 1)
+			var pick := _pick(t, kind, pools[kind], out, others, spawn, isl, counts, want_far, far_r)
+			if pick.is_empty() and want_far:
+				pick = _pick(t, kind, pools[kind], out, others, spawn, isl, counts, false, far_r)
 			if pick.is_empty():
 				continue
+			n_all += 1
+			n_far += 1 if (pick["c"] as Vector2).distance_to(spawn) > far_r else 0
 			var c: Vector2 = pick["c"]
 			var site := _make(t, kind, c, seed_v, int(placed.get(kind, 0)), float(pick["span"]))
 			out.append(site)
@@ -281,7 +293,7 @@ static func _pool(t: HeightField, rng: RandomNumberGenerator, kind: StringName, 
 	return pool
 
 ## Naechster Platz: aus dem Vorrat der mit dem groessten Abstand zu allem Vorhandenen, der alle Regeln erfuellt (teure Pruefungen erst fuer die Anwaerter).
-static func _pick(t: HeightField, kind: StringName, pool: Array[Vector2], out: Array[Dictionary], others: Array[Vector2], spawn: Vector2, isl: Dictionary, counts: Dictionary) -> Dictionary:
+static func _pick(t: HeightField, kind: StringName, pool: Array[Vector2], out: Array[Dictionary], others: Array[Vector2], spawn: Vector2, isl: Dictionary, counts: Dictionary, want_far := false, far_r := 0.0) -> Dictionary:
 	var scored: Array = []
 	for c in pool:
 		var gap := 1e9
@@ -297,7 +309,7 @@ static func _pick(t: HeightField, kind: StringName, pool: Array[Vector2], out: A
 			if (hut and d < HUT_GAP) or (kind == &"wreck" and k == &"wreck" and d < WRECK_GAP) or (kind == &"signal" and k == &"signal" and d < SIGNAL_GAP):
 				ok = false
 				break
-		if ok and gap >= OTHER_MIN:
+		if ok and gap >= OTHER_MIN and (not want_far or c.distance_to(spawn) > far_r):
 			scored.append([gap, c])
 	scored.sort_custom(func(a, b): return a[0] > b[0])
 	var checked := 0
@@ -320,7 +332,7 @@ static func _pick(t: HeightField, kind: StringName, pool: Array[Vector2], out: A
 					continue
 			&"hermit":
 				sp = span(t, c, 2.5, 2.5)
-				if sp > 3.5 or sea_within(t, isl, c, SEA_CLEAR, 24, 25.0) or not sea_free_disk(t, isl, c, SEA_CLEAR + 4.0, 8.0):   # erst grob, dann fein (nur fuer Anwaerter)
+				if sp > 3.5 or sea_within(t, isl, c, SEA_CLEAR, 24, 25.0) or not sea_free_disk(t, isl, c, SEA_CLEAR + 4.0, 8.0) or not sea_free_disk(t, isl, c, SEA_CLEAR + 4.0, 4.0):   # erst grob, dann fein (nur fuer Anwaerter)
 					pool.erase(c)   # die Eignung haengt nur vom Gelaende ab: nie wieder pruefen
 					continue
 			&"signal":

@@ -5,12 +5,27 @@ extends SceneTree
 ##          Determinismus, Bestand (Ruinen/Landmarken/Zusatzpunkte) unveraendert
 ##   welt:  echte Welt: Fund ueber E (Zaehlung genau einmal, neun Gueter), Nachwachsen nach 2 Tagen (1,9 -> nein, 2,0 -> ja), Spielstand, Nachzug in eine
 ##          bestehende Welt (Module vorher/nachher gleich, Gelaendehash gleich), Signalfeuer nur im Dunkeln, export_for_hub
+##   zeit:  Bildzeit der neuen Orte im Bild (12 Kopien eines Ortes an/aus/aus, Median der Paardifferenzen) und Codeanteil je Bild (Pois._process)
 ##   bild:  Karte (Symbole >= 40 Pixel, Farben unterscheidbar, Namen ueberlappen kein Symbol), Signalfeuer nachts im Bild, Huetten im Bild (unter Xvfb)
 ## Die Inselzaehlung hier ist eigener Code (30-m-Raster, Land = Boden ueber dem Meeresspiegel), nicht die der Erzeugung (55 m, flaches Wasser zaehlt als Land).
 var fails := 0
 const SEEDS := [1337, 42, 9001]
 const KINDS: Array[StringName] = [&"fisher", &"hermit", &"signal", &"wreck"]
 const SAVE := "user://t403_check.json"
+const NAMES := {&"fisher": "Fischerhuette", &"hermit": "Einsiedlerhuette", &"signal": "Signalstein", &"wreck": "Schiffswrack"}
+## Der alte Stand (Gegenprobe) kennt weder Places noch Ruins.places: dynamisch zugreifen, damit die Datenpruefung dort laeuft und rot wird.
+var PL: GDScript = load("res://scripts/places.gd") if FileAccess.file_exists("res://scripts/places.gd") else null
+var RU: GDScript = load("res://scripts/ruins.gd")
+
+func place_colors() -> Dictionary:
+	return (load("res://scripts/map_view.gd") as GDScript).get_script_constant_map().get("PLACE_COLORS", {})
+
+static func places_of(r: Ruins) -> Array:
+	var v: Variant = r.get("places")
+	return v if v != null else []
+
+func with_places(on: bool) -> void:
+	RU.set("with_places", on)
 
 func check(name: String, ok: bool, value: String = "") -> void:
 	print("CHECK ", name, " ", "OK " if ok else "FAIL ", value)
@@ -35,6 +50,8 @@ func _initialize() -> void:
 			await world_part()
 		"bild":
 			await picture_part()
+		"zeit":
+			await time_part()
 	print("ZUSAMMENFASSUNG ", fails, " Fehler")
 	quit(1 if fails > 0 else 0)
 
@@ -102,7 +119,7 @@ func nearest_sea(f: HeightField, isl: Dictionary, c: Vector2, r: float) -> float
 		for dx in range(-k, k + 1):
 			var q := c + Vector2(float(dx), float(dz)) * 7.0
 			var d := q.distance_to(c)
-			if d < best and d <= r and Places.is_sea(f, isl, q.x, q.y):
+			if d < best and d <= r and PL.call("is_sea", f, isl, q.x, q.y):
 				best = d
 	return best
 
@@ -114,18 +131,18 @@ func data_part() -> void:
 			var f := field_for(preset, sd)
 			var t0 := Time.get_ticks_msec()
 			var r := gen(f, sd)
-			Ruins.with_places = false
+			with_places(false)
 			var base := gen(f, sd)   # derselbe Stand ohne die neuen Orte (Bestand)
-			Ruins.with_places = true
+			with_places(true)
 			var tag := "%s %d" % [preset, sd]
-			var isl := Places.island_grid(f)
+			var isl: Dictionary = PL.call("island_grid", f) if PL != null else {}
 			var lab := island_labels(f)
 			var by := {}
 			for k in KINDS:
-				by[k] = r.places.filter(func(s): return s["kind"] == k)
+				by[k] = places_of(r).filter(func(s): return s["kind"] == k)
 			var minimum := 3 if preset == &"archipel_gross" else 1
 			for k in KINDS:
-				check("%s: %s vorhanden (mindestens %d)" % [tag, Places.NAMES[k], minimum], (by[k] as Array).size() >= minimum, "%d" % (by[k] as Array).size())
+				check("%s: %s vorhanden (mindestens %d)" % [tag, NAMES[k], minimum], (by[k] as Array).size() >= minimum, "%d" % (by[k] as Array).size())
 			# je Insel
 			var per := {}
 			for k: StringName in [&"wreck", &"signal"]:
@@ -159,7 +176,7 @@ func data_part() -> void:
 				var a := f.above_water_at(s["pos"].x, s["pos"].z)
 				fisher_max = maxf(fisher_max, a)
 				fisher_ok = fisher_ok and a <= 25.0 and a >= 0.0
-				coast_far = maxf(coast_far, nearest_sea(f, isl, xz(s), 70.0) if nearest_sea(f, isl, xz(s), 70.0) < INF else 999.0)
+				coast_far = maxf(coast_far, minf(nearest_sea(f, isl, xz(s), 70.0), 999.0))
 			check("%s: Fischerhuette <= 25 m ueber Wasser und am Meer (<= 70 m)" % tag, fisher_ok and coast_far <= 70.0, "hoechstens %.1f m ueber Wasser, Meer in %.0f m" % [fisher_max, coast_far])
 			var hermit_min := INF
 			var hermit_h := Vector2(1e9, -1e9)
@@ -180,29 +197,29 @@ func data_part() -> void:
 			# Abstand zu allem anderen, Start, Bestand
 			var others: Array = base.all_sites()
 			var other_min := INF
-			for s in r.places:
+			for s in places_of(r):
 				for o in others:
 					other_min = minf(other_min, xz(s).distance_to(xz(o)))
 			var sp := f.find_spawn()
 			var spawn_min := INF
-			for s in r.places:
+			for s in places_of(r):
 				spawn_min = minf(spawn_min, xz(s).distance_to(sp))
 			check("%s: neue Orte >= 60 m von jedem anderen Punkt, >= 100 m vom Start" % tag, other_min >= 60.0 and spawn_min >= 100.0, "%.0f m / %.0f m" % [other_min, spawn_min])
 			var same := true
 			var core: Array = base.all_sites()
-			var core2: Array = r.all_sites().filter(func(q): return not Places.KINDS.has(q["kind"]) if q.has("kind") else true)
+			var core2: Array = r.all_sites().filter(func(q): return not NAMES.has(q["kind"]) if q.has("kind") else true)
 			same = core.size() == core2.size()
 			for i in mini(core.size(), core2.size()):
 				same = same and xz(core[i]).is_equal_approx(xz(core2[i])) and str(core[i]["id"]) == str(core2[i]["id"]) and core[i]["fund"] == core2[i]["fund"] and core[i]["walls"] == core2[i]["walls"]
-			check("%s: Ruinen, Landmarken und Zusatzpunkte unveraendert (%d Stueck, gleiche Lage, Mauern, Fundstuecke)" % [tag, core.size()], same and base.places.is_empty(), "")
+			check("%s: Ruinen, Landmarken und Zusatzpunkte unveraendert (%d Stueck, gleiche Lage, Mauern, Fundstuecke)" % [tag, core.size()], same and places_of(base).is_empty(), "")
 			var again := gen(f, sd)
-			var det := again.places.size() == r.places.size()
-			for i in mini(again.places.size(), r.places.size()):
-				det = det and str(again.places[i]["id"]) == str(r.places[i]["id"]) and xz(again.places[i]).is_equal_approx(xz(r.places[i])) and again.places[i]["goods"] == r.places[i]["goods"]
-			check("%s: deterministisch (gleicher Seed, gleiche Orte und Gueter)" % tag, det, "%d Orte" % r.places.size())
+			var det := places_of(again).size() == places_of(r).size()
+			for i in mini(places_of(again).size(), places_of(r).size()):
+				det = det and str(places_of(again)[i]["id"]) == str(places_of(r)[i]["id"]) and xz(places_of(again)[i]).is_equal_approx(xz(places_of(r)[i])) and places_of(again)[i]["goods"] == places_of(r)[i]["goods"]
+			check("%s: deterministisch (gleicher Seed, gleiche Orte und Gueter)" % tag, det, "%d Orte" % places_of(r).size())
 			var geo := true   # jede Art: eigene Form (Anzahl Teile) und Gueter wie im Ticket
 			var shapes := {}
-			for s in r.places:
+			for s in places_of(r):
 				var k: StringName = s["kind"]
 				var parts: int = (s["walls"] as Array).size() + (s["wood"] as Array).size() + (s["rubble"] as Array).size()
 				shapes[k] = parts
@@ -313,7 +330,7 @@ func world_part() -> void:
 	var by := {}
 	for k in KINDS:
 		by[k] = sites.filter(func(s): return s["kind"] == k)
-		check("Welt: %s als Netz in der Szene (Mesh) und entdeckbar" % Places.NAMES[k], (by[k] as Array).size() > 0 and w.pois.get_node_or_null(NodePath(str((by[k] as Array)[0]["id"]))) != null, "")
+		check("Welt: %s als Netz in der Szene (Mesh) und entdeckbar" % NAMES[k], (by[k] as Array).size() > 0 and w.pois.get_node_or_null(NodePath(str((by[k] as Array)[0]["id"]))) != null, "")
 	var t0 := Time.get_ticks_usec()
 	var ce: Array = w.creatures.export_for_hub()
 	var t1 := Time.get_ticks_usec()
@@ -348,12 +365,12 @@ func world_part() -> void:
 				crate += int(d1.get(m, 0))
 				want.erase(m)
 				d1.erase(m)
-			check("Fund %s: Kiste liefert 3-6 Holz/Stein/Faser" % Places.NAMES[k], crate >= 3 and crate <= 6, "%d" % crate)
+			check("Fund %s: Kiste liefert 3-6 Holz/Stein/Faser" % NAMES[k], crate >= 3 and crate <= 6, "%d" % crate)
 			d2.erase(&"wood")
 			d2.erase(&"stone")
 			d2.erase(&"fiber")
-		check("Fund %s: genau die Gueter des Tickets, einmal (%s)" % [Places.NAMES[k], str(want)], d1 == want and heard.size() == 1, "bekam %s, Signale %d" % [str(d1), heard.size()])
-		check("Fund %s: E zweimal mehr nimmt nichts mehr" % Places.NAMES[k], d2 == want, "gesamt %s" % str(d2))
+		check("Fund %s: genau die Gueter des Tickets, einmal (%s)" % [NAMES[k], str(want)], d1 == want and heard.size() == 1, "bekam %s, Signale %d" % [str(d1), heard.size()])
+		check("Fund %s: E zweimal mehr nimmt nichts mehr" % NAMES[k], d2 == want, "gesamt %s" % str(d2))
 		for key in d1:
 			total[key] = int(total.get(key, 0)) + int(d1[key])
 		seen_goods[k] = d1
@@ -362,7 +379,7 @@ func world_part() -> void:
 			check("Fund Einsiedlerhuette: Notiz erscheint als Meldung im Bild-Text", find_text(w.ui, "Notiz:"), "")
 		if k == &"signal":
 			check("Fund Signalstein: Karte der Umgebung deckt 300 m auf (Zellen)", rev1 > rev0 + 20, "%d neue Zellen" % (rev1 - rev0))
-		check("Fund %s: Vorratskorb verschwindet nach dem Nehmen" % Places.NAMES[k], not (w.pois._goods_nodes[s["id"]] as Node3D).visible, "")
+		check("Fund %s: Vorratskorb verschwindet nach dem Nehmen" % NAMES[k], not (w.pois._goods_nodes[s["id"]] as Node3D).visible, "")
 	check("Neun Gueter zusammen im Gepaeck (Netz, Trockenfleisch/Salz, Kraeuter, Kohle, Bretter, Tau, Kiste)", int(total.get(&"fishnet", 0)) == 1 and int(total.get(&"herbs", 0)) == 3 and int(total.get(&"coal", 0)) == 3 and int(total.get(&"plank", 0)) == 4 and int(total.get(&"rope", 0)) == 2 and (int(total.get(&"jerky", 0)) + int(total.get(&"salt", 0))) == 2, str(total))
 	# --- Nachwachsen des Fischerhuetten-Guts nach 2 Spieltagen
 	var fs: Dictionary = (by[&"fisher"] as Array)[0]
@@ -498,7 +515,7 @@ func picture_part() -> void:
 	for k in KINDS:
 		var s: Dictionary = (w.ruins.places.filter(func(p): return p["kind"] == k))[0]
 		var q: Vector2 = tr * (mv._frame_pos + mv.world_to_view(s["pos"].x, s["pos"].z))
-		var col: Color = MapView.PLACE_COLORS[k]
+		var col: Color = place_colors()[k]
 		var n := 0
 		for y in range(int(q.y) - 12, int(q.y) + 13):
 			for x in range(int(q.x) - 12, int(q.x) + 13):
@@ -506,8 +523,8 @@ func picture_part() -> void:
 					n += 1
 		cols[k] = col
 		rects[k] = Rect2(q - Vector2(10, 10), Vector2(20, 20))
-		print("METRIC Symbol %s: %d Pixel in der Farbe, Mitte %s" % [Places.NAMES[k], n, str(q)])
-		check("Karte: Symbol %s im Bild (>= 40 Pixel)" % Places.NAMES[k], n >= 40, "%d Pixel" % n)
+		print("METRIC Symbol %s: %d Pixel in der Farbe, Mitte %s" % [NAMES[k], n, str(q)])
+		check("Karte: Symbol %s im Bild (>= 40 Pixel)" % NAMES[k], n >= 40, "%d Pixel" % n)
 	var min_d := 1e9
 	for a in KINDS:
 		for b in KINDS:
@@ -527,7 +544,7 @@ func picture_part() -> void:
 			overlap += 1 if sym.intersects(lr) and str(l["id"]) != str(s["id"]) else 0
 			overlap += 1 if sym.intersects(lr) and str(l["id"]) == str(s["id"]) and sym.intersection(lr).get_area() > 2.0 else 0
 	check("Karte: kein Name ueberlappt eines der vier neuen Symbole", overlap == 0, "%d Ueberlappungen bei %d Namen" % [overlap, mv.poi_labels.size()])
-	var named := mv.poi_labels.filter(func(l): return Places.NAMES.values().has(l["name"])).size()
+	var named := mv.poi_labels.filter(func(l): return NAMES.values().has(l["name"])).size()
 	check("Karte: alle neuen Orte mit Namen beschriftet", named == w.ruins.places.size(), "%d von %d" % [named, w.ruins.places.size()])
 	mv.close()
 	await frames(5)
@@ -574,7 +591,7 @@ func picture_part() -> void:
 		w.time_of_day.hour = 12.0
 		await frames(6)
 		(await shot()).save_png(out.path_join("t403_%s.png" % k))
-		check("Bild: %s von aussen gesehen (freie Sicht gefunden)" % Places.NAMES[k], ok, "")
+		check("Bild: %s von aussen gesehen (freie Sicht gefunden)" % NAMES[k], ok, "")
 	await close_world(w)
 
 ## Spieler an einen Standort mit freier Sicht auf `target` stellen (Abstaende der Reihe nach, 12 Himmelsrichtungen) und hinsehen lassen.
@@ -618,3 +635,74 @@ static func luminance_below(img: Image, from_frac: float) -> float:
 			s += c.r * 0.3 + c.g * 0.59 + c.b * 0.11
 			n += 1
 	return s / maxf(n, 1)
+
+
+# ---------------------------------------------------------------- Zeit
+
+func frame_ms(n: int) -> float:
+	var v := []
+	await RenderingServer.frame_post_draw
+	var t := Time.get_ticks_usec()
+	for i in n:
+		await RenderingServer.frame_post_draw
+		var t2 := Time.get_ticks_usec()
+		v.append((t2 - t) / 1000.0)
+		t = t2
+	v.sort()
+	return v[v.size() / 2]
+
+## Bildzeit: ein Ort (Fischerhuette) mit 12 Kopien im Bild, an/aus/aus gemessen (llvmpipe rauscht 1-4 %, ein einzelner Ort waere nicht aufzuloesen).
+## Kosten je Ort = Delta / 13, im Abstand 13 m (Huette fuellt ein Sechstel des Bildes) - naeher und groesser kommt kein Ort ins Bild, und zwei Huetten
+## stehen nie im selben Bild (Mindestabstand 200 m, bei 200 m ein Pixelbruchteil).
+func time_part() -> void:
+	var w := await open_world("klein", 1337)
+	if w == null:
+		return
+	var p: PlayerController = w.player
+	p.set_physics_process(false)
+	var s: Dictionary = (w.ruins.places.filter(func(q): return q["kind"] == &"fisher"))[0]
+	check("Zeit: Standort mit freier Sicht auf die Fischerhuette", aim(w, (s["pos"] as Vector3) + Vector3(0, 1.4, 0), [13.0, 17.0, 10.0]), "")
+	p.camera.rotation.x = p.pitch
+	var src: MeshInstance3D = w.pois.get_node(NodePath(str(s["id"])))
+	var nodes: Array[MeshInstance3D] = [src]
+	for i in 12:
+		var c: MeshInstance3D = src.duplicate()
+		w.pois.add_child(c)
+		nodes.append(c)
+	await frames(10)
+	var diffs := []
+	var offs := []
+	var ons := []
+	var off2 := []
+	for cyc in 7:
+		for n in nodes:
+			n.visible = true
+		var on := await frame_ms(8)
+		for n in nodes:
+			n.visible = false
+		var off_a := await frame_ms(8)
+		var off_b := await frame_ms(8)
+		diffs.append(on - (off_a + off_b) * 0.5)
+		off2.append(off_b - off_a)
+		ons.append(on)
+		offs.append((off_a + off_b) * 0.5)
+	diffs.sort()
+	off2.sort()
+	ons.sort()
+	offs.sort()
+	var frame: float = offs[offs.size() / 2]
+	var d: float = diffs[diffs.size() / 2]
+	var noise: float = absf(off2[off2.size() / 2])
+	var per := d / 13.0
+	print("METRIC Bildzeit: Bild %.0f ms (Orte aus) / %.0f ms (13 Kopien an); Delta %.1f ms, je Ort %.2f ms = %.2f %%; Gegenprobe aus/aus %.1f ms" % [frame, ons[ons.size() / 2], d, per, per / frame * 100.0, noise])
+	check("Bildzeit: ein Ort in 13 m Abstand im Bild kostet <= 3 %%, mehr als einen gibt es dort nicht (Huetten >= 200 m, Wracks >= 400 m auseinander)", per / frame * 100.0 <= 3.0, "%.2f %%" % (per / frame * 100.0))
+	# Codeanteil: Pois._process (Feuer, Vorratskoerbe) je Bild
+	for n in nodes:
+		n.visible = true
+	var t0 := Time.get_ticks_usec()
+	for i in 2000:
+		w.pois._process(0.016)
+	var us := float(Time.get_ticks_usec() - t0) / 2000.0
+	print("METRIC Pois._process je Bild: %.1f us (%d Orte)" % [us, w.ruins.places.size()])
+	check("Codeanteil: Pois._process <= 50 us je Bild", us <= 50.0, "%.1f us" % us)
+	await close_world(w)
