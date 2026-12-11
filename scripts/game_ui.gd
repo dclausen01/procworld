@@ -1338,7 +1338,8 @@ class FrostBadge extends Control:
 		draw_rect(Rect2(7, 5, 6, 16), ink, false, 1.5)   # Roehre
 		draw_rect(Rect2(8.5, 13, 3, 9), ink)             # Saeule
 		draw_circle(Vector2(10, 22), 5.5, ink)           # Kugel
-		draw_string(_font, Vector2(20, 24), text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 22.0, 24, ink)
+		# T405: Schrift so gross wie die Ressourcenzahlen (17 px) - 24 war zu wuchtig im HUD.
+		draw_string(_font, Vector2(20, 23), text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 22.0, 20, ink)
 
 class StaminaBar extends Control:
 	var stamina: Stamina
