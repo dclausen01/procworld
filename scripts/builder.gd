@@ -887,6 +887,11 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 		plan["ok"] = true
 		return plan
 	var s := snap(id, aim, rotation)
+	if not r.get("bridge", false) and not r.get("jetty", false) and in_river(r, s["pos"], int(s["rot"])):   # T380: kein Bauen im Flussbett (Bruecke und Steg schon)
+		plan["message"] = "Im Flussbett kann man nicht bauen"
+		plan["pos"] = s["pos"]
+		plan["rot"] = s["rot"]
+		return plan
 	var refund := {}
 	var must_replace: Array = r.get("replaces", [])
 	if not must_replace.is_empty():
@@ -1940,6 +1945,21 @@ const FREE_GRID := 0.5
 
 ## T190: Bruecke (6 m lokal entlang z): beide Enden auf trockenem Ufer, Hoehenunterschied hoechstens BRIDGE_MAX_DY; die Fahrbahn (Oberkante pos.y + 0,3)
 ## liegt 5 cm ueber dem hoeheren Ende. {pos, rot} oder mit "no_banks".
+## T380: Ragt die Grundflaeche des Moduls (alle Boxen, 3 x 3 Punkte) ins fliessende Wasser?
+func in_river(r: Dictionary, pos: Vector3, rot: int) -> bool:
+	if terrain == null or terrain.rivers == null:
+		return false
+	var turn := Basis(Vector3.UP, rot * PI * 0.5)
+	for b: Dictionary in r["boxes"]:
+		var c: Vector3 = b["c"]
+		var h: Vector3 = b["s"] * 0.5
+		for dx: float in [-1.0, 0.0, 1.0]:
+			for dz: float in [-1.0, 0.0, 1.0]:
+				var q := pos + turn * (c + Vector3(h.x * dx, 0.0, h.z * dz))
+				if terrain.rivers.nearest(q.x, q.z).x <= Rivers.WET_HALF:
+					return true
+	return false
+
 const BRIDGE_HALF := 3.0
 const BRIDGE_MAX_DY := 0.6
 func _snap_bridge(aim: Vector3, rotation: int) -> Dictionary:

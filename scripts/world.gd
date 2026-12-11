@@ -716,6 +716,7 @@ func segment_restore(st: Dictionary) -> void:
 
 var _ice_mat: ShaderMaterial
 var _fall_mat: ShaderMaterial   ## T351: ein Wasserfall-Material fuer alle Segmente
+var _river_mat: ShaderMaterial  ## T380: ein Fluss-Material fuer alle Segmente
 var _inflow_t := 0.0   ## T365: Takt, in dem die Zufluss-Rinnen Staemmen (kachelweise geladen) und Modulen ausweichen
 var _ice_on: Node3D = null   ## Seen-Knoten, auf den der aktuelle Eiszustand angewandt ist (neues Segment: neu anwenden)
 
@@ -738,6 +739,10 @@ func apply_ice(on: bool) -> void:
 	var falls := lakes_node.get_node_or_null(Waterfalls.NODE_NAME)   # T351: zugefrorene Seen laufen nicht ueber
 	if falls != null:
 		falls.visible = not on
+	var streams := lakes_node.get_node_or_null(Rivers.NODE_NAME)   # T380: Fluesse zugefroren
+	if streams != null:
+		for mi in streams.get_children():
+			(mi as MeshInstance3D).material_override = _ice_mat if on else _river_mat
 
 ## Duenne Bruchlinie (0,12 m) entlang der Uferkante jedes Sees: die Randkanten der Seeflaeche (Kanten, die nur ein Dreieck hat), knapp ueber dem Eis.
 static func _ice_edge(lakes: Node3D) -> MeshInstance3D:
@@ -1551,6 +1556,7 @@ func _hub_connect(host: String, port: int, who: String, welt: String, pw: String
 	config.ridge_soft = Savegame.gen_ridge_soft(hd)
 	config.peak_round = Savegame.gen_peak_round(hd)
 	config.islands = Savegame.gen_islands(hd)   # T300
+	config.rivers = Savegame.gen_rivers(hd)   # T380
 	pending_save = {}
 	var loc := Savegame.read(WorldJoin.cache_path("%s:%d" % [host, port], welt))
 	if loc["ok"] and int(loc["data"]["seed"]) == config.world_seed:
@@ -2124,6 +2130,7 @@ func _adopt_save(d: Dictionary) -> void:
 	config.ridge_soft = Savegame.gen_ridge_soft(pending_save)   # T77: alte Spielstaende behalten ihr Gelaende
 	config.peak_round = Savegame.gen_peak_round(pending_save)   # T103: ebenso die Gipfelform
 	config.islands = Savegame.gen_islands(pending_save)   # T300: alte Welten bleiben ueberall Heimat-Typ
+	config.rivers = Savegame.gen_rivers(pending_save)   # T380: alte Welten bekommen keine Flussrinnen
 
 var _menu_msg := ""
 
@@ -2423,6 +2430,8 @@ static func _lake_meshes(field: HeightField) -> Node3D:
 	var falls := Waterfalls.build(field)   # T351: Wasserfaelle an steilen Seeueberlaeufen (reine Ableitung aus dem Gelaende)
 	if falls != null:
 		node.add_child(falls)
+	if field.rivers != null:
+		node.add_child(field.rivers.mesh_node(field))   # T380
 	return node
 
 ## Ein Wassermaterial fuer alle Seen eines Segments (in water_materials, damit Zeit/Wetter-Uniforms es erreichen).
@@ -2437,6 +2446,13 @@ func segment_lake_material(node: Node3D) -> void:
 		if _fall_mat == null:
 			_fall_mat = Waterfalls.make_material()   # nicht in water_materials (T26-Selbstpruefung erwartet dort Meer + Seen); Zeit ueber _set_water
 		Waterfalls.apply_material(falls, _fall_mat)
+	var streams := node.get_node_or_null(Rivers.NODE_NAME)   # T380
+	if streams != null:
+		if _river_mat == null:
+			_river_mat = ShaderMaterial.new()
+			_river_mat.shader = load("res://shaders/river.gdshader")
+		for mi in streams.get_children():
+			(mi as MeshInstance3D).material_override = _river_mat
 
 func _build_environment() -> void:
 	sky_mat = ProceduralSkyMaterial.new()
@@ -3338,6 +3354,8 @@ func _set_water(param: String, value: Variant) -> void:
 		m.set_shader_parameter(param, value)
 	if _fall_mat != null and param == "time_override":   # T351: Wasserfall-Textur steht mit dem Wasser still (Render/Pruefungen)
 		_fall_mat.set_shader_parameter(param, value)
+	if _river_mat != null and param == "time_override":   # T380
+		_river_mat.set_shader_parameter(param, value)
 
 ## Mittel einer Maske ueber Probepunkte einer Tiefenspanne [lo, hi); gibt [Mittel, Anteil > 0.5, n].
 func _water_bin(img: Image, c: Vector2, lo: float, hi: float, channel: int = 0) -> Array:

@@ -18,6 +18,8 @@ var peak := Vector3.ZERO
 var water_level := 0.0
 ## Binnenseen aus der Senkenfüllung (Hydrologie Stufe 1).
 var lake_map: LakeMap
+## T380: Fluesse (nur neue Welten, nach den Seen angelegt); null = keine.
+var rivers: Rivers
 
 var _base: FastNoiseLite
 var _warp: FastNoiseLite
@@ -98,6 +100,10 @@ func _generate_lazy() -> void:
 func make_lakes(avoid: Array) -> void:
 	if lazy:
 		lake_map = WindowLakes.make(self, avoid)
+	if config.rivers > 0:
+		rivers = Rivers.build(self, avoid)   # T380
+		if rivers != null and chunks != null:
+			chunks.rebuild_cells(rivers.cells)
 
 ## T371: steht an (x, z) Wasser eines Binnensees einer grossen Welt? (Tiere und Kreaturen gehen dort nicht hinein; above_water_at kennt dort nur das Meer,
 ## damit ihre Erzeugung gleich bleibt.)
@@ -380,6 +386,12 @@ func height_patch(c: Vector2, n: int, step: float) -> PackedFloat64Array:
 	return out
 
 func height_at(x: float, z: float) -> float:
+	if rivers != null:
+		return rivers.carve(x, z, base_height_at(x, z))
+	return base_height_at(x, z)
+
+## T380: Hoehe ohne die Flussrinne.
+func base_height_at(x: float, z: float) -> float:
 	if lazy:
 		return _lazy_height_at(x, z)
 	var n := config.resolution
@@ -477,7 +489,8 @@ func ice_at(x: float, z: float) -> float:
 	if not lakes_frozen:
 		return -INF
 	var id := lake_id_at(x, z)
-	return float(lake_map.lakes[id]["level"]) if id >= 0 else -INF
+	var lake := float(lake_map.lakes[id]["level"]) if id >= 0 else -INF
+	return maxf(lake, rivers.water_at(x, z)) if rivers != null else lake   # T380: Fluesse frieren mit
 
 ## T191: Id des Sees an (x, z), -1 = kein See (Meer oder Land).
 func lake_id_at(x: float, z: float) -> int:
@@ -489,6 +502,12 @@ func lake_id_at(x: float, z: float) -> int:
 	return lake_map.id_at(i, j)
 
 func water_surface_at(x: float, z: float) -> float:
+	if rivers != null:
+		return maxf(standing_water_at(x, z), rivers.water_at(x, z))
+	return standing_water_at(x, z)
+
+## T380: Spiegel des stehenden Wassers (See, sonst Meer), ohne Fluesse.
+func standing_water_at(x: float, z: float) -> float:
 	if lake_map.lakes.is_empty():
 		return water_level   # kurzer Weg: die Ruinensuche grosser Welten fragt sehr oft, bevor es Seen gibt (T371)
 	var id := lake_id_at(x, z)

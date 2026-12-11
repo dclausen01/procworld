@@ -184,6 +184,8 @@ static func gen_of(config: WorldConfig) -> Dictionary:
 	gen["ridge_soft"] = config.ridge_soft   # T77: Gelaendeform; aeltere Spielstaende ohne Feld stammen von der steileren Welt (1,0)
 	if config.islands != "":
 		gen["islands"] = config.islands   # T300: Inseltypen; aeltere Spielstaende ohne Feld bleiben ueberall Heimat-Typ
+	if config.rivers > 0:
+		gen["rivers"] = config.rivers   # T380: aeltere Spielstaende ohne Feld bekommen keine Flussrinnen
 	return gen
 
 static func _v3(v: Vector3) -> Array:
@@ -249,6 +251,10 @@ static func gen_ridge_soft(d: Dictionary) -> float:
 ## T300: Versionsschluessel der Inseltypen im Spielstand (fehlt = "": alte Welt, ueberall Heimat-Typ).
 static func gen_islands(d: Dictionary) -> String:
 	return str((d.get("gen", {}) as Dictionary).get("islands", ""))
+
+## T380: Flussfassung der Welt des Spielstands (fehlt = 0: keine Fluesse, Gelaende wie vorher).
+static func gen_rivers(d: Dictionary) -> int:
+	return int((d.get("gen", {}) as Dictionary).get("rivers", 0))
 
 ## T103: Gipfelrundung der Welt des Spielstands (fehlt = 0: Gelaende wie vor T103).
 static func gen_peak_round(d: Dictionary) -> float:
