@@ -6,6 +6,10 @@ extends SceneTree
 ## Halme am Ufer sind 1 px breit und mischen sich mit der Brandung). Untergrund = dasselbe Bild mit ausgeblendetem Gras.
 ## 20 Messpunkte: Fenster 24 x 24 px mit 25..75 % Halmanteil, deren vier Ecken per Strahl auf Gelaende in <= 45 m treffen (kein Wasser, kein Himmel).
 ## Helligkeit = Rec. 709 aus den sRGB-Werten des Bildes (0..1).
+## T398: Das Verhaeltnis Halm/Untergrund braucht GLEICHES LICHT und echten Boden dahinter. Mit Baeumen und Mondschatten verglich die Zeile
+## ein beschienenes Bueschel mit dem verschatteten Boden weiter hinten (5,95) oder mit einem Baumstamm (1,75-2,11). Dafuer eigene Aufnahme ohne
+## Baeume/Buesche/Felsen und ohne Mondschatten, mit eigenen 20 Punkten; ausserdem ohne Mondlicht (Mondphasen gibt es im Spiel nicht).
+## Die Helligkeitszeilen darunter messen weiter die echte Szene.
 ## Abnahme: 22 Uhr hellster Halmwert <= 0,40, 0 Halmpixel > 0,55, Halm/Untergrund <= 1,18 an allen 20 Punkten; 12 Uhr je Punkt <= 3 Stufen gegen die
 ## T348-Referenz und Gras im Schatten >= 8 % anders als mit dem alten Shader (Stand 2921, hier eingebettet); Daemmerung (15-min-Raster abends 17:30-22:00, morgens 02:00-06:30): kein Sprung > 0,10, jeder Wert
 ## <= Tageswert + 0,02, Zusatzsprung der Daempfung <= 0,10; Winter mit snow_cover = 1: hellster Halmwert >= 0,70 (12 Uhr) und nachts p99 >= 90 % des
@@ -349,22 +353,50 @@ func night_scene(h: float, best: Vector3, bn: int, png: String) -> Dictionary:
 		for i in m.size():
 			mi.set_pixel(i % W, i / W, Color(m[i], m[i], m[i]))
 		mi.save_png(ProjectSettings.globalize_path("res://renders/%s_maske.png" % png))
+	print("METRIC %s: hellster Halm (99,9 %%) %.3f, p99 %.3f, Einzelmaximum %.3f, > 0,55: %d von %d (Rand %d); alter Shader hellster %.3f, p99 %.3f, Einzelmaximum %.3f, > 0,55: %d (Rand %d)" % [tag, sn["max"], sn["p99"], sn["top"], sn["n55"], sn["n"], sn["n55_rand"], so["max"], so["p99"], so["top"], so["n55"], so["n55_rand"]])
+	var even := await even_light_ratio(tag, true)
+	return {"tag": tag, "m": m, "m_in": m_in.duplicate(), "pts": pts, "new": sn, "old": so, "rmax": even["rmax"], "rmax_old": even["rmax_old"], "n_even": even["n"]}
+
+## T398: Halm/Untergrund bei gleichem Licht (siehe oben). `moon_on` false = nur Umgebungslicht. Stellt danach alles wieder her.
+func even_light_ratio(tag: String, moon_on: bool) -> Dictionary:
+	var grass := grass_nodes()
+	var hidden: Array = []
+	for n in w.vegetation.find_children("*", "GeometryInstance3D", true, false):
+		if not grass.has(n) and (n as Node3D).visible:
+			(n as Node3D).visible = false
+			hidden.append(n)
+	var opacity: float = w.moon.shadow_opacity
+	w.moon.shadow_opacity = 0.0
+	w.moon.visible = moon_on
+	await frames(4)
+	await settle()
+	var m := await grass_mask(new_code)
+	var W := root.get_viewport().get_texture().get_width()
+	var H := root.get_viewport().get_texture().get_height()
+	var pts := pick_points(m, W, H)
+	var ground := await ground_shot()
+	var img := await shot()
+	await use_code(OLD_SHADER)
+	var img_old := await shot()
+	await use_code(new_code)
+	img.save_png(ProjectSettings.globalize_path("res://renders/t398_%s.png" % tag.validate_filename().replace(" ", "_")))
 	var ratios := []
-	var ratios_old := []
 	var rmax := 0.0
 	var rmax_old := 0.0
 	for pt in pts:
 		var a := window(img, ground, m, pt)
-		var b := window(img_old, ground, m, pt)
 		var r: float = a["grass"] / maxf(a["ground"], 1e-4)
-		var ro: float = b["grass"] / maxf(b["ground"], 1e-4)
 		ratios.append(snappedf(r, 0.001))
-		ratios_old.append(snappedf(ro, 0.001))
 		rmax = maxf(rmax, r)
-		rmax_old = maxf(rmax_old, ro)
-	print("METRIC %s: hellster Halm (99,9 %%) %.3f, p99 %.3f, Einzelmaximum %.3f, > 0,55: %d von %d (Rand %d); alter Shader hellster %.3f, p99 %.3f, Einzelmaximum %.3f, > 0,55: %d (Rand %d)" % [tag, sn["max"], sn["p99"], sn["top"], sn["n55"], sn["n"], sn["n55_rand"], so["max"], so["p99"], so["top"], so["n55"], so["n55_rand"]])
-	print("METRIC %s Halm/Untergrund: max %.3f %s; alter Shader max %.3f %s" % [tag, rmax, str(ratios), rmax_old, str(ratios_old)])
-	return {"tag": tag, "m": m, "m_in": m_in.duplicate(), "pts": pts, "new": sn, "old": so, "rmax": rmax, "rmax_old": rmax_old}
+		rmax_old = maxf(rmax_old, window(img_old, ground, m, pt)["grass"] / maxf(a["ground"], 1e-4))
+	for n in hidden:
+		(n as Node3D).visible = true
+	w.moon.shadow_opacity = opacity
+	w.moon.visible = true
+	await frames(4)
+	await settle()
+	print("METRIC %s Halm/Untergrund bei gleichem Licht: max %.3f %s; alter Shader max %.3f" % [tag, rmax, str(ratios), rmax_old])
+	return {"n": pts.size(), "rmax": rmax, "rmax_old": rmax_old}
 
 ## Dach nur fuer den Schattenwurf (80 x 80 m, in Sonnenrichtung ueber der Wiese), wie in grass_day_check.
 func make_roof(center: Vector3) -> MeshInstance3D:
@@ -391,7 +423,7 @@ func area_diff(a: Image, b: Image, m: PackedByteArray) -> float:
 	return sum / maxf(sb, 1e-6)
 
 func _initialize() -> void:
-	ToolGuard.watch(self, 1700.0)
+	ToolGuard.watch(self, 2700.0)   # T398: die Aufnahmen bei gleichem Licht kosten zusaetzlich; unter llvmpipe rund 30 min
 	await process_frame
 	w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(["--seed", "1337"])
@@ -442,8 +474,11 @@ func _initialize() -> void:
 		check("%s: 20 Messpunkte gefunden" % tag, sc["pts"].size() == 20, str(sc["pts"].size()))
 		check("%s: hellster Halmwert <= 0,40" % tag, sc["new"]["max"] <= 0.40, "%.3f" % sc["new"]["max"])
 		check("%s: 0 Halmpixel ueber 0,55" % tag, sc["new"]["n55"] == 0, str(sc["new"]["n55"]))
-		check("%s: Halm/Untergrund <= 1,18 an allen 20 Punkten" % tag, sc["pts"].size() == 20 and sc["rmax"] <= 1.18, "%.3f" % sc["rmax"])
+		check("%s: Halm/Untergrund <= 1,18 an allen 20 Punkten (gleiches Licht)" % tag, sc["n_even"] == 20 and sc["rmax"] <= 1.18, "%.3f an %d Punkten" % [sc["rmax"], sc["n_even"]])
 	check("Grenzfall: die Szenen zeigen den Fehler - alter Shader Halm/Untergrund > 1,18 um 22 Uhr und bei tiefem Mond", night["rmax_old"] > 1.18 and low["rmax_old"] > 1.18, "%.3f / %.3f" % [night["rmax_old"], low["rmax_old"]])
+	await look_at_moon(22.0, best)
+	var dark := await even_light_ratio("Nacht 22:00 ohne Mondlicht", false)
+	check("Nacht 22:00 ohne Mondlicht: Halm/Untergrund <= 1,18 an allen 20 Punkten", dark["n"] == 20 and dark["rmax"] <= 1.18, "%.3f an %d Punkten" % [dark["rmax"], dark["n"]])
 	var m: PackedByteArray = night["m"]
 	m_in = night["m_in"]
 	var pts: Array = night["pts"]
