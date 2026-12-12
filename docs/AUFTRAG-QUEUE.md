@@ -44,6 +44,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 21 | T322 | Inselquests mit Belohnung | aus dem Plan |
 | 22 | T366 / T367 / T368 | Klettern über 45° · eigene Kartenmarkierungen · Nachtlager am Feuer | aus dem Plan |
 | 23 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
+| 28 | T430 | Update aus der App auf macOS wirklich ersetzen (kein falsches Versprechen) | Fehler, wichtig für Dennis' Mac |
 | 27 | T429 | Mühlen animiert: Flügelrad dreht mit dem Wind, Wasserrad mit dem Fluss | **Vorschlag** |
 | 26 | T428 | Hub-Katalog (modules.json) beim Release mitliefern + Wächter | Fehlerbehebung, klein |
 | 25 | T427 | Dach-Fixing: Rechteck → Walmdach, L-Form → zwei Satteldächer mit Kehle | genehmigt |

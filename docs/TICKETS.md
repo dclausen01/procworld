@@ -28587,3 +28587,41 @@ Gebaeude, das arbeitet und stillsteht, sieht aus wie ein Gebaeude, das kaputt is
   gewaltsam) **0**; im Winter mit Eis **0**.
 - Bildzeit **<= +1 %** (Drehung nur am Pivot-Knoten, kein Mesh-Neuaufbau), `tools/test.sh` gruen,
   Gegenprobe 2964 rot (dort steht alles still).
+
+## T430 — Update aus der App: auf macOS ehrlich und wirklich ersetzen (12.12.2026)
+
+Dennis (12.12.2026): "**Ist der Update schon gefixt, sodass ich direkt aus der App updaten kann?**"
+
+**Befund (aus der Quelle):** Windows und Linux **ja** — das Paket enthaelt `ProcWorld-Start.bat` bzw.
+`start.sh`; die App laedt nach `<Programm>.new`, der Starter ersetzt Programm und Starter beim naechsten
+Start (`tools/release.sh:35`). **macOS nirgends**: das Release-Paket ist die reine Export-ZIP
+(`[mac]="ProcWorld.zip"`, `release.sh:35`), also **ohne Starter**. Trotzdem meldet die App auf dem Mac
+„Geladen — beim naechsten Start ersetzen (ueber start.sh)" (`updater.gd:313/320`) — an einen Starter, den
+es dort nicht gibt. **Das ist eine falsche Zusage**, und genau auf dem Mac (Hauptgeraet) passiert beim
+naechsten Start **nichts**.
+
+**Soll:**
+1. **Keine falsche Meldung:** eine Plattform ohne Selbst-Ersetzen sagt das ehrlich — „Update geladen:
+   <Pfad> — bitte entpacken und ersetzen" — und **nie** „beim naechsten Start".
+2. **macOS wirklich aus der App:** das Mac-Paket bekommt ein `ProcWorld-Update.command` (mitgeliefert,
+   nur ausfuehrbar, 30 Zeilen bash): wartet, bis das Programm beendet ist, schiebt die alte App nach
+   `ProcWorld.app.old`, kopiert `ProcWorld.app.new` nach `ProcWorld.app`, startet sie neu. Die App bietet
+   im Update-Fenster den Knopf **„Beenden und ersetzen"**, startet das Skript (`OS.shell_open`) und
+   beendet sich. Beim naechsten Start laeuft die neue Version.
+3. **Sicherheit:** das Skript prueft die **SHA256** der geladenen Datei gegen `latest.json`, bevor es
+   etwas ersetzt; stimmt sie nicht, bricht es ab und laesst alles, wie es war. Es loescht nie den
+   Spielstand (`app_userdata`), nur Programmdateien.
+4. **Wiederherstellung:** bleibt die neue App beim Start haengen (Absturz innerhalb 20 s), stellt das
+   Skript beim naechsten Lauf die `.old` wieder her und meldet das.
+5. **Windows/Linux unveraendert** — dort laeuft der Starter bereits.
+
+**Abnahme** `tools/updater_mac_check.sh` (fuehrt den echten Ablauf in einem Temp-Ordner mit einer
+Attrappe der App aus, keine Downloads):
+- Falsche Zusage weg: Meldung auf macOS enthaelt **nie** „naechsten Start", sondern „bitte ersetzen"
+  (Textpruefung, >= 1 Treffer je Zustand).
+- Ersetzen: App 2965 mit `.new` (2966-Attrappe) -> nach dem Skript heisst die Programmdatei 2966,
+  `ProcWorld.app.old` liegt daneben, Spielstand-Datei **unveraendert** (Hash).
+- Checksumme falsch -> **nichts** ersetzt (Programm 2965, keine `.old`), Meldung nennt den Grund.
+- Absturz-Attrappe (neue App endet mit Fehler) -> naechster Lauf stellt 2965 wieder her.
+- Windows/Linux: `updater_check` bleibt gruen, Meldung „beim naechsten Start" **nur** dort.
+- `tools/test.sh` gruen, `updater_check.py` gruen, Gegenprobe 2965 rot (dort steht die falsche Zusage).
