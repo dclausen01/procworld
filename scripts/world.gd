@@ -10,6 +10,8 @@ var terrain: HeightField
 var camera: Camera3D
 var sun: DirectionalLight3D
 var water: MeshInstance3D
+var wildgrain: WildGrain   ## T407
+var _wild_taken := {}   ## T407: geerntetes Wildkorn (Schluessel -> Spieltag), alle Segmente
 var lakes_node: Node3D
 var player: PlayerController
 var env: Environment
@@ -279,6 +281,7 @@ func _spawn_player() -> void:
 	player.ruins = ruins
 	pois.player = player
 	_make_wildlife()
+	_make_wildgrain()   # T407
 	_make_ponies()
 	bow = Bow.new()   # T152: Bogen (Spannen, Flug, Treffer, liegende Pfeile)
 	add_child(bow)
@@ -346,6 +349,8 @@ func _spawn_player() -> void:
 	if not pending_save.is_empty():
 		finds.restore(pending_save.get("announced", []))   # T156: Gemeldetes bleibt gemeldet
 		pois.restore_places(pending_save.get("orte", {}) as Dictionary)   # T403: genommene Vorraete der neuen Orte
+		if wildgrain != null:
+			wildgrain.restore(pending_save.get("wildkorn", {}) as Dictionary)   # T407
 		if waystone != null:
 			waystone.restore(pending_save.get("waystone", {}))   # T187
 		if vitals != null and typeof(pending_save.get("heal")) == TYPE_DICTIONARY:
@@ -382,6 +387,29 @@ func _make_creatures() -> void:
 	creatures.generate_extra(seg_seed, terrain.find_spawn())   # T358: mehr Gegner
 	creatures.assign_variants(seg_seed, terrain.find_spawn())   # T154: Farbvarianten A..D nach Entfernung
 	creatures.use_extras(not gegner_alt.has(segments.cur_key()))
+
+func _make_wildgrain() -> void:
+	wildgrain = WildGrain.new()   # T407: goldene Aehrenbueschel im Gras
+	wildgrain.taken = _wild_taken
+	wildgrain.tod = time_of_day
+	wildgrain.player = player
+	wildgrain.season_day = Seasons.season_day(time_of_day.total_hours()) if time_of_day != null else Seasons.START_OFFSET
+	for s: Dictionary in ruins.all_sites():
+		var sz: Vector2 = s.get("size", Vector2(8, 8))
+		wildgrain.avoid.append(Vector3(s["pos"].x, maxf(sz.x, sz.y) * 0.5 + 3.0, s["pos"].z))
+	wildgrain.blocked_fn = func(x: float, z: float) -> bool: return Builder.covered(builder.floor_rects(), x, z)
+	add_child(wildgrain)
+	wildgrain.setup(terrain, segments.cur_key() if segments != null else "0_0")
+	wildgrain.harvested.connect(_on_wild_harvest)
+	if player != null:
+		wildgrain.update(player.global_position, true)
+
+## T407: E am Aehrenbuschel: 1 Korn + 1 Saatgut.
+func _on_wild_harvest(pos: Vector3) -> void:
+	var g := inventory.add(&"grain", 1)
+	var sd := inventory.add(&"seed", 1)
+	feedback.on_harvest(-1, &"fiber", 1, pos)
+	_toast("Wildkorn: %d Korn, %d Saatgut" % [g, sd] if g + sd > 0 else "Gepaeck voll")
 
 func _make_wildlife() -> void:
 	wildlife = Wildlife.new()   # T58: Rehe und Hasen
@@ -484,7 +512,7 @@ func segment_unload() -> void:
 	pois.clear_world()
 	gathering.clear_world()
 	_lap("ablegen_module")
-	for n: Node in [creatures, wildlife, ponies, vegetation, flowers, lakes_node, terrain, smoke]:
+	for n: Node in [creatures, wildlife, wildgrain, ponies, vegetation, flowers, lakes_node, terrain, smoke]:
 		if n != null and is_instance_valid(n):
 			remove_child(n)
 			n.free()
@@ -634,6 +662,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 		_make_creatures()
 	_lap("kreaturen")
 	_make_wildlife()
+	_make_wildgrain()   # T407
 	_lap("wildtiere")
 	_make_ponies()
 	_lap("ponys")
@@ -1096,6 +1125,7 @@ func _setup_summit() -> void:
 	add_child(seat)
 	for f in [seat.offers, pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, waystone.offers, water_skin.offers, cooking.offers, farm.offers, _aim_offers]:
 		interact.add_provider(f)
+	interact.add_provider(func(): return wildgrain.offers() if wildgrain != null else [])   # T407
 	interact.add_info(water_skin.sea_hint)   # T370: am Meer sagen, warum es hier kein Wasser gibt
 	for n in [pony_interact, boats, glider, loot, pois, summit, windstone, waystone, water_skin, gathering, builder]:
 		n.mediated = true   # ihre eigene E-Behandlung schweigt, E vergibt nur noch der Vermittler
@@ -1270,6 +1300,9 @@ func _process(delta: float) -> void:
 			pois.dark = 1.0 - smoothstep(0.05, 0.55, time_of_day.daylight())
 		builder.tick_hives(time_of_day.hours_per_second * delta, Seasons.wax_factor(Seasons.season_day(time_of_day.total_hours())), Seasons.available(&"honey", Seasons.season_day(time_of_day.total_hours())))   # Wachs waechst mit der Spielzeit, im Sommer auch Honig (T76)
 		gathering.season_day = Seasons.season_day(time_of_day.total_hours())   # T76: saisonale Rohstoffe
+		if wildgrain != null:
+			wildgrain.tod = time_of_day
+			wildgrain.season_day = gathering.season_day   # T407
 		CraftHints.season_day = gathering.season_day   # T386: Hinweise nennen die laufende Jahreszeit
 	if player != null and explore_map != null:
 		explore_map.reveal(player.global_position.x, player.global_position.z)   # T71: Weg aufdecken
@@ -1374,6 +1407,7 @@ func save_dict() -> Dictionary:
 		d["heal"] = vitals.to_dict()   # T191: laufender Eintopf (Wasser, Leder, Lehm, Roestflachs, Eintopf stehen im Inventar)
 	d["gegner_alt"] = gegner_alt   # T358
 	d["orte"] = pois.places_state()   # T403
+	d["wildkorn"] = wildgrain.state() if wildgrain != null else {}   # T407
 	if knowledge != null:
 		d["wissen"] = knowledge.to_list()   # T382
 	if satiety != null:

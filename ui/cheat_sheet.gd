@@ -196,6 +196,7 @@ const MESSAGES := [
 	{"match": "Eine Einsiedlerhuette - hier liegt etwas", "text": "Bei der Einsiedlerhuette liegen Kraeuter und eine Notiz (E nimmt sie mit)."},
 	{"match": "Ein Signalstein - hier liegt etwas", "text": "Am Signalstein liegt Kohle; sein Feuer brennt nachts und zeigt die Karte der Umgebung (E)."},
 	{"match": "Ein Schiffswrack - hier liegt etwas", "text": "Im Wrack liegen Bretter, Tau und eine Kiste mit Material (E nimmt sie mit)."},
+	{"match": "Wildkorn: ", "text": "Goldene Aehrenbueschel im Gras (Sommer und Herbst): E gibt 1 Korn und 1 Saatgut, nach 2 Tagen waechst es nach. Im Fruehling sind sie noch gruen, im Winter nicht da. Ein Feld kostet nur 3 Faser."},
 	{"match": "Genommen: ", "text": "Die vier neuen Orte (Fischerhuette, Einsiedlerhuette, Signalstein, Schiffswrack) geben ihre Vorraete mit E ins Gepaeck. Trockenfleisch und Salz wachsen nach 2 Spieltagen nach."},
 	{"match": "Notiz: ", "text": "Ein Zettel aus der Einsiedlerhuette - nur zum Lesen, er bleibt nicht im Gepaeck."},
 	{"match": "Ein Fernrohr", "text": "Du hast das Fernrohr vom Gipfel: R haelt es vors Auge."},

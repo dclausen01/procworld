@@ -554,7 +554,7 @@ const ALL := [
 	{
 		# Feld 2 x 2 m auf hoechstens 20 Grad Hang; E saet und erntet.
 		"id": &"field", "name": "Feld", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"none", "site": &"field",   # liegt immer auf dem Boden auf (builder._plan hebt es an den hoechsten Punkt)
-		"cost": {&"wood": 2}, "unlock": {"art": &"wissen", "stufe": 1}, "color": Color(0.34, 0.23, 0.14),
+		"cost": {&"fiber": 3}, "unlock": {"art": &"wissen", "stufe": 1}, "color": Color(0.34, 0.23, 0.14),   # T407: Fasern zu einer Einfassung geflochten, kein Holz
 		"boxes": [{"c": Vector3(0, -0.34, 0), "s": Vector3(2.0, 0.92, 2.0)}],   # Oberkante 0,12 m; reicht am Hang bis in den Boden
 	},
 	{
