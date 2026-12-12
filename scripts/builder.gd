@@ -391,6 +391,20 @@ static func cell_key(id: StringName, pos: Vector3, rot: int) -> String:
 	return "%s:%d:%d:%d:%d" % [kind, roundi(pos.x * 2.0), roundi(pos.y * 4.0), roundi(pos.z * 2.0), (rot % 2) if kind == "wall" else 0]
 
 ## Bestaetigtes Setzen (`mine`: eigenes, dann werden die Kosten abgezogen). piece: {uid, id, pos: Vector3, rot, by?, open?, wax?, honey?}.
+## T408: Vom Hub abgelehntes Offline-Modul bleibt lokal sichtbar (nur hier, nie wieder an den Hub; negative uid). Gibt die uid zurueck, -1 wenn unbekannte id.
+func add_local_only(id: StringName, pos: Vector3, rot_k: int, local_uid: int) -> int:
+	var r := Recipes.find(id)
+	if r.is_empty():
+		return -1
+	var np := {"uid": local_uid, "seg": seg, "id": id, "pos": pos, "rot": rot_k, "supported": true, "by": "", "local_only": true}
+	if Recipes.has_leaf(r):
+		np["open"] = false
+	revision += 1
+	pieces.append(np)
+	_spawn_node(np)
+	_refresh_support()
+	return local_uid
+
 func apply_net_place(piece: Dictionary, mine: bool) -> void:
 	var r := Recipes.find(piece["id"])
 	if r.is_empty() or not piece_by_uid(piece["uid"]).is_empty():
