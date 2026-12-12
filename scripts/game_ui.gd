@@ -1328,6 +1328,9 @@ class FrostBadge extends Control:
 	var frost: Frost
 	var text := ""            ## was gerade dasteht ("" = nichts)
 	var stage := Frost.WARM
+	var pulse := INF          ## T410: Sekunden seit dem Stufenwechsel (INF: ruhig)
+	var pulses := 0           ## Zaehler fuer Pruefungen
+	const PULSE_S := 0.4
 	var _font: FontVariation
 
 	func _init() -> void:
@@ -1338,6 +1341,18 @@ class FrostBadge extends Control:
 	func _process(_delta: float) -> void:
 		var t := "%d °C" % roundi(frost.felt) if frost != null and frost.shown else ""
 		var s: int = frost.stage if frost != null else Frost.WARM
+		if pulse != INF:
+			pulse += _delta
+			if pulse >= PULSE_S:
+				pulse = INF
+				scale = Vector2.ONE
+			else:
+				var k := 1.0 + 0.3 * sin(PI * pulse / PULSE_S)
+				pivot_offset = size * 0.5
+				scale = Vector2(k, k)
+		if text != "" and t != "" and s != stage:   # T410: Stufenwechsel bei sichtbarem Thermometer: einmal pulsieren
+			pulse = 0.0
+			pulses += 1
 		if t != text or s != stage:
 			text = t
 			stage = s
