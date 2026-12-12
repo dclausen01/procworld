@@ -170,7 +170,7 @@ func _initialize() -> void:
 	check("Journal-Datei nach Nachspielen entfernt", not journal_exists(), "")
 	# T123: ein langes Journal (70 Eintraege) wird getaktet nachgespielt und vom Hub NICHT als Flut getrennt
 	for i in 70:
-		w.builder.journal.append({"op": "place", "local_uid": 900 + i, "id": "floor", "pos": [600.0 + 4.0 * i, 5.0, 600.0], "rot": 0, "cell": "floor:%d:20:1200:0" % (1200 + 8 * i)})
+		w.builder.journal.append({"op": "place", "local_uid": 900 + i, "id": "floor", "pos": [600.0 + 4.0 * i, 60.0, 600.0], "rot": 0, "cell": "floor:%d:20:1200:0" % (1200 + 8 * i)})
 	var t_burst := Time.get_ticks_msec()
 	var conns: int = w.hub.connects
 	w._replay_journal()

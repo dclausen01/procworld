@@ -243,10 +243,10 @@ func _spawn_player() -> void:
 	builder.restored.connect(func(): pois.yield_to(builder.pieces))   # T363: neue Punkte weichen bestehenden Bauten
 	builder.healed.connect(func(t: String): _toast.call_deferred(t))   # T209: eine Meldung nach dem Laden (nach "Spielstand geladen")
 	builder.footprint_changed.connect(func(dirty: Rect2):
-		var rs := builder.floor_rects()
-		vegetation.apply_blocked(rs, dirty)
-		flowers.apply_blocked(rs, dirty)
-		_apply_terrain_clip())
+		if not _rs.is_empty():   # T408: waehrend des Nachzugs sammeln (je Modul rund 90 ms Gras/Gelaende), am Ende EINMAL anwenden
+			_fp_dirty = dirty if _fp_dirty.size == Vector2.ZERO else _fp_dirty.merge(dirty)
+			return
+		_apply_footprint(dirty))
 	builder.player = player
 	builder.funde = pois.funde   # dasselbe Dictionary: gefundene Fundstuecke schalten Rezepte im Builder frei (T36)
 	gathering.builder = builder
@@ -1688,6 +1688,7 @@ func _setup_mp() -> void:
 	hub.online_changed.connect(_on_hub_online)
 	builder.journaling = true
 	_journal_load()
+	_local_only_load()   # T408
 	builder.journal_changed.connect(_journal_save)
 	remote.my_seg = _seg_arr()
 	segments.switched.connect(_on_seg_switched)   # T188a: nach jedem Wechsel den Stand des neuen Segments holen
@@ -1782,8 +1783,58 @@ func _journal_load() -> void:
 
 ## Nach `welcome` (und nach einem Neustart): offline Gebautes als normale module-Nachrichten senden. Der Hub prueft jede einzeln
 ## (Zelle, Statik, Erbauer); bestaetigte ziehen das Material ab wie immer, abgelehnte kosten nichts (Material war zurueckgegeben).
-const REPLAY_GAP_S := 0.15   ## T123: der Hub trennt Clients ueber 20 Nachrichten/s (Spitze 50); das Nachspielen bleibt mit ~7/s weit darunter
+const REPLAY_BURST := 40.0   ## T408: eigener Eimer wie der des Hubs (Spitze 50, 20/s Dauer): die ersten 40 Nachrichten sofort ...
+const REPLAY_RATE := 8.0   ## ... danach 8/s - mit dem Standort (10 Hz) nebenher bleibt es unter den 20/s des Hubs; 48 Module in ~1 s, nie eine Flut
+const RESYNC_ROUNDS := 4   ## T408: "ohne Halt" wird erneut versucht, solange eine Runde etwas angenommen hat (Traeger kam spaeter)
 var _replay_gen := 0   ## jedes neue Nachspielen (z. B. nach erneutem welcome) beendet ein noch laufendes
+var _rs := {}   ## T408: Abgleich: total, ok, bad [{e, why}], retry [e], round_ok, t0, uids
+var _rs_sending := false
+var _replay_tokens := REPLAY_BURST
+var _replay_tick := 0
+var resync_ms := -1   ## T408: Dauer des letzten Nachzugs (Welcome bis Bilanz)
+var replay_sent := 0   ## T408: gesendete Nachzug-Nachrichten insgesamt (Pruefung: zweiter Nachzug schickt 0)
+var resync_texts: Array[String] = []   ## T408: alle gezeigten Zeilen (Pruefung)
+var _resync_label: Label
+var _resync_token := 0
+var _local_only: Array[Dictionary] = []   ## T408: vom Hub abgelehnte Module, die lokal bleiben (id, pos, rot, seg, uid)
+var _local_uid := -1000
+
+## T408: Hub-Grund -> Wort fuer den Spieler.
+static func resync_reason(hub_reason: String) -> String:
+	if hub_reason.begins_with("Statik"):
+		return "ohne Halt"
+	if hub_reason.begins_with("Zelle ist schon belegt"):
+		return "Platz belegt"
+	if hub_reason.begins_with("Unbekanntes Modul"):
+		return "unbekannte id"
+	return hub_reason
+
+## T408: Reihenfolge des Nachzugs: erst Abriss/Verschiebung, dann Setzen/Ersetzen von unten nach oben (Traeger vor dem, was darauf steht), sonst stabil.
+static func resync_order(list: Array) -> Array:
+	var first := []
+	var placers := []
+	for e in list:
+		if str(e["op"]) in ["place", "replace"]:
+			placers.append(e)
+		else:
+			first.append(e)
+	var idx := range(placers.size())
+	idx.sort_custom(func(x: int, y: int) -> bool:
+		var yx := snappedf(float(placers[x]["pos"][1]), 0.01)
+		var yy := snappedf(float(placers[y]["pos"][1]), 0.01)
+		return yx < yy or (yx == yy and x < y))
+	var out := first
+	for i in idx:
+		out.append(placers[i])
+	return out
+
+var _fp_dirty := Rect2()
+
+func _apply_footprint(dirty: Rect2) -> void:
+	var rs := builder.floor_rects()
+	vegetation.apply_blocked(rs, dirty)
+	flowers.apply_blocked(rs, dirty)
+	_apply_terrain_clip()
 
 func _replay_journal() -> void:
 	if builder.journal.is_empty() or hub == null:
@@ -1798,14 +1849,45 @@ func _replay_journal() -> void:
 	_replay_bad = 0
 	_replay_refund.clear()
 	_replay_gen += 1
+	var entries := resync_order(builder.journal.duplicate())
+	_replay_tokens = REPLAY_BURST
+	_replay_tick = Time.get_ticks_msec()
+	_rs = {"total": entries.size(), "ok": 0, "bad": [], "retry": [], "round_ok": 0, "t0": Time.get_ticks_msec(), "uids": []}
+	_resync_show("Module werden abgeglichen (0/%d)" % entries.size(), 0.0)
+	_replay_send(entries)
+
+## Eine Runde senden. Eintraege, die schon lokal scheitern (unbekannte id, unter Wasser), gehen gar nicht erst an den Hub.
+func _replay_send(entries: Array) -> void:
 	var gen := _replay_gen
-	for e in builder.journal.duplicate():
+	_rs_sending = true
+	var n := 0
+	for e in entries:
 		if hub == null or gen != _replay_gen:
+			_rs_sending = false
 			return   # ein neueres Nachspielen hat uebernommen; der Rest steht noch im Journal
+		var op := str(e["op"])
+		if op in ["place", "replace"]:
+			if Recipes.find(StringName(e["id"])).is_empty():
+				_rs_final_bad(e, "unbekannte id")
+				continue
+			if terrain != null and Builder.journal_seg(e) == builder.seg and float(e["pos"][1]) < terrain.water_level - 0.2:
+				_rs_final_bad(e, "im Wasser")
+				continue
+		while true:   # Eimer auffuellen; ohne Platz bis zum naechsten Bild warten
+			var now := Time.get_ticks_msec()
+			_replay_tokens = minf(REPLAY_BURST, _replay_tokens + float(now - _replay_tick) * 0.001 * REPLAY_RATE)
+			_replay_tick = now
+			if _replay_tokens >= 1.0:
+				break
+			await get_tree().process_frame
+			if hub == null or gen != _replay_gen:
+				_rs_sending = false
+				return
+		_replay_tokens -= 1.0
 		_rid += 1
 		_replay_pending[_rid] = e
 		var sg := _seg_arr_of(Builder.journal_seg(e))   # T213: der Eintrag gilt in SEINEM Segment, nicht im gerade geladenen
-		match e["op"]:
+		match op:
 			"place":
 				hub.send({"t": "module", "op": "place", "seg": sg, "id": e["id"], "pos": e["pos"], "rot": int(e["rot"]), "cell": e["cell"], "rid": _rid})
 			"replace":
@@ -1814,37 +1896,188 @@ func _replay_journal() -> void:
 				hub.send({"t": "module", "op": "remove", "seg": sg, "uid": int(e["uid"]), "rid": _rid})
 			"move":   # T141
 				hub.send({"t": "module", "op": "move", "seg": sg, "uid": int(e["uid"]), "pos": e["pos"], "rot": int(e["rot"]), "cell": e["cell"], "rid": _rid})
-		await get_tree().create_timer(REPLAY_GAP_S).timeout
+		n += 1
+		replay_sent += 1
+	_rs_sending = false
+	print("RESYNC gesendet: %d Nachrichten in %d ms" % [n, Time.get_ticks_msec() - int(_rs.get("t0", 0))])
+	_replay_finish_check()
 
-## Antwort des Hubs auf eine nachgespielte Anfrage. true = verbucht (Rest der Meldungsbehandlung laeuft weiter).
-func _replay_answer(d: Dictionary) -> void:
+## Endgueltig nicht uebernommen: einzeln ins Log (uid, id, Position, Grund), Material zurueck, lokal behalten.
+func _rs_final_bad(e: Dictionary, why: String) -> void:
+	_replay_bad += 1
+	_rs["bad"].append({"e": e, "why": why})
+	builder.journal.erase(e)
+	var pos: Array = e.get("pos", [0.0, 0.0, 0.0])
+	print("RESYNC abgelehnt: uid=%s id=%s pos=(%.2f, %.2f, %.2f) seg=%s Grund=%s" % [str(e.get("local_uid", e.get("uid", "?"))), str(e.get("id", "?")), float(pos[0]), float(pos[1]), float(pos[2]), Builder.journal_seg(e), why])
+	if str(e["op"]) == "place" or str(e["op"]) == "replace":
+		var r := Recipes.find(StringName(e.get("id", "")))
+		if not r.is_empty() and str(e["op"]) == "place":
+			for m: StringName in r["cost"]:
+				_replay_refund[m] = int(_replay_refund.get(m, 0)) + int(r["cost"][m])
+		_keep_local(e)
+	_replay_progress()
+
+func _replay_progress() -> void:
+	var done: int = int(_rs["ok"]) + (_rs["bad"] as Array).size()
+	_resync_show("Module werden abgeglichen (%d/%d)" % [done, int(_rs["total"])], 0.0)
+
+## Antwort des Hubs auf eine nachgespielte Anfrage. true = die Antwort gehoert zum Nachzug (Meldung und Chat dann nur einmal am Ende).
+func _replay_answer(d: Dictionary) -> bool:
 	if not d.has("rid") or d["rid"] == null or not _replay_pending.has(int(d["rid"])):
-		return
+		return false
 	var ok: bool = d.get("ok", false)
 	if ok and int(d.get("by_id", -1)) != hub.my_id:
-		return
+		return false
 	var e: Dictionary = _replay_pending[int(d["rid"])]
 	_replay_pending.erase(int(d["rid"]))
-	builder.journal.erase(e)
 	if ok:
+		builder.journal.erase(e)
 		_replay_ok += 1
+		_rs["ok"] = int(_rs["ok"]) + 1
+		_rs["round_ok"] = int(_rs["round_ok"]) + 1
+		if d.get("piece") is Dictionary:
+			(_rs["uids"] as Array).append(int(d["piece"].get("uid", -1)))
+		_replay_progress()
 	else:
-		_replay_bad += 1
-		if e["op"] == "place":
-			for m: StringName in Recipes.find(StringName(e["id"]))["cost"]:
-				_replay_refund[m] = int(_replay_refund.get(m, 0)) + int(Recipes.find(StringName(e["id"]))["cost"][m])
-	if _replay_pending.is_empty():
-		builder.journal_changed.emit()   # leer: Datei weg
-		var msg := "Offline-Bauten: %d uebernommen" % _replay_ok
-		if _replay_bad > 0:
-			var parts := []
-			for m in _replay_refund:
-				parts.append("%s %d" % [str(m), _replay_refund[m]])
-			msg += ", %d abgelehnt - Material zurueck%s" % [_replay_bad, (" (" + ", ".join(parts) + ")") if not parts.is_empty() else ""]
-		_toast(msg)
-		chat.add_note(msg)
-	else:
-		_journal_save()
+		var why := resync_reason(str(d.get("reason", "abgelehnt")))
+		if why == "ohne Halt" and int(e.get("rs_round", 1)) < RESYNC_ROUNDS:
+			(_rs["retry"] as Array).append(e)   # der Traeger kann noch kommen: nach der Runde nochmal
+		else:
+			_rs_final_bad(e, why)
+	_replay_finish_check()
+	return true
+
+func _replay_finish_check() -> void:
+	if _rs_sending or not _replay_pending.is_empty() or _rs.is_empty():
+		return
+	var retry: Array = _rs["retry"]
+	if not retry.is_empty() and int(_rs["round_ok"]) > 0:
+		var again := resync_order(retry.duplicate())
+		retry.clear()
+		for e in again:
+			e["rs_round"] = int(e.get("rs_round", 1)) + 1
+		_rs["round_ok"] = 0
+		_replay_send(again)
+		return
+	for e in retry:
+		_rs_final_bad(e, "ohne Halt")
+	retry.clear()
+	_replay_finalize()
+
+func _replay_finalize() -> void:
+	var rs := _rs
+	_rs = {}
+	var bad: Array = rs["bad"]
+	var ms := Time.get_ticks_msec() - int(rs["t0"])
+	resync_ms = ms
+	builder.journal_changed.emit()   # leer: Datei weg
+	var msg := "Offline-Bauten: %d uebernommen" % _replay_ok
+	if _replay_bad > 0:
+		var parts := []
+		for m in _replay_refund:
+			parts.append("%s %d" % [str(m), _replay_refund[m]])
+		msg += ", %d abgelehnt - Material zurueck%s" % [_replay_bad, (" (" + ", ".join(parts) + ")") if not parts.is_empty() else ""]
+	chat.add_note(msg)
+	var bilanz := "%d Module abgeglichen" % _replay_ok
+	if not bad.is_empty():
+		var by_why := {}
+		for b: Dictionary in bad:
+			by_why[b["why"]] = int(by_why.get(b["why"], 0)) + 1
+		var parts2 := []
+		for w in by_why:
+			parts2.append("%d %s" % [by_why[w], w])
+		bilanz = "%d Module nicht uebernommen - %s (Positionen im Log)" % [bad.size(), ", ".join(parts2)]
+		if _replay_ok > 0:
+			bilanz = "%d abgeglichen, %s" % [_replay_ok, bilanz]
+	print("RESYNC Bilanz: %s (%d ms, %d von %d)" % [bilanz, ms, _replay_ok, int(rs["total"])])
+	_resync_show(bilanz, 8.0)
+	_toast(bilanz, true)
+	_journal_save()
+	# Abgleich mit dem Hub-Stand: jede bestaetigte Kennung muss lokal stehen (die Bestaetigungen kommen kurz nach der Antwort)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if _fp_dirty.size != Vector2.ZERO and _rs.is_empty():
+		var d := _fp_dirty
+		_fp_dirty = Rect2()
+		_apply_footprint(d)
+	var missing := 0
+	for u: int in rs["uids"]:
+		if u >= 0 and builder.piece_by_uid(u).is_empty():
+			missing += 1
+			print("RESYNC fehlt lokal: uid=%d (vom Hub bestaetigt, nicht im lokalen Stand)" % u)
+	if missing > 0:
+		_resync_show("%d Module fehlen lokal - Hub-Stand neu laden" % missing, 8.0)
+
+## Fortschritts- und Abschlusszeile (mittig oben); `hold` > 0: so viele Sekunden stehen lassen, dann ausblenden.
+func _resync_show(text: String, hold: float) -> void:
+	if _hud_layer == null:
+		return
+	if _resync_label == null:
+		_resync_label = Label.new()
+		_resync_label.name = "ResyncStatus"
+		_resync_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_resync_label.add_theme_font_size_override("font_size", 20)
+		_resync_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.6))
+		_resync_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+		_resync_label.add_theme_constant_override("outline_size", 8)
+		_resync_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_resync_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # lange Bilanz bricht um statt am Rand abzuschneiden
+		_resync_label.anchor_right = 1.0   # 262 px Rand beidseitig: frei von der Aufgabenliste (links), mittig im engen Fenster (1024 px) wie im breiten
+		_resync_label.offset_left = 262.0
+		_resync_label.offset_right = -262.0
+		_resync_label.offset_top = 100.0
+		_hud_layer.add_child(_resync_label)
+	_resync_label.text = text
+	_resync_label.visible = true
+	if resync_texts.size() < 300:
+		resync_texts.append(text)
+	_resync_token += 1
+	if hold > 0.0:
+		var tok := _resync_token
+		get_tree().create_timer(hold).timeout.connect(func():
+			if tok == _resync_token and _resync_label != null:
+				_resync_label.visible = false)
+
+func _local_only_file() -> String:
+	return _journal_file() + ".abgelehnt.json"
+
+func _local_only_save() -> void:
+	if hub == null:
+		return
+	if _local_only.is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(_local_only_file()))
+		return
+	var f := FileAccess.open(_local_only_file(), FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(_local_only))
+		f.close()
+
+func _local_only_load() -> void:
+	_local_only.clear()
+	if hub == null or not FileAccess.file_exists(_local_only_file()):
+		return
+	var p: Variant = JSON.parse_string(FileAccess.get_file_as_string(_local_only_file()))
+	if typeof(p) == TYPE_ARRAY:
+		for e in p:
+			if typeof(e) == TYPE_DICTIONARY:
+				_local_only.append(e)
+				_local_uid = mini(_local_uid, int(e.get("uid", _local_uid)))
+
+## Abgelehnte Module bleiben lokal (T408): nie an den Hub, aber sichtbar und im Spielstand.
+func _keep_local(e: Dictionary) -> void:
+	var pos: Array = e["pos"]
+	_local_uid -= 1
+	var item := {"id": str(e["id"]), "pos": pos, "rot": int(e.get("rot", 0)), "seg": Builder.journal_seg(e), "uid": _local_uid}
+	_local_only.append(item)
+	_local_only_save()
+	if item["seg"] == builder.seg:
+		builder.add_local_only(StringName(item["id"]), Vector3(pos[0], pos[1], pos[2]), int(item["rot"]), _local_uid)
+
+func _restore_local_only() -> void:
+	for item in _local_only:
+		if item["seg"] == builder.seg and builder.piece_by_uid(int(item["uid"])).is_empty():
+			var pos: Array = item["pos"]
+			builder.add_local_only(StringName(item["id"]), Vector3(pos[0], pos[1], pos[2]), int(item["rot"]), int(item["uid"]))
 
 ## T133: Kreaturen im Hub. Kennt der Hub noch keine (None), schickt dieser Client seine (deterministisch aus dem Seed erzeugten) Kreaturen mit Begehbarkeitsraster;
 ## sonst wird der Stand des Hubs uebernommen. Ab dann fuehrt der Hub die Kreaturen; bei Verbindungsverlust laeuft die lokale KI weiter.
@@ -1932,6 +2165,7 @@ func _apply_hub_seg(d: Dictionary) -> void:
 		_hub_seg_enter()
 		return
 	builder.restore(Savegame.pieces_of(d["modules"]), int(d["next_uid"]), _seg_key_of(d))   # T213: Module dieses Segments
+	_restore_local_only()   # T408
 	_apply_hub_creatures(d)
 	_apply_hub_ponies(d)
 	if loot != null and d.get("loot") is Array:   # T166/T188a: liegende Beute des Segments (Kennung des Hubs)
@@ -2072,11 +2306,13 @@ func _on_hub_message(d: Dictionary) -> void:
 		"module":
 			if d.get("rid") != null and (not d.get("ok", false) or int(d.get("by_id", -1)) == my):
 				builder.release_reservation(int(d["rid"]))   # T124: Antwort auf EINE meiner Anfragen (Bestaetigungen anderer tragen deren rid)
-			_replay_answer(d)
+			var replayed := _replay_answer(d)
 			if not d.get("ok", false):
 				var why := str(d.get("reason", "abgelehnt"))
 				if d.get("retracted", false):   # T118: bestaetigtes Modul kollidierte nach einem Konflikt: zurueck, Material zurueck ins Inventar
 					builder.apply_net_remove(int(d["uid"]), true)
+				if replayed:
+					return   # T408: Nachzug: einzeln ins Log, einmal gemeldet (Bilanz)
 				ui.flash(why)
 				chat.add_note("(Bauen) " + why)
 				return
@@ -2113,10 +2349,12 @@ func _module_elsewhere(d: Dictionary) -> void:
 	var my := hub.my_id
 	if d.get("rid") != null and (not d.get("ok", false) or int(d.get("by_id", -1)) == my):
 		builder.release_reservation(int(d["rid"]))
-	_replay_answer(d)
+	var replayed := _replay_answer(d)
 	if not d.get("ok", false):
 		if d.get("retracted", false):   # T118: bestaetigt, dann im Konflikt zurueckgezogen - Material zurueck wie im eigenen Segment
 			builder.apply_cost_elsewhere({"op": "remove", "id": str(d.get("id", "")), "community": false})
+		if replayed:
+			return
 		chat.add_note("(Bauen, Archipel %s) %s" % [_seg_key_of(d).replace("_", " / "), str(d.get("reason", "abgelehnt"))])
 		return
 	if int(d.get("by_id", -1)) == my:
