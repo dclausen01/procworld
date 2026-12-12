@@ -1,14 +1,14 @@
 # Auftrags-Queue ProcWorld (nur Hermes pflegt diese Datei)
 
-Stand: 10.12.2026, 21:10. Zweck: Der Baumeister wartet **nie** auf einen neuen Auftrag. Nach jedem
+Stand: 12.12.2026, 19:15. Zweck: Der Baumeister wartet **nie** auf einen neuen Auftrag. Nach jedem
 abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 ## Regel für den Baumeister (Claude)
 
 1. Nach dem Commit eines Tickets weitermachen: Diese Datei lesen, den **ersten offenen Eintrag**
    nehmen, zu dem es noch **keinen** Branch gibt (`git branch -a | grep -i "<nummer>"`), und ihn
-   bauen. Die Liste unten enthält **nur noch offene** Tickets — abgenommene nicht neu bauen.
-2. Ein Eintrag gilt als erledigt, wenn er hier **nicht mehr steht**.
+   bauen.
+2. Ein Eintrag gilt als erledigt, wenn er hier **nicht mehr steht** (abgenommene Tickets stehen unten).
 3. Ein Ticket **überspringen**, wenn dort „blockiert durch <Ticket>" steht und der Blocker offen ist.
 4. `docs/TICKETS.md` **nicht** ändern. Fortschritt, Messwerte und Abweichungen in die eigene
    Abschlussnachricht schreiben.
@@ -21,47 +21,41 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 0 | T358 | Mehr Gegner: +60 % je Segment, Grenze 48 im Koop (Ticket steht, Pruefung vorhanden) | zuerst, Dennis will mehr Gegner |
-| 0 | T410 | Kälte deutlicher: blauer Rand-Flash alle 2 min, Schaden 20 → 40 s | nach T408 |
-| 1 | T412 | Gegenstands-System (Kategorien/Ablage/Darstellung), Fischernetz als Pilotfall | VOR T411 |
-| 2 | T411 | Kleidung: Mantel/Mütze/Handschuhe, Kältegrenze −5 → −10 °C, Felle | groß, nach T410 |
-| 2 | T408 | 6 Module beim Wiederverbinden stumm verloren (Log zeigt 21 -> 31 -> 42) | zuerst: Datenverlust |
-| 1 | T407 | Wildkorn in der Welt + Beet ohne Holz (Faser 3 statt Holz 2) | nach T406 |
-| 2 | T406 | Kornfeld als Beet mit Einfassung statt Holzkasten | klein, nach T403 |
-| 2 | T404 | Welten loeschen im Startmenue (Papierkorb, Hub mit Anlege-Passwort) | nach T403 |
-| 2 | T403 | Mehr Orte: Fischerhuette, Einsiedlerhuette, Signalstein, Schiffswrack | nach T358 |
-| 2 | T380 | Flüsse als Einkerbungen, nur neue Welten | **läuft** (Branch `t380-fluesse`, Stufe 1) |
-| 2 | T381 | Wasserfall mündet in ein Gewässer, oberer Anschluss verblendet | nach T380 |
-| 3 | T398 | Gras 22 Uhr zu hell gegen den Untergrund (gemessen 5,952 statt <= 1,18) | Messung zuerst |
-| 4 | T400 | Ausdauer: Sprint kostet, Sättigung wirkt (+25 %/+50 %) | nach T384 |
-| 5 | T401 | Kältegrenze: gefühlte Temperatur, Stufen, Brot +5 K | nach T400 |
-| 6 | T384 | Sättigung statt Hunger (Brot länger, Koop-Buff) | nach T383 — das liegt in Abnahme |
-| 5 | Laubbäume | schwebende Kronen, kahle Äste, zu dunkles Grün | Ticketnummer in TICKETS.md prüfen |
-| 6 | T396 | Feuer-Optik (Glutkern, Farbverlauf, Funken) | **nur wenn Dennis es freigibt** — Vorschlag |
-
-
-| 9 | T413 | Ausdauer-Leiste dicker (11 px), tiefer, Schrift bündig mit Thermometer | bewusst zuletzt |
-
-
-| 10 | T414 | Drachen schwimmend aufnehmen (Angebot war im Wasser abgeschaltet) | kann nach hinten |
-
-
-| 5a | T415 | Grundkarte ab Start (Küstenlinie), Aussichtsturm deckt die ganze Heimatinsel auf | nach T412 |
-
-
-| 4a | T416 | Tab-Menü: linke Spalte ≤ 460 px, Hinweise umbrechen, Rezeptspalten +25 % | nach T415 |
-
-
-| 6 | T417 | Flüsse natürlicher: Mäander, mehr See-Abflüsse, Quellen im Hochgebirge | nach T412 |
+| 1 | T412 | Gegenstands-System: Kategorien, Ablage, Darstellung; Fischernetz als Pilotfall | **läuft** |
+| 2 | T415 | Karte ab Start, Verwitterte Karte = „reveal all" der Heimatinsel | klein |
+| 3 | T416 | Tab-Menü: linke Spalte ≤ 460 px, Hinweise umbrechen, Rezeptspalten +25 % | klein |
+| 4 | T417 | Flüsse natürlich: Mäander, mehr See-Abflüsse, Quellen im Hochgebirge | nur neue Welten |
+| 5 | T325 | Veredelungen (Obsidian, Glutklinge, Federn, Echsenhaut, Frostsehne, Panzerplatte, Feuerschild) | Etappe „Beute" |
+| 6 | T330 | Krabbenpanzer (Tropen-Strand): Panzer vorn, hinten ×2 | Etappe „Beute" |
+| 7 | T331 | Frostwolf-Rudel (Nord): Leitwolf, Rudel aus 3–4 | Etappe „Beute" |
+| 8 | T332 | Sumpfechse (Moor/Tropen): lauert getaucht | Etappe „Beute" |
+| 9 | T333 | Klippenadler (Fels): erster Flieger, nur mit Bogen treffbar | Etappe „Beute" |
+| 10 | T334 | Glutgeist (Vulkan): Feuer, Wasser löscht | Etappe „Beute" |
+| 11 | T335 | Drache (Vulkan, einmal je Welt): 750 Leben, Flugphasen, Feuerschild als Belohnung | Boss, zuletzt dieser Etappe |
+| 12 | T411 | Kleidung: Mantel/Mütze/Handschuhe, Kältegrenze −5 → −10 °C, Felle | braucht T412 |
+| 13 | T418 | Höhlen im Hochgebirge: Eingang ab 120 m, Erz (Eisen, Kohle, Kristall), dunkel | neu |
+| 14 | T419 | Tierzucht: Huhn, Ziege, Schaf — zähmen, Ertrag je Tag, Trog, Schlachten | neu |
+| 15 | T420 | Koop-Handel: Tauschfenster, hub-autoritativ, kein Duplizieren | neu |
+| 16 | T404 | Welten löschen (Papierkorb, Hub mit Anlege-Passwort) | Sicherheit |
+| 17 | T406 | Kornfeld als Beet mit Einfassung statt Holzkasten | Optik |
+| 18 | T413 | Ausdauer-Leiste dicker (11 px), tiefer, Schrift bündig mit Thermometer | Feinschliff |
+| 19 | T414 | Drachen schwimmend aufnehmen | Fehler |
+| 20 | T321 | Kräuter aus Blumen, je Jahreszeit und Insel | aus dem Plan |
+| 21 | T322 | Inselquests mit Belohnung | aus dem Plan |
+| 22 | T366 / T367 / T368 | Klettern über 45° · eigene Kartenmarkierungen · Nachtlager am Feuer | aus dem Plan |
+| 23 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
 
 ## Abgenommen und ausgeliefert (nicht neu bauen)
 
-T375 Kartenmeer (2944) · T376 Autopilot (2945) · T379 Pause-Menü (2946) · T393 weather_check (2947) ·
-T385 Feuer animiert (2947) · T387 Saisons (2948) · T369+T386 Hinweise (2948) · T382 Erkenntnisse
-(2949) · T394 Sprung ins Wasser (2949) · T395 Fokus Startbildschirm (2950) · T388 Boden-Ebenen (2943) ·
-T383 Brot-Kette (in Abnahme).
+T304 Birke (2952) · T358 Gegnerdichte (Hub) · T375 Kartenmeer (2944) · T376 Autopilot (2945) ·
+T379 Pause-Menü (2946) · T380 Flüsse (2953) · T381 Wasserfall-Mündung (2954) · T383 Brot (2951) ·
+T384 Sättigung (2956) · T385 Feuer animiert (2947) · T387 Saisons (2948) · T388 Boden-Ebenen (2943) ·
+T389 Regen an der Wasserfläche (2942) · T393 weather_check (2947) · T394 Sprung ins Wasser (2949) ·
+T395 Fokus Startbildschirm (2950) · T398 Gras 22 Uhr (2955) · T400 Ausdauer (2957) ·
+T401 Kältegrenze (2958) · T402/T409 Ausdauer-Anzeige (2958/2961) · T403 Orte (2960) ·
+T407 Wildkorn (2963) · T408 Modul-Nachzug (2962) · T410 Kältewarnung (2964)
 
-## Offene Blocker (nicht bauen, bis gelöst)
+## Blockiert (nicht bauen)
 
-- **T304 Birke**: Herbstfarbe 77° statt ≤ 65° — beim Autor, Merge zurückgerollt.
-- **`grass_night_check` Mittag-Zeile**: veraltete Erwartung, Umstellung beim Autor beauftragt.
+- **`grass_night_check` Mittag-Zeile**: erledigt in T398, Zeile vergleicht jetzt dieselbe Stelle.
+- **Laubbäume**: T354 ist grün (`leaf_tree_check` RESULT fails=0), kein Ticket mehr offen.

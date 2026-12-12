@@ -28220,3 +28220,91 @@ Breite 2–4 m. Sie sind **gerade** und es gibt nur wenige (Ueberlauf erst ab 2,
   **>= 0,15 m** (waten moeglich).
 - **Bildzeit <= +5 %**, `export_for_hub` **<= 400 ms**, `tools/test.sh` gruen, `river_check` bleibt
   gruen, Gegenprobe am Stand 2964 rot (dort gerade Fluesse, keine Quellen).
+
+## T418 — Hoehlen im Hochgebirge (12.12.2026)
+
+Dennis (12.12.2026): "**Ich finde gerade Hoehlen … sehr wertvoll.**"
+
+**Soll:**
+- **Eingang:** in Felswaenden ab **120 m** Hoehe, **1 je 6 km²** Felsflaeche, sichtbar als dunkler
+  Spalt mit Geröll davor (aus **15 m** erkennbar). Kein Eingang in Sand, Gras oder unter Wasser.
+- **Gang:** **20–60 m** tief ins Gelaende, Breite **2,5–4 m**, Hoehe **2,2–3 m**, mit **1–2 Abzweigen**
+  (Sackgassen erlaubt). Boden begehbar (max. **25°** Steigung im Gang).
+- **Dunkelheit:** ab **3 m** Tiefe misst die Helligkeit **<= 0,05** — ohne **Fackel** (T199) sieht man
+  nichts. Fackel beleuchtet **8 m**.
+- **Erz:** **Eisenader** (neu: Erz -> Barren 1, T239-Anschluss), **Kohle** (bestehend) und **Kristall**
+  (selten, 1 je 3 Hoehlen) — je Hoehle **3–6 Adern**, abbaubar mit der **Spitzhacke**, jede Ader
+  **3 Ernten**.
+- **Kein Gelaendeeingriff aussen:** die Hoehle ist ein **eigener Innenraum** (Mesh + Kollision), die
+  Heightmap bleibt unveraendert — damit auch in bestehenden Welten moeglich (anders als Fluesse).
+- **Koop:** Hoehlen sind abgeleitet (Seed), Erz-Zustand je Hoehle **hub-autoritativ** (wie Kreaturen),
+  damit zwei Spieler nicht doppelt abbauen.
+
+**Abnahme** `tools/cave_check.gd`:
+- Eingang: **>= 1 je 6 km²** Felsflaeche, **0** in Sand/Gras/Wasser (200 Stichproben), aus 15 m
+  sichtbar (**>= 300 dunkle Pixel** Unterschied zur Felswand).
+- Gang: Tiefe **20–60 m**, Breite/Hoehe in den Grenzen (5 Messstellen), Steigung **<= 25°**, Spieler
+  kommt bis zum Ende (Weg in **<= 90 s** ablaufbar, keine Sackgassen-Falle ohne Ausgang).
+- Dunkelheit: Luma bei 5 m Tiefe **<= 0,05**, mit Fackel im 8-m-Umkreis **>= 0,25**.
+- Erz: **3–6 Adern**, je **3 Ernten** (Zaehlung), Eisen -> Barren 1 am Ofen (Rezeptpruefung);
+  Kristall **1 je 3 Hoehlen** (Stichprobe 9 Hoehlen).
+- Koop: zwei Clients bauen dieselbe Ader ab -> Hub zaehlt **3 Ernten insgesamt**, nicht 6.
+- `tools/test.sh` gruen, Bildzeit **<= +3 %**, `export_for_hub` **<= 400 ms**, Gegenprobe 2964 rot.
+
+## T419 — Tierzucht: Huehner, Ziegen, Schafe (12.12.2026)
+
+Dennis (12.12.2026): "**… Tierzucht … sehr wertvoll.**"
+
+**Soll:**
+- **Drei Nutztiere**, je an einem Inseltyp heimisch: **Huhn** (Heimat/Mischwald), **Ziege** (Fels,
+  Nord), **Schaf** (Nord, Moor).
+- **Zaehmen:** Tier ansehen und **Korn** aus der Hand geben (`E`) -> folgt **bis 12 m**; in einen
+  **eingezaeunten Bereich** (Zaun, T40) gefuehrt -> gilt als **gezaehmt** (bleibt im Gehege).
+- **Ertrag je Spieltag** (Tag = 60 min): Huhn **1 Ei**, Ziege **1 Milch**, Schaf **1 Wolle** —
+  einsammelbar mit `E` am Tier, **max. 3** gesammelt, dann stagniert es.
+- **Futter:** gezaehmte Tiere fressen **1 Korn je 2 Spieltage** aus dem Trog (neu: Trog-Modul,
+  2 Holz); ohne Futter nach **4 Spieltagen** geben sie nichts mehr (kein Tod — sie werden mager,
+  sichtbar duenner).
+- **Schlachten** (nur gezaehmte, mit Axt): **2 Fleisch** (neu, bratbar) + **1 Fell** (T411) bzw.
+  **1 Wolle** beim Schaf.
+- **Kein Pathfinding-Wunder:** Tiere laufen im Gehege zufaellig, bleiben hinter Zaeunen, kein
+  Durchlaufen von Waenden.
+
+**Abnahme** `tools/livestock_check.gd`:
+- Zaehmen: mit Korn folgt das Tier **>= 8 m** (`E`), ohne Korn nicht; im Gehege bleibt es nach
+  **5 Minuten** drin (**0** Ausbrueche).
+- Ertrag: je **1** Stueck pro Spieltag (Zeitraffer 3 Tage: **3** Eier/Milch/Wolle), Maximum **3** im
+  Tier, danach 0 Zuwachs.
+- Futter: ohne Trog/Futter nach **4 Spieltagen** **0** Ertrag und sichtbar duenner (Bildunterschied
+  **>= 150 Pixel**); mit Futter weiter **1 je Tag**.
+- Schlachten: **2 Fleisch + 1 Fell**, Tier weg, Gehege leer; Wolle beim Schaf.
+- Koop: Tierbestand **hub-autoritativ**, zwei Spieler sammeln nicht doppelt (Zaehlung).
+- `tools/test.sh` gruen, Bildzeit **<= +3 %**, Gegenprobe 2964 rot.
+
+## T420 — Koop-Handel: Tauschen zwischen Spielern (12.12.2026)
+
+Dennis (12.12.2026): "**… Koop-Handel … sehr wertvoll.**"
+
+**Soll:**
+- **Handelsfenster:** Spieler A sieht Spieler B in **<= 4 m**, drueckt **`H`** -> B bekommt eine
+  Anfrage („Anna möchte tauschen — `H` annimmt, `Esc` ablehnt"), 15 s Zeit.
+- **Fenster:** zwei Spalten (A bietet / B bietet), je **ein Stapel**; Mengen mit Pfeiltasten
+  aenderbar; „Tauschen" erst aktiv, wenn **beide** etwas anbieten. Nichts wird vorher bewegt.
+- **Bestaetigung:** beide bestaetigen; erst dann wandern die Stapel (A -> B, B -> A) **in einem
+  Schritt**. Bricht einer ab (Esc, > 4 m weg, Weltwechsel), passiert **nichts**.
+- **Hub-autoritativ:** der Hub prueft, dass **beide** die angebotenen Mengen wirklich haben und
+  bucht um; bei Abweichung „Tausch abgebrochen: Bestand stimmt nicht" — **kein** Duplizieren.
+- **Grenzen:** nur **Inventarware** (Rohstoffe/Verbrauch/Platzierbares), **keine** Werkzeuge in der
+  Hand, keine angezogene Kleidung, keine Fundstuecke (Wissen ist personengebunden).
+- **Anzeige:** kurze Meldung „Getauscht: 5 Holz gegen 2 Brot".
+
+**Abnahme** `tools/trade_check.py` (Hub) + `tools/trade_ui_check.gd`:
+- Anfrage: `H` in 4 m oeffnet bei B die Anfrage; in 5 m **nicht**. `Esc` lehnt ab, nichts bewegt sich.
+- Tausch: A 5 Holz gegen B 2 Brot -> A hat **-5 Holz +2 Brot**, B **+5 Holz -2 Brot** (exakte
+  Zaehlung); Summen vorher/nachher **identisch** (keine Duplikate).
+- Abbruch: einer bricht ab / geht auf 5 m / verliert Verbindung -> **0** Aenderung bei beiden.
+- Bestand: Angebot ueber dem Bestand -> Hub lehnt ab, Meldung nennt den Grund, **keine** Buchung.
+- Verboten: Werkzeug in der Hand, angezogene Kleidung und Fundstuecke lassen sich **nicht** anbieten
+  (0 Angebote, Meldung).
+- Anzeige im Bild: zwei Spalten, Mengen, „Tauschen" (>= 200 Schriftpixel), beide Zustande lesbar.
+- `tools/test.sh` gruen, Bildzeit **<= +1 %**, Gegenprobe 2964 rot.
