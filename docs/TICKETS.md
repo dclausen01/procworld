@@ -28019,3 +28019,21 @@ benutzt. Neue Gegenstaende sind damit eine Zeile, kein Sonderfall.
   Gegenprobe am Stand 2960 rot (dort fehlt die Tabelle, Netz unsichtbar).
 
 **Reihenfolge:** T412 **vor** T411 (Kleidung), weil die Koerperplaetze daraus kommen.
+
+**Nachtrag 12.12.2026 — Netz braucht Wurf- und Einholanimation (Dennis: "Haben wir fuer das Netz auch
+auswerf- und einholanimationen?"):**
+Das Netz ist heute **kein Werkzeug**: es existiert nur als **Deko an der Fischerhuette** (T403). Eine
+Animation gibt es nicht, weil es nichts zu werfen gibt. Mit T412 wird es ein Werkzeug im Handplatz —
+und dann gehoert die Bewegung dazu (sie ist der Unterschied zwischen "Item benutzt" und "ich fische"):
+- **Auswerfen:** Netz verlaesst die Hand in einem **Bogen** (0,6 s), oeffnet sich waehrend des Flugs
+  (Radius 0,3 -> 1,4 m), landet mit **Ring-Spritzern** auf der Wasserflaeche (>= 200 Pixel), Schwimmer
+  an der Oberflaeche.
+- **Warten:** Netz liegt sichtbar auf dem Wasser, Schwimmer wippt (Amplitude 2 px, 1 Hz).
+- **Einholen:** Leine zieht straff, Netz **schliesst sich** (1,4 -> 0,3 m) ueber 0,8 s und kommt mit
+  **Fang** zurueck (Fisch zappelt im Netz, 0,5 s, dann Inventar); ohne Fang kommt es leer und tropfend.
+- **Geraeusch/Feedback:** Meldung "Netz ausgeworfen" / "Fisch gefangen: 1 x Forelle" / "Nichts im Netz".
+- **Koop:** Animation ist lokal; Mitspieler sehen das Netz ueber die vorhandene Positionsuebertragung
+  (Deko am Wasser), kein neues Netzpaket.
+**Abnahme (Ergaenzung zu T412):** drei Bildphasen messbar — Netz in der Hand, im Flug (Flaeche waechst
+>= 3x), auf dem Wasser (>= 400 Pixel Netzflaeche, Spritzer >= 200); Einholen verkleinert die Flaeche
+wieder (>= 3x kleiner) und der Fang erscheint im Inventar; ohne Fang 0 Items. Bildzeit <= +2 %.
