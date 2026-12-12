@@ -7,7 +7,7 @@ extends RefCounted
 ##   signal  Signalstein    - Huegel ab 80 m: hoher Stein, Feuerstelle auf der Krone (nachts Licht 8 m). Fund: 3 Kohle + "Karte der Umgebung" (300 m aufgedeckt)
 ##   wreck   Schiffswrack   - Strand, 0-3 m ueber Wasser: gebrochener Rumpf mit Mast. Fund: 4 Bretter, 2 Tau, Kiste (3-6 Holz/Stein/Faser)
 ## Die Orte sind abgeleitet (gleicher Seed = gleiche Orte, nichts im Hub, kein Eingriff ins Gelaende) und kommen als eigene Liste `Ruins.places`
-## dazu: Ruinen, Landmarken und Zusatzpunkte (T363) bleiben Stueck fuer Stueck wie vorher. Fundzustand je Spieler lokal (Pois.places_got).
+## dazu: Ruinen, Landmarken und Zusatzpunkte (T363) bleiben Stueck fuer Stueck wie vorher. Fundzustand je Spieler lokal: Objekt `place` im Weltobjekt-Register (T421, got/regrow), gespeichert unter "objekte".
 
 const KINDS: Array[StringName] = [&"wreck", &"signal", &"fisher", &"hermit"]   # Reihenfolge der Vergabe: die knappsten Orte zuerst
 ## Meldung beim ersten Entdecken (Finds-Banner), je Ortsart eigener Text

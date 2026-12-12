@@ -136,6 +136,7 @@ func _ready() -> void:
 	pois = Pois.new()
 	pois.name = "Pois"
 	pois.segment = segments.cur_key()
+	pois.objects = objects   # T421: Zustand der Orte lebt im Register
 	pois.segs = segments   # T198: Hinweis ueber die Inselgrenze
 	_start_remote_finds()
 	add_child(pois)
@@ -356,7 +357,9 @@ func _spawn_player() -> void:
 	add_child(guard)
 	if not pending_save.is_empty():
 		finds.restore(pending_save.get("announced", []))   # T156: Gemeldetes bleibt gemeldet
-		pois.restore_places(pending_save.get("orte", {}) as Dictionary)   # T403: genommene Vorraete der neuen Orte
+		pois.restore_places(pending_save.get("orte", {}) as Dictionary)   # T403: alter Spielstand (vor T421) - wandert ins Register
+		objects.from_save(pending_save.get("objekte", []) as Array)   # T421: Zustand der Orte aus dem Register
+		pois._refresh_goods()
 		if wildgrain != null:
 			wildgrain.restore(pending_save.get("wildkorn", {}) as Dictionary)   # T407
 		if waystone != null:
@@ -1292,8 +1295,11 @@ func _apply_terrain_clip() -> void:
 	m.set_shader_parameter("clip_bounds", Vector4(bounds.position.x, bounds.position.y, bounds.end.x, bounds.end.y))
 	m.set_shader_parameter("clip_count", n)
 
+var objects := WorldObjects.new()   ## T421: Weltobjekt-Register (spiegelt Ruinen, Orte, Fundstellen, Module, Kreaturen)
+
 func _process(delta: float) -> void:
 	_poll_finds(delta)   # T156
+	objects.poll(self, delta)   # T421: alle 0,5 s Signatur pruefen, nur bei Aenderung neu spiegeln
 	_inflow_t -= delta
 	if _inflow_t <= 0.0 and lakes_node != null:   # T365
 		_inflow_t = 0.5
@@ -1420,7 +1426,7 @@ func save_dict() -> Dictionary:
 	if vitals != null:
 		d["heal"] = vitals.to_dict()   # T191: laufender Eintopf (Wasser, Leder, Lehm, Roestflachs, Eintopf stehen im Inventar)
 	d["gegner_alt"] = gegner_alt   # T358
-	d["orte"] = pois.places_state()   # T403
+	d["objekte"] = objects.to_save_kind(&"place")   # T421: Orte (Register); der alte Schluessel "orte" entfaellt
 	d["wildkorn"] = wildgrain.state() if wildgrain != null else {}   # T407
 	if knowledge != null:
 		d["wissen"] = knowledge.to_list()   # T382
