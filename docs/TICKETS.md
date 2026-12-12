@@ -28676,3 +28676,40 @@ der nichts ueber ein Netz erzaehlt.
 - **Durchhang** 0,18 ±0,03 m; Rand auf der Wasseroberflaeche (±0,05 m).
 - **Bildzeit <= +0,5 %**, `tools/item_system_check.sh` bleibt gruen (Netz faengt weiter in 20,0 s),
   `tools/test.sh` gruen, Gegenprobe 2965 rot (dort Blob > 20.000 Pixel, 0 % Offenheit).
+
+## T432 — Leine: gespannt heisst stehenbleiben, und sie zittert nicht (12.12.2026)
+
+Dennis (12.12.2026): "**Man sollte nicht weiter als x Meter laufen koennen vom Netz, waehrend das Netz
+im Wasser ist, ansonsten wird es vorzeitig rausgezogen und es gibt keinen Fisch. Und: Die Leine zittert
+bei Bewegung.**"
+
+**Bestand (aus der Quelle):** `LEASH = 22,0 m` (`scripts/fishing.gd:24`); ueberschreitet der Spieler
+sie, reisst die Leine: „Die Leine reisst" und das Netz kommt **leer** zurueck (`fishing.gd:204`). Der
+Spieler kann also **weiterlaufen**, ohne zu merken, dass er gerade seinen Fang weggeworfen hat.
+Die Leine ist ein gestreckter Quader (`_line.scale.z = Laenge`, `look_at`), dessen Anfangspunkt **jedes
+Bild** die Handposition ist — bei Bewegung (Geh-Bob) **zittert** sie deshalb sichtbar.
+
+**Soll:**
+- **Leine haelt den Spieler, nicht das Netz.** Im Zustand „Netz im Wasser" ist die Entfernung auf
+  **12,0 m** begrenzt: der Spieler wird **weich gestoppt** (wie eine Wand), das Netz bleibt liegen, die
+  Wartezeit laeuft **weiter**. Meldung **einmal**: „Die Leine ist gespannt — weiter kommst du nicht."
+  Kein Reißen, kein leerer Fang.
+- **Notfall bleibt:** Springt er ins tiefe Wasser, wechselt das Werkzeug, oder wird er weiter als
+  **14 m** versetzt (Kreatur, Teleport), reisst die Leine wie bisher (leerer Fang, klare Meldung).
+- **Ruhige Leine:** der Handpunkt wird **geglaettet** (Zeitkonstante **0,12 s**), die Leine hat einen
+  **leichten Durchhang** (**>= 0,10 m** in der Mitte), wird **hoechstens 30x/s** neu gesetzt und
+  **kippt nicht**: Richtungswechsel um mehr als 90° in einem Bild = 0 Faelle.
+- **Im Wasser sichtbar:** die Leine senkt sich mit dem Netz, keine Linie quer durch die Wasserflaeche.
+
+**Abnahme** `tools/net_leash_check.gd`:
+- **Halten:** 200 Bilder lang von der Stelle weglaufen (vorwaerts gedrueckt) -> Entfernung bleibt
+  **<= 12,05 m**, **0** „Leine reisst"-Meldungen, Zustand bleibt „Netz im Wasser", Warten **20,0 s**
+  wird durchgehalten und **1 Fisch** gefangen (heute: reisst nach 22 m, 0 Fisch).
+- **Meldung** genau **einmal** im Bild sichtbar (>= 80 Schriftpixel), nicht wiederholend.
+- **Notfall:** Werkzeugwechsel im Wasser -> Leine reisst, 0 Fisch, Meldung; Versetzen auf 15 m ->
+  dito.
+- **Zittern:** waehrend 2 s Gehen (normal, Sprint, Kriechen) bewegt sich der **obere** Leinenpunkt im
+  Bild **<= 1,5 px je Bild** (heute gemessen: > 6 px), der **untere** (Netz) **<= 0,5 px**; **0**
+  Bilder mit Kippen > 90°; Durchhang **>= 0,09 m**.
+- **Bildzeit <= +0,5 %**, `item_system_check.sh` bleibt gruen (20,0 s, Netz in der Hand, Wurf), 
+  `tools/test.sh` gruen, Gegenprobe 2965 rot (dort reisst sie bei 22 m und zittert).

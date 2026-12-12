@@ -28,6 +28,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 5 | T425 | **Kreaturen als Datentabelle** | Etappe „Tragende Strukturen" |
 | 6 | T412 | Gegenstands-System: Kategorien, Ablage, Darstellung; Fischernetz als Pilotfall | **fertig, Abnahme läuft** |
 | 7 | T415 | Karte ab Start, Verwitterte Karte = „reveal all" der Heimatinsel | klein |
+| 8b | T432 | Netz-Leine: hält den Spieler bei 12 m, ruhig statt zitternd | Fehler, klein |
 | 8a | T431 | Fischernetz als Netzstruktur (Speichen, Ringe, durchscheinend) statt blauer Blob | Optik, klein |
 | 8 | T416 | Tab-Menü: linke Spalte ≤ 460 px, Hinweise umbrechen, Rezeptspalten +25 % | klein |
 | 9 | T417 | Flüsse natürlich: Mäander, mehr See-Abflüsse, Quellen im Hochgebirge | nur neue Welten |
