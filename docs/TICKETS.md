@@ -28483,3 +28483,42 @@ rund **45 markierte Punkte** — dazwischen nur Baeume und Gras, Sichtweite im W
 **Abnahme:** Wege vorhanden (>= 1 je Ort), begehbar (Steigung <= 30°, keine Wand im Weg), Landmarken
 aus 150 m als Pixelunterschied **>= 200** sichtbar, Kleinkram-Dichte **1 je 0,15 km² ±20 %**,
 Bildzeit **<= +3 %**, `poi_density_check` bleibt gruen.
+
+## T427 — Dach-Fixing: geschlossenes Dach wird ein Walmdach (12.12.2026, VORSCHLAG)
+
+Dennis (12.12.2026): "**Koennen wir ein nachtraegliches Fixing machen, wenn ein Dach fertig gebaut ist
+— so, dass immer ein Walmdach entsteht? Oder ist das zu aufwaendig?**"
+
+**Bestand:** Daecher sind **einzelne Schraegen** (`roof`, `slateroof`, `shape: slope`), die sich per
+`effective_rot()` selbst zur Wand ausrichten (Traufe aussen, First innen, `builder.gd:518`). Es gibt
+also schon die richtige Information: jede Schraege **kennt ihre Wand**. Ein Walmdach ist damit keine
+neue Erfindung, sondern ein **Zusammenfassen** vorhandener Teile.
+
+**Soll (Fixing beim Abschluss):**
+- **Ausloeser:** sobald ein Dach **geschlossen** ist — ein Ring von Schraegen ueber einem
+  **rechteckigen** Grundriss (Wandring darunter), Groesse **>= 3x3**, keine Luecke, kein Loch.
+- **Ergebnis:** die Einzelteile werden zu **einem Walmdach** zusammengefasst: vier gleich geneigte
+  Flaechen (**Dachneigung 35°** wie heute), **First** in der Mitte der laengeren Seite, **Grat** an den
+  Enden, **Ueberstand 0,30 m** ueber die Wand. Optisch dieselbe Schiefer-/Holzart wie die Teile.
+- **Nur Rechtecke und Quadrate.** L-Form, Turm, Rundbau: bleibt bei Einzelteilen (dort gibt es kein
+  sinnvolles Walmdach) — **kein** erzwungenes Ergebnis.
+- **Rueckbau:** Nimmt man ein Wandstueck weg, faellt die Gruppe **automatisch** in Einzelteile zurueck
+  (nichts verschwindet, keine unsichtbare Wand). Alle Teile bleiben im Spielstand einzeln abbildbar.
+- **Koop:** das Fixing rechnet **der Client, der das letzte Teil setzt**, das Ergebnis wird als
+  **Modul-Gruppe** an den Hub gemeldet (T422: Modul = hub-autoritativ, aber **eine** Meldung statt
+  N Einzelteilen).
+- **Kein Gelaendeeingriff, keine neue Ressource, kein neues Rezept** — das Fixing ist **umsonst**.
+
+**Abnahme** `tools/roof_fix_check.gd`:
+- 3x3-Dach schliessen -> **genau 1** Walmdach-Gruppe entsteht, **0** lose Schraegen uebrig; vier
+  Flaechen mit Neigung **35° ±1°**, First in der Mitte (**±0,05 m**), Ueberstand **0,30 m ±0,02**.
+- Blick von unten durchs Dach: **0** Himmelspixel an 20 Messpunkten (kein Loch), von aussen keine
+  Ueberlappung (**0** Pixel Z-Fighting in 10 Aufnahmen).
+- **Rueckbau:** eine Wand entfernen -> Gruppe wird wieder zu **N** Einzelteilen (N = vorher), Dachform
+  bleibt sichtbar, 0 Teile verloren; erneut schliessen -> wieder **1** Gruppe.
+- **Ausnahmen bleiben:** L-Form (5x3 mit Ecke) und Turm (rund, 5x5 ohne Rechteck) erzeugen **0**
+  Gruppen, alles bleibt Einzelteile.
+- Speichern/Laden: Gruppe ueberlebt **3x** Laden, Objektzahl identisch.
+- Koop: zwei Clients bauen dasselbe Dach fertig -> Hub kennt **1** Gruppe, nicht 2.
+- Bildzeit **<= +1 %** (Fixing nur beim Setzen, nicht je Bild), `tools/test.sh` gruen, Gegenprobe 2964
+  rot (dort entsteht nie eine Gruppe).
