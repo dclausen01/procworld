@@ -28639,3 +28639,40 @@ Attrappe der App aus, keine Downloads):
 - Absturz-Attrappe (neue App endet mit Fehler) -> naechster Lauf stellt 2965 wieder her.
 - Windows/Linux: `updater_check` bleibt gruen, Meldung „beim naechsten Start" **nur** dort.
 - `tools/test.sh` gruen, `updater_check.py` gruen, Gegenprobe 2965 rot (dort steht die falsche Zusage).
+
+## T431 — Fischernetz als Netz erkennbar, nicht als blauer Klumpen (12.12.2026)
+
+Dennis (12.12.2026): "**Das Netz ist cool! Aber koennten wir es noch etwas weniger massiv (als
+einzelnen blauen Blob) und mehr als Netzstruktur machen?**"
+
+**Bestand (aus der Quelle):** das geworfene Netz ist eine **durchscheinende Kugel/Halbkugel** in
+`NET_COL = Color(0.45, 0.78, 0.80)` (`scripts/fishing.gd:28`) — von weitem ein **tuerkisblauer Blob**,
+der nichts ueber ein Netz erzaehlt.
+
+**Soll:**
+- **Netzstruktur statt Flaeche:** **8 Speichen** (Radialseile) von der Kante zur Mitte, **3 Ringe**
+  (100 % / 70 % / 40 % des Durchmessers), Seilstaerke **0,03 m**; dazwischen eine **Masche** mit
+  **hoechstens 0,20 Deckkraft** — man sieht das Wasser **durch** das Netz.
+- **Farbe: Tau statt Wasser.** Seile sandbeige (`0.72, 0.66, 0.52`), die Masche nur schwach
+  wasserblau getoent. **Kein** kraeftiges Tuerkis mehr.
+- **Form:** liegt das Netz auf dem Wasser, **haengt die Mitte 0,18 m durch** (Trichter), der Rand
+  liegt auf der Oberflaeche. Beim Einholen schliesst es sich: Durchmesser **1,4 m -> 0,25 m** in
+  **0,6 s**, dabei bleiben Speichen und Ringe sichtbar (kein Zusammenklappen zu einem Punkt).
+- **Gewichte:** **6 kleine Senker** am Rand (Kugeln 0,04 m, dunkel), damit der Rand im Wasser liegt.
+- **Kein Flackern:** die Netzflaeche wird **nicht abgeschattet** (wie heute), damit sie im Wasser nicht
+  schwarz wird; 0 Z-Fighting gegen die Wasseroberflaeche.
+- **Kosten:** ein Netz = **ein** Flaechenteil + Linien, **kein** Mesh-Neuaufbau je Bild.
+
+**Abnahme** `tools/net_look_check.gd` (Kamera 6 m schraeg von oben, ruhiges Wasser, Mittag):
+- **Offenheit:** im Rechteck um das Netz sind **>= 45 %** der Pixel **Wasser/Hintergrund** (durch das
+  Netz sichtbar) — heute ~0 % (Blob).
+- **Keine grosse einfarbige Flaeche:** die groesste zusammenhaengende Flaeche gleicher Farbe **< 4000
+  Pixel** (heute > 20000).
+- **Farbe:** mittlerer Farbton der Netz-Pixel **gelblich-beige** (Farbton 30–60°, Saettigung <= 0,45);
+  **0** Pixel mit Farbton 170–200° und Saettigung > 0,45 (das alte Tuerkis).
+- **Struktur sichtbar:** **>= 8** Speichen und **>= 3** Ringe im Bild nachweisbar (Pixelzeilen-Scan
+  entlang zweier Achsen, je >= 8 bzw. >= 3 Unterbrechungen im erwarteten Abstand ±15 %).
+- **Schliessen:** Durchmesser 1,40 m -> 0,25 m ±0,03 in 0,60 s ±0,10; Speichen sichtbar bis zum Ende.
+- **Durchhang** 0,18 ±0,03 m; Rand auf der Wasseroberflaeche (±0,05 m).
+- **Bildzeit <= +0,5 %**, `tools/item_system_check.sh` bleibt gruen (Netz faengt weiter in 20,0 s),
+  `tools/test.sh` gruen, Gegenprobe 2965 rot (dort Blob > 20.000 Pixel, 0 % Offenheit).
