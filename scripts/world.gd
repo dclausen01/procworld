@@ -886,6 +886,7 @@ var seat: Seat   ## T203
 var water_skin: WaterSkin   ## T191
 var satiety: Satiety        ## T384
 var frost: Frost            ## T401
+var cold_flash: ColdFlash   ## T410
 var cooking: Cooking   ## T352
 var wind_gauge: WindGauge
 var scope: Scope
@@ -1053,7 +1054,10 @@ func _setup_summit() -> void:
 	frost.tod = time_of_day
 	frost.builder = builder
 	frost.satiety = satiety
-	frost.bite_started.connect(func(): _toast("Beissende Kaelte"))
+	frost.bite_started.connect(func(): _toast("Beissende Kaelte - alle %d s ein Viertel Herz" % int(Frost.BITE_S)))
+	cold_flash = ColdFlash.new()   # T410: blauer Rand-Flash
+	add_child(cold_flash)
+	frost.flash_due.connect(cold_flash.fire)
 	add_child(frost)
 	water_skin.bread_eaten.connect(func():
 		if hub != null and hub.online:

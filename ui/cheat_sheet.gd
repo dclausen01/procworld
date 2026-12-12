@@ -68,7 +68,7 @@ const SCREEN := [
 
 ## "match": fester Textteil der Meldung (ohne Platzhalter), "text": was sie bedeutet.
 const MESSAGES := [
-	{"match": "Beissende Kaelte", "text": "Unter -5 Grad gefuehlt geht alle 20 s ein Viertel Herz verloren (nie das letzte). Ans Feuer, unter ein Dach, oder Brot essen."},
+	{"match": "Beissende Kaelte", "text": "Unter -5 Grad gefuehlt geht alle 40 s ein Viertel Herz verloren (nie das letzte), alle 2 Minuten blitzt der Bildrand blau. Ans Feuer, unter ein Dach, oder Brot essen."},
 	{"match": "Ausser Atem", "text": "Die Ausdauer ist aufgebraucht: Shift loslassen, kurz gehen oder stehen bleiben. Wer satt ist, erholt sich schneller."},
 	{"match": "Du bist noch satt", "text": "Bei vollen Herzen lohnt Essen erst wieder, wenn das Brotzeichen oben abgelaufen ist."},
 	{"match": "Die letzte Mahlzeit wirkt noch", "text": "Warte, bis die Heilung durch ist (20 s)."},
@@ -227,6 +227,7 @@ const MESSAGES := [
 
 const TICK_HUD := "Tasten-Hinweise im HUD"
 const TICK_FINDS := "Funde melden"
+const TICK_COLD := "Kaeltewarnung: Flash"
 const TICK_CENTER := "Hinweis in der Mitte"
 const TICK_GFX := "Grafik sparsam (Schatten aus, Sichtweite 60 %, ohne Kantenglaettung, 60 Bilder/s)"
 const GFX_HINT := "Bei Grafikabsturz (Spiel endet ploetzlich): die Datei ProcWorld-OpenGL.bat starten."
@@ -258,6 +259,7 @@ var ui: GameUi
 var _root: Control
 var _hud_check: CheckBox
 var _find_check: CheckBox
+var _cold_check: CheckBox
 var _center_check: CheckBox
 var _gfx_check: CheckBox
 var _scroll: ScrollContainer   ## Seite "Meldungen" (fuer right_edge_x)
@@ -561,6 +563,8 @@ func _build_settings(box: VBoxContainer, fs: int) -> void:
 	_find_check = _tick(box, "TickFinds", TICK_FINDS, "find_banner", fs, "Grosse Schrift in der Mitte, wenn du etwas findest.")
 	_sep(box)
 	_center_check = _tick(box, "TickCenterHint", TICK_CENTER, "center_hint", fs, "Was E beim Angeschauten tut (die Taste wirkt auch ohne Hinweis).")
+	_sep(box)
+	_cold_check = _tick(box, "TickColdFlash", TICK_COLD, "cold_flash", fs, "Blauer Bildrand-Flash alle 2 Minuten bei beissender Kaelte (das Thermometer bleibt).")   # T410
 	_group_head(box, "Grafik", &"gear", fs)
 	_gfx_check = _tick(box, "TickGfxLow", TICK_GFX, "gfx_low", fs, "")   # T235
 	_gfx_check.toggled.connect(func(_on): Graphics.apply(get_tree().get_first_node_in_group(&"pw_world")))
@@ -855,6 +859,7 @@ func set_open(open: bool) -> void:
 		_hud_check.set_pressed_no_signal(PlayerSettings.get_bool("hud_hints"))   # Anzeige angleichen, nichts schreiben
 		_find_check.set_pressed_no_signal(PlayerSettings.get_bool("find_banner"))
 		_center_check.set_pressed_no_signal(PlayerSettings.get_bool("center_hint"))
+		_cold_check.set_pressed_no_signal(PlayerSettings.get_bool("cold_flash"))
 		_gfx_check.set_pressed_no_signal(PlayerSettings.get_bool("gfx_low"))
 		_form_sync()   # T341/T346
 		_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED

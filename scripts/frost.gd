@@ -3,12 +3,13 @@ extends Node
 
 ## T401: Kaeltegrenze. Gefuehlt = Lufttemperatur - 3 * Wind - 2 * nass + Waerme (Feuer 8, Dach 4, Sonne 2, Brot 5, Eintopf 3).
 ## Im HUD steht die GEFUEHLTE Temperatur (Thermometer + Zahl), sobald sie unter +10 liegt, im Wasser oder bei Regen/Schnee; sonst nichts.
-## Unter +5: nur die Farbe der Anzeige. Unter 0: Sprint -20 %, Ausdauer erholt sich halb so schnell. Unter -5: dazu ein Viertel Herz je 20 s,
+## Unter +5: nur die Farbe der Anzeige. Unter 0: Sprint -20 %, Ausdauer erholt sich halb so schnell. Unter -5: dazu ein Viertel Herz je 40 s (T410, vorher 20 s) und alle 2 min ein blauer Rand-Flash,
 ## aber nie das letzte - man friert, stirbt aber nicht daran. Rein lokal (Wetter und Jahreszeit sind im Koop ohnehin gleich).
 ## Die Lufttemperatur ist Seasons.temperature plus der Versatz des Inseltyps (Heimat 0), wie beim Regen/Schnee (Weather.at).
 ## Unabhaengig davon kostet Schwimmen im Winter weiter Herzen (ColdWater, T160).
 
 signal bite_started   ## Eintritt in "beissend" (hoechstens einmal je NOTE_S)
+signal flash_due      ## T410: blauer Rand-Flash faellig (beim Eintritt in "beissend", dann alle FLASH_S, nur dort)
 
 enum { WARM, COOL, COLD, BITING }
 const BELOW_COOL := 5.0
@@ -25,7 +26,8 @@ const STEW_K := 3.0
 const SHOW_BELOW := 10.0   ## ab hier zeigt das HUD die Temperatur (nass: immer)
 const SPRINT_X := 0.8
 const REGEN_X := 0.5
-const BITE_S := 20.0
+const BITE_S := 40.0       ## T410: war 20 s
+const FLASH_S := 120.0     ## T410: Abstand der Flashes in "beissend"
 const EVERY_S := 0.25      ## so oft wird neu gemessen (Dach und Feuer gehen alle Bauteile durch)
 const NOTE_S := 60.0
 
@@ -42,6 +44,7 @@ var shown := false        ## Temperatur im HUD zeigen?
 var _wait := 0.0
 var _bite := 0.0
 var _note := 0.0
+var _flash := 0.0         ## Rest bis zum naechsten Flash (zaehlt nur in "beissend" herunter, bleibt beim Verlassen stehen)
 
 func _init() -> void:
 	name = "Frost"
@@ -104,6 +107,11 @@ func update() -> void:
 func advance(dt: float) -> void:
 	_note = maxf(_note - dt, 0.0)
 	_wait -= dt
+	if stage == BITING:
+		_flash -= dt
+		if _flash <= 0.0:
+			_flash = FLASH_S   # genau einer, auch nach langem Bildschritt
+			flash_due.emit()
 	if _wait <= 0.0:
 		_wait = EVERY_S
 		update()

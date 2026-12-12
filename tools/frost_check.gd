@@ -318,10 +318,10 @@ func _initialize() -> void:
 	for l in w.find_children("*", "Label", true, false):
 		told = told or ((l as Label).is_visible_in_tree() and (l as Label).text.contains("Beissende Kaelte"))
 	Engine.time_scale = 6.0
-	var t1 := await game_s(40.0, func(): return w.vitals.quarters < full)
-	check("-5,5 Grad \"beissend\": Meldung, erstes Viertel nach 20 s (+-2)", fr.stage == 3 and told and absf(t1 - 20.0) <= 2.0 and w.vitals.quarters == full - 1, "%.1f s, Viertel %d, Meldung %s" % [t1, w.vitals.quarters, str(told)])
-	var t2 := await game_s(40.0, func(): return w.vitals.quarters < full - 1)
-	check("... das zweite nach weiteren 20 s (nichts waechst dazwischen nach)", absf(t2 - 20.0) <= 2.0 and w.vitals.quarters == full - 2, "%.1f s, Viertel %d" % [t2, w.vitals.quarters])
+	var t1 := await game_s(60.0, func(): return w.vitals.quarters < full)
+	check("-5,5 Grad \"beissend\": Meldung, erstes Viertel nach 40 s (+-2, T410: vorher 20 s)", fr.stage == 3 and told and absf(t1 - 40.0) <= 2.0 and w.vitals.quarters == full - 1, "%.1f s, Viertel %d, Meldung %s" % [t1, w.vitals.quarters, str(told)])
+	var t2 := await game_s(60.0, func(): return w.vitals.quarters < full - 1)
+	check("... das zweite nach weiteren 40 s (nichts waechst dazwischen nach)", absf(t2 - 40.0) <= 2.0 and w.vitals.quarters == full - 2, "%.1f s, Viertel %d" % [t2, w.vitals.quarters])
 	Engine.time_scale = 1.0
 
 	# ---- Kein Tod: 20 Minuten
