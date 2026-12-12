@@ -27890,3 +27890,70 @@ Reine Pruefaufgabe zu T403: `tools/poi_kinds_check.gd` bekommt drei Zeilen —
 **Wrack <= 1 je Insel**, **Signalstein <= 2 je Insel**, **Fischerhuette <= 25 m ueber Wasser /
 Einsiedlerhuette >= 200 m vom Meer** (Stichprobe 50 je Typ). Gegenprobe: kuenstlich zwei Wracks auf
 eine Insel setzen → rot. Kein Spielcode, nur Pruefung; `tools/test.sh` gruen.
+
+## T410 — Kaelte deutlicher zeigen, Schaden langsamer (12.12.2026)
+
+Dennis (12.12.2026): "**Die Kaeltewarnung ist auch noch nicht deutlich genug - vielleicht ein wenig
+blauer Flash alle paar Minuten? Auch bitte die Zeit verdoppeln, in der ein Viertel Herz abgezogen
+wird.**"
+
+**Bestand (T401):** Ab -5 °C gefuehlter Temperatur geht alle **20 s** ein Viertel Herz ab; sichtbar
+ist nur das Thermometer (Farbe) und eine Meldung beim Stufenwechsel. Im Spiel faellt das nicht auf —
+Dennis hat den Schaden bemerkt, ohne die Warnung zu sehen.
+
+**Soll:**
+- **Blauer Flash alle 2 Minuten**, solange man in der Stufe **beissend** ist: ein kurzer Rand-
+  Schleier (Bildschirmrand, **0,35 s**, Blau mit **Alpha 0,35**, weich nach innen auslaufend),
+  danach 2 Minuten Ruhe. Kein Blinken im Sekundentakt, kein Vollbild-Tint.
+- **Verdoppelte Zeit:** **1/4 Herz je 40 s** statt 20 s (bei -5 °C und kaelter), Stopp weiter bei
+  **1/4 Herz**.
+- **Zusaetzlich lesbar:** das Thermometer pulsiert beim Stufenwechsel einmal kurz (0,4 s), und die
+  Meldung nennt die Folge („Beissende Kaelte - alle 40 s ein Viertel Herz").
+- **Nicht in der Stufe kalt:** dort kein Flash (nur Verlangsamung).
+- **Barrierefrei/Option:** Flash abschaltbar ueber die Optionen („Kaeltewarnung: Flash an/aus"),
+  Standard **an**; bei aus bleibt das Thermometer.
+- Kein neues Soundsystem.
+
+**Abnahme** `tools/cold_warning_check.gd`:
+- Flash: in 6 Minuten „beissend" **3 Flashes** (+-0), jeder **0,30-0,40 s**, Randpixel blau
+  (Farbton 200-240 Grad), **>= 3000** Pixel im Randbereich, Bildmitte unveraendert (**<= 1 %**).
+- Ruhe: zwischen zwei Flashes **>= 100 s**, kein Dauerflackern (0 Pixel in den 30 s dazwischen).
+- Schaden: in „beissend" **1/4 Herz je 40 s +-2 s** (vorher 20 s); Stopp bei **1/4 Herz** auch nach
+  10 Minuten.
+- Stufe kalt: **0** Flashes in 6 Minuten, kein Herzverlust.
+- Option aus: **0** Flashes, Thermometer bleibt sichtbar.
+- `tools/test.sh` gruen, `frost_check` bleibt gruen, Bildzeit **<= +1 %**, Gegenprobe am Stand 2960 rot.
+
+## T411 — Kleidung: Kaeltegrenze von -5 auf -10 Grad (12.12.2026)
+
+Dennis: "**Wir brauchen jetzt auch Kleidungsproduktion - damit die Grenze von -5 auf -10 Grad
+verschoben wird.**"
+
+**Soll — drei Kleidungsstuecke, herstellbar an der Werkbank, je mit Waermewert:**
+1. **Wollmantel** (Rezept: **4 Faser + 2 Leder** -> 1 Mantel): **+3 K** gefuehlt. Leder kommt aus
+   Fellen (neu: Kreaturen lassen **1 Fell** fallen, Wolf/Hirsch; Rezept **Fell -> Leder 1**).
+2. **Fellmuetze** (**2 Fell + 1 Faser**): **+2 K**.
+3. **Wollhandschuhe** (**2 Faser + 1 Fell**): **+1 K**.
+- **Getragen** wird ueber einen **Kleidungsplatz** (Taste `K` oeffnet „Kleidung": drei Plaetze,
+  Anziehen/Ausziehen mit `E`), **nicht** ueber das Inventar. Angezogen zaehlt die Waerme **sofort** in
+  die gefuehlte Temperatur (T401) — damit verschiebt sich die Grenze des Schadens von **-5 auf -10 °C**
+  (alle drei Teile: 6 K), einzelne Teile entsprechend weniger.
+- **Anzeige:** angezogene Teile erscheinen **am Spieler** (Mantel als Farbton/Ueberwurf, Muetze als
+  Aufsatz); im HUD aendert sich nur die Zahl am Thermometer (kein neues Symbol).
+- **Koop:** Kleidung ist **lokal** (jeder sieht seine eigene), Mitspieler sehen den Mantel ueber die
+  vorhandene Darstellung (Farbton), kein Hub-Thema.
+- **Spielstand:** angezogene Teile werden gespeichert (drei Felder), Laden stellt sie her.
+
+**Abnahme** `tools/clothing_check.gd`:
+- Herstellung: drei Rezepte an der Werkbank, Kosten exakt (Rezeptpruefung), je 1 Stueck herstellbar;
+  ohne Leder/Fell nicht herstellbar (Meldung nennt den fehlenden Stoff).
+- Wirkung: gefuehlt **+3 / +2 / +1 K** je Teil (+-0,3), alle drei zusammen **+6 K**; Stufe „beissend"
+  beginnt damit erst bei **-10 °C** (Messung: -5,5 °C gefuehlt ohne Kleidung = Schaden, mit allen drei
+  = kein Schaden).
+- Felle: Wolf und Hirsch lassen **1 Fell** fallen (je 5 Kreaturen gezaehlt), Fuchs/Reh nach Vorgabe;
+  Fell -> Leder 1 an der Werkbank.
+- Anziehen: `K` oeffnet das Fenster, `E` zieht an/aus, Teil am Spieler sichtbar (>= 200 Pixel
+  Unterschied im Bild), HUD-Zahl aendert sich entsprechend.
+- Spielstand: nach Neustart gleiche Teile angezogen (Feldvergleich).
+- `tools/test.sh` gruen, `frost_check` und `cold_warning_check` bleiben gruen, Bildzeit **<= +2 %**,
+  Gegenprobe am Stand 2960 rot.
