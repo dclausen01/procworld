@@ -28608,12 +28608,22 @@ naechsten Start **nichts**.
    `ProcWorld.app.old`, kopiert `ProcWorld.app.new` nach `ProcWorld.app`, startet sie neu. Die App bietet
    im Update-Fenster den Knopf **„Beenden und ersetzen"**, startet das Skript (`OS.shell_open`) und
    beendet sich. Beim naechsten Start laeuft die neue Version.
-3. **Sicherheit:** das Skript prueft die **SHA256** der geladenen Datei gegen `latest.json`, bevor es
+3. **Quarantaene wegnehmen** (Dennis: "**Kann die .command dann auch `xattr -dr com.apple.quarantine`
+   ausfuehren? Ich finde das mit dem ‚Trotzdem oeffnen' wirklich nicht schlimm!**" — ja, genau so):
+   das Skript ruft nach dem Ersetzen
+   `xattr -dr com.apple.quarantine <Ziel-App>` **und** `xattr -d com.apple.quarantine "$0"` auf, damit
+   weder die neue App noch das Skript beim naechsten Mal fragen. **Kein sudo noetig:** auf Dennis' Mac
+   ist `/Applications` fuer sein Konto schreibbar (am 12.12.2026 geprueft: `touch` erfolgreich,
+   macOS 27.2.1). Nur wenn ein anderes Ziel nicht schreibbar ist, fragt das Skript per
+   `osascript … with administrator privileges` — nie stillschweigend `sudo`.
+   Hinweis: Ladt die **App selbst** das Paket, setzt Godot keine Quarantaene — die Frage erscheint dann
+   gar nicht. Sie erscheint nur bei einem **von Hand geladenen** ZIP; genau dafuer ist der Aufruf da.
+4. **Sicherheit:** das Skript prueft die **SHA256** der geladenen Datei gegen `latest.json`, bevor es
    etwas ersetzt; stimmt sie nicht, bricht es ab und laesst alles, wie es war. Es loescht nie den
    Spielstand (`app_userdata`), nur Programmdateien.
-4. **Wiederherstellung:** bleibt die neue App beim Start haengen (Absturz innerhalb 20 s), stellt das
+5. **Wiederherstellung:** bleibt die neue App beim Start haengen (Absturz innerhalb 20 s), stellt das
    Skript beim naechsten Lauf die `.old` wieder her und meldet das.
-5. **Windows/Linux unveraendert** — dort laeuft der Starter bereits.
+6. **Windows/Linux unveraendert** — dort laeuft der Starter bereits.
 
 **Abnahme** `tools/updater_mac_check.sh` (fuehrt den echten Ablauf in einem Temp-Ordner mit einer
 Attrappe der App aus, keine Downloads):
@@ -28621,7 +28631,11 @@ Attrappe der App aus, keine Downloads):
   (Textpruefung, >= 1 Treffer je Zustand).
 - Ersetzen: App 2965 mit `.new` (2966-Attrappe) -> nach dem Skript heisst die Programmdatei 2966,
   `ProcWorld.app.old` liegt daneben, Spielstand-Datei **unveraendert** (Hash).
-- Checksumme falsch -> **nichts** ersetzt (Programm 2965, keine `.old`), Meldung nennt den Grund.
+- Checksumme falsch -> **nichts** ersetzt, **0** xattr-Aufrufe gegen die App (Protokoll), Meldung nennt
+  den Grund.
+- Quarantaene: Attrappen-App mit `xattr -w com.apple.quarantine` markiert -> nach dem Skript liefert
+  `xattr -p com.apple.quarantine <App>` „No such xattr" und `xattr -p com.apple.quarantine` auf dem
+  Skript ebenfalls; **0** Passwortabfragen (kein `osascript`-Aufruf im Protokoll).
 - Absturz-Attrappe (neue App endet mit Fehler) -> naechster Lauf stellt 2965 wieder her.
 - Windows/Linux: `updater_check` bleibt gruen, Meldung „beim naechsten Start" **nur** dort.
 - `tools/test.sh` gruen, `updater_check.py` gruen, Gegenprobe 2965 rot (dort steht die falsche Zusage).
