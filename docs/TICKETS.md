@@ -28556,3 +28556,34 @@ lassen. (Repariert am 12.12.2026: neu exportiert, Hub neu gestartet, `MODULES-CH
 - Nachtlauf meldet rot innerhalb einer Runde, wenn ein Modul fehlt (Testmodul aus der Kopie entfernt).
 - `deploy_hub.sh` bei rotem Check: Hub laeuft **weiter** (PID vorher == nachher).
 - `tools/test.sh` gruen.
+
+## T429 — Muehlen animiert: Fluegelrad und Wasserrad drehen (12.12.2026, VORSCHLAG)
+
+Dennis (12.12.2026): "**Sind die Muehlen animiert, wenn sie laufen?**"
+
+**Befund:** Nein. Windmuehle und Wassermuehle sind **stehende Quader** (`data/recipes.gd:562/594`,
+`scripts/farm.gd` rechnet nur den Ertrag). Sie mahlen laut Meldung, aber man **sieht** es nicht — ein
+Gebaeude, das arbeitet und stillsteht, sieht aus wie ein Gebaeude, das kaputt ist.
+
+**Soll:**
+- **Windmuehle:** vier **Fluegel** an einem Rad (Durchmesser **3,6 m**) drehen sich mit dem **Wind**:
+  Wind 0,10 -> **0,05 U/s**, Wind 0,50 -> **0,25 U/s**, Wind 0,90 -> **0,45 U/s** (linear, gekappt).
+  Bei Flaute steht das Rad; nach dem Anlaufen beschleunigt es in **1,5 s** auf die Drehzahl, beim
+  Abflauen in **3 s** herunter (kein Ruck).
+- **Wassermuehle:** **Rad** (Durchmesser **2,2 m**, unterhalb der Achse im Wasser) dreht mit der
+  Fliessgeschwindigkeit: stehendes Wasser -> **0**, Fluss -> **0,20 U/s**, Winter (Eis) -> **0**.
+- **Stillstand ist ehrlich:** läuft die Mühle nicht (zu wenig Wind, kein Fluss, Winter), steht das Rad
+  **wirklich** — keine Dauerbewegung als Dekoration.
+- **Kein Sync:** die Drehung ist **client-only** (T422), der Winkel wird **nicht** gespeichert (nach dem
+  Laden startet er bei 0 und dreht sofort).
+- **Klang optional** (nicht Teil der Abnahme): leises Klappern im Umkreis von 6 m, wenn das Rad dreht.
+
+**Abnahme** `tools/mill_anim_check.gd`:
+- Windmuehle bei Wind **0,50**: mindestens **6** Fluegelstellungen in 4 s (Winkel je Bild gemessen,
+  Umlaute **0,25 ± 0,03 U/s**); bei Wind **0,10**: **0,05 ± 0,02 U/s**.
+- Flaute (Wind 0): Rad steht, **0** Winkeländerung über 5 s; geht der Wind auf 0,5, dreht es innerhalb
+  von **2 s** an.
+- Wassermuehle am Fluss **0,20 ± 0,04 U/s**, ohne Fluss (Wassermuehle dort nicht baubar, Test setzt sie
+  gewaltsam) **0**; im Winter mit Eis **0**.
+- Bildzeit **<= +1 %** (Drehung nur am Pivot-Knoten, kein Mesh-Neuaufbau), `tools/test.sh` gruen,
+  Gegenprobe 2964 rot (dort steht alles still).
