@@ -63,14 +63,12 @@ func setup(p: Node3D, cam: Camera3D, f: HeightField, inv: Inventory, h: HandTool
 func _mat(col: Color, alpha := 1.0, emit := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(col.r, col.g, col.b, alpha)
-	m.roughness = 0.9
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # billig: kein Licht, keine Schatten je Pixel
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	if alpha < 1.0:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	if emit > 0.0:
-		m.emission_enabled = true
-		m.emission = col
-		m.emission_energy_multiplier = emit
+		m.albedo_color = Color(minf(col.r * (1.0 + emit * 0.5), 1.0), minf(col.g * (1.0 + emit * 0.5), 1.0), minf(col.b * (1.0 + emit * 0.5), 1.0), alpha)   # ungeschattet: Leuchten als hellere Farbe
 	return m
 
 func _build() -> void:
@@ -78,7 +76,7 @@ func _build() -> void:
 	cyl.top_radius = 1.0
 	cyl.bottom_radius = 1.0
 	cyl.height = 0.03
-	cyl.radial_segments = 24
+	cyl.radial_segments = 16
 	_net = MeshInstance3D.new()
 	_net.name = "Net"
 	_net.mesh = cyl
@@ -111,8 +109,8 @@ func _build() -> void:
 		var tor := TorusMesh.new()
 		tor.inner_radius = 0.88
 		tor.outer_radius = 1.0
-		tor.rings = 24
-		tor.ring_segments = 6
+		tor.rings = 20
+		tor.ring_segments = 3
 		var r := MeshInstance3D.new()
 		r.name = "Ring%d" % i
 		r.mesh = tor
@@ -271,9 +269,20 @@ var _ring_t := INF
 func _splash() -> void:
 	_ring_t = 0.0
 
+const SLOW_HZ := 15.0   # Warten und Ringe nur mit 15 Hz fortschreiben (Schwimmer 1 Hz, 2 px - reicht), Wurf/Einholen jedes Bild
+var _acc := 0.0
+
 func _process(delta: float) -> void:
-	advance(delta)
-	_ring_anim(delta)
+	if state == S.IDLE and _ring_t == INF:
+		return
+	_acc += delta
+	var fast := state == S.CAST or state == S.HAUL or state == S.FLOP
+	if not fast and _acc < 1.0 / SLOW_HZ:
+		return
+	var d := _acc
+	_acc = 0.0
+	advance(d)
+	_ring_anim(d)
 
 ## Ring-Spritzer: drei Ringe, versetzt um 0,15 s, wachsen in 0,9 s von 0,3 auf 1,9 m und blenden aus.
 func _ring_anim(delta: float) -> void:
