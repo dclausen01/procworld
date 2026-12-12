@@ -1283,26 +1283,27 @@ func add_stamina(s: Stamina) -> void:
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bar)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	bar.offset_left = _hearts.offset_left
-	bar.offset_right = _hearts.offset_right
-	bar.offset_top = 45.0
-	bar.offset_bottom = 51.0
+	# T409: Leiste in die Luecke zwischen Thermometer und Herzen - dort ueberdeckt sie im Koop nichts.
+	bar.offset_left = -172.0
+	bar.offset_right = -108.0
+	bar.offset_top = 24.0
+	bar.offset_bottom = 32.0
 	# T402: Beschriftung "Ausdauer" links neben dem Balken, gleiche Sichtbarkeit wie die Leiste.
 	var cap := Label.new()
 	cap.name = "StaminaLabel"
 	cap.text = "Ausdauer"
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cap.add_theme_font_size_override("font_size", 13)
+	cap.add_theme_font_size_override("font_size", 11)
 	cap.add_theme_color_override("font_color", Color(0.93, 0.95, 0.92, 0.85))
 	cap.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.6))
 	cap.add_theme_constant_override("shadow_offset_x", 1)
 	cap.add_theme_constant_override("shadow_offset_y", 1)
 	add_child(cap)
 	cap.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	cap.offset_left = _hearts.offset_left - 86.0
-	cap.offset_right = _hearts.offset_left - 6.0
-	cap.offset_top = 42.0
-	cap.offset_bottom = 58.0
+	cap.offset_left = -172.0
+	cap.offset_right = -108.0
+	cap.offset_top = 5.0
+	cap.offset_bottom = 19.0
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cap.visible = false
@@ -1360,7 +1361,7 @@ class StaminaBar extends Control:
 	var caption: Label   ## T402: "Ausdauer" links neben dem Balken, gleiche Sichtbarkeit
 
 	func _width() -> float:
-		return vitals.max_hearts * 34.0 - 8.0
+		return minf(vitals.max_hearts * 34.0 - 8.0, size.x - 8.0)   # T409: in der Luecke schmaler als die Herzen
 
 	func _process(_delta: float) -> void:
 		var v := roundi(_width() * 2.0 * stamina.value / Stamina.MAX) if stamina != null and stamina.visible() else -1

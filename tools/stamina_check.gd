@@ -417,10 +417,13 @@ func _initialize() -> void:
 		var run := await bar_pixels()
 		var hearts: Rect2 = root.get_final_transform() * (w.ui.get_node("Hearts") as Control).get_global_rect()
 		var box: Rect2i = run[1]
-		var under: bool = box.position.y >= hearts.end.y - 1.0 and box.position.x >= hearts.position.x - 1.0 and box.end.x <= hearts.end.x + 1.0
+		# T409: Die Leiste sitzt jetzt in der Luecke zwischen Thermometer und Herzen, nicht mehr darunter.
+		var under: bool = box.end.x <= hearts.position.x + 1.0 and box.position.y >= hearts.position.y - 12.0 and box.end.y <= hearts.end.y + 1.0
 		var inside := Rect2i(Vector2i.ZERO, res).encloses(box)
-		check("HUD %dx%d: voll 0, beim Sprinten > 40 Punkte, unter den Herzen, im Fenster" % [res.x, res.y], full[0] == 0 and run[0] > 40 and under and inside, "voll %d, Sprint %d, Balken %s, Herzen bis y %.0f" % [full[0], run[0], str(box), hearts.end.y])
+		check("HUD %dx%d: voll 0, beim Sprinten > 40 Punkte, links neben den Herzen (T409), im Fenster" % [res.x, res.y], full[0] == 0 and run[0] > 40 and under and inside, "voll %d, Sprint %d, Balken %s, Herzen bis y %.0f" % [full[0], run[0], str(box), hearts.end.y])
 		# T402: Beschriftung "Ausdauer" links neben dem Balken - im Bild gemessen, nicht am Knoten.
+		var bar_node: Control = w.ui.get_node("Stamina")
+		var bar_ctrl: Rect2i = Rect2i((root.get_final_transform() * bar_node.get_global_rect()))
 		var cap: Label = w.ui.get_node("StaminaLabel")
 		var cap_rect: Rect2i = Rect2i((root.get_final_transform() * cap.get_global_rect()).grow(2.0)).intersection(Rect2i(Vector2i.ZERO, res))
 		var cap_px := 0
@@ -435,7 +438,18 @@ func _initialize() -> void:
 				var b := without.get_pixel(x, y)
 				if absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > 0.15:
 					cap_px += 1
-		check("HUD %dx%d: Beschriftung 'Ausdauer' sichtbar (>= 60 Pixel) und links vom Balken" % [res.x, res.y], cap_px >= 60 and cap_rect.end.x <= box.position.x + 1 and Rect2i(Vector2i.ZERO, res).encloses(cap_rect), "%d Pixel, Beschriftung %s, Balken ab x %d" % [cap_px, str(cap_rect), box.position.x])
+		check("HUD %dx%d: Beschriftung 'Ausdauer' sichtbar (>= 60 Pixel) und ueber dem Balken (gleiche Spalte)" % [res.x, res.y], cap_px >= 60 and cap_rect.position.x >= bar_ctrl.position.x - 2 and cap_rect.end.x <= bar_ctrl.end.x + 2 and cap_rect.end.y <= bar_ctrl.position.y + 1 and Rect2i(Vector2i.ZERO, res).encloses(cap_rect), "%d Pixel, Beschriftung %s, Balken ab x %d" % [cap_px, str(cap_rect), box.position.x])
+		# T409: im Koop darf die Leiste nichts anderes ueberdecken (Temperatur, Herzen, Ressourcenleiste).
+		var others := {"Frost": w.ui.get_node_or_null("Frost"), "Hearts": w.ui.get_node("Hearts"), "Ressourcen": w.ui.get_node_or_null("Resources")}
+		var hits := []
+		for nm in others:
+			var nd: Control = others[nm]
+			if nd == null or not nd.visible:
+				continue
+			var rr: Rect2i = Rect2i((root.get_final_transform() * nd.get_global_rect()).grow(-1.0))
+			if rr.intersects(box) or rr.intersects(cap_rect):
+				hits.append(nm)
+		check("HUD %dx%d: Leiste und Beschriftung ueberdecken weder Temperatur, Herzen noch Ressourcen" % [res.x, res.y], hits.is_empty(), "Ueberdeckung: %s" % str(hits))
 		root.disable_3d = false
 		(await shot()).save_png("res://docs/bilder/t400/t400_%d.png" % res.x)
 		root.disable_3d = true
