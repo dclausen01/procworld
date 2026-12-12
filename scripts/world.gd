@@ -1292,8 +1292,11 @@ func _apply_terrain_clip() -> void:
 	m.set_shader_parameter("clip_bounds", Vector4(bounds.position.x, bounds.position.y, bounds.end.x, bounds.end.y))
 	m.set_shader_parameter("clip_count", n)
 
+var objects := WorldObjects.new()   ## T421: Weltobjekt-Register (spiegelt Ruinen, Orte, Fundstellen, Module, Kreaturen)
+
 func _process(delta: float) -> void:
 	_poll_finds(delta)   # T156
+	objects.poll(self, delta)   # T421: alle 0,5 s Signatur pruefen, nur bei Aenderung neu spiegeln
 	_inflow_t -= delta
 	if _inflow_t <= 0.0 and lakes_node != null:   # T365
 		_inflow_t = 0.5
