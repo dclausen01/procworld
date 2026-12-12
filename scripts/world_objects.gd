@@ -62,13 +62,32 @@ func spawn(kind: StringName, seg: String, pos: Vector3, state := {}, key := "") 
 	var st: Dictionary = (spec.get("defaults", {}) as Dictionary).duplicate(true)
 	st.merge(state, true)
 	objects[id] = {"id": id, "kind": kind, "seg": seg, "pos": pos, "state": st, "owner": spec.get("owner", "client"), "persist": bool(spec.get("persist", false)), "dirty": false}
-	if _pending.has(id):   # gespeicherter Zustand wartete auf dieses Objekt
-		(objects[id]["state"] as Dictionary).merge((_pending[id] as Dictionary).get("state", {}), true)
-		objects[id]["dirty"] = true
-		_pending.erase(id)
+	if _pending.has(id) and not spec.has("ref"):   # gespeicherter Zustand wartete auf dieses Objekt
+		_apply_pending(id)
 	_by_kind.get_or_add(kind, {})[id] = true
 	_grid.get_or_add(_cell(pos), []).append(id)
 	return id
+
+## Wie spawn, aber der State ist der uebergebene Dictionary SELBST (keine Kopie): eine Kreatur hat genau einen Datensatz, ihr System arbeitet darauf.
+func spawn_ref(kind: StringName, seg: String, pos: Vector3, state: Dictionary, key: String) -> StringName:
+	var id := spawn(kind, seg, pos, {}, key)
+	if id == &"":
+		return id
+	objects[id]["state"] = state
+	_apply_pending(id)
+	return id
+
+func _apply_pending(id: StringName) -> void:
+	if not _pending.has(id):
+		return
+	var o: Dictionary = objects[id]
+	var sc: GDScript = (kinds[o["kind"]] as Dictionary).get("script")
+	if sc != null and sc.has_method("load_state"):
+		sc.call("load_state", o, (_pending[id] as Dictionary).get("state", {}))
+	else:
+		(o["state"] as Dictionary).merge((_pending[id] as Dictionary).get("state", {}), true)
+	o["dirty"] = true
+	_pending.erase(id)
 
 func _cell(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x / CELL), floori(p.z / CELL))
@@ -146,6 +165,10 @@ func at(pos: Vector3, radius: float, kind: StringName = &"") -> Array:
 func to_save_kind(kind: StringName) -> Array:
 	return to_save().filter(func(e): return e["kind"] == str(kind))
 
+func to_save_kinds(list: Array) -> Array:
+	var names := list.map(func(k): return str(k))
+	return to_save().filter(func(e): return names.has(e["kind"]))
+
 func clear(kind: StringName = &"", seg := "") -> void:
 	for id in objects.keys():
 		var o: Dictionary = objects[id]
@@ -164,8 +187,14 @@ func to_save() -> Array:
 		if bool((kinds[o["kind"]] as Dictionary).get("sparse", false)) and not o["dirty"]:
 			continue   # Arten mit `sparse`: nur geaenderte Objekte speichern (Rest ergibt sich aus dem Seed)
 		var p: Vector3 = o["pos"]
+		var st: Dictionary = o["state"]
+		var sc: GDScript = (kinds[o["kind"]] as Dictionary).get("script")
+		if sc != null and sc.has_method("save_state"):
+			st = sc.call("save_state", o)   # Art entscheidet, was gespeichert wird (leer = nichts zu speichern)
+			if st.is_empty():
+				continue
 		out.append({"id": str(id), "kind": str(o["kind"]), "seg": o["seg"], "pos": [snappedf(p.x, 0.001), snappedf(p.y, 0.001), snappedf(p.z, 0.001)],
-			"state": JSON.parse_string(JSON.stringify(o["state"])), "owner": o["owner"]})
+			"state": JSON.parse_string(JSON.stringify(st)), "owner": o["owner"]})
 	var pend := _pending.keys()
 	pend.sort()
 	for id in pend:
@@ -183,7 +212,8 @@ func from_save(data: Array) -> int:
 		if bool((kinds[kind] as Dictionary).get("merge", false)):
 			# Arten, deren Objekte aus dem Seed entstehen: gespeicherter Zustand wird aufgelegt (oder wartet, bis das Objekt gesetzt wird)
 			if objects.has(id):
-				set_state(id, e.get("state", {}))
+				_pending[id] = e
+				_apply_pending(id)
 			else:
 				_pending[id] = e
 			n += 1

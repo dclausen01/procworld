@@ -95,7 +95,7 @@ func _on_crossed(_from: Vector2i, _to: Vector2i) -> void:
 
 func _on_hit(i: int, killed: bool, _pos: Vector3) -> void:
 	if killed and i >= 0 and i < world.creatures.list.size():
-		add("sieg:%s" % world.creatures.list[i]["kind"])
+		add("sieg:%s" % Creatures.kind_of(world.creatures.list[i]))
 
 func _process(_delta: float) -> void:
 	if world == null or world.player == null:

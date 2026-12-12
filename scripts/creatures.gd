@@ -357,6 +357,7 @@ func assign_variants(seed_v: int, start: Vector2) -> Dictionary:
 		cr["var"] = v
 		cr["isle"] = isle   # T306: Praegung des Segments
 		cr["hp"] = max_hp(cr)
+		cr["hp0"] = cr["hp"]   # T433: Vollleben dieser Kreatur (Register speichert nur Abweichungen)
 		if not count.has(zone):
 			count[zone] = {"A": 0, "B": 0, "C": 0, "D": 0}
 		count[zone][VARIANTS[v]["name"]] += 1
@@ -2617,7 +2618,26 @@ func apply_form_style() -> void:
 	for kind in _mms:
 		((_mms[kind] as MultiMeshInstance3D).multimesh as MultiMesh).mesh = _kind_mesh(kind)
 
+var objects: WorldObjects   ## T433: Weltobjekt-Register (die Welt setzt es vor der Erzeugung)
+var seg_key := "0_0"
+
+## Jede Kreatur der Liste als Objekt `creature` ins Register (State = derselbe Dictionary). Schluessel aus Art, Heimat und Zaehler (stabil bei gleichem Seed).
+func register_all() -> void:
+	if objects == null:
+		return
+	objects.clear(&"creature", seg_key)
+	var seen := {}
+	for cr in list:
+		var h: Vector3 = cr["home"]
+		var base := "%s_%d_%d" % [kind_of(cr), roundi(h.x), roundi(h.z)]
+		var n: int = int(seen.get(base, 0))
+		seen[base] = n + 1
+		if not cr.has("hp0"):
+			cr["hp0"] = float(cr["hp"])
+		objects.spawn_ref(&"creature", seg_key, h, cr, "%s_%d" % [base, n])
+
 func _rebuild() -> void:
+	register_all()
 	for k in _mms:
 		(_mms[k] as Node).queue_free()
 	_mms.clear()
