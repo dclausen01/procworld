@@ -28037,3 +28037,35 @@ und dann gehoert die Bewegung dazu (sie ist der Unterschied zwischen "Item benut
 **Abnahme (Ergaenzung zu T412):** drei Bildphasen messbar — Netz in der Hand, im Flug (Flaeche waechst
 >= 3x), auf dem Wasser (>= 400 Pixel Netzflaeche, Spritzer >= 200); Einholen verkleinert die Flaeche
 wieder (>= 3x kleiner) und der Fang erscheint im Inventar; ohne Fang 0 Items. Bildzeit <= +2 %.
+
+## T413 — Ausdauer-Leiste: dicker, tiefer, Schrift auf Hoehe des Thermometers (12.12.2026)
+
+Dennis (12.12.2026): "**Die Ausdaueranzeige ist jetzt super, der Balken darf aber etwas mehr Pixel Hoehe
+(Dicke) haben - und insgesamt etwas tiefer. Die Oberkante der Schrift ‚Ausdauer' sollte buendig mit der
+Oberkante des Temperaturfelds sein. Das ist aber nicht eilig, kannst Du nach hinten packen.**"
+
+**Bestand (T409):** Leiste in der Luecke zwischen Thermometer und Herzen, **8 px** hoch
+(`offset_top 24`, `offset_bottom 32`), Beschriftung darueber bei `offset_top 5` — ihre Oberkante liegt
+also **hoeher** als das Thermometerfeld (`offset_top 12`).
+
+**Soll (nur Zahlen, kein Umbau):**
+- **Dicke:** Leiste **11 px** hoch statt 8 (Toleranz 1 px) — deutlicher lesbar.
+- **Tiefer:** Oberkante der Leiste bei **y 32** statt 24, Unterkante **43** — sie sitzt damit auf
+  Hoehe der unteren Herzenhaelfte, ohne sie zu beruehren.
+- **Schrift buendig:** Oberkante der Beschriftung "Ausdauer" **genau auf der Oberkante des
+  Thermometerfelds** (± 1 px). Da das Thermometer bei y 12 beginnt, rueckt die Schrift auf 12 — und
+  bleibt **ueber** der Leiste (Abstand >= 2 px).
+- **Ueberdeckung bleibt null:** weiterhin kein Kontakt mit Thermometer, Herzen oder Ressourcenleiste
+  (T409-Zeile bleibt gruen).
+- **Alle Fenstergroessen** gleich: 1280x720, 1024x768, 640x480.
+
+**Abnahme** `tools/stamina_check.gd` (drei Zeilen ergaenzt, bestehende bleiben):
+- Leiste **11 px +-1** hoch, Oberkante **32 +-1**, Unterkante **43 +-1** (gemessen im Bild, nicht am
+  Knoten).
+- Schrift-Oberkante = Thermometer-Oberkante **+-1 px**; Abstand Schrift-Unterkante zu Leisten-Oberkante
+  **>= 2 px**.
+- Ueberdeckungszeile (T409) unveraendert gruen, Schriftpixel **>= 60**.
+- `tools/test.sh` gruen, Bildzeit **<= +1 %**, Gegenprobe am Stand 2964 rot (dort 8 px und Schrift
+  hoeher als das Thermometer).
+
+**Nicht eilig — bewusst hinter T411/T404 einsortiert.**

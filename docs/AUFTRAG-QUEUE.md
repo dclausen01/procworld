@@ -39,6 +39,9 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 5 | Laubbäume | schwebende Kronen, kahle Äste, zu dunkles Grün | Ticketnummer in TICKETS.md prüfen |
 | 6 | T396 | Feuer-Optik (Glutkern, Farbverlauf, Funken) | **nur wenn Dennis es freigibt** — Vorschlag |
 
+
+| 9 | T413 | Ausdauer-Leiste dicker (11 px), tiefer, Schrift bündig mit Thermometer | bewusst zuletzt |
+
 ## Abgenommen und ausgeliefert (nicht neu bauen)
 
 T375 Kartenmeer (2944) · T376 Autopilot (2945) · T379 Pause-Menü (2946) · T393 weather_check (2947) ·
