@@ -28105,3 +28105,38 @@ schwimmend heran.
   kein Wegdriften (x/z-Aenderung **<= 0,1 m**).
 - Auslegen aus dem Wasser: **verweigert** mit Meldung (unveraendert T173).
 - `tools/test.sh` gruen, Bildzeit **<= +1 %**, Gegenprobe am Stand 2964 rot (0 Angebote im Wasser).
+
+## T415 — Von Anfang an eine Karte, der Aussichtsturm deckt die Heimatinsel auf (12.12.2026)
+
+Dennis (12.12.2026): "**Keine Karte zu haben von Anfang an, ist wirklich sehr schwierig. Koennten wir da
+was machen? Vielleicht, dass die Karte, die man beim Aussichtsturm bekommt, die gesamte Karte der
+Heimatinsel aufdeckt, aber man von Anfang an eine Karte hat?**"
+
+**Bestand:** `ExploreMap` deckt Zellen nur im Umkreis des Spielers auf (`REVEAL_R`); `render` zeichnet
+ausschliesslich aufgedeckte Zellen. Beim Start ist die Karte deshalb **leer** — man sieht nicht einmal,
+wo Land und Meer sind, und der Aussichtsturm (T159/T187) gibt bisher nur einen kleinen Umkreis.
+
+**Vorschlag (so umsetzen, wenn Dennis zustimmt):**
+1. **Grundkarte ab Start:** Die Karte zeigt von Anfang an **die Kuestenlinie der Heimatinsel** (aus
+   `_build_coast`, vorhanden) als **duenne Linie** auf ruhiger Wasserflaeche, dazu den Startpunkt.
+   **Kein** Gelaende, **keine** POIs, **keine** Namen, andere Segmente bleiben leer. Damit weiss man
+   immer, wo Land ist und wo man herkam — ohne die Erkundung zu verschenken.
+2. **Aussichtsturm = grosse Belohnung:** einmal benutzt, deckt er **die gesamte Heimatinsel** auf —
+   volles Gelaende, alle POIs, Namen, Wege. **Dauerhaft** (im Spielstand). Andere Segmente bleiben
+   unberuehrt; die deckt man weiter zu Fuss oder per Boot auf.
+3. **Anzeige:** Die Grundkarte ist sichtbar **geraaster/heller** als aufgedecktes Gelaende, damit der
+   Unterschied erkennbar bleibt; ein Hinweis unter der Karte: "Kueste bekannt — Gelaende noch nicht
+   erkundet" bzw. nach dem Turm "Heimatinsel vollstaendig aufgedeckt".
+4. **Kein Nachteil fuer alte Spielstaende:** wer schon aufgedeckt hat, behaelt seinen Stand; die
+   Grundkarte kommt einfach dazu.
+
+**Abnahme** `tools/map_start_check.gd`:
+- Neue Welt: Karte zeigt **>= 90 %** der Kuestenzellen der Heimatinsel als Linie (heute 0), **0** POI-
+  Symbole, **0** Gelaendeflaeche, Startpunkt markiert; Nachbarsegmente **0** aufgedeckt.
+- Nach dem Aussichtsturm: **100 %** der Heimatinsel aufgedeckt (Zellzaehlung), POIs sichtbar (>= 1 je
+  vorhandenem Typ), Namen sichtbar; Nachbarsegmente weiter **0**.
+- Dauerhaft: nach Neustart aus dem Spielstand bleibt die Heimatinsel vollstaendig aufgedeckt.
+- Alte Spielstaende: laden ohne Absturz, Aufdeckung bleibt mindestens so gross wie vorher.
+- Hinweiszeile im Bild lesbar (>= 100 Schriftpixel), beide Zustaende.
+- `tools/test.sh` gruen, `world_map_check`/`map_players_check` bleiben gruen, Bildzeit **<= +2 %**,
+  Gegenprobe am Stand 2964 rot (dort leere Karte).
