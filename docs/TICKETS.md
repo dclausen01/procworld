@@ -28265,8 +28265,12 @@ Dennis (12.12.2026): "**… Tierzucht … sehr wertvoll.**"
 - **Futter:** gezaehmte Tiere fressen **1 Korn je 2 Spieltage** aus dem Trog (neu: Trog-Modul,
   2 Holz); ohne Futter nach **4 Spieltagen** geben sie nichts mehr (kein Tod — sie werden mager,
   sichtbar duenner).
-- **Schlachten** (nur gezaehmte, mit Axt): **2 Fleisch** (neu, bratbar) + **1 Fell** (T411) bzw.
-  **1 Wolle** beim Schaf.
+- **Kein Schlachten** (Entscheidung Dennis, 12.12.2026: „Ich bin uebrigens dagegen, Tiere zu
+  schlachten — das wuerde ich gerne rausnehmen"). Gezaehmte Tiere werden **nicht** getoetet und geben
+  **kein Fleisch und kein Fell**. Ertrag ist ausschliesslich **Ei, Milch, Wolle**; die Wolle wird
+  **geschoren** (`E` am Schaf, danach 1 Spieltag ohne Wolle), das Tier bleibt.
+  Fleisch und Fell kommen weiterhin nur aus der **Jagd** (WILD, nicht gezaeumt) — wer Leder fuer
+  Kleidung braucht (T411), jagt Hirsch oder Wolf, statt sein Gehege zu leeren.
 - **Kein Pathfinding-Wunder:** Tiere laufen im Gehege zufaellig, bleiben hinter Zaeunen, kein
   Durchlaufen von Waenden.
 
@@ -28277,7 +28281,8 @@ Dennis (12.12.2026): "**… Tierzucht … sehr wertvoll.**"
   Tier, danach 0 Zuwachs.
 - Futter: ohne Trog/Futter nach **4 Spieltagen** **0** Ertrag und sichtbar duenner (Bildunterschied
   **>= 150 Pixel**); mit Futter weiter **1 je Tag**.
-- Schlachten: **2 Fleisch + 1 Fell**, Tier weg, Gehege leer; Wolle beim Schaf.
+- Kein Schlachten: nach 6 Spieltagen mit Ernten sind **alle drei Tiere noch da** (Zaehlung), das
+  Gehege ist **nicht** leer; Wolle wird geschoren (1 je Spieltag, Tier bleibt), Milch und Ei ebenso.
 - Koop: Tierbestand **hub-autoritativ**, zwei Spieler sammeln nicht doppelt (Zaehlung).
 - `tools/test.sh` gruen, Bildzeit **<= +3 %**, Gegenprobe 2964 rot.
 
