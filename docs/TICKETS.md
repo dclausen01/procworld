@@ -28172,3 +28172,51 @@ Fensterbreite** (im Screenshot ~1000 px). Rechts bleiben dadurch nur drei schmal
 - Kein Text beruehrt den Panelrand (0 Pixel), Panel bleibt vollstaendig im Fenster (drei Groessen).
 - `tools/test.sh` gruen, `cheat_sheet_check` unveraendert, Bildzeit **<= +1 %**, Gegenprobe am
   Stand 2964 rot (dort ~1000 px linke Spalte).
+
+## T417 — Fluesse natuerlicher: Schlangenlinien, mehr Abfluesse, Quellen im Hochgebirge (12.12.2026)
+
+Dennis (12.12.2026): "**Koennen Fluesse (bei starken Neigungen) ohne zu grossen Aufwand in
+Schlangenlinien den Berg hinunter laufen? … evtl. duerfte die Erforderlichkeit, wann aus einem See ein
+Fluss entsteht, reduziert werden - es koennten mehr Seen Abfluesse haben. … Aus dem Hochgebirge
+koennten aus Quellen kleine Wasserfaelle kommen, die dann in einen See als Fluss fliessen (oder direkt
+fallen).**"
+
+**Bestand (T380/T381):** Fluesse entstehen aus **See-Ueberlaeufen** (`LakeMap.overflows`), laufen den
+**steilsten Abstieg** talwaerts und enden in Wasser; je Segment hoechstens 1,5 km, Sohle 0,35–0,8 m,
+Breite 2–4 m. Sie sind **gerade** und es gibt nur wenige (Ueberlauf erst ab 2,5 m/40° bzw. 4 m/25°).
+
+**Drei Teile, alle nur fuer neue Welten (Gelaendeeingriff — bestehende Spielstaende bleiben):**
+
+**A. Schlangenlinien (Maander):**
+- Der Flussverlauf bekommt eine **seitliche Schwingung**: Amplitude **A = 1,5–3,0 m**, Wellenlaenge
+  **40–80 m**, beides mit der Steilheit skaliert (flach = weiter, steil = enger).
+- **Harte Randbedingung: der Fluss bleibt bergab.** Jeder Schritt muss **tiefer** liegen als der
+  vorige (Toleranz 0,05 m), und das Ende muss weiter in Wasser muenden. Keine Schlingen, kein
+  Ruecklauf, keine Selbstueberschneidung (Mindestabstand zweier Flussarme **>= 3 m**).
+- Sohle und Breite unveraendert (0,35–0,8 m / 2–4 m), Boeschung <= 45°.
+
+**B. Mehr Seen mit Abfluss:**
+- Ueberlauf-Schwelle senken: **ab 1,2 m Absturz UND 20° Neigung** (bisher 2,5 m/40° oder 4 m/25°).
+- **Deckel bleibt:** hoechstens **2 Fluesse je See** und **1,5 km** Laenge je Segment; kein Fluss aus
+  einem See, der schon zwei hat.
+- Erwartung: **+60 %** Seen mit Abfluss gegenueber 2964 (Messung, nicht Wunsch).
+
+**C. Quellen im Hochgebirge:**
+- **Quelle** an Haengen **>= 150 m** ueber dem Meer, **1 je 4 km²** alpine Flaeche, sichtbar als
+  kleiner Felsaustritt mit Wasser.
+- Aus der Quelle: **kleiner Wasserfall 3–8 m** (bestehende Wasserfall-Optik, Gischt unten) und daraus
+  ein **Bach** (Breite 1,5–2,5 m), der in einen See oder ins Meer **muendet**; ohne See in **<= 400 m**
+  endet der Bach in einem **kleinen Tümpel** (Radius 2–3 m, trinkbar).
+- Quellen **gefrieren im Winter** (Eisflaeche wie T178), Wasser laeuft darunter weiter (nicht sichtbar).
+
+**Abnahme** `tools/river_meander_check.gd` + Ergaenzung `tools/river_check.sh`:
+- **A:** Verlauf ist **krumm** (Kruemmungsmass: mindestens **2 Richtungswechsel je 200 m**), dabei
+  **streng bergab** (0 Verstoesse gegen "tiefer als vorher"), Mindestabstand zweier Arme **>= 3 m**
+  (Stichprobe 20 Stellen), Muendung weiter in Wasser (Sprung <= 0,05 m).
+- **B:** Seen mit Abfluss **>= 1,6x** gegenueber 2964 (drei Seeds), nie mehr als **2** je See, Laenge
+  je Segment **<= 1,5 km**; kleine Welt unveraendert spielbar (0 Abstuerze).
+- **C:** Quellen: **>= 1 je 4 km²** ueber 150 m, **0** unter 100 m; Fallhoehe **3–8 m**; Bach muendet
+  in Wasser oder Tuempel **<= 400 m**; im Winter Eis **>= 90 %** der Bachflaeche; Wassertiefe im Bach
+  **>= 0,15 m** (waten moeglich).
+- **Bildzeit <= +5 %**, `export_for_hub` **<= 400 ms**, `tools/test.sh` gruen, `river_check` bleibt
+  gruen, Gegenprobe am Stand 2964 rot (dort gerade Fluesse, keine Quellen).
