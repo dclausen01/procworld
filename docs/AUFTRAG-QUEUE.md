@@ -44,7 +44,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 21 | T322 | Inselquests mit Belohnung | aus dem Plan |
 | 22 | T366 / T367 / T368 | Klettern über 45° · eigene Kartenmarkierungen · Nachtlager am Feuer | aus dem Plan |
 | 23 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
-| — | T426 | Wege und Landmarken (gegen die Leere) | **Vorschlag, nicht beauftragt** |
+| 24 | T426 | Wege **sparsam**, Landmarken, Kleinkram (auch Nutzloses; altes Lagerfeuer → 2 Schießpulver) | genehmigt, hinten |
 
 ## Abgenommen und ausgeliefert (nicht neu bauen)
 

@@ -28452,7 +28452,7 @@ wasser`.
   kein Bossverhalten).
 - Bildzeit **<= +1 %**, `export_for_hub` **<= 400 ms**, Gegenprobe 2964 rot (dort keine Tabelle).
 
-## T426 — Wege und Landmarken: die Welt fuehrt (12.12.2026, VORSCHLAG — nicht beauftragt)
+## T426 — Wege, Landmarken und Kleinkram: die Welt fuehrt (12.12.2026, genehmigt, hinten)
 
 Dennis (12.12.2026): "**10 km-Welten wirken immer noch relativ leer … nur mal so als
 Bauchgefuehl-Bericht.**"
@@ -28462,12 +28462,21 @@ Ruinen 1 je 0,8 km² (gedeckelt 16), Fundstellen 1 je 1,2 km² (gedeckelt 12). B
 rund **45 markierte Punkte** — dazwischen nur Baeume und Gras, Sichtweite im Wald 20 m.
 
 **Vorschlag (Dichte allein macht nur voller, Wege machen bewohnt):**
-- **Wege:** Orte derselben Insel werden durch **Pfade** verbunden (abgetretener Boden, 1–1,5 m breit),
-  die dem Gelaende folgen und Fluesse an Furten queren. Jeder Ort hat **>= 1** Weganschluss.
+- **Wege — sparsam** (Dennis: "**Wege sollten wir sparsam nutzen, aber ja, es darf welche geben**"):
+  **Pfade** (abgetretener Boden, 1–1,5 m breit) verbinden **nur Orte, die zusammengehoeren** —
+  hoechstens **die Haelfte** der Orte einer Insel bekommt einen Anschluss, mindestens **1 km** Abstand
+  zwischen zwei Pfaden; kein Wegenetz ueber die ganze Insel. Einzelne Orte bleiben **absichtlich** ohne
+  Weg (man findet sie durch Suchen, nicht durch Folgen).
 - **Landmarken aus der Ferne:** Rauchsaeule bei bewohnter Huette (aus **>= 150 m** sichtbar), Turm und
   Signalstein ebenso; ein Ort soll **vor** der Sichtweite erkennbar sein.
-- **Kleinkram am Wegrand:** Findlinge, Steinhaufen (Wegweiser), alte Feuerstellen, Baumstuempfe —
-  **1 je 0,15 km²**, je 3–6 Stueck gruppiert an Wegen.
+- **Kleinkram am Wegrand** (Dennis: "**gerne mehr kleine, nette (und evtl. auch nutzlose) Dinge
+  zwischendrin — evtl. nimmt man einfach mal an einem alten Lagerfeuer 2 Saeckchen Schiesspulver
+  mit**"): Findlinge, Steinhaufen (Wegweiser), Baumstuempfe, Vogelnester (Feder), alte Lagerfeuer,
+  verlassene Rastplaetze, Tonscherben, ein umgestuerzter Karren — **1 je 0,15 km²**, je 3–6 Stueck
+  gruppiert. **Ein Teil davon ist nutzlos** (Schoenheit, Neugier) und **ein Teil gibt etwas her**:
+  altes Lagerfeuer -> **2 Schiesspulver** (einmalig, nie nachfuellend), Vogelnest -> **1 Feder**,
+  Rastplatz -> **1 Brot oder 1 Wasser**. Jedes Kleinteil **einmal** aufsammelbar, danach bleibt die
+  Form stehen (kein Nachwachsen, kein Nachschub).
 - **Fundstellen dichter:** 1 je 0,6 km² statt 1 je 1,2 km² (Deckel 12 -> 20).
 - **Keine neuen Gelaendeeingaenge** ausser Wegen (nur neue Welten).
 
