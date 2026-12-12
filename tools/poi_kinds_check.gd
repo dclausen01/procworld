@@ -314,7 +314,10 @@ func stand_at(w: Node, r: Vector3) -> void:
 	await physics_frame
 
 func stock(w: Node) -> Dictionary:
-	return w.inventory.items.duplicate()
+	var d: Dictionary = w.inventory.items.duplicate()
+	for tid in w.hand.owned:   # T412: Werkzeuge (Fischernetz) liegen im Handplatz, zaehlen hier aber als Gut
+		d[tid] = 1
+	return d
 
 func delta(a: Dictionary, b: Dictionary) -> Dictionary:
 	var out := {}
@@ -450,11 +453,11 @@ func world_part() -> void:
 	# --- Rezepte
 	for k: StringName in [&"fiber", &"wood"]:
 		w.inventory.items[k] = 20
-	w.inventory.items[&"fishnet"] = 0
+	w.hand.owned.erase(&"fishnet")   # T412: das Netz ist ein Werkzeug (Handplatz), das Rezept steht dort
 	w.inventory.items[&"rope"] = 0
-	w.water_skin.craft(&"fishnet")
+	w.hand.craft(&"fishnet")
 	w.water_skin.craft(&"rope")
-	check("Rezepte: Fischernetz = 3 Faser + 1 Holz, Tau = 2 Faser", w.inventory.count(&"fishnet") == 1 and w.inventory.count(&"rope") == 1 and w.inventory.count(&"fiber") == 15 and w.inventory.count(&"wood") == 19, "Netz %d, Tau %d, Faser %d, Holz %d" % [w.inventory.count(&"fishnet"), w.inventory.count(&"rope"), w.inventory.count(&"fiber"), w.inventory.count(&"wood")])
+	check("Rezepte: Fischernetz = 3 Faser + 1 Holz (im Handplatz), Tau = 2 Faser", w.hand.owned.has(&"fishnet") and w.inventory.count(&"fishnet") == 0 and w.inventory.count(&"rope") == 1 and w.inventory.count(&"fiber") == 15 and w.inventory.count(&"wood") == 19, "Netz %d, Tau %d, Faser %d, Holz %d" % [int(w.hand.owned.has(&"fishnet")), w.inventory.count(&"rope"), w.inventory.count(&"fiber"), w.inventory.count(&"wood")])
 	# --- Signalfeuer nur im Dunkeln (Knoten; das Bild misst der Teil bild)
 	var sg: Dictionary = (by[&"signal"] as Array)[0]
 	var fire: Dictionary = w.pois._fires[sg["id"]]

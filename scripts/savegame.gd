@@ -347,6 +347,11 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 		for id in hd.get("owned", []):
 			if HandTool.TOOLS.has(StringName(id)):
 				hand.owned[StringName(id)] = true
+		for tid: StringName in inv.items.keys():   # T412: Werkzeug im Inventar (Fischernetz aus aelteren Staenden) gehoert in den Handplatz
+			if Items.goes_to_hand(tid) and HandTool.TOOLS.has(tid):
+				if int(inv.items[tid]) > 0:
+					hand.owned[tid] = true
+				inv.items.erase(tid)
 		hand.select(StringName(hd.get("current", "")) if hand.owned.has(StringName(hd.get("current", ""))) else &"")
 	var into := "%d_%d" % [int(d.get("segment", [0, 0])[0]), int(d.get("segment", [0, 0])[1])]   # T213: Segment, das hier geladen wird
 	var pieces := builder.heal(pieces_of(d["builder"]["pieces"]), into)   # T209: alte Spielstaende heilen

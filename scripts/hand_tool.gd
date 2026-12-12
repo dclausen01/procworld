@@ -20,13 +20,15 @@ const TOOLS := {
 	&"climbing": {"name": "Kletterausruestung", "cost": {&"stone": 3, &"fiber": 4, &"wood": 1}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "carry": true},
 	## T149: Schild. Getragen (kein Handplatz); mit der rechten Maustaste gehalten, steht es vor dem Koerper (blockt nur den Kegel von vorn).
 	&"shield": {"name": "Schild", "cost": {&"wood": 3, &"fiber": 1}, "unlock": {"art": &"start"}, "carry": true},
+	## T412: Fischernetz als Werkzeug im Handplatz (Pilotfall des Gegenstands-Systems): Q waehlt es, am Wasser LMB wirft es aus (Fishing).
+	&"fishnet": {"name": "Fischernetz", "cost": {&"fiber": 3, &"wood": 1}, "unlock": {"art": &"start"}},
 	&"lantern": {"name": "Handlaterne", "cost": {&"wood": 2, &"fiber": 1, &"wax": 1}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "carry": true},   ## T62: kein eigenes Rezept, Kosten/Freischaltung kommen vom Bau-Rezept `torch` (data/recipes.gd)
 }
-const ORDER: Array[StringName] = [&"axe", &"torch", &"bow"]
-const PANEL_ORDER: Array[StringName] = [&"axe", &"bow", &"shield", &"lantern", &"climbing"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
+const ORDER: Array[StringName] = [&"axe", &"torch", &"bow", &"fishnet"]
+const PANEL_ORDER: Array[StringName] = [&"axe", &"bow", &"fishnet", &"shield", &"lantern", &"climbing"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
 const DAMAGE := {&"axe": 2, &"torch": 1}   ## T61: Schaden je Hieb (Kreatur: 6 Trefferpunkte)
 const SWING_S := 0.4                 ## Dauer eines Hiebs
-const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5, &"bow": 0.3}   ## groesster Ausschlag (rad) um die Querachse
+const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5, &"bow": 0.3, &"fishnet": 0.3}   ## groesster Ausschlag (rad) um die Querachse
 const HARVEST_BARE_S := 1.2          ## Ernten ohne Werkzeug (und mit der Fackel in der Hand)
 const HARVEST_AXE_S := {&"wood": 0.4, &"stone": 0.9, &"fiber": 0.6}   ## mit Axt je Art
 const TORCH_ENERGY := 1.4
@@ -83,6 +85,15 @@ var _lantern_light: OmniLight3D
 var shield_up := false
 var _shield: Node3D
 var bow: Bow   ## T152: von der Welt gesetzt
+var fishing   ## T412: Fishing (untypisiert: Skript-Abhaengigkeit), von der Welt gesetzt
+
+## T412: Werkzeug aus dem Inventar-Weg (Rezept, Fund) in den Handplatz legen; ein zweites derselben Art gibt es nicht (Stapel 1).
+func grant(id: StringName, _n: int = 1) -> int:
+	if not TOOLS.has(id) or owned.has(id):
+		return 0
+	owned[id] = true
+	changed.emit()
+	return 1
 
 func setup(inv: Inventory, b: Builder, cam: Camera3D) -> void:
 	inventory = inv
@@ -299,6 +310,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and player != null and player.get("sitting_on") != null and int(player.sitting_on) >= 0:
 		return   # T203: im Sitzen kein Schlag, kein Bogen, kein Schild
+	if current == &"fishnet" and fishing != null and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and not (builder != null and builder.active) and not shield_up and (force_captured or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
+			fishing.press()   # T412: auswerfen / einholen
+			get_viewport().set_input_as_handled()
+		return
 	if current == &"bow" and bow != null and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if not event.pressed:
 			if bow.release():   # T152: Loslassen schiesst
@@ -437,6 +453,14 @@ func _build_models() -> void:
 	_models[&"torch"] = torch
 	# T152: Bogen: gebogener Stab (Teile entlang eines Kreisbogens gedreht). T164: Bogenruecken zum Ziel (-Z), die Enden biegen zum Schuetzen (+Z);
 	# die Sehne spannt gerade zwischen den Nocken (zwei Haelften, gespannt ein V mit der Mitte zum Schuetzen), der Pfeil liegt auf der Sehnenmitte.
+	# T412: Fischernetz in der Hand: zusammengelegtes Netz (Buendel aus Teal-Platten) an einem Holzgriff
+	var netm := Node3D.new()
+	netm.name = "NetModel"
+	_box(netm, Vector3(0, -0.05, 0), Vector3(0.05, 0.42, 0.05), Color(0.50, 0.34, 0.18))
+	for k in 4:
+		_box(netm, Vector3(0.0, 0.17 + 0.035 * k, 0.0), Vector3(0.30 - 0.03 * k, 0.04, 0.26 - 0.03 * k), Color(0.45, 0.78, 0.80).darkened(0.08 * k))
+	_pivot.add_child(netm)
+	_models[&"fishnet"] = netm
 	var bowm := Node3D.new()
 	bowm.name = "BowModel"
 	var wood := Color(0.50, 0.33, 0.18)
@@ -489,7 +513,7 @@ func _build_models() -> void:
 
 func _apply() -> void:
 	for id in _models:
-		(_models[id] as Node3D).visible = id == current
+		(_models[id] as Node3D).visible = id == current and not (id == &"fishnet" and fishing != null and not fishing.in_hand())
 	if _flame_light != null:
 		var lit := current == &"torch" and not swimming_now   # T81: im Wasser brennt die Fackel nicht
 		_flame_light.light_energy = TORCH_ENERGY * _night if lit else 0.0
@@ -524,6 +548,8 @@ func _update_string(bm: Node3D, dfrac: float) -> void:
 func _pose() -> void:
 	if _pivot == null:
 		return
+	if _models.has(&"fishnet"):   # T412: waehrend Wurf, Warten und Einholen ist das Netz nicht in der Hand
+		(_models[&"fishnet"] as Node3D).visible = current == &"fishnet" and (fishing == null or fishing.in_hand())
 	_pivot.position = REST_POS + Vector3(0.0, -STOW_DROP * smoothstep(0.0, 1.0, _stow_phase), 0.0)
 	_pivot.scale = Vector3.ONE * 0.75
 	_pivot.rotation = REST_ROT + Vector3(-swing_angle(), 0.0, 0.0)

@@ -39,7 +39,6 @@ const RECIPES := [
 	{"id": &"flax", "name": "Flachs roesten", "cost": {&"fiber": 3, &"water": 1}, "out": {&"retted_flax": 2}},
 	{"id": &"gunpowder", "name": "Schiesspulver mischen", "cost": {&"sulfur": 1, &"coal": 1}, "out": {&"gunpowder": 1}},   # T353: nur Zuender (Lagerfeuer)
 	{"id": &"pot", "name": "Topf formen", "cost": {&"clay": 2, &"stone": 1}, "out": {&"pot": 1}},   # T353/T373: aus dem Gepaeck aufs Feuer stellen
-	{"id": &"fishnet", "name": "Fischernetz knuepfen", "cost": {&"fiber": 3, &"wood": 1}, "out": {&"fishnet": 1}},   # T403: auch als Fund in der Fischerhuette
 	{"id": &"rope", "name": "Tau drehen", "cost": {&"fiber": 2}, "out": {&"rope": 1}},   # T403: auch als Fund im Wrack
 ]
 

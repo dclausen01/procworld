@@ -11,6 +11,8 @@ const BASE_CAP := 60
 const CAPPED: Array[StringName] = [&"wood", &"stone", &"fiber"]
 var base_cap := -1
 var cap_bonus := 0
+## T412: Werkzeuge (Items.Kat.WERKZEUG) liegen nie im Inventar: add() reicht sie an den Handplatz weiter (HandTool.grant, von der Welt gesetzt). Ohne Senke bleibt es beim alten Weg.
+var tool_sink: Callable = Callable()
 
 ## T91: Bestand aus Spielstaenden vor dem Limit (z. B. Holz 93) -> je Material mindestens dieser Bestand als Kapazitaet.
 var legacy_cap := {}
@@ -38,6 +40,8 @@ func count(material: StringName) -> int:
 
 ## Legt `amount` hinein, hoechstens bis zum Limit; gibt die aufgenommene Menge zurueck. Bestand ueber dem Limit (Kiste abgerissen, Spielstand) bleibt.
 func add(material: StringName, amount: int) -> int:
+	if tool_sink.is_valid() and Items.goes_to_hand(material):
+		return int(tool_sink.call(material, amount))
 	var n := maxi(amount, 0)
 	if capacity() >= 0 and material in CAPPED:
 		n = clampi(capacity_for(material) - count(material), 0, n)
