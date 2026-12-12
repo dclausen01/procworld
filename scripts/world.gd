@@ -359,6 +359,7 @@ func _spawn_player() -> void:
 		finds.restore(pending_save.get("announced", []))   # T156: Gemeldetes bleibt gemeldet
 		pois.restore_places(pending_save.get("orte", {}) as Dictionary)   # T403: alter Spielstand (vor T421) - wandert ins Register
 		objects.from_save(pending_save.get("objekte", []) as Array)   # T421: Zustand der Orte aus dem Register
+		creatures._sync()   # T433: geladene tote Kreaturen sofort im Bild
 		pois._refresh_goods()
 		if wildgrain != null:
 			wildgrain.restore(pending_save.get("wildkorn", {}) as Dictionary)   # T407
@@ -391,6 +392,8 @@ func _make_creatures() -> void:
 	add_child(creatures)
 	creatures.setup(terrain, vegetation, builder, ruins, vitals)
 	creatures.player = player
+	creatures.objects = objects   # T433
+	creatures.seg_key = segments.cur_key()
 	creatures.generate(seg_seed)
 	creatures.generate_runners(seg_seed, terrain.find_spawn())   # T150: Steinlaeufer an Felshaengen
 	creatures.generate_guards(seg_seed)   # T151: Ruinenwaechter an den Fundstellen (nicht an der Tutorial-Ruine)
@@ -516,6 +519,7 @@ func segment_unload() -> void:
 	if pois.ruin_material != null and not _seg_keep_mats.has(pois.ruin_material):
 		_seg_keep_mats.append(pois.ruin_material)
 	_lap("materialien")
+	objects.clear(&"creature", creatures.seg_key)   # T433
 	builder.cancel_move()
 	builder.restore([] as Array[Dictionary], builder._next_uid)
 	boats.restore([], boats.carried)
@@ -668,6 +672,9 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 		creatures.builder = builder
 		creatures.vitals = vitals
 		creatures.player = player
+		creatures.objects = objects   # T433: im Vorbau ohne Register erzeugt - jetzt eintragen
+		creatures.seg_key = segments.cur_key()
+		creatures.register_all()
 		add_child(creatures)
 	else:
 		_make_creatures()
@@ -1426,7 +1433,7 @@ func save_dict() -> Dictionary:
 	if vitals != null:
 		d["heal"] = vitals.to_dict()   # T191: laufender Eintopf (Wasser, Leder, Lehm, Roestflachs, Eintopf stehen im Inventar)
 	d["gegner_alt"] = gegner_alt   # T358
-	d["objekte"] = objects.to_save_kind(&"place")   # T421: Orte (Register); der alte Schluessel "orte" entfaellt
+	d["objekte"] = objects.to_save_kinds([&"place", &"creature"])   # T421/T433: Orte und verletzte/tote Kreaturen (Register); der alte Schluessel "orte" entfaellt
 	d["wildkorn"] = wildgrain.state() if wildgrain != null else {}   # T407
 	if knowledge != null:
 		d["wissen"] = knowledge.to_list()   # T382
