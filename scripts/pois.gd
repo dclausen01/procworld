@@ -55,8 +55,7 @@ func glider_entries() -> Array:
 	return gl
 var _relic_nodes := {}     ## Ruinen-ID -> Node3D (nur Ruinen mit Fundstueck)
 ## T403: Vorraete der neuen Orte (Places). Genommen wird je Spieler lokal: "seg:id" -> true (einmalige Gueter) und "seg:id" -> Spieltag (nachwachsende Gueter).
-var places_got := {}
-var places_regrow := {}
+var objects: WorldObjects   ## T421: Weltobjekt-Register - der Zustand der Orte (got/regrow) lebt dort, nicht mehr in eigenen Listen
 var tod: TimeOfDay          ## T403: Spieltag fuer das Nachwachsen (die Welt setzt ihn); null = Tag 0
 var dark := 0.0             ## T403: Dunkelheit 0..1 (die Welt setzt sie): Signalstein-Feuer leuchtet erst im Dunkeln
 var _goods_nodes := {}      ## Ort-ID -> Node3D (Vorratskorb/Kiste, nur sichtbar solange etwas zu holen ist)
@@ -70,6 +69,9 @@ const POLL_S := 0.5
 func setup(field: HeightField, r: Ruins) -> void:
 	terrain = field
 	ruins = r
+	if objects != null:
+		for s: Dictionary in r.places:   # T421: jeder Ort ist ein Objekt im Register (bleibt mit seinem Zustand, wenn das Segment verlassen wird)
+			objects.ensure(&"place", segment, s["pos"], {"id": s["id"], "pk": s["kind"]}, str(s["id"]))
 	var stone := StandardMaterial3D.new()
 	stone.vertex_color_use_as_albedo = true
 	stone.roughness = 0.95
@@ -255,6 +257,8 @@ func yield_to(pieces: Array) -> void:
 	if ruins == null:
 		return
 	for id in ruins.drop_extras_under(pieces):
+		if objects != null:
+			objects.remove(StringName("place:%s:%s" % [segment, id]))   # T421: der Ort weicht den Modulen, sein Objekt auch
 		discovered_ids.erase(id)
 		var n := get_node_or_null(NodePath(str(id)))
 		if n != null:
@@ -320,14 +324,21 @@ func now_days() -> float:
 func goods_available(id: StringName) -> Array:
 	var out := []
 	var site := _site(id)
-	var key := taken_key(id)
+	var st: Dictionary = _pstate(id)
 	for g: Dictionary in site.get("goods", []):
 		if g.has("regrow"):
-			if not places_regrow.has(key) or now_days() - float(places_regrow[key]) >= float(g["regrow"]):
+			if float(st.get("regrow", -1.0)) < 0.0 or now_days() - float(st["regrow"]) >= float(g["regrow"]):
 				out.append(g)
-		elif not places_got.has(key):
+		elif not st.get("got", false):
 			out.append(g)
 	return out
+
+func _oid(id: StringName) -> StringName:
+	return StringName("place:%s:%s" % [segment, id])
+
+## Zustand des Ortes im Register ({} = kein Objekt)
+func _pstate(id: StringName) -> Dictionary:
+	return objects.get_obj(_oid(id)).get("state", {}) if objects != null else {}
 
 ## Nimmt die Vorraete des naechsten Ortes in Reichweite (Quader der Fundstelle, LOOT_REACH). Gibt die Orts-ID oder &"".
 func try_take_goods(p: Vector3) -> StringName:
@@ -344,12 +355,11 @@ func try_take_goods(p: Vector3) -> StringName:
 	if best == &"":
 		return &""
 	var got := goods_available(best)
-	var key := taken_key(best)
 	for g: Dictionary in got:
 		if g.has("regrow"):
-			places_regrow[key] = now_days()
+			objects.set_state(_oid(best), {"regrow": now_days()})
 		else:
-			places_got[key] = true
+			objects.set_state(_oid(best), {"got": true})
 	_refresh_goods()
 	goods_taken.emit(best, got, _site(best)["relic"])
 	return best
@@ -359,24 +369,28 @@ func _refresh_goods() -> void:
 	for id in _goods_nodes:
 		(_goods_nodes[id] as Node3D).visible = not goods_available(id).is_empty()
 
+## Nur noch eine Sicht aufs Register (Pruefungen): {"got": ["seg:id", ...], "regrow": {"seg:id": Tag}}
 func places_state() -> Dictionary:
 	var got := []
-	for k in places_got:
-		got.append(str(k))
-	got.sort()
 	var rg := {}
-	for k in places_regrow:
-		rg[str(k)] = snappedf(float(places_regrow[k]), 0.001)
+	for e in objects.to_save_kind(&"place"):
+		var key: String = str(e["id"]).trim_prefix("place:")
+		if e["state"].get("got", false):
+			got.append(key)
+		if float(e["state"].get("regrow", -1.0)) >= 0.0:
+			rg[key] = snappedf(float(e["state"]["regrow"]), 0.001)
+	got.sort()
 	return {"got": got, "regrow": rg}
 
+## Alte Spielstaende (vor T421, Schluessel "orte"): in das Register uebernehmen.
 func restore_places(d: Dictionary) -> void:
-	places_got.clear()
-	places_regrow.clear()
+	var legacy := []
 	for k in d.get("got", []):
-		places_got[str(k)] = true
+		legacy.append({"id": "place:%s" % str(k), "kind": "place", "seg": str(k).get_slice(":", 0), "pos": [0, 0, 0], "state": {"got": true}, "owner": "client"})
 	var rg: Dictionary = d.get("regrow", {})
 	for k in rg:
-		places_regrow[str(k)] = float(rg[k])
+		legacy.append({"id": "place:%s" % str(k), "kind": "place", "seg": str(k).get_slice(":", 0), "pos": [0, 0, 0], "state": {"regrow": float(rg[k])}, "owner": "client"})
+	objects.from_save(legacy)
 	_refresh_goods()
 
 func _take(fund: StringName, ruin_id: StringName) -> void:

@@ -23,6 +23,7 @@ var world: Node
 var enabled := true
 var _sig := ""
 var _tick_acc := 0.0
+var _pending := {}      ## id -> gespeicherter Eintrag einer Art mit `merge`, deren Objekt noch nicht gesetzt ist (anderes Segment, noch nicht besucht)
 
 static func register_kind(spec: Dictionary) -> void:
 	kinds[StringName(spec["kind"])] = spec
@@ -60,13 +61,24 @@ func spawn(kind: StringName, seg: String, pos: Vector3, state := {}, key := "") 
 		return &""
 	var st: Dictionary = (spec.get("defaults", {}) as Dictionary).duplicate(true)
 	st.merge(state, true)
-	objects[id] = {"id": id, "kind": kind, "seg": seg, "pos": pos, "state": st, "owner": spec.get("owner", "client"), "persist": bool(spec.get("persist", false))}
+	objects[id] = {"id": id, "kind": kind, "seg": seg, "pos": pos, "state": st, "owner": spec.get("owner", "client"), "persist": bool(spec.get("persist", false)), "dirty": false}
+	if _pending.has(id):   # gespeicherter Zustand wartete auf dieses Objekt
+		(objects[id]["state"] as Dictionary).merge((_pending[id] as Dictionary).get("state", {}), true)
+		objects[id]["dirty"] = true
+		_pending.erase(id)
 	_by_kind.get_or_add(kind, {})[id] = true
 	_grid.get_or_add(_cell(pos), []).append(id)
 	return id
 
 func _cell(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x / CELL), floori(p.z / CELL))
+
+## Setzt das Objekt, wenn es noch nicht da ist (Segment wird wieder betreten); gibt die Kennung.
+func ensure(kind: StringName, seg: String, pos: Vector3, state: Dictionary, key: String) -> StringName:
+	var id := StringName("%s:%s:%s" % [kind, seg, key])
+	if objects.has(id):
+		return id
+	return spawn(kind, seg, pos, state, key)
 
 func get_obj(id: StringName) -> Dictionary:
 	return objects.get(id, {})
@@ -87,6 +99,7 @@ func set_state(id: StringName, st: Dictionary) -> bool:
 	if not objects.has(id):
 		return false
 	(objects[id]["state"] as Dictionary).merge(st, true)
+	objects[id]["dirty"] = true
 	return true
 
 ## Alle Objekte eines Segments (optional nur einer Art; kind &"" = alle Arten).
@@ -129,6 +142,10 @@ func at(pos: Vector3, radius: float, kind: StringName = &"") -> Array:
 					out.append(o)
 	return out
 
+## Zustand einer Art mit `merge`/`sparse` aus einem Spielstand holen: nur die gespeicherten Eintraege dieser Art.
+func to_save_kind(kind: StringName) -> Array:
+	return to_save().filter(func(e): return e["kind"] == str(kind))
+
 func clear(kind: StringName = &"", seg := "") -> void:
 	for id in objects.keys():
 		var o: Dictionary = objects[id]
@@ -144,9 +161,15 @@ func to_save() -> Array:
 		var o: Dictionary = objects[id]
 		if not o["persist"]:
 			continue
+		if bool((kinds[o["kind"]] as Dictionary).get("sparse", false)) and not o["dirty"]:
+			continue   # Arten mit `sparse`: nur geaenderte Objekte speichern (Rest ergibt sich aus dem Seed)
 		var p: Vector3 = o["pos"]
 		out.append({"id": str(id), "kind": str(o["kind"]), "seg": o["seg"], "pos": [snappedf(p.x, 0.001), snappedf(p.y, 0.001), snappedf(p.z, 0.001)],
 			"state": JSON.parse_string(JSON.stringify(o["state"])), "owner": o["owner"]})
+	var pend := _pending.keys()
+	pend.sort()
+	for id in pend:
+		out.append(_pending[id])
 	return out
 
 func from_save(data: Array) -> int:
@@ -157,6 +180,14 @@ func from_save(data: Array) -> int:
 			violations += 1
 			continue
 		var id := StringName(e["id"])
+		if bool((kinds[kind] as Dictionary).get("merge", false)):
+			# Arten, deren Objekte aus dem Seed entstehen: gespeicherter Zustand wird aufgelegt (oder wartet, bis das Objekt gesetzt wird)
+			if objects.has(id):
+				set_state(id, e.get("state", {}))
+			else:
+				_pending[id] = e
+			n += 1
+			continue
 		if objects.has(id):
 			remove(id)
 		var a: Array = e["pos"]

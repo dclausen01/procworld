@@ -1,6 +1,6 @@
 extends SceneTree
 
-## T421: Weltobjekt-Register. Teile (Argument): daten (Register allein, Erweiterbarkeit, Tempo) welt (echte Welt: Zaehlung gegen die Quellsysteme, Speichern/Laden) zeit (Bildzeit, export_for_hub)
+## T421: Weltobjekt-Register. Teile (Argument): orte (Orte nur noch im Register), daten (Register allein, Erweiterbarkeit, Tempo) welt (echte Welt: Zaehlung gegen die Quellsysteme, Speichern/Laden) zeit (Bildzeit, export_for_hub)
 var fails := 0
 const SAVE := "user://t421_check.json"
 
@@ -26,6 +26,8 @@ func _initialize() -> void:
 			daten()
 		"welt":
 			await welt()
+		"orte":
+			await orte()
 		"zeit":
 			await zeit()
 	print("ZUSAMMENFASSUNG ", fails, " Fehler")
@@ -201,6 +203,108 @@ func welt() -> void:
 	w2.queue_free()
 	await frames(10)
 
+func key_e() -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = KEY_E
+	ev.keycode = KEY_E
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+	await frames(2)
+	var up := ev.duplicate()
+	up.pressed = false
+	Input.parse_input_event(up)
+	Input.flush_buffered_events()
+	await frames(4)
+
+func stand_at(w: Node, r: Vector3) -> void:
+	var pl: PlayerController = w.player
+	pl.global_position = Vector3(r.x, w.terrain.height_at(r.x, r.z) + 0.2, r.z)
+	pl.velocity = Vector3.ZERO
+	await frames(3)
+	await physics_frame
+
+func place_of(w: Node, pk: StringName) -> Dictionary:
+	for s: Dictionary in w.ruins.places:
+		if s["kind"] == pk:
+			return s
+	return {}
+
+## Die Orte leben nur noch im Register: Zustand (got/regrow), Speichern/Laden ueber to_save/from_save, kein alter Schluessel "orte" mehr.
+func orte() -> void:
+	var w := await open_world()
+	if w == null:
+		return
+	var reg: WorldObjects = w.objects
+	var n_src: int = w.ruins.places.size()
+	check("Orte je Segment: Register %d = Ruins.places %d (wie vorher, +-0)" % [reg.count(&"place", "0_0"), n_src], reg.count(&"place", "0_0") == n_src and n_src >= 4 and reg.count(&"place") == n_src, "")
+	check("Ort-Objekte tragen id und Ortsart, 0 Verstoesse", reg.integrity() == 0 and reg.violations == 0 and not reg.query("0_0", &"place").any(func(o): return str(o["state"]["pk"]) == ""), "")
+	check("vor jeder Entnahme: nichts zu speichern (sparse), Spielstand ohne Schluessel orte", reg.to_save_kind(&"place").is_empty() and not w.save_dict().has("orte"), str(reg.to_save_kind(&"place").size()))
+	var h := place_of(w, &"hermit")
+	var f := place_of(w, &"fisher")
+	for s in [h, f]:
+		w.pois.poll_discovery(s["pos"])
+		await stand_at(w, s["relic"])
+		await key_e()
+	var hid := StringName("place:0_0:%s" % h["id"])
+	var fid := StringName("place:0_0:%s" % f["id"])
+	var hs: Dictionary = reg.get_obj(hid)["state"]
+	var fs: Dictionary = reg.get_obj(fid)["state"]
+	check("Einsiedlerhuette genommen: Register got=true, nichts mehr zu holen", hs["got"] == true and w.pois.goods_available(h["id"]).is_empty(), str(hs))
+	check("Fischerhuette genommen: Register regrow = Spieltag %.3f (>= 0), got=true (einmaliges Netz)" % float(fs["regrow"]), float(fs["regrow"]) >= 0.0 and fs["got"] == true, str(fs))
+	var saved := reg.to_save_kind(&"place")
+	check("to_save: genau die zwei geaenderten Orte (nicht alle %d)" % n_src, saved.size() == 2, "%d" % saved.size())
+	var sd: Dictionary = w.save_dict()
+	check("Spielstand enthaelt objekte (2 Orte) und keinen alten Schluessel orte", sd.has("objekte") and (sd["objekte"] as Array).size() == 2 and not sd.has("orte"), str(sd.keys().size()))
+	var text_before := JSON.stringify(saved)
+	var regrow_before := float(fs["regrow"])
+	w.save_game(false)
+	root.remove_child(w)
+	w.queue_free()
+	await frames(10)
+	var data := Savegame.read(SAVE)
+	check("Spielstand lesbar", data["ok"], "")
+	var w2 := await open_world(data["data"])
+	if w2 == null:
+		return
+	var reg2: WorldObjects = w2.objects
+	check("Neu laden: Zustand der Orte aus dem Register identisch (Text %d Zeichen)" % text_before.length(), JSON.stringify(reg2.to_save_kind(&"place")) == text_before, "")
+	check("Neu laden: Einsiedlerhuette weiter genommen (kein zweites Mal), Regrow-Tag gleich", w2.pois.goods_available(h["id"]).is_empty() and absf(float(reg2.get_obj(fid)["state"]["regrow"]) - regrow_before) < 0.001, "")
+	var untouched := 0
+	for o in reg2.query("0_0", &"place"):
+		if o["id"] != hid and o["id"] != fid and o["state"]["got"] == false and float(o["state"]["regrow"]) < 0.0:
+			untouched += 1
+	check("Neu laden: die anderen %d Orte unberuehrt" % (n_src - 2), untouched == n_src - 2, "%d" % untouched)
+	# Gegenprobe im Kleinen: Zustand zuruecksetzen -> Vorrat wieder da (die Pruefung kann also rot werden)
+	reg2.set_state(hid, {"got": false})
+	check("Gegenprobe: got=false im Register -> Vorrat wieder verfuegbar", not w2.pois.goods_available(h["id"]).is_empty(), "")
+	# Ort weicht Modulen: Objekt verschwindet mit
+	w2.inventory.items[&"wood"] = 999
+	w2.inventory.items[&"stone"] = 999
+	var site := place_of(w2, &"signal")
+	var placed := -1
+	for off: Vector2 in [Vector2.ZERO, Vector2(2, 0), Vector2(0, 2), Vector2(-2, 0), Vector2(0, -2)]:
+		var q := Vector2(site["pos"].x, site["pos"].z) + off + Vector2(1, 1)
+		placed = w2.builder.place(&"floor", Vector3(q.x, w2.terrain.height_at(q.x, q.y), q.y), 0)
+		if placed >= 0:
+			break
+	w2.pois.yield_to(w2.builder.pieces)
+	check("Ort ueberbaut: Objekt aus dem Register entfernt (%d -> %d)" % [n_src, reg2.count(&"place")], placed >= 0 and reg2.count(&"place") == n_src - 1 and reg2.get_obj(StringName("place:0_0:%s" % site["id"])).is_empty(), "uid %d" % placed)
+	root.remove_child(w2)
+	w2.queue_free()
+	await frames(10)
+	# Alter Spielstand (vor T421, Schluessel orte): wandert ins Register
+	var old := (data["data"] as Dictionary).duplicate(true)
+	old.erase("objekte")
+	old["orte"] = {"got": ["0_0:%s" % h["id"]], "regrow": {"0_0:%s" % f["id"]: 3.25}}
+	var w3 := await open_world(old)
+	if w3 == null:
+		return
+	check("Alter Spielstand (orte): Einsiedlerhuette got, Fischerhuette regrow 3,25 im Register", w3.objects.get_obj(hid)["state"]["got"] == true and absf(float(w3.objects.get_obj(fid)["state"]["regrow"]) - 3.25) < 0.001, "")
+	root.remove_child(w3)
+	w3.queue_free()
+	await frames(10)
+
 func zeit() -> void:
 	var w := await open_world()
 	if w == null:
@@ -221,22 +325,28 @@ func zeit() -> void:
 		reg.sync(w)
 	var ms_sync := (Time.get_ticks_usec() - u0) / 20.0 / 1000.0
 	print("METRIC Register: poll im Bild %.2f us, Signaturpruefung %.1f us (alle 0,5 s), volle Spiegelung %.2f ms (%d Objekte)" % [us_idle, us_sig, ms_sync, reg.count()])
+	# llvmpipe rauscht 1-4 %: 25 abwechselnde Paare, Median der Paardifferenzen (aus/an/aus gemittelt gegen Drift)
+	var diffs := []
 	var offs := []
-	var ons := []
-	for cyc in 9:
-		reg.enabled = true
+	var prev_off := 0.0
+	for cyc in 26:
+		reg.enabled = false
 		var a := Time.get_ticks_usec()
 		await frames(6)
-		ons.append((Time.get_ticks_usec() - a) / 6000.0)
-		reg.enabled = false
+		var off_t := (Time.get_ticks_usec() - a) / 6000.0
+		reg.enabled = true
 		a = Time.get_ticks_usec()
 		await frames(6)
-		offs.append((Time.get_ticks_usec() - a) / 6000.0)
+		var on_t := (Time.get_ticks_usec() - a) / 6000.0
+		offs.append(off_t)
+		if cyc > 0:
+			diffs.append(on_t - (off_t + prev_off) * 0.5)
+		prev_off = off_t
 	reg.enabled = true
 	offs.sort()
-	ons.sort()
-	var d_pct: float = (float(ons[4]) - float(offs[4])) / float(offs[4]) * 100.0
-	check("Bildzeit Register an/aus <= +1 %% (%.0f ms ohne / %.0f ms mit, %+.2f %%)" % [offs[4], ons[4], d_pct], d_pct <= 1.0, "")
+	diffs.sort()
+	var d_pct: float = float(diffs[diffs.size() / 2]) / float(offs[offs.size() / 2]) * 100.0
+	check("Bildzeit Register an/aus <= +1 %% (Median %.0f ms ohne, Paardifferenz %+.1f ms, %+.2f %%)" % [offs[offs.size() / 2], diffs[diffs.size() / 2], d_pct], d_pct <= 1.0, "")
 	var t0 := Time.get_ticks_usec()
 	var ce: Array = w.creatures.export_for_hub()
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
