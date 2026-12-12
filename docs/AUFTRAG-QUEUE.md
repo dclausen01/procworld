@@ -48,6 +48,9 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 | 5a | T415 | Grundkarte ab Start (Küstenlinie), Aussichtsturm deckt die ganze Heimatinsel auf | nach T412 |
 
+
+| 4a | T416 | Tab-Menü: linke Spalte ≤ 460 px, Hinweise umbrechen, Rezeptspalten +25 % | nach T415 |
+
 ## Abgenommen und ausgeliefert (nicht neu bauen)
 
 T375 Kartenmeer (2944) · T376 Autopilot (2945) · T379 Pause-Menü (2946) · T393 weather_check (2947) ·

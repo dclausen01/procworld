@@ -28140,3 +28140,35 @@ Karte (M) noch Minikarte. Das Aufdeck-System selbst (`ExploreMap`, Reveal im Umk
 - Hinweis/Meldung im Bild lesbar (>= 100 Schriftpixel), genau einmal.
 - `tools/test.sh` gruen, `world_map_check`/`map_players_check` bleiben gruen, Bildzeit **<= +2 %**,
   Gegenprobe am Stand 2964 rot (dort ist M gesperrt).
+
+## T416 — Tab-Menue: linke Spalte schmaler, Textumbruch, mehr Platz fuer Rezepte (12.12.2026)
+
+Dennis (12.12.2026, Screenshot 1920x1080): "**Die linke Spalte des Tab-Menues ist jetzt sehr gross,
+koennen wir hier mit Textumbruechen mehr Platz fuer die Baurezepte machen?**"
+
+**Bestand (aus der Quelle):** Die linke Spalte hat `custom_minimum_size = Vector2(400, 0)`
+(`game_ui.gd:350`), aber die **Hinweiszeilen wachsen mit ihrem Text**: Zeilen wie „Fehlt: Lehm 2 — im
+Verarbeiten-Fenster anruehren (Wasser 2, Stein 2)" oder „1 Wasser, 1 Pilz, 1 Honig -> 1 Eintopf -
+Kochen braucht einen Kamin" werden **nicht umgebrochen** und schieben die Spalte auf rund **die halbe
+Fensterbreite** (im Screenshot ~1000 px). Rechts bleiben dadurch nur drei schmale Rezeptspalten.
+
+**Soll:**
+- **Linke Spalte gedeckelt:** hoechstens **460 px** breit (bei 1280 und darunter: hoechstens **38 %**
+  der Panelbreite), **nie** durch Text breiter.
+- **Textumbruch:** die Hinweiszeile einer Zeile bricht **an der Spaltenbreite** um (max. **2 Zeilen**,
+  danach „…"), Rezeptname und „Herstellen"-Knopf bleiben einzeilig.
+- **Gewonnener Platz geht nach rechts:** die Rezeptspalten werden breiter (mindestens **+25 %** je
+  Spalte gegenueber heute), sodass auch lange Namen wie „Schiefer-Dachschraege" **ohne Abschneiden**
+  passen.
+- **Nichts wird abgeschnitten:** kein Text darf am Panelrand enden (0 Pixel Textberuehrung der Kante).
+- **Scrollen bleibt:** die linke Spalte scrollt weiter (T59), die Hoehe aendert sich nicht.
+
+**Abnahme** `tools/tab_layout_check.gd`:
+- Breite der linken Spalte **<= 460 px** in 1280x720 und **<= 38 %** der Panelbreite in 1024x768 und
+  640x480 (gemessen im Bild, nicht am Knoten).
+- Hinweiszeilen: hoechstens **2 Zeilen**, keine Zeile breiter als die Spalte; Rezeptname und Knopf
+  einzeilig (Zeilenzaehlung je Zeile).
+- Rezeptspalten **>= +25 %** breiter als am Stand 2964 (Pixelmessung der Spaltenbreite).
+- Kein Text beruehrt den Panelrand (0 Pixel), Panel bleibt vollstaendig im Fenster (drei Groessen).
+- `tools/test.sh` gruen, `cheat_sheet_check` unveraendert, Bildzeit **<= +1 %**, Gegenprobe am
+  Stand 2964 rot (dort ~1000 px linke Spalte).
