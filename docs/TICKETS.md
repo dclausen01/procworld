@@ -28500,8 +28500,12 @@ neue Erfindung, sondern ein **Zusammenfassen** vorhandener Teile.
 - **Ergebnis:** die Einzelteile werden zu **einem Walmdach** zusammengefasst: vier gleich geneigte
   Flaechen (**Dachneigung 35°** wie heute), **First** in der Mitte der laengeren Seite, **Grat** an den
   Enden, **Ueberstand 0,30 m** ueber die Wand. Optisch dieselbe Schiefer-/Holzart wie die Teile.
-- **Nur Rechtecke und Quadrate.** L-Form, Turm, Rundbau: bleibt bei Einzelteilen (dort gibt es kein
-  sinnvolles Walmdach) — **kein** erzwungenes Ergebnis.
+- **Rechtecke/Quadrate -> Walmdach.** (A)
+- **L-Form -> zwei Satteldächer** (Dennis: "**Koennte ein L-foermiges Haus zwei Satteldaecher
+  bekommen?**" — ja): Der L-Grundriss wird in **zwei Rechtecke** zerlegt (langer Fluegel + kurzer
+  Fluegel, Zerlegung an der Innenecke), jedes bekommt ein **Satteldach mit eigenem First**, und in der
+  Innenecke entsteht eine **Kehle** (Grat, der beide Daecher verbindet). **Kein** flaches Stueck, kein
+  Loch in der Kehle. Beide Firste **35°**, Ueberstand **0,30 m**.
 - **Rueckbau:** Nimmt man ein Wandstueck weg, faellt die Gruppe **automatisch** in Einzelteile zurueck
   (nichts verschwindet, keine unsichtbare Wand). Alle Teile bleiben im Spielstand einzeln abbildbar.
 - **Koop:** das Fixing rechnet **der Client, der das letzte Teil setzt**, das Ergebnis wird als
@@ -28516,9 +28520,39 @@ neue Erfindung, sondern ein **Zusammenfassen** vorhandener Teile.
   Ueberlappung (**0** Pixel Z-Fighting in 10 Aufnahmen).
 - **Rueckbau:** eine Wand entfernen -> Gruppe wird wieder zu **N** Einzelteilen (N = vorher), Dachform
   bleibt sichtbar, 0 Teile verloren; erneut schliessen -> wieder **1** Gruppe.
-- **Ausnahmen bleiben:** L-Form (5x3 mit Ecke) und Turm (rund, 5x5 ohne Rechteck) erzeugen **0**
-  Gruppen, alles bleibt Einzelteile.
+- **L-Form:** 5x3 mit 2x2-Ecke -> **2** Satteldach-Gruppen mit **2** Firsten, Kehle geschlossen
+  (**0** Himmelspixel an 10 Punkten der Kehle), beide Firste **35° ±1°**, keine Gruppe ueberschneidet
+  die andere (0 ueberlappende Flaechen).
+- **Turm/Rundbau** (5x5 ohne Rechteck): **0** Gruppen, alles bleibt Einzelteile.
 - Speichern/Laden: Gruppe ueberlebt **3x** Laden, Objektzahl identisch.
 - Koop: zwei Clients bauen dasselbe Dach fertig -> Hub kennt **1** Gruppe, nicht 2.
 - Bildzeit **<= +1 %** (Fixing nur beim Setzen, nicht je Bild), `tools/test.sh` gruen, Gegenprobe 2964
   rot (dort entsteht nie eine Gruppe).
+
+## T428 — Hub-Katalog (modules.json) darf nicht mehr veralten (12.12.2026)
+
+**Fehler, den Dennis gemeldet hat:** "**Wenn ich ein Feld bauen will, bekomme ich ‚Unbekanntes Modul'
+vom Hub.**"
+
+**Ursache (nachgemessen):** `procworld-server/modules.json` ist eine **generierte** Datei
+(`tools/export_modules.gd`), wurde aber nach T383 **nicht** neu exportiert. Der Hub kannte **51** von
+**55** Modulen; es fehlten **`field`, `bakeoven`, `windmill`, `watermill`** — also alles, was T383
+(Korn/Muehle/Brot) und T407 (Feld) hinzugefuegt haben. Lokal baubar, am Hub abgelehnt -> Modul fehlt in
+der Koop-Welt. `tools/modules_check.sh` war **rot** und hat es gemeldet, nur hat es niemand laufen
+lassen. (Repariert am 12.12.2026: neu exportiert, Hub neu gestartet, `MODULES-CHECK OK`,
+`HUB-WORLD-CREATE OK`.)
+
+**Soll:**
+- **Release liefert den Katalog mit:** `tools/release.sh` exportiert `modules.json` frisch und **bricht
+  ab**, wenn der Diff zum Hub-Repo nicht leer ist (Meldung nennt die fehlenden IDs).
+- **Waechter:** der Nachtlauf (`e052c66f53c9`) fuehrt `tools/modules_check.sh` mit aus und meldet rot
+  sofort — nicht erst, wenn ein Spieler baut.
+- **Deploy-Pruefung:** `tools/deploy_hub.sh` (neu) kopiert `modules.json` nach `/opt/...` und ruft
+  danach `modules_check.sh`; bei rot **kein** Neustart.
+
+**Abnahme:**
+- Release mit absichtlich veraltetem Katalog -> Abbruch mit Namen der fehlenden Module (>= 1 ID im Text).
+- Katalog aktuell -> Release laeuft durch, `modules_check` OK.
+- Nachtlauf meldet rot innerhalb einer Runde, wenn ein Modul fehlt (Testmodul aus der Kopie entfernt).
+- `deploy_hub.sh` bei rotem Check: Hub laeuft **weiter** (PID vorher == nachher).
+- `tools/test.sh` gruen.
