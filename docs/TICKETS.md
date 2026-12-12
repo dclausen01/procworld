@@ -28313,3 +28313,164 @@ Dennis (12.12.2026): "**… Koop-Handel … sehr wertvoll.**"
   (0 Angebote, Meldung).
 - Anzeige im Bild: zwei Spalten, Mengen, „Tauschen" (>= 200 Schriftpixel), beide Zustande lesbar.
 - `tools/test.sh` gruen, Bildzeit **<= +1 %**, Gegenprobe 2964 rot.
+
+## T421 — Weltobjekt-Register: ein Ort fuer alles Platzierte (12.12.2026)
+
+Dennis (12.12.2026): "**Sehr gute Idee — setzen wir vor den ganzen anderen inhaltlichen Aenderungen
+um!**"
+
+**Problem:** Jede Objektart fuehrt ihre eigene Liste mit eigenem Segment-Schluessel, eigenem
+Lebenszyklus und eigener Speicherung: POIs (`places.gd`), Module (`builder.gd`), Kreaturen
+(`creatures.gd`), Fundstellen, Erz (T418), Tiere (T419), Handelsstaende (T420). Jede neue Art erfindet
+das Rad neu — genau das hat T412 teuer gemacht.
+
+**Soll:** Ein **Register** (`scripts/world_objects.gd`) als einzige Wahrheit fuer alles, was in der
+Welt steht:
+- **Datenmodell je Objekt:** `kind` (Art), `seg` (Segment), `pos` (Vector3), `state` (Dictionary,
+  artspezifisch), `owner` (Hub/Client), `persist` (ja/nein).
+- **API:** `spawn(kind, seg, pos, state)`, `query(seg, kind)`, `at(pos, radius)`, `set_state(id, dict)`,
+  `remove(id)`, `to_save()` / `from_save(data)`.
+- **Arten registrieren sich selbst:** jede Art bringt `kind`, Standard-State und eine optionale
+  `on_tick()` mit. Eine neue Art = **eine Datei**, kein Eingriff in bestehende.
+- **Bestehende Arten werden umgestellt:** POI, Modul, Kreatur, Fundstelle, Ort — **verhaltensgleich**.
+
+**Abnahme** `tools/world_objects_check.gd`:
+- **Alle bestehenden Pruefungen unveraendert gruen** (das ist die eigentliche Abnahme: Umstellung ohne
+  Verhaltensaenderung) — `poi_kinds_check`, `enemy_density_check`, `finds`, `builder`-Pruefungen,
+  `tools/test.sh`.
+- Zaehlung: nach Umstellung dieselbe Anzahl Objekte je Art und Segment wie am Stand 2964 (±0).
+- Speichern/Laden: Welt speichern, neu laden -> **identische** Objektliste (Vergleich als Text).
+- **Beweis der Erweiterbarkeit:** eine Testart (`dummy`) wird im Pruefskript **ohne** Aenderung an
+  `world_objects.gd` registriert, 3 Stueck gesetzt, gespeichert, geladen, wieder entfernt — alles
+  funktioniert. Zeilenaufwand der Testart: **<= 30 Zeilen** (wird gezaehlt und ausgegeben).
+- Kein Objekt doppelt, kein Objekt ohne Segment (0 Verstoesse), Abfrage `at(pos, 4 m)` liefert in
+  **<= 0,5 ms** bei 500 Objekten.
+- Bildzeit **<= +1 %**, `export_for_hub` **<= 400 ms**, Gegenprobe 2964 rot (dort gibt es kein Register).
+
+## T422 — Autoritaetsregel: Client was er allein kann, Hub was sync-relevant ist (12.12.2026)
+
+Dennis (12.12.2026): "**Alles, was der Client verwalten kann, ohne dass es zu Sync-Problemen im
+Koop-Game kommen kann, macht der Client. Alles sync-relevante der Hub.**"
+
+**Soll:** Die Regel wird **einmal** festgeschrieben und im Code erzwungen:
+- **Hub-autoritativ** (nur der Hub aendert Zustand, Client fragt): Erz-Abbau, Ernten mit Bestand,
+  Kreaturen-Leben/Tod, gezaehmte Tiere, Module (Bau/Abbau), Tausch, Tueren/Schloesser, alles Knappe.
+- **Client-autoritativ** (darf lokal entscheiden, wird nicht synchronisiert): Kamera, Animation,
+  Partikel, Ton, Wasserschaum, Tageslicht, Vogelflug, Graßbewegung.
+- **Umsetzung:** eine Liste in `data/authority.gd` (`hub_only[]`, `client_only[]`), ein Waechter
+  `assert_authority(kind, who)` an den Schreibstellen. Verstoss = Fehlermeldung im Debug, im Release
+  stilles Ignorieren mit Zaehler.
+- **Dokumentation:** `docs/AUTHORITAET.md` mit der Regel, der Tabelle und **einem** Satz Begruendung je
+  Eintrag — damit kuenftige Tickets nicht neu diskutieren.
+
+**Abnahme** `tools/authority_check.gd` + Hub-Test:
+- **Verstoss wird erkannt:** Test schreibt als Client in ein `hub_only`-Objekt (Erz) -> Zaehler steigt,
+  Zustand **unveraendert**; Schreiben in ein `client_only`-Objekt (Partikel) -> erlaubt, kein Fehler.
+- **Koop-Beweis:** zwei Clients ernten dieselbe Erz-Ader viermal -> Hub bucht **3** Ernten (Ader-Limit),
+  beide sehen denselben Restbestand; Modul doppelt abbauen -> nur **ein** Abbau zaehlt.
+- **Bandbreite:** Client-only-Objekte erzeugen **0** Bytes im Sync (Messung: Datenmenge je Frame
+  gegenueber vorher **<= +5 %**, obwohl Partikel/Ton lokal dazukommen).
+- `docs/AUTHORITAET.md` vorhanden, jede der bestehenden Arten zugeordnet (**0** „unklar").
+- `tools/test.sh` gruen, Gegenprobe 2964 rot (dort keine Regel, doppeltes Ernten zaehlt doppelt).
+
+## T423 — Spielstand versionieren und migrieren (12.12.2026)
+
+Dennis (12.12.2026): "**Genehmigt!**"
+
+**Soll:**
+- Jeder Spielstand bekommt `save_version` (Ganzzahl, Start **1**) **und** `gen_version` (Gelaende/
+  Erzeugung) getrennt — heute gibt es nur den Gelaendehash.
+- **Migration:** Beim Laden fehlende Felder werden mit **Standardwerten** gefuellt (kein Absturz, keine
+  neue Welt noetig); `save_version` wird hochgezaehlt und beim naechsten Speichern geschrieben.
+- **Zukunftsschutz:** Spielstand **neuer** als das Programm -> Meldung „Dieser Spielstand stammt aus
+  einer neueren Version" und **kein** Laden (kein stilles Zerstoeren).
+- **Ein Ort:** `scripts/save_migration.gd` mit `MIGRATIONS = {1: func_1_2, ...}`; jede neue Feldgruppe
+  bekommt dort ihre Zeile, nicht verstreut in den Systemen.
+- **Koop:** Hub speichert `save_version` mit; Client mit aelterem Stand wird abgewiesen (Meldung) statt
+  halb zu synchronisieren.
+
+**Abnahme** `tools/save_version_check.gd`:
+- Ein Spielstand von **2964** (ohne neue Felder) laedt: **0** Fehler, alle neuen Felder auf Standard
+  (Werte geprueft), `save_version` danach **2**.
+- Spielstand mit `save_version` **groesser** als Programm -> Ladeversuch **abgelehnt** mit Meldung im
+  Bild (>= 100 Schriftpixel), Welt nicht veraendert.
+- Hin- und Herladen 5x: Objektanzahl, Inventar und Module **bitgleich** (Textvergleich).
+- Fehlendes Feld einzeln entfernen (3 Faelle) -> jeweils Standardwert, kein Absturz.
+- Hub: Client mit `save_version` 1 gegen Hub 2 -> abgewiesen, Meldung nennt beide Zahlen.
+- `tools/test.sh` gruen, Gegenprobe 2964 rot (dort kein `save_version`).
+
+## T424 — Interaktions-Register fuer Angebote (12.12.2026)
+
+Dennis (12.12.2026): "**Sehr vernuenftig! Machen!**"
+
+**Problem:** Jede Stelle baut ihre Angebotsliste selbst (`glider.offers()`, `boats.offers()`,
+`fishing`, `pois`, `builder`) und die Anzeige kennt sie einzeln. Neue Angebote (Tausch `H`, Hoehle,
+Tierzucht) muessen die HUD-Schleife anfassen — und `Shift+E` wird zur Glueckssache (siehe T414).
+
+**Soll:** **Ein** Register (`scripts/interactions.gd`):
+- Jedes System meldet Angebote an: `{id, text, key, reach, priority, action}`.
+- Der Spieler bekommt **alle** Angebote in Reichweite, sortiert nach `priority`, angezeigt werden die
+  **drei** wichtigsten; die Taste steht davor („`Shift+E` Drachen aufnehmen").
+- **Tastenkonflikt-Regel:** gleiche Taste, mehrere Angebote -> das mit der hoechsten `priority`
+  gewinnt, das naechste bekommt einen Hinweis „(2. Angebot: `H`)".
+- HUD liest **nur** noch diese Liste — kein System schreibt Text ins HUD.
+
+**Abnahme** `tools/interaction_registry_check.gd`:
+- Umstellung ohne Verhaltensaenderung: alle bisherigen Angebote erscheinen wie vorher (Vergleich der
+  Texte und Tasten, **0** Abweichungen an 10 Stellen).
+- Drei gleichzeitige Angebote (Drache 2 m + Tausch 3 m + Ernte 1 m): **3** Zeilen, sortiert nach
+  Prioritaet (Reihenfolge geprueft), Tasten eindeutig.
+- Tastenkonflikt: zwei Angebote mit `Shift+E` -> hoechste Prioritaet gewinnt, das andere wird genannt.
+- **Erweiterbarkeit:** Testangebot (Art `dummy`) meldet sich an -> erscheint im HUD **ohne** Aenderung an
+  `game_ui.gd` (Diff im Pruefskript: 0 Zeilen).
+- Kein Angebot ohne Reichweitenpruefung (0 Faelle ueber `reach`), Bildzeit **<= +1 %`.
+- `tools/test.sh` gruen, Gegenprobe 2964 rot (dort kennt die HUD nur zwei Angebote).
+
+## T425 — Kreaturen als Datentabelle (12.12.2026)
+
+Dennis (12.12.2026): "**Machen!**"
+
+**Soll:** `data/creatures.gd` als **einzige Wahrheit** je Art:
+`name, leben, groesse, tempo, ausweichen (0,25–0,33), angriff (art, schaden, reichweite, pause),
+beute [(item, min, max, chance)], heimische Inseltypen, verhalten (passiv/wehrhaft/jagend), nachts,
+wasser`.
+- Die bestehenden Arten werden **verhaltensgleich** dort abgebildet (kein neues Verhalten).
+- Neue Arten (T330–T335) sind **Zeilen**, kein Code: Panzer vorn (Krabbenpanzer), Rudel (Frostwolf),
+  Lauern (Sumpfechse), Fliegen (Klippenadler), Feuer (Glutgeist), Boss (Drache) — jeweils als
+  **Verhaltensmarker** in der Tabelle, nicht als Sonderklasse.
+- Werte, die heute im Code stehen, werden **nicht** erfunden: die Tabelle uebernimmt die bestehenden
+  Zahlen; abweichende Vorschlaege nur mit Messwert im Ticket.
+
+**Abnahme** `tools/creature_table_check.gd`:
+- **Gleichheit:** alle bestehenden Pruefungen gruen (`enemy_density_check`, `creature_roster_check`,
+  `tools/test.sh`); Leben/Ausweichen/Beute je Art **identisch** zu 2964 (Vergleich gedruckt).
+- Ausweichen liegt je Art in **0,25–0,33** (Zahlen aus der Tabelle, nicht aus dem Code).
+- **Erweiterbarkeit:** Testart (`dummy`) als reine Tabellenzeile erscheint in der Welt (gesetzt, laeuft,
+  greift nach Tabellenwerten an) — **0** Zeilen Code ausserhalb der Tabelle.
+- Inseltypen: jede bestehende Art hat **>= 1** Heimattyp, 0 „ueberall".
+- T335-Vorbereitung: eine Zeile mit `boss: true` und Leben **750** rendert und laeuft (nur Datenprobe,
+  kein Bossverhalten).
+- Bildzeit **<= +1 %**, `export_for_hub` **<= 400 ms**, Gegenprobe 2964 rot (dort keine Tabelle).
+
+## T426 — Wege und Landmarken: die Welt fuehrt (12.12.2026, VORSCHLAG — nicht beauftragt)
+
+Dennis (12.12.2026): "**10 km-Welten wirken immer noch relativ leer … nur mal so als
+Bauchgefuehl-Bericht.**"
+
+**Befund (aus den Quellen):** Huetten 1 je 5 km², Signalsteine 1 je 10 km², Wracks 1 je 8 km²,
+Ruinen 1 je 0,8 km² (gedeckelt 16), Fundstellen 1 je 1,2 km² (gedeckelt 12). Bei ~40 km² Land sind das
+rund **45 markierte Punkte** — dazwischen nur Baeume und Gras, Sichtweite im Wald 20 m.
+
+**Vorschlag (Dichte allein macht nur voller, Wege machen bewohnt):**
+- **Wege:** Orte derselben Insel werden durch **Pfade** verbunden (abgetretener Boden, 1–1,5 m breit),
+  die dem Gelaende folgen und Fluesse an Furten queren. Jeder Ort hat **>= 1** Weganschluss.
+- **Landmarken aus der Ferne:** Rauchsaeule bei bewohnter Huette (aus **>= 150 m** sichtbar), Turm und
+  Signalstein ebenso; ein Ort soll **vor** der Sichtweite erkennbar sein.
+- **Kleinkram am Wegrand:** Findlinge, Steinhaufen (Wegweiser), alte Feuerstellen, Baumstuempfe —
+  **1 je 0,15 km²**, je 3–6 Stueck gruppiert an Wegen.
+- **Fundstellen dichter:** 1 je 0,6 km² statt 1 je 1,2 km² (Deckel 12 -> 20).
+- **Keine neuen Gelaendeeingaenge** ausser Wegen (nur neue Welten).
+
+**Abnahme:** Wege vorhanden (>= 1 je Ort), begehbar (Steigung <= 30°, keine Wand im Weg), Landmarken
+aus 150 m als Pixelunterschied **>= 200** sichtbar, Kleinkram-Dichte **1 je 0,15 km² ±20 %**,
+Bildzeit **<= +3 %**, `poi_density_check` bleibt gruen.

@@ -21,21 +21,21 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1 | T412 | Gegenstands-System: Kategorien, Ablage, Darstellung; Fischernetz als Pilotfall | **läuft** |
-| 2 | T415 | Karte ab Start, Verwitterte Karte = „reveal all" der Heimatinsel | klein |
-| 3 | T416 | Tab-Menü: linke Spalte ≤ 460 px, Hinweise umbrechen, Rezeptspalten +25 % | klein |
-| 4 | T417 | Flüsse natürlich: Mäander, mehr See-Abflüsse, Quellen im Hochgebirge | nur neue Welten |
-| 5 | T325 | Veredelungen (Obsidian, Glutklinge, Federn, Echsenhaut, Frostsehne, Panzerplatte, Feuerschild) | Etappe „Beute" |
-| 6 | T330 | Krabbenpanzer (Tropen-Strand): Panzer vorn, hinten ×2 | Etappe „Beute" |
-| 7 | T331 | Frostwolf-Rudel (Nord): Leitwolf, Rudel aus 3–4 | Etappe „Beute" |
-| 8 | T332 | Sumpfechse (Moor/Tropen): lauert getaucht | Etappe „Beute" |
-| 9 | T333 | Klippenadler (Fels): erster Flieger, nur mit Bogen treffbar | Etappe „Beute" |
-| 10 | T334 | Glutgeist (Vulkan): Feuer, Wasser löscht | Etappe „Beute" |
-| 11 | T335 | Drache (Vulkan, einmal je Welt): 750 Leben, Flugphasen, Feuerschild als Belohnung | Boss, zuletzt dieser Etappe |
+| 1 | T421 | **Weltobjekt-Register** — ein Ort für alles Platzierte | Etappe „Tragende Strukturen" |
+| 2 | T422 | **Autoritätsregel** — Client was er allein kann, Hub was sync-relevant ist | Etappe „Tragende Strukturen" |
+| 3 | T423 | **save_version + Migration** | Etappe „Tragende Strukturen" |
+| 4 | T424 | **Interaktions-Register** für Angebote (Shift+E & Co.) | Etappe „Tragende Strukturen" |
+| 5 | T425 | **Kreaturen als Datentabelle** | Etappe „Tragende Strukturen" |
+| 6 | T412 | Gegenstands-System: Kategorien, Ablage, Darstellung; Fischernetz als Pilotfall | **fertig, Abnahme läuft** |
+| 7 | T415 | Karte ab Start, Verwitterte Karte = „reveal all" der Heimatinsel | klein |
+| 8 | T416 | Tab-Menü: linke Spalte ≤ 460 px, Hinweise umbrechen, Rezeptspalten +25 % | klein |
+| 9 | T417 | Flüsse natürlich: Mäander, mehr See-Abflüsse, Quellen im Hochgebirge | nur neue Welten |
+| 10 | T325 | Veredelungen (Obsidian, Glutklinge, Federn, Echsenhaut, Frostsehne, Panzerplatte, Feuerschild) | Etappe „Beute" |
+| 11 | T330–T335 | Neue Gegner: Krabbenpanzer, Frostwolf-Rudel, Sumpfechse, Klippenadler, Glutgeist, Drache | Etappe „Beute" (T425 macht sie zu Datenzeilen) |
 | 12 | T411 | Kleidung: Mantel/Mütze/Handschuhe, Kältegrenze −5 → −10 °C, Felle | braucht T412 |
-| 13 | T418 | Höhlen im Hochgebirge: Eingang ab 120 m, Erz (Eisen, Kohle, Kristall), dunkel | neu |
-| 14 | T419 | Tierzucht: Huhn, Ziege, Schaf — zähmen, Ertrag je Tag, Trog, Schlachten | neu |
-| 15 | T420 | Koop-Handel: Tauschfenster, hub-autoritativ, kein Duplizieren | neu |
+| 13 | T418 | Höhlen im Hochgebirge: Eingang ab 120 m, Erz (Eisen, Kohle, Kristall), dunkel | nutzt T421 |
+| 14 | T419 | Tierzucht: Huhn, Ziege, Schaf — zähmen, Ertrag je Tag, Trog, kein Schlachten | nutzt T421/T422 |
+| 15 | T420 | Koop-Handel: Tauschfenster, hub-autoritativ, kein Duplizieren | nutzt T421/T422/T424 |
 | 16 | T404 | Welten löschen (Papierkorb, Hub mit Anlege-Passwort) | Sicherheit |
 | 17 | T406 | Kornfeld als Beet mit Einfassung statt Holzkasten | Optik |
 | 18 | T413 | Ausdauer-Leiste dicker (11 px), tiefer, Schrift bündig mit Thermometer | Feinschliff |
@@ -44,6 +44,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 21 | T322 | Inselquests mit Belohnung | aus dem Plan |
 | 22 | T366 / T367 / T368 | Klettern über 45° · eigene Kartenmarkierungen · Nachtlager am Feuer | aus dem Plan |
 | 23 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
+| — | T426 | Wege und Landmarken (gegen die Leere) | **Vorschlag, nicht beauftragt** |
 
 ## Abgenommen und ausgeliefert (nicht neu bauen)
 
