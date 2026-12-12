@@ -28713,3 +28713,31 @@ Bild** die Handposition ist — bei Bewegung (Geh-Bob) **zittert** sie deshalb s
   Bilder mit Kippen > 90°; Durchhang **>= 0,09 m**.
 - **Bildzeit <= +0,5 %**, `item_system_check.sh` bleibt gruen (20,0 s, Netz in der Hand, Wurf), 
   `tools/test.sh` gruen, Gegenprobe 2965 rot (dort reisst sie bei 22 m und zittert).
+
+## T433 — Kreaturen ins Weltobjekt-Register (12.12.2026)
+
+**Warum eigenes Ticket:** Die Umstellung von `creatures.gd` ist der groesste Brocken; T421 wird sonst
+unabnehmbar. Erst wenn eine Art (POIs) im Register **gespeichert und geladen** wird, ist das Register
+bewiesen — dann diese Art.
+
+**Soll:** Kreaturen (Tiere, Gegner) liegen mit Position, Leben, Zustand im **Register**; der Hub
+bleibt autoritativ fuer Leben/Tod (T422), die **Heimatposition** kommt aus dem Register, die laufende
+Position weiter vom Hub. Kein doppeltes Fuehren einer Liste.
+
+**Abnahme** `tools/register_creatures_check.gd`:
+- Zaehlung je Segment **identisch** zu 2965 (0 Abweichung), `enemy_density_check` und
+  `creature_roster_check` gruen.
+- Speichern/Laden: Kreaturenliste **bitgleich** (Textvergleich), 3x laden.
+- Tod einer Kreatur wirkt nach Laden weiter (nicht wieder da), Hub-Zaehlung stimmt.
+- Kein Leistungsverlust: Kreaturen-Aktualisierung **<= +2 %** Bildzeit.
+
+## T434 — Baumodule ins Weltobjekt-Register (12.12.2026)
+
+**Soll:** Module (Bau, Abbau, Umbau) liegen im **Register**; `builder.gd` (3199 Zeilen) liest und
+schreibt nur noch ueber das Register. Abbau/Aufbau unveraendert.
+
+**Abnahme** `tools/register_modules_check.gd`:
+- Bestand einer Welt (Module je Segment) **identisch** zu 2965.
+- `tools/test.sh` gruen, `floor_deck_check`, `pot_carried_check`, `cell_key_check` gruen.
+- Speichern/Laden 3x: Modulliste bitgleich; Nachzug beim Hub-Reconnect unveraendert (T408).
+- Bildzeit **<= +2 %**, `export_for_hub` **<= 400 ms**.
