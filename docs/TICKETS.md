@@ -28069,3 +28069,39 @@ also **hoeher** als das Thermometerfeld (`offset_top 12`).
   hoeher als das Thermometer).
 
 **Nicht eilig — bewusst hinter T411/T404 einsortiert.**
+
+## T414 — Drachen im Wasser aufnehmen (schwimmend) (12.12.2026)
+
+Dennis (12.12.2026): "**Ein im Wasser liegengebliebener Drache ist schwer bis gar nicht einzusammeln.
+Das sollte vielleicht auch im Schwimmen gehen. Kann auch nach hinten.**"
+
+**Ursache (aus der Quelle, `scripts/glider.gd:342`):**
+```
+if player == null or player.gliding or player.riding >= 0 or player.riding_pony >= 0 or bool(player.get("swimming")):
+    return []          # kein Angebot, solange man schwimmt
+```
+Das Angebot „Drachen aufnehmen" (`Shift+E`) wird beim Schwimmen also **komplett abgeschaltet** — und
+genau dann braucht man es, denn ein Drache, der ins Wasser gefallen ist, liegt dort und man kommt nur
+schwimmend heran.
+
+**Soll:**
+- **Aufnehmen im Wasser erlaubt:** Schwimmend erscheint „Drachen aufnehmen" (`Shift+E`) in
+  Reichweite (**2,5 m** wie an Land), der Drache wandert ins Gepaeck. **Losfliegen** bleibt im Wasser
+  **gesperrt** (kein Start aus dem Wasser — sonst Start ohne Anlauf).
+- **Weiter gesperrt:** waehrend des Flugs, im Sattel (Pony) und mit vollem Gepaeck sind beide
+  Angebote aus (wie heute).
+- **Drache schwimmt oben:** Liegt ein ausgelegter Drache im Wasser, bleibt er an der Oberflaeche
+  (`y = Wasserstand - 0,10 m`), sinkt nicht und treibt nicht weg. Auslegen bleibt **nur auf Land**
+  (T173 unveraendert).
+- **Anzeige:** im Wasser steht derselbe Hinweis wie an Land, keine Sondermeldung.
+
+**Abnahme** `tools/glider_water_check.gd`:
+- Drache ins tiefe Wasser legen (Testhilfe setzt `_drops`-Position), Spieler schwimmt 2 m daneben:
+  Angebot „Drachen aufnehmen" **vorhanden** (heute: 0 Angebote), `Shift+E` nimmt ihn auf
+  (Gepaeck +1, Drache weg).
+- Im Wasser **kein** „Losfliegen"-Angebot (0 Treffer); an Land beide wie heute.
+- Waehrend Gleiten und im Sattel: **keine** Angebote (Gegenprobe bleibt gruen).
+- Schwimmfaehigkeit: Drache liegt nach 10 s Spielzeit weiter an `Wasserstand - 0,10 m` (+-0,05),
+  kein Wegdriften (x/z-Aenderung **<= 0,1 m**).
+- Auslegen aus dem Wasser: **verweigert** mit Meldung (unveraendert T173).
+- `tools/test.sh` gruen, Bildzeit **<= +1 %**, Gegenprobe am Stand 2964 rot (0 Angebote im Wasser).
