@@ -23,7 +23,8 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 |---|--------|------|---------|
 | 0 | T358 | Mehr Gegner: +60 % je Segment, Grenze 48 im Koop (Ticket steht, Pruefung vorhanden) | zuerst, Dennis will mehr Gegner |
 | 0 | T410 | Kälte deutlicher: blauer Rand-Flash alle 2 min, Schaden 20 → 40 s | nach T408 |
-| 1 | T411 | Kleidung: Mantel/Mütze/Handschuhe, Kältegrenze −5 → −10 °C, Felle | groß, nach T410 |
+| 1 | T412 | Gegenstands-System (Kategorien/Ablage/Darstellung), Fischernetz als Pilotfall | VOR T411 |
+| 2 | T411 | Kleidung: Mantel/Mütze/Handschuhe, Kältegrenze −5 → −10 °C, Felle | groß, nach T410 |
 | 2 | T408 | 6 Module beim Wiederverbinden stumm verloren (Log zeigt 21 -> 31 -> 42) | zuerst: Datenverlust |
 | 1 | T407 | Wildkorn in der Welt + Beet ohne Holz (Faser 3 statt Holz 2) | nach T406 |
 | 2 | T406 | Kornfeld als Beet mit Einfassung statt Holzkasten | klein, nach T403 |

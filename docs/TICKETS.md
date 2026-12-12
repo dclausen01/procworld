@@ -27957,3 +27957,65 @@ verschoben wird.**"
 - Spielstand: nach Neustart gleiche Teile angezogen (Feldvergleich).
 - `tools/test.sh` gruen, `frost_check` und `cold_warning_check` bleiben gruen, Bildzeit **<= +2 %**,
   Gegenprobe am Stand 2960 rot.
+
+## T412 — Gegenstands-System: Kategorien, Ablage, Darstellung (12.12.2026)
+
+Dennis (12.12.2026): "**Wir brauchen jetzt ein System, das fuer alle zukuenftigen Erweiterungen klar
+festlegt, wo welche Art von Gegenstand/Werkzeug/Ausruestung landet, wie dargestellt wird usw.**"
+Ausloeser: **Fischernetze** wurden hergestellt, sind aber **weder im Inventar noch sonst wo** zu
+finden; und die geplante Kleidung (T411) braucht Plaetze am Koerper.
+
+**Ziel:** eine **Tabelle als einzige Wahrheit** (`data/items.gd`), in der **jeder** Gegenstand genau
+eine Kategorie hat, und aus der sich ableitet, wo er erscheint, wie er aussieht und welche Taste ihn
+benutzt. Neue Gegenstaende sind damit eine Zeile, kein Sonderfall.
+
+**Kategorien (Verhalten, nicht nur Etikett):**
+
+| Kategorie | Ablage | Stapel | Hand/Slot | Taste | Beispiel |
+|-----------|--------|--------|-----------|-------|----------|
+| **Rohstoff** | Inventar | 99 | - | E (sammeln) | Holz, Stein, Faser, Korn, Mehl, Fell, Leder, Salz |
+| **Werkzeug** | **Handplatz** (nie Inventar) | 1 | Hand | Q wechseln, LMB benutzen | Axt, Spitzhacke, Bogen, **Fischernetz** |
+| **Ausruestung** | **Koerperplatz** (T411) | 1 | 3 Plaetze | K oeffnen, E an/aus | Mantel, Muetze, Handschuhe |
+| **Verbrauch** | Inventar | 10 | - | E essen/anwenden | Brot, Eintopf, Kraeuterbuendel |
+| **Platzierbar** | Inventar (als Stueck) | 1 | - | Taste setzt ab | Boot, Drache, Topf, Lagerfeuer-Bausatz |
+| **Wissen** | Fundbuch (eigene Liste) | - | - | F1 | Fundstuecke, Plaene, Notizen |
+
+**Regeln (verbindlich fuer alle kuenftigen Tickets):**
+1. **Jeder** Gegenstand steht in `data/items.gd` mit: `id`, `name`, `kategorie`, `stapel`, `icon`,
+   `aktion` (Taste/Verhalten), `quelle` (Rezept/Fund/Ernte). Kein Gegenstand ohne Eintrag.
+2. **Genau ein Ort:** ein Gegenstand ist **entweder** im Inventar **oder** in der Hand **oder** am
+   Koerper — nie in zweien. Ausnahmen sind ausdruecklich benannt (platzierbare Stuecke liegen im
+   Inventar, bis sie stehen).
+3. **Anzeige folgt der Kategorie:** Inventar zeigt Rohstoffe/Verbrauch/Platzierbares, die Hand zeigt
+   das gewaehlte Werkzeug (unten rechts, wie heute), der Koerper zeigt Ausruestung (T411).
+4. **Nichts Unsichtbares:** was herstellbar, erntbar oder findbar ist, muss **irgendwo sichtbar** sein.
+   Ein Gegenstand, der nur in einer internen Liste steht, ist ein Fehler (genau der Fischernetz-Fall).
+5. **Icon je Kategorie-Stil:** Rohstoffe als Material-Symbol, Werkzeuge als Werkzeug-Umriss (nicht
+   Materialfarbe), Ausruestung als Kleidungsstueck. Groesse im HUD **18 px**, im Inventar **18 px**.
+
+**Soll-Umsetzung in dieser Runde (klein halten, Struktur zuerst):**
+- `data/items.gd` mit **allen heute vorhandenen** Gegenstaenden (Rohstoffe, Werkzeuge, Verbrauch,
+  Platzierbares, Fundstuecke) — Bestandsaufnahme, kein neuer Inhalt.
+- **Fischernetz als Werkzeug:** hergestellt -> **Handplatz**, mit `Q` waehlbar, am Wasser benutzbar
+  (Fang: 1 Fisch je 20 s, Fisch ist neuer Rohstoff mit Kategorie Rohstoff). Das Netz ist der
+  **Pilotfall**, an dem die Tabelle sich beweisen muss.
+- **Inventar zeigt eine Kategorie-Überschrift** (Rohstoffe / Verbrauch / Platzierbares), damit man
+  sieht, wo etwas hingehoert.
+- `K`-Koerperfenster (drei Plaetze) **vorbereiten** (leer), damit T411 nur noch fuellt.
+
+**Abnahme** `tools/item_system_check.gd`:
+- **Vollstaendigkeit:** jedes `id`, das in `data/recipes.gd` als Ergebnis oder Zutat vorkommt, steht in
+  `data/items.gd` (Mengenvergleich, 0 fehlend); jedes Item hat Kategorie, Stapel, Icon, Aktion, Quelle.
+- **Genau ein Ort:** fuer alle Items ist die Zuordnung eindeutig (kein Item gleichzeitig Inventar und
+  Hand); Programm prueft die Tabelle, nicht die Anzeige.
+- **Fischernetz end-to-end:** herstellen (3 Faser + 1 Holz) -> **erscheint im Handplatz** (Bild:
+  >= 200 Pixel Unterschied unten rechts), **nicht** im Inventar; `Q` waehlt es; am Wasser `LMB` faengt
+  nach **20 s +-2 s** einen Fisch; Fisch landet im Inventar (Kategorie Rohstoff, Stapel 99).
+- **Nichts Unsichtbares:** die Pruefung sucht Items, die weder im Inventar, noch in der Hand, noch am
+  Koerper, noch im Fundbuch erscheinen koennen -> **0** Treffer (heute: Fischernetz = 1 Treffer).
+- **Inventar-Überschriften** im Bild sichtbar (>= 100 Schriftpixel je Ueberschrift), Kategorien
+  getrennt.
+- `tools/test.sh` gruen, `start_screen_check`/`pause_menu_check` bleiben gruen, Bildzeit **<= +2 %**,
+  Gegenprobe am Stand 2960 rot (dort fehlt die Tabelle, Netz unsichtbar).
+
+**Reihenfolge:** T412 **vor** T411 (Kleidung), weil die Koerperplaetze daraus kommen.
