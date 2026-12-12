@@ -13,15 +13,15 @@ const MAT_NAMES := {&"coconut": "Kokosnuss", &"bamboo": "Bambus", &"arrow": "Pfe
 	&"water": "Wasser", &"leather": "Leder", &"clay": "Lehm", &"retted_flax": "Roestflachs", &"stew": "Eintopf",
 	&"sulfur": "Schwefel", &"coal": "Kohle", &"gunpowder": "Schiesspulver", &"pot": "Topf",
 	&"seed": "Saatgut", &"grain": "Korn", &"flour": "Mehl", &"bread": "Brot",
-	&"fishnet": "Fischernetz", &"jerky": "Trockenfleisch", &"salt": "Salz", &"herbs": "Kraeuterbuendel", &"plank": "Bretter", &"rope": "Tau"}   # T191, T353, T383, T403
+	&"fishnet": "Fischernetz", &"jerky": "Trockenfleisch", &"salt": "Salz", &"herbs": "Kraeuterbuendel", &"plank": "Bretter", &"rope": "Tau", &"fish": "Fisch"}   # T412: Fisch; T191, T353, T383, T403
 ## T76: Zusatzstoffe, im Panel getrennt von Holz/Stein/Faser (nur mit Bestand). T166: dazu die Beute der Gegner.
-const SEASONAL_MATS: Array[StringName] = [&"bamboo", &"resin", &"honey", &"mushroom", &"ice", &"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart", &"leather", &"clay", &"retted_flax", &"sulfur", &"coal", &"gunpowder", &"pot", &"seed", &"grain", &"flour", &"bread", &"fishnet", &"jerky", &"salt", &"herbs", &"plank", &"rope"]   # T403; T383; T191: Erzeugnisse aus Wasser; T353: aus Steinen, Topf
+const SEASONAL_MATS: Array[StringName] = [&"bamboo", &"resin", &"honey", &"mushroom", &"ice", &"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart", &"leather", &"clay", &"retted_flax", &"sulfur", &"coal", &"gunpowder", &"pot", &"seed", &"grain", &"flour", &"bread", &"jerky", &"salt", &"herbs", &"plank", &"rope", &"fish"]   # T412: Fisch; T403; T383; T191: Erzeugnisse aus Wasser; T353: aus Steinen, Topf
 const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30), &"wax": Color(0.95, 0.80, 0.30), &"resin": Color(0.85, 0.55, 0.15), &"honey": Color(1.0, 0.72, 0.10), &"mushroom": Color(0.72, 0.45, 0.30), &"ice": Color(0.65, 0.88, 1.0),
 	&"shadow_tooth": Color(0.90, 0.88, 0.80), &"wolf_pelt": Color(0.36, 0.35, 0.42), &"stone_shard": Color(0.55, 0.55, 0.58), &"old_coin": Color(0.90, 0.72, 0.25), &"rock_heart": Color(0.62, 0.24, 0.18),
 	&"water": Color(0.35, 0.62, 0.95), &"leather": Color(0.55, 0.34, 0.18), &"clay": Color(0.70, 0.48, 0.32), &"retted_flax": Color(0.86, 0.78, 0.52), &"stew": Color(0.66, 0.40, 0.22), &"coconut": Color(0.55, 0.40, 0.24), &"bamboo": Color(0.62, 0.70, 0.30),
 	&"sulfur": Color(0.92, 0.86, 0.30), &"coal": Color(0.20, 0.20, 0.22), &"gunpowder": Color(0.38, 0.37, 0.40), &"pot": Color(0.66, 0.42, 0.28),
 	&"seed": Color(0.62, 0.52, 0.22), &"grain": Color(0.93, 0.76, 0.22), &"flour": Color(0.95, 0.93, 0.86), &"bread": Color(0.76, 0.50, 0.22),
-	&"fishnet": Color(0.45, 0.78, 0.80), &"jerky": Color(0.62, 0.30, 0.22), &"salt": Color(0.94, 0.94, 0.92), &"herbs": Color(0.40, 0.75, 0.32), &"plank": Color(0.72, 0.52, 0.28), &"rope": Color(0.78, 0.68, 0.45)}   # T353, T383, T403
+	&"fishnet": Color(0.45, 0.78, 0.80), &"jerky": Color(0.62, 0.30, 0.22), &"salt": Color(0.94, 0.94, 0.92), &"herbs": Color(0.40, 0.75, 0.32), &"plank": Color(0.72, 0.52, 0.28), &"rope": Color(0.78, 0.68, 0.45), &"fish": Color(0.62, 0.74, 0.86)}   # T412; T353, T383, T403
 const COL_MISSING := Color(1.0, 0.38, 0.33)
 const COL_TEXT := Color(0.96, 0.96, 0.94)
 const COL_DIM := Color(0.70, 0.72, 0.74)
@@ -525,7 +525,7 @@ func _signature() -> String:
 	for m in MATERIALS:
 		items.append(inventory.count(m))
 	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0, inventory.count(&"water"), inventory.count(&"stew"), inventory.count(&"bread"), inventory.count(&"coconut"), inventory.count(&"bamboo"), inventory.count(&"leather"), inventory.count(&"clay"), inventory.count(&"retted_flax"), inventory.count(&"pot"), inventory.count(&"pot_queue")]   # T191   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
-	for m: StringName in [&"fishnet", &"jerky", &"salt", &"herbs", &"plank", &"rope"]:   # T403
+	for m: StringName in [&"fishnet", &"jerky", &"salt", &"herbs", &"plank", &"rope", &"fish"]:   # T403
 		extra.append(inventory.count(m))
 	var locks := ""
 	var ctx := _ctx()
@@ -638,7 +638,7 @@ func _rebuild_panel() -> void:
 			focus_id = id
 	_clear(_inv_box)
 	# T182: vier Bloecke mit Ueberschrift und Trennlinie: Materialien (Raster mit 3 Spalten), Gepaeck, Werkzeuge, Funde
-	_section("Materialien", "Materials")
+	_section("Rohstoffe", "Materials")   # T412: Kategorie-Ueberschrift (Items.Kat.ROHSTOFF)
 	var grid := GridContainer.new()
 	grid.name = "MatGrid"
 	grid.columns = 3
@@ -682,7 +682,7 @@ func _rebuild_panel() -> void:
 
 ## T105: Bereich Gepaeck: getragene Dinge (heute das Boot) mit Aktion. Knoten: LuggageHead, Luggage_boat, LuggageBtn_boat.
 func _build_luggage_block() -> void:
-	var head := _section("Gepaeck", "Luggage")
+	var head := _section("Verbrauch", "Luggage")   # T412: Kategorie Verbrauch; darunter "Platzierbares" (Kategorie Platzierbar)
 	head.name = "LuggageHead"
 	var has_boat := boats != null and boats.carried >= 0
 	var has_glider := glider != null and inventory.count(Glider.ITEM) > 0 and not glider.player.gliding   # T173
@@ -699,6 +699,7 @@ func _build_luggage_block() -> void:
 		none.text = "Nichts getragen"
 		_style_label(none, 13, COL_DIM)
 		_inv_box.add_child(none)
+		_section("Platzierbares", "Placeables")   # T412: auch leer sichtbar, damit man sieht, wo Boot, Drache und Topf hingehoeren
 		return
 	var n := 0
 	if has_water:   # T191: Wasserschlauch mit Tropfen, Fuellstand n/3
@@ -738,6 +739,8 @@ func _build_luggage_block() -> void:
 				close_panel())
 		_inv_box.add_child(_item_row("Luggage_waystone", "H", Color(0.70, 0.55, 0.95), "Heimstein-Splitter", waystone.status_text(), [hbtn], n, "LuggageState_waystone"))
 		n += 1
+	var ph := _section("Platzierbares", "Placeables")   # T412: Kategorie Platzierbar (Topf, Drache, Boot liegen als Stueck im Inventar)
+	ph.name = "PlaceablesHead"
 	if has_pot:   # T373: der Topf wird wie Boot und Drache aus dem Gepaeck ausgelegt; Fuellstand des naechsten Topfes
 		var pbtn := _row_button("LuggageBtn_pot", "Auslegen", _on_place_pot)
 		_inv_box.add_child(_item_row("Luggage_pot", "T", MAT_COLORS[&"pot"], cooking.luggage_text(), "", [pbtn], n))

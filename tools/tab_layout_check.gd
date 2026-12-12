@@ -158,16 +158,16 @@ func _initialize() -> void:
 	sc.scroll_vertical = 0
 	await frames(2)
 	var seps := []
-	for k in ["Materials", "Luggage", "Tools", "Craft", "Finds"]:
+	for k in ["Materials", "Luggage", "Placeables", "Tools", "Craft", "Finds"]:   # T412: Placeables
 		var s := ui._inv_box.get_node_or_null("Sep_" + k) as Control
 		if s != null:
 			seps.append(s.position.y)
 	content_lines.sort()
 	print("METRIC trennlinien: per Pixelprobe %d gefunden bei Inhalts-y %s; Knoten Sep_* bei %s" % [content_lines.size(), str(content_lines.map(func(v): return int(v))), str(seps.map(func(v): return int(v)))])
-	var match_all := content_lines.size() == 5 and seps.size() == 5
+	var match_all := content_lines.size() == 6 and seps.size() == 6
 	for i in mini(content_lines.size(), seps.size()):
 		match_all = match_all and absf(float(content_lines[i]) - float(seps[i])) <= 2.0
-	check("5 Trennlinien (T191: dazu Verarbeiten) per Pixelprobe gefunden (an den Blockgrenzen)", match_all, "%d" % content_lines.size())
+	check("6 Trennlinien (T191: dazu Verarbeiten; T412: dazu Platzierbares) per Pixelprobe gefunden (an den Blockgrenzen)", match_all, "%d" % content_lines.size())
 	var heads := []
 	for k in ["Head_Materials", "LuggageHead", "ToolsHead", "CraftHead", "Head_Finds"]:
 		var hl := ui._inv_box.find_child(k, true, false) as Label
@@ -176,7 +176,7 @@ func _initialize() -> void:
 	var overlap := 0
 	for l in ui._inv_box.find_children("*", "Label", true, false):
 		var lr := (l as Control).get_global_rect()
-		for k in ["Materials", "Luggage", "Tools", "Craft", "Finds"]:
+		for k in ["Materials", "Luggage", "Placeables", "Tools", "Craft", "Finds"]:   # T412: Placeables
 			var s := ui._inv_box.get_node_or_null("Sep_" + k) as Control
 			if s != null and lr.intersects(s.get_global_rect()):
 				overlap += 1

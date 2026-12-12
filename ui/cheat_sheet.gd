@@ -36,6 +36,7 @@ const KEYS := [
 	{"keys": "In der Karte: Mausrad, Ziehen, Pfeile, C / Pos1", "group": "unterwegs", "caps": ["@mouse_w", "@arrows", "C", "/", "Pos1"], "text": "In der Karte: Mausrad zoomt (1x bis 8x), Ziehen oder Pfeile verschieben den Ausschnitt, C / Pos1 zentriert auf dich", "codes": ["KEY_C", "KEY_HOME", "KEY_LEFT", "KEY_RIGHT", "KEY_UP", "KEY_DOWN"]},
 	{"keys": "G", "group": "unterwegs", "caps": ["G"], "text": "In der Karte: zwischen Inselkarte und Weltkarte (besuchte Inseln mit Umriss, unbesuchte Felder leer) wechseln", "codes": ["KEY_G"]},
 	{"keys": "N", "group": "system", "caps": ["N"], "text": "Ton an / aus (bei einer Abstimmung: Nein)", "codes": ["KEY_N"]},
+	{"keys": "K", "group": "unterwegs", "caps": ["K"], "text": "Koerperfenster: die drei Plaetze fuer Kleidung (Kopf, Oberkoerper, Haende); noch leer", "codes": ["KEY_K"]},
 	{"keys": "J", "group": "system", "caps": ["J"], "text": "Wissensbuch: Erkenntnisse, Stufe und was als naechstes frei wird (bei einer Weltregie-Abstimmung: Ja)", "codes": ["KEY_J"]},
 	{"keys": "F1", "group": "system", "caps": ["F1"], "text": "Diese Tafel: Reiter oben anklicken, im Suchfeld nach einem Wort suchen (z. B. Pony, Boot, Wand)", "codes": ["KEY_F1"]},
 	{"keys": "F3", "group": "system", "caps": ["F3"], "text": "Debug-Menue (im Hub: Antraege an alle)", "codes": ["KEY_F3"]},
@@ -68,6 +69,12 @@ const SCREEN := [
 
 ## "match": fester Textteil der Meldung (ohne Platzhalter), "text": was sie bedeutet.
 const MESSAGES := [
+	{"match": "Netz ausgeworfen", "text": "Fischernetz in der Hand (Q): am Wasser LMB wirft es aus. Nach 20 s liegt ein Fisch im Inventar; LMB davor holt das Netz leer ein."},
+	{"match": "Fisch gefangen", "text": "Der Fang aus dem Netz liegt als Fisch unter Rohstoffe im Inventar (Tab)."},
+	{"match": "Nichts im Netz", "text": "Das Netz kam leer zurueck (zu frueh eingeholt, Werkzeug gewechselt oder Leine zu lang)."},
+	{"match": "Kein Wasser in Wurfweite", "text": "Das Netz braucht tiefes Wasser 9 bis 14 m vor dir (Blickrichtung)."},
+	{"match": "Im Wasser kann man kein Netz", "text": "Zum Auswerfen am Ufer stehen, nicht schwimmen."},
+	{"match": "Die Leine reisst", "text": "Du hast dich mehr als 22 m vom Netz entfernt: es kommt leer zurueck."},
 	{"match": "Beissende Kaelte", "text": "Unter -5 Grad gefuehlt geht alle 40 s ein Viertel Herz verloren (nie das letzte), alle 2 Minuten blitzt der Bildrand blau. Ans Feuer, unter ein Dach, oder Brot essen."},
 	{"match": "Ausser Atem", "text": "Die Ausdauer ist aufgebraucht: Shift loslassen, kurz gehen oder stehen bleiben. Wer satt ist, erholt sich schneller."},
 	{"match": "Du bist noch satt", "text": "Bei vollen Herzen lohnt Essen erst wieder, wenn das Brotzeichen oben abgelaufen ist."},

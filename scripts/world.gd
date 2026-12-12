@@ -295,6 +295,11 @@ func _spawn_player() -> void:
 	bow.player = player
 	bow.notice.connect(_toast)
 	hand.bow = bow
+	fishing = Fishing.new()   # T412: Fischernetz (Pilotfall des Gegenstands-Systems)
+	add_child(fishing)
+	fishing.setup(player, player.camera, terrain, inventory, hand)
+	fishing.notice.connect(_toast)
+	inventory.tool_sink = hand.grant   # T412: Werkzeuge liegen nie im Inventar, sondern im Handplatz
 	player.bow = bow   # T216: gespannt kein Einsteigen auf die Leiter
 	loot = Loot.new()   # T166: Beute erscheint nach dem Aufloesen an der Todesstelle, E nimmt sie
 	add_child(loot)
@@ -338,6 +343,9 @@ func _spawn_player() -> void:
 	cheat = CheatSheet.new()   # T157: Spickzettel (F1)
 	cheat.ui = ui
 	add_child(cheat)
+	body_window = BodyWindow.new()   # T412: K, drei Koerperplaetze (leer, T411 fuellt sie)
+	body_window.ui = ui
+	add_child(body_window)
 	pause_menu = PauseMenu.new()   # T379: Esc
 	pause_menu.world = self
 	add_child(pause_menu)
@@ -668,7 +676,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	_lap("ponys")
 	_wire_fauna()
 	# Uebrige Verweise
-	for n in [bow, loot, glider, boats, feedback, remote, water_skin]:   # T371: ohne water_skin gab es nach der Reise kein Wasser am See
+	for n in [bow, loot, glider, boats, feedback, remote, water_skin, fishing]:   # T371: ohne water_skin gab es nach der Reise kein Wasser am See
 		if n != null:
 			n.terrain = terrain
 	feedback.vegetation = vegetation
@@ -887,6 +895,8 @@ var water_skin: WaterSkin   ## T191
 var satiety: Satiety        ## T384
 var frost: Frost            ## T401
 var cold_flash: ColdFlash   ## T410
+var fishing: Fishing        ## T412
+var body_window: BodyWindow ## T412
 var cooking: Cooking   ## T352
 var wind_gauge: WindGauge
 var scope: Scope
