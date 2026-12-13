@@ -28772,3 +28772,33 @@ falsche Distanz) oder die Regel misst am falschen Punkt. **Beides muss benannt w
 - Auslegen bei **2,5 m** mit Blick auf das Feuer funktioniert (das ist der Fall, der heute rot ist).
 - Topf sitzt weiter mit **<= 0,05 m** Versatz auf dem Feuer (T372 bleibt).
 - Am Stand **vor** der Aenderung rot (die Zeile), nach der Aenderung gruen; `tools/test.sh` gruen.
+
+## T436 — Bildzeit-Pruefung schwankt: Median statt eines einzelnen Paares (13.12.2026)
+
+**Befund (drei Laeufe derselben Pruefung, unveraenderter Stand, 06:2x):**
+```
+CHECK Bildzeit: Netz im Wasser   Bild 797 / 814 ms  +2,14 %   FAIL
+CHECK Bildzeit: Netz im Wasser   Bild 851 / 842 ms  -1,11 %   OK
+CHECK Bildzeit: Netz im Wasser   Bild 824 / 858 ms  +4,11 %   FAIL
+```
+Ein **einzelnes** Bild-Paar entscheidet ueber die Grenze +2 %, und die Streuung zwischen zwei Laeufen
+ist **groesser als die Grenze** (Spanne 5,2 Prozentpunkte). Damit ist die Zeile **Muenzwurf** — sie kann
+weder eine echte Verschlechterung noch eine Verbesserung belegen. (Dasselbe Muster gab es schon einmal
+bei T389: +1,7 % als „Rauschen" eingeordnet, aber nicht behoben.)
+
+**Soll:**
+- **Median aus 5 Paaren** je Zustand (mit/ohne), abwechselnd gemessen (A B A B …), Ausgabe aller
+  Einzelwerte plus Median und Streuung.
+- **Grenze unveraendert +2 %** — nur die Messung wird belastbar, nicht die Anforderung lockerer.
+- **Ehrliche Ausgabe:** steht die Streuung ueber der Grenze, sagt die Zeile das („Messung unsicher,
+  Streuung 3,4 %") und zaehlt als **nicht bestanden**, nicht als OK.
+- Gilt fuer **alle** Bildzeit-Zeilen mit Einzelpaar: `item_system_check`, `authority_check`,
+  `world_objects_check`, `register_*_check` (gleiche Bauart).
+
+**Abnahme:**
+- 5 Laeufe hintereinander am selben Stand: Median-Ergebnis schwankt **<= 1,0 Prozentpunkt** (heute:
+  5,2). Ausgabe nennt alle Einzelwerte.
+- Absichtliche Bremse (10 ms Schlaf je Bild im Netzpfad) -> Zeile **rot** mit Median > +2 %.
+- Ohne Bremse -> gruen; die alte Einzelpaar-Zeile im selben Lauf als Vergleich ausgedruckt.
+- Streuungs-Hinweis erscheint, wenn die Einzelwerte > 2 % auseinanderliegen.
+- `tools/test.sh` gruen.

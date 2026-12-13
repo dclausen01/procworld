@@ -24,6 +24,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 1 | T421 | **Weltobjekt-Register** — ein Ort für alles Platzierte | Etappe „Tragende Strukturen" |
 | 1a | T433 | Kreaturen ins Register (nach T421) | Teil 2 der Umstellung |
 | 1b | T434 | Baumodule ins Register (nach T433) | Teil 3 der Umstellung |
+| 6a | T436 | Bildzeit-Prüfungen: Median aus 5 Paaren statt Einzelpaar | Messgüte, klein |
 | 2 | T422 | **Autoritätsregel** — Client was er allein kann, Hub was sync-relevant ist | Etappe „Tragende Strukturen" |
 | 3 | T423 | **save_version + Migration** | Etappe „Tragende Strukturen" |
 | 4 | T424 | **Interaktions-Register** für Angebote (Shift+E & Co.) | Etappe „Tragende Strukturen" |
