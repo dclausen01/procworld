@@ -1,0 +1,10 @@
+Drache => E — Losfliegen     Shift+E — Drachen aufnehmen | E=Losfliegen | Shift=Drachen aufnehmen
+Boot am Ufer => E — Einsteigen     Shift+E — Boot aufnehmen | E=Einsteigen | Shift=Boot aufnehmen
+Beute => E — Beute nehmen | E=Beute nehmen | Shift=-
+Pony => E — Pony | E=Pony | Shift=-
+Fundstueck => E — Fundstueck nehmen | E=Fundstueck nehmen | Shift=-
+Ernten => E — Ernten (Holz) | E=Ernten (Holz) | Shift=-
+Tuer und Bienenkorb => E — Tuer | E=Tuer | Shift=-
+Boot gegen Wasser (schwach) => E — Wasser schoepfen | E=Wasser schoepfen | Shift=-
+Absteigen (force) => E — Absteigen | E=Absteigen | Shift=-
+Aufstehen im Sitzen / ausser Reichweite => E — Aufstehen | E=Aufstehen | Shift=-

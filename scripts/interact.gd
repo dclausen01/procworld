@@ -18,23 +18,24 @@ signal acted(offer: Dictionary)
 var player: Node3D
 var camera: Camera3D
 var blocked := false
-var _providers: Array[Callable] = []
+var reg := Interactions.new()   ## T424: das Register (Angebote, Reihenfolge, Zeilen)
 var _label: Label
 var winner := {}        ## Gewinner dieser Runde (fuer Pruefstaende und den Hinweis)
 var winner_shift := {}  ## Shift+E-Angebot desselben Ziels oder bester Shift+E-Gewinner
 var hint := ""
 var info := ""          ## T370: schwacher Hinweis ohne Taste (nur, wenn kein Angebot da ist)
-var _info_providers: Array[Callable] = []
+var lines: Array = []   ## T424: die Zeilen im HUD (hoechstens 3), aus dem Register
+var ordered_offers: Array = []
 var _info_label: Label
 
 func add_info(f: Callable) -> void:
-	_info_providers.append(f)
+	reg.add_info(f)
 
 func _init() -> void:
 	name = "Interact"
 
 func add_provider(f: Callable) -> void:
-	_providers.append(f)
+	reg.add_provider(f)
 
 func setup(layer: CanvasLayer) -> void:
 	_label = Label.new()
@@ -61,91 +62,41 @@ func setup(layer: CanvasLayer) -> void:
 func _blocked() -> bool:
 	return blocked or player == null or bool(player.get("ui_blocked")) or Modals.any_open()
 
-## Alle Angebote dieser Runde mit Winkel (Grad) und Entfernung, schon gefiltert (Reichweite, Blickfeld).
+## Alle Angebote dieser Runde mit Winkel (Grad) und Entfernung, schon gefiltert (Reichweite, Blickfeld) - aus dem Register (T424).
 func candidates() -> Array:
-	var out := []
-	if player == null:
-		return out
-	var pp := player.global_position
-	var fwd := Vector2(-sin(float(player.get("yaw"))), -cos(float(player.get("yaw"))))
-	if camera != null and camera.is_inside_tree():   # das Fadenkreuz sitzt in der Kamera: deren Blickrichtung (waagerecht) zaehlt
-		var cf := -camera.global_transform.basis.z
-		if Vector2(cf.x, cf.z).length() > 0.05:
-			fwd = Vector2(cf.x, cf.z).normalized()
-	for f in _providers:
-		var offers: Array = f.call()
-		for o: Dictionary in offers:
-			if int(player.get("sitting_on")) >= 0 and str(o.get("target", "")) != "seat":
-				continue   # T203: im Sitzen gibt es nur "Aufstehen" (kein Ernten, keine Tuer, kein Fundstueck)
-			var c := o.duplicate()
-			if bool(o.get("force", false)):
-				c["deg"] = -1.0
-				c["dist"] = 0.0
-			elif not o.has("pos"):
-				c["deg"] = MAX_DEG + 1.0   # ohne Ort: nur, wenn sonst nichts da ist
-				c["dist"] = 0.0
-			else:
-				var p: Vector3 = o["pos"]
-				var to := Vector2(p.x - pp.x, p.z - pp.z)
-				var d := to.length()
-				if d > float(o.get("reach", 3.0)):
-					continue
-				var deg := 0.0 if d < UNDERFOOT else rad_to_deg(absf(fwd.angle_to(to)))
-				if deg > MAX_DEG:
-					continue
-				c["deg"] = deg
-				c["dist"] = d
-			out.append(c)
-	return out
+	return reg.candidates(player, camera)
 
 static func _better(a: Dictionary, b: Dictionary) -> bool:
-	var aw := bool(a.get("weak", false))
-	if aw != bool(b.get("weak", false)) and float((b if aw else a)["deg"]) <= MAX_DEG:   # T191: schwache Angebote (Wasser am See) verlieren gegen jedes Angebot mit Ort
-		return not aw
-	if absf(float(a["deg"]) - float(b["deg"])) > TIE_DEG:
-		return float(a["deg"]) < float(b["deg"])
-	return float(a["dist"]) < float(b["dist"])
+	return Interactions.before(a, b)
 
-## Gewinner berechnen: bester insgesamt; dazu das beste Angebot der jeweils anderen Taste, wenn es dasselbe Ziel ist.
+## Gewinner berechnen (T424: Register sortiert nach Prioritaet, dann wie bisher): bester insgesamt; dazu das beste Angebot der anderen Taste, wenn es dasselbe Ziel ist.
 func resolve() -> void:
 	winner = {}
 	winner_shift = {}
 	info = ""
+	lines = []
+	ordered_offers = []
 	if _blocked():
 		hint = ""
 		return
-	var cs := candidates()
-	var best := {}
-	for c in cs:
-		if best.is_empty() or _better(c, best):
-			best = c
-	if best.is_empty():
+	ordered_offers = Interactions.ordered(candidates())
+	if ordered_offers.is_empty():
 		hint = ""
-		for f in _info_providers:
-			if info == "":
-				info = f.call()
+		info = reg.info()
 		return
-	var other := {}   # dasselbe Ziel mit der anderen Taste
-	for c in cs:
-		if c["key"] != best["key"] and best.has("target") and c.get("target") == best["target"]:
-			other = c
-	if best["key"] == &"e":
-		winner = best
-		winner_shift = other
-	else:
-		winner_shift = best
-		winner = other
-	var parts := []
-	if not winner.is_empty():
-		parts.append("E — %s" % winner["text"])
-	if not winner_shift.is_empty():
-		parts.append("Shift+E — %s" % winner_shift["text"])
-	hint = "     ".join(parts)
+	var w := Interactions.winners(ordered_offers)
+	winner = w["e"]
+	winner_shift = w["shift"]
+	lines = Interactions.lines(ordered_offers, w)
+	hint = lines[0] if not lines.is_empty() else ""
+	best_other = w.get("best", {})
+
+var best_other := {}   ## Gewinner einer weiteren Taste (H ...), wenn er der beste Gesamte ist
 
 func _process(_delta: float) -> void:
 	resolve()
 	if _label != null:
-		_label.text = hint
+		_label.text = "\n".join(lines) if not lines.is_empty() else hint   # T424: bis zu drei Zeilen aus dem Register
 		_label.visible = hint != "" and PlayerSettings.get_bool("center_hint")   # T176: nur die Anzeige ist abschaltbar, E/Shift+E wirken weiter
 		_info_label.text = info
 		_info_label.visible = info != "" and PlayerSettings.get_bool("center_hint")
@@ -160,7 +111,22 @@ func press(shift: bool) -> bool:
 	acted.emit(o)
 	return true
 
+## T424: weitere Tasten aus Interactions.KEYS (ausser E): fuehrt das beste Angebot dieser Taste aus, wenn es der Gesamtgewinner ist.
+func press_key(key: StringName) -> bool:
+	resolve()
+	if best_other.is_empty() or best_other["key"] != key:
+		return false
+	(best_other["act"] as Callable).call()
+	acted.emit(best_other)
+	return true
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode != KEY_E and not _blocked():
+		for k: StringName in Interactions.KEYS:
+			var def: Array = Interactions.KEYS[k]
+			if k != &"e" and k != &"shift_e" and int(def[1]) == event.physical_keycode and bool(def[2]) == event.shift_pressed and press_key(k):
+				get_viewport().set_input_as_handled()
+				return
 	if not (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E):
 		return
 	if _blocked():
