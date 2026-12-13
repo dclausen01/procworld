@@ -9,21 +9,21 @@ extends Node3D
 ## Die Kreatur kommt nach RESPAWN_S im Revier wieder. Alles deterministisch aus dem Seed; Zeit nur ueber advance().
 ## Gezeichnet als ein MultiMesh (Koerper + leuchtende Augen).
 
-const REVIER_R := 18.0
-const HP := 6                    ## Trefferpunkte (Axt 2, Fackel 1 je Treffer: drei Axt- oder sechs Fackeltreffer)
+const REVIER_R := CreatureTable.ROWS[&""]["revier"]
+const HP := CreatureTable.ROWS[&""]["leben"]                    ## Trefferpunkte (Axt 2, Fackel 1 je Treffer: drei Axt- oder sechs Fackeltreffer)
 const FLASH_S := 0.15            ## T61: Aufblitzen nach einem Treffer
 const BAR_R := 8.0               ## T61: Lebensanzeige ueber der Kreatur, solange der Spieler naeher ist
 const BAR_W := 1.0
 const BAR_H := 0.14
-const SIGHT_NIGHT := 22.0        ## nachts: Sichtweite
-const SIGHT_DAY := 5.0           ## tags: bemerkt den Spieler erst hier
-const LOSE := 30.0               ## Verfolgung endet jenseits davon
-const SPEED_DAY := 0.7
-const SPEED_NIGHT := 1.8
-const SPEED_CHASE_NIGHT := 3.4   ## Spieler geht 5 m/s: man kann weglaufen
-const SPEED_CHASE_DAY := 1.4
-const ATTACK_R := 1.7
-const ATTACK_CD := 1.3
+const SIGHT_NIGHT := CreatureTable.ROWS[&""]["sicht"]["nacht"]        ## nachts: Sichtweite
+const SIGHT_DAY := CreatureTable.ROWS[&""]["sicht"]["tag"]           ## tags: bemerkt den Spieler erst hier
+const LOSE := CreatureTable.ROWS[&""]["verlust"]               ## Verfolgung endet jenseits davon
+const SPEED_DAY := CreatureTable.ROWS[&""]["tempo"]["streifen_tag"]
+const SPEED_NIGHT := CreatureTable.ROWS[&""]["tempo"]["streifen_nacht"]
+const SPEED_CHASE_NIGHT := CreatureTable.ROWS[&""]["tempo"]["jagd_nacht"]   ## Spieler geht 5 m/s: man kann weglaufen
+const SPEED_CHASE_DAY := CreatureTable.ROWS[&""]["tempo"]["jagd_tag"]
+const ATTACK_R := CreatureTable.ROWS[&""]["angriff"]["reichweite"]
+const ATTACK_CD := CreatureTable.ROWS[&""]["angriff"]["pause"]
 const STUN_S := 0.6
 ## T100: Angriff in drei Phasen: Ausholen (Vorwarnung, Modell lehnt sich zurueck), Zuschlagen (der Treffer faellt am Ende des Ausholens, Modell
 ## schnellt nach vorn und streckt sich), Erholen. Ein Treffer des Spielers (Stun) oder Licht bricht den Angriff ab.
@@ -43,22 +43,22 @@ const REACH_COS := 0.80          ## Spieler-Hieb: halber Winkel (cos 37 Grad)
 const RESPAWN_S := 300.0
 const BODY_R := 0.45
 ## T150: Steinlaeufer (zweite Art, `kind` = &"runner"): lebt am Felshang, springt an. Alle Zahlen stehen auch im Hub (creature_sim.py).
-const R_HP := 10
-const R_SPEED_DAY := 1.5          ## Verfolgung tags
-const R_SPEED_NIGHT := 3.0        ## ... nachts
-const R_SIGHT_DAY := 10.0
-const R_SIGHT_NIGHT := 22.0
-const R_REVIER := 25.0
+const R_HP := CreatureTable.ROWS[&"runner"]["leben"]
+const R_SPEED_DAY := CreatureTable.ROWS[&"runner"]["tempo"]["jagd_tag"]          ## Verfolgung tags
+const R_SPEED_NIGHT := CreatureTable.ROWS[&"runner"]["tempo"]["jagd_nacht"]        ## ... nachts
+const R_SIGHT_DAY := CreatureTable.ROWS[&"runner"]["sicht"]["tag"]
+const R_SIGHT_NIGHT := CreatureTable.ROWS[&"runner"]["sicht"]["nacht"]
+const R_REVIER := CreatureTable.ROWS[&"runner"]["revier"]
 const R_WINDUP_S := 0.4           ## Ducken vor dem Sprung (Ziel steht erst an dessen Ende fest)
 const R_JUMP_S := 0.5             ## Sprungdauer
 const R_JUMP_DIST := 3.5          ## Sprungweite
 const R_JUMP_FROM := 4.0          ## springt aus hoechstens so viel Abstand an; landet nach min(Abstand, R_JUMP_DIST)
 const R_JUMP_ARC := 1.1           ## Scheitelhoehe des Sprungs (nur Anzeige)
-const R_HIT_R := 1.6              ## Treffer, wenn der Spieler bei der Landung hoechstens so weit vom Landepunkt steht
-const R_DAMAGE := 2
+const R_HIT_R := CreatureTable.ROWS[&"runner"]["angriff"]["reichweite"]              ## Treffer, wenn der Spieler bei der Landung hoechstens so weit vom Landepunkt steht
+const R_DAMAGE := CreatureTable.ROWS[&"runner"]["angriff"]["schaden"]
 const R_RECOVER_S := 1.2          ## Erholung nach der Landung: verwundbar, weicht nicht aus
-const R_CD := 1.0
-const R_DODGE := 0.4              ## Wahrscheinlichkeit, einem Hieb auszuweichen (ausser in Erholung/Benommenheit)
+const R_CD := CreatureTable.ROWS[&"runner"]["angriff"]["pause"]
+const R_DODGE := CreatureTable.ROWS[&"runner"]["ausweichen_nahkampf"]              ## Wahrscheinlichkeit, einem Hieb auszuweichen (ausser in Erholung/Benommenheit)
 const R_LOSE_S := 8.0             ## auf ebenem Boden verliert er den Spieler nach so vielen Sekunden
 const R_FLAT_DEG := 8.0
 const R_HABITAT_DEG := 20.0
@@ -67,14 +67,14 @@ const R_BAND_LO := 400.0
 const R_BAND_HI := 700.0
 ## T151: Ruinenwaechter (`kind` = &"guard"): zwei je Ruine mit Fundstueck (ausser der Tutorial-Ruine), stehen reglos, bis das Fundstueck genommen ist.
 ## Gleiche Zahlen im Hub (creature_sim.py).
-const G_HP := 14
-const G_SPEED := 1.2
-const G_AGGRO_R := 40.0           ## Umkreis um die Ruine, in dem er verfolgt
+const G_HP := CreatureTable.ROWS[&"guard"]["leben"]
+const G_SPEED := CreatureTable.ROWS[&"guard"]["tempo"]["jagd_tag"]
+const G_AGGRO_R := CreatureTable.ROWS[&"guard"]["revier"]           ## Umkreis um die Ruine, in dem er verfolgt
 const G_LEAVE_S := 20.0           ## so lange alle Spieler ausserhalb -> zurueck an den Posten, reglos
-const G_HIT_R := 3.0              ## Schlagkegel: Reichweite
+const G_HIT_R := CreatureTable.ROWS[&"guard"]["angriff"]["reichweite"]              ## Schlagkegel: Reichweite
 const G_CONE_DEG := 45.0          ## Schlagkegel: halber Winkel
-const G_DAMAGE := 2
-const G_PERIOD := 2.5             ## Takt je Waechter (Beginn zu Beginn)
+const G_DAMAGE := CreatureTable.ROWS[&"guard"]["angriff"]["schaden"]
+const G_PERIOD := CreatureTable.ROWS[&"guard"]["angriff"]["pause"]             ## Takt je Waechter (Beginn zu Beginn)
 const G_WINDUP_S := 0.9
 const G_GAP := 1.2                ## zwei Waechter derselben Ruine beginnen ihre Schlaege mindestens so weit auseinander (kein Doppelangriff)
 const G_POST := 2.5               ## Posten: so weit links/rechts vom Sockel
@@ -135,39 +135,39 @@ const G_SCALE := 1.3
 const GRID_NG := 41               ## Hub-Raster der Waechter: 41 x 41 Zellen a 2 m (der 40-m-Umkreis muss begehbar sein)
 ## T153: Schattenwolf (`kind` = &"wolf"): nur nachts (tags verborgen: nicht zu sehen, nicht zu treffen, kein Aggro). Verliert die Spur, wenn der Spieler
 ## in mindestens W_DEEP m tiefes Wasser geraet (nach W_SCENT_S, die Frist laeuft auch weiter, wenn er wieder heraus ist).
-const W_HP := 8
-const W_SPEED := 5.0              ## Jagdtempo
-const W_WALK := 1.6
-const W_SIGHT := 22.0             ## nachts: Aggro ab hier
-const W_LOSE := 35.0
-const W_REVIER := 40.0
-const W_BITE_R := 2.2             ## Biss: Kegel-Reichweite
+const W_HP := CreatureTable.ROWS[&"wolf"]["leben"]
+const W_SPEED := CreatureTable.ROWS[&"wolf"]["tempo"]["jagd_tag"]              ## Jagdtempo
+const W_WALK := CreatureTable.ROWS[&"wolf"]["tempo"]["streifen_tag"]
+const W_SIGHT := CreatureTable.ROWS[&"wolf"]["sicht"]["nacht"]             ## nachts: Aggro ab hier
+const W_LOSE := CreatureTable.ROWS[&"wolf"]["verlust"]
+const W_REVIER := CreatureTable.ROWS[&"wolf"]["revier"]
+const W_BITE_R := CreatureTable.ROWS[&"wolf"]["angriff"]["reichweite"]             ## Biss: Kegel-Reichweite
 const W_BITE_DEG := 45.0          ## Biss: halber Winkel
-const W_DAMAGE := 2
+const W_DAMAGE := CreatureTable.ROWS[&"wolf"]["angriff"]["schaden"]
 const W_WINDUP_S := 0.35
-const W_CD := 1.5
+const W_CD := CreatureTable.ROWS[&"wolf"]["angriff"]["pause"]
 const W_DEEP := 1.5               ## Wassertiefe, die die Spur verwischt
 const W_SCENT_S := 3.0
 const W_COUNT := 4
 ## T153: Bergriese (`kind` = &"giant"): wittert auf GI_SCENT, Vorwarnung GI_WARN_S (Arme hoch, roter Ring), dann Flaechenschlag GI_SLAM_R auf ALLE
 ## (das Schild hilft nicht). Meidet nichts: geht durch Wasser, scheut kein Licht.
-const GI_HP := 40
-const GI_SPEED := 0.8
-const GI_SCENT := 25.0
-const GI_LOSE := 35.0
-const GI_REVIER := 40.0
+const GI_HP := CreatureTable.ROWS[&"giant"]["leben"]
+const GI_SPEED := CreatureTable.ROWS[&"giant"]["tempo"]["jagd_tag"]
+const GI_SCENT := CreatureTable.ROWS[&"giant"]["sicht"]["tag"]
+const GI_LOSE := CreatureTable.ROWS[&"giant"]["verlust"]
+const GI_REVIER := CreatureTable.ROWS[&"giant"]["revier"]
 const GI_TRIGGER := 4.0           ## so nah, dann holt er aus
-const GI_SLAM_R := 6.0
-const GI_DAMAGE := 3
+const GI_SLAM_R := CreatureTable.ROWS[&"giant"]["angriff"]["reichweite"]
+const GI_DAMAGE := CreatureTable.ROWS[&"giant"]["angriff"]["schaden"]
 const GI_WARN_S := 1.5
 const GI_RECOVER_S := 0.8
-const GI_CD := 2.0                ## Pause nach dem Schlag
+const GI_CD := CreatureTable.ROWS[&"giant"]["angriff"]["pause"]                ## Pause nach dem Schlag
 const GI_SCALE := 2.4
 const GI_COUNT := 2
 ## T161: Ausweichen vor Pfeilen je Art (Chance je Pfeil, ein Seitwaertsschritt DODGE_STEP m). Nur, wer den Schuetzen sieht (wach, nicht verborgen, nicht
 ## benommen, Steinlaeufer nicht in der Erholung, Schuetze in Sichtweite DODGE_SEE oder schon in Verfolgung). Der Riese weicht nicht aus, er wirft.
-const ARROW_DODGE := {&"": 0.25, &"runner": 0.33, &"guard": 0.25, &"wolf": 0.45, &"giant": 0.0}
-const DODGE_SEE := {&"": SIGHT_NIGHT, &"runner": R_SIGHT_NIGHT, &"guard": G_AGGRO_R, &"wolf": W_SIGHT, &"giant": GI_SCENT}
+const ARROW_DODGE := {&"": CreatureTable.ROWS[&""]["ausweichen"], &"runner": CreatureTable.ROWS[&"runner"]["ausweichen"], &"guard": CreatureTable.ROWS[&"guard"]["ausweichen"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweichen"], &"giant": CreatureTable.ROWS[&"giant"]["ausweichen"]}
+const DODGE_SEE := {&"": CreatureTable.ROWS[&""]["ausweich_sicht"], &"runner": CreatureTable.ROWS[&"runner"]["ausweich_sicht"], &"guard": CreatureTable.ROWS[&"guard"]["ausweich_sicht"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweich_sicht"], &"giant": CreatureTable.ROWS[&"giant"]["ausweich_sicht"]}
 const DODGE_STEP := 0.8
 ## T161: Felswurf des Riesen: aus mehr als TH_MIN m getroffen (bis TH_MAX) -> Ring (TH_R) am Ort des Schuetzen, TH_WARN_S Vorwarnung bis zum Einschlag,
 ## TH_DAMAGE Herzen (8 Viertel) auf alle naeher als TH_R. Der Fels fliegt die letzten TH_FLY_S * Abstand / TH_MAX Sekunden. Hoechstens ein Wurf je TH_CD s.
@@ -185,8 +185,8 @@ const FX_MIN := 0.08
 const FX_MAX := 0.16
 const FX_S := 0.8
 const FX_SHADOW_S := 1.5
-const BODY_COLOR := {&"": Color(0.06, 0.06, 0.09), &"runner": Color(0.42, 0.41, 0.40), &"guard": Color(0.46, 0.47, 0.43), &"wolf": Color(0.10, 0.10, 0.14), &"giant": Color(0.38, 0.33, 0.28)}
-const BODY_H := {&"": 1.8, &"runner": 0.9, &"guard": 2.6, &"wolf": 0.9, &"giant": 4.5}
+const BODY_COLOR := {&"": CreatureTable.ROWS[&""]["farbe"], &"runner": CreatureTable.ROWS[&"runner"]["farbe"], &"guard": CreatureTable.ROWS[&"guard"]["farbe"], &"wolf": CreatureTable.ROWS[&"wolf"]["farbe"], &"giant": CreatureTable.ROWS[&"giant"]["farbe"]}
+const BODY_H := {&"": CreatureTable.ROWS[&""]["groesse"], &"runner": CreatureTable.ROWS[&"runner"]["groesse"], &"guard": CreatureTable.ROWS[&"guard"]["groesse"], &"wolf": CreatureTable.ROWS[&"wolf"]["groesse"], &"giant": CreatureTable.ROWS[&"giant"]["groesse"]}
 ## T166: Raeucherwerk haelt Nachtkreaturen (nur Art "") INCENSE_S s lang in INCENSE_R m fern - wie Licht: sie weichen aus und greifen dort niemanden an.
 const INCENSE_R := 12.0
 const INCENSE_S := 60.0
@@ -285,6 +285,21 @@ func generate(seed_v: int) -> int:
 	_rebuild()
 	return list.size()
 
+## T425: eine Kreatur der Art `kind` (Zeile in CreatureTable, auch zur Laufzeit per add_row) an `pos` setzen. Ohne Code je Art: Leben, Tempo, Sicht, Angriff
+## stammen aus der Zeile. Gibt den Index zurueck.
+func spawn_kind(kind: StringName, pos: Vector3, seed_v: int = 425) -> int:
+	var r2 := RandomNumberGenerator.new()
+	r2.seed = hash([seed_v, 425, str(kind), list.size()])
+	var p := pos
+	p.y = terrain.height_at(p.x, p.z)
+	var d := {"home": p, "pos": p, "yaw": r2.randf() * TAU, "state": &"rest", "t": 2.0, "cd": 0.0, "rng": r2, "respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0}
+	if kind != &"":
+		d["kind"] = kind
+	d["hp"] = max_hp(d)
+	list.append(d)
+	_rebuild()
+	return list.size() - 1
+
 static func kind_of(cr: Dictionary) -> StringName:
 	return cr.get("kind", &"")
 
@@ -301,16 +316,7 @@ static func is_giant(cr: Dictionary) -> bool:
 	return cr.get("kind", &"") == &"giant"
 
 static func base_hp(kind: StringName) -> int:
-	match kind:
-		&"runner":
-			return R_HP
-		&"guard":
-			return G_HP
-		&"wolf":
-			return W_HP
-		&"giant":
-			return GI_HP
-	return HP
+	return CreatureTable.hp(kind)   # T425: aus data/creatures.gd
 
 ## Leben mit Variante (T154) und Inseltyp (T306): Grundleben x Faktor (Variante x Insel, hoechstens 2,5; auf 0,1 gerundet).
 static func max_hp(cr: Dictionary) -> float:
@@ -1056,16 +1062,7 @@ func _try_step(cr: Dictionary, to: Vector2, extra: float = 0.0) -> Vector2:
 
 ## Revierradius um die Heimat (Waechter: um ihren Posten; die Leine der Gruppe zaehlt ab der Ruinenmitte, siehe _guard_step).
 static func revier_r(cr: Dictionary) -> float:
-	match kind_of(cr):
-		&"runner":
-			return R_REVIER
-		&"guard":
-			return G_AGGRO_R
-		&"wolf":
-			return W_REVIER
-		&"giant":
-			return GI_REVIER
-	return REVIER_R
+	return float(CreatureTable.row(kind_of(cr))["revier"])   # T425: aus der Tabelle (Nachtkreatur 18, Steinlaeufer 25, Waechter 40, Wolf 40, Riese 40)
 
 ## T223: Koerperradius gegen Module (Waechter und Riese sind groesser gezeichnet).
 static func body_r(cr: Dictionary) -> float:
@@ -1187,6 +1184,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 				cr["state"] = &"rest"
 				cr["t"] = 1.0
 		var pos: Vector3 = cr["pos"]
+		var rw := CreatureTable.row(kind_of(cr))   # T425: Zahlen der Art (Nachtkreatur-Ablauf; fuer &"" identisch zu den alten Konstanten)
 		cr["cd"] = maxf(cr["cd"] - dt, 0.0)
 		var to_pl := Vector2(ppos.x - pos.x, ppos.z - pos.z)
 		var dist := to_pl.length() if is_finite(ppos.x) else 1e9
@@ -1238,17 +1236,18 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 		if cr["atk"] != &"":
 			_attack_step(i_of(cr), cr, dt, ppos)
 			continue
-		var sight := SIGHT_NIGHT if c_night else (IslandEnemies.LAUERN_SIGHT_DAY if c_spec == &"lauern" else SIGHT_DAY)
+		var sight: float = rw["sicht"]["nacht"] if c_night else (IslandEnemies.LAUERN_SIGHT_DAY if c_spec == &"lauern" else rw["sicht"]["tag"])
 		var chasing: bool = cr["state"] == &"chase"
-		if dist < sight or (chasing and dist < LOSE):
+		if dist < sight or (chasing and dist < float(rw["verlust"])):
 			if cr["state"] != &"chase":
 				cr["state"] = &"chase"
 			var ang := atan2(to_pl.y, to_pl.x)
 			cr["yaw"] = ang
-			var spd := SPEED_CHASE_NIGHT if c_night else SPEED_CHASE_DAY
-			if _flank(cr, dt, ppos, spd, ATTACK_R) or _circle(i_of(cr), cr, dt, ppos, spd, ATTACK_R):   # T313 / T311
+			var spd: float = rw["tempo"]["jagd_nacht"] if c_night else rw["tempo"]["jagd_tag"]
+			var reach_r: float = rw["angriff"]["reichweite"]
+			if _flank(cr, dt, ppos, spd, reach_r) or _circle(i_of(cr), cr, dt, ppos, spd, reach_r):   # T313 / T311
 				pass
-			elif dist > ATTACK_R * 0.9:
+			elif dist > reach_r * 0.9:
 				var arc := _arc(i_of(cr), cr, dist)   # T311
 				for off in [0.0, 0.7, -0.7, 1.4, -1.4]:
 					if _walk(cr, ang + arc + off, spd * dt, Vector2(ppos.x, ppos.z)):
@@ -1259,7 +1258,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 				attack_started.emit(i_of(cr))
 			_prov_seen(cr, ppos)   # T224: sieht ihn - normale Verfolgung, merkt sich die Stelle
 			continue
-		if _prov_step(cr, dt, SPEED_CHASE_NIGHT if c_night else SPEED_CHASE_DAY):
+		if _prov_step(cr, dt, rw["tempo"]["jagd_nacht"] if c_night else rw["tempo"]["jagd_tag"]):
 			continue
 		chasing = cr["state"] == &"chase"
 		if chasing:
@@ -1278,9 +1277,9 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 				cr["t"] = 2.0 + rng.randf() * 3.0
 				var home: Vector3 = cr["home"]
 				var off_home := here - Vector2(home.x, home.z)
-				cr["yaw"] = atan2(-off_home.y, -off_home.x) if off_home.length() > REVIER_R * 0.8 else rng.randf() * TAU
+				cr["yaw"] = atan2(-off_home.y, -off_home.x) if off_home.length() > float(rw["revier"]) * 0.8 else rng.randf() * TAU
 		if cr["state"] == &"patrol":
-			var sp := SPEED_NIGHT if c_night else SPEED_DAY
+			var sp: float = rw["tempo"]["streifen_nacht"] if c_night else rw["tempo"]["streifen_tag"]
 			if not _walk(cr, cr["yaw"], sp * dt):
 				cr["yaw"] += 1.9
 	_sources = src_all
@@ -1505,7 +1504,7 @@ static func _in_cone(cr: Dictionary, p: Vector3, r: float, deg: float) -> bool:
 
 ## T312: so wenig Leben, dass sie flieht (<= FLEE_FRAC, genau 25 % zaehlt).
 static func low_hp(cr: Dictionary) -> bool:
-	return kind_of(cr) in FLEE_KINDS and float(cr["hp"]) > 0.0 and float(cr["hp"]) <= FLEE_FRAC * max_hp(cr) + 1e-6
+	return CreatureTable.marker(kind_of(cr), "flucht") and float(cr["hp"]) > 0.0 and float(cr["hp"]) <= FLEE_FRAC * max_hp(cr) + 1e-6
 
 func _start_flee(cr: Dictionary, from: Vector3) -> void:
 	cr["state"] = &"flee"
@@ -1532,7 +1531,7 @@ func _regen(cr: Dictionary, dt: float) -> void:
 
 ## T312: Flucht und Heimweg danach. Sieht sie mit wenig Leben den Spieler (Sichtweite), flieht sie erneut statt anzugreifen. true = erledigt.
 func _flee_step(cr: Dictionary, dt: float, ppos: Vector3, dist: float, is_night: bool) -> bool:
-	if not (kind_of(cr) in FLEE_KINDS) or cr["state"] in [&"dead", &"hidden", &"stun"] or (is_wolf(cr) and not is_night):
+	if not CreatureTable.marker(kind_of(cr), "flucht") or cr["state"] in [&"dead", &"hidden", &"stun"] or (is_wolf(cr) and not is_night):
 		return false
 	var k := kind_of(cr)
 	if cr["state"] != &"flee" and low_hp(cr) and is_finite(ppos.x):
@@ -1545,7 +1544,7 @@ func _flee_step(cr: Dictionary, dt: float, ppos: Vector3, dist: float, is_night:
 			cr["fx"] = ppos.x
 			cr["fz"] = ppos.z
 		var ang := atan2(pos.z - float(cr["fz"]), pos.x - float(cr["fx"]))
-		var spd: float = W_SPEED if k == &"wolf" else ((R_SPEED_NIGHT if is_night else R_SPEED_DAY) if k == &"runner" else (SPEED_CHASE_NIGHT if is_night else SPEED_CHASE_DAY))
+		var spd: float = CreatureTable.row(k)["tempo"]["jagd_nacht" if is_night else "jagd_tag"] if k != &"wolf" else W_SPEED   # T425
 		for off in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]:
 			if _walk(cr, ang + off, spd * dt):
 				break
@@ -1568,7 +1567,7 @@ func _flee_step(cr: Dictionary, dt: float, ppos: Vector3, dist: float, is_night:
 ## T312: Jagt sie (ohne Reiz), sah sie den Spieler im vorigen Schritt: Stelle merken. Hat sie ihn im vorigen Schritt verloren (Sicht; nicht Wolf im
 ## Wasser, nicht Steinlaeufer auf glattem Boden), geht sie zur letzten Sichtung (ins Revier geholt) und sucht dort - ueber den Weg des Reizes (T224).
 func _seek_check(cr: Dictionary) -> void:
-	if not (kind_of(cr) in SEEK_KINDS):
+	if not CreatureTable.marker(kind_of(cr), "sucht"):
 		return
 	var chasing: bool = cr["state"] == &"chase" and not cr.has("prov")
 	var was: bool = cr.get("ch", false)
@@ -1633,7 +1632,7 @@ func _packs_tick(ppos: Vector3) -> void:
 	for i in list.size():
 		var cr: Dictionary = list[i]
 		var k := kind_of(cr)
-		if not (k in PACK_KINDS) or cr["state"] != &"chase" or cr.has("prov"):
+		if not CreatureTable.marker(k, "rudel") or cr["state"] != &"chase" or cr.has("prov"):
 			continue
 		var pos: Vector3 = cr["pos"]
 		var d := Vector2(ppos.x - pos.x, ppos.z - pos.z).length()
@@ -2074,17 +2073,18 @@ func i_of(cr: Dictionary) -> int:
 ## Spieler dann noch in Reichweite und nicht im Licht ist). Danach Zuschlagen (Nachschwung) und Erholen, dann Angriffspause.
 func _attack_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 	cr["at"] += dt
+	var ag: Dictionary = CreatureTable.row(kind_of(cr))["angriff"]   # T425
 	match cr["atk"]:
 		&"windup":
 			if is_finite(ppos.x):
 				cr["yaw"] = atan2(ppos.z - cr["pos"].z, ppos.x - cr["pos"].x)
 			if cr["at"] >= WINDUP_S:
-				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - cr["pos"].x, ppos.z - cr["pos"].z).length() <= ATTACK_R * STRIKE_REACH and not _in_light(Vector2(ppos.x, ppos.z)) and not walled(cr, ppos)   # T223
+				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - cr["pos"].x, ppos.z - cr["pos"].z).length() <= float(ag["reichweite"]) * STRIKE_REACH and not _in_light(Vector2(ppos.x, ppos.z)) and not walled(cr, ppos)   # T223
 				var blocked := near and shield_blocks(shield_up, player_yaw, ppos, cr["pos"])   # T149
-				var hurt: bool = near and not blocked and vitals != null and _hurt(cr, dmg_of(cr, 1))
+				var hurt: bool = near and not blocked and vitals != null and _hurt(cr, dmg_of(cr, int(ag["schaden"])))
 				cr["atk"] = &"strike"
 				cr["at"] = 0.0
-				cr["cd"] = ATTACK_CD
+				cr["cd"] = float(ag["pause"])
 				attack_struck.emit(i, hurt)
 		&"strike":
 			if cr["at"] >= STRIKE_S:
@@ -2219,12 +2219,12 @@ func sees_shooter(cr: Dictionary, from: Vector3) -> bool:
 	if is_runner(cr) and cr["atk"] == &"recover":
 		return false
 	var d := Vector2(from.x - cr["pos"].x, from.z - cr["pos"].z).length()
-	return st == &"chase" or d <= float(DODGE_SEE[kind_of(cr)])
+	return st == &"chase" or d <= float(CreatureTable.row(kind_of(cr))["ausweich_sicht"])
 
 static func dodge_chance(cr: Dictionary) -> float:
 	if test_dodge >= 0.0:
 		return test_dodge
-	var p := float(ARROW_DODGE[kind_of(cr)])
+	var p := CreatureTable.dodge(kind_of(cr))
 	if p > 0.0 and IslandEnemies.spec(cr.get("isle", &"heimat")) == &"nebel":
 		p += IslandEnemies.MIST_DODGE   # T306: Moor weicht oefter aus (der Riese nie)
 	return p
@@ -2413,7 +2413,7 @@ func throw_fly_s(cr: Dictionary) -> float:
 
 ## T165: Koerperfarbe einer Kreatur nach Art und Variante (wie im Koerper-Shader).
 static func body_color(cr: Dictionary) -> Color:
-	var c: Color = IslandEnemies.tint(BODY_COLOR[kind_of(cr)], cr.get("isle", &"heimat"))   # T306: erst die Insel, dann die Variante (wie im Shader)
+	var c: Color = IslandEnemies.tint(CreatureTable.row(kind_of(cr))["farbe"], cr.get("isle", &"heimat"))   # T306: erst die Insel, dann die Variante (wie im Shader)
 	match int(cr.get("var", 1)):
 		0:
 			c = c.lerp(Color(0.62, 0.74, 0.52), 0.55)
@@ -2429,7 +2429,7 @@ func burst(i: int, pos: Vector3) -> void:
 	var kind: StringName = kind_of(cr)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([i, roundi(pos.x * 10.0), roundi(pos.z * 10.0), 165])
-	var h: float = BODY_H[kind]
+	var h: float = CreatureTable.row(kind)["groesse"]
 	var wid := 0.35 * (G_SCALE if kind == &"guard" else (GI_SCALE * 0.6 if kind == &"giant" else 1.0))
 	var base := body_color(cr)
 	var parts := []
