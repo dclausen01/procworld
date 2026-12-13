@@ -28829,3 +28829,32 @@ schnell sein, der Riese koennte vielleicht 5 % bekommen.**"
 - Grenzfall: neue Art mit 0,40 ohne Eintrag in der Ausnahmeliste -> Pruefung **rot**.
 - Riese im Spiel: **5 %** der Pfeile werden ausgewichen (20 Schuesse, Messung), vorher 0 %.
 - `tools/test.sh` gruen, Gegenprobe am Stand ohne Aenderung rot (dort 0 % und keine Doku).
+
+## T438 — Alte Hoehenregel der Inventarspalte passt nicht mehr zu fuenf Kategorien (13.12.2026)
+
+**Befund (selbst gemessen, zwei Staende):**
+```
+tab_layout_check, Stand 0dfdcf9 (vor T416):  Inhalt 1067 px / 1001 px = 107 %  FAIL  (Grenze 92 %)
+tab_layout_check, Stand mit T416:            Inhalt 1181 px / 1001 px = 118 %  FAIL
+```
+Die Zeile „Panelhoehe hoechstens 92 % des alten Stands" stammt aus **T59**, als die Spalte **drei**
+Abschnitte hatte. Inzwischen sind es **fuenf** (T191 Verarbeiten, T412 Platzierbares). Die Grenze ist
+also **nicht mehr erreichbar**, ohne Inhalte zu verstecken — sie war schon **vor** T416 rot.
+
+**Soll — Ziel statt alter Zahl:** die Regel wird aus dem **Nutzen** neu abgeleitet:
+- Bei **1280x720** muessen die drei taeglich gebrauchten Abschnitte (**Rohstoffe, Verbrauch,
+  Verarbeiten**) **ohne Scrollen** vollstaendig sichtbar sein.
+- **Werkzeuge** und **Funde** duerfen darunter liegen (Scrollen erlaubt), duerfen aber **eine**
+  Bildschirmhoehe nicht ueberschreiten (also zusammen <= Panelhoehe).
+- Bei 1024x768 und 640x480 gilt dasselbe fuer Rohstoffe + Verbrauch.
+- Die alte 92-%-Zahl wird **ersetzt**, nicht gelockert: die neue Regel ist am Nutzen messbar
+  („ohne Scrollen sichtbar" = alle Zeilen des Abschnitts liegen im Panel-Rechteck).
+
+**Abnahme** `tab_layout_check` (umgebaut):
+- 1280x720 volles Inventar: Rohstoffe + Verbrauch + Verarbeiten vollstaendig im Panel (jede Zeile
+  >= 95 % ihrer Hoehe sichtbar, 0 abgeschnittene Zeilen).
+- Werkzeuge + Funde zusammen <= Panelhoehe; 0 Textberuehrung, 0 Ueberlappung von Ueberschrift und
+  Trennlinie.
+- 1024x768 / 640x480: Rohstoffe + Verbrauch vollstaendig.
+- Gegenprobe: eine zusaetzliche Zeile in Rohstoffe schiebt Verarbeiten aus dem Bild -> Zeile **rot**.
+- `tools/test.sh` gruen.
