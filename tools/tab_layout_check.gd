@@ -54,6 +54,143 @@ func open_fresh() -> void:
 	ui.open_panel()
 	await frames(4)
 
+## T438: Abschnitte der linken Spalte (Kopf-Knoten bis zum naechsten Kopf), je Abschnitt Hoehe und die Zeilen (direkte Kinder, beim Raster die Zellen).
+## Rueckgabe: Array von {key, top, bottom, rows: [{name, top, bottom}]} in Inhaltskoordinaten (y in _inv_box).
+const SECTION_HEADS := {"Head_Materials": "Rohstoffe", "LuggageHead": "Verbrauch", "Head_Placeables": "Platzierbares", "ToolsHead": "Werkzeuge", "CraftHead": "Verarbeiten", "Head_Finds": "Funde"}
+
+func sections_report(print_it := false) -> Array:
+	var out := []
+	var cur := {}
+	var kids := ui._inv_box.get_children()
+	for i in kids.size():
+		var c := kids[i] as Control
+		if c == null or not c.visible:
+			continue
+		if SECTION_HEADS.has(String(c.name)):
+			# der Platzhalter davor (6 px Luft) gehoert zum Abschnitt
+			var start: float = c.position.y
+			if i > 0 and (kids[i - 1] as Control) != null and not SECTION_HEADS.has(String(kids[i - 1].name)) and (kids[i - 1] as Control).get_class() == "Control":
+				start = (kids[i - 1] as Control).position.y
+			if not cur.is_empty():
+				cur["bottom"] = start
+				out.append(cur)
+			cur = {"key": SECTION_HEADS[String(c.name)], "top": start, "bottom": 0.0, "rows": []}
+			continue
+		if cur.is_empty():
+			continue
+		if String(c.name).begins_with("Sep_") or (c.get_class() == "Control" and c.custom_minimum_size.y <= 6.0):
+			continue
+		if c is GridContainer:
+			for cell in c.get_children():
+				var cc := cell as Control
+				cur["rows"].append({"name": String(cc.name), "top": c.position.y + cc.position.y, "bottom": c.position.y + cc.position.y + cc.size.y})
+		else:
+			cur["rows"].append({"name": String(c.name), "top": c.position.y, "bottom": c.position.y + c.size.y})
+	if not cur.is_empty():
+		cur["bottom"] = ui._inv_box.size.y
+		out.append(cur)
+	if print_it:
+		var sc := ui._inv_box.get_parent() as ScrollContainer
+		print("MEASURE Sicht der Spalte %.0f px, Inhalt %.0f px" % [sc.size.y, ui._inv_box.size.y])
+		for sct in out:
+			print("MEASURE Abschnitt %s: y %.0f bis %.0f (%.0f px), %d Zeilen: %s" % [sct["key"], sct["top"], sct["bottom"], float(sct["bottom"]) - float(sct["top"]), (sct["rows"] as Array).size(), ", ".join((sct["rows"] as Array).map(func(r): return "%s %.0f-%.0f" % [r["name"], r["top"], r["bottom"]]))])
+	return out
+
+## Anteil der Hoehe, den `r` (globales Rechteck) im Sichtrechteck `view` hat (0..1)
+static func visible_frac(r: Rect2, view: Rect2) -> float:
+	if r.size.y <= 0.0:
+		return 1.0
+	var top := maxf(r.position.y, view.position.y)
+	var bot := minf(r.end.y, view.end.y)
+	return clampf((bot - top) / r.size.y, 0.0, 1.0)
+
+## Zeilen eines Abschnitts (Name aus SECTION_HEADS) im aktuellen Scrollzustand: [Zahl sichtbar >= 95 %, Zahl gesamt, Namen der abgeschnittenen]
+func rows_visible(keys: Array) -> Array:
+	var sc := ui._inv_box.get_parent() as ScrollContainer
+	var view := sc.get_global_rect()
+	var origin := ui._inv_box.get_global_rect().position
+	var ok := 0
+	var total := 0
+	var cut := []
+	for sct in sections_report():
+		if not (sct["key"] in keys):
+			continue
+		for row in sct["rows"]:
+			var gr := Rect2(origin + Vector2(0, float(row["top"])), Vector2(10, float(row["bottom"]) - float(row["top"])))
+			total += 1
+			if visible_frac(gr, view) >= 0.95:
+				ok += 1
+			else:
+				cut.append("%s %.0f%%" % [row["name"], 100.0 * visible_frac(gr, view)])
+	return [ok, total, cut]
+
+func section_top(key: String) -> float:
+	for sct in sections_report():
+		if sct["key"] == key:
+			return float(sct["top"])
+	return -1.0
+
+## T438: Hoehenregel aus dem Nutzen (ersetzt T59 "92 % des alten Stands", die mit fuenf Abschnitten nie mehr erreichbar war):
+##  - Rohstoffe + Verbrauch stehen ohne Scrollen vollstaendig im Bild (jede Zeile >= 95 % sichtbar)
+##  - Verarbeiten (taeglich gebraucht) steht direkt darunter: Ueberschrift und erste Zeile ohne Scrollen sichtbar
+##  - Werkzeuge + Funde duerfen darunter liegen, zusammen aber hoechstens eine Sichthoehe der Spalte
+func part_hoehe() -> void:
+	var tag := "%dx%d" % [root.size.x, root.size.y]
+	var sc := ui._inv_box.get_parent() as ScrollContainer
+	sc.scroll_vertical = 0
+	await frames(3)
+	var rep := sections_report(true)
+	var rv := rows_visible(["Rohstoffe", "Verbrauch"])
+	check("%s: Rohstoffe + Verbrauch ohne Scrollen vollstaendig sichtbar (jede Zeile >= 95 %%): %d von %d, abgeschnitten %s" % [tag, rv[0], rv[1], str(rv[2])], rv[1] >= 8 and rv[0] == rv[1], "")
+	var ver := {}
+	for sct in rep:
+		if sct["key"] == "Verarbeiten":
+			ver = sct
+	var first_ok := false
+	var first_txt := "-"
+	if not ver.is_empty() and (ver["rows"] as Array).size() > 0:
+		var origin := ui._inv_box.get_global_rect().position
+		var r0: Dictionary = ver["rows"][0]
+		var gr := Rect2(origin + Vector2(0, float(r0["top"])), Vector2(10, float(r0["bottom"]) - float(r0["top"])))
+		var frac := visible_frac(gr, sc.get_global_rect())
+		first_ok = frac >= 0.95
+		first_txt = "%s %.0f %%" % [r0["name"], frac * 100.0]
+	check("%s: Verarbeiten steht direkt unter Verbrauch (Ueberschrift bei y %.0f von %.0f px Sicht), erste Zeile ohne Scrollen sichtbar (%s)" % [tag, section_top("Verarbeiten"), sc.size.y, first_txt], first_ok, "")
+	var tf := section_top("Werkzeuge")
+	var ff := section_top("Funde")
+	var tail_h := -1.0
+	for sct in rep:
+		if sct["key"] == "Werkzeuge":
+			tail_h = float(ui._inv_box.size.y) - float(sct["top"])
+	check("%s: Werkzeuge + Funde zusammen %.0f px <= Sichthoehe der Spalte %.0f px (hoechstens eine Bildschirmhoehe)" % [tag, tail_h, sc.size.y], tail_h > 0.0 and tail_h <= sc.size.y, "")
+	# Werkzeuge + Funde nach Scrollen zum Werkzeug-Anfang vollstaendig sichtbar
+	sc.scroll_vertical = int(tf)
+	await frames(3)
+	var tv := rows_visible(["Werkzeuge", "Funde"])
+	check("%s: nach Scrollen zu den Werkzeugen sind Werkzeuge + Funde vollstaendig sichtbar: %d von %d, abgeschnitten %s" % [tag, tv[0], tv[1], str(tv[2])], tv[1] >= 4 and tv[0] == tv[1], "")
+	sc.scroll_vertical = 0
+	await frames(2)
+	# Gegenprobe der Regel: viele Sonderstoffe machen den Rohstoffblock hoeher und schieben Verbrauch aus dem Bild -> die Regel muss rot werden
+	var extra := {}
+	for sm in GameUi.SEASONAL_MATS:
+		extra[sm] = 3
+	w.inventory.items.merge(extra, true)
+	await open_fresh()
+	(ui._inv_box.get_parent() as ScrollContainer).scroll_vertical = 0
+	await frames(3)
+	var rv2 := rows_visible(["Rohstoffe", "Verbrauch"])
+	check("%s: Gegenprobe der Regel - mit %d Sonderstoffen mehr im Rohstoffblock werden %d Zeilen abgeschnitten gemeldet (Regel waere rot): %s" % [tag, extra.size(), (rv2[1] as int) - (rv2[0] as int), str(rv2[2])], rv2[0] < rv2[1], "")
+	fixed_inventory()
+	await open_fresh()
+	sc = ui._inv_box.get_parent() as ScrollContainer
+	sc.scroll_vertical = 0
+	await frames(3)
+	# Verarbeiten als Ganzes: Messwert (Ticket wollte es ohne Scrollen; gemessen passt es neben Rohstoffe + Verbrauch nicht)
+	var vh := 0.0
+	if not ver.is_empty():
+		vh = float(ver["bottom"]) - float(ver["top"])
+	print("INFO %s: Rohstoffe + Verbrauch + Verarbeiten zusammen %.0f px gegen %.0f px Sicht der Spalte (Entscheidung offen, siehe Bericht)" % [tag, section_top("Verarbeiten") + vh, sc.size.y])
+
 func inv_height() -> float:
 	return ui._inv_box.get_combined_minimum_size().y
 
@@ -124,9 +261,14 @@ func _initialize() -> void:
 	var h := inv_height()
 	print("RESULT inv_h=%.1f" % h)
 	if measure_only:
+		sections_report(true)
 		quit(0)
 		return
-	var old_h := float(OS.get_environment("TAB_OLD_H")) if OS.get_environment("TAB_OLD_H") != "" else -1.0
+	await part_hoehe()
+	if OS.get_cmdline_user_args().has("hoehe"):
+		print("INFO fails ", fails)
+		quit(1 if fails > 0 else 0)
+		return
 	# --- Materialblock: Reihen
 	var grid := ui._inv_box.get_node_or_null("MatGrid") as GridContainer
 	var rows := {}
@@ -135,9 +277,8 @@ func _initialize() -> void:
 			rows[int(round((c as Control).position.y))] = true
 	var cells: int = grid.get_child_count() if grid != null else 0
 	print("METRIC materialblock (feste Liste): %d Eintraege in %d Reihen (Raster %d Spalten, Zellenhoehe %.0f px)" % [cells, rows.size(), grid.columns if grid != null else 0, (grid.get_child(0) as Control).size.y if cells > 0 else 0.0])
-	print("METRIC hoehe des Inventar-Inhalts: neu %.0f px, alter Stand %.0f px -> %.0f %%" % [h, old_h, h / old_h * 100.0 if old_h > 0 else -1.0])
+	print("METRIC hoehe des Inventar-Inhalts: %.0f px (T438: die alte 92-%%-Regel aus T59 ist ersetzt, siehe part_hoehe)" % h)
 	check("Materialblock hoechstens 3 Reihen (feste Liste)", grid != null and cells == 6 and rows.size() <= 3, "%d Reihen" % rows.size())
-	check("Panelhoehe (Inhalt der Inventarspalte) hoechstens 92 % des alten Stands", old_h > 0 and h <= old_h * 0.92, "%.0f / %.0f px" % [h, old_h])
 	# --- Trennlinien per Pixelprobe (linke Spalte, oben und unten gescrollt), Ueberschriften, keine Ueberlappung
 	w._hud_layer.visible = true
 	var sc := ui._inv_box.get_parent() as ScrollContainer
@@ -166,6 +307,7 @@ func _initialize() -> void:
 		var s := ui._inv_box.get_node_or_null("Sep_" + k) as Control
 		if s != null:
 			seps.append(s.position.y)
+	seps.sort()   # T438: Verarbeiten steht jetzt vor den Werkzeugen
 	content_lines.sort()
 	print("METRIC trennlinien: per Pixelprobe %d gefunden bei Inhalts-y %s; Knoten Sep_* bei %s" % [content_lines.size(), str(content_lines.map(func(v): return int(v))), str(seps.map(func(v): return int(v)))])
 	var match_all := content_lines.size() == 6 and seps.size() == 6

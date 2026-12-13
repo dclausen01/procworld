@@ -670,10 +670,10 @@ func _rebuild_panel() -> void:
 		_style_label(capl, 12, COL_DIM)
 		_inv_box.add_child(capl)
 	_build_luggage_block()   # T105
+	if water_skin != null:
+		_build_craft_block()   # T191; T438: vor den Werkzeugen - Verarbeiten wird taeglich gebraucht, Werkzeuge und Funde duerfen darunter liegen
 	if hand != null:
 		_build_tools_block()
-	if water_skin != null:
-		_build_craft_block()   # T191
 	_section("Funde", "Finds")
 	if pois != null:
 		var cnt := Label.new()
@@ -790,7 +790,7 @@ func _build_luggage_block() -> void:
 ## T182: Blockueberschrift mit Trennlinie darunter (Luft darueber, ausser beim ersten Block). Knoten Head_<key>, Sep_<key>.
 func _section(title: String, key: String) -> Label:
 	var top := Control.new()
-	top.custom_minimum_size = Vector2(0, 0 if _inv_box.get_child_count() == 0 else 6)
+	top.custom_minimum_size = Vector2(0, 0 if _inv_box.get_child_count() == 0 else 3)   # T438: 6 -> 3 px Luft, damit Verarbeiten bei 1280x720 noch mit der ersten Zeile ins Bild kommt
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_inv_box.add_child(top)
 	var head := Label.new()
