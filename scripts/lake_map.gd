@@ -34,10 +34,11 @@ var lakes: Array[Dictionary] = []
 ## Regel (Ticket T351, Korrektur 07.12.): Absturz >= 2,5 m und Neigung >= 40 Grad ODER Absturz >= 4 m und Neigung >= 25 Grad, gemessen innerhalb von
 ## FALL_CELLS Zellen hinter dem Ueberlauf. Hoechstens FALL_MAX je See (die tiefsten), mindestens FALL_SPACING Zellen voneinander entfernt.
 const FALL_CELLS := 3
-const FALL_DROP := 2.5
-const FALL_ANGLE := 40.0
-const FALL_DROP_HIGH := 4.0
-const FALL_ANGLE_HIGH := 25.0
+## T417: Schwelle gesenkt - frueher 2,5 m/40 Grad oder 4 m/25 Grad, jetzt ab 1,2 m Absturz UND 20 Grad (hoehere Faelle fallen dadurch nicht heraus)
+const FALL_DROP := 1.2
+const FALL_ANGLE := 20.0
+const FALL_DROP_HIGH := 1.2
+const FALL_ANGLE_HIGH := 20.0
 const FALL_MAX := 2
 const FALL_SPACING := 3
 ## T365: Rinne nur, wenn offenes Wasser (Seezelle, Tiefe >= MIN_DEPTH) hoechstens INFLOW_MAX_M vom Ueberlaufpunkt entfernt ist und dort mindestens
