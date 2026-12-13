@@ -15,8 +15,8 @@ const MAX_VISITS := 20000     ## Abbruch der Suche je See (gefundene Wege brauch
 
 # Querschnitt (Abstand d von der Mittellinie): Sohle bis BED_HALF, dann Anstieg zum Wasserrand bei WET_HALF, darueber Boeschung mit BANK_SLOPE
 const DEPTH := 0.6            ## Sohle so weit unter dem Wasserspiegel
-const BED_HALF := 0.7
-const WET_HALF := 1.55        ## Wasserbreite 3,1 m
+const BED_HALF := 0.5
+const WET_HALF := 1.1         ## Wasserbreite 2,2 m (T417: vorher 3,1 m; Quellbaeche 1,5-2,5 m, Fluesse 2-4 m)
 const BANK_SLOPE := 0.75      ## 37 Grad
 const REACH := 5.4            ## weiter weg bleibt das Gelaende unberuehrt
 const BLEND := 1.0            ## auf den letzten Metern zurueck zum Gelaende
@@ -28,7 +28,7 @@ const AVOID_R := 12.0         ## Abstand zu Ruinen und Startpunkt
 const FALL_R := 7.5           ## Abstand zu Zufluss und Oberkante eines Wasserfalls (REACH + Rinnenbreite)
 const BUCKET := 16.0
 # T381: Becken am Fuss jedes Wasserfalls - eine ebene Stufe im Hang (bergseits ausgehoben, talseits aufgeschuettet), von dort ein Bach
-const POOL_WET := 1.9         ## Wasserradius (Durchmesser 3,8 m)
+const POOL_WET := 2.4         ## Wasserradius (T417: vorher 1,9; Tuempel 2-3 m)
 const POOL_LIP := 0.5         ## Breite der Lippe um das Wasser
 const POOL_LIP_H := 0.2       ## ihre Hoehe ueber dem Wasser
 const POOL_SLOPE := 1.0       ## 45 Grad zurueck zum Gelaende
