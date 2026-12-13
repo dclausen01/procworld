@@ -54,7 +54,6 @@ func generate(cfg: WorldConfig) -> void:
 	_sample_heights()
 	_normalize_heights()
 	lake_map = LakeMap.new()
-	lake_map.with_springs = config.rivers > 0   # T417 C: nur neue Welten
 	lake_map.compute(heights, config.resolution, cell, water_level)
 	if not data_only:
 		_build_mesh()

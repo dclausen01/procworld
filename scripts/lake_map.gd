@@ -34,12 +34,10 @@ var lakes: Array[Dictionary] = []
 ## Regel (Ticket T351, Korrektur 07.12.): Absturz >= 2,5 m und Neigung >= 40 Grad ODER Absturz >= 4 m und Neigung >= 25 Grad, gemessen innerhalb von
 ## FALL_CELLS Zellen hinter dem Ueberlauf. Hoechstens FALL_MAX je See (die tiefsten), mindestens FALL_SPACING Zellen voneinander entfernt.
 const FALL_CELLS := 3
-## T417: Schwelle gesenkt - frueher 2,5 m/40 Grad oder 4 m/25 Grad, jetzt ab 1,2 m Absturz UND 20 Grad (hoehere Faelle fallen dadurch nicht heraus)
-const FALL_DROP := 1.2
-const FALL_ANGLE := 20.0
-const FALL_DROP_HIGH := 1.2
-const FALL_ANGLE_HIGH := 20.0
-const FALL_DROP_LEGACY := 2.5   ## T417: bis hier nur mit Zulaufrinne zulaessig war die alte Schwelle
+const FALL_DROP := 2.5
+const FALL_ANGLE := 40.0
+const FALL_DROP_HIGH := 4.0
+const FALL_ANGLE_HIGH := 25.0
 const FALL_MAX := 2
 const FALL_SPACING := 3
 ## T365: Rinne nur, wenn offenes Wasser (Seezelle, Tiefe >= MIN_DEPTH) hoechstens INFLOW_MAX_M vom Ueberlaufpunkt entfernt ist und dort mindestens
@@ -56,7 +54,6 @@ func compute(heights: PackedFloat32Array, size: int, cell_m: float, water_level_
 	_fill(heights, water_level_m)
 	_label(heights, water_level_m)
 	_find_falls(heights)
-	_find_springs(heights)
 
 ## T371: Nachschlagen je Gitterpunkt (WindowLakes haelt nur Ausschnitte und ueberschreibt beides).
 func id_at(i: int, j: int) -> int:
@@ -146,6 +143,7 @@ func _find_falls(heights: PackedFloat32Array) -> void:
 					far = false
 			if not far:
 				continue
+			chosen.append(o)
 			var d: Vector2i = o["dir"]
 			var k: int = o["k"]
 			var i := ci % n
@@ -153,72 +151,7 @@ func _find_falls(heights: PackedFloat32Array) -> void:
 			o["edge"] = Vector2((i + d.x * 0.5 - n * 0.5) * cell, (j + d.y * 0.5 - n * 0.5) * cell)
 			o["foot"] = Vector2((i + d.x * k - n * 0.5) * cell, (j + d.y * k - n * 0.5) * cell)
 			_find_inflow(o)
-			# T417: niedrige Faelle (nur durch die gesenkte Schwelle dazugekommen) mit Zulaufrinne haengen im Band in der Luft (waterfall_outlet_check: Fuge 2,9 m) - nur ohne Rinne
-			if float(o["drop"]) < FALL_DROP_LEGACY and not (o.get("inflow", PackedVector2Array()) as PackedVector2Array).is_empty():
-				continue
-			chosen.append(o)
 			falls.append(o)
-
-## T417 C: Quellen. Ab SPRING_MIN_H (absolut, wie die Hoehenanzeige) an Hangstufen von SPRING_DROP.x .. .y m Absturz auf hoechstens 2 Zellen. Anzahl:
-## eine je SPRING_KM2 Quadratkilometer Flaeche ueber SPRING_MIN_H, mindestens eine, wenn ein Hang passt (gemessen: alle Probewelten haben nur 0,006-0,12 km2
-## dort, nach der Dichteregel allein gaebe es keine einzige Quelle). Eintrag wie ein Wasserfall (lake -1, "spring": true): Band, Gischt, Becken und Bach
-## kommen aus Waterfalls/Rivers. Grosse Welten (kein Hoehenfeld im Speicher) haben keine.
-const SPRING_MIN_H := 150.0
-const SPRING_DROP := Vector2(3.0, 8.0)
-const SPRING_KM2 := 4.0
-const SPRING_SPACING := 80.0
-
-var with_springs := false
-
-func _find_springs(heights: PackedFloat32Array) -> void:
-	if not with_springs or heights.size() != n * n:
-		return
-	var area := 0.0
-	var cands: Array[Dictionary] = []
-	for j in range(2, n - 2):
-		for i in range(2, n - 2):
-			var c := j * n + i
-			var h := heights[c]
-			if h < SPRING_MIN_H or lake_id[c] >= 0:
-				continue
-			area += cell * cell
-			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-				var wet := false
-				for k in range(1, 4):
-					if lake_id[(j + d.y * k) * n + i + d.x * k] >= 0 or heights[(j + d.y * k) * n + i + d.x * k] <= water_level:
-						wet = true
-				if wet:
-					continue
-				for k in range(1, 3):
-					var drop := h - heights[(j + d.y * k) * n + i + d.x * k]
-					if drop >= SPRING_DROP.x and drop <= SPRING_DROP.y:
-						cands.append({"lake": -1, "cell": c, "dir": d, "k": k, "top": h, "bottom": h - drop, "drop": drop, "angle": rad_to_deg(atan2(drop, k * cell)), "spring": true})
-						break
-				if cands.size() > 0 and cands[cands.size() - 1]["cell"] == c:
-					break
-	if cands.is_empty():
-		return
-	var want := maxi(1, int(floor(area / 1e6 / SPRING_KM2)))
-	cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["top"] > b["top"] or (a["top"] == b["top"] and a["cell"] < b["cell"]))
-	var chosen: Array[Dictionary] = []
-	for o: Dictionary in cands:
-		if chosen.size() >= want:
-			break
-		var far := true
-		for q: Dictionary in chosen:
-			if Vector2(int(o["cell"]) % n - int(q["cell"]) % n, int(o["cell"]) / n - int(q["cell"]) / n).length() * cell < SPRING_SPACING:
-				far = false
-		if not far:
-			continue
-		chosen.append(o)
-		var d: Vector2i = o["dir"]
-		var k: int = o["k"]
-		var ci: int = o["cell"]
-		var i := ci % n
-		var j := ci / n
-		o["edge"] = Vector2((i + d.x * 0.5 - n * 0.5) * cell, (j + d.y * 0.5 - n * 0.5) * cell)
-		o["foot"] = Vector2((i + d.x * k - n * 0.5) * cell, (j + d.y * k - n * 0.5) * cell)
-		falls.append(o)
 
 ## T365: kuerzester Weg (4er-Nachbarn, also entlang der Gelaendekanten) von der Ueberlaufzelle durch die Fuellflaeche (filled == Spiegel, dort steht
 ## das Wasser des Sees) zur naechsten offenen Seezelle.
