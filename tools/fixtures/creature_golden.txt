@@ -1,0 +1,5 @@
+nacht leben=6 ausweichen=0.25 beute=shadow_tooth x1
+runner leben=10 ausweichen=0.33 beute=stone_shard x2
+guard leben=14 ausweichen=0.25 beute=old_coin x1
+wolf leben=8 ausweichen=0.45 beute=wolf_pelt x1
+giant leben=40 ausweichen=0.00 beute=rock_heart x1

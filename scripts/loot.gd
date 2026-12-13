@@ -7,7 +7,9 @@ var mediated := false
 ## und wird mit E aufgenommen (REACH m). Hoechstens MAX_LYING liegen je Welt, die aelteste verschwindet. Ohne Hub nimmt man sofort; mit Hub entscheidet der
 ## Hub (loot_take): nur einer bekommt sie, ein zweiter Versuch meldet "schon genommen". Die Kennung kommt dann aus der Todesmeldung (chit loot).
 ## Freiwillig: kein Rezept ausser den Trophaeen und dem Raeucherwerk haengt daran. Keine Beute von Wildtieren.
-const TABLE := {&"": [&"shadow_tooth", 1], &"wolf": [&"wolf_pelt", 1], &"runner": [&"stone_shard", 2], &"guard": [&"old_coin", 1], &"giant": [&"rock_heart", 1]}
+const TABLE := {&"": [CreatureTable.ROWS[&""]["beute"][0][0], CreatureTable.ROWS[&""]["beute"][0][1]], &"wolf": [CreatureTable.ROWS[&"wolf"]["beute"][0][0], CreatureTable.ROWS[&"wolf"]["beute"][0][1]],
+	&"runner": [CreatureTable.ROWS[&"runner"]["beute"][0][0], CreatureTable.ROWS[&"runner"]["beute"][0][1]], &"guard": [CreatureTable.ROWS[&"guard"]["beute"][0][0], CreatureTable.ROWS[&"guard"]["beute"][0][1]],
+	&"giant": [CreatureTable.ROWS[&"giant"]["beute"][0][0], CreatureTable.ROWS[&"giant"]["beute"][0][1]]}   ## T425: aus data/creatures.gd (beute, Untergrenze); Verhalten gilt ueber CreatureTable.row
 const MAX_LYING := 20
 const REACH := 2.0
 const LIFT := 0.2
@@ -28,12 +30,29 @@ var _t := 0.0
 func _init() -> void:
 	name = "Loot"
 
+## T425: [item, n] aus der Beutezeile der Art (erste Zeile; min..max und chance aus dem Zufall der Kennung), [] = diesmal nichts.
+static func _roll(kind: StringName, id: String) -> Array:
+	var b: Array = CreatureTable.row(kind)["beute"]
+	if b.is_empty():
+		return []
+	var z: Array = b[0]
+	var n := int(z[1])
+	if int(z[2]) > n or float(z[3]) < 1.0:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([id, str(kind), 425])
+		n = rng.randi_range(int(z[1]), int(z[2]))
+		if rng.randf() >= float(z[3]):
+			return []
+	return [z[0], n]
+
 static func item_name(item: StringName) -> String:
 	return GameUi.MAT_NAMES.get(item, str(item))
 
 ## Beute der Art `kind` an der Todesstelle `pos` (Fusspunkt) anlegen; erscheint nach `delay` s. `id` leer = lokale Kennung.
 func drop(kind: StringName, pos: Vector3, id: String = "", delay: float = Creatures.FX_S) -> Dictionary:
-	var e: Array = TABLE[kind]
+	var e: Array = _roll(kind, id)   # T425: Beute aus der Tabellenzeile (item, min..max, chance)
+	if e.is_empty():
+		return {}
 	if id == "":
 		_seq += 1
 		id = "l%d" % _seq
