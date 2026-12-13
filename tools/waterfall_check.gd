@@ -57,9 +57,12 @@ func _initialize() -> void:
 			await table(sd)
 	else:
 		synthetic()
+		var only := OS.get_environment("PW_WF_SEEDS")   # nur zum Eingrenzen von Hand, z. B. "42"
 		for sd in SEEDS:
-			await world_part(sd, false)
-		await world_part("1337", true)
+			if only == "" or only == sd:
+				await world_part(sd, false)
+		if only == "" or only == "1337":
+			await world_part("1337", true)
 	print("RESULT fails=%d" % fails)
 	quit(1 if fails > 0 else 0)
 
@@ -166,6 +169,13 @@ func synthetic() -> void:
 			check("Synthetik %.1f m: %d Wasserfall" % [cs[0], cs[2]], false, "Schnittstelle fehlt: LakeMap ohne Eigenschaft/Methode mit 'fall' im Namen")
 			continue
 		check("Synthetik %.1f m ueber %d Zelle(n): %d Wasserfall" % [cs[0], cs[1], cs[2]], (got as Array).size() == cs[2], "%d" % (got as Array).size())
+	# T417 (Entscheidung Dennis): KASKADE 1,2 bis unter 2,5 m bei >= 20 Grad (oder >= 2,5 m, zu flach fuer einen Fall) - eigene Liste, kein Wasserfall.
+	# Faelle aendern sich dadurch nicht (die Zeilen oben bleiben); Absturz m, Zellen, erwartete Kaskaden, erwartete Faelle
+	for cs in [[2.4, 1, 1, 0], [2.6, 1, 0, 1], [3.5, 3, 1, 0], [4.2, 3, 0, 1], [1.5, 1, 1, 0], [1.0, 1, 0, 0], [1.5, 3, 0, 0]]:
+		var n2 := 48
+		var lm2 := LakeMap.new()
+		lm2.compute(synth_heights(n2, cs[0], cs[1]), n2, 2.0, -100.0)
+		check("Synthetik %.1f m ueber %d Zelle(n): %d Kaskade(n), %d Wasserfall" % [cs[0], cs[1], cs[2], cs[3]], lm2.cascades.size() == cs[2] and lm2.falls.size() == cs[3], "Kaskaden %d, Faelle %d" % [lm2.cascades.size(), lm2.falls.size()])
 
 ## Wasserfall-Liste an LakeMap (Erwartung siehe Kopf); null = keine Schnittstelle.
 func falls_of(lm: LakeMap, hs: PackedFloat32Array) -> Variant:
@@ -350,7 +360,17 @@ func world_part(sd: String, old: bool) -> void:
 	var sea := []
 	var gaps := []
 	var lens := []
+	var springs := []
 	for c: Dictionary in parts:
+		var spring := false
+		for sf: Dictionary in f.lake_map.falls:
+			if sf.has("spring") and (sf["edge"] as Vector2).distance_to(c["top_xz"]) < 4.0:
+				spring = true
+		if spring:   # T417: Quelle (kein See, hoch im Gebirge): eigene Zeilen unten
+			var sl: Vector2 = c["low_xz"]
+			var s_sohle := maxf(f.height_at(sl.x, sl.y), f.water_surface_at(sl.x, sl.y))
+			springs.append({"band": float(c["top"]) - float(c["bottom"]), "drop": float(c["top"]) - s_sohle, "top": float(c["top"])})
+			continue
 		var ln := lake_near(f, region, c["top_xz"], c["top"])
 		var lx: Vector2 = c["low_xz"]
 		var sohle := maxf(f.height_at(lx.x, lx.y), f.water_surface_at(lx.x, lx.y))
@@ -370,6 +390,36 @@ func world_part(sd: String, old: bool) -> void:
 	check("%s: hoechstens 2 je See" % tag, per_lake.values().all(func(v: int) -> bool: return v <= 2), str(per_lake))
 	check("%s: Anschluss Spiegel/Oberkante <= %.1f m" % [tag, MAX_GAP], not gaps.is_empty() and gaps.max() <= MAX_GAP, "max %.2f" % (gaps.max() if not gaps.is_empty() else -1.0))
 	check("%s: Bandlaenge = Absturzhoehe +-5 %%" % tag, not lens.is_empty() and lens.max() <= LEN_TOL, "max %.1f %%" % (100.0 * (lens.max() if not lens.is_empty() else 1.0)))
+	for q: Dictionary in springs:
+		print("METRIC quelle %s: Oberkante %.2f, Band %.2f m, Absturz %.2f m" % [tag, q["top"], q["band"], q["drop"]])
+	check("%s: Quellen (%d, kein See) ab 150 m, Absturz 3-8 m, Bandlaenge = Absturzhoehe +-5 %%" % [tag, springs.size()], springs.all(func(q: Dictionary) -> bool: return q["top"] >= 150.0 and q["drop"] >= 3.0 and q["drop"] <= 8.0 and absf(q["band"] - q["drop"]) / q["drop"] <= LEN_TOL), str(springs.map(func(q: Dictionary) -> String: return "%.2f/%.2f" % [q["band"], q["drop"]])))
+	# Kaskaden: eigener Knoten (nicht unter den Wasserfaellen), Band ohne Gischtring (kein Eckpunkt mit r = 1), kein Saum, kein Becken
+	var casc_node := f.lake_map.cascades
+	var cn: Node = null
+	for lk in w.get_children():
+		cn = lk.get_node_or_null(Waterfalls.CASCADE_NODE) if cn == null else cn
+	var casc_nodes: Array = []
+	if cn != null:
+		casc_nodes = cn.get_children()
+	var casc_bad := []
+	for k in casc_nodes.size():
+		var mi := casc_nodes[k] as MeshInstance3D
+		var arr := mi.mesh.surface_get_arrays(0)
+		var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+		var foam := false
+		for cc in cols:
+			if cc.r > 0.5:
+				foam = true
+		var cf: Dictionary = casc_node[k]
+		var ok: bool = not foam and not mi.has_node("Lip") and float(cf["drop"]) >= 1.2 and float(cf["drop"]) < 2.5 + 100.0 and float(cf["angle"]) >= 20.0 and not LakeMap.is_fall(cf["drop"], cf["angle"])
+		var pooled := false
+		if f.rivers != null:
+			for pl: Dictionary in f.rivers.pools:
+				if (pl["pos"] as Vector2).distance_to(cf["foot"]) < 3.0:
+					pooled = true
+		if not ok or pooled:
+			casc_bad.append("%d: Gischt %s Lip %s Becken %s Absturz %.2f Winkel %.0f" % [k, str(foam), str(mi.has_node("Lip")), str(pooled), cf["drop"], cf["angle"]])
+	check("%s: %d Kaskaden (1,2-2,5 m, >= 20 Grad, kein Fall): eigener Knoten, ohne Gischtring, ohne Saum, ohne Becken" % [tag, casc_node.size()], casc_nodes.size() == casc_node.size() and casc_bad.is_empty(), str(casc_bad))
 	var coll := roots.any(func(r: Node) -> bool: return has_collision(r))
 	check("%s: keine Kollisionskoerper am Wasserfall" % tag, not coll)
 	if sd == "1337" and not old:

@@ -35,11 +35,14 @@ var lakes: Array[Dictionary] = []
 ## FALL_CELLS Zellen hinter dem Ueberlauf. Hoechstens FALL_MAX je See (die tiefsten), mindestens FALL_SPACING Zellen voneinander entfernt.
 const FALL_CELLS := 3
 ## T417: Schwelle gesenkt - frueher 2,5 m/40 Grad oder 4 m/25 Grad, jetzt ab 1,2 m Absturz UND 20 Grad (hoehere Faelle fallen dadurch nicht heraus)
-const FALL_DROP := 1.2
-const FALL_ANGLE := 20.0
-const FALL_DROP_HIGH := 1.2
-const FALL_ANGLE_HIGH := 20.0
-const FALL_DROP_LEGACY := 2.5   ## T417: bis hier nur mit Zulaufrinne zulaessig war die alte Schwelle
+const FALL_DROP := 2.5
+const FALL_ANGLE := 40.0
+const FALL_DROP_HIGH := 4.0
+const FALL_ANGLE_HIGH := 25.0
+## T417 (Entscheidung Dennis): Kaskade = kleiner Ueberlauf, kein Fall: 1,2 bis unter 2,5 m (oder ein Ueberlauf >= 2,5 m, der nicht steil genug fuer einen Fall ist) bei >= 20 Grad.
+## Ohne Becken, ohne Gischt, ohne Zulaufrinne, ohne Bach; Ableitung wie die Faelle, eigene Liste.
+const CASCADE_DROP := 1.2
+const CASCADE_ANGLE := 20.0
 const FALL_MAX := 2
 const FALL_SPACING := 3
 ## T365: Rinne nur, wenn offenes Wasser (Seezelle, Tiefe >= MIN_DEPTH) hoechstens INFLOW_MAX_M vom Ueberlaufpunkt entfernt ist und dort mindestens
@@ -47,6 +50,7 @@ const FALL_SPACING := 3
 const INFLOW_MAX_M := 12.0
 const INFLOW_MIN_CELLS := 2
 var falls: Array[Dictionary] = []
+var cascades: Array[Dictionary] = []   ## T417
 var water_level := 0.0
 
 func compute(heights: PackedFloat32Array, size: int, cell_m: float, water_level_m: float) -> void:
@@ -124,7 +128,8 @@ func overflows(heights: PackedFloat32Array) -> Array[Dictionary]:
 func _find_falls(heights: PackedFloat32Array) -> void:
 	falls.clear()
 	var by_lake := {}
-	for o in overflows(heights):
+	var ov := overflows(heights)   # einmal rechnen: Faelle und Kaskaden (T417)
+	for o in ov:
 		if is_fall(o["drop"], o["angle"]):
 			if not by_lake.has(o["lake"]):
 				by_lake[o["lake"]] = []
@@ -153,11 +158,58 @@ func _find_falls(heights: PackedFloat32Array) -> void:
 			o["edge"] = Vector2((i + d.x * 0.5 - n * 0.5) * cell, (j + d.y * 0.5 - n * 0.5) * cell)
 			o["foot"] = Vector2((i + d.x * k - n * 0.5) * cell, (j + d.y * k - n * 0.5) * cell)
 			_find_inflow(o)
-			# T417: niedrige Faelle (nur durch die gesenkte Schwelle dazugekommen) mit Zulaufrinne haengen im Band in der Luft (waterfall_outlet_check: Fuge 2,9 m) - nur ohne Rinne
-			if float(o["drop"]) < FALL_DROP_LEGACY and not (o.get("inflow", PackedVector2Array()) as PackedVector2Array).is_empty():
-				continue
 			chosen.append(o)
 			falls.append(o)
+	_find_cascades(heights, ov)
+
+static func is_cascade(drop: float, angle: float) -> bool:
+	return drop >= CASCADE_DROP and angle >= CASCADE_ANGLE and not is_fall(drop, angle)
+
+## T417: Kaskaden - Ueberlaeufe, die fuer einen Fall zu klein oder zu flach sind. Hoechstens FALL_MAX je See, Abstand FALL_SPACING Zellen zu Faellen und
+## zueinander; Fuss ueber dem Meer (mindestens 1 m Gelaende ueber dem Meeresspiegel).
+func _find_cascades(heights: PackedFloat32Array, ov: Array[Dictionary]) -> void:
+	cascades.clear()
+	var by_lake := {}
+	for o in ov:
+		if is_cascade(o["drop"], o["angle"]):
+			if not by_lake.has(o["lake"]):
+				by_lake[o["lake"]] = []
+			(by_lake[o["lake"]] as Array).append(o)
+	var ids := by_lake.keys()
+	ids.sort()
+	for id: int in ids:
+		var cands: Array = by_lake[id]
+		cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["drop"] > b["drop"] or (a["drop"] == b["drop"] and a["cell"] < b["cell"]))
+		var chosen: Array[Dictionary] = []
+		for f: Dictionary in falls:
+			if int(f["lake"]) == id:
+				chosen.append(f)
+		var mine := 0
+		for o: Dictionary in cands:
+			if mine >= FALL_MAX:
+				break
+			var ci: int = o["cell"]
+			var far := true
+			for c2: Dictionary in chosen:
+				var cj: int = c2["cell"]
+				if absi(ci % n - cj % n) + absi(ci / n - cj / n) < FALL_SPACING:
+					far = false
+			if not far:
+				continue
+			var d: Vector2i = o["dir"]
+			var k: int = o["k"]
+			var i := ci % n
+			var j := ci / n
+			var fi := clampi(i + d.x * k, 0, n - 1)
+			var fj := clampi(j + d.y * k, 0, n - 1)
+			if heights[fj * n + fi] < water_level + 1.0:
+				continue
+			o["edge"] = Vector2((i + d.x * 0.5 - n * 0.5) * cell, (j + d.y * 0.5 - n * 0.5) * cell)
+			o["foot"] = Vector2((i + d.x * k - n * 0.5) * cell, (j + d.y * k - n * 0.5) * cell)
+			o["cascade"] = true
+			chosen.append(o)
+			cascades.append(o)
+			mine += 1
 
 ## T417 C: Quellen. Ab SPRING_MIN_H (absolut, wie die Hoehenanzeige) an Hangstufen von SPRING_DROP.x .. .y m Absturz auf hoechstens 2 Zellen. Anzahl:
 ## eine je SPRING_KM2 Quadratkilometer Flaeche ueber SPRING_MIN_H, mindestens eine, wenn ein Hang passt (gemessen: alle Probewelten haben nur 0,006-0,12 km2
