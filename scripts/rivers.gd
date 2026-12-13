@@ -23,10 +23,10 @@ const BLEND := 1.0            ## auf den letzten Metern zurueck zum Gelaende
 const CUT_LIMIT := 2.5        ## tiefer eingeschnitten (nach dem Glaetten): Fluss entfaellt
 const STEP := 1.5             ## Stuetzpunkte der Mittellinie
 const MIN_LENGTH := 40.0      ## kuerzere Rinnen wirken wie Pfuetzengraeben
-const MAX_RIVERS := 14        ## je Segment, die laengsten (T417: vorher 8 - in der kleinen Welt der einzige Deckel, 27 Seen und nur 8 Fluesse)
+const MAX_RIVERS := 15        ## je Segment, die laengsten (T417: vorher 8 - in der kleinen Welt der einzige Deckel, 27 Seen und nur 8 Fluesse)
 const AVOID_R := 12.0         ## Abstand zu Ruinen und Startpunkt
 const FALL_R := 7.5           ## Abstand zu Zufluss und Oberkante eines Wasserfalls (REACH + Rinnenbreite)
-const BUCKET := 16.0
+const BUCKET := 8.0
 # T381: Becken am Fuss jedes Wasserfalls - eine ebene Stufe im Hang (bergseits ausgehoben, talseits aufgeschuettet), von dort ein Bach
 const POOL_WET := 2.4         ## Wasserradius (T417: vorher 1,9; Tuempel 2-3 m)
 const POOL_LIP := 0.5         ## Breite der Lippe um das Wasser

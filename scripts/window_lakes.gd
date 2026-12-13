@@ -141,6 +141,8 @@ func _take(w: Dictionary, avoid: Array, spawn: Vector2) -> void:
 	var falling := {}
 	for f: Dictionary in lm.falls:
 		falling[int(f["lake"])] = true
+	for f: Dictionary in lm.cascades:   # T417: auch ein See mit Kaskade geht vor
+		falling[int(f["lake"])] = true
 	var best := -1
 	var best_score := 0.0
 	for local in lm.lakes.size():
@@ -194,3 +196,12 @@ func _take(w: Dictionary, avoid: Array, spawn: Vector2) -> void:
 			way.append(q + off)
 		g["inflow"] = way
 		falls.append(g)
+	for f: Dictionary in lm.cascades:   # T417
+		if int(f["lake"]) != best:
+			continue
+		var g := f.duplicate()
+		g["lake"] = id
+		g["cell"] = global.call(f["cell"])
+		g["edge"] = (f["edge"] as Vector2) + off
+		g["foot"] = (f["foot"] as Vector2) + off
+		cascades.append(g)

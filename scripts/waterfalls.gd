@@ -26,6 +26,26 @@ const IN_HALF_LAKE := 1.5  ## halbe Breite am See; am Ueberlauf WIDTH / 2
 const IN_COLS := 5         ## Eckpunkte quer
 const IN_TREE_R := 0.4     ## Freiraum um die Mitte eines Rinnenfelds zu Staemmen (halbe Felddiagonale, m)
 
+## T417: Kaskaden (LakeMap.cascades): nur das Band, kein Gischtring, kein Saum (Lip), kein Becken. Eigener Knoten "Cascades" (Gruppe "cascade").
+const CASCADE_NODE := "Cascades"
+
+static func build_cascades(field: HeightField) -> Node3D:
+	if field == null or field.lake_map == null or field.lake_map.cascades.is_empty():
+		return null
+	var node := Node3D.new()
+	node.name = CASCADE_NODE
+	node.add_to_group("cascade")
+	var k := 0
+	for f: Dictionary in field.lake_map.cascades:
+		var mi := MeshInstance3D.new()
+		mi.name = "Cascade%d" % k
+		mi.mesh = fall_mesh(field, f, PackedByteArray(), false)
+		mi.set_meta("fall", f)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(mi)
+		k += 1
+	return node
+
 ## Netz aller Wasserfaelle eines Hoehenfelds; null, wenn es keine gibt.
 static func build(field: HeightField) -> Node3D:
 	if field == null or field.lake_map == null or field.lake_map.falls.is_empty():
@@ -211,7 +231,7 @@ static func refresh(node: Node, field: HeightField, veg: Vegetation, builder: Bu
 			changed += 1
 	return changed
 
-static func fall_mesh(field: HeightField, f: Dictionary, mask := PackedByteArray()) -> ArrayMesh:
+static func fall_mesh(field: HeightField, f: Dictionary, mask := PackedByteArray(), ring := true) -> ArrayMesh:
 	var top: float = f["top"]
 	var edge: Vector2 = f["edge"]
 	var foot: Vector2 = f["foot"]
@@ -263,6 +283,8 @@ static func fall_mesh(field: HeightField, f: Dictionary, mask := PackedByteArray
 				st.set_uv(Vector2(q[2], row["dist"]))
 				st.set_normal(Vector3(dir.x, 0.0, dir.y))   # Rinne wie Band: gleiche Beleuchtung (nach oben wuerde gedreht, die Oberseite ist die Rueckseite)
 				st.add_vertex(row["v"][q[1]])
+	if not ring:   # T417: Kaskade - kein Gischtring
+		return st.commit()
 	# Gischtring auf der Sohle
 	var center := Vector3(foot.x, bottom + RING_UP, foot.y)
 	var segs := 20

@@ -116,6 +116,8 @@ func _initialize() -> void:
 			var fl := {}
 			for fa in f.lake_map.falls:
 				fl[fa["lake"]] = true
+			for fa in f.lake_map.cascades:
+				fl[fa["lake"]] = true
 			var uni := lakes.duplicate()
 			for k in fl:
 				uni[k] = true
@@ -133,7 +135,7 @@ func _initialize() -> void:
 	check("A: streng bergab - Spiegelspruenge nach oben > 0,05 m: %d" % non_down, non_down == 0, "")
 	check("A: Muendung in Wasser (Fluss, See oder Meer): %d ohne" % bad_mouth, bad_mouth == 0, "")
 	check("A: Mindestabstand zweier Arme >= 3 m: %d zu nah von %d Stichproben" % [close, close_n], close_n >= 20 and close == 0, "")
-	check("B: Seen mit Abfluss (Fluss oder Wasserfall) %d gegen Bestand %d = %.2fx (>= 1,6x)" % [tot, tot_base, float(tot) / float(tot_base)], float(tot) >= 1.6 * float(tot_base), "")
+	check("B: Seen mit Abfluss (Fluss, Wasserfall oder Kaskade) %d gegen Bestand %d = %.2fx (>= 1,6x)" % [tot, tot_base, float(tot) / float(tot_base)], float(tot) >= 1.6 * float(tot_base), "")
 	check("B: nie mehr als 2 Fluesse je See (%d Seen mit mehr) und kein Fluss laenger als 1,5 km (%d)" % [over2, too_long], over2 == 0 and too_long == 0, "")
 	print("INFO fails ", fails)
 	quit(1 if fails > 0 else 0)

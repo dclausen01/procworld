@@ -791,6 +791,9 @@ func apply_ice(on: bool) -> void:
 	var falls := lakes_node.get_node_or_null(Waterfalls.NODE_NAME)   # T351: zugefrorene Seen laufen nicht ueber
 	if falls != null:
 		falls.visible = not on
+	var casc_n := lakes_node.get_node_or_null(Waterfalls.CASCADE_NODE)   # T417
+	if casc_n != null:
+		casc_n.visible = not on
 	var streams := lakes_node.get_node_or_null(Rivers.NODE_NAME)   # T380: Fluesse zugefroren
 	if streams != null:
 		for mi in streams.get_children():
@@ -2796,6 +2799,9 @@ static func _lake_meshes(field: HeightField) -> Node3D:
 	var falls := Waterfalls.build(field)   # T351: Wasserfaelle an steilen Seeueberlaeufen (reine Ableitung aus dem Gelaende)
 	if falls != null:
 		node.add_child(falls)
+	var cascades := Waterfalls.build_cascades(field)   # T417: kleine Ueberlaeufe als Kaskaden
+	if cascades != null:
+		node.add_child(cascades)
 	if field.rivers != null:
 		node.add_child(field.rivers.mesh_node(field))   # T380
 	return node
@@ -2812,6 +2818,11 @@ func segment_lake_material(node: Node3D) -> void:
 		if _fall_mat == null:
 			_fall_mat = Waterfalls.make_material()   # nicht in water_materials (T26-Selbstpruefung erwartet dort Meer + Seen); Zeit ueber _set_water
 		Waterfalls.apply_material(falls, _fall_mat)
+	var casc := node.get_node_or_null(Waterfalls.CASCADE_NODE)   # T417
+	if casc != null:
+		if _fall_mat == null:
+			_fall_mat = Waterfalls.make_material()
+		Waterfalls.apply_material(casc, _fall_mat)
 	var streams := node.get_node_or_null(Rivers.NODE_NAME)   # T380
 	if streams != null:
 		if _river_mat == null:
