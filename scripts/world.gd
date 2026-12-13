@@ -236,6 +236,7 @@ func _spawn_player() -> void:
 	gathering.setup(vegetation, inventory)
 	gathering.player = player
 	builder = Builder.new()
+	builder.objects = objects   # T434: Module liegen im gemeinsamen Register
 	builder.name = "Builder"
 	add_child(builder)
 	inventory.base_cap = Inventory.BASE_CAP   # T69: Grundlimit; Lagerkisten erhoehen es (Builder)
