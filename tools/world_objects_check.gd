@@ -57,6 +57,7 @@ func daten() -> void:
 	check("Testart <= 30 Zeilen", lines <= 30 and lines > 0, "%d" % lines)
 	check("vorher: Art dummy unbekannt, spawn wird abgewiesen (Verstoss gezaehlt)", reg.spawn(&"dummy", "0_0", Vector3.ZERO) == &"" and reg.violations == 1, "violations %d" % reg.violations)
 	WorldObjects.register_kind(dummy_spec())
+	Authority.register_runtime(&"dummy", &"client")   # T422: eine neue Art braucht ihre Zeile in data/authority.gd (Pruefung: zur Laufzeit)
 	var ids: Array[StringName] = []
 	for i in 3:
 		ids.append(reg.spawn(&"dummy", "0_0" if i < 2 else "1_0", Vector3(10.0 * i, 0, 5), {"hp": 3 + i}))
@@ -97,6 +98,7 @@ func daten() -> void:
 	check("at(pos, 4 m) bei 500 Objekten <= 0,5 ms (%.4f ms), Treffer gleich einer Linearsuche (%d)" % [ms, lin], ms <= 0.5 and big.at(p, 4.0).size() == lin, "%d Treffer in 200 Abfragen" % hits)
 	check("Kein Objekt doppelt, keines ohne Segment (0 Verstoesse bei 500)", big.integrity() == 0 and big.count() == 500, "")
 	WorldObjects.kinds.erase(&"dummy")
+	Authority.unregister_runtime(&"dummy")
 
 func open_world(pending := {}) -> Node:
 	var w: Node = load("res://scenes/world.tscn").instantiate()

@@ -24,6 +24,8 @@ var create := {}          ## {seed, gen} fuer eine noch leere Welt
 var my_id := -1
 var seg := [0, 0]          ## T188a: Segment, in dem dieser Client steht (geht mit join mit: Wiederverbinden landet im richtigen Segment)
 var online := false
+var bytes_by_t := {}   ## T422: gesendete Bytes je Nachrichtenart
+var count_by_t := {}   ## T422: gesendete Nachrichten je Art
 var last_welcome := {}
 ## T129: TLS (Tailscale-Funnel). Das Zertifikat wird immer geprueft; Namensprobe gegen `tls_name`.
 const FUNNEL_NAME := "hermes-server.tail471c97.ts.net"
@@ -109,9 +111,13 @@ func _exit_tree() -> void:
 		_thread.wait_to_finish()
 
 func send(d: Dictionary) -> void:
+	var line := (JSON.stringify(d) + "\n").to_utf8_buffer()
 	_mutex.lock()
 	if _out.size() < 4000:
-		_out.append((JSON.stringify(d) + "\n").to_utf8_buffer())
+		_out.append(line)
+	var t := str(d.get("t", "?"))
+	count_by_t[t] = int(count_by_t.get(t, 0)) + 1
+	bytes_by_t[t] = int(bytes_by_t.get(t, 0)) + line.size()   # T422: Sync-Bytes je Nachrichtenart (Pruefung: Client-Dinge erzeugen keine)
 	_mutex.unlock()
 
 # ---------------------------------------------------------------- Netz-Thread (T113)
