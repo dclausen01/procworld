@@ -125,10 +125,26 @@ func fire(id: StringName, at: Vector2, rot := 0) -> Dictionary:
 	return b.piece_by_uid(u) if u > 0 else {}
 
 ## Spieler `d` m suedlich (+z) vom Punkt, Blick nach -z.
+var last_gap := Vector3.ZERO   ## T435: Abstand Spieler - Feuer nach dem Landen (x/z waagerecht, y Hoehe)
+
 func stand(at: Vector3, d: float) -> void:
-	w.player.place_at(at.x, at.z + d)
-	w.player.yaw = 0.0
+	# T435: das Lager liegt am Hang: 2,5 m suedlich ist das Gelaende 4,1 m hoeher als das Feuer, und die Regel (builder.gd fire_seat: waagerecht <= REACH
+	# UND Hoehenunterschied < 3 m zum Zielpunkt = Spieler) lehnte wegen der HOEHE ab, nicht wegen der Entfernung. Gemessen am Spieler: aus 16 Richtungen
+	# um das Feuer die mit dem kleinsten Hoehenunterschied waehlen (bei d = 0 bleibt es der Punkt selbst), Blick auf das Feuer.
+	var best := Vector2(0, d)
+	var best_gap := INF
+	var ref_h: float = w.terrain.height_at(at.x, at.z)   # nicht at.y: manche Aufrufe geben nur x/z an (y = 0)
+	for k in 16:
+		var dir := Vector2.from_angle(TAU * k / 16.0) * d
+		var gap := absf(w.terrain.height_at(at.x + dir.x, at.z + dir.y) - ref_h)
+		if gap < best_gap:
+			best_gap = gap
+			best = dir
+	w.player.place_at(at.x + best.x, at.z + best.y)
+	w.player.yaw = atan2(best.x, best.y) if d > 0.0 else 0.0   # Blick zum Feuer (Vorwaerts = -sin/-cos der Drehung)
+	w.player.rotation.y = w.player.yaw
 	await frames(3)
+	last_gap = Vector3(w.player.global_position.x - at.x, w.player.global_position.y - at.y, w.player.global_position.z - at.z)
 
 ## Versatz zur Feuerachse und Luft zwischen Flamme und Topfboden.
 func seat(pot: Dictionary, f: Dictionary) -> Vector2:
@@ -202,18 +218,29 @@ func solo() -> void:
 	msgs.clear()
 	var had := await press_button("LuggageBtn_pot")
 	check("Auslegen ohne Feuer: Meldung 'Der Topf braucht ein Feuer', nichts verbraucht", had and said("Der Topf braucht ein Feuer") and inv.count(&"pot") == 1 and pots().is_empty(), str(msgs))
-	# ---- Grenzfall 2,7 m / 2,5 m
+	# ---- Grenzfall: Grenze aus Cooking.REACH (T435), gemessen wird am SPIELER (builder.place bekommt player.global_position als Zielpunkt)
 	var camp := fire(&"campfire", site)
 	check("Ausgangslage: Lagerfeuer brennt", not camp.is_empty(), b.message)
 	if camp.is_empty():
 		return
-	await stand(camp["pos"], 2.7)
+	# Ursache des alten Rot: 2,5 m suedlich ist das Gelaende am Lager 4,1 m hoeher; die Regel lehnt ab, wenn der Hoehenunterschied >= 3 m ist
+	w.player.place_at(camp["pos"].x, camp["pos"].z + 2.5)
+	await frames(3)
+	var gap_y: float = w.player.global_position.y - camp["pos"].y
+	if absf(gap_y) >= 3.0:
+		msgs.clear()
+		await press_button("LuggageBtn_pot")
+		check("Hoehengrenze: 2,5 m waagerecht, aber %.2f m hoeher (>= 3 m): nichts ausgelegt (dieser Fall war das alte Rot, die Regel ist richtig)" % gap_y, inv.count(&"pot") == 1 and pots().is_empty() and said("Der Topf braucht ein Feuer"), str(msgs))
+	await stand(camp["pos"], Cooking.REACH + 0.2)
+	var h_far := Vector2(last_gap.x, last_gap.z).length()
+	msgs.clear()
 	await press_button("LuggageBtn_pot")
-	check("Feuer 2,7 m entfernt: nichts ausgelegt", inv.count(&"pot") == 1 and pots().is_empty())
-	await stand(camp["pos"], 2.5)
+	check("Feuer REACH + 0,2 m (%.2f m waagerecht, %.2f m Hoehe) entfernt: nichts ausgelegt, Meldung, nichts verbraucht" % [h_far, last_gap.y], inv.count(&"pot") == 1 and pots().is_empty() and said("Der Topf braucht ein Feuer") and absf(last_gap.y) < 1.5, str(msgs))
+	await stand(camp["pos"], Cooking.REACH - 0.1)
+	var h_near := Vector2(last_gap.x, last_gap.z).length()
 	await press_button("LuggageBtn_pot")
 	var ok := pots().size() == 1
-	check("Feuer 2,5 m entfernt: ausgelegt, Gut -1", ok and inv.count(&"pot") == 0, "%d Module, %d im Gepaeck" % [pots().size(), inv.count(&"pot")])
+	check("Feuer REACH - 0,1 m (%.2f m waagerecht, %.2f m Hoehe) entfernt: ausgelegt, Gut -1, Modul +1" % [h_near, last_gap.y], ok and inv.count(&"pot") == 0 and absf(last_gap.y) < 1.5, "%d Module, %d im Gepaeck" % [pots().size(), inv.count(&"pot")])
 	if not ok:
 		return
 	var s := seat(pots()[0], camp)
