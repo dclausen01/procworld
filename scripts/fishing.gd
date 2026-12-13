@@ -5,7 +5,7 @@ extends Node3D
 ##   Auswerfen  0,6 s im Bogen, das Netz oeffnet sich im Flug (Radius 0,3 -> 1,4 m), landet mit Ring-Spritzern, ein Schwimmer sitzt auf dem Wasser.
 ##   Warten     das Netz liegt auf dem Wasser, der Schwimmer wippt (2 px ~ 0,02 m, 1 Hz). Nach CATCH_S (20 s ab LMB) ist ein Fisch im Inventar.
 ##   Einholen   die Leine zieht, das Netz schliesst sich ueber 0,8 s (1,4 -> 0,3 m) und kommt zur Hand zurueck; mit Fang zappelt der Fisch 0,5 s, dann ins Inventar.
-## LMB waehrend des Wartens holt das Netz sofort ein - leer ("Nichts im Netz"). Weg vom Wasser (Werkzeug gewechselt, Schwimmen, > LEASH m) bricht ab: leer.
+## LMB waehrend des Wartens holt das Netz sofort ein - leer ("Nichts im Netz"). Weg vom Wasser (Werkzeug gewechselt, Schwimmen, > LEASH_BREAK m versetzt) bricht ab: leer.
 ## Animation und Fang sind lokal (kein Netzpaket); Mitspieler sehen nichts davon.
 
 signal notice(msg: String)
@@ -21,7 +21,11 @@ const ARC_H := 1.2
 const REACH_MIN := 9.0         ## naeher landet das Netz unter dem Bildrand (Augenhoehe, Blick waagerecht)
 const REACH_MAX := 14.0
 const MIN_DEPTH := 0.3         ## so tief muss das Wasser am Landepunkt sein
-const LEASH := 22.0
+const LEASH_HOLD := 12.0       ## T432: im Zustand "Netz im Wasser" haelt die Leine den Spieler bei dieser Entfernung (weich gestoppt wie an einer Wand); liegt der Wurf weiter weg (Wurfweite bis 14 m), gilt die Wurfentfernung
+const LEASH_BREAK := 14.0      ## Notfall: wer weiter versetzt wird (Kreatur, Teleport), dem reisst die Leine (leerer Fang); mindestens 2 m ueber der Haltegrenze
+const HAND_TAU := 0.12         ## Glaettung des Handpunkts (s)
+const LINE_SEGS := 6
+const LINE_SAG := 0.12         ## m Durchhang in der Mitte (Ticket >= 0,10)
 const BOB_AMP := 0.02
 const FISH := &"fish"
 const HAND_OFFSET := Vector3(0.34, -0.32, -0.6)
@@ -55,7 +59,17 @@ var radius := R_CLOSED
 var _from := Vector3.ZERO
 var _net: MeshInstance3D
 var _float: MeshInstance3D
-var _line: MeshInstance3D
+var _line: Node3D               ## T432: Leine = LINE_SEGS kurze Stuecke mit Durchhang (Kinder von _line)
+var _segs: Array[MeshInstance3D] = []
+var _hs := Vector3.ZERO         ## geglaetteter Handpunkt
+var _hs_ok := false
+var _line_a := Vector3.ZERO
+var _line_b := Vector3.ZERO
+var _line_on := false
+var _line_acc := 0.0
+var line_sets := 0              ## wie oft die Leine neu gesetzt wurde (Pruefung: <= 30/s)
+var hold_r := LEASH_HOLD
+var _taut_said := false
 var _fish: MeshInstance3D
 var _rings: Array[MeshInstance3D] = []
 
@@ -99,11 +113,17 @@ func _build() -> void:
 	add_child(_float)
 	var bx := BoxMesh.new()
 	bx.size = Vector3(0.012, 0.012, 1.0)
-	_line = MeshInstance3D.new()
+	_line = Node3D.new()
 	_line.name = "Line"
-	_line.mesh = bx
-	_line.material_override = _mat(Color(0.95, 0.92, 0.82))
 	add_child(_line)
+	var line_mat := _mat(Color(0.95, 0.92, 0.82))
+	for i in LINE_SEGS:
+		var seg := MeshInstance3D.new()
+		seg.name = "Seg%d" % i
+		seg.mesh = bx
+		seg.material_override = line_mat
+		_line.add_child(seg)
+		_segs.append(seg)
 	var fb := BoxMesh.new()
 	fb.size = Vector3(0.10, 0.08, 0.34)
 	_fish = MeshInstance3D.new()
@@ -244,6 +264,7 @@ func _hide_all() -> void:
 		n.visible = false
 	for r in _rings:
 		r.visible = false
+	_line_on = false
 
 ## Das Netz ist aus der Hand (Modell in der Hand ausblenden).
 func in_hand() -> bool:
@@ -251,6 +272,41 @@ func in_hand() -> bool:
 
 func busy() -> bool:
 	return state != S.IDLE
+
+## Geglaetteter Handpunkt (Zeitkonstante HAND_TAU, im Spielerrahmen): die Leine zittert nicht mit dem Geh-Bob. Vor dem ersten Glaetten der rohe Punkt.
+func hand_smooth() -> Vector3:
+	if not _hs_ok or player == null:
+		return hand_pos()
+	return player.global_transform * _hs   # _hs liegt im Koordinatensystem des Spielers: Gehen/Drehen folgt sofort, nur der Bob (Kamera hebt/senkt sich) wird geglaettet
+
+func _smooth_hand(delta: float) -> void:
+	if camera == null:
+		return
+	if player == null:
+		return
+	var raw: Vector3 = player.global_transform.affine_inverse() * hand_pos()
+	if not _hs_ok:
+		_hs = raw
+		_hs_ok = true
+	else:
+		_hs = _hs.lerp(raw, 1.0 - exp(-delta / HAND_TAU))
+
+## T432: haelt den Spieler an der Leine (vom Spieler nach jedem Bewegungsschritt gerufen). true = Position wurde zurueckgesetzt.
+func hold(p: Node3D) -> bool:
+	if state != S.WAIT:
+		return false
+	var d := Vector2(p.global_position.x - target.x, p.global_position.z - target.z)
+	if d.length() <= hold_r or d.length() > break_r():
+		return false   # innerhalb der Leine, oder weit versetzt (Teleport/Kreatur): dann reisst sie, statt den Spieler zurueckzuzerren
+	var q := d.normalized() * hold_r
+	p.global_position = Vector3(target.x + q.x, p.global_position.y, target.z + q.y)
+	if not _taut_said:
+		_taut_said = true
+		notice.emit("Die Leine ist gespannt - weiter kommst du nicht.")
+	return true
+
+func break_r() -> float:
+	return maxf(LEASH_BREAK, hold_r + 2.0)
 
 func hand_pos() -> Vector3:
 	return camera.global_transform * HAND_OFFSET if camera != null else Vector3.ZERO
@@ -294,6 +350,9 @@ func press() -> void:
 			t = 0.0
 			since_cast = 0.0
 			will_catch = true
+			_taut_said = false
+			hold_r = LEASH_HOLD
+			_hs_ok = false
 			casts += 1
 			radius = R_CLOSED
 			notice.emit("Netz ausgeworfen")
@@ -320,7 +379,7 @@ func advance(dt: float) -> void:
 	if hand != null and (hand.current != &"fishnet" or hand.swimming_now):
 		cancel()
 		return
-	if state != S.FLOP and player != null and Vector2(player.global_position.x - target.x, player.global_position.z - target.z).length() > LEASH:
+	if (state == S.CAST or state == S.WAIT) and player != null and Vector2(player.global_position.x - target.x, player.global_position.z - target.z).length() > break_r():
 		notice.emit("Die Leine reisst")
 		_start_haul(false)
 	t += dt
@@ -332,11 +391,12 @@ func advance(dt: float) -> void:
 			var p := _from.lerp(target, s) + Vector3.UP * ARC_H * sin(PI * s)
 			radius = lerpf(R_CLOSED, R_OPEN, s)
 			_show_net(p)
-			_show_line(hand_pos(), p)
+			_show_line(hand_smooth(), p)
 			_float.visible = false
 			if t >= CAST_S:
 				state = S.WAIT
 				t = 0.0
+				hold_r = maxf(LEASH_HOLD, Vector2(player.global_position.x - target.x, player.global_position.z - target.z).length()) if player != null else LEASH_HOLD
 				_splash()
 		S.WAIT:
 			radius = R_OPEN
@@ -345,7 +405,7 @@ func advance(dt: float) -> void:
 			_show_net(p)
 			_float.visible = true
 			_float.global_position = p + Vector3(0, 0.07 + bob, 0)
-			_show_line(hand_pos(), _float.global_position)
+			_show_line(hand_smooth(), _float.global_position)
 			if since_cast >= CATCH_S - HAUL_S - FLOP_S:
 				_start_haul(true)
 		S.HAUL:
@@ -355,7 +415,7 @@ func advance(dt: float) -> void:
 			_show_net(p)
 			_float.visible = s < 0.5
 			_float.global_position = p + Vector3(0, 0.07, 0)
-			_show_line(hand_pos(), p)
+			_show_line(hand_smooth(), p)
 			if t >= HAUL_S:
 				if will_catch:
 					state = S.FLOP
@@ -366,7 +426,7 @@ func advance(dt: float) -> void:
 					notice.emit("Nichts im Netz")
 		S.FLOP:
 			# Das geschlossene Netz kommt mit dem Fang zur Hand; der Fisch zappelt (0,5 s), dann liegt er im Inventar
-			var hp := hand_pos()
+			var hp := hand_smooth()
 			var s := smoothstep(0.0, 1.0, clampf(t / FLOP_S, 0.0, 1.0))
 			radius = R_CLOSED
 			var p := (target + Vector3(0, 0.315, 0)).lerp(hp, s)
@@ -394,14 +454,17 @@ var _acc := 0.0
 func _process(delta: float) -> void:
 	if state == S.IDLE and _ring_t == INF:
 		return
+	if state != S.IDLE:
+		_smooth_hand(delta)
 	_acc += delta
 	var fast := state == S.CAST or state == S.HAUL or state == S.FLOP
-	if not fast and _acc < 1.0 / SLOW_HZ:
-		return
-	var d := _acc
-	_acc = 0.0
-	advance(d)
-	_ring_anim(d)
+	if fast or _acc >= 1.0 / SLOW_HZ:
+		var d := _acc
+		_acc = 0.0
+		advance(d)
+		_ring_anim(d)
+	if state == S.WAIT and _line_on:
+		_apply_line()   # nach advance, jedes Bild: bei 30 Hz haengt das Handende jedes zweite Bild hinter der Kamera her (gemessen 55 px Sprung bei 4 m/s)
 
 ## Ring-Spritzer: drei Ringe, versetzt um 0,15 s, wachsen in 0,9 s von 0,3 auf 1,9 m und blenden aus.
 func _ring_anim(delta: float) -> void:
@@ -436,13 +499,44 @@ func _show_net(p: Vector3) -> void:
 		rm.set_shader_parameter("rad", radius)
 
 func _show_line(a: Vector3, b: Vector3) -> void:
-	_line.visible = true
-	var d := b - a
-	var l := d.length()
-	if l < 0.01:
+	_line_on = true
+	_line_a = a
+	_line_b = b
+	if state != S.WAIT or not _line.visible:
+		_apply_line()   # Wurf, Einholen, Fang: jedes Bild; Warten: ueber _process jedes Bild
+
+## Leine als Kette kurzer Stuecke mit Durchhang (Parabel, LINE_SAG in der Mitte); Anfang = geglaetteter Handpunkt.
+func _apply_line() -> void:
+	_line_acc = 0.0
+	var a := hand_smooth() if state != S.IDLE else _line_a
+	var b := _line_b
+	if a.distance_to(b) < 0.01:
 		_line.visible = false
 		return
-	_line.global_position = (a + b) * 0.5
-	_line.scale = Vector3(1, 1, l)
-	if absf(d.normalized().dot(Vector3.UP)) < 0.99:
-		_line.look_at(b, Vector3.UP)
+	line_sets += 1
+	_line.visible = true
+	var prev := a
+	for i in LINE_SEGS:
+		var t1 := float(i + 1) / LINE_SEGS
+		var nxt := a.lerp(b, t1) + Vector3.DOWN * LINE_SAG * 4.0 * t1 * (1.0 - t1)
+		var seg := _segs[i]
+		var d := nxt - prev
+		var l := d.length()
+		seg.visible = l > 0.001
+		if l > 0.001:
+			seg.global_position = (prev + nxt) * 0.5
+			seg.scale = Vector3(1, 1, l)
+			var up := Vector3.UP if absf(d.normalized().dot(Vector3.UP)) < 0.99 else Vector3.RIGHT
+			seg.global_transform.basis = Basis.looking_at(d.normalized(), up).scaled_local(Vector3(1, 1, l))
+		prev = nxt
+
+## Endpunkte der Leine in der Welt (Pruefung): [Hand, Mitte, Netz]
+func line_points() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if not _line.visible:
+		return out
+	out.append(_segs[0].global_position + _segs[0].global_transform.basis.z * 0.5)   # Hand (-z zeigt zum Netz, +z * halbe Laenge = Anfang)
+	out.append(_segs[LINE_SEGS / 2].global_position + _segs[LINE_SEGS / 2].global_transform.basis.z * 0.5)
+	var last := _segs[LINE_SEGS - 1]
+	out.append(last.global_position - last.global_transform.basis.z * 0.5)
+	return out

@@ -560,6 +560,8 @@ func _step_dive(delta: float) -> void:
 		surfaced.emit(Vector3(position.x, surface, position.z))
 
 ## move: x = rechts/links, y = vor/zurück (−1..1), Blick nach yaw.
+var leash   ## T432: Fishing (untypisiert), von der Welt gesetzt; haelt den Spieler im Wartezustand bei hold_r
+
 func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	if _fall_top == -INF or (_fall_last != Vector3.INF and position.distance_to(_fall_last) > FALL_TELEPORT_M):
 		_fall_top = position.y
@@ -572,6 +574,9 @@ func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	var from := position
 	_jumped = false
 	_step_move(delta, move, jump, sprint)
+	if leash != null and leash.hold(self):   # T432: Fischernetz im Wasser haelt an der Leine (weich gestoppt)
+		velocity.x = 0.0
+		velocity.z = 0.0
 	if stamina != null:
 		_spend_stamina(delta, from, on_foot, move, sprint)
 	if dive_t >= 0.0:
