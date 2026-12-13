@@ -1,0 +1,3 @@
+1024x768 links=537 panel=987 stage=120,120,120,120
+1280x720 links=672 panel=1234 stage=150,150,150,150
+640x480 links=110 panel=617 stage=75,75,75,75

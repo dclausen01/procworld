@@ -303,12 +303,22 @@ func _build_hotbar() -> void:
 func panel_size_for(vp: Vector2) -> Vector2:
 	return Vector2(floorf(vp.x * PANEL_W_FRAC), floorf(minf(vp.y * PANEL_H_FRAC, vp.y - PANEL_BOTTOM_GAP - 8.0)))
 
+## T416: linke Spalte (Inventar) hoechstens LEFT_MAX px und hoechstens LEFT_FRAC der Panelbreite - nie durch Text breiter; der Platz geht an die Rezeptspalten.
+const LEFT_MAX := 460.0
+const LEFT_FRAC := 0.34   # Ticket: hoechstens 0,38; 0,34 laesst "Decke mit Treppenloch" und "Schiefer-Dachschraege" einzeilig in die Rezeptspalte
+static func left_width_for(panel_w: float) -> float:
+	return minf(LEFT_MAX, floorf(panel_w * LEFT_FRAC))
+
+var _left: Control
+
 func _fit_panel() -> void:
 	if _panel == null:
 		return
 	var sz := panel_size_for(get_viewport().get_visible_rect().size)
 	_panel.custom_minimum_size = sz
 	_panel.size = sz
+	if _left != null:
+		_left.custom_minimum_size = Vector2(left_width_for(sz.x), 0)
 
 func _build_panel() -> void:
 	_backdrop = ColorRect.new()
@@ -347,7 +357,10 @@ func _build_panel() -> void:
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(cols)
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(400, 0)   # T182: Material-Raster mit 3 Spalten (vorher 190: eine Spalte)
+	left.custom_minimum_size = Vector2(left_width_for(panel_size_for(get_viewport().get_visible_rect().size).x), 0)   # T182: Material-Raster mit 3 Spalten; T416: gedeckelt (460 px / 38 %)
+	left.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	left.clip_contents = true
+	_left = left
 	left.add_theme_constant_override("separation", 10)
 	cols.add_child(left)
 	var t1 := Label.new()
@@ -674,11 +687,26 @@ func _rebuild_panel() -> void:
 				lab.text = f["name"]
 				_style_label(lab, 15, COL_SELECT)
 				_inv_box.add_child(lab)
+	_wrap_left()
 	_clear(_rows_box)
 	_row_buttons.clear()
 	_build_tree()
 	if focus_id != &"" and _row_buttons.has(focus_id):
 		(_row_buttons[focus_id] as Button).grab_focus()
+
+## T416: Texte der linken Spalte brechen an der Spaltenbreite um (hoechstens 2 Zeilen, danach "..."); Namen (meta "single") und Ueberschriften bleiben einzeilig.
+func _wrap_left() -> void:
+	for c in _inv_box.find_children("*", "Label", true, false):
+		var l := c as Label
+		l.custom_minimum_size.x = 0
+		if l.has_meta("single") or l.name.begins_with("Head_"):
+			l.clip_text = true
+			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			continue
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.max_lines_visible = 2
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 ## T105: Bereich Gepaeck: getragene Dinge (heute das Boot) mit Aktion. Knoten: LuggageHead, Luggage_boat, LuggageBtn_boat.
 func _build_luggage_block() -> void:
@@ -855,6 +883,9 @@ func _item_row(node_name: String, letter: String, col: Color, title: String, sta
 	var nl := Label.new()
 	nl.text = title
 	_style_label(nl, 14, COL_TEXT)
+	nl.clip_text = true   # T416: Rezeptname einzeilig (nie breiter als die Spalte)
+	nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nl.set_meta("single", true)
 	tv.add_child(nl)
 	var sl := Label.new()
 	if state_name != "":
