@@ -4,6 +4,8 @@ extends SceneTree
 ## fuenf Seeds), Teil 2 spielt Seed 42 mit Fenster (Bilder von oben, unten, der Seite). Gegenprobe: ohne T381 gibt es keine Becken.
 const SEEDS := [1337, 514372588, 42, 9001, 7]
 var fails := 0
+const MAX_DCALLS := 40
+const MAX_TRIS := 10000
 var w: Node
 
 func check(name: String, ok: bool, value: String = "") -> void:
@@ -91,6 +93,7 @@ func geometry() -> void:
 			if not wet(f, mid, 0.2):
 				dry_end.append(tag)
 			gap = maxf(gap, absf(low - f.water_surface_at(mid.x, mid.y)))
+			print("INFO fuge %s: %.3f m, Quelle %s, Band unten %.2f, Wasser %.2f, Fall top %.2f drop %.1f" % [tag, absf(low - f.water_surface_at(mid.x, mid.y)), str(fall.has("spring")), low, f.water_surface_at(mid.x, mid.y), float(fall["top"]), float(fall["drop"])])
 			# Anschluss oben
 			var lip: MeshInstance3D = mi.get_node_or_null("Lip")
 			if lip == null:
@@ -259,12 +262,15 @@ func _initialize() -> void:
 	for mi in falls.get_children():
 		if mi.has_node("Lip"):
 			added.append(mi.get_node("Lip"))
+	# T417: Urteil ueber die Arbeit (Draw Calls, Dreiecke je Bild, mit/ohne das Neue), nicht ueber die Wanduhr (llvmpipe rauscht 3-8 %): die Zeit bleibt Hinweis
+	var cost := [[0.0, 0.0], [0.0, 0.0]]
 	var times := [[], []]
 	for round_i in 12:
 		for on in 2:
 			for n: Node3D in added:
 				n.visible = on == 1
 			await shot()
+			cost[on] = [float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)), float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))]
 			var t0 := Time.get_ticks_usec()
 			for i in 3:
 				await process_frame
@@ -273,7 +279,10 @@ func _initialize() -> void:
 	for on in 2:
 		(times[on] as Array).sort()
 	var ratio: float = times[1][6] / times[0][6]
-	check("Bildzeit <= +3 %", ratio <= 1.03, "%.0f -> %.0f ms (%.3f)" % [times[0][6], times[1][6], ratio])
+	var dcalls: float = cost[1][0] - cost[0][0]
+	var dtris: float = cost[1][1] - cost[0][1]
+	print("INFO Bildzeit (nur Hinweis): %.0f -> %.0f ms (%.3f)" % [times[0][6], times[1][6], ratio])
+	check("Arbeit je Bild durch das Neue: <= %d Draw Calls und <= %d Dreiecke" % [MAX_DCALLS, MAX_TRIS], dcalls <= MAX_DCALLS and dtris <= MAX_TRIS, "+%d Draw Calls (%d Knoten), +%d Dreiecke" % [dcalls, added.size(), dtris])
 
 	print("INFO fails ", fails)
 	quit(1 if fails > 0 else 0)

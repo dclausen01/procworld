@@ -39,6 +39,7 @@ const FALL_DROP := 1.2
 const FALL_ANGLE := 20.0
 const FALL_DROP_HIGH := 1.2
 const FALL_ANGLE_HIGH := 20.0
+const FALL_DROP_LEGACY := 2.5   ## T417: bis hier nur mit Zulaufrinne zulaessig war die alte Schwelle
 const FALL_MAX := 2
 const FALL_SPACING := 3
 ## T365: Rinne nur, wenn offenes Wasser (Seezelle, Tiefe >= MIN_DEPTH) hoechstens INFLOW_MAX_M vom Ueberlaufpunkt entfernt ist und dort mindestens
@@ -145,7 +146,6 @@ func _find_falls(heights: PackedFloat32Array) -> void:
 					far = false
 			if not far:
 				continue
-			chosen.append(o)
 			var d: Vector2i = o["dir"]
 			var k: int = o["k"]
 			var i := ci % n
@@ -153,6 +153,10 @@ func _find_falls(heights: PackedFloat32Array) -> void:
 			o["edge"] = Vector2((i + d.x * 0.5 - n * 0.5) * cell, (j + d.y * 0.5 - n * 0.5) * cell)
 			o["foot"] = Vector2((i + d.x * k - n * 0.5) * cell, (j + d.y * k - n * 0.5) * cell)
 			_find_inflow(o)
+			# T417: niedrige Faelle (nur durch die gesenkte Schwelle dazugekommen) mit Zulaufrinne haengen im Band in der Luft (waterfall_outlet_check: Fuge 2,9 m) - nur ohne Rinne
+			if float(o["drop"]) < FALL_DROP_LEGACY and not (o.get("inflow", PackedVector2Array()) as PackedVector2Array).is_empty():
+				continue
+			chosen.append(o)
 			falls.append(o)
 
 ## T417 C: Quellen. Ab SPRING_MIN_H (absolut, wie die Hoehenanzeige) an Hangstufen von SPRING_DROP.x .. .y m Absturz auf hoechstens 2 Zellen. Anzahl:
