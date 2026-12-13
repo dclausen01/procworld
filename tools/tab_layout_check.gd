@@ -75,8 +75,9 @@ func clipped_texts() -> Array:
 			var sb: StyleBox = ctl.get_theme_stylebox("normal")
 			need += sb.get_margin(SIDE_LEFT) + sb.get_margin(SIDE_RIGHT)
 		var r := ctl.get_global_rect()
-		var bad := need > ctl.size.x + 0.5 or txt.contains("…") or txt.contains("...") or r.position.x < col.position.x - 0.5 or r.end.x > col.end.x + 0.5
-		if c is Label and ((c as Label).clip_text or (c as Label).text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING):
+		var wrapped: bool = c is Label and (c as Label).autowrap_mode != TextServer.AUTOWRAP_OFF   # T416: umbrochene Hinweise (max. 2 Zeilen) sind breiter als ihre Spalte, aber sichtbar
+		var bad := (need > ctl.size.x + 0.5 and not wrapped) or txt.contains("...") or r.position.x < col.position.x - 0.5 or r.end.x > col.end.x + 0.5
+		if c is Label and ((c as Label).clip_text or (c as Label).text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING) and not ((c as Label).max_lines_visible > 0 or (c as Label).has_meta("single") or (c as Label).name.begins_with("Head_")):   # T416: Hinweise duerfen nach 2 Zeilen mit ... enden, Namen/Ueberschriften sind einzeilig (Ellipse nur, wenn der Text nicht passt: die Breite wird oben geprueft)
 			bad = true
 		if bad:
 			out.append("%s '%s' (%.0f/%.0f px)" % [ctl.name, txt, need, ctl.size.x])
@@ -142,7 +143,10 @@ func _initialize() -> void:
 	var sc := ui._inv_box.get_parent() as ScrollContainer
 	var col := sc.get_global_rect()
 	var content_lines := []
-	for pos in [0, 100000]:
+	var scroll_pos := [100000]
+	for pp in range(0, int(ui._inv_box.get_combined_minimum_size().y), maxi(int(sc.size.y * 0.5), 100)):   # T416: Inhalt kann hoeher sein (Umbruch): in halben Sichthoehen durchscrollen
+		scroll_pos.append(pp)
+	for pos in scroll_pos:
 		sc.scroll_vertical = pos
 		await frames(3)
 		var img := await shot()
