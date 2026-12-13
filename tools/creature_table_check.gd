@@ -43,20 +43,29 @@ func _initialize() -> void:
 	print("ZUSAMMENFASSUNG ", fails, " Fehler (", Time.get_ticks_msec() / 1000, " s)")
 	quit(1 if fails > 0 else 0)
 
+## Beschlossene Aenderungen seit 2965 (je Art: Zeile des alten Stands -> Zeile jetzt). Alles andere muss identisch bleiben.
+const DECIDED := {"giant": ["giant leben=40 ausweichen=0.00 beute=rock_heart x1", "giant leben=40 ausweichen=0.05 beute=rock_heart x1"]}   # T437 (Dennis 13.12.2026): Riese 0 -> 5 %
+
 func daten(now: Array) -> void:
 	var gold := FileAccess.get_file_as_string(GOLDEN).strip_edges().split("\n")
 	var dev := 0
+	var decided := 0
 	for i in now.size():
 		var same: bool = i < gold.size() and gold[i] == now[i]
-		print("VERGLEICH 2965: ", gold[i] if i < gold.size() else "-", "  |  neu: ", now[i], "  ", "gleich" if same else "ABWEICHUNG")
-		if not same:
+		var kind: String = (now[i] as String).split(" ")[0]
+		var is_decided: bool = not same and DECIDED.has(kind) and gold[i] == DECIDED[kind][0] and now[i] == DECIDED[kind][1]
+		print("VERGLEICH 2965: ", gold[i] if i < gold.size() else "-", "  |  neu: ", now[i], "  ", "gleich" if same else ("BESCHLOSSEN (T437)" if is_decided else "ABWEICHUNG"))
+		if is_decided:
+			decided += 1
+		elif not same:
 			dev += 1
-	check("Leben/Ausweichen/Beute je Art identisch zu 2965: %d Abweichungen in %d Arten" % [dev, now.size()], dev == 0 and now.size() == 5 and gold.size() == 5, "")
+	check("Leben/Ausweichen/Beute je Art identisch zu 2965: %d Abweichungen in %d Arten (%d beschlossene Aenderung: Riese Ausweichen 0 -> 0,05)" % [dev, now.size(), decided], dev == 0 and decided == 1 and now.size() == 5 and gold.size() == 5, "")
 	# direkt aus der Tabelle (nicht ueber den Code): dieselben Zahlen
 	var direct := true
 	for k in KINDS:
 		var r := CreatureTable.row(k)
-		var g: String = gold[KINDS.find(k)]
+		var kn: String = str(k) if str(k) != "" else "nacht"
+		var g: String = DECIDED[kn][1] if DECIDED.has(kn) else gold[KINDS.find(k)]
 		direct = direct and g.contains("leben=%d " % int(r["leben"])) and g.contains("ausweichen=%.2f" % float(r["ausweichen"])) and g.contains(str(r["beute"][0][0])) and g.ends_with("x%d" % int(r["beute"][0][1]))
 	check("Tabellenzeilen selbst (nicht der Code) tragen dieselben Zahlen wie 2965", direct, "")
 	# abgeleitete Konstanten = Tabelle
@@ -71,14 +80,38 @@ func daten(now: Array) -> void:
 	for k in KINDS:
 		mk = mk and CreatureTable.marker(k, "rudel") == (k in Creatures.PACK_KINDS) and CreatureTable.marker(k, "flucht") == (k in Creatures.FLEE_KINDS) and CreatureTable.marker(k, "sucht") == (k in Creatures.SEEK_KINDS)
 	check("Verhaltensmarker rudel/flucht/sucht je Art gleich den alten Listen PACK/FLEE/SEEK_KINDS", mk, "")
-	# Ausweichen-Bereich (Ticket: 0,25-0,33)
-	var out_of := []
-	for k in KINDS:
-		var d := CreatureTable.dodge(k)
-		if d < 0.25 or d > 0.33:
-			out_of.append("%s=%.2f" % [str(k) if str(k) != "" else "nacht", d])
-	print("INFO Ausweichen je Art aus der Tabelle: ", ", ".join(KINDS.map(func(k): return "%s %.2f" % [str(k) if str(k) != "" else "nacht", CreatureTable.dodge(k)])), " - ausserhalb 0,25-0,33: ", str(out_of), " (Ticket stimmt nicht mit dem Bestand; Zahlen unveraendert uebernommen)")
-	check("Ausweichen: alle Arten stehen in der Tabelle, ausserhalb 0,25-0,33 liegen %d (Bestand, nicht erfunden)" % out_of.size(), KINDS.all(func(k): return CreatureTable.row(k).has("ausweichen")), "")
+	# Ausweich-Regel (T437): Korridor 0,25-0,33 oder benannte Ausnahme mit genau diesem Wert
+	var viol := CreatureTable.dodge_violations()
+	print("INFO Ausweichen je Art: ", ", ".join(KINDS.map(func(k): return "%s %.2f" % [str(k) if str(k) != "" else "nacht", CreatureTable.dodge(k)])), " | Korridor ", str(CreatureTable.DODGE_CORRIDOR), " | Ausnahmen ", str(CreatureTable.DODGE_EXCEPTIONS.keys().map(func(k): return "%s %.2f" % [str(k), CreatureTable.DODGE_EXCEPTIONS[k][0]])))
+	check("Ausweich-Regel: jede Art im Korridor 0,25-0,33 ODER in der Ausnahmeliste (Verstoesse: %d %s), Ausnahmen genau Wolf 0,45 und Riese 0,05" % [viol.size(), str(viol)], viol.is_empty() and CreatureTable.DODGE_EXCEPTIONS.size() == 2 and CreatureTable.dodge(&"wolf") == 0.45 and CreatureTable.dodge(&"giant") == 0.05, "")
+	# Gegenprobe der Regel: eine neue Art mit 0,40 ohne Eintrag macht sie rot; mit 0,30 bleibt sie gruen; die Ausnahme mit falschem Wert wird auch gefunden
+	CreatureTable.add_row(&"neu_040", {"name": "Neu", "ausweichen": 0.40})
+	var v40 := CreatureTable.dodge_violations()
+	CreatureTable.remove_row(&"neu_040")
+	CreatureTable.add_row(&"neu_030", {"name": "Neu", "ausweichen": 0.30})
+	var v30 := CreatureTable.dodge_violations()
+	CreatureTable.remove_row(&"neu_030")
+	CreatureTable.add_row(&"wolf", {"name": "Wolf falsch", "ausweichen": 0.50})   # Ausnahme mit anderem Wert
+	var vwolf := CreatureTable.dodge_violations()
+	CreatureTable.remove_row(&"wolf")
+	check("Regel-Gegenprobe: neue Art 0,40 ohne Eintrag -> Verstoss %s; 0,30 -> keiner (%d); Wolf mit 0,50 statt 0,45 -> Verstoss %s" % [str(v40), v30.size(), str(vwolf)], v40.size() == 1 and "0.40" in v40[0] and v30.is_empty() and vwolf.size() == 1, "")
+	# Riese weicht jetzt aus: Beutel aus 100 Losen -> genau 5 von 100, ueber 200 Pfeile 10
+	var gcs := Creatures.new()
+	var gcr := {"kind": &"giant", "isle": &"heimat", "rng": RandomNumberGenerator.new()}
+	gcr["rng"].seed = 437
+	Creatures.test_dodge = -1.0
+	var gd := 0
+	for i in 200:
+		if gcs._dodge_roll(gcr):
+			gd += 1
+	var wcr := {"kind": &"wolf", "isle": &"heimat", "rng": RandomNumberGenerator.new()}
+	wcr["rng"].seed = 437
+	var wd := 0
+	for i in 200:
+		if gcs._dodge_roll(wcr):
+			wd += 1
+	gcs.free()
+	check("Riese weicht aus: %d von 200 Pfeilen (5 %% = 10, vorher 0); Wolf unveraendert %d von 200 (45 %% = 90)" % [gd, wd], gd == 10 and wd == 90, "")
 	# Inseltypen
 	var iso_ok := true
 	var iso_info := []

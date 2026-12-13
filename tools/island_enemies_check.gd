@@ -365,7 +365,7 @@ func mist_dodge() -> void:
 	var home := float(Creatures.ARROW_DODGE[&"runner"])
 	print("METRIC moor ausweichen: Steinlaeufer %.2f (Heimat %.2f), Riese %.2f" % [r, home, gd])
 	check("T306 Moor: Pfeil-Ausweichen +0,1 (Steinlaeufer)", absf(r - (home + 0.1)) < 1e-6, "%.2f statt %.2f" % [r, home])
-	check("T306 Moor: der Riese weicht weiter nie aus (Grenzfall)", gd == 0.0, "%.2f" % gd)
+	check("T306 Moor: der Riese bekommt den Moor-Bonus nicht (T437: weiter 0,05)", gd == 0.05, "%.2f" % gd)
 
 ## Moor nachts: Kreatur kommt aus 16 m heran; je Bild Abstand und ob die Instanz gezeichnet wird.
 func mist() -> void:

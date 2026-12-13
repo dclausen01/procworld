@@ -14,7 +14,26 @@ extends RefCounted
 ##   angriff {art, schaden (Herzen, Variante B), reichweite (m), pause (s)}
 ##   beute [[item, min, max, chance]], inseln [Inseltypen mit Bestand], verhalten (&"passiv"|&"wehrhaft"|&"jagend"), nachts (nur nachts da), wasser (watet)
 ##   Marker: rudel, flucht (laeuft bei 25 % Leben weg), sucht (geht zur letzten Sichtung), panzer_vorn, lauern, fliegen, feuer, boss
-## Ausweichen (Pfeil) heute: 0,25 / 0,33 / 0,25 / 0,45 / 0,0 - nicht durchweg 0,25-0,33 wie das Ticket annimmt; die Tabelle uebernimmt die Zahlen (Entscheidung offen).
+## Ausweichen (Pfeil): Korridor 0,25-0,33; ZWEI benannte Ausnahmen (T437, Dennis 13.12.2026): Schattenwolf 0,45, Riese 0,05. Regel und Begruendung: docs/KREATUREN.md.
+
+## T437: Ausweich-Regel. Jede Art liegt im Korridor ODER steht mit genau diesem Wert in der Ausnahmeliste (Wert + Begruendung). Eine neue Art mit z. B. 0,40
+## ohne Eintrag macht creature_table_check rot (dodge_violations).
+const DODGE_CORRIDOR := [0.25, 0.33]
+const DODGE_EXCEPTIONS := {
+	&"wolf": [0.45, "Flinkster Gegner (Jagdtempo 5 m/s): weicht oefter aus als der Korridor erlaubt"],
+	&"giant": [0.05, "Traeger Koloss: weicht fast nie aus, ist aber nicht unfehlbar (vorher 0)"],
+}
+
+## Arten (Tabelle + Laufzeitzeilen), die weder im Korridor liegen noch mit ihrem Wert in der Ausnahmeliste stehen: Text je Verstoss.
+static func dodge_violations() -> Array:
+	var out := []
+	for k in kinds():
+		var d := float(row(k)["ausweichen"])
+		var in_corridor: bool = d >= float(DODGE_CORRIDOR[0]) - 1e-9 and d <= float(DODGE_CORRIDOR[1]) + 1e-9
+		var exc: bool = DODGE_EXCEPTIONS.has(k) and absf(float(DODGE_EXCEPTIONS[k][0]) - d) < 1e-9
+		if not in_corridor and not exc:
+			out.append("%s %.2f" % [str(k) if str(k) != "" else "nacht", d])
+	return out
 
 const ALL_ISLES := [&"heimat", &"mischwald", &"nord", &"tropen", &"fels", &"moor", &"vulkan"]
 
@@ -67,7 +86,7 @@ const ROWS := {
 		"name": "Bergriese", "leben": 40, "groesse": 4.5, "farbe": Color(0.38, 0.33, 0.28), "ai": &"giant",
 		"tempo": {"jagd_tag": 0.8, "jagd_nacht": 0.8},
 		"sicht": {"tag": 25.0, "nacht": 25.0}, "revier": 40.0, "verlust": 35.0,
-		"ausweichen": 0.0, "ausweich_sicht": 25.0,
+		"ausweichen": 0.05, "ausweich_sicht": 25.0,
 		"angriff": {"art": &"stampfen", "schaden": 3, "reichweite": 6.0, "pause": 2.0},
 		"beute": [[&"rock_heart", 1, 1, 1.0]],
 		"inseln": ALL_ISLES, "verhalten": &"wehrhaft", "sucht": true,
@@ -82,14 +101,16 @@ static func has(kind: StringName) -> bool:
 
 static func kinds() -> Array:
 	var out := ROWS.keys()
-	out.append_array(extra.keys())
+	for k in extra.keys():
+		if not out.has(k):
+			out.append(k)
 	return out
 
 ## Zeile der Art mit Vorgaben (BASE) aufgefuellt; unbekannte Art = Nachtkreatur.
 static func row(kind: StringName) -> Dictionary:
 	if _cache.has(kind):
 		return _cache[kind]
-	var src: Dictionary = ROWS[kind] if ROWS.has(kind) else (extra[kind] if extra.has(kind) else ROWS[&""])
+	var src: Dictionary = extra[kind] if extra.has(kind) else (ROWS[kind] if ROWS.has(kind) else ROWS[&""])   # Laufzeitzeilen ueberschreiben (Pruefungen)
 	var out := BASE.duplicate()
 	out.merge(src, true)
 	if ROWS.has(kind) or extra.has(kind):
