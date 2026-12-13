@@ -421,20 +421,43 @@ func part_world() -> void:
 	var us := (Time.get_ticks_usec() - u0) / 6000.0
 	var offs := []
 	var ons := []
-	for cyc in 7:
+	var pcts := []   # T436: Prozent je Paar (on/off direkt hintereinander) - hebt langsamen Drift auf
+	for cyc in 9:
 		fishing.visible = true
 		var a := Time.get_ticks_usec()
 		await frames(6)
-		ons.append((Time.get_ticks_usec() - a) / 6000.0)
+		var on_ms := (Time.get_ticks_usec() - a) / 6000.0
 		fishing.visible = false
 		a = Time.get_ticks_usec()
 		await frames(6)
-		offs.append((Time.get_ticks_usec() - a) / 6000.0)
+		var off_ms := (Time.get_ticks_usec() - a) / 6000.0
+		ons.append(on_ms)
+		offs.append(off_ms)
+		pcts.append((on_ms - off_ms) / off_ms * 100.0)
 	fishing.visible = true
 	offs.sort()
 	ons.sort()
-	var d_pct: float = (float(ons[3]) - float(offs[3])) / float(offs[3]) * 100.0
-	check("Bildzeit: Netz im Wasser kostet <= +2 %% (Bild %.0f ms ohne / %.0f ms mit, %+.2f %%), Code im Warten %.1f us je Bild" % [offs[3], ons[3], d_pct, us], d_pct <= 2.0 and us < 330.0, "")
+	pcts.sort()
+	# T436 (13.12.2026, Entscheidung Dennis: Vorschlag A): Kosten werden als ARBEIT gemessen, nicht als Uhr.
+	# Grund: drei Laeufe desselben Stands ergaben Median +1,73 / +0,32 / -0,61 % bei Streuung 32 / 36 / 54 % -
+	# die Wanduhr kann 2 % auf diesem Rechner prinzipiell nicht aufloesen (llvmpipe im Container).
+	var d_pct: float = float(pcts[pcts.size() / 2])
+	var spread: float = float(pcts[pcts.size() - 1] - pcts[0])
+	# Arbeit: Draw Calls und Dreiecke je Bild, mit und ohne sichtbares Netz
+	fishing.visible = true
+	await frames(3)
+	var dc_on := float(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var pr_on := float(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	fishing.visible = false
+	await frames(3)
+	var dc_off := float(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var pr_off := float(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	fishing.visible = true
+	await frames(1)
+	var d_dc := dc_on - dc_off
+	var d_pr := pr_on - pr_off
+	check("Bildzeit (nur Hinweis, kein Urteil): Netz im Wasser %+.2f %% (Median aus 9 Paaren), Streuung %.2f %% - Wanduhr loest 2 %% hier nicht auf" % [d_pct, spread], true, "Paare " + str(pcts.map(func(v): return snappedf(v, 0.01))))
+	check("Kosten: Netz im Wasser <= 12 Draw Calls und <= 11000 Dreiecke je Bild (%+.0f Calls, %+.0f Dreiecke; Zwischenstand, Ziel nach T439: 3 Calls / 6000), Code im Warten %.1f us je Bild (<= 80)" % [d_dc, d_pr, us], d_dc <= 12.0 and d_pr <= 11000.0 and us < 80.0, "Bild %.0f / %.0f ms" % [offs[4], ons[4]])
 	fishing.cancel()
 	await part_ui(inv, hand)
 

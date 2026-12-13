@@ -28803,6 +28803,27 @@ bei T389: +1,7 % als „Rauschen" eingeordnet, aber nicht behoben.)
 - Streuungs-Hinweis erscheint, wenn die Einzelwerte > 2 % auseinanderliegen.
 - `tools/test.sh` gruen.
 
+**Nachtrag 13.12.2026 (Entscheidung Dennis: Vorschlag A) — der Median allein reicht nicht:**
+
+Drei Laeufe **desselben** Stands mit Median aus 9 Paaren:
+```
+Median +1,73 %   Streuung 32,39 %   Paare [-20,4 ... +28,4]
+Median +0,32 %   Streuung 36,48 %
+Median -0,61 %   Streuung 54,05 %
+```
+Die **Wanduhr** kann 2 % auf diesem Rechner **prinzipiell nicht** aufloesen (llvmpipe im Container,
+Schwankungen von ±30 %). Deshalb gilt ab jetzt:
+
+- **Kosten werden als ARBEIT gemessen** (`Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME`,
+  `RENDER_TOTAL_PRIMITIVES_IN_FRAME`): Draw Calls und Dreiecke je Bild, mit und ohne das Objekt.
+  Diese Zahlen sind **reproduzierbar** (zwei Laeufe: +11 Calls, +9880 Dreiecke, identisch).
+- **Die Uhr bleibt als Hinweiszeile** ohne Urteil („Streuung 28–54 %, hier nicht aufloesbar").
+- Fuer neue Tickets heisst die Abnahme: **Budget in Arbeit** nennen (Draw Calls, Dreiecke, µs im Code),
+  nicht in Prozent Bildzeit.
+- **Umsetzung:** `item_system_check` (Netz) umgestellt; Budget **12 Calls / 11000 Dreiecke** als
+  Zwischenstand, **Ziel nach T439: 3 Calls / 6000 Dreiecke**. Uebrige Pruefskripte folgen beim
+  naechsten Anfassen, die Uhr-Zeilen dort sind als Hinweis markiert.
+
 ## T437 — Ausweichwerte: Regel mit zwei benannten Ausnahmen (13.12.2026, genehmigt: Vorschlag B)
 
 **Befund (aus `data/creatures.gd`, nach T425):**
@@ -28858,3 +28879,23 @@ also **nicht mehr erreichbar**, ohne Inhalte zu verstecken — sie war schon **v
 - 1024x768 / 640x480: Rohstoffe + Verbrauch vollstaendig.
 - Gegenprobe: eine zusaetzliche Zeile in Rohstoffe schiebt Verarbeiten aus dem Bild -> Zeile **rot**.
 - `tools/test.sh` gruen.
+
+## T439 — Fischernetz als EIN Mesh statt 11 Draw Calls (13.12.2026)
+
+**Befund (T436-Messung, reproduzierbar in zwei Laeufen):** Das Netz im Wasser kostet **+11 Draw Calls
+und +9.880 Dreiecke je Bild** — jede Speiche, jeder Ring und jeder Senker ist ein eigenes
+`MeshInstance3D`. Ein Netz mit 8 Speichen und 3 Ringen sollte **1–2 Draw Calls** kosten.
+
+**Soll:**
+- **Alle Seile in EINEM Mesh** (Speichen + Ringe als ein `ArrayMesh`/`SurfaceTool`, Maschenflaeche
+  separat): **<= 3 Draw Calls**, **<= 6000 Dreiecke**.
+- **Optik unveraendert:** T431-Abnahme muss weiter gruen sein (Offenheit >= 45 %, 8 Speichen,
+  3 Ringe, Durchhang 0,18 m, Schliessen sichtbar).
+- **Beim Schliessen** wird das Mesh **nicht** jedes Bild neu gebaut: Radius aendert die Transform-Skala
+  (oder ein zweites, fertiges Mesh fuer den geschlossenen Zustand) — **0** Mesh-Neubauten je Bild.
+
+**Abnahme** `item_system_check` (Kosten-Zeile) + `net_look_check` + `net_leash_check`:
+- Kosten **<= 3 Draw Calls, <= 6000 Dreiecke** (heute 11 / 9880).
+- `NET-LOOK OK` und `NET-LEASH OK` unveraendert gruen.
+- Zwei Laeufe hintereinander: dieselben Kostenzahlen (±0 Calls, ±50 Dreiecke).
+- Uhr-Zeile bleibt Hinweis (kein Urteil), µs im Warten **<= 80**.
