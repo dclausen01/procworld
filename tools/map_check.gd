@@ -50,12 +50,17 @@ func _initialize() -> void:
 	var sp: Vector2 = w.terrain.find_spawn()
 	player.place_at(sp.x, sp.y)
 	await key(KEY_M)
-	check("T71 ohne Verwitterte Karte oeffnet M nichts (T240: Kompass trotzdem an)", not w.map_view.is_open and w.compass.visible, "offen %s, Kompass %s" % [w.map_view.is_open, w.compass.visible])
+	check("T415 ohne Verwitterte Karte oeffnet M die Karte (Aufdecken durch Laufen)", w.map_view.is_open and w.compass.visible, "offen %s, Kompass %s" % [w.map_view.is_open, w.compass.visible])
+	await key(KEY_M)   # T415: die ohne Fund geoeffnete Karte wieder zu
 	for site in w.ruins.all_sites():   # Verwitterte Karte (Turm, data/funde.gd:12); landmarks[1] ist inzwischen das Plateau
 		if site.get("kind", &"") == &"tower" and site.has("relic"):
 			pois.try_loot(site["relic"])
 			break
 	check("T71 Verwitterte Karte im Besitz", w.has_map(), str(pois.funde.keys()))
+	w.minimap.visible = false   # T415: die Minikarte ist ab Start sichtbar (Prozess der Welt steht hier) - ihr roter Spielerpunkt stoert die Pixelprobe der grossen Karte
+	w.karte_alles = false   # T415: die Pruefung misst das Laufen (Zellen, einzelne Marker); "alles verzeichnet" (alle POIs rot) prueft map_start_check
+	w.explore_map.all_known = false
+	w.explore_map.cells.fill(0)
 	# Weg aufdecken: gerade Linie 500 m durch den Spawn nach Osten, dazu ein Bogen
 	var x: float = sp.x - 250.0
 	while x <= sp.x + 250.0:

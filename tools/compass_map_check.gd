@@ -82,7 +82,7 @@ func solo() -> void:
 	root.add_child(w)
 	if not await ToolGuard.await_world(self, w):
 		return
-	check("T240 ab dem ersten Bild nach dem Aufbau: Band sichtbar ohne Fund", w.compass.visible and not w.has_map(), "visible %s, Fund %s" % [w.compass.visible, w.has_map()])
+	check("T415 ab dem ersten Bild nach dem Aufbau: Band UND Karte ohne Fund", w.compass.visible and w.has_map(), "visible %s, Fund %s" % [w.compass.visible, w.has_map()])
 	w.time_of_day.hours_per_second = 0.0
 	w.time_of_day.hour = 12.0
 	w.vegetation.grass_material.set_shader_parameter("time_override", 0.0)
@@ -135,8 +135,10 @@ func solo() -> void:
 	# M ohne Fund
 	w.ui._flash = ""
 	await key_m()
-	check("T240 M ohne Fund: Karte zu, Hinweis", not w.map_view.is_open and "Verwitterte Karte" in w.ui._flash and w.compass.visible, "offen %s, Hinweis '%s'" % [w.map_view.is_open, w.ui._flash])
-	check("T240 ohne Fund keine Minikarte", w.minimap == null or not w.minimap.visible, "")
+	check("T415 M ohne Fund: Karte offen, kein Sperrhinweis", w.map_view.is_open and not ("Verwitterte Karte" in w.ui._flash) and w.compass.visible, "offen %s, Hinweis '%s'" % [w.map_view.is_open, w.ui._flash])
+	await key_m()
+	await frames(3)
+	check("T415 ohne Fund Minikarte sichtbar", w.minimap != null and w.minimap.visible, "")
 	# Aufnahme ueber den Spielweg (try_loot am Turm)
 	var got: StringName = w.pois.try_loot(tower_relic(w))
 	await frames(3)
@@ -178,13 +180,13 @@ func coop() -> void:
 		return
 	await create_timer(1.0).timeout
 	check("T240 Koop: beide am Hub", a.hub != null and b.hub != null and a.hub.online and b.hub.online, "")
-	check("T240 Koop: Anna hat die Karte, Ben nicht", a.has_map() and not b.has_map(), "Anna %s (%s), Ben %s" % [a.has_map(), got, b.has_map()])
+	check("T415 Koop: Anna und Ben haben die Karte (ab Start)", a.has_map() and b.has_map(), "Anna %s (%s), Ben %s" % [a.has_map(), got, b.has_map()])
 	check("T240 Koop: Band bei beiden sichtbar", a.compass.visible and b.compass.visible, "Anna %s, Ben %s" % [a.compass.visible, b.compass.visible])
 	# M geht an alle Welten im Baum; Ben bekommt den Hinweis, Anna oeffnet
 	b.ui._flash = ""
 	await key_m()
 	print("METRIC t240 koop nach M: Anna offen %s, Ben offen %s, Ben Hinweis '%s'" % [a.map_view.is_open, b.map_view.is_open, b.ui._flash])
-	check("T240 Koop: Ben ohne Fund - M zeigt Hinweis, Karte zu", not b.map_view.is_open and "Verwitterte Karte" in b.ui._flash, "")
+	check("T415 Koop: Ben ohne Fund - M oeffnet die Karte, kein Sperrhinweis", b.map_view.is_open and not ("Verwitterte Karte" in b.ui._flash), "")
 	check("T240 Koop: Anna mit Fund - M oeffnet die Karte", a.map_view.is_open, "")
 
 func _initialize() -> void:

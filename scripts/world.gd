@@ -342,6 +342,7 @@ func _spawn_player() -> void:
 	builder.knowledge = knowledge
 	if not pending_save.is_empty():
 		knowledge.restore(pending_save.get("wissen", []))   # Spielstand von vor T382: 0
+		karte_alles = bool(pending_save.get("karte_alles", false))   # T415
 	cheat = CheatSheet.new()   # T157: Spickzettel (F1)
 	cheat.ui = ui
 	add_child(cheat)
@@ -964,6 +965,9 @@ func _setup_finds() -> void:
 			finds.announce("fund:%s" % fund, "Bernsteinherz gefunden - ein viertes Herz")
 			return
 		finds.announce("fund:%s" % fund, "%s gefunden" % Funde.name_of(fund))
+		if fund == &"verwitterte_karte" and not karte_alles:   # T415: einmal, danach nie wieder
+			karte_alles = true
+			_toast("Verwitterte Karte - die Heimatinsel ist jetzt vollstaendig verzeichnet")
 		var st := int(Funde.find(fund).get("stage", 0))
 		if st > 0:
 			finds.announce("stage:%d" % st, "Neue Stufe: %s" % Funde.name_of(fund)))
@@ -1334,6 +1338,8 @@ func _process(delta: float) -> void:
 		CraftHints.season_day = gathering.season_day   # T386: Hinweise nennen die laufende Jahreszeit
 	if player != null and explore_map != null:
 		explore_map.reveal(player.global_position.x, player.global_position.z)   # T71: Weg aufdecken
+		if karte_alles and not explore_map.all_known and segments != null and segments.cur_key() == "0_0":
+			explore_map.reveal_all()   # T415: Verwitterte Karte - ganze Heimatinsel (auch nach Segmentwechsel/Laden)
 		if compass != null:   # Guard: ohne HUD (Aufbau unvollstaendig, Pruefskripte) nicht jedes Bild einen Fehler werfen
 			compass.set_state(player.yaw, true)   # T240: Kompassband ab dem ersten Bild, der Fund schaltet nur noch die Karte (M, Minikarte) frei
 			if minimap != null:
@@ -1434,6 +1440,8 @@ func save_dict() -> Dictionary:
 	if vitals != null:
 		d["heal"] = vitals.to_dict()   # T191: laufender Eintopf (Wasser, Leder, Lehm, Roestflachs, Eintopf stehen im Inventar)
 	d["gegner_alt"] = gegner_alt   # T358
+	if karte_alles:
+		d["karte_alles"] = true   # T415 (fehlt = nicht benutzt: alte Spielstaende behalten ihren Stand)
 	d["objekte"] = objects.to_save_kinds([&"place", &"creature"])   # T421/T433: Orte und verletzte/tote Kreaturen (Register); der alte Schluessel "orte" entfaellt
 	d["wildkorn"] = wildgrain.state() if wildgrain != null else {}   # T407
 	if knowledge != null:
@@ -1564,16 +1572,16 @@ var _seg_boat := {}      ## T174: Boot, in dem der Spieler beim Wechsel sitzt (f
 var _seg_note_t := 0.0
 var seg_poll_ms := 0.0   ## T174 Etappe 2: Zeit des Segmentcodes im letzten Bild (Silhouetten, Vorbau, Wechsel) - Pruefstand
 
+## T415: Karte (M) und Minikarte gibt es ab dem ersten Bild; sie fuellen sich durch Laufen. Die Verwitterte Karte legt nur noch die Heimatinsel ganz auf (karte_alles).
 func has_map() -> bool:
-	return pois != null and pois.funde.has(&"verwitterte_karte")
+	return true
+
+var karte_alles := false   ## T415: Verwitterte Karte benutzt - Heimatinsel (Segment 0_0) dauerhaft ganz aufgedeckt (steht im Spielstand)
 
 ## T71: Karte oeffnen/schliessen (M); ohne Verwitterte Karte nur ein Hinweis.
 func toggle_map() -> void:
 	if map_view.is_open:
 		map_view.close()
-		return
-	if not has_map():
-		_toast("Dafuer fehlt die Verwitterte Karte (Aussichtsturm)")
 		return
 	map_view.open()
 
