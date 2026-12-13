@@ -28803,7 +28803,7 @@ bei T389: +1,7 % als „Rauschen" eingeordnet, aber nicht behoben.)
 - Streuungs-Hinweis erscheint, wenn die Einzelwerte > 2 % auseinanderliegen.
 - `tools/test.sh` gruen.
 
-## T437 — Ausweichwerte zweier Arten ausserhalb der Regel 25–33 % (13.12.2026, Vorschlag)
+## T437 — Ausweichwerte: Regel mit zwei benannten Ausnahmen (13.12.2026, genehmigt: Vorschlag B)
 
 **Befund (aus `data/creatures.gd`, nach T425):**
 ```
@@ -28813,13 +28813,19 @@ Die Regel „Gegner weichen **25–33 %** aus" gilt fuer drei Arten, **Schattenw
 **Riese 0 %** liegen ausserhalb. Die Werte sind **Bestand** (nicht in T425 erfunden), die Pruefung
 akzeptiert sie deshalb — aber sie widersprechen der festgelegten Regel.
 
-**Vorschlag (Dennis entscheidet):**
-- **A (empfohlen):** Wolf **0,33** (bleibt der flinkste Gegner, gerade noch in der Regel), Riese
-  **0,25** (traege, aber nicht unfehlbar) — Regel gilt dann fuer alle.
-- **B:** Regel ergaenzen: „25–33 %, Ausnahmen: Wolf 45 % (Flink), Riese 0 % (Trage)" und in
-  `docs/` dokumentieren — dann dokumentiert die Tabelle eine gewollte Ausnahme statt eines Fehlers.
+**Entscheidung Dennis (13.12.2026): Vorschlag B.** "**Ich finde Vorschlag B gut. Der Wolf darf ruhig
+schnell sein, der Riese koennte vielleicht 5 % bekommen.**"
+- **Regel neu gefasst:** „Ausweichen **25–33 %**, mit **zwei benannten Ausnahmen**: Schattenwolf
+  **45 %** (Flink), Riese **5 %** (traege, aber nicht unfehlbar)." Der Riese steigt dafuer von 0 auf **5 %**.
+- **Dokumentiert** in `docs/AUTHORITAET.md`? Nein — eigene Stelle: `docs/KREATUREN.md` (neu) mit der
+  Tabelle, der Regel und den zwei Ausnahmen samt Begruendung; `data/creatures.gd` verweist darauf.
 
-**Abnahme (bei A):** alle Arten in 0,25–0,33; Trefferquote gegen Wolf sinkt messbar (Pfeiltreffer
-von 55 % auf ~67 %), Riese von 100 % auf ~75 % — Messung in `creature_table_check` und ein
-Spielgefuehl-Test mit 20 Schuessen je Art. Bei B: Tabelle und Doku stimmen ueberein, Pruefung kennt
-die Ausnahmen und meldet keine Regelverletzung mehr.
+**Abnahme (bei B):**
+- `data/creatures.gd`: Riese **0,05**, Wolf **0,45** unveraendert; alle anderen in 0,25–0,33.
+- `docs/KREATUREN.md` vorhanden: Tabelle aller Arten mit Leben, Ausweichen, Beute, Heimattyp, plus die
+  zwei Ausnahmen mit je **einem** Satz Begruendung.
+- `creature_table_check` kennt die Ausnahmen (Liste aus `data/creatures.gd`) und meldet **keine**
+  Regelverletzung mehr, sondern prueft: „jede Art ist entweder im Korridor oder in der Ausnahmeliste".
+- Grenzfall: neue Art mit 0,40 ohne Eintrag in der Ausnahmeliste -> Pruefung **rot**.
+- Riese im Spiel: **5 %** der Pfeile werden ausgewichen (20 Schuesse, Messung), vorher 0 %.
+- `tools/test.sh` gruen, Gegenprobe am Stand ohne Aenderung rot (dort 0 % und keine Doku).
