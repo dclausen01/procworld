@@ -102,8 +102,11 @@ func ensure(kind: StringName, seg: String, pos: Vector3, state: Dictionary, key:
 func get_obj(id: StringName) -> Dictionary:
 	return objects.get(id, {})
 
-func remove(id: StringName) -> bool:
+## `who` (T422): &"hub" (Standard: Hub-Nachricht oder interne Pflege), &"solo", &"client" (lokale Eingabe im Koop-Spiel). Hub-Arten weisen &"client" ab.
+func remove(id: StringName, who: StringName = &"hub") -> bool:
 	if not objects.has(id):
+		return false
+	if not Authority.assert_authority(objects[id]["kind"], who):
 		return false
 	var o: Dictionary = objects[id]
 	var arr: Array = _grid.get(_cell(o["pos"]), [])
@@ -114,9 +117,11 @@ func remove(id: StringName) -> bool:
 	objects.erase(id)
 	return true
 
-func set_state(id: StringName, st: Dictionary) -> bool:
+func set_state(id: StringName, st: Dictionary, who: StringName = &"hub") -> bool:
 	if not objects.has(id):
 		return false
+	if not Authority.assert_authority(objects[id]["kind"], who):
+		return false   # Zustand bleibt unveraendert, Zaehler steigt (Authority.violations)
 	(objects[id]["state"] as Dictionary).merge(st, true)
 	objects[id]["dirty"] = true
 	return true

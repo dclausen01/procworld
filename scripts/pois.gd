@@ -357,9 +357,9 @@ func try_take_goods(p: Vector3) -> StringName:
 	var got := goods_available(best)
 	for g: Dictionary in got:
 		if g.has("regrow"):
-			objects.set_state(_oid(best), {"regrow": now_days()})
+			objects.set_state(_oid(best), {"regrow": now_days()}, &"client")
 		else:
-			objects.set_state(_oid(best), {"got": true})
+			objects.set_state(_oid(best), {"got": true}, &"client")
 	_refresh_goods()
 	goods_taken.emit(best, got, _site(best)["relic"])
 	return best
