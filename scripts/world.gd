@@ -300,6 +300,7 @@ func _spawn_player() -> void:
 	fishing = Fishing.new()   # T412: Fischernetz (Pilotfall des Gegenstands-Systems)
 	add_child(fishing)
 	fishing.setup(player, player.camera, terrain, inventory, hand)
+	player.leash = fishing   # T432
 	fishing.notice.connect(_toast)
 	inventory.tool_sink = hand.grant   # T412: Werkzeuge liegen nie im Inventar, sondern im Handplatz
 	player.bow = bow   # T216: gespannt kein Einsteigen auf die Leiter
