@@ -5,7 +5,7 @@ extends RefCounted
 ## Spielobjekten (Inventar, Builder, Gathering, Spieler, TimeOfDay), damit Tests
 ## ohne Szene rundlaufen. Reihenfolge der Ernte-Knoten ist durch den Seed fest.
 
-const SAVE_VERSION := 3   ## T174 Etappe 3: "segment" (wo der Spieler steht) und "segments" (alle anderen Archipele); die Felder oben bleiben das Heimatsegment 0_0
+const SAVE_VERSION := SaveMigration.CURRENT   ## T423: Formatversion, gepflegt in scripts/save_migration.gd (T174 Etappe 3: "segment" und "segments"; die Felder oben bleiben das Heimatsegment 0_0)
 const PATH := "user://savegame.json"
 const GEN_KEYS := ["size_m", "resolution", "max_height_m", "sea_fraction"]
 
@@ -69,6 +69,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 	var gen := gen_of(config)
 	return {
 		"version": SAVE_VERSION,
+		"gen_version": SaveMigration.GEN_VERSION,   # T423: Fassung der Weltserzeugung, getrennt von der Formatversion
 		"seed": config.world_seed,
 		"gen": gen,
 		"player": {"pos": _v3(player.position), "yaw": player.yaw, "pitch": player.pitch},
@@ -208,7 +209,9 @@ static func parse(text: String) -> Dictionary:
 		return {"ok": false, "data": {}, "error": "Spielstand ohne Versionsnummer"}
 	var v := int(d["version"])
 	if v > SAVE_VERSION:
-		return {"ok": false, "data": {}, "error": "Spielstand ist neuer (Version %d) als dieses Spiel (%d)" % [v, SAVE_VERSION]}
+		return {"ok": false, "data": {}, "error": "Dieser Spielstand stammt aus einer neueren Version (Spielstand %d, dieses Spiel %d)" % [v, SAVE_VERSION], "newer": true}
+	if int(d.get("gen_version", 0)) > SaveMigration.GEN_VERSION:
+		return {"ok": false, "data": {}, "error": "Dieser Spielstand stammt aus einer neueren Version (Welterzeugung %d, dieses Spiel %d)" % [int(d["gen_version"]), SaveMigration.GEN_VERSION], "newer": true}
 	if v < 0:
 		return {"ok": false, "data": {}, "error": "Ungültige Versionsnummer %d" % v}
 	d = _migrate(d, v)
@@ -220,27 +223,9 @@ static func parse(text: String) -> Dictionary:
 		return {"ok": false, "data": {}, "error": "Spielstand unvollständig (Spielerposition)"}
 	return {"ok": true, "data": d, "error": ""}
 
-## Ein Schritt je Version. v0 (vor Einführung der Versionsnummer, nur im Test): "time" statt "hour".
-## v1 -> v2 (T33): POI-, Fundstueck- und Quest-Zustand fehlen; leer = nichts gefunden, Quest beginnt neu.
+## T423: die Schritte stehen in scripts/save_migration.gd (MIGRATIONS).
 static func _migrate(d: Dictionary, from: int) -> Dictionary:
-	if from < 1:
-		if d.has("time") and not d.has("hour"):
-			d["hour"] = d["time"]
-			d.erase("time")
-		d["version"] = 1
-	if from < 2:
-		if not d.has("poi"):
-			d["poi"] = {"discovered": []}
-		if not d.has("funde"):
-			d["funde"] = []
-		if not d.has("quest"):
-			d["quest"] = {}
-		d["version"] = 2
-	if from < 3:   # T174 Etappe 3: alter Stand = Heimatsegment 0_0, Felder oben bleiben, wie sie sind
-		d["segment"] = [0, 0]
-		d["segments"] = {"0_0": {"seed": d.get("seed", 0), "heimat": true}}
-		d["version"] = 3
-	return d
+	return SaveMigration.run(d, from)
 
 ## Welt-Parameter des Spielstands gegen die aktuelle Konfiguration. Leer = passt.
 ## T77: Gratstaerke, mit der die Welt des Spielstands erzeugt wurde (fehlt = 1,0: Gelaende wie vor T77, damit alte Bauten auf dem alten Gelaende stehen).
