@@ -28741,3 +28741,34 @@ schreibt nur noch ueber das Register. Abbau/Aufbau unveraendert.
 - `tools/test.sh` gruen, `floor_deck_check`, `pot_carried_check`, `cell_key_check` gruen.
 - Speichern/Laden 3x: Modulliste bitgleich; Nachzug beim Hub-Reconnect unveraendert (T408).
 - Bildzeit **<= +2 %**, `export_for_hub` **<= 400 ms**.
+
+## T435 — Topf laesst sich auf 2,5 m nicht auslegen (rote Pruefung seit unbekannt) (13.12.2026)
+
+**Befund (eigene Messung, 02:4x):** `tools/pot_carried_check.sh` ist **auch am Stand vor T434 rot**
+(nachgemessen in `/root/pw-verify` auf `4cd9b79`):
+```
+CHECK Feuer 2,7 m entfernt: nichts ausgelegt                                  OK
+CHECK Feuer 2,5 m entfernt: ausgelegt, Gut -1                                 FAIL 0 Module, 1 im Gepaeck
+```
+Also **keine** Folge von T434 (Register), sondern ein aelterer Fehler. Die Quelle sagt
+`Cooking.REACH := 2.6` (`scripts/cooking.gd:26`), 2,5 m muesste also erlaubt sein.
+
+**Verdacht (zu pruefen, nicht zu raten):** die Pruefung stellt den Spieler 2,5 m vom Feuer auf, der
+Zielpunkt des Auslegens ist aber der **Blickpunkt** (Raycast), nicht der Spieler — liegt der Zielpunkt
+weiter als `REACH` vom Feuer, wird abgelehnt. Dann ist entweder die Pruefung falsch (sie misst die
+falsche Distanz) oder die Regel misst am falschen Punkt. **Beides muss benannt werden.**
+
+**Soll:**
+- **Ursache benennen** (in der Abschlussnachricht: welche Distanz gemessen wird, Spieler oder Zielpunkt).
+- Ist die **Regel** falsch: Zielpunkt und Spieler muessen konsistent sein (wer 2,5 m vor dem Feuer
+  steht und darauf zeigt, kann den Topf auslegen).
+- Ist die **Pruefung** falsch: sie misst kuenftig **beides** und nimmt die Grenze aus
+  `Cooking.REACH` (kein hartes 2,5/2,7 mehr).
+- **Schwelle nicht lockern:** die Grenze bleibt `REACH`; nur die Messstelle wird gerade gezogen.
+
+**Abnahme** `pot_carried_check` (angepasst) + Gegenprobe:
+- Bei `REACH - 0,1 m` wird ausgelegt (Gut −1, Modul +1); bei `REACH + 0,2 m` nicht (Meldung, nichts
+  verbraucht) — beide Grenzen aus der Konstante gelesen.
+- Auslegen bei **2,5 m** mit Blick auf das Feuer funktioniert (das ist der Fall, der heute rot ist).
+- Topf sitzt weiter mit **<= 0,05 m** Versatz auf dem Feuer (T372 bleibt).
+- Am Stand **vor** der Aenderung rot (die Zeile), nach der Aenderung gruen; `tools/test.sh` gruen.
