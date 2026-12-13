@@ -11,6 +11,7 @@ const HIDDEN := Color(0.10, 0.10, 0.12)
 
 var size_m := 1100.0
 var cells := PackedByteArray()
+var all_known := false   ## T415: Verwitterte Karte - die ganze Insel ist verzeichnet (alle Zellen, POIs und Namen), nicht nur das Gelaufene
 
 func _init(world_size_m: float = 1100.0) -> void:
 	size_m = world_size_m
@@ -38,6 +39,16 @@ func reveal(x: float, z: float, radius: float = REVEAL_R) -> int:
 				fresh += 1
 	return fresh
 
+## T415: alles aufdecken (Verwitterte Karte). Gibt die Zahl neu aufgedeckter Zellen zurueck.
+func reveal_all() -> int:
+	var fresh := 0
+	for i in cells.size():
+		if cells[i] == 0:
+			cells[i] = 1
+			fresh += 1
+	all_known = true
+	return fresh
+
 func revealed_count() -> int:
 	var n := 0
 	for v in cells:
@@ -61,7 +72,7 @@ static func markers(ruins: Ruins, discovered: Dictionary, pieces: Array, player_
 	var out: Array[Dictionary] = []
 	if ruins != null:
 		for s in ruins.all_sites():
-			if discovered.has(s["id"]):
+			if discovered.has(s["id"]) or (map != null and map.all_known):   # T415: Verwitterte Karte zeigt alle POIs mit Namen
 				var k: StringName = s.get("kind", &"ruin")
 				out.append({"kind": &"poi", "pos": Vector2(s["pos"].x, s["pos"].z), "id": s["id"], "poi": k, "name": Ruins.NAMES.get(k, "")})   # T363
 	var seen := {}
