@@ -15,26 +15,33 @@ const MAX_VISITS := 20000     ## Abbruch der Suche je See (gefundene Wege brauch
 
 # Querschnitt (Abstand d von der Mittellinie): Sohle bis BED_HALF, dann Anstieg zum Wasserrand bei WET_HALF, darueber Boeschung mit BANK_SLOPE
 const DEPTH := 0.6            ## Sohle so weit unter dem Wasserspiegel
-const BED_HALF := 0.7
-const WET_HALF := 1.55        ## Wasserbreite 3,1 m
+const BED_HALF := 0.5
+const WET_HALF := 1.1         ## Wasserbreite 2,2 m (T417: vorher 3,1 m; Quellbaeche 1,5-2,5 m, Fluesse 2-4 m)
 const BANK_SLOPE := 0.75      ## 37 Grad
 const REACH := 5.4            ## weiter weg bleibt das Gelaende unberuehrt
 const BLEND := 1.0            ## auf den letzten Metern zurueck zum Gelaende
 const CUT_LIMIT := 2.5        ## tiefer eingeschnitten (nach dem Glaetten): Fluss entfaellt
 const STEP := 1.5             ## Stuetzpunkte der Mittellinie
 const MIN_LENGTH := 40.0      ## kuerzere Rinnen wirken wie Pfuetzengraeben
-const MAX_RIVERS := 8         ## je Segment, die laengsten
+const MAX_RIVERS := 14        ## je Segment, die laengsten (T417: vorher 8 - in der kleinen Welt der einzige Deckel, 27 Seen und nur 8 Fluesse)
 const AVOID_R := 12.0         ## Abstand zu Ruinen und Startpunkt
 const FALL_R := 7.5           ## Abstand zu Zufluss und Oberkante eines Wasserfalls (REACH + Rinnenbreite)
 const BUCKET := 16.0
 # T381: Becken am Fuss jedes Wasserfalls - eine ebene Stufe im Hang (bergseits ausgehoben, talseits aufgeschuettet), von dort ein Bach
-const POOL_WET := 1.9         ## Wasserradius (Durchmesser 3,8 m)
+const POOL_WET := 2.4         ## Wasserradius (T417: vorher 1,9; Tuempel 2-3 m)
 const POOL_LIP := 0.5         ## Breite der Lippe um das Wasser
 const POOL_LIP_H := 0.2       ## ihre Hoehe ueber dem Wasser
 const POOL_SLOPE := 1.0       ## 45 Grad zurueck zum Gelaende
 const POOL_REACH := 9.0
 const OUTLET_CUT := 6.0       ## der Bach vom Becken muss sein: er darf tiefer einschneiden
 const SUB := 4                ## Unterteilung einer Gelaendezelle an der Rinne (3,7 m -> 0,92 m)
+
+## T417: Zaehler, warum Flussversuche verworfen wurden (Pruefung/Messung); wird je build() nicht geleert
+static var rejected := {}
+
+static func _no(reason: String) -> bool:
+	rejected[reason] = int(rejected.get(reason, 0)) + 1
+	return false
 
 var list: Array[Dictionary] = []   ## {lake, points, levels, end, length, cut} - Stuetzpunkte alle STEP m
 var cells := {}                    ## Gitterzelle (j * n + i) -> true: im Netz verfeinern
@@ -232,8 +239,12 @@ static func build(f: HeightField, avoid: Array) -> Rivers:
 	for pass_i in 2:
 		for r: Dictionary in raw:
 			if net.list.size() - net.outlets() >= MAX_RIVERS:
+				_no("deckel_8")
 				break
-			if (r["end"] == &"river") != (pass_i == 1) or float(r["length"]) < MIN_LENGTH:
+			if (r["end"] == &"river") != (pass_i == 1):
+				continue
+			if float(r["length"]) < MIN_LENGTH:
+				_no("zu_kurz")
 				continue
 			net._add(f, r, keep_off)
 	if net.list.size() == net.outlets():   # Segment mit Seen, aber nur kurzen Wegen: lieber ein kurzer Fluss als keiner
@@ -307,6 +318,39 @@ func pool_at(x: float, z: float) -> float:
 func wet(x: float, z: float) -> bool:
 	return water_at(x, z) > -INF
 
+## T417 A: seitliche Schwingung der Mittellinie (Schlangenlinien). Amplitude 1,5-3,0 m, Wellenlaenge 40-80 m, beides mit der Steilheit (Gefaelle der Strecke):
+## flach = weit (3,0 m / 80 m), steil >= 25 % = eng (1,5 m / 40 m). Anfang und Ende bleiben fest (Taper ueber MEANDER_TAPER m): der Fluss beginnt am See und
+## muendet unveraendert. Die Wasserspiegel werden danach aus dem Gelaende unter der verschobenen Linie gelegt und fallen nie (siehe _add): bergab bleibt Pflicht.
+const MEANDER_TAPER := 14.0
+const MEANDER_A := Vector2(1.5, 3.0)    ## Amplitude steil / flach
+const MEANDER_L := Vector2(40.0, 80.0)  ## Wellenlaenge steil / flach
+const MEANDER_STEEP := 0.25             ## Gefaelle (Hoehe je Meter), ab dem es "steil" ist
+
+static func meander(pts: PackedVector2Array, drop: float) -> PackedVector2Array:
+	if pts.size() < 4:
+		return pts
+	var total := 0.0
+	for k in range(1, pts.size()):
+		total += pts[k - 1].distance_to(pts[k])
+	if total < 2.0 * MEANDER_TAPER + 10.0:
+		return pts
+	var t := clampf((drop / total) / MEANDER_STEEP, 0.0, 1.0)
+	var amp := lerpf(MEANDER_A.y, MEANDER_A.x, t)
+	var lam := lerpf(MEANDER_L.y, MEANDER_L.x, t)
+	# feste Phase aus dem Anfangspunkt (deterministisch, je Fluss anders)
+	var ph := fposmod(sin(pts[0].x * 12.9898 + pts[0].y * 78.233) * 43758.5453, 1.0) * TAU
+	var out := PackedVector2Array()
+	var s := 0.0
+	for k in pts.size():
+		if k > 0:
+			s += pts[k - 1].distance_to(pts[k])
+		var tang := (pts[mini(k + 1, pts.size() - 1)] - pts[maxi(k - 1, 0)]).normalized()
+		var side := Vector2(-tang.y, tang.x)
+		var env := clampf(minf(s, total - s) / MEANDER_TAPER, 0.0, 1.0)
+		env = env * env * (3.0 - 2.0 * env)
+		out.append(pts[k] + side * (amp * env * sin(TAU * s / lam + ph)))
+	return out
+
 ## Weg glaetten, Wasserspiegel legen, pruefen, uebernehmen.
 func _add(f: HeightField, r: Dictionary, keep_off: Array) -> bool:
 	var way: PackedVector2Array = r["points"]
@@ -322,15 +366,17 @@ func _add(f: HeightField, r: Dictionary, keep_off: Array) -> bool:
 		pts = sm
 	var lake: int = r["lake"]
 	var outlet := lake < 0   # T381: Bach aus einem Becken
+	if not outlet:
+		pts = meander(pts, float((r["levels"] as PackedFloat32Array)[0]) - float((r["levels"] as PackedFloat32Array)[(r["levels"] as PackedFloat32Array).size() - 1]))   # T417 A
 	var start: float = (r["levels"] as PackedFloat32Array)[0] if outlet else float(f.lake_map.lakes[lake]["level"])
 	var last: Vector2 = pts[pts.size() - 1]
 	var end_level: float = (r["levels"] as PackedFloat32Array)[(r["levels"] as PackedFloat32Array).size() - 1]
 	if r["end"] == &"river":
 		end_level = water_at(last.x, last.y)   # Spiegel des Flusses, in den er muendet
 		if end_level == -INF:
-			return false
+			return _no("muendung")
 	if end_level > start - 0.02:
-		return false
+		return _no("kein_gefaelle")
 	var dist := PackedFloat32Array()
 	var s := 0.0
 	for k in pts.size():
@@ -344,11 +390,11 @@ func _add(f: HeightField, r: Dictionary, keep_off: Array) -> bool:
 		var p := pts[k]
 		for a: Vector2 in keep_off:
 			if p.distance_to(a) < AVOID_R:
-				return false
+				return _no("naehe_ruine_start")
 		if not outlet:
 			for a: Vector2 in _falls:
 				if p.distance_to(a) < FALL_R:
-					return false
+					return _no("naehe_wasserfall")
 		if in_source and (p.distance_to(pts[0]) > POOL_WET if outlet else f.lake_id_at(p.x, p.y) != lake):
 			in_source = false
 		if not in_source:
@@ -365,8 +411,10 @@ func _add(f: HeightField, r: Dictionary, keep_off: Array) -> bool:
 		var p := pts[k]
 		if f.lake_id_at(p.x, p.y) < 0:
 			cut = maxf(cut, _base(f, p.x, p.y) - levels[k])
-	if not outlet and (cut > CUT_LIMIT or _too_steep(f, pts, levels)):
-		return false
+	if not outlet and cut > CUT_LIMIT:
+		return _no("einschnitt")
+	if not outlet and _too_steep(f, pts, levels):
+		return _no("zu_steil")
 	list.append({"lake": lake, "points": pts, "levels": levels, "end": r["end"], "length": s, "cut": cut})
 	for k in pts.size() - 1:
 		_add_segment(pts[k], pts[k + 1], levels[k], levels[k + 1])
