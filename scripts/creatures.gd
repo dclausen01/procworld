@@ -2225,8 +2225,8 @@ static func dodge_chance(cr: Dictionary) -> float:
 	if test_dodge >= 0.0:
 		return test_dodge
 	var p := CreatureTable.dodge(kind_of(cr))
-	if p > 0.0 and IslandEnemies.spec(cr.get("isle", &"heimat")) == &"nebel":
-		p += IslandEnemies.MIST_DODGE   # T306: Moor weicht oefter aus (der Riese nie)
+	if not is_giant(cr) and IslandEnemies.spec(cr.get("isle", &"heimat")) == &"nebel":
+		p += IslandEnemies.MIST_DODGE   # T306: Moor weicht oefter aus (der Riese nicht: T437 0,05 bleibt)
 	return p
 
 ## T161: Ausweichen ja/nein aus einem gemischten Beutel von 100 Losen je Kreatur (Anteil = Tabellenwert): ueber je 100 Pfeile genau die Quote, ohne

@@ -166,7 +166,7 @@ func _initialize() -> void:
 	cs.night = 1.0
 
 	# --- Ausweichquote je Art ---
-	var table := {&"": [25, "Nachtkreatur"], &"runner": [33, "Steinlaeufer"], &"guard": [25, "Waechter"], &"wolf": [45, "Schattenwolf"], &"giant": [0, "Bergriese"]}
+	var table := {&"": [25, "Nachtkreatur"], &"runner": [33, "Steinlaeufer"], &"guard": [25, "Waechter"], &"wolf": [45, "Schattenwolf"], &"giant": [5, "Bergriese"]}   # T437: Riese 0 -> 5 %
 	for k: StringName in table:
 		var i: int = pick[k]
 		var r := volley(i, 200, L, &"chase")
@@ -204,6 +204,11 @@ func _initialize() -> void:
 	var pp := ground(P)
 	run(Creatures.TH_CD, Vector3(INF, 0, INF))   # Wurfpause aus den 200 Schuessen oben abwarten
 	put(gi, L, &"rest")
+	cs.list[gi]["dbag"] = []
+	var nodge: Array = []
+	nodge.resize(100)
+	nodge.fill(false)
+	cs.list[gi]["dbag"] = nodge   # T437: der Riese weicht jetzt zu 5 % aus - dieser Teil prueft den Felswurf, nicht das Ausweichen: Beutel ohne Treffer-Verfehlen
 	vit.restore()
 	vit.invuln = 0.0
 	run(0.1, pp)
