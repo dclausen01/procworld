@@ -28802,3 +28802,24 @@ bei T389: +1,7 % als „Rauschen" eingeordnet, aber nicht behoben.)
 - Ohne Bremse -> gruen; die alte Einzelpaar-Zeile im selben Lauf als Vergleich ausgedruckt.
 - Streuungs-Hinweis erscheint, wenn die Einzelwerte > 2 % auseinanderliegen.
 - `tools/test.sh` gruen.
+
+## T437 — Ausweichwerte zweier Arten ausserhalb der Regel 25–33 % (13.12.2026, Vorschlag)
+
+**Befund (aus `data/creatures.gd`, nach T425):**
+```
+nacht  0,25   runner 0,33   guard 0,25   wolf 0,45   giant 0,00
+```
+Die Regel „Gegner weichen **25–33 %** aus" gilt fuer drei Arten, **Schattenwolf 45 %** und
+**Riese 0 %** liegen ausserhalb. Die Werte sind **Bestand** (nicht in T425 erfunden), die Pruefung
+akzeptiert sie deshalb — aber sie widersprechen der festgelegten Regel.
+
+**Vorschlag (Dennis entscheidet):**
+- **A (empfohlen):** Wolf **0,33** (bleibt der flinkste Gegner, gerade noch in der Regel), Riese
+  **0,25** (traege, aber nicht unfehlbar) — Regel gilt dann fuer alle.
+- **B:** Regel ergaenzen: „25–33 %, Ausnahmen: Wolf 45 % (Flink), Riese 0 % (Trage)" und in
+  `docs/` dokumentieren — dann dokumentiert die Tabelle eine gewollte Ausnahme statt eines Fehlers.
+
+**Abnahme (bei A):** alle Arten in 0,25–0,33; Trefferquote gegen Wolf sinkt messbar (Pfeiltreffer
+von 55 % auf ~67 %), Riese von 100 % auf ~75 % — Messung in `creature_table_check` und ein
+Spielgefuehl-Test mit 20 Schuessen je Art. Bei B: Tabelle und Doku stimmen ueberein, Pruefung kennt
+die Ausnahmen und meldet keine Regelverletzung mehr.
