@@ -117,6 +117,21 @@ func remove(id: StringName, who: StringName = &"hub") -> bool:
 	objects.erase(id)
 	return true
 
+## Position eines Objekts aendern (Raster nachfuehren). `who` wie bei set_state (T422).
+func move(id: StringName, pos: Vector3, who: StringName = &"hub") -> bool:
+	if not objects.has(id):
+		return false
+	if not Authority.assert_authority(objects[id]["kind"], who):
+		return false
+	var o: Dictionary = objects[id]
+	var arr: Array = _grid.get(_cell(o["pos"]), [])
+	arr.erase(id)
+	if arr.is_empty():
+		_grid.erase(_cell(o["pos"]))
+	o["pos"] = pos
+	_grid.get_or_add(_cell(pos), []).append(id)
+	return true
+
 func set_state(id: StringName, st: Dictionary, who: StringName = &"hub") -> bool:
 	if not objects.has(id):
 		return false
@@ -142,6 +157,8 @@ func query(seg: String, kind: StringName = &"") -> Array:
 func count(kind: StringName = &"", seg := "") -> int:
 	if kind == &"" and seg == "":
 		return objects.size()
+	if seg == "":
+		return (_by_kind.get(kind, {}) as Dictionary).size()
 	var n := 0
 	for id in (_by_kind.get(kind, {}) if kind != &"" else objects):
 		if seg == "" or objects[id]["seg"] == seg:
@@ -184,7 +201,7 @@ func clear(kind: StringName = &"", seg := "") -> void:
 func to_save() -> Array:
 	var out := []
 	var ids := objects.keys()
-	ids.sort()
+	ids.sort_custom(func(a, b): return str(a) < str(b))   # StringName.sort ist nicht nach Text geordnet
 	for id in ids:
 		var o: Dictionary = objects[id]
 		if not o["persist"]:
@@ -201,7 +218,7 @@ func to_save() -> Array:
 		out.append({"id": str(id), "kind": str(o["kind"]), "seg": o["seg"], "pos": [snappedf(p.x, 0.001), snappedf(p.y, 0.001), snappedf(p.z, 0.001)],
 			"state": JSON.parse_string(JSON.stringify(st)), "owner": o["owner"]})
 	var pend := _pending.keys()
-	pend.sort()
+	pend.sort_custom(func(a, b): return str(a) < str(b))
 	for id in pend:
 		out.append(_pending[id])
 	return out
@@ -227,7 +244,13 @@ func from_save(data: Array) -> int:
 			remove(id)
 		var a: Array = e["pos"]
 		var key := str(e["id"]).get_slice(":", 2)
-		spawn(kind, str(e["seg"]), Vector3(a[0], a[1], a[2]), e.get("state", {}), key)
+		var st: Dictionary = e.get("state", {})
+		var sc: GDScript = (kinds[kind] as Dictionary).get("script")
+		if sc != null and sc.has_method("from_state"):
+			st = sc.call("from_state", st)   # Art baut ihren Datensatz aus der gespeicherten Form
+			spawn_ref(kind, str(e["seg"]), Vector3(a[0], a[1], a[2]), st, key)
+		else:
+			spawn(kind, str(e["seg"]), Vector3(a[0], a[1], a[2]), st, key)
 		n += 1
 	return n
 

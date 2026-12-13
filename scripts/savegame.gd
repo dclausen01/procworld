@@ -61,8 +61,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 	for k in inv.items:
 		items[str(k)] = int(inv.items[k])
 	var pieces := []
-	for p in builder.pieces:
-		pieces.append(record_of(p, builder.seg))
+	pieces = builder.module_records()   # T434: aus dem Weltobjekt-Register
 	var regrow := []
 	for id in gathering.regrow_at.size():
 		if gathering.regrow_at[id] > 0.0:

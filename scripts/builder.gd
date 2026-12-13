@@ -52,8 +52,11 @@ var active := false
 var selected: StringName = &"floor"
 var rot := 0
 var rot_manual := false   ## T55: R gedrueckt -> `rot` gilt auch fuer Daecher
-## Gesetzte Module: {uid, seg, id, pos: Vector3, rot: int}
+## Gesetzte Module: {uid, seg, id, pos: Vector3, rot: int}. T434: Die Module leben im Weltobjekt-Register (Art `module`, Schluessel = uid); jeder Eintrag ist
+## derselbe Dictionary wie hier. `pieces` ist nur die geordnete Sicht darauf fuer die vielen Leser; geschrieben wird ausschliesslich ueber _reg_add/_reg_del/_reg_set.
 var pieces: Array[Dictionary] = []
+## Das Register. Die Welt setzt das gemeinsame; ein Builder ohne Welt (Pruefungen) hat sein eigenes.
+var objects := WorldObjects.new()
 var message := ""
 var _next_uid := 1
 ## T213: Segment ("i_j"), dem die geladenen Module gehoeren. Ein Modul ist (Segment, uid): uids sind JE SEGMENT vergeben (uid 3 in 0_0 und uid 3
@@ -84,7 +87,7 @@ func restore(saved: Array[Dictionary], next_uid: int, seg_key := "") -> void:
 	_nodes.clear()
 	_leaves.clear()
 	var old := floor_rects(0.0)
-	pieces = saved
+	_reg_set(saved)
 	revision += 1
 	_next_uid = next_uid
 	_burn_any = false
@@ -400,7 +403,7 @@ func add_local_only(id: StringName, pos: Vector3, rot_k: int, local_uid: int) ->
 	if Recipes.has_leaf(r):
 		np["open"] = false
 	revision += 1
-	pieces.append(np)
+	_reg_add(np)
 	_spawn_node(np)
 	_refresh_support()
 	return local_uid
@@ -425,7 +428,7 @@ func apply_net_place(piece: Dictionary, mine: bool) -> void:
 		_burn_any = true
 	_next_uid = maxi(_next_uid, np["uid"] + 1)
 	revision += 1
-	pieces.append(np)
+	_reg_add(np)
 	_spawn_node(np)
 	_refresh_support()
 	_refresh_storage()
@@ -758,7 +761,7 @@ func place(id: StringName, aim: Vector3, rotation: int) -> int:
 		_burn_any = true
 	_next_uid += 1
 	revision += 1
-	pieces.append(piece)
+	_reg_add(piece)
 	_spawn_node(piece)
 	_refresh_support()
 	_refresh_storage()
@@ -1146,7 +1149,7 @@ func _apply_move(uid: int, pos: Vector3, rot_k: int) -> void:
 	if p.is_empty():
 		return
 	var old := p.duplicate()
-	p["pos"] = pos
+	_reg_move(p, pos)
 	p["rot"] = rot_k
 	revision += 1
 	if _nodes.has(uid):
@@ -1245,7 +1248,7 @@ func _erase(uid: int) -> bool:
 			for m: StringName in r["cost"]:
 				inventory.add(m, r["cost"][m])
 			var gone: Vector3 = pieces[k]["pos"]
-			pieces.remove_at(k)
+			_reg_del(pieces[k])
 			revision += 1
 			if _nodes.has(uid):
 				_nodes[uid].queue_free()
@@ -1922,10 +1925,52 @@ func support_of(piece: Dictionary) -> Dictionary:
 	return {"c": Vector3(fb["c"].x, -h * 0.5, fb["c"].z), "s": Vector3(fb["s"].x - 0.2, h, fb["s"].z - 0.2), "support": true}
 
 func piece_by_uid(uid: int) -> Dictionary:
+	_reg_check()
+	return objects.get_obj(_oid(uid)).get("state", {})
+
+# ---------------------------------------------------------------- T434: Register als Ort der Module
+
+func _oid(uid: int, seg_key := "") -> StringName:
+	return StringName("module:%s:%d" % [seg_key if seg_key != "" else seg, uid])
+
+func _seg_of(p: Dictionary) -> String:
+	return str(p.get("seg", seg))
+
+func _reg_add(p: Dictionary) -> void:
+	pieces.append(p)
+	objects.spawn_ref(&"module", _seg_of(p), p["pos"], p, str(p["uid"]))
+
+func _reg_del(p: Dictionary) -> void:
+	objects.remove(_oid(int(p["uid"]), _seg_of(p)))
+	var k := pieces.find(p)
+	if k >= 0:
+		pieces.remove_at(k)
+
+## Ersetzt alle Module dieses Segments (Spielstand, Segmentwechsel, Hub): Register leeren, neu eintragen; `pieces` ist danach dieselbe Reihenfolge.
+func _reg_set(list: Array[Dictionary]) -> void:
+	objects.clear(&"module")
+	pieces = list
 	for p in pieces:
-		if p["uid"] == uid:
-			return p
-	return {}
+		objects.spawn_ref(&"module", _seg_of(p), p["pos"], p, str(p["uid"]))
+
+func _reg_move(p: Dictionary, pos: Vector3) -> void:
+	p["pos"] = pos
+	objects.move(_oid(int(p["uid"]), _seg_of(p)), pos)
+
+## Pruefungen und Werkzeuge haengen Module noch direkt an `pieces`: stimmt die Zahl nicht mit dem Register, wird nachgetragen (Register ist danach wieder gleich der Sicht).
+func _reg_check() -> void:
+	if objects.count(&"module") != pieces.size():
+		objects.clear(&"module")
+		for p in pieces:
+			objects.spawn_ref(&"module", _seg_of(p), p["pos"], p, str(p["uid"]))
+
+## Alle Module als Datensaetze fuer den Spielstand - aus dem Register gelesen, in Setzreihenfolge.
+func module_records() -> Array:
+	_reg_check()
+	var out := []
+	for o in objects.query(seg, &"module"):
+		out.append(Savegame.record_of(o["state"], seg))
+	return out
 
 # ---------------------------------------------------------------- Raster und Snap
 
