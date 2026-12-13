@@ -28221,6 +28221,29 @@ Breite 2–4 m. Sie sind **gerade** und es gibt nur wenige (Ueberlauf erst ab 2,
 - **Bildzeit <= +5 %**, `export_for_hub` **<= 400 ms**, `tools/test.sh` gruen, `river_check` bleibt
   gruen, Gegenprobe am Stand 2964 rot (dort gerade Fluesse, keine Quellen).
 
+
+**Nachtrag 13.12.2026 (Entscheidung Dennis: kleine Kaskaden sind erlaubt):**
+
+Dennis: "**Ich finde, kann ich schon sagen, auch kleine Kaskaden koennen schoen sein - waere ok fuer
+mich!**" Damit gilt die T351-Regel in **zwei Klassen**:
+
+| Klasse | Absturz | Neigung | Becken/Gischt | Pruefung |
+|--------|---------|---------|---------------|----------|
+| **Fall** | **>= 2,5 m** | >= 40 Grad (oder 4 m / 25 Grad) | Pflicht (Becken 3,8 m, Gischt 0,30 m) | wie T381, **unveraendert** |
+| **Kaskade** | **1,2 – 2,5 m** | >= 20 Grad | **kein** Becken, **keine** Gischtkante (nur ueber die Kante laufendes Wasser) | neu |
+
+`waterfall_check` unterscheidet die beiden Klassen ueber die Hoehe und prueft je Klasse die passenden
+Eigenschaften. Die alten Zeilen fuer **Faelle** bleiben woertlich bestehen (2,5 m/40 Grad, Becken,
+Bandlaenge +-5 %) - **die Kaskade darf sie nicht aufweichen**, sondern bekommt eigene Zeilen.
+
+**Zwei Befunde aus meiner Abnahme, die KEINE Regel-, sondern echte Fehler sind und behoben werden
+muessen:**
+```
+CHECK Seed 1337: keiner im Meer (See im Umkreis von 3 Zellen)     FAIL ["120/202"]
+CHECK Seed 42: Bandlaenge = Absturzhoehe +-5 %                    FAIL max 6.8 %
+```
+Ein Wasserfall direkt am Meer und ein Band, das 6,8 % laenger ist als der Absturz, sind Geometriefehler.
+
 ## T418 — Hoehlen im Hochgebirge (12.12.2026)
 
 Dennis (12.12.2026): "**Ich finde gerade Hoehlen … sehr wertvoll.**"
