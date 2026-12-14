@@ -21,14 +21,17 @@ const TOOLS := {
 	## T149: Schild. Getragen (kein Handplatz); mit der rechten Maustaste gehalten, steht es vor dem Koerper (blockt nur den Kegel von vorn).
 	&"shield": {"name": "Schild", "cost": {&"wood": 3, &"fiber": 1}, "unlock": {"art": &"start"}, "carry": true},
 	## T412: Fischernetz als Werkzeug im Handplatz (Pilotfall des Gegenstands-Systems): Q waehlt es, am Wasser LMB wirft es aus (Fishing).
+	## T418: Spitzhacke fuer Erzadern in Hoehlen (E an der Ader). Kein Stufensystem; wie beim Faellen kostet das Ernten keine Ausdauer, nur Zeit (MINE_S).
+	&"pickaxe": {"name": "Spitzhacke", "cost": {&"wood": 2, &"stone": 3}, "unlock": {"art": &"werkbank"}},
 	&"fishnet": {"name": "Fischernetz", "cost": {&"fiber": 3, &"wood": 1}, "unlock": {"art": &"start"}},
 	&"lantern": {"name": "Handlaterne", "cost": {&"wood": 2, &"fiber": 1, &"wax": 1}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "carry": true},   ## T62: kein eigenes Rezept, Kosten/Freischaltung kommen vom Bau-Rezept `torch` (data/recipes.gd)
 }
-const ORDER: Array[StringName] = [&"axe", &"torch", &"bow", &"fishnet"]
-const PANEL_ORDER: Array[StringName] = [&"axe", &"bow", &"fishnet", &"shield", &"lantern", &"climbing"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
+const ORDER: Array[StringName] = [&"axe", &"torch", &"bow", &"fishnet", &"pickaxe"]
+const PANEL_ORDER: Array[StringName] = [&"axe", &"bow", &"pickaxe", &"fishnet", &"shield", &"lantern", &"climbing"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
 const DAMAGE := {&"axe": 2, &"torch": 1}   ## T61: Schaden je Hieb (Kreatur: 6 Trefferpunkte)
 const SWING_S := 0.4                 ## Dauer eines Hiebs
-const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5, &"bow": 0.3, &"fishnet": 0.3}   ## groesster Ausschlag (rad) um die Querachse
+const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5, &"bow": 0.3, &"fishnet": 0.3, &"pickaxe": 1.1}   ## groesster Ausschlag (rad) um die Querachse
+const MINE_S := 0.9                  ## T418: ein Hieb an der Erzader (wie die Steinernte mit der Axt)
 const HARVEST_BARE_S := 1.2          ## Ernten ohne Werkzeug (und mit der Fackel in der Hand)
 const HARVEST_AXE_S := {&"wood": 0.4, &"stone": 0.9, &"fiber": 0.6}   ## mit Axt je Art
 const TORCH_ENERGY := 1.4
@@ -461,6 +464,15 @@ func _build_models() -> void:
 		_box(netm, Vector3(0.0, 0.17 + 0.035 * k, 0.0), Vector3(0.30 - 0.03 * k, 0.04, 0.26 - 0.03 * k), Color(0.45, 0.78, 0.80).darkened(0.08 * k))
 	_pivot.add_child(netm)
 	_models[&"fishnet"] = netm
+	# T418: Spitzhacke: Holzstiel, quer eine Eisenspitze (beidseitig) mit Hammerseite
+	var pick := Node3D.new()
+	pick.name = "PickModel"
+	_box(pick, Vector3(0, -0.02, 0), Vector3(0.05, 0.54, 0.05), Color(0.50, 0.34, 0.18))
+	_box(pick, Vector3(0, 0.26, 0), Vector3(0.40, 0.06, 0.07), Color(0.62, 0.64, 0.68))
+	_box(pick, Vector3(0.21, 0.24, 0), Vector3(0.07, 0.06, 0.05), Color(0.72, 0.74, 0.78))
+	_box(pick, Vector3(-0.21, 0.24, 0), Vector3(0.07, 0.06, 0.05), Color(0.72, 0.74, 0.78))
+	_pivot.add_child(pick)
+	_models[&"pickaxe"] = pick
 	var bowm := Node3D.new()
 	bowm.name = "BowModel"
 	var wood := Color(0.50, 0.33, 0.18)

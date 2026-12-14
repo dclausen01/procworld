@@ -19,6 +19,9 @@ var active := -1                    ## Index der Hoehle, in der man steht
 var _prev := Vector2(INF, INF)
 var _interior: Array[MeshInstance3D] = []
 var _portal: Array[MeshInstance3D] = []
+var _veins: Array[MeshInstance3D] = []   ## je Hoehle ein Netz mit allen Adern
+var _vein_left: Array = []                ## je Hoehle: Ernten uebrig je Ader (so wie das Netz sie zeigt)
+const ORE_COLOR := {&"iron": Color(0.66, 0.34, 0.22), &"coal": Color(0.07, 0.07, 0.08), &"crystal": Color(0.50, 0.88, 0.98)}
 
 func _init() -> void:
 	name = "Caves"
@@ -118,6 +121,7 @@ func _build_cave(c: Dictionary) -> void:
 	add_child(mi)
 	_interior.append(mi)
 	_portal.append(_build_portal(c))
+	_veins.append(_build_veins(c))
 
 func _build_portal(c: Dictionary) -> MeshInstance3D:
 	var m: Dictionary = c["segs"][0]
@@ -181,6 +185,88 @@ func _build_portal(c: Dictionary) -> MeshInstance3D:
 	mesh.surface_set_material(1, door_mat)
 	add_child(mi)
 	return mi
+
+## Quader in den Achsen der Strecke s: t0..t1 (laengs), lat0..lat1 (quer), up0..up1; Mitte = ctr (Weltpunkt), Eckpunkte relativ zu `origin`.
+static func _box_seg(v, n, c, ix, s: Dictionary, t0: float, t1: float, l0: float, l1: float, u0: float, u1: float, col: Color, origin: Vector3) -> void:
+	var ctr := _pt(s, (t0 + t1) * 0.5, (l0 + l1) * 0.5, (u0 + u1) * 0.5)
+	var corners := {}
+	for ti in 2:
+		for li in 2:
+			for ui in 2:
+				corners[Vector3i(ti, li, ui)] = _pt(s, t1 if ti == 1 else t0, l1 if li == 1 else l0, u1 if ui == 1 else u0) - origin
+	for ax in 3:
+		for sg in [0, 1]:
+			var f := []
+			for a2 in 2:
+				for b2 in 2:
+					var key := Vector3i()
+					key[ax] = sg
+					key[(ax + 1) % 3] = a2
+					key[(ax + 2) % 3] = b2
+					f.append(corners[key])
+			# Reihenfolge der Ecken: (0,0),(1,0),(1,1),(0,1)
+			var p0: Vector3 = f[0]
+			var p1: Vector3 = f[2]
+			var p2: Vector3 = f[3]
+			var p3: Vector3 = f[1]
+			var fc := (p0 + p1 + p2 + p3) * 0.25
+			_quad_to(v, n, c, ix, p0, p1, p2, p3, col, fc + (fc - (ctr - origin)) * 10.0)
+
+## Alle Adern einer Hoehle in EINEM Netz (ein Draw Call je Hoehle): Felsbrocken an der Wand, davor so viele Erzstuecke, wie Ernten uebrig sind (3, 2, 1); leer = nichts.
+## Weltkoordinaten relativ zum Knoten (Ursprung der Welt), das Netz entsteht bei jeder Ernte neu (wenige Dutzend Dreiecke).
+func _build_veins(c: Dictionary) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = "Veins_%d" % int(c["id"])
+	mi.layers = LAYER_INTERIOR
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/cave.gdshader")
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	add_child(mi)
+	_vein_left.append(c["veins"].map(func(_v): return Caves.HARVESTS))
+	_rebuild_veins(_veins.size(), mi, c)
+	return mi
+
+func _rebuild_veins(ci: int, mi: MeshInstance3D, c: Dictionary) -> void:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var col := PackedColorArray()
+	var ix := PackedInt32Array()
+	for vd: Dictionary in c["veins"]:
+		var left: int = _vein_left[ci][int(vd["vein"])]
+		if left <= 0:
+			continue
+		var s: Dictionary = c["segs"][int(vd["seg"])]
+		var side: float = vd["side"]
+		var wall := side * float(s["w"]) * 0.5
+		var t: float = vd["t"]
+		var up: float = vd["up"]
+		_box_seg(v, n, col, ix, s, t - 0.5, t + 0.5, minf(wall, wall - side * 0.4), maxf(wall, wall - side * 0.4), up - 0.55, up + 0.55, ROCK.darkened(0.25), Vector3.ZERO)
+		var oc: Color = ORE_COLOR[vd["kind"]]
+		for k in left:
+			var dt := (float(k) - 1.0) * 0.28
+			var du := (0.18 if k == 1 else -0.12)
+			var l1 := wall - side * 0.4
+			var l2 := wall - side * (0.55 + 0.05 * float(k))
+			_box_seg(v, n, col, ix, s, t + dt - 0.14, t + dt + 0.14, minf(l1, l2), maxf(l1, l2), up + du - 0.16, up + du + 0.16, oc, Vector3.ZERO)
+	var mesh := ArrayMesh.new()
+	if v.size() > 0:
+		_mesh_of(v, n, col, ix, mesh)
+	mi.mesh = mesh
+
+## Zustand einer Ader zeigen (Ernten uebrig 0-3): das Hoehlen-Netz entsteht neu.
+func set_vein_left(cave_i: int, vein_i: int, left: int) -> void:
+	if cave_i < 0 or cave_i >= _veins.size() or vein_i < 0 or vein_i >= (_vein_left[cave_i] as Array).size():
+		return
+	if int(_vein_left[cave_i][vein_i]) == left:
+		return
+	_vein_left[cave_i][vein_i] = left
+	_rebuild_veins(cave_i, _veins[cave_i], caves[cave_i])
+
+## Ernten uebrig, wie es im Bild steht (Pruefung: Bild und Register muessen uebereinstimmen).
+func vein_left_shown(cave_i: int, vein_i: int) -> int:
+	return int(_vein_left[cave_i][vein_i])
 
 # ---------------------------------------------------------------- Abfragen (Gelaende + Innenraum)
 
@@ -257,7 +343,9 @@ func tick(pos: Vector3) -> void:
 	for i in caves.size():
 		var m: Dictionary = caves[i]["segs"][0]
 		var a: Vector3 = m["a"]
-		_interior[i].visible = Vector2(pos.x - a.x, pos.z - a.z).length() < NEAR + float(caves[i]["depth"])
+		var near := Vector2(pos.x - a.x, pos.z - a.z).length() < NEAR + float(caves[i]["depth"])
+		_interior[i].visible = near
+		_veins[i].visible = near
 
 ## Nach der Bewegung: Zustand (drinnen/draussen) nachfuehren und die Position begrenzen. Gibt die korrigierte Position zurueck.
 func resolve(pos: Vector3) -> Vector3:

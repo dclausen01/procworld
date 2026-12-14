@@ -216,8 +216,76 @@ static func _build(f: HeightField, c: Dictionary, seed_v: int, idx: int) -> Dict
 		(main["cuts"] as Array).append({"t": tj, "half": wb * 0.5, "side": side, "h": hb})
 	if segs.size() < 2:
 		return _no("kein_abzweig")
-	return {"id": idx, "mouth": Vector3(p.x, y0, p.y), "dir": d, "segs": segs, "depth": length, "approach": APPROACH}
+	return {"id": idx, "mouth": Vector3(p.x, y0, p.y), "dir": d, "segs": segs, "depth": length, "approach": APPROACH, "veins": _veins(rng, segs, idx, seed_v)}
 
 ## Gefaelle der Strecke in Grad (fuer Pruefungen).
 static func grade_deg(seg: Dictionary) -> float:
 	return rad_to_deg(atan(float(seg["g"])))
+
+# ---------------------------------------------------------------- Erzadern (T418 Teil B)
+
+const VEIN_MIN := 3
+const VEIN_MAX := 6
+const VEIN_SPACING := 3.5    ## Abstand zweier Adern an derselben Wand (m)
+const HARVESTS := 3          ## Ernten je Ader
+
+## Punkt der Strecke s bei (t, lat, up) in Weltkoordinaten (wie CaveWorld._pt).
+static func at(s: Dictionary, t: float, lat: float, up: float) -> Vector3:
+	var a: Vector3 = s["a"]
+	var d: Vector2 = s["d"]
+	return Vector3(a.x + d.x * t - d.y * lat, a.y + float(s["g"]) * t + up, a.z + d.y * t + d.x * lat)
+
+## 3-6 Adern an den Waenden: Eisen (die meisten), Kohle (1-2), Kristall nur in jeder dritten Hoehle (Hash des Seeds und der Hoehle).
+static func _veins(rng: RandomNumberGenerator, segs: Array, idx: int, seed_v: int) -> Array:
+	var slots := []
+	for si in segs.size():
+		var s: Dictionary = segs[si]
+		var t := (APPROACH + 6.0) if si == 0 else 2.0
+		while t <= float(s["len"]) - 1.5:
+			for side in [-1.0, 1.0]:
+				var blocked := false
+				for k in (s["cuts"] as Array):
+					if float(k["side"]) == side and absf(t - float(k["t"])) < float(k["half"]) + 0.8:
+						blocked = true
+				if not blocked:
+					slots.append([si, t, side])
+			t += 1.5
+	for i in range(slots.size() - 1, 0, -1):   # mischen (rng: deterministisch)
+		var j := int(rng.randi() % (i + 1))
+		var tmp = slots[i]
+		slots[i] = slots[j]
+		slots[j] = tmp
+	var n := VEIN_MIN + int(rng.randi() % (VEIN_MAX - VEIN_MIN + 1))
+	var picked := []
+	for sl in slots:
+		if picked.size() >= n:
+			break
+		var ok := true
+		for q in picked:
+			if q[0] == sl[0] and q[2] == sl[2] and absf(float(q[1]) - float(sl[1])) < VEIN_SPACING:
+				ok = false
+		if ok:
+			picked.append(sl)
+	var crystal := _hash(idx, seed_v, 0x7c5) % 3 == 0
+	var kinds: Array[StringName] = []
+	if crystal:
+		kinds.append(&"crystal")
+	for k in (1 if picked.size() < 5 else 2):
+		kinds.append(&"coal")
+	while kinds.size() < picked.size():
+		kinds.append(&"iron")
+	kinds.resize(picked.size())
+	for i in range(kinds.size() - 1, 0, -1):
+		var j := int(rng.randi() % (i + 1))
+		var tmp2 = kinds[i]
+		kinds[i] = kinds[j]
+		kinds[j] = tmp2
+	var out := []
+	for i in picked.size():
+		var sl: Array = picked[i]
+		var s: Dictionary = segs[sl[0]]
+		var up := rng.randf_range(0.9, 1.5)
+		var side: float = sl[2]
+		out.append({"vein": i, "kind": kinds[i], "seg": int(sl[0]), "t": float(sl[1]), "side": side, "up": up,
+			"pos": at(s, float(sl[1]), side * (float(s["w"]) * 0.5 - 0.1), up)})
+	return out
