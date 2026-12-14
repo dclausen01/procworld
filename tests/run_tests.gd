@@ -2700,7 +2700,18 @@ func _test_quest_end_to_end() -> void:
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 54, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())   # T418 Teil C: + 1 (Schmelzofen); T383: + 3 (Feld, Windmuehle, Backofen); T166: 31 + 5 Trophaeen-Module; T180: + 5 Steinteile; T187: Heimkehr-Stein; T190: + 6 (Steinmetz, Brunnenbauer); T353: Lagerfeuer, Topf
+	# Erwartung aus der QUELLE (data/recipes.gd, Block ALL), keine feste Zahl: Menge UND Anzahl der IDs muessen mit Recipes.ALL / list() uebereinstimmen.
+	# Untergrenze 53 (Stand vor T418 Teil C): kein Rezept darf still verschwinden; neue Rezepte schalten die Zeile nicht auf Dauerrot.
+	var src_ids := _recipe_ids_from_source()
+	var all_ids := []
+	for r: Dictionary in Recipes.ALL:
+		all_ids.append(str(r["id"]))
+	var src_sorted := src_ids.duplicate()
+	src_sorted.sort()
+	all_ids.sort()
+	_expect(src_ids.size() > 0 and src_sorted == all_ids, "T33 E2E: Rezepte in data/recipes.gd (%d) != Recipes.ALL (%d)" % [src_ids.size(), all_ids.size()])
+	_expect(Recipes.list().size() == Recipes.ALL.size() + Recipes.extra.size(), "T33 E2E: Recipes.list() falsch gebaut (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() >= 53, "T33 E2E: Rezept verschwunden (%d, Untergrenze 53)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -4389,6 +4400,21 @@ func _test_t95_big_world_save() -> void:
 func _text_of(ui: GameUi, node_name: String) -> String:
 	var n := ui._panel.find_child(node_name, true, false)
 	return (n as Label).text if n is Label else "<fehlt: %s>" % node_name
+
+## IDs der Rezepte im Block `const ALL` von data/recipes.gd (Zeilen mit zwei Tabs Einrueckung: `\t\t"id": &"name"`), direkt aus der Quelldatei.
+func _recipe_ids_from_source() -> Array:
+	var ids := []
+	var f := FileAccess.open("res://data/recipes.gd", FileAccess.READ)
+	if f == null:
+		return ids
+	var txt := f.get_as_text()
+	var a := txt.find("const ALL := [")
+	var b := txt.find("static var extra", a)
+	var re := RegEx.new()
+	re.compile("(?m)^\\t\\t\"id\": &\"(\\w+)\"")
+	for m in re.search_all(txt.substr(a, b - a)):
+		ids.append(m.get_string(1))
+	return ids
 
 func _row_names(ui: GameUi, stage: int) -> Array:
 	var col := ui._rows_box.find_child("Stage_%d" % stage, false, false)
