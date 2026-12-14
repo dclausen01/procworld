@@ -360,13 +360,13 @@ func collect(a: Dictionary) -> String:
 	var st := tame_state(a)
 	var n := int(st.get("stock", 0))
 	var row: Dictionary = LivestockTable.row(a["k"])
+	if hub_mode:
+		collect_requested.emit(str(a["key"]))   # T419: der Hub gibt den Bestand genau einmal heraus (unser Wissen kann bis zu 15 s alt sein)
+		return ""
 	if n <= 0:
 		var msg := "%s: noch nichts zu holen" % row["name"]
 		notice.emit(msg)
 		return msg
-	if hub_mode:
-		collect_requested.emit(str(a["oid"]))
-		return ""
 	var item: StringName = row["ertrag"]["item"]
 	inventory.add(item, n)
 	objects.set_state(a["oid"], {"stock": 0}, _who())
@@ -374,7 +374,8 @@ func collect(a: Dictionary) -> String:
 	notice.emit(msg2)
 	return msg2
 
-signal collect_requested(oid: String)
+signal collect_requested(key: String)
+signal sync_requested
 
 ## Korn aus der Hand an ein wildes Tier: es folgt (bis FOLLOW_M m, FOLLOW_S s).
 func lure(a: Dictionary) -> String:
@@ -464,6 +465,101 @@ func offers() -> Array:
 			out.append({"text": tt, "key": &"e", "pos": tq + Vector3(0, 0.6, 0), "reach": TROUGH_REACH, "target": "trough%d" % uid, "act": func(): fill_trough(uid)})
 	return out
 
+
+# ---------------------------------------------------------------- Hub (Koop, T419)
+
+var _sync_t := 15.0
+
+func _entry_state(e: Dictionary) -> Dictionary:
+	return {"k": StringName(str(e["k"])), "own": str(e.get("own", "")), "x": float(e["x"]), "z": float(e["z"]), "pen": str(e.get("pen", "")), "last": float(e["last"]), "born": float(e["born"]),
+		"acc": float(e["acc"]), "stock": int(e["stock"]), "fed_h": float(e["fed_h"]), "starve_h": float(e["starve_h"]), "key": str(e["key"])}
+
+## Ein Tier des Hubs uebernehmen: Datensatz im Register anlegen oder nachfuehren, Figur zeigen. Der Hub ist massgeblich (Ertrag, Futter, Hunger).
+func _apply_entry(e: Dictionary) -> void:
+	if objects == null or not e.has("key") or not LivestockTable.kinds().has(StringName(str(e.get("k", "")))):
+		return
+	var key := str(e["key"])
+	var st := _entry_state(e)
+	var id := StringName("tame_animal:%s:lv_%s" % [seg, key])
+	if objects.get_obj(id).is_empty():
+		st["home_x"] = st["x"]
+		st["home_z"] = st["z"]
+		objects.spawn(&"tame_animal", seg, Vector3(st["x"], 0.0, st["z"]), st, "lv_%s" % key)
+	else:
+		objects.set_state(id, st, &"hub")
+	for a in animals:
+		if a["key"] == key:
+			if a["mode"] != &"tame":
+				a["mode"] = &"tame"
+				a["home"] = Vector2(st["x"], st["z"])
+			a["oid"] = id
+			return
+	var p := Vector3(st["x"], 0.0, st["z"])
+	p.y = terrain.height_at(p.x, p.z)
+	_add(key, StringName(str(e["k"])), p, Vector2(p.x, p.z), &"tame", id)
+
+func _apply_trough(tr: Dictionary) -> void:
+	if builder == null:
+		return
+	for pc: Dictionary in builder.pieces:
+		if pc["id"] == &"trough":
+			pc["korn"] = int(tr.get(str(pc["uid"]), 0))
+
+## Stand des Segments vom Hub (seg_state, welcome, lv_list): Tiere und Troege. Tiere, die der Hub nicht kennt, verschwinden aus dem Register.
+func on_hub_list(animals_in: Array, trough: Dictionary) -> void:
+	var keys := {}
+	for e in animals_in:
+		if e is Dictionary:
+			keys[str(e.get("key", ""))] = true
+			_apply_entry(e)
+	for i in range(animals.size() - 1, -1, -1):
+		var a: Dictionary = animals[i]
+		if a["mode"] == &"tame" and not keys.has(a["key"]):
+			if a["oid"] != &"":
+				objects.remove(a["oid"], &"hub")
+			_free(i)
+	_apply_trough(trough)
+
+func on_hub_tamed(d: Dictionary) -> void:
+	if bool(d.get("ok", false)) and d.get("st") is Dictionary:
+		_apply_entry(d["st"])
+		for a in animals:
+			if a["key"] == str(d.get("key", "")):
+				notice.emit("%s gezaehmt - es bleibt im Gehege" % LivestockTable.row(a["k"])["name"])
+		return
+	for a in animals:
+		if a["key"] == str(d.get("key", "")) and a["mode"] != &"tame":
+			a["pen_t"] = -6.0   # abgelehnt (z. B. schon gezaehmt): nicht im Sekundentakt neu versuchen, Stand holen
+	sync_requested.emit()
+
+func on_hub_state(e: Dictionary) -> void:
+	_apply_entry(e)
+
+func on_hub_collected(d: Dictionary) -> void:
+	if d.get("st") is Dictionary:
+		_apply_entry(d["st"])
+	var n := int(d.get("n", 0))
+	if bool(d.get("ok", false)) and n > 0:
+		var item := StringName(str(d.get("item", "")))
+		inventory.add(item, n)
+		notice.emit("+%d %s" % [n, GameUi.MAT_NAMES.get(item, str(item))])
+	else:
+		notice.emit(str(d.get("reason", "noch nichts zu holen")) if str(d.get("reason", "")) != "" else "noch nichts zu holen")
+
+func on_hub_trough(d: Dictionary) -> void:
+	var taken := int(d.get("taken", 0))
+	if taken > 0:
+		inventory.items[&"grain"] = maxi(inventory.count(&"grain") - taken, 0)
+	var pc := builder.piece_by_uid(int(d.get("uid", -1))) if builder != null else {}
+	if not pc.is_empty() and d.has("korn"):
+		pc["korn"] = int(d["korn"])
+	notice.emit("Trog: %d/%d Korn" % [int(d.get("korn", 0)), LivestockTable.TROUGH_CAP] if taken > 0 else str(d.get("reason", "Trog voll")))
+
+func on_hub_trough_state(uid: int, korn: int) -> void:
+	var pc := builder.piece_by_uid(uid) if builder != null else {}
+	if not pc.is_empty():
+		pc["korn"] = korn
+
 # ---------------------------------------------------------------- Takt
 
 func _process(delta: float) -> void:
@@ -476,6 +572,12 @@ func _process(delta: float) -> void:
 	for a in animals:
 		_advance_one(a, delta)
 		_place(a)
+	if hub_mode:
+		_sync_t -= delta
+		if _sync_t <= 0.0:
+			_sync_t = 15.0
+			sync_requested.emit()   # T419: Stand der Tiere vom Hub (er schreibt Futter, Hunger und Ertrag fort)
+		return
 	var now := now_h()
 	var rain := _raining()
 	for a in animals:

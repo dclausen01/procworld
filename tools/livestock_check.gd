@@ -449,6 +449,97 @@ func _initialize() -> void:
 	for o in lv.offers():
 		texts += str(o["text"]).to_lower() + "|"
 	check("Kein Schlachten: nach 8 Spieltagen mit Ernten sind alle 4 Tiere noch da, Gehege nicht leer, kein Fleisch/Fell im Gepaeck, kein Angebot zum Toeten", all_there and no_meat2 and not texts.contains("toet") and not texts.contains("schlacht"), "Tiere %d, Register %d" % [lv.animals.filter(func(a): return a["mode"] == &"tame").size(), w.objects.count(&"tame_animal")])
+	# ---------------------------------------------------------------- Koop (T419): der Hub ist massgeblich, der Client fragt nur (der Hub-Teil: procworld-server/tools/t419_test.py, zwei echte Clients)
+	# Der Hub-Weg des Spiels: ein unverbundener HubLink als Gegenstelle, die Verdrahtung der Welt (_connect_livestock_hub) sammelt die Anfragen in seiner Ausgangsschlange
+	var hub_keep = w.hub
+	w.hub = HubLink.new()
+	w._connect_livestock_hub()
+	var sent := func(t: String) -> Array:
+		var out := []
+		for ln in (w.hub._out as Array):
+			var d: Variant = JSON.parse_string((ln as PackedByteArray).get_string_from_utf8())
+			if d is Dictionary and d.get("t", "") == t:
+				out.append(d)
+		return out
+	var msgs_tame: Array = []
+	var msgs_collect: Array = []
+	var msgs_feed: Array = []
+	var msgs_sync: Array = []
+	var entry_of := func(a: Dictionary, over: Dictionary) -> Dictionary:
+		var s2: Dictionary = lv.tame_state(a)
+		var e := {"key": a["key"], "k": str(a["k"]), "own": 7, "x": float(s2["x"]), "z": float(s2["z"]), "pen": str(s2["pen"]), "born": float(s2["born"]), "last": float(s2["last"]), "acc": float(s2["acc"]),
+			"stock": int(s2["stock"]), "fed_h": float(s2["fed_h"]), "starve_h": float(s2["starve_h"])}
+		e.merge(over, true)
+		return e
+	w.creatures.hub_mode = true   # der echte Weg: die Welt reicht den Hub-Betrieb jedes Bild an die Tiere weiter
+	await frames(3)
+	check("Koop: die Welt schaltet die Tiere in den Hub-Betrieb (hub_mode)", lv.hub_mode == true)
+	w.objects.set_state(Aa["oid"], {"stock": 1, "last": lv.now_h()}, &"hub")
+	var day_keep: int = w.time_of_day.day
+	w.time_of_day.day = day_keep + 2
+	lv._process(0.1)
+	var local_stock := int(lv.tame_state(Aa).get("stock", -1))
+	w.time_of_day.day = day_keep
+	check("Koop: der Client schreibt Ertrag NICHT selbst fort (2 Spieltage vergangen, Bestand bleibt 1 - das macht der Hub)", local_stock == 1, "Bestand %d" % local_stock)
+	lv.on_hub_state(entry_of.call(Aa, {"stock": 3}))   # der Hub meldet 3 Eier
+	w.inventory.items = {}
+	tp(apos.x - 1.2, apos.z)
+	face(apos + Vector3(0, 0.25, 0))
+	await frames(3)
+	await tap(KEY_E)
+	await frames(2)
+	msgs_collect = sent.call("lv_collect")
+	check("Koop: E am Huhn schickt nur die Anfrage lv_collect (nichts gebucht: 0 Eier im Gepaeck, Bestand im Tier weiter 3)", msgs_collect.size() == 1 and msgs_collect[0]["key"] == Aa["key"] and inv(&"egg") == 0 and int(lv.tame_state(Aa).get("stock", -1)) == 3, "Anfragen %d, Ei %d" % [msgs_collect.size(), inv(&"egg")])
+	w._on_hub_message({"t": "lv_collected", "ok": true, "key": Aa["key"], "n": 3, "item": "egg", "st": entry_of.call(Aa, {"stock": 0})})   # Antwort des Hubs fuer UNS
+	w._on_hub_message({"t": "lv_collected", "ok": false, "key": Aa["key"], "n": 0, "reason": "noch nichts zu holen", "st": entry_of.call(Aa, {"stock": 0})})   # der Hub hat dem zweiten Spieler nichts mehr gegeben
+	check("Koop: zwei Spieler am selben Huhn - der Hub gibt 3 Eier genau einmal heraus: 3 im Gepaeck (nicht 6), Bestand 0", inv(&"egg") == 3 and int(lv.tame_state(Aa).get("stock", -1)) == 0, "Ei %d" % inv(&"egg"))
+	w._on_hub_message({"t": "lv_state", "seg": w._seg_arr(), "st": entry_of.call(Aa, {"stock": 2})})   # ein anderer Spieler / der Hub schreibt fort
+	check("Koop: fremder Stand (lv_state) wird uebernommen (Bestand 2, kein Ei dazu)", int(lv.tame_state(Aa).get("stock", -1)) == 2 and inv(&"egg") == 3)
+	# Trog: Anfrage, Buchung erst mit der Antwort
+	var utr: int = troughs["D"]
+	w.inventory.items = {&"grain": 5}
+	b.piece_by_uid(utr)["korn"] = 0
+	lv.fill_trough(utr)
+	var grain_wait: int = inv(&"grain")
+	w._on_hub_message({"t": "lv_trough", "ok": true, "uid": utr, "taken": 5, "korn": 5, "reason": ""})
+	msgs_feed = sent.call("lv_feed")
+	check("Koop: Trog fuellen schickt lv_feed (Korn bleibt bis zur Antwort 5), Antwort bucht: Korn 0, Trog 5", msgs_feed.size() == 1 and int(msgs_feed[0]["uid"]) == utr and int(msgs_feed[0]["n"]) == 5 and grain_wait == 5 and inv(&"grain") == 0 and int(b.piece_by_uid(utr)["korn"]) == 5, "Anfragen %s, vorher %d, nachher %d, Trog %d" % [str(msgs_feed), grain_wait, inv(&"grain"), int(b.piece_by_uid(utr)["korn"])])
+	w._on_hub_message({"t": "lv_trough_state", "seg": w._seg_arr(), "uid": utr, "korn": 2})
+	check("Koop: ein anderer Spieler fuellt/der Hub leert den Trog (lv_trough_state): Trog zeigt 2", int(b.piece_by_uid(utr)["korn"]) == 2)
+	# Zaehmen: im geschlossenen Gehege nur die Anfrage, das Register bekommt das Tier erst mit der Antwort
+	var reg_before: int = w.objects.count(&"tame_animal")
+	var np := Vector3(acx + 1.5, w.terrain.height_at(acx + 1.5, site.y - 1.0), site.y - 1.0)
+	lv._add("koop_hen", &"hen", np, Vector2(np.x, np.z), &"follow", &"")
+	var Na := {}
+	for a in lv.animals:
+		if a["key"] == "koop_hen":
+			Na = a
+	Na["follow_t"] = 100.0
+	Na["go"] = false
+	Na["t"] = 1.0e9
+	run(4.0)
+	var after_req: int = w.objects.count(&"tame_animal")
+	msgs_tame = sent.call("lv_tame")
+	check("Koop: Huhn im geschlossenen Gehege -> nur die Anfrage lv_tame (genau 1, Gehege-Kennung gesetzt), Register unveraendert (%d)" % reg_before, msgs_tame.size() == 1 and msgs_tame[0]["key"] == "koop_hen" and str(msgs_tame[0]["pen"]) != "" and after_req == reg_before and Na["mode"] != &"tame", "Anfragen %d, Register %d, Modus %s" % [msgs_tame.size(), after_req, str(Na.get("mode"))])
+	var st_new := {"key": "koop_hen", "k": "hen", "own": 7, "x": np.x, "z": np.z, "pen": "p", "born": lv.now_h(), "last": lv.now_h(), "acc": 0.0, "stock": 0, "fed_h": 0.0, "starve_h": 0.0}
+	w._on_hub_message({"t": "lv_tamed", "ok": true, "key": "koop_hen", "st": st_new})
+	check("Koop: Antwort lv_tamed legt das Tier im Register an und es wird gezaehmt (Register +1, Modus tame)", w.objects.count(&"tame_animal") == reg_before + 1 and Na["mode"] == &"tame", "Register %d, Modus %s" % [w.objects.count(&"tame_animal"), str(Na["mode"])])
+	# Hub-Stand ohne das Tier: es verschwindet (der Hub ist massgeblich)
+	var list := []
+	for nm in ["A", "B", "C", "D"]:
+		list.append(entry_of.call(tamed[nm], {}))
+	w._on_hub_message({"t": "lv_list", "seg": w._seg_arr(), "animals": list, "trough": {str(utr): 2}})
+	var still: int = lv.animals.filter(func(a): return a["mode"] == &"tame").size()
+	check("Koop: Hub-Stand (lv_list) ohne das neue Huhn -> es verschwindet aus Szene und Register (4 Tiere, Register 4)", still == 4 and w.objects.count(&"tame_animal") == reg_before, "Tiere %d, Register %d" % [still, w.objects.count(&"tame_animal")])
+	var sync0: int = sent.call("lv_sync").size()
+	for i in 20:
+		lv._process(1.0)
+	msgs_sync = sent.call("lv_sync")
+	check("Koop: der Client fragt den Stand regelmaessig beim Hub (lv_sync nach 20 s mindestens einmal mehr)", msgs_sync.size() > sync0, "%d -> %d Anfragen" % [sync0, msgs_sync.size()])
+	w.hub.free()
+	w.hub = hub_keep
+	w.creatures.hub_mode = false
+	await frames(3)
 	# ---------------------------------------------------------------- Gegenprobe der Pruefung: ohne geschlossenes Gehege verlaesst das Tier das Revier
 	b.remove(gates["A"])
 	lv._rng.seed = 11
