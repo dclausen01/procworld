@@ -462,6 +462,8 @@ func _make_livestock() -> void:
 	add_child(livestock)
 	livestock.load_tamed()
 	livestock.refresh(player.position)
+	if hub != null:
+		_connect_livestock_hub()   # nach Segmentwechsel neu verdrahten
 
 func _make_ponies() -> void:
 	ponies = Ponies.new()   # T130: Pony-Herden
@@ -1374,6 +1376,8 @@ func _process(delta: float) -> void:
 			hand.set_daylight(0.0 if caves != null and caves.inside else time_of_day.daylight())   # T418: im Gang ist es immer dunkel, Fackel und Laterne brennen
 		if ore != null:
 			ore.hub_mode = creatures != null and creatures.hub_mode   # T418 Teil B: im Koop zaehlt der Hub
+		if livestock != null and is_instance_valid(livestock):
+			livestock.hub_mode = creatures != null and creatures.hub_mode   # T419: im Koop fuehrt der Hub die Tiere
 		if creatures != null:
 			creatures.night = 1.0 - smoothstep(0.05, 0.55, time_of_day.daylight())
 		if pois != null:
@@ -1852,7 +1856,20 @@ func _setup_mp() -> void:
 	bow.hit_request.connect(func(i, dmg): hub.send({"t": "arrow_hit", "i": creatures.hub_of(i), "dmg": dmg}))
 	loot.take_request.connect(func(id): hub.send({"t": "loot_take", "id": id}))   # T166
 	ore.mine_request.connect(func(c, v): hub.send({"t": "ore_mine", "seg": _seg_arr(), "cave": c, "vein": v}))   # T418 Teil B
+	_connect_livestock_hub()   # T419
 	chat.add_note("Hub: T = Chat, Enter sendet, Esc schliesst")
+
+## T419: Tiere im Koop - Anfragen an den Hub (Zaehmen, Einsammeln, Fuettern, Stand).
+func _connect_livestock_hub() -> void:
+	if livestock == null or not is_instance_valid(livestock) or livestock.tame_requested.is_connected(_lv_tame_send):
+		return
+	livestock.tame_requested.connect(_lv_tame_send)
+	livestock.collect_requested.connect(func(key): hub.send({"t": "lv_collect", "key": key}))
+	livestock.feed_requested.connect(func(uid, n): hub.send({"t": "lv_feed", "uid": uid, "n": n}))
+	livestock.sync_requested.connect(func(): hub.send({"t": "lv_sync"}))
+
+func _lv_tame_send(key: String, k: StringName, pos: Vector3, pen: String) -> void:
+	hub.send({"t": "lv_tame", "key": key, "k": str(k), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "pen": pen})
 
 var world_vote: WorldVote
 
@@ -2317,6 +2334,9 @@ func _apply_hub_seg(d: Dictionary) -> void:
 	_apply_hub_ponies(d)
 	if ore != null and d.get("ore") is Array:
 		ore.on_hub_state(d["ore"])   # T418: Stand der Adern dieses Segments
+	if livestock != null and is_instance_valid(livestock) and d.get("lv") is Array:
+		livestock.hub_mode = creatures != null and creatures.hub_mode
+		livestock.on_hub_list(d["lv"], d.get("trough", {}))   # T419: gezaehmte Tiere und Troege (der Hub ist massgeblich)
 	if loot != null and d.get("loot") is Array:   # T166/T188a: liegende Beute des Segments (Kennung des Hubs)
 		loot.clear_all()
 		for e in d["loot"]:
@@ -2356,7 +2376,7 @@ func _on_hub_message(d: Dictionary) -> void:
 	if d.get("t", "") == "module" and d.has("seg") and _seg_key_of(d) != builder.seg:
 		_module_elsewhere(d)   # T213: Antwort auf eine eigene Operation in einem anderen Segment (Journal, Wechsel unterwegs)
 		return
-	if d.get("t", "") in ["creatures", "ponies", "pride", "pfeed", "phit", "chit", "cdamage", "loot", "loot_gone", "arrow", "seg_state", "ore", "ore_state"] and d.has("seg") and not _for_my_seg(d):
+	if d.get("t", "") in ["creatures", "ponies", "pride", "pfeed", "phit", "chit", "cdamage", "loot", "loot_gone", "arrow", "seg_state", "ore", "ore_state", "lv_list", "lv_state", "lv_trough_state"] and d.has("seg") and not _for_my_seg(d):
 		return   # T188a: verspaetet aus einem anderen Segment (der Hub schickt sonst nur, was zum eigenen Segment gehoert)
 	match d.get("t", ""):
 		"pos":
@@ -2425,6 +2445,18 @@ func _on_hub_message(d: Dictionary) -> void:
 		"ore":   # T418: Antwort auf ore_mine (Ernte gebucht oder abgelehnt)
 			if ore != null:
 				ore.on_hub_ore(d)
+		"lv_tamed":
+			if livestock != null: livestock.on_hub_tamed(d)
+		"lv_collected":
+			if livestock != null: livestock.on_hub_collected(d)
+		"lv_trough":
+			if livestock != null: livestock.on_hub_trough(d)
+		"lv_trough_state":
+			if livestock != null: livestock.on_hub_trough_state(int(d.get("uid", -1)), int(d.get("korn", 0)))
+		"lv_state":
+			if livestock != null and d.get("st") is Dictionary: livestock.on_hub_state(d["st"])
+		"lv_list":
+			if livestock != null: livestock.on_hub_list(d.get("animals", []), d.get("trough", {}))
 		"ore_state":   # T418: ein anderer Spieler hat an einer Ader geerntet
 			if ore != null:
 				ore.on_hub_state([d])
