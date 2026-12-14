@@ -575,11 +575,25 @@ func mesh_node(f: HeightField) -> Node3D:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mi)
 	for k in pools.size():
-		node.add_child(_pool_mesh(k))
+		node.add_child(_pool_mesh(k, f))
 	return node
 
+
+static var fit_pools := true   ## T442: nur fuer die Gegenprobe der Pruefung abschaltbar
+const POOL_FIT := 0.10   ## T442: so weit darf der Beckenrand hoechstens ueber dem Tragenden liegen
+## T442: Radius, bei dem das Ufer in Richtung `a` den Spiegel `y` erreicht (erster Punkt von innen mit Gelaende >= y - POOL_FIT), hoechstens POOL_WET + 0.1; 0 = kein Ufer.
+func pool_edge_radius(f: HeightField, c: Vector2, a: float, y: float) -> float:
+	var dir := Vector2(cos(a), sin(a))
+	var r := 0.5
+	while r <= POOL_WET + 0.1 + 0.001:
+		var p := c + dir * r
+		if f.height_at(p.x, p.y) >= y - POOL_FIT:
+			return r
+		r += 0.05
+	return 0.0
+
 ## T381: Wasserscheibe "Pool<n>"; UV.y waechst nach aussen, die Stroemung laeuft also vom Aufschlag zum Rand. Rand mit Schaumsaum aus dem Shader.
-func _pool_mesh(k: int) -> MeshInstance3D:
+func _pool_mesh(k: int, f: HeightField = null) -> MeshInstance3D:
 	var c: Vector2 = pools[k]["pos"]
 	var y: float = pools[k]["level"] - 0.005
 	var verts := PackedVector3Array([Vector3(c.x, y, c.y)])
@@ -587,15 +601,22 @@ func _pool_mesh(k: int) -> MeshInstance3D:
 	var norms := PackedVector3Array([Vector3.UP])
 	var idxs := PackedInt32Array()
 	var segs := 28
+	# T442: die Scheibe endet je Richtung dort, wo das Ufer die Oberflaeche erreicht (Gelaende >= Spiegel - POOL_FIT); wo kein Ufer steht (der Bach verlaesst das Becken,
+	# oder der Hang faellt weg), wird nichts gezeichnet statt ueber den Hang zu ragen. Den Bach zeichnet sein eigenes Band.
+	var edge_r := PackedFloat32Array()
+	for q in segs:
+		edge_r.append(POOL_WET + 0.1 if (f == null or not fit_pools) else pool_edge_radius(f, c, TAU * q / segs, y))
 	for ring in range(1, 4):
-		var rr := (POOL_WET + 0.1) * ring / 3.0
 		for q in segs:
 			var a := TAU * q / segs
+			var rr := edge_r[q] * ring / 3.0
 			verts.append(Vector3(c.x + cos(a) * rr, y, c.y + sin(a) * rr))
 			uvs.append(Vector2(0.5 if ring < 3 else 0.97, rr))
 			norms.append(Vector3.UP)
 	for q in segs:
 		var q2 := (q + 1) % segs
+		if edge_r[q] <= 0.0 or edge_r[q2] <= 0.0:
+			continue   # kein Ufer in dieser Richtung: dort kein Wasser
 		idxs.append_array([0, 1 + q, 1 + q2])
 		for ring in 2:
 			var i0 := 1 + ring * segs

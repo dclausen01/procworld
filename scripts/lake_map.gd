@@ -69,6 +69,43 @@ func id_at(i: int, j: int) -> int:
 func filled_at(i: int, j: int) -> float:
 	return filled[j * n + i]
 
+## T442 (Nachtrag): Ein Fall (Ueberlauf, Kaskade, Quelle) beginnt nur an einer Kante, die TRAEGT: links, rechts und hinten (SUPPORT_REACH vom Mittelpunkt der Kante) steht
+## Gelaende (im See: Seespiegel) mindestens SUPPORT_TOL unter der Wasserkante oder hoeher; nach vorn darf es fallen. Sonst gibt es dort keinen Fall (lieber weniger
+## Faelle als einer, der frei im Himmel haengt). Ausschalten nur fuer die Gegenprobe der Pruefung.
+static var require_support := true
+const SUPPORT_TOL := 0.15
+const SUPPORT_REACH := 1.0
+
+## Tragende Hoehe an (x, z): Gelaende bilinear (wie HeightField.base_height_at), im See (naechster Gitterpunkt gehoert zu einem See) mindestens der Seespiegel.
+func carry_at(heights: PackedFloat32Array, x: float, z: float) -> float:
+	var fx := x / cell + n * 0.5
+	var fz := z / cell + n * 0.5
+	var i := clampi(int(floor(fx)), 0, n - 2)
+	var j := clampi(int(floor(fz)), 0, n - 2)
+	var tx := clampf(fx - float(i), 0.0, 1.0)
+	var tz := clampf(fz - float(j), 0.0, 1.0)
+	var g := lerpf(lerpf(heights[j * n + i], heights[j * n + i + 1], tx), lerpf(heights[(j + 1) * n + i], heights[(j + 1) * n + i + 1], tx), tz)
+	var ni := clampi(roundi(fx), 0, n - 1)
+	var nj := clampi(roundi(fz), 0, n - 1)
+	var id := lake_id[nj * n + ni]
+	if id >= 0:
+		g = maxf(g, float(lakes[id]["level"]))
+	return g
+
+## Kante des Kandidaten o (dir, cell, top): links/rechts/hinten tragend? Kandidat ohne Kantenpunkt wird aus Zelle und Richtung abgeleitet.
+func carried(o: Dictionary, heights: PackedFloat32Array) -> bool:
+	if not require_support:
+		return true
+	var d := Vector2(o["dir"])
+	var ci: int = o["cell"]
+	var e := Vector2(((ci % n) + d.x * 0.5 - n * 0.5) * cell, ((ci / n) + d.y * 0.5 - n * 0.5) * cell)
+	var perp := Vector2(-d.y, d.x)
+	var top: float = o["top"]
+	for q: Vector2 in [e + perp * SUPPORT_REACH, e - perp * SUPPORT_REACH, e - d * SUPPORT_REACH]:
+		if carry_at(heights, q.x, q.y) < top - SUPPORT_TOL:
+			return false
+	return true
+
 ## Wasser- oder Gelaendehoehe einer Zelle: Seespiegel in Seen, sonst Gelaende, mindestens der Meeresspiegel.
 func surface_of(idx: int, heights: PackedFloat32Array) -> float:
 	var id := lake_id[idx]
@@ -149,7 +186,7 @@ func _find_falls(heights: PackedFloat32Array) -> void:
 				var cj: int = c2["cell"]
 				if absi(ci % n - cj % n) + absi(ci / n - cj / n) < FALL_SPACING:
 					far = false
-			if not far:
+			if not far or not carried(o, heights):   # T442: nur an tragender Kante
 				continue
 			var d: Vector2i = o["dir"]
 			var k: int = o["k"]
@@ -194,7 +231,7 @@ func _find_cascades(heights: PackedFloat32Array, ov: Array[Dictionary]) -> void:
 				var cj: int = c2["cell"]
 				if absi(ci % n - cj % n) + absi(ci / n - cj / n) < FALL_SPACING:
 					far = false
-			if not far:
+			if not far or not carried(o, heights):   # T442: nur an tragender Kante
 				continue
 			var d: Vector2i = o["dir"]
 			var k: int = o["k"]
@@ -260,7 +297,7 @@ func _find_springs(heights: PackedFloat32Array) -> void:
 		for q: Dictionary in chosen:
 			if Vector2(int(o["cell"]) % n - int(q["cell"]) % n, int(o["cell"]) / n - int(q["cell"]) / n).length() * cell < SPRING_SPACING:
 				far = false
-		if not far:
+		if not far or not carried(o, heights):   # T442: nur an tragender Kante - sonst naechster Kandidat
 			continue
 		chosen.append(o)
 		var d: Vector2i = o["dir"]
@@ -413,7 +450,10 @@ func surface_arrays(id: int, heights: PackedFloat32Array) -> Dictionary:
 	var norms := PackedVector3Array()
 	var idxs := PackedInt32Array()
 	var area := 0.0
-	for c: int in lakes[id]["cells"]:
+	var shallow := _shallow_set(id, heights, level) if fit_edges else {}
+	var starts: Array = lakes[id]["cells"].duplicate()
+	starts.append_array(shallow.keys())   # T442: auch die flachen Randpunkte liefern Dreiecke
+	for c: int in starts:
 		var ci := c % n
 		var cj := c / n
 		for dj in range(cj - 1, cj + 1):
@@ -434,8 +474,9 @@ func surface_arrays(id: int, heights: PackedFloat32Array) -> Dictionary:
 						if lake_id[v] == id:
 							any_lake = true
 					if not any_lake:
-						continue
-					var poly := _clip_below(tri, heights, level)
+						if not fit_edges or not _shallow_tri(tri, shallow, id):
+							continue
+					var poly := _clip_below(tri, heights, level, id if fit_edges else -2, shallow)
 					if poly.size() < 3:
 						continue
 					var base := verts.size()
@@ -447,11 +488,49 @@ func surface_arrays(id: int, heights: PackedFloat32Array) -> Dictionary:
 						area += absf((poly[q].x - poly[0].x) * (poly[q + 1].z - poly[0].z) - (poly[q + 1].x - poly[0].x) * (poly[q].z - poly[0].z)) * 0.5
 	return {"verts": verts, "norms": norms, "idxs": idxs, "area": area}
 
+## T442: Seerand ohne ueberstehendes Wasser. Ein flacher Punkt (unter dem Spiegel, aber weniger als MIN_DEPTH tief, deshalb kein Seepunkt) neben dem See wird mitgezeichnet,
+## sonst endete das Wasser ueber ihm in der Luft. Nur fuer die Pruefung abschaltbar (Gegenprobe).
+static var fit_edges := true
+
+## Flache Punkte, die zusammenhaengend an den See grenzen (4er-Nachbarn, unter dem Spiegel, ueber dem Meer, selbst kein Seepunkt).
+func _shallow_set(id: int, heights: PackedFloat32Array, level: float) -> Dictionary:
+	var out := {}
+	var front: Array[int] = []
+	for c: int in lakes[id]["cells"]:
+		front.append(c)
+	while not front.is_empty():
+		var c: int = front.pop_back()
+		var i := c % n
+		var j := c / n
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var ni := i + d.x
+			var nj := j + d.y
+			if ni < 0 or nj < 0 or ni >= n or nj >= n:
+				continue
+			var q := nj * n + ni
+			if out.has(q) or lake_id[q] >= 0 or heights[q] >= level or heights[q] <= water_level:
+				continue
+			out[q] = true
+			front.append(q)
+	return out
+
+func _shallow_tri(tri: Array, shallow: Dictionary, id: int) -> bool:
+	var any := false
+	for v: int in tri:
+		if lake_id[v] >= 0 and lake_id[v] != id:
+			return false
+		if shallow.has(v):
+			any = true
+	return any
+
 ## Teil eines Gelaendedreiecks (Vertexindizes) mit Hoehe < level, als Polygon auf Hoehe level (Reihenfolge/Umlaufsinn des Dreiecks bleibt).
-func _clip_below(tri: Array, heights: PackedFloat32Array, level: float) -> Array[Vector3]:
+func _clip_below(tri: Array, heights: PackedFloat32Array, level: float, own: int = -2, shallow: Dictionary = {}) -> Array[Vector3]:
 	var pts: Array[Vector3] = []
 	for v: int in tri:
-		pts.append(Vector3(((v % n) - n * 0.5) * cell, heights[v], ((v / n) - n * 0.5) * cell))
+		var hv := heights[v]
+		if own != -2 and lake_id[v] != own and not shallow.has(v) and hv < level:
+			hv = level + 1000.0   # T442: tiefer Punkt, der nicht zu diesem See gehoert (anderer See oder nur ueber die Diagonale des Dreiecks verbunden): gilt hier als Land, das Wasser endet am eigenen Punkt
+		pts.append(Vector3(((v % n) - n * 0.5) * cell, hv, ((v / n) - n * 0.5) * cell))
 	var out: Array[Vector3] = []
 	for k in 3:
 		var p := pts[k]

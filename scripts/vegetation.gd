@@ -485,7 +485,27 @@ func _rock_ok(x: float, z: float) -> bool:
 	var h := terrain.height_at(x, z)
 	if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > ROCK_MAX_H:
 		return false
+	if not rock_dry(x, z):
+		return false
 	return slope_at(x, z) >= ROCK_MIN_SLOPE
+
+## T442: Felsen werden umflossen, nicht durchstochen: im Umkreis ROCK_DRY_R um den Mittelpunkt (9 Punkte) weder Flussbett/Becken noch Binnensee.
+## (Meer: schon ueber SHORE_MARGIN geregelt; der Zufallsstrom bleibt gleich, nur diese Felsen entfallen.)
+const ROCK_DRY_R := 0.5
+static var rocks_dry := true   ## T442: nur fuer die Gegenprobe der Pruefung abschaltbar
+func rock_dry(x: float, z: float) -> bool:
+	if not rocks_dry:
+		return true
+	for k in 9:
+		var p := Vector2(x, z)
+		if k > 0:
+			var a := TAU * float(k - 1) / 8.0
+			p += Vector2(cos(a), sin(a)) * ROCK_DRY_R
+		if terrain.rivers != null and terrain.rivers.wet(p.x, p.y):
+			return false
+		if terrain.lake_id_at(p.x, p.y) >= 0 and terrain.height_at(p.x, p.y) < terrain.standing_water_at(p.x, p.y):
+			return false
+	return true
 
 func _rock_xf(x: float, z: float, yaw: float, sc0: float) -> Transform3D:
 	var sc := sc0 * size_jitter(x, z, 31)

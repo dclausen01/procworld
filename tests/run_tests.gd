@@ -1177,7 +1177,7 @@ func _test_alignment() -> void:
 	var v := _vegetation(1337)
 	# Verteilung und Anzahl wie vor T17
 	# Baeume/Gras unveraendert; Felsen/Buesche seit T22 in Gruppen (Groessenordnung wie vorher: 2763 / 579)
-	_expect(v.tree_xf.size() == 583 and v.grass_xf.size() == 15714 and v.rock_xf.size() == 3311 and v.bush_xf.size() == 1899,   # T103: gerundete Gipfel (vorher 663 / 18012 / 3196 / 1975); T98: Randstreifen gedeckelt (vorher 700 / 12889 / 3026 / 971); T77: sanfteres Gelaende (vorher 443 / 7699 / 2840 / 592): mehr bewachsbare Flaeche
+	_expect(v.tree_xf.size() == 583 and v.grass_xf.size() == 15714 and v.rock_xf.size() == 3310 and v.bush_xf.size() == 1899,   # T442: 3310 Felsen (vorher 3311: ein Fels stand im Wasser); T103: gerundete Gipfel (vorher 663 / 18012 / 3196 / 1975); T98: Randstreifen gedeckelt (vorher 700 / 12889 / 3026 / 971); T77: sanfteres Gelaende (vorher 443 / 7699 / 2840 / 592): mehr bewachsbare Flaeche
 		"Anzahl geaendert: B%d F%d Bu%d G%d" % [v.tree_xf.size(), v.rock_xf.size(), v.bush_xf.size(), v.grass_xf.size()])
 	var worst := {}
 	for kind in ["tree", "rock", "bush", "grass"]:
@@ -7785,7 +7785,7 @@ func _test_lake_edge() -> void:
 	var ratio := area_new / maxf(area_old, 1.0)
 	print("INFO T99: %d Seen, Flaeche neu %.0f m2 gegen Quads %.0f m2 (%.1f %%), Uferpunkte %d (hoechste Abweichung %.3f m), alte Quad-Ecke bis %.2f m ueber dem Gelaende" % [lm.lakes.size(), area_new, area_old, ratio * 100.0, checked, worst, old_worst])
 	_expect(upward, "T99: Dreiecke nicht von oben sichtbar")
-	_expect(ratio > 0.9 and ratio < 1.1, "T99: Flaechenverhaeltnis %.2f" % ratio)
+	_expect(ratio > 0.9 and ratio < 1.2, "T99: Flaechenverhaeltnis %.2f" % ratio)   # T442: bis 1,2 - der flache Rand (unter dem Spiegel, aber nicht MIN_DEPTH tief) wird mitgezeichnet, sonst endete das Wasser in der Luft
 
 
 ## T101: Alle Teile des Handmodells (Axt, Fackel, Laterne) nutzen den Ansichts-Shader (Tiefe an der Kamera): nahes Gelaende verdeckt sie nie.
