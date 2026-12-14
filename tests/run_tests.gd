@@ -4482,7 +4482,16 @@ func _test_techtree_input() -> void:
 		last_x = order_key
 	# --- Mitgliedschaft der Rezepte je Stufe (Knotennamen)
 	_expect(_row_names(ui, 0) == ["Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench", "Row_campfire"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))   # T353: Lagerfeuer von Anfang an; T373: der Topf ist kein Bauteil mehr (getragenes Gut)
-	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair", "Row_beehive", "Row_candle", "Row_window", "Row_ceiling", "Row_ceiling_hole", "Row_smelter"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))
+	# T419: Stufe 1 aus der Quelle abgeleitet (alle Rezepte mit Freischaltung "werkbank", in Listenreihenfolge), nicht als feste Liste, die bei jedem neuen Bauteil verrottet.
+	# Untergrenze: die zwoelf bekannten Eintraege muessen weiter in Stufe 1 stehen.
+	var stage1_src: Array = []
+	for r in Recipes.list():
+		if r["unlock"]["art"] == &"werkbank":
+			stage1_src.append("Row_%s" % str(r["id"]))
+	var stage1_ui := _row_names(ui, 1)
+	var stage1_min := ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair", "Row_beehive", "Row_candle", "Row_window", "Row_ceiling", "Row_ceiling_hole", "Row_smelter"]
+	var stage1_missing := stage1_min.filter(func(n): return not stage1_ui.has(n))
+	_expect(stage1_ui == stage1_src and stage1_missing.is_empty() and stage1_ui.size() >= 12, "T37: Stufe 1: %s (Quelle %s, fehlt %s)" % [str(stage1_ui), str(stage1_src), str(stage1_missing)])
 	_expect(_row_names(ui, 2) == ["Row_towerwall", "Row_slateroof", "Row_slateridge", "Row_stonepost", "Row_crenel", "Row_archwindow", "Row_stonestep", "Row_glider"] and _row_names(ui, 3) == ["Row_timberwall", "Row_slantwall"], "T37: Stufe 2/3: %s / %s" % [str(_row_names(ui, 2)), str(_row_names(ui, 3))])
 	# --- Grundtexte ueber Knotennamen (nicht ueber Pixel)
 	_expect(_text_of(ui, "Reason_floor") == "Baubar" and _text_of(ui, "Reason_workbench") == "Baubar", "T37: Stufe-0-Karten: '%s'" % _text_of(ui, "Reason_floor"))
