@@ -39,6 +39,7 @@ var builder: Builder
 var player: PlayerController
 var gathering: Gathering
 var hand: HandTool    ## optional (T59): Handplatz
+var clothing: Clothing   ## optional (T411): Kleidung (Panel-Block "Kleidung")
 var boats: Boats      ## optional (T105): getragenes Boot im Bereich Gepaeck
 var cooking: Cooking   ## T373: Topf im Gepaeck
 var glider: Glider   ## T173: Flugdrache im Gepaeck (Auslegen)
@@ -537,7 +538,7 @@ func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
-	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0, inventory.count(&"water"), inventory.count(&"stew"), inventory.count(&"bread"), inventory.count(&"coconut"), inventory.count(&"bamboo"), inventory.count(&"leather"), inventory.count(&"clay"), inventory.count(&"retted_flax"), inventory.count(&"pot"), inventory.count(&"pot_queue")]   # T191   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
+	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0, inventory.count(&"water"), inventory.count(&"stew"), inventory.count(&"bread"), inventory.count(&"coconut"), inventory.count(&"bamboo"), inventory.count(&"leather"), inventory.count(&"clay"), inventory.count(&"retted_flax"), inventory.count(&"pot"), inventory.count(&"pot_queue"), clothing.owned.size() if clothing != null else 0, inventory.count(&"wolf_pelt")]   # T191   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
 	for m: StringName in [&"fishnet", &"jerky", &"salt", &"herbs", &"plank", &"rope", &"fish"]:   # T403
 		extra.append(inventory.count(m))
 	var locks := ""
@@ -674,6 +675,8 @@ func _rebuild_panel() -> void:
 		_build_craft_block()   # T191; T438: vor den Werkzeugen - Verarbeiten wird taeglich gebraucht, Werkzeuge und Funde duerfen darunter liegen
 	if hand != null:
 		_build_tools_block()
+	if clothing != null:
+		_build_clothing_block()   # T411
 	_section("Funde", "Finds")
 	if pois != null:
 		var cnt := Label.new()
@@ -969,6 +972,39 @@ func _build_tools_block() -> void:
 	abtn.disabled = not ast["ok"]
 	var astate: String = "%d im Gepaeck - 2 Holz, 1 Faser" % inventory.count(&"arrow") if ast["ok"] else ast["reason"] + " - 2 Holz, 1 Faser"
 	_inv_box.add_child(_item_row("Tool_arrows", "P", Color(0.78, 0.74, 0.62), "Pfeile", astate, [abtn], n, "ToolReason_arrows", COL_DIM if ast["ok"] else COL_MISSING))
+
+## T411: Kleidung: drei Stuecke mit Kosten, Waerme und Herstellen-Knopf (an der Werkbank). Knoten: Cloth_<id>, ClothBtn_<id>, ClothReason_<id>. Angezogen wird im K-Fenster.
+func _build_clothing_block() -> void:
+	var head := _section("Kleidung", "Clothing")
+	head.name = "ClothingHead"
+	var n := 0
+	for id in Clothing.ORDER:
+		var st := clothing.craft_state(id)
+		var btns: Array[Button] = []
+		var state := ""
+		var scol := COL_DIM
+		if clothing.owned.has(id):
+			state = "angezogen" if clothing.is_worn(id) else "bereit - K oeffnet, E zieht an"
+			scol = COL_SELECT if clothing.is_worn(id) else COL_TEXT
+		else:
+			var parts: Array[String] = []
+			var cost: Dictionary = Clothing.PIECES[id]["cost"]
+			for m: StringName in cost:
+				parts.append("%d %s" % [cost[m], MAT_NAMES[m]])
+			var cid: StringName = id
+			var btn := _row_button("ClothBtn_%s" % id, "Herstellen", func():
+				if clothing.craft(cid):
+					flash(clothing.message)
+				_sig = ""
+				_refresh(true))
+			btn.disabled = not st["ok"]
+			btns.append(btn)
+			state = "baubar: " + ", ".join(parts) if st["ok"] else "%s - %s" % [", ".join(parts), st["reason"]]
+			btn.tooltip_text = "Kosten: " + ", ".join(parts)
+			scol = COL_DIM if st["ok"] else COL_MISSING
+		var nm: String = Clothing.PIECES[id]["name"]
+		_inv_box.add_child(_item_row("Cloth_%s" % id, nm.left(1), Clothing.PIECES[id]["color"], "%s (+%.0f K)" % [nm, float(Clothing.PIECES[id]["warm"])], state, btns, n, "ClothReason_%s" % id, scol))
+		n += 1
 
 ## T191: Bereich Verarbeiten: die vier Wasser-Rezepte, je Zeile Kosten -> Ergebnis und Knopf. Knoten Craft_<id>, CraftBtn_<id>, CraftState_<id>.
 func _build_craft_block() -> void:

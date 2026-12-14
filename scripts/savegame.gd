@@ -56,7 +56,7 @@ static func record_of(p: Dictionary, seg_default: String) -> Dictionary:
 	return sp
 
 static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDay, inv: Inventory,
-		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null, map: ExploreMap = null, boats: Boats = null, ponies: Ponies = null) -> Dictionary:
+		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null, map: ExploreMap = null, boats: Boats = null, ponies: Ponies = null, clothing: Clothing = null) -> Dictionary:
 	var items := {}
 	for k in inv.items:
 		items[str(k)] = int(inv.items[k])
@@ -83,6 +83,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"riding": player.riding,                               # T74: uid des Boots, in dem der Spieler sitzt (-1 = an Land)
 		"spawn_bed": builder.spawn_bed,   # T70: zuletzt benutztes Bett (uid), -1 = keines; aeltere Spielstaende ohne Feld: keines
 		"hand": {"owned": hand.owned.keys().map(func(k): return str(k)), "current": str(hand.current_or_stowed())} if hand != null else {"owned": [], "current": ""},   # T59
+		"kleidung": clothing.to_dict() if clothing != null else {"owned": [], "worn": {}},   # T411: aeltere Staende ohne Feld: nichts besessen, nichts an
 		"builder": {"pieces": pieces, "next_uid": builder._next_uid},
 		"gathering": {"nodes": gathering.kinds.size(), "regrow": regrow, "regrow_keys": gathering.regrow_state()},   # T93: Schluessel statt Reihenfolge; "regrow" (Ordnungszahl) bleibt fuer aeltere Staende lesbar
 		"poi": pois.to_dict() if pois != null else {"discovered": []},
@@ -316,7 +317,7 @@ static func pieces_of(arr: Array) -> Array[Dictionary]:
 ## Setzt Inventar, Module, Ernte, Spieler und Zeit. Vorher parse()/gen_mismatch() prüfen;
 ## gibt Fehlertext zurück (leer = ok), bevor etwas verändert wird, wenn die Knotenzahl nicht passt.
 static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: Inventory,
-		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null, map: ExploreMap = null, boats: Boats = null, ponies: Ponies = null) -> String:
+		builder: Builder, gathering: Gathering, pois: Pois = null, quest: QuestLog = null, weather: Weather = null, hand: HandTool = null, map: ExploreMap = null, boats: Boats = null, ponies: Ponies = null, clothing: Clothing = null) -> String:
 	if ponies != null and not ponies.hub_mode and d.has("ponies"):
 		ponies.restore(d["ponies"])   # T130
 	if not d["gathering"].has("regrow_keys") and int(d["gathering"]["nodes"]) != gathering.kinds.size():
@@ -337,6 +338,8 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 					hand.owned[tid] = true
 				inv.items.erase(tid)
 		hand.select(StringName(hd.get("current", "")) if hand.owned.has(StringName(hd.get("current", ""))) else &"")
+	if clothing != null:
+		clothing.restore(d.get("kleidung", {}))   # T411
 	var into := "%d_%d" % [int(d.get("segment", [0, 0])[0]), int(d.get("segment", [0, 0])[1])]   # T213: Segment, das hier geladen wird
 	var pieces := builder.heal(pieces_of(d["builder"]["pieces"]), into)   # T209: alte Spielstaende heilen
 	builder.restore(pieces, int(d["builder"]["next_uid"]), into)

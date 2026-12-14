@@ -120,6 +120,22 @@ static func _figure_mesh(parts: Array, col: Color) -> ArrayMesh:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return m
 
+## T411: getragene Kleidung eines Mitspielers (Register-Code der pos-Nachricht). EIN Mesh "Clothes" an der Figur; gleiche Kennung = nichts zu tun.
+func set_wear(id: int, code: String) -> void:
+	if not figures.has(id) or str(figures[id].get("wear", "")) == code:
+		return
+	figures[id]["wear"] = code
+	var root: Node3D = figures[id]["node"]
+	var mi := root.get_node_or_null("Clothes") as MeshInstance3D
+	if mi == null:
+		mi = MeshInstance3D.new()
+		mi.name = "Clothes"
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mi.material_override = mat
+		root.add_child(mi)
+	mi.mesh = Clothing.look_mesh(Clothing.parse_code(code))
+
 ## Formstufe gewechselt: Aussehen aller Figuren neu.
 func apply_form_style() -> void:
 	for id in figures:
@@ -135,6 +151,7 @@ func apply_pos(p: Dictionary) -> void:
 	f["target"] = Vector3(float(p["x"]), float(p["y"]), float(p["z"]))
 	f["yaw"] = float(p.get("yaw", 0.0))
 	f["state"] = str(p.get("st", "walk"))
+	set_wear(id, str(p.get("wr", "")))   # T411
 	if not f["seen"]:
 		f["seen"] = true
 		f["node"].position = f["target"]   # erstes Mal: kein Fliegen von (0,0,0)
