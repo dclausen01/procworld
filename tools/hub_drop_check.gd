@@ -47,6 +47,22 @@ func swing_at(i: int) -> Array:
 	var cr: Dictionary = w.creatures.list[i]
 	var pl = w.player
 	var fwd := Vector3(-sin(pl.yaw), 0, -cos(pl.yaw))
+	# Der Hieb trifft die NAECHSTE Kreatur im Kegel (player_strike) - und Laeufer weichen mit Wahrscheinlichkeit aus (T150). Damit der Test genau EINE Kreatur prueft und nicht von dem
+	# abhaengt, was die Hub-KI inzwischen neben Anna hingestellt hat, werden alle anderen weit weggesetzt; wer sonst in 4 m stand, wird protokolliert (Diagnose).
+	var near_others := []
+	for k in w.creatures.list.size():
+		if k == i:
+			continue
+		var o: Dictionary = w.creatures.list[k]
+		var d: float = Vector2(o["pos"].x - pl.global_position.x, o["pos"].z - pl.global_position.z).length()
+		if d < 4.0:
+			near_others.append("%d:%s:%s:%.1fm" % [k, str(w.creatures.kind_of(o)), str(o["state"]), d])
+		o["pos"] = pl.global_position + Vector3(400.0, 0.0, 400.0)
+	if not near_others.is_empty():
+		print("INFO andere Kreaturen in 4 m vor dem Hieb (versetzt): ", near_others)
+	var landed := []
+	var on_land := func(ci, _k, _p): landed.append(ci)
+	w.creatures.hit_landed.connect(on_land)
 	cr["pos"] = pl.global_position + fwd * 1.5
 	cr["state"] = &"rest"
 	cr["t"] = 99.0
@@ -55,13 +71,25 @@ func swing_at(i: int) -> Array:
 	w.hand.owned[&"axe"] = true
 	w.hand.select(&"axe")
 	w.hand.force_captured = true
-	pl.camera.look_at(cr["pos"] + Vector3(0, 0.9, 0))
+	# Blick wie das Spiel ihn haelt (yaw/pitch des Spielers, nicht nur die Kamera: die Steuerung setzt die Kamera jedes Bild aus yaw/pitch neu - ein nacktes look_at haelt nicht)
+	var eye: Vector3 = pl.position + Vector3(0, pl.eye_height, 0)
+	var dd: Vector3 = ((cr["pos"] as Vector3) + Vector3(0, 0.9, 0) - eye).normalized()
+	pl.yaw = atan2(-dd.x, -dd.z)
+	pl.rotation.y = pl.yaw
+	pl.pitch = asin(dd.y)
+	pl.camera.rotation.x = pl.pitch
+	fwd = Vector3(-sin(pl.yaw), 0, -cos(pl.yaw))
 	await frames(2)
+	pl.yaw = atan2(-dd.x, -dd.z)
+	pl.pitch = asin(dd.y)
 	await click()   # echter Mausklick -> HandTool.swing(true) -> struck -> Welt -> Creatures.player_strike
 	for j in 30:
 		w.hand.advance(0.02)   # der Hieb laeuft (wie creature_check: 0,6 s Spielzeit in festen Schritten)
 		cr["pos"] = pl.global_position + fwd * 1.5
 		cr["state"] = &"rest"
+	w.creatures.hit_landed.disconnect(on_land)
+	if float(cr["hp"]) >= hp0:
+		print("INFO Hieb ohne Wirkung: Treffer gemeldet bei ", landed, ", Tier ", i, ", Art ", str(w.creatures.kind_of(cr)), ", hub_mode ", str(w.creatures.hub_mode))
 	return [hp0, float(cr["hp"]), str(cr["state"])]
 
 func _initialize() -> void:
@@ -82,6 +110,8 @@ func _initialize() -> void:
 		return
 	w.time_of_day.hours_per_second = 0.0
 	w.weather.force(&"clear", 1.0)
+	var n_local: int = w.creatures.list.size()
+	var unmatched0: int = w.creatures.unmatched_count
 	var idx := 0
 	for i in w.creatures.list.size():
 		if str(w.creatures.list[i].get("kind", &"")) == "":
@@ -107,12 +137,14 @@ func _initialize() -> void:
 	check("A) Rueckfall: nach <= 2 s keine Hub-Betriebsart mehr (Kreaturen lokal, hub.online aus)", fell and fall_s <= 2.0, "%.2f s, hub_mode %s, online %s" % [fall_s, str(w.creatures.hub_mode), str(w.hub.online)])
 	var net_txt: String = str(w._net_label.text)
 	check("A) Anzeige: 'Hub: offline'", net_txt.contains("offline"), net_txt)
+	check("A) Die Welt ist ohne Hub vollstaendig: der lokale Kreaturenbestand (aus dem Seed) hat %d Eintraege wie im Hub-Betrieb, jeder mit Ort und Lebenspunkten" % n_local, w.creatures.list.size() == n_local and n_local > 0 and w.creatures.list.all(func(c): return c.has("pos") and c.has("hp") and c.has("home")), "%d Kreaturen" % w.creatures.list.size())
 	var hit_a := await swing_at(idx)
 	check("A) Hieb trifft lokal: Lebenspunkte sinken (%.1f -> %.1f)" % [hit_a[0], hit_a[1]], hit_a[1] < hit_a[0] or hit_a[2] == "dead", "%s" % str(hit_a))
 	# Selbst verbinden: der Netz-Thread versucht es alle 2 s; die Flut hoert auf
 	var back: bool = await wait_until(func(): return w.hub.online and w.creatures.hub_mode, 15.0)
 	check("A) Wiederverbindung von allein (<= 15 s): Hub-Betrieb wieder an", back, "online %s, hub_mode %s" % [str(w.hub.online), str(w.creatures.hub_mode)])
 	await frames(10)
+	check("A) nach dem Wiederverbinden keine Doppelgaenger: weiter %d Kreaturen, keine unzugeordneten Hub-Eintraege dazugekommen" % n_local, w.creatures.list.size() == n_local and w.creatures.unmatched_count == unmatched0, "%d Kreaturen, unzugeordnet %d (vorher %d)" % [w.creatures.list.size(), w.creatures.unmatched_count, unmatched0])
 	# ---------------------------------------------------------------- B) der Hub wird abgeschaltet
 	touch("b_ready")
 	var down: bool = await wait_until(func(): return has("hub_down"), 30.0)
@@ -124,7 +156,7 @@ func _initialize() -> void:
 	check("B) Hub aus: ein Hieb trifft (Lebenspunkte %.1f -> %.1f)" % [hit_b[0], hit_b[1]], hit_b[1] < hit_b[0] or hit_b[2] == "dead", str(hit_b))
 	touch("b_hit")
 	var back2: bool = await wait_until(func(): return has("hub_back") and w.hub.online and w.creatures.hub_mode, 40.0)
-	check("B) Hub wieder an: der Client verbindet sich zurueck (Hub-Betrieb)", back2, "online %s, hub_mode %s" % [str(w.hub.online), str(w.creatures.hub_mode)])
+	check("B) Hub wieder an: der Client verbindet sich zurueck (Hub-Betrieb), weiter %d Kreaturen, keine Doppelgaenger (unzugeordnet %d, vorher %d)" % [n_local, w.creatures.unmatched_count, unmatched0], back2 and w.creatures.list.size() == n_local and w.creatures.unmatched_count == unmatched0, "online %s, hub_mode %s" % [str(w.hub.online), str(w.creatures.hub_mode)])
 	touch("done")
 	print("INFO fails ", fails)
 	quit(1 if fails > 0 else 0)
