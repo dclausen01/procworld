@@ -29042,3 +29042,47 @@ dunklem Grund darunter.
 **Tabus:** keine Gelaendeeingriffe in bestehenden Welten (Regel T380/T417 gilt); keine Aenderung an
 Wasserstand, Abflussmenge oder Kaskaden; Optik der Seen nicht "glaetten", nur dicht machen.
 
+## T443 — Hub trennt den Spieler mitten im Spiel, danach steht die Welt (14.12.2026)
+
+Dennis: "**Gegner stehen z. T. herum, sind aber nicht angreifbar** (jetzt gerade in der aktuell gestarteten
+Hub-Welt)".
+
+**Befund (aus dem laufenden Betrieb, nicht geraten):**
+`/var/log/procworld-hub.log` zeigt:
+```
+12:18:02 Testwelt3: dennis zu schnell (> 20 Nachrichten/s), getrennt
+12:18:02 Testwelt3: dennis ging
+```
+Der Hub hat die Verbindung wegen des Nachrichtenlimits getrennt (`RATE_PER_S = 20`, `RATE_BURST = 50`,
+`hub.py:47`). Danach laeuft die KI der Kreaturen **im Hub** weiter, der Client hoert nichts mehr - die
+Tiere stehen, Hiebe (`chit`) gehen ins Leere. Sichtbar genau wie beschrieben.
+
+**Drei Ursachen, alle drei gehoeren dazu:**
+
+1. **Der Client sendet mehr als 20 Nachrichten/s.** Position allein ist 10 Hz (`world.gd:1405`), dazu
+   Hiebe (2,5/s), `lv_sync` alle 15 s, Ponys, Module - das reicht normal nicht. Es muss einen **Ausreisser**
+   geben (Verdacht: ein Stoss nach einem Ruckler, mehrere Modul-Nachrichten je Bau-Schritt, oder eine
+   Schleife je Bild). **Der Hub muss beim Trennen protokollieren, WELCHE Nachrichtenarten den Eimer
+   geleert haben** (Zaehler je `t` im Fenster, bei Ueberschreitung ausgeben).
+2. **Der Hub trennt, statt zu drosseln.** Ein Spieler, der normal spielt, darf nicht aus dem Spiel fliegen.
+   Soll: Position (`pos`) ist billig und wird bei Ueberschreitung **verworfen** (neueste gewinnt), andere
+   Nachrichten werden kurz gepuffert; getrennt wird erst bei anhaltendem Missbrauch (z. B. > 60/s ueber
+   10 s) - und dann mit einer Meldung an den Client.
+3. **Der Client faellt nicht zurueck.** Verliert er den Hub, muss er **in den Einzelspieler-Modus
+   wechseln** (Kreaturen laufen lokal, Hiebe wirken lokal), eine Meldung zeigen ("Verbindung zum Hub
+   verloren - Einzelspieler. Neu verbinden mit …") und einen **Wiederverbindungsversuch** anbieten.
+   Heute bleibt er im `hub_mode` mit toter Leitung - die Welt steht.
+
+**Abnahme** `tools/hub_drop_check.gd/.py`:
+- **Nachweis des Ausreissers:** Werkzeug, das die je Sekunde gesendeten Nachrichtenarten mitschreibt
+  (`t` -> Anzahl), im Hub-Log beim Trennen ausgegeben; im Test ein Client, der kuenstlich 30 `pos`/s
+  schickt -> Log nennt `pos` als Verursacher.
+- **Drosseln statt trennen:** Client schickt 40 `pos`/s ueber 5 s -> **nicht** getrennt, Welt bleibt
+  spielbar; Client schickt 80/s ueber 10 s -> getrennt **mit** Meldung.
+- **Rueckfall:** Hub im Test abschalten -> nach <= 2 s laufen die Kreaturen lokal, ein Hieb trifft
+  (Lebenspunkte sinken), Meldung sichtbar; Hub wieder an -> Client verbindet sich zurueck (oder sagt es).
+- **Gegenprobe:** ohne den Rueckfall bleibt der Hieb wirkungslos (heutiges Verhalten) - der Test muss das
+  am Vorstand rot zeigen.
+
+**Tabus:** Limits nicht einfach erhoehen (T123 ist eine Schutzgrenze gegen einen einzelnen Spieler, der
+den Hub blockiert) - erst messen, was wirklich sendet; keine Aenderung an der Kreaturen-KI im Hub.
