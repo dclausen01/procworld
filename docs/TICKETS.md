@@ -28279,6 +28279,14 @@ Dennis (12.12.2026): "**Ich finde gerade Hoehlen … sehr wertvoll.**"
 - **Koop:** Hoehlen sind abgeleitet (Seed), Erz-Zustand je Hoehle **hub-autoritativ** (wie Kreaturen),
   damit zwei Spieler nicht doppelt abbauen.
 
+**Zerlegung (Entscheidung 14.12.2026, nach Rueckfrage von Claude):** T418 laeuft in drei Teilen, je
+ein Commit mit eigener Gegenprobe und eigener Abnahme:
+- **Teil A** Eingang, Gang, Dunkelheit, Fackelradius (unabhaengig).
+- **Teil B** Spitzhacke (neues Werkzeug, 2 Holz + 3 Stein, kein Stufen-System, Ausdauer wie beim
+  Faellen), Erzadern mit 3 Ernten, Hub-Zaehler, Koop-Zaehlung.
+- **Teil C** kleiner **Schmelzofen** (3 Erz + 1 Holz -> 1 Barren in 45 s). Erz ohne Verwendung waere
+  toter Inhalt; der grosse Schmiede-Teil mit Werkzeug- und Waffenaufwertung bleibt **T239**.
+
 **Abnahme** `tools/cave_check.gd`:
 - Eingang: **>= 1 je 6 km²** Felsflaeche, **0** in Sand/Gras/Wasser (200 Stichproben), aus 15 m
   sichtbar (**>= 300 dunkle Pixel** Unterschied zur Felswand).
