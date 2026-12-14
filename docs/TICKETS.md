@@ -29042,6 +29042,33 @@ dunklem Grund darunter.
 **Tabus:** keine Gelaendeeingriffe in bestehenden Welten (Regel T380/T417 gilt); keine Aenderung an
 Wasserstand, Abflussmenge oder Kaskaden; Optik der Seen nicht "glaetten", nur dicht machen.
 
+
+### T442 — Nachtrag (14.12.2026, Screenshot aus dem Gebirge): Wasser faellt aus dem Nichts
+
+Dennis: "**im Gebirge fangen manchmal Wasserfaelle im Nichts an**" — Bild: ein Wasserfall haengt von
+einer duennen dunklen Kante **im freien Himmel** herab, ringsum kein Fels, unten ein Becken.
+
+**Ursache (zu pruefen, Hinweis aus dem Code):** `lake_map.gd:225 _find_springs` waehlt eine Zelle nach
+`top` (Gelaendehoehe) und `drop` (Hohendifferenz 1-2 Zellen weiter) — **ohne** zu pruefen, ob an der
+Oberkante ueberhaupt Fels steht. Die Kante ist dort eine Zelle auf einer Bergflanke; der Fall wird vor
+dem Hang gezeichnet und steht frei.
+
+**Soll:**
+- Ein Fall (Seeueberlauf **und** Quelle **und** Kaskade) beginnt **nur an einer Kante, die traegt**:
+  auf **drei** der vier Seiten der Oberkante (links, rechts, hinten) steht Fels innerhalb **0,15 m** unter
+  der Wasserkante; vorn darf es fallen.
+- Wo das nicht gilt, gibt es **keinen** Fall (dann eben keine Quelle an dieser Stelle) - lieber weniger
+  Wasserfaelle als einer im Himmel.
+- Die Quelle bleibt erhalten: mindestens **1 je neuer Welt**, notfalls eine Zelle weiter innen suchen
+  (Kandidatenliste abarbeiten, nicht den ersten nehmen).
+
+**Abnahme (Teil der `water_fit_check`):**
+- **Traegt die Kante?** Fuer jeden Fall in 3 Seeds: an der Oberkante links/rechts/hinten
+  `gelaende >= wasserkante - 0,15 m` (3 von 3) - **0** Faelle ohne Auflage.
+- **Gegenprobe:** mit ausgeschalteter Regel mindestens 1 Fall ohne Auflage (sonst misst die Zeile nichts).
+- **Quellen bleiben:** >= 1 je neuer Welt, jeder gefundene Fall haengt an Fels (Bildprobe: keine
+  Wassersilhouette mit Himmel dahinter an der Oberkante).
+
 ## T443 — Hub trennt den Spieler mitten im Spiel, danach steht die Welt (14.12.2026)
 
 Dennis: "**Gegner stehen z. T. herum, sind aber nicht angreifbar** (jetzt gerade in der aktuell gestarteten
