@@ -381,19 +381,21 @@ func begin_work(id: int) -> float:
 	if inventory != null and inventory.is_full(kinds[id]):
 		inventory_full.emit(kinds[id])   # T91: Grund melden, keine Animation
 		return -1.0
+	if hand != null and not hand.can_harvest(kinds[id]):
+		return -1.0   # T444: falsches Werkzeug (Hinweis kommt ueber das Register)
 	var d := hand.harvest_time(kinds[id]) if hand != null else 0.0
 	_work = {"id": id, "left": d, "total": d}
 	if hand != null:
 		hand.swing()
 	return d
 
-## T61: Hieb auf den Erntepunkt unter dem Kreuz. Nur mit der Axt: Baum, Fels oder Busch in Aim.REACH werden in einem Hieb geerntet.
+## T61: Hieb auf den Erntepunkt unter dem Kreuz. Nur mit Axt (Holz, Faser) oder Spitzhacke (Stein, T444): Baum, Fels oder Busch in Aim.REACH werden in einem Hieb geerntet.
 ## Gibt die geerntete Knoten-ID oder -1 (kein Ziel / zu weit / keine Axt).
 func strike_harvest(origin: Vector3, dir: Vector3) -> int:
-	if hand == null or hand.current != &"axe":
+	if hand == null or (hand.current != &"axe" and hand.current != &"pickaxe"):
 		return -1
 	var g := aimed(origin, dir)
-	if g["id"] < 0:
+	if g["id"] < 0 or not hand.can_harvest(kinds[g["id"]]):   # T444: Axt nicht an den Stein, Spitzhacke nicht an Baum/Faser
 		return -1
 	if not _work.is_empty() and _work["id"] == g["id"]:
 		_work = {}
