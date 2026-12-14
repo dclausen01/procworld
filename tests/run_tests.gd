@@ -2700,7 +2700,18 @@ func _test_quest_end_to_end() -> void:
 	# (das Fundstueck schaltet seit T36 Rezepte frei, aber nur ueber ctx["funde"], siehe _test_fundstufe_*)
 	var locks_after := Recipes.list().map(func(r): return GameUi.is_locked(r, {"pos": Vector3.ZERO, "pieces": []}))
 	_expect(locks_after == locks_before, "T33 E2E: Sperrzustand durch Quest/Fundstueck veraendert")
-	_expect(Recipes.list().size() == 53, "T33 E2E: Rezeptzahl veraendert (%d)" % Recipes.list().size())   # T383: + 3 (Feld, Windmuehle, Backofen); T166: 31 + 5 Trophaeen-Module; T180: + 5 Steinteile; T187: Heimkehr-Stein; T190: + 6 (Steinmetz, Brunnenbauer); T353: Lagerfeuer, Topf
+	# Erwartung aus der QUELLE (data/recipes.gd, Block ALL), keine feste Zahl: Menge UND Anzahl der IDs muessen mit Recipes.ALL / list() uebereinstimmen.
+	# Untergrenze 53 (Stand vor T418 Teil C): kein Rezept darf still verschwinden; neue Rezepte schalten die Zeile nicht auf Dauerrot.
+	var src_ids := _recipe_ids_from_source()
+	var all_ids := []
+	for r: Dictionary in Recipes.ALL:
+		all_ids.append(str(r["id"]))
+	var src_sorted := src_ids.duplicate()
+	src_sorted.sort()
+	all_ids.sort()
+	_expect(src_ids.size() > 0 and src_sorted == all_ids, "T33 E2E: Rezepte in data/recipes.gd (%d) != Recipes.ALL (%d)" % [src_ids.size(), all_ids.size()])
+	_expect(Recipes.list().size() == Recipes.ALL.size() + Recipes.extra.size(), "T33 E2E: Recipes.list() falsch gebaut (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() >= 53, "T33 E2E: Rezept verschwunden (%d, Untergrenze 53)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
 
@@ -4390,6 +4401,21 @@ func _text_of(ui: GameUi, node_name: String) -> String:
 	var n := ui._panel.find_child(node_name, true, false)
 	return (n as Label).text if n is Label else "<fehlt: %s>" % node_name
 
+## IDs der Rezepte im Block `const ALL` von data/recipes.gd (Zeilen mit zwei Tabs Einrueckung: `\t\t"id": &"name"`), direkt aus der Quelldatei.
+func _recipe_ids_from_source() -> Array:
+	var ids := []
+	var f := FileAccess.open("res://data/recipes.gd", FileAccess.READ)
+	if f == null:
+		return ids
+	var txt := f.get_as_text()
+	var a := txt.find("const ALL := [")
+	var b := txt.find("static var extra", a)
+	var re := RegEx.new()
+	re.compile("(?m)^\\t\\t\"id\": &\"(\\w+)\"")
+	for m in re.search_all(txt.substr(a, b - a)):
+		ids.append(m.get_string(1))
+	return ids
+
 func _row_names(ui: GameUi, stage: int) -> Array:
 	var col := ui._rows_box.find_child("Stage_%d" % stage, false, false)
 	var out := []
@@ -4456,7 +4482,7 @@ func _test_techtree_input() -> void:
 		last_x = order_key
 	# --- Mitgliedschaft der Rezepte je Stufe (Knotennamen)
 	_expect(_row_names(ui, 0) == ["Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench", "Row_campfire"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))   # T353: Lagerfeuer von Anfang an; T373: der Topf ist kein Bauteil mehr (getragenes Gut)
-	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair", "Row_beehive", "Row_candle", "Row_window", "Row_ceiling", "Row_ceiling_hole"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))
+	_expect(_row_names(ui, 1) == ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair", "Row_beehive", "Row_candle", "Row_window", "Row_ceiling", "Row_ceiling_hole", "Row_smelter"], "T37: Stufe 1: %s" % str(_row_names(ui, 1)))
 	_expect(_row_names(ui, 2) == ["Row_towerwall", "Row_slateroof", "Row_slateridge", "Row_stonepost", "Row_crenel", "Row_archwindow", "Row_stonestep", "Row_glider"] and _row_names(ui, 3) == ["Row_timberwall", "Row_slantwall"], "T37: Stufe 2/3: %s / %s" % [str(_row_names(ui, 2)), str(_row_names(ui, 3))])
 	# --- Grundtexte ueber Knotennamen (nicht ueber Pixel)
 	_expect(_text_of(ui, "Reason_floor") == "Baubar" and _text_of(ui, "Reason_workbench") == "Baubar", "T37: Stufe-0-Karten: '%s'" % _text_of(ui, "Reason_floor"))
