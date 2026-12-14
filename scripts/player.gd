@@ -60,6 +60,7 @@ var _ladder_note_last := ""
 var bow: Object               ## T216: Bogen (world.gd), gespannt = kein Einsteigen
 
 var terrain: HeightField
+var caves: CaveWorld   ## T418: Hoehlen (Innenraum ersetzt das Gelaende, solange man drin ist)
 var camera: Camera3D
 var yaw := 0.0
 var pitch := 0.0
@@ -452,6 +453,7 @@ func _step_pony(delta: float, move: Vector2) -> void:
 	_push_out_of_trees()
 	_push_out_of_pieces()
 	_push_out_of_ruins()
+	_push_out_of_caves()
 	position.y = _ground(position.x, position.z)
 	on_ground = true
 	velocity = Vector3.ZERO
@@ -565,6 +567,8 @@ var leash   ## T432: Fishing (untypisiert), von der Welt gesetzt; haelt den Spie
 func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	if _fall_top == -INF or (_fall_last != Vector3.INF and position.distance_to(_fall_last) > FALL_TELEPORT_M):
 		_fall_top = position.y
+	if caves != null:
+		caves.tick(position)
 	var air_before := _fall_free() and not on_ground and not swimming
 	var y_before := position.y
 	# T400: nur zu Fuss und schwimmend wird gerannt; im Sattel, Boot, Flug und im Sitzen ruht man.
@@ -700,6 +704,7 @@ func _step_move(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	_push_out_of_trees()
 	_push_out_of_pieces()
 	_push_out_of_ruins()
+	_push_out_of_caves()
 	var y_before := position.y
 	position.y += velocity.y * delta
 	# Boden = Höhenkarte: nie darunter, Aufprall nullt die Fallgeschwindigkeit.
@@ -723,6 +728,11 @@ func _step_move(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 					_stair_lag = position.y - floor_y
 	if position.y < floor_y:
 		position.y = floor_y
+	if caves != null and caves.inside:   # T418: Decke des Gangs
+		var ceil_y := caves.ceiling_at(position.x, position.z) - 0.1 - eye_height
+		if position.y > ceil_y and ceil_y > floor_y:
+			position.y = ceil_y
+			velocity.y = minf(velocity.y, 0.0)
 	if on_ground and velocity.y < 0.0:
 		velocity.y = 0.0
 	rotation.y = yaw
@@ -841,6 +851,8 @@ func _gait_factor(delta: float, move: Vector2, sprint: bool) -> float:
 
 ## Standhöhe: Gelände oder (höher) ein selbstgebauter Boden in Steighöhe.
 func _ground(x: float, z: float) -> float:
+	if caves != null and caves.inside:
+		return caves.floor_at(x, z)   # T418: im Gang gilt der Gangboden, das Gelaende liegt darueber
 	var t := maxf(terrain.height_at(x, z), terrain.ice_at(x, z))   # T175: Eis traegt
 	if builder == null:
 		return t
@@ -861,6 +873,17 @@ func _push_out_of_pieces() -> void:
 		return
 	position.x = q.x
 	position.z = q.y
+
+## T418: Hoehle: Zustand drinnen/draussen nachfuehren, im Gang an die Waende begrenzen.
+func _push_out_of_caves() -> void:
+	if caves == null or caves.caves.is_empty():
+		return
+	var q := caves.resolve(position)
+	position.x = q.x
+	position.z = q.z
+
+func _surf(x: float, z: float) -> float:
+	return caves.floor_at(x, z) if caves != null and caves.inside else terrain.height_at(x, z)
 
 func _push_out_of_ruins() -> void:
 	if ruins == null or ruins.sites.is_empty():
@@ -888,8 +911,8 @@ func _move_horizontal(d: Vector2) -> void:
 			continue
 		var nx := position.x + cand.x
 		var nz := position.z + cand.y
-		var on_floor := builder != null and builder.surface_at(nx, nz, position.y + STEP_UP) >= terrain.height_at(nx, nz)
-		var rise := terrain.height_at(nx, nz) - position.y
+		var on_floor := builder != null and builder.surface_at(nx, nz, position.y + STEP_UP) >= _surf(nx, nz)
+		var rise := _surf(nx, nz) - position.y
 		if on_floor or rise <= MAX_SLOPE * len + 0.001:
 			position.x = nx
 			position.z = nz

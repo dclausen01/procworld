@@ -284,6 +284,7 @@ func _spawn_player() -> void:
 	hand.notice.connect(_toast)
 	builder.gathering = gathering
 	player.ruins = ruins
+	_make_caves()   # T418
 	pois.player = player
 	_make_wildlife()
 	_make_wildgrain()   # T407
@@ -538,6 +539,11 @@ func segment_unload() -> void:
 		if n != null and is_instance_valid(n):
 			remove_child(n)
 			n.free()
+	if caves != null and is_instance_valid(caves):
+		player.caves = null
+		remove_child(caves)
+		caves.free()
+	caves = null   # T418
 	smoke = null
 	water_materials.erase(_lake_mat)
 	_lake_mat = null
@@ -664,6 +670,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	player.terrain = terrain
 	player.vegetation = vegetation
 	player.ruins = ruins
+	_make_caves()   # T418
 	builder.terrain = terrain
 	gathering.setup(vegetation, inventory)
 	vegetation.follow = player
@@ -1334,7 +1341,7 @@ func _process(delta: float) -> void:
 	if builder != null and time_of_day != null:
 		builder.set_daylight(time_of_day.daylight())
 		if hand != null:
-			hand.set_daylight(time_of_day.daylight())
+			hand.set_daylight(0.0 if caves != null and caves.inside else time_of_day.daylight())   # T418: im Gang ist es immer dunkel, Fackel und Laterne brennen
 		if creatures != null:
 			creatures.night = 1.0 - smoothstep(0.05, 0.55, time_of_day.daylight())
 		if pois != null:
@@ -1563,6 +1570,7 @@ var crosshair: Crosshair
 var wildlife: Wildlife
 var hand: HandTool
 var clothing: Clothing   ## T411
+var caves: CaveWorld     ## T418: Hoehlen dieser Insel
 var vitals: Vitals
 var hit_fb: HitFeedback
 var creatures: Creatures
@@ -1721,6 +1729,16 @@ func _hub_cli(cli: PackedStringArray, hi: int) -> bool:
 func _cli_val(cli: PackedStringArray, key: String, fallback: String) -> String:
 	var i := cli.find(key)
 	return cli[i + 1] if i >= 0 and cli.size() > i + 1 else fallback
+
+## T418: Hoehlen der Insel ableiten und bauen (Hoehenkarte bleibt unberuehrt); Sonne und Mond lassen den Innenraum aus.
+func _make_caves() -> void:
+	if caves != null and is_instance_valid(caves):
+		remove_child(caves)
+		caves.free()
+	caves = CaveWorld.new()
+	add_child(caves)
+	caves.setup(terrain, Caves.derive(terrain), sun, moon)
+	player.caves = caves
 
 ## Nach dem Bau der Welt: Figuren, Chat, Statusanzeige, Hub-Nachrichten, Bau-Haken.
 func _setup_mp() -> void:
