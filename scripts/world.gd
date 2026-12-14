@@ -1837,6 +1837,7 @@ func _setup_mp() -> void:
 	creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": creatures.hub_of(i), "dmg": dmg}))   # T133
 	creatures.roster_lost.connect(_on_roster_lost)   # T242
 	hub.online_changed.connect(_on_hub_online)
+	hub.rejected.connect(func(reason: String): _toast("Verbindung zum Hub verloren: %s - Einzelspieler, verbinde neu ..." % reason, true))   # T443
 	builder.journaling = true
 	_journal_load()
 	_local_only_load()   # T408
@@ -1905,7 +1906,7 @@ func _on_hub_online(on: bool) -> void:
 	_net_label.text = "Hub: online (%d Spieler)" % (remote.figures.size() + 1) if on else "Hub: offline"
 	_net_label.modulate = Color(0.7, 1, 0.7) if on else Color(1, 0.6, 0.5)
 	if not on:
-		_toast("Hub offline - lokal weiterspielen, Bauen wirkt nur hier")
+		_toast("Hub offline - Einzelspieler, Kreaturen laufen lokal (Bauen wirkt nur hier); verbinde neu ...")
 
 func _on_hub_welcomed(d: Dictionary, again: bool) -> void:
 	_hub_welcome = d
