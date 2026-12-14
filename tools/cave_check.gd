@@ -328,22 +328,45 @@ func _initialize() -> void:
 		var c0: Vector2 = cw.call("_xz", m, t, 0.0)
 		var edge := [0.0, 0.0]
 		for sgn in [-1, 1]:
-			var lat := 0.0
-			while lat < 6.0:
-				var q: Vector2 = cw.call("_xz", m, t, lat * sgn)
+			var lo := 0.0   # noch nicht verschoben
+			var hi := 6.0   # sicher verschoben
+			for it in 24:   # Halbierung: Kante auf < 1e-6 m genau (vorher 0,02-m-Schritte: bis zu 4 cm Ueberschuss je Seite)
+				var mid := (lo + hi) * 0.5
+				var q: Vector2 = cw.call("_xz", m, t, mid * sgn)
 				var r: Vector3 = cw.resolve(Vector3(q.x, mouth.y, q.y))
-				if Vector2(r.x, r.z).distance_to(q) > 0.01:
-					break
-				lat += 0.02
-			edge[0 if sgn < 0 else 1] = lat
+				if Vector2(r.x, r.z).distance_to(q) > 1e-4:
+					hi = mid
+				else:
+					lo = mid
+			edge[0 if sgn < 0 else 1] = lo
 		var width: float = edge[0] + edge[1] + 2.0 * float(cw.R)
 		var hgt: float = cw.ceiling_at(c0.x, c0.y) - cw.floor_at(c0.x, c0.y)
-		rows.append("t%.0f %.2f x %.2f" % [t, width, hgt])
-		if width < 2.45 or width > 4.05:
+		rows.append("t%.0f %.3f x %.3f (Ableitung %.3f)" % [t, width, hgt, float(m["w"])])
+		if absf(width - float(m["w"])) > 0.002 or width < 2.5 - 0.002 or width > 4.0 + 0.002:   # Toleranz 2 mm (Halbierung), Kollision = Ableitung = Ticket 2,5-4,0
 			wid_bad += 1
-		if hgt < 2.2 or hgt > 3.05:
+		if hgt < 2.2 or hgt > 3.0:
 			hei_bad += 1
 	check("5 Messstellen: Breite 2,5-4 m und Hoehe 2,2-3 m (Kollision)", wid_bad == 0 and hei_bad == 0, "; ".join(rows))
+	# Gegenprobe der Messung: eine um 4 cm zu breite Kollision (4,02 m statt 4,0) muss die Zeile rot machen
+	var w_keep: float = m["w"]
+	m["w"] = 4.02
+	var tq: float = 8.0
+	var e2 := [0.0, 0.0]
+	for sgn in [-1, 1]:
+		var lo := 0.0
+		var hi := 6.0
+		for it in 24:
+			var mid := (lo + hi) * 0.5
+			var q2: Vector2 = cw.call("_xz", m, tq, mid * sgn)
+			var r2: Vector3 = cw.resolve(Vector3(q2.x, mouth.y, q2.y))
+			if Vector2(r2.x, r2.z).distance_to(q2) > 1e-4:
+				hi = mid
+			else:
+				lo = mid
+		e2[0 if sgn < 0 else 1] = lo
+	var wide: float = e2[0] + e2[1] + 2.0 * float(cw.R)
+	m["w"] = w_keep
+	check("Gegenprobe der Messung: Kollision auf 4,02 m gestellt -> gemessen > 4,0 (Zeile wuerde rot)", wide > 4.0 + 0.002, "%.3f m" % wide)
 	cw.leave()
 
 	# Dunkelheit: 5 m hinter der Tuer, ohne und mit Fackel
