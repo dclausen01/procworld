@@ -28,7 +28,7 @@ const TOOLS := {
 }
 const ORDER: Array[StringName] = [&"axe", &"torch", &"bow", &"fishnet", &"pickaxe"]
 const PANEL_ORDER: Array[StringName] = [&"axe", &"bow", &"pickaxe", &"fishnet", &"shield", &"lantern", &"climbing"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
-const DAMAGE := {&"axe": 2, &"torch": 1}   ## T61: Schaden je Hieb (Kreatur: 6 Trefferpunkte)
+const DAMAGE := {&"axe": 2, &"torch": 1, &"pickaxe": 2}   ## T61: Schaden je Hieb (Kreatur: 6 Trefferpunkte); T441: die Spitzhacke schlaegt wie die Axt (keine Aufruestung)
 const SWING_S := 0.4                 ## Dauer eines Hiebs
 const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5, &"bow": 0.3, &"fishnet": 0.3, &"pickaxe": 1.1}   ## groesster Ausschlag (rad) um die Querachse
 const MINE_S := 0.9                  ## T418: ein Hieb an der Erzader (wie die Steinernte mit der Axt)
@@ -464,13 +464,14 @@ func _build_models() -> void:
 		_box(netm, Vector3(0.0, 0.17 + 0.035 * k, 0.0), Vector3(0.30 - 0.03 * k, 0.04, 0.26 - 0.03 * k), Color(0.45, 0.78, 0.80).darkened(0.08 * k))
 	_pivot.add_child(netm)
 	_models[&"fishnet"] = netm
-	# T418: Spitzhacke: Holzstiel, quer eine Eisenspitze (beidseitig) mit Hammerseite
+	# T418: Spitzhacke: Holzstiel, quer eine Eisenspitze (beidseitig) mit Hammerseite. T441: der Kopf liegt wie bei der Axt in Hiebrichtung (-Z), nicht quer (X):
+	# Laengsachse nach vorn/hinten, die beiden Spitzen bei z = -0,21 / +0,21.
 	var pick := Node3D.new()
 	pick.name = "PickModel"
 	_box(pick, Vector3(0, -0.02, 0), Vector3(0.05, 0.54, 0.05), Color(0.50, 0.34, 0.18))
-	_box(pick, Vector3(0, 0.26, 0), Vector3(0.40, 0.06, 0.07), Color(0.62, 0.64, 0.68))
-	_box(pick, Vector3(0.21, 0.24, 0), Vector3(0.07, 0.06, 0.05), Color(0.72, 0.74, 0.78))
-	_box(pick, Vector3(-0.21, 0.24, 0), Vector3(0.07, 0.06, 0.05), Color(0.72, 0.74, 0.78))
+	_box(pick, Vector3(0, 0.26, 0), Vector3(0.07, 0.06, 0.40), Color(0.62, 0.64, 0.68))
+	_box(pick, Vector3(0, 0.24, -0.21), Vector3(0.05, 0.06, 0.07), Color(0.72, 0.74, 0.78))
+	_box(pick, Vector3(0, 0.24, 0.21), Vector3(0.05, 0.06, 0.07), Color(0.72, 0.74, 0.78))
 	_pivot.add_child(pick)
 	_models[&"pickaxe"] = pick
 	var bowm := Node3D.new()
