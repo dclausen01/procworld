@@ -1320,7 +1320,7 @@ func _input(event: InputEvent) -> void:
 	elif k >= KEY_1 and k <= KEY_9:
 		choose_slot(k - KEY_1)
 		get_viewport().set_input_as_handled()
-	elif k == KEY_V and builder != null and not panel_open:
+	elif k == KEY_V and not event.shift_pressed and builder != null and not panel_open:   # T440: Shift+V gehoert der Minikarte (world.gd)
 		set_list_hidden(not list_hidden)
 		if list_hidden and not builder.active:
 			flash("Bauleiste aus - V holt sie zurueck")
