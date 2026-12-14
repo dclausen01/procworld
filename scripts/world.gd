@@ -1831,6 +1831,7 @@ func _setup_mp() -> void:
 	world_vote = WorldVote.new()
 	add_child(world_vote)
 	world_vote.answered.connect(func(vid, yes): hub.send({"t": "world_answer", "vid": vid, "yes": yes}))
+	_make_trade()   # T420
 	hub.message.connect(_on_hub_message)
 	hub.welcomed.connect(_on_hub_welcomed)
 	creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": creatures.hub_of(i), "dmg": dmg}))   # T133
@@ -1872,9 +1873,26 @@ func _lv_tame_send(key: String, k: StringName, pos: Vector3, pen: String) -> voi
 	hub.send({"t": "lv_tame", "key": key, "k": str(k), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "pen": pen})
 
 var world_vote: WorldVote
+var trade: Trade
+
+## T420: Handelsfenster (nur mit Hub): H am Mitspieler fragt an, der Hub vermittelt, das Pfand bleibt lokal.
+func _make_trade() -> void:
+	if trade != null and is_instance_valid(trade):
+		return
+	trade = Trade.new()
+	trade.inventory = inventory
+	trade.remote = remote
+	trade.player = player
+	trade.my_id = hub.my_id
+	trade.send_msg.connect(func(m): hub.send(m))
+	trade.notice.connect(_toast)
+	add_child(trade)
+	interact.add_provider(trade.offers_for_hud)
 
 func _on_hub_online(on: bool) -> void:
 	debug_panel.net_request = (func(req: Dictionary): hub.send({"t": "world_request"}.merged(req))) if on else Callable()   # T146
+	if not on and trade != null and is_instance_valid(trade):
+		trade.abort_local("Verbindung zum Hub verloren - Tausch abgebrochen")   # T420: Pfand zurueck
 	builder.net_active = on
 	if not on and builder != null:
 		builder.cancel_move()   # T141: Verbindungsabbruch beim Tragen: das Modul steht am alten Platz
@@ -2445,6 +2463,10 @@ func _on_hub_message(d: Dictionary) -> void:
 		"ore":   # T418: Antwort auf ore_mine (Ernte gebucht oder abgelehnt)
 			if ore != null:
 				ore.on_hub_ore(d)
+		"trade_ask", "trade_wait", "trade_open", "trade_state", "trade_nak", "trade_done", "trade_end":   # T420
+			if trade != null:
+				trade.my_id = hub.my_id
+				trade.on_message(d)
 		"lv_tamed":
 			if livestock != null: livestock.on_hub_tamed(d)
 		"lv_collected":
