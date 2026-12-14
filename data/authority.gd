@@ -11,7 +11,7 @@ const HUB_ONLY: Array[StringName] = [&"module", &"creature", &"pony", &"harvest_
 ## Der Client entscheidet allein, nichts davon geht ins Netz.
 const CLIENT_ONLY: Array[StringName] = [&"poi", &"place", &"find", &"camera", &"animation", &"particles", &"audio", &"water_foam", &"daylight", &"bird_flight", &"grass_wind", &"hud"]
 ## Noch nicht gebaut (T418/T419/T420): die Regel gilt trotzdem ab dem ersten Tag.
-const PLANNED: Array[StringName] = [&"tame_animal", &"trade"]   # T418 Teil B: ore ist gebaut (kind_ore.gd, Hub: ore_mine)
+const PLANNED: Array[StringName] = [&"trade"]   # T419: tame_animal ist gebaut (kind_tame_animal.gd)   # T418 Teil B: ore ist gebaut (kind_ore.gd, Hub: ore_mine)
 
 static var _runtime := {}     ## Testarten, die zur Laufzeit angemeldet werden: kind -> &"hub" | &"client"
 static var violations := {}   ## kind -> Zahl abgewiesener Schreibzugriffe

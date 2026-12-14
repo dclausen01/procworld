@@ -287,6 +287,7 @@ func _spawn_player() -> void:
 	_make_caves()   # T418
 	pois.player = player
 	_make_wildlife()
+	_make_livestock()   # T419
 	_make_wildgrain()   # T407
 	_make_ponies()
 	bow = Bow.new()   # T152: Bogen (Spannen, Flug, Treffer, liegende Pfeile)
@@ -444,6 +445,24 @@ func _make_wildlife() -> void:
 	else:
 		wildlife.generate(seg_seed)
 
+## T419: Nutztiere dieses Segments (wilde aus dem Seed, gezaehmte aus dem Register).
+func _make_livestock() -> void:
+	livestock = Livestock.new()
+	livestock.terrain = terrain
+	livestock.builder = builder
+	livestock.player = player
+	livestock.objects = objects
+	livestock.inventory = inventory
+	livestock.tod = time_of_day
+	livestock.weather = weather
+	livestock.seg = segments.cur_key() if segments != null else "0_0"
+	livestock.isle = terrain.config.island_type if terrain.config != null else &"heimat"
+	livestock.seed_value = seg_seed
+	livestock.notice.connect(_toast)
+	add_child(livestock)
+	livestock.load_tamed()
+	livestock.refresh(player.position)
+
 func _make_ponies() -> void:
 	ponies = Ponies.new()   # T130: Pony-Herden
 	ponies.name = "Ponies"
@@ -543,6 +562,10 @@ func segment_unload() -> void:
 		remove_child(ore)
 		ore.free()
 	ore = null   # T418
+	if livestock != null and is_instance_valid(livestock):
+		remove_child(livestock)
+		livestock.free()
+	livestock = null   # T419
 	if caves != null and is_instance_valid(caves):
 		player.caves = null
 		remove_child(caves)
@@ -698,6 +721,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 		_make_creatures()
 	_lap("kreaturen")
 	_make_wildlife()
+	_make_livestock()   # T419
 	_make_wildgrain()   # T407
 	_lap("wildtiere")
 	_make_ponies()
@@ -1176,6 +1200,7 @@ func _setup_summit() -> void:
 		interact.add_provider(f)
 	interact.add_provider(func(): return wildgrain.offers() if wildgrain != null else [])   # T407
 	interact.add_provider(func(): return ore.offers() if ore != null else [])   # T418 Teil B
+	interact.add_provider(func(): return livestock.offers() if livestock != null else [])   # T419
 	interact.add_info(water_skin.sea_hint)   # T370: am Meer sagen, warum es hier kein Wasser gibt
 	for n in [pony_interact, boats, glider, loot, pois, summit, windstone, waystone, water_skin, gathering, builder]:
 		n.mediated = true   # ihre eigene E-Behandlung schweigt, E vergibt nur noch der Vermittler
@@ -1579,6 +1604,7 @@ var hand: HandTool
 var clothing: Clothing   ## T411
 var caves: CaveWorld     ## T418: Hoehlen dieser Insel
 var ore: Ore             ## T418 Teil B: Erzadern
+var livestock: Livestock ## T419: Nutztiere (Huhn, Ziege, Schaf)
 var vitals: Vitals
 var hit_fb: HitFeedback
 var creatures: Creatures

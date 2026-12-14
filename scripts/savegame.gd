@@ -48,9 +48,9 @@ static func record_of(p: Dictionary, seg_default: String) -> Dictionary:
 		sp["stew"] = int(p["stew"])   # T353: Eintopf im Topf (allein; am Hub haelt ihn der Besitzer lokal)
 	if p.has("grow"):
 		sp["grow"] = snappedf(float(p["grow"]), 0.01)   # T383: Wachstum des Felds in Spielstunden (-1 = leer)
-	for k in ["in", "out"]:
+	for k in ["in", "out", "korn"]:
 		if int(p.get(k, 0)) > 0:
-			sp[k] = int(p[k])   # T383: wartendes und fertiges Gut in Muehle/Ofen
+			sp[k] = int(p[k])   # T383: wartendes und fertiges Gut in Muehle/Ofen; T419: Korn im Trog
 	if float(p.get("work", 0.0)) > 0.0:
 		sp["work"] = snappedf(float(p["work"]), 0.1)
 	return sp
@@ -305,7 +305,7 @@ static func pieces_of(arr: Array) -> Array[Dictionary]:
 			np["stew"] = int(p["stew"])   # T353
 		if p.has("grow"):
 			np["grow"] = float(p["grow"])   # T383
-		for k in ["in", "out"]:
+		for k in ["in", "out", "korn"]:
 			if p.has(k):
 				np[k] = int(p[k])
 		if p.has("work"):

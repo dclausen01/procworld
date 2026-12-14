@@ -591,6 +591,30 @@ const ALL := [
 			{"c": Vector3(0, 0.45, 0.5), "s": Vector3(0.4, 0.34, 0.04), "color": Color(0.95, 0.42, 0.10)},
 		],
 	},
+	{
+		# T419: Zaun, 2 m lang (Pfosten und Latten enden 5 cm vor dem Rand: Nachbarn und Ecken stossen an, ohne sich zu ueberlappen), 1,1 m hoch (Pfosten + zwei Querlatten). Mehrere Zaeune im 0,5-m-Raster ergeben ein Gehege (Pens); eine Luecke bleibt als Tor.
+		"id": &"fence", "name": "Zaun", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wood": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.55, 0.38, 0.20),
+		"boxes": [
+			{"c": Vector3(-0.9, 0.55, 0), "s": Vector3(0.1, 1.1, 0.1)},
+			{"c": Vector3(0, 0.55, 0), "s": Vector3(0.1, 1.1, 0.1)},
+			{"c": Vector3(0.9, 0.55, 0), "s": Vector3(0.1, 1.1, 0.1)},
+			{"c": Vector3(0, 0.4, 0), "s": Vector3(1.9, 0.1, 0.06), "color": Color(0.62, 0.44, 0.24)},
+			{"c": Vector3(0, 0.85, 0), "s": Vector3(1.9, 0.1, 0.06), "color": Color(0.62, 0.44, 0.24)},
+		],
+	},
+	{
+		# T419: Futtertrog: Holzkasten mit Mulde. E mit Korn fuellt ihn (hoechstens LivestockTable.TROUGH_CAP); die Tiere im Gehege fressen daraus.
+		"id": &"trough", "name": "Trog", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wood": 2}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.34, 0.18),
+		"boxes": [
+			{"c": Vector3(-0.55, 0.15, 0), "s": Vector3(0.1, 0.3, 0.5)},
+			{"c": Vector3(0.55, 0.15, 0), "s": Vector3(0.1, 0.3, 0.5)},
+			{"c": Vector3(0, 0.15, -0.2), "s": Vector3(1.2, 0.3, 0.1)},
+			{"c": Vector3(0, 0.15, 0.2), "s": Vector3(1.2, 0.3, 0.1)},
+			{"c": Vector3(0, 0.04, 0), "s": Vector3(1.1, 0.08, 0.4), "color": Color(0.40, 0.27, 0.14)},
+		],
+	},
 ]
 
 ## Zusätzliche Rezepte zur Laufzeit (Tech-Tree, Mods, Tests): kommen in dieselbe
