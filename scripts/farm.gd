@@ -5,13 +5,17 @@ extends Node
 ## und wandert mit in den Spielstand. Korn, Mehl, Brot und Saatgut sind Gueter im Gepaeck. Alles laeuft lokal.
 ##   Feld     E mit Saatgut saet; nach GROW_H Spielstunden reif (im Winter kein Wachstum, keine Ernte); E erntet 3-5 Korn.
 ##   Muehle   E legt alles Korn ein und nimmt fertiges Mehl; je Korn MILL_S s, nur bei Wind (Windmuehle) bzw. fliessendem Wasser (Wassermuehle).
+##   Schmelzofen (T418 Teil C) E legt je 3 Eisenerz + 1 Holz ein und nimmt Eisenbarren; je Barren SMELT_S s, hoechstens SMELT_CAP im Ofen (eingelegt + fertig); kein Feuer noetig (das Holz ist der Brennstoff).
 ##   Backofen E legt Mehl 2 + Wasser 1 je Schub ein und nimmt Brot; je Schub BAKE_S s, nur mit brennendem Feuer in FIRE_R m.
-const KINDS := {&"field": &"field", &"windmill": &"wind", &"watermill": &"water", &"bakeoven": &"oven"}
+const KINDS := {&"field": &"field", &"windmill": &"wind", &"watermill": &"water", &"bakeoven": &"oven", &"smelter": &"smelt"}
 const GROW_H := 48.0          ## 2 Spieltage
 const YIELD_MIN := 3
 const YIELD_MAX := 5
 const MILL_S := 20.0
 const BAKE_S := 30.0
+const SMELT_S := 45.0
+const SMELT_CAP := 5
+const SMELT_ORE := 3
 const WIND_MIN := 0.45
 const FIRE_R := 3.0
 const REACH := 2.8
@@ -117,12 +121,12 @@ func advance(dt: float, hours: float) -> void:
 			continue
 		if int(pc.get("in", 0)) <= 0 or stopped(pc) != "":
 			continue
-		var each := BAKE_S if kind == &"oven" else MILL_S
+		var each := SMELT_S if kind == &"smelt" else (BAKE_S if kind == &"oven" else MILL_S)
 		var work := float(pc.get("work", 0.0)) + dt
 		while work >= each - 0.0001 and int(pc.get("in", 0)) > 0:
 			work -= each
 			pc["in"] = int(pc["in"]) - 1
-			pc["out"] = int(pc.get("out", 0)) + (2 if kind == &"oven" else 1)
+			pc["out"] = int(pc.get("out", 0)) + (2 if kind == &"oven" else 1)   # Schmelzofen: 1 Barren je Schub
 		pc["work"] = maxf(work, 0.0) if int(pc["in"]) > 0 else 0.0
 
 func _process(delta: float) -> void:
@@ -157,8 +161,8 @@ func hint(pc: Dictionary) -> String:
 		if g < GROW_H:
 			return "Korn waechst (%d %%)" % int(100.0 * g / GROW_H)
 		return "Korn ernten"
-	var what := "Backofen" if kind == &"oven" else "Muehle"
-	var thing := "Brot" if kind == &"oven" else "Mehl"
+	var what := "Schmelzofen" if kind == &"smelt" else ("Backofen" if kind == &"oven" else "Muehle")
+	var thing := "Barren" if kind == &"smelt" else ("Brot" if kind == &"oven" else "Mehl")
 	var t := "%s: %d %s fertig, %d wartet" % [what, int(pc.get("out", 0)), thing, int(pc.get("in", 0))]
 	var why := stopped(pc)
 	return t if why == "" else "%s - %s" % [t, why]
@@ -187,14 +191,24 @@ func use(uid: int) -> String:
 		pc["grow"] = -1.0
 		refresh_crops()
 		return _say("+%d Korn" % n)
-	var thing: StringName = &"bread" if kind == &"oven" else &"flour"
+	var thing: StringName = &"barren" if kind == &"smelt" else (&"bread" if kind == &"oven" else &"flour")
 	var parts: Array[String] = []
 	var out := int(pc.get("out", 0))
 	if out > 0:
 		inventory.add(thing, out)
 		pc["out"] = 0
 		parts.append("+%d %s" % [out, GameUi.MAT_NAMES[thing]])
-	if kind == &"oven":
+	if kind == &"smelt":
+		var room := SMELT_CAP - int(pc.get("in", 0)) - int(pc.get("out", 0))
+		var sb := mini(mini(inventory.count(&"iron_ore") / SMELT_ORE, inventory.count(&"wood")), maxi(room, 0))
+		if sb > 0:
+			inventory.items[&"iron_ore"] = inventory.count(&"iron_ore") - SMELT_ORE * sb
+			inventory.items[&"wood"] = inventory.count(&"wood") - sb
+			pc["in"] = int(pc.get("in", 0)) + sb
+			parts.append("eingelegt: Eisenerz %d, Holz %d" % [SMELT_ORE * sb, sb])
+		elif room <= 0:
+			parts.append("Der Ofen ist voll (hoechstens %d)" % SMELT_CAP)
+	elif kind == &"oven":
 		var batches := mini(inventory.count(&"flour") / 2, inventory.count(&"water"))
 		if batches > 0:
 			inventory.items[&"flour"] = inventory.count(&"flour") - 2 * batches
@@ -212,6 +226,8 @@ func use(uid: int) -> String:
 	if parts.is_empty():
 		if int(pc.get("in", 0)) > 0:
 			return _say(hint(pc))
+		if kind == &"smelt":
+			return _say("Der Schmelzofen braucht 3 Eisenerz und 1 Holz")
 		return _say("Der Backofen braucht Mehl 2 und Wasser 1" if kind == &"oven" else "Die Muehle braucht Korn")
 	return _say(", ".join(parts))
 
@@ -236,7 +252,11 @@ func on_taken(pc: Dictionary) -> void:
 	if kind == &"" or kind == &"field" or inventory == null:
 		return
 	var waiting := int(pc.get("in", 0))
-	if kind == &"oven":
+	if kind == &"smelt":
+		inventory.add(&"iron_ore", SMELT_ORE * waiting)
+		inventory.add(&"wood", waiting)
+		inventory.add(&"barren", int(pc.get("out", 0)))
+	elif kind == &"oven":
 		inventory.add(&"flour", 2 * waiting)
 		inventory.add(&"water", waiting)
 		inventory.add(&"bread", int(pc.get("out", 0)))
