@@ -28975,3 +28975,70 @@ ausblenden**"
 
 **Tabus:** keine neue Taste ausser Shift+V belegen; keine Aenderung an der Kartenaufdeckung; nichts im
 Spielstand speichern.
+
+## T441 — Spitzhacke: falsch gedreht, soll auch zuschlagen (14.12.2026)
+
+Dennis: "**Die Spitzhacke schlaegt in die falsche Richtung, quer zur Achse, die Hacke muss um 90 Grad
+gedreht angezeigt werden**" und "**Spitzhacke sollte auch zum Angriff geeignet sein, wie Axt, aber ohne
+Aufruestung**".
+
+**Befund:** `scripts/hand_tool.gd:467` baut den Kopf als Box `Vector3(0.40, 0.06, 0.07)` - also
+**0,40 m in X** (links-rechts quer vor dem Gesicht), waehrend die Axt ihren Kopf nach vorn (-Z) legt.
+Der Hieb geht aber nach vorn. Sichtbar: die Hacke liegt quer.
+
+**Soll:**
+- Kopf **um 90 Grad gedreht**: Laengsachse nach **-Z** (vorn), also `Vector3(0.07, 0.06, 0.40)`; die
+  beiden Spitzen (jetzt bei x = +/-0,21) wandern nach z = -0,21 / +0,21. Stiel und Griff bleiben, wo sie
+  sind. Der Hieb schlaegt damit in Blickrichtung.
+- **Schaden 2 wie die Axt** (`DAMAGE` in `hand_tool.gd:31`, `{&"axe": 2, &"torch": 1}` um
+  `&"pickaxe": 2` ergaenzen) - eine Kreatur mit 6 Trefferpunkten braucht also 3 Treffer, wie mit der Axt.
+  Keine Aufruestung, keine Stufen, keine neue Regel.
+- Ausschlag beim Hieb bleibt `SWING_PEAK[&"pickaxe"] = 1.1`.
+
+**Abnahme** `tools/pickaxe_check.gd`:
+- **Bildprobe (Gegenprobe zur Drehung):** Ansicht von vorn, gleiche Pose, einmal Kopf quer (alter Stand)
+  und einmal laengs: die Silhouette der Hacke ist **schmaler in der Breite und laenger in die Tiefe** -
+  Breite der Eisenspitze <= 0,12 m, Laenge >= 0,35 m, gemessen als Pixelausdehnung in der Draufsicht.
+- **Hieb trifft:** Kreatur mit 6 Trefferpunkten, 3 Hiebe mit der Spitzhacke -> tot; **2 Hiebe** -> lebt
+  noch (Gegenprobe, dass der Schaden nicht hoeher ist).
+- Axt unveraendert: 3 Hiebe, gleiche Zahl, gleiches Bild.
+
+**Tabus:** keine neue Taste, kein neues Rezept, Axt-Optik nicht anfassen.
+
+
+## T442 — Wasser haengt ueber dem Gelaende, Felsen stehen im Fluss (14.12.2026)
+
+Dennis (mit zwei Screenshots): "**Die Zwischenseen ragen z.T. ueber den Untergrund hinaus**" und
+"**ausserdem ragen Felsen z.T. aus dem Wasser hinaus, obwohl sie eigentlich echt umflossen werden
+muessten**".
+
+**Befund (zu pruefen, nicht bewiesen):** Die Wasserflaeche eines Wasserfalls (Gischtring, `RING_UP` 0,05,
+Sohle aus `waterfalls.gd:113 support()`) und die Seeflaechen (`lake_map.gd:409 surface_arrays`, mit
+`_clip_below` beschnitten) liegen **auf einer Ebene**, die aus dem Gelaende abgeleitet ist. Am Hang kann
+diese Ebene auf der Talseite **ueber dem Gelaende** liegen - dann sieht man eine schwimmende Scheibe mit
+dunklem Grund darunter.
+
+**Soll:**
+- **Nichts schwimmt.** An **24 Punkten** rund um jede Wasserflaeche (Becken, See, Flussufer) liegt die
+  Wasser-Oberkante **hoechstens 0,10 m** ueber dem, was sie traegt (Gelaende bzw. Wasser darunter).
+  Wo das Gelaende hoeher ist, wird die Flaeche **nicht gezeichnet** (kein Wasser im Fels), nicht "drueber
+  gelegt".
+- **Felsen werden umflossen, nicht durchstochen:** kein Fels-/Geröll-Objekt steht **innerhalb** eines
+  Flussbettes oder einer Seeflaeche (Radius 0,5 m um den Objektmittelpunkt, Pruefung gegen die
+  Flusslinie und die Seezellen). Ausnahme: bewusst gesetzte Steine **im** Wasser duerfen stehen, aber
+  dann **mit** Wasserlinie (nasser Saum) und vollstaendig im Wasser - nicht halb im Band.
+- **Kein Z-Flackern** zwischen Wasser und Gelaende: Abstand Wasser zu Gelaende an der Uferlinie >= 0,02 m
+  oder sauber verdeckt.
+
+**Abnahme** `tools/water_fit_check.gd`:
+- Fuer 3 Seeds (1337, 42, 9001) und je 6 Wasserflaechen: an 24 Punkten im Abstand 0,5 m ausserhalb des
+  Randes `wasser_oberkante - traegt <= 0,10 m`; **Gegenprobe**: ohne die Korrektur mindestens ein Punkt
+  > 0,10 m (sonst misst die Pruefung nichts).
+- Fels-Objekte im Fluss/See: **0** Treffer in 6 Welten; **Gegenprobe**: mit ausgeschalteter Pruefung
+  mindestens 1 Treffer.
+- Bildprobe: von der Seite auf ein Becken am Hang: **keine** Wassersilhouette ohne Gelaende darunter
+  (Pixel unter der Wasserflaeche gehoert zu Gelaende oder Wasser, nicht zu Himmel/Hintergrund).
+
+**Tabus:** keine Gelaendeeingriffe in bestehenden Welten (Regel T380/T417 gilt); keine Aenderung an
+Wasserstand, Abflussmenge oder Kaskaden; Optik der Seen nicht "glaetten", nur dicht machen.
+
