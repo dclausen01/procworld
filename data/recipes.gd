@@ -580,6 +580,17 @@ const ALL := [
 			{"c": Vector3(0, 0.88, 0.5), "s": Vector3(0.5, 0.32, 0.04), "color": Color(0.12, 0.08, 0.06)},
 		],
 	},
+	{
+		# T418 Teil C: kleiner Schmelzofen: Steinschacht mit Glutloch und Esse. E legt je 3 Eisenerz + 1 Holz ein (Farm: Art "smelt"), 45 s je Barren, hoechstens 5 im Ofen.
+		"id": &"smelter", "name": "Schmelzofen", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"stone": 6, &"wood": 2, &"fiber": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.49, 0.48),
+		"boxes": [
+			{"c": Vector3(0, 0.55, 0), "s": Vector3(1.0, 1.1, 1.0)},
+			{"c": Vector3(0, 1.45, 0), "s": Vector3(0.5, 0.7, 0.5), "color": Color(0.40, 0.39, 0.38)},
+			{"c": Vector3(0, 1.85, 0), "s": Vector3(0.62, 0.1, 0.62), "color": Color(0.32, 0.31, 0.30)},
+			{"c": Vector3(0, 0.45, 0.5), "s": Vector3(0.4, 0.34, 0.04), "color": Color(0.95, 0.42, 0.10)},
+		],
+	},
 ]
 
 ## Zusätzliche Rezepte zur Laufzeit (Tech-Tree, Mods, Tests): kommen in dieselbe

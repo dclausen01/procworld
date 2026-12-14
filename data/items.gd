@@ -44,7 +44,7 @@ static func all() -> Dictionary:
 		_r(&"sulfur", "Schwefel", "Ernte: Vulkan"), _r(&"coal", "Kohle", "Ernte/Fund"), _r(&"gunpowder", "Schiesspulver", "Rezept: Schiesspulver mischen"),
 		_r(&"seed", "Saatgut", "Ernte: Wildkorn"), _r(&"grain", "Korn", "Ernte: Wildkorn, Feld"), _r(&"flour", "Mehl", "Muehle"),
 		_r(&"jerky", "Trockenfleisch", "Fund: Fischerhuette"), _r(&"salt", "Salz", "Fund: Fischerhuette"), _r(&"plank", "Bretter", "Fund: Wrack"), _r(&"rope", "Tau", "Rezept: Tau drehen"),
-		_r(&"fish", "Fisch", "Fang mit dem Fischernetz"), _r(&"iron_ore", "Eisenerz", "Ernte: Eisenader in Hoehlen (Spitzhacke)"), _r(&"crystal", "Kristall", "Ernte: Kristallader in Hoehlen (Spitzhacke)"), _r(&"arrow", "Pfeile", "Rezept: Pfeile (Bogen)"), _r(&"waystone_shard", "Heimstein-Splitter", "Fund"),
+		_r(&"fish", "Fisch", "Fang mit dem Fischernetz"), _r(&"barren", "Eisenbarren", "Ernte: Schmelzofen (3 Eisenerz + 1 Holz)"), _r(&"iron_ore", "Eisenerz", "Ernte: Eisenader in Hoehlen (Spitzhacke)"), _r(&"crystal", "Kristall", "Ernte: Kristallader in Hoehlen (Spitzhacke)"), _r(&"arrow", "Pfeile", "Rezept: Pfeile (Bogen)"), _r(&"waystone_shard", "Heimstein-Splitter", "Fund"),
 		# --- Verbrauch (Inventar, Stapel 10)
 		_v(&"water", "Wasser", "Wasserschlauch fuellen/trinken", "Quelle, See"), _v(&"stew", "Eintopf", "E essen", "Rezept: Eintopf (Feuer)"), _v(&"bread", "Brot", "E essen", "Backofen"),
 		_v(&"coconut", "Kokosnuss", "E essen", "Ernte: Palme"), _v(&"herbs", "Kraeuterbuendel", "E essen", "Fund: Einsiedler"),
