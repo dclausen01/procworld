@@ -33,7 +33,8 @@ const SWING_S := 0.4                 ## Dauer eines Hiebs
 const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5, &"bow": 0.3, &"fishnet": 0.3, &"pickaxe": 1.1}   ## groesster Ausschlag (rad) um die Querachse
 const MINE_S := 0.9                  ## T418: ein Hieb an der Erzader (wie die Steinernte mit der Axt)
 const HARVEST_BARE_S := 1.2          ## Ernten ohne Werkzeug (und mit der Fackel in der Hand)
-const HARVEST_AXE_S := {&"wood": 0.4, &"stone": 0.9, &"fiber": 0.6}   ## mit Axt je Art
+const HARVEST_AXE_S := {&"wood": 0.4, &"fiber": 0.6}   ## mit Axt je Art (T444: Stein nicht mehr - das ist die Spitzhacke)
+const HARVEST_PICK_S := {&"stone": 0.9}                 ## T444: mit der Spitzhacke (so schnell wie bisher die Axt am Stein)
 const TORCH_ENERGY := 1.4
 const LANTERN_ENERGY := 0.9      ## T72: schwaecher als die Fackel (1,4)
 const LANTERN_RANGE := 6.0       ## ... und kleinere Reichweite (Fackel 9 m)
@@ -205,7 +206,26 @@ func craft(id: StringName) -> bool:
 func harvest_time(kind: StringName) -> float:
 	if current == &"axe":
 		return HARVEST_AXE_S.get(kind, HARVEST_BARE_S)
+	if current == &"pickaxe":
+		return HARVEST_PICK_S.get(kind, HARVEST_BARE_S)
 	return HARVEST_BARE_S
+
+## T444: Geht diese Art mit dem Werkzeug in der Hand? Axt: Holz und Faser, kein Stein; Spitzhacke: nur Stein; leere Hand und Fackel: alles (1,2 s) - so bleibt der
+## Start moeglich (die Spitzhacke kostet 3 Stein und eine Werkbank).
+func can_harvest(kind: StringName) -> bool:
+	if current == &"axe":
+		return kind != &"stone"
+	if current == &"pickaxe":
+		return kind == &"stone"
+	return true
+
+## T444: Hinweis fuer das Interaktions-Register, wenn das Werkzeug in der Hand nicht passt ("" = passt).
+func wrong_tool_hint(kind: StringName) -> String:
+	if can_harvest(kind):
+		return ""
+	if kind == &"stone":
+		return "Stein - Spitzhacke in die Hand (Q)"
+	return "%s - Axt in die Hand (Q)" % ("Holz" if kind == &"wood" else "Faser")
 
 # ---------------------------------------------------------------- Hieb
 

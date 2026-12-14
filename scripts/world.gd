@@ -1203,6 +1203,7 @@ func _setup_summit() -> void:
 	interact.add_provider(func(): return wildgrain.offers() if wildgrain != null else [])   # T407
 	interact.add_provider(func(): return ore.offers() if ore != null else [])   # T418 Teil B
 	interact.add_provider(func(): return livestock.offers() if livestock != null else [])   # T419
+	interact.add_info(_tool_hint)   # T444
 	interact.add_info(water_skin.sea_hint)   # T370: am Meer sagen, warum es hier kein Wasser gibt
 	for n in [pony_interact, boats, glider, loot, pois, summit, windstone, waystone, water_skin, gathering, builder]:
 		n.mediated = true   # ihre eigene E-Behandlung schweigt, E vergibt nur noch der Vermittler
@@ -1232,6 +1233,8 @@ func _aim_offers() -> Array:
 			if gathering.blocked:
 				return []
 			var kind: StringName = gathering.kinds[id]
+			if gathering.hand != null and not gathering.hand.can_harvest(kind):
+				return near   # T444: falsches Werkzeug - kein Angebot, der Hinweis kommt aus _tool_hint (Register)
 			return near + [{"text": "Ernten (%s)" % GameUi.MAT_NAMES.get(kind, str(kind)), "key": &"e", "pos": p, "reach": Aim.REACH + 0.5, "target": "harvest%d" % id,
 				"act": func(): (gathering.begin_work(id) if gathering.timed and gathering.hand != null else gathering.harvest_id(id))}]
 		&"hive":
@@ -1247,6 +1250,16 @@ func _aim_offers() -> Array:
 				return []
 			return near + [{"text": "Schlafen", "key": &"e", "pos": p, "reach": Aim.REACH + 0.5, "target": "bed%d" % id, "act": func(): builder.sleep_in(id)}]
 	return near
+
+## T444: Hinweis, wenn unter dem Kreuz ein Erntepunkt liegt, aber das Werkzeug in der Hand nicht passt (Axt am Stein, Spitzhacke am Baum/an Faser). Register-Info (T370).
+func _tool_hint() -> String:
+	if player == null or player.camera == null or gathering == null or gathering.hand == null or gathering.blocked:
+		return ""
+	var cam: Camera3D = player.camera
+	var tgt := Aim.resolve(cam.global_position, -cam.global_transform.basis.z, gathering, builder)
+	if tgt["kind"] != &"harvest" or float(tgt["t"]) > Aim.REACH + 0.5:
+		return ""
+	return gathering.hand.wrong_tool_hint(gathering.kinds[int(tgt["id"])])
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()

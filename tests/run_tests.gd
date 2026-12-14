@@ -6554,7 +6554,12 @@ func _test_hand_tool() -> void:
 	# Erntedauer: Zahlen
 	_expect(hand.harvest_time(&"wood") == 1.2 and hand.harvest_time(&"stone") == 1.2 and hand.harvest_time(&"fiber") == 1.2, "T59: Erntedauer ohne Werkzeug")
 	hand.select(&"axe")
-	_expect(hand.harvest_time(&"wood") == 0.4 and hand.harvest_time(&"stone") == 0.9 and hand.harvest_time(&"fiber") == 0.6, "T59: Erntedauer mit Axt")
+	_expect(hand.harvest_time(&"wood") == 0.4 and hand.harvest_time(&"fiber") == 0.6 and not hand.can_harvest(&"stone"), "T59: Erntedauer mit Axt (T444: Stein nicht mehr)")
+	hand.owned[&"pickaxe"] = true
+	hand.select(&"pickaxe")
+	_expect(hand.harvest_time(&"stone") == 0.9 and hand.can_harvest(&"stone") and not hand.can_harvest(&"wood") and not hand.can_harvest(&"fiber"), "T444: Erntedauer mit Spitzhacke")
+	hand.owned.erase(&"pickaxe")
+	hand.select(&"axe")
 	hand.select(&"torch")
 	_expect(hand.harvest_time(&"wood") == 1.2, "T59: Fackel in der Hand schneller als leer")
 	# Zeitliches Ernten mit echtem Strahl
@@ -6676,8 +6681,12 @@ func _test_hand_tool() -> void:
 		var kid := g.kinds.size() - 1
 		player.camera.look_at(pk + Vector3(0, 0.5, 0))
 		var c0 := inv.count(kd)
+		hand.owned[&"pickaxe"] = true
+		hand.select(&"pickaxe" if kd == &"stone" else &"axe")   # T444: Stein mit der Spitzhacke, Busch (Faser) mit der Axt
 		click.call()
 		kinds_hit[kd] = not g.is_ready(kid) and inv.count(kd) > c0
+		hand.owned.erase(&"pickaxe")
+		hand.select(&"axe")
 	_expect(kinds_hit[&"stone"] and kinds_hit[&"fiber"], "T61: Fels/Busch per Hieb %s" % str(kinds_hit))
 	# zu weit (6 m) und daneben: nichts
 	var far_pt := Vector3(feet.x, f.height_at(feet.x, feet.z - 6.0), feet.z - 6.0)

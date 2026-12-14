@@ -69,9 +69,12 @@ func _initialize() -> void:
 	g.camera = null   # kein Blickstrahl noetig: reiner Dauertest
 	var rows := []
 	var worst := 0.0
-	for tool in [&"", &"axe"]:
+	hand.owned[&"pickaxe"] = true
+	for tool in [&"", &"axe", &"pickaxe"]:
 		hand.select(tool)
 		for kd in [&"wood", &"stone", &"fiber"]:
+			if not hand.can_harvest(kd):
+				continue   # T444: Axt nicht an den Stein, Spitzhacke nur an den Stein
 			var id := -1
 			for k in g.kinds.size():
 				if g.kinds[k] == kd:
