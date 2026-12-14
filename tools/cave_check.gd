@@ -73,6 +73,21 @@ func hide_huds() -> void:
 		if c is CanvasLayer:
 			(c as CanvasLayer).visible = false
 
+static func diff_px(a: Image, b: Image) -> int:
+	var n := 0
+	for y in a.get_height():
+		for x in a.get_width():
+			var c := a.get_pixel(x, y)
+			var d2 := b.get_pixel(x, y)
+			if absf(c.r - d2.r) + absf(c.g - d2.g) + absf(c.b - d2.b) > 0.12:
+				n += 1
+	return n
+
+func tap_e() -> void:
+	key(KEY_E, true)
+	key(KEY_E, false)
+	await frames(2)
+
 func _on_tick() -> void:
 	tick += 1
 
@@ -401,6 +416,173 @@ func _initialize() -> void:
 	var l_lit := luma_mean(lit_img)
 	check("Fackel im Gang: Luma >= 0,25 im Bild (Fackel leuchtet auch tagsueber im Gang)", l_lit >= 0.25, "%.4f (Licht %.2f)" % [l_lit, w.hand.light_energy()])
 	w.hand.select(&"")
+
+	# ================================================================ Teil B: Spitzhacke, Erzadern, Hub-Zaehler
+	var tool_cost: Dictionary = w.hand.recipe(&"pickaxe")["cost"] if HandTool.TOOLS.has(&"pickaxe") else {}   # alter Stand: kein Rezept -> leer
+	check("Spitzhacke: eigenes Werkzeug fuer 2 Holz + 3 Stein an der Werkbank, kein Stufensystem", tool_cost == {&"wood": 2, &"stone": 3} and HandTool.TOOLS.has(&"pickaxe") and w.hand.recipe(&"pickaxe")["unlock"]["art"] == &"werkbank", str(tool_cost))
+	var bench := {"uid": 1, "id": &"workbench", "pos": p.position + Vector3(2.0, 0, 0), "rot": 0, "supported": true}
+	cw.leave()
+	p.position = Vector3(mouth.x - d.x * 3.0, w.terrain.height_at(mouth.x - d.x * 3.0, mouth.z - d.y * 3.0), mouth.z - d.y * 3.0)
+	var tl: Array[Dictionary] = []
+	w.builder.restore(tl, 100)
+	w.inventory.items = {&"wood": 2, &"stone": 3}
+	var no_bench: Dictionary = w.hand.craft_state(&"pickaxe")
+	var typed: Array[Dictionary] = []
+	typed.assign([bench])
+	w.builder.restore(typed, 100)
+	var made: bool = w.hand.craft(&"pickaxe")
+	check("Spitzhacke herstellen: ohne Werkbank nicht, mit Werkbank 1 Stueck, Kosten exakt abgezogen", (not no_bench["ok"]) and made and w.hand.owned.has(&"pickaxe") and w.inventory.count(&"wood") == 0 and w.inventory.count(&"stone") == 0, "ohne Werkbank '%s', Holz %d Stein %d" % [str(no_bench["reason"]), w.inventory.count(&"wood"), w.inventory.count(&"stone")])
+	w.builder.restore(tl, 100)
+
+	# Adern aus der Ableitung: 3-6 je Hoehle in den 6 Welten, Erzarten, Kristall 1 je 3 Hoehlen (Stichprobe 9 Hoehlen)
+	var vein_bad := 0
+	var no_iron := 0
+	var coal_bad := 0
+	var kinds_all := []
+	for preset: StringName in [&"klein", &"archipel"]:
+		for seed_v: int in [1337, 514372588, 42]:
+			for cc: Dictionary in CV.derive(make(preset, seed_v)):
+				var nv: int = (cc.get("veins", []) as Array).size()
+				if nv < 3 or nv > 6:
+					vein_bad += 1
+				var ki := (cc.get("veins", []) as Array).map(func(v): return v["kind"])
+				if not ki.has(&"iron"):
+					no_iron += 1
+				var nc: int = ki.count(&"coal")
+				if nc < 1 or nc > 2:
+					coal_bad += 1
+				kinds_all.append(ki)
+	check("Adern: 3-6 je Hoehle, mindestens eine Eisenader, 1-2 Kohle (6 Welten)", vein_bad == 0 and no_iron == 0 and coal_bad == 0 and kinds_all.size() == 6, "falsche Zahl %d, ohne Eisen %d, Kohle falsch %d; %s" % [vein_bad, no_iron, coal_bad, str(kinds_all.map(func(k): return k.size()))])
+	var sample := 0
+	var crystal := 0
+	var seeds9 := [1337, 514372588, 42, 7, 100, 2024, 31415, 999, 12345, 777, 5150, 8675309]
+	for sd: int in seeds9:
+		if sample >= 9:
+			break
+		for cc: Dictionary in CV.derive(make(&"klein", sd)):
+			if sample >= 9:
+				break
+			sample += 1
+			if (cc.get("veins", []) as Array).any(func(v): return v["kind"] == &"crystal"):
+				crystal += 1
+	check("Kristall selten: 1 je 3 Hoehlen (Stichprobe %d Hoehlen: 2-4 mit Kristall)" % sample, sample == 9 and crystal >= 2 and crystal <= 4, "%d von %d Hoehlen haben eine Kristallader" % [crystal, sample])
+
+	# Abbau solo mit echter Taste E: jede Ader 3 Ernten, dann leer
+	var orn = w.get("ore")
+	check("Erz-Knoten und Register: Adern der Hoehle stehen als Objekte (Art ore, Hub-Art)", orn != null and w.objects.count(&"ore") == (c.get("veins", []) as Array).size() and Authority.classify(&"ore") == &"hub", "%d Objekte, Art %s" % [w.objects.count(&"ore"), str(Authority.classify(&"ore"))])
+	var vein_n: int = (c.get("veins", []) as Array).size()
+	if orn == null:
+		check("Abbau, Bild und Koop nicht pruefbar: es gibt keinen Erz-Knoten (alter Stand)", false, "w.ore fehlt")
+	else:
+		var vi := 0
+		for k in (c["veins"] as Array).size():
+			if c["veins"][k]["kind"] == &"iron":
+				vi = k
+				break
+		var vd: Dictionary = c["veins"][vi]
+		var vseg: Dictionary = c["segs"][int(vd["seg"])]
+		var stand: Vector2 = cw.call("_xz", vseg, float(vd["t"]), 0.0)
+		p.position = Vector3(stand.x, cw.floor_at(stand.x, stand.y), stand.y)
+		cw.inside = true
+		cw.active = 0
+		cw._prev = stand
+		p.velocity = Vector3.ZERO
+		await frames(2)
+		var cam_p: Vector3 = p.position + Vector3(0, p.eye_height, 0)
+		var dir: Vector3 = ((vd["pos"] as Vector3) - cam_p).normalized()
+		p.yaw = atan2(-dir.x, -dir.z)
+		p.rotation.y = p.yaw
+		p.pitch = asin(dir.y)
+		p.camera.rotation.x = p.pitch
+		w.inventory.items = {}
+		# sichtbar im Bild: mit Fackel zeigt die Ader Pixel, die ohne sie (ausgeblendet) fehlen
+		var vm: MeshInstance3D = cw.get_node("Veins_%d" % int(c["id"]))
+		w.hand.select(&"torch")
+		await frames(4)
+		cw.call("set_vein_left", 0, int(vd["vein"]), 3)
+		var full_tris := (vm.mesh as ArrayMesh).get_faces().size() / 3
+		var v_on := await shot()
+		cw.call("set_vein_left", 0, int(vd["vein"]), 0)   # leere Ader: Netz weg (tick() setzt visible selbst zurueck, darum ueber den Zustand)
+		var v_off := await shot()
+		cw.call("set_vein_left", 0, int(vd["vein"]), 3)
+		if OS.get_environment("PW_CAVE_SHOTS") != "":
+			v_on.save_png(OS.get_environment("PW_CAVE_SHOTS") + "/ader_an.png")
+			v_off.save_png(OS.get_environment("PW_CAVE_SHOTS") + "/ader_aus.png")
+		var vpx := diff_px(v_on, v_off)
+		check("Ader im Bild: mit Fackel >= 200 Pixel Unterschied gegen die nackte Wand", vpx >= 200, "%d Pixel" % vpx)
+		w.hand.select(&"")
+		root.disable_3d = true
+		var stam0: float = p.stamina.value if p.get("stamina") != null else -1.0
+		# ohne Spitzhacke in der Hand: Hinweis, nichts kommt
+		w.hand.select(&"")
+		await frames(3)
+		var offer_txt := ""
+		for o in orn.offers():
+			offer_txt = str(o["text"])
+		await tap_e()
+		var tw0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - tw0 < 1500:   # Echtzeit: laenger als ein Hieb (0,9 s)
+			await process_frame
+		check("ohne Spitzhacke in der Hand: Angebot nennt sie, E gibt nichts", offer_txt.contains("Spitzhacke") and w.inventory.count(&"iron_ore") == 0 and orn.left_of(int(c["id"]), int(vd["vein"])) == 3, "Angebot '%s', Erz %d, Rest %d" % [offer_txt, w.inventory.count(&"iron_ore"), orn.left_of(int(c["id"]), int(vd["vein"]))])
+		w.hand.select(&"pickaxe")
+		await frames(3)
+		var got := []
+		var times := []
+		for k in 4:
+			var before: int = w.inventory.count(&"iron_ore")
+			var t_k := Time.get_ticks_msec()
+			var g0 := tick
+			await tap_e()
+			var waited := 0
+			while w.inventory.count(&"iron_ore") == before and waited < 150:
+				await process_frame
+				waited += 1
+			got.append(w.inventory.count(&"iron_ore") - before)
+			times.append((Time.get_ticks_msec() - t_k) / 1000.0)
+			await frames(10)
+		var left_end: int = orn.left_of(int(c["id"]), int(vd["vein"]))
+		check("Eisenader: genau 3 Ernten (1 Eisenerz je Ernte), die 4. gibt nichts (Rest 0)", got == [1, 1, 1, 0] and w.inventory.count(&"iron_ore") == 3 and left_end == 0, "Ernten je Versuch %s, Eisenerz %d, Rest %d" % [str(got), w.inventory.count(&"iron_ore"), left_end])
+		var stam1: float = p.stamina.value if p.get("stamina") != null else -1.0
+		check("Abbau kostet keine Ausdauer (wie das Faellen)", absf(stam1 - stam0) < 0.01 or stam1 >= stam0, "%.2f -> %.2f" % [stam0, stam1])
+		var vmesh: MeshInstance3D = cw.get_node("Veins_%d" % int(c["id"]))
+		var tris_after := (vmesh.mesh as ArrayMesh).get_faces().size() / 3 if vmesh.mesh.get_surface_count() > 0 else 0
+		var vj0 := (int(vd["vein"]) + 1) % (c["veins"] as Array).size()
+		check("Adern im Bild: abgebaute Ader zeigt nichts mehr (0), die anderen noch alle 3 Erzstuecke; ein Netz je Hoehle", int(cw.call("vein_left_shown", 0, int(vd["vein"]))) == 0 and int(cw.call("vein_left_shown", 0, vj0)) == 3 and tris_after > 0 and tris_after < full_tris, "abgebaut %d, andere %d, Dreiecke %d -> %d" % [int(cw.call("vein_left_shown", 0, int(vd["vein"]))), int(cw.call("vein_left_shown", 0, vj0)), full_tris, tris_after])
+		# Zustand im Speicherstand: nur die angebrochene Ader steht drin (sparse), mit Rest 0
+		var saved: Array = w.objects.to_save_kind(&"ore")
+		check("Spielstand: die abgebaute Ader steht mit Rest 0 im Register-Stand (sparse: nur Geaendertes)", saved.size() == 1 and int((saved[0]["state"] as Dictionary).get("left", -1)) == 0, "%d Eintraege %s" % [saved.size(), str(saved.map(func(e): return e.get("state", {})))])
+		# Koop-Weg im Client: Anfrage statt Buchung, Buchung erst mit der Antwort des Hubs
+		var vj := (vi + 1) % (c["veins"] as Array).size()
+		var vd2: Dictionary = c["veins"][vj]
+		var hub_was: bool = w.creatures.hub_mode
+		w.creatures.hub_mode = true   # der echte Weg: die Welt reicht ihn jedes Bild an den Erz-Knoten weiter
+		await frames(3)
+		var reqs := []
+		var cb := func(cv, vn): reqs.append([cv, vn])
+		orn.mine_request.connect(cb)
+		var inv_kind: StringName = ({&"iron": &"iron_ore", &"coal": &"coal", &"crystal": &"crystal"} as Dictionary)[vd2["kind"]]
+		var inv0: int = w.inventory.count(inv_kind)
+		orn.mine(int(c["id"]), int(vd2["vein"]))
+		var tw := Time.get_ticks_msec()
+		while reqs.is_empty() and Time.get_ticks_msec() - tw < 5000:
+			await process_frame
+		await frames(5)
+		var pend_ok: bool = reqs.size() == 1 and w.inventory.count(inv_kind) == inv0 and orn.left_of(int(c["id"]), int(vd2["vein"])) == 3
+		orn.on_hub_ore({"ok": true, "cave": int(c["id"]), "vein": int(vd2["vein"]), "left": 2})
+		var booked: bool = w.inventory.count(inv_kind) == inv0 + 1 and orn.left_of(int(c["id"]), int(vd2["vein"])) == 2
+		orn.on_hub_state([{"cave": int(c["id"]), "vein": int(vd2["vein"]), "left": 1}])   # ein anderer Spieler hat geerntet
+		var other: bool = w.inventory.count(inv_kind) == inv0 + 1 and orn.left_of(int(c["id"]), int(vd2["vein"])) == 1
+		orn.on_hub_ore({"ok": false, "cave": int(c["id"]), "vein": int(vd2["vein"]), "left": 0, "reason": "erschoepft"})
+		var gone: bool = w.inventory.count(inv_kind) == inv0 + 1 and orn.left_of(int(c["id"]), int(vd2["vein"])) == 0
+		orn.mine_request.disconnect(cb)
+		w.creatures.hub_mode = hub_was
+		await frames(3)
+		check("Koop im Client: E schickt nur eine Anfrage (nichts gebucht), Antwort ok bucht 1 Erz, fremde Ernte senkt den Rest ohne Erz, 'erschoepft' leert die Ader", pend_ok and booked and other and gone, "Anfrage %s, gebucht %s, fremd %s, erschoepft %s" % [str(pend_ok), str(booked), str(other), str(gone)])
+	# Arbeit: export_for_hub
+	var tx := Time.get_ticks_usec()
+	var ex: Array = w.creatures.export_for_hub()
+	var ex_ms := (Time.get_ticks_usec() - tx) / 1000.0
+	check("export_for_hub <= 400 ms", ex_ms <= 400.0, "%.1f ms (%d Kreaturen)" % [ex_ms, ex.size()])
 	root.disable_3d = true
 	print("INFO fails ", fails)
 	quit(1 if fails > 0 else 0)

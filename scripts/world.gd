@@ -539,6 +539,10 @@ func segment_unload() -> void:
 		if n != null and is_instance_valid(n):
 			remove_child(n)
 			n.free()
+	if ore != null and is_instance_valid(ore):
+		remove_child(ore)
+		ore.free()
+	ore = null   # T418
 	if caves != null and is_instance_valid(caves):
 		player.caves = null
 		remove_child(caves)
@@ -1171,6 +1175,7 @@ func _setup_summit() -> void:
 	for f in [seat.offers, pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, waystone.offers, water_skin.offers, cooking.offers, farm.offers, _aim_offers]:
 		interact.add_provider(f)
 	interact.add_provider(func(): return wildgrain.offers() if wildgrain != null else [])   # T407
+	interact.add_provider(func(): return ore.offers() if ore != null else [])   # T418 Teil B
 	interact.add_info(water_skin.sea_hint)   # T370: am Meer sagen, warum es hier kein Wasser gibt
 	for n in [pony_interact, boats, glider, loot, pois, summit, windstone, waystone, water_skin, gathering, builder]:
 		n.mediated = true   # ihre eigene E-Behandlung schweigt, E vergibt nur noch der Vermittler
@@ -1342,6 +1347,8 @@ func _process(delta: float) -> void:
 		builder.set_daylight(time_of_day.daylight())
 		if hand != null:
 			hand.set_daylight(0.0 if caves != null and caves.inside else time_of_day.daylight())   # T418: im Gang ist es immer dunkel, Fackel und Laterne brennen
+		if ore != null:
+			ore.hub_mode = creatures != null and creatures.hub_mode   # T418 Teil B: im Koop zaehlt der Hub
 		if creatures != null:
 			creatures.night = 1.0 - smoothstep(0.05, 0.55, time_of_day.daylight())
 		if pois != null:
@@ -1571,6 +1578,7 @@ var wildlife: Wildlife
 var hand: HandTool
 var clothing: Clothing   ## T411
 var caves: CaveWorld     ## T418: Hoehlen dieser Insel
+var ore: Ore             ## T418 Teil B: Erzadern
 var vitals: Vitals
 var hit_fb: HitFeedback
 var creatures: Creatures
@@ -1739,6 +1747,19 @@ func _make_caves() -> void:
 	add_child(caves)
 	caves.setup(terrain, Caves.derive(terrain), sun, moon)
 	player.caves = caves
+	if ore != null and is_instance_valid(ore):
+		remove_child(ore)
+		ore.free()
+	ore = Ore.new()   # T418 Teil B: Erzadern der Hoehlen (Zustand im Register, hub-autoritativ)
+	ore.cave_world = caves
+	ore.objects = objects
+	ore.inventory = inventory
+	ore.hand = hand
+	ore.player = player
+	ore.seg = segments.cur_key() if segments != null else "0_0"
+	ore.notice.connect(_toast)
+	add_child(ore)
+	ore.setup()
 
 ## Nach dem Bau der Welt: Figuren, Chat, Statusanzeige, Hub-Nachrichten, Bau-Haken.
 func _setup_mp() -> void:
@@ -1804,6 +1825,7 @@ func _setup_mp() -> void:
 		hub.send({"t": "arrow", "x": snappedf(st.x, 0.01), "y": snappedf(st.y, 0.01), "z": snappedf(st.z, 0.01), "vx": snappedf(v.x, 0.001), "vy": snappedf(v.y, 0.001), "vz": snappedf(v.z, 0.001)}))
 	bow.hit_request.connect(func(i, dmg): hub.send({"t": "arrow_hit", "i": creatures.hub_of(i), "dmg": dmg}))
 	loot.take_request.connect(func(id): hub.send({"t": "loot_take", "id": id}))   # T166
+	ore.mine_request.connect(func(c, v): hub.send({"t": "ore_mine", "seg": _seg_arr(), "cave": c, "vein": v}))   # T418 Teil B
 	chat.add_note("Hub: T = Chat, Enter sendet, Esc schliesst")
 
 var world_vote: WorldVote
@@ -2267,6 +2289,8 @@ func _apply_hub_seg(d: Dictionary) -> void:
 	_restore_local_only()   # T408
 	_apply_hub_creatures(d)
 	_apply_hub_ponies(d)
+	if ore != null and d.get("ore") is Array:
+		ore.on_hub_state(d["ore"])   # T418: Stand der Adern dieses Segments
 	if loot != null and d.get("loot") is Array:   # T166/T188a: liegende Beute des Segments (Kennung des Hubs)
 		loot.clear_all()
 		for e in d["loot"]:
@@ -2306,7 +2330,7 @@ func _on_hub_message(d: Dictionary) -> void:
 	if d.get("t", "") == "module" and d.has("seg") and _seg_key_of(d) != builder.seg:
 		_module_elsewhere(d)   # T213: Antwort auf eine eigene Operation in einem anderen Segment (Journal, Wechsel unterwegs)
 		return
-	if d.get("t", "") in ["creatures", "ponies", "pride", "pfeed", "phit", "chit", "cdamage", "loot", "loot_gone", "arrow", "seg_state"] and d.has("seg") and not _for_my_seg(d):
+	if d.get("t", "") in ["creatures", "ponies", "pride", "pfeed", "phit", "chit", "cdamage", "loot", "loot_gone", "arrow", "seg_state", "ore", "ore_state"] and d.has("seg") and not _for_my_seg(d):
 		return   # T188a: verspaetet aus einem anderen Segment (der Hub schickt sonst nur, was zum eigenen Segment gehoert)
 	match d.get("t", ""):
 		"pos":
@@ -2372,6 +2396,12 @@ func _on_hub_message(d: Dictionary) -> void:
 				ui.flash(str(d.get("reason", "Treffer abgelehnt")))
 		"loot":   # T166: Antwort auf loot_take
 			loot.on_hub_loot(d)
+		"ore":   # T418: Antwort auf ore_mine (Ernte gebucht oder abgelehnt)
+			if ore != null:
+				ore.on_hub_ore(d)
+		"ore_state":   # T418: ein anderer Spieler hat an einer Ader geerntet
+			if ore != null:
+				ore.on_hub_state([d])
 		"loot_gone":
 			loot.on_hub_gone(str(d.get("id", "")))
 		"cdamage":

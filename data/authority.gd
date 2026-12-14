@@ -6,12 +6,12 @@ extends RefCounted
 ## `kind` = Art im Weltobjekt-Register (scripts/objects/kind_*.gd) oder Systemname. `who`: &"hub" (Hub-Nachricht angewendet), &"solo" (kein Hub:
 ## der Client ist allein zustaendig, wie der Hub), &"client" (lokale Eingabe im Koop-Spiel).
 
-## Nur der Hub aendert den Zustand; der Client fragt und zeigt. (Eintraege mit "geplant" gibt es noch nicht; die Regel steht schon.)
+## Nur der Hub aendert den Zustand; der Client fragt und zeigt. (Eintraege mit "geplant" gibt es noch nicht; die Regel steht schon. `ore` gibt es seit T418.)
 const HUB_ONLY: Array[StringName] = [&"module", &"creature", &"pony", &"harvest_stock", &"tame_animal", &"trade", &"lock", &"ore"]
 ## Der Client entscheidet allein, nichts davon geht ins Netz.
 const CLIENT_ONLY: Array[StringName] = [&"poi", &"place", &"find", &"camera", &"animation", &"particles", &"audio", &"water_foam", &"daylight", &"bird_flight", &"grass_wind", &"hud"]
 ## Noch nicht gebaut (T418/T419/T420): die Regel gilt trotzdem ab dem ersten Tag.
-const PLANNED: Array[StringName] = [&"ore", &"tame_animal", &"trade"]
+const PLANNED: Array[StringName] = [&"tame_animal", &"trade"]   # T418 Teil B: ore ist gebaut (kind_ore.gd, Hub: ore_mine)
 
 static var _runtime := {}     ## Testarten, die zur Laufzeit angemeldet werden: kind -> &"hub" | &"client"
 static var violations := {}   ## kind -> Zahl abgewiesener Schreibzugriffe

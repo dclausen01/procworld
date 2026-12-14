@@ -21,7 +21,7 @@ zaehlt hoch, im Debug-Build kommt eine Fehlermeldung, im Release nur der Zaehler
 | `tame_animal` | (geplant, T419) Ein gezaehmtes Tier gehoert genau einem Spieler und ist fuer alle sichtbar. |
 | `trade` | (geplant, T420) Tausch braucht eine atomare Buchung, sonst entstehen Waren aus nichts. |
 | `lock` | Tueren und Schloesser (Zugang) muessen fuer alle gleich gelten, sonst oeffnet ein Client, was der andere sperrt. |
-| `ore` | (geplant, T418) Erz-Adern sind knapper gemeinsamer Bestand; der Hub bucht jede Ernte genau einmal gegen das Limit. |
+| `ore` | (T418 Teil B, gebaut: `scripts/objects/kind_ore.gd`, Hub-Nachricht `ore_mine`) Erz-Adern sind knapper gemeinsamer Bestand; der Hub bucht jede Ernte genau einmal gegen das Limit. |
 
 ## Client-autoritativ (`CLIENT_ONLY`)
 
