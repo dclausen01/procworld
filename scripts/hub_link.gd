@@ -165,6 +165,9 @@ func _net_loop() -> void:
 			tcp.connect_to_host(host, port)
 		tcp.poll()
 		io = null
+		if on and tcp.get_status() in [StreamPeerTCP.STATUS_NONE, StreamPeerTCP.STATUS_ERROR]:
+			on = false   # T443: der Hub hat die Leitung geschlossen (oder ist weg): sofort offline, nicht erst nach OFFLINE_MS
+			_push({"ev": "online", "on": false})
 		if tcp.get_status() == StreamPeerTCP.STATUS_CONNECTED:
 			if use_tls:
 				if tls == null:
@@ -231,7 +234,18 @@ func _net_loop() -> void:
 							on = true
 							_push({"ev": "online", "on": true})
 					"reject":
-						_push({"ev": "reject", "reason": str(d.get("reason", "abgelehnt"))})
+						var mid := my >= 0   # T443: nach dem welcome = der Hub hat uns MITTEN IM SPIEL getrennt (z. B. Nachrichtenlimit): offline melden und neu verbinden
+						_push({"ev": "reject", "reason": str(d.get("reason", "abgelehnt")), "mid": mid})
+						if mid:
+							if on:
+								on = false
+								_push({"ev": "online", "on": false})
+							tcp.disconnect_from_host()
+							buf = PackedByteArray()
+							joined = false
+							my = -1
+							next_try = Time.get_ticks_msec() + RETRY_MS
+							break
 						_run = false
 					_:
 						if not on:
@@ -274,7 +288,8 @@ func _process(_delta: float) -> void:
 					online = ev["on"]
 					online_changed.emit(online)
 			"reject":
-				_stopped = true
+				if not bool(ev.get("mid", false)):
+					_stopped = true   # beim Beitritt abgelehnt: endgueltig. Mitten im Spiel (T443) bleibt der Netz-Thread und verbindet neu.
 				rejected.emit(ev["reason"])
 			"msg":
 				if hold:
