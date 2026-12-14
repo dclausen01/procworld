@@ -29113,3 +29113,46 @@ Tiere stehen, Hiebe (`chit`) gehen ins Leere. Sichtbar genau wie beschrieben.
 
 **Tabus:** Limits nicht einfach erhoehen (T123 ist eine Schutzgrenze gegen einen einzelnen Spieler, der
 den Hub blockiert) - erst messen, was wirklich sendet; keine Aenderung an der Kreaturen-KI im Hub.
+
+## T444 — Werkzeuge trennen: Steine mit der Spitzhacke, Holz und Flachs mit der Axt (14.12.2026)
+
+Dennis: "**Wir koennten jetzt auch - wo es ja sofort eine Spitzhacke gibt - Steine mit der Spitzhacke
+'ernten' lassen statt mit der Axt. Die Axt ist dann fuer Baeume (Holz) und Flachs (Faser).**"
+
+**Befund:** `hand_tool.gd:36` `HARVEST_AXE_S := {&"wood": 0.4, &"stone": 0.9, &"fiber": 0.6}` und
+`harvest_time()` gibt diese Zeiten **nur mit der Axt** zurueck; sonst gilt `HARVEST_BARE_S = 1.2` fuer
+alles. Die Axt erntet heute also auch Stein.
+
+**Soll (Tabelle je Werkzeug):**
+
+| Hand | Holz | Faser | Stein |
+|---|---|---|---|
+| Axt | **0,4 s** | **0,6 s** | - (Angebot: "Spitzhacke in die Hand (Q)") |
+| Spitzhacke | - | - | **0,9 s** (so schnell wie bisher die Axt) |
+| leere Hand / Fackel | 1,2 s | 1,2 s | **1,2 s** |
+
+**Wichtig - kein Sackgassen-Start:** Die Spitzhacke kostet **3 Stein** und braucht eine Werkbank. Waere
+Stein **nur** mit der Spitzhacke zu ernten, koennte niemand die erste bauen. Deshalb bleibt Stein mit
+**leerer Hand** moeglich (1,2 s, wie bisher ohne Werkzeug) - die Spitzhacke ist der schnelle Weg, nicht
+die Voraussetzung.
+
+**Soll im Spiel:**
+- Mit der Axt an einem Stein: **kein** Ernte-Angebot, stattdessen der Hinweis "Stein - Spitzhacke in die
+  Hand (Q)" (T424-Register, kein Sondertext im HUD).
+- Mit der Spitzhacke an einem Baum oder Flachs: "Holz - Axt in die Hand (Q)" bzw. "Faser - Axt ...".
+- Ernten mit dem richtigen Werkzeug laeuft wie bisher (Hieb, Fortschritt, Ertrag, Meldung).
+
+**Abnahme** `tools/tool_split_check.gd`:
+- **Zeiten je Kombination** (gemessen ueber die echte Ernte, nicht aus der Tabelle gelesen):
+  Axt/Holz 0,4 s (+-0,05), Axt/Faser 0,6, Spitzhacke/Stein 0,9, leere Hand/Stein 1,2, leere Hand/Holz 1,2.
+- **Angebote** (Register-Zeilen im HUD): Axt am Stein -> genau 1 Hinweis mit "Spitzhacke"; Spitzhacke am
+  Baum -> "Axt"; Spitzhacke am Stein -> Ernteangebot ohne Hinweis.
+- **Stein kommt an**: mit der Axt an einem Stein 10 Hiebe -> **0** Stein im Gepaeck (Gegenprobe: mit der
+  Spitzhacke 3 Hiebe -> 1 Stein).
+- **Startfaehig:** neue Welt, keine Werkzeugbank, Stein mit leerer Hand ernten -> nach 3 Steinen laesst
+  sich die Spitzhacke an der Werkbank herstellen (Kette einmal durchlaufen).
+- **Gegenprobe am Vorstand:** dort erntet die Axt Stein (1 Stein nach 3 Hieben) - die neue Zeile muss
+  das rot zeigen.
+
+**Tabus:** keine Aenderung an Ernteertraegen, Fundchancen oder Rezeptkosten; keine neue Taste; die
+Spitzhacke bleibt Werkbank-Rezept (2 Holz + 3 Stein).
