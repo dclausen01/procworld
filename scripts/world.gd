@@ -1409,7 +1409,7 @@ func _process(delta: float) -> void:
 		if compass != null:   # Guard: ohne HUD (Aufbau unvollstaendig, Pruefskripte) nicht jedes Bild einen Fehler werfen
 			compass.set_state(player.yaw, true)   # T240: Kompassband ab dem ersten Bild, der Fund schaltet nur noch die Karte (M, Minikarte) frei
 			if minimap != null:
-				minimap.visible = has_map() and not map_view.is_open   # T172
+				minimap.visible = has_map() and PlayerSettings.get_bool("minimap") and not map_view.is_open   # T172/T440
 		player.can_climb = hand != null and hand.owned.has(&"climbing")   # T78
 	if hand != null and player != null:   # T149: Schildzustand an die Kreaturen (lokal) und den Hub (pos "sh")
 		creatures.shield_up = hand.shield_up
@@ -1609,8 +1609,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			save_game()
 		elif event.physical_keycode == KEY_M and not (debug_panel != null and debug_panel.is_open):
 			toggle_map()
+		elif event.physical_keycode == KEY_V and event.shift_pressed and not Modals.any_open() and not (ui != null and ui.panel_open):
+			toggle_minimap()   # T440: Shift+V blendet die Minikarte aus/ein (V allein bleibt die Bauliste)
 		elif event.keycode == KEY_F12:
 			take_photo()
+
+## T440: Minikarte per Shift+V; Spieler-Einstellung "minimap" (Vorgabe an). Das Aufdecken der Karte laeuft unabhaengig weiter (explore_map.reveal im Bild).
+func toggle_minimap() -> void:
+	var on := not PlayerSettings.get_bool("minimap")
+	PlayerSettings.set_bool("minimap", on)
+	if minimap != null:
+		minimap.visible = on and has_map() and not (map_view != null and map_view.is_open)
+	if not on:
+		_toast("Minikarte aus - Shift+V holt sie zurueck")
 
 var _photo_busy := false
 var _photo_path_shown := false
