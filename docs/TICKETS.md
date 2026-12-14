@@ -27924,6 +27924,22 @@ Dennis hat den Schaden bemerkt, ohne die Warnung zu sehen.
 - Option aus: **0** Flashes, Thermometer bleibt sichtbar.
 - `tools/test.sh` gruen, `frost_check` bleibt gruen, Bildzeit **<= +1 %**, Gegenprobe am Stand 2960 rot.
 
+
+### T411 — Nachtrag Abnahme (14.12.2026)
+
+**Grenze ist -11 Grad, nicht -10** (meine Zahl im Ticket war falsch): Wollmantel **+3 K**, Fellmuetze
+**+2 K**, Wollhandschuhe **+1 K** = **+6 K**, also von -5 auf **-11**. Messung: -10,5 Grad noch Stufe 2
+ohne Schaden, -11,5 Grad Stufe 3 mit Schaden; mit allen drei bei -5,5 Grad **kein** Schaden (vorher
+beissend).
+
+**Fell bleibt beim Wolf:** Wolfsfell kommt aus der Jagd auf den **Schattenwolf** (T166-Loot, gemessen
+5 von 5 Beuten), daraus wird am Gerbebottich Leder. Hirsch und Reh bleiben **ohne** Beute - kein
+Schlachtvieh, kein Loot von friedlichen Tieren (Entscheidung Dennis, T419).
+
+**Abgenommen am 14.12.2026:** KLEIDUNG OK (11 Zeilen, fails 0), Mitspieler-Optik 8717 Pixel in **einem**
+Mesh (72 Dreiecke, +2 Draw Calls), HUD -2 Grad -> +4 Grad mit Kleidung, Spielstand 3 besessen / Muetze
+aus, alter Spielstand ohne Feld laedt. FROST OK, KAELTEWARNUNG OK, TESTS OK.
+
 ## T411 — Kleidung: Kaeltegrenze von -5 auf -10 Grad (12.12.2026)
 
 Dennis: "**Wir brauchen jetzt auch Kleidungsproduktion - damit die Grenze von -5 auf -10 Grad
