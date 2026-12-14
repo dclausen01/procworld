@@ -28946,3 +28946,32 @@ und +9.880 Dreiecke je Bild** — jede Speiche, jeder Ring und jeder Senker ist 
 - `NET-LOOK OK` und `NET-LEASH OK` unveraendert gruen.
 - Zwei Laeufe hintereinander: dieselben Kostenzahlen (±0 Calls, ±50 Dreiecke).
 - Uhr-Zeile bleibt Hinweis (kein Urteil), µs im Warten **<= 80**.
+
+## T440 — Minikarte am HUD ein- und ausblendbar (14.12.2026)
+
+Wunsch (Dennis): "**Kannst du die Minimap im HUD auch togglebar machen? Vielleicht will mancher sie
+ausblenden**"
+
+**Soll:**
+- **Taste Shift+V** blendet die Minikarte aus und wieder ein (V allein bleibt die Bauliste, M bleibt die
+  grosse Karte). Beim Ausblenden eine kurze Meldung wie bei der Bauliste: "Minikarte aus - Shift+V holt
+  sie zurueck"; beim Einschalten keine Meldung.
+- **Dauerhaft:** der Zustand liegt in den **Spieler-Einstellungen** (`PlayerSettings`, `user://world_cfg.json`),
+  Schluessel `minimap`, Vorgabe **an** - nicht im Spielstand, weil es den Spieler und nicht die Welt betrifft.
+  Wirkt sofort, auch mitten im Spiel, und gilt nach einem Neustart weiter.
+- **Nichts anderes aendert sich:** die grosse Karte (M) zeigt weiterhin alles Aufgedeckte, das Aufdecken
+  laeuft weiter (auch bei ausgeblendeter Minikarte - das ist keine Pause), Koop unberuehrt.
+- Im **Startbildschirm** hat Shift+V keine Wirkung (wie M, T350).
+
+**Abnahme** `tools/minimap_toggle_check.gd`:
+- Shift+V zweimal: Minikarte unsichtbar -> sichtbar; Pixelprobe der HUD-Ecke: ausgeblendet 0 Pixel
+  Unterschied zum Hintergrund, eingeblendet >= 5000 Pixel.
+- Meldung beim Ausblenden genau 1x, Text enthaelt "Shift+V".
+- `PlayerSettings`-Datei enthaelt danach `"minimap": false`; nach Neustart des Spiels ist sie aus
+  (neue Szene laden, HUD-Ecke erneut 0 Pixel) und Shift+V holt sie zurueck.
+- **Gegenprobe:** Aufdecken laeuft bei ausgeblendeter Minikarte weiter (Reveal-Zellen nach 50 m Laufen
+  in beiden Faellen gleich), und die grosse Karte zeigt dieselben Zellen wie mit eingeblendeter Minikarte.
+- V allein aendert weiterhin nur die Bauliste (Gegenprobe: Minikarte bleibt an).
+
+**Tabus:** keine neue Taste ausser Shift+V belegen; keine Aenderung an der Kartenaufdeckung; nichts im
+Spielstand speichern.
