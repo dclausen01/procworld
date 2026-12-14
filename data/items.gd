@@ -25,6 +25,9 @@ static func _p(id: StringName, name: String, aktion: String, quelle: String) -> 
 static func _w(id: StringName, name: String, aktion: String, quelle: String) -> Dictionary:
 	return {"id": id, "name": name, "kategorie": Kat.WERKZEUG, "aktion": aktion, "quelle": quelle}
 
+static func _a(id: StringName, name: String, aktion: String, quelle: String) -> Dictionary:
+	return {"id": id, "name": name, "kategorie": Kat.AUSRUESTUNG, "aktion": aktion, "quelle": quelle}
+
 static var _table := {}
 
 ## Alle Zeilen (stapel und icon werden aus der Kategorie ergaenzt, wenn eine Zeile sie nicht selbst setzt).
@@ -51,6 +54,10 @@ static func all() -> Dictionary:
 		_w(&"axe", "Axt", "Q waehlen, LMB hauen", "Rezept: Werkbank"), _w(&"torch", "Fackel", "Q waehlen, leuchtet nachts", "Rezept: Fackel"), _w(&"bow", "Bogen", "Q waehlen, LMB spannen/schiessen", "Rezept: Werkbank"),
 		_w(&"fishnet", "Fischernetz", "Q waehlen, am Wasser LMB auswerfen", "Rezept: 3 Faser + 1 Holz; Fund: Fischerhuette"),
 		_w(&"shield", "Schild", "RMB halten", "Rezept: Start"), _w(&"lantern", "Handlaterne", "getragen, leuchtet nachts", "Rezept: Werkbank"), _w(&"climbing", "Kletterausruestung", "getragen, steile Haenge", "Rezept: verwitterte Karte"),
+		# --- Ausruestung (Koerperplatz, T411): K oeffnen, E an/aus
+		_a(&"wool_coat", "Wollmantel", "K oeffnen, E an/aus (+3 K)", "Rezept: 4 Faser + 2 Leder (Werkbank)"),
+		_a(&"fur_cap", "Fellmuetze", "K oeffnen, E an/aus (+2 K)", "Rezept: 2 Wolfsfell + 1 Faser (Werkbank)"),
+		_a(&"wool_gloves", "Wollhandschuhe", "K oeffnen, E an/aus (+1 K)", "Rezept: 2 Faser + 1 Wolfsfell (Werkbank)"),
 	]
 	for f in Funde.ALL:
 		rows.append({"id": f["id"], "name": f["name"], "kategorie": Kat.WISSEN, "aktion": "F1 lesen", "quelle": "Fund"})

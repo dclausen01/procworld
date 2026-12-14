@@ -3,6 +3,7 @@ extends Node
 
 ## T401: Kaeltegrenze. Gefuehlt = Lufttemperatur - 3 * Wind - 2 * nass + Waerme (Feuer 8, Dach 4, Sonne 2, Brot 5, Eintopf 3).
 ## Im HUD steht die GEFUEHLTE Temperatur (Thermometer + Zahl), sobald sie unter +10 liegt, im Wasser oder bei Regen/Schnee; sonst nichts.
+## T411: Kleidung (Mantel +3, Muetze +2, Handschuhe +1 K) zaehlt angezogen dazu; alle drei: "beissend" erst unter -11 Grad Luft statt -5.
 ## Unter +5: nur die Farbe der Anzeige. Unter 0: Sprint -20 %, Ausdauer erholt sich halb so schnell. Unter -5: dazu ein Viertel Herz je 40 s (T410, vorher 20 s) und alle 2 min ein blauer Rand-Flash,
 ## aber nie das letzte - man friert, stirbt aber nicht daran. Rein lokal (Wetter und Jahreszeit sind im Koop ohnehin gleich).
 ## Die Lufttemperatur ist Seasons.temperature plus der Versatz des Inseltyps (Heimat 0), wie beim Regen/Schnee (Weather.at).
@@ -37,6 +38,7 @@ var weather: Weather
 var tod: TimeOfDay
 var builder: Builder
 var satiety: Satiety
+var clothing: Clothing   ## T411: angezogene Teile zaehlen sofort (+3/+2/+1 K)
 
 var felt := 20.0          ## zuletzt gemessene gefuehlte Temperatur
 var stage := WARM
@@ -70,6 +72,8 @@ func measure() -> float:
 		t += SUN_K
 	if satiety != null and satiety.full():
 		t += BREAD_K if satiety.food == &"bread" else STEW_K
+	if clothing != null:
+		t += clothing.warmth()
 	if builder != null:
 		if _fire_at(at):
 			t += FIRE_K

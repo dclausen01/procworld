@@ -274,6 +274,9 @@ func _spawn_player() -> void:
 	hand = HandTool.new()   # T59: Werkzeug in der Hand (Ansichtsmodell an der Kamera)
 	hand.setup(inventory, builder, player.camera)
 	hand.player = player   # T81: Werkzeug im tiefen Wasser wegstecken
+	clothing = Clothing.new()   # T411: Kleidung (Besitz und angezogen, im Spielstand)
+	clothing.inventory = inventory
+	clothing.builder = builder
 	gathering.hand = hand
 	gathering.timed = true
 	creatures.hand = hand
@@ -349,6 +352,7 @@ func _spawn_player() -> void:
 	add_child(cheat)
 	body_window = BodyWindow.new()   # T412: K, drei Koerperplaetze (leer, T411 fuellt sie)
 	body_window.ui = ui
+	body_window.clothing = clothing   # T411: fuellt die Plaetze
 	add_child(body_window)
 	pause_menu = PauseMenu.new()   # T379: Esc
 	pause_menu.world = self
@@ -371,7 +375,7 @@ func _spawn_player() -> void:
 		if vitals != null and typeof(pending_save.get("heal")) == TYPE_DICTIONARY:
 			vitals.restore_heal(pending_save["heal"])   # T191
 		var live := Savegame.live_view(pending_save, segments, pois.taken)   # T174 Etappe 3: andere Segmente in die Ablage, das laufende nach oben
-		var err := Savegame.apply(live, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
+		var err := Savegame.apply(live, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies, clothing)
 		_refile_misfiled()   # T213
 		vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)   # T93: gespeicherte Position kann weit vom Spawn liegen
 		_toast("Spielstand geladen" if err == "" else "Laden fehlgeschlagen: " + err)
@@ -1083,6 +1087,7 @@ func _setup_summit() -> void:
 	frost.tod = time_of_day
 	frost.builder = builder
 	frost.satiety = satiety
+	frost.clothing = clothing
 	frost.bite_started.connect(func(): _toast("Beissende Kaelte - alle %d s ein Viertel Herz" % int(Frost.BITE_S)))
 	cold_flash = ColdFlash.new()   # T410: blauer Rand-Flash
 	add_child(cold_flash)
@@ -1219,6 +1224,7 @@ func _build_hud() -> void:
 	ui.name = "GameUi"
 	layer.add_child(ui)
 	ui.hand = hand
+	ui.clothing = clothing   # T411
 	ui.vitals = vitals
 	ui.setup(inventory, builder, player, gathering)
 	compass = Compass.new()   # T71/T240: Kompassband immer, Karte nur mit der Verwitterten Karte
@@ -1357,7 +1363,7 @@ func _process(delta: float) -> void:
 		if _pos_t >= 0.1:   # T110: Position 10 Hz
 			_pos_t = 0.0
 			var st := "sit" if player.sitting_on >= 0 else ("ride" if player.riding_pony >= 0 else "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk"))))   # T203: sit
-			hub.send({"t": "pos", "seg": [segments.cur.x, segments.cur.y] if segments != null else [0, 0], "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "dw": creatures.player_deep(player.position)})   # T153: dw = im tiefen Wasser (Spur des Wolfs)
+			hub.send({"t": "pos", "seg": [segments.cur.x, segments.cur.y] if segments != null else [0, 0], "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "dw": creatures.player_deep(player.position), "wr": clothing.wear_code() if clothing != null else ""})   # T153: dw = im tiefen Wasser (Spur des Wolfs)
 	if terrain != null and weather != null and lakes_node != null:
 		var frozen := Seasons.lakes_frozen(weather.season_day)   # T175: Seen frieren an Jahrestag 10,5 zu, tauen bei 12,0
 		if frozen != terrain.lakes_frozen or _ice_on != lakes_node:
@@ -1435,7 +1441,7 @@ func _toast(msg: String, important := false) -> void:
 
 ## Der Spielstand als Dictionary (wie ihn save_game schreibt; Pruefstaende laden ihn ueber pending_save).
 func save_dict() -> Dictionary:
-	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies)
+	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies, clothing)
 	if segments != null:
 		d = Savegame.add_segments(d, segments, pois.taken)   # T174 Etappe 3: Heimat oben, alle anderen Archipele unter "segments"
 	d["announced"] = finds.to_list() if finds != null else []   # T156
@@ -1556,6 +1562,7 @@ var _hud_layer: CanvasLayer
 var crosshair: Crosshair
 var wildlife: Wildlife
 var hand: HandTool
+var clothing: Clothing   ## T411
 var vitals: Vitals
 var hit_fb: HitFeedback
 var creatures: Creatures
