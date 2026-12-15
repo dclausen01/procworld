@@ -29446,3 +29446,32 @@ keine Treffer - der Ton ist also der Ruderschlag, nicht ein Fehler in der Fortbe
 
 **Tabus:** Fahrverhalten, Geschwindigkeiten (5 / 9 m/s), Segel-Rezept, Reichweiten und der Wind-Ton
 bleiben unveraendert; kein neues Audio-Asset, kein Music-Player.
+
+## T450 — Koop-Pruefung laeuft in ihre Zeitgrenze (115 s), unabhaengig vom Ticket (15.12.2026)
+
+**Befund (gemessen, nicht vermutet):** `tools/mp_check.sh` bricht auf diesem Rechner mit
+`MP FEHLER: Zeitueberschreitung (115 s) bei <marker>` ab - **vor und nach T447**. Mit T447 bei
+`b_phase1`, ohne T447 (Stand 2979, `ad1865a`) bei `b_offline`. Die Bildpausen von Client b liegen in
+beiden Laeufen bei **1,7 bis 2,1 s** (Vulkan auf llvmpipe, 960x540, drei Spieler), die Pruefung hat
+also insgesamt zu wenig Zeit. Alle inhaltlichen Zeilen sind gruen (Figuren im Bild 6422/4029 Pixel,
+verdeckte Figur 0). Damit ist die Koop-Pruefung **als Gate unbrauchbar**, obwohl das Spiel in Ordnung
+ist.
+
+**Soll:**
+- `tools/mp_check.sh` bekommt ein **eigenes Zeitbudget pro Abschnitt** statt einer Gesamtgrenze von
+  115 s: jeder `wait_mark` hat seine eigene Frist (Standard **180 s**, Gesamtgrenze **600 s**), und bei
+  Ueberschreitung nennt die Meldung **den Abschnitt und die seit dem letzten Marker vergangene Zeit**.
+- **Fortschritt im Log sichtbar:** jeder Marker schreibt eine Zeile `MARKER <name> <sekunden seit Start>`,
+  damit man beim naechsten Haenger sofort sieht, wo es klemmt.
+- **Kein Abschwaechen der Pruefungen:** dieselben CHECK-Zeilen, dieselben Grenzen (0,3 m Abstand,
+  2 s Modul-Ankunft, 300 ms Latenz). Nur die Zeitgrenze fuer das Warten auf Marker wird realistisch.
+- Wenn die Bildpausen ueber **1,5 s** liegen, schreibt Client b eine Zeile `WARN bildpause <ms>` und die
+  Pruefung endet **nicht** deshalb rot - die Bildzeit ist kein Urteil (T436), nur ein Hinweis.
+
+**Abnahme:** `mp_check` laeuft auf diesem Rechner **zweimal hintereinander gruen** (`MP OK`), Dauer
+jeweils unter 600 s; im Log stehen die `MARKER`-Zeilen mit Sekunden; ein kuenstlicher Haenger (Marker
+wird absichtlich nicht gesetzt, `PW_TEST_HANG=1`) endet mit einer Meldung, die **Abschnitt und
+Wartezeit** nennt. `tools/test.sh` gruen.
+
+**Tabus:** keine Pruefzeile entfernen oder ihre Grenzen lockern; keine Aenderung am Hub oder am
+Netzcode.
