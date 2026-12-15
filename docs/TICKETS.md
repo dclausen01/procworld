@@ -29255,7 +29255,7 @@ komplett per Tastatur (Tab/Fokus/Pfeile) wie heute.
   Reihenfolge, Kopf "0 von 15 baubar". Dann ein Material holen → die Zeile rueckt nach oben, die
   relative Reihenfolge der uebrigen bleibt.
 - **Chips:** fuer Stuhl (`2 Holz, 1 Faser`) sind **zwei** Chips im Bild sichtbar, je mit Materialfarbe
-  (Farbton-Abstand zu deutet der Pruefung >= 20 Grad), einzeilig (Chip-Reihe auf einer Hoehe),
+  (Farbton-Abstand zur uebrigen Zeile >= 20 Grad), einzeilig (Chip-Reihe auf einer Hoehe),
   Zeilenhoehe heute + <= 4 px; `Reason_*`-Text weiter lesbar.
 - **Gruppen in Stufe 1:** Koepfe exakt `Moebel`, `Landwirtschaft`, `Lichtquellen`, `Bauen` (in der
   Reihenfolge), `Sonstiges` fehlt, **kein Kopf leer**; Zaehlung 2/3/4/6 = 15 Zeilen.
