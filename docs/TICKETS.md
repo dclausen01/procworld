@@ -29270,6 +29270,11 @@ komplett per Tastatur (Tab/Fokus/Pfeile) wie heute.
 - `tools/test.sh` gruen; **Gegenprobe** am Stand 2976 (Merge-Basis): dort gibt es die Koepfe, Chips und
   den Zaehler nicht → der neue Check ist dort rot (>= 4 FAIL), die gemessenen Zahlen hinschreiben.
 
+**Nachtrag Abnahme (15.12.2026, Hermes) — meine Zahlen im Ticket waren falsch, seine Umsetzung folgt der Tabelle:**
+- Stufe 1 hat im Menue **14 Zeilen** (nicht 15): `torch` (Handfackel) ist ein getragenes Teil und steht nicht im Baumenue; die Tabelle ergibt daher **Moebel 2 · Landwirtschaft 2 · Lichtquellen 2 · Bauen 7 · Sonstiges 1**. Meine Zeile "2/3/4/6 = 15, Sonstiges fehlt" war arithmetisch falsch; **Schmelzofen → Sonstiges** stammt aus meiner eigenen Tabelle.
+- Gemessen: "8 von 14 baubar" (Kopf), Stuhl/Fackel/Steinboden stehen vor den nicht baubaren Zeilen ihrer Gruppe, "0 von 14 baubar" haelt die Quellreihenfolge, ein geholtes Wachs laesst `candle` in seiner Gruppe nach oben ruecken; Chips "2 Holz"/"1 Faser" einzeilig, Zeilenhoehe +0,0 px, Spalte 219 px bei Panel 1152 px; Einklappen, Fokus und Enter gemessen; 640x480 im Fenster. `MENU-GROUPS OK`, `TESTS OK`.
+- Gegenprobe am Stand 2977: **14 FAIL** (keine `cat`, keine Koepfe/Klappknoepfe, 18 statt 227 Chip-Pixel) → rot.
+
 ## T447 — Echte Koerper: Spielerfigur fuer alle, eigener Koerper in Ego-Sicht (15.12.2026)
 
 Dennis: "**was noch fehlt: der Spieler sollte einen echten Koerper bekommen, und damit auch die
