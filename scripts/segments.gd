@@ -154,6 +154,44 @@ func poll(p: Vector2) -> bool:
 	switch_to(to)
 	return true
 
+## T452: Boot-Autopilot: die Ueberfahrt vorab anfordern, sobald der Punkt `ahead` (lokal, 30 m voraus) jenseits der Wechselgrenze liegt.
+## Rueckgabe: "" = keine Ueberfahrt noetig, "switched" = gewechselt, "loading" = Vorbau laeuft / Hub antwortet noch, "blocked: <Grund>" = nicht moeglich.
+## cross_hold: nur fuer den Pruefstand - solange wahr, bleibt es bei "loading" (verzoegertes Segment).
+var cross_hold := false
+func cross_ahead(ahead: Vector2) -> String:
+	if not enabled or world == null:
+		return ""
+	var d := step_for(ahead)
+	if d == Vector2i.ZERO:
+		return ""
+	var why: String = world.segment_block_reason()
+	if why != "":
+		return "blocked: " + why
+	var to := cur + d
+	if pre.is_empty() or pre["ij"] != to:
+		_start_prebuild(to)
+	if cross_hold or not _pre_ready():
+		return "loading"
+	if world.segment_group_online():
+		world.segment_group_request(to)   # der Hub entscheidet; der Wechsel kommt als seg_switch (force_switch)
+		return "loading"
+	switch_to(to)
+	return "switched"
+
+## T452: Der Autopilot faehrt geradeaus auf die Grenze zu: das Nachbarsegment in Fahrtrichtung (der Punkt `ahead`, lokal, liegt jenseits der Mitte der Rinne
+## zwischen den Segmenten) rechtzeitig vorbauen - nicht den zufaellig naechsten Nachbarn, sonst baut die Ueberfahrt ein zweites Mal.
+func prepare_ahead(ahead: Vector2) -> void:
+	if not enabled or world == null or world.segment_block_reason() != "":
+		return
+	var h := spacing * 0.5
+	var to := cur + Vector2i(1 if ahead.x > h else (-1 if ahead.x < -h else 0), 1 if ahead.y > h else (-1 if ahead.y < -h else 0))
+	if to == cur or not _in_grid(to):
+		return
+	if pre.is_empty() or pre["ij"] != to:
+		_start_prebuild(to)
+	if not pre.is_empty() and pre["ij"] == to:
+		pre["course_ms"] = Time.get_ticks_msec()
+
 ## T174 Etappe 3: der Hub hat die Ueberfahrt der Gruppe bestaetigt - wechseln, egal wo der Spieler gerade steht (im Boot oder bei der Gruppe).
 func force_switch(to: Vector2i) -> void:
 	if to != cur and _in_grid(to):
@@ -294,7 +332,7 @@ func _update_prebuild(p: Vector2) -> void:
 				best = ij
 	if not pre.is_empty():
 		var pd := land_dist(p, pre["ij"])
-		if pd > PREP_DROP_R:
+		if pd > PREP_DROP_R and Time.get_ticks_msec() - int(pre.get("course_ms", -100000)) > 1500:   # T452: ein vom Autopilot bestellter Vorbau bleibt, solange er bestellt wird
 			_drop_prebuild()
 		elif _pre_ready():
 			if not pre.get("attached", false) and pd <= REAL_R:
