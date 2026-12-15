@@ -19,6 +19,7 @@ const PLACE_AHEAD := 1.5        ## T173: Auslegen aus dem Gepaeck: so weit vor d
 const START_RUN := 25.0        ## T212: Gefaelle in Flugrichtung ueber so viele Meter ...
 const START_DROP := 4.0        ## T212: ... mindestens so tief, sonst "Hang zu flach in Flugrichtung"
 const START_LIFT := 1.5        ## T212: Start so hoch ueber dem Gelaende (vorher 0: der erste Flugschritt landete schon)
+const WATER_SINK := 0.10        ## T414: ein im Wasser liegender Drachen sitzt so tief unter der Wasserflaeche
 const START_GRACE := 0.6       ## T212: so lange (s) nach dem Start keine Landung, damit der Flug in Fahrt kommt
 const TOO_FLAT := "Hang zu flach in Flugrichtung"
 
@@ -70,7 +71,7 @@ const FLY_HINT := "Flug: Maus oder A/D kurven, W/S Tempo, Maus hoch/runter schau
 ## T207: E am ausgelegten (liegenden) Drachen startet - wie beim Boot: erst aus dem Gepaeck auslegen, dann los. Kein Start mehr aus dem Gepaeck.
 ## Naechster liegender Drache in PICK_R; gibt true, wenn E verbraucht wurde.
 func try_start() -> bool:
-	if player == null or player.gliding or player.riding >= 0 or player.riding_pony >= 0:
+	if player == null or player.gliding or player.riding >= 0 or player.riding_pony >= 0 or bool(player.get("swimming")):
 		return false
 	var p := player.global_position
 	for i in _drops.size():
@@ -85,6 +86,9 @@ func start_from(i: int) -> bool:
 	if i < 0 or i >= _drops.size():
 		return false
 	var at := _drops[i].position
+	if in_water(at):   # T414: kein Start aus dem Wasser (der Drachen bleibt liegen)
+		notice.emit("Aus dem Wasser kein Start - Shift+E nimmt den Drachen auf")
+		return true
 	if not can_start(at, player.yaw):
 		notice.emit(TOO_FLAT)
 		return true
@@ -136,6 +140,8 @@ func _spawn_drop(pos: Vector3) -> void:
 	var n := drop_node()
 	n.name = "GliderDrop"
 	n.position = pos
+	if in_water(pos):   # T414: im Wasser schwimmt der Drachen oben (Wasserstand - 0,10 m): sinkt nicht, treibt nicht
+		n.position.y = terrain.water_surface_at(pos.x, pos.z) - WATER_SINK
 	n.rotation.y = pois.glider_yaw_of(pos) if pois != null else 0.0   # T226: gebaute Drachen liegen mit der Nase vom Spieler weg
 	add_child(n)
 	_drops.append(n)
@@ -337,15 +343,23 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 ## T171/T173/T207: Angebote fuer den Vermittler, nur am liegenden Drachen in PICK_R: Shift+E "Drachen aufnehmen", E "Losfliegen" (zu flach: Meldung beim
-## Druecken). Zu Fuss, nicht im Wasser, nicht im Sattel, nicht im Flug. Mit dem Drachen im Gepaeck gibt es KEIN Angebot (kein Dauerhinweis).
+## Druecken). Nicht im Sattel, nicht im Flug. Mit dem Drachen im Gepaeck gibt es KEIN Angebot (kein Dauerhinweis).
+## T414: Aufnehmen geht auch schwimmend (ein im Wasser gelandeter Drachen ist nur schwimmend erreichbar); Losfliegen nie aus dem Wasser
+## (Spieler schwimmt oder der Drachen liegt im Wasser): kein Start ohne Anlauf.
 func offers() -> Array:
-	if player == null or player.gliding or player.riding >= 0 or player.riding_pony >= 0 or bool(player.get("swimming")):
+	if player == null or player.gliding or player.riding >= 0 or player.riding_pony >= 0:
 		return []
+	var swim := bool(player.get("swimming"))
 	var out := []
 	for i in _drops.size():
 		out.append({"text": "Drachen aufnehmen", "key": &"shift_e", "pos": _drops[i].position, "reach": PICK_R, "target": "glider%d" % i, "act": pick_index.bind(i)})
-		out.append({"text": "Losfliegen", "key": &"e", "pos": _drops[i].position, "reach": PICK_R, "target": "glider%d" % i, "act": start_from.bind(i)})
+		if not swim and not in_water(_drops[i].position):
+			out.append({"text": "Losfliegen", "key": &"e", "pos": _drops[i].position, "reach": PICK_R, "target": "glider%d" % i, "act": start_from.bind(i)})
 	return out
+
+## T414: liegt (oder landet) etwas an dieser Stelle im Wasser? Gleiches Mass wie die Wasserlandung des Spielers (Wasserflaeche > Grund + 0,3 m).
+func in_water(p: Vector3) -> bool:
+	return terrain != null and terrain.water_surface_at(p.x, p.z) > terrain.height_at(p.x, p.z) + 0.3
 
 ## T173: liegenden Drachen i aufnehmen (Shift+E).
 func pick_index(i: int) -> bool:
