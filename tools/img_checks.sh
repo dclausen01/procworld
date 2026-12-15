@@ -15,7 +15,7 @@ if ! flock -n 8; then
 fi
 flock -u 8   # Pruefung nur auf Verfuegbarkeit; die Checks nehmen die Sperre selbst
 exec 8>&-
-all=(menu_groups field_look updater_progress world_delete body updater_mac)
+all=(menu_groups field_look updater_progress world_delete body updater_mac ego_hands)
 list=("$@"); [ ${#list[@]} -eq 0 ] && list=("${all[@]}")
 tmo=${CHECK_TIMEOUT:-600}
 bad=0

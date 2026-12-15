@@ -143,6 +143,18 @@ func id_mat(col: Color) -> ShaderMaterial:
 	return _id_mats[col]
 
 ## Nur die Axt zeichnen (eigene Ebene): schnell und ohne Welt dahinter.
+## T451: Die Haende (eigene Hautfarben-Meshes am Werkzeug und die leere Hand) gehoeren nicht zur Axt-Probe: Axtpixel werden ueber Farbklassen gezaehlt.
+func strip_hands() -> void:
+	for id in hand._models:
+		var hn := (hand._models[id] as Node).get_node_or_null("Hand")
+		if hn != null:
+			hn.free()
+	var eh = hand.get("_empty_hand")
+	if eh != null:
+		eh.visible = false
+	if w.player.get("ego_body") != null:
+		w.player.ego_body.visible = false   # der eigene Koerper (T447) zaehlt in den Farbklassen mit und gehoert nicht zur Axt-Probe
+
 func id_mode(node: Node3D, on: bool, saved: Dictionary) -> void:
 	var h := handle_of(node)
 	for mi: MeshInstance3D in parts(node):
@@ -226,6 +238,7 @@ func take_axe() -> void:
 	check("Linke Maustaste schlaegt (Ausschlag > 0, kehrt zurueck)", peak > 0.0 and not hand.is_swinging(), "%.2f rad" % peak)
 	hand.set_process(false)
 	axe = hand._models[&"axe"]
+	strip_hands()
 	pose(0.0)
 
 func _initialize() -> void:
@@ -414,6 +427,7 @@ func picture_part() -> void:
 		w.set_form_kind(FormStyle.CREATURES, lv)   # Weg des F1-Menues
 		await frames(4)
 		axe = hand._models[&"axe"]
+		strip_hands()
 		pose(0.0)
 		check("Stufe %d: Axt bleibt in der Hand" % lv, hand.current == &"axe" and axe.visible, str(hand.current))
 		imgs[lv] = await shot()
@@ -429,6 +443,7 @@ func picture_part() -> void:
 	w.set_form_kind(FormStyle.CREATURES, before)
 	await frames(4)
 	axe = hand._models[&"axe"]
+	strip_hands()
 	pose(0.0)
 	# ---------------- Bildzeit: 40 Kopien vorher/nachher abwechselnd
 	var copies := {"neu": [], "alt": []}

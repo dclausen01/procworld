@@ -169,6 +169,9 @@ func _initialize() -> void:
 	bowm = hand._models[&"bow"]
 	bowm.get_parent().remove_child(bowm)
 	scene.add_child(bowm)
+	for hn in ["HandBack", "HandString"]:   # T451: die Haende gehoeren nicht zur Sehnenprobe (Pixelmessung der Sehne allein)
+		if bowm.get_node_or_null(hn) != null:
+			bowm.get_node(hn).free()
 
 	set_draw(0.0)
 	var img0: Image = await shot()
