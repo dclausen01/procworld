@@ -29196,3 +29196,76 @@ Download startet, aber bleibt dauerhaft bei 0 %.**"
 
 **Tabus:** Adresspruefung (`url_ok`, nur das eigene Repo) bleibt; keine Selbstinstallation ohne
 SHA-256; keine neue Abhaengigkeit.
+
+## T446 — Rezeptdarstellung im Baumenue: baubar zuerst, Kostenchips, Untergruppen (15.12.2026)
+
+Dennis (15.12.2026): "**Es ist mittlerweile sehr viel in der Spalte 'Werkbank' drin - wir sollten
+vielleicht die Rezept-Darstellung mal ueberdenken.**" … "**Ich finde die Punkte 1, 2, 3 und 5 gut - 1 ist
+etwas schwierig, weil die Kategorien, die wir bilden, nicht unbedingt logisch fuer andere sind. Aber was
+geht: Moebel, Landwirtschaft, Lichtquellen, Bauen (statt 'Struktur', das ist zu abstrakt). Dann also
+3, 2, 1!**"
+
+Drei Dinge, in dieser Reihenfolge umgesetzt. Zwei Spalten innerhalb der Stufe (Punkt 5) sind **nicht**
+beauftragt.
+
+### 3 — Baubar zuerst
+- In jeder Stufe stehen **baubare Rezepte oben**, gesperrte darunter. Innerhalb "baubar" und innerhalb
+  "gesperrt" bleibt die bisherige Reihenfolge **stabil** (nichts springt zwischen Gleichstaenden).
+- Kopfzeile der Stufe: **"<n> von <m> baubar"** (z. B. "3 von 15 baubar"), zusaetzlich zum bisherigen
+  Status ("frei" / "Werkbank noetig").
+- "Baubar" heisst **wirklich herstellbar jetzt**: Werkbank in Reichweite, Unlock erfuellt, Kosten im
+  Inventar. "Sichtbar statt baubar" (T195) bleibt unveraendert.
+
+### 2 — Kosten als Chips
+- Kosten stehen nicht mehr als Textzeile (`2 Holz, 1 Faser`), sondern als **kleine Chips in der
+  Materialfarbe** (`MAT_COLORS`): ein Chip je Materialsorte, Text `<Menge> <Name>` in dunkler Schrift
+  auf der Materialfarbe; **einzeilig**, kein Umbruch.
+- Fehlende Menge ist im Chip markierbar (Zahl heller/umrandet), aber nicht durch `disabled` ersetzt —
+  Herstellen bleibt ausgraut wie bisher, der Grund bleibt lesbar.
+- Die Zeilenhoehe aendert sich um hoechstens **+4 px** gegenueber heute (gemessen im Bild), die Spalte
+  wird nicht breiter als ein Achtel der Fensterbreite bei 1280x720.
+- Textzeile bleibt fuer Screenreader/Tests vorhanden (`CraftState_*`/`Reason_*` Knoten), sie ist nur
+  nicht mehr der sichtbare Haupttraeger der Kosten.
+
+### 1 — Untergruppen je Stufe
+- Jede Stufe gliedert ihre Rezepte in **feste Kategorien** in dieser Reihenfolge:
+  **Moebel · Landwirtschaft · Lichtquellen · Bauen · Sonstiges**. Leere Gruppen erscheinen **nicht**.
+- Die Kategorie kommt als **Feld `cat` im Rezept** (`data/recipes.gd`), nicht aus Vermutungen in der UI.
+  Zuordnung (id → cat):
+  - **Moebel**: table chair bed chest pelt_rug
+  - **Landwirtschaft**: beehive trough field windmill watermill bakeoven herbbed
+  - **Lichtquellen**: torch walltorch candle resintorch honeycandle icelamp campfire fireplace
+  - **Bauen**: floor wall door roof doorleaf workbench stonefloor stonewall ladder window ceiling
+    ceiling_hole towerwall slateroof slateridge stonepost crenel archwindow stonestep timberwall
+    slantwall stairs fence stonestair stonearch stonebridge jetty well cistern stone_pillar
+  - **Sonstiges**: smelter pot boat glider waystone coin_heap rockheart_trophy incense
+- Gruppen sind **ein- und ausklappbar** wie die Stufen heute (`toggle_group`-Muster, Knopf vor dem Kopf,
+  Fokus bleibt auf dem Knopf); eine ausgeklappte Gruppe zeigt die Zeilenzahl. Zustand lebt wie der
+  Stufen-Zustand nur in der Sitzung.
+- **Stufe 1 (Werkbank) hat damit vier Gruppen** (Moebel 2, Landwirtschaft 3, Lichtquellen 4, Bauen 6).
+
+**Tabus:** keine neuen Rezepte, keine geaenderten Kosten, kein `disabled`-Verstecken, Bedienung bleibt
+komplett per Tastatur (Tab/Fokus/Pfeile) wie heute.
+
+**Abnahme** `tools/menu_groups_check.gd` (+ `.sh`), alles am Bild und per Klick, nicht am Knoten:
+- **Reihenfolge:** kuenstliches Inventar so gesetzt, dass genau *Stuhl*, *Fackel* und *Steinboden*
+  baubar sind → diese drei stehen **vor** allen anderen Zeilen der Stufe (in dieser Prueflauf-Anordnung
+  in der Gruppe der jeweils hoechsten Kategorie), Kopfzeile sagt **"3 von 15 baubar"**.
+- **Stabil:** Inventar so, dass nichts baubar ist → alle 15 Zeilen erscheinen in ihrer bisherigen
+  Reihenfolge, Kopf "0 von 15 baubar". Dann ein Material holen → die Zeile rueckt nach oben, die
+  relative Reihenfolge der uebrigen bleibt.
+- **Chips:** fuer Stuhl (`2 Holz, 1 Faser`) sind **zwei** Chips im Bild sichtbar, je mit Materialfarbe
+  (Farbton-Abstand zu deutet der Pruefung >= 20 Grad), einzeilig (Chip-Reihe auf einer Hoehe),
+  Zeilenhoehe heute + <= 4 px; `Reason_*`-Text weiter lesbar.
+- **Gruppen in Stufe 1:** Koepfe exakt `Moebel`, `Landwirtschaft`, `Lichtquellen`, `Bauen` (in der
+  Reihenfolge), `Sonstiges` fehlt, **kein Kopf leer**; Zaehlung 2/3/4/6 = 15 Zeilen.
+- **Einklappen:** eine Gruppe einklappen → ihre Zeilen verschwinden, Kopf bleibt, Zeilenzahl erscheint,
+  die anderen Gruppen ruecken nach (keine Luecke > 8 px); wieder aufklappen stellt alle Zeilen her.
+- **Sehr kleine Fenster:** bei 640x480 sind Koepfe und Chips **ganz im Fenster** (>= 60 Schriftpixel,
+  kein Abschneiden), kein horizontaler Ueberlauf.
+- **Tastatur:** Tab ab Menueeinstieg erreicht erst die Stufen-Klappknoepfe, dann die Gruppen, dann die
+  Zeilen der ersten Gruppe; Enter auf einem Gruppenschalter klappt ein/aus, Fokus bleibt.
+- **Testanpassung:** T32 (Reihen/Reihenfolge/Klick) und T37 (Baum) nehmen ihre neue Ordnung; sie duerfen
+  **nicht** abgeschwaecht werden (kein `>=` wo vorher `==` war, kein geloester Textvergleich).
+- `tools/test.sh` gruen; **Gegenprobe** am Stand 2976 (Merge-Basis): dort gibt es die Koepfe, Chips und
+  den Zaehler nicht → der neue Check ist dort rot (>= 4 FAIL), die gemessenen Zahlen hinschreiben.
