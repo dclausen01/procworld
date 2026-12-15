@@ -29475,3 +29475,50 @@ Wartezeit** nennt. `tools/test.sh` gruen.
 
 **Tabus:** keine Pruefzeile entfernen oder ihre Grenzen lockern; keine Aenderung am Hub oder am
 Netzcode.
+
+## T451 — Koerper-Nachbesserung: Fuesse im Hang, Haende fehlen (15.12.2026)
+
+Dennis (15.12.2026, nach T447): "**Der Koerper ist gut, allerdings sind die Fuesse z. T. im Berg - und
+beim Benutzen des Bogens oder ohne etwas in der Hand zu haben sieht man keine Haende.**"
+
+**Befund (aus den Quellen):**
+1. `EgoBody` haengt am Spieler, dessen Ursprung der **Fusspunkt auf der Hoehenkarte** ist; die Figur
+   steht **aufrecht** (`ego_body.gd`, `figure.position = Vector3(0, 0, EGO_BACK)`). Am Hang liegt der
+   tiefere Fuss damit **unter** der Oberflaeche - sichtbar als "Fuss im Berg".
+2. `HandTool` baut **nur Werkzeugmodelle** (`_build_models()`: Axt, Fackel, Netz, Spitzhacke, Bogen,
+   Laterne, Schild) - eine **Hand** gibt es in keinem Modell. Bei leerer Hand und beim Bogen ist deshalb
+   gar nichts zu sehen, bei Axt/Spitzhacke wirkt das Werkzeug wie schwebend.
+
+**Soll:**
+1. **Fuesse folgen dem Hang:** die Ego-Figur neigt sich nach der **Bodennormale** an ihrer Stelle,
+   begrenzt auf **25 Grad** (darueber bleibt sie senkrecht, sonst kippt sie im Steilhang). Zusaetzlich
+   eine feste Anhebung von **0,02 m**, damit die Sohle auf ebenem Boden nicht im Raster verschwindet.
+   Im Sitzen, Schwimmen, im Boot und im Gleitflug **keine** Neigung (dort gilt die jeweilige Pose).
+2. **Eine Hand ist immer da:** ein **Faust-Modell** (5 Quader, <= 40 Dreiecke) am Handplatz, in
+   Hautfarbe (`Color(0.85, 0.68, 0.55)`), die das Werkzeug haelt. Sie ist sichtbar
+   - **ohne Werkzeug** (leere Hand),
+   - **mit jedem Werkzeug** (Axt, Fackel, Netz, Spitzhacke, Laterne), dort zusaetzlich zum Werkzeug,
+   - **beim Bogen** am Griff: **zwei** Haende (eine am Bogenruecken, eine an der Sehne beim Spannen).
+   Sie schwingt mit (`swing_angle`), verschwindet beim Schwimmen nicht (dort ist die Hand leer und
+   sichtbar) und ueberdeckt **nie** das Fadenkreuz (Mitte des Bildes bleibt frei).
+3. **Nichts anderes aendert sich:** Werkzeugmodelle, Reichweiten, Schaden, Schwimmregel (T81),
+   Ego-Kamera 1,700 m, Mitspieler-Figuren, Hub.
+
+**Abnahme** `tools/ego_hands_check.gd` (+ `.sh`), im Bild und per echter Eingabe:
+- **Hang:** Spieler steht auf einer Stelle mit **>= 20 Grad** Neigung, Blick nach unten -> beide Fuesse
+  liegen **ueber** der Oberflaeche (Abstand 0,00 bis 0,05 m), **0** Pixel der Fusssohle unter der
+  Erdkante; auf ebenem Boden Sohle bei **0,00 +- 0,01 m**; Neigung der Figur entspricht der Normale
+  (+- 3 Grad) und ist bei 30 Grad Hang **auf 25 Grad begrenzt**.
+- **Leere Hand:** Handpixel in Hautfarbe **>= 300**, Fadenkreuzbereich (Mitte +- 4 px) **0** Handpixel.
+- **Bogen:** **zwei** getrennte Hautfarben-Flecken (>= 200 Pixel je), einer am Bogenruecken, einer an
+  der Sehne; beim Spannen wandert die Sehnenhand nach hinten (>= 0,05 m).
+- **Axt/Spitzhacke:** Werkzeug weiter sichtbar (wie heute) **und** zusaetzlich >= 200 Handpixel;
+  Hieb: Hand schwingt mit (Winkel aendert sich innerhalb 0,25 s um >= 0,5 rad).
+- **Schwimmen:** Hand sichtbar (leer), Werkzeug wie heute weg.
+- **Kosten:** Hand <= 40 Dreiecke, **+1 Draw Call** je Hand; Bildzeit Median unveraendert (T436, nur
+  Hinweis).
+- `tools/test.sh` gruen; **Gegenprobe am Stand 2981**: 0 Handpixel bei leerer Hand und beim Bogen,
+  Fusssohle 0,10 m unter der Oberflaeche am 20-Grad-Hang -> mindestens 4 FAIL, Zahlen hinschreiben.
+
+**Tabus:** keine Aenderung an Kamerahoehe, Blickfeld, Steuerung, Reichweite, Werkzeug-Optik oder den
+Mitspieler-Figuren; keine neuen Assets.
