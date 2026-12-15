@@ -29156,3 +29156,43 @@ die Voraussetzung.
 
 **Tabus:** keine Aenderung an Ernteertraegen, Fundchancen oder Rezeptkosten; keine neue Taste; die
 Spitzhacke bleibt Werkbank-Rezept (2 Holz + 3 Stein).
+
+## T445 — Mac-Updater bleibt bei 0 % (15.12.2026)
+
+Dennis: "**Der Updater fuer Mac funktioniert nicht - es wird erkannt, dass eine neue Version da ist, der
+Download startet, aber bleibt dauerhaft bei 0 %.**"
+
+**Befund aus dem Code (zwei Ursachen, beide echt):**
+
+1. **Das Ziel ist nicht beschreibbar.** `updater.gd:229` legt den Download nach
+   `target_path().get_base_dir()/...new`, und `target_path()` ist `OS.get_executable_path()` — auf dem Mac
+   also **`/Applications/ProcWorld.app/Contents/MacOS/…`**. Dort darf ein normaler Benutzer nicht
+   schreiben; `download_file` schreibt nichts, die Fortschrittsanzeige bleibt bei 0.
+2. **Der Nenner ist 0.** `updater.gd:254` rechnet `progress = got / total`, wobei
+   `total = _http.get_body_size()`. Bei der GitHub-Weiterleitung (302 auf
+   `objects.githubusercontent.com`, Antwort ohne `Content-Length`) ist `total` **0** — dann steht
+   `progress = 0.0`, obwohl Bytes fliessen. Die Datei `latest.json` nennt die Groesse ohnehin:
+   `files.mac.size = 62144998`.
+
+**Soll:**
+- **Download immer nach `user://updates/`** (beschreibbar, auf allen Plattformen), Installieren erst von
+  dort. Kein Schreiben neben das Programm mehr.
+- **Fortschritt aus `files.<plattform>.size`** aus `latest.json`; fehlt die Zahl, zeigt die Zeile
+  **geladene MB** statt eines Balkens ("12,4 MB von 62,1 MB") - **nie** 0 % bei fliessenden Bytes.
+- **Ehrlicher Fehlschlag:** 0 Bytes nach **10 s** oder Stillstand **15 s** -> Meldung mit Grund
+  ("Download haengt", "Ziel nicht beschreibbar") statt ewiger 0 %.
+- Nach dem Download: **SHA-256 pruefen** (steht in `latest.json`), dann installieren; stimmt der Hash
+  nicht, Datei loeschen und melden.
+
+**Abnahme** `tools/updater_progress_check.gd`:
+- Lokaler HTTP-Server (127.0.0.1, `PW_UPDATE_URL`) liefert ein 20-MB-Paket **ohne `Content-Length`**:
+  der Balken erreicht **100 %** (aus `size` in latest.json) und die Datei liegt in `user://updates/` —
+  **Gegenprobe am Vorstand:** bleibt bei 0 %.
+- `PW_UPDATE_TARGET` zeigt auf ein **nicht beschreibbares** Verzeichnis: Meldung nennt den Grund in
+  **<= 2 s**, kein haengender Balken.
+- Server, der nach 5 MB stehen bleibt: Abbruch mit "Download haengt" nach <= 15 s, halbe Datei weg.
+- Falscher SHA-256 in latest.json: Datei wird geloescht, Meldung "Pruefsumme falsch".
+- Auf Linux und Windows unveraendert gruen (`tools/test.sh`, vorhandene Updater-Tests).
+
+**Tabus:** Adresspruefung (`url_ok`, nur das eigene Repo) bleibt; keine Selbstinstallation ohne
+SHA-256; keine neue Abhaengigkeit.
