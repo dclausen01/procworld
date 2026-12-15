@@ -15,6 +15,10 @@ const TIMEOUT_S := 2.0
 const STALL_S := 15.0   ## T445: Download ohne ein einziges neues Byte so lange = abbrechen ("Download haengt")
 const FIRST_BYTE_S := 10.0   ## T445: nach so langer Zeit noch 0 Bytes = abbrechen
 const DIR := "user://updates"
+const LOG_PATH := "user://updater.log"   ## T453: Protokoll jeder Update-Aktion (rollierend)
+const LOG_MAX := 64 * 1024
+const CURL_STALL_S := 10.0               ## T453: curl-Weg: so lange ohne Dateiwachstum = abbrechen
+const CURL_POLL_S := 0.25
 
 signal changed
 
@@ -151,7 +155,9 @@ func check() -> void:
 	calls += 1
 	_check_t0 = Time.get_ticks_msec()
 	_st("checking", "Suche nach Update ...")
-	if _http.request(url) != OK:
+	var rr := _http.request(url)
+	log_line("check", "%s request() = %d" % [url, rr])
+	if rr != OK:
 		_http.queue_free()
 		_st("offline", "keine Update-Pruefung moeglich")
 
@@ -159,6 +165,7 @@ func _on_checked(result: int, code: int, _h: PackedStringArray, body: PackedByte
 	if _http != null:
 		_http.queue_free()
 		_http = null
+	log_line("check", "Ergebnis %s, HTTP %d, %d Bytes" % [result_name(result), code, body.size()])
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		_st("offline", "keine Update-Pruefung moeglich")
 		return
@@ -174,6 +181,101 @@ func _on_checked(result: int, code: int, _h: PackedStringArray, body: PackedByte
 		return
 	var extra := " - Koop danach nur mit Hub ab Protokoll %d" % int(info["min_protocol"]) if int(info["min_protocol"]) > proto() else ""
 	_st("available", "Update verfuegbar: %d -> %d%s" % [build(), int(info["build"]), extra])
+
+# ---------------------------------------------------------------- T453: Protokoll und curl-Weg
+
+## Eine Zeile an user://updater.log; bleibt unter LOG_MAX (aeltere Haelfte faellt weg). Nie Passwoerter: es gibt keine, URLs haben keinen Token.
+static func log_line(action: String, text: String) -> void:
+	var line := "%s %s [%s] %s\n" % [Time.get_datetime_string_from_system(false, true), action, platform_key(), text]
+	var old := ""
+	if FileAccess.file_exists(LOG_PATH):
+		old = FileAccess.get_file_as_string(LOG_PATH)
+	var all := old + line
+	if all.length() > LOG_MAX:
+		all = all.substr(all.length() - LOG_MAX / 2)
+		all = all.substr(all.find("\n") + 1)   # keine halbe erste Zeile
+	var f := FileAccess.open(LOG_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(all)
+		f.close()
+
+## HTTPRequest.RESULT_* als Text (RESULT_SUCCESS, RESULT_CANT_CONNECT, RESULT_TLS_HANDSHAKE_ERROR, ...)
+static func result_name(r: int) -> String:
+	var names := {HTTPRequest.RESULT_SUCCESS: "RESULT_SUCCESS", HTTPRequest.RESULT_CHUNKED_BODY_SIZE_MISMATCH: "RESULT_CHUNKED_BODY_SIZE_MISMATCH",
+		HTTPRequest.RESULT_CANT_CONNECT: "RESULT_CANT_CONNECT", HTTPRequest.RESULT_CANT_RESOLVE: "RESULT_CANT_RESOLVE", HTTPRequest.RESULT_CONNECTION_ERROR: "RESULT_CONNECTION_ERROR",
+		HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR: "RESULT_TLS_HANDSHAKE_ERROR", HTTPRequest.RESULT_NO_RESPONSE: "RESULT_NO_RESPONSE", HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED: "RESULT_BODY_SIZE_LIMIT_EXCEEDED",
+		HTTPRequest.RESULT_BODY_DECOMPRESS_FAILED: "RESULT_BODY_DECOMPRESS_FAILED", HTTPRequest.RESULT_REQUEST_FAILED: "RESULT_REQUEST_FAILED", HTTPRequest.RESULT_DOWNLOAD_FILE_CANT_OPEN: "RESULT_DOWNLOAD_FILE_CANT_OPEN",
+		HTTPRequest.RESULT_DOWNLOAD_FILE_WRITE_ERROR: "RESULT_DOWNLOAD_FILE_WRITE_ERROR", HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED: "RESULT_REDIRECT_LIMIT_REACHED", HTTPRequest.RESULT_TIMEOUT: "RESULT_TIMEOUT"}
+	return str(names.get(r, "RESULT_%d" % r))
+
+## curl-Weg: auf dem Mac (HTTPRequest lieferte dort 0 Bytes) und mit PW_PLATFORM=mac (Pruefstand, auch auf Linux). PW_UPDATE_PLATFORM aendert den Weg NICHT
+## (die Pruefungen des HTTPRequest-Wegs laufen damit weiter).
+static func use_curl() -> bool:
+	return OS.get_name() == "macOS" or OS.get_environment("PW_PLATFORM") == "mac"
+
+static func curl_path() -> String:
+	var o := OS.get_environment("PW_CURL")
+	return o if o != "" else "/usr/bin/curl"
+
+var _curl_pid := -1
+var _curl_err: FileAccess   ## stderr-Pipe von curl
+var _curl_size := 0
+var _curl_poll := 0.0
+
+## curl starten (Argumentliste, keine Shell): -L folgt der GitHub-Weiterleitung, --fail macht HTTP-Fehler zu Rueckgabecode != 0.
+func _download_curl(url: String, f: Dictionary) -> void:
+	var out := ProjectSettings.globalize_path(_dl_path)
+	var args := ["-L", "--fail", "--silent", "--show-error", "-o", out, url]
+	var r := OS.execute_with_pipe(curl_path(), args, false)
+	if r.is_empty():
+		log_line("download result", "curl nicht gestartet: %s" % curl_path())
+		_st("error", "Download nicht gestartet (curl fehlt: %s)" % curl_path())
+		return
+	_curl_pid = int(r["pid"])
+	_curl_err = r["stderr"]
+	_curl_size = 0
+	_curl_poll = 0.0
+	log_line("download start", "curl %s -> %s, pid %d, Groesse laut latest.json %d" % [url, _dl_path.get_file(), _curl_pid, int(f.get("size", 0))])
+	_st("downloading", "Lade %s ..." % url.get_file())
+
+func _curl_stop() -> void:
+	if _curl_pid > 0 and OS.is_process_running(_curl_pid):
+		OS.kill(_curl_pid)
+	_curl_pid = -1
+	_curl_err = null
+
+func _curl_tick(now: float) -> void:
+	var sz := 0
+	var fa := FileAccess.open(_dl_path, FileAccess.READ)
+	if fa != null:
+		sz = fa.get_length()
+		fa.close()
+	var total := dl_total
+	dl_got = sz
+	progress = clampf(float(sz) / float(total), 0.0, 1.0) if total > 0 else 0.0
+	if sz != _last_bytes:
+		_last_bytes = sz
+		_last_move = now
+		changed.emit()
+	if _curl_pid > 0 and not OS.is_process_running(_curl_pid):
+		var code := OS.get_process_exit_code(_curl_pid)
+		var err_line := ""
+		if _curl_err != null:
+			err_line = _curl_err.get_line().strip_edges()
+		_curl_pid = -1
+		_curl_err = null
+		if code != 0:
+			log_line("download result", "curl Code %d, stderr '%s', Bytes %d" % [code, err_line, sz])
+			_remove_new()
+			_st("error", "Download fehlgeschlagen (curl %d): %s" % [code, err_line if err_line != "" else "keine Meldung"])
+			return
+		log_line("download result", "curl Code 0, Bytes %d von %d" % [sz, total])
+		_finish_download()
+		return
+	if now - _last_move > CURL_STALL_S:
+		var why := "Download haengt - seit %d s keine neuen Daten (%s geladen)" % [int(CURL_STALL_S), mb_text(sz)] if sz > 0 else "Download haengt - nach %d s ist noch nichts angekommen" % int(CURL_STALL_S)
+		log_line("download result", "Abbruch: %s" % why)
+		cancel(why, false)
 
 ## T253: Pakete je Plattform (latest.json zeigt auf sie). Windows: ZIP mit Programm und zwei Startern, Linux: tar.gz mit Programm und start.sh.
 ## Nach der Pruefsumme des PAKETS (aus latest.json) packt das Spiel aus: jede Datei als <Name>.new mit <Name>.new.sha256 neben das Programm;
@@ -254,6 +356,18 @@ func download() -> void:
 			_st("error", "Ziel nicht beschreibbar: %s" % why)
 			return
 	_dl_path = DIR.path_join(url.get_file()) + ".part"
+	if platform_key() == "mac" and use_curl():   # T453
+		calls += 1
+		progress = 0.0
+		dl_got = 0
+		dl_total = maxi(int(f.get("size", 0)), 0)
+		_last_bytes = 0
+		_t_start = Time.get_ticks_msec() / 1000.0
+		_last_move = _t_start
+		if FileAccess.file_exists(_dl_path):
+			DirAccess.remove_absolute(_dl_path)
+		_download_curl(url, f)
+		return
 	_http = HTTPRequest.new()
 	_http.download_file = _dl_path
 	_http.body_size_limit = int(f.get("size", 0)) + 1024 if int(f.get("size", 0)) > 0 else -1
@@ -266,7 +380,9 @@ func download() -> void:
 	_last_bytes = 0
 	_t_start = Time.get_ticks_msec() / 1000.0
 	_last_move = _t_start
-	if _http.request(url) != OK:
+	var dr := _http.request(url)
+	log_line("download start", "HTTPRequest %s -> %s, request() = %d, Groesse laut latest.json %d" % [url, _dl_path.get_file(), dr, dl_total])
+	if dr != OK:
 		_http.queue_free()
 		_http = null
 		_st("error", "Download nicht gestartet")
@@ -293,6 +409,12 @@ func _process(_d: float) -> void:
 		_http = null
 		_st("offline", "keine Update-Pruefung moeglich")
 		return
+	if state == "downloading" and _curl_pid > 0:   # T453: curl-Weg, Fortschritt aus der Dateigroesse
+		_curl_poll += _d
+		if _curl_poll >= CURL_POLL_S:
+			_curl_poll = 0.0
+			_curl_tick(Time.get_ticks_msec() / 1000.0)
+		return
 	if state != "downloading" or _http == null:
 		return
 	var got := _http.get_downloaded_bytes()
@@ -314,9 +436,12 @@ func _process(_d: float) -> void:
 	changed.emit()
 
 ## Abbruch: laufenden Transfer beenden und die halbe Datei loeschen (0 Bytes Rest).
-func cancel(why := "Download abgebrochen") -> void:
+func cancel(why := "Download abgebrochen", log_it := true) -> void:
 	if state != "downloading":
 		return
+	if log_it:
+		log_line("download result", "Abbruch: %s" % why)
+	_curl_stop()
 	if _http != null:
 		_http.cancel_request()
 		_http.queue_free()
@@ -336,6 +461,7 @@ func _on_downloaded(result: int, code: int, _h: PackedStringArray, _b: PackedByt
 	if state != "downloading":
 		return
 	var f := file_for(info)
+	log_line("download result", "%s, HTTP %d, Bytes %d von %d" % [result_name(result), code, dl_got, dl_total])
 	if result == HTTPRequest.RESULT_DOWNLOAD_FILE_CANT_OPEN or result == HTTPRequest.RESULT_DOWNLOAD_FILE_WRITE_ERROR:
 		_remove_new()
 		_st("error", "Ziel nicht beschreibbar: %s" % ProjectSettings.globalize_path(DIR))
@@ -344,6 +470,11 @@ func _on_downloaded(result: int, code: int, _h: PackedStringArray, _b: PackedByt
 		_remove_new()
 		_st("error", "Download fehlgeschlagen (%s)" % (str(code) if code != 0 else "Verbindung"))
 		return
+	_finish_download()
+
+## Datei ist vollstaendig geladen (HTTPRequest oder curl): Groesse und SHA-256 gegen latest.json, dann installieren.
+func _finish_download() -> void:
+	var f := file_for(info)
 	var got := 0
 	var fa := FileAccess.open(_dl_path, FileAccess.READ)
 	if fa != null:
@@ -351,15 +482,18 @@ func _on_downloaded(result: int, code: int, _h: PackedStringArray, _b: PackedByt
 		fa.close()
 	dl_got = got
 	if int(f.get("size", 0)) > 0 and got != int(f["size"]):
+		log_line("download result", "Groesse stimmt nicht: %d statt %d" % [got, int(f["size"])])
 		_remove_new()
 		_st("error", "Groesse stimmt nicht (%d statt %d Bytes) - Datei geloescht, nichts wird ersetzt" % [got, int(f["size"])])
 		return
 	var have := sha256_of(_dl_path)
 	if have != str(f["sha256"]).to_lower():
+		log_line("download result", "Pruefsumme falsch: %s statt %s" % [have, str(f["sha256"])])
 		_remove_new()
 		_st("error", "Pruefsumme falsch - Datei geloescht, nichts wird ersetzt")
 		return
 	progress = 1.0
+	log_line("download result", "geprueft: %d Bytes, SHA-256 stimmt" % got)
 	_install(f, have)
 
 ## T430: Meldung nach dem Laden - ehrlich je Plattform. "beim naechsten Start ersetzen" steht NUR dort, wo ein Starter (Windows/Linux) wirklich ersetzt;
