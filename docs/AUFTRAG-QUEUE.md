@@ -24,6 +24,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 1 | T414 | Drachen schwimmend aufnehmen | Fehler, klein |
 | 2 | T447 | **Echte Koerper** — Figur fuer Mitspieler, eigener Koerper in Ego-Sicht (keine dritte Person) | gross |
 | 3 | T430 | Update aus der App auf macOS wirklich ersetzen | Fehler, wichtig fuer Dennis' Mac |
+| 4a | T449 | Segelboot: kein Ruderschlag-Ton ohne Ruder (dumpfer Schlag im Takt) | Ton, klein |
 | 4 | T448 | **Nachbarinseln abwechslungsreich** — neue Version types2, alte Welten bleiben | neu genehmigt |
 | 5 | T426 | Wege **sparsam**, Landmarken, Kleinkram | genehmigt, hinten |
 | 6 | T427 | Dach-Fixing: Walmdach, L-Form → zwei Satteldächer | Optik |
