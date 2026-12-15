@@ -29346,3 +29346,55 @@ mit Werkzeug (`hand_tool.gd`).
 Skelett-Import (.glb/.fbx) - Figur wie alles andere **im Code aus Quadern/Zylindern** bauen; keine neuen
 Assets und keine neuen Abhaengigkeiten; Mitspieler-Optik darf **nicht** teurer werden (T411-Grenze:
 ein Mesh, 72 Dreiecke, +2 Draw Calls - die neue Figur bleibt in dieser Groessenordnung).
+
+## T448 — Nachbarinseln abwechslungsreich: keine zwei gleichen nebeneinander (15.12.2026)
+
+Dennis (15.12.2026, nach Rueckfrage): "**Finde ich gut, deine Idee!**" (zu: alle 8 Nachbarn der
+Heimatinsel haben mindestens 4 verschiedene Typen, keine zwei gleichen direkt nebeneinander, Vulkan
+weiterhin nur in Ring 2.)
+
+**Bestand (`island_types.gd` / `procworld-server/island_types.py`, VERSION "types1"):**
+`(0,0)` heimat, `(1,0)` mischwald fest; im Ring 1 (die 8 Nachbarn) bekommen die drei kleinsten
+Seed-Schluessel nord/tropen/fels, die **uebrigen vier ziehen gewichtet** (mischwald 40, nord 20,
+tropen 20, fels 10, moor 10) - **ohne Nachbarschaftsregel**. Damit koennen fuenf der acht Nachbarn
+denselben Typ haben, auch direkt nebeneinander.
+
+**Soll (neue Version `types2`, alte Welten unangetastet):**
+- Die drei festen Zuordnungen im Ring 1 bleiben (`mischwald` auf `(1,0)`, die drei kleinsten
+  Schluessel nord/tropen/fels - dieselbe Deterministik wie heute).
+- Die **uebrigen vier** Nachbarn werden so vergeben, dass im Ring 1
+  **mindestens 4 verschiedene Typen** vorkommen und **kein Paar orthogonal benachbarter
+  Ring-1-Segmente denselben Typ** hat (auch nicht diagonal, wenn vermeidbar - Diagonalen sind
+  Wunsch, nicht Bedingung).
+- Die **Haeufigkeiten** bleiben moeglichst nah an heute (mischwald 40, nord 20, tropen 20, fels 10,
+  moor 10): ausgewuerfelt wird deterministisch aus dem Seed, und wenn die gewichtete Ziehung eine
+  gleiche Nachbarschaft erzeugt, wird der naechste Typ aus der Gewichtungsliste genommen, der die
+  Regel haelt. Kein Zufall zur Laufzeit, keine Reihenfolgeabhaengigkeit von der Gitter-Reihenfolge
+  (gleicher Seed -> gleiches Ergebnis auf Client **und** Hub).
+- **Ring 2 unveraendert**: genau eine Vulkaninsel, Rest 20/20/20/15/15.
+- **`(0,0)`-Heimat und `(1,0)`** bleiben wie sie sind; `heimat` taucht in keinem anderen Segment auf.
+- **Alte Welten** (`islands == "types1"` oder leer, `gen` ohne `islands`) behalten ihre Typen
+  **unveraendert** - `hauptwelt` bleibt, was sie ist. Neue Welten bekommen `types2`.
+
+**Umsetzung beidseitig:** dieselbe Formel in `island_types.gd` **und**
+`procworld-server/island_types.py` (die T306-Kopplung rechnet die Praegung aus dem Typ - Hub und
+Client muessen denselben Typ sehen). `scripts/island_types.gd` nennt die Gleichheit im Kopfkommentar.
+
+**Abnahme** `tools/island_neighbors_check.gd` (+ `.sh`), rein rechnerisch, ueber **200 Seeds** und
+alle Ring-1-Segmente:
+- Fuer jeden Seed: **>= 4 verschiedene Typen** im Ring 1.
+- Fuer jeden Seed: **0** orthogonale Nachbarpaare gleichen Typs im Ring 1.
+- `(1,0)` ist immer `mischwald`; `heimat` nur auf `(0,0)`; genau **eine** Vulkaninsel weltweit, nur
+  ausserhalb von Ring 1.
+- **Gewichtung nicht gekippt:** ueber die 200 Seeds ist `mischwald` im Ring 1 haeufigster Typ, `moor`
+  seltenster (Anteil je Typ in den erwarteten Baendern, kein Typ auf 0 %).
+- **Python == GDScript**: die Pruefung ruft die Hub-Funktion (`procworld-server/island_types.py`) per
+  Python fuer dieselben Seeds und vergleicht den vollstaendigen Ring-1-Dict - **0 Abweichungen**.
+- **Alte Welten**: `types1`-Seeds liefern unveraendert denselben Ring (Stichprobe gegen die heute
+  gespeicherten Werte in der Pruefung), `hauptwelt` in `/var/lib/procworld` behaelt ihre Typen.
+- **Gegenprobe** an `types1` (Stand 2977): mindestens 20 Seeds verletzen die Regel (>= 1 Nachbarpaar
+  gleich oder < 4 Typen) - Zahlen hinschreiben.
+- `tools/test.sh` gruen.
+
+**Tabus:** keine Aenderung an `types1`-Welten, an der Gewichtung von Ring 2, an Gegnerzahlen (T306)
+oder an Inselformen (T305); keine neue Salz-/Seed-Abhaengigkeit vom Hostname/System.
