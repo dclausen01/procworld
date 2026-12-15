@@ -266,7 +266,18 @@ func on_taken(pc: Dictionary) -> void:
 
 # ---------------------------------------------------------------- Halme auf dem Feld
 
-## Halme je besaetem Feld: wachsen von 0,1 auf 0,8 m, gruen, reif goldgelb.
+## T406: Halme je besaetem Feld, sichtbar in drei Stufen. Die Deckung (Anteil der Beetflaeche, von oben gesehen) waechst mit dem Fortschritt:
+## gesaet (share 0) ~15 % kleine gruene Spitzen, halbhoch (0,5) ~52 %, reif (1,0) ~90 % goldgelb. Halmhoehe 0,1 bis 0,8 m.
+const CROP_N := 144           ## 12 x 12 Halme
+const CROP_HALF := 0.9        ## halbes Innenmass der Einfassung (m)
+const CROP_AREA := 3.03       ## von den Halmen ueberspannte Flaeche (1,74 m im Quadrat) in m2
+const COVER_0 := 0.15
+const COVER_1 := 1.00
+
+## Anteil der Beetflaeche, den die Halme bei Fortschritt `share` (0..1) von oben decken.
+static func cover_of(share: float) -> float:
+	return COVER_0 + (COVER_1 - COVER_0) * pow(clampf(share, 0.0, 1.0), 1.3)   # Mitte der Reifung ~50 %, nicht 57
+
 func refresh_crops() -> void:
 	var seen := {}
 	for pc: Dictionary in builder.pieces:
@@ -279,26 +290,38 @@ func refresh_crops() -> void:
 			_crops[uid] = _make_crop()
 		var c: Dictionary = _crops[uid]
 		var node: Node3D = c["node"]
-		node.position = (pc["pos"] as Vector3) + Vector3(0, 0.12, 0)
-		node.scale = Vector3(1.0, 0.12 + 0.88 * share, 1.0)
+		node.position = (pc["pos"] as Vector3) + Vector3(0, BedLook.TOP, 0)
+		var key := int(round(share * 200.0))
+		if c.get("key", -1) != key:   # Halme neu setzen, nur wenn sich der Fortschritt um 0,5 % geaendert hat
+			c["key"] = key
+			_shape_crop(c["node"], share)
 		(c["mat"] as StandardMaterial3D).albedo_color = Color(0.93, 0.76, 0.22) if share >= 1.0 else Color(0.30, 0.62, 0.18)
 	for uid in _crops.keys():
 		if not seen.has(uid):
 			(_crops[uid]["node"] as Node).queue_free()
 			_crops.erase(uid)
 
+func _shape_crop(node: MultiMeshInstance3D, share: float) -> void:
+	var w := sqrt(cover_of(share) * CROP_AREA / float(CROP_N))   # Kantenlaenge je Halm: Deckung = N * w^2 / Innenflaeche
+	var base_h := 0.8 * (0.12 + 0.88 * share)
+	var mm := node.multimesh
+	var side := int(sqrt(float(CROP_N)))
+	var span := 2.0 * (CROP_HALF - w * 0.5 - 0.03)   # Halme und Streuung bleiben innerhalb der Einfassung, die Raender der Flaeche sind immer bepflanzt
+	for i in CROP_N:
+		var jit := Vector3(0.03 * sin(i * 12.9), 0.0, 0.03 * cos(i * 7.7))
+		var hh := base_h * (0.85 + 0.30 * absf(sin(i * 3.1)))
+		var p := Vector3(-span * 0.5 + span * float(i % side) / float(side - 1), hh * 0.5, -span * 0.5 + span * float(i / side) / float(side - 1)) + jit
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(w, hh, w)), p))
+
 func _make_crop() -> Dictionary:
 	var mat := StandardMaterial3D.new()
 	mat.roughness = 1.0
 	var stalk := BoxMesh.new()
-	stalk.size = Vector3(0.07, 0.8, 0.07)
+	stalk.size = Vector3.ONE
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = stalk
-	mm.instance_count = 64
-	for i in 64:
-		var jit := Vector3(0.06 * sin(i * 12.9), 0.0, 0.06 * cos(i * 7.7))
-		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(-0.77 + 0.22 * (i % 8), 0.4, -0.77 + 0.22 * (i / 8)) + jit))
+	mm.instance_count = CROP_N
 	var mi := MultiMeshInstance3D.new()
 	mi.name = "Crop"
 	mi.multimesh = mm

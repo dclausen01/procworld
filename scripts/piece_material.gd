@@ -12,10 +12,11 @@ const SIZE := 128
 const MEAN := 0.95   ## Zielmittelwert der Texturen
 const WOOD := &"wood"
 const STONE := &"stone"
+const SOIL := &"soil"   ## T406: Beeterde (Schollen und Kruemel statt Maserung und Fugen)
 const NONE := &""
 
 ## Texel je Meter (Wiederholungen der Kachel pro Meter, Objektraum).
-const SCALE := {WOOD: 0.5, STONE: 0.5}
+const SCALE := {WOOD: 0.5, STONE: 0.5, SOIL: 1.0}
 
 static var _tex := {}
 static var enabled := true   ## false: neue Materialien ohne Textur (Vergleichsrender "plain")
@@ -88,6 +89,11 @@ static func shade(kind: StringName, u: float, v: float) -> float:
 		# Brettfuge: vier Bretter je Kachel, dunkle Linie
 		var seam := absf(fposmod(u * 4.0 + 0.5, 1.0) - 0.5) * 2.0   # 1 in der Brettmitte, 0 an der Fuge
 		k *= 0.86 + 0.14 * smoothstep(0.0, 0.10, seam)
+	elif kind == SOIL:
+		# T406: aufgelockerte Erde: grobe Schollen (dunkle Mulden zwischen helleren Kuppen), feine Kruemel, keine Fugen und keine Streifen
+		var clod := _vn(u, v, 6, 6, 7) * 0.5 + _vn(u, v, 14, 14, 8) * 0.35 + _vn(u, v, 40, 40, 9) * 0.15
+		k = 0.62 + 0.38 * clod
+		k *= 0.80 + 0.20 * smoothstep(0.25, 0.55, _vn(u, v, 10, 10, 10))   # vereinzelte tiefe Mulden
 	else:
 		# Korn: feines Rauschen plus grosse Flecken
 		var grain := _vn(u, v, 32, 32, 4) * 0.5 + _vn(u, v, 12, 12, 5) * 0.35 + _vn(u, v, 4, 4, 6) * 0.15
@@ -103,7 +109,7 @@ static func shade(kind: StringName, u: float, v: float) -> float:
 static func image(kind: StringName) -> Image:
 	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGB8)
 	# leichter Farbstich: Holz warm, Stein kuehl (Faktoren knapp um 1)
-	var tint := Color(1.0, 0.97, 0.93) if kind == WOOD else Color(0.97, 0.98, 1.0)
+	var tint := Color(1.0, 0.97, 0.93) if kind == WOOD else (Color(1.0, 1.0, 1.0) if kind == SOIL else Color(0.97, 0.98, 1.0))
 	var ks := PackedFloat32Array()
 	var sum := 0.0
 	for y in SIZE:

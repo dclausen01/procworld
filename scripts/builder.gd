@@ -2674,7 +2674,7 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 			if alpha < 1.0:
 				cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			else:
-				PieceMaterial.apply(cm, kind)
+				PieceMaterial.apply(cm, b.get("material", kind))   # T406: Einfassung aus Holz, Flaeche aus Erde
 			mi.material_override = cm
 		if b.get("emit", false):
 			var em := StandardMaterial3D.new()
@@ -2762,6 +2762,8 @@ func _spawn_node(piece: Dictionary) -> void:
 		(n.get_node("PotView") as PotView).crane.visible = (piece["pos"] as Vector3).y - terrain.height_at(piece["pos"].x, piece["pos"].z) > 0.25
 	if r.has("light"):
 		_apply_lamp(n, r)
+	if r.get("material", &"") == PieceMaterial.SOIL:   # T406: Schollen auf der Beetflaeche (ohne Kollision)
+		n.add_child(BedLook.clods(int(piece["uid"])))
 	if r.has("snow"):   # T210: Schneebelag (ohne Kollision), sichtbar nach der Schneeregel aus T200
 		var sm := MeshInstance3D.new()
 		sm.name = "Snow"
