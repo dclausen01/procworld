@@ -50,6 +50,12 @@ const DRAW_PULL := 0.22
 const REST_ROT := Vector3(-0.35, 0.25, 0.0)
 ## T357: in Ruhe um den Stiel gedreht (rad), damit man das Profil sieht statt des Nackens; bis zum Treffpunkt dreht die Schneide in die Hiebebene.
 const AXE_TURN := 0.8
+## T451: Faust (Hand) in Hautfarbe: EIN Mesh aus drei Quadern (Handballen, Finger, Daumen = 36 Dreiecke), ein Draw Call je Hand.
+const HAND_COL := Color(0.85, 0.68, 0.55)
+const HAND_BOXES := [[Vector3(0, 0, 0), Vector3(0.085, 0.07, 0.09)], [Vector3(0, 0.005, -0.062), Vector3(0.082, 0.055, 0.04)], [Vector3(0.05, 0.03, -0.03), Vector3(0.03, 0.03, 0.06)]]
+static var _hand_mesh: ArrayMesh
+## Griffpunkt (im Modellraum) je Werkzeug: dort sitzt die Hand am Stiel
+const GRIP := {&"axe": Vector3(0, -0.06, 0), &"torch": Vector3(0, -0.12, 0), &"fishnet": Vector3(0, -0.14, 0), &"pickaxe": Vector3(0, -0.06, 0)}
 ## T357: Axt aus Querschnitten. Je Teil: Name, Farbe, Laengsachse ("y" oder "z") und Schnitte [Lage, halbe Breite x, von, bis der anderen Achse].
 ## Schneide nach -Z (Hiebrichtung). Gleich gerichtete Flaechen ueberlappender Teile liegen mindestens 2 mm auseinander (kein Z-Fighting);
 ## vorher waren Stiel und Klinge beide genau 5 cm breit, die Seitenflaechen flimmerten.
@@ -73,6 +79,7 @@ var _strike := false
 var _struck := false
 var _night := 1.0
 var _pivot: Node3D
+var _empty_hand: Node3D   ## T451
 var _models := {}
 var _flame_light: OmniLight3D
 ## T81: Im tiefen Wasser wird das Werkzeug in ~0,3 s weggesteckt (Hand leer) und beim Verlassen wieder hervorgeholt. `stowed` merkt das Werkzeug.
@@ -377,6 +384,25 @@ func light_energy() -> float:
 
 # ---------------------------------------------------------------- Ansichtsmodell
 
+## T451: Hand-Mesh (alle Quader in einem Mesh, flache Normalen aus BoxMesh), <= 40 Dreiecke.
+static func hand_mesh() -> ArrayMesh:
+	if _hand_mesh != null:
+		return _hand_mesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for hb in HAND_BOXES:
+		var bm := BoxMesh.new()
+		bm.size = hb[1]
+		st.append_from(bm, 0, Transform3D(Basis.IDENTITY, hb[0]))
+	_hand_mesh = st.commit()
+	return _hand_mesh
+
+func _hand(parent: Node3D, nm: String, pos: Vector3) -> MeshInstance3D:
+	var h := _view_part(parent, hand_mesh(), HAND_COL)
+	h.name = nm
+	h.position = pos
+	return h
+
 func _box(parent: Node3D, c: Vector3, s: Vector3, col: Color, emit: bool = false) -> void:
 	var bm := BoxMesh.new()
 	bm.size = s
@@ -460,6 +486,7 @@ func _build_models() -> void:
 	axe.name = "Axe"
 	for part in AXE_PARTS:
 		_view_part(axe, axe_mesh(part[2], part[3], FormStyle.of(FormStyle.CREATURES)), part[1]).name = part[0]
+	_hand(axe, "Hand", GRIP[&"axe"])
 	_pivot.add_child(axe)
 	_models[&"axe"] = axe
 	var torch := Node3D.new()
@@ -474,6 +501,7 @@ func _build_models() -> void:
 	_flame_light.shadow_enabled = false
 	_flame_light.light_energy = 0.0
 	torch.add_child(_flame_light)
+	_hand(torch, "Hand", GRIP[&"torch"])
 	_pivot.add_child(torch)
 	_models[&"torch"] = torch
 	# T152: Bogen: gebogener Stab (Teile entlang eines Kreisbogens gedreht). T164: Bogenruecken zum Ziel (-Z), die Enden biegen zum Schuetzen (+Z);
@@ -484,6 +512,7 @@ func _build_models() -> void:
 	_box(netm, Vector3(0, -0.05, 0), Vector3(0.05, 0.42, 0.05), Color(0.50, 0.34, 0.18))
 	for k in 4:
 		_box(netm, Vector3(0.0, 0.17 + 0.035 * k, 0.0), Vector3(0.30 - 0.03 * k, 0.04, 0.26 - 0.03 * k), Color(0.45, 0.78, 0.80).darkened(0.08 * k))
+	_hand(netm, "Hand", GRIP[&"fishnet"])
 	_pivot.add_child(netm)
 	_models[&"fishnet"] = netm
 	# T418: Spitzhacke: Holzstiel, quer eine Eisenspitze (beidseitig) mit Hammerseite. T441: der Kopf liegt wie bei der Axt in Hiebrichtung (-Z), nicht quer (X):
@@ -494,6 +523,7 @@ func _build_models() -> void:
 	_box(pick, Vector3(0, 0.26, 0), Vector3(0.07, 0.06, 0.40), Color(0.62, 0.64, 0.68))
 	_box(pick, Vector3(0, 0.24, -0.21), Vector3(0.05, 0.06, 0.07), Color(0.72, 0.74, 0.78))
 	_box(pick, Vector3(0, 0.24, 0.21), Vector3(0.05, 0.06, 0.07), Color(0.72, 0.74, 0.78))
+	_hand(pick, "Hand", GRIP[&"pickaxe"])
 	_pivot.add_child(pick)
 	_models[&"pickaxe"] = pick
 	var bowm := Node3D.new()
@@ -513,10 +543,19 @@ func _build_models() -> void:
 	nock.visible = false
 	bowm.add_child(nock)
 	_update_string(bowm, 0.0)
+	_hand(bowm, "HandBack", Vector3(0, 0.06, 0.0))     # T451: Bogenhand am Ruecken (Griff)
+	_hand(bowm, "HandString", Vector3.ZERO).scale = Vector3.ONE * 0.55   # Zughand an der Sehne (naeher an der Kamera, daher kleiner), nur beim Spannen
 	bowm.rotation.z = 0.35   # schraeg gehalten
 	_pivot.add_child(bowm)
 	_models[&"bow"] = bowm
 	# T72: Handlaterne am Guertel (links unten im Bild), unabhaengig vom Handplatz
+	_empty_hand = Node3D.new()   # T451: leere Hand (ohne Werkzeug und beim Schwimmen); folgt dem Wegstecken nicht, sie bleibt im Bild
+	_empty_hand.name = "EmptyHand"
+	_empty_hand.position = REST_POS
+	_empty_hand.rotation = REST_ROT
+	_empty_hand.scale = Vector3.ONE * 0.75
+	_hand(_empty_hand, "Hand", Vector3.ZERO)
+	add_child(_empty_hand)
 	_lantern = Node3D.new()
 	_lantern.name = "Lantern"
 	_lantern.position = Vector3(-0.30, -0.30, -0.55)
@@ -547,6 +586,8 @@ func _build_models() -> void:
 	_pose()
 
 func _apply() -> void:
+	if _empty_hand != null:
+		_empty_hand.visible = current == &""
 	for id in _models:
 		(_models[id] as Node3D).visible = id == current and not (id == &"fishnet" and fishing != null and not fishing.in_hand())
 	if _flame_light != null:
@@ -579,6 +620,9 @@ func _update_string(bm: Node3D, dfrac: float) -> void:
 		s.rotation = Vector3(atan2(d.z, d.y), 0, 0)
 		s.scale = Vector3(1, d.length(), 1)
 	(bm.get_node("NockedArrow") as Node3D).position = mid
+	var hs := bm.get_node_or_null("HandString") as Node3D   # T451: die Zughand haelt die Sehnenmitte
+	if hs != null:
+		hs.position = mid + Vector3(0, 0, 0.045)
 
 func _pose() -> void:
 	if _pivot == null:
@@ -595,6 +639,9 @@ func _pose() -> void:
 		var dfrac := bow.draw_frac() if bow != null and current == &"bow" else 0.0
 		var bm: Node3D = _models[&"bow"]
 		bm.get_node("NockedArrow").visible = bow != null and bow.drawing
+		var hs2 := bm.get_node_or_null("HandString") as Node3D
+		if hs2 != null:
+			hs2.visible = bow != null and bow.drawing
 		_update_string(bm, dfrac)
 		if current == &"bow" and bow != null and bow.drawing:
 			_pivot.position = REST_POS.lerp(Vector3(0.12, -0.16, -0.62), smoothstep(0.0, 1.0, minf(dfrac * 3.0, 1.0)))

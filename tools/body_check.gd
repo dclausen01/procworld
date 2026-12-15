@@ -188,6 +188,12 @@ func _initialize() -> void:
 		var eb = p.ego_body
 		check("Ego: Koerper am Spieler vorhanden, ohne Kopf und Arme (Mesh bis 1,50 m, kein Kopfpixel im Modell)", eb != null and eb.figure.mesh_instance.mesh.get_aabb().end.y <= 1.50, "Mesh-Oberkante %.2f m, %d Dreiecke" % [eb.figure.mesh_instance.mesh.get_aabb().end.y if eb else -1.0, tri_count(eb.figure.mesh_instance.mesh) if eb else 0])
 		w._hud_layer.visible = false
+		if w.get("hand") != null:
+			w.hand.visible = false   # T451: die Haende (HandTool) gehoeren nicht zur Koerperprobe
+		print("INFO Ego-Figur: Neigung %.2f Grad, Basis %s, Position %s, on_ground %s" % [rad_to_deg(float(eb.get("tilt"))) if eb.get("tilt") != null else -1.0, str(eb.basis), str(eb.position), str(p.on_ground)])
+		if eb.has_method("_tilt_to_ground"):   # T451: die Hangneigung prueft ego_hands_check; hier steht die Figur senkrecht (Koerperprobe auf ebenem Grund)
+			eb.set_process(false)
+			eb.basis = Basis.IDENTITY
 		p.pitch = -1.35   # Neigung so, dass Fuesse und Beine im Bild sind
 		cam.rotation.x = p.pitch
 		eb.visible = true
