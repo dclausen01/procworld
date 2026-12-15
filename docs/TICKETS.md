@@ -29573,3 +29573,54 @@ Hub).
 **Tabus:** Segmentgroesse, Hub-Protokoll (`seg_req`/`seg_switch`), Handrudern und alle
 Geschwindigkeiten bleiben unveraendert; kein Teleport des Spielers ohne Segmentwechsel; die
 Abbruchgruende Land/Untiefe/Gegner/Schaden duerfen **nicht** abgeschwaecht werden.
+
+## T453 — Mac-Download bleibt bei 0 Bytes (HTTPRequest), Protokoll + curl-Weg (15.12.2026)
+
+Dennis (15.12.2026, Screenshot Build 2981): "**Es tut sich nach wie vor nichts!**" — Zeile
+"`Build 2981 - Lade ProcWorld-2982-mac.zip ...`", darunter "**0 % - 0,0 MB von 59,3 MB**". Das heisst:
+die **Groesse ist bekannt** (T445 wirkt), es kommen aber **keine Bytes** an.
+
+**Befund (von mir gemessen, nicht vermutet):**
+- **Netz auf dem Mac ist in Ordnung:** `curl -L` holt dasselbe Paket in **4,1 s / 62.167.782 Bytes**.
+- **Der Zielordner ist schreibbar:** `~/Library/Application Support/Godot/app_userdata/ProcWorld/updates/`
+  existiert und ist leer — Godot legt keine `.part`-Datei an, es kommt also **nichts** an.
+- **Dieselbe Logik funktioniert auf Linux:** `HTTPRequest` + `download_file` auf dieselbe GitHub-Adresse
+  liefert dort sofort Bytes (65.536er-Schuebe, `total=62167782`), Pruefsumme und Groesse stimmen.
+- Der Mac laeuft auf **Metal/Apple M4**, Godot 4.7.2 — die Weiterleitung (`302` auf
+  `release-assets.githubusercontent.com`) ist plattformunabhaengig, der Unterschied entsteht **im Client**.
+- **Kein Protokoll:** `updater.gd` schreibt nichts in eine Datei, deshalb sieht man im Godot-Log
+  (`user://logs/godot.log`) nur die Startzeilen. Ohne Protokoll ist die Ursache nicht zu belegen.
+
+**Soll:**
+1. **Protokoll:** jede Update-Aktion schreibt eine Zeile in **`user://updater.log`** (rollierend, hoechstens
+   64 KB): Zeit, Aktion (`check`/`download`), Plattform, URL, `HTTPRequest.request()`-Rueckgabe, bei
+   `request_completed` den **RESULT-Code als Text** (`RESULT_SUCCESS`, `RESULT_CANT_CONNECT`,
+   `RESULT_TLS_HANDSHAKE_ERROR`, `RESULT_TIMEOUT`, …) und den HTTP-Code, ausserdem Bytes/Groesse und den
+   Abbruchgrund. Bei Abbruch **nie** Passwoerter/URLs mit Token (es gibt keine), aber immer den Grund.
+2. **Mac laedt ueber `curl`:** wenn `platform_key() == "mac"`, holt der Updater das Paket mit
+   `OS.execute("/usr/bin/curl", ["-L", "--fail", "--silent", "--show-error", "-o", <ziel>, <url>])`
+   (macOS bringt curl mit; gemessen 62 MB in 4,1 s). Fortschritt kommt dann aus der **Dateigroesse**
+   (Abfrage alle 0,25 s), Abbruch bei 10 s ohne Wachstum wie beim HTTPRequest-Weg. Rueckgabe-Code != 0 ->
+   Meldung mit der **ersten stderr-Zeile** von curl. Windows/Linux bleiben bei `HTTPRequest`.
+   Der Weg ist **umschaltbar** (`PW_PLATFORM=mac` erzwingt ihn auch auf Linux, fuer die Pruefung).
+3. **Beides zusammen** (Protokoll + curl) ist die Loesung: der Weg funktioniert, und wenn curl mal
+   scheitert, steht der Grund im Log statt einer stillen 0 %.
+4. Nach erfolgreichem Download unveraendert: **Groesse** und **SHA-256** gegen `latest.json`, dann
+   `_install()` und der bestehende "Beenden und ersetzen"-Knopf (T430).
+
+**Abnahme** `tools/updater_mac_dl_check.sh` (+ `.gd`):
+- Mit `PW_PLATFORM=mac` und lokalem Server (20 MB, **ohne** `Content-Length`): Download laeuft ueber
+  curl, Balken erreicht **100 %**, Datei liegt vollstaendig in `user://updates/`, SHA-256 stimmt,
+  Zustand `ready`.
+- **Ohne Wachstum** (Server schickt 2 MB und schweigt): Abbruch nach **10 s** mit Grund, `.part` weg.
+- **curl fehlt/scheitert** (`PW_CURL=<pfad>` auf ein Skript, das mit Code 7 endet): Meldung nennt die
+  stderr-Zeile, Zustand `error`, **kein** Haengen.
+- **Protokoll:** `user://updater.log` enthaelt je Lauf die Zeilen `check`, `download start`, `download
+  result` mit RESULT-Text, Bytes und Grund; Groesse bleibt unter 64 KB (Rotation).
+- **Linux/Windows unveraendert:** `updater_check`, `updater_progress_check` und `updater_mac_check`
+  bleiben gruen, dort weiter `HTTPRequest`.
+- `tools/test.sh` gruen; **Gegenprobe am Stand 2982**: kein `updater.log`, kein curl-Weg (>= 3 FAIL).
+
+**Tabus:** Adresspruefung (`url_ok`, nur eigenes Repo) bleibt **vor** jedem Aufruf; keine Shell-Injection
+(Argumentliste, kein `sh -c` mit zusammengebautem String); kein Download ohne SHA-256-Pruefung; Windows
+und Linux behalten ihren Weg.
