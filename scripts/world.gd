@@ -2719,10 +2719,89 @@ func _start_menu() -> void:
 				await _menu_hub_list(sc)
 			"join":
 				done = await _menu_join(sc)
+			"delete_ask":
+				_menu_delete_ask(sc, a)
+			"delete_do":
+				await _menu_delete_do(sc, a)
+				cont = _continue_target()
+				sc.set_continue(cont["text"], cont["ok"])
+			"trash_open":
+				sc.open_trash(SoloWorlds.trash_list())
+			"trash_restore":
+				var rr := SoloWorlds.restore(str(a["folder"]))
+				sc.fill_trash(SoloWorlds.trash_list())
+				sc.show_info("trash_info", ("Welt '%s' wiederhergestellt" % rr["entry"]["name"]) if rr["ok"] else str(rr["error"]), not rr["ok"])
+				sc.fill_solo(SoloWorlds.list())
+				cont = _continue_target()
+				sc.set_continue(cont["text"], cont["ok"])
+			"trash_empty_ask":
+				sc.ask_delete("trash_empty", "", SoloWorlds.trash_list().size())
 		if done:
 			break
 	start_screen = null
 	sc.queue_free()
+
+## T404: Loeschen anfragen (Knopf oder Entf). Vorabpruefungen mit klarer Meldung, erst dann die Rueckfrage mit Namen.
+func _menu_delete_ask(sc: StartScreen, a: Dictionary) -> void:
+	var nm := str(a.get("name", ""))
+	if str(a["mode"]) == "solo":
+		var err := SoloWorlds.delete_error(nm)
+		if err != "":
+			sc.show_info("solo_info", err, true)
+			return
+		sc.ask_delete("solo", nm)
+		return
+	var names := sc.hub_names()
+	if nm == "" or not names.has(nm):
+		sc.show_info("info", "Welt aus der Liste waehlen (Name im Feld 'Welt'), dann loeschen", true)
+		return
+	if names.size() <= 1:
+		sc.show_info("info", "Das ist die letzte Welt", true)
+		return
+	var n := sc.hub_players(nm)
+	if n > 0:
+		sc.show_info("info", "Es spielen noch %d Mitspieler - erst rausgehen lassen" % n, true)
+		return
+	sc.ask_delete("hub", nm)
+
+## T404: Loeschen ausfuehren, nachdem der Name getippt wurde. Falscher Name: nichts passiert.
+func _menu_delete_do(sc: StartScreen, a: Dictionary) -> void:
+	var mode := str(a["mode"])
+	if mode == "trash_empty":
+		var k := SoloWorlds.empty_trash()
+		sc.close_delete()
+		sc.fill_trash([])
+		sc.show_info("trash_info", "Papierkorb geleert (%d Welt(en) endgueltig geloescht)" % k)
+		return
+	var nm := str(a["name"])
+	if str(a["typed"]) != nm:
+		sc.show_info("del_info", "Der Name stimmt nicht - es wurde nichts geloescht", true)
+		return
+	if mode == "solo":
+		var r := SoloWorlds.trash(nm)
+		sc.close_delete()
+		if not r["ok"]:
+			sc.show_info("solo_info", str(r["error"]), true)
+			return
+		sc.fill_solo(SoloWorlds.list())
+		sc.show_info("solo_info", "Welt '%s' geloescht (im Papierkorb: %s/%s)" % [nm, SoloWorlds.TRASH, str(r["path"]).get_file()])
+		return
+	var ep := WorldJoin.hub_endpoint((sc.nodes["url"] as LineEdit).text)
+	sc.show_info("del_info", "Frage den Hub ...")
+	var r: Dictionary = await HubQuery.ask(get_tree(), ep[0], ep[1], ep[2], {"t": "world_delete", "welt": nm, "anlege_pw": str(a["pw"]),
+		"name": (sc.nodes["name"] as LineEdit).text.strip_edges(), "protocol": Updater.proto()}, "world_delete")
+	if not r["ok"]:
+		sc.show_info("del_info", str(r["error"]), true)
+		return
+	var d: Dictionary = r["data"]
+	if not d.get("ok", false):
+		sc.show_info("del_info", str(d.get("reason", "abgelehnt")), true)
+		return
+	sc.close_delete()
+	sc.fill_hub(d.get("worlds", []))
+	if (sc.nodes["welt"] as LineEdit).text.strip_edges() == nm:
+		(sc.nodes["welt"] as LineEdit).text = ""
+	sc.show_info("info", "Welt '%s' auf dem Hub geloescht (endgueltig, nicht im Papierkorb)" % nm)
 
 ## Was "Weiterspielen" startet: die zuletzt gespielte Welt (join.cfg [start]), sonst der bisherige Einzelspieler-Stand. {ok, text, mode, entry}.
 func _continue_target() -> Dictionary:

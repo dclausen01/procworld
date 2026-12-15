@@ -5,6 +5,8 @@ extends CanvasLayer
 ##  waehlen   Einzelspieler (Welten auf diesem Rechner) | Im Hub (Liste vom Hub, Passwort, Beitreten)
 ##  neu       Einzelspieler (Name, Seed optional, Weltform) | Im Hub (dazu Passwort + Bestaetigung + Freigabe des Hubs; der HUB legt an)
 ##  optionen  Dein Name, Hub-Adresse, Formstufe, Grafik sparsam, Verbindung (Hub / Stufe 1 unter "Erweitert")
+## T404: Welten loeschen: je Einzelspieler-Welt ein Knopf "Loeschen" (Taste Entf auf dem Weltknopf), im Hub "Welt loeschen ..." (oder Entf auf dem Hub-Knopf);
+##  Rueckfrage mit Namen tippen (Hub zusaetzlich Anlege-Passwort); Einzelspieler-Welten gehen in den Papierkorb ("Papierkorb" unter der Liste).
 ## Tastatur: Pfeile/Tab bewegen den (sichtbaren) Fokus, Enter waehlt, Esc fuehrt eine Ebene zurueck (auf der Hauptseite: bleibt, kein toter Zustand).
 ## Die Tafel entscheidet nichts: ein Knopf setzt `action` ({"do": ...}); die Welt (world.gd _start_menu) fuehrt aus und meldet ueber show_info.
 
@@ -26,6 +28,8 @@ var _last_focus := {}    ## Seite -> Knopf, von dem aus sie geoeffnet wurde (Esc
 var _font_bold: FontVariation
 var _scroll: ScrollContainer
 var _fs := 18
+var _del := {}           ## T404: offene Loeschfrage {mode: solo|hub|trash_empty, name}
+var _hub_players := {}   ## T404: Hub-Liste: Name -> Zahl der Spieler
 
 func _init() -> void:
 	layer = 40
@@ -324,6 +328,7 @@ func _page_choose() -> Control:
 	v.add_theme_constant_override("separation", 8)
 	_heading(v, "Welt waehlen")
 	_tabs(v, "waehlen")
+	_delete_box(v)
 	# Einzelspieler: Liste der Welten auf diesem Rechner
 	var solo := VBoxContainer.new()
 	solo.name = "SoloBox"
@@ -342,6 +347,9 @@ func _page_choose() -> Control:
 	sc.add_child(list)
 	nodes["solo_list"] = list
 	_info(solo, "solo_info")
+	var tr := _button(solo, "trash_open", "Papierkorb")
+	tr.pressed.connect(func(): action = {"do": "trash_open"})
+	_trash_box(v)
 	# Hub: Liste vom Hub, Weltname, Passwort, Beitreten
 	var hub := VBoxContainer.new()
 	hub.name = "HubBox"
@@ -358,6 +366,7 @@ func _page_choose() -> Control:
 	nodes["hub_addr"] = hl
 	var rf := _button(hrow, "hub_refresh", "Aktualisieren")
 	rf.pressed.connect(func(): action = {"do": "hub_list"})
+	_info(hub, "info")   # T404: oben statt unten - eine Meldung (Loeschen abgelehnt, Beitritt) lag sonst unterhalb des sichtbaren Kartenrands
 	var hlist := HFlowContainer.new()
 	hlist.name = "HubList"
 	hlist.add_theme_constant_override("h_separation", 6)
@@ -376,10 +385,145 @@ func _page_choose() -> Control:
 	nodes["pw_keep"] = keep
 	var jb := _button(hub, "join", "Beitreten")
 	jb.pressed.connect(func(): action = {"do": "join"})
+	var hd := _button(hub, "hub_delete", "Welt loeschen ...")   # T404: die Welt aus dem Feld "Welt" (Anlege-Passwort noetig)
+	hd.pressed.connect(func(): action = {"do": "delete_ask", "mode": "hub", "name": (nodes["welt"] as LineEdit).text.strip_edges()})
 	pw.text_submitted.connect(func(_t): action = {"do": "join"})
-	_info(hub, "info")
 	_back(v, "waehlen")
 	return v
+
+## T404: Rueckfrage zum Loeschen: Name tippen (Hub: dazu das Anlege-Passwort); Papierkorb leeren fragt ohne Namen.
+func _delete_box(v: Control) -> void:
+	var b := VBoxContainer.new()
+	b.name = "DeleteBox"
+	b.add_theme_constant_override("separation", 6)
+	b.visible = false
+	v.add_child(b)
+	nodes["del_box"] = b
+	var t := _label("", _fs, TEXT_COL)
+	t.name = "del_title"
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD
+	b.add_child(t)
+	nodes["del_title"] = t
+	var e := _edit(b, "del_text", "Name der Welt")
+	var p := _edit(b, "del_pw", "Anlege-Passwort des Hubs", "", true)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	b.add_child(row)
+	var ok := _button(row, "del_ok", "Loeschen")
+	ok.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var no := _button(row, "del_cancel", "Abbrechen")
+	no.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var send := func(): action = {"do": "delete_do", "mode": _del.get("mode", ""), "name": _del.get("name", ""), "typed": e.text, "pw": p.text}
+	ok.pressed.connect(send)
+	e.text_submitted.connect(func(_t): send.call())
+	p.text_submitted.connect(func(_t): send.call())
+	no.pressed.connect(close_delete)
+	_info(b, "del_info")
+
+## T404: Papierkorb: gelöschte Einzelspieler-Welten, je Zeile "Wiederherstellen"; "Papierkorb leeren" fragt noch einmal.
+func _trash_box(v: Control) -> void:
+	var b := VBoxContainer.new()
+	b.name = "TrashBox"
+	b.add_theme_constant_override("separation", 6)
+	b.visible = false
+	v.add_child(b)
+	nodes["trash_box"] = b
+	var h := _label("Papierkorb", _fs + 2, ACCENT)
+	h.add_theme_font_override("font", _font_bold)
+	b.add_child(h)
+	var l := VBoxContainer.new()
+	l.name = "TrashList"
+	l.add_theme_constant_override("separation", 6)
+	b.add_child(l)
+	nodes["trash_list"] = l
+	var em := _button(b, "trash_empty", "Papierkorb leeren")
+	em.pressed.connect(func(): action = {"do": "trash_empty_ask"})
+	_info(b, "trash_info")
+	var back_b := _button(b, "trash_close", "Zurueck zur Liste")
+	back_b.pressed.connect(close_trash)
+
+## Papierkorb-Zeilen neu fuellen.
+func fill_trash(items: Array) -> void:
+	var l: VBoxContainer = nodes["trash_list"]
+	for c in l.get_children():
+		l.remove_child(c)
+		c.queue_free()
+	var i := 0
+	for it in items:
+		var rb := Button.new()
+		rb.name = "Trash_%d" % i
+		var when := Time.get_datetime_string_from_unix_time(int(it.get("deleted_at", 0))).replace("T", " ")
+		rb.text = "%s   (geloescht %s)  -  Wiederherstellen" % [str(it["name"]), when]
+		rb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		rb.focus_mode = Control.FOCUS_ALL
+		rb.custom_minimum_size = Vector2(0, _fs * 2.3)
+		rb.clip_text = true
+		var f := str(it["folder"])
+		rb.pressed.connect(func(): action = {"do": "trash_restore", "folder": f})
+		l.add_child(rb)
+		i += 1
+	(nodes["trash_empty"] as Button).disabled = items.is_empty()
+	show_info("trash_info", "Der Papierkorb ist leer." if items.is_empty() else "%d Welt(en) im Papierkorb. Ein Klick holt sie zurueck." % items.size())
+
+func open_trash(items: Array) -> void:
+	fill_trash(items)
+	nodes["choose_solo_box"].visible = false
+	nodes["trash_box"].visible = true
+	(nodes["trash_empty"] as Button).grab_focus() if not (nodes["trash_empty"] as Button).disabled else (nodes["trash_close"] as Button).grab_focus()
+
+func close_trash() -> void:
+	nodes["trash_box"].visible = false
+	nodes["choose_solo_box"].visible = solo_mode["waehlen"]
+	(nodes["trash_open"] as Button).grab_focus()
+
+func trash_open_now() -> bool:
+	return nodes.has("trash_box") and (nodes["trash_box"] as Control).visible
+
+## Rueckfrage zeigen. mode: "solo" | "hub" | "trash_empty"; `count` nur fuer trash_empty.
+func ask_delete(mode: String, wname: String, count := 0) -> void:
+	_del = {"mode": mode, "name": wname}
+	var t: Label = nodes["del_title"]
+	var e: LineEdit = nodes["del_text"]
+	var p: LineEdit = nodes["del_pw"]
+	e.text = ""
+	p.text = ""
+	e.visible = mode != "trash_empty"
+	p.visible = mode == "hub"
+	(nodes["del_ok"] as Button).text = "Endgueltig leeren" if mode == "trash_empty" else "Loeschen"
+	if mode == "trash_empty":
+		t.text = "Papierkorb leeren? %d Welt(en) werden endgueltig geloescht - das geht nicht zurueck." % count
+	else:
+		t.text = "Welt '%s' loeschen? Tippe den Namen%s" % [wname, " und das Anlege-Passwort des Hubs" if mode == "hub" else ""]
+		e.placeholder_text = wname
+	show_info("del_info", "")
+	nodes["choose_solo_box"].visible = false
+	nodes["choose_hub_box"].visible = false
+	nodes["trash_box"].visible = false
+	nodes["del_box"].visible = true
+	(e if e.visible else nodes["del_cancel"] as Control).grab_focus()
+
+func close_delete() -> void:
+	if not delete_open():
+		return
+	var mode: String = _del.get("mode", "")
+	_del = {}
+	nodes["del_box"].visible = false
+	var solo: bool = solo_mode["waehlen"]
+	nodes["choose_solo_box"].visible = solo and mode != "trash_empty"
+	nodes["choose_hub_box"].visible = not solo
+	nodes["trash_box"].visible = mode == "trash_empty"
+	if mode == "trash_empty":
+		(nodes["trash_empty"] as Button).grab_focus()
+	elif solo:
+		(nodes["trash_open"] as Button).grab_focus()
+	else:
+		(nodes["hub_delete"] as Button).grab_focus()
+
+func delete_open() -> bool:
+	return nodes.has("del_box") and (nodes["del_box"] as Control).visible
+
+func hub_players(wname: String) -> int:
+	return int(_hub_players.get(wname, 0))
 
 func _page_new() -> Control:
 	var v := VBoxContainer.new()
@@ -535,6 +679,9 @@ func set_mode(pg: String, solo: bool) -> void:
 	(nodes["%s_tab_solo" % pg] as Button).set_pressed_no_signal(solo)
 	(nodes["%s_tab_hub" % pg] as Button).set_pressed_no_signal(not solo)
 	if pg == "waehlen":
+		if delete_open():
+			close_delete()
+		nodes["trash_box"].visible = false
 		nodes["choose_solo_box"].visible = solo
 		nodes["choose_hub_box"].visible = not solo
 		if not solo and page == "waehlen":
@@ -545,6 +692,12 @@ func set_mode(pg: String, solo: bool) -> void:
 
 ## Esc: eine Ebene zurueck. Auf der Hauptseite bleibt alles, wie es ist.
 func back() -> void:
+	if delete_open():   # T404: erst die Rueckfrage, dann der Papierkorb, dann die Seite
+		close_delete()
+		return
+	if trash_open_now():
+		close_trash()
+		return
 	if page == "haupt":
 		_focus_first()
 		return
@@ -571,6 +724,12 @@ func _process(_d: float) -> void:
 	_fit_card()   # Seitenhoehe aendert sich mit Reitern, Meldungen, Listen
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_DELETE and page == "waehlen":   # T404: Entf auf einem Weltknopf
+		var f := get_viewport().gui_get_focus_owner()
+		if f != null and f.has_meta("del_mode") and not delete_open():
+			action = {"do": "delete_ask", "mode": str(f.get_meta("del_mode")), "name": str(f.get_meta("del_name"))}
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		back()
 		get_viewport().set_input_as_handled()
@@ -608,9 +767,14 @@ func set_continue(text: String, enabled: bool) -> void:
 func fill_solo(entries: Array) -> void:
 	var list: VBoxContainer = nodes["solo_list"]
 	for c in list.get_children():
+		list.remove_child(c)
 		c.queue_free()
 	var i := 0
 	for e in entries:
+		var row := HBoxContainer.new()   # T404: Weltknopf + Loeschen
+		row.name = "SoloRow_%d" % i
+		row.add_theme_constant_override("separation", 6)
+		list.add_child(row)
 		var b := Button.new()
 		b.name = "Solo_%d" % i
 		var form := ""
@@ -623,10 +787,24 @@ func fill_solo(entries: Array) -> void:
 		b.text = "%s   %s" % [str(e["name"]), what]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_ALL
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.clip_text = true
 		b.custom_minimum_size = Vector2(0, _fs * 2.3)
+		b.set_meta("del_mode", "solo")
+		b.set_meta("del_name", str(e["name"]))
 		var en: Dictionary = e
 		b.pressed.connect(func(): action = {"do": "solo", "entry": en})
-		list.add_child(b)
+		row.add_child(b)
+		var d := Button.new()
+		d.name = "SoloDel_%d" % i
+		d.text = "Loeschen"
+		d.focus_mode = Control.FOCUS_ALL
+		d.custom_minimum_size = Vector2(_fs * 6.0, _fs * 2.3)
+		d.set_meta("del_mode", "solo")
+		d.set_meta("del_name", str(e["name"]))
+		var nm := str(e["name"])
+		d.pressed.connect(func(): action = {"do": "delete_ask", "mode": "solo", "name": nm})
+		row.add_child(d)
 		i += 1
 	(nodes["solo_scroll"] as ScrollContainer).custom_minimum_size.y = minf(entries.size(), 6) * (_fs * 2.3 + 6)
 	show_info("solo_info", "Noch keine Welt auf diesem Rechner - unter 'Neue Welt' anlegen." if entries.is_empty() else "Klick oder Enter startet die Welt.")
@@ -637,9 +815,13 @@ func fill_hub(worlds: Array) -> void:
 	for c in list.get_children():
 		list.remove_child(c)
 		c.queue_free()
+	_hub_players = {}
 	for w in worlds:
 		var b := Button.new()
 		var n := str(w.get("name", ""))
+		_hub_players[n] = int(w.get("players", 0))
+		b.set_meta("del_mode", "hub")
+		b.set_meta("del_name", n)
 		b.name = "Hub_" + n.validate_node_name()
 		b.text = n + ("  (%d)" % int(w.get("players", 0)) if int(w.get("players", 0)) > 0 else "")
 		b.focus_mode = Control.FOCUS_ALL
