@@ -362,17 +362,93 @@ func _on_downloaded(result: int, code: int, _h: PackedStringArray, _b: PackedByt
 	progress = 1.0
 	_install(f, have)
 
+## T430: Meldung nach dem Laden - ehrlich je Plattform. "beim naechsten Start ersetzen" steht NUR dort, wo ein Starter (Windows/Linux) wirklich ersetzt;
+## der Mac ersetzt ueber ProcWorld-Update.command ("Beenden und ersetzen"), alles andere sagt "bitte entpacken und ersetzen".
+static func ready_text(plat: String, path: String, self_replace: bool) -> String:
+	match plat:
+		"windows":
+			return "Geladen - beim naechsten Start ersetzen (ueber ProcWorld-Start.bat)"
+		"linux":
+			return "Geladen - beim naechsten Start ersetzen (ueber start.sh)"
+		"mac":
+			if self_replace:
+				return "Update geladen und geprueft - bitte ersetzen: Knopf \"Beenden und ersetzen\" (das Spiel beendet sich und startet neu)"
+	return "Update geladen: %s - bitte entpacken und ersetzen" % path
+
+## ---- T430: macOS ersetzt ueber ProcWorld-Update.command ----
+var mac_zip := ""      ## geladene, gepruefte Paket-ZIP
+var mac_sha := ""
+var mac_script := ""   ## ausgepacktes Skript in user://updates/ ("" = nicht im Paket)
+
+const MAC_SCRIPT := "ProcWorld-Update.command"
+
+## Ziel-App: aus .../ProcWorld.app/Contents/MacOS/ProcWorld (oder PW_UPDATE_TARGET) das .app-Verzeichnis, sonst "".
+static func mac_app() -> String:
+	var t := target_path()
+	var i := t.find(".app/")
+	return t.substr(0, i + 4) if i > 0 else ""
+
+## Skript aus der Paket-ZIP neben die ZIP legen (ausfuehrbar). Pfad oder "" (nicht im Paket / nicht schreibbar).
+static func extract_mac_script(zip_path: String) -> String:
+	var z := ZIPReader.new()
+	if z.open(zip_path) != OK:
+		return ""
+	var data := PackedByteArray()
+	if z.get_files().has(MAC_SCRIPT):
+		data = z.read_file(MAC_SCRIPT)
+	z.close()
+	if data.is_empty():
+		return ""
+	var out := zip_path.get_base_dir().path_join(MAC_SCRIPT)
+	var f := FileAccess.open(out, FileAccess.WRITE)
+	if f == null:
+		return ""
+	f.store_buffer(data)
+	f.close()
+	OS.execute("chmod", ["755", out])
+	return out
+
+## Kann der Knopf "Beenden und ersetzen" etwas tun? (Mac, Paket geladen, Skript ausgepackt, Ziel ist eine .app)
+func prepare_ready() -> bool:
+	return mac_script != "" and mac_zip != "" and mac_app() != ""
+
+## Auftrag fuer das Skript schreiben (zip, sha256, app, pid) und den Pfad des Skripts liefern; "" = nicht moeglich.
+func prepare_replace() -> String:
+	if not prepare_ready():
+		return ""
+	var f := FileAccess.open(mac_script.get_base_dir().path_join("ProcWorld-Update.conf"), FileAccess.WRITE)
+	if f == null:
+		return ""
+	f.store_string("zip=%s\nsha256=%s\napp=%s\npid=%d\n" % [mac_zip, mac_sha, mac_app(), OS.get_process_id()])
+	f.close()
+	return mac_script
+
+## Knopf "Beenden und ersetzen": Skript starten (Terminal zeigt den Ablauf), dann beenden. Nur auf dem Mac nach einem geprueften Download.
+func replace_and_quit() -> bool:
+	if state != "ready":
+		return false
+	var sc := prepare_replace()
+	if sc == "":
+		return false
+	if OS.shell_open(sc) != OK:
+		_st("error", "Skript konnte nicht gestartet werden - bitte von Hand entpacken und ersetzen: %s" % mac_zip)
+		return false
+	get_tree().quit()
+	return true
+
 ## Datei ist geladen und geprueft (SHA-256 gleich latest.json): installieren. Mac: ZIP bleibt in user://updates/. Sonst neben das Programm (<Name>.new + .sha256).
 func _install(f: Dictionary, have: String) -> void:
 	var url := str(f["url"])
 	var done := ProjectSettings.globalize_path(_dl_path.trim_suffix(".part"))
 	var part := ProjectSettings.globalize_path(_dl_path)
-	var start := "ProcWorld-Start.bat" if platform_key() == "windows" else "start.sh"
 	if platform_key() == "mac":
 		if FileAccess.file_exists(done):
 			DirAccess.remove_absolute(done)
 		DirAccess.rename_absolute(part, done)
-		_st("ready", "Geladen und geprueft: %s - zum Installieren oeffnen und nach Programme ziehen" % done)
+		mac_zip = done
+		mac_sha = have
+		mac_script = extract_mac_script(done)   # T430: ProcWorld-Update.command aus dem geladenen (geprueften) Paket
+		_st("ready", ready_text(platform_key(), done, mac_script != "" and mac_app() != ""))
 		return
 	var dir := target_path().get_base_dir()
 	if is_pack(url):
@@ -381,7 +457,7 @@ func _install(f: Dictionary, have: String) -> void:
 		if why != "":
 			_st("error", "Update-Paket: %s - wird nicht ersetzt" % why)
 			return
-		_st("ready", "Geladen - beim naechsten Start ersetzen (ueber %s)" % start)
+		_st("ready", ready_text(platform_key(), target_path() + ".new", true))
 		return
 	var dest := target_path() + ".new"
 	if DirAccess.copy_absolute(part, dest) != OK:
@@ -393,4 +469,4 @@ func _install(f: Dictionary, have: String) -> void:
 	if sc != null:
 		sc.store_string(have + "\n")
 		sc.close()
-	_st("ready", "Geladen - beim naechsten Start ersetzen (ueber %s)" % start)
+	_st("ready", ready_text(platform_key(), target_path() + ".new", true))

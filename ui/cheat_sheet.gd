@@ -664,6 +664,7 @@ func _tick(box: VBoxContainer, nm: String, text: String, key: String, fs: int, n
 var _upd_label: Label
 var _upd_btn: Button
 var _upd_dl: Button
+var _upd_apply: Button
 var _upd_cancel: Button
 
 func _updater() -> Updater:
@@ -688,6 +689,11 @@ func _build_update(box: VBoxContainer, fs: int) -> void:
 	_upd_dl.text = "Herunterladen"
 	_upd_dl.pressed.connect(func(): if _updater() != null: _updater().download())
 	row.add_child(_upd_dl)
+	_upd_apply = Button.new()   # T430: macOS ersetzt ueber ProcWorld-Update.command
+	_upd_apply.name = "UpdateApply"
+	_upd_apply.text = "Beenden und ersetzen"
+	_upd_apply.pressed.connect(func(): if _updater() != null: _updater().replace_and_quit())
+	row.add_child(_upd_apply)
 	_upd_cancel = Button.new()
 	_upd_cancel.name = "UpdateCancel"
 	_upd_cancel.text = "Abbrechen"
@@ -704,6 +710,7 @@ func _update_refresh() -> void:
 	if u == null:
 		_upd_label.text = "Build %d (keine Update-Pruefung in diesem Lauf)" % Updater.build()
 		_upd_dl.visible = false
+		_upd_apply.visible = false
 		_upd_cancel.visible = false
 		return
 	var t := "Build %d - %s" % [Updater.build(), u.message if u.message != "" else "noch nicht geprueft"]
@@ -713,6 +720,7 @@ func _update_refresh() -> void:
 		t += "\n" + u.progress_text()   # T445: mit Groesse "37 % - 12,4 MB von 62,1 MB", ohne "12,4 MB geladen" (nie 0 % bei fliessenden Bytes)
 	_upd_label.text = t
 	_upd_dl.visible = u.state == "available"
+	_upd_apply.visible = u.state == "ready" and u.prepare_ready()
 	_upd_cancel.visible = u.state == "downloading"
 	_upd_btn.disabled = u.state == "checking" or u.state == "downloading"
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # T252: Release bauen. Aufruf: tools/release.sh [--dry-run] [--no-gh] [--no-export] [--notes TEXT] [--version X.Y.Z] [--build N] [--out DIR] [--base-url URL] [--repo OWNER/REPO]
 #  - exportiert (ausser --no-export) Linux/Windows/macOS, erhoeht config/version (Patch) und config/build in project.godot
-#  - packt je Plattform ein Paket (T253): ProcWorld-<build>-windows.zip (exe + 2 Starter), -linux.tar.gz (Programm + start.sh), -mac.zip
+#  - packt je Plattform ein Paket (T253): ProcWorld-<build>-windows.zip (exe + 2 Starter), -linux.tar.gz (Programm + start.sh), -mac.zip (Export-ZIP + ProcWorld-Update.command, T430)
 #  - schreibt <out>/latest.json {build, version, notes, min_protocol, files:{windows|linux|mac:{url,sha256,size}}}
 #  - legt ein GitHub-Release b<build> mit Paketen und latest.json an (ausser --dry-run)
 # Vor dem Release laufen lassen (nicht blockierend, hier nicht aufgerufen): tools/test.sh && tools/img_checks.sh
@@ -40,7 +40,17 @@ for p in windows linux mac; do
   for m in ${members[$p]}; do [ -s "$EXP/$p/$m" ] || { echo "Datei fehlt: $EXP/$p/$m"; exit 1; }; done
   name="ProcWorld-$build-$p.${ext[$p]}"; rm -f "$out/$name"
   case "$p" in
-    mac) cp -f "$EXP/mac/ProcWorld.zip" "$out/$name";;
+    mac) cp -f "$EXP/mac/ProcWorld.zip" "$out/$name"   # T430: Export-ZIP plus ProcWorld-Update.command (ausfuehrbar) fuer "Beenden und ersetzen"
+         python3 - "$out/$name" tools/mac/ProcWorld-Update.command <<'PY' || { echo "Paket mac FEHLER"; exit 1; }
+import sys, zipfile
+dst, src = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(dst, "a", zipfile.ZIP_DEFLATED) as z:
+    zi = zipfile.ZipInfo("ProcWorld-Update.command", (2026, 12, 15, 0, 0, 0))
+    zi.external_attr = (0o100755) << 16
+    zi.compress_type = zipfile.ZIP_DEFLATED
+    z.writestr(zi, open(src, "rb").read())
+PY
+         ;;
     *) python3 - "$out/$name" "$EXP/$p" ${members[$p]} <<'PY' || { echo "Paket $p FEHLER"; exit 1; }
 import os, sys, tarfile, zipfile
 dst, src, names = sys.argv[1], sys.argv[2], sys.argv[3:]
