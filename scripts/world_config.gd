@@ -16,7 +16,7 @@ extends Resource
 ## T103: Rundung der Gipfel ausserhalb schroffer Zonen (0 = spitze Grate wie vor T103, 1 = gerundete Kuppen).
 @export_range(0.0, 1.0) var peak_round: float = 1.0
 ## T300: Versionsschluessel der Inseltypen (IslandTypes.VERSION fuer neue Welten, "" = alte Welt: ueberall Heimat-Typ).
-@export var islands: String = "types1"
+@export var islands: String = "types2"   # T448: neue Welten; aeltere behalten types1 aus dem Spielstand
 ## T380: Fluesse (1 fuer neue Welten, 0 = Welt von frueher: ihr Gelaende bleibt unveraendert).
 @export var rivers: int = 1
 ## T301: Inseltyp des Segments, fuer das diese Konfiguration gilt (setzt der Segmentaufbau; Farben und Gipfelschnee der Gelaendefarbe).
