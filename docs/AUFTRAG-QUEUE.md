@@ -26,6 +26,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 3 | T430 | Update aus der App auf macOS wirklich ersetzen | Fehler, wichtig fuer Dennis' Mac |
 | 4a | T449 | Segelboot: kein Ruderschlag-Ton ohne Ruder (dumpfer Schlag im Takt) | Ton, klein |
 | 4b | T451 | **Koerper-Nachbesserung**: Fuesse im Hang, Haende bei leerer Hand/Bogen | Nachbesserung zu T447 |
+| 4c | T452 | **Autopilot ueber Segmentgrenzen** (Meerueberquerung) | Fehler, Dennis 15.12. |
 | 4 | T448 | **Nachbarinseln abwechslungsreich** — neue Version types2, alte Welten bleiben | neu genehmigt |
 | 5 | T426 | Wege **sparsam**, Landmarken, Kleinkram | genehmigt, hinten |
 | 6 | T427 | Dach-Fixing: Walmdach, L-Form → zwei Satteldächer | Optik |

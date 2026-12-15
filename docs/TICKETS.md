@@ -29522,3 +29522,54 @@ beim Benutzen des Bogens oder ohne etwas in der Hand zu haben sieht man keine Ha
 
 **Tabus:** keine Aenderung an Kamerahoehe, Blickfeld, Steuerung, Reichweite, Werkzeug-Optik oder den
 Mitspieler-Figuren; keine neuen Assets.
+
+## T452 — Autopilot soll Segmentgrenzen ueberqueren (Meerueberquerung) (15.12.2026)
+
+Dennis (15.12.2026): "**An Segmentgrenzen endet der Autopilot - das ist hinderlich fuer
+Meerueberquerungen. Das sollten wir aendern.**"
+
+**Bestand (aus der Quelle):** `courses`-Pruefung in `boats.gd` (`course_violation`): sobald ein Punkt
+**40 m voraus** ausserhalb des halben Segment-Abstands plus Hysterese liegt, meldet sie
+"**Segmentgrenze erreicht**" und schaltet den Autopiloten ab. Die Segmente sind 13 km gross, eine
+Meerueberquerung braucht also **mehrere** Uebergaenge - jeder davon beendet heute den Kurs. Der Wechsel
+selbst existiert schon (`segments.switch_to` im Einzelspieler, `seg_req`/`seg_switch` im Koop ueber den
+Hub).
+
+**Soll:**
+- **Der Autopilot faehrt ueber die Grenze.** Die Grenzpruefung entfaellt als Abbruchgrund. Stattdessen:
+  - **30 m vor der Grenze** fordert der Client das Nachbarsegment an (Einzelspieler: `switch_to`,
+    Koop: `seg_req` ueber den Hub, wie beim Handsegeln).
+  - **Kurs bleibt aktiv**, solange die Richtung gueltig bleibt: die Fahrtrichtung ist eine **globale**
+    Richtung und wird beim Wechsel **nicht** neu gewuerfelt; Ziel, Kursanzeige und `dir` werden auf das
+    neue Segment umgerechnet (vorhandenes `_to_local`/`_to_global`).
+  - **Waehrend des Ladens** (max **3 s**) haelt das Boot seinen Kurs mit **halber Fahrt** (2,5 m/s) und
+    meldet einmal "Neues Archipel - Kurs laeuft weiter". Ist das Segment nach 3 s nicht da, **pausiert**
+    der Autopilot (Meldung "Segment laedt noch - Autopilot pausiert") und faehrt weiter, sobald es da ist.
+  - **Abbruchgruende bleiben**, wo sie inhaltlich stimmen: Land voraus, Untiefe, Gegner in der Naehe,
+    Schaden - **jetzt aber im geladenen Zielsegment geprueft**, nicht an der Grenze.
+- **Kein Durchbrennen ins Nichts:** landet das Boot nach dem Wechsel in einer Stelle ohne Wasser, wird es
+  an die letzte Wasserstelle zurueckgesetzt (wie heute beim Scheitern eines Schritts) und der Autopilot
+  endet mit "Kein Wasser voraus".
+- **Koop:** der Hub bleibt unveraendert (`seg_req` verlangt weiterhin alle an Bord und niemanden im
+  Kampf); die Ablehnung "Ueberfahrt abgelehnt" beendet den Kurs mit dieser Meldung.
+
+**Abnahme** `tools/boat_cross_check.gd` (+ `.sh`):
+- **Ein Uebergang:** Boot im Zentrum eines Segments, Kurs auf die Grenze -> es **ueberquert** sie; Kurs
+  ist danach **weiter aktiv**, `dir` weicht hoechstens **2 Grad** von vorher ab, Geschwindigkeit faellt
+  nie unter **2,4 m/s** (halbe Fahrt beim Laden), kein Halt > 0,5 s.
+- **Drei Uebergaenge hintereinander** (Meerueberquerung): Kurs bleibt durchgehend aktiv, dreimal
+  "Neues Archipel" im Log, am Ende steht das Boot im dritten Segment, Gesamtstrecke > 20 km.
+- **Abbruch bleibt scharf:** Kurs auf eine Insel -> endet mit "Land voraus" **vor** der Kueste;
+  Untiefe ebenso; Gegner in 15 m ebenso.
+- **Pause statt Absturz:** Segment absichtlich verzoegert (Pruefstand: Wechsel blockiert 4 s) ->
+  Meldung "pausiert", Autopilot faehrt nach dem Laden **weiter** (nicht aus), Strecke waehrend der Pause
+  **0 m**.
+- **Koop:** zwei Clients, Kurs ueber die Grenze -> Hub bestaetigt, beide sehen den Wechsel, der zweite
+  bleibt im alten Segment und bekommt "X ist in ein anderes Archipel gesegelt"; Ablehnung (Mitspieler
+  nicht an Bord) endet den Kurs mit der Hub-Meldung.
+- `tools/test.sh` gruen, `boat_check` und `boat_sound_check` gruen; **Gegenprobe am Stand 2981**:
+  Kurs endet dort nach <= 12 s mit "Segmentgrenze erreicht" -> >= 2 FAIL, Zahlen hinschreiben.
+
+**Tabus:** Segmentgroesse, Hub-Protokoll (`seg_req`/`seg_switch`), Handrudern und alle
+Geschwindigkeiten bleiben unveraendert; kein Teleport des Spielers ohne Segmentwechsel; die
+Abbruchgruende Land/Untiefe/Gegner/Schaden duerfen **nicht** abgeschwaecht werden.
