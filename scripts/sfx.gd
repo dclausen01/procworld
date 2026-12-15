@@ -9,6 +9,8 @@ const WIND_SECONDS := 12.0
 const STEP_VARIANTS := 4
 const SURFACES: Array[StringName] = [&"grass", &"sand", &"rock", &"water"]
 const ROW_VARIANTS := 3
+const ROW_PEAK := 0.354   ## T449: Ruderschlag hoechstens -9 dBFS (vorher 0,5 = -6 dBFS)
+const WAVE_SECONDS := 6.0
 const HARVESTS: Array[StringName] = [&"wood", &"stone", &"fiber"]
 
 static func _rng(salt: String, variant: int) -> RandomNumberGenerator:
@@ -51,6 +53,27 @@ static func wind(seed_v: int = 1) -> PackedFloat32Array:
 			y1 += a * (x - y1)
 			y2 += a * (y1 - y2)
 			out[i] = y2 * (0.15 + 0.85 * g * g)
+	return _normalize(out, 0.55)
+
+## T449: Bugwelle beim Segeln - nahtlose Schleife aus tiefpassgefiltertem Rauschen mit langsamer Pegelwelle (Muster wie wind(), kein Asset).
+static func bow_wave(seed_v: int = 1) -> PackedFloat32Array:
+	var n := int(RATE * WAVE_SECONDS)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var pr := _rng("wave", seed_v)
+	var ph := pr.randf() * TAU
+	var y1 := 0.0
+	var y2 := 0.0
+	var a := _alpha(700.0)
+	for pass_i in 3:
+		var r := _rng("wavenoise", seed_v)
+		for i in n:
+			var t := float(i) / float(n)
+			var g := 0.8 + 0.2 * sin(TAU * 2.0 * t + ph)
+			var x := r.randf() * 2.0 - 1.0
+			y1 += a * (x - y1)
+			y2 += a * (y1 - y2)
+			out[i] = y2 * g
 	return _normalize(out, 0.55)
 
 ## Ein Schritt. Untergrund bestimmt Klangfarbe und Laenge, Variante die Feinheiten.
@@ -234,7 +257,7 @@ static func row_stroke(variant: int) -> PackedFloat32Array:
 		var t := float(i) / float(RATE)
 		y += a * ((r.randf() * 2.0 - 1.0) - y)
 		var splash := 0.9 * y * minf(t / 0.012, 1.0) * exp(-t / 0.07)
-		var plop := 0.5 * sin(TAU * (160.0 - 70.0 * minf(t / 0.12, 1.0)) * t) * exp(-t / 0.06)
+		var plop := 0.2 * sin(TAU * (160.0 - 70.0 * minf(t / 0.12, 1.0)) * t) * exp(-t / 0.06)
 		var creak := 0.12 * sin(TAU * creak_f * t + 6.0 * sin(TAU * 11.0 * t)) * sin(PI * clampf(t / 0.22, 0.0, 1.0))
 		s[i] = splash + plop + creak
-	return _normalize(s, 0.5)
+	return _normalize(s, ROW_PEAK)

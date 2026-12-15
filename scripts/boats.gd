@@ -17,6 +17,8 @@ const MIN_DEPTH := 0.4        ## Mindesttiefe unter dem Boot (m)
 const SHORE_SPOT_R := 8.0     ## Absetzen: Wasser hoechstens so weit vom Zielpunkt
 const EXIT_MAX_DEPTH := 0.6   ## Aussteigen: hoechstens so tief (Waten), darunter Schwimmtiefe
 const EXIT_SEARCH_R := 10.0
+const STROKE_MIN := 0.4      ## T449: Grenzen des Schlagtakts (Schlaege/s)
+const STROKE_MAX := 2.0
 const STROKE_RATE := 1.8      ## T90: Ruderschlaege je Sekunde bei voller Fahrt (skaliert mit der Fahrt)
 const SWAY_AMP := 0.03        ## T90: Wiegen: Hoehe +-3 cm
 const SWAY_PERIOD := 1.2      ## s
@@ -61,7 +63,7 @@ func spot_near(aim: Vector3) -> Dictionary:
 # ---------------------------------------------------------------- Boote
 
 func add(uid: int, pos: Vector3, yaw: float = 0.0) -> void:
-	boats.append({"uid": uid, "pos": pos, "yaw": yaw, "stroke": 0.0, "sway": 0.0, "sway_t": 0.0})
+	boats.append({"uid": uid, "pos": pos, "yaw": yaw, "stroke": 0.0, "speed": 0.0, "sway": 0.0, "sway_t": 0.0})
 	_spawn(boats[boats.size() - 1])
 
 func by_uid(uid: int) -> Dictionary:
@@ -101,6 +103,7 @@ func row(uid: int, wish: Vector2, dt: float) -> Vector3:
 	var b := by_uid(uid)
 	if b.is_empty() or not afloat(uid) or wish.length() < 1e-4:
 		if not b.is_empty():
+			b["speed"] = 0.0
 			_settle(b, dt, false)
 		return b.get("pos", Vector3.ZERO)
 	if wish.length() > 1.0:
@@ -108,19 +111,22 @@ func row(uid: int, wish: Vector2, dt: float) -> Vector3:
 	var d := wish * (SAIL_SPEED if sails.has(uid) else ROW_SPEED) * dt
 	var p: Vector3 = b["pos"]
 	var moved := false
+	b["speed"] = 0.0
 	for cand: Vector2 in [d, Vector2(d.x, 0.0), Vector2(0.0, d.y)]:
 		if cand.length() < 1e-6:
 			continue
 		var nx := p.x + cand.x
 		var nz := p.z + cand.y
 		if in_water(nx, nz):
+			b["speed"] = cand.length() / maxf(dt, 1e-6)   # T449: tatsaechliche Fahrt (m/s), nicht der Wunsch
 			b["pos"] = Vector3(nx, terrain.water_surface_at(nx, nz), nz)
 			b["yaw"] = lerp_angle(float(b["yaw"]), atan2(-cand.x, -cand.y), minf(1.0, 6.0 * dt))
 			moved = true
 			break
 	_settle(b, dt, moved)
-	if moved:
-		b["stroke"] += STROKE_RATE * wish.length() * dt
+	if moved and not sails.has(uid):   # T449: mit Segel rudert niemand - kein Ruderschlag (statt dessen Bugwelle, Feedback)
+		# Takt an der Fahrt: STROKE_RATE * (Fahrt / ROW_SPEED), begrenzt auf STROKE_MIN..STROKE_MAX
+		b["stroke"] += clampf(STROKE_RATE * float(b["speed"]) / ROW_SPEED, STROKE_MIN, STROKE_MAX) * dt
 		if b["stroke"] >= 1.0:
 			b["stroke"] = fposmod(b["stroke"], 1.0)
 			stroke.emit(uid, b["pos"])
@@ -135,6 +141,11 @@ func _settle(b: Dictionary, dt: float, rowing: bool) -> void:
 	else:
 		b["stroke"] = 0.0
 	_sync(b)
+
+## T449: tatsaechliche Fahrt des Boots im letzten Schritt (m/s), 0 im Stand oder blockiert.
+func speed_of(uid: int) -> float:
+	var b := by_uid(uid)
+	return 0.0 if b.is_empty() else float(b.get("speed", 0.0))
 
 ## T90: aktueller Hoehenversatz durch das Wiegen (m).
 func sway_offset(uid: int) -> float:
