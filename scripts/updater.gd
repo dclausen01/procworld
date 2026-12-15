@@ -3,21 +3,28 @@ extends Node
 
 ## T252 Stufe 1+2: Update-Hinweis und Download. Das Spiel fragt EINMAL beim Start (und auf Knopfdruck) nach latest.json,
 ## nie im Hintergrund danach. Netzaufruf nur mit TIMEOUT_S; offline bleibt still (Zustand "offline", kein Fehlertext im HUD).
-## Geladen wird nur nach <Programm>.new, ersetzt wird erst vom Starter (start.sh / ProcWorld-Start.bat) beim naechsten Start.
+## T445: Geladen wird IMMER nach user://updates/ (beschreibbar auf jeder Plattform, auch auf dem Mac, wo das Programm in /Applications liegt).
+## Erst nach der SHA-256-Pruefung wird installiert: Windows/Linux legen <Programm>.new (+ .new.sha256) neben das Programm, ersetzt wird dann vom
+## Starter (start.sh / ProcWorld-Start.bat) beim naechsten Start; der Mac behaelt die ZIP in user://updates/ (nur Download, kein Schreiben ins Programm).
 ## Nichts am Spielstand (user://) wird angefasst.
 
 const PROTOCOL := 1   ## Hub-Protokoll dieses Spiels (hub_link.gd sendet es beim Anmelden)
 const DEFAULT_URL := "https://github.com/dclausen01/procworld/releases/latest/download/latest.json"
 const ALLOWED_PREFIX := "https://github.com/dclausen01/procworld/releases/"
 const TIMEOUT_S := 2.0
-const STALL_S := 20.0   ## Download ohne ein einziges neues Byte so lange = abbrechen
+const STALL_S := 15.0   ## T445: Download ohne ein einziges neues Byte so lange = abbrechen ("Download haengt")
+const FIRST_BYTE_S := 10.0   ## T445: nach so langer Zeit noch 0 Bytes = abbrechen
+const DIR := "user://updates"
 
 signal changed
 
 var state := "idle"   ## idle | checking | offline | current | available | downloading | ready | error
 var info := {}
 var message := ""
-var progress := 0.0   ## 0..1 beim Download
+var progress := 0.0   ## 0..1 beim Download (0, solange die Gesamtgroesse unbekannt ist: dann zeigt dl_total == 0 "geladene MB" statt Prozent)
+var dl_got := 0       ## T445: bisher geladene Bytes
+var dl_total := 0     ## T445: erwartete Bytes (size aus latest.json, sonst Content-Length, sonst 0 = unbekannt)
+var _t_start := 0.0
 var calls := 0   ## Zahl der Netzaufrufe (Pruefstand)
 var _http: HTTPRequest
 var _dl_path := ""
@@ -91,6 +98,16 @@ static func file_for(inf: Dictionary) -> Dictionary:
 	if typeof(f) != TYPE_DICTIONARY or not f.has("url") or not f.has("sha256"):
 		return {}
 	return f
+
+## "12,4 MB" (eine Nachkommastelle, Komma).
+static func mb_text(bytes: int) -> String:
+	return ("%.1f MB" % (float(bytes) / 1048576.0)).replace(".", ",")
+
+## T445: Zeile fuer den Download: mit bekannter Gesamtgroesse "37 % - 12,4 MB von 62,1 MB", sonst nur "12,4 MB geladen" - nie 0 % bei fliessenden Bytes.
+func progress_text() -> String:
+	if dl_total > 0:
+		return "%d %% - %s von %s" % [int(progress * 100.0), mb_text(dl_got), mb_text(dl_total)]
+	return "%s geladen" % mb_text(dl_got)
 
 static func sha256_of(path: String) -> String:
 	return FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
@@ -217,7 +234,7 @@ static func unpack(pack: String, dir: String, zip: bool) -> String:
 		sc.close()
 	return ""
 
-## Laedt die Datei nach <Programm>.new (+ .new.sha256 fuer den Starter); ein Paket (T253) nach <Ordner>/<Paketname>.new, danach ausgepackt.
+## Laedt die Datei nach user://updates/<Name>.part (T445), prueft SHA-256 und installiert danach (siehe _install). Ein Paket (T253) wird danach ausgepackt.
 func download() -> void:
 	if state != "available":
 		return
@@ -226,7 +243,17 @@ func download() -> void:
 	if not url_ok(url):
 		_st("error", "Download abgelehnt: Adresse nicht vom eigenen Repo")
 		return
-	_dl_path = (target_path().get_base_dir().path_join(url.get_file()) if is_pack(url) else target_path()) + ".new"
+	var why := writable_problem(DIR)
+	if why != "":
+		_st("error", "Ziel nicht beschreibbar: %s" % why)
+		return
+	if platform_key() != "mac":   # Windows/Linux legen das Ergebnis neben das Programm: lieber gleich melden als nach dem Download
+		var tdir := target_path().get_base_dir()
+		why = writable_problem(tdir)
+		if why != "":
+			_st("error", "Ziel nicht beschreibbar: %s" % why)
+			return
+	_dl_path = DIR.path_join(url.get_file()) + ".part"
 	_http = HTTPRequest.new()
 	_http.download_file = _dl_path
 	_http.body_size_limit = int(f.get("size", 0)) + 1024 if int(f.get("size", 0)) > 0 else -1
@@ -234,13 +261,30 @@ func download() -> void:
 	_http.request_completed.connect(_on_downloaded)
 	calls += 1
 	progress = 0.0
+	dl_got = 0
+	dl_total = maxi(int(f.get("size", 0)), 0)
 	_last_bytes = 0
-	_last_move = Time.get_ticks_msec() / 1000.0
+	_t_start = Time.get_ticks_msec() / 1000.0
+	_last_move = _t_start
 	if _http.request(url) != OK:
 		_http.queue_free()
+		_http = null
 		_st("error", "Download nicht gestartet")
 		return
-	_st("downloading", "Lade %s ..." % _dl_path.get_file())
+	_st("downloading", "Lade %s ..." % url.get_file())
+
+## "" = in `dir` darf geschrieben werden (Ordner wird bei Bedarf angelegt), sonst der Grund. Probedatei wird sofort wieder geloescht.
+static func writable_problem(dir: String) -> String:
+	if not DirAccess.dir_exists_absolute(dir):
+		if DirAccess.make_dir_recursive_absolute(dir) != OK:
+			return "%s (Ordner nicht anlegbar)" % dir
+	var probe := dir.path_join(".pw_write_probe")
+	var fa := FileAccess.open(probe, FileAccess.WRITE)
+	if fa == null:
+		return "%s (kein Schreibrecht)" % dir
+	fa.close()
+	DirAccess.remove_absolute(probe)
+	return ""
 
 func _process(_d: float) -> void:
 	if state == "checking" and _http != null and Time.get_ticks_msec() - _check_t0 > int(TIMEOUT_S * 1000.0):
@@ -251,15 +295,20 @@ func _process(_d: float) -> void:
 		return
 	if state != "downloading" or _http == null:
 		return
-	var total := _http.get_body_size()
 	var got := _http.get_downloaded_bytes()
-	progress = float(got) / float(total) if total > 0 else 0.0
+	var total := dl_total if dl_total > 0 else maxi(_http.get_body_size(), 0)   # T445: Groesse aus latest.json; die Weiterleitung von GitHub liefert keine Content-Length
+	dl_got = got
+	progress = clampf(float(got) / float(total), 0.0, 1.0) if total > 0 else 0.0
 	var now := Time.get_ticks_msec() / 1000.0
 	if got != _last_bytes:
 		_last_bytes = got
 		_last_move = now
-	elif now - _last_move > STALL_S:
-		cancel("Download haengt - abgebrochen")
+		changed.emit()
+		return
+	if got == 0 and now - _t_start > FIRST_BYTE_S:
+		cancel("Download haengt - nach %d s ist noch nichts angekommen" % int(FIRST_BYTE_S))
+	elif got > 0 and now - _last_move > STALL_S:
+		cancel("Download haengt - seit %d s keine neuen Daten (%s geladen)" % [int(STALL_S), mb_text(got)])
 	else:
 		return
 	changed.emit()
@@ -287,6 +336,10 @@ func _on_downloaded(result: int, code: int, _h: PackedStringArray, _b: PackedByt
 	if state != "downloading":
 		return
 	var f := file_for(info)
+	if result == HTTPRequest.RESULT_DOWNLOAD_FILE_CANT_OPEN or result == HTTPRequest.RESULT_DOWNLOAD_FILE_WRITE_ERROR:
+		_remove_new()
+		_st("error", "Ziel nicht beschreibbar: %s" % ProjectSettings.globalize_path(DIR))
+		return
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		_remove_new()
 		_st("error", "Download fehlgeschlagen (%s)" % (str(code) if code != 0 else "Verbindung"))
@@ -296,25 +349,48 @@ func _on_downloaded(result: int, code: int, _h: PackedStringArray, _b: PackedByt
 	if fa != null:
 		got = fa.get_length()
 		fa.close()
+	dl_got = got
 	if int(f.get("size", 0)) > 0 and got != int(f["size"]):
-		_st("error", "Pruefsumme/Groesse stimmt nicht (%d statt %d Bytes) - wird nicht ersetzt" % [got, int(f["size"])])
+		_remove_new()
+		_st("error", "Groesse stimmt nicht (%d statt %d Bytes) - Datei geloescht, nichts wird ersetzt" % [got, int(f["size"])])
 		return
 	var have := sha256_of(_dl_path)
 	if have != str(f["sha256"]).to_lower():
-		_st("error", "Pruefsumme stimmt nicht - wird nicht ersetzt (.new bleibt liegen)")
+		_remove_new()
+		_st("error", "Pruefsumme falsch - Datei geloescht, nichts wird ersetzt")
 		return
-	if is_pack(str(f["url"])):
-		var why := unpack(_dl_path, target_path().get_base_dir(), str(f["url"]).ends_with(".zip"))
+	progress = 1.0
+	_install(f, have)
+
+## Datei ist geladen und geprueft (SHA-256 gleich latest.json): installieren. Mac: ZIP bleibt in user://updates/. Sonst neben das Programm (<Name>.new + .sha256).
+func _install(f: Dictionary, have: String) -> void:
+	var url := str(f["url"])
+	var done := ProjectSettings.globalize_path(_dl_path.trim_suffix(".part"))
+	var part := ProjectSettings.globalize_path(_dl_path)
+	var start := "ProcWorld-Start.bat" if platform_key() == "windows" else "start.sh"
+	if platform_key() == "mac":
+		if FileAccess.file_exists(done):
+			DirAccess.remove_absolute(done)
+		DirAccess.rename_absolute(part, done)
+		_st("ready", "Geladen und geprueft: %s - zum Installieren oeffnen und nach Programme ziehen" % done)
+		return
+	var dir := target_path().get_base_dir()
+	if is_pack(url):
+		var why := unpack(part, dir, url.ends_with(".zip"))
+		_remove_new()
 		if why != "":
 			_st("error", "Update-Paket: %s - wird nicht ersetzt" % why)
 			return
-		DirAccess.remove_absolute(_dl_path)   # Paket geprueft und ausgepackt: die Einzeldateien .new tragen das Update
-		progress = 1.0
-		_st("ready", "Geladen - beim naechsten Start ersetzen (ueber %s)" % ("ProcWorld-Start.bat" if platform_key() == "windows" else "start.sh"))
+		_st("ready", "Geladen - beim naechsten Start ersetzen (ueber %s)" % start)
 		return
-	var sc := FileAccess.open(_dl_path + ".sha256", FileAccess.WRITE)
+	var dest := target_path() + ".new"
+	if DirAccess.copy_absolute(part, dest) != OK:
+		_remove_new()
+		_st("error", "Ziel nicht beschreibbar: %s" % dir)
+		return
+	_remove_new()
+	var sc := FileAccess.open(dest + ".sha256", FileAccess.WRITE)
 	if sc != null:
 		sc.store_string(have + "\n")
 		sc.close()
-	progress = 1.0
-	_st("ready", "Geladen - beim naechsten Start ersetzen (ueber %s)" % ("ProcWorld-Start.bat" if platform_key() == "windows" else "start.sh"))
+	_st("ready", "Geladen - beim naechsten Start ersetzen (ueber %s)" % start)

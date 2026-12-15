@@ -710,7 +710,7 @@ func _update_refresh() -> void:
 	if u.state == "available" or u.state == "downloading" or u.state == "ready":
 		t += "\n" + str(u.info.get("notes", ""))
 	if u.state == "downloading":
-		t += "\n%d %%" % int(u.progress * 100.0)
+		t += "\n" + u.progress_text()   # T445: mit Groesse "37 % - 12,4 MB von 62,1 MB", ohne "12,4 MB geladen" (nie 0 % bei fliessenden Bytes)
 	_upd_label.text = t
 	_upd_dl.visible = u.state == "available"
 	_upd_cancel.visible = u.state == "downloading"

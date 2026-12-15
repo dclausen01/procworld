@@ -85,9 +85,10 @@ target = os.path.join(tmp, "game", "ProcWorld.exe"); os.makedirs(os.path.dirname
 open(target, "wb").write(b"alt")
 payload = os.urandom(300_000)
 genv = {"PW_UPDATE_URL": BASE + "/latest.json", "PW_UPDATE_TARGET": target, "PW_UPDATE_PLATFORM": "windows"}
-serve_release(2925, {"windows": payload}, notes="Boote segeln jetzt")
+NEWB = NEXT + 1   # T445: aus project.godot abgeleitet (fest 2925 stand seit Build 2925 in der Vergangenheit: "Aktuell" statt Hinweis)
+serve_release(NEWB, {"windows": payload}, notes="Boote segeln jetzt")
 LOG.clear(); res, out = godot(["--script", "res://tools/updater_check.gd", "--", "download"], genv)
-check(f"Build {CUR} gegen latest.json 2925: Hinweis mit Notizen", res.get("state") == "available" and f"{CUR} -> 2925" in res.get("msg", "") and "Boote segeln jetzt" in res.get("update_text", ""), res.get("update_text"))
+check(f"Build {CUR} gegen latest.json {NEWB}: Hinweis mit Notizen", res.get("state") == "available" and f"{CUR} -> {NEWB}" in res.get("msg", "") and "Boote segeln jetzt" in res.get("update_text", ""), res.get("update_text"))
 newf = target + ".new"
 check("Knopf laedt ProcWorld.exe.new, Groesse = Angabe +-0, Zustand bereit", res.get("button_visible") == "true" and res.get("dl_state") == "ready" and os.path.getsize(newf) == len(payload), f"{os.path.getsize(newf) if os.path.exists(newf) else -1} / {len(payload)}")
 check("Sidecar .new.sha256 passt, Programm selbst unberuehrt", open(newf + ".sha256").read().strip() == sha(payload) and open(target, "rb").read() == b"alt")
@@ -95,13 +96,13 @@ check("kein SCRIPT ERROR im Lauf", "SCRIPT ERROR" not in out and "Parse Error" n
 os.remove(newf); os.remove(newf + ".sha256")
 
 # Abbruch
-big = os.urandom(2_000_000); serve_release(2925, {"windows": big}); SLOW.add("/dl/windows.bin")
+big = os.urandom(2_000_000); serve_release(NEWB, {"windows": big}); SLOW.add("/dl/windows.bin")
 res, out = godot(["--script", "res://tools/updater_check.gd", "--", "cancel"], genv)
 SLOW.clear()
 check("Abbruch bricht ab: 0 Bytes Rest (.new und .sha256 weg)", res.get("cancel_visible") == "true" and not os.path.exists(newf) and not os.path.exists(newf + ".sha256") and res.get("dl_state") == "available", f"Fortschritt {res.get('progress_before_cancel')}, Zustand {res.get('dl_state')}")
 
 # falsche Pruefsumme im Spiel
-serve_release(2925, {"windows": payload}, bad_sha=True)
+serve_release(NEWB, {"windows": payload}, bad_sha=True)
 res, out = godot(["--script", "res://tools/updater_check.gd", "--", "download"], genv)
 check("falsche SHA in latest.json: Spiel meldet Pruefsumme, kein Sidecar (wird nicht ersetzt)", res.get("dl_state") == "error" and "Pruefsumme" in res.get("dl_msg", "") and not os.path.exists(newf + ".sha256"), res.get("dl_msg"))
 for p in (newf,):
@@ -113,7 +114,7 @@ res, _ = godot(["--script", "res://tools/updater_check.gd", "--", "check"], genv
 check("gleicher Build: kein Hinweis (Zustand current)", res.get("state") == "current", res.get("msg"))
 
 # fremde Adresse
-j = json.loads(FILES["/latest.json"]); j["build"] = 2930; j["files"]["windows"]["url"] = "http://evil.example/x.exe"; FILES["/latest.json"] = json.dumps(j).encode()
+j = json.loads(FILES["/latest.json"]); j["build"] = NEWB + 5; j["files"]["windows"]["url"] = "http://evil.example/x.exe"; FILES["/latest.json"] = json.dumps(j).encode()
 res, _ = godot(["--script", "res://tools/updater_check.gd", "--", "download"], genv)
 check("Download-Adresse ausserhalb der Release-Adresse wird abgelehnt", res.get("dl_state") == "error" and not os.path.exists(newf), res.get("dl_msg"))
 
@@ -162,12 +163,12 @@ try:
     check("Spiel Protokoll 0 gegen Hub 1: Meldung 'Spiel zu alt', Hinweis auf Update", res.get("joined") == "false" and "Spiel zu alt" in res.get("hint", "") and "Update" in res.get("hint", ""), res.get("hint"))
 finally:
     hubp.terminate()
-serve_release(2925, {"windows": payload}, min_protocol=2)
+serve_release(NEWB, {"windows": payload}, min_protocol=2)
 res, _ = godot(["--script", "res://tools/updater_check.gd", "--", "check"], genv)
 check("latest.json min_protocol 2 > Spiel 1: Hinweis nennt Hub ab Protokoll 2", "Hub ab Protokoll 2" in res.get("msg", ""), res.get("msg"))
 
 # --- 6. Gegenprobe: alter Stand macht keine Netzaufrufe ----------------------
-serve_release(2925, {"windows": payload}); LOG.clear()
+serve_release(NEWB, {"windows": payload}); LOG.clear()
 godot(["--quit-after", "180"], dict(genv, PW_UPDATE_URL=BASE + "/latest.json"), timeout=120)
 n_new = sum(1 for _, p in LOG if p == "/latest.json")
 check("neuer Stand: Spiel fragt beim Start nach latest.json", n_new >= 1, f"{n_new} Aufruf(e)")
