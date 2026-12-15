@@ -11,6 +11,7 @@ var fails := 0
 var SW: GDScript
 var hub_addr := ""
 var hub_data := ""
+var create_pw := "anlegen-darf-ich"
 
 func check(name: String, ok: bool, value: String = "") -> void:
 	print("CHECK ", name, " ", "OK " if ok else "FAIL ", value)
@@ -145,6 +146,8 @@ func _initialize() -> void:
 	var a := OS.get_cmdline_user_args()
 	hub_addr = a[a.find("--hub") + 1] if a.has("--hub") else ""
 	hub_data = a[a.find("--hubdata") + 1] if a.has("--hubdata") else ""
+	if a.has("--createpw"):
+		create_pw = a[a.find("--createpw") + 1]
 	SW = load("res://scripts/solo_worlds.gd")
 	var cfg_backup := FileAccess.get_file_as_string(WorldJoin.CFG_PATH) if FileAccess.file_exists(WorldJoin.CFG_PATH) else ""
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(WorldJoin.CFG_PATH))
@@ -287,7 +290,7 @@ func _run() -> void:
 		return
 	# ---------------------------------------------------------------- B Hub
 	for nm in ["Neuland", "Zweitwelt"]:
-		var r := await ask_hub({"t": "world_create", "welt": nm, "passwort": "geheim1", "anlege_pw": "anlegen-darf-ich", "seed": 4242, "gen": Savegame.gen_of(WorldConfig.new()), "name": "Lehrer"}, "world_create")
+		var r := await ask_hub({"t": "world_create", "welt": nm, "passwort": "geheim1", "anlege_pw": create_pw, "seed": 4242, "gen": Savegame.gen_of(WorldConfig.new()), "name": "Lehrer"}, "world_create")
 		check("B Aufbau: Hub-Welt %s angelegt" % nm, r["ok"] and r["data"].get("ok", false), str(r.get("error", r["data"].get("reason", ""))))
 	var mods_before := {"hauptwelt": hub_modules("hauptwelt"), "testwelt": hub_modules("testwelt"), "Zweitwelt": hub_modules("Zweitwelt")}
 	w = await new_world()
@@ -351,7 +354,7 @@ func _run() -> void:
 	var rr := px_rect(n["del_info"])
 	check("B Ablehnung im Bild lesbar und innerhalb der Karte (>= 100 Schriftpixel)", rp[0] >= 100 and rr.end.y <= px_rect(sc._scroll).end.y, "%d px, Unterkante %d von %d" % [rp[0], rr.end.y, px_rect(sc._scroll).end.y])
 	(n["del_pw"] as LineEdit).grab_focus()
-	await type_text("anlegen-darf-ich")
+	await type_text(create_pw)
 	await key(KEY_ENTER)
 	t = 0
 	while sc.delete_open() and t < 400:
