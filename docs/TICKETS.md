@@ -29269,3 +29269,78 @@ komplett per Tastatur (Tab/Fokus/Pfeile) wie heute.
   **nicht** abgeschwaecht werden (kein `>=` wo vorher `==` war, kein geloester Textvergleich).
 - `tools/test.sh` gruen; **Gegenprobe** am Stand 2976 (Merge-Basis): dort gibt es die Koepfe, Chips und
   den Zaehler nicht → der neue Check ist dort rot (>= 4 FAIL), die gemessenen Zahlen hinschreiben.
+
+## T447 — Echte Koerper: Spielerfigur fuer alle, eigener Koerper in Ego-Sicht (15.12.2026)
+
+Dennis: "**was noch fehlt: der Spieler sollte einen echten Koerper bekommen, und damit auch die
+anderen Spieler**".
+
+**Bestand (aus den Quellen):** Mitspieler sind **Kapsel (r 0,3 / h 1,4) + Kugelkopf + Nasen-Quader**
+(`remote_players.gd:92-104`), waehrend der Kleidungsschicht aus T411 nur ein zweites Mesh darueberliegt.
+Der eigene Spieler hat **gar keinen Koerper**: Kamera bei 1,7 m (`player.gd:9`), sichtbar nur die Haende
+mit Werkzeug (`hand_tool.gd`).
+
+**Soll:**
+
+1. **Eine Figur fuer Mitspieler** (ersetzt Kapsel/Kugel/Nase, ein Mesh je Spieler, 1 Draw Call):
+   Kopf (mit Hals), Rumpf, zwei Arme (Ober-/Unterarm), zwei Beine, Fuesse; **~500-700 Dreiecke**,
+   niedrigpoly wie der Rest der Welt, Gesicht nur angedeutet (Augen zwei dunkle Punkte, sonst nichts -
+   keine Mimik). Groesse wie der Spieler wirklich ist: **Gesamthoehe 1,80 m**, Schulterbreite 0,45 m,
+   Fusssohlen **auf y = 0** (Stellprobe: Bodenkontakt 0,00 m). Farbe des Spielers bleibt sichtbar
+   (Torso-Akzent in Spielerfarbe, damit man Mitspieler auf einen Blick unterscheidet).
+2. **Der eigene Koerper** ist in Ego-Sicht sichtbar, **wenn man nach unten sieht**: Beine, Fuesse,
+   Rumpf-Unterkante und die Haende davor (die Haende samt Werkzeug bleiben wie jetzt). Der Kopf wird in
+   der Ego-Sicht **nicht** gezeichnet; die Kamera aendert sich nicht (weiter 1,7 m, kein
+   Kamera-Umbau, kein Schulterblick).
+3. **Posen aus dem Zustand, den es schon gibt** (keine neue Bewegung):
+   - **Gehen**: Beine abwechselnd, Arme gegenlaeufig, Takt = Schrittlaenge/Zeit; **Stand**: leichtes
+     Atemschwanken (nur Arme/Schultern) oder schlicht still - Hauptsache, **kein T-Pose-Zustand**.
+   - **Hieb** (Werkzeug schwingt, Mausklick): Arm mit dem Werkzeug schwingt vor, **0,25 s** hin und zurueck.
+   - **Schwimmen**: Figur liegt waagerecht im Wasser, Arme ziehen abwechselnd, Beine strampeln; Kopf
+     ueber Wasser (Augenhoehe bleibt wie jetzt `SWIM_EYE_ABOVE_WATER`).
+   - **Sitzen**: Oberschenkel waagerecht auf der Sitzflaeche, Unterschenkel senkrecht, Arme auf den Oberschenkeln.
+   - **Boot**: sitzend, Arme rudern abwechselnd. **Drachenflug**: Haengepose (Arme ueber Kopf an der Stange,
+     Beine leicht nach hinten).
+   - Nicht vorhandene Zustaende: **keine** extra Animation, Figur steht einfach.
+4. **Kleidung sichtbar** (T411 wird damit zusammen-gefuehrt, nicht verdoppelt): **Wollmantel** verdickt
+   Rumpf/Oberarme sichtbar, **Fellmuetze** sitzt auf dem Kopf, **Wollhandschuhe** faerben die Haende.
+   Ein Mitspieler mit allen drei sieht anders aus als einer ohne - gemessen im Bild.
+5. **Namensschild** bleibt ueber dem Kopf, Hoehe an die neue Figur angepasst (0,15 m ueber Scheitel),
+   verdeckt den Kopf nicht.
+6. **Kollision/Steuerung unveraendert** (`BODY_RADIUS 0.3`, Sprung, Sitzen, Schwimmen): der Koerper ist
+   **nur Optik**. Der Hub braucht **keine Aenderung**, solange Hoehe/Standart (``sitzend``, ``schwimmen``,
+   ``am Ruder``, ``am Drachen``) schon ueber den vorhandenen Zustand uebertragen werden.
+7. **Kosten**: je Mitspieler **<= 700 Dreiecke, +1 Draw Call** gegenueber heute (Kapsel+Kugel+Nase
+   waren 3 Meshes); Bildzeit unveraendert (Median, T436; nur Hinweis).
+
+**Abnahme** `tools/body_check.gd` (+ `.sh`), im Bild und durch echte Eingaben:
+- **Stellprobe Ego**: Spieler steht auf ebenem Boden, Kamera nach unten (Neigung so, dass Fuesse im
+  Bild sind) -> **mindestens 2 Beine/Fuesse** als eigene Pixelspalte unter dem Bildrandmittel, Farbe
+  Haut/Hose unterschieden, **kein Kopf in der Ego-Sicht** (Kopfpixel 0), Kamerahoehe weiter 1,700 m
+  +- 0,005.
+- **Stellprobe Mitspieler**: zweiter Client (wie in den Koop-Pruefungen) steht 4 m vor dem ersten ->
+  Figur **1,80 m +- 0,05** hoch im Bild, Fuesse beruehren den Boden (0,00 m +- 0,02), **Arme und Beine
+  vorhanden** (Schmalheit: Zwischenraum zwischen den Beinen am unteren Saeulenpunkt mindestens 8 Pixel
+  Himmel/Hintergrund), **nicht** mehr Kapsel (Rundung oben: Anteil Scheitel < 6 % der Figurhoehe).
+- **Posen**: geht er 2 m, aendert sich die Beinstellung periodisch (mindestens 2 Umkehrpunkte in 1 s);
+  still stehen bleiben = keine Abweichung > 2 % in 0,5 s (ausser Atmung, die ist < 1 %);
+  Klick mit Axt -> Arm aendert Winkel innerhalb 0,25 s und ist 0,5 s spaeter wieder in Ruhe;
+  Schwimmen -> **Fuesse hoeher als Kopf** (waagerecht, Hoehenunterschied > 0,3 m); Sitzen -> Knie
+  ueber Fusssohle, Oberschenkel waagerecht (+- 0,05 m).
+- **Kleidung**: Mitspieler ohne Wolle gegen mit Wollmantel/Fellmuetze/Handschuhe: **Muetze** bringt
+  >= 400 Pixel auf Kopfhoehe, **Mantel** >= 600 Pixel am Rumpf, **Handschuhe** >= 150 Pixel an den
+  Haenden; die Spielerfarbe am Torso bleibt trotzdem sichtbar (mindestens 1/3 des Torso-Akzents).
+- **Kosten**: Dreiecke je Figur <= 700, Draw Calls je Figur <= 4 (Kopf/Rumpf/Glieder duerfen EIN Mesh
+  sein, Kleidung darf ein zweites sein); 10 Mitspieler nebeneinander <= +10 Draw Calls.
+- **Hub/Netz**: zwei Clients, Mitspieler bewegt sich in allen fuenf Zustaenden (stehen, gehen,
+  schwimmen, sitzen, Drachen) -> die Figur des anderen zeigt jeweils die passende Pose innerhalb 0,2 s;
+  keine Aenderung an Hub-Dateien (bzw. diff = 0 im Server-Repo).
+- **Rueckwaertsvertraeglich**: alter Spielstand laedt, Koop mit einem Client der Vorversion (Initial-
+  Handshake) stuerzt nicht ab - die Figur entsteht einfach auf der Client-Seite.
+- `tools/test.sh` gruen; **Gegenprobe** am Stand 2977: dort gibt es weder Ego-Beine (0 Pixel) noch
+  Arme/Beine am Mitspieler (Kapsel) -> mindestens 5 FAIL, Zahlen hinschreiben.
+
+**Tabus:** keine Aenderung an Kamera, Steuerung, Kollision, Reichweite, Sprunghoehe; kein
+Skelett-Import (.glb/.fbx) - Figur wie alles andere **im Code aus Quadern/Zylindern** bauen; keine neuen
+Assets und keine neuen Abhaengigkeiten; Mitspieler-Optik darf **nicht** teurer werden (T411-Grenze:
+ein Mesh, 72 Dreiecke, +2 Draw Calls - die neue Figur bleibt in dieser Groessenordnung).
