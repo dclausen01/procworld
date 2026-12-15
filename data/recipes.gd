@@ -34,17 +34,17 @@ extends RefCounted
 ##   stack     auf dem Oberrand dieses Moduls dürfen weitere gesetzt werden
 const ALL := [
 	{
-		"id": &"floor", "name": "Boden", "place": &"floor", "shape": &"box", "stack": true,
+		"id": &"floor", "cat": &"bauen", "name": "Boden", "place": &"floor", "shape": &"box", "stack": true,
 		"cost": {&"wood": 4}, "unlock": {"art": &"start"}, "color": Color(0.55, 0.40, 0.24),
 		"boxes": [{"c": Vector3(0, 0.125, 0), "s": Vector3(4, 0.25, 4)}],
 	},
 	{
-		"id": &"wall", "name": "Wand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
+		"id": &"wall", "cat": &"bauen", "name": "Wand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
 		"cost": {&"wood": 3}, "unlock": {"art": &"start"}, "color": Color(0.62, 0.46, 0.28),
 		"boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(4, 3, 0.25)}],
 	},
 	{
-		"id": &"door", "name": "Tuer-Rahmen", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "replaces": [&"wall", &"stonewall", &"timberwall"],   # T179: auch in die Fachwerkwand
+		"id": &"door", "cat": &"bauen", "name": "Tuer-Rahmen", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "replaces": [&"wall", &"stonewall", &"timberwall"],   # T179: auch in die Fachwerkwand
 		"cost": {&"wood": 3, &"fiber": 1}, "unlock": {"art": &"start"}, "color": Color(0.50, 0.36, 0.20),
 		"boxes": [
 			{"c": Vector3(-1.75, 1.5, 0), "s": Vector3(0.5, 3, 0.25)},
@@ -53,14 +53,14 @@ const ALL := [
 		],
 	},
 	{
-		"id": &"roof", "name": "Dachschraege", "place": &"floor", "shape": &"slope", "stack": false, "support": &"stack",
+		"id": &"roof", "cat": &"bauen", "name": "Dachschraege", "place": &"floor", "shape": &"slope", "stack": false, "support": &"stack",
 		"cost": {&"wood": 2, &"fiber": 2}, "unlock": {"art": &"start"}, "color": Color(0.45, 0.22, 0.16),
 		"boxes": [{"c": Vector3(0, 0.75, 0), "s": Vector3(4, 1.5, 4)}],
 	},
 	{
 		# T38: Tuerblatt in einem Tuer-Rahmen (ersetzt ihn). Rahmen = `boxes`, beweglicher Fluegel = `leaf`:
 		# Angel (lokal), Kollisionsbox geschlossen/offen, Oeffnungswinkel um Y. Stufe 0 (`unlock` leer = immer frei).
-		"id": &"doorleaf", "name": "Tuerblatt", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "replaces": [&"door"],
+		"id": &"doorleaf", "cat": &"bauen", "name": "Tuerblatt", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "replaces": [&"door"],
 		"needs": "einen Tuer-Rahmen",
 		"cost": {&"wood": 5, &"fiber": 1}, "unlock": {"art": &"start"}, "color": Color(0.50, 0.36, 0.20),
 		"boxes": [
@@ -76,7 +76,7 @@ const ALL := [
 	},
 	{
 		# T35: Werkbank (Stufe 0: immer baubar, oeffnet die handwerkliche Stufe 1 im Umkreis)
-		"id": &"workbench", "name": "Werkbank", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"workbench", "cat": &"bauen", "name": "Werkbank", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 4, &"stone": 4}, "unlock": {"art": &"start"}, "color": Color(0.46, 0.33, 0.20),
 		"boxes": [
 			{"c": Vector3(0, 0.85, 0), "s": Vector3(1.6, 0.12, 0.8)},
@@ -86,19 +86,19 @@ const ALL := [
 	},
 	{
 		# Stufe 1 (Werkbank in der Naehe): Steinboden, Steinwand, Leiter, Fackel
-		"id": &"stonefloor", "name": "Steinboden", "place": &"floor", "shape": &"box", "stack": true,
+		"id": &"stonefloor", "cat": &"bauen", "name": "Steinboden", "place": &"floor", "shape": &"box", "stack": true,
 		"cost": {&"stone": 4}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.50, 0.52),
 		"boxes": [{"c": Vector3(0, 0.125, 0), "s": Vector3(4, 0.25, 4)}],
 	},
 	{
-		"id": &"stonewall", "name": "Steinwand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
+		"id": &"stonewall", "cat": &"bauen", "name": "Steinwand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
 		"cost": {&"stone": 4}, "unlock": {"art": &"werkbank"}, "color": Color(0.56, 0.56, 0.58),
 		"boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(4, 3, 0.3)}],
 	},
 	{
 		# T216: Leiter: zwei Holme 0,6 m breit, 3,25 m hoch (Fussboden bis Oberkante der Decke darueber, vorher 3,0 m Deko), zehn Sprossen. 2 Holz + 1 Faser.
 		# `ladder`: blockt nicht (Builder.push_out ueberspringt sie), man klettert daran (PlayerController._step_ladder).
-		"id": &"ladder", "name": "Leiter", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "ladder": true,
+		"id": &"ladder", "cat": &"bauen", "name": "Leiter", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "ladder": true,
 		"cost": {&"wood": 2, &"fiber": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.58, 0.42, 0.24),
 		"boxes": [
 			{"c": Vector3(-0.27, 1.625, 0), "s": Vector3(0.06, 3.25, 0.06)},
@@ -116,7 +116,7 @@ const ALL := [
 		],
 	},
 	{
-		"id": &"torch", "name": "Fackel", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"torch", "cat": &"lichtquellen", "name": "Fackel", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 1, &"fiber": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.42, 0.30, 0.18),
 		"wall_variant": &"walltorch",   # T56: zielt man an eine Wand, haengt die Fackel dort (Rezept `walltorch`), sonst steht sie
 		"boxes": [
@@ -127,7 +127,7 @@ const ALL := [
 	},
 	{
 		# T44: Moebel (Stufe 1, Werkbank). Freistehend, Hindernis (Kollision ueber die Boxen), nicht begehbar.
-		"id": &"table", "name": "Tisch", "place": &"free", "shape": &"box", "stack": false, "tabletop": true, "support": &"ground_or_stack",
+		"id": &"table", "cat": &"moebel", "name": "Tisch", "place": &"free", "shape": &"box", "stack": false, "tabletop": true, "support": &"ground_or_stack",
 		"cost": {&"wood": 6}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.36, 0.20),
 		"boxes": [
 			{"c": Vector3(0, 0.75, 0), "s": Vector3(1.6, 0.1, 0.9)},
@@ -139,7 +139,7 @@ const ALL := [
 	},
 	{
 		# T44: Stuhl; Lehne an der lokalen -Z-Seite (drehbar wie jedes Modul: R / Mausrad)
-		"id": &"chair", "name": "Stuhl", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"chair", "cat": &"moebel", "name": "Stuhl", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 3}, "unlock": {"art": &"werkbank"}, "color": Color(0.56, 0.40, 0.23),
 		"boxes": [
 			{"c": Vector3(0, 0.45, 0), "s": Vector3(0.5, 0.08, 0.5)},
@@ -152,7 +152,7 @@ const ALL := [
 	},
 	{
 		# T45: Bienenkorb. `produces`: Rohstoff, Menge je Spielstunde, Fassungsvermoegen. Sammeln mit E in der Naehe.
-		"id": &"beehive", "name": "Bienenkorb", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"beehive", "cat": &"landwirtschaft", "name": "Bienenkorb", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 6, &"fiber": 2}, "unlock": {"art": &"werkbank"}, "color": Color(0.80, 0.62, 0.22),
 		"boxes": [
 			{"c": Vector3(-0.3, 0.3, 0), "s": Vector3(0.08, 0.6, 0.5)},
@@ -164,7 +164,7 @@ const ALL := [
 	},
 	{
 		# T45: Kerze aus 1 Wachs, kleines Licht; steht auf dem Boden, dem Gelaende oder auf einem Tisch (`on_table`).
-		"id": &"candle", "name": "Kerze", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_table", "on_table": true,
+		"id": &"candle", "cat": &"lichtquellen", "name": "Kerze", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_table", "on_table": true,
 		"cost": {&"wax": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.95, 0.90, 0.72),
 		"boxes": [
 			{"c": Vector3(0, 0.07, 0), "s": Vector3(0.08, 0.14, 0.08)},
@@ -176,7 +176,7 @@ const ALL := [
 		# T57: Fenster (Stufe 1, Werkbank). Setzt sich wie eine Wand in die Wandflaeche (4 x 3 m, gleiche Oberkante: Daecher liegen auf).
 		# Rahmen (Holz) und durchsichtige Scheibe (`glass`); alle Boxen blockieren den Spieler, die Scheibe laesst den Blick frei.
 		# `seals`: deckt Regen/Schnee wie ein Dach (Abdeckungskarte, T53).
-		"id": &"window", "name": "Fenster", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "seals": true, "replaces": [&"wall", &"stonewall", &"timberwall", &"towerwall"],
+		"id": &"window", "cat": &"bauen", "name": "Fenster", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "seals": true, "replaces": [&"wall", &"stonewall", &"timberwall", &"towerwall"],
 		"needs": "eine Wand",   # T75: setzt sich wie der Tuer-Rahmen in eine bestehende Wand und ersetzt sie. T194: auch Fachwerk- und Turmwand, Rahmen in deren Art
 		"cost": {&"wood": 3, &"stone": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.36, 0.20),
 		"boxes": [
@@ -189,31 +189,31 @@ const ALL := [
 	},
 	{
 		# T36: Stufe 2 (Fundstueck "Verwitterter Plan"): Steinturm-Wand, Schieferdach
-		"id": &"towerwall", "name": "Steinturm-Wand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
+		"id": &"towerwall", "cat": &"bauen", "name": "Steinturm-Wand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
 		"cost": {&"stone": 6}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.42, 0.42, 0.45),
 		"boxes": [{"c": Vector3(0, 2.5, 0), "s": Vector3(4, 5, 0.5)}],
 	},
 	{
-		"id": &"slateroof", "name": "Schieferdach", "place": &"floor", "shape": &"slope", "stack": false, "support": &"stack",
+		"id": &"slateroof", "cat": &"bauen", "name": "Schieferdach", "place": &"floor", "shape": &"slope", "stack": false, "support": &"stack",
 		"cost": {&"stone": 4}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.24, 0.29, 0.36),
 		"boxes": [{"c": Vector3(0, 0.75, 0), "s": Vector3(4, 1.5, 4)}],
 	},
 	# T180: fuenf Steinteile fuer die Stufe "Verwitterter Plan" (nur Stein): Dachgrat, Steinpfeiler, Zinnenaufsatz, Rundbogen-Fenster, Steinstufe.
 	{
 		# Schiefer-Dachgrat: First-Abschluss auf der Firstkante einer Dachschraege (eigene Rastregel `ridge`), 4 m laengs, deckt Regen (`seals`).
-		"id": &"slateridge", "name": "Schiefer-Dachgrat", "place": &"free", "shape": &"box", "stack": false, "support": &"none", "ridge": true, "seals": true,
+		"id": &"slateridge", "cat": &"bauen", "name": "Schiefer-Dachgrat", "place": &"free", "shape": &"box", "stack": false, "support": &"none", "ridge": true, "seals": true,
 		"cost": {&"stone": 3}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.20, 0.24, 0.30),
 		"boxes": [{"c": Vector3(0, 0.08, 0), "s": Vector3(0.7, 0.26, 4.0)}, {"c": Vector3(0, 0.25, 0), "s": Vector3(0.36, 0.14, 4.0)}],
 	},
 	{
 		# Steinpfeiler: frei, 1 x 1 x 2,6 m; stapelbar (traegt eine Wand oder Decke darauf).
-		"id": &"stonepost", "name": "Steinpfeiler", "place": &"free", "shape": &"box", "stack": true, "support": &"ground_or_stack",
+		"id": &"stonepost", "cat": &"bauen", "name": "Steinpfeiler", "place": &"free", "shape": &"box", "stack": true, "support": &"ground_or_stack",
 		"cost": {&"stone": 6}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.50, 0.50, 0.53),
 		"boxes": [{"c": Vector3(0, 0.15, 0), "s": Vector3(1.0, 0.3, 1.0)}, {"c": Vector3(0, 1.35, 0), "s": Vector3(0.8, 2.1, 0.8)}, {"c": Vector3(0, 2.5, 0), "s": Vector3(1.0, 0.2, 1.0)}],
 	},
 	{
 		# Zinnenaufsatz: 1 m hohe Krone auf einer Stein- oder Turmwand (eigene Rastregel `crown`), drei Zinnen auf einer Bruestung; nur Optik und Kollision.
-		"id": &"crenel", "name": "Zinnenaufsatz", "place": &"wall", "shape": &"box", "stack": false, "support": &"stack", "crown": true, "needs_stone_below": true,
+		"id": &"crenel", "cat": &"bauen", "name": "Zinnenaufsatz", "place": &"wall", "shape": &"box", "stack": false, "support": &"stack", "crown": true, "needs_stone_below": true,
 		"cost": {&"stone": 4}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.46, 0.46, 0.49),
 		"boxes": [
 			{"c": Vector3(0, 0.15, 0), "s": Vector3(4.0, 0.3, 0.4)},
@@ -227,7 +227,7 @@ const ALL := [
 		# In der Turmwand reicht es bis zu deren Oberkante (Rahmen-Art wie T179: frame = towerwall).
 		# T204: Die Wand ist von 0 bis 3 m dicht (Pfeiler bis unter den Sturz, Bogenzwickel als Stufen ohne Spalt), die Bogenoeffnung (x +-1,0,
 		# ab 1,0 m) ist verglast - Scheibe wie beim Fenster (glass, 0,06 m), oben in drei Stufen der Rundung folgend bis unter die Bogensteine.
-		"id": &"archwindow", "name": "Rundbogen-Fenster", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "seals": true, "replaces": [&"stonewall", &"towerwall", &"timberwall"],
+		"id": &"archwindow", "cat": &"bauen", "name": "Rundbogen-Fenster", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "seals": true, "replaces": [&"stonewall", &"towerwall", &"timberwall"],
 		"needs": "eine Stein-, Turm- oder Fachwerkwand",
 		"cost": {&"stone": 4}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.56, 0.56, 0.58),
 		"boxes": [
@@ -248,13 +248,13 @@ const ALL := [
 	},
 	{
 		# Steinstufe: frei, 2 x 1 m, 0,25 m hoch, begehbar (Stufe zwischen Gelaende und Bodenplatte, bis die Treppe kommt).
-		"id": &"stonestep", "name": "Steinstufe", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"ground_or_stack",
+		"id": &"stonestep", "cat": &"bauen", "name": "Steinstufe", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"ground_or_stack",
 		"cost": {&"stone": 2}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.54, 0.53, 0.55),
 		"boxes": [{"c": Vector3(0, 0.125, 0), "s": Vector3(2.0, 0.25, 1.0)}],
 	},
 	{
 		# Stufe 3 (Fundstueck "Alte Werkzeugkiste"): Fachwerkwand, Schraege Wand. Boxen mit eigener Farbe (`color`).
-		"id": &"timberwall", "name": "Fachwerkwand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
+		"id": &"timberwall", "cat": &"bauen", "name": "Fachwerkwand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
 		"cost": {&"wood": 3, &"fiber": 1}, "unlock": {"art": &"fundstueck", "id": &"alte_werkzeugkiste"}, "color": Color(0.38, 0.26, 0.15),
 		"boxes": [
 			{"c": Vector3(0, 1.5, 0), "s": Vector3(3.7, 2.7, 0.16), "color": Color(0.86, 0.81, 0.68)},
@@ -267,7 +267,7 @@ const ALL := [
 	},
 	{
 		# Giebel-/Keilwand: Dreieck statt Rechteck (Anzeige); Kollision wie beim Dach als umschliessende Box
-		"id": &"slantwall", "name": "Schraege Wand", "place": &"wall", "shape": &"slope", "stack": false, "support": &"ground_or_stack",
+		"id": &"slantwall", "cat": &"bauen", "name": "Schraege Wand", "place": &"wall", "shape": &"slope", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 2, &"fiber": 1}, "unlock": {"art": &"fundstueck", "id": &"alte_werkzeugkiste"}, "color": Color(0.58, 0.44, 0.27),
 		"boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(4, 3, 0.25)}],
 	},
@@ -276,7 +276,7 @@ const ALL := [
 		# Treppe: sechs Stufen zu je 0,5 m (STEP_UP 0,6), 3 m Anstieg auf 3,6 m Laenge; lokal steigt sie Richtung +z. `walk`: begehbar wie ein Boden.
 		# T143: Stufen sind duenne Platten (0,25 m) statt Vollkoerper bis zum Boden: darunter bleibt Kopffreiheit, damit eine zweite Treppe im selben Treppenhaus
 		# (naechstes Geschoss) die Treppe darunter nicht blockiert. Die Trittflaechen (Oberkanten 0,5 .. 3,0 m) sind unveraendert.
-		"id": &"stairs", "name": "Treppe", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"ground_or_stack",
+		"id": &"stairs", "cat": &"bauen", "name": "Treppe", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"ground_or_stack",
 		"cost": {&"wood": 4}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.55, 0.40, 0.24),
 		"boxes": [
 			{"c": Vector3(0, 0.375, -1.5), "s": Vector3(1.2, 0.25, 0.6)},
@@ -289,7 +289,7 @@ const ALL := [
 	},
 	{
 		# T74: Ruderboot (Stufe 5, Verwitterte Karte). Kein Bau-Modul: `vehicle` setzt es als bewegliche Einheit (Boats) auf Wasser am Ufer ab.
-		"id": &"boat", "name": "Ruderboot", "place": &"free", "shape": &"box", "stack": false, "vehicle": true, "support": &"water_edge",
+		"id": &"boat", "cat": &"sonstiges", "name": "Ruderboot", "place": &"free", "shape": &"box", "stack": false, "vehicle": true, "support": &"water_edge",
 		"cost": {&"wood": 12, &"fiber": 4}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "color": Color(0.45, 0.30, 0.16),
 		"boxes": [
 			{"c": Vector3(0, 0.2, 0), "s": Vector3(1.2, 0.4, 2.6)},
@@ -298,7 +298,7 @@ const ALL := [
 	},
 	{
 		# T140: Flugdrachen (Stufe 2, Verwitterter Plan). Kein Bau-Modul und kein Boot: `carry_item` legt ihn als Gepaeckstueck ins Inventar (nur einer).
-		"id": &"glider", "name": "Flugdrachen", "place": &"free", "shape": &"box", "stack": false, "vehicle": true, "carry_item": &"drachen", "support": &"ground_or_stack",
+		"id": &"glider", "cat": &"sonstiges", "name": "Flugdrachen", "place": &"free", "shape": &"box", "stack": false, "vehicle": true, "carry_item": &"drachen", "support": &"ground_or_stack",
 		"cost": {&"wood": 6, &"fiber": 4, &"resin": 2}, "unlock": {"art": &"fundstueck", "id": &"verwitterter_plan"}, "color": Color(0.85, 0.75, 0.55),
 		"boxes": [
 			{"c": Vector3(0, 0.1, 0), "s": Vector3(3.2, 0.1, 1.4)},
@@ -308,7 +308,7 @@ const ALL := [
 	# ---- T76: je ein Rezept pro saisonalem Rohstoff (Stufe 4/5, nie in Stufe 0-3)
 	{
 		# Pechfackel (Harz, Fruehling): heller und weiter als die Fackel
-		"id": &"resintorch", "name": "Pechfackel", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"resintorch", "cat": &"lichtquellen", "name": "Pechfackel", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 1, &"resin": 1}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.36, 0.24, 0.12),
 		"boxes": [
 			{"c": Vector3(0, 0.7, 0), "s": Vector3(0.12, 1.4, 0.12)},
@@ -318,7 +318,7 @@ const ALL := [
 	},
 	{
 		# Honigkerze (Honig, Fruehling und Sommer): heller als die Kerze, steht auch auf dem Tisch
-		"id": &"honeycandle", "name": "Honigkerze", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_table", "on_table": true,
+		"id": &"honeycandle", "cat": &"lichtquellen", "name": "Honigkerze", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_table", "on_table": true,
 		"cost": {&"wax": 1, &"honey": 1}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.98, 0.78, 0.30),
 		"boxes": [
 			{"c": Vector3(0, 0.09, 0), "s": Vector3(0.1, 0.18, 0.1)},
@@ -328,7 +328,7 @@ const ALL := [
 	},
 	{
 		# Pilzbett (Pilz, Sommer und Herbst): Bett, in dem Ausruhen alle Herzen auffuellt
-		"id": &"herbbed", "name": "Pilzbett", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "bed": true, "heals": true,
+		"id": &"herbbed", "cat": &"landwirtschaft", "name": "Pilzbett", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "bed": true, "heals": true,
 		"cost": {&"wood": 5, &"fiber": 3, &"mushroom": 2}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.52, 0.40, 0.30),
 		"boxes": [
 			{"c": Vector3(0, 0.2, 0), "s": Vector3(1.0, 0.4, 2.0)},
@@ -339,7 +339,7 @@ const ALL := [
 	},
 	{
 		# Eislampe (Eiskristall, Winter): kuehles, helles Licht
-		"id": &"icelamp", "name": "Eislampe", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"icelamp", "cat": &"lichtquellen", "name": "Eislampe", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 1, &"ice": 1}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "color": Color(0.60, 0.80, 0.95),
 		"boxes": [
 			{"c": Vector3(0, 0.5, 0), "s": Vector3(0.1, 1.0, 0.1)},
@@ -349,7 +349,7 @@ const ALL := [
 	},
 	{
 		# T70: Bett (lokal liegt der Kopf an -z). E schlaeft: Zeit bis 06:00, das Bett wird zum Aufwachpunkt nach einer Ohnmacht.
-		"id": &"bed", "name": "Bett", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "bed": true,
+		"id": &"bed", "cat": &"moebel", "name": "Bett", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "bed": true,
 		"cost": {&"wood": 5, &"fiber": 3}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.52, 0.38, 0.22),
 		"boxes": [
 			{"c": Vector3(0, 0.2, 0), "s": Vector3(1.0, 0.4, 2.0)},
@@ -360,7 +360,7 @@ const ALL := [
 	},
 	{
 		# Lagerkiste: erhoeht das Limit je Grundmaterial (Inventory.base_cap) um `bonus`; Inhalt = Inventar (bleibt im Spielstand).
-		"id": &"chest", "name": "Lagerkiste", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"chest", "cat": &"moebel", "name": "Lagerkiste", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 3, &"fiber": 1}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.50, 0.34, 0.18),
 		"boxes": [
 			{"c": Vector3(0, 0.25, 0), "s": Vector3(1.1, 0.5, 0.65)},
@@ -372,7 +372,7 @@ const ALL := [
 	{
 		# Kamin: Stein, raucht (`smoke`), Licht wie die Fackel, waermt (`warms`: Radius m, Grad; unter Dach voll, im Freien halb).
 		"pot_seat": Vector3(0, 0.57, 0.08),   # T372: Topf-Unterkante 0,15 m ueber der Glut, etwas vor der Rueckwand
-		"id": &"fireplace", "name": "Kamin", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"fireplace", "cat": &"lichtquellen", "name": "Kamin", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"stone": 6}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.50, 0.48, 0.46),
 		"boxes": [
 			{"c": Vector3(0, 0.15, 0), "s": Vector3(1.6, 0.3, 1.0)},
@@ -392,7 +392,7 @@ const ALL := [
 		# (10 min Spielzeit) und verlischt dann zu Asche (Modul weg, kein Material zurueck). Regen loescht es nicht (Cooking.burning).
 		# Schiesspulver ist nur Zuender. Als Feuer zum Kochen zaehlt es wie der Kamin (Cooking.FIRE_IDS).
 		"pot_seat": Vector3(0, 0.60, 0),   # T372: Topf-Unterkante 0,15 m ueber der Flamme
-		"id": &"campfire", "name": "Lagerfeuer", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"campfire", "cat": &"lichtquellen", "name": "Lagerfeuer", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 3, &"gunpowder": 1}, "unlock": {"art": &"start"}, "color": Color(0.42, 0.40, 0.38),
 		"boxes": [
 			{"c": Vector3(0, 0.06, 0), "s": Vector3(1.1, 0.12, 1.1)},
@@ -409,7 +409,7 @@ const ALL := [
 		# T353/T373: Topf. Getragenes Gut wie Boot und Drache (Tab - Gepaeck - Auslegen), KEIN Eintrag im Baumenue ("carried"); er geht nur aufs
 		# Feuer ("on_fire", T372). Eintopf bis Cooking.POT_CAP, Inhalt lokal beim Besitzer; E nimmt Eintopf heraus, Shift+E nimmt den Topf auf.
 		"carried": true, "on_fire": true,
-		"id": &"pot", "name": "Topf", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"pot", "cat": &"sonstiges", "name": "Topf", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"pot": 1}, "unlock": {"art": &"start"}, "color": Color(0.66, 0.42, 0.28),
 		"boxes": [
 			{"c": Vector3(0, 0.17, 0), "s": Vector3(0.42, 0.34, 0.42)},
@@ -419,7 +419,7 @@ const ALL := [
 	{
 		# T106: Decke. Setzt sich wie ein Boden (4 x 4 m, 0,25 m dick), liegt aber auf der Oberkante der Waende (3 m ueber dem Fussboden) und
 		# braucht mindestens eine Wand darunter (`needs`). Waende und Boeden rasten darauf wie auf einem Boden ein (`stack`).
-		"id": &"ceiling", "name": "Decke", "place": &"floor", "shape": &"box", "stack": true, "support": &"stack", "needs": &"wall_below", "elevated": true,
+		"id": &"ceiling", "cat": &"bauen", "name": "Decke", "place": &"floor", "shape": &"box", "stack": true, "support": &"stack", "needs": &"wall_below", "elevated": true,
 		"cost": {&"wood": 5}, "unlock": {"art": &"werkbank"}, "color": Color(0.58, 0.43, 0.26),
 		"boxes": [{"c": Vector3(0, 0.125, 0), "s": Vector3(4, 0.25, 4)}],
 	},
@@ -427,7 +427,7 @@ const ALL := [
 		# T106: Decke mit Treppenloch 2 x 2 m (x -1..1, z -0,4..1,6 lokal). Die Treppe (3,6 m lang, steigt nach +z, Ursprung in der Raummitte) laeuft unter dem
 		# Loch hinauf (0,4 m Luft zu den Plattenraendern, der Spieler hat 0,3 m Radius); am oberen Ende (z 1,6..2) liegt Decke auf Stufenhoehe + 0,25 m:
 		# man tritt von der letzten Stufe auf den Streifen und geht seitlich weiter.
-		"id": &"ceiling_hole", "name": "Decke mit Treppenloch", "place": &"floor", "shape": &"box", "stack": true, "support": &"stack", "needs": &"wall_below", "elevated": true,
+		"id": &"ceiling_hole", "cat": &"bauen", "name": "Decke mit Treppenloch", "place": &"floor", "shape": &"box", "stack": true, "support": &"stack", "needs": &"wall_below", "elevated": true,
 		"cost": {&"wood": 5}, "unlock": {"art": &"werkbank"}, "color": Color(0.58, 0.43, 0.26),
 		"boxes": [
 			{"c": Vector3(0, 0.125, -1.2), "s": Vector3(4, 0.25, 1.6)},
@@ -438,29 +438,29 @@ const ALL := [
 	},
 	# T166: Trophaeen aus der Beute der Gegner (nur Beute, kein Holz), freiwillig; eigene Gruppe im Baumodus. Dazu das Raeucherwerk.
 	{
-		"id": &"pelt_rug", "name": "Fellteppich", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"pelt_rug", "cat": &"moebel", "name": "Fellteppich", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wolf_pelt": 1}, "unlock": {"art": &"trophaee"}, "color": Color(0.36, 0.35, 0.42),
 		"boxes": [{"c": Vector3(0, 0.02, 0), "s": Vector3(1.6, 0.04, 1.1)}, {"c": Vector3(0, 0.05, -0.62), "s": Vector3(0.4, 0.08, 0.3)}],
 	},
 	{
-		"id": &"stone_pillar", "name": "Steinsaeule", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"stone_pillar", "cat": &"bauen", "name": "Steinsaeule", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"stone_shard": 2}, "unlock": {"art": &"trophaee"}, "color": Color(0.55, 0.55, 0.58),
 		"boxes": [{"c": Vector3(0, 0.1, 0), "s": Vector3(0.55, 0.2, 0.55)}, {"c": Vector3(0, 0.9, 0), "s": Vector3(0.32, 1.4, 0.32)}, {"c": Vector3(0, 1.67, 0), "s": Vector3(0.48, 0.14, 0.48)}],
 	},
 	{
-		"id": &"coin_heap", "name": "Muenzenhaufen", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_table", "on_table": true,
+		"id": &"coin_heap", "cat": &"sonstiges", "name": "Muenzenhaufen", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_table", "on_table": true,
 		"cost": {&"old_coin": 3}, "unlock": {"art": &"trophaee"}, "color": Color(0.90, 0.72, 0.25),
 		"boxes": [{"c": Vector3(0, 0.04, 0), "s": Vector3(0.36, 0.08, 0.36)}, {"c": Vector3(0, 0.12, 0), "s": Vector3(0.26, 0.08, 0.26)}, {"c": Vector3(0, 0.19, 0), "s": Vector3(0.14, 0.06, 0.14)}],
 	},
 	{
-		"id": &"rockheart_trophy", "name": "Trophaee Felsenherz", "place": &"free", "shape": &"box", "stack": false, "support": &"wall_mount", "wall_mount": true,
+		"id": &"rockheart_trophy", "cat": &"sonstiges", "name": "Trophaee Felsenherz", "place": &"free", "shape": &"box", "stack": false, "support": &"wall_mount", "wall_mount": true,
 		"cost": {&"rock_heart": 1}, "unlock": {"art": &"trophaee"}, "color": Color(0.62, 0.24, 0.18),
 		"boxes": [{"c": Vector3(0, 0, 0.03), "s": Vector3(0.6, 0.6, 0.06)}, {"c": Vector3(0, 0, 0.16), "s": Vector3(0.28, 0.28, 0.2)}],
 	},
 	{
 		# T187: Heimkehr-Stein - flacher Steinring (2 x 2 m) mit den drei Beutestuecken aus T166, in der Mitte eine Spirale, die langsam glimmt (Waystone).
 		# Mit dem Zimmermannsplan baubar; Splitter, Binden und Heimsprung macht der Knoten Waystone.
-		"id": &"waystone", "name": "Heimkehr-Stein", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "waystone": true,
+		"id": &"waystone", "cat": &"sonstiges", "name": "Heimkehr-Stein", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "waystone": true,
 		"cost": {&"wolf_pelt": 1, &"shadow_tooth": 1, &"stone_shard": 1, &"stone": 6}, "unlock": {"art": &"fundstueck", "id": &"zimmermannsplan"}, "color": Color(0.55, 0.55, 0.58),
 		"boxes": [
 			{"c": Vector3(0, 0.1, 0), "s": Vector3(2.0, 0.2, 2.0)},
@@ -471,14 +471,14 @@ const ALL := [
 		],
 	},
 	{
-		"id": &"incense", "name": "Raeucherwerk", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"incense", "cat": &"sonstiges", "name": "Raeucherwerk", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"shadow_tooth": 1, &"wood": 1}, "unlock": {"art": &"trophaee"}, "color": Color(0.46, 0.44, 0.40), "incense": true,
 		"boxes": [{"c": Vector3(0, 0.06, 0), "s": Vector3(0.32, 0.12, 0.32)}, {"c": Vector3(0, 0.3, 0), "s": Vector3(0.04, 0.36, 0.04)}, {"c": Vector3(0, 0.5, 0), "s": Vector3(0.06, 0.05, 0.06), "emit": true}],
 	},
 	# ---- T190: Plan "Steinmetz" (MAUERWERK, Stufe 6) - dritte Insel
 	{
 		# Steintreppe aussen: sechs volle Stufen (je 0,5 m, Vollkoerper bis zum Boden), 3 m Anstieg auf 3,6 m; steigt lokal Richtung +z. Begehbar.
-		"id": &"stonestair", "name": "Steintreppe", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"ground_or_stack",
+		"id": &"stonestair", "cat": &"bauen", "name": "Steintreppe", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"ground_or_stack",
 		"cost": {&"stone": 8}, "unlock": {"art": &"fundstueck", "id": &"steinmetzplan"}, "color": Color(0.55, 0.54, 0.55),
 		"boxes": [
 			{"c": Vector3(0, 0.250, -1.50), "s": Vector3(1.6, 0.50, 0.6)},
@@ -492,7 +492,7 @@ const ALL := [
 	{
 		# Tor-Bogen (T210): zwei Pfeiler und ein Sturz in der Wandlinie (4 m); Durchgang 1,6 m breit und 2,0 m hoch - begehbar, sonst blockt er.
 		# Der Sturz deckt gegen Regen.
-		"id": &"stonearch", "name": "Tor-Bogen", "place": &"wall", "shape": &"box", "stack": false, "support": &"ground_or_stack", "seals": true,
+		"id": &"stonearch", "cat": &"bauen", "name": "Tor-Bogen", "place": &"wall", "shape": &"box", "stack": false, "support": &"ground_or_stack", "seals": true,
 		"cost": {&"stone": 10}, "unlock": {"art": &"fundstueck", "id": &"steinmetzplan"}, "color": Color(0.58, 0.57, 0.58),
 		"boxes": [
 			{"c": Vector3(-1.4, 1.5, 0), "s": Vector3(1.2, 3.0, 0.6)},
@@ -503,7 +503,7 @@ const ALL := [
 	{
 		# Bruecke 6 m (lokal entlang z), 1,6 m breit (T210), Gelaender aus Holz. Liegt mit beiden Enden auf dem Ufer (die Hoehe kommt vom hoeheren Ende, siehe
 		# Builder._snap_bridge); begehbar; die Fahrbahn deckt gegen Regen (wer darunter steht, bleibt trocken).
-		"id": &"stonebridge", "name": "Steinbruecke", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"none", "bridge": true, "seals": true,
+		"id": &"stonebridge", "cat": &"bauen", "name": "Steinbruecke", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"none", "bridge": true, "seals": true,
 		"cost": {&"stone": 12, &"wood": 4}, "unlock": {"art": &"fundstueck", "id": &"steinmetzplan"}, "color": Color(0.56, 0.55, 0.56),
 		"boxes": [
 			{"c": Vector3(0, 0.15, 0), "s": Vector3(1.6, 0.3, 6.0)},
@@ -515,7 +515,7 @@ const ALL := [
 	# ---- T190: Plan "Brunnenbauer" (WASSER, Stufe 7) - dritte Insel
 	{
 		# Brunnen: Steinring (vier Mauern) um den Schacht, zwei Pfosten mit kleinem Dach (deckt gegen Regen). Wasserstelle (WaterSkin.SOURCES).
-		"id": &"well", "name": "Brunnen", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "seals": true,
+		"id": &"well", "cat": &"bauen", "name": "Brunnen", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "seals": true,
 		"cost": {&"stone": 10, &"wood": 2}, "unlock": {"art": &"fundstueck", "id": &"brunnenbauerplan"}, "color": Color(0.54, 0.53, 0.52),
 		"boxes": [
 			{"c": Vector3(0, 0.45, -0.75), "s": Vector3(1.8, 0.9, 0.3)},
@@ -531,7 +531,7 @@ const ALL := [
 	{
 		# Holzsteg 4 m (lokal entlang z): ein Ende am Ufer, das andere ueber dem Wasser (Builder._snap_jetty), Bohlen-Oberkante 0,35 m ueber dem Wasserspiegel,
 		# zwei Pfaehle. Begehbar: man steigt aus dem Boot, ohne nass zu werden.
-		"id": &"jetty", "name": "Holzsteg", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"none", "jetty": true, "seals": true,
+		"id": &"jetty", "cat": &"bauen", "name": "Holzsteg", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"none", "jetty": true, "seals": true,
 		"cost": {&"wood": 6, &"fiber": 2}, "unlock": {"art": &"fundstueck", "id": &"brunnenbauerplan"}, "color": Color(0.52, 0.38, 0.22),
 		"boxes": [
 			{"c": Vector3(0, 0.0, 0), "s": Vector3(1.6, 0.2, 4.0)},
@@ -543,7 +543,7 @@ const ALL := [
 	{
 		# Zisterne: gemauertes Becken (2,4 x 1,2 x 2,4 m) mit Holzdeckel, sammelt Regen und fuellt Brunnen im Umkreis von 8 m nach (T210, WaterSkin).
 		# Wasserstelle (WaterSkin.SOURCES).
-		"id": &"cistern", "name": "Zisterne", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"cistern", "cat": &"bauen", "name": "Zisterne", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"stone": 8, &"wood": 2}, "unlock": {"art": &"fundstueck", "id": &"brunnenbauerplan"}, "color": Color(0.50, 0.50, 0.51),
 		"boxes": [
 			{"c": Vector3(0, 0.6, 0), "s": Vector3(2.4, 1.2, 2.4)},
@@ -553,7 +553,7 @@ const ALL := [
 	# ---- T383: Korn -> Muehle -> Backofen -> Brot (Freischaltung ueber Erkenntnisse, T382; Ablauf in Farm)
 	{
 		# Feld 2 x 2 m auf hoechstens 20 Grad Hang; E saet und erntet.
-		"id": &"field", "name": "Feld", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"none", "site": &"field",   # liegt immer auf dem Boden auf (builder._plan hebt es an den hoechsten Punkt)
+		"id": &"field", "cat": &"landwirtschaft", "name": "Feld", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"none", "site": &"field",   # liegt immer auf dem Boden auf (builder._plan hebt es an den hoechsten Punkt)
 		"cost": {&"fiber": 3}, "unlock": {"art": &"wissen", "stufe": 1}, "color": Color(0.22, 0.1416, 0.136), "material": &"soil",   # T407: Fasern zu einer Einfassung geflochten, kein Holz
 		# T406: Erde (dunkel, leicht rotbraun: Farbton deutlich weg vom Holz) mit niedriger Einfassung (7 cm sichtbar ueber der Erde, 5 cm dick, nur am Rand)
 		"boxes": [
@@ -566,7 +566,7 @@ const ALL := [
 	},
 	{
 		# Windmuehle: Steinsockel, Holzturm, Fluegelkreuz; nur auf einem Huegel.
-		"id": &"windmill", "name": "Windmuehle", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "site": &"hill",
+		"id": &"windmill", "cat": &"landwirtschaft", "name": "Windmuehle", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "site": &"hill",
 		"cost": {&"wood": 12, &"stone": 6}, "unlock": {"art": &"wissen", "stufe": 2}, "color": Color(0.60, 0.45, 0.28),
 		"boxes": [
 			{"c": Vector3(0, 0.4, 0), "s": Vector3(1.9, 0.8, 1.9), "color": Color(0.55, 0.54, 0.53)},
@@ -578,7 +578,7 @@ const ALL := [
 	},
 	{
 		# Backofen: Steinsockel, Lehmkuppel, dunkles Ofenloch; braucht ein Feuer daneben.
-		"id": &"bakeoven", "name": "Backofen", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"bakeoven", "cat": &"landwirtschaft", "name": "Backofen", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"stone": 8, &"clay": 2}, "unlock": {"art": &"wissen", "stufe": 3}, "color": Color(0.70, 0.48, 0.32),
 		"boxes": [
 			{"c": Vector3(0, 0.35, 0), "s": Vector3(1.4, 0.7, 1.2), "color": Color(0.55, 0.54, 0.53)},
@@ -589,7 +589,7 @@ const ALL := [
 	},
 	{
 		# T418 Teil C: kleiner Schmelzofen: Steinschacht mit Glutloch und Esse. E legt je 3 Eisenerz + 1 Holz ein (Farm: Art "smelt"), 45 s je Barren, hoechstens 5 im Ofen.
-		"id": &"smelter", "name": "Schmelzofen", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"smelter", "cat": &"sonstiges", "name": "Schmelzofen", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"stone": 6, &"wood": 2, &"fiber": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.49, 0.48),
 		"boxes": [
 			{"c": Vector3(0, 0.55, 0), "s": Vector3(1.0, 1.1, 1.0)},
@@ -600,7 +600,7 @@ const ALL := [
 	},
 	{
 		# T419: Zaun, 2 m lang (Pfosten und Latten enden 5 cm vor dem Rand: Nachbarn und Ecken stossen an, ohne sich zu ueberlappen), 1,1 m hoch (Pfosten + zwei Querlatten). Mehrere Zaeune im 0,5-m-Raster ergeben ein Gehege (Pens); eine Luecke bleibt als Tor.
-		"id": &"fence", "name": "Zaun", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"fence", "cat": &"bauen", "name": "Zaun", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.55, 0.38, 0.20),
 		"boxes": [
 			{"c": Vector3(-0.9, 0.55, 0), "s": Vector3(0.1, 1.1, 0.1)},
@@ -612,7 +612,7 @@ const ALL := [
 	},
 	{
 		# T419: Futtertrog: Holzkasten mit Mulde. E mit Korn fuellt ihn (hoechstens LivestockTable.TROUGH_CAP); die Tiere im Gehege fressen daraus.
-		"id": &"trough", "name": "Trog", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"id": &"trough", "cat": &"landwirtschaft", "name": "Trog", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 2}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.34, 0.18),
 		"boxes": [
 			{"c": Vector3(-0.55, 0.15, 0), "s": Vector3(0.1, 0.3, 0.5)},
@@ -633,7 +633,7 @@ static var extra: Array[Dictionary] = []
 const HIDDEN: Array[Dictionary] = [
 	{
 		# T383: Wassermuehle - vorbereitet, aber nicht im Baumenue: sie braucht die Fluesse aus T380 (Farm.river_distance).
-		"id": &"watermill", "name": "Wassermuehle", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "site": &"river",
+		"id": &"watermill", "cat": &"landwirtschaft", "name": "Wassermuehle", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "site": &"river",
 		"cost": {&"wood": 12, &"stone": 6}, "unlock": {"art": &"wissen", "stufe": 2}, "color": Color(0.52, 0.38, 0.22),
 		"boxes": [
 			{"c": Vector3(0, 1.0, 0), "s": Vector3(1.8, 2.0, 1.6)},
@@ -642,7 +642,7 @@ const HIDDEN: Array[Dictionary] = [
 		],
 	},
 	{
-		"id": &"walltorch", "name": "Wandfackel", "place": &"free", "shape": &"box", "stack": false, "support": &"wall_mount", "wall_mount": true,
+		"id": &"walltorch", "cat": &"lichtquellen", "name": "Wandfackel", "place": &"free", "shape": &"box", "stack": false, "support": &"wall_mount", "wall_mount": true,
 		"cost": {&"wood": 1, &"fiber": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.42, 0.30, 0.18),
 		"boxes": [
 			{"c": Vector3(0, 0, 0.02), "s": Vector3(0.14, 0.34, 0.04)},

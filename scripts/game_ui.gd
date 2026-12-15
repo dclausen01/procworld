@@ -31,6 +31,9 @@ const FLASH_S := 4.0
 ## T37: Panel mit einer Spalte je Stufe; unten bleibt Platz fuer die Hotbar (kein Ueberlappen).
 const PANEL_W_FRAC := 0.9    # T92: Panelbreite = 90 % der Fensterbreite, Hoehe 80 % (ohne die Hotbar zu ueberlappen)
 const PANEL_H_FRAC := 0.8
+## T446: feste Untergruppen je Stufe in dieser Reihenfolge (Feld cat im Rezept)
+const CAT_ORDER: Array[StringName] = [&"moebel", &"landwirtschaft", &"lichtquellen", &"bauen", &"sonstiges"]
+const CAT_NAMES := {&"moebel": "Moebel", &"landwirtschaft": "Landwirtschaft", &"lichtquellen": "Lichtquellen", &"bauen": "Bauen", &"sonstiges": "Sonstiges"}
 const TREE_COLUMNS := 3      # T92: Stufen in 3 Spalten, bei mehr Stufen/Rezepten waechst das Panel nach unten (vertikales Scrollen)
 const PANEL_BOTTOM_GAP := 122
 
@@ -78,6 +81,7 @@ var _inv_box: VBoxContainer
 var _rows_box: GridContainer
 ## T166-Nachtrag: eingeklappte Gruppen (Stufe -> true); die Trophaeen beginnen eingeklappt, der Zustand gilt fuer die Sitzung.
 var collapsed := {Unlocks.STAGE_TROPHY: true}
+var collapsed_cat := {}   # T446: eingeklappte Untergruppen, Schluessel "<Stufe>_<cat>" (nur Sitzung)
 var hide_missing_plans := true   ## T195: Zeilen ohne gefundenen Plan ausblenden (false nur im Pruefstand: Vergleich mit vorher)
 var _sticky: Control   ## Kopfleiste ueber dem Scrollbereich: Koepfe der Zeile, deren eigene Koepfe weggescrollt sind
 var _sticky_labels: Array[Label] = []
@@ -461,6 +465,42 @@ func _cost_row(r: Dictionary, icon_px: float, font: int, have: bool) -> HBoxCont
 		var l := Label.new()
 		l.text = ("%d/%d" % [got, need]) if have else str(need)
 		_style_label(l, font, COL_MISSING if got < need else COL_TEXT)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(l)
+		row.add_child(chip)
+	return row
+
+## T446: Kosten als kleine Chips: ein Chip je Materialsorte, "<Menge> <Name>" in dunkler Schrift auf der Materialfarbe, einzeilig (Reihe wird
+## abgeschnitten statt umzubrechen). Fehlt vom Material etwas, hat der Chip einen hellen Rahmen (nicht ausgegraut; der Grund steht in Reason_*).
+func _chip_row(r: Dictionary) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "Chips_%s" % r["id"]
+	row.add_theme_constant_override("separation", 3)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.clip_contents = true
+	for m: StringName in MATERIALS + SEASONAL_MATS:
+		if not r["cost"].has(m):
+			continue
+		var need: int = int(r["cost"][m])
+		var short := inventory.count(m) < need
+		var base: Color = MAT_COLORS.get(m, Color(0.7, 0.7, 0.7))
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = base
+		sb.set_corner_radius_all(4)
+		sb.set_border_width_all(1)
+		sb.border_color = Color(1.0, 1.0, 1.0) if short else base
+		sb.content_margin_left = 4
+		sb.content_margin_right = 4
+		sb.content_margin_top = 0
+		sb.content_margin_bottom = 0
+		var chip := PanelContainer.new()
+		chip.name = "Chip_%s_%s" % [r["id"], m]
+		chip.add_theme_stylebox_override("panel", sb)
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var l := Label.new()
+		l.text = "%d %s" % [need, MAT_NAMES.get(m, str(m))]
+		_style_label(l, 11, Color(0.08, 0.07, 0.06))
+		l.add_theme_constant_override("outline_size", 0)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		chip.add_child(l)
 		row.add_child(chip)
@@ -1075,6 +1115,16 @@ func _build_tree() -> void:
 		_style_label(status, 12, COL_TEXT if lock["ok"] else COL_MISSING)
 		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(status)
+		# T446: Zaehler "<n> von <m> baubar" (wirklich herstellbar jetzt: freigeschaltet, Werkbank in Reichweite, Kosten im Inventar)
+		var n_ok := 0
+		for r: Dictionary in groups[st]:
+			if is_buildable(r, ctx):
+				n_ok += 1
+		var cnt := Label.new()
+		cnt.name = "GroupBuildable_%d" % st
+		cnt.text = "%d von %d baubar" % [n_ok, (groups[st] as Array).size()]
+		_style_label(cnt, 12, COL_TEXT if n_ok > 0 else COL_DIM)
+		col.add_child(cnt)
 		if collapsed.get(st, false):
 			var more := Label.new()
 			more.name = "GroupCollapsed_%d" % st
@@ -1082,8 +1132,19 @@ func _build_tree() -> void:
 			_style_label(more, 12, COL_DIM)
 			col.add_child(more)
 		else:
-			for r: Dictionary in groups[st]:
-				col.add_child(_make_row(r))
+			# T446: feste Untergruppen (Feld cat im Rezept), leere erscheinen nicht; darin baubar zuerst, sonst stabile Reihenfolge
+			for cat: StringName in CAT_ORDER:
+				var rows: Array = []
+				for r: Dictionary in groups[st]:
+					if recipe_cat(r) == cat:
+						rows.append(r)
+				if rows.is_empty():
+					continue
+				rows = sorted_buildable_first(rows, ctx)
+				col.add_child(_make_cat_head(st, cat, rows.size()))
+				if not collapsed_cat.get(_cat_key(st, cat), false):
+					for r: Dictionary in rows:
+						col.add_child(_make_row(r))
 		_rows_box.add_child(col)
 
 ## T166-Nachtrag: Gruppe ein-/ausklappen; der Fokus bleibt auf dem Knopf.
@@ -1094,6 +1155,63 @@ func toggle_group(st: int) -> void:
 	var tg := _rows_box.find_child("GroupToggle_%d" % st, true, false) as Button
 	if tg != null:
 		tg.grab_focus()
+
+## T446: Untergruppe (Moebel, Landwirtschaft ...) ein-/ausklappen; der Fokus bleibt auf ihrem Knopf.
+func toggle_cat(st: int, cat: StringName) -> void:
+	var k := _cat_key(st, cat)
+	collapsed_cat[k] = not collapsed_cat.get(k, false)
+	_sig = ""
+	_refresh(true)
+	var tg := _rows_box.find_child("CatToggle_%s" % k, true, false) as Button
+	if tg != null:
+		tg.grab_focus()
+
+static func _cat_key(st: int, cat: StringName) -> String:
+	return "%d_%s" % [st, cat]
+
+## T446: Kopfzeile einer Untergruppe: Klappknopf, Name, Zeilenzahl. Knoten CatHead_/CatToggle_/CatHeader_/CatCount_<Stufe>_<cat>.
+func _make_cat_head(st: int, cat: StringName, n: int) -> HBoxContainer:
+	var k := _cat_key(st, cat)
+	var hr := HBoxContainer.new()
+	hr.name = "CatHead_%s" % k
+	hr.add_theme_constant_override("separation", 4)
+	var tg := Button.new()
+	tg.name = "CatToggle_%s" % k
+	var is_c: bool = collapsed_cat.get(k, false)
+	tg.text = "+" if is_c else "-"
+	tg.tooltip_text = ("%s aufklappen (%d)" if is_c else "%s einklappen (%d)") % [CAT_NAMES[cat], n]
+	tg.custom_minimum_size = Vector2(22, 22)
+	tg.focus_mode = Control.FOCUS_ALL
+	tg.pressed.connect(toggle_cat.bind(st, cat))
+	hr.add_child(tg)
+	var l := Label.new()
+	l.name = "CatHeader_%s" % k
+	l.text = CAT_NAMES[cat]
+	_style_label(l, 14, COL_SELECT)
+	hr.add_child(l)
+	var c := Label.new()
+	c.name = "CatCount_%s" % k
+	c.text = "(%d)" % n
+	_style_label(c, 12, COL_DIM)
+	hr.add_child(c)
+	return hr
+
+## T446: Kategorie eines Rezepts (Feld cat in data/recipes.gd); ohne Feld "Sonstiges".
+static func recipe_cat(r: Dictionary) -> StringName:
+	var c := StringName(r.get("cat", &"sonstiges"))
+	return c if CAT_NAMES.has(c) else &"sonstiges"
+
+## T446: wirklich herstellbar jetzt: freigeschaltet (Werkbank in Reichweite) und Kosten im Inventar.
+func is_buildable(r: Dictionary, ctx: Dictionary) -> bool:
+	return not is_locked(r, ctx) and missing(r, inventory).is_empty()
+
+## T446: baubare Zeilen zuerst; innerhalb baubar und innerhalb gesperrt bleibt die bisherige Reihenfolge (stabil, kein sort_custom).
+func sorted_buildable_first(rows: Array, ctx: Dictionary) -> Array:
+	var ok: Array = []
+	var rest: Array = []
+	for r: Dictionary in rows:
+		(ok if is_buildable(r, ctx) else rest).append(r)
+	return ok + rest
 
 ## T166-Nachtrag: klebende Koepfe nachfuehren. Oberste sichtbare Zeile des Rasters bestimmen; liegen ihre Koepfe oberhalb des Sichtbereichs, stehen
 ## ihre Titel im Streifen, ausgerichtet an den Spalten. Gibt die gezeigten Titel zurueck (Pruefstand).
@@ -1134,7 +1252,7 @@ func _make_row(r: Dictionary) -> Button:
 	var id: StringName = r["id"]
 	var b := Button.new()
 	b.name = "Row_%s" % id
-	b.custom_minimum_size = Vector2(0, 70 if locked else 52)   # gesperrte Karten: Platz fuer den dreizeiligen Grund
+	b.custom_minimum_size = Vector2(0, 70 if locked else 56)   # gesperrte Karten: Platz fuer den dreizeiligen Grund
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.focus_mode = Control.FOCUS_ALL
 	b.clip_contents = true
@@ -1177,7 +1295,7 @@ func _make_row(r: Dictionary) -> Button:
 	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(sl)
 	if not locked:
-		v.add_child(_cost_row(r, 12, 11, true))
+		v.add_child(_chip_row(r))   # T446: Kosten als Chips in Materialfarbe statt Icon+Zahl
 	h.add_child(v)
 	b.pressed.connect(func(): choose(id))
 	b.focus_entered.connect(func(): _show_detail(id))
