@@ -29289,9 +29289,11 @@ mit Werkzeug (`hand_tool.gd`).
    Fusssohlen **auf y = 0** (Stellprobe: Bodenkontakt 0,00 m). Farbe des Spielers bleibt sichtbar
    (Torso-Akzent in Spielerfarbe, damit man Mitspieler auf einen Blick unterscheidet).
 2. **Der eigene Koerper** ist in Ego-Sicht sichtbar, **wenn man nach unten sieht**: Beine, Fuesse,
-   Rumpf-Unterkante und die Haende davor (die Haende samt Werkzeug bleiben wie jetzt). Der Kopf wird in
-   der Ego-Sicht **nicht** gezeichnet; die Kamera aendert sich nicht (weiter 1,7 m, kein
+   Rumpf-Unterkante und die Haende davor (die Haende samt Werkzeug bleiben wie jetzt). Der Kopf wird
+   in der Ego-Sicht **nicht** gezeichnet; die Kamera aendert sich nicht (weiter 1,7 m, kein
    Kamera-Umbau, kein Schulterblick).
+   **Entschieden (Dennis, 15.12.2026): es gibt KEINE dritte Person.** Die Ego-Perspektive bleibt; kein
+   Umschalter, keine Kamera hinter der Figur.
 3. **Posen aus dem Zustand, den es schon gibt** (keine neue Bewegung):
    - **Gehen**: Beine abwechselnd, Arme gegenlaeufig, Takt = Schrittlaenge/Zeit; **Stand**: leichtes
      Atemschwanken (nur Arme/Schultern) oder schlicht still - Hauptsache, **kein T-Pose-Zustand**.
