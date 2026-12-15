@@ -29403,3 +29403,46 @@ alle Ring-1-Segmente:
 
 **Tabus:** keine Aenderung an `types1`-Welten, an der Gewichtung von Ring 2, an Gegnerzahlen (T306)
 oder an Inselformen (T305); keine neue Salz-/Seed-Abhaengigkeit vom Hostname/System.
+
+## T449 — Segelboot klingt wie „gegen eine Wand": Ruderschlag-Ton ohne Ruder (15.12.2026)
+
+Dennis: "**Ich bekomme ganz merkwuerdigen Sound, wenn ich ueber das offene Meer fahre (als ob ich
+gegen eine Wand stosse).**" Nachgefragt: **Segelboot, im Takt, solange er faehrt; dumpfer Schlag wie
+gegen etwas Festes.**
+
+**Befund (gemessen, nicht vermutet):** `boats.row()` (`boats.gd:123`) laesst fuer **jedes** Boot den
+Ruderschlag-Ton laufen: `b["stroke"] += STROKE_RATE * wish.length() * dt` -> `stroke.emit` ->
+`Feedback.on_stroke` -> `Sfx.row_stroke`. Das passiert auch mit **gesetztem Segel**, obwohl dann
+niemand rudert, und der Takt haengt **nicht** an der Geschwindigkeit (immer 1,8/s, egal ob 5 m/s
+gerudert oder 9 m/s gesegelt). Der Klang selbst (`Sfx.row_stroke`) ist ein tiefer „Plop" von 160 auf
+90 Hz - bei sekündlicher Wiederholung auf hoher See hoert sich das genau wie ein dumpfer Schlag gegen
+etwas Festes an. Messung im Segelboot (echte W-Eingabe, 20 s): **1,80 Schlaege/s**, keine Schritte,
+keine Treffer - der Ton ist also der Ruderschlag, nicht ein Fehler in der Fortbewegung.
+
+**Soll:**
+- **Segel gesetzt -> kein Ruderschlag-Ton.** Wer segelt, rudert nicht; der dumpfe Schlag verschwindet.
+  Statt Stille darf ein **leises, gleichmaessiges Wasserrauschen** laufen (Bugwelle), dessen Lautstaerke
+  mit der Geschwindigkeit steigt (0 bei Stillstand, hoechstens -18 dB) - selbst erzeugt wie der Wind
+  (`Sfx.wind`-Muster), kein neues Asset.
+- **Ruderboot: Takt an der Fahrt**, nicht fest: `rate = STROKE_RATE * (speed / ROW_SPEED)`, begrenzt auf
+  **0,4 bis 2,0 Schlaege/s**. Halbe Fahrt = halb so viele Schlaege.
+- **Im Stand** (kein Wish, blockiert) bleibt es still - wie heute.
+- **Klang selbst ruhiger:** der Ruderschlag darf hoechstens **-9 dB** haben (heute -6 dB) und der
+  tiefe Plop-Anteil (unter 120 Hz) wird um **6 dB** abgesenkt, damit er nicht wie ein Aufprall wirkt.
+  Der Klang bleibt sonst unveraendert (kein neuer Ton, keine Musik).
+
+**Abnahme** `tools/boat_sound_check.gd` (+ `.sh`), mit echten Tastendruecken auf offener See:
+- Segelboot, 10 s geradeaus bei 9 m/s: **Ruderschlaege 0**, Rausch-Lautstaerke steigt mit der Fahrt
+  (bei Stillstand <= -60 dB bzw. aus, bei voller Fahrt zwischen -30 und -18 dB), **keine** Schritte,
+  **keine** Treffer.
+- Ruderboot bei voller Fahrt (5 m/s): **1,8 +- 0,2** Schlaege/s; bei halber Fahrt (2,5 m/s): **0,9 +- 0,2**;
+  im Stand: **0**.
+- Segel wieder abnehmen (Tab - Gepaeck) -> Ruderschlag kommt zurueck, Takt wie oben.
+- Pegel im Bild geprueft: hoechster Ausschlag des Ruderschlag-Samples **<= -9 dBFS** gegenueber heute
+  (-6 dBFS) und der Anteil unter 120 Hz um **>= 6 dB** leiser (Frequenzanalyse des erzeugten Samples,
+  keine Gehoerprobe).
+- `tools/test.sh` gruen; **Gegenprobe am Stand 2979**: Segelboot erzeugt dort **18 Schlaege in 10 s**
+  (FAIL) und der Rauschpegel fehlt - Zahlen hinschreiben.
+
+**Tabus:** Fahrverhalten, Geschwindigkeiten (5 / 9 m/s), Segel-Rezept, Reichweiten und der Wind-Ton
+bleiben unveraendert; kein neues Audio-Asset, kein Music-Player.
