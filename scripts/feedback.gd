@@ -12,6 +12,8 @@ const SHAKE_AMP := 0.03         ## m (Frustum-Versatz der Kamera)
 const POPUP_S := 1.1
 const POPUP_RISE := 1.0
 const WIND_DB := -16.0
+const WAVE_DB_MAX := -18.0   ## T449: Bugwelle bei voller Fahrt (Segel); bei Stillstand aus
+const WAVE_DB_OFF := -80.0
 const NAMES := {&"coconut": "Kokosnuss", &"bamboo": "Bambus", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"fund": "Fundstueck", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall"}
 const COLORS := {&"wood": Color(0.45, 0.30, 0.15), &"stone": Color(0.55, 0.55, 0.57), &"fiber": Color(0.35, 0.62, 0.25), &"fund": Color(0.95, 0.78, 0.25), &"wax": Color(0.95, 0.80, 0.30), &"resin": Color(0.85, 0.55, 0.15), &"honey": Color(1.0, 0.72, 0.10), &"mushroom": Color(0.72, 0.45, 0.30), &"ice": Color(0.65, 0.88, 1.0)}
 
@@ -34,6 +36,8 @@ var _row_streams: Array[AudioStreamWAV] = []
 var _row_players: Array[AudioStreamPlayer] = []
 var _row_next := 0
 var _wind_player := AudioStreamPlayer.new()
+var _wave_player := AudioStreamPlayer.new()   ## T449
+var wave_db := -80.0                          ## T449: aktuelle Lautstaerke der Bugwelle (Pruefstand)
 var _steps := {}     ## Untergrund -> Array[AudioStreamWAV]
 var _harvests := {}  ## Sorte -> AudioStreamWAV
 ## Faktor auf die Partikelzeit (1 = normal). Der Render drosselt ihn, weil ein Server-Frame sekundenlang dauern kann
@@ -78,6 +82,10 @@ func _build_audio() -> void:
 	_wind_player.volume_db = WIND_DB
 	add_child(_wind_player)
 	_wind_player.play()
+	_wave_player.stream = Sfx.to_stream(Sfx.bow_wave(1), true)
+	_wave_player.volume_db = WAVE_DB_OFF
+	add_child(_wave_player)
+	_wave_player.play()
 
 # ---------------------------------------------------------------- reine Logik
 
@@ -214,6 +222,15 @@ func _process(delta: float) -> void:
 	_have_last = true
 	var hi := clampf((pos.y - terrain.water_level) / 120.0, 0.0, 1.0)
 	_wind_player.volume_db = WIND_DB + 6.0 * hi
+	wave_db = wave_db_for(player.boats, player.riding)
+	_wave_player.volume_db = wave_db
+
+## T449: Bugwelle: nur im Segelboot, Pegel steigt mit der Fahrt (Stillstand aus, volle Fahrt WAVE_DB_MAX).
+static func wave_db_for(boats: Boats, riding: int) -> float:
+	if boats == null or riding < 0 or not boats.has_sail(riding):
+		return WAVE_DB_OFF
+	var k := clampf(boats.speed_of(riding) / Boats.SAIL_SPEED, 0.0, 1.0)
+	return WAVE_DB_OFF if k <= 0.001 else lerpf(-60.0, WAVE_DB_MAX, k)
 
 func _play_step(pos: Vector3) -> void:
 	var surf := surface_at(terrain, vegetation, pos.x, pos.z, player.in_water)
