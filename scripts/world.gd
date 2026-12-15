@@ -276,6 +276,7 @@ func _spawn_player() -> void:
 	hand.player = player   # T81: Werkzeug im tiefen Wasser wegstecken
 	clothing = Clothing.new()   # T411: Kleidung (Besitz und angezogen, im Spielstand)
 	clothing.inventory = inventory
+	clothing.changed.connect(func(): if player != null and player.ego_body != null: player.ego_body.set_wear(clothing.wear_code()))   # T447: Mantel am eigenen Rumpf
 	clothing.builder = builder
 	gathering.hand = hand
 	gathering.timed = true
@@ -1209,6 +1210,16 @@ func _setup_summit() -> void:
 		n.mediated = true   # ihre eigene E-Behandlung schweigt, E vergibt nur noch der Vermittler
 
 ## T171: Angebote unter dem Fadenkreuz (Blickstrahl wie bisher, Aim.resolve): Ernten, Bienenkorb, Tuer, Bett.
+## T447: Torso-Akzent des eigenen Koerpers in der Spielerfarbe aus dem Register (nur wenn sie sich aendert).
+func _sync_ego_color(players: Array) -> void:
+	if player == null or player.ego_body == null or hub == null:
+		return
+	for p in players:
+		if int(p.get("id", -1)) == hub.my_id and Color.html_is_valid(str(p.get("color", ""))):
+			var col := Color.html(str(p["color"]))
+			if player.ego_body.figure.color != col:
+				player.ego_body.set_color(col)
+
 func _aim_offers() -> Array:
 	if player.gliding or player.riding >= 0 or player.riding_pony >= 0 or player.camera == null:
 		return []
@@ -2327,6 +2338,7 @@ func _apply_hub_creatures(d: Dictionary) -> void:
 ## Hub ist massgeblich: Mitspieler und Uhr uebernehmen (die Module des Segments: _apply_hub_seg).
 func _apply_hub_state(d: Dictionary) -> void:
 	remote.set_roster(d["players"], hub.my_id)
+	_sync_ego_color(d["players"])
 	_sync_time(d["time"], true)
 
 ## T188a: Segment als [i, j] (so spricht der Hub).

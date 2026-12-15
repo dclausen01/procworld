@@ -62,6 +62,7 @@ var bow: Object               ## T216: Bogen (world.gd), gespannt = kein Einstei
 var terrain: HeightField
 var caves: CaveWorld   ## T418: Hoehlen (Innenraum ersetzt das Gelaende, solange man drin ist)
 var camera: Camera3D
+var ego_body: EgoBody   ## T447
 var yaw := 0.0
 var pitch := 0.0
 var on_ground := false
@@ -172,6 +173,7 @@ func setup(field: HeightField, veg: Vegetation = null) -> void:
 	camera.far = 8000.0
 	camera.fov = 70.0
 	add_child(camera)
+	ego_body = EgoBody.attach(self)   # T447: eigener Koerper (Rumpf, Beine, Fuesse), sichtbar beim Blick nach unten
 
 ## Setzt den Spieler auf den Boden an (x, z).
 func place_at(x: float, z: float) -> void:

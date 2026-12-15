@@ -241,6 +241,8 @@ func swing(strike: bool = false) -> void:
 	if current == &"" or _swing_t >= 0.0:
 		return
 	_swing_t = 0.0
+	if player != null and player.ego_body != null:
+		player.ego_body.figure.swing()   # T447: der Koerper schwingt den rechten Arm mit (in der Ego-Sicht ohne Arme unsichtbar, fuer die Pose der Figur)
 	_strike = strike
 	_struck = false
 
