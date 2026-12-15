@@ -4481,13 +4481,21 @@ func _test_techtree_input() -> void:
 		_expect(order_key > last_x and panel_rect.position.x <= hx and head.get_global_rect().end.x <= panel_rect.end.x, "T37: Gruppenkopf %d nicht in Leserichtung im Panel (x %.0f y %.0f)" % [st, hx, hy])
 		last_x = order_key
 	# --- Mitgliedschaft der Rezepte je Stufe (Knotennamen)
-	_expect(_row_names(ui, 0) == ["Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench", "Row_campfire"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))   # T353: Lagerfeuer von Anfang an; T373: der Topf ist kein Bauteil mehr (getragenes Gut)
+	_expect(_row_names(ui, 0) == ["Row_campfire", "Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))   # T446: Untergruppen Lichtquellen (Lagerfeuer) vor Bauen; alles baubar, also Quellreihenfolge je Gruppe; T353: Lagerfeuer von Anfang an; T373: der Topf ist kein Bauteil mehr (getragenes Gut)
 	# T419: Stufe 1 aus der Quelle abgeleitet (alle Rezepte mit Freischaltung "werkbank", in Listenreihenfolge), nicht als feste Liste, die bei jedem neuen Bauteil verrottet.
 	# Untergrenze: die zwoelf bekannten Eintraege muessen weiter in Stufe 1 stehen.
 	var stage1_src: Array = []
 	for r in Recipes.list():
 		if r["unlock"]["art"] == &"werkbank":
 			stage1_src.append("Row_%s" % str(r["id"]))
+	# T446: Untergruppen in fester Reihenfolge (Feld cat im Rezept); Stufe 1 ist hier gesperrt (keine Werkbank), also nichts baubar: je Gruppe Quellreihenfolge
+	var cat_order := [&"moebel", &"landwirtschaft", &"lichtquellen", &"bauen", &"sonstiges"]
+	var stage1_grouped: Array = []
+	for cat in cat_order:
+		for r in Recipes.list():
+			if r["unlock"]["art"] == &"werkbank" and StringName(r.get("cat", &"")) == cat:
+				stage1_grouped.append("Row_%s" % str(r["id"]))
+	stage1_src = stage1_grouped
 	var stage1_ui := _row_names(ui, 1)
 	var stage1_min := ["Row_stonefloor", "Row_stonewall", "Row_ladder", "Row_torch", "Row_table", "Row_chair", "Row_beehive", "Row_candle", "Row_window", "Row_ceiling", "Row_ceiling_hole", "Row_smelter"]
 	var stage1_missing := stage1_min.filter(func(n): return not stage1_ui.has(n))

@@ -41,6 +41,7 @@ func shown() -> Dictionary:
 		for b in c.get_children():
 			if str(b.name).begins_with("Row_"):
 				ids.append(str(b.name).substr(4))
+		ids.sort()   # T446: Reihenfolge ist seit den Untergruppen Sache von menu_groups_check/T37; hier zaehlt, WELCHE Zeilen da sind
 		rows[st] = ids
 	return rows
 
@@ -63,6 +64,8 @@ func want_rows(funde: Dictionary) -> Dictionary:
 		if not out.has(st):
 			out[st] = []
 		out[st].append(str(r["id"]))
+	for st in out:
+		(out[st] as Array).sort()
 	return out
 
 func counts(rows: Dictionary) -> String:
