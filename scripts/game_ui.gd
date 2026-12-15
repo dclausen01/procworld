@@ -1356,8 +1356,8 @@ func add_stamina(s: Stamina) -> void:
 	# T409: Leiste in die Luecke zwischen Thermometer und Herzen - dort ueberdeckt sie im Koop nichts.
 	bar.offset_left = -172.0
 	bar.offset_right = -108.0
-	bar.offset_top = 24.0
-	bar.offset_bottom = 32.0
+	bar.offset_top = 32.0     # T413: 11 px hoch (vorher 8) und tiefer (vorher 24..32), auf Hoehe der unteren Herzenhaelfte
+	bar.offset_bottom = 43.0
 	# T402: Beschriftung "Ausdauer" links neben dem Balken, gleiche Sichtbarkeit wie die Leiste.
 	var cap := Label.new()
 	cap.name = "StaminaLabel"
@@ -1372,8 +1372,8 @@ func add_stamina(s: Stamina) -> void:
 	cap.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	cap.offset_left = -172.0
 	cap.offset_right = -108.0
-	cap.offset_top = 5.0
-	cap.offset_bottom = 19.0
+	cap.offset_top = 8.0      # T413: Schriftoberkante (4 px unter der Labelkante) liegt dann bei y 12 = Oberkante des Thermometerfelds
+	cap.offset_bottom = 22.0
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cap.visible = false

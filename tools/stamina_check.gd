@@ -427,6 +427,8 @@ func _initialize() -> void:
 		var cap: Label = w.ui.get_node("StaminaLabel")
 		var cap_rect: Rect2i = Rect2i((root.get_final_transform() * cap.get_global_rect()).grow(2.0)).intersection(Rect2i(Vector2i.ZERO, res))
 		var cap_px := 0
+		var cap_top := 100000
+		var cap_bot := -1
 		var with_img := await shot()
 		var cap_text := cap.text
 		cap.text = ""          # Beschriftung leeren statt ausblenden: _process setzt visible jeden Frame neu
@@ -438,7 +440,38 @@ func _initialize() -> void:
 				var b := without.get_pixel(x, y)
 				if absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > 0.15:
 					cap_px += 1
+					cap_top = mini(cap_top, y)
+					cap_bot = maxi(cap_bot, y)
 		check("HUD %dx%d: Beschriftung 'Ausdauer' sichtbar (>= 60 Pixel) und ueber dem Balken (gleiche Spalte)" % [res.x, res.y], cap_px >= 60 and cap_rect.position.x >= bar_ctrl.position.x - 2 and cap_rect.end.x <= bar_ctrl.end.x + 2 and cap_rect.end.y <= bar_ctrl.position.y + 1 and Rect2i(Vector2i.ZERO, res).encloses(cap_rect), "%d Pixel, Beschriftung %s, Balken ab x %d" % [cap_px, str(cap_rect), box.position.x])
+		# T413: Thermometer sichtbar halten (gefuehlt kalt, Neumessung gesperrt) und sein Feld im Bild messen (mit gegen ohne Knoten)
+		var fr: Frost = w.frost
+		fr._wait = 1e9
+		fr.felt = -3.0
+		fr.shown = true
+		await frames(4)
+		var fnode: Control = w.ui.get_node("Frost")
+		var f_with := await shot()
+		fnode.visible = false
+		var f_without := await shot()
+		fnode.visible = true
+		var f_rect: Rect2i = Rect2i((root.get_final_transform() * fnode.get_global_rect()).grow(6.0)).intersection(Rect2i(Vector2i.ZERO, res))
+		var f_top := 100000
+		for y in range(f_rect.position.y, f_rect.end.y):
+			for x in range(f_rect.position.x, f_rect.end.x):
+				var fa := f_with.get_pixel(x, y)
+				var fb := f_without.get_pixel(x, y)
+				if absf(fa.r - fb.r) + absf(fa.g - fb.g) + absf(fa.b - fb.b) > 0.15:
+					f_top = mini(f_top, y)
+		var sc: float = root.get_final_transform().x.x   # Fensterpixel je Zeichenflaechen-Pixel (Dehnung canvas_items)
+		var tol := 1.0 + 0.5 / sc                          # 1 px Toleranz plus eine halbe Bildpunkt-Quantisierung (bei verkleinertem Fenster)
+		var bar_h := float(box.size.y) / sc
+		var bar_t := float(box.position.y) / sc
+		var bar_b := float(box.end.y) / sc
+		check("HUD %dx%d (T413): Leiste im Bild 11 px hoch, Oberkante 32, Unterkante 43 (Zeichenflaeche, Toleranz 1 px)" % [res.x, res.y], absf(bar_h - 11.0) <= tol and absf(bar_t - 32.0) <= tol and absf(bar_b - 43.0) <= tol, "Hoehe %.1f, oben %.1f, unten %.1f (Fenster %s, Faktor %.2f)" % [bar_h, bar_t, bar_b, str(box), sc])
+		var cap_t := float(cap_top) / sc
+		var f_t := float(f_top) / sc
+		check("HUD %dx%d (T413): Oberkante der Schrift 'Ausdauer' buendig mit dem Thermometerfeld (+-1 px)" % [res.x, res.y], f_top < 100000 and cap_top < 100000 and absf(cap_t - f_t) <= tol, "Schrift %.1f, Thermometer %.1f" % [cap_t, f_t])
+		check("HUD %dx%d (T413): Schrift-Unterkante mindestens 2 px ueber der Leisten-Oberkante" % [res.x, res.y], (bar_t - float(cap_bot + 1) / sc) >= 2.0 - 1.0 / sc, "Abstand %.1f px (Schrift bis %.1f, Leiste ab %.1f)" % [bar_t - float(cap_bot + 1) / sc, float(cap_bot + 1) / sc, bar_t])
 		# T409: im Koop darf die Leiste nichts anderes ueberdecken (Temperatur, Herzen, Ressourcenleiste).
 		var others := {"Frost": w.ui.get_node_or_null("Frost"), "Hearts": w.ui.get_node("Hearts"), "Ressourcen": w.ui.get_node_or_null("Resources")}
 		var hits := []
