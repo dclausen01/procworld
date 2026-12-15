@@ -520,6 +520,8 @@ func _segment_hub_message(d: Dictionary) -> void:
 		var line := "Ueberfahrt abgelehnt - nicht an Bord: %s; im Kampf: %s" % [", ".join(apart) if not apart.is_empty() else "-", ", ".join(fight) if not fight.is_empty() else "-"]
 		print("UEBERFAHRT ", line)
 		seg_denied_log.append(line)
+		if boats != null and boats.course_active():
+			boats.course_off(line)   # T452: der Hub lehnt ab - der Autopilot-Kurs endet mit dieser Meldung
 		if chat != null:
 			chat.add_note(line)
 		_toast("Ueberfahrt nicht moeglich - Kampf" if not fight.is_empty() else "Ueberfahrt nicht moeglich", true)   # T243: deutlich melden, Autosave verdraengt es nicht
@@ -772,6 +774,8 @@ func _wire_fauna() -> void:
 	bow.creatures = creatures
 	bow.ponies = ponies
 	bow.wildlife = wildlife
+	if boats != null:
+		boats.creatures = creatures   # T452: der Autopilot prueft "Gegner in der Naehe" gegen die Tiere des neuen Segments
 	loot.creatures = creatures
 	pony_interact.ponies = ponies
 	player.ponies = ponies

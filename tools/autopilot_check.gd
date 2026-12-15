@@ -2,7 +2,7 @@ extends SceneTree
 
 ## T376: Autopilot auf hoher See (Taste P). Welt "klein", Seed 1337, Eingaben ueber Input.parse_input_event, Bootsschritt ueber PlayerController.step.
 ## (1) Kurs: Segelboot auf offener See, P: 30 s gerade (Abweichung <= 3 Grad, >= 250 m), ohne W.
-## (2) A waehrend der Fahrt: Kurs aendert sich in 0,5 s >= 5 Grad, Autopilot aus. (3) Abschaltgruende: Land 35 m voraus, Segmentgrenze, Schaden, Gegner 10 m:
+## (2) A waehrend der Fahrt: Kurs aendert sich in 0,5 s >= 5 Grad, Autopilot aus. (3) Abschaltgruende: Land 35 m voraus, Rand der Welt (seit T452 nicht mehr die Segmentgrenze), Schaden, Gegner 10 m:
 ## Autopilot aus, Meldung nennt den Grund, Abstand zum Ufer >= 8 m. (4) Zustand ueberlebt keinen Neustart: to_array enthaelt keinen Kurs, frisches Boats ist aus.
 ## (5) Bild: HUD-Symbol (Pixel im Kopfbereich) sichtbar an, weg aus - nur mit Fenster (nicht kopflos). Gegenprobe Stand 2935: P tut nichts.
 var fails := 0
@@ -206,7 +206,7 @@ func _initialize() -> void:
 		tap(KEY_P)
 		if on():
 			await phys(60 * 20)
-		check("Segmentgrenze: Autopilot aus, Meldung nennt Segmentgrenze", not on() and "Segmentgrenze" in " ".join(msgs), str(msgs))
+		check("Segmentgrenze (T452): kein Abbruchgrund mehr - Meldung nennt keine Segmentgrenze", on() and not ("Segmentgrenze" in " ".join(msgs)), str(msgs))
 	else:
 		check("Segment-Fall: Startpunkt gefunden", false, "keiner")
 	# (3c) Schaden

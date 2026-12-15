@@ -551,11 +551,8 @@ func course_violation(b: Dictionary) -> String:
 		if depth_at(q.x, q.y) < COURSE_SHALLOW:
 			return "Untiefe voraus"
 		r += COURSE_STEP
-	if segments != null and segments.enabled:
-		var lim := segments.spacing * 0.5 + Segments.HYST_M
-		var f := p + dir * COURSE_AHEAD
-		if absf(f.x) >= lim or absf(f.y) >= lim:
-			return "Segmentgrenze erreicht"
+	if segments != null and segments.enabled and not segments.local_limits().has_point(p + dir * COURSE_AHEAD):   # T452: die Segmentgrenze ist kein Abbruchgrund mehr, nur der Rand der Welt
+		return "Rand der Welt erreicht"
 	if vitals != null and vitals.quarters < int(course["q0"]):
 		return "Schaden"
 	if creatures != null:
@@ -571,6 +568,7 @@ func course_off(why: String) -> void:
 	if course.is_empty():
 		return
 	course = {}
+	course_paused = false
 	notice.emit("Autopilot aus: " + why)
 
 ## P am Steuer: Kurs halten an/aus. true, wenn die Taste verbraucht wurde.
@@ -597,6 +595,7 @@ func course_key() -> bool:
 		notice.emit("Kein Autopilot: " + why)
 		return true
 	course_runs += 1
+	course_paused = false
 	notice.emit("Autopilot an: Kurs %03d (P: aus)" % course_bearing())
 	return true
 
@@ -607,6 +606,27 @@ func course_bearing() -> int:
 	var d: Vector2 = course["dir"]
 	return int(round(fposmod(rad_to_deg(atan2(d.x, -d.y)), 360.0))) % 360
 
+## T452: Ueberfahrt unter Autopilot. COURSE_CROSS_M vor der Grenze wird das Nachbarsegment angefordert; waehrend des Ladens (hoechstens COURSE_LOAD_S)
+## fahrt das Boot mit halber Fahrt weiter, danach pausiert der Autopilot und faehrt nach dem Laden weiter.
+const COURSE_CROSS_M := 30.0
+const COURSE_PREP_M := 1500.0   ## so weit voraus wird das Nachbarsegment in Fahrtrichtung schon vorgebaut
+const COURSE_LOAD_S := 3.0
+const COURSE_HALF := 0.5
+const MSG_CROSSED := "Neues Archipel - Kurs laeuft weiter"
+const MSG_PAUSED := "Segment laedt noch - Autopilot pausiert"
+const MSG_NO_WATER := "Kein Wasser voraus"
+var course_crossings := 0      ## Zahl der Uebergaenge unter Autopilot (Pruefstand)
+var course_paused := false     ## wartet auf das Segment (Pruefstand)
+
+func _on_seg_switched(_from: Vector2i, _to: Vector2i) -> void:
+	if course.is_empty():
+		return
+	course["crossed"] = true
+	course["wait"] = 0.0
+	course_paused = false
+	course_crossings += 1
+	notice.emit(MSG_CROSSED)
+
 func _course_wish(uid: int, hand: Vector2, dt: float) -> Vector2:
 	if hand.length() > 0.1:
 		course_off("Hand am Ruder")
@@ -615,11 +635,43 @@ func _course_wish(uid: int, hand: Vector2, dt: float) -> Vector2:
 	if b.is_empty() or uid != int(course["uid"]):
 		course = {}
 		return Vector2.ZERO
+	var p := Vector2(b["pos"].x, b["pos"].z)
+	if segments != null and not segments.switched.is_connected(_on_seg_switched):
+		segments.switched.connect(_on_seg_switched)
+	if course.get("crossed", false):   # erster Schritt im neuen Segment: steht das Boot im Nichts, zurueck an die letzte Wasserstelle
+		course["crossed"] = false
+		if not in_water(p.x, p.y):
+			var lw: Vector2 = _to_local(course.get("last_water_g", _to_global(p)))
+			b["pos"] = Vector3(lw.x, terrain.water_surface_at(lw.x, lw.y), lw.y)
+			_sync(b)
+			course_off(MSG_NO_WATER)
+			return Vector2.ZERO
+	if in_water(p.x, p.y):
+		course["last_water_g"] = _to_global(p)
 	var why := course_violation(b)
 	if why != "":
 		course_off(why)
 		return Vector2.ZERO
-	return course["dir"]
+	var fac := 1.0
+	if segments != null and segments.enabled:
+		segments.prepare_ahead(p + (course["dir"] as Vector2) * COURSE_PREP_M)
+		var st := segments.cross_ahead(p + (course["dir"] as Vector2) * COURSE_CROSS_M)
+		if st.begins_with("blocked"):
+			course_off("Ueberfahrt nicht moeglich - " + st.substr(9))
+			return Vector2.ZERO
+		if st == "switched":
+			return course["dir"]   # _on_seg_switched hat gemeldet; das Boot steht jetzt im neuen Segment
+		if st == "loading":
+			course["wait"] = float(course.get("wait", 0.0)) + dt
+			if float(course["wait"]) > COURSE_LOAD_S:
+				if not course_paused:
+					course_paused = true
+					notice.emit(MSG_PAUSED)
+				return Vector2.ZERO
+			fac = COURSE_HALF
+		else:
+			course["wait"] = 0.0
+	return (course["dir"] as Vector2) * fac
 
 func _cur_ij() -> Vector2i:
 	return segments.cur if segments != null else Vector2i.ZERO
