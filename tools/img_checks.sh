@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bildpruefkette (eigene Kette neben tools/test.sh; test.sh bleibt der schnelle Headless-Gate je Abnahme).
-# Faehrt nacheinander menu_groups_check, field_look_check, updater_progress_check, world_delete_check, body_check (T447), je mit eigenem Timeout
+# Faehrt nacheinander menu_groups_check, field_look_check, updater_progress_check, world_delete_check, body_check (T447), updater_mac_check (T430), je mit eigenem Timeout
 # (Standard 600 s, CHECK_TIMEOUT=<s>), und gibt je Check EINE Zeile aus: "<name>  OK|ROT  <Sekunden> s". Gesamt-Exit 1 bei irgendeinem Rot.
 # Render-Sperre: haelt ein anderer Lauf sie (PW_RENDER_LOCK, Standard $TMPDIR/procworld-render.lock), bricht die Kette mit klarer Zeile
 # ab (Exit 2) - es startet kein zweites Godot. Die Kette haelt die Sperre nicht selbst; jeder Check nimmt sie wie gewohnt.
@@ -15,7 +15,7 @@ if ! flock -n 8; then
 fi
 flock -u 8   # Pruefung nur auf Verfuegbarkeit; die Checks nehmen die Sperre selbst
 exec 8>&-
-all=(menu_groups field_look updater_progress world_delete body)
+all=(menu_groups field_look updater_progress world_delete body updater_mac)
 list=("$@"); [ ${#list[@]} -eq 0 ] && list=("${all[@]}")
 tmo=${CHECK_TIMEOUT:-600}
 bad=0
