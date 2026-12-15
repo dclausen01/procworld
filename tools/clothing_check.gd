@@ -292,12 +292,12 @@ func _initialize() -> void:
 	rp.set_wear(77, cl.wear_code())
 	var im_on := await shot()
 	var s_on := stats()
-	var mi := node.get_node_or_null("Clothes") as MeshInstance3D
+	var mi := node.find_child("Clothes", true, false) as MeshInstance3D   # T447: zweites Mesh am Skelett der Figur
 	var tris := 0
 	if mi != null and mi.mesh.get_surface_count() > 0:
 		tris = (mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
 	var pxm := diff(im_off, im_on, Rect2i(Vector2i.ZERO, root.size))
-	check("Mitspieler traegt Mantel, Muetze, Handschuhe im Bild (>= 200 Pixel Unterschied), alles in EINEM Mesh", pxm >= 200 and mi != null and mi.mesh.get_surface_count() == 1 and node.get_children().filter(func(c): return c.name == "Clothes").size() == 1, "%d Pixel, %d Dreiecke, Kennung '%s'" % [pxm, tris, cl.wear_code()])
+	check("Mitspieler traegt Mantel, Muetze, Handschuhe im Bild (>= 200 Pixel Unterschied), alles in EINEM Mesh", pxm >= 200 and mi != null and mi.mesh.get_surface_count() == 1 and node.find_children("Clothes", "MeshInstance3D", true, false).size() == 1, "%d Pixel, %d Dreiecke, Kennung '%s'" % [pxm, tris, cl.wear_code()])
 	check("Arbeit je Bild durch die Kleidung: <= %d Draw Calls, <= %d Dreiecke (Hinweis: Bildzeit ist nur INFO)" % [MAX_DCALLS, MAX_TRIS], s_on.x - s_off0.x <= MAX_DCALLS and s_on.y - s_off0.y <= MAX_TRIS, "%+d Draw Calls, %+d Dreiecke" % [int(s_on.x - s_off0.x), int(s_on.y - s_off0.y)])
 	rp.set_wear(77, "wool_coat,xx,wool_coat")
 	var parsed: Array = CL.parse_code("wool_coat,xx,wool_coat,fur_cap")

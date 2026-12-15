@@ -42,19 +42,9 @@ func set_roster(players: Array, my_id: int) -> void:
 func _make(id: int, pname: String, color: String) -> void:
 	var root := Node3D.new()
 	root.name = "Remote%d" % id
-	var body := MeshInstance3D.new()
-	body.position.y = 0.7
-	body.name = "Body"
-	root.add_child(body)
-	var head := MeshInstance3D.new()
-	head.position.y = 1.55
-	head.name = "Head"
-	root.add_child(head)
-	var nose := MeshInstance3D.new()   # zeigt die Blickrichtung (lokal -z)
-	nose.position = Vector3(0, 1.55, -0.22)
-	nose.name = "Nose"
-	root.add_child(nose)
-	_look(root, color)
+	var col := Color.html(color) if Color.html_is_valid(color) else Color.WHITE
+	var fig := BodyFigure.create(col)   # T447: eine Figur (ein Mesh, ein Skelett) statt Kapsel, Kugel und Nase
+	root.add_child(fig)
 	var tag := Label3D.new()
 	tag.name = "Nametag"
 	tag.text = pname
@@ -64,82 +54,24 @@ func _make(id: int, pname: String, color: String) -> void:
 	tag.pixel_size = 0.009
 	tag.font_size = 48
 	tag.outline_size = 12
-	tag.position.y = 2.0
+	tag.position.y = BodyFigure.HEIGHT + TAG_ABOVE
 	root.add_child(tag)
 	add_child(root)
-	figures[id] = {"node": root, "target": Vector3.ZERO, "yaw": 0.0, "name": pname, "seen": false, "state": "walk", "tag": tag, "color": color}
+	figures[id] = {"node": root, "target": Vector3.ZERO, "yaw": 0.0, "name": pname, "seen": false, "state": "walk", "tag": tag, "color": color, "fig": fig, "speed": 0.0}
 
-## T342: Aussehen der Figur nach Formstufe. Stufe 1: Kastenfigur mit Facettenraster (Rumpf 3x3, Kopf 2x2, Beine 1x3) und Oberflaechen-Shader in der Spielerfarbe
-## (Vertexfarbe); sonst wie bisher Kapsel und Kugel. Masse wie vorher: Koerper 1,4 m um den Ursprung (Haltung sitzend staucht ihn), Kopf und Nase auf 1,55 m.
-static func _look(root: Node3D, color: String) -> void:
-	var col := Color.html(color) if Color.html_is_valid(color) else Color.WHITE
-	CreatureSurface.sync()
-	var body := root.get_node("Body") as MeshInstance3D
-	var head := root.get_node("Head") as MeshInstance3D
-	var nose := root.get_node("Nose") as MeshInstance3D
-	if CreatureSurface.active():
-		col = col.srgb_to_linear() * 1.2   # Vertexfarben gehen roh in den Shader (kein sRGB-Abgleich wie bei albedo_color); +20 %: Rauschen, Rand und Seitenschatten dunkeln im Mittel um etwa so viel ab, die Spielerfarbe soll erkennbar bleiben
-		body.mesh = _figure_mesh([[Vector3(0, 0.2, 0), Vector3(0.6, 0.84, 0.4)], [Vector3(-0.15, -0.37, 0), Vector3(0.26, 0.66, 0.28)], [Vector3(0.15, -0.37, 0), Vector3(0.26, 0.66, 0.28)],
-			[Vector3(-0.42, 0.18, 0), Vector3(0.18, 0.72, 0.24)], [Vector3(0.42, 0.18, 0), Vector3(0.18, 0.72, 0.24)]], col)
-		head.mesh = _figure_mesh([[Vector3.ZERO, Vector3(0.38, 0.4, 0.38)]], col.lightened(0.05))
-		nose.mesh = _figure_mesh([[Vector3.ZERO, Vector3(0.1, 0.1, 0.2)]], col.darkened(0.15))
-		body.material_override = CreatureSurface.material(CreatureSurface.plain_shader(), &"player")
-		head.material_override = CreatureSurface.material(CreatureSurface.plain_shader(), &"player")
-		nose.material_override = head.material_override
-		return
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = col
-	var cap := CapsuleMesh.new()
-	cap.radius = 0.3
-	cap.height = 1.4
-	body.mesh = cap
-	var sph := SphereMesh.new()
-	sph.radius = 0.2
-	sph.height = 0.4
-	head.mesh = sph
-	var nb := BoxMesh.new()
-	nb.size = Vector3(0.08, 0.08, 0.2)
-	nose.mesh = nb
-	for mi in [body, head, nose]:
-		(mi as MeshInstance3D).material_override = smat
-
-static func _figure_mesh(parts: Array, col: Color) -> ArrayMesh:
-	var v := PackedVector3Array()
-	var n := PackedVector3Array()
-	var c := PackedColorArray()
-	var ix := PackedInt32Array()
-	for p in parts:
-		CreatureSurface.grid_box(v, n, c, ix, p[0], p[1], col)
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = v
-	arr[Mesh.ARRAY_NORMAL] = n
-	arr[Mesh.ARRAY_COLOR] = c
-	arr[Mesh.ARRAY_INDEX] = ix
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	return m
+const TAG_ABOVE := 0.15   ## T447: Namensschild 0,15 m ueber dem Scheitel
 
 ## T411: getragene Kleidung eines Mitspielers (Register-Code der pos-Nachricht). EIN Mesh "Clothes" an der Figur; gleiche Kennung = nichts zu tun.
 func set_wear(id: int, code: String) -> void:
 	if not figures.has(id) or str(figures[id].get("wear", "")) == code:
 		return
 	figures[id]["wear"] = code
-	var root: Node3D = figures[id]["node"]
-	var mi := root.get_node_or_null("Clothes") as MeshInstance3D
-	if mi == null:
-		mi = MeshInstance3D.new()
-		mi.name = "Clothes"
-		var mat := StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo = true
-		mi.material_override = mat
-		root.add_child(mi)
-	mi.mesh = Clothing.look_mesh(Clothing.parse_code(code))
+	(figures[id]["fig"] as BodyFigure).set_wear(code)   # T447: zweites Mesh am selben Skelett
 
 ## Formstufe gewechselt: Aussehen aller Figuren neu.
 func apply_form_style() -> void:
 	for id in figures:
-		_look(figures[id]["node"], str(figures[id]["color"]))
+		(figures[id]["fig"] as BodyFigure).rebuild()
 
 func apply_pos(p: Dictionary) -> void:
 	if frozen:
@@ -166,22 +98,27 @@ func _process(delta: float) -> void:
 		if not f["seen"]:
 			continue
 		var n: Node3D = f["node"]
+		var before := n.position
 		n.position = n.position.lerp(f["target"], k)
 		n.rotation.y = lerp_angle(n.rotation.y, f["yaw"], k)
-		n.get_node("Nametag").visible = true
-		_pose(n, str(f["state"]))
+		# T447: Tempo aus der geglaetteten Bewegung (kein neues Netzfeld); Pose aus dem Zustand `st`
+		var step := Vector2(n.position.x - before.x, n.position.z - before.z).length()
+		var spd := 0.0 if step > 3.0 else step / maxf(delta, 1e-4)   # Sprung (Segmentwechsel, erstes pos) ist kein Gehen
+		f["speed"] = lerpf(float(f["speed"]), spd, 1.0 - exp(-12.0 * delta))
+		var fig := f["fig"] as BodyFigure
+		fig.update(delta, _pose_state(str(f["state"])), float(f["speed"]))
+		var tag := n.get_node("Nametag") as Node3D
+		tag.visible = true
+		tag.position.y = fig.head_top() + TAG_ABOVE
 
-## T203: Haltung der Figur - sitzend: Rumpf gestaucht und tiefer (Kopf auf 1,0 m statt 1,55 m).
-static func _pose(n: Node3D, state: String) -> void:
-	var sit := state == "sit"
-	var body := n.get_node_or_null("Body") as Node3D
-	if body == null:
-		return
-	body.scale.y = 0.6 if sit else 1.0
-	body.position.y = 0.45 if sit else 0.7
-	(n.get_node("Head") as Node3D).position.y = 1.0 if sit else 1.55
-	(n.get_node("Nose") as Node3D).position.y = 1.0 if sit else 1.55
-	(n.get_node("Nametag") as Node3D).position.y = 1.45 if sit else 2.0
+## T447: Hieb eines Mitspielers (0,25 s). Das pos-Feld dafuer gibt es noch nicht (Hub unveraendert): bisher nur lokal ausloesbar.
+func swing(id: int) -> void:
+	if figures.has(id):
+		(figures[id]["fig"] as BodyFigure).swing()
+
+## T447: Zustand der pos-Nachricht -> Pose. Nicht vorhandene Zustaende (reiten, klettern) stehen einfach.
+static func _pose_state(st: String) -> String:
+	return st if st in ["walk", "sit", "swim", "boat", "glide"] else "stand"
 
 ## T238: Mitspieler fuer Karte und Minimap: [{id, name, color: Color, pos: Vector2 (x, z), same: im eigenen Segment}]. Im eigenen Segment nur mit
 ## bekannter Position (erstes `pos` angekommen); Mitspieler in anderen Segmenten zaehlen nur (ihre Koordinaten gelten dort).

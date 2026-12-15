@@ -135,25 +135,39 @@ func restore(d: Dictionary) -> void:
 
 # ---------------------------------------------------------------- Darstellung (Mitspieler)
 
-## Teile der Figur im Raum des Spielers (Fuesse bei y 0, wie RemotePlayers: Koerper bei 0,7, Kopf bei 1,55): Mantel samt Aermeln, Muetze, Handschuhe.
+## Teile der Figur im Ruheraum der Figur (BodyFigure: Fusssohlen bei y 0, Rumpf 0,90-1,48, Kopf bis 1,80), je mit dem Knochen, an dem sie haengen:
+## Mantel (Rumpf und Oberarme verdickt), Muetze auf dem Kopf, Handschuhe an den Haenden. [Mitte, Groesse, Knochen, nur_mit_Armen]
 const LOOK := {
-	&"wool_coat": [[Vector3(0, 0.9, 0), Vector3(0.68, 0.9, 0.46)], [Vector3(-0.42, 0.86, 0), Vector3(0.25, 0.76, 0.32)], [Vector3(0.42, 0.86, 0), Vector3(0.25, 0.76, 0.32)]],
-	&"fur_cap": [[Vector3(0, 1.80, 0), Vector3(0.46, 0.16, 0.46)]],
-	&"wool_gloves": [[Vector3(-0.42, 0.56, 0), Vector3(0.23, 0.2, 0.3)], [Vector3(0.42, 0.56, 0), Vector3(0.23, 0.2, 0.3)]],
+	# Mantel offen (Mitte frei): Platten links/rechts und Ruecken, Oberkante 1,34 - Hemd in der Spielerfarbe bleibt an Schultern und im Spalt sichtbar
+	&"wool_coat": [[Vector3(-0.125, 1.12, -0.02), Vector3(0.15, 0.44, 0.28), BodyFigure.SPINE, false], [Vector3(0.125, 1.12, -0.02), Vector3(0.15, 0.44, 0.28), BodyFigure.SPINE, false],
+		[Vector3(0, 1.12, 0.075), Vector3(0.40, 0.44, 0.10), BodyFigure.SPINE, false],
+		[Vector3(-0.18, 1.29, 0), Vector3(0.12, 0.34, 0.12), BodyFigure.UARM_L, true], [Vector3(0.18, 1.29, 0), Vector3(0.12, 0.34, 0.12), BodyFigure.UARM_R, true]],
+	&"fur_cap": [[Vector3(0, 1.78, 0), Vector3(0.28, 0.12, 0.28), BodyFigure.HEAD, true]],
+	&"wool_gloves": [[Vector3(-0.18, 0.82, 0), Vector3(0.11, 0.13, 0.11), BodyFigure.LARM_L, true], [Vector3(0.18, 0.82, 0), Vector3(0.11, 0.13, 0.11), BodyFigure.LARM_R, true]],
 }
 
-## EIN Mesh mit allen getragenen Teilen (Vertexfarben); leer, wenn nichts getragen wird.
-static func look_mesh(worn_ids: Array[StringName]) -> ArrayMesh:
+## EIN Mesh (an das Skelett der Figur geskinnt) mit allen getragenen Teilen (Vertexfarben); leer, wenn nichts getragen wird. `ego`: nur der Rumpf (der eigene Koerper hat
+## in der Ego-Sicht weder Kopf noch Arme).
+static func look_mesh(worn_ids: Array[StringName], ego := false) -> ArrayMesh:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var c := PackedColorArray()
 	var ix := PackedInt32Array()
+	var bones := PackedInt32Array()
 	for id in ORDER:
 		if not worn_ids.has(id):
 			continue
 		var col: Color = (PIECES[id]["color"] as Color).srgb_to_linear()
 		for part in LOOK[id]:
+			if ego and bool(part[3]):
+				continue
+			var before := v.size()
 			_box(v, n, c, ix, part[0], part[1], col)
+			for i in v.size() - before:
+				bones.append(int(part[2]))
+				bones.append(0)
+				bones.append(0)
+				bones.append(0)
 	var m := ArrayMesh.new()
 	if v.is_empty():
 		return m
@@ -163,6 +177,12 @@ static func look_mesh(worn_ids: Array[StringName]) -> ArrayMesh:
 	arr[Mesh.ARRAY_NORMAL] = n
 	arr[Mesh.ARRAY_COLOR] = c
 	arr[Mesh.ARRAY_INDEX] = ix
+	arr[Mesh.ARRAY_BONES] = bones
+	var w := PackedFloat32Array()
+	w.resize(v.size() * 4)
+	for i in v.size():
+		w[i * 4] = 1.0
+	arr[Mesh.ARRAY_WEIGHTS] = w
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return m
 

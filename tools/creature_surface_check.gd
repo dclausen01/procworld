@@ -160,11 +160,12 @@ func geometry() -> void:
 	root.add_child(rp)
 	rp._make(1, "A", "#d08040")
 	var fig: Node3D = rp.figures[1]["node"]
-	var pt := tris((fig.get_node("Body") as MeshInstance3D).mesh) + tris((fig.get_node("Head") as MeshInstance3D).mesh) + tris((fig.get_node("Nose") as MeshInstance3D).mesh)
-	check("Spielerfigur eckig mit Raster, weniger Dreiecke als Kapsel+Kugel (7692)", pt < 7692 and pt > 100, "%d" % pt)
-	var aabb := (fig.get_node("Body") as MeshInstance3D).mesh.get_aabb()
-	check("Spielerfigur Hoehe wie vorher (Kapsel 1,4 m, Radius 0,3)", absf(aabb.size.y - 1.4) < 0.1 and aabb.size.x < 1.1 and aabb.size.x > 0.55, "%s" % aabb.size)
-	check("Spielerfigur: Material mit Oberflaeche", (fig.get_node("Body") as MeshInstance3D).material_override is ShaderMaterial)
+	var fbody := fig.get_node("Figure/Skel/Body") as MeshInstance3D   # T447: eine Figur mit Skelett statt Kapsel, Kugel und Nase
+	var pt := tris(fbody.mesh)
+	check("Spielerfigur (T447): ein Mesh, 500-700 Dreiecke, weniger als Kapsel+Kugel (7692)", pt < 7692 and pt >= 500 and pt <= 700, "%d" % pt)
+	var aabb := fbody.mesh.get_aabb()
+	check("Spielerfigur Hoehe 1,80 m, Schulterbreite 0,45 m (T447)", absf(aabb.size.y - 1.8) < 0.05 and absf(aabb.size.x - 0.45) < 0.03, "%s" % aabb.size)
+	check("Spielerfigur: Material mit Oberflaeche (Stufe 1)", fbody.material_override is ShaderMaterial)
 	# Stufen 0 und 2: Staerken 0, Netz wie vorher (Pony 1620/1008 bzw. Rumpf 12 Dreiecke je Kasten)
 	for lvl in [FormStyle.BLOCKS, FormStyle.SMOOTH]:
 		FormStyle.set_all(lvl)
@@ -175,7 +176,8 @@ func geometry() -> void:
 		var ft := RemotePlayers.new()
 		root.add_child(ft)
 		ft._make(2, "B", "#ffffff")
-		check("Stufe %d: Spielerfigur Kapsel" % lvl, ((ft.figures[2]["node"] as Node3D).get_node("Body") as MeshInstance3D).mesh is CapsuleMesh)
+		var fb2 := (ft.figures[2]["node"] as Node3D).get_node("Figure/Skel/Body") as MeshInstance3D
+		check("Stufe %d: Spielerfigur ohne Oberflaechen-Shader (Vertexfarben, StandardMaterial)" % lvl, fb2.material_override is StandardMaterial3D and not (fb2.material_override is ShaderMaterial))
 	FormStyle.set_all(FormStyle.MID)
 	CreatureSurface.sync()
 	check("Stufe 1: cs_amp = %.2f, cs_edge = %.4f" % [CreatureSurface.AMP, CreatureSurface.EDGE], is_equal_approx(CreatureSurface.cur_amp, CreatureSurface.AMP) and is_equal_approx(CreatureSurface.cur_edge, CreatureSurface.EDGE))
