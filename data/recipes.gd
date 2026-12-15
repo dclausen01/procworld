@@ -554,8 +554,15 @@ const ALL := [
 	{
 		# Feld 2 x 2 m auf hoechstens 20 Grad Hang; E saet und erntet.
 		"id": &"field", "name": "Feld", "place": &"free", "shape": &"box", "stack": false, "walk": true, "support": &"none", "site": &"field",   # liegt immer auf dem Boden auf (builder._plan hebt es an den hoechsten Punkt)
-		"cost": {&"fiber": 3}, "unlock": {"art": &"wissen", "stufe": 1}, "color": Color(0.34, 0.23, 0.14),   # T407: Fasern zu einer Einfassung geflochten, kein Holz
-		"boxes": [{"c": Vector3(0, -0.34, 0), "s": Vector3(2.0, 0.92, 2.0)}],   # Oberkante 0,12 m; reicht am Hang bis in den Boden
+		"cost": {&"fiber": 3}, "unlock": {"art": &"wissen", "stufe": 1}, "color": Color(0.22, 0.1416, 0.136), "material": &"soil",   # T407: Fasern zu einer Einfassung geflochten, kein Holz
+		# T406: Erde (dunkel, leicht rotbraun: Farbton deutlich weg vom Holz) mit niedriger Einfassung (7 cm sichtbar ueber der Erde, 5 cm dick, nur am Rand)
+		"boxes": [
+			{"c": Vector3(0, -0.34, 0), "s": Vector3(2.0, 0.92, 2.0)},   # Oberkante 0,12 m; reicht am Hang bis in den Boden
+			{"c": Vector3(0, 0.145, -0.975), "s": Vector3(2.0, 0.09, 0.05), "color": Color(0.58, 0.41, 0.22), "material": &"wood"},
+			{"c": Vector3(0, 0.145, 0.975), "s": Vector3(2.0, 0.09, 0.05), "color": Color(0.58, 0.41, 0.22), "material": &"wood"},
+			{"c": Vector3(-0.975, 0.145, 0), "s": Vector3(0.05, 0.09, 1.9), "color": Color(0.58, 0.41, 0.22), "material": &"wood"},
+			{"c": Vector3(0.975, 0.145, 0), "s": Vector3(0.05, 0.09, 1.9), "color": Color(0.58, 0.41, 0.22), "material": &"wood"},
+		],
 	},
 	{
 		# Windmuehle: Steinsockel, Holzturm, Fluegelkreuz; nur auf einem Huegel.
