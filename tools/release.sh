@@ -4,6 +4,7 @@
 #  - packt je Plattform ein Paket (T253): ProcWorld-<build>-windows.zip (exe + 2 Starter), -linux.tar.gz (Programm + start.sh), -mac.zip
 #  - schreibt <out>/latest.json {build, version, notes, min_protocol, files:{windows|linux|mac:{url,sha256,size}}}
 #  - legt ein GitHub-Release b<build> mit Paketen und latest.json an (ausser --dry-run)
+# Vor dem Release laufen lassen (nicht blockierend, hier nicht aufgerufen): tools/test.sh && tools/img_checks.sh
 # Umgebung: PW_PROJECT (project.godot-Pfad, Pruefstand), PW_EXPORT_DIR (Standard export), PW_PROTOCOL (Standard: Updater.PROTOCOL).
 # --dry-run aendert project.godot NICHT und ruft kein gh auf; --no-gh setzt Version/Build, legt aber kein Release an.
 set -uo pipefail
