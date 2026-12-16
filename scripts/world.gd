@@ -3153,6 +3153,8 @@ func _build_time_of_day() -> void:
 	weather.setup(config.world_seed, time_of_day, env, terrain.terrain_material, vegetation.grass_material, flowers, vegetation.tree_material)
 	weather.cover_ruins = ruins
 	weather.terrain = terrain   # T389
+	if pois != null:
+		pois.weather = weather   # T426: Rauchsaeulen ziehen mit dem Wind
 
 func _build_camera() -> void:
 	camera = Camera3D.new()

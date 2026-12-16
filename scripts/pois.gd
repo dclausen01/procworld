@@ -93,6 +93,7 @@ func setup(field: HeightField, r: Ruins) -> void:
 		mi.material_override = stone
 		mi.position = s["pos"]
 		add_child(mi)
+		_make_beacon(mi, s)
 		if not (s.get("goods", []) as Array).is_empty():
 			_make_goods_node(s)
 		if s.has("fire"):
@@ -167,6 +168,57 @@ func try_take_trinket(p: Vector3) -> StringName:
 	objects.set_state(StringName("place:%s:%s" % [segment, best["id"]]), {"got": true}, &"client")
 	goods_taken.emit(best["id"], best["goods"], best["pos"] + Vector3(0, 0.3, 0))
 	return best["id"]
+
+## T426 Etappe 2 (Welten mit gen.world2): Landmarken aus der Ferne. Bewohnte Huetten (Fischer, Einsiedler) und Signalfeuer tragen eine Rauchsaeule,
+## der Aussichtsturm einen Mast mit rotem Banner. Kinder des Ortsnetzes: sie verschwinden mit ihm (Segmentwechsel, yield_to). Kein Licht, keine Kollision.
+const BEACON_SMOKE: Array[StringName] = [&"fisher", &"hermit", &"signal"]
+const BANNER_MAST := 9.0
+const BANNER := Vector2(3.6, 2.4)
+var weather: Weather:   ## setzt die Welt (Wind und Tageshelligkeit fuer den Rauch)
+	set(v):
+		weather = v
+		for c in find_children("Rauchsaeule", "Node3D", true, false):
+			(c as SmokePlume).weather = v
+
+func _make_beacon(node: Node3D, s: Dictionary) -> void:
+	if terrain.config.world2 <= 0:
+		return
+	var kind: StringName = s.get("kind", &"")
+	var base: Vector3 = s["pos"]
+	var top := base.y
+	for w: Dictionary in s.get("walls", []):
+		top = maxf(top, (w["c"] as Vector3).y + (w["s"] as Vector3).y * 0.5)
+	if kind in BEACON_SMOKE:
+		var sp := SmokePlume.beacon()
+		sp.weather = weather
+		var foot := Vector3(base.x, top, base.z)
+		if kind == &"signal":
+			foot = s["fire"]
+		elif kind == &"hermit":   # Rauchschlot hinten
+			foot = Vector3(base.x, top, base.z - 2.3)
+		sp.position = foot - base
+		node.add_child(sp)
+	elif kind == &"tower":
+		var mast := _box_node("Mast", Vector3(0.3, BANNER_MAST, 0.3), Color(0.25, 0.16, 0.09))
+		mast.position = Vector3(0, top - base.y + BANNER_MAST * 0.5, 0)
+		node.add_child(mast)
+		for k in 2:   # zwei gekreuzte Tuecher: aus jeder Richtung zu sehen
+			var cloth := _box_node("Banner%d" % k, Vector3(BANNER.x, BANNER.y, 0.08), Color(0.85, 0.08, 0.05))
+			cloth.position = Vector3(0, top - base.y + BANNER_MAST - BANNER.y * 0.5, 0)
+			cloth.rotation.y = float(k) * PI * 0.5
+			node.add_child(cloth)
+
+static func _box_node(node_name: String, size: Vector3, col: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 0.9
+	mi.material_override = m
+	return mi
 
 ## T403: Vorratskorb / Kiste an der Fundstelle (kleiner brauner Kasten mit hellem Deckel), verschwindet, solange nichts zu holen ist.
 func _make_goods_node(s: Dictionary) -> void:
