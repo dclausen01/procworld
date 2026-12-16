@@ -186,10 +186,12 @@ func _build_segment(cfg: WorldConfig) -> void:
 	vegetation = Vegetation.new()
 	vegetation.name = "Vegetation"
 	vegetation.avoid = ruins.avoid_zones()
+	vegetation.path_cells = Paths.clear_cells(ruins.paths)   # T426
 	add_child(vegetation)
 	flowers = Flowers.new()
 	flowers.name = "Flowers"
 	flowers.avoid = ruins.avoid_zones()
+	flowers.path_cells = vegetation.path_cells
 	add_child(flowers)
 	if config.size_m >= Vegetation.TILE_MIN_WORLD or OS.get_cmdline_user_args().has("--veg-tiles"):
 		# T93: Vegetation und Blumen kachelweise nach Spielerposition (Laden/Entladen); Kacheln um den Spieler entstehen beim Spawn
@@ -598,9 +600,11 @@ func segment_prebuild_job(cfg: WorldConfig, seg_key := "0_0") -> Dictionary:
 	var veg := Vegetation.new()
 	veg.name = "Vegetation"
 	veg.avoid = ru.avoid_zones()
+	veg.path_cells = Paths.clear_cells(ru.paths)   # T426
 	var fl := Flowers.new()
 	fl.name = "Flowers"
 	fl.avoid = ru.avoid_zones()
+	fl.path_cells = veg.path_cells
 	if cfg.size_m >= Vegetation.TILE_MIN_WORLD or OS.get_cmdline_user_args().has("--veg-tiles"):
 		fl.build_tiled(f)
 		veg.build_tiled(f, fl)

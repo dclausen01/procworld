@@ -86,6 +86,7 @@ func setup(field: HeightField, r: Ruins) -> void:
 	gold.metallic = 0.6
 	gold.roughness = 0.35
 	_build_trinkets()
+	_build_paths()
 	for s in ruins.all_sites():
 		var mi := MeshInstance3D.new()
 		mi.name = str(s["id"])
@@ -148,6 +149,43 @@ func _build_trinkets() -> void:
 		mi.visibility_range_end = TRINKET_RANGE
 		mi.visibility_range_end_margin = 40.0
 		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		add_child(mi)
+
+## T426 Etappe 3: Pfade als Baender auf dem Boden, je 200-m-Kachel ein Netz, nur in der Naehe gezeichnet. Kein Koerper (man laeuft auf dem Gelaende).
+const PATH_RANGE := 320.0
+
+func _build_paths() -> void:
+	if ruins == null or ruins.paths.is_empty():
+		return
+	var tiles := {}   # Vector2i -> Array[PackedVector2Array]
+	for path: Dictionary in ruins.paths:
+		var pts: PackedVector2Array = path["points"]
+		var chunk := PackedVector2Array([pts[0]])
+		var k := Vector2i(floori(pts[0].x / Trinkets.CELL), floori(pts[0].y / Trinkets.CELL))
+		for i in range(1, pts.size()):
+			var kn := Vector2i(floori(pts[i].x / Trinkets.CELL), floori(pts[i].y / Trinkets.CELL))
+			chunk.append(pts[i])   # der erste Punkt der naechsten Kachel schliesst die Luecke
+			if kn != k or i == pts.size() - 1:
+				if not tiles.has(k):
+					tiles[k] = []
+				(tiles[k] as Array).append(chunk)
+				chunk = PackedVector2Array([pts[i]])
+				k = kn
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX   # billig: das Band liegt flach auf dem Boden und fuellt aus der Naehe viel Bild
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m.roughness = 1.0
+	for k: Vector2i in tiles:
+		var mi := MeshInstance3D.new()
+		mi.name = "Pfad_%d_%d" % [k.x, k.y]
+		var origin := Vector3((float(k.x) + 0.5) * Trinkets.CELL, 0.0, (float(k.y) + 0.5) * Trinkets.CELL)
+		mi.position = origin
+		mi.mesh = Paths.build_mesh(tiles[k], terrain, origin)
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = PATH_RANGE
+		mi.visibility_range_end_margin = 40.0
 		add_child(mi)
 
 func trinket_available(id: StringName) -> bool:

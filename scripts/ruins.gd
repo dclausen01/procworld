@@ -37,6 +37,8 @@ var places: Array[Dictionary] = []
 static var with_places := true
 var land_km2 := 0.0
 var trinkets: Array[Dictionary] = []   ## T426: Kleinkram am Wegrand (nur Welten mit gen.world2); nicht in all_sites(): keine Entdeckung, kein Kartenpunkt
+var paths: Array[Dictionary] = []      ## T426: Pfade zwischen zusammengehoerigen Orten (nur gen.world2), siehe Paths
+var with_decor := true                 ## false: ohne Kleinkram und Pfade (Hintergrund-Suche nach Fundstellen)
 const EXTRA_KINDS: Array[StringName] = [&"ruin", &"workshop", &"tower", &"plateau", &"well_ruin"]
 const RUIN_KM2 := 0.8            ## eine Ruine je so viel Land
 const RUIN_MAX := 16
@@ -98,6 +100,7 @@ func generate(terrain: HeightField, seed_v: int) -> void:
 	extras.clear()
 	places.clear()
 	trinkets.clear()
+	paths.clear()
 	var spawn := terrain.find_spawn()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v * 7919 + 1013
@@ -148,10 +151,11 @@ func _generate_places(terrain: HeightField, seed_v: int) -> void:
 	for s in all_sites():
 		others.append(Vector2(s["pos"].x, s["pos"].z))
 	places = Places.generate(terrain, seed_v, others, terrain.find_spawn(), land_km2)
-	if terrain.config.world2 > 0:   # T426
+	if terrain.config.world2 > 0 and with_decor:   # T426
 		for s in places:
 			others.append(Vector2(s["pos"].x, s["pos"].z))
 		trinkets = Trinkets.generate(terrain, seed_v, others, terrain.find_spawn(), land_km2)
+		paths = Paths.generate(terrain, all_sites(), Places.island_grid(terrain))
 
 ## T363: auffuellen bis zur Zahl nach Landflaeche (nie entfernen). Aus einem festen Vorrat gueltiger Stellen jeweils die, die am weitesten
 ## von allem Bisherigen liegt (flaechig statt geklumpt); ein fester Anteil jenseits der halben Inselbreite. Deterministisch aus dem Segment-Seed.
@@ -399,6 +403,7 @@ static func fund_sites_in(cfg: WorldConfig, seg: String) -> Array:
 	f.generate(cfg)
 	var ru := Ruins.new()
 	ru.segment = seg
+	ru.with_decor = false   # T426
 	ru.generate(f, cfg.world_seed)
 	var out := []
 	for s in ru.all_sites():
