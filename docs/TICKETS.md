@@ -29676,3 +29676,44 @@ ausgegraut; (2) derselbe Weg unpausiert (zaehlt weiter); (3) download() im Pause
 **Tabus:** Keine Aenderung an Fristen, Adresse, Pruefsummen, Mac-curl-Weg oder Meldungstexten;
 keine neue Abhaengigkeit; `cheat_sheet.gd`/`pause_menu.gd` muessen nicht umgebaut werden,
 wenn der Fix im Updater reicht.
+
+## T456 — Schlittenfahren im Winter (16.12.2026, Idee von Dennis, ENDE der Kette)
+
+Dennis (16.12.2026): "**Kleine Idee: Schlittenfahren im Winter waere toll (gerne ans Ende der
+Entwicklungskette stellen)**".
+
+**Ziel:** Im Winter kann man mit einem Schlitten einen verschneiten Hang hinunterfahren.
+Kein Motor, kein Fluggeraet - Schwerkraft, Schnee und eine Steuerung, die sich weich anfuehlt.
+
+**Randbedingungen:**
+- **Schlitten** ist ein baubares Teil (Holz + Eisen, Werkbank), wird wie Boot/Drache getragen
+  (Tab > Gepaeck > Auslegen) und steht danach auf dem Schnee. Sichtbar von aussen (Kufen, Sitzbrett).
+- **Fahren nur auf Schnee** (`snow_cover` / Schneedecke des Wetters, mindestens die Haelfte bedeckt):
+  Auf Sand, Gras und Wasser gleitet er nicht (Ansage "Hier kein Schnee"). Auf Eis (zugefrorener See,
+  falls vorhanden) schneller, auf Fels gar nicht.
+- **Bergab nimmt er Fahrt auf, bergauf bremst er** (Reibung), ab etwa 25-30 Grad ist Schluss mit
+  Rutschen (Hang zu steil = Hinweis, kein Absturz). Lenken mit A/D, W = Anschieben mit den Fuessen
+  (langsam, kostet Ausdauer), S = bremsen. Kein Autostart, kein Sitz-Erzwingen.
+- **Kamera bleibt Ego** (Entscheidung T447: keine dritte Person). Der eigene Koerper sitzt sichtbar
+  auf dem Schlitten, wenn man nach unten schaut; **Mitspieler sehen den Fahrenden auf dem Schlitten**
+  inkl. Neigung in der Kurve und Mitfahrt im Hub (Zustand/Pos ueber Hub wie beim Boot, kein neues
+  Pflichtfeld ohne Not).
+- **Sicher:** Bremsweg auf Schnee endlich, Sturz am Hangende (Baum, Fels, Klippe) bremst oder stoppt
+  mit Ansage, kein Durchfallen durch Gelaende, kein Davonfliegen bei 60 Grad. Absteigen mit E.
+- **Speichern/Migration:** Ausgelegter Schlitten gehoert in den Spielstand (wie Boot/Drache),
+  alte Spielstaende laden weiter (fehlendes Feld = kein Schlitten).
+- **Kein Koop-Zwang:** Allein fahrbar; Koop nur Sichtbarkeit.
+
+**Abnahme:** Eingabepruefung mit `tools/sled_check.sh/.gd`: auf einem echten Winterhang einer
+Testwelt (Schnee >= 0,5): ab 15 Grad Hang beschleunigt der Schlitten bis >= 8 m/s in 40 m,
+in der Ebene rollt er <= 10 m aus, bergauf kommt er zum Stehen; Bremsen (S) halbiert die Fahrt in
+<= 1 s; A/D aendert den Kurs messbar (>= 15 Grad in 2 s); auf Gras/Sand/Wasser kein Fahren
+(Ansage, Position unveraendert); Steigung > 30 Grad: Hinweis, kein Absturz; Absteigen mit E,
+Schlitten bleibt stehen; Mitspieler im Bild 4 m vor dem Spieler: Figur sitzt auf dem Schlitten
+(Pixelunterschied >= 300 gegen Schlitten allein); Neuladen: Schlitten an alter Stelle; alter
+Spielstand ohne Feld laedt. Gegenprobe am Stand vor der Aenderung rot. Bildzeit <= +3 %,
+`tools/test.sh` gruen.
+
+**Offene Punkte fuer Dennis (kleine Entscheidungen, spaeter):** Darf es eine Rodelbahn als
+Bauwerk geben (z.B. Strecke mit Kurven), oder reicht freies Fahren am Hang? Und: Schlitten
+selbst bauen (Holz+Eisen) oder als Fundstueck/Saison-Sache?

@@ -46,3 +46,4 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 17 | T428 | Hub-Katalog (modules.json) beim Release mitliefern + Wächter | Fehlerbehebung, klein |
 | 18 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
 | 19 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
+| 20 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; zwei offene kleine Fragen im Ticket) | neu, Ende der Kette |
