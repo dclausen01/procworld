@@ -2576,6 +2576,40 @@ func pick(origin: Vector3, dir: Vector3) -> int:
 				best_t = t
 	return best
 
+## T457: Sieht das Auge bei `eye` den Punkt `at`? Verdeckt wird von jedem Modulquader (Scheibe, Wand, Tuerblatt in seiner Stellung, Boden) und vom
+## Gelaende. Ueber einem Boden zaehlt das Gelaende nicht: in einer Platte am Hang ist es ausgeschnitten (T66).
+func sees(eye: Vector3, at: Vector3) -> bool:
+	var dist := eye.distance_to(at)
+	if dist < 0.05:
+		return true
+	var dir := (at - eye) / dist
+	for p in pieces:
+		if (p["pos"] as Vector3).distance_to(eye) > dist + SHELTER_NEAR:
+			continue
+		var inv := Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse()
+		var o: Vector3 = inv * (eye - p["pos"])
+		var d: Vector3 = inv * dir
+		for b: Dictionary in boxes_of(p):
+			var t := _ray_box(o - b["c"], d, b["s"] * 0.5)
+			if t > 0.001 and t < dist:   # t = 0: das Auge steckt selbst im Quader
+				return false
+	if terrain == null:
+		return true
+	var s := 0.2
+	while s < dist - 0.1:
+		var q := eye + dir * s
+		if q.y < terrain.height_at(q.x, q.z) - 0.02 and surface_at(q.x, q.z, q.y) == -INF:
+			return false
+		s += 0.2
+	return true
+
+## T457: Ein Ziel mit Fusspunkt `feet` und Treffhoehe `mid` ist zu sehen, wenn Mitte, oberer oder unterer Teil frei liegen.
+func sees_body(eye: Vector3, feet: Vector3, mid: float) -> bool:
+	for h: float in [mid, mid * 1.5, minf(0.25, mid)]:
+		if sees(eye, feet + Vector3(0, h, 0)):
+			return true
+	return false
+
 ## Eintrittsabstand t >= 0 eines Strahls in einen Quader um den Ursprung, oder -1.
 static func _ray_box(o: Vector3, d: Vector3, half: Vector3) -> float:
 	var t0 := 0.0

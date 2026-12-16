@@ -370,6 +370,8 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 		var d := to.length()
 		if d > best_d or d < 0.01 or to.normalized().dot(dir) < HIT_COS or (to - dir * to.dot(dir)).length() > HIT_RAD:
 			continue
+		if builder != null and not builder.sees_body(origin, list[i]["pos"], MID_H):
+			continue   # T457: kein Hieb durch Waende und Scheiben
 		best = i
 		best_d = d
 	if best >= 0:
