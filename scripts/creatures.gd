@@ -2575,6 +2575,8 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 			continue
 		if to.normalized().dot(dir) < REACH_COS:
 			continue
+		if builder != null and not builder.sees_body(origin, cr["pos"], ch):
+			continue   # T457: Scheibe, Wand, geschlossene Tuer oder Erde dazwischen - eine weiter entfernte, sichtbare Kreatur zaehlt
 		best = i
 		best_d = d
 	if best >= 0:
