@@ -51,7 +51,11 @@ func _initialize() -> void:
 		if hub_ids.has(f):
 			fund_in_hub.append(f)
 	check("keines der %d Fundstuecke ist als Modul im Hub" % funde.size(), fund_in_hub.is_empty(), str(fund_in_hub))
-	check("Hub-Datei == frischer Export (nicht veraltet)", JSON.stringify(fresh) == JSON.stringify(hub), "")
+	var changed := []   # T428: auch wenn nur der Inhalt abweicht, die Module beim Namen nennen
+	for id in hub_ids:
+		if all.has(id) and typeof(fresh) == TYPE_DICTIONARY and JSON.stringify(fresh["modules"].get(id)) != JSON.stringify(hub["modules"][id]):
+			changed.append(id)
+	check("Hub-Datei == frischer Export (nicht veraltet)", JSON.stringify(fresh) == JSON.stringify(hub), "" if changed.is_empty() else "geaendert: %s" % str(changed))
 	quit(1 if fails > 0 else 0)
 
 func _run_export(path: String) -> String:
