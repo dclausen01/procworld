@@ -29714,6 +29714,38 @@ Schlitten bleibt stehen; Mitspieler im Bild 4 m vor dem Spieler: Figur sitzt auf
 Spielstand ohne Feld laedt. Gegenprobe am Stand vor der Aenderung rot. Bildzeit <= +3 %,
 `tools/test.sh` gruen.
 
-**Offene Punkte fuer Dennis (kleine Entscheidungen, spaeter):** Darf es eine Rodelbahn als
-Bauwerk geben (z.B. Strecke mit Kurven), oder reicht freies Fahren am Hang? Und: Schlitten
-selbst bauen (Holz+Eisen) oder als Fundstueck/Saison-Sache?
+**Entschieden (Dennis, 16.12.2026):** (1) "**Nee, freies Fahren am Hang reicht voellig!**" - keine
+Rodelbahn als Bauwerk, nur der Hang. (2) "**Ich denke, um konsequent zu bleiben: Selbst bauen**" -
+Schlitten ist baubares Rezept (Holz + Eisen, Werkbank), kein Fundstueck, keine Saison-Sache.
+
+## T457 — Hieb trifft durch Fenster (und Waende) hindurch (16.12.2026)
+
+**Befund (Dennis):** "**uebrigens: ich kann durch ein Fenster Gegner mit der Axt treffen, das ist
+auch nicht korrekt**".
+
+**Ursache (aus den Quellen):** `Creatures.player_strike()` (`scripts/creatures.gd:2554`) waehlt die
+Kreatur allein nach Entfernung (<= REACH) und Blickkegel (REACH_COS). Ob etwas dazwischen liegt,
+wird nicht geprueft - also nicht nur die Fensterscheibe (`window`, `archwindow`: Box `glass` 3,0 x
+1,5 x 0,06 m, `data/recipes.gd`), sondern auch jede Wand, jeder geschlossene Tuere, Fels oder
+Erde. Im Koop (`hub_mode`) geht der `strike_request` genauso hinaus.
+
+**Soll:** Ein Hieb trifft nur, was in Sichtlinie ist. Liegt zwischen Kamera und Kreatur eine
+**Scheibe** (Fenster, Rundbogen-Fenster), eine **Wand** (Holz, Stein, Turm, Fachwerk) oder eine
+**geschlossene Tuere**, trifft der Hieb nicht (kein Schaden, kein Treffer-Feedback an der
+Kreatur). Eine **offene Tuere** oder die **Luecke zwischen Rahmen** gibt den Weg frei. Kreaturen,
+die vor der Scheibe stehen (Scheibe dahinter), werden normal getroffen; ebenso durch offene Tueren
+und ueber Fensterbretter hinweg, wenn die Kamera frei auf die Kreatur sieht. Im Koop wird gar
+kein `strike_request` geschickt, wenn die eigene Sicht verdeckt ist (Hub unveraendert).
+
+**Abnahme:** Neue Pruefung `tools/strike_sight_check.sh/.gd` (Eingabeebene, echte Stellung):
+(1) Kreatur 2 m hinter einem gesetzten Fenster, Kamera 1 m davor auf Hoehe der Scheibe: Hieb
+trifft nicht (Leben unveraendert, kein Treffersignal); (2) dasselbe hinter einer Wand und hinter
+einer geschlossenen Tuere: kein Treffer; (3) Kreatur 2 m vor dem Fenster (Scheibe dahinter):
+Treffer; (4) Tuere offen, Kreatur dahinter: Treffer; (5) Kreatur neben dem Fenster, freie Sicht,
+2 m: Treffer; (6) Koop-Modus mit Attrappe: kein `strike_request` bei verdeckter Sicht;
+(7) Gegenprobe am Stand 2987 (`54c3d2f`): (1) trifft (Leben sinkt) - rot. `tools/test.sh` gruen,
+bestehende Trefferpruefungen (Reichweite, Blickkegel, Pony-Zutraulichkeit) unveraendert gruen.
+
+**Tabus:** Reichweite, Blickkegel, Schaden, Hieb-Tempo und -Optik nicht aendern; Glasscheiben
+bleiben unzerstoerlich (kein Bauwerk-Schaden); keine Aenderung am Hub-Protokoll; Ernten
+(`gathering.strike_harvest`) bleibt wie es ist.
