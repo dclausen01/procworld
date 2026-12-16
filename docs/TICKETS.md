@@ -28604,6 +28604,12 @@ lassen. (Repariert am 12.12.2026: neu exportiert, Hub neu gestartet, `MODULES-CH
 - `deploy_hub.sh` bei rotem Check: Hub laeuft **weiter** (PID vorher == nachher).
 - `tools/test.sh` gruen.
 
+**Nachtrag 16.12.2026 (Drift kam wieder, diesmal still):** Nach T406 wurde `field` geaendert
+(4 Randstreifen, Hoehe 0,19 statt 0,12); der Hub-Katalog blieb auf dem alten Stand, `modules_check`
+war rot. Hermes hat neu exportiert, ins Server-Repo committet, nach `/opt` kopiert und den Hub neu
+gestartet (`MODULES-CHECK OK`). Die **Vorsorge aus diesem Ticket (Release-Bremse, Waechter,
+`deploy_hub.sh`) fehlt noch** und ist der eigentliche Auftrag.
+
 ## T429 — Muehlen animiert: Fluegelrad und Wasserrad drehen (12.12.2026, VORSCHLAG)
 
 Dennis (12.12.2026): "**Sind die Muehlen animiert, wenn sie laufen?**"
@@ -29825,3 +29831,25 @@ und `updater_check`, `updater_progress_check`, `updater_mac_dl_check` gruen.
 
 **Tabus:** Keine Aenderung an Timeout-Wert (2 s), Adresse, curl-Weg auf dem Mac, Meldungstexten;
 kein dritter Request-Weg.
+
+## T461 — Wassermuehle ist im Spiel nicht baubar (16.12.2026, Nebenbefund T429)
+
+**Befund (Claude zu T429):** Die Wassermuehle (`watermill`, `data/recipes.gd:636`) steht in
+`Recipes.HIDDEN` ("vorbereitet, aber nicht im Baumenue: sie braucht die Fluesse aus T380
+(Farm.river_distance)") - und `Farm.river_distance` wird im Spiel nirgends gesetzt, nur in Tests.
+Die Fluesse aus T380 gibt es laengst; die Muehle fehlt aber bis heute im Baumenue, der Trog
+("landwirtschaft") zeigt sie nicht.
+
+**Soll:** Die Wassermuehle ist im Baumenue sichtbar (Landwirtschaft, Wissen Stufe 2), laesst sich
+nur am Fluss setzen (`site: river` heute schon vorbereitet), mahlt dort Korn zu Mehl, und das Rad
+(T429) dreht dabei mit 0,20 U/s; ohne Fluss kein Platzieren (Ansage wie bei anderen Standorten).
+`Farm.river_distance` ist im Spiel an die echte Flussabfrage angeschlossen (dieselbe, die T380 fuer
+Fluesse nutzt), nicht nur in Tests.
+
+**Abnahme:** `tools/watermill_check.sh/.gd` (Eingabeebene): Rezept im Baumenue sichtbar; Setzen
+300 m vom Fluss weg abgelehnt mit Ansage; am Fluss angenommen, Modul steht, Wissensstufe 2 genuegt,
+Kosten Holz 12 + Stein 6; Meldung "mahlen" erscheint und Mehl waechst im Gepaeck wie bei der
+Windmuehle (1 je Zyklus); Rad dreht 0,20 U/s; Gegenprobe am Stand 2989: Rezept fehlt. `tools/test.sh`,
+`mill_anim_check` gruen.
+
+**Tabus:** Flussverlauf (T380) nicht aendern, Windmuehle/Ertrag nicht aendern, kein neues Rezept.

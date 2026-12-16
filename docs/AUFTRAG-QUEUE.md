@@ -36,6 +36,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 5e | T459 | Steinstufe nicht begehbar (stone_parts_check rot, vorbestehend) | Fehler, vorbestehend |
 | 5b | T455 | Update-Suche haengt im Pausenmenue (Updater tickt nicht bei pausiertem Baum) | Fehler, gemeldet |
 | 6 | T427 | Dach-Fixing: Walmdach, L-Form → zwei Satteldächer | Optik |
+| 6b | T461 | **Wassermuehle baubar machen** (Rezept in HIDDEN, Fluss-Abfrage fehlt im Spiel) | Nebenbefund T429 |
 | 7 | T429 | Mühlen animiert: Flügelrad und Wasserrad drehen | Optik |
 | 8 | T320 | Ortsgebundene Ressourcen je Inseltyp (Frostkristall, Torf, Obsidian, …) | Etappe 3, braucht Material-Unlock |
 | 9 | T330–T335 | **Neue Gegner**: Krabbenpanzer, Frostwolf, Sumpfechse, Klippenadler, Glutgeist, Drache | Etappe Beute (braucht T425) |
