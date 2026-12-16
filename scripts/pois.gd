@@ -13,6 +13,7 @@ signal goods_taken(poi_id: StringName, goods: Array, pos: Vector3)   ## T403: Vo
 signal empty_ruin_near(poi_id: StringName)   ## T136: erstmals nahe an einer Ruine ohne Fundstueck (einmal je Ruine und Sitzung)
 
 const LOOT_REACH := 2.5
+const TRINKET_TEXT := {&"camp": "Asche durchsuchen", &"nest": "Nest ansehen", &"rest": "Rastplatz absuchen"}   # T426
 const DISCOVER_R := 20.0
 const EMPTY_R := 12.0
 var _told_empty := {}      ## Ruinen-ID -> true: der Hinweis "hier ist nichts" kam in dieser Sitzung schon (nicht gespeichert)
@@ -84,6 +85,8 @@ func setup(field: HeightField, r: Ruins) -> void:
 	gold.emission_energy_multiplier = 0.8
 	gold.metallic = 0.6
 	gold.roughness = 0.35
+	_build_trinkets()
+	_build_paths()
 	for s in ruins.all_sites():
 		var mi := MeshInstance3D.new()
 		mi.name = str(s["id"])
@@ -91,6 +94,7 @@ func setup(field: HeightField, r: Ruins) -> void:
 		mi.material_override = stone
 		mi.position = s["pos"]
 		add_child(mi)
+		_make_beacon(mi, s)
 		if not (s.get("goods", []) as Array).is_empty():
 			_make_goods_node(s)
 		if s.has("fire"):
@@ -116,6 +120,143 @@ func setup(field: HeightField, r: Ruins) -> void:
 		rm.position = s["relic"]
 		add_child(rm)
 		_relic_nodes[s["id"]] = rm
+
+## T426: Kleinkram (Welten mit gen.world2): je 200-m-Kachel ein Netz, nur in der Naehe gezeichnet; Stuecke mit Fund stehen im Register (Art place, sparse).
+const TRINKET_RANGE := 420.0
+var _trinket_goods: Array[Dictionary] = []   ## Stuecke mit Fund (Teilmenge von ruins.trinkets)
+
+func _build_trinkets() -> void:
+	_trinket_goods.clear()
+	if ruins == null or ruins.trinkets.is_empty():
+		return
+	var tiles := {}
+	for s: Dictionary in ruins.trinkets:
+		var k := Vector2i(floori(s["pos"].x / Trinkets.CELL), floori(s["pos"].z / Trinkets.CELL))
+		if not tiles.has(k):
+			tiles[k] = []
+		(tiles[k] as Array).append(s)
+		if not (s["goods"] as Array).is_empty():
+			_trinket_goods.append(s)
+			if objects != null:
+				objects.ensure(&"place", segment, s["pos"], {"id": s["id"], "pk": &"trinket"}, str(s["id"]))
+	for k: Vector2i in tiles:
+		var mi := MeshInstance3D.new()
+		mi.name = "Kleinkram_%d_%d" % [k.x, k.y]
+		var origin := Vector3((float(k.x) + 0.5) * Trinkets.CELL, 0.0, (float(k.y) + 0.5) * Trinkets.CELL)   # die Sichtweite misst vom Ursprung des Knotens
+		mi.position = origin
+		mi.mesh = Trinkets.build_mesh(tiles[k], terrain, origin)
+		mi.material_override = ruin_material
+		mi.visibility_range_end = TRINKET_RANGE
+		mi.visibility_range_end_margin = 40.0
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		add_child(mi)
+
+## T426 Etappe 3: Pfade als Baender auf dem Boden, je 200-m-Kachel ein Netz, nur in der Naehe gezeichnet. Kein Koerper (man laeuft auf dem Gelaende).
+const PATH_RANGE := 320.0
+
+func _build_paths() -> void:
+	if ruins == null or ruins.paths.is_empty():
+		return
+	var tiles := {}   # Vector2i -> Array[PackedVector2Array]
+	for path: Dictionary in ruins.paths:
+		var pts: PackedVector2Array = path["points"]
+		var chunk := PackedVector2Array([pts[0]])
+		var k := Vector2i(floori(pts[0].x / Trinkets.CELL), floori(pts[0].y / Trinkets.CELL))
+		for i in range(1, pts.size()):
+			var kn := Vector2i(floori(pts[i].x / Trinkets.CELL), floori(pts[i].y / Trinkets.CELL))
+			chunk.append(pts[i])   # der erste Punkt der naechsten Kachel schliesst die Luecke
+			if kn != k or i == pts.size() - 1:
+				if not tiles.has(k):
+					tiles[k] = []
+				(tiles[k] as Array).append(chunk)
+				chunk = PackedVector2Array([pts[i]])
+				k = kn
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX   # billig: das Band liegt flach auf dem Boden und fuellt aus der Naehe viel Bild
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m.roughness = 1.0
+	for k: Vector2i in tiles:
+		var mi := MeshInstance3D.new()
+		mi.name = "Pfad_%d_%d" % [k.x, k.y]
+		var origin := Vector3((float(k.x) + 0.5) * Trinkets.CELL, 0.0, (float(k.y) + 0.5) * Trinkets.CELL)
+		mi.position = origin
+		mi.mesh = Paths.build_mesh(tiles[k], terrain, origin)
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = PATH_RANGE
+		mi.visibility_range_end_margin = 40.0
+		add_child(mi)
+
+func trinket_available(id: StringName) -> bool:
+	return not (objects.get_obj(StringName("place:%s:%s" % [segment, id])).get("state", {}) as Dictionary).get("got", false) if objects != null else true
+
+## Naechstes Kleinkram-Stueck mit Fund in Reichweite nehmen (einmal). Gibt die ID oder &"".
+func try_take_trinket(p: Vector3) -> StringName:
+	var best: Dictionary = {}
+	var best_d := LOOT_REACH * LOOT_REACH
+	for s: Dictionary in _trinket_goods:
+		var r: Vector3 = s["pos"]
+		var dh := Vector2(r.x - p.x, r.z - p.z).length_squared()
+		if dh <= best_d and absf(r.y - p.y) <= 3.0 and trinket_available(s["id"]):
+			best_d = dh
+			best = s
+	if best.is_empty():
+		return &""
+	objects.set_state(StringName("place:%s:%s" % [segment, best["id"]]), {"got": true}, &"client")
+	goods_taken.emit(best["id"], best["goods"], best["pos"] + Vector3(0, 0.3, 0))
+	return best["id"]
+
+## T426 Etappe 2 (Welten mit gen.world2): Landmarken aus der Ferne. Bewohnte Huetten (Fischer, Einsiedler) und Signalfeuer tragen eine Rauchsaeule,
+## der Aussichtsturm einen Mast mit rotem Banner. Kinder des Ortsnetzes: sie verschwinden mit ihm (Segmentwechsel, yield_to). Kein Licht, keine Kollision.
+const BEACON_SMOKE: Array[StringName] = [&"fisher", &"hermit", &"signal"]
+const BANNER_MAST := 9.0
+const BANNER := Vector2(3.6, 2.4)
+var weather: Weather:   ## setzt die Welt (Wind und Tageshelligkeit fuer den Rauch)
+	set(v):
+		weather = v
+		for c in find_children("Rauchsaeule", "Node3D", true, false):
+			(c as SmokePlume).weather = v
+
+func _make_beacon(node: Node3D, s: Dictionary) -> void:
+	if terrain.config.world2 <= 0:
+		return
+	var kind: StringName = s.get("kind", &"")
+	var base: Vector3 = s["pos"]
+	var top := base.y
+	for w: Dictionary in s.get("walls", []):
+		top = maxf(top, (w["c"] as Vector3).y + (w["s"] as Vector3).y * 0.5)
+	if kind in BEACON_SMOKE:
+		var sp := SmokePlume.beacon()
+		sp.weather = weather
+		var foot := Vector3(base.x, top, base.z)
+		if kind == &"signal":
+			foot = s["fire"]
+		elif kind == &"hermit":   # Rauchschlot hinten
+			foot = Vector3(base.x, top, base.z - 2.3)
+		sp.position = foot - base
+		node.add_child(sp)
+	elif kind == &"tower":
+		var mast := _box_node("Mast", Vector3(0.3, BANNER_MAST, 0.3), Color(0.25, 0.16, 0.09))
+		mast.position = Vector3(0, top - base.y + BANNER_MAST * 0.5, 0)
+		node.add_child(mast)
+		for k in 2:   # zwei gekreuzte Tuecher: aus jeder Richtung zu sehen
+			var cloth := _box_node("Banner%d" % k, Vector3(BANNER.x, BANNER.y, 0.08), Color(0.85, 0.08, 0.05))
+			cloth.position = Vector3(0, top - base.y + BANNER_MAST - BANNER.y * 0.5, 0)
+			cloth.rotation.y = float(k) * PI * 0.5
+			node.add_child(cloth)
+
+static func _box_node(node_name: String, size: Vector3, col: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 0.9
+	mi.material_override = m
+	return mi
 
 ## T403: Vorratskorb / Kiste an der Fundstelle (kleiner brauner Kasten mit hellem Deckel), verschwindet, solange nichts zu holen ist.
 func _make_goods_node(s: Dictionary) -> void:
@@ -422,6 +563,11 @@ func offers() -> Array:
 		if absf(r.y - player.global_position.y) > 3.0:
 			continue
 		out.append({"text": "Vorraete nehmen", "key": &"e", "pos": r, "reach": LOOT_REACH, "target": "goods" + str(s["id"]), "act": func(): try_take_goods(Vector3(r.x, player.global_position.y, r.z))})
+	for s: Dictionary in _trinket_goods:   # T426: Kleinkram mit Fund
+		var r: Vector3 = s["pos"]
+		if absf(r.y - player.global_position.y) > 3.0 or not trinket_available(s["id"]):
+			continue
+		out.append({"text": TRINKET_TEXT[s["kind"]], "key": &"e", "pos": r + Vector3(0, 0.3, 0), "reach": LOOT_REACH, "target": "trinket" + str(s["id"]), "act": func(): try_take_trinket(Vector3(r.x, player.global_position.y, r.z))})
 	return out
 
 ## Naechste unentdeckte Ruine MIT noch nicht eingesammeltem Fundstueck: {id, dist, dir (Text), pos} oder leer. Norden = -Z, Osten = +X.

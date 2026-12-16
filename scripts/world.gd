@@ -186,10 +186,12 @@ func _build_segment(cfg: WorldConfig) -> void:
 	vegetation = Vegetation.new()
 	vegetation.name = "Vegetation"
 	vegetation.avoid = ruins.avoid_zones()
+	vegetation.path_cells = Paths.clear_cells(ruins.paths)   # T426
 	add_child(vegetation)
 	flowers = Flowers.new()
 	flowers.name = "Flowers"
 	flowers.avoid = ruins.avoid_zones()
+	flowers.path_cells = vegetation.path_cells
 	add_child(flowers)
 	if config.size_m >= Vegetation.TILE_MIN_WORLD or OS.get_cmdline_user_args().has("--veg-tiles"):
 		# T93: Vegetation und Blumen kachelweise nach Spielerposition (Laden/Entladen); Kacheln um den Spieler entstehen beim Spawn
@@ -598,9 +600,11 @@ func segment_prebuild_job(cfg: WorldConfig, seg_key := "0_0") -> Dictionary:
 	var veg := Vegetation.new()
 	veg.name = "Vegetation"
 	veg.avoid = ru.avoid_zones()
+	veg.path_cells = Paths.clear_cells(ru.paths)   # T426
 	var fl := Flowers.new()
 	fl.name = "Flowers"
 	fl.avoid = ru.avoid_zones()
+	fl.path_cells = veg.path_cells
 	if cfg.size_m >= Vegetation.TILE_MIN_WORLD or OS.get_cmdline_user_args().has("--veg-tiles"):
 		fl.build_tiled(f)
 		veg.build_tiled(f, fl)
@@ -1777,6 +1781,7 @@ func _hub_connect(host: String, port: int, who: String, welt: String, pw: String
 	config.peak_round = Savegame.gen_peak_round(hd)
 	config.islands = Savegame.gen_islands(hd)   # T300
 	config.rivers = Savegame.gen_rivers(hd)   # T380
+	config.world2 = Savegame.gen_world2(hd)   # T426
 	pending_save = {}
 	var loc := Savegame.read(WorldJoin.cache_path("%s:%d" % [host, port], welt))
 	if loc["ok"] and int(loc["data"]["seed"]) == config.world_seed:
@@ -2676,6 +2681,7 @@ func _adopt_save(d: Dictionary) -> void:
 	config.peak_round = Savegame.gen_peak_round(pending_save)   # T103: ebenso die Gipfelform
 	config.islands = Savegame.gen_islands(pending_save)   # T300: alte Welten bleiben ueberall Heimat-Typ
 	config.rivers = Savegame.gen_rivers(pending_save)   # T380: alte Welten bekommen keine Flussrinnen
+	config.world2 = Savegame.gen_world2(pending_save)   # T426: alte Welten bekommen keinen Kleinkram
 
 var _menu_msg := ""
 
@@ -3151,6 +3157,8 @@ func _build_time_of_day() -> void:
 	weather.setup(config.world_seed, time_of_day, env, terrain.terrain_material, vegetation.grass_material, flowers, vegetation.tree_material)
 	weather.cover_ruins = ruins
 	weather.terrain = terrain   # T389
+	if pois != null:
+		pois.weather = weather   # T426: Rauchsaeulen ziehen mit dem Wind
 
 func _build_camera() -> void:
 	camera = Camera3D.new()

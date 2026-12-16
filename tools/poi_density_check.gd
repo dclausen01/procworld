@@ -93,7 +93,8 @@ func data_part() -> void:
 			typed[preset] = n_typed
 			print("INFO %s: Land %.2f km2, %d Punkte %s, davon neu %d, Erzeugung %d ms" % [tag, km2, all.size(), str(count), all.filter(is_new).size(), ms])
 			var want_ruin := clampi(int(km2 / 0.8), 1, 16)
-			var want_type := clampi(int(km2 / 1.2), 1, 12)
+			var rc: Dictionary = (load("res://scripts/ruins.gd") as GDScript).get_script_constant_map()   # T426: Formel aus den Konstanten der Erzeugung (Welt-Fassung 2: dichter)
+			var want_type := clampi(int(km2 / float(rc.get("POI_KM2_W2", rc["POI_KM2"]))), 1, int(rc.get("POI_MAX_W2", rc["POI_MAX"])))
 			var bad := []
 			for k in TYPES:
 				if int(count.get(k, 0)) != want_type:

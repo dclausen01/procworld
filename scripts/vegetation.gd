@@ -88,8 +88,11 @@ var _tree_radius := PackedFloat32Array()
 ## Sperrzonen (x = Mitte x, y = Radius, z = Mitte z): dort entstehen keine Baeume, Felsen, Buesche und kein Gras (z. B. Ruinen, T33).
 ## Muss vor build() gesetzt werden. Die Zufallszahlen eines Kandidaten werden vorher gezogen: ausserhalb der Zonen bleibt alles wie ohne Zonen.
 var avoid: Array[Vector3] = []
+var path_cells := {}   ## T426: Zellen der Pfade (Paths.clear_cells): dort waechst nichts; vor build() setzen
 
 func _avoided(x: float, z: float) -> bool:
+	if not path_cells.is_empty() and path_cells.has(Vector2i(floori(x / Paths.CLEAR_CELL), floori(z / Paths.CLEAR_CELL))):
+		return true
 	for a in avoid:
 		if (x - a.x) * (x - a.x) + (z - a.z) * (z - a.z) < a.y * a.y:
 			return true

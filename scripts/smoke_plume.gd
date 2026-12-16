@@ -99,6 +99,29 @@ static func chimney() -> SmokePlume:
 	sp.color = Color(0.40, 0.40, 0.41)   # dunkelgrau wie der alte Kaminrauch: hellgrau verschwindet vor dem Taghimmel
 	return sp
 
+## T426 Etappe 2: Rauchsaeule als Landmarke (bewohnte Huette, Signalfeuer): hoch genug, um ueber den Wald zu ragen, sichtbar bis 900 m.
+## Fuss = Kaminoeffnung bzw. Feuerschale (`roof` = 0).
+static func beacon() -> SmokePlume:
+	var sp := SmokePlume.new()
+	sp.name = "Rauchsaeule"
+	sp.columns = 1
+	sp.puffs = 20
+	sp.height = 24.0
+	sp.roof = 0.0
+	sp.rise_s = 16.0
+	sp.drift_min = 1.0
+	sp.drift_wind = 5.0
+	sp.vis_end = 900.0
+	sp.fade_from = 750.0
+	sp.size0 = 1.8
+	sp.size_grow = 4.2
+	sp.spread0 = 0.0
+	sp.spread_grow = 0.0
+	sp.alpha_max = 0.8
+	sp.far_alpha = 0.8
+	sp.color = Color(0.52, 0.51, 0.52)   # Mittelgrau: hebt sich vom Himmel wie vom gruenen Hang ab (dunkel und hell verschwinden je vor einem)
+	return sp
+
 var _mat: ShaderMaterial
 
 func _ready() -> void:

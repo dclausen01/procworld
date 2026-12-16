@@ -23,6 +23,7 @@ const PALETTE: Array[Color] = [Color(0.96, 0.96, 0.92), Color(1.0, 0.84, 0.18), 
 var terrain: HeightField
 ## Sperrzonen wie bei Vegetation.avoid (x = Mitte x, y = Radius, z = Mitte z); vor build() setzen.
 var avoid: Array[Vector3] = []
+var path_cells := {}   ## T426: wie Vegetation.path_cells
 var xf: Array[Transform3D] = []
 var color_idx := PackedInt32Array()
 ## Rasterpunkte, die alle Standortfilter bestanden haben (vor dem Fleckenfilter): Bezug fuer die Dichte.
@@ -141,6 +142,8 @@ func hidden_count() -> int:
 	return _hidden.size()
 
 func _avoided(x: float, z: float) -> bool:
+	if not path_cells.is_empty() and path_cells.has(Vector2i(floori(x / Paths.CLEAR_CELL), floori(z / Paths.CLEAR_CELL))):
+		return true
 	for a in avoid:
 		if (x - a.x) * (x - a.x) + (z - a.z) * (z - a.z) < a.y * a.y:
 			return true
