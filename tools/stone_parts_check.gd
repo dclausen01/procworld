@@ -200,30 +200,51 @@ func _initialize() -> void:
 	check("Steinpfeiler traegt die gestapelte Wand (Stuetzpruefung); Gegenprobe ohne Pfeiler nicht", p1 > 0 and p2 > 0 and lin["supported"] and not flo["supported"], "")
 	all = b.pieces.filter(func(q): return q["uid"] != 301)
 	b.restore(all, b._next_uid)
-	# --- Steinstufe: auf ebenem Grund, der Spieler steigt 0,25 m hoch und wieder herunter
+	# --- Steinstufe: auf ebenem Grund, der Spieler steigt 0,25 m hoch, bleibt oben stehen und geht wieder herunter (beide Richtungen)
+	# T459: Der Platz war nicht eben (Anlauf hoeher als die Stufe, dahinter 0,2 m tiefer); der "groesste Abstand zum Boden" mass den Fall hinter der
+	# Stufe. Jetzt wird der Grund unter der Stufe eingeebnet.
 	var sx := x0 + 12.0
 	var sz := z0 + 9.0
-	var st: int = b.place(&"stonestep", Vector3(sx, f.height_at(sx, sz) + 0.3, sz), 0)
+	var flat := f.height_at(sx, sz)
+	var n := f.config.resolution
+	for j in n:
+		for i in n:
+			if absf((i - n * 0.5) * f.cell - sx) < 6.0 and absf((j - n * 0.5) * f.cell - sz) < 9.0:
+				f.heights[j * n + i] = flat
+	var st: int = b.place(&"stonestep", Vector3(sx, flat + 0.3, sz), 0)
 	var stp := b.piece_by_uid(st)
 	var pl: PlayerController = w.player
-	pl.position = Vector3(sx, f.height_at(sx, sz - 2.0), sz - 2.0)
-	pl.velocity = Vector3.ZERO
-	pl.yaw = PI
-	pl.rotation.y = PI
-	var rise := -1e9
-	var max_air := 0.0
-	var passed := false
-	for s in 150:
-		pl.step(1.0 / 60.0, Vector2(0, 1), false, false)
-		var gnd := maxf(f.height_at(pl.position.x, pl.position.z), b.surface_at(pl.position.x, pl.position.z, pl.position.y + 0.6))
-		max_air = maxf(max_air, pl.position.y - gnd)
-		if absf(pl.position.z - sz) < 0.3:
-			rise = maxf(rise, pl.position.y - f.height_at(sx, sz))   # gegen das Gelaende in der Stufenmitte (darauf steht die Stufe)
-		if pl.position.z > sz + 1.2:
-			passed = true
-	var step_h: float = stp["pos"].y + 0.25 - f.height_at(sx, sz) if not stp.is_empty() else -1.0
-	print("METRIC steinstufe: uid %d, Oberkante %.2f m ueber dem Gelaende (Stufenmitte); Spieler auf der Stufe %.3f m ueber dem Gelaende, groesster Abstand zum Boden %.3f m (kein Schweben), drueber hinweg %s" % [st, step_h, rise, max_air, str(passed)])
-	check("Steinstufe: Spieler steigt 0,25 m hoch, schwebt nicht, geht darueber hinweg", st > 0 and absf(rise - step_h) < 0.02 and absf(step_h - 0.25) < 0.06 and max_air < 0.02 and passed, "%.3f m" % rise)
+	var step_h: float = stp["pos"].y + 0.25 - flat if not stp.is_empty() else -1.0
+	var bumpy := 0.0
+	for k in range(-40, 41):
+		bumpy = maxf(bumpy, absf(f.height_at(sx, sz + k * 0.1) - flat))
+	check("Steinstufe: Probeplatz eben (4 m davor und dahinter), Oberkante 0,25 m ueber dem Grund", bumpy < 0.01 and absf(step_h - 0.25) < 0.01, "uneben %.3f m, Oberkante %.3f m" % [bumpy, step_h])
+	for dir in [[1.0, PI, "von Sueden"], [-1.0, 0.0, "von Norden"]]:
+		var s: float = dir[0]
+		pl.position = Vector3(sx, flat, sz - 2.0 * s)
+		pl.velocity = Vector3.ZERO
+		pl.yaw = dir[1]
+		pl.rotation.y = dir[1]
+		var start := pl.position.y - flat
+		var i := 0
+		while i < 120 and (pl.position.z - sz) * s < 0.0:   # mit W bis zur Stufenmitte
+			pl.step(1.0 / 60.0, Vector2(0, 1), false, false)
+			i += 1
+		var lo := 1e9
+		var hi := -1e9
+		for k in 60:   # 1 s ohne Taste oben stehen
+			pl.step(1.0 / 60.0, Vector2.ZERO, false, false)
+			if k >= 20:
+				lo = minf(lo, pl.position.y - flat)
+				hi = maxf(hi, pl.position.y - flat)
+		var rest_dz := absf(pl.position.z - sz)
+		for k in 40:   # weiter und hinunter (rund 3 m, im eingeebneten Bereich)
+			pl.step(1.0 / 60.0, Vector2(0, 1), false, false)
+		var beyond := (pl.position.z - sz) * s
+		var down := pl.position.y - flat
+		print("METRIC steinstufe %s: Start %.3f m, oben %.3f..%.3f m (%.2f m neben der Mitte), danach %.2f m hinter der Mitte auf %.3f m" % [dir[2], start, lo, hi, rest_dz, beyond, down])
+		check("Steinstufe %s: Spieler steigt 0,25 m hoch und steht oben (schwebt nicht)" % dir[2], st > 0 and absf(start) < 0.01 and rest_dz < 0.5 and absf(lo - step_h) < 0.02 and absf(hi - step_h) < 0.02, "%.3f..%.3f m" % [lo, hi])
+		check("Steinstufe %s: geht darueber hinweg und steht wieder auf dem Grund" % dir[2], beyond > 1.2 and absf(down) < 0.02, "%.2f m weiter, %.3f m" % [beyond, down])
 	# --- Bildzeit mit/ohne Steinbau (Renderzeit des Viewports, abwechselnde Bloecke)
 	var cam := Camera3D.new()
 	w.add_child(cam)
