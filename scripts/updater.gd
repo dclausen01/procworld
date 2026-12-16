@@ -131,6 +131,7 @@ static func protocol_hint(reason: String) -> String:
 
 func _ready() -> void:
 	name = "Updater"
+	process_mode = Node.PROCESS_MODE_ALWAYS   # T455: auch im Pausenmenue ticken - 2-s-Grenze, Download-Fortschritt, curl
 	add_to_group("pw_updater")
 	if auto_enabled():
 		check()
