@@ -147,6 +147,7 @@ func check() -> void:
 		return
 	var url := base_url()
 	if not url_ok(url, url):
+		log_line("check", "Adresse nicht erlaubt: %s" % url)
 		_st("offline", "keine Update-Pruefung moeglich")
 		return
 	_http = HTTPRequest.new()
@@ -172,12 +173,14 @@ func _on_checked(result: int, code: int, _h: PackedStringArray, body: PackedByte
 		return
 	info = parse(body.get_string_from_utf8())
 	if info.is_empty():
+		log_line("check", "latest.json unlesbar")
 		_st("offline", "keine Update-Pruefung moeglich")
 		return
 	if not is_newer(info):
 		_st("current", "Aktuell (Build %d)" % build())
 		return
 	if file_for(info).is_empty():
+		log_line("check", "Build %d ohne Datei fuer diese Plattform" % int(info["build"]))
 		_st("current", "Update %d hat keine Datei fuer diese Plattform" % int(info["build"]))
 		return
 	var extra := " - Koop danach nur mit Hub ab Protokoll %d" % int(info["min_protocol"]) if int(info["min_protocol"]) > proto() else ""
@@ -344,16 +347,19 @@ func download() -> void:
 	var f := file_for(info)
 	var url := str(f["url"])
 	if not url_ok(url):
+		log_line("download result", "abgelehnt, fremde Adresse: %s" % url)
 		_st("error", "Download abgelehnt: Adresse nicht vom eigenen Repo")
 		return
 	var why := writable_problem(DIR)
 	if why != "":
+		log_line("download result", "Ziel nicht beschreibbar: %s" % why)
 		_st("error", "Ziel nicht beschreibbar: %s" % why)
 		return
 	if platform_key() != "mac":   # Windows/Linux legen das Ergebnis neben das Programm: lieber gleich melden als nach dem Download
 		var tdir := target_path().get_base_dir()
 		why = writable_problem(tdir)
 		if why != "":
+			log_line("download result", "Ziel nicht beschreibbar: %s" % why)
 			_st("error", "Ziel nicht beschreibbar: %s" % why)
 			return
 	_dl_path = DIR.path_join(url.get_file()) + ".part"
@@ -408,6 +414,7 @@ func _process(_d: float) -> void:
 		_http.cancel_request()
 		_http.queue_free()
 		_http = null
+		log_line("check", "Abbruch: nach %d s keine Antwort" % int(TIMEOUT_S))   # T462
 		_st("offline", "keine Update-Pruefung moeglich")
 		return
 	if state == "downloading" and _curl_pid > 0:   # T453: curl-Weg, Fortschritt aus der Dateigroesse
@@ -523,29 +530,40 @@ static func mac_app() -> String:
 	var i := t.find(".app/")
 	return t.substr(0, i + 4) if i > 0 else ""
 
+## T462: macOS startet eine noch nicht verschobene, heruntergeladene App aus einem gesperrten Schattenordner (App Translocation).
+## Dort laesst sich nichts ersetzen; das Skript wuerde erst nach dem Beenden scheitern.
+static func translocated(app: String) -> bool:
+	return app.contains("/AppTranslocation/")
+
 ## Skript aus der Paket-ZIP neben die ZIP legen (ausfuehrbar). Pfad oder "" (nicht im Paket / nicht schreibbar).
 static func extract_mac_script(zip_path: String) -> String:
 	var z := ZIPReader.new()
 	if z.open(zip_path) != OK:
+		log_line("replace", "Skript: ZIP nicht lesbar: %s" % zip_path)
 		return ""
 	var data := PackedByteArray()
 	if z.get_files().has(MAC_SCRIPT):
 		data = z.read_file(MAC_SCRIPT)
 	z.close()
 	if data.is_empty():
+		log_line("replace", "Skript: %s fehlt im Paket" % MAC_SCRIPT)
 		return ""
 	var out := zip_path.get_base_dir().path_join(MAC_SCRIPT)
 	var f := FileAccess.open(out, FileAccess.WRITE)
 	if f == null:
+		log_line("replace", "Skript: nicht schreibbar: %s" % out)
 		return ""
 	f.store_buffer(data)
 	f.close()
-	OS.execute("chmod", ["755", out])
+	var rc := OS.execute("chmod", ["755", out])
+	if rc != 0:
+		log_line("replace", "Skript: chmod Code %d (%s)" % [rc, out])
+		return ""
 	return out
 
 ## Kann der Knopf "Beenden und ersetzen" etwas tun? (Mac, Paket geladen, Skript ausgepackt, Ziel ist eine .app)
 func prepare_ready() -> bool:
-	return mac_script != "" and mac_zip != "" and mac_app() != ""
+	return mac_script != "" and mac_zip != "" and mac_app() != "" and not translocated(mac_app())
 
 ## Auftrag fuer das Skript schreiben (zip, sha256, app, pid) und den Pfad des Skripts liefern; "" = nicht moeglich.
 func prepare_replace() -> String:
@@ -553,6 +571,7 @@ func prepare_replace() -> String:
 		return ""
 	var f := FileAccess.open(mac_script.get_base_dir().path_join("ProcWorld-Update.conf"), FileAccess.WRITE)
 	if f == null:
+		log_line("replace", "Auftrag nicht schreibbar in %s" % mac_script.get_base_dir())
 		return ""
 	f.store_string("zip=%s\nsha256=%s\napp=%s\npid=%d\n" % [mac_zip, mac_sha, mac_app(), OS.get_process_id()])
 	f.close()
@@ -564,8 +583,12 @@ func replace_and_quit() -> bool:
 		return false
 	var sc := prepare_replace()
 	if sc == "":
+		log_line("replace", "nicht moeglich: Skript '%s', Paket '%s', App '%s'" % [mac_script, mac_zip, mac_app()])
+		_st("error", "Ersetzen nicht moeglich - bitte von Hand entpacken und ersetzen: %s" % mac_zip)
 		return false
-	if OS.shell_open(sc) != OK:
+	var rc := OS.shell_open(sc)
+	log_line("replace", "Skript gestartet: shell_open = %d, App %s" % [rc, mac_app()])
+	if rc != OK:
 		_st("error", "Skript konnte nicht gestartet werden - bitte von Hand entpacken und ersetzen: %s" % mac_zip)
 		return false
 	get_tree().quit()
@@ -579,10 +602,20 @@ func _install(f: Dictionary, have: String) -> void:
 	if platform_key() == "mac":
 		if FileAccess.file_exists(done):
 			DirAccess.remove_absolute(done)
-		DirAccess.rename_absolute(part, done)
+		var mv := DirAccess.rename_absolute(part, done)
+		if mv != OK:
+			log_line("download result", "Umbenennen fehlgeschlagen (%d): %s" % [mv, done])
+			_remove_new()
+			_st("error", "Geladene Datei laesst sich nicht ablegen: %s" % done)
+			return
 		mac_zip = done
 		mac_sha = have
 		mac_script = extract_mac_script(done)   # T430: ProcWorld-Update.command aus dem geladenen (geprueften) Paket
+		log_line("replace", "bereit: Paket %s, Skript %s, App '%s'" % [done, "ja" if mac_script != "" else "nein", mac_app()])
+		if translocated(mac_app()):
+			log_line("replace", "App laeuft aus dem gesperrten Ordner (AppTranslocation): kein Ersetzen")
+			_st("ready", "Update geladen - macOS startet ProcWorld aus einem gesperrten Ordner. Spiel beenden, App nach Programme ziehen, neu starten und noch einmal laden.")
+			return
 		_st("ready", ready_text(platform_key(), done, mac_script != "" and mac_app() != ""))
 		return
 	var dir := target_path().get_base_dir()
