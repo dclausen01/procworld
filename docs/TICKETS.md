@@ -29749,3 +29749,41 @@ bestehende Trefferpruefungen (Reichweite, Blickkegel, Pony-Zutraulichkeit) unver
 **Tabus:** Reichweite, Blickkegel, Schaden, Hieb-Tempo und -Optik nicht aendern; Glasscheiben
 bleiben unzerstoerlich (kein Bauwerk-Schaden); keine Aenderung am Hub-Protokoll; Ernten
 (`gathering.strike_harvest`) bleibt wie es ist.
+
+## T458 — Gatter in den Zaun (16.12.2026, Idee von Dennis)
+
+Dennis (16.12.2026): "**Ach ja, es gibt noch kein 'Gatter', nur den Zaun. Das waere ja sonst
+hilfreich.**"
+
+**Ziel:** Das Gehege (T419: Zaeune im 0,5-m-Raster) bekommt eine **Tuer**: ein Gatter, das man mit
+E auf- und zuschaltet - geschlossen schliesst es das Gehege wie ein Zaunstueck, offen laesst es
+Menschen und Tiere durch.
+
+**Randbedingungen:**
+- **Baubares Teil** "Gatter" (`gate`), Werkbank, gleiche Optik-Sprache wie der Zaun (Holzlatten,
+  Pfosten; 2 m lang, 1,1 m hoch, 0,5-m-Raster), Kosten hoeher als der Zaun (Riegel + Angeln):
+  Holz 2, Eisen 1. Setzt sich frei wie der Zaun (`place: free`); **ueber einem Zaun-Standplatz
+  oder in eine Zaun-Luecke** gesetzt. Eine Luecke im Zaun entsteht dabei auch weiterhin ohne
+  Gatter (T419 bleibt: "eine Luecke bleibt als Tor" - aber ein Gatter ist der schoenere Weg).
+- **E schaltet um** (wie Tuer, Reichweite wie Tueren): geschlossen blockiert es Spieler und
+  Tiere (Gehege dicht), offen ist der Weg frei (Gatter schwenkt zur Seite, sichtbar; kein
+  Kollisionskoerper im offenen Zustand). Zustand wird **gespeichert** (wie Tueren), nach Neuladen
+  wie zuvor. Koop: Mitspieler sehen das offene/geschlossene Gatter (wie Tueren).
+- **Gehege-Regel (Pens, T419):** Ein geschlossenes Gatter zaehlt als Zaunwand fuer die
+  Gehege-Erkennung (Tierzucht, Futtertrog, "im Gehege"); ein offenes Gatter zaehlt **nicht** als
+  Wand - Tiere koennen dann ausbrechen wie durch eine Luecke.
+- **Kein Zaubersprung:** Gatter ist kein Wandsatz (place wall), ersetzt keine Wand, keine Tuere;
+  steht nur auf Boden.
+
+**Abnahme:** Neue Pruefung `tools/gate_check.sh/.gd` (Eingabeebene, echte Stellung):
+(1) Gatter gebaut (Rezept vorhanden, Kosten, Werkbank), Ansicht wie Zaun (Pixel nachweisbar);
+(2) geschlossen: Spieler laeuft nicht hindurch (wie Zaun), Tier im Gehege bleibt drin
+  (Gehege zaehlt mit Gatter als geschlossen); (3) E davor: Gatter offen, Spieler kann
+  durchlaufen, Tier kann hinaus (Gehege offen), Pixelunterschied Fluegel >= 200;
+  (4) E erneut: zu, wieder dicht; (5) Speichern/Neuladen: Zustand erhalten; alter Spielstand
+  ohne Gatter-Feld laedt; (6) Koop mit Attrappe: zweiter Client sieht offen/zu;
+  (7) Gegenprobe am Stand 2987 (ohne Gatter): Rezept fehlt / Pruefung rot.
+  `tools/test.sh` gruen, Zucht-/Gehege-Pruefungen gruen.
+
+**Offene kleine Frage an Dennis (spaeter):** Gatter auch fuer den Steinturm oder nur Holz?
+(Vorschlag: nur Holz, passend zum Zaun.)
