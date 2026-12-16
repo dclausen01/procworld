@@ -495,43 +495,65 @@ func part_pixels() -> void:
 	check("T306 Pixel: Vulkan glimmt (Rot ueber Gruen/Blau)", vul.r > vul.g + 0.05 and vul.r > vul.b + 0.05, "rgb(%d,%d,%d)" % [int(vul.r * 255), int(vul.g * 255), int(vul.b * 255)])
 	img.save_png(ProjectSettings.globalize_path("res://renders/128_praegung.png"))
 	print("INFO Render renders/128_praegung.png (Nachtkreatur B: %s von links)" % ", ".join(ORDER))
-	# Nebel im Bild: eine Moor-Nachtkreatur nachts 10 m bzw. 7 m vor dem Spieler; Koerperpixel = Pixel, die sich gegen das Bild ohne Kreatur aendern.
+	# Nebel im Bild: eine Moor-Nachtkreatur nachts 7, 10 und 15 m vor dem Spieler; Koerperpixel = Pixel im GANZEN Bild, die sich gegen das Bild ohne Kreatur aendern.
+	# T454: Die Welt steht dabei still. Vorher liefen die Huehner zwischen Basis- und Messbild weiter und zaehlten als "Koerper" (496 bis 1166 Pixel auf 10 m).
 	cv.visible = false
 	if w.water != null:
 		w.water.visible = false   # das Meer glitzert am Horizont (Pixelvergleich Bild gegen Bild)
-	for n in 4:
-		await RenderingServer.frame_post_draw
-	var base: Image = root.get_viewport().get_texture().get_image()
+	for animals in [w.wildlife, w.livestock]:
+		if animals != null:
+			animals.visible = false   # Tiere koennten die Kreatur auch verdecken (dann waere 0 Pixel wertlos)
+	w.process_mode = Node.PROCESS_MODE_DISABLED
+	Engine.time_scale = 0.0   # Wind, Wolken, Rauch
+	var base: Image = await still()
+	var noise := changed(base, await still(12))
+	print("METRIC nebel messruhe: %d Pixel ohne Kreatur" % noise)
+	check("T454 Nebel-Messung ruhig: ohne Kreatur 0 Pixel Unterschied", noise == 0, "%d" % noise)
 	cv.visible = true
 	var pp: Vector3 = w.player.global_position
 	var px := {}
-	for dd in [10.0, 7.0]:
+	var frei := {}
+	for dd in [7.0, 10.0, 15.0]:
 		var z: float = pp.z - dd
 		var p := Vector3(pp.x, f.height_at(pp.x, z), z)
-		cv.list.clear()
-		cv.list.append({"kind": &"", "var": 1, "isle": &"moor", "pos": p, "home": p, "yaw": PI * 0.5, "state": &"rest", "atk": &"", "at": 0.0, "flash": 0.0, "hp": 1.0})
-		cv.night = 1.0
-		cv._ppos = pp
-		cv._rebuild()
-		cv._sync()
-		for n in 4:
-			await RenderingServer.frame_post_draw
-		var im: Image = root.get_viewport().get_texture().get_image()
-		var c2 := cam.unproject_position(p + Vector3(0, 0.95, 0))
-		var cnt := 0
-		for dy in range(-90, 91):
-			for dx in range(-60, 61):
-				var q := Vector2i(c2) + Vector2i(dx, dy)
-				if q.x < 0 or q.y < 0 or q.x >= im.get_width() or q.y >= im.get_height():
-					continue
-				var a := im.get_pixelv(q)
-				var b := base.get_pixelv(q)
-				if absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > 0.15:
-					cnt += 1
-		px[dd] = cnt
-	print("METRIC nebel pixel: 10 m %d Koerperpixel, 7 m %d" % [px[10.0], px[7.0]])
+		for isle in [&"moor", &"heimat"]:   # heimat = Sichtkontrolle ohne Nebel an derselben Stelle
+			cv.list.clear()
+			cv.list.append({"kind": &"", "var": 1, "isle": isle, "pos": p, "home": p, "yaw": PI * 0.5, "state": &"rest", "atk": &"", "at": 0.0, "flash": 0.0, "hp": 1.0})
+			cv.night = 1.0
+			cv._ppos = pp
+			cv._rebuild()
+			cv._sync()
+			if dd > 8.0:
+				cv._update_bars(pp)   # wie im Spiel: auch die Lebensanzeige darf die verborgene Kreatur nicht verraten
+			var n := changed(base, await still())
+			if isle == &"moor":
+				px[dd] = n
+			else:
+				frei[dd] = n
+	Engine.time_scale = 1.0
+	w.process_mode = Node.PROCESS_MODE_INHERIT
+	print("METRIC nebel pixel: 7 m %d, 10 m %d, 15 m %d Koerperpixel; ohne Nebel %d / %d / %d" % [px[7.0], px[10.0], px[15.0], frei[7.0], frei[10.0], frei[15.0]])
 	check("T306 Nebel im Bild: aus 10 m 0 Koerperpixel", px[10.0] == 0, "%d" % px[10.0])
-	check("T306 Nebel im Bild: aus 7 m sichtbar (> 0)", px[7.0] > 0, "%d" % px[7.0])
+	check("T306 Nebel im Bild: aus 7 m sichtbar (>= 200 Pixel)", px[7.0] >= 200, "%d" % px[7.0])
+	check("T454 Nebel im Bild: aus 15 m 0 Koerperpixel", px[15.0] == 0, "%d" % px[15.0])
+	check("T454 Sichtlinie frei: ohne Nebel aus 10 und 15 m >= 200 Pixel", frei[10.0] >= 200 and frei[15.0] >= 200, "%d / %d" % [frei[10.0], frei[15.0]])
+
+## Bild nach n gezeichneten Frames.
+func still(n := 4) -> Image:
+	for i in n:
+		await RenderingServer.frame_post_draw
+	return root.get_viewport().get_texture().get_image()
+
+## Pixel, die sich zwischen zwei Bildern deutlich unterscheiden.
+func changed(a: Image, b: Image) -> int:
+	var cnt := 0
+	for y in a.get_height():
+		for x in a.get_width():
+			var p := a.get_pixel(x, y)
+			var q := b.get_pixel(x, y)
+			if absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.15:
+				cnt += 1
+	return cnt
 
 func _initialize() -> void:
 	ToolGuard.watch(self, 1500.0)
