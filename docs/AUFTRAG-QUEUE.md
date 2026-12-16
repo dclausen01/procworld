@@ -32,6 +32,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 4e | T454 | Moor-Nebel: Kreatur auf 10 m sichtbar, T306-Zeile rot | Fehler, vorbestehend |
 | 5 | T426 | Wege **sparsam**, Landmarken, Kleinkram | genehmigt, hinten |
 | 5a | T457 | Hieb trifft durch Fenster/Waende hindurch (Sichtlinie fehlt) | Fehler, Dennis 16.12. |
+| 5e | T459 | Steinstufe nicht begehbar (stone_parts_check rot, vorbestehend) | Fehler, vorbestehend |
 | 5b | T455 | Update-Suche haengt im Pausenmenue (Updater tickt nicht bei pausiertem Baum) | Fehler, gemeldet |
 | 6 | T427 | Dach-Fixing: Walmdach, L-Form → zwei Satteldächer | Optik |
 | 7 | T429 | Mühlen animiert: Flügelrad und Wasserrad drehen | Optik |

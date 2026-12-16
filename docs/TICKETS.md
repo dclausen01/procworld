@@ -29787,3 +29787,17 @@ Menschen und Tiere durch.
 
 **Offene kleine Frage an Dennis (spaeter):** Gatter auch fuer den Steinturm oder nur Holz?
 (Vorschlag: nur Holz, passend zum Zaun.)
+
+## T459 — Steinstufe: Spieler steigt nicht hinauf (stone_parts_check rot, vorbestehend) (16.12.2026)
+
+**Befund (nachgemessen):** `tools/stone_parts_check.sh` ist an **zwei** Staenden rot: mit T427 auf
+master `2988` und am Stand `2985`/`54c3d2f` (vor T427) - identische Zeile
+`CHECK Steinstufe: Spieler steigt 0,25 m hoch, schwebt nicht, geht darueber hinweg FAIL 0.250 m`.
+
+**Soll:** Die Steinstufe (0,25 m) ist begehbar wie die anderen Stufen: der Spieler kommt mit W
+hinauf, steht danach auf der Stufe (Fusshoehe 0,25 m +-, nicht schwebend) und kann weiterlaufen.
+
+**Abnahme:** `tools/stone_parts_check.sh` gruen; Gegenprobe am Stand 2987 (`54c3d2f`): rot mit
+derselben Zeile. `tools/test.sh` gruen.
+
+**Tabus:** Keine Aenderung an Schrittbarkeit anderer Teile, Sprungkraft, Gehgeschwindigkeit.
