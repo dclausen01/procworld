@@ -29624,3 +29624,22 @@ die **Groesse ist bekannt** (T445 wirkt), es kommen aber **keine Bytes** an.
 **Tabus:** Adresspruefung (`url_ok`, nur eigenes Repo) bleibt **vor** jedem Aufruf; keine Shell-Injection
 (Argumentliste, kein `sh -c` mit zusammengebautem String); kein Download ohne SHA-256-Pruefung; Windows
 und Linux behalten ihren Weg.
+
+## T454 — Moor-Nebel: Kreatur auf 10 m noch sichtbar (T306-Zeile rot, vorbestehend) (16.12.2026)
+
+**Befund (nachgemessen, vorbestehend — nicht von T448):** `tools/island_enemies_check.sh` meldet an
+**zwei** Staenden dieselbe rote Zeile:
+`CHECK T306 Nebel im Bild: aus 10 m 0 Koerperpixel FAIL` mit **530 Pixel** am Stand 2985 (`28fe7d9`,
+vor T448) und **496 Pixel** mit T448. Die Nachbarzeile ist gruen: aus 7 m **8222** Pixel sichtbar. Die
+Pruefung ist also nicht kaputt, sondern der Nebel verbirgt auf 10 m nicht (genug).
+
+**Soll:** auf der Moorinsel (T306, `MIST_R = 8.0`, "nachts erst ab 8 m sichtbar") ist eine Kreatur aus
+**10 m** unsichtbar (0 Koerperpixel, Rauschgrenze wie in der Pruefung) und aus **7 m** klar sichtbar
+(>= 200 Pixel). Der Uebergang liegt zwischen 7 und 8 m; aus 15 m ebenfalls 0 Pixel.
+
+**Abnahme:** `tools/island_enemies_check.sh` gruen (alle 55 Zeilen, keine rote Zeile mehr);
+Zusatzzeile **aus 15 m: 0 Pixel**; Gegenprobe am Stand 2985: 496-530 Pixel (rot). `tools/test.sh`
+gruen.
+
+**Tabus:** Sichtweiten der anderen Inseltypen, Gegnerzahlen und -staerken nicht aendern; keine
+Aenderung an der Nebel-Optik insgesamt (nur die Sichtbarkeitsregel / Testdeckung).

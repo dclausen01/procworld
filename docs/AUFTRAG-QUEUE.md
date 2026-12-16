@@ -29,6 +29,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 4c | T452 | **Autopilot ueber Segmentgrenzen** (Meerueberquerung) | Fehler, Dennis 15.12. |
 | 4 | T448 | **Nachbarinseln abwechslungsreich** — neue Version types2, alte Welten bleiben | neu genehmigt |
 | 4d | T453 | **Mac-Download 0 Bytes**: Protokoll + Download ueber curl | Fehler, Dennis 15.12. |
+| 4e | T454 | Moor-Nebel: Kreatur auf 10 m sichtbar, T306-Zeile rot | Fehler, vorbestehend |
 | 5 | T426 | Wege **sparsam**, Landmarken, Kleinkram | genehmigt, hinten |
 | 6 | T427 | Dach-Fixing: Walmdach, L-Form → zwei Satteldächer | Optik |
 | 7 | T429 | Mühlen animiert: Flügelrad und Wasserrad drehen | Optik |
