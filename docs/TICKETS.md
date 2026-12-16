@@ -29643,3 +29643,36 @@ gruen.
 
 **Tabus:** Sichtweiten der anderen Inseltypen, Gegnerzahlen und -staerken nicht aendern; keine
 Aenderung an der Nebel-Optik insgesamt (nur die Sichtbarkeitsregel / Testdeckung).
+
+## T455 — Update-Suche haengt im Pausenmenue (Spinner "Suche nach Update ..." fuer immer) (16.12.2026)
+
+**Befund (Dennis, Build 2981, Screenshot):** F1 > "Version und Update" zeigt dauerhaft
+"Build 2981 - Suche nach Update ..." mit ausgegrautem Knopf; er kommt nie zurueck.
+
+**Ursache (aus den Quellen):** Der Spickzettel wird aus dem Pausenmenue heraus auf
+PROCESS_MODE_ALWAYS gesetzt (`ui/pause_menu.gd:175`), waehrend `get_tree().paused = true`
+bleibt. `Updater.check()` (`scripts/updater.gd:144`) setzt `_http.timeout = 0.0` und
+verlaesst sich fuer die 2-s-Grenze ganz auf `Updater._process()` (Z. 406). Der Updater
+erbt aber den PROCESS_MODE seines Elternknotens - im Pausenbaum laeuft sein `_process`
+nie, die Grenze feuert nicht, `state` bleibt "checking". Betroffen ist derselbe Weg auch
+fuer Downloads, wenn sie im Pausenmenue gestartet werden.
+
+**Soll:** Die Update-Prüfung und der Download laufen auch bei pausiertem Baum weiter.
+`Updater` tickt immer (`process_mode = PROCESS_MODE_ALWAYS` in `_ready`), die 2-s-Grenze
+greift im Pausenmenue genauso wie im Spiel; nach Ablauf steht "keine Update-Pruefung
+moeglich" (Zustand "offline"), Knopf wieder bedienbar. Mit erreichbarem latest.json im
+Pausenmenue: normales Ergebnis (available/current) innerhalb der Grenze.
+
+**Abnahme:** Neue Pruefung `tools/updater_pause_check.sh/.gd`: (1) Baum pausieren,
+`check()` gegen eine nicht antwortende Adresse (Test-Server wie in updater_progress_check)
+-> innerhalb 3 s Zustand "offline", Text nicht "Suche nach Update", Knopf nicht
+ausgegraut; (2) derselbe Weg unpausiert (zaehlt weiter); (3) download() im Pausenbaum mit
+20-MB-Pruefdatei -> Fortschritt steigt, Abbruch moeglich, Zustand endet "ready" oder
+"error" (nicht "downloading" fuer immer); (4) Gegenprobe am Stand vor dem Fix (Build 2987
+/ `54c3d2f`): in (1) bleibt `state == "checking"` nach 4 s (FAIL). `tools/updater_check.sh`,
+`updater_progress_check.sh`, `updater_mac_check.sh`, `updater_mac_dl_check.sh` und
+`tools/test.sh` gruen.
+
+**Tabus:** Keine Aenderung an Fristen, Adresse, Pruefsummen, Mac-curl-Weg oder Meldungstexten;
+keine neue Abhaengigkeit; `cheat_sheet.gd`/`pause_menu.gd` muessen nicht umgebaut werden,
+wenn der Fix im Updater reicht.
