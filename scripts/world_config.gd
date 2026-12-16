@@ -19,6 +19,8 @@ extends Resource
 @export var islands: String = "types1"
 ## T380: Fluesse (1 fuer neue Welten, 0 = Welt von frueher: ihr Gelaende bleibt unveraendert).
 @export var rivers: int = 1
+## T426: Welt-Fassung 2 (Kleinkram am Wegrand, dichtere Fundstellen, spaeter Pfade); 0 = alte Welt, unveraendert. Im gen als "world2".
+@export var world2: int = 1
 ## T301: Inseltyp des Segments, fuer das diese Konfiguration gilt (setzt der Segmentaufbau; Farben und Gipfelschnee der Gelaendefarbe).
 @export var island_type: StringName = &"heimat"
 

@@ -47,7 +47,7 @@ func close_world(w: Node) -> void:
 func daten() -> void:
 	var fx := fixture()
 	check("Fixture ist ein echter Spielstand von 2965: Version %d, kein gen_version, %d Module" % [int(fx["version"]), (fx["builder"]["pieces"] as Array).size()], int(fx["version"]) == 3 and not fx.has("gen_version") and (fx["builder"]["pieces"] as Array).size() == 3, "")
-	check("Programm kennt Version %d, Welterzeugung %d (getrennt)" % [SaveMigration.CURRENT, SaveMigration.GEN_VERSION], SaveMigration.CURRENT == 4 and SaveMigration.GEN_VERSION == 4 and Savegame.SAVE_VERSION == SaveMigration.CURRENT, "")
+	check("Programm kennt Version %d, Welterzeugung %d (getrennt)" % [SaveMigration.CURRENT, SaveMigration.GEN_VERSION], SaveMigration.CURRENT == 4 and SaveMigration.GEN_VERSION == SaveMigration.GEN_KEYS.size() and Savegame.SAVE_VERSION == SaveMigration.CURRENT, "")
 	check("MIGRATIONS hat fuer jede Version eine Zeile (0..%d)" % (SaveMigration.CURRENT - 1), SaveMigration.MIGRATIONS.size() == SaveMigration.CURRENT and range(SaveMigration.CURRENT).all(func(v): return SaveMigration.MIGRATIONS.has(v)), "")
 	var r := Savegame.parse(JSON.stringify(fx))
 	var d: Dictionary = r["data"]
@@ -113,7 +113,7 @@ func welt() -> void:
 	w.save_game(false)
 	await close_world(w)
 	var saved := Savegame.read(SAVE)
-	check("Naechstes Speichern schreibt Version %d und gen_version %d" % [int(saved["data"].get("version", -1)), int(saved["data"].get("gen_version", -1))], saved["ok"] and int(saved["data"]["version"]) == 4 and int(saved["data"]["gen_version"]) == 4, "")
+	check("Naechstes Speichern schreibt Version %d und gen_version %d" % [int(saved["data"].get("version", -1)), int(saved["data"].get("gen_version", -1))], saved["ok"] and int(saved["data"]["version"]) == 4 and int(saved["data"]["gen_version"]) == SaveMigration.GEN_VERSION, "")
 	# --- 5x hin und her: Objekte, Inventar, Module bitgleich
 	var base := ""
 	var all_same := true

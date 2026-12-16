@@ -13,6 +13,7 @@ signal goods_taken(poi_id: StringName, goods: Array, pos: Vector3)   ## T403: Vo
 signal empty_ruin_near(poi_id: StringName)   ## T136: erstmals nahe an einer Ruine ohne Fundstueck (einmal je Ruine und Sitzung)
 
 const LOOT_REACH := 2.5
+const TRINKET_TEXT := {&"camp": "Asche durchsuchen", &"nest": "Nest ansehen", &"rest": "Rastplatz absuchen"}   # T426
 const DISCOVER_R := 20.0
 const EMPTY_R := 12.0
 var _told_empty := {}      ## Ruinen-ID -> true: der Hinweis "hier ist nichts" kam in dieser Sitzung schon (nicht gespeichert)
@@ -84,6 +85,7 @@ func setup(field: HeightField, r: Ruins) -> void:
 	gold.emission_energy_multiplier = 0.8
 	gold.metallic = 0.6
 	gold.roughness = 0.35
+	_build_trinkets()
 	for s in ruins.all_sites():
 		var mi := MeshInstance3D.new()
 		mi.name = str(s["id"])
@@ -116,6 +118,55 @@ func setup(field: HeightField, r: Ruins) -> void:
 		rm.position = s["relic"]
 		add_child(rm)
 		_relic_nodes[s["id"]] = rm
+
+## T426: Kleinkram (Welten mit gen.world2): je 200-m-Kachel ein Netz, nur in der Naehe gezeichnet; Stuecke mit Fund stehen im Register (Art place, sparse).
+const TRINKET_RANGE := 420.0
+var _trinket_goods: Array[Dictionary] = []   ## Stuecke mit Fund (Teilmenge von ruins.trinkets)
+
+func _build_trinkets() -> void:
+	_trinket_goods.clear()
+	if ruins == null or ruins.trinkets.is_empty():
+		return
+	var tiles := {}
+	for s: Dictionary in ruins.trinkets:
+		var k := Vector2i(floori(s["pos"].x / Trinkets.CELL), floori(s["pos"].z / Trinkets.CELL))
+		if not tiles.has(k):
+			tiles[k] = []
+		(tiles[k] as Array).append(s)
+		if not (s["goods"] as Array).is_empty():
+			_trinket_goods.append(s)
+			if objects != null:
+				objects.ensure(&"place", segment, s["pos"], {"id": s["id"], "pk": &"trinket"}, str(s["id"]))
+	for k: Vector2i in tiles:
+		var mi := MeshInstance3D.new()
+		mi.name = "Kleinkram_%d_%d" % [k.x, k.y]
+		var origin := Vector3((float(k.x) + 0.5) * Trinkets.CELL, 0.0, (float(k.y) + 0.5) * Trinkets.CELL)   # die Sichtweite misst vom Ursprung des Knotens
+		mi.position = origin
+		mi.mesh = Trinkets.build_mesh(tiles[k], terrain, origin)
+		mi.material_override = ruin_material
+		mi.visibility_range_end = TRINKET_RANGE
+		mi.visibility_range_end_margin = 40.0
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		add_child(mi)
+
+func trinket_available(id: StringName) -> bool:
+	return not (objects.get_obj(StringName("place:%s:%s" % [segment, id])).get("state", {}) as Dictionary).get("got", false) if objects != null else true
+
+## Naechstes Kleinkram-Stueck mit Fund in Reichweite nehmen (einmal). Gibt die ID oder &"".
+func try_take_trinket(p: Vector3) -> StringName:
+	var best: Dictionary = {}
+	var best_d := LOOT_REACH * LOOT_REACH
+	for s: Dictionary in _trinket_goods:
+		var r: Vector3 = s["pos"]
+		var dh := Vector2(r.x - p.x, r.z - p.z).length_squared()
+		if dh <= best_d and absf(r.y - p.y) <= 3.0 and trinket_available(s["id"]):
+			best_d = dh
+			best = s
+	if best.is_empty():
+		return &""
+	objects.set_state(StringName("place:%s:%s" % [segment, best["id"]]), {"got": true}, &"client")
+	goods_taken.emit(best["id"], best["goods"], best["pos"] + Vector3(0, 0.3, 0))
+	return best["id"]
 
 ## T403: Vorratskorb / Kiste an der Fundstelle (kleiner brauner Kasten mit hellem Deckel), verschwindet, solange nichts zu holen ist.
 func _make_goods_node(s: Dictionary) -> void:
@@ -422,6 +473,11 @@ func offers() -> Array:
 		if absf(r.y - player.global_position.y) > 3.0:
 			continue
 		out.append({"text": "Vorraete nehmen", "key": &"e", "pos": r, "reach": LOOT_REACH, "target": "goods" + str(s["id"]), "act": func(): try_take_goods(Vector3(r.x, player.global_position.y, r.z))})
+	for s: Dictionary in _trinket_goods:   # T426: Kleinkram mit Fund
+		var r: Vector3 = s["pos"]
+		if absf(r.y - player.global_position.y) > 3.0 or not trinket_available(s["id"]):
+			continue
+		out.append({"text": TRINKET_TEXT[s["kind"]], "key": &"e", "pos": r + Vector3(0, 0.3, 0), "reach": LOOT_REACH, "target": "trinket" + str(s["id"]), "act": func(): try_take_trinket(Vector3(r.x, player.global_position.y, r.z))})
 	return out
 
 ## Naechste unentdeckte Ruine MIT noch nicht eingesammeltem Fundstueck: {id, dist, dir (Text), pos} oder leer. Norden = -Z, Osten = +X.

@@ -36,11 +36,14 @@ var places: Array[Dictionary] = []
 ## T403: false = ohne die neuen Orte (Vergleich "Bestand unveraendert", Gegenprobe); im Spiel immer true.
 static var with_places := true
 var land_km2 := 0.0
+var trinkets: Array[Dictionary] = []   ## T426: Kleinkram am Wegrand (nur Welten mit gen.world2); nicht in all_sites(): keine Entdeckung, kein Kartenpunkt
 const EXTRA_KINDS: Array[StringName] = [&"ruin", &"workshop", &"tower", &"plateau", &"well_ruin"]
 const RUIN_KM2 := 0.8            ## eine Ruine je so viel Land
 const RUIN_MAX := 16
 const POI_KM2 := 1.2             ## ein Punkt je Typ je so viel Land
 const POI_MAX := 12
+const POI_KM2_W2 := 0.6          ## T426: Welt-Fassung 2 (gen.world2): ein Punkt je Typ je so viel Land ...
+const POI_MAX_W2 := 20           ## ... und hoechstens so viele je Typ
 const EXTRA_SPAWN_MIN := 125.0   ## Ticket: nichts im Umkreis von 120 m um den Start
 const EXTRA_NEAR_R := 250.0      ## hoechstens EXTRA_NEAR_MAX Punkte (alte mitgezaehlt) in diesem Umkreis
 const EXTRA_NEAR_MAX := 2
@@ -52,8 +55,10 @@ const EXTRA_POOL := 3000
 const NAMES := {&"ruin": "Ruine", &"workshop": "Werkstatt-Ruine", &"tower": "Aussichtsturm", &"plateau": "Steinkreis", &"well_ruin": "Brunnen-Ruine",
 	&"fisher": "Fischerhuette", &"hermit": "Einsiedlerhuette", &"signal": "Signalstein", &"wreck": "Schiffswrack"}   # T403
 
-static func target_count(kind: StringName, km2: float) -> int:
-	return clampi(int(km2 / RUIN_KM2), 1, RUIN_MAX) if kind == &"ruin" else clampi(int(km2 / POI_KM2), 1, POI_MAX)
+static func target_count(kind: StringName, km2: float, world2 := false) -> int:
+	if kind == &"ruin":
+		return clampi(int(km2 / RUIN_KM2), 1, RUIN_MAX)
+	return clampi(int(km2 / POI_KM2_W2), 1, POI_MAX_W2) if world2 else clampi(int(km2 / POI_KM2), 1, POI_MAX)
 
 static func measure_land_km2(terrain: HeightField) -> float:
 	var n := 100
@@ -92,6 +97,7 @@ func generate(terrain: HeightField, seed_v: int) -> void:
 	landmarks.clear()
 	extras.clear()
 	places.clear()
+	trinkets.clear()
 	var spawn := terrain.find_spawn()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v * 7919 + 1013
@@ -142,6 +148,10 @@ func _generate_places(terrain: HeightField, seed_v: int) -> void:
 	for s in all_sites():
 		others.append(Vector2(s["pos"].x, s["pos"].z))
 	places = Places.generate(terrain, seed_v, others, terrain.find_spawn(), land_km2)
+	if terrain.config.world2 > 0:   # T426
+		for s in places:
+			others.append(Vector2(s["pos"].x, s["pos"].z))
+		trinkets = Trinkets.generate(terrain, seed_v, others, terrain.find_spawn(), land_km2)
 
 ## T363: auffuellen bis zur Zahl nach Landflaeche (nie entfernen). Aus einem festen Vorrat gueltiger Stellen jeweils die, die am weitesten
 ## von allem Bisherigen liegt (flaechig statt geklumpt); ein fester Anteil jenseits der halben Inselbreite. Deterministisch aus dem Segment-Seed.
@@ -151,7 +161,7 @@ func _generate_extras(terrain: HeightField, seed_v: int) -> void:
 	var total := 0
 	for k: StringName in EXTRA_KINDS:
 		var have := core_sites().filter(func(s): return s.get("kind", &"") == k).size()
-		missing[k] = maxi(target_count(k, land_km2) - have, 0)
+		missing[k] = maxi(target_count(k, land_km2, terrain.config.world2 > 0) - have, 0)
 		total += int(missing[k])
 	var need: Array[StringName] = []   # reihum, damit kein Typ die besten Stellen allein bekommt
 	while need.size() < total:

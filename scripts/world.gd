@@ -1777,6 +1777,7 @@ func _hub_connect(host: String, port: int, who: String, welt: String, pw: String
 	config.peak_round = Savegame.gen_peak_round(hd)
 	config.islands = Savegame.gen_islands(hd)   # T300
 	config.rivers = Savegame.gen_rivers(hd)   # T380
+	config.world2 = Savegame.gen_world2(hd)   # T426
 	pending_save = {}
 	var loc := Savegame.read(WorldJoin.cache_path("%s:%d" % [host, port], welt))
 	if loc["ok"] and int(loc["data"]["seed"]) == config.world_seed:
@@ -2676,6 +2677,7 @@ func _adopt_save(d: Dictionary) -> void:
 	config.peak_round = Savegame.gen_peak_round(pending_save)   # T103: ebenso die Gipfelform
 	config.islands = Savegame.gen_islands(pending_save)   # T300: alte Welten bleiben ueberall Heimat-Typ
 	config.rivers = Savegame.gen_rivers(pending_save)   # T380: alte Welten bekommen keine Flussrinnen
+	config.world2 = Savegame.gen_world2(pending_save)   # T426: alte Welten bekommen keinen Kleinkram
 
 var _menu_msg := ""
 
