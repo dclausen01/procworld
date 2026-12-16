@@ -81,6 +81,13 @@ for curl in (False, True):
     check("(3) %s, pausiert: Abbruch per Knopf, nichts bleibt liegen" % weg, r.get("cancel_state") == "available" and r.get("cancel_left") == "0", "Zustand %s, Dateien %s" % (r.get("cancel_state"), r.get("cancel_left")))
     check("(3) %s, pausiert: Download endet bereit (nicht ewig 'downloading')" % weg, r.get("end_state") == "ready", "%s nach %s s: %s" % (r.get("end_state"), r.get("end_s"), r.get("end_msg")))
 
+r = run("stall")
+check("(4) Startabfrage waehrend des Weltaufbaus: antwortendes latest.json wird erkannt", r.get("state0") == "available", r.get("state0"))
+check("(4) 3 s Stocker direkt nach check(): available", r.get("s_one") == "available", r.get("s_one"))
+check("(4) vier Stocker zu 0,9 s: available", r.get("s_many") == "available", r.get("s_many"))
+check("(4) stumme Adresse: der Stocker allein beendet die Abfrage nicht", r.get("s_silent_after") == "checking", r.get("s_silent_after"))
+check("(4) stumme Adresse: offline nach rund 2 s frei laufender Zeit (1,3 bis 2,5 s nach dem Stocker)", r.get("s_silent_end") == "offline" and 1.3 <= float(r.get("s_silent_free", "0")) <= 2.5, "%s nach %s s" % (r.get("s_silent_end"), r.get("s_silent_free")))
+
 r = run("bild", render=True)
 check("Bild: waehrend der Suche steht die Zeile im Fenster (>= 60 Schriftpixel)", "Suche nach Update" in r.get("before_text", "") and int(r.get("px_checking", "0")) >= 60, "%s Pixel, Text '%s'" % (r.get("px_checking"), r.get("before_text")))
 check("Bild: nach 3 s Pause hat sich die Zeile sichtbar geaendert und ist noch da", int(r.get("px_changed", "0")) >= 60 and int(r.get("px_after", "0")) >= 60, "geaendert %s, Schrift %s, Text '%s'" % (r.get("px_changed"), r.get("px_after"), r.get("after_text")))
