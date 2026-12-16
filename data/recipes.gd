@@ -572,8 +572,8 @@ const ALL := [
 			{"c": Vector3(0, 0.4, 0), "s": Vector3(1.9, 0.8, 1.9), "color": Color(0.55, 0.54, 0.53)},
 			{"c": Vector3(0, 2.2, 0), "s": Vector3(1.5, 2.8, 1.5)},
 			{"c": Vector3(0, 3.8, 0), "s": Vector3(1.8, 0.4, 1.8), "color": Color(0.45, 0.22, 0.16)},
-			{"c": Vector3(0, 3.0, 0.86), "s": Vector3(3.4, 0.3, 0.08), "color": Color(0.90, 0.86, 0.74)},
-			{"c": Vector3(0, 3.0, 0.92), "s": Vector3(0.3, 3.4, 0.08), "color": Color(0.90, 0.86, 0.74)},
+			{"c": Vector3(0, 3.0, 0.86), "s": Vector3(3.4, 0.3, 0.08), "color": Color(0.90, 0.86, 0.74), "rotor": true},   # T429: nur Kollision, gezeichnet wird MillRotor
+			{"c": Vector3(0, 3.0, 0.92), "s": Vector3(0.3, 3.4, 0.08), "color": Color(0.90, 0.86, 0.74), "rotor": true},
 		],
 	},
 	{

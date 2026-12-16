@@ -990,6 +990,10 @@ func fire_seat(r: Dictionary, aim: Vector3) -> Dictionary:
 			return {"pos": pos, "rot": int(f["rot"])}
 	return {"msg": "Auf dem Feuer ist kein Platz fuer den Topf"}
 
+## T429: das Rad einer Muehle (null: kein Rad).
+func rotor_of(uid: int) -> MillRotor:
+	return (_nodes[uid] as Node3D).get_node_or_null(MillRotor.NODE) as MillRotor if _nodes.has(uid) else null
+
 ## T373: sichtbarer Topf zum Modul `uid` (oder null).
 func pot_view(uid: int) -> PotView:
 	return (_nodes[uid] as Node3D).get_node_or_null("PotView") as PotView if _nodes.has(uid) else null
@@ -2739,6 +2743,8 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 		root.add_child(pv)
 		return root
 	for b: Dictionary in r["boxes"]:
+		if b.get("rotor", false):   # T429: das Rad ersetzt diese Quader im Bild (die Kollision bleibt)
+			continue
 		var mi := MeshInstance3D.new()
 		if r["shape"] == &"slope":
 			var pm := PrismMesh.new()
@@ -2784,6 +2790,9 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 			if alpha >= 1.0:
 				mi.set_meta("emit", true)
 		root.add_child(mi)
+	var rotor := MillRotor.make(r.get("id", &""), alpha)   # T429: Fluegelrad bzw. Wasserrad
+	if rotor != null:
+		root.add_child(rotor)
 	if r.has("light") and alpha >= 1.0:
 		var lt: Dictionary = r["light"]
 		var ol := OmniLight3D.new()

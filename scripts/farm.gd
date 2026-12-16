@@ -129,9 +129,26 @@ func advance(dt: float, hours: float) -> void:
 			pc["out"] = int(pc.get("out", 0)) + (2 if kind == &"oven" else 1)   # Schmelzofen: 1 Barren je Schub
 		pc["work"] = maxf(work, 0.0) if int(pc["in"]) > 0 else 0.0
 
+## T429: Solldrehzahl des Rads in Umdrehungen/s. Die Wassermuehle steht, wann immer sie nicht mahlen kann (kein Fluss, Frost).
+func rotor_speed(pc: Dictionary) -> float:
+	if KINDS.get(pc["id"], &"") == &"wind":
+		return MillRotor.wind_speed(float(weather.get("wind")) if weather != null else 0.0)
+	return MillRotor.WATER_SPEED if stopped(pc) == "" else 0.0
+
+## Raeder jedes Bild weiterdrehen.
+func spin(delta: float) -> void:
+	for pc: Dictionary in builder.pieces:
+		var kind: StringName = KINDS.get(pc["id"], &"")
+		if kind != &"wind" and kind != &"water":
+			continue
+		var rotor := builder.rotor_of(int(pc["uid"]))
+		if rotor != null:
+			rotor.drive(rotor_speed(pc), delta)
+
 func _process(delta: float) -> void:
 	if builder == null or tod == null:
 		return
+	spin(delta)
 	_acc += delta
 	if _acc < 0.25:
 		return
