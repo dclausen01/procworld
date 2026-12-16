@@ -12,6 +12,7 @@ const PROTOCOL := 1   ## Hub-Protokoll dieses Spiels (hub_link.gd sendet es beim
 const DEFAULT_URL := "https://github.com/dclausen01/procworld/releases/latest/download/latest.json"
 const ALLOWED_PREFIX := "https://github.com/dclausen01/procworld/releases/"
 const TIMEOUT_S := 2.0
+const CHECK_FRAME_MS := 250   ## T460: so viel zaehlt ein Bild hoechstens zur Zeitgrenze (ab 4 Bildern/s ist das die volle Bildzeit)
 const STALL_S := 15.0   ## T445: Download ohne ein einziges neues Byte so lange = abbrechen ("Download haengt")
 const FIRST_BYTE_S := 10.0   ## T445: nach so langer Zeit noch 0 Bytes = abbrechen
 const DIR := "user://updates"
@@ -34,7 +35,8 @@ var _http: HTTPRequest
 var _dl_path := ""
 var _last_bytes := 0
 var _last_move := 0.0
-var _check_t0 := 0   ## Echtzeit-Start der Abfrage (ms): die Zeitgrenze zaehlt hier selbst, nicht nur ueber HTTPRequest.timeout
+var _check_last := 0   ## Echtzeit (ms) des letzten Bildes der laufenden Abfrage
+var _check_ran := 0    ## T460: angerechnete Wartezeit (ms): je Bild hoechstens CHECK_FRAME_MS, Stocker (Weltaufbau) zaehlen nicht mit
 
 ## Protokoll, das das Spiel dem Hub meldet. PW_PROTOCOL nur fuer den Pruefstand (zu neues / zu altes Spiel).
 static func proto() -> int:
@@ -150,11 +152,12 @@ func check() -> void:
 		_st("offline", "keine Update-Pruefung moeglich")
 		return
 	_http = HTTPRequest.new()
-	_http.timeout = 0.0   # die Zeitgrenze zaehlt _process in Echtzeit (HTTPRequest.timeout lief gemessen nach 1,0 s statt 2,0 s ab)
+	_http.timeout = 0.0   # die Zeitgrenze zaehlt _process selbst (HTTPRequest.timeout lief gemessen nach 1,0 s statt 2,0 s ab)
 	add_child(_http)
 	_http.request_completed.connect(_on_checked)
 	calls += 1
-	_check_t0 = Time.get_ticks_msec()
+	_check_last = Time.get_ticks_msec()
+	_check_ran = 0
 	_st("checking", "Suche nach Update ...")
 	var rr := _http.request(url)
 	log_line("check", "%s request() = %d" % [url, rr])
@@ -404,7 +407,12 @@ static func writable_problem(dir: String) -> String:
 	return ""
 
 func _process(_d: float) -> void:
-	if state == "checking" and _http != null and Time.get_ticks_msec() - _check_t0 > int(TIMEOUT_S * 1000.0):
+	if state == "checking" and _http != null:
+		var t := Time.get_ticks_msec()
+		_check_ran += mini(t - _check_last, CHECK_FRAME_MS)   # nicht _d: das haengt an Engine.time_scale
+		_check_last = t
+		if _check_ran <= int(TIMEOUT_S * 1000.0):
+			return
 		_http.cancel_request()
 		_http.queue_free()
 		_http = null

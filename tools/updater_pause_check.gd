@@ -1,6 +1,6 @@
 extends SceneTree
 ## T455: Treiber fuer tools/updater_pause_check.py. Welt laden, Esc, "Optionen", dann die Knoepfe der Update-Zeile mit echten Mausklicks.
-## Ausgabe "R <schluessel>=<wert>", die Urteile faellt das Python-Skript. Argument nach "--": suche | laden | bild.
+## Ausgabe "R <schluessel>=<wert>", die Urteile faellt das Python-Skript. Argument nach "--": suche | laden | bild | stall (T460).
 
 var w: Node
 var u: Updater
@@ -107,6 +107,27 @@ func diff(a: Image, b: Image, r: Rect2i) -> int:
 				n += 1
 	return n
 
+## T460: check() starten und den Haupt-Thread blockieren (`n` Stocker zu je `ms`, dazwischen ein Bild).
+func stalled_check(n: int, ms: int) -> void:
+	u.check()
+	for i in n:
+		OS.delay_msec(ms)
+		await process_frame
+
+func stalls() -> void:
+	await stalled_check(1, 3000)
+	await leave("checking", 8.0)
+	out("s_one", u.state)
+	await stalled_check(4, 900)
+	await leave("checking", 8.0)
+	out("s_many", u.state)
+	mode("silent")
+	await stalled_check(1, 3000)
+	await process_frame
+	out("s_silent_after", u.state)
+	out("s_silent_free", await leave("checking", 8.0))
+	out("s_silent_end", u.state)
+
 func _initialize() -> void:
 	var scenario: String = OS.get_cmdline_user_args()[0]
 	ToolGuard.watch(self, 140.0)
@@ -122,6 +143,11 @@ func _initialize() -> void:
 	u = w.get_node("Updater") as Updater
 	await leave("checking", 30.0)   # Abfrage beim Start (Server antwortet)
 	out("state0", u.state)
+	if scenario == "stall":   # T460: Frame-Stocker waehrend der Abfrage (wie beim Weltaufbau), ohne Menue
+		await stalls()
+		out("done", true)
+		quit(0)
+		return
 	await options()
 	match scenario:
 		"suche":
