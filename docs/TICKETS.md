@@ -29853,3 +29853,42 @@ Windmuehle (1 je Zyklus); Rad dreht 0,20 U/s; Gegenprobe am Stand 2989: Rezept f
 `mill_anim_check` gruen.
 
 **Tabus:** Flussverlauf (T380) nicht aendern, Windmuehle/Ertrag nicht aendern, kein neues Rezept.
+
+## T462 — Mac-Update: Ende-zu-Ende-Suche, warum das Laden auf dem Mac trotzdem nicht geht (16.12.2026)
+
+Dennis (16.12.2026): "**Das Herunterladen von Updates funktioniert auf dem Mac weiterhin nicht -
+ein anderer Mechanismus vielleicht? Oder noch ein Bug? Magst Du Claude mal suchen lassen?**"
+
+**Befund beim Nachsehen auf dem Mac (Hermes, 16.12.2026, 22:20):** In `/Applications` lag
+**Build 2981** (Installationsdatum 15.12. 19:20) - also die Fassung **vor** T453 (curl gibt es erst
+ab 2984). Im Benutzerverzeichnis fehlt `updater.log` voellig (T453 legt ihn an), `updates/` ist leer
+und in `~/Downloads` liegt kein Update-Paket. Hermes hat 2991 (SHA-256 geprueft) von Hand nach
+`/Applications/ProcWorld.app` gelegt (alte App als `ProcWorld.app.old`, Quarantaene entfernt);
+jetzt ist 0.1.71 installiert.
+
+**Aufgabe:** Pruefen, ob auf der **aktuellen** Fassung (mit curl-Weg, T453) noch etwas am
+Mac-Download scheitern kann - und das belegen:
+- `updater.log` schreiben/lassen: Schluesselzeilen `check ... RESULT_...`, `download start curl ...`,
+  `download result ...`; jede Stelle, an der der Weg ohne Log abbricht.
+- `OS.execute_with_pipe("/usr/bin/curl", ...)`: gibt es Konstellationen (Gatekeeper/Quarantaene,
+  App in `/Applications` vs. Downloads, anderer Pfad, fehlendes `--fail`/Weiterleitung,
+  `%20` in der URL), in denen curl nicht startet, sofort endet oder 0 Bytes liefert?
+  Rueckgabecode und stderr muessen dann im Log stehen und als Meldung erscheinen, nicht als 0 %.
+- Nach erfolgreichem Laden: Entpacken (ZIP mit App-Bundle), `ProcWorld-Update.command`, Ersetzen
+  von `/Applications/ProcWorld.app`, Quarantaene (`xattr -dr com.apple.quarantine`), 20-s-Probe und
+  Rueckfall auf `.old` - stimmt jeder Schritt mit dem, was T430 beschreibt, und schreibt jeder
+  Schritt eine Zeile in `updater.log`?
+- **Erster echter Ende-zu-Ende-Nachweis:** Dennis installiert die 2991 (ist geschehen), sobald ein
+  neues Release da ist, laeuft ein Update **aus der App**; der Ablauf steht im Log. Hermes liest das
+  Log per SSH aus und gibt es hier in den Ticket-Nachtrag.
+
+**Abnahme:** Code-Pruefung (nichts Neues ueber `STATUS`, `ERROR`, `FAIL`, `OLD`, `RUN`):
+`updater_mac_dl_check.sh`, `updater_mac_check.sh`, `updater_check.sh`, `updater_progress_check.sh`,
+`tools/test.sh` gruen; jede Abbruchstelle im Mac-Weg loggt; ein erfundener/gelogter Lauf mit
+`curl`-Fehler (Rueckgabecode != 0) endet mit sichtbarer Meldung und ohne liegengebliebene Reste.
+Wenn der Nachweis in der 2991-Kette keinen Fehler zeigt: **kein** Mechanismuswechsel - dann war es
+die alte Fassung. Ein anderer Mechanismus (z. B. eigener Updater-Helfer) nur, wenn das Log einen
+echten Fehler im curl-Weg belegt; vorher nicht.
+
+**Tabus:** Keine Aenderung am Hub-Protokoll, keine neue Abhaengigkeit, kein Ausfuehren per
+Shell, Passwoerter nie ins Log.
