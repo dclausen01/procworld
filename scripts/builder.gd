@@ -665,6 +665,13 @@ func cover_top_over(lo: Vector2, hi: Vector2, above: float, skip_uid: int = -1) 
 						var u := clampf((q.x - b["c"].x) / b["s"].x + 0.5, 0.0, 1.0)
 						top = maxf(top, wb[0].y + u * (wb[1].y - wb[0].y))
 			best = maxf(best, top)
+	for g in roof_groups():   # T427: der Schacht muss auch ueber das hoehere Walmdach
+		var e := RoofGroups.eaves(g)
+		for cx: float in [maxf(lo.x, e.position.x), minf(hi.x, e.end.x)]:
+			for cz: float in [maxf(lo.y, e.position.y), minf(hi.y, e.end.y)]:
+				var h := RoofGroups.height(g, cx, cz)
+				if h > above:
+					best = maxf(best, h)
 	return best
 
 ## Schachthoehe (lokal) des Kamins `p` aus den Flaechen darueber.
@@ -1371,9 +1378,57 @@ func warmth_at(q: Vector3) -> float:
 		total += float(w["bonus"]) * k * (1.0 if sheltered(q) else 0.5)
 	return total
 
+# ---------------------------------------------------------------- Walmdach (T427)
+
+var _roofs: Array[Dictionary] = []
+var _roof_key := []
+var _roof_root: Node3D
+
+## Abgeleitete Dachgruppen (RoofGroups). Neu gerechnet nur, wenn sich die Module geaendert haben oder eines getragen wird.
+func roof_groups() -> Array[Dictionary]:
+	var key := [revision, moving_uid]
+	if key != _roof_key:
+		_roof_key = key
+		_roofs = RoofGroups.detect(pieces, moving_uid)
+		_draw_roofs()
+	return _roofs
+
+## Ein Netz je Gruppe; die Einzelteile der Gruppe werden nur ausgeblendet (sie bleiben Module: Abbauen, Speichern, Hub).
+func _draw_roofs() -> void:
+	if _roof_root == null:
+		_roof_root = Node3D.new()
+		_roof_root.name = "Roofs"
+		add_child(_roof_root, false, Node.INTERNAL_MODE_BACK)   # kein Modulknoten: get_children() zaehlt ihn nicht mit
+	for c in _roof_root.get_children():
+		_roof_root.remove_child(c)
+		c.queue_free()
+	var grouped := {}
+	for g in _roofs:
+		var r := Recipes.find(g["id"])
+		var origin := Vector3((g["rect"] as Rect2).get_center().x, g["y"], (g["rect"] as Rect2).get_center().y)
+		var mi := MeshInstance3D.new()
+		mi.name = "Roof%d" % _roof_root.get_child_count()
+		mi.mesh = RoofGroups.mesh(g, _roofs, origin)
+		mi.position = origin
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = r["color"]
+		mat.roughness = 0.9
+		PieceMaterial.apply(mat, PieceMaterial.kind_of(r))
+		mi.material_override = mat
+		_roof_root.add_child(mi)
+		for uid: int in g["uids"]:
+			grouped[uid] = true
+	for p in pieces:
+		var uid := int(p["uid"])
+		if uid != moving_uid and _nodes.has(uid) and Recipes.find(p["id"])["shape"] == &"slope" and Recipes.find(p["id"])["place"] == &"floor":
+			(_nodes[uid] as Node3D).visible = not grouped.has(uid)
+
 const SHELTER_NEAR := 12.0   ## kein Modul reicht weiter als so von seiner Position
 ## Liegt ueber dem Kopf (y + 1,8 m) bei q ein Boden oder Dach? (Grundflaeche aller Flaechenmodule)
 func sheltered(q: Vector3) -> bool:
+	for g in roof_groups():   # T427: das Walmdach deckt auch die Felder ohne eigene Schraege
+		if g["y"] >= q.y + 1.8 and (g["rect"] as Rect2).has_point(Vector2(q.x, q.z)):
+			return true
 	for p in pieces:
 		var at: Vector3 = p["pos"]
 		if absf(at.x - q.x) > SHELTER_NEAR or absf(at.z - q.z) > SHELTER_NEAR:
@@ -2436,6 +2491,13 @@ func rain_cover_into(img: Image, origin: Vector2, cell: float) -> void:
 						y = wb[0].y + u * (wb[1].y - wb[0].y)
 					if y > img.get_pixel(i, j).r:
 						img.set_pixel(i, j, Color(y, 0, 0))
+	for g in roof_groups():   # T427
+		var e := RoofGroups.eaves(g)
+		for j in range(clampi(int(floor((e.position.y - origin.y) / cell)), 0, n - 1), clampi(int(floor((e.end.y - origin.y) / cell)), 0, n - 1) + 1):
+			for i in range(clampi(int(floor((e.position.x - origin.x) / cell)), 0, n - 1), clampi(int(floor((e.end.x - origin.x) / cell)), 0, n - 1) + 1):
+				var y := RoofGroups.height(g, origin.x + (float(i) + 0.5) * cell, origin.y + (float(j) + 0.5) * cell)
+				if y > img.get_pixel(i, j).r:
+					img.set_pixel(i, j, Color(y, 0, 0))
 
 ## T202: Kaminkoerper ohne Schacht (Boxen unterhalb FLUE_BASE) - darf nicht in Decke/Dach stecken.
 static func _flue_body() -> Dictionary:
@@ -2989,6 +3051,7 @@ func _clear_ghost() -> void:
 var ghost_level := NAN
 
 func _process(delta: float) -> void:
+	roof_groups()   # T427: nach jeder Aenderung nachziehen (sonst nur ein Vergleich)
 	if auto_animate:
 		advance_doors(delta)
 	if _burn_any:
