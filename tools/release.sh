@@ -5,6 +5,7 @@
 #  - schreibt <out>/latest.json {build, version, notes, min_protocol, files:{windows|linux|mac:{url,sha256,size}}}
 #  - legt ein GitHub-Release b<build> mit Paketen und latest.json an (ausser --dry-run)
 # Vor dem Release laufen lassen (nicht blockierend, hier nicht aufgerufen): tools/test.sh && tools/img_checks.sh
+# T428: bricht ab, wenn modules.json des Hubs (PW_MODULES, Standard: Server-Repo) nicht zum frischen Export passt (auch im Trockenlauf).
 # Umgebung: PW_PROJECT (project.godot-Pfad, Pruefstand), PW_EXPORT_DIR (Standard export), PW_PROTOCOL (Standard: Updater.PROTOCOL).
 # --dry-run aendert project.godot NICHT und ruft kein gh auf; --no-gh setzt Version/Build, legt aber kein Release an.
 set -uo pipefail
@@ -18,6 +19,12 @@ while [ $# -gt 0 ]; do
     *) echo "unbekannt: $1"; exit 2;;
   esac; shift
 done
+# T428: Bremse vor allem anderen (auch vor project.godot): der Hub-Katalog muss zu diesem Stand passen, sonst lehnt der Hub neue Teile ab.
+if ! cat_out=$(tools/modules_check.sh ${PW_MODULES:+"$PW_MODULES"} 2>&1); then
+  printf '%s\n' "$cat_out" | grep -E "FAIL|SCRIPT|Parse"
+  echo "RELEASE ABGEBROCHEN: modules.json des Hubs ist veraltet (IDs siehe oben). Neu exportieren (tools/export_modules.gd), ins Server-Repo committen, tools/deploy_hub.sh."
+  exit 1
+fi
 cur_ver=$(sed -n 's/^config\/version="\(.*\)"/\1/p' "$PROJ"); cur_build=$(sed -n 's/^config\/build=\([0-9]*\)/\1/p' "$PROJ")
 [ -n "$cur_ver" ] && [ -n "$cur_build" ] || { echo "project.godot ohne config/version oder config/build"; exit 1; }
 [ -n "$build" ] || build=$((cur_build + 1))
