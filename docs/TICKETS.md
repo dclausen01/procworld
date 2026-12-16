@@ -29801,3 +29801,27 @@ hinauf, steht danach auf der Stufe (Fusshoehe 0,25 m +-, nicht schwebend) und ka
 derselben Zeile. `tools/test.sh` gruen.
 
 **Tabus:** Keine Aenderung an Schrittbarkeit anderer Teile, Sprungkraft, Gehgeschwindigkeit.
+
+## T460 — Startabfrage nach latest.json zaehlt die Weltaufbau-Pausen mit (16.12.2026, Nebenbefund T455)
+
+**Befund (Claude zu T455):** `Updater.check()` setzt `_http.timeout = 0.0` und misst die 2-s-Grenze
+selbst ueber `Time.get_ticks_msec()` in `_process`. Waehrend der Weltaufbau den Haupt-Thread
+blockiert, vergeht wanduhrgemaess mehr als 2 s, ohne dass der Aufruf eine faire Chance auf Antwort
+hat - die Startabfrage meldet dann "keine Update-Pruefung moeglich" (offline), obwohl der Server
+antwortet. Beim Bild-Szenario von `updater_pause_check` war der Zustand beim Oeffnen des Menues
+schon `offline` (`state0=offline`).
+
+**Soll:** Die Startabfrage misst nur die Zeit, in der die Schleife wirklich frei laeuft (Frame-Zeit
+aufsummieren statt Wanduhr), oder sie wird erst nach Abschluss des Weltaufbaus gestartet.
+Ergebnis: Antwortendes latest.json wird auch nach einem 3-s-stockenden Weltaufbau noch als
+"available"/"current" erkannt; eine wirklich stumme Adresse bleibt nach 2 s "offline"; ein
+Abbruch durch `cancel_request()` verhaelt sich wie heute.
+
+**Abnahme:** Neue Zeile in `tools/updater_pause_check` (oder eine eigene Pruefung):
+`check()` starten, 3 s lang einen Frame-Stall erzeugen (await sleep im Test-Prozess bzw. Weltaufbau
+simulieren), Server antwortet danach -> Zustand "available" (nicht "offline"); stumme Adresse ->
+nach 2 s frei laufender Zeit "offline". Gegenprobe am Stand 2988: mit Stall "offline". `tools/test.sh`
+und `updater_check`, `updater_progress_check`, `updater_mac_dl_check` gruen.
+
+**Tabus:** Keine Aenderung an Timeout-Wert (2 s), Adresse, curl-Weg auf dem Mac, Meldungstexten;
+kein dritter Request-Weg.
