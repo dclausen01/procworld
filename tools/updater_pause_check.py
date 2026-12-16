@@ -82,7 +82,7 @@ for curl in (False, True):
     check("(3) %s, pausiert: Download endet bereit (nicht ewig 'downloading')" % weg, r.get("end_state") == "ready", "%s nach %s s: %s" % (r.get("end_state"), r.get("end_s"), r.get("end_msg")))
 
 r = run("bild", render=True)
-check("Bild: waehrend der Suche steht die Zeile im Fenster (>= 60 Schriftpixel)", int(r.get("px_checking", "0")) >= 60, "%s Pixel" % r.get("px_checking"))
+check("Bild: waehrend der Suche steht die Zeile im Fenster (>= 60 Schriftpixel)", "Suche nach Update" in r.get("before_text", "") and int(r.get("px_checking", "0")) >= 60, "%s Pixel, Text '%s'" % (r.get("px_checking"), r.get("before_text")))
 check("Bild: nach 3 s Pause hat sich die Zeile sichtbar geaendert und ist noch da", int(r.get("px_changed", "0")) >= 60 and int(r.get("px_after", "0")) >= 60, "geaendert %s, Schrift %s, Text '%s'" % (r.get("px_changed"), r.get("px_after"), r.get("after_text")))
 shutil.rmtree(tmp, ignore_errors=True)
 print("UPDATER-PAUSE %s (%d FAIL)" % ("OK" if fails == 0 else "ROT", fails))

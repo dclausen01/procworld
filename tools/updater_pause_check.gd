@@ -177,8 +177,17 @@ func _initialize() -> void:
 			out("end_msg", u.message)
 		"bild":
 			mode("silent")
+			# Die Aufnahmen dauern unter Software-Rendering Sekunden: die 2-s-Grenze darf nicht schon waehrend Bild a ablaufen. Darum haelt die
+			# Pruefung den Updater beim Klick an (gleich nach check()) und gibt ihn mit seinem eigenen process_mode wieder frei.
+			var own := u.process_mode
+			btn("UpdateCheck").pressed.connect(func(): u.process_mode = Node.PROCESS_MODE_DISABLED, CONNECT_ONE_SHOT)
 			await click(btn("UpdateCheck"))
+			var t0 := Time.get_ticks_msec()
+			while not label().text.contains("Suche nach Update") and Time.get_ticks_msec() - t0 < 1000:
+				await process_frame
+			out("before_text", label().text.replace("\n", " | "))
 			var a := await text_shot()
+			u.process_mode = own
 			out("px_checking", a["px"])
 			await wait(3.0)
 			var b := await text_shot()
