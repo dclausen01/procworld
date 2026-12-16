@@ -20,7 +20,11 @@ fi
 [ $# -ge 3 ] && APP=$3
 [ $# -ge 4 ] && PID=$4
 LOG="$HERE/ProcWorld-Update.log"
-say() { echo "$*"; echo "$(date '+%F %T') $*" >> "$LOG" 2>/dev/null; }
+GLOG="$HERE/../updater.log"   # T462: Protokoll des Spiels (HERE = user://updates); nur anhaengen, wenn es das schon gibt
+say() {
+  echo "$*"; echo "$(date '+%F %T') $*" >> "$LOG" 2>/dev/null
+  [ -f "$GLOG" ] && echo "$(date '+%F %T') replace [mac] $*" >> "$GLOG" 2>/dev/null
+}
 die() { say "ABBRUCH: $* - es wurde nichts veraendert."; exit 1; }
 
 sha_of() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1; else sha256sum "$1" | cut -d' ' -f1; fi; }
@@ -35,11 +39,13 @@ priv() {
 }
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
+say "Start: Paket ${ZIP:-(keins)}, App ${APP:-(keine)}, PID ${PID:-(keine)}"
 [ -n "$APP" ] || die "kein Ziel (app=) angegeben"
 case "$APP" in *.app) ;; *) die "Ziel ist keine .app: $APP";; esac
 
 # Wiederherstellung: eine fruehere Aktualisierung wurde nie als gelungen bestaetigt (Absturz/Abbruch) -> alte App zurueck
 if [ -e "$APP.pending" ] && [ -d "$APP.old" ]; then
+  say "Unbestaetigte Aktualisierung gefunden - stelle die alte Version wieder her"
   priv "rm -rf $(q "$APP") && mv $(q "$APP.old") $(q "$APP") && rm -f $(q "$APP.pending")" \
     && say "Die letzte Aktualisierung lief nicht an - die alte Version wurde wiederhergestellt." \
     || say "Wiederherstellung der alten Version fehlgeschlagen: $APP.old liegt noch da."
@@ -52,6 +58,8 @@ echo "$SHA" | grep -Eiq '^[0-9a-f]{64}$' || die "keine gueltige SHA256 uebergebe
 HAVE=$(sha_of "$ZIP")
 [ "$HAVE" = "$(echo "$SHA" | tr 'A-F' 'a-f')" ] || die "Pruefsumme stimmt nicht (erwartet $SHA, gefunden $HAVE)"
 
+say "Pruefsumme stimmt"
+
 # 2. entpacken (neben die App, sonst in den Temp-Ordner)
 PARENT=$(dirname "$APP")
 if [ -w "$PARENT" ]; then STAGE_ROOT="$PARENT"; else STAGE_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/pw-stage.XXXXXX"); fi
@@ -61,10 +69,12 @@ if command -v ditto >/dev/null 2>&1; then ditto -x -k "$ZIP" "$RAW" || { rm -rf 
 else unzip -q "$ZIP" -d "$RAW" || { rm -rf "$RAW"; die "ZIP nicht entpackbar"; }; fi
 FOUND=$(find "$RAW" -maxdepth 2 -name '*.app' -type d | head -1)
 [ -n "$FOUND" ] && [ -d "$FOUND/Contents/MacOS" ] || { rm -rf "$RAW"; die "im Paket steckt keine App"; }
-mv "$FOUND" "$NEW" && rm -rf "$RAW"
+mv "$FOUND" "$NEW" && rm -rf "$RAW" || die "kann die entpackte App nicht nach $NEW legen"
+say "Entpackt nach $NEW"
 
 # 3. warten, bis das Spiel beendet ist (hoechstens 60 s)
 if [ -n "$PID" ]; then
+  say "Warte auf das Ende des Spiels (PID $PID)"
   n=0; while kill -0 "$PID" 2>/dev/null; do n=$((n+1)); [ $n -gt 240 ] && { rm -rf "$NEW"; die "das Spiel (PID $PID) laeuft noch"; }; sleep 0.25; done
 fi
 
@@ -75,20 +85,26 @@ say "Ersetzt: $APP (die alte Version liegt in $APP.old)"
 
 # 5. Quarantaene weg (App und dieses Skript), damit weder sie noch das Skript beim naechsten Mal fragen
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null
+rc=$?
 xattr -d com.apple.quarantine "$SELF" 2>/dev/null
+say "Quarantaene entfernt (xattr Code $rc; 1 = es gab keine)"
 
 # 6. neue App starten und beobachten; Absturz innerhalb der Frist -> alte App zurueck
 BIN=$(find "$APP/Contents/MacOS" -maxdepth 1 -type f -perm -u+x | head -1)
 [ -n "$BIN" ] || BIN=$(find "$APP/Contents/MacOS" -maxdepth 1 -type f | head -1)
-"$BIN" >/dev/null 2>&1 &
+nohup "$BIN" >/dev/null 2>&1 &   # nohup: das Spiel ueberlebt das Schliessen des Terminalfensters
 LP=$!
+say "Neue Version gestartet (PID $LP), beobachte ${WATCH_S} s"
 t=0; limit=$((WATCH_S * 4))
 while [ $t -lt $limit ]; do
   if ! kill -0 "$LP" 2>/dev/null; then
     wait "$LP"; rc=$?
     if [ $rc -ne 0 ]; then
-      priv "rm -rf $(q "$APP") && mv $(q "$APP.old") $(q "$APP") && rm -f $(q "$APP.pending")"
-      say "Die neue Version ist abgestuerzt (Code $rc) - die alte ($APP) wurde wiederhergestellt."
+      if priv "rm -rf $(q "$APP") && mv $(q "$APP.old") $(q "$APP") && rm -f $(q "$APP.pending")"; then
+        say "Die neue Version ist abgestuerzt (Code $rc) - die alte ($APP) wurde wiederhergestellt."
+      else
+        say "Die neue Version ist abgestuerzt (Code $rc) und die alte liess sich NICHT zurueckholen: sie liegt in $APP.old"
+      fi
       exit 1
     fi
     break

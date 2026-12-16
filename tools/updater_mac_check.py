@@ -153,6 +153,8 @@ class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def log_message(self, *a): pass
     def do_GET(self):
+        if DATA.get("silent") and self.path == "/latest.json":
+            time.sleep(6); return   # T462: Verbindung angenommen, keine Antwort
         b = LATEST["j"] if self.path == "/latest.json" else DATA["b"] if self.path == "/pkg.zip" else None
         if b is None: self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers(); return
         self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
@@ -171,9 +173,10 @@ def mac_package(with_script=True, build=None):
     LATEST["j"] = json.dumps({"build": cur + 1, "version": "9.9.9", "notes": "Probe", "min_protocol": 1, "files": {"mac": {"url": BASE + "/pkg.zip", "sha256": sha(data), "size": len(data)}}}).encode()
     return data
 
-def run_godot(target, render=False, wh="1280x720", timeout=120):
+def run_godot(target, render=False, wh="1280x720", timeout=120, extra=None):
     xdg = tempfile.mkdtemp(prefix="pw430_xdg_")
     env = dict(os.environ, GODOT_SILENCE_ROOT_WARNING="1", XDG_DATA_HOME=xdg, PW_UPDATE_URL=BASE + "/latest.json", PW_UPDATE_PLATFORM="mac", PW_UPDATE_TARGET=target)
+    env.update(extra or {})
     cmd = ["godot", "--path", TREE, "--audio-driver", "Dummy"]
     lock = None
     if render:
@@ -234,6 +237,79 @@ for wh in ("1280x720", "640x480"):
     res, out, xdg = run_godot(mtarget, render=True, wh=wh, timeout=180); shutil.rmtree(xdg, ignore_errors=True)
     check("Bild %s: Knopf 'Beenden und ersetzen' >= 300 Pixel, ganz im Fenster" % wh, int(res.get("apply_px", "-1")) >= 300 and res.get("apply_in_window") == "true", f"{res.get('apply_px')} Pixel, Rechteck {res.get('apply_rect')}, im Fenster {res.get('apply_in_window')}")
     check("Bild %s: Meldung im Menue >= 300 Pixel, ganz im Fenster" % wh, int(res.get("label_px", "-1")) >= 300 and res.get("label_in_window") == "true", f"{res.get('label_px')} Pixel, im Fenster {res.get('label_in_window')}")
+
+# ================= Teil C: T462 - jede Abbruchstelle meldet und protokolliert ==========================================================
+def game_log(xdg):
+    for dp, _, fs in os.walk(xdg):
+        if "updater.log" in fs: return open(os.path.join(dp, "updater.log")).read()
+    return ""
+def ud_world(name):
+    """wie im Spiel: <userdata>/updater.log und <userdata>/updates/ProcWorld-Update.command"""
+    d, app, save, script = make_world(name)
+    ud = os.path.join(d, "ud"); os.makedirs(os.path.join(ud, "updates"))
+    s2 = os.path.join(ud, "updates", "ProcWorld-Update.command"); shutil.move(script, s2)
+    z = os.path.join(ud, "updates", "p.zip"); app_zip(z, 2966)
+    return d, app, s2, z, os.path.join(ud, "updater.log")
+
+d, app, script, z, glog = ud_world("c1")
+open(glog, "w").write("Spielzeile\n")
+rc, out, xlog, secs = run_script(script, [z, fsha(z), app])
+txt = open(glog).read()
+steps = ["Start: Paket", "Pruefsumme stimmt", "Entpackt nach", "Ersetzt:", "Quarantaene entfernt", "Neue Version gestartet", "Fertig:"]
+pos = [txt.find(x) for x in steps]
+check("Skript schreibt jeden Schritt in updater.log (in dieser Reihenfolge), die Spielzeile bleibt", rc == 0 and min(pos) >= 0 and pos == sorted(pos) and txt.startswith("Spielzeile") and "replace [mac]" in txt, "fehlt: %s" % [x for x in steps if x not in txt])
+d, app, script, z, glog = ud_world("c2")
+open(glog, "w").write("")
+rc, out, xlog, secs = run_script(script, [z, "0" * 64, app])
+check("Abbruch im Skript steht mit Grund in updater.log", rc != 0 and "ABBRUCH: Pruefsumme stimmt nicht" in open(glog).read(), open(glog).read()[-160:].replace("\n", " | "))
+d, app, script, z, glog = ud_world("c3")
+rc, out, xlog, secs = run_script(script, [z, fsha(z), app])
+check("Von Hand (kein updater.log da): es wird keines angelegt", rc == 0 and not os.path.exists(glog))
+# Terminalfenster schliessen (SIGHUP an die Prozessgruppe des Skripts): das neue Spiel lebt weiter
+d, app, save, script = make_world("c4"); z = os.path.join(d, "p.zip"); pidf = os.path.join(d, "game.pid")
+with zipfile.ZipFile(z, "w") as zf:
+    zi = zipfile.ZipInfo("ProcWorld.app/Contents/MacOS/ProcWorld"); zi.external_attr = 0o100755 << 16
+    zf.writestr(zi, "#!/bin/bash\necho $$ > '%s'\nexec sleep 30\n" % pidf)
+p = subprocess.Popen(["bash", script, z, fsha(z), app], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    env=dict(os.environ, PATH=BIN + ":" + os.environ["PATH"], PW_STUB_LOG=LOG, PW_UPDATE_WATCH_S="1", PW_UPDATE_CONF=os.path.join(tmp, "keine.conf")))
+p.wait(timeout=60)
+def alive(pid):
+    try: return open("/proc/%d/stat" % pid).read().split(") ")[1][0] != "Z"
+    except FileNotFoundError: return False
+gp = int(open(pidf).read()) if os.path.exists(pidf) else -1
+before = gp > 0 and alive(gp)
+try: os.killpg(p.pid, 1)
+except ProcessLookupError: pass
+time.sleep(0.5)
+check("Terminalfenster zu (SIGHUP): das neu gestartete Spiel laeuft weiter", before and alive(gp), "vorher %s, nachher %s" % (before, gp > 0 and alive(gp)))
+if gp > 0 and alive(gp): os.kill(gp, 9)
+# Absturz UND die alte Version ist nicht zurueckzuholen: nicht "wiederhergestellt" melden
+d, app, save, script = make_world("c5"); z = os.path.join(d, "p.zip")
+with zipfile.ZipFile(z, "w") as zf:
+    zi = zipfile.ZipInfo("ProcWorld.app/Contents/MacOS/ProcWorld"); zi.external_attr = 0o100755 << 16
+    zf.writestr(zi, "#!/bin/bash\nrm -rf '%s.old'\nexit 3\n" % app)
+rc, out, xlog, secs = run_script(script, [z, fsha(z), app])
+check("Rueckfall scheitert: Meldung sagt NICHT 'wiederhergestellt'", rc != 0 and "wurde wiederhergestellt" not in out and "NICHT zurueckholen" in out, out.strip().splitlines()[-1] if out.strip() else "")
+
+# Spielseite
+trans = os.path.join(tmp, "private", "var", "folders", "ab", "T", "AppTranslocation", "1234", "d", "ProcWorld.app", "Contents", "MacOS", "ProcWorld")
+os.makedirs(os.path.dirname(trans)); open(trans, "w").write("alt")
+mac_package(True)
+res, out, xdg = run_godot(trans); lg = game_log(xdg); shutil.rmtree(xdg, ignore_errors=True)
+check("App Translocation: kein Ersetzen-Knopf, kein Auftrag, Meldung sagt 'nach Programme', Zeile im Protokoll", res.get("state") == "ready" and res.get("apply_visible") == "false" and res.get("prepared") == "" and "nach Programme" in res.get("msg", "") and "AppTranslocation" in lg, "Knopf %s, %s" % (res.get("apply_visible"), res.get("msg", "")[:90]))
+res, out, xdg = run_godot(trans, render=True, wh="640x480", timeout=180); shutil.rmtree(xdg, ignore_errors=True)
+check("Bild 640x480: die Meldung zum gesperrten Ordner steht ganz im Fenster (>= 300 Pixel)", int(res.get("label_px", "-1")) >= 300 and res.get("label_in_window") == "true" and "nach Programme" in res.get("label", ""), "%s Pixel, im Fenster %s" % (res.get("label_px"), res.get("label_in_window")))
+mac_package(True)
+res, out, xdg = run_godot(mtarget, extra={"PW462_BLOCK": "1"}); lg = game_log(xdg); shutil.rmtree(xdg, ignore_errors=True)
+check("Protokoll nennt 'bereit' mit Paket, Skript und App", "replace [mac] bereit: Paket" in lg and "Skript ja" in lg, "")
+check("Knopfweg scheitert (Auftrag nicht schreibbar): sichtbare Meldung statt Schweigen, Zeile im Protokoll", res.get("block_ret") == "false" and res.get("block_state") == "error" and "von Hand" in res.get("block_msg", "") and "nicht moeglich" in lg, "%s: %s" % (res.get("block_state"), res.get("block_msg", "")[:80]))
+mac_package(False)
+res, out, xdg = run_godot(mtarget); lg = game_log(xdg); shutil.rmtree(xdg, ignore_errors=True)
+check("Paket ohne Skript: Grund steht im Protokoll", "fehlt im Paket" in lg, "")
+DATA["silent"] = True
+res, out, xdg = run_godot(mtarget); lg = game_log(xdg); shutil.rmtree(xdg, ignore_errors=True)
+DATA["silent"] = False
+check("Abfrage ohne Antwort: offline MIT Zeile im Protokoll", res.get("state0") == "offline" and "keine Antwort" in lg, "%s | %s" % (res.get("state0"), lg.strip().splitlines()[-1][-90:] if lg.strip() else "(leer)"))
 
 # B5 Windows/Linux: Text nur dort
 sys.path.insert(0, ROOT)

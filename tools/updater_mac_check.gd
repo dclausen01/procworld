@@ -76,6 +76,18 @@ func _initialize() -> void:
 	if prep != "":
 		print("R conf=", FileAccess.get_file_as_string(prep.get_base_dir().path_join("ProcWorld-Update.conf")).replace("\n", ";"))
 	print("R window=", root.size)
+	if OS.get_environment("PW462_BLOCK") != "" and sc != "" and sc != "<null>":   # T462: Auftrag nicht schreibbar -> Knopfweg muss melden, nicht schweigen
+		var conf := sc.get_base_dir().path_join("ProcWorld-Update.conf")
+		if FileAccess.file_exists(conf):
+			DirAccess.remove_absolute(conf)
+		DirAccess.make_dir_absolute(conf)
+		print("R block_ret=", u.replace_and_quit())
+		print("R block_state=", u.state)
+		print("R block_msg=", u.message)
+	if render and (ap == null or not ap.visible):   # T462: die Meldung ohne Knopf muss trotzdem ganz zu sehen sein
+		var only: Array = await _control_px(sheet._upd_label)
+		print("R label_px=", only[0])
+		print("R label_in_window=", only[1])
 	if render and ap != null and ap.visible:
 		var m: Array = await _control_px(ap)
 		print("R apply_px=", m[0])
