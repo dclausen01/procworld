@@ -110,7 +110,7 @@ func _initialize() -> void:
 		var r: int = b.place(e[0], home + Vector3(8, 0, 8), 0)
 		gate.append(r < 0 and b.message.contains("fehlt: Stufe %d (Wissen)" % e[2]))
 	check("Freischaltung: Feld Stufe 1, Windmuehle Stufe 2, Backofen Stufe 3 - vorher gesperrt mit Grund", gate == [true, true, true], str(gate))
-	check("Wassermuehle ist nicht im Baumenue (wartet auf T380)", Recipes.menu().filter(func(r): return r["id"] == &"watermill").is_empty())
+	check("Wassermuehle ist im Baumenue (T461)", Recipes.menu().filter(func(r): return r["id"] == &"watermill").size() == 1)
 	level(3)
 
 	# ---- Saatgut

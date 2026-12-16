@@ -1160,6 +1160,7 @@ func _setup_summit() -> void:
 	farm.weather = weather
 	farm.tod = time_of_day
 	farm.notice.connect(_toast)
+	Farm.river_distance = _river_distance   # T461: die Wassermuehle fragt die echten Fluesse (T380)
 	builder.piece_taken.connect(farm.on_taken)
 	gathering.harvested.connect(_seed_drop)
 	add_child(farm)
@@ -1481,6 +1482,12 @@ func _on_strike(dmg: int) -> void:
 	var d := -player.camera.global_transform.basis.z
 	if creatures.player_strike(o, d, dmg) < 0 and ponies.player_strike(o, d, dmg) < 0:   # T130: Pony getroffen = Zutraulichkeit -0,50
 		gathering.strike_harvest(o, d)
+
+## T461: Abstand von `p` zum Rand des naechsten fliessenden Wassers in m (INF: kein Fluss in Reichweite, siehe Rivers.REACH).
+func _river_distance(p: Vector3) -> float:
+	if terrain == null or terrain.rivers == null:
+		return INF
+	return maxf(terrain.rivers.nearest(p.x, p.z).x - Rivers.WET_HALF, 0.0)
 
 ## T218: Sturz ab 10 m - Viertel abziehen (Flash ueber hit_taken wie beim Gegnertreffer), Hinweis mit der Hoehe.
 ## T383: ab Wissensstufe 1 faellt beim Ernten von Faser Saatgut mit ab.

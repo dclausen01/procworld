@@ -577,6 +577,16 @@ const ALL := [
 		],
 	},
 	{
+		# T461: Wassermuehle - nur am Fluss (site river, Farm.river_distance), Wasserrad siehe MillRotor.
+		"id": &"watermill", "cat": &"landwirtschaft", "name": "Wassermuehle", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "site": &"river",
+		"cost": {&"wood": 12, &"stone": 6}, "unlock": {"art": &"wissen", "stufe": 2}, "color": Color(0.52, 0.38, 0.22),
+		"boxes": [
+			{"c": Vector3(0, 1.0, 0), "s": Vector3(1.8, 2.0, 1.6)},
+			{"c": Vector3(0, 2.15, 0), "s": Vector3(2.0, 0.3, 1.8), "color": Color(0.45, 0.22, 0.16)},
+			{"c": Vector3(1.05, 0.8, 0), "s": Vector3(0.2, 1.6, 1.6), "color": Color(0.36, 0.26, 0.16)},
+		],
+	},
+	{
 		# Backofen: Steinsockel, Lehmkuppel, dunkles Ofenloch; braucht ein Feuer daneben.
 		"id": &"bakeoven", "cat": &"landwirtschaft", "name": "Backofen", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"stone": 8, &"clay": 2}, "unlock": {"art": &"wissen", "stufe": 3}, "color": Color(0.70, 0.48, 0.32),
@@ -631,16 +641,6 @@ static var extra: Array[Dictionary] = []
 ## T56: Rezepte, die nur als Setzart eines anderen Rezepts vorkommen (nicht in Hotbar/Panel, aber bau-, speicher- und ladbar).
 ## Ursprung der Wandfackel = Mittelpunkt der Halterung auf der Wandflaeche; lokal +z zeigt von der Wand weg.
 const HIDDEN: Array[Dictionary] = [
-	{
-		# T383: Wassermuehle - vorbereitet, aber nicht im Baumenue: sie braucht die Fluesse aus T380 (Farm.river_distance).
-		"id": &"watermill", "cat": &"landwirtschaft", "name": "Wassermuehle", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack", "site": &"river",
-		"cost": {&"wood": 12, &"stone": 6}, "unlock": {"art": &"wissen", "stufe": 2}, "color": Color(0.52, 0.38, 0.22),
-		"boxes": [
-			{"c": Vector3(0, 1.0, 0), "s": Vector3(1.8, 2.0, 1.6)},
-			{"c": Vector3(0, 2.15, 0), "s": Vector3(2.0, 0.3, 1.8), "color": Color(0.45, 0.22, 0.16)},
-			{"c": Vector3(1.05, 0.8, 0), "s": Vector3(0.2, 1.6, 1.6), "color": Color(0.36, 0.26, 0.16)},
-		],
-	},
 	{
 		"id": &"walltorch", "cat": &"lichtquellen", "name": "Wandfackel", "place": &"free", "shape": &"box", "stack": false, "support": &"wall_mount", "wall_mount": true,
 		"cost": {&"wood": 1, &"fiber": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.42, 0.30, 0.18),
