@@ -91,6 +91,15 @@ const ROWS := {
 		"beute": [[&"rock_heart", 1, 1, 1.0]],
 		"inseln": ALL_ISLES, "verhalten": &"wehrhaft", "sucht": true,
 	},
+	&"crab": {   # T330: Krabbenpanzer (Nachtkreatur-Ablauf; Panzer vorn, Drehung 90 Grad/s, Strand)
+		"name": "Krabbenpanzer", "leben": 12, "groesse": 0.7, "farbe": Color(0.72, 0.30, 0.16), "ai": &"crab",
+		"tempo": {"streifen_tag": 0.6, "streifen_nacht": 0.6, "jagd_tag": 1.5, "jagd_nacht": 1.5},
+		"sicht": {"tag": 10.0, "nacht": 10.0}, "revier": 12.0, "verlust": 16.0,
+		"ausweichen": 0.25, "ausweich_sicht": 10.0,
+		"angriff": {"art": &"zange", "schaden": 1, "reichweite": 1.5, "pause": 1.5},
+		"beute": [[&"armor_plate", 1, 1, 1.0]],
+		"inseln": [&"tropen"], "verhalten": &"jagend", "panzer_vorn": true, "rudel": true,
+	},
 }
 
 ## Zeilen zur Laufzeit (Pruefungen, spaetere Arten per Datei): kind -> Zeile. Nur Tabellenzeilen, kein Code.

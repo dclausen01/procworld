@@ -128,7 +128,19 @@ const FLANK_RING := 2.0
 const WAIT_RING := 4.0
 const PACK_SWITCH_MIN := 4.0
 const PACK_SWITCH_MAX := 6.0
-const PACK_KINDS := [&"", &"runner", &"wolf"]
+const PACK_KINDS := [&"", &"runner", &"wolf", &"crab"]
+## T330: Krabbenpanzer (gleiche Zahlen wie procworld-server/creature_sim.py). Treffer aus dem vorderen Kegel (halber Winkel CRAB_ARMOR_DEG) machen nichts,
+## von hinten (ebenso breiter Kegel) das Doppelte. Der Koerper dreht sich in jedem Zustand hoechstens CRAB_TURN; die Zange greift nur nach vorn (CRAB_GRIP_DEG).
+const CRAB_TURN := PI / 2.0
+const CRAB_ARMOR_DEG := 45.0
+const CRAB_BACK_X := 2
+const CRAB_GRIP_DEG := 90.0
+const CRAB_BEACH_LO := 0.5
+const CRAB_SAND_H := 2.4            ## Heimat auf Sand (mittlere Sandgrenze im Gelaende-Shader)
+const CRAB_BEACH_H := 3.0           ## weiter ueber dem Wasser geht sie nicht
+const CRAB_FLAT_DEG := 15.0
+const CRAB_GROUP_GAP := 60.0
+const ARMOR_MSG := "Der Panzer haelt - von hinten treffen"
 const PACK_ANCHOR_RATE := 90.0   ## Grad/s, die der Platzanker dem Angreifer folgt
 const FLANK_X := 1.75            ## Flankierer laufen ihren Platz schneller an als die Jagd (sie greifen nicht an)
 const G_SCALE := 1.3
@@ -166,8 +178,8 @@ const GI_SCALE := 2.4
 const GI_COUNT := 2
 ## T161: Ausweichen vor Pfeilen je Art (Chance je Pfeil, ein Seitwaertsschritt DODGE_STEP m). Nur, wer den Schuetzen sieht (wach, nicht verborgen, nicht
 ## benommen, Steinlaeufer nicht in der Erholung, Schuetze in Sichtweite DODGE_SEE oder schon in Verfolgung). Der Riese weicht nicht aus, er wirft.
-const ARROW_DODGE := {&"": CreatureTable.ROWS[&""]["ausweichen"], &"runner": CreatureTable.ROWS[&"runner"]["ausweichen"], &"guard": CreatureTable.ROWS[&"guard"]["ausweichen"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweichen"], &"giant": CreatureTable.ROWS[&"giant"]["ausweichen"]}
-const DODGE_SEE := {&"": CreatureTable.ROWS[&""]["ausweich_sicht"], &"runner": CreatureTable.ROWS[&"runner"]["ausweich_sicht"], &"guard": CreatureTable.ROWS[&"guard"]["ausweich_sicht"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweich_sicht"], &"giant": CreatureTable.ROWS[&"giant"]["ausweich_sicht"]}
+const ARROW_DODGE := {&"": CreatureTable.ROWS[&""]["ausweichen"], &"runner": CreatureTable.ROWS[&"runner"]["ausweichen"], &"guard": CreatureTable.ROWS[&"guard"]["ausweichen"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweichen"], &"giant": CreatureTable.ROWS[&"giant"]["ausweichen"], &"crab": CreatureTable.ROWS[&"crab"]["ausweichen"]}
+const DODGE_SEE := {&"": CreatureTable.ROWS[&""]["ausweich_sicht"], &"runner": CreatureTable.ROWS[&"runner"]["ausweich_sicht"], &"guard": CreatureTable.ROWS[&"guard"]["ausweich_sicht"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweich_sicht"], &"giant": CreatureTable.ROWS[&"giant"]["ausweich_sicht"], &"crab": CreatureTable.ROWS[&"crab"]["ausweich_sicht"]}
 const DODGE_STEP := 0.8
 ## T161: Felswurf des Riesen: aus mehr als TH_MIN m getroffen (bis TH_MAX) -> Ring (TH_R) am Ort des Schuetzen, TH_WARN_S Vorwarnung bis zum Einschlag,
 ## TH_DAMAGE Herzen (8 Viertel) auf alle naeher als TH_R. Der Fels fliegt die letzten TH_FLY_S * Abstand / TH_MAX Sekunden. Hoechstens ein Wurf je TH_CD s.
@@ -185,8 +197,8 @@ const FX_MIN := 0.08
 const FX_MAX := 0.16
 const FX_S := 0.8
 const FX_SHADOW_S := 1.5
-const BODY_COLOR := {&"": CreatureTable.ROWS[&""]["farbe"], &"runner": CreatureTable.ROWS[&"runner"]["farbe"], &"guard": CreatureTable.ROWS[&"guard"]["farbe"], &"wolf": CreatureTable.ROWS[&"wolf"]["farbe"], &"giant": CreatureTable.ROWS[&"giant"]["farbe"]}
-const BODY_H := {&"": CreatureTable.ROWS[&""]["groesse"], &"runner": CreatureTable.ROWS[&"runner"]["groesse"], &"guard": CreatureTable.ROWS[&"guard"]["groesse"], &"wolf": CreatureTable.ROWS[&"wolf"]["groesse"], &"giant": CreatureTable.ROWS[&"giant"]["groesse"]}
+const BODY_COLOR := {&"": CreatureTable.ROWS[&""]["farbe"], &"runner": CreatureTable.ROWS[&"runner"]["farbe"], &"guard": CreatureTable.ROWS[&"guard"]["farbe"], &"wolf": CreatureTable.ROWS[&"wolf"]["farbe"], &"giant": CreatureTable.ROWS[&"giant"]["farbe"], &"crab": CreatureTable.ROWS[&"crab"]["farbe"]}
+const BODY_H := {&"": CreatureTable.ROWS[&""]["groesse"], &"runner": CreatureTable.ROWS[&"runner"]["groesse"], &"guard": CreatureTable.ROWS[&"guard"]["groesse"], &"wolf": CreatureTable.ROWS[&"wolf"]["groesse"], &"giant": CreatureTable.ROWS[&"giant"]["groesse"], &"crab": CreatureTable.ROWS[&"crab"]["groesse"]}
 ## T166: Raeucherwerk haelt Nachtkreaturen (nur Art "") INCENSE_S s lang in INCENSE_R m fern - wie Licht: sie weichen aus und greifen dort niemanden an.
 const INCENSE_R := 12.0
 const INCENSE_S := 60.0
@@ -314,6 +326,33 @@ static func is_wolf(cr: Dictionary) -> bool:
 
 static func is_giant(cr: Dictionary) -> bool:
 	return cr.get("kind", &"") == &"giant"
+
+static func is_crab(cr: Dictionary) -> bool:
+	return cr.get("kind", &"") == &"crab"
+
+## T330: Winkel (Grad) zwischen der Blickrichtung der Kreatur und der Richtung zum Punkt `at`.
+static func face_angle(cr: Dictionary, at: Vector3, face: float = INF) -> float:
+	var pos: Vector3 = cr["pos"]
+	var d := Vector2(at.x - pos.x, at.z - pos.z)
+	if d.length() < 0.001:
+		return 0.0
+	var yaw: float = cr["yaw"] if face == INF else face
+	return rad_to_deg(absf(angle_difference(yaw, d.angle())))
+
+## T330: Schaden gegen den Panzer: 0 im vorderen Kegel, doppelt im hinteren, sonst wie er ist. Fuer andere Arten unveraendert.
+static func armored_damage(cr: Dictionary, damage: float, from: Vector3) -> float:
+	if not CreatureTable.marker(kind_of(cr), "panzer_vorn") or not is_finite(from.x):
+		return damage
+	var a := face_angle(cr, from)
+	if a <= CRAB_ARMOR_DEG + 1e-4:
+		return 0.0
+	if a >= 180.0 - CRAB_ARMOR_DEG - 1e-4:
+		return damage * CRAB_BACK_X
+	return damage
+
+## Meldung zum abgeprallten Treffer an Kreatur i.
+func deflect_msg(i: int) -> String:
+	return ARMOR_MSG if i >= 0 and i < list.size() and is_crab(list[i]) else RETREAT_MSG
 
 static func base_hp(kind: StringName) -> int:
 	return CreatureTable.hp(kind)   # T425: aus data/creatures.gd
@@ -553,6 +592,61 @@ func generate_runners(seed_v: int, start: Vector2, count: int = 4) -> int:
 	_rebuild()
 	return chosen.size()
 
+## T330: Krabbenpanzer in Gruppen zu 2-3 auf flachem Sand (CRAB_BEACH_LO..CRAB_SAND_H ueber dem Wasser), nur wo die Inseltabelle "crab" nennt (Tropen).
+## Nach den Riesen und vor den Zusaetzen (generate_extra zaehlt sie nicht mit). Gibt die Zahl der Krabben zurueck.
+func generate_crabs(seed_v: int, start: Vector2) -> int:
+	var groups: int = int(IslandEnemies.counts(isle).get("crab", 0))
+	if groups <= 0:
+		return 0
+	var cands: Array[Vector2] = []
+	var extent: float = minf(EXTRA_REACH, terrain.config.size_m * 0.5 - 20.0)
+	var step := 12.0
+	var ox := -extent
+	while ox <= extent:
+		var oz := -extent
+		while oz <= extent:
+			if Vector2(ox - start.x, oz - start.y).length() >= R_HOME_MIN and crab_beach(ox, oz, CRAB_SAND_H) and slope_deg(terrain, ox, oz) <= CRAB_FLAT_DEG:
+				cands.append(Vector2(ox, oz))
+			oz += step
+		ox += step
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_v, 330])
+	var chosen: Array[Vector2] = []
+	var n := 0
+	var tries := 0
+	while chosen.size() < groups and not cands.is_empty() and tries < 600:
+		tries += 1
+		var c: Vector2 = cands[rng.randi() % cands.size()]
+		if chosen.any(func(o): return o.distance_to(c) < CRAB_GROUP_GAP):
+			continue
+		if ruins != null and ruins.all_sites().any(func(s): return Vector2(s["pos"].x, s["pos"].z).distance_to(c) < 20.0):
+			continue
+		var want := 2 + rng.randi() % 2
+		var spots: Array[Vector2] = [c]
+		for t in 60:
+			if spots.size() >= want:
+				break
+			var q := c + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(2.0, 5.0)
+			if crab_beach(q.x, q.y, CRAB_SAND_H) and slope_deg(terrain, q.x, q.y) <= CRAB_FLAT_DEG and not spots.any(func(s): return s.distance_to(q) < 1.5):
+				spots.append(q)
+		if spots.size() < 2 or list.size() + spots.size() > SEG_MAX_CREATURES:
+			continue
+		chosen.append(c)
+		for s in spots:
+			var home := Vector3(s.x, terrain.height_at(s.x, s.y), s.y)
+			var r2 := RandomNumberGenerator.new()
+			r2.seed = hash([seed_v, 330, n])
+			list.append({"kind": &"crab", "home": home, "pos": home, "yaw": r2.randf() * TAU, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": base_hp(&"crab"), "rng": r2,
+				"respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0})
+			n += 1
+	_rebuild()
+	return n
+
+## T330: Strand - Land zwischen CRAB_BEACH_LO und `top` ueber dem Wasser.
+func crab_beach(x: float, z: float, top: float = CRAB_BEACH_H) -> bool:
+	var h := terrain.above_water_at(x, z)
+	return h >= CRAB_BEACH_LO and h <= top
+
 ## T358: mehr Gegner. Zusaetze haengen HINTEN an der bisherigen Liste (Indizes, Varianten und Orte der alten bleiben), je Segment abschaltbar
 ## (bestehende Welten, siehe World.gegner_alt). Tags EXTRA_X mehr, nachts weitere NIGHT_X obendrauf (nur dann da), nie mehr als SEG_MAX_CREATURES.
 const EXTRA_X := 0.6
@@ -591,11 +685,12 @@ static func near_way_or_coast(f: HeightField, ru: Ruins, start: Vector2, p: Vect
 ## Zusaetze erzeugen (nach generate_beasts, vor assign_variants). Gibt ihre Zahl zurueck.
 func generate_extra(seed_v: int, start: Vector2) -> int:
 	_extras.clear()
-	var base := list.size()
+	var crabs := list.filter(func(cr): return is_crab(cr)).size()   # T330: eigene Art, zaehlt nicht zum Bestand (die Zusaetze bleiben wie ohne sie)
+	var base := list.size() - crabs
 	if base == 0:
 		return 0
-	var day := mini(roundi(base * (1.0 + EXTRA_X)), SEG_MAX_CREATURES)
-	var night_total := mini(roundi(day * (1.0 + NIGHT_X)), SEG_MAX_CREATURES)
+	var day := mini(roundi(base * (1.0 + EXTRA_X)), SEG_MAX_CREATURES - crabs)
+	var night_total := mini(roundi(day * (1.0 + NIGHT_X)), SEG_MAX_CREATURES - crabs)
 	# Arten der Tages-Zusaetze im Verhaeltnis des Bestands (je Inseltyp: wo keine Woelfe leben, kommen keine dazu)
 	var have := {}
 	var sum := 0
@@ -618,7 +713,7 @@ func generate_extra(seed_v: int, start: Vector2) -> int:
 		acc[best] = int(acc.get(best, 0)) + 1
 		kinds.append(best)
 	var old_near := 0
-	for cr in list:
+	for cr in list.filter(func(c): return not is_crab(c)):
 		old_near += int(near_way_or_coast(terrain, ruins, start, Vector2(cr["home"].x, cr["home"].z)))
 	var near_day := clampi(roundi(NEAR_SHARE * day) - old_near, 0, want)
 	var plan := []   # [Art, nahe?, nur nachts?]
@@ -635,7 +730,8 @@ func generate_extra(seed_v: int, start: Vector2) -> int:
 	var sites: Array = ruins.all_sites() if ruins != null else []
 	var homes: Array[Vector2] = []
 	for cr in list:
-		homes.append(Vector2(cr["home"].x, cr["home"].z))
+		if not is_crab(cr):
+			homes.append(Vector2(cr["home"].x, cr["home"].z))
 	for e: Array in plan:
 		var kind: StringName = e[0]
 		var found := false
@@ -762,13 +858,15 @@ func export_for_hub() -> Array:
 		var home: Vector3 = cr["home"]
 		var pos: Vector3 = cr["pos"]
 		var big := is_guard(cr) or is_wolf(cr) or is_giant(cr)
-		var e := {"hx": snappedf(home.x, 0.01), "hz": snappedf(home.z, 0.01), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(float(cr["yaw"]), 0.001), "grid": _walk_grid(home, is_runner(cr), GRID_NG if big else GRID_N, is_giant(cr))}
+		var e := {"hx": snappedf(home.x, 0.01), "hz": snappedf(home.z, 0.01), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(float(cr["yaw"]), 0.001), "grid": _walk_grid(home, is_runner(cr), GRID_NG if big else GRID_N, is_giant(cr), is_crab(cr))}
 		if is_wolf(cr) or is_giant(cr):
 			e["kind"] = str(kind_of(cr))
 		if int(cr.get("var", 1)) != 1:
 			e["var"] = int(cr["var"])   # T154: Variante (der Hub rechnet die Leben damit)
 		if is_runner(cr):
 			e["kind"] = "runner"
+		if is_crab(cr):
+			e["kind"] = "crab"
 		if cr.get("nacht", false):
 			e["nacht"] = true   # T358: nur nachts da
 		if is_guard(cr):   # T151: Ruine und ob sie schon wach sind (der Hub speichert keine Kreaturen; nach seinem Neustart kommt der Stand von hier)
@@ -781,7 +879,7 @@ func export_for_hub() -> Array:
 		out.append(e)
 	return out
 
-func _walk_grid(home: Vector3, runner: bool = false, n: int = GRID_N, wade: bool = false) -> String:
+func _walk_grid(home: Vector3, runner: bool = false, n: int = GRID_N, wade: bool = false, crab: bool = false) -> String:
 	var s := ""
 	var hs := terrain.height_patch(Vector2(home.x, home.z), n, GRID_CELL)   # T363
 	var m := n + 2
@@ -793,6 +891,8 @@ func _walk_grid(home: Vector3, runner: bool = false, n: int = GRID_N, wade: bool
 			var k := (cz + 1) * m + cx + 1
 			var h := hs[k]
 			var ok := wade or ((h - terrain.water_level if terrain.lazy else terrain.above_water_at(x, z)) >= 0.5 and not terrain.in_big_lake(x, z))   # T153: der Riese geht durch Wasser
+			if ok and crab:
+				ok = (h - terrain.water_level if terrain.lazy else terrain.above_water_at(x, z)) <= CRAB_BEACH_H   # T330: die Krabbe bleibt am Strand
 			if ok:
 				for d: int in [1, -1, m, -m]:
 					if absf(hs[k + d] - h) > GRID_CELL * 1.0:
@@ -1056,6 +1156,8 @@ func _try_step(cr: Dictionary, to: Vector2, extra: float = 0.0) -> Vector2:
 		if absf(h - from.y) > maxf(d, 0.05) * 2.0 + 0.05:
 			return Vector2(INF, INF)
 		return p
+	if is_crab(cr) and terrain.above_water_at(p.x, p.y) > CRAB_BEACH_H and h > from.y:
+		return Vector2(INF, INF)   # T330: nicht vom Strand hinauf
 	if terrain.above_water_at(p.x, p.y) < 0.5 or absf(h - from.y) > maxf(d, 0.05) * 1.0 + 0.05 or (terrain.in_big_lake(p.x, p.y) and not terrain.in_big_lake(from.x, from.z)):
 		return Vector2(INF, INF)
 	return p
@@ -1166,6 +1268,9 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 	for e in incense:
 		if clock < float(e["until"]):
 			src_night.append({"pos": e["pos"], "r": INCENSE_R})
+	for cr in list:
+		if is_crab(cr):
+			cr["face"] = cr["yaw"]   # T330: Blick vor diesem Schritt (die Drehrate wird am Ende begrenzt)
 	for cr in list:
 		_sources = src_night if kind_of(cr) == &"" else src_all   # T166: Raeucherwerk wirkt nur auf Nachtkreaturen
 		var c_spec := IslandEnemies.spec(cr.get("isle", &"heimat"))   # T306: Nord auch tagsueber wach (rechnet wie nachts), Mischwald lauert
@@ -1283,9 +1388,22 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 			if not _walk(cr, cr["yaw"], sp * dt):
 				cr["yaw"] += 1.9
 	_sources = src_all
+	_crab_turn(dt, ppos)   # T330
 	_crowd_limit(ppos)   # T358
 	_sync()
 	_update_bars(ppos)
+
+## T330: Die Krabbe dreht sich hoechstens CRAB_TURN: beim Jagen, Angreifen und benommen zum Spieler, sonst dahin, wohin der Schritt sie gedreht haette.
+func _crab_turn(dt: float, ppos: Vector3) -> void:
+	for cr in list:
+		if not is_crab(cr) or not cr.has("face") or cr["state"] == &"dead":
+			continue
+		var want: float = cr["yaw"]
+		var pos: Vector3 = cr["pos"]
+		if is_finite(ppos.x) and (cr["state"] in [&"chase", &"stun"] or cr["atk"] != &""):
+			want = Vector2(ppos.x - pos.x, ppos.z - pos.z).angle()
+		var from: float = cr["face"]
+		cr["yaw"] = from + clampf(angle_difference(from, want), -CRAB_TURN * dt, CRAB_TURN * dt)
 
 ## T166: Raeucherwerk an `pos` angezuendet (beim Setzen): wirkt INCENSE_S s.
 func add_incense(pos: Vector3) -> void:
@@ -2080,6 +2198,8 @@ func _attack_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 				cr["yaw"] = atan2(ppos.z - cr["pos"].z, ppos.x - cr["pos"].x)
 			if cr["at"] >= WINDUP_S:
 				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - cr["pos"].x, ppos.z - cr["pos"].z).length() <= float(ag["reichweite"]) * STRIKE_REACH and not _in_light(Vector2(ppos.x, ppos.z)) and not walled(cr, ppos)   # T223
+				if near and is_crab(cr):
+					near = face_angle(cr, ppos, float(cr.get("face", cr["yaw"]))) <= CRAB_GRIP_DEG   # T330: die Zange greift nicht nach hinten
 				var blocked := near and shield_blocks(shield_up, player_yaw, ppos, cr["pos"])   # T149
 				var hurt: bool = near and not blocked and vitals != null and _hurt(cr, dmg_of(cr, int(ag["schaden"])))
 				cr["atk"] = &"strike"
@@ -2162,6 +2282,13 @@ func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: boo
 	if cr["state"] == &"retreat":   # T201: zieht sich zurueck - kein Ziel
 		deflected.emit(i)
 		return false
+	if CreatureTable.marker(kind_of(cr), "panzer_vorn"):   # T330: Panzer vorn (vor allem anderen: kein Schaden, keine Betaeubung)
+		damage = armored_damage(cr, damage, from)
+		if damage <= 0:
+			if cr["state"] in [&"rest", &"patrol"]:
+				cr["state"] = &"chase"
+			deflected.emit(i)
+			return false
 	cr.erase("crowd")   # T358: wer angegriffen wird, ist dran (er wehrt sich, ein anderer weicht)
 	cr["front"] = true
 	if melee_dodge and is_runner(cr) and cr["atk"] != &"recover" and cr["state"] != &"stun" and (cr["rng"] as RandomNumberGenerator).randf() < R_DODGE:
@@ -2200,7 +2327,10 @@ func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: boo
 	var away := Vector2(cr["pos"].x - from.x, cr["pos"].z - from.z) if is_finite(from.x) else Vector2.ZERO
 	var ang: float = atan2(away.y, away.x) if away.length() > 0.01 else float(cr["yaw"]) + PI
 	if knock and not is_guard(cr) and not is_giant(cr):   # T153: der Riese wankt nicht; T151: Stein, kein Rueckstoss; T152: Pfeile stossen nicht zurueck
+		var face: float = cr["yaw"]
 		_walk(cr, ang, KNOCKBACK / IslandEnemies.speed_factor(cr.get("isle", &"heimat")))   # T306: Rueckstoss unabhaengig vom Inseltempo
+		if is_crab(cr):
+			cr["yaw"] = face   # T330: der Stoss dreht sie nicht
 	cr["state"] = &"stun"
 	cr["atk"] = &""   # T100: ein Treffer unterbricht den Angriff
 	cr["t"] = STUN_S
@@ -2547,6 +2677,8 @@ func _update_bars(ppos: Vector3) -> void:
 					bh = 1.3
 				&"giant":
 					bh = 2.35 * GI_SCALE
+				&"crab":
+					bh = 1.15
 			b.position = (cr["pos"] as Vector3) + Vector3(0, bh, 0)
 			(b.material_override as ShaderMaterial).set_shader_parameter("frac", clampf(float(cr["hp"]) / maxf(max_hp(cr), float(cr.get("hp_top", 0.0))), 0.0, 1.0))
 
@@ -2566,6 +2698,8 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 				ch = 0.5
 			&"guard":
 				ch = 1.1
+			&"crab":
+				ch = 0.4
 			&"giant":
 				ch = 1.6   # Beine/Rumpf in Armhoehe (der Kopf ist weit oben)
 		var c: Vector3 = (cr["pos"] as Vector3) + Vector3(0, ch, 0)
@@ -2589,7 +2723,7 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 # ---------------------------------------------------------------- Zeichnen
 
 ## Netz je Art (T150/T151/T153): Art -> Name der MultiMesh-Instanz. Jede Instanz hat alle Indizes; was nicht ihre Art ist, steht mit Massstab 0.
-const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants"}
+const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants", &"crab": "Crabs"}
 var _mms := {}   ## Art -> MultiMeshInstance3D
 var _slot := {}  ## T257: Kreatur-Index -> Platz in der MultiMesh ihrer Art
 
@@ -2612,6 +2746,8 @@ static func _kind_mesh(kind: StringName) -> ArrayMesh:
 			return _wolf_mesh()
 		&"giant":
 			return _giant_mesh()
+		&"crab":
+			return _crab_mesh()
 	return _mesh()
 
 ## T341: Formstufe gewechselt: neue Netze in die vorhandenen MultiMeshes, ab dem naechsten Bild sichtbar.
@@ -2716,7 +2852,8 @@ func _sync() -> void:
 	var zero := Basis.IDENTITY.scaled(Vector3.ZERO)
 	for i in list.size():
 		var cr := list[i]
-		var fl := Color(clampf(float(cr["flash"]) / FLASH_S, 0.0, 1.0), float(cr.get("var", 1)) / 3.0, float(IslandEnemies.index(cr.get("isle", &"heimat"))) / 8.0, 0)   # x Aufblitzen, y Variante (T154), z Inseltyp (T306)
+		var tint: int = 0 if is_crab(cr) else IslandEnemies.index(cr.get("isle", &"heimat"))   # T330: die Krabbe lebt nur in den Tropen - ihre Farbe IST die Tropenfarbe (sonst verschwindet die Panzerplatte im Blattgruen)
+		var fl := Color(clampf(float(cr["flash"]) / FLASH_S, 0.0, 1.0), float(cr.get("var", 1)) / 3.0, float(tint) / 8.0, 0)   # x Aufblitzen, y Variante (T154), z Inseltyp (T306)
 		var hidden := Transform3D(zero, cr["pos"])
 		var kind_i: StringName = kind_of(cr) if _mms.has(kind_of(cr)) else &""
 		var mmk: MultiMesh = (_mms[kind_i] as MultiMeshInstance3D).multimesh
@@ -2765,6 +2902,19 @@ func _sync() -> void:
 						lunge = 0.35
 				var fwd := Vector3(cos(ang), 0, sin(ang)) * lunge
 				mmk.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, wlean) * Basis.from_scale(Vector3(1.0, duck, 1.0)), (cr["pos"] as Vector3) + fwd))
+			&"crab":   # T330: Panzer nach vorn; schaukelt im Seitwaertsgang, duckt sich beim Ausholen und stoesst mit den Zangen vor
+				var rock := sin(float(cr["moved"]) * 14.0) * 0.07
+				var duck := 1.0
+				var lunge := 0.0
+				match cr["atk"]:
+					&"windup":
+						var kc := windup_k(float(cr["at"]), WINDUP_S)
+						duck = lerpf(1.0, 0.7, kc)
+						lunge = -0.12 * kc
+					&"strike":
+						lunge = 0.3
+				var push := Vector3(cos(ang), 0, sin(ang)) * lunge
+				mmk.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.BACK, rock) * Basis.from_scale(Vector3(1.0, duck, 1.0)), (cr["pos"] as Vector3) + push))
 			&"giant":   # T153: hebt die Arme waehrend der Vorwarnung (Streckung nach oben), schlaegt dann nach vorn
 				var up := 0.0
 				var lean := 0.0
@@ -2810,6 +2960,28 @@ static func _wolf_mesh() -> ArrayMesh:
 		for lz in [-0.35, 0.42]:
 			CreatureSurface.part(v, n, c, ix, Vector3(lx, 0.22, lz), Vector3(0.1, 0.44, 0.1), fur.darkened(0.2))
 	return _two_surface_mesh(v, n, c, ix, [Vector3(-0.07, 0.84, -0.8), Vector3(0.07, 0.84, -0.8)], Vector3(0.05, 0.04, 0.03), Color(0.45, 0.7, 1.0), &"wolf")
+
+## T330: Krabbenpanzer: breit und flach, vorn (-Z) der graue Panzerschild und zwei Zangen, seitlich sechs Beine, Stielaugen. Hinten weiche, dunkle Haut.
+static func _crab_mesh() -> ArrayMesh:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var ix := PackedInt32Array()
+	var shell := Color(0.72, 0.30, 0.16)
+	var plate := Color(0.46, 0.52, 0.58)   # schiefergrau: hebt sich auch im Gegenlicht vom roten Ruecken ab
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.34, 0.02), Vector3(0.86, 0.26, 0.56), shell)                      # Ruecken
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.30, 0.34), Vector3(0.50, 0.18, 0.16), shell.darkened(0.45))       # weiches Hinterteil
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.38, -0.34), Vector3(1.00, 0.42, 0.14), plate)                      # Panzerschild vorn
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.62, -0.33), Vector3(0.56, 0.08, 0.12), plate.darkened(0.12))       # Wulst
+	for sx in [-1.0, 1.0]:
+		CreatureSurface.part(v, n, c, ix, Vector3(sx * 0.56, 0.30, -0.42), Vector3(0.16, 0.14, 0.34), shell, Basis(Vector3.UP, sx * -0.35))   # Zangenarm
+		CreatureSurface.part(v, n, c, ix, Vector3(sx * 0.58, 0.36, -0.68), Vector3(0.24, 0.10, 0.24), shell.lightened(0.1))                  # obere Backe
+		CreatureSurface.part(v, n, c, ix, Vector3(sx * 0.56, 0.22, -0.68), Vector3(0.18, 0.07, 0.22), plate.darkened(0.2))                   # untere Backe
+		CreatureSurface.part(v, n, c, ix, Vector3(sx * 0.12, 0.70, -0.30), Vector3(0.05, 0.14, 0.05), shell.darkened(0.2))                   # Augenstiel
+		for lz in [-0.14, 0.08, 0.28]:
+			CreatureSurface.part(v, n, c, ix, Vector3(sx * 0.56, 0.28, lz), Vector3(0.34, 0.08, 0.09), shell.darkened(0.15), Basis(Vector3.BACK, sx * -0.45))
+			CreatureSurface.part(v, n, c, ix, Vector3(sx * 0.74, 0.12, lz), Vector3(0.08, 0.26, 0.08), shell.darkened(0.3), Basis(Vector3.BACK, sx * 0.25))
+	return _two_surface_mesh(v, n, c, ix, [Vector3(-0.12, 0.79, -0.31), Vector3(0.12, 0.79, -0.31)], Vector3(0.07, 0.07, 0.07), Color(0.05, 0.05, 0.06), &"crab")
 
 ## T153: Bergriese: grosse Gestalt aus Fels und Erde (Mass vor GI_SCALE), Arme lang, Augen gluehen orange.
 static func _giant_mesh() -> ArrayMesh:

@@ -328,7 +328,7 @@ func _spawn_player() -> void:
 	loot.creatures = creatures
 	loot.notice.connect(_toast)
 	creatures.hit_landed.connect(_creature_loot)
-	creatures.deflected.connect(func(_i): ui.flash(Creatures.RETREAT_MSG))   # T201
+	creatures.deflected.connect(func(i): ui.flash(creatures.deflect_msg(i)))   # T201, T330
 	builder.piece_placed.connect(func(id, uid):
 		if id == &"incense":
 			creatures.add_incense(builder.piece_by_uid(uid)["pos"]))   # T166: Raeucherwerk brennt ab dem Setzen
@@ -420,6 +420,7 @@ func _make_creatures() -> void:
 	creatures.generate_runners(seg_seed, terrain.find_spawn())   # T150: Steinlaeufer an Felshaengen
 	creatures.generate_guards(seg_seed)   # T151: Ruinenwaechter an den Fundstellen (nicht an der Tutorial-Ruine)
 	creatures.generate_beasts(seg_seed, terrain.find_spawn())   # T153: Schattenwoelfe und Bergriesen in den aeusseren Ringen
+	creatures.generate_crabs(seg_seed, terrain.find_spawn())   # T330: Krabbenpanzer am Tropenstrand
 	creatures.generate_extra(seg_seed, terrain.find_spawn())   # T358: mehr Gegner
 	creatures.assign_variants(seg_seed, terrain.find_spawn())   # T154: Farbvarianten A..D nach Entfernung
 	creatures.use_extras(not gegner_alt.has(segments.cur_key()))
@@ -647,6 +648,7 @@ func segment_prebuild_job(cfg: WorldConfig, seg_key := "0_0") -> Dictionary:
 	cr.generate_runners(cfg.world_seed, spawn)
 	cr.generate_guards(cfg.world_seed)
 	cr.generate_beasts(cfg.world_seed, spawn)
+	cr.generate_crabs(cfg.world_seed, spawn)
 	cr.generate_extra(cfg.world_seed, spawn)
 	cr.assign_variants(cfg.world_seed, spawn)
 	cr.use_extras(not gegner_alt.has(seg_key))
@@ -802,7 +804,7 @@ func _wire_fauna() -> void:
 		builder.net_active = hub.online
 	creatures.hand = hand
 	creatures.hit_landed.connect(_creature_loot)
-	creatures.deflected.connect(func(_i): ui.flash(Creatures.RETREAT_MSG))   # T201
+	creatures.deflected.connect(func(i): ui.flash(creatures.deflect_msg(i)))   # T201, T330
 	creatures.hit_landed.connect(feedback.on_creature_hit)
 	bow.creatures = creatures
 	bow.ponies = ponies

@@ -20,7 +20,7 @@ const BUMP := 0.09          ## Gitterpunkte um bis zu BUMP * kleinste Kante nach
 const GAIN := 1.03          ## Grundfarbe leicht angehoben: die Streuung dunkelt nur ab (Mittel -3 %), so bleibt die Tierfarbe im Mittel gleich
 ## Fester Versatz je Art (das "Seed"): gleiche Art = gleiches Muster, jede Art ein eigenes.
 const SEEDS := {&"wolf": Vector3(0.13, 0.57, 0.31), &"giant": Vector3(0.71, 0.19, 0.83), &"guard": Vector3(0.42, 0.88, 0.05),
-	&"runner": Vector3(0.64, 0.26, 0.49), &"base": Vector3(0.90, 0.35, 0.72), &"pony": Vector3(0.28, 0.66, 0.94), &"player": Vector3(0.52, 0.04, 0.61)}
+	&"runner": Vector3(0.64, 0.26, 0.49), &"base": Vector3(0.90, 0.35, 0.72), &"crab": Vector3(0.33, 0.71, 0.12), &"pony": Vector3(0.28, 0.66, 0.94), &"player": Vector3(0.52, 0.04, 0.61)}
 
 static var _tex: ImageTexture
 
