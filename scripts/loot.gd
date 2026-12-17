@@ -9,7 +9,7 @@ var mediated := false
 ## Freiwillig: kein Rezept ausser den Trophaeen und dem Raeucherwerk haengt daran. Keine Beute von Wildtieren.
 const TABLE := {&"": [CreatureTable.ROWS[&""]["beute"][0][0], CreatureTable.ROWS[&""]["beute"][0][1]], &"wolf": [CreatureTable.ROWS[&"wolf"]["beute"][0][0], CreatureTable.ROWS[&"wolf"]["beute"][0][1]],
 	&"runner": [CreatureTable.ROWS[&"runner"]["beute"][0][0], CreatureTable.ROWS[&"runner"]["beute"][0][1]], &"guard": [CreatureTable.ROWS[&"guard"]["beute"][0][0], CreatureTable.ROWS[&"guard"]["beute"][0][1]],
-	&"giant": [CreatureTable.ROWS[&"giant"]["beute"][0][0], CreatureTable.ROWS[&"giant"]["beute"][0][1]]}   ## T425: aus data/creatures.gd (beute, Untergrenze); Verhalten gilt ueber CreatureTable.row
+	&"giant": [CreatureTable.ROWS[&"giant"]["beute"][0][0], CreatureTable.ROWS[&"giant"]["beute"][0][1]], &"crab": [CreatureTable.ROWS[&"crab"]["beute"][0][0], CreatureTable.ROWS[&"crab"]["beute"][0][1]]}   ## T425: aus data/creatures.gd (beute, Untergrenze); Verhalten gilt ueber CreatureTable.row
 const MAX_LYING := 20
 const REACH := 2.0
 const LIFT := 0.2
@@ -196,6 +196,8 @@ func _node(item: StringName, pos: Vector3) -> Node3D:
 			parts = [[Vector3.ZERO, Vector3(0.18, 0.18, 0.03)]]
 		&"rock_heart":
 			parts = [[Vector3.ZERO, Vector3(0.22, 0.22, 0.18)]]
+		&"armor_plate":
+			parts = [[Vector3.ZERO, Vector3(0.34, 0.07, 0.26)], [Vector3(0, 0.06, -0.06), Vector3(0.22, 0.05, 0.08)]]
 	for p in parts:
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
