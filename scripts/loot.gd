@@ -11,7 +11,8 @@ const TABLE := {&"": [CreatureTable.ROWS[&""]["beute"][0][0], CreatureTable.ROWS
 	&"runner": [CreatureTable.ROWS[&"runner"]["beute"][0][0], CreatureTable.ROWS[&"runner"]["beute"][0][1]], &"guard": [CreatureTable.ROWS[&"guard"]["beute"][0][0], CreatureTable.ROWS[&"guard"]["beute"][0][1]],
 	&"giant": [CreatureTable.ROWS[&"giant"]["beute"][0][0], CreatureTable.ROWS[&"giant"]["beute"][0][1]], &"crab": [CreatureTable.ROWS[&"crab"]["beute"][0][0], CreatureTable.ROWS[&"crab"]["beute"][0][1]],
 	&"frostwolf": [CreatureTable.ROWS[&"frostwolf"]["beute"][0][0], CreatureTable.ROWS[&"frostwolf"]["beute"][0][1]], &"alpha": [CreatureTable.ROWS[&"alpha"]["beute"][0][0], CreatureTable.ROWS[&"alpha"]["beute"][0][1]],
-	&"lizard": [CreatureTable.ROWS[&"lizard"]["beute"][0][0], CreatureTable.ROWS[&"lizard"]["beute"][0][1]]}   ## T425: aus data/creatures.gd (beute, Untergrenze); Verhalten gilt ueber CreatureTable.row
+	&"lizard": [CreatureTable.ROWS[&"lizard"]["beute"][0][0], CreatureTable.ROWS[&"lizard"]["beute"][0][1]],
+	&"eagle": [CreatureTable.ROWS[&"eagle"]["beute"][0][0], CreatureTable.ROWS[&"eagle"]["beute"][0][1]]}   ## T425: aus data/creatures.gd (beute, Untergrenze); Verhalten gilt ueber CreatureTable.row
 const MAX_LYING := 20
 const REACH := 2.0
 const LIFT := 0.2

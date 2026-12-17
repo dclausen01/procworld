@@ -206,6 +206,9 @@ func _hit_test(p0: Vector3, p1: Vector3, skip: int = -1) -> Dictionary:
 					hgt = 0.5
 				&"crab", &"lizard":
 					hgt = 0.3
+				&"eagle":
+					hgt = 0.25
+					r = 0.6   # T333: Spannweite
 				&"guard":
 					hgt = 1.2
 					r *= 1.4

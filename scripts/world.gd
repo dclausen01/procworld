@@ -330,6 +330,9 @@ func _spawn_player() -> void:
 	creatures.hit_landed.connect(_creature_loot)
 	creatures.deflected.connect(func(i): ui.flash(creatures.deflect_msg(i)))   # T201, T330
 	creatures.howled.connect(func(_i): ui.flash(Creatures.HOWL_MSG, true))   # T331
+	creatures.screeched.connect(func(i):   # T333: die Warnung nur, wenn der Adler es auf mich abgesehen haben kann
+		if player != null and Vector2(creatures.list[i]["pos"].x - player.position.x, creatures.list[i]["pos"].z - player.position.z).length() <= Creatures.EA_SIGHT + 2.0:
+			ui.flash(Creatures.SCREECH_MSG, true))
 	builder.piece_placed.connect(func(id, uid):
 		if id == &"incense":
 			creatures.add_incense(builder.piece_by_uid(uid)["pos"]))   # T166: Raeucherwerk brennt ab dem Setzen
@@ -424,6 +427,7 @@ func _make_creatures() -> void:
 	creatures.generate_crabs(seg_seed, terrain.find_spawn())   # T330: Krabbenpanzer am Tropenstrand
 	creatures.generate_frost(seg_seed, terrain.find_spawn())   # T331: Frostwolf-Rudel im Norden
 	creatures.generate_lizards(seg_seed, terrain.find_spawn())   # T332: Sumpfechsen im Flachwasser
+	creatures.generate_eagles(seg_seed, terrain.find_spawn())   # T333: Klippenadler ueber den Felsen
 	creatures.generate_extra(seg_seed, terrain.find_spawn())   # T358: mehr Gegner
 	creatures.assign_variants(seg_seed, terrain.find_spawn())   # T154: Farbvarianten A..D nach Entfernung
 	creatures.use_extras(not gegner_alt.has(segments.cur_key()))
@@ -654,6 +658,7 @@ func segment_prebuild_job(cfg: WorldConfig, seg_key := "0_0") -> Dictionary:
 	cr.generate_crabs(cfg.world_seed, spawn)
 	cr.generate_frost(cfg.world_seed, spawn)
 	cr.generate_lizards(cfg.world_seed, spawn)
+	cr.generate_eagles(cfg.world_seed, spawn)
 	cr.generate_extra(cfg.world_seed, spawn)
 	cr.assign_variants(cfg.world_seed, spawn)
 	cr.use_extras(not gegner_alt.has(seg_key))
@@ -811,6 +816,9 @@ func _wire_fauna() -> void:
 	creatures.hit_landed.connect(_creature_loot)
 	creatures.deflected.connect(func(i): ui.flash(creatures.deflect_msg(i)))   # T201, T330
 	creatures.howled.connect(func(_i): ui.flash(Creatures.HOWL_MSG, true))   # T331
+	creatures.screeched.connect(func(i):   # T333: die Warnung nur, wenn der Adler es auf mich abgesehen haben kann
+		if player != null and Vector2(creatures.list[i]["pos"].x - player.position.x, creatures.list[i]["pos"].z - player.position.z).length() <= Creatures.EA_SIGHT + 2.0:
+			ui.flash(Creatures.SCREECH_MSG, true))
 	creatures.hit_landed.connect(feedback.on_creature_hit)
 	bow.creatures = creatures
 	bow.ponies = ponies
@@ -1494,7 +1502,7 @@ func _process(delta: float) -> void:
 		if _pos_t >= 0.1:   # T110: Position 10 Hz
 			_pos_t = 0.0
 			var st := "sit" if player.sitting_on >= 0 else ("ride" if player.riding_pony >= 0 else "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk"))))   # T203: sit
-			hub.send({"t": "pos", "seg": [segments.cur.x, segments.cur.y] if segments != null else [0, 0], "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "dw": creatures.player_deep(player.position), "wr": clothing.wear_code() if clothing != null else ""})   # T153: dw = im tiefen Wasser (Spur des Wolfs)
+			hub.send({"t": "pos", "seg": [segments.cur.x, segments.cur.y] if segments != null else [0, 0], "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "dw": creatures.player_deep(player.position), "wr": clothing.wear_code() if clothing != null else "", "al": snappedf(maxf(player.position.y - terrain.height_at(player.position.x, player.position.z), 0.0), 0.1), "rf": creatures.player_roofed(player.position)})   # T333: Hoehe ueber Grund, unter Dach   # T153: dw = im tiefen Wasser (Spur des Wolfs)
 	if terrain != null and weather != null and lakes_node != null:
 		var frozen := Seasons.lakes_frozen(weather.season_day)   # T175: Seen frieren an Jahrestag 10,5 zu, tauen bei 12,0
 		if frozen != terrain.lakes_frozen or _ice_on != lakes_node:
