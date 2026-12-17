@@ -29938,3 +29938,44 @@ Bildzeit: +<= 1 %.
 **Tabus:** Kamera (1,700 m), Fadenkreuz, Schwimm-/Sitz-/Flugposen, Werkzeugmodelle und Griffpunkte
 nicht veraendern; keine dritte Person; kein neues System fuer Arme am fremden Koerper
 (`body_figure.gd` bleibt, wie es ist - dort sind Arme schon vorhanden).
+
+## T464 — Ego-Koerper: Torso ohne Kopf und Schultern taucht "manchmal von hinten" auf (17.12.2026)
+
+Dennis (17.12.2026): "**Schau mal, manchmal sieht man den Torso von hinten, ohne Kopf und
+Schultern, das ist etwas irritierend**" (Screenshot: Pausenmenue offen, im Bild ein grosser roter
+Mantel-Rumpf mit Hose darunter, ohne Schultern, Hals und Kopf - Kamera schaut schraeg nach unten).
+
+**Befund (aus den Quellen):** Der Ego-Koerper (`scripts/ego_body.gd`) ist **immer** sichtbar; es gibt
+keine Schwelle am Blickwinkel (`pitch`, `scripts/player.gd:67/945`). `BodyFigure.create(col, true)`
+laesst fuer die Ego-Variante Kopf und Arme weg, und der Rumpf endet oben flach - sobald die Kamera
+seitlich/unten ueber den Rand hinaussieht (Schneesturm, Blick nach unten neben dem Menue), steht der
+abgeschnittene Rumpf gross mitten im Bild. Im Pausenmenue/Spickzettel bleibt er ebenfalls stehen.
+
+**Soll:**
+- Der Ego-Koerper ist **nur beim Blick nach unten** zu sehen: sichtbar ab `pitch <= -20 Grad`,
+  darueber (gerader Blick, Blick nach oben) **vollstaendig unsichtbar**. Der Uebergang ist ein
+  schlichter Sprung (kein Ausblenden noetig), es darf kein halb abgeschnittener Rumpf am Bildrand
+  haengen bleiben.
+- **Solange das Pausenmenue oder der Spickzettel (F1) offen ist**, ist der Ego-Koerper (und die
+  Handwerkzeuge) ausgeblendet wie eine Ansicht ohne Figur; nach dem Schliessen kommt genau der
+  Zustand zurueck, der vorher war. (Mitspieler, Kreaturen, Welt bleiben unberuehrt.)
+- Der obere Abschluss des Rumpfes ist **sauber**: eine Schulterlinie mit Halsbund (schmaler Hals-
+  Stummel oder dunkler Kragenrand, Farbe des Mantels/Haut wie in `scripts/body_figure.gd`), keine
+  offene flache Schnittkante quer durch die Brust. Beim Blick nach unten sieht man weiter Brust,
+  Beine, Schuhe (T447/T451) - die vorhandenen Pixelzahlen sind Untergrenzen, der Koerper darf oben
+  etwas mehr zeigen.
+- Neigung am Hang (T451, <= 25 Grad) und Posen (sitzen, schwimmen, boot, glide) bleiben unveraendert.
+
+**Abnahme:** `tools/ego_hands_check.sh` (oder `body_check.sh`) gruen mit zwei neuen Zeilen:
+(1) gerader Blick (`pitch = 0`) und Blick 20 Grad nach oben: **0 Ego-Koerperpixel** im Bild;
+(2) Pausenmenue offen bei Blick -45 Grad: **0 Koerperpixel** (wie auch Hand/Werkzeug), nach
+Schliessen wieder >= bisherige Schwelle; (3) Blick -45 Grad: wie bisher Brust, 2 Beinspalten,
+Schuhe farbig, **zusaetzlich** oberer Abschluss: an der hoechsten sichtbaren Koerperzeile liegen
+Kragen/Hautfarbe (nicht Mantelrot ueber die ganze Breite), Pixelbreite oben >= 60 % der
+Brustbreite -> liest sich als Schulterlinie; (4) Blick -25 Grad: Koerper sichtbar (Schwelle
+bleibt). Gegenprobe am Stand 2993: (1) und (2) rot (Rumpf da). `tools/test.sh` gruen, Bildzeit
+<= +1 %.
+
+**Tabus:** Kamera (1,700 m), Blickgeschwindigkeit, Kollision, Hieb, Bogen, Handmodelle nicht
+aendern; keine dritte Person; Mitspieler-Koerper (`body_figure` fuer andere) unveraendert; kein
+Kopf in der Ego-Sicht.
