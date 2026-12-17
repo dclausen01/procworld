@@ -280,7 +280,10 @@ func _spawn_player() -> void:
 	hand.player = player   # T81: Werkzeug im tiefen Wasser wegstecken
 	clothing = Clothing.new()   # T411: Kleidung (Besitz und angezogen, im Spielstand)
 	clothing.inventory = inventory
-	clothing.changed.connect(func(): if player != null and player.ego_body != null: player.ego_body.set_wear(clothing.wear_code()))   # T447: Mantel am eigenen Rumpf
+	clothing.changed.connect(func():
+		if player != null and player.ego_body != null:
+			player.ego_body.set_wear(clothing.wear_code())   # T447: Mantel am eigenen Rumpf
+		_dress_sleeve())
 	clothing.builder = builder
 	gathering.hand = hand
 	gathering.timed = true
@@ -1253,6 +1256,18 @@ func _sync_ego_color(players: Array) -> void:
 			var col := Color.html(str(p["color"]))
 			if player.ego_body.figure.color != col:
 				player.ego_body.set_color(col)
+				_dress_sleeve()
+
+## T463: Aermel an der Hand in der Farbe des Mantels, sonst des Hemdes.
+func _dress_sleeve() -> void:
+	if hand == null:
+		return
+	var col: Color = HandTool.CLOTH_COL
+	if player != null and player.ego_body != null:
+		col = player.ego_body.figure.color
+	if clothing != null and clothing.is_worn(&"wool_coat"):
+		col = Clothing.PIECES[&"wool_coat"]["color"]
+	hand.set_cloth(col)
 
 func _aim_offers() -> Array:
 	if player.gliding or player.riding >= 0 or player.riding_pony >= 0 or player.camera == null:

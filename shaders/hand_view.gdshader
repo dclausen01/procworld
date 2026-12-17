@@ -9,6 +9,9 @@ uniform vec3 emission_color : source_color = vec3(0.0);
 uniform float emission_energy = 0.0;
 uniform float roughness = 0.9;
 uniform float depth_squash = 0.001;
+// T463: Hand-Mesh mit Vertexfarben; Alpha 1 = Haut, 0 = Stoff, 0,5 = Aermelrand (Stoff dunkel)
+uniform bool use_vertex_color = false;
+uniform vec3 cloth_color : source_color = vec3(0.8, 0.3, 0.25);
 
 void vertex() {
 	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
@@ -20,6 +23,9 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = albedo_color.rgb;
+	if (use_vertex_color) {
+		ALBEDO = COLOR.a > 0.75 ? COLOR.rgb : cloth_color * (COLOR.a > 0.25 ? 0.35 : 1.0);
+	}
 	ROUGHNESS = roughness;
 	EMISSION = emission_color * emission_energy;
 }

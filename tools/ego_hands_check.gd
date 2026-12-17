@@ -43,19 +43,62 @@ func px_of(n: Node3D) -> Dictionary:
 	var x1 := 0
 	var y1 := 0
 	var c := win / 2
+	var mask := PackedByteArray()   # T463: 1 = Pixel gehoert zu `n`
+	mask.resize(win.x * win.y)
+	var sum := Vector3.ZERO
+	var edge := 0                   # T463: Pixel an der rechten oder unteren Bildkante (12 px breit)
 	for y in win.y:
 		for x in win.x:
 			var p := a.get_pixel(x, y)
 			var q := b.get_pixel(x, y)
 			if absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.15:
 				cnt += 1
+				mask[y * win.x + x] = 1
+				sum += Vector3(p.r, p.g, p.b)
+				if x >= win.x - 12 or y >= win.y - 12:
+					edge += 1
 				x0 = mini(x0, x)
 				y0 = mini(y0, y)
 				x1 = maxi(x1, x)
 				y1 = maxi(y1, y)
 				if absi(x - c.x) <= 4 and absi(y - c.y) <= 4:
 					cross += 1
-	return {"px": cnt, "cross": cross, "rect": Rect2i(x0, y0, maxi(x1 - x0 + 1, 0), maxi(y1 - y0 + 1, 0))}
+	return {"px": cnt, "cross": cross, "rect": Rect2i(x0, y0, maxi(x1 - x0 + 1, 0), maxi(y1 - y0 + 1, 0)), "edge": edge, "mask": mask, "col": sum / maxf(cnt, 1.0)}
+
+## T463: groesste Zahl getrennter Stuecke (>= 2 px breit) in einer Pixelzeile der oberen Haelfte = sichtbare Fingerspitzen.
+func finger_runs(m: Dictionary) -> int:
+	var mask: PackedByteArray = m.get("mask", PackedByteArray())
+	var r: Rect2i = m["rect"]
+	var best := 0
+	for y in range(r.position.y, r.position.y + r.size.y / 2):
+		var runs := 0
+		var run := 0
+		for x in range(r.position.x, r.end.x + 1):
+			if x < r.end.x and mask[y * win.x + x] == 1:
+				run += 1
+			else:
+				if run >= 2:
+					runs += 1
+				run = 0
+		best = maxi(best, runs)
+	return best
+
+## T463: kommt ein Pixel von `a` einem Pixel von `b` naeher als r? (statt umschliessender Rechtecke: die schraegen Unterarme ueberschneiden deren Flaechen)
+func touches(a: Dictionary, b: Dictionary, r: int) -> bool:
+	var ma: PackedByteArray = a.get("mask", PackedByteArray())
+	var mb: PackedByteArray = b.get("mask", PackedByteArray())
+	if ma.is_empty() or mb.is_empty():
+		return true
+	var zone: Rect2i = (b["rect"] as Rect2i).grow(r).intersection(a["rect"])
+	for y in range(zone.position.y, zone.end.y):
+		for x in range(zone.position.x, zone.end.x):
+			if ma[y * win.x + x] == 0:
+				continue
+			for dy in range(maxi(y - r, 0), mini(y + r + 1, win.y)):
+				for dx in range(maxi(x - r, 0), mini(x + r + 1, win.x)):
+					if mb[dy * win.x + dx] == 1:
+						return true
+	return false
 
 func draw_calls() -> int:
 	return int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
@@ -213,6 +256,19 @@ func _initialize() -> void:
 	check("leere Hand: Handpixel >= %d, Fadenkreuzbereich (Mitte +- 4 px) 0 Handpixel" % int(thr), m0["px"] >= thr and m0["cross"] == 0, "%d Pixel, Fadenkreuz %d, Rechteck %s" % [m0["px"], m0["cross"], str(m0["rect"])])
 	var im0 := await shot()
 	im0.save_png("res://renders/t451_hand_leer.png")
+	# T463: Unterarm bis an den Bildrand, Finger zaehlbar, Aermel in der Kleidungsfarbe
+	check("T463 leere Hand: Unterarm reicht an die rechte/untere Bildkante (>= 200 Pixel im 12-px-Rand)", m0.get("edge", 0) >= 200, "%d Pixel" % m0.get("edge", 0))
+	check("T463 leere Hand: Finger erkennbar (>= 4 getrennte Fingerspitzen in einer Pixelzeile)", finger_runs(m0) >= 4, "%d Stuecke" % finger_runs(m0))
+	var eh_hand: Node3D = eh.get_node_or_null("Hand") if eh != null else null
+	w.clothing.owned[&"wool_coat"] = true
+	w.clothing.put_on(&"wool_coat")
+	var mc: Dictionary = await px_of(eh_hand)
+	var bare: Vector3 = m0.get("col", Vector3.ZERO)
+	var coat: Vector3 = mc.get("col", Vector3.ZERO)
+	(await shot()).save_png("res://renders/t463_mantel.png")
+	w.clothing.take_off(&"wool_coat")
+	var mc2: Dictionary = await px_of(eh_hand)
+	check("T463 Aermel folgt der Kleidung: mit Wollmantel dunkler (mittlere Farbe der Hand), ausgezogen wieder wie vorher", bare.length() > 0.1 and coat.x < bare.x * 0.93 and (mc2.get("col", Vector3.ZERO) as Vector3).distance_to(bare) < 0.02, "Rot %.3f -> %.3f -> %.3f" % [bare.x, coat.x, (mc2.get("col", Vector3.ZERO) as Vector3).x])
 	# --- Werkzeuge: Werkzeug bleibt sichtbar UND Hand zusaetzlich
 	for id in [&"axe", &"torch", &"pickaxe", &"fishnet"]:
 		hand.current = id
@@ -223,6 +279,8 @@ func _initialize() -> void:
 		var mh: Dictionary = await px_of(hn)
 		var mt: Dictionary = await px_of(model)
 		var tool_only: int = int(mt["px"]) - int(mh["px"])
+		check("T463 %s: Unterarm/Hand laeuft aus dem Bild (>= 200 Pixel an der rechten/unteren Kante)" % id, mh.get("edge", 0) >= 200, "%d Pixel" % mh.get("edge", 0))
+		(await shot()).save_png("res://renders/t463_%s.png" % id)
 		check("%s: Werkzeug sichtbar (%d Pixel ohne Hand >= %d) und zusaetzlich Hand >= %d Pixel, Fadenkreuz frei" % [id, tool_only, int(thr2), int(thr2)], tool_only >= thr2 and mh["px"] >= thr2 and mh["cross"] == 0 and mt["cross"] == 0, "Hand %d, Fadenkreuz %d" % [mh["px"], mh["cross"]])
 	# --- Hieb: Hand schwingt mit
 	hand.current = &"axe"
@@ -256,7 +314,8 @@ func _initialize() -> void:
 	var ms: Dictionary = await px_of(hs)
 	var ra: Rect2i = mb["rect"]
 	var rb: Rect2i = ms["rect"]
-	check("Bogen gespannt: zwei getrennte Haende, je >= %d Pixel (Ruecken %d, Sehne %d), Rechtecke ueberlappen nicht, Fadenkreuz frei" % [int(thr2), mb["px"], ms["px"]], hand.bow.drawing and mb["px"] >= thr2 and ms["px"] >= thr2 and not ra.intersects(rb) and mb["cross"] == 0 and ms["cross"] == 0, "Ruecken %s, Sehne %s, Fadenkreuz %d/%d" % [str(ra), str(rb), mb["cross"], ms["cross"]])
+	check("Bogen gespannt: zwei getrennte Haende, je >= %d Pixel (Ruecken %d, Sehne %d), Luecke >= 8 px zwischen ihren Pixeln, Fadenkreuz frei" % [int(thr2), mb["px"], ms["px"]], hand.bow.drawing and mb["px"] >= thr2 and ms["px"] >= thr2 and not touches(mb, ms, 8) and mb["cross"] == 0 and ms["cross"] == 0, "Ruecken %s, Sehne %s, Fadenkreuz %d/%d" % [str(ra), str(rb), mb["cross"], ms["cross"]])
+	check("T463 Bogen gespannt: beide Haende mit Unterarm bis an den Bildrand (je >= 200)", mb.get("edge", 0) >= 200 and ms.get("edge", 0) >= 200, "Ruecken %d, Sehne %d Pixel" % [mb.get("edge", 0), ms.get("edge", 0)])
 	check("Bogen: Sehnenhand wandert beim Spannen nach hinten (>= 0,05 m)", z1 - z0 >= 0.05, "%.3f m (z %.3f -> %.3f)" % [z1 - z0, z0, z1])
 	var im1 := await shot()
 	im1.save_png("res://renders/t451_bogen.png")
@@ -283,7 +342,7 @@ func _initialize() -> void:
 	var tris := 999
 	if hand.has_method("hand_mesh"):
 		var hm: ArrayMesh = hand.call("hand_mesh")
-		tris = (hm.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+		tris = (hm.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3 if hm.surface_get_arrays(0)[Mesh.ARRAY_INDEX] == null else (hm.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
 	hand.current = &"axe"
 	hand._apply()
 	hand._pose()
@@ -295,7 +354,7 @@ func _initialize() -> void:
 	var d0 := draw_calls()
 	if ah != null:
 		ah.visible = true
-	check("Kosten: Hand <= 40 Dreiecke (%d), +1 Draw Call je Hand (Axt mit Hand %d, ohne %d)" % [tris, d1, d0], tris <= 40 and d1 - d0 == 1, "%+d" % (d1 - d0))
+	check("Kosten: Hand <= 96 Dreiecke (%d), +1 Draw Call je Hand (Axt mit Hand %d, ohne %d)" % [tris, d1, d0], tris <= 96 and d1 - d0 == 1, "%+d" % (d1 - d0))
 	print("CHECK Haende vorhanden (leere Hand als Knoten): ", "OK" if has_hand else "FAIL (alter Stand)")
 	if not has_hand:
 		fails += 1
