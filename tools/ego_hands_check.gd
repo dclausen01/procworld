@@ -160,6 +160,121 @@ func sole_gap() -> Array:
 				hi = maxf(hi, d)
 	return [lo, hi]
 
+func key(k: Key) -> void:
+	for down in [true, false]:
+		var ev := InputEventKey.new()
+		ev.keycode = k
+		ev.physical_keycode = k
+		ev.pressed = down
+		Input.parse_input_event(ev)
+		Input.flush_buffered_events()
+
+func look(deg: float) -> void:
+	w.player.pitch = deg_to_rad(deg)
+	w.player.camera.rotation.x = w.player.pitch
+	await frames(4)
+
+## Koerperpixel: Bild mit und ohne die Figur (nicht den EgoBody selbst - dessen Sichtbarkeit setzt das Spiel je Bild)
+func body_px() -> int:
+	var eb = w.player.get("ego_body")
+	if eb == null:
+		return 0
+	return int((await px_of(eb.figure))["px"])
+
+## T464: Ego-Koerper nur beim Blick nach unten, am Hang nicht im Blick, bei Menue/Spickzettel weg, oben mit Kragen.
+func t464(flat: Vector2) -> void:
+	var pl: PlayerController = w.player
+	var eb = pl.get("ego_body")
+	var hand = w.hand
+	hand.current = &""
+	hand._apply()
+	hand._pose()
+	await stand_at(flat, 0.0)
+	await look(0.0)
+	var p0 := await body_px()
+	await look(20.0)
+	var pu := await body_px()
+	check("T464 eben, Blick geradeaus und 20 Grad hoch: 0 Koerperpixel", p0 == 0 and pu == 0, "%d / %d" % [p0, pu])
+	await look(-19.0)
+	var v19: bool = eb.is_visible_in_tree()
+	await look(-21.0)
+	var v21: bool = eb.is_visible_in_tree()
+	check("T464 Schwelle 20 Grad: bei -19 ausgeblendet, bei -21 sichtbar", not v19 and v21, "%s / %s" % [str(v19), str(v21)])
+	await look(-77.0)
+	var down := await body_px()
+	check("T464 eben, Blick 77 Grad nach unten: Koerper im Bild (>= %d Pixel)" % int(1500.0 * k_area), down >= 1500.0 * k_area, "%d Pixel" % down)
+	(await shot()).save_png("res://renders/t464_unten.png")
+	# 25-Grad-Hang in vier Richtungen: die Neigung darf den Rumpf nicht in den Blick schieben
+	var s25 := find_spot(24.0, 27.0)
+	var worst0 := 0
+	var worst25 := 0
+	var worst_down := 99999999
+	var most_down := 0
+	for yaw in [0.0, PI * 0.5, PI, PI * 1.5]:
+		await stand_at(s25, yaw)
+		await look(0.0)
+		worst0 = maxi(worst0, await body_px())
+		await look(-25.0)
+		worst25 = maxi(worst25, await body_px())
+		await look(-77.0)
+		var d := await body_px()
+		worst_down = mini(worst_down, d)
+		most_down = maxi(most_down, d)
+	check("T464 25-Grad-Hang, vier Richtungen: geradeaus 0 Koerperpixel", s25.x < 1e8 and worst0 == 0, "Hang %.1f Grad, groesste Zahl %d" % [slope_deg(s25.x, s25.y), worst0])
+	check("T464 25-Grad-Hang, vier Richtungen: bei 25 Grad nach unten 0 Koerperpixel (wie auf ebenem Grund)", worst25 == 0, "groesste Zahl %d" % worst25)
+	check("T464 25-Grad-Hang, Blick 77 Grad nach unten: Koerper in jeder Richtung im Bild und hoechstens doppelt so gross wie eben", worst_down >= 300.0 * k_area and most_down <= 2 * down, "%d .. %d Pixel, eben %d" % [worst_down, most_down, down])
+	# Pausenmenue (Esc) und Spickzettel (F1): echte Tasten, ohne die Tafel selbst gemessen
+	await stand_at(flat, 0.0)
+	await look(-77.0)
+	for spec in [["Pausenmenue (Esc)", KEY_ESCAPE, w.pause_menu], ["Spickzettel (F1)", KEY_F1, w.cheat]]:
+		var hand_mi: Node3D = hand.get("_empty_hand").get_node("Hand")
+		var h_before: int = (await px_of(hand_mi))["px"]
+		var b_before := await body_px()
+		key(spec[1])
+		await frames(6)
+		var menu: CanvasLayer = spec[2]
+		var opened: bool = menu.is_open
+		menu.visible = false
+		await frames(3)
+		var b_open := await body_px()
+		var h_open: int = (await px_of(hand_mi))["px"]
+		menu.visible = true
+		key(spec[1])
+		await frames(6)
+		for i in 60:
+			pl.step(1.0 / 60.0, Vector2.ZERO, false, false)
+		await frames(4)
+		var b_after := await body_px()
+		var h_after: int = (await px_of(hand_mi))["px"]
+		check("T464 %s offen: Koerper und Hand weg, danach wie vorher" % spec[0], opened and not menu.is_open and b_open == 0 and h_open == 0 and b_after >= b_before * 0.9 and h_after >= h_before * 0.9 and b_before > 0 and h_before > 0, "offen %s, Koerper %d -> %d -> %d, Hand %d -> %d -> %d" % [str(opened), b_before, b_open, b_after, h_before, h_open, h_after])
+	# Abschluss oben: aus der Ego-Sicht nie im Bild (ueber 1,33 m), deshalb eine Hilfskamera schraeg von vorn
+	var side := Camera3D.new()
+	root.add_child(side)
+	side.fov = 30.0
+	side.position = pl.global_position + Vector3(0, 2.2, -1.6)
+	side.look_at(pl.global_position + Vector3(0, 1.35, 0.22))
+	side.current = true
+	var fm: Dictionary = await px_of(eb.figure)
+	var img := await shot()
+	img.save_png("res://renders/t464_kragen.png")
+	var mask: PackedByteArray = fm["mask"]
+	var r: Rect2i = fm["rect"]
+	var rows := maxi(r.size.y / 40, 3)
+	var red := 0
+	var all := 0
+	for y in range(r.position.y, r.position.y + rows):
+		for x in range(r.position.x, r.end.x):
+			if mask[y * win.x + x] == 1:
+				all += 1
+				var c := img.get_pixel(x, y)
+				if c.r > 0.35 and c.r > c.g * 1.8:
+					red += 1
+	check("T464 Abschluss oben: die obersten Koerperzeilen sind nicht die offene rote Schnittflaeche (Kragen/Hals, Rot-Anteil < 30 %)", all > 0 and red < all * 0.3, "%d von %d rot" % [red, all])
+	side.current = false
+	side.queue_free()
+	pl.camera.current = true
+	await look(0.0)
+
 func _initialize() -> void:
 	w = load("res://scenes/world.tscn").instantiate()
 	root.add_child(w)
@@ -236,6 +351,7 @@ func _initialize() -> void:
 	im.save_png("res://renders/t451_hang.png")
 	pl.camera.rotation.x = 0.0
 
+	await t464(flat)
 	# ======== B. Haende ==================================================================================================================
 	await stand_at(flat, 0.0)
 	pl.camera.rotation.x = 0.0
