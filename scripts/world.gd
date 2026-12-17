@@ -423,6 +423,7 @@ func _make_creatures() -> void:
 	creatures.generate_beasts(seg_seed, terrain.find_spawn())   # T153: Schattenwoelfe und Bergriesen in den aeusseren Ringen
 	creatures.generate_crabs(seg_seed, terrain.find_spawn())   # T330: Krabbenpanzer am Tropenstrand
 	creatures.generate_frost(seg_seed, terrain.find_spawn())   # T331: Frostwolf-Rudel im Norden
+	creatures.generate_lizards(seg_seed, terrain.find_spawn())   # T332: Sumpfechsen im Flachwasser
 	creatures.generate_extra(seg_seed, terrain.find_spawn())   # T358: mehr Gegner
 	creatures.assign_variants(seg_seed, terrain.find_spawn())   # T154: Farbvarianten A..D nach Entfernung
 	creatures.use_extras(not gegner_alt.has(segments.cur_key()))
@@ -652,6 +653,7 @@ func segment_prebuild_job(cfg: WorldConfig, seg_key := "0_0") -> Dictionary:
 	cr.generate_beasts(cfg.world_seed, spawn)
 	cr.generate_crabs(cfg.world_seed, spawn)
 	cr.generate_frost(cfg.world_seed, spawn)
+	cr.generate_lizards(cfg.world_seed, spawn)
 	cr.generate_extra(cfg.world_seed, spawn)
 	cr.assign_variants(cfg.world_seed, spawn)
 	cr.use_extras(not gegner_alt.has(seg_key))
