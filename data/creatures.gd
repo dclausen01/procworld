@@ -138,6 +138,15 @@ const ROWS := {
 		"beute": [[&"feather", 1, 1, 1.0]],
 		"inseln": [&"fels"], "verhalten": &"jagend", "fliegt": true,
 	},
+	&"ember": {   # T334: Glutgeist - nur auf dem Vulkan, Feuerstoss in die Flaeche (eigener Ablauf; ohne Inselfaktoren, die Werte gelten so)
+		"name": "Glutgeist", "leben": 10, "groesse": 1.0, "farbe": Color(1.0, 0.42, 0.06), "ai": &"ember",
+		"tempo": {"streifen_tag": 1.0, "streifen_nacht": 1.0, "jagd_tag": 2.0, "jagd_nacht": 2.0},
+		"sicht": {"tag": 12.0, "nacht": 12.0}, "revier": 30.0, "verlust": 22.0,
+		"ausweichen": 0.25, "ausweich_sicht": 12.0,
+		"angriff": {"art": &"feuer", "schaden": 2, "reichweite": 4.0, "pause": 3.0},
+		"beute": [[&"ember_stone", 1, 1, 1.0]],
+		"inseln": [&"vulkan"], "verhalten": &"jagend", "leuchtet": true,
+	},
 }
 
 ## Zeilen zur Laufzeit (Pruefungen, spaetere Arten per Datei): kind -> Zeile. Nur Tabellenzeilen, kein Code.

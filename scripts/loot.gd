@@ -12,7 +12,8 @@ const TABLE := {&"": [CreatureTable.ROWS[&""]["beute"][0][0], CreatureTable.ROWS
 	&"giant": [CreatureTable.ROWS[&"giant"]["beute"][0][0], CreatureTable.ROWS[&"giant"]["beute"][0][1]], &"crab": [CreatureTable.ROWS[&"crab"]["beute"][0][0], CreatureTable.ROWS[&"crab"]["beute"][0][1]],
 	&"frostwolf": [CreatureTable.ROWS[&"frostwolf"]["beute"][0][0], CreatureTable.ROWS[&"frostwolf"]["beute"][0][1]], &"alpha": [CreatureTable.ROWS[&"alpha"]["beute"][0][0], CreatureTable.ROWS[&"alpha"]["beute"][0][1]],
 	&"lizard": [CreatureTable.ROWS[&"lizard"]["beute"][0][0], CreatureTable.ROWS[&"lizard"]["beute"][0][1]],
-	&"eagle": [CreatureTable.ROWS[&"eagle"]["beute"][0][0], CreatureTable.ROWS[&"eagle"]["beute"][0][1]]}   ## T425: aus data/creatures.gd (beute, Untergrenze); Verhalten gilt ueber CreatureTable.row
+	&"eagle": [CreatureTable.ROWS[&"eagle"]["beute"][0][0], CreatureTable.ROWS[&"eagle"]["beute"][0][1]],
+	&"ember": [CreatureTable.ROWS[&"ember"]["beute"][0][0], CreatureTable.ROWS[&"ember"]["beute"][0][1]]}   ## T425: aus data/creatures.gd (beute, Untergrenze); Verhalten gilt ueber CreatureTable.row
 const MAX_LYING := 20
 const REACH := 2.0
 const LIFT := 0.2
@@ -191,7 +192,7 @@ func _node(item: StringName, pos: Vector3) -> Node3D:
 	match item:
 		&"shadow_tooth":
 			parts = [[Vector3(0, 0.1, 0), Vector3(0.07, 0.24, 0.07)], [Vector3(0, -0.04, 0), Vector3(0.1, 0.06, 0.1)]]
-		&"wolf_pelt", &"frost_pelt", &"lizard_skin":
+		&"wolf_pelt", &"frost_pelt", &"lizard_skin", &"ember_stone":
 			parts = [[Vector3.ZERO, Vector3(0.45, 0.05, 0.3)]]
 		&"stone_shard":
 			parts = [[Vector3(-0.08, 0, 0), Vector3(0.12, 0.16, 0.1)], [Vector3(0.09, -0.02, 0.03), Vector3(0.1, 0.12, 0.1)]]

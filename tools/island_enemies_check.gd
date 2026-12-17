@@ -46,7 +46,7 @@ func isle_of(cr: Dictionary) -> StringName:
 	return cr.get("isle", &"heimat")
 
 func count_kinds() -> Dictionary:
-	var c := {"night": 0, "runner": 0, "guard": 0, "wolf": 0, "giant": 0, "crab": 0, "frostwolf": 0, "alpha": 0, "lizard": 0, "eagle": 0}
+	var c := {"night": 0, "runner": 0, "guard": 0, "wolf": 0, "giant": 0, "crab": 0, "frostwolf": 0, "alpha": 0, "lizard": 0, "eagle": 0, "ember": 0}
 	for cr in cs.list:
 		if cr.get("extra", false):
 			continue   # T358: T306 regelt den Bestand je Inseltyp, die Zusaetze zaehlt enemy_density_check
@@ -179,6 +179,7 @@ func part_headless() -> void:
 	check("T331 Frostwoelfe und Leitwoelfe (2) nur auf der Nordinsel", ORDER.all(func(t): return (counts[t]["alpha"] == 2 and counts[t]["frostwolf"] >= 6) if t == &"nord" else counts[t]["alpha"] + counts[t]["frostwolf"] == 0), str(ORDER.map(func(t): return [counts[t]["alpha"], counts[t]["frostwolf"]])))
 	check("T332 Sumpfechsen nur auf Moor- und Tropeninsel", ORDER.all(func(t): return (counts[t]["lizard"] > 0) == (t in [&"moor", &"tropen"])), str(ORDER.map(func(t): return counts[t]["lizard"])))
 	check("T333 Klippenadler (3-5) nur auf der Felsinsel", ORDER.all(func(t): return (counts[t]["eagle"] >= 3 and counts[t]["eagle"] <= 5) if t == &"fels" else counts[t]["eagle"] == 0), str(ORDER.map(func(t): return counts[t]["eagle"])))
+	check("T334 Glutgeister (6-8) nur auf der Vulkaninsel", ORDER.all(func(t): return (counts[t]["ember"] >= 6 and counts[t]["ember"] <= 8) if t == &"vulkan" else counts[t]["ember"] == 0), str(ORDER.map(func(t): return counts[t]["ember"])))
 	check("T330 Krabben nur auf der Tropeninsel", ORDER.all(func(t): return (counts[t]["crab"] > 0) == (t == &"tropen")), str(ORDER.map(func(t): return counts[t]["crab"])))
 	check("T306 Nord und Vulkan: 0 Woelfe (Platz der eigenen Art bleibt leer)", counts[&"nord"]["wolf"] == 0 and counts[&"vulkan"]["wolf"] == 0, "%d/%d" % [counts[&"nord"]["wolf"], counts[&"vulkan"]["wolf"]])
 	check("T306 Fels doppelt so viele Steinlaeufer wie Heimat, Tropen/Moor halb", counts[&"fels"]["runner"] == 2 * counts[&"heimat"]["runner"] and counts[&"tropen"]["runner"] * 2 == counts[&"heimat"]["runner"] and counts[&"moor"]["runner"] * 2 == counts[&"heimat"]["runner"],

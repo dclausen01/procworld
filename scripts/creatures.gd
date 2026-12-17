@@ -138,6 +138,7 @@ const PACK_FLEE_S := 10.0
 const ALPHA_SCALE := 1.25
 const HOWL_MSG := "Ein Leitwolf heult - das Rudel kommt!"
 signal howled(i: int)
+signal glowed(i: int)               ## T334: Glutgeist glueht auf (Meldung)
 signal screeched(i: int)             ## T333: Adler setzt zum Sturz an (Meldung)
 ## T332: Sumpfechse (gleiche Zahlen wie procworld-server/creature_sim.py). "Ufer" ist der Rand zum Wasser; die Uferkarte (SHORE_N x SHORE_N Zellen a 1 m um die
 ## Heimat, je Zelle der Abstand zum Wasser in halben Metern als Zeichen ab "0", im Wasser 0) geht an den Hub, damit beide dieselbe Regel rechnen.
@@ -174,6 +175,27 @@ const EA_CD := 8.0
 const EA_HIT := 1.5               ## so nah (3D) zaehlt der Sturz
 const EA_GLIDE_S := 3.0           ## getroffener Gleitflieger: Sinkrate x2 so lange
 const SCREECH_MSG := "Ein Klippenadler schreit - Sturzflug!"
+## T334: Glutgeist (gleiche Zahlen wie procworld-server/creature_sim.py). Schwebt EM_HOVER m ueber Grund, naeht sich bis EM_STOP, glueht EM_WINDUP_S auf und
+## stoesst Feuer aus: alle im Umkreis EM_BURST_R, die nicht mindestens EM_WET tief im Wasser sind, verlieren 2 Herzen (das Schild hilft nicht). Im Regen
+## erlischt er nach EM_RAIN_S.
+const EM_SPEED := 2.0
+const EM_HOVER := 0.5
+const EM_SIGHT := 12.0
+const EM_LOSE := 22.0
+const EM_REVIER := 30.0
+const EM_STOP := 3.0
+const EM_BURST_R := 4.0
+const EM_WINDUP_S := 1.2
+const EM_CD := 3.0
+const EM_WET := 0.6
+const EM_RAIN_S := 20.0
+const EM_RAIN_MIN := 0.2          ## ab dieser Regenstaerke regnet es
+const EM_LIGHT_R := 6.0
+const EM_FLASH_S := 0.5           ## so lange steht die Feuerflaeche
+const EM_HOT_MSG := "Ein Glutgeist glueht auf - ins Wasser oder weg!"
+var raining := false              ## T334: von world.gd gesetzt (Wetter)
+var _em_lights: Array[OmniLight3D] = []
+var _em_fx: Array = []            ## [{node, t}]
 ## T330: Krabbenpanzer (gleiche Zahlen wie procworld-server/creature_sim.py). Treffer aus dem vorderen Kegel (halber Winkel CRAB_ARMOR_DEG) machen nichts,
 ## von hinten (ebenso breiter Kegel) das Doppelte. Der Koerper dreht sich in jedem Zustand hoechstens CRAB_TURN; die Zange greift nur nach vorn (CRAB_GRIP_DEG).
 const CRAB_TURN := PI / 2.0
@@ -223,8 +245,8 @@ const GI_SCALE := 2.4
 const GI_COUNT := 2
 ## T161: Ausweichen vor Pfeilen je Art (Chance je Pfeil, ein Seitwaertsschritt DODGE_STEP m). Nur, wer den Schuetzen sieht (wach, nicht verborgen, nicht
 ## benommen, Steinlaeufer nicht in der Erholung, Schuetze in Sichtweite DODGE_SEE oder schon in Verfolgung). Der Riese weicht nicht aus, er wirft.
-const ARROW_DODGE := {&"": CreatureTable.ROWS[&""]["ausweichen"], &"runner": CreatureTable.ROWS[&"runner"]["ausweichen"], &"guard": CreatureTable.ROWS[&"guard"]["ausweichen"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweichen"], &"giant": CreatureTable.ROWS[&"giant"]["ausweichen"], &"crab": CreatureTable.ROWS[&"crab"]["ausweichen"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweichen"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweichen"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweichen"], &"eagle": CreatureTable.ROWS[&"eagle"]["ausweichen"]}
-const DODGE_SEE := {&"": CreatureTable.ROWS[&""]["ausweich_sicht"], &"runner": CreatureTable.ROWS[&"runner"]["ausweich_sicht"], &"guard": CreatureTable.ROWS[&"guard"]["ausweich_sicht"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweich_sicht"], &"giant": CreatureTable.ROWS[&"giant"]["ausweich_sicht"], &"crab": CreatureTable.ROWS[&"crab"]["ausweich_sicht"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweich_sicht"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweich_sicht"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweich_sicht"], &"eagle": CreatureTable.ROWS[&"eagle"]["ausweich_sicht"]}
+const ARROW_DODGE := {&"": CreatureTable.ROWS[&""]["ausweichen"], &"runner": CreatureTable.ROWS[&"runner"]["ausweichen"], &"guard": CreatureTable.ROWS[&"guard"]["ausweichen"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweichen"], &"giant": CreatureTable.ROWS[&"giant"]["ausweichen"], &"crab": CreatureTable.ROWS[&"crab"]["ausweichen"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweichen"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweichen"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweichen"], &"eagle": CreatureTable.ROWS[&"eagle"]["ausweichen"], &"ember": CreatureTable.ROWS[&"ember"]["ausweichen"]}
+const DODGE_SEE := {&"": CreatureTable.ROWS[&""]["ausweich_sicht"], &"runner": CreatureTable.ROWS[&"runner"]["ausweich_sicht"], &"guard": CreatureTable.ROWS[&"guard"]["ausweich_sicht"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweich_sicht"], &"giant": CreatureTable.ROWS[&"giant"]["ausweich_sicht"], &"crab": CreatureTable.ROWS[&"crab"]["ausweich_sicht"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweich_sicht"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweich_sicht"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweich_sicht"], &"eagle": CreatureTable.ROWS[&"eagle"]["ausweich_sicht"], &"ember": CreatureTable.ROWS[&"ember"]["ausweich_sicht"]}
 const DODGE_STEP := 0.8
 ## T161: Felswurf des Riesen: aus mehr als TH_MIN m getroffen (bis TH_MAX) -> Ring (TH_R) am Ort des Schuetzen, TH_WARN_S Vorwarnung bis zum Einschlag,
 ## TH_DAMAGE Herzen (8 Viertel) auf alle naeher als TH_R. Der Fels fliegt die letzten TH_FLY_S * Abstand / TH_MAX Sekunden. Hoechstens ein Wurf je TH_CD s.
@@ -242,8 +264,8 @@ const FX_MIN := 0.08
 const FX_MAX := 0.16
 const FX_S := 0.8
 const FX_SHADOW_S := 1.5
-const BODY_COLOR := {&"": CreatureTable.ROWS[&""]["farbe"], &"runner": CreatureTable.ROWS[&"runner"]["farbe"], &"guard": CreatureTable.ROWS[&"guard"]["farbe"], &"wolf": CreatureTable.ROWS[&"wolf"]["farbe"], &"giant": CreatureTable.ROWS[&"giant"]["farbe"], &"crab": CreatureTable.ROWS[&"crab"]["farbe"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["farbe"], &"alpha": CreatureTable.ROWS[&"alpha"]["farbe"], &"lizard": CreatureTable.ROWS[&"lizard"]["farbe"], &"eagle": CreatureTable.ROWS[&"eagle"]["farbe"]}
-const BODY_H := {&"": CreatureTable.ROWS[&""]["groesse"], &"runner": CreatureTable.ROWS[&"runner"]["groesse"], &"guard": CreatureTable.ROWS[&"guard"]["groesse"], &"wolf": CreatureTable.ROWS[&"wolf"]["groesse"], &"giant": CreatureTable.ROWS[&"giant"]["groesse"], &"crab": CreatureTable.ROWS[&"crab"]["groesse"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["groesse"], &"alpha": CreatureTable.ROWS[&"alpha"]["groesse"], &"lizard": CreatureTable.ROWS[&"lizard"]["groesse"], &"eagle": CreatureTable.ROWS[&"eagle"]["groesse"]}
+const BODY_COLOR := {&"": CreatureTable.ROWS[&""]["farbe"], &"runner": CreatureTable.ROWS[&"runner"]["farbe"], &"guard": CreatureTable.ROWS[&"guard"]["farbe"], &"wolf": CreatureTable.ROWS[&"wolf"]["farbe"], &"giant": CreatureTable.ROWS[&"giant"]["farbe"], &"crab": CreatureTable.ROWS[&"crab"]["farbe"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["farbe"], &"alpha": CreatureTable.ROWS[&"alpha"]["farbe"], &"lizard": CreatureTable.ROWS[&"lizard"]["farbe"], &"eagle": CreatureTable.ROWS[&"eagle"]["farbe"], &"ember": CreatureTable.ROWS[&"ember"]["farbe"]}
+const BODY_H := {&"": CreatureTable.ROWS[&""]["groesse"], &"runner": CreatureTable.ROWS[&"runner"]["groesse"], &"guard": CreatureTable.ROWS[&"guard"]["groesse"], &"wolf": CreatureTable.ROWS[&"wolf"]["groesse"], &"giant": CreatureTable.ROWS[&"giant"]["groesse"], &"crab": CreatureTable.ROWS[&"crab"]["groesse"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["groesse"], &"alpha": CreatureTable.ROWS[&"alpha"]["groesse"], &"lizard": CreatureTable.ROWS[&"lizard"]["groesse"], &"eagle": CreatureTable.ROWS[&"eagle"]["groesse"], &"ember": CreatureTable.ROWS[&"ember"]["groesse"]}
 ## T166: Raeucherwerk haelt Nachtkreaturen (nur Art "") INCENSE_S s lang in INCENSE_R m fern - wie Licht: sie weichen aus und greifen dort niemanden an.
 const INCENSE_R := 12.0
 const INCENSE_S := 60.0
@@ -378,6 +400,9 @@ static func is_night_wolf(cr: Dictionary) -> bool:
 static func is_lizard(cr: Dictionary) -> bool:
 	return cr.get("kind", &"") == &"lizard"
 
+static func is_ember(cr: Dictionary) -> bool:
+	return cr.get("kind", &"") == &"ember"
+
 static func is_eagle(cr: Dictionary) -> bool:
 	return cr.get("kind", &"") == &"eagle"
 
@@ -386,7 +411,7 @@ static func is_frost(cr: Dictionary) -> bool:
 
 ## T330/T331: Arten mit eigenem Vorkommen - sie zaehlen nicht zum Bestand, aus dem die Zusaetze (T358) entstehen.
 static func is_own_spawn(cr: Dictionary) -> bool:
-	return is_crab(cr) or is_frost(cr) or is_lizard(cr) or is_eagle(cr)
+	return is_crab(cr) or is_frost(cr) or is_lizard(cr) or is_eagle(cr) or is_ember(cr)
 
 ## T313/T331: Gruppenschluessel - der Leitwolf gehoert zur Gruppe seiner Woelfe.
 static func pack_kind(cr: Dictionary) -> StringName:
@@ -469,7 +494,7 @@ func assign_variants(seed_v: int, start: Vector2) -> Dictionary:
 		var zone := variant_zone(Vector2(home.x - start.x, home.z - start.y).length())
 		var v := test_variant if test_variant >= 0 else pick_variant(seed_v, i, zone)
 		cr["var"] = v
-		cr["isle"] = isle   # T306: Praegung des Segments
+		cr["isle"] = &"heimat" if is_ember(cr) else isle   # T306: Praegung des Segments (T334: der Glutgeist lebt nur auf dem Vulkan - seine Werte gelten unveraendert)
 		cr["hp"] = max_hp(cr)
 		cr["hp0"] = cr["hp"]   # T433: Vollleben dieser Kreatur (Register speichert nur Abweichungen)
 		if not count.has(zone):
@@ -1094,6 +1119,139 @@ func _eagle_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 	elif cr["at"] >= EA_GROUND_S:   # am Boden
 		cr["atk"] = &"rise"
 
+## T334: Tiefe, mit der jemand an ppos im Wasser steht oder schwimmt (0 = trocken, auch auf einem Steg darueber).
+func wet_depth(ppos: Vector3) -> float:
+	if not is_finite(ppos.x) or terrain == null:
+		return 0.0
+	return maxf(terrain.water_surface_at(ppos.x, ppos.z) - ppos.y, 0.0)
+
+## T334: je Vulkaninsel Glutgeister an trockenen Stellen, >= 40 m auseinander. Gibt ihre Zahl zurueck.
+func generate_embers(seed_v: int, start: Vector2) -> int:
+	var want: int = int(IslandEnemies.counts(isle).get("ember", 0))
+	if want <= 0:
+		return 0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_v, 334])
+	var extent: float = minf(EXTRA_REACH * 0.5, terrain.config.size_m * 0.5 - 30.0)
+	var chosen: Array[Vector2] = []
+	var tries := 0
+	while chosen.size() < want and tries < 4000 and list.size() < SEG_MAX_CREATURES:
+		tries += 1
+		var c := Vector2(rng.randf_range(-extent, extent), rng.randf_range(-extent, extent))
+		if c.distance_to(start) < R_HOME_MIN or terrain.above_water_at(c.x, c.y) < 1.5 or water_depth(c.x, c.y) > 0.0 or chosen.any(func(o): return o.distance_to(c) < 40.0):
+			continue
+		var slope := Vector2(terrain.height_at(c.x + 2.0, c.y) - terrain.height_at(c.x - 2.0, c.y), terrain.height_at(c.x, c.y + 2.0) - terrain.height_at(c.x, c.y - 2.0)).length() / 4.0
+		if slope > 0.6 and tries < 3000:
+			continue
+		var home := Vector3(c.x, terrain.height_at(c.x, c.y) + EM_HOVER, c.y)
+		var r2 := RandomNumberGenerator.new()
+		r2.seed = hash([seed_v, 334, chosen.size()])
+		list.append({"kind": &"ember", "home": home, "pos": home, "yaw": r2.randf() * TAU, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": base_hp(&"ember"), "rng": r2,
+			"respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0, "rain_t": 0.0})
+		chosen.append(c)
+	_rebuild()
+	return chosen.size()
+
+## T334: Schwebehoehe wiederherstellen (Bewegung und Rueckstoss setzen auf den Boden).
+func _hover(cr: Dictionary) -> void:
+	var at: Vector3 = cr["pos"]
+	cr["pos"] = Vector3(at.x, maxf(terrain.height_at(at.x, at.z), terrain.water_surface_at(at.x, at.z)) + EM_HOVER, at.z)
+
+## T334: Ablauf eines Glutgeists.
+func _ember_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
+	cr["rain_t"] = float(cr.get("rain_t", 0.0)) + dt if raining else 0.0
+	if float(cr["rain_t"]) >= EM_RAIN_S:
+		_extinguish(i, cr)
+		return
+	var pos: Vector3 = cr["pos"]
+	var here := Vector2(pos.x, pos.z)
+	var there := Vector2(ppos.x, ppos.z)
+	var dist := here.distance_to(there) if is_finite(ppos.x) else 1e9
+	if cr["atk"] != &"":
+		cr["at"] += dt
+		if cr["atk"] == &"windup":
+			if is_finite(ppos.x):
+				cr["yaw"] = (there - here).angle()
+			if cr["at"] >= EM_WINDUP_S:
+				var near: bool = dist <= EM_BURST_R and absf(ppos.y - pos.y) < 3.0 and wet_depth(ppos) < EM_WET and not walled(cr, ppos)
+				var hurt: bool = near and vitals != null and _hurt(cr, dmg_of(cr, int(CreatureTable.row(&"ember")["angriff"]["schaden"])))
+				burst_fire(cr["pos"])
+				cr["atk"] = &"strike"
+				cr["at"] = 0.0
+				cr["cd"] = EM_CD
+				attack_struck.emit(i, hurt)
+		elif cr["atk"] == &"strike":
+			if cr["at"] >= STRIKE_S:
+				cr["atk"] = &"recover"
+				cr["at"] = 0.0
+		elif cr["at"] >= RECOVER_S:
+			cr["atk"] = &""
+			cr["at"] = 0.0
+		return
+	cr.erase("prov")
+	var home: Vector3 = cr["home"]
+	var from_home := Vector2(home.x, home.z).distance_to(here)
+	if cr["state"] != &"chase" and cr["state"] != &"return" and dist <= EM_SIGHT:
+		cr["state"] = &"chase"
+	if cr["state"] == &"chase":
+		if dist > EM_LOSE or from_home > EM_REVIER:
+			cr["state"] = &"return"
+			return
+		var ang := (there - here).angle()
+		cr["yaw"] = ang
+		if dist > EM_STOP:
+			var step := minf(EM_SPEED * dt, dist - EM_STOP + 0.2)
+			for off in [0.0, 0.6, -0.6, 1.2, -1.2]:
+				if _walk(cr, ang + off, step):
+					break
+			_hover(cr)
+		elif cr["cd"] <= 0.0:
+			cr["atk"] = &"windup"
+			cr["at"] = 0.0
+			attack_started.emit(i)
+			glowed.emit(i)
+		return
+	if cr["state"] == &"return":
+		var back := Vector2(home.x, home.z) - here
+		if back.length() < 0.6:
+			cr["state"] = &"rest"
+		else:
+			cr["yaw"] = back.angle()
+			_walk(cr, back.angle(), minf(EM_SPEED * dt, back.length()))
+			_hover(cr)
+
+## T334: Der Regen loescht ihn: tot wie erlegt, die Beute faellt.
+func _extinguish(i: int, cr: Dictionary) -> void:
+	cr["hp"] = 0.0
+	cr["state"] = &"dead"
+	cr["atk"] = &""
+	cr["respawn"] = RESPAWN_S
+	cr["rain_t"] = 0.0
+	_sync()
+	burst(i, cr["pos"])
+	hit_landed.emit(i, true, cr["pos"])
+
+## T334: sichtbare Feuerflaeche (Radius EM_BURST_R) fuer EM_FLASH_S.
+func burst_fire(at: Vector3) -> void:
+	var m := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = EM_BURST_R
+	disc.bottom_radius = EM_BURST_R
+	disc.height = 0.8
+	disc.radial_segments = 48
+	disc.cap_top = true
+	disc.cap_bottom = false
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(1.0, 0.45, 0.05, 0.55)
+	disc.material = mat
+	m.mesh = disc
+	add_child(m)
+	m.position = Vector3(at.x, at.y - EM_HOVER + 0.4, at.z)
+	_em_fx.append({"node": m, "t": EM_FLASH_S})
+
 ## T358: mehr Gegner. Zusaetze haengen HINTEN an der bisherigen Liste (Indizes, Varianten und Orte der alten bleiben), je Segment abschaltbar
 ## (bestehende Welten, siehe World.gegner_alt). Tags EXTRA_X mehr, nachts weitere NIGHT_X obendrauf (nur dann da), nie mehr als SEG_MAX_CREATURES.
 const EXTRA_X := 0.6
@@ -1312,6 +1470,8 @@ func export_for_hub() -> Array:
 			e["kind"] = str(kind_of(cr))
 		if is_eagle(cr):
 			e["kind"] = "eagle"
+		if is_ember(cr):
+			e["kind"] = "ember"
 		if is_lizard(cr):
 			e["kind"] = "lizard"
 			e["shore"] = str(cr["shore"])   # T332: der Hub kennt kein Gelaende
@@ -1461,6 +1621,8 @@ func apply_hub(entries: Array, full: bool = false, roster: Array = []) -> void:
 				attack_started.emit(i)
 				if is_eagle(cr):
 					screeched.emit(i)
+				if is_ember(cr):
+					glowed.emit(i)
 			elif atk == &"strike" and Time.get_ticks_msec() - int(_dmg_ts.get(i, -10000)) > 400:
 				_strike_pending[i] = 0.0
 		cr["state"] = st
@@ -1547,7 +1709,7 @@ func on_hub_damage(i: int, ppos: Vector3, rock: bool = false) -> void:
 	i = local_of(i)   # T234
 	_strike_pending.erase(i)
 	_dmg_ts[i] = Time.get_ticks_msec()
-	var blocked := i >= 0 and i < list.size() and shield_blocks(shield_up, player_yaw, ppos, list[i]["pos"])   # T149: die Entscheidung liegt beim Hub; das hier faengt nur eine Meldung ab, die vor dem Heben unterwegs war
+	var blocked := i >= 0 and i < list.size() and not is_ember(list[i]) and shield_blocks(shield_up, player_yaw, ppos, list[i]["pos"])   # T149: die Entscheidung liegt beim Hub; das hier faengt nur eine Meldung ab, die vor dem Heben unterwegs war
 	var amount := 1
 	if i >= 0 and i < list.size():
 		match kind_of(list[i]):
@@ -1563,6 +1725,8 @@ func on_hub_damage(i: int, ppos: Vector3, rock: bool = false) -> void:
 				amount = int(CreatureTable.row(&"eagle")["angriff"]["schaden"])
 				if not blocked and player != null and player.get("gliding") == true:
 					player.glide_hit(EA_GLIDE_S)   # T333
+			&"ember":
+				amount = int(CreatureTable.row(&"ember")["angriff"]["schaden"])
 			&"giant":
 				amount = GI_DAMAGE
 		if is_giant(list[i]):
@@ -1602,6 +1766,8 @@ func _in_light(p: Vector2) -> bool:
 ## Schritt von `from` nach `to` (xz): Revier, Licht, Wasser, Waende, Ruinenmauern, Staemme. Gibt die Zielposition oder (INF, INF).
 func _try_step(cr: Dictionary, to: Vector2, extra: float = 0.0) -> Vector2:
 	var from: Vector3 = cr["pos"]
+	if is_ember(cr):
+		from.y = terrain.height_at(from.x, from.z)   # T334: er schwebt - Steigung und Module rechnen vom Boden
 	var home: Vector3 = cr["home"]
 	var p := to
 	cr["walled"] = false
@@ -1725,6 +1891,11 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 	_ppos_prev = _ppos
 	_ppos = ppos
 	fx_step(dt)
+	for f: Dictionary in _em_fx.duplicate():   # T334
+		f["t"] -= dt
+		if f["t"] <= 0.0:
+			(f["node"] as Node).queue_free()
+			_em_fx.erase(f)
 	_isle_fx_step(dt, ppos)   # T306
 	if hub_mode:
 		_advance_hub(dt, ppos)
@@ -1780,6 +1951,9 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 			continue
 		if is_night_wolf(cr) and not c_night:
 			_hide_wolf(cr)   # T153: tags verborgen
+			continue
+		if is_ember(cr) and cr["state"] != &"stun":
+			_ember_step(i_of(cr), cr, dt, ppos)   # T334
 			continue
 		if is_eagle(cr):
 			_eagle_step(i_of(cr), cr, dt, ppos)   # T333
@@ -2692,6 +2866,8 @@ func _advance_hub(dt: float, ppos: Vector3) -> void:
 			if to.length() > 0.001:
 				var q := Vector2(pos.x, pos.z) + to.normalized() * step
 				cr["pos"] = Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
+		if is_ember(cr) and cr["state"] != &"dead":
+			_hover(cr)   # T334
 		if is_eagle(cr) and cr["state"] != &"dead":   # T333: Hoehe nachfuehren (Hub sendet "alt" ueber Grund)
 			cr["alt"] = move_toward(float(cr["alt"]), float(cr.get("ta", cr["alt"])), EA_DIVE * 1.2 * dt)
 			var at_e: Vector3 = cr["pos"]
@@ -2863,6 +3039,8 @@ func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: boo
 		_walk(cr, ang, KNOCKBACK / IslandEnemies.speed_factor(cr.get("isle", &"heimat")))   # T306: Rueckstoss unabhaengig vom Inseltempo
 		if is_crab(cr):
 			cr["yaw"] = face   # T330: der Stoss dreht sie nicht
+		if is_ember(cr):
+			_hover(cr)   # T334
 	cr["state"] = &"stun"
 	cr["atk"] = &""   # T100: ein Treffer unterbricht den Angriff
 	cr["t"] = STUN_S
@@ -3245,6 +3423,8 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 				ch = 0.3
 			&"eagle":
 				ch = 0.3
+			&"ember":
+				ch = 0.55
 			&"giant":
 				ch = 1.6   # Beine/Rumpf in Armhoehe (der Kopf ist weit oben)
 		var c: Vector3 = (cr["pos"] as Vector3) + Vector3(0, ch, 0)
@@ -3268,7 +3448,7 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 # ---------------------------------------------------------------- Zeichnen
 
 ## Netz je Art (T150/T151/T153): Art -> Name der MultiMesh-Instanz. Jede Instanz hat alle Indizes; was nicht ihre Art ist, steht mit Massstab 0.
-const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants", &"crab": "Crabs", &"frostwolf": "FrostWolves", &"alpha": "Alphas", &"lizard": "Lizards", &"lizard_open": "LizardsOpen", &"lizard_lurk": "LizardsLurk", &"eagle": "Eagles", &"eagle_fold": "EaglesFold"}
+const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants", &"crab": "Crabs", &"frostwolf": "FrostWolves", &"alpha": "Alphas", &"lizard": "Lizards", &"lizard_open": "LizardsOpen", &"lizard_lurk": "LizardsLurk", &"eagle": "Eagles", &"eagle_fold": "EaglesFold", &"ember": "Embers", &"ember_hot": "EmbersHot"}
 var _mms := {}   ## Art -> MultiMeshInstance3D
 var _slot := {}  ## T257: Kreatur-Index -> Platz in der MultiMesh ihrer Art
 
@@ -3301,6 +3481,10 @@ static func _kind_mesh(kind: StringName) -> ArrayMesh:
 			return _eagle_mesh(false)
 		&"eagle_fold":
 			return _eagle_mesh(true)
+		&"ember":
+			return _ember_mesh(false)
+		&"ember_hot":
+			return _ember_mesh(true)
 		&"lizard_open":
 			return _lizard_mesh(true)
 	return _mesh()
@@ -3362,6 +3546,18 @@ func _rebuild() -> void:
 	for extra: StringName in [&"lizard_open", &"lizard_lurk"]:   # T332: weitere Netze (Maul auf, getaucht), gleiche Plaetze
 		(_mms[extra] as MultiMeshInstance3D).multimesh.instance_count = int(per_kind[&"lizard"])
 	(_mms[&"eagle_fold"] as MultiMeshInstance3D).multimesh.instance_count = int(per_kind[&"eagle"])   # T333
+	(_mms[&"ember_hot"] as MultiMeshInstance3D).multimesh.instance_count = int(per_kind[&"ember"])   # T334
+	for l in _em_lights:
+		l.queue_free()
+	_em_lights.clear()
+	for k in int(per_kind[&"ember"]):
+		var lamp := OmniLight3D.new()
+		lamp.light_color = Color(1.0, 0.5, 0.15)
+		lamp.omni_range = EM_LIGHT_R
+		lamp.light_energy = 2.0
+		lamp.visible = false
+		add_child(lamp)
+		_em_lights.append(lamp)
 	_mi = _mms[&""]
 	_mr = _mms[&"runner"]
 	_mg = _mms[&"guard"]
@@ -3410,7 +3606,7 @@ func _sync() -> void:
 	var zero := Basis.IDENTITY.scaled(Vector3.ZERO)
 	for i in list.size():
 		var cr := list[i]
-		var tint: int = 0 if is_crab(cr) or is_lizard(cr) or is_eagle(cr) else IslandEnemies.index(cr.get("isle", &"heimat"))   # T330/T332: Krabbe und Echse behalten ihre Eigenfarbe (Panzerplatte bzw. Tarngruen und roter Rachen)
+		var tint: int = 0 if is_crab(cr) or is_lizard(cr) or is_eagle(cr) or is_ember(cr) else IslandEnemies.index(cr.get("isle", &"heimat"))   # T330/T332: Krabbe und Echse behalten ihre Eigenfarbe (Panzerplatte bzw. Tarngruen und roter Rachen)
 		var fl := Color(clampf(float(cr["flash"]) / FLASH_S, 0.0, 1.0), float(cr.get("var", 1)) / 3.0, float(tint) / 8.0, 0)   # x Aufblitzen, y Variante (T154), z Inseltyp (T306)
 		var hidden := Transform3D(zero, cr["pos"])
 		var kind_i: StringName = kind_of(cr) if _mms.has(kind_of(cr)) else &""
@@ -3418,6 +3614,11 @@ func _sync() -> void:
 		var si: int = _slot[i]
 		mmk.set_instance_custom_data(si, fl)
 		mmk.set_instance_transform(si, hidden)
+		if kind_i == &"ember":
+			var mh: MultiMesh = (_mms[&"ember_hot"] as MultiMeshInstance3D).multimesh
+			mh.set_instance_custom_data(si, fl)
+			mh.set_instance_transform(si, hidden)
+			_em_lights[si].visible = false
 		if kind_i == &"eagle":
 			var mf: MultiMesh = (_mms[&"eagle_fold"] as MultiMeshInstance3D).multimesh
 			mf.set_instance_custom_data(si, fl)
@@ -3481,6 +3682,14 @@ func _sync() -> void:
 					mm3 = (_mms[&"lizard_open"] as MultiMeshInstance3D).multimesh
 				var snap := 0.35 if cr["atk"] == &"strike" else 0.0
 				mm3.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta), at3 + Vector3(cos(ang), 0, sin(ang)) * snap))
+			&"ember":   # T334: beim Aufgluehen heller und groesser, die Lampe mit
+				var hot: bool = cr["atk"] in [&"windup", &"strike"]
+				var em: MultiMesh = (_mms[&"ember_hot"] as MultiMeshInstance3D).multimesh if hot else mmk
+				var swell := 1.0 + 0.35 * clampf(float(cr["at"]) / EM_WINDUP_S, 0.0, 1.0) if cr["atk"] == &"windup" else 1.0
+				em.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta).scaled(Vector3.ONE * swell), cr["pos"]))
+				_em_lights[si].visible = true
+				_em_lights[si].position = (cr["pos"] as Vector3) + Vector3(0, 0.6, 0)
+				_em_lights[si].light_energy = 4.0 if hot else 2.0
 			&"eagle":   # T333: beim Schrei und im Sturz die Fluegel angelegt
 				var wm: MultiMesh = (_mms[&"eagle_fold"] as MultiMeshInstance3D).multimesh if cr["atk"] in [&"windup", &"dive"] else mmk
 				wm.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta), cr["pos"]))
@@ -3584,6 +3793,23 @@ static func _lizard_lurk_mesh() -> ArrayMesh:
 	for sx in [-0.12, 0.12]:
 		CreatureSurface.part(v, n, c, ix, Vector3(sx, 0.025, -0.52), Vector3(0.11, 0.05, 0.13), skin)
 	return _two_surface_mesh(v, n, c, ix, [Vector3(-0.12, 0.09, -0.53), Vector3(0.12, 0.09, -0.53)], Vector3(0.08, 0.08, 0.08), Color(1.0, 0.82, 0.15), &"lizard")
+
+## T334: Glutgeist: schwebender Flammenkoerper ohne Beine - Kern, Zipfel nach unten, Flammenzungen oben; `hot` = gelbweiss gluehend.
+static func _ember_mesh(hot: bool) -> ArrayMesh:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var ix := PackedInt32Array()
+	var core := Color(1.0, 0.80, 0.22) if hot else Color(1.0, 0.36, 0.03)
+	var tip := Color(1.0, 0.55, 0.06) if hot else Color(0.70, 0.11, 0.02)
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.55, 0), Vector3(0.50, 0.50, 0.42), core)
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.22, 0), Vector3(0.30, 0.22, 0.26), core.lerp(tip, 0.5))
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.04, 0.02), Vector3(0.14, 0.14, 0.12), tip)
+	for o in [Vector3(-0.17, 0.92, 0.02), Vector3(0.05, 1.04, -0.03), Vector3(0.19, 0.88, 0.05)]:
+		CreatureSurface.part(v, n, c, ix, o, Vector3(0.12, 0.30, 0.12), tip)
+	for sx in [-0.34, 0.34]:
+		CreatureSurface.part(v, n, c, ix, Vector3(sx, 0.52, 0), Vector3(0.14, 0.14, 0.14), tip)
+	return _two_surface_mesh(v, n, c, ix, [Vector3(-0.12, 0.62, -0.22), Vector3(0.12, 0.62, -0.22)], Vector3(0.10, 0.08, 0.05), Color(1.0, 1.0, 0.85), &"ember")
 
 ## T333: Klippenadler: Rumpf, weisser Kopf mit gelbem Schnabel, Schwanz; Fluegel weit (2,2 m) oder angelegt.
 static func _eagle_mesh(folded: bool) -> ArrayMesh:
@@ -3917,7 +4143,10 @@ static var _bar_sh: Shader
 ## T342: Material einer Art: der gemeinsame Koerper-Shader mit dem Versatz der Art und dem gemeinsamen Rauschbild.
 static func _body_material(kind: StringName) -> ShaderMaterial:
 	CreatureSurface.sync()
-	return CreatureSurface.material(_body_shader(), kind)
+	var m := CreatureSurface.material(_body_shader(), kind)
+	if kind == &"ember" or kind == &"ember_hot":
+		m.set_shader_parameter("self_glow", 1.15 if kind == &"ember_hot" else 0.85)   # T334
+	return m
 
 static func _body_shader() -> Shader:
 	if _body_sh != null:
@@ -3929,6 +4158,7 @@ varying float flash;
 varying float vari;
 varying float isle;
 varying vec3 lp;
+uniform float self_glow = 0.0;   // T334: Eigenleuchten (nur der Glutgeist)
 %s
 void vertex() { flash = INSTANCE_CUSTOM.x; vari = INSTANCE_CUSTOM.y; isle = INSTANCE_CUSTOM.z; lp = VERTEX; CS_VERTEX }   // T350-Nebenbefund: isle, lp und die Farbtabellen (T306) gingen im Merge mit T342 verloren
 void fragment() {
@@ -3941,7 +4171,8 @@ void fragment() {
 	else if (v == 3) { c = mix(c, vec3(0.02, 0.02, 0.025), 0.85); }
 	c = cs_apply(c, COLOR.a);   // T342: Oberflaeche + Dunkelrand (Staerke 0 ausserhalb der Formstufe 1)
 	ALBEDO = mix(c, vec3(0.9, 0.75, 0.65), flash * 0.85);
-	EMISSION = vec3(1.0, 0.7, 0.55) * flash * 0.7;
+	EMISSION = vec3(1.0, 0.7, 0.55) * flash * 0.7 + c * self_glow;
+	if (self_glow > 0.0) { ALBEDO *= 0.2; }   // sonst faerbt das blaue Himmelslicht die Flamme grau
 	if (k == %d) {   // T306: Vulkan glimmt - Russschwarz mit gluehenden Rissen (Muster im Koerper fest, wandert nicht mit der Welt)
 		float crack = smoothstep(0.78, 0.92, 0.5 + 0.5 * sin(lp.x * 17.0 + lp.y * 23.0) * sin(lp.z * 19.0 - lp.y * 13.0 + 1.3));
 		EMISSION += ISLE_ACC[k] * (%s + %s * crack);
