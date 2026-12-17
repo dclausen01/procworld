@@ -29951,7 +29951,20 @@ laesst fuer die Ego-Variante Kopf und Arme weg, und der Rumpf endet oben flach -
 seitlich/unten ueber den Rand hinaussieht (Schneesturm, Blick nach unten neben dem Menue), steht der
 abgeschnittene Rumpf gross mitten im Bild. Im Pausenmenue/Spickzettel bleibt er ebenfalls stehen.
 
+**Nachtrag (Dennis, 17.12.2026):** "**Das scheint auch an der Neigung zu liegen, der sich der
+Koerper anpasst - die Kameraposition aber nicht.**" T451 neigt den Ego-Koerper am Hang bis 25 Grad
+(`EgoBody._tilt_to_ground`); die Kamera neigt sich nicht mit. In steilem Gelaende schwingt der
+Rumpf dadurch in den Bildrand, auch wenn der Blick gar nicht weit unten ist. Das ist der Ausloeser:
+die Neigung darf den Koerper **nicht** in den Blick der Kamera drehen.
+
 **Soll:**
+- **Neigung fuers Auge stillegen:** Sichtbar bleibt allein der Blickwinkel (`pitch <= -20 Grad`).
+  Zusaetzlich darf die Hangneigung den Rumpf nicht in den Bildrand bringen: entweder wird der
+  Koerper beim Neigen nur so weit gedreht, dass Oberkante/Hals unterhalb der Kameralinie bleiben
+  (Neigung wirkt dann nur auf die Beine/Sohle, z. B. Sohle bleibt am Hang, Rumpf bleibt fast
+  aufrecht), **oder** der Koerper wird ausgeblendet, sobald die Neigung ihn in den Bildbereich
+  drehen wuerde. Pruefbar: am 25-Grad-Hang bei `pitch = 0` (geradeaus) **0** Koerperpixel.
+  Optik-Tabus: Fusskontakt am Hang (Sohle liegt auf, T451-Zeilen gruen) bleibt erhalten.
 - Der Ego-Koerper ist **nur beim Blick nach unten** zu sehen: sichtbar ab `pitch <= -20 Grad`,
   darueber (gerader Blick, Blick nach oben) **vollstaendig unsichtbar**. Der Uebergang ist ein
   schlichter Sprung (kein Ausblenden noetig), es darf kein halb abgeschnittener Rumpf am Bildrand
