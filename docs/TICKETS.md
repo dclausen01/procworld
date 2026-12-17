@@ -29992,3 +29992,56 @@ bleibt). Gegenprobe am Stand 2993: (1) und (2) rot (Rumpf da). `tools/test.sh` g
 **Tabus:** Kamera (1,700 m), Blickgeschwindigkeit, Kollision, Hieb, Bogen, Handmodelle nicht
 aendern; keine dritte Person; Mitspieler-Koerper (`body_figure` fuer andere) unveraendert; kein
 Kopf in der Ego-Sicht.
+
+## T465 — Hand: Griff um das Werkzeug statt offener Finger daneben (17.12.2026)
+
+Dennis (17.12.2026): "**Schau mal - die Hand funktioniert so nicht gut. Ich glaube, das muss dynamischer
+werden, mit Griff um die Axt und so.**" (Screenshot: Axt-Stiel laeuft neben der Hand her, die vier
+Finger stehen offen und flach nach oben, der Daumen zur Seite - keine Faust, kein Griff um den Stiel;
+die Hand wirkt wie ein flaches Ding, an das die Axt nur angenaehert ist.)
+
+**Befund (aus den Quellen):** `scripts/hand_tool.gd` baut **ein** Hand-Mesh (`hand_mesh()`, Z.
+~400-478) mit schon leicht gebogenen Fingern (Biegung 0,42 rad) und setzt es mit derselben Drehung
+an jedes Werkzeug (`_hand(axe, "Hand", GRIP["axe"], turn)` Z. 587, 602, 613, 624) - die Finger sind
+fuer eine **offene** Hand gebaut und umschliessen den Stiel nie; der Stiel (Axt `AXE_PARTS`,
+Spitzhacke, Fackel 0,06, Netz) laeuft am Handteller vorbei. Am Bogen gibt es zwei Haende mit
+derselben offenen Form.
+
+**Soll (je Werkzeug die passende Haltung, Faust geschlossen):**
+1. **Griffhand** (Axt, Spitzhacke, Fackel, Netz): vier Finger **geschlossen um den Stiel** - jedes
+   Fingerglied liegt am Stiel an, die Fingerspitzen sind auf der Gegenseite des Stiels zu sehen
+   (nicht daneben), der Daumen liegt quer darueber. Der Stiel steckt **durch die Faust** (Stielmitte
+   = Faustmitte), kein Finger durchdringt das Holz, kein Stiel laeuft neben der Hand her. Je Werkzeug
+   eigener Stielquerschnitt (Axt/Spitzhacke rund ~0,030 m, Fackel 0,060 m, Netz ~0,028 m).
+2. **Bogen**: Fuehrhand **geschlossen um den Bogen** (Faust um den Griff, wie 1.); Zughand **klemmt
+   die Sehne** zwischen Zeige- und Mittelfinger, die anderen zwei Finger gekruemmt - beim Ziehen
+   wandert die Zughand mit der Sehne (T451: Sehnenhand wandert >= 0,05 m) und die Finger bleiben an
+   der Sehne.
+3. **Leere Hand / Schwimmen**: locker halb geschlossen (Finger leicht gekruemmt, Daumen vorn) -
+   sichtbar eine Hand, kein flacher Faecher.
+4. **Dynamisch beim Hieb**: Der Handgelenk-Winkel aendert sich mit dem Hieb - Ausholen leicht nach
+   hinten (>= 0,10 rad), im Treffermoment nach vorn geknickt (>= 0,25 rad), in 0,40 s zurueck. Die
+   Hand bleibt dabei am Stiel (kein Abreissen), der Unterarm (T463) folgt. Kein neues System, nur
+   eine Handgelenk-Drehung im vorhandenen Ausschlag (`_pose()` / `SWING_PEAK`).
+5. **Kosten**: weiter ein Mesh je Hand (1 Draw Call), hoechstens 120 Dreiecke je Hand (T463: 96;
+   Erhoehung hier erlaubt, die Pruefung nennt die neue Zahl). Bildzeit <= +1 %.
+
+**Abnahme:** `tools/ego_hands_check.sh` gruen mit neuen Zeilen (Masse in Bildpixeln am
+1280x720-Bild, je Werkzeug):
+- **Faust um den Stiel**: in einer Zeile 4 cm unterhalb der Stielspitze (Bildkoordinaten aus der
+  Projektion des Stiels) liegen Handpixel **auf beiden Seiten** des Stiels (links >= 8, rechts >= 8
+  Pixel) und der Stiel ist zwischen ihnen (Holzfarbe in der Mitte) -> Griff geschlossen, nicht
+  daneben;
+- **Fingerspitzen auf der Gegenseite**: mindestens 2 Fingerkuppen-Pixelgruppen auf der dem Handteller
+  abgewandten Stielseite;
+- **Daumen quer**: Daumen-Pixel auf der Gegenseite des Handtellers (>= 20 Pixel);
+- **Bogen**: Fuehrhand-Faust wie oben um den Griff; Zughand: Handpixel an der Sehne (Abstand <= 3 px)
+  bei Zug 0 und bei vollem Zug, und die Hand ist um >= 0,05 m gewandert;
+- **Leere Hand**: Finger gekruemmt (Spannweite der Fingerspitzen <= 60 % der Spannweite von T463);
+- **Handgelenk beim Hieb**: Winkel Hand zu Unterarm bei Ruhe, nach 0,10 s (>= 0,10 rad) und 0,20 s
+  (>= 0,25 rad), nach 0,45 s wieder < 0,10 rad; Hand bleibt am Stiel (Abstand Griff <= 1 cm).
+Gegenprobe am Stand 3000: Faust-Zeile und Handgelenk-Zeile rot (Finger offen, Winkel konstant).
+`tools/hand_tool_check.sh` und `tools/test.sh` gruen.
+
+**Tabus:** Werkzeugmodelle, Griffpunkte, Hieb-Reichweite und -Zeit (0,40 s), Kamera, Unterarm-Lauf
+(T463), Fadenkreuz, Schwimm-/Sitzposen nicht aendern; keine dritte Person.

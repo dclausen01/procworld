@@ -22,6 +22,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
 | 3 | T333–T335 | **Neue Gegner (Rest)**: Klippenadler, Glutgeist, Drache | Etappe Beute (T330-332 abgenommen) |
+| 3b | T465 | **Hand: Griff um das Werkzeug**, Bogen-Sehne geklemmt, Handgelenk beim Hieb | Optik, Dennis 17.12. |
 | 4 | T325 | Veredelungen (Obsidian, Glutklinge, Federn, Echsenhaut, Frostsehne, Panzerplatte, Feuerschild) | Etappe Beute, braucht T330–T335 |
 | 5 | T321 | Kräuter aus Blumen, je Jahreszeit und Insel | aus dem Plan |
 | 6 | T322 | Inselquests mit Belohnung | aus dem Plan |
