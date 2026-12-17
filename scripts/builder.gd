@@ -926,6 +926,13 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 		plan["replace_uid"] = old["uid"]
 		s = {"pos": old["pos"], "rot": old["rot"]}
 		refund = Recipes.find(old["id"])["cost"]
+	var optional: Array = r.get("replaces_optional", [])   # T458: auf ein Zaunstueck gezielt wird es ersetzt, sonst frei gesetzt
+	if not optional.is_empty():
+		var seg_old := _find_replaceable(r, aim, optional, 0.2)
+		if not seg_old.is_empty():
+			plan["replace_uid"] = seg_old["uid"]
+			s = {"pos": seg_old["pos"], "rot": seg_old["rot"]}
+			refund = Recipes.find(seg_old["id"])["cost"]
 	plan["pos"] = s["pos"]
 	plan["rot"] = s["rot"]
 	if r.has("site"):   # T383: Feld nicht am Steilhang, Muehle nur auf Huegel bzw. am Fluss
@@ -1019,17 +1026,16 @@ func unlock_ctx(aim: Vector3 = Vector3.ZERO) -> Dictionary:
 	return {"pos": ppos, "pieces": pieces, "funde": funde, "wissen": knowledge.level() if knowledge != null else 0, "materials": inventory.known() if inventory != null else {}}
 
 ## Vorhandenes Modul, das `r` ersetzen soll (Art aus `replaces`), unter dem Zielpunkt.
-func _find_replaceable(r: Dictionary, aim: Vector3) -> Dictionary:
+func _find_replaceable(r: Dictionary, aim: Vector3, ids: Array = r.get("replaces", []), margin := 0.4) -> Dictionary:
 	var best := {}
 	var best_d := 1e9
-	var ids: Array = r.get("replaces", [])
 	for p in pieces:
 		if not ids.has(p["id"]) or p["id"] == r["id"]:
 			continue
 		var pr := Recipes.find(p["id"])
 		if aim.y < p["pos"].y - 0.3 or aim.y > p["pos"].y + Recipes.height(pr) + 0.3:
 			continue
-		if not _inside_footprint(pr, p, aim, 0.4):
+		if not _inside_footprint(pr, p, aim, margin):
 			continue
 		var d := Vector2(aim.x - p["pos"].x, aim.z - p["pos"].z).length()
 		if d < best_d:
@@ -1903,7 +1909,7 @@ func boxes_of(piece: Dictionary) -> Array:
 	if not Recipes.has_leaf(r) and sup.is_empty():
 		return r["boxes"]
 	var out: Array = (r["boxes"] as Array).duplicate()
-	if Recipes.has_leaf(r):
+	if Recipes.has_leaf(r) and not (piece.get("open", false) and r["leaf"].get("open_free", false)):   # T458: offenes Gatter ist frei
 		out.append(r["leaf"]["open"] if piece.get("open", false) else r["leaf"]["closed"])
 	if not sup.is_empty():
 		out.append(sup)   # T82: Unterbau ist massiv (Kollision, Zielstrahl)
@@ -2817,6 +2823,23 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 			lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		else:
 			PieceMaterial.apply(lm, r.get("leaf_material", kind))   # T179: Tuerblatt identisch in jedem Rahmen
+		if leaf.has("parts"):   # T458: Gatterfluegel aus Riegeln, Latten und Baendern (ohne Knauf)
+			for part: Dictionary in leaf["parts"]:
+				var pm := lm
+				if part.has("color"):
+					pm = lm.duplicate()
+					var pc: Color = part["color"]
+					pm.albedo_color = Color(pc.r, pc.g, pc.b, alpha)
+					pm.albedo_texture = null
+				var mp := MeshInstance3D.new()
+				var bmp := BoxMesh.new()
+				bmp.size = part["s"]
+				mp.mesh = bmp
+				mp.position = part["c"] - leaf["hinge"]
+				mp.material_override = pm
+				pivot.add_child(mp)
+			root.add_child(pivot)
+			return root
 		var mi2 := MeshInstance3D.new()
 		var bm2 := BoxMesh.new()
 		bm2.size = leaf["closed"]["s"]
@@ -2966,7 +2989,7 @@ func aimed_piece(origin: Vector3, dir: Vector3) -> Dictionary:
 		var inv := Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse()
 		var o: Vector3 = inv * (origin - p["pos"])
 		var d: Vector3 = inv * dir
-		var boxes: Array = [Aim.DOOR_BOX] if Recipes.has_leaf(pr) else boxes_of(p)
+		var boxes: Array = [pr["leaf"].get("aim_box", Aim.DOOR_BOX)] if Recipes.has_leaf(pr) else boxes_of(p)
 		for b: Dictionary in boxes:
 			var t := _ray_box(o - b["c"], d, b["s"] * 0.5)
 			if t >= 0.0 and t <= best_t:
@@ -2993,7 +3016,7 @@ func door_in_view(origin: Vector3, dir: Vector3) -> Dictionary:
 	for p in pieces:
 		if not Recipes.has_leaf(Recipes.find(p["id"])):
 			continue
-		var center: Vector3 = p["pos"] + Vector3(0, 1.5, 0)
+		var center: Vector3 = p["pos"] + Vector3(0, float(Recipes.find(p["id"])["leaf"].get("aim_y", 1.5)), 0)
 		var to: Vector3 = center - origin
 		var dist := to.length()
 		if dist > DOOR_AIM_REACH or dist < 0.05:
@@ -3036,6 +3059,11 @@ func press_door(uid: int, body: Vector3 = Vector3(INF, INF, INF)) -> bool:
 		_door_last[uid] = _door_clock
 	return changed
 
+## T458: Anzeigename des Blattes ("Tuer", "Gatter").
+func leaf_label(uid: int) -> String:
+	var p := piece_by_uid(uid)
+	return "Tuer" if p.is_empty() else str(Recipes.find(p["id"]).get("leaf", {}).get("label", "Tuer"))
+
 ## Naechstes Tuerblatt in DOOR_REACH (waagerecht zur Rahmenmitte, hoechstens 2,5 m Hoehenunterschied) oder -1.
 func nearest_door(p: Vector3) -> int:
 	var best := -1
@@ -3071,7 +3099,7 @@ func toggle_door(uid: int, body: Vector3 = Vector3(INF, INF, INF), r: float = BO
 		if not Recipes.has_leaf(Recipes.find(pc["id"])):
 			return false
 		if pc.get("open", false) and body.x != INF and leaf_blocked_by(pc, body, r):
-			message = "Tuer klemmt: erst aus dem Durchgang treten"
+			message = "%s klemmt: erst aus dem Durchgang treten" % leaf_label(uid)
 			notice.emit(message)
 			return true
 		if net_active and net_set_open.is_valid():

@@ -1287,7 +1287,7 @@ func _aim_offers() -> Array:
 				"act": func(): builder.notice.emit("+%d Wachs" % builder.collect_hive(hv))})
 		var dr := builder.nearest_door(player.global_position)
 		if dr >= 0 and not (tgt["kind"] == &"door" and id == dr):
-			near.append({"text": "Tuer", "key": &"e", "pos": builder.piece_by_uid(dr)["pos"], "reach": Builder.DOOR_REACH, "target": "door%d" % dr,
+			near.append({"text": builder.leaf_label(dr), "key": &"e", "pos": builder.piece_by_uid(dr)["pos"], "reach": Builder.DOOR_REACH, "target": "door%d" % dr,
 				"act": func(): builder.press_door(dr, player.global_position)})
 	var p := o + d * minf(float(tgt["t"]), Aim.REACH)
 	match tgt["kind"]:
@@ -1306,7 +1306,7 @@ func _aim_offers() -> Array:
 		&"door":
 			if builder.blocked:
 				return []
-			return near + [{"text": "Tuer", "key": &"e", "pos": p, "reach": Aim.REACH + 0.5, "target": "door%d" % id, "act": func(): builder.press_door(id, player.global_position)}]
+			return near + [{"text": builder.leaf_label(id), "key": &"e", "pos": p, "reach": Aim.REACH + 0.5, "target": "door%d" % id, "act": func(): builder.press_door(id, player.global_position)}]
 		&"bed":
 			if builder.blocked:
 				return []

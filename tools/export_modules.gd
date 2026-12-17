@@ -22,7 +22,7 @@ func _initialize() -> void:
 		mods[str(r["id"])] = {
 			"place": str(r["place"]), "shape": str(r["shape"]), "height": Recipes.height(r), "boxes": boxes,
 			"needs": needs, "elevated": bool(r.get("elevated", false)),
-			"replaces": (r.get("replaces", []) as Array).map(func(x): return str(x)),
+			"replaces": (r.get("replaces", r.get("replaces_optional", [])) as Array).map(func(x): return str(x)),   # T458: auch wahlweises Ersetzen erlaubt der Hub
 			"vehicle": bool(r.get("vehicle", false)),
 			"leaf": Recipes.has_leaf(r), "produces": r.has("produces"),
 			"walk": Recipes.walkable(r),   # T223: begehbar (Kreaturen steigen bis 0,3 m hinauf)
@@ -33,6 +33,8 @@ func _initialize() -> void:
 			var lb := {}
 			for st in ["open", "closed"]:
 				var b: Dictionary = r["leaf"][st]
+				if st == "open" and r["leaf"].get("open_free", false):
+					b = {"c": Vector3(0, -50, 0), "s": Vector3.ZERO}   # T458: offenes Gatter sperrt keine Kreatur
 				lb[st] = {"c": [b["c"].x, b["c"].y, b["c"].z], "s": [b["s"].x, b["s"].y, b["s"].z]}
 			mods[str(r["id"])]["leaf_boxes"] = lb
 	var f := FileAccess.open(out, FileAccess.WRITE)
