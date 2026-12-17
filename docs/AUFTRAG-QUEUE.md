@@ -21,8 +21,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 2 | T458 | **Gatter in den Zaun** (Idee Dennis 16.12.) | mittel, selbst bauen |
-| 3 | T330–T335 | **Neue Gegner**: Krabbenpanzer, Frostwolf, Sumpfechse, Klippenadler, Glutgeist, Drache | Etappe Beute (braucht T425) |
+| 3 | T333–T335 | **Neue Gegner (Rest)**: Klippenadler, Glutgeist, Drache | Etappe Beute (T330-332 abgenommen) |
 | 4 | T325 | Veredelungen (Obsidian, Glutklinge, Federn, Echsenhaut, Frostsehne, Panzerplatte, Feuerschild) | Etappe Beute, braucht T330–T335 |
 | 5 | T321 | Kräuter aus Blumen, je Jahreszeit und Insel | aus dem Plan |
 | 6 | T322 | Inselquests mit Belohnung | aus dem Plan |
@@ -37,4 +36,4 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 ## Erledigt (abgenommen, nicht neu bauen)
 
 T414, T447, T430, T449, T451, T452, T448, T453, T454, T426, T462, T457, T460, T459, T455, T427,
-T461, T428, T320, T463, T464
+T461, T428, T320, T463, T464, T458, T330, T331, T332
