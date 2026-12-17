@@ -138,6 +138,24 @@ const PACK_FLEE_S := 10.0
 const ALPHA_SCALE := 1.25
 const HOWL_MSG := "Ein Leitwolf heult - das Rudel kommt!"
 signal howled(i: int)
+## T332: Sumpfechse (gleiche Zahlen wie procworld-server/creature_sim.py). "Ufer" ist der Rand zum Wasser; die Uferkarte (SHORE_N x SHORE_N Zellen a 1 m um die
+## Heimat, je Zelle der Abstand zum Wasser in halben Metern als Zeichen ab "0", im Wasser 0) geht an den Hub, damit beide dieselbe Regel rechnen.
+const LZ_SPEED := 1.0
+const LZ_WATER_SPEED := 4.0
+const LZ_REACH := 2.0
+const LZ_SIGHT := 10.0
+const LZ_LOSE := 16.0
+const LZ_SHORE_ATTACK := 4.0      ## Spieler so nah am Ufer (oder im Wasser) werden angegriffen
+const LZ_CHASE_LAND := 6.0        ## so weit vom Wasser geht sie an Land
+const LZ_WINDUP_S := 0.5          ## Maul auf
+const LZ_CD := 1.5
+const LZ_GIVEUP_S := 3.0
+const LZ_H := 0.5                 ## Hoehe des Modells; schwimmend ragt davon LZ_H * (1 - LZ_SWIM) heraus
+const LZ_SWIM := 0.62
+const LZ_DEPTH_LO := 0.4
+const LZ_DEPTH_HI := 1.5
+const SHORE_N := 41
+const SHORE_PAD := 8
 ## T330: Krabbenpanzer (gleiche Zahlen wie procworld-server/creature_sim.py). Treffer aus dem vorderen Kegel (halber Winkel CRAB_ARMOR_DEG) machen nichts,
 ## von hinten (ebenso breiter Kegel) das Doppelte. Der Koerper dreht sich in jedem Zustand hoechstens CRAB_TURN; die Zange greift nur nach vorn (CRAB_GRIP_DEG).
 const CRAB_TURN := PI / 2.0
@@ -187,8 +205,8 @@ const GI_SCALE := 2.4
 const GI_COUNT := 2
 ## T161: Ausweichen vor Pfeilen je Art (Chance je Pfeil, ein Seitwaertsschritt DODGE_STEP m). Nur, wer den Schuetzen sieht (wach, nicht verborgen, nicht
 ## benommen, Steinlaeufer nicht in der Erholung, Schuetze in Sichtweite DODGE_SEE oder schon in Verfolgung). Der Riese weicht nicht aus, er wirft.
-const ARROW_DODGE := {&"": CreatureTable.ROWS[&""]["ausweichen"], &"runner": CreatureTable.ROWS[&"runner"]["ausweichen"], &"guard": CreatureTable.ROWS[&"guard"]["ausweichen"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweichen"], &"giant": CreatureTable.ROWS[&"giant"]["ausweichen"], &"crab": CreatureTable.ROWS[&"crab"]["ausweichen"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweichen"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweichen"]}
-const DODGE_SEE := {&"": CreatureTable.ROWS[&""]["ausweich_sicht"], &"runner": CreatureTable.ROWS[&"runner"]["ausweich_sicht"], &"guard": CreatureTable.ROWS[&"guard"]["ausweich_sicht"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweich_sicht"], &"giant": CreatureTable.ROWS[&"giant"]["ausweich_sicht"], &"crab": CreatureTable.ROWS[&"crab"]["ausweich_sicht"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweich_sicht"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweich_sicht"]}
+const ARROW_DODGE := {&"": CreatureTable.ROWS[&""]["ausweichen"], &"runner": CreatureTable.ROWS[&"runner"]["ausweichen"], &"guard": CreatureTable.ROWS[&"guard"]["ausweichen"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweichen"], &"giant": CreatureTable.ROWS[&"giant"]["ausweichen"], &"crab": CreatureTable.ROWS[&"crab"]["ausweichen"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweichen"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweichen"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweichen"]}
+const DODGE_SEE := {&"": CreatureTable.ROWS[&""]["ausweich_sicht"], &"runner": CreatureTable.ROWS[&"runner"]["ausweich_sicht"], &"guard": CreatureTable.ROWS[&"guard"]["ausweich_sicht"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweich_sicht"], &"giant": CreatureTable.ROWS[&"giant"]["ausweich_sicht"], &"crab": CreatureTable.ROWS[&"crab"]["ausweich_sicht"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweich_sicht"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweich_sicht"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweich_sicht"]}
 const DODGE_STEP := 0.8
 ## T161: Felswurf des Riesen: aus mehr als TH_MIN m getroffen (bis TH_MAX) -> Ring (TH_R) am Ort des Schuetzen, TH_WARN_S Vorwarnung bis zum Einschlag,
 ## TH_DAMAGE Herzen (8 Viertel) auf alle naeher als TH_R. Der Fels fliegt die letzten TH_FLY_S * Abstand / TH_MAX Sekunden. Hoechstens ein Wurf je TH_CD s.
@@ -206,8 +224,8 @@ const FX_MIN := 0.08
 const FX_MAX := 0.16
 const FX_S := 0.8
 const FX_SHADOW_S := 1.5
-const BODY_COLOR := {&"": CreatureTable.ROWS[&""]["farbe"], &"runner": CreatureTable.ROWS[&"runner"]["farbe"], &"guard": CreatureTable.ROWS[&"guard"]["farbe"], &"wolf": CreatureTable.ROWS[&"wolf"]["farbe"], &"giant": CreatureTable.ROWS[&"giant"]["farbe"], &"crab": CreatureTable.ROWS[&"crab"]["farbe"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["farbe"], &"alpha": CreatureTable.ROWS[&"alpha"]["farbe"]}
-const BODY_H := {&"": CreatureTable.ROWS[&""]["groesse"], &"runner": CreatureTable.ROWS[&"runner"]["groesse"], &"guard": CreatureTable.ROWS[&"guard"]["groesse"], &"wolf": CreatureTable.ROWS[&"wolf"]["groesse"], &"giant": CreatureTable.ROWS[&"giant"]["groesse"], &"crab": CreatureTable.ROWS[&"crab"]["groesse"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["groesse"], &"alpha": CreatureTable.ROWS[&"alpha"]["groesse"]}
+const BODY_COLOR := {&"": CreatureTable.ROWS[&""]["farbe"], &"runner": CreatureTable.ROWS[&"runner"]["farbe"], &"guard": CreatureTable.ROWS[&"guard"]["farbe"], &"wolf": CreatureTable.ROWS[&"wolf"]["farbe"], &"giant": CreatureTable.ROWS[&"giant"]["farbe"], &"crab": CreatureTable.ROWS[&"crab"]["farbe"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["farbe"], &"alpha": CreatureTable.ROWS[&"alpha"]["farbe"], &"lizard": CreatureTable.ROWS[&"lizard"]["farbe"]}
+const BODY_H := {&"": CreatureTable.ROWS[&""]["groesse"], &"runner": CreatureTable.ROWS[&"runner"]["groesse"], &"guard": CreatureTable.ROWS[&"guard"]["groesse"], &"wolf": CreatureTable.ROWS[&"wolf"]["groesse"], &"giant": CreatureTable.ROWS[&"giant"]["groesse"], &"crab": CreatureTable.ROWS[&"crab"]["groesse"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["groesse"], &"alpha": CreatureTable.ROWS[&"alpha"]["groesse"], &"lizard": CreatureTable.ROWS[&"lizard"]["groesse"]}
 ## T166: Raeucherwerk haelt Nachtkreaturen (nur Art "") INCENSE_S s lang in INCENSE_R m fern - wie Licht: sie weichen aus und greifen dort niemanden an.
 const INCENSE_R := 12.0
 const INCENSE_S := 60.0
@@ -339,12 +357,15 @@ static func is_wolf(cr: Dictionary) -> bool:
 static func is_night_wolf(cr: Dictionary) -> bool:
 	return cr.get("kind", &"") == &"wolf"
 
+static func is_lizard(cr: Dictionary) -> bool:
+	return cr.get("kind", &"") == &"lizard"
+
 static func is_frost(cr: Dictionary) -> bool:
 	return cr.get("kind", &"") in FROST_KINDS
 
 ## T330/T331: Arten mit eigenem Vorkommen - sie zaehlen nicht zum Bestand, aus dem die Zusaetze (T358) entstehen.
 static func is_own_spawn(cr: Dictionary) -> bool:
-	return is_crab(cr) or is_frost(cr)
+	return is_crab(cr) or is_frost(cr) or is_lizard(cr)
 
 ## T313/T331: Gruppenschluessel - der Leitwolf gehoert zur Gruppe seiner Woelfe.
 static func pack_kind(cr: Dictionary) -> StringName:
@@ -734,6 +755,174 @@ func generate_frost(seed_v: int, start: Vector2) -> int:
 	_rebuild()
 	return n
 
+## T332: Wassertiefe an (x, z), 0 an Land.
+func water_depth(x: float, z: float) -> float:
+	return maxf(terrain.water_surface_at(x, z) - terrain.height_at(x, z), 0.0)
+
+## T332: Uferkarte um `home` (Format siehe LZ-Konstanten): Abstandstransformation auf einem 1-m-Raster, SHORE_PAD Zellen Rand ringsum.
+func shore_map(home: Vector3) -> String:
+	var m := SHORE_N + 2 * SHORE_PAD
+	var half := m / 2
+	var d := PackedFloat32Array()
+	d.resize(m * m)
+	for j in m:
+		for i in m:
+			d[j * m + i] = 0.0 if water_depth(home.x + i - half, home.z + j - half) > 0.05 else 1e6
+	for pass_i in 2:
+		var order: Array = range(m) if pass_i == 0 else range(m - 1, -1, -1)
+		var s := 1 if pass_i == 0 else -1
+		for j: int in order:
+			for i: int in order:
+				var k := j * m + i
+				for n: Array in [[-s, 0, 1.0], [0, -s, 1.0], [-s, -s, 1.4142], [s, -s, 1.4142]]:
+					var x: int = i + n[0]
+					var y: int = j + n[1]
+					if x >= 0 and y >= 0 and x < m and y < m:
+						d[k] = minf(d[k], d[y * m + x] + n[2])
+	var out := PackedByteArray()
+	out.resize(SHORE_N * SHORE_N)
+	for j in SHORE_N:
+		for i in SHORE_N:
+			var v: float = d[(j + SHORE_PAD) * m + i + SHORE_PAD]
+			out[j * SHORE_N + i] = 48 + mini(roundi(maxf(v - 0.5, 0.0) * 2.0), 60)
+	return out.get_string_from_ascii()
+
+## T332: Abstand (m) von (x, z) zum Wasser laut Uferkarte (bilinear); ausserhalb der Karte 99.
+static func shore_at(cr: Dictionary, x: float, z: float) -> float:
+	var home: Vector3 = cr["home"]
+	var fx := x - home.x + SHORE_N / 2
+	var fz := z - home.z + SHORE_N / 2
+	if fx < 0.0 or fz < 0.0 or fx > SHORE_N - 1 or fz > SHORE_N - 1:
+		return 99.0
+	var s: String = cr["shore"]
+	var i := mini(int(fx), SHORE_N - 2)
+	var j := mini(int(fz), SHORE_N - 2)
+	var v := func(a: int, b: int) -> float: return float(s.unicode_at(b * SHORE_N + a) - 48) * 0.5
+	return lerpf(lerpf(v.call(i, j), v.call(i + 1, j), fx - i), lerpf(v.call(i, j + 1), v.call(i + 1, j + 1), fx - i), fz - j)
+
+## T332: je Moor-/Tropeninsel Echsen im Flachwasser (0,4-1,5 m) nahe am Ufer, >= 40 m auseinander. Gibt ihre Zahl zurueck.
+func generate_lizards(seed_v: int, start: Vector2) -> int:
+	var want: int = int(IslandEnemies.counts(isle).get("lizard", 0))
+	if want <= 0:
+		return 0
+	var cands: Array[Vector2] = []
+	var extent: float = minf(EXTRA_REACH, terrain.config.size_m * 0.5 - 30.0)
+	var ox := -extent
+	while ox <= extent:
+		var oz := -extent
+		while oz <= extent:
+			if Vector2(ox - start.x, oz - start.y).length() >= R_HOME_MIN:
+				var dp := water_depth(ox, oz)
+				if dp >= LZ_DEPTH_LO and dp <= LZ_DEPTH_HI:
+					for k in 8:   # Land in hoechstens 8 m
+						var q := Vector2(ox, oz) + Vector2.from_angle(k * TAU / 8.0) * 8.0
+						if water_depth(q.x, q.y) <= 0.05:
+							cands.append(Vector2(ox, oz))
+							break
+			oz += 7.0
+		ox += 7.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_v, 332])
+	var chosen: Array[Vector2] = []
+	var tries := 0
+	while chosen.size() < want and not cands.is_empty() and tries < 800 and list.size() < SEG_MAX_CREATURES:
+		tries += 1
+		var c: Vector2 = cands[rng.randi() % cands.size()]
+		if chosen.any(func(o): return o.distance_to(c) < 40.0):
+			continue
+		var home := Vector3(c.x, lizard_y(c.x, c.y), c.y)
+		var r2 := RandomNumberGenerator.new()
+		r2.seed = hash([seed_v, 332, chosen.size()])
+		list.append({"kind": &"lizard", "home": home, "pos": home, "yaw": r2.randf() * TAU, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": base_hp(&"lizard"), "rng": r2,
+			"respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0, "shore": shore_map(home), "away": 0.0})
+		chosen.append(c)
+	_rebuild()
+	return chosen.size()
+
+## T332: Schritt der Echse: ueberall, wo sie hoechstens LZ_CHASE_LAND vom Wasser ist; Module halten sie auf.
+func _lizard_walk(cr: Dictionary, ang: float, dist: float) -> bool:
+	var pos: Vector3 = cr["pos"]
+	var q := Vector2(pos.x + cos(ang) * dist, pos.z + sin(ang) * dist)
+	if builder != null:
+		q = _sweep(Vector2(pos.x, pos.z), q, pos.y, body_r(cr))
+	if shore_at(cr, q.x, q.y) > LZ_CHASE_LAND:
+		return false
+	cr["moved"] += Vector2(q.x - pos.x, q.y - pos.z).length()
+	cr["pos"] = Vector3(q.x, lizard_y(q.x, q.y), q.y)
+	return true
+
+## T332: Hoehe der Echse: an Land der Boden, im Wasser schwimmt sie (so sitzen Hieb und Pfeil dort, wo man sie sieht).
+func lizard_y(x: float, z: float) -> float:
+	return maxf(terrain.height_at(x, z), terrain.water_surface_at(x, z) - LZ_H * LZ_SWIM)
+
+## T332: Tempo dieses Orts (Wasser schnell, Land langsam) mit dem Faktor des Inseltyps.
+func _lizard_speed(cr: Dictionary) -> float:
+	var pos: Vector3 = cr["pos"]
+	return (LZ_WATER_SPEED if shore_at(cr, pos.x, pos.z) <= 0.25 else LZ_SPEED) * IslandEnemies.speed_factor(cr.get("isle", &"heimat"))
+
+func _in_boat() -> bool:
+	return player != null and player.get("riding") != null and int(player.get("riding")) >= 0
+
+## T332: Sumpfechse. Lauert an der Heimat; wer hoechstens LZ_SHORE_ATTACK vom Ufer steht oder schwimmt (nicht im Boot), wird gejagt und geschnappt
+## (LZ_WINDUP_S Maul auf). An Land hoechstens LZ_CHASE_LAND weit; bleibt der Spieler dahinter, geht sie nach LZ_GIVEUP_S heim.
+func _lizard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
+	var pos: Vector3 = cr["pos"]
+	var here := Vector2(pos.x, pos.z)
+	var there := Vector2(ppos.x, ppos.z)
+	var dist := here.distance_to(there) if is_finite(ppos.x) else 1e9
+	if cr["atk"] != &"":
+		cr["at"] += dt
+		if cr["atk"] == &"windup":
+			if is_finite(ppos.x):
+				cr["yaw"] = (there - here).angle()
+			if cr["at"] >= LZ_WINDUP_S:
+				var near: bool = dist <= LZ_REACH * STRIKE_REACH and not _in_boat() and not walled(cr, ppos)
+				var blocked := near and shield_blocks(shield_up, player_yaw, ppos, pos)
+				var hurt: bool = near and not blocked and vitals != null and _hurt(cr, dmg_of(cr, int(CreatureTable.row(&"lizard")["angriff"]["schaden"])))
+				cr["atk"] = &"strike"
+				cr["at"] = 0.0
+				cr["cd"] = LZ_CD
+				attack_struck.emit(i, hurt)
+		elif cr["atk"] == &"strike":
+			if cr["at"] >= STRIKE_S:
+				cr["atk"] = &"recover"
+				cr["at"] = 0.0
+		elif cr["at"] >= RECOVER_S:
+			cr["atk"] = &""
+			cr["at"] = 0.0
+		return
+	cr.erase("prov")   # ein Pfeil reizt sie (Jagd), ohne fremden Weg
+	var prey: bool = is_finite(ppos.x) and not _in_boat()
+	var shore: float = shore_at(cr, there.x, there.y) if prey else 99.0
+	if cr["state"] != &"chase" and prey and shore <= LZ_SHORE_ATTACK and dist <= LZ_SIGHT:
+		cr["state"] = &"chase"
+		cr["away"] = 0.0
+	if cr["state"] == &"chase":
+		cr["away"] = 0.0 if prey and shore <= LZ_CHASE_LAND + LZ_REACH else float(cr["away"]) + dt
+		if not prey or dist > LZ_LOSE or float(cr["away"]) >= LZ_GIVEUP_S:
+			cr["state"] = &"return"
+			return
+		var ang := (there - here).angle()
+		cr["yaw"] = ang
+		if dist > LZ_REACH * 0.9:
+			var step := minf(_lizard_speed(cr) * dt, dist - LZ_REACH * 0.8)
+			for off in [0.0, 0.6, -0.6, 1.2, -1.2]:
+				if _lizard_walk(cr, ang + off, step):
+					break
+		elif cr["cd"] <= 0.0:
+			cr["atk"] = &"windup"
+			cr["at"] = 0.0
+			attack_started.emit(i)
+		return
+	if cr["state"] == &"return":
+		var home: Vector3 = cr["home"]
+		var back := Vector2(home.x, home.z) - here
+		if back.length() < 0.5:
+			cr["state"] = &"rest"
+		else:
+			cr["yaw"] = back.angle()
+			_lizard_walk(cr, back.angle(), minf(_lizard_speed(cr) * dt, back.length()))
+
 ## T358: mehr Gegner. Zusaetze haengen HINTEN an der bisherigen Liste (Indizes, Varianten und Orte der alten bleiben), je Segment abschaltbar
 ## (bestehende Welten, siehe World.gegner_alt). Tags EXTRA_X mehr, nachts weitere NIGHT_X obendrauf (nur dann da), nie mehr als SEG_MAX_CREATURES.
 const EXTRA_X := 0.6
@@ -948,6 +1137,9 @@ func export_for_hub() -> Array:
 		var e := {"hx": snappedf(home.x, 0.01), "hz": snappedf(home.z, 0.01), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(float(cr["yaw"]), 0.001), "grid": _walk_grid(home, is_runner(cr), GRID_NG if big else GRID_N, is_giant(cr), is_crab(cr))}
 		if is_wolf(cr) or is_giant(cr):
 			e["kind"] = str(kind_of(cr))
+		if is_lizard(cr):
+			e["kind"] = "lizard"
+			e["shore"] = str(cr["shore"])   # T332: der Hub kennt kein Gelaende
 		if cr.has("pid"):
 			e["pid"] = int(cr["pid"])   # T331: Rudel
 		if int(cr.get("var", 1)) != 1:
@@ -1184,6 +1376,8 @@ func on_hub_damage(i: int, ppos: Vector3, rock: bool = false) -> void:
 				amount = G_DAMAGE
 			&"wolf", &"frostwolf", &"alpha":
 				amount = W_DAMAGE
+			&"lizard":
+				amount = int(CreatureTable.row(&"lizard")["angriff"]["schaden"])
 			&"giant":
 				amount = GI_DAMAGE
 		if is_giant(list[i]):
@@ -1399,6 +1593,9 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 			continue
 		if is_night_wolf(cr) and not c_night:
 			_hide_wolf(cr)   # T153: tags verborgen
+			continue
+		if is_lizard(cr) and cr["state"] != &"stun":
+			_lizard_step(i_of(cr), cr, dt, ppos)   # T332 (vor dem Licht-Ausweichen: sie scheut kein Feuer)
 			continue
 		# aus dem Licht weichen (hat Vorrang vor allem)
 		var here := Vector2(pos.x, pos.z)
@@ -2676,7 +2873,7 @@ func throw_fly_s(cr: Dictionary) -> float:
 
 ## T165: Koerperfarbe einer Kreatur nach Art und Variante (wie im Koerper-Shader).
 static func body_color(cr: Dictionary) -> Color:
-	var c: Color = IslandEnemies.tint(CreatureTable.row(kind_of(cr))["farbe"], cr.get("isle", &"heimat"))   # T306: erst die Insel, dann die Variante (wie im Shader)
+	var c: Color = IslandEnemies.tint(CreatureTable.row(kind_of(cr))["farbe"], &"heimat" if is_crab(cr) or is_lizard(cr) else cr.get("isle", &"heimat"))   # T306: erst die Insel, dann die Variante (wie im Shader; Krabbe/Echse ohne Inselton)
 	match int(cr.get("var", 1)):
 		0:
 			c = c.lerp(Color(0.62, 0.74, 0.52), 0.55)
@@ -2814,6 +3011,8 @@ func _update_bars(ppos: Vector3) -> void:
 					bh = 2.35 * GI_SCALE
 				&"crab":
 					bh = 1.15
+				&"lizard":
+					bh = 0.9
 			b.position = (cr["pos"] as Vector3) + Vector3(0, bh, 0)
 			(b.material_override as ShaderMaterial).set_shader_parameter("frac", clampf(float(cr["hp"]) / maxf(max_hp(cr), float(cr.get("hp_top", 0.0))), 0.0, 1.0))
 
@@ -2837,6 +3036,8 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 				ch = 1.1
 			&"crab":
 				ch = 0.4
+			&"lizard":
+				ch = 0.3
 			&"giant":
 				ch = 1.6   # Beine/Rumpf in Armhoehe (der Kopf ist weit oben)
 		var c: Vector3 = (cr["pos"] as Vector3) + Vector3(0, ch, 0)
@@ -2860,7 +3061,7 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 # ---------------------------------------------------------------- Zeichnen
 
 ## Netz je Art (T150/T151/T153): Art -> Name der MultiMesh-Instanz. Jede Instanz hat alle Indizes; was nicht ihre Art ist, steht mit Massstab 0.
-const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants", &"crab": "Crabs", &"frostwolf": "FrostWolves", &"alpha": "Alphas"}
+const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants", &"crab": "Crabs", &"frostwolf": "FrostWolves", &"alpha": "Alphas", &"lizard": "Lizards", &"lizard_open": "LizardsOpen", &"lizard_lurk": "LizardsLurk"}
 var _mms := {}   ## Art -> MultiMeshInstance3D
 var _slot := {}  ## T257: Kreatur-Index -> Platz in der MultiMesh ihrer Art
 
@@ -2885,6 +3086,12 @@ static func _kind_mesh(kind: StringName) -> ArrayMesh:
 			return _giant_mesh()
 		&"crab":
 			return _crab_mesh()
+		&"lizard":
+			return _lizard_mesh(false)
+		&"lizard_lurk":
+			return _lizard_lurk_mesh()
+		&"lizard_open":
+			return _lizard_mesh(true)
 	return _mesh()
 
 ## T341: Formstufe gewechselt: neue Netze in die vorhandenen MultiMeshes, ab dem naechsten Bild sichtbar.
@@ -2941,6 +3148,8 @@ func _rebuild() -> void:
 		inst.custom_aabb = AABB(Vector3(-1e5, -1e5, -1e5), Vector3(2e5, 2e5, 2e5))
 		add_child(inst)
 		_mms[kind] = inst
+	for extra: StringName in [&"lizard_open", &"lizard_lurk"]:   # T332: weitere Netze (Maul auf, getaucht), gleiche Plaetze
+		(_mms[extra] as MultiMeshInstance3D).multimesh.instance_count = int(per_kind[&"lizard"])
 	_mi = _mms[&""]
 	_mr = _mms[&"runner"]
 	_mg = _mms[&"guard"]
@@ -2989,7 +3198,7 @@ func _sync() -> void:
 	var zero := Basis.IDENTITY.scaled(Vector3.ZERO)
 	for i in list.size():
 		var cr := list[i]
-		var tint: int = 0 if is_crab(cr) else IslandEnemies.index(cr.get("isle", &"heimat"))   # T330: die Krabbe lebt nur in den Tropen - ihre Farbe IST die Tropenfarbe (sonst verschwindet die Panzerplatte im Blattgruen)
+		var tint: int = 0 if is_crab(cr) or is_lizard(cr) else IslandEnemies.index(cr.get("isle", &"heimat"))   # T330/T332: Krabbe und Echse behalten ihre Eigenfarbe (Panzerplatte bzw. Tarngruen und roter Rachen)
 		var fl := Color(clampf(float(cr["flash"]) / FLASH_S, 0.0, 1.0), float(cr.get("var", 1)) / 3.0, float(tint) / 8.0, 0)   # x Aufblitzen, y Variante (T154), z Inseltyp (T306)
 		var hidden := Transform3D(zero, cr["pos"])
 		var kind_i: StringName = kind_of(cr) if _mms.has(kind_of(cr)) else &""
@@ -2997,6 +3206,11 @@ func _sync() -> void:
 		var si: int = _slot[i]
 		mmk.set_instance_custom_data(si, fl)
 		mmk.set_instance_transform(si, hidden)
+		if kind_i == &"lizard":
+			for extra: StringName in [&"lizard_open", &"lizard_lurk"]:
+				var mo: MultiMesh = (_mms[extra] as MultiMeshInstance3D).multimesh
+				mo.set_instance_custom_data(si, fl)
+				mo.set_instance_transform(si, hidden)
 		if _rings.has(i):
 			_update_ring(i, cr)
 			_update_throw(i, cr)
@@ -3040,6 +3254,17 @@ func _sync() -> void:
 				var fwd := Vector3(cos(ang), 0, sin(ang)) * lunge
 				var big: float = ALPHA_SCALE if kind_i == &"alpha" else 1.0
 				mmk.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, wlean) * Basis.from_scale(Vector3(big, big * duck, big)), (cr["pos"] as Vector3) + fwd))
+			&"lizard":   # T332: lauernd nur Augen und Ruecken (eigenes Netz auf der Wasserlinie), beim Schnappen Maul auf
+				var at3: Vector3 = cr["pos"]
+				var surf: float = terrain.water_surface_at(at3.x, at3.z) if terrain != null else -1e9
+				var mm3: MultiMesh = mmk
+				if cr["state"] in [&"rest", &"patrol"] and surf - terrain.height_at(at3.x, at3.z) > 0.2 and at3.y < surf:
+					mm3 = (_mms[&"lizard_lurk"] as MultiMeshInstance3D).multimesh
+					at3.y = surf
+				elif cr["atk"] in [&"windup", &"strike"]:
+					mm3 = (_mms[&"lizard_open"] as MultiMeshInstance3D).multimesh
+				var snap := 0.35 if cr["atk"] == &"strike" else 0.0
+				mm3.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta), at3 + Vector3(cos(ang), 0, sin(ang)) * snap))
 			&"crab":   # T330: Panzer nach vorn; schaukelt im Seitwaertsgang, duckt sich beim Ausholen und stoesst mit den Zangen vor
 				var rock := sin(float(cr["moved"]) * 14.0) * 0.07
 				var duck := 1.0
@@ -3098,6 +3323,48 @@ static func _wolf_mesh() -> ArrayMesh:
 		for lz in [-0.35, 0.42]:
 			CreatureSurface.part(v, n, c, ix, Vector3(lx, 0.22, lz), Vector3(0.1, 0.44, 0.1), fur.darkened(0.2))
 	return _two_surface_mesh(v, n, c, ix, [Vector3(-0.07, 0.84, -0.8), Vector3(0.07, 0.84, -0.8)], Vector3(0.05, 0.04, 0.03), Color(0.45, 0.7, 1.0), &"wolf")
+
+## T332: Sumpfechse: lang und flach, Kopf vorn (-Z) mit Augen obenauf, Rueckenkamm; `open` = Oberkiefer hochgeklappt, heller Rachen.
+static func _lizard_mesh(open: bool) -> ArrayMesh:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var ix := PackedInt32Array()
+	var skin := Color(0.24, 0.32, 0.12)
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.23, 0.1), Vector3(0.52, 0.24, 1.1), skin)                    # Rumpf
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.20, 0.92), Vector3(0.24, 0.16, 0.6), skin.darkened(0.15))    # Schwanz
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.16, 1.35), Vector3(0.12, 0.09, 0.34), skin.darkened(0.25))
+	for z in [-0.2, 0.1, 0.4]:
+		CreatureSurface.part(v, n, c, ix, Vector3(0, 0.40, z), Vector3(0.10, 0.12, 0.18), skin.lightened(0.15))   # Rueckenkamm
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.16, -0.72), Vector3(0.34, 0.10, 0.56), skin.darkened(0.1))   # Unterkiefer
+	var up := Basis(Vector3.RIGHT, 0.75) if open else Basis.IDENTITY
+	var hinge := Vector3(0, 0.24, -0.48)
+	CreatureSurface.part(v, n, c, ix, hinge + up * Vector3(0, 0.03, -0.26), Vector3(0.36, 0.13, 0.54), skin, up)   # Oberkiefer
+	if open:
+		var red := Color(0.80, 0.16, 0.14)
+		CreatureSurface.part(v, n, c, ix, Vector3(0, 0.23, -0.72), Vector3(0.30, 0.04, 0.50), red)                        # Rachen: Zunge
+		CreatureSurface.part(v, n, c, ix, hinge + up * Vector3(0, -0.045, -0.26), Vector3(0.30, 0.04, 0.50), red, up)     # Rachen: Gaumen
+		for sx in [-0.13, 0.13]:
+			for z in [-0.92, -0.74, -0.58]:
+				CreatureSurface.part(v, n, c, ix, Vector3(sx, 0.25, z), Vector3(0.04, 0.08, 0.04), Color(0.92, 0.9, 0.82))
+	for lx in [-0.34, 0.34]:
+		for lz in [-0.25, 0.5]:
+			CreatureSurface.part(v, n, c, ix, Vector3(lx, 0.09, lz), Vector3(0.2, 0.18, 0.16), skin.darkened(0.2))
+	var eyes := [hinge + up * Vector3(-0.12, 0.15, -0.04), hinge + up * Vector3(0.12, 0.15, -0.04)]
+	return _two_surface_mesh(v, n, c, ix, eyes, Vector3(0.09, 0.09, 0.09), Color(1.0, 0.82, 0.15), &"lizard")
+
+## T332: getaucht: nur Augen (mit Stirn) und Rueckenkamm, y = 0 ist die Wasserlinie (nichts darunter, sonst zeichnet der Uferschaum den Koerper nach).
+static func _lizard_lurk_mesh() -> ArrayMesh:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var ix := PackedInt32Array()
+	var skin := Color(0.24, 0.32, 0.12)
+	for z in [-0.2, 0.1, 0.4]:
+		CreatureSurface.part(v, n, c, ix, Vector3(0, 0.03, z), Vector3(0.10, 0.06, 0.18), skin.lightened(0.1))
+	for sx in [-0.12, 0.12]:
+		CreatureSurface.part(v, n, c, ix, Vector3(sx, 0.025, -0.52), Vector3(0.11, 0.05, 0.13), skin)
+	return _two_surface_mesh(v, n, c, ix, [Vector3(-0.12, 0.09, -0.53), Vector3(0.12, 0.09, -0.53)], Vector3(0.08, 0.08, 0.08), Color(1.0, 0.82, 0.15), &"lizard")
 
 ## T330: Krabbenpanzer: breit und flach, vorn (-Z) der graue Panzerschild und zwei Zangen, seitlich sechs Beine, Stielaugen. Hinten weiche, dunkle Haut.
 static func _crab_mesh() -> ArrayMesh:

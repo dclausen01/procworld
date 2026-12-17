@@ -120,6 +120,15 @@ const ROWS := {
 		"inseln": [&"nord"], "verhalten": &"jagend",
 		"rudel": true, "flucht": true, "sucht": true,
 	},
+	&"lizard": {   # T332: Sumpfechse - lauert im Flachwasser (eigener Ablauf)
+		"name": "Sumpfechse", "leben": 12, "groesse": 0.5, "farbe": Color(0.24, 0.32, 0.12), "ai": &"lizard",
+		"tempo": {"streifen_tag": 1.0, "streifen_nacht": 1.0, "jagd_tag": 1.0, "jagd_nacht": 1.0, "wasser": 4.0},
+		"sicht": {"tag": 10.0, "nacht": 10.0}, "revier": 20.0, "verlust": 16.0,
+		"ausweichen": 0.25, "ausweich_sicht": 10.0,
+		"angriff": {"art": &"schnappen", "schaden": 2, "reichweite": 2.0, "pause": 1.5},
+		"beute": [[&"lizard_skin", 1, 1, 1.0]],
+		"inseln": [&"moor", &"tropen"], "verhalten": &"jagend", "lauern": true, "wasser": true,
+	},
 }
 
 ## Zeilen zur Laufzeit (Pruefungen, spaetere Arten per Datei): kind -> Zeile. Nur Tabellenzeilen, kein Code.
