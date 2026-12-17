@@ -21,8 +21,6 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1b | T463 | **Hand im Ego-Bild** erkennbar + Unterarm, nicht schwebend | Optik, Dennis 17.12. |
-| 1c | T464 | Ego-Torso ohne Kopf/Schultern sichtbar - nur beim Blick nach unten, sauberer Abschluss, im Menue aus | Optik, Dennis 17.12. |
 | 2 | T458 | **Gatter in den Zaun** (Idee Dennis 16.12.) | mittel, selbst bauen |
 | 3 | T330–T335 | **Neue Gegner**: Krabbenpanzer, Frostwolf, Sumpfechse, Klippenadler, Glutgeist, Drache | Etappe Beute (braucht T425) |
 | 4 | T325 | Veredelungen (Obsidian, Glutklinge, Federn, Echsenhaut, Frostsehne, Panzerplatte, Feuerschild) | Etappe Beute, braucht T330–T335 |
@@ -39,4 +37,4 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 ## Erledigt (abgenommen, nicht neu bauen)
 
 T414, T447, T430, T449, T451, T452, T448, T453, T454, T426, T462, T457, T460, T459, T455, T427,
-T461, T428, T320
+T461, T428, T320, T463, T464
