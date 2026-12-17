@@ -84,6 +84,7 @@ var _night := 1.0
 var _pivot: Node3D
 var _empty_hand: Node3D   ## T451
 var _cloth := CLOTH_COL   ## T463
+var view_hidden := false   ## T464
 var _hand_mats: Array[ShaderMaterial] = []
 var _models := {}
 var _flame_light: OmniLight3D
@@ -485,6 +486,14 @@ func _hand(parent: Node3D, nm: String, pos: Vector3, turn: Basis = Basis.IDENTIT
 	m.set_shader_parameter("cloth_color", _cloth)
 	_hand_mats.append(m)
 	return h
+
+## T464: Ansichtsmodelle aus dem Bild nehmen (Menue offen), ohne ihren Zustand zu aendern: nur die Sichtebene der Netze, Lichter bleiben.
+func set_view_hidden(h: bool) -> void:
+	if h == view_hidden:
+		return
+	view_hidden = h
+	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		mi.layers = 0 if h else 1
 
 ## T463: Stofffarbe des Aermels (Mantel, sonst Hemd in Spielerfarbe).
 func set_cloth(col: Color) -> void:

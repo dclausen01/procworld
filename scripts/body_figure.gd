@@ -110,7 +110,7 @@ static func build_mesh(col: Color, is_ego: bool, lin := 1.0) -> ArrayMesh:
 	var shoe := SHOES.srgb_to_linear() * lin
 	# Rumpf: Becken (Hose) und Hemd; Schultern 0,34 breit (die Arme sitzen aussen: Gesamtbreite 0,45)
 	b.loft(SPINE, [[0.88, 0.150, 0.100], [0.98, 0.155, 0.105]], SIDES, trou)
-	b.loft(SPINE, [[0.98, 0.155, 0.105], [1.16, 0.140, 0.100], [1.36, 0.165, 0.110], [1.48, 0.170, 0.105]], SIDES, shirt)
+	b.loft(SPINE, [[0.98, 0.155, 0.105], [1.16, 0.140, 0.100], [1.36, 0.165, 0.110], [1.44 if is_ego else 1.48, 0.170, 0.105]], SIDES, shirt)
 	# Beine: Oberschenkel, Unterschenkel (Hose), Fuesse (Schuhe, Sohle auf y = 0)
 	for sd in [-1.0, 1.0]:
 		var x: float = 0.095 * sd
@@ -120,6 +120,10 @@ static func build_mesh(col: Color, is_ego: bool, lin := 1.0) -> ArrayMesh:
 		b.loft(sh, [[0.48, 0.058, 0.058, x, 0.0], [0.09, 0.046, 0.046, x, 0.0]], LIMB_SIDES, trou)
 		b.box(sh, Vector3(x, 0.045, -0.04), Vector3(0.095, 0.09, 0.27), shoe)
 	if is_ego:
+		# T464: sauberer Abschluss statt offener Schnittkante: Schulterschraege, dunkler Kragenrand, kurzer Halsstummel
+		b.loft(SPINE, [[1.438, 0.170, 0.105], [1.450, 0.125, 0.095]], SIDES, shirt)
+		b.loft(SPINE, [[1.448, 0.115, 0.095], [1.482, 0.100, 0.085]], SIDES, shirt * Color(0.35, 0.35, 0.35))
+		b.loft(SPINE, [[1.480, 0.060, 0.060], [1.500, 0.055, 0.055]], 6, skin_c)
 		return b.finish()
 	# Kopf mit Hals, Gesicht nur angedeutet: zwei dunkle Punkte (Augen)
 	b.loft(HEAD, [[1.46, 0.045, 0.045], [1.58, 0.045, 0.045]], 6, skin_c)
