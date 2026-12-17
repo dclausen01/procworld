@@ -116,8 +116,8 @@ const FLEE_FRAC := 0.25
 const FLEE_S := 8.0
 const REGEN_S := 10.0
 const REGEN_HP := 1.0
-const FLEE_KINDS := [&"", &"runner", &"wolf"]
-const SEEK_KINDS := [&"", &"runner", &"wolf", &"giant"]
+const FLEE_KINDS := [&"", &"runner", &"wolf", &"frostwolf", &"alpha"]
+const SEEK_KINDS := [&"", &"runner", &"wolf", &"giant", &"frostwolf", &"alpha"]
 ## T313: Gruppen. Jagende Kreaturen derselben Art im Umkreis PACK_R um den Spieler bilden eine Gruppe (Waechter haben ihre eigene, T151; der Riese ist
 ## allein). Einer greift an, bis zu PACK_ACTIVE - 1 umkreisen ihn im Abstand Reichweite + FLANK_RING auf gleich verteilten Plaetzen (2: 180, 3: je 120
 ## Grad), weitere warten weiter aussen (+ WAIT_RING) ohne Angriff. Die Angreiferrolle wechselt alle PACK_SWITCH_MIN..MAX s auf den Naechsten der anderen,
@@ -128,7 +128,16 @@ const FLANK_RING := 2.0
 const WAIT_RING := 4.0
 const PACK_SWITCH_MIN := 4.0
 const PACK_SWITCH_MAX := 6.0
-const PACK_KINDS := [&"", &"runner", &"wolf", &"crab"]
+const PACK_KINDS := [&"", &"runner", &"wolf", &"crab", &"frostwolf", &"alpha"]
+## T331: Frostwolf-Rudel (gleiche Zahlen wie procworld-server/creature_sim.py). Ablauf des Schattenwolfs, aber auch tags wach. Der Leitwolf ruft beim
+## Entdecken alle Rudelmitglieder im Umkreis HOWL_R; faellt er, fliehen die uebrigen PACK_FLEE_S lang.
+const FROST_KINDS := [&"frostwolf", &"alpha"]
+const HOWL_R := 60.0
+const HOWL_LOSE := 85.0          ## Gerufene verfolgen so weit: HOWL_R plus Sicht des Leitwolfs (22 m) und etwas Luft
+const PACK_FLEE_S := 10.0
+const ALPHA_SCALE := 1.25
+const HOWL_MSG := "Ein Leitwolf heult - das Rudel kommt!"
+signal howled(i: int)
 ## T330: Krabbenpanzer (gleiche Zahlen wie procworld-server/creature_sim.py). Treffer aus dem vorderen Kegel (halber Winkel CRAB_ARMOR_DEG) machen nichts,
 ## von hinten (ebenso breiter Kegel) das Doppelte. Der Koerper dreht sich in jedem Zustand hoechstens CRAB_TURN; die Zange greift nur nach vorn (CRAB_GRIP_DEG).
 const CRAB_TURN := PI / 2.0
@@ -178,8 +187,8 @@ const GI_SCALE := 2.4
 const GI_COUNT := 2
 ## T161: Ausweichen vor Pfeilen je Art (Chance je Pfeil, ein Seitwaertsschritt DODGE_STEP m). Nur, wer den Schuetzen sieht (wach, nicht verborgen, nicht
 ## benommen, Steinlaeufer nicht in der Erholung, Schuetze in Sichtweite DODGE_SEE oder schon in Verfolgung). Der Riese weicht nicht aus, er wirft.
-const ARROW_DODGE := {&"": CreatureTable.ROWS[&""]["ausweichen"], &"runner": CreatureTable.ROWS[&"runner"]["ausweichen"], &"guard": CreatureTable.ROWS[&"guard"]["ausweichen"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweichen"], &"giant": CreatureTable.ROWS[&"giant"]["ausweichen"], &"crab": CreatureTable.ROWS[&"crab"]["ausweichen"]}
-const DODGE_SEE := {&"": CreatureTable.ROWS[&""]["ausweich_sicht"], &"runner": CreatureTable.ROWS[&"runner"]["ausweich_sicht"], &"guard": CreatureTable.ROWS[&"guard"]["ausweich_sicht"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweich_sicht"], &"giant": CreatureTable.ROWS[&"giant"]["ausweich_sicht"], &"crab": CreatureTable.ROWS[&"crab"]["ausweich_sicht"]}
+const ARROW_DODGE := {&"": CreatureTable.ROWS[&""]["ausweichen"], &"runner": CreatureTable.ROWS[&"runner"]["ausweichen"], &"guard": CreatureTable.ROWS[&"guard"]["ausweichen"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweichen"], &"giant": CreatureTable.ROWS[&"giant"]["ausweichen"], &"crab": CreatureTable.ROWS[&"crab"]["ausweichen"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweichen"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweichen"]}
+const DODGE_SEE := {&"": CreatureTable.ROWS[&""]["ausweich_sicht"], &"runner": CreatureTable.ROWS[&"runner"]["ausweich_sicht"], &"guard": CreatureTable.ROWS[&"guard"]["ausweich_sicht"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweich_sicht"], &"giant": CreatureTable.ROWS[&"giant"]["ausweich_sicht"], &"crab": CreatureTable.ROWS[&"crab"]["ausweich_sicht"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweich_sicht"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweich_sicht"]}
 const DODGE_STEP := 0.8
 ## T161: Felswurf des Riesen: aus mehr als TH_MIN m getroffen (bis TH_MAX) -> Ring (TH_R) am Ort des Schuetzen, TH_WARN_S Vorwarnung bis zum Einschlag,
 ## TH_DAMAGE Herzen (8 Viertel) auf alle naeher als TH_R. Der Fels fliegt die letzten TH_FLY_S * Abstand / TH_MAX Sekunden. Hoechstens ein Wurf je TH_CD s.
@@ -197,8 +206,8 @@ const FX_MIN := 0.08
 const FX_MAX := 0.16
 const FX_S := 0.8
 const FX_SHADOW_S := 1.5
-const BODY_COLOR := {&"": CreatureTable.ROWS[&""]["farbe"], &"runner": CreatureTable.ROWS[&"runner"]["farbe"], &"guard": CreatureTable.ROWS[&"guard"]["farbe"], &"wolf": CreatureTable.ROWS[&"wolf"]["farbe"], &"giant": CreatureTable.ROWS[&"giant"]["farbe"], &"crab": CreatureTable.ROWS[&"crab"]["farbe"]}
-const BODY_H := {&"": CreatureTable.ROWS[&""]["groesse"], &"runner": CreatureTable.ROWS[&"runner"]["groesse"], &"guard": CreatureTable.ROWS[&"guard"]["groesse"], &"wolf": CreatureTable.ROWS[&"wolf"]["groesse"], &"giant": CreatureTable.ROWS[&"giant"]["groesse"], &"crab": CreatureTable.ROWS[&"crab"]["groesse"]}
+const BODY_COLOR := {&"": CreatureTable.ROWS[&""]["farbe"], &"runner": CreatureTable.ROWS[&"runner"]["farbe"], &"guard": CreatureTable.ROWS[&"guard"]["farbe"], &"wolf": CreatureTable.ROWS[&"wolf"]["farbe"], &"giant": CreatureTable.ROWS[&"giant"]["farbe"], &"crab": CreatureTable.ROWS[&"crab"]["farbe"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["farbe"], &"alpha": CreatureTable.ROWS[&"alpha"]["farbe"]}
+const BODY_H := {&"": CreatureTable.ROWS[&""]["groesse"], &"runner": CreatureTable.ROWS[&"runner"]["groesse"], &"guard": CreatureTable.ROWS[&"guard"]["groesse"], &"wolf": CreatureTable.ROWS[&"wolf"]["groesse"], &"giant": CreatureTable.ROWS[&"giant"]["groesse"], &"crab": CreatureTable.ROWS[&"crab"]["groesse"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["groesse"], &"alpha": CreatureTable.ROWS[&"alpha"]["groesse"]}
 ## T166: Raeucherwerk haelt Nachtkreaturen (nur Art "") INCENSE_S s lang in INCENSE_R m fern - wie Licht: sie weichen aus und greifen dort niemanden an.
 const INCENSE_R := 12.0
 const INCENSE_S := 60.0
@@ -321,8 +330,26 @@ static func is_runner(cr: Dictionary) -> bool:
 static func is_guard(cr: Dictionary) -> bool:
 	return cr.get("kind", &"") == &"guard"
 
+## Wolfsartig (Ablauf, Netz, Raster): Schattenwolf, Frostwolf, Leitwolf.
 static func is_wolf(cr: Dictionary) -> bool:
+	var k: StringName = cr.get("kind", &"")
+	return k == &"wolf" or k in FROST_KINDS
+
+## Nur der Schattenwolf ist tags verborgen (T331: Frostwoelfe jagen auch am Tag).
+static func is_night_wolf(cr: Dictionary) -> bool:
 	return cr.get("kind", &"") == &"wolf"
+
+static func is_frost(cr: Dictionary) -> bool:
+	return cr.get("kind", &"") in FROST_KINDS
+
+## T330/T331: Arten mit eigenem Vorkommen - sie zaehlen nicht zum Bestand, aus dem die Zusaetze (T358) entstehen.
+static func is_own_spawn(cr: Dictionary) -> bool:
+	return is_crab(cr) or is_frost(cr)
+
+## T313/T331: Gruppenschluessel - der Leitwolf gehoert zur Gruppe seiner Woelfe.
+static func pack_kind(cr: Dictionary) -> StringName:
+	var k := kind_of(cr)
+	return &"frostwolf" if k == &"alpha" else k
 
 static func is_giant(cr: Dictionary) -> bool:
 	return cr.get("kind", &"") == &"giant"
@@ -647,6 +674,66 @@ func crab_beach(x: float, z: float, top: float = CRAB_BEACH_H) -> bool:
 	var h := terrain.above_water_at(x, z)
 	return h >= CRAB_BEACH_LO and h <= top
 
+## T331: je Nordinsel zwei Rudel aus Leitwolf + 3-4 Frostwoelfen im Wolfsring (bands, nach generate_beasts), Rudel >= PACK_GAP auseinander.
+## "pid" (Rudelnummer) geht an den Hub. Gibt die Zahl der Tiere zurueck.
+const PACK_GAP := 150.0
+func generate_frost(seed_v: int, start: Vector2) -> int:
+	var packs_n: int = int(IslandEnemies.counts(isle).get("frost", 0))
+	if packs_n <= 0:
+		return 0
+	var band: Array = bands.get("wolf", [R_HOME_MIN, EXTRA_REACH])
+	var cands: Array[Vector2] = []
+	var far: Array[Vector2] = []   # Ausweichliste, wenn der Ring zu klein ist
+	var half: float = terrain.config.size_m * 0.5 - 30.0
+	var step: float = maxf(terrain.config.size_m / 160.0, 8.0)
+	var ox := -half
+	while ox <= half:
+		var oz := -half
+		while oz <= half:
+			var d := Vector2(ox - start.x, oz - start.y).length()
+			if d >= R_HOME_MIN and terrain.above_water_at(ox, oz) >= 2.0 and slope_deg(terrain, ox, oz) <= 25.0:
+				far.append(Vector2(ox, oz))
+				if d >= float(band[0]) and d < float(band[1]):
+					cands.append(Vector2(ox, oz))
+			oz += step
+		ox += step
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_v, 331])
+	var chosen: Array[Vector2] = []
+	var n := 0
+	var tries := 0
+	while chosen.size() < packs_n and tries < 900:
+		tries += 1
+		var pool: Array[Vector2] = cands if tries < 500 and not cands.is_empty() else far
+		if pool.is_empty():
+			break
+		var c: Vector2 = pool[rng.randi() % pool.size()]
+		if chosen.any(func(o): return o.distance_to(c) < PACK_GAP):
+			continue
+		if ruins != null and ruins.all_sites().any(func(s): return Vector2(s["pos"].x, s["pos"].z).distance_to(c) < 40.0):
+			continue
+		var want := 4 + rng.randi() % 2   # Leitwolf + 3..4
+		var spots: Array[Vector2] = [c]
+		for t in 80:
+			if spots.size() >= want:
+				break
+			var q := c + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(3.0, 8.0)
+			if terrain.above_water_at(q.x, q.y) >= 2.0 and slope_deg(terrain, q.x, q.y) <= 30.0 and not spots.any(func(s): return s.distance_to(q) < 2.0):
+				spots.append(q)
+		if spots.size() < 4 or list.size() + spots.size() > SEG_MAX_CREATURES:
+			continue
+		for k in spots.size():
+			var home := Vector3(spots[k].x, terrain.height_at(spots[k].x, spots[k].y), spots[k].y)
+			var r2 := RandomNumberGenerator.new()
+			r2.seed = hash([seed_v, 331, n])
+			var kind: StringName = &"alpha" if k == 0 else &"frostwolf"
+			list.append({"kind": kind, "pid": chosen.size(), "home": home, "pos": home, "yaw": r2.randf() * TAU, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": base_hp(kind), "rng": r2,
+				"respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0, "scent": -1.0})
+			n += 1
+		chosen.append(c)
+	_rebuild()
+	return n
+
 ## T358: mehr Gegner. Zusaetze haengen HINTEN an der bisherigen Liste (Indizes, Varianten und Orte der alten bleiben), je Segment abschaltbar
 ## (bestehende Welten, siehe World.gegner_alt). Tags EXTRA_X mehr, nachts weitere NIGHT_X obendrauf (nur dann da), nie mehr als SEG_MAX_CREATURES.
 const EXTRA_X := 0.6
@@ -685,7 +772,7 @@ static func near_way_or_coast(f: HeightField, ru: Ruins, start: Vector2, p: Vect
 ## Zusaetze erzeugen (nach generate_beasts, vor assign_variants). Gibt ihre Zahl zurueck.
 func generate_extra(seed_v: int, start: Vector2) -> int:
 	_extras.clear()
-	var crabs := list.filter(func(cr): return is_crab(cr)).size()   # T330: eigene Art, zaehlt nicht zum Bestand (die Zusaetze bleiben wie ohne sie)
+	var crabs := list.filter(func(cr): return is_own_spawn(cr)).size()   # T330/T331: eigene Arten, zaehlen nicht zum Bestand (die Zusaetze bleiben wie ohne sie)
 	var base := list.size() - crabs
 	if base == 0:
 		return 0
@@ -713,7 +800,7 @@ func generate_extra(seed_v: int, start: Vector2) -> int:
 		acc[best] = int(acc.get(best, 0)) + 1
 		kinds.append(best)
 	var old_near := 0
-	for cr in list.filter(func(c): return not is_crab(c)):
+	for cr in list.filter(func(c): return not is_own_spawn(c)):
 		old_near += int(near_way_or_coast(terrain, ruins, start, Vector2(cr["home"].x, cr["home"].z)))
 	var near_day := clampi(roundi(NEAR_SHARE * day) - old_near, 0, want)
 	var plan := []   # [Art, nahe?, nur nachts?]
@@ -730,7 +817,7 @@ func generate_extra(seed_v: int, start: Vector2) -> int:
 	var sites: Array = ruins.all_sites() if ruins != null else []
 	var homes: Array[Vector2] = []
 	for cr in list:
-		if not is_crab(cr):
+		if not is_own_spawn(cr):
 			homes.append(Vector2(cr["home"].x, cr["home"].z))
 	for e: Array in plan:
 		var kind: StringName = e[0]
@@ -861,6 +948,8 @@ func export_for_hub() -> Array:
 		var e := {"hx": snappedf(home.x, 0.01), "hz": snappedf(home.z, 0.01), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(float(cr["yaw"]), 0.001), "grid": _walk_grid(home, is_runner(cr), GRID_NG if big else GRID_N, is_giant(cr), is_crab(cr))}
 		if is_wolf(cr) or is_giant(cr):
 			e["kind"] = str(kind_of(cr))
+		if cr.has("pid"):
+			e["pid"] = int(cr["pid"])   # T331: Rudel
 		if int(cr.get("var", 1)) != 1:
 			e["var"] = int(cr["var"])   # T154: Variante (der Hub rechnet die Leben damit)
 		if is_runner(cr):
@@ -1093,7 +1182,7 @@ func on_hub_damage(i: int, ppos: Vector3, rock: bool = false) -> void:
 				amount = R_DAMAGE
 			&"guard":
 				amount = G_DAMAGE
-			&"wolf":
+			&"wolf", &"frostwolf", &"alpha":
 				amount = W_DAMAGE
 			&"giant":
 				amount = GI_DAMAGE
@@ -1173,6 +1262,8 @@ static func body_r(cr: Dictionary) -> float:
 			return BODY_R * G_SCALE
 		&"giant":
 			return BODY_R * GI_SCALE
+		&"alpha":
+			return BODY_R * ALPHA_SCALE
 	return BODY_R
 
 const SWEEP_STEP := 0.15          ## T223: Teilschritt gegen Module (kleiner als jeder Koerperradius: kein Sprung durch eine Wand)
@@ -1294,7 +1385,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 		var to_pl := Vector2(ppos.x - pos.x, ppos.z - pos.z)
 		var dist := to_pl.length() if is_finite(ppos.x) else 1e9
 		_regen(cr, dt)   # T312
-		if cr.get("crowd", false) and not (is_wolf(cr) and not is_night):
+		if cr.get("crowd", false) and not (is_night_wolf(cr) and not is_night):
 			_hold_off(cr, dt, to_pl)   # T358
 			continue
 		_seek_check(cr)   # T312: im vorigen Schritt verloren -> zur letzten Sichtung
@@ -1306,7 +1397,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 		if is_giant(cr):
 			_giant_step(i_of(cr), cr, dt, ppos, dist, to_pl)   # T153: meidet auch kein Licht
 			continue
-		if is_wolf(cr) and not c_night:
+		if is_night_wolf(cr) and not c_night:
 			_hide_wolf(cr)   # T153: tags verborgen
 			continue
 		# aus dem Licht weichen (hat Vorrang vor allem)
@@ -1337,6 +1428,7 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 			continue
 		if is_wolf(cr):
 			_wolf_step(i_of(cr), cr, dt, ppos, dist, to_pl, deep)   # T153
+			_howl_check(i_of(cr), cr)   # T331
 			continue
 		if cr["atk"] != &"":
 			_attack_step(i_of(cr), cr, dt, ppos)
@@ -1404,6 +1496,36 @@ func _crab_turn(dt: float, ppos: Vector3) -> void:
 			want = Vector2(ppos.x - pos.x, ppos.z - pos.z).angle()
 		var from: float = cr["face"]
 		cr["yaw"] = from + clampf(angle_difference(from, want), -CRAB_TURN * dt, CRAB_TURN * dt)
+
+## T331: Entdeckt der Leitwolf den Spieler (er jagt), heult er einmal und ruft sein Rudel im Umkreis HOWL_R.
+func _howl_check(i: int, cr: Dictionary) -> void:
+	if kind_of(cr) != &"alpha":
+		return
+	if cr["state"] != &"chase":
+		if cr["state"] in [&"rest", &"patrol", &"return"]:
+			cr.erase("howled")
+		return
+	if cr.get("howled", false):
+		return
+	cr["howled"] = true
+	howled.emit(i)
+	if hub_mode:
+		return
+	var here: Vector3 = cr["pos"]
+	for o in list:
+		if o != cr and is_frost(o) and o.get("pid", -1) == cr.get("pid", -2) and o["state"] in [&"rest", &"patrol", &"return", &"chase"]:
+			var at: Vector3 = o["pos"]
+			if Vector2(at.x - here.x, at.z - here.z).length() <= HOWL_R:
+				o["called"] = true
+				o["state"] = &"chase"
+
+## T331: Der Leitwolf ist gefallen - sein Rudel flieht PACK_FLEE_S lang.
+func _pack_flee(alpha: Dictionary, from: Vector3) -> void:
+	for o in list:
+		if is_frost(o) and o != alpha and o.get("pid", -1) == alpha.get("pid", -2) and o["state"] != &"dead":
+			_start_flee(o, from)
+			o["flee"] = PACK_FLEE_S
+			o.erase("called")
 
 ## T166: Raeucherwerk an `pos` angezuendet (beim Setzen): wirkt INCENSE_S s.
 func add_incense(pos: Vector3) -> void:
@@ -1505,7 +1627,14 @@ func _wolf_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, t
 			_walk(cr, atan2(to_home.y, to_home.x), W_WALK * 2.0 * dt, Vector2(home.x, home.z))
 		return
 	var chasing: bool = cr["state"] == &"chase"
-	if dist < W_SIGHT or (chasing and dist < W_LOSE):
+	var sight: float = W_SIGHT
+	var lose: float = W_LOSE
+	if is_frost(cr):   # T331: eigene Sicht (tags kuerzer, echte Nacht - nicht die "Nord ist wach"-Rechnung); gerufen: bis HOWL_LOSE
+		sight = CreatureTable.row(kind_of(cr))["sicht"]["nacht" if night >= NIGHT_ACTIVE else "tag"]
+		if cr.get("called", false):
+			sight = HOWL_LOSE
+			lose = HOWL_LOSE
+	if dist < sight or (chasing and dist < lose):
 		cr["state"] = &"chase"
 		var ang := atan2(to_pl.y, to_pl.x)
 		cr["yaw"] = ang
@@ -1531,6 +1660,7 @@ func _wolf_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, t
 		cr["t"] = 1.5
 		cr["scent"] = -1.0
 		_end_encounter(cr)   # T311
+		cr.erase("called")   # T331
 	cr["t"] -= dt
 	var rng: RandomNumberGenerator = cr["rng"]
 	if cr["t"] <= 0.0:
@@ -1649,11 +1779,11 @@ func _regen(cr: Dictionary, dt: float) -> void:
 
 ## T312: Flucht und Heimweg danach. Sieht sie mit wenig Leben den Spieler (Sichtweite), flieht sie erneut statt anzugreifen. true = erledigt.
 func _flee_step(cr: Dictionary, dt: float, ppos: Vector3, dist: float, is_night: bool) -> bool:
-	if not CreatureTable.marker(kind_of(cr), "flucht") or cr["state"] in [&"dead", &"hidden", &"stun"] or (is_wolf(cr) and not is_night):
+	if not CreatureTable.marker(kind_of(cr), "flucht") or cr["state"] in [&"dead", &"hidden", &"stun"] or (is_night_wolf(cr) and not is_night):
 		return false
 	var k := kind_of(cr)
 	if cr["state"] != &"flee" and low_hp(cr) and is_finite(ppos.x):
-		var sight: float = W_SIGHT if k == &"wolf" else ((R_SIGHT_NIGHT if is_night else R_SIGHT_DAY) if k == &"runner" else (SIGHT_NIGHT if is_night else SIGHT_DAY))
+		var sight: float = W_SIGHT if is_wolf(cr) else ((R_SIGHT_NIGHT if is_night else R_SIGHT_DAY) if k == &"runner" else (SIGHT_NIGHT if is_night else SIGHT_DAY))
 		if dist < sight:
 			_start_flee(cr, ppos)
 	var pos: Vector3 = cr["pos"]
@@ -1662,9 +1792,9 @@ func _flee_step(cr: Dictionary, dt: float, ppos: Vector3, dist: float, is_night:
 			cr["fx"] = ppos.x
 			cr["fz"] = ppos.z
 		var ang := atan2(pos.z - float(cr["fz"]), pos.x - float(cr["fx"]))
-		var spd: float = CreatureTable.row(k)["tempo"]["jagd_nacht" if is_night else "jagd_tag"] if k != &"wolf" else W_SPEED   # T425
+		var spd: float = CreatureTable.row(k)["tempo"]["jagd_nacht" if is_night else "jagd_tag"] if not is_wolf(cr) else W_SPEED   # T425
 		for off in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]:
-			if _walk(cr, ang + off, spd * dt):
+			if _walk(cr, ang + off, spd * dt, Vector2(INF, INF), HOWL_R if is_frost(cr) else 0.0):   # T331: die Flucht endet nicht am Revierrand
 				break
 		cr["flee"] = float(cr["flee"]) - dt
 		if float(cr["flee"]) <= 1e-6:
@@ -1749,7 +1879,7 @@ func _packs_tick(ppos: Vector3) -> void:
 	var members := {}
 	for i in list.size():
 		var cr: Dictionary = list[i]
-		var k := kind_of(cr)
+		var k := pack_kind(cr)
 		if not CreatureTable.marker(k, "rudel") or cr["state"] != &"chase" or cr.has("prov"):
 			continue
 		var pos: Vector3 = cr["pos"]
@@ -1855,7 +1985,7 @@ func _flank(cr: Dictionary, dt: float, ppos: Vector3, spd: float, reach: float) 
 	var cur := atan2(pos.z - ppos.z, pos.x - ppos.x)
 	var rc := maxf(Vector2(pos.x, pos.z).distance_to(pp), 0.1)
 	var dth := fposmod(slot - cur + PI, TAU) - PI
-	var k := kind_of(cr)
+	var k := pack_kind(cr)
 	if role == &"flank" and packs.has(k):   # nicht am Angreifer vorbei: liegt er auf dem kurzen Weg, den langen nehmen
 		var ap: Vector3 = list[int(packs[k]["atk"])]["pos"]
 		var da := fposmod(atan2(ap.z - ppos.z, ap.x - ppos.x) - cur + PI, TAU) - PI
@@ -2158,6 +2288,7 @@ func _advance_hub(dt: float, ppos: Vector3) -> void:
 				cr["state"] = &"hidden"
 				orphans_hidden += 1
 				print("Lokales Tier %d (%s, Heimat %.0f, %.0f) ohne Hub-Gegenstueck - nach %.0f s ausgeblendet" % [i, hub_kind(cr), (cr["home"] as Vector3).x, (cr["home"] as Vector3).z, ORPHAN_S])
+		_howl_check(i, cr)   # T331
 		if cr["state"] == &"dead":
 			continue
 		if is_runner(cr) and cr["atk"] == &"jump":   # T150: Sprung aus Start und Landepunkt (vom Hub), nicht gleiten
@@ -2308,6 +2439,8 @@ func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: boo
 		cr["respawn"] = RESPAWN_S
 		_sync()
 		burst(i, cr["pos"])   # T165: im selben Bild wie der Treffer
+		if kind_of(cr) == &"alpha":
+			_pack_flee(cr, from)   # T331
 		hit_landed.emit(i, true, cr["pos"])
 		return true
 	if is_giant(cr) and cr["atk"] == &"throw":   # T161: ein Treffer unterbricht den Felswurf nicht
@@ -2673,8 +2806,10 @@ func _update_bars(ppos: Vector3) -> void:
 					bh = 1.5
 				&"guard":
 					bh = 2.35 * G_SCALE
-				&"wolf":
+				&"wolf", &"frostwolf":
 					bh = 1.3
+				&"alpha":
+					bh = 1.6
 				&"giant":
 					bh = 2.35 * GI_SCALE
 				&"crab":
@@ -2694,8 +2829,10 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 			continue
 		var ch := 0.8
 		match kind_of(cr):
-			&"runner", &"wolf":
+			&"runner", &"wolf", &"frostwolf":
 				ch = 0.5
+			&"alpha":
+				ch = 0.62
 			&"guard":
 				ch = 1.1
 			&"crab":
@@ -2723,7 +2860,7 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 # ---------------------------------------------------------------- Zeichnen
 
 ## Netz je Art (T150/T151/T153): Art -> Name der MultiMesh-Instanz. Jede Instanz hat alle Indizes; was nicht ihre Art ist, steht mit Massstab 0.
-const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants", &"crab": "Crabs"}
+const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants", &"crab": "Crabs", &"frostwolf": "FrostWolves", &"alpha": "Alphas"}
 var _mms := {}   ## Art -> MultiMeshInstance3D
 var _slot := {}  ## T257: Kreatur-Index -> Platz in der MultiMesh ihrer Art
 
@@ -2742,7 +2879,7 @@ static func _kind_mesh(kind: StringName) -> ArrayMesh:
 			return _runner_mesh()
 		&"guard":
 			return _guard_mesh()
-		&"wolf":
+		&"wolf", &"frostwolf", &"alpha":
 			return _wolf_mesh()
 		&"giant":
 			return _giant_mesh()
@@ -2888,7 +3025,7 @@ func _sync() -> void:
 				var pose := attack_pose(i)
 				var gs := 1.0 if cr["state"] != &"dormant" else 0.96   # schlafend etwas in sich gesunken
 				mmk.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, pose.x * 0.6) * Basis.from_scale(Vector3(G_SCALE, G_SCALE * gs * (1.0 + pose.y), G_SCALE)), cr["pos"]))
-			&"wolf":   # T153: duckt sich beim Ausholen, schnellt beim Biss vor
+			&"wolf", &"frostwolf", &"alpha":   # T153: duckt sich beim Ausholen, schnellt beim Biss vor; T331: Leitwolf groesser
 				var duck := 1.0
 				var lunge := 0.0
 				var wlean := 0.0
@@ -2901,7 +3038,8 @@ func _sync() -> void:
 					&"strike":
 						lunge = 0.35
 				var fwd := Vector3(cos(ang), 0, sin(ang)) * lunge
-				mmk.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, wlean) * Basis.from_scale(Vector3(1.0, duck, 1.0)), (cr["pos"] as Vector3) + fwd))
+				var big: float = ALPHA_SCALE if kind_i == &"alpha" else 1.0
+				mmk.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta) * Basis(Vector3.RIGHT, wlean) * Basis.from_scale(Vector3(big, big * duck, big)), (cr["pos"] as Vector3) + fwd))
 			&"crab":   # T330: Panzer nach vorn; schaukelt im Seitwaertsgang, duckt sich beim Ausholen und stoesst mit den Zangen vor
 				var rock := sin(float(cr["moved"]) * 14.0) * 0.07
 				var duck := 1.0

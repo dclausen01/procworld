@@ -46,7 +46,7 @@ func isle_of(cr: Dictionary) -> StringName:
 	return cr.get("isle", &"heimat")
 
 func count_kinds() -> Dictionary:
-	var c := {"night": 0, "runner": 0, "guard": 0, "wolf": 0, "giant": 0, "crab": 0}
+	var c := {"night": 0, "runner": 0, "guard": 0, "wolf": 0, "giant": 0, "crab": 0, "frostwolf": 0, "alpha": 0}
 	for cr in cs.list:
 		if cr.get("extra", false):
 			continue   # T358: T306 regelt den Bestand je Inseltyp, die Zusaetze zaehlt enemy_density_check
@@ -176,6 +176,7 @@ func part_headless() -> void:
 		print("METRIC zahl %s %s" % [t, str(counts[t])])
 	check("T306 Fels: 3 Riesen", counts[&"fels"]["giant"] == 3, str(counts[&"fels"]["giant"]))
 	check("T306 Tropen: 0 Woelfe", counts[&"tropen"]["wolf"] == 0, str(counts[&"tropen"]["wolf"]))
+	check("T331 Frostwoelfe und Leitwoelfe (2) nur auf der Nordinsel", ORDER.all(func(t): return (counts[t]["alpha"] == 2 and counts[t]["frostwolf"] >= 6) if t == &"nord" else counts[t]["alpha"] + counts[t]["frostwolf"] == 0), str(ORDER.map(func(t): return [counts[t]["alpha"], counts[t]["frostwolf"]])))
 	check("T330 Krabben nur auf der Tropeninsel", ORDER.all(func(t): return (counts[t]["crab"] > 0) == (t == &"tropen")), str(ORDER.map(func(t): return counts[t]["crab"])))
 	check("T306 Nord und Vulkan: 0 Woelfe (Platz der eigenen Art bleibt leer)", counts[&"nord"]["wolf"] == 0 and counts[&"vulkan"]["wolf"] == 0, "%d/%d" % [counts[&"nord"]["wolf"], counts[&"vulkan"]["wolf"]])
 	check("T306 Fels doppelt so viele Steinlaeufer wie Heimat, Tropen/Moor halb", counts[&"fels"]["runner"] == 2 * counts[&"heimat"]["runner"] and counts[&"tropen"]["runner"] * 2 == counts[&"heimat"]["runner"] and counts[&"moor"]["runner"] * 2 == counts[&"heimat"]["runner"],

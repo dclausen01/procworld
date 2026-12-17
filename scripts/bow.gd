@@ -202,7 +202,7 @@ func _hit_test(p0: Vector3, p1: Vector3, skip: int = -1) -> Dictionary:
 			var hgt := 0.9
 			var r := HIT_R_CREATURE
 			match Creatures.kind_of(cr):
-				&"runner", &"wolf":
+				&"runner", &"wolf", &"frostwolf", &"alpha":
 					hgt = 0.5
 				&"crab":
 					hgt = 0.3
