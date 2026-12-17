@@ -216,7 +216,7 @@ static func _build(f: HeightField, c: Dictionary, seed_v: int, idx: int) -> Dict
 		(main["cuts"] as Array).append({"t": tj, "half": wb * 0.5, "side": side, "h": hb})
 	if segs.size() < 2:
 		return _no("kein_abzweig")
-	return {"id": idx, "mouth": Vector3(p.x, y0, p.y), "dir": d, "segs": segs, "depth": length, "approach": APPROACH, "veins": _veins(rng, segs, idx, seed_v)}
+	return {"id": idx, "mouth": Vector3(p.x, y0, p.y), "dir": d, "segs": segs, "depth": length, "approach": APPROACH, "veins": _veins(rng, segs, idx, seed_v, ROCK_VEINS if f.config.island_type == &"fels" else 1)}
 
 ## Gefaelle der Strecke in Grad (fuer Pruefungen).
 static func grade_deg(seg: Dictionary) -> float:
@@ -228,6 +228,7 @@ const VEIN_MIN := 3
 const VEIN_MAX := 6
 const VEIN_SPACING := 3.5    ## Abstand zweier Adern an derselben Wand (m)
 const HARVESTS := 3          ## Ernten je Ader
+const ROCK_VEINS := 3        ## T320: reiche Erzadern auf der Felsinsel (dreimal so viele je Hoehle)
 
 ## Punkt der Strecke s bei (t, lat, up) in Weltkoordinaten (wie CaveWorld._pt).
 static func at(s: Dictionary, t: float, lat: float, up: float) -> Vector3:
@@ -236,7 +237,7 @@ static func at(s: Dictionary, t: float, lat: float, up: float) -> Vector3:
 	return Vector3(a.x + d.x * t - d.y * lat, a.y + float(s["g"]) * t + up, a.z + d.y * t + d.x * lat)
 
 ## 3-6 Adern an den Waenden: Eisen (die meisten), Kohle (1-2), Kristall nur in jeder dritten Hoehle (Hash des Seeds und der Hoehle).
-static func _veins(rng: RandomNumberGenerator, segs: Array, idx: int, seed_v: int) -> Array:
+static func _veins(rng: RandomNumberGenerator, segs: Array, idx: int, seed_v: int, rich: int = 1) -> Array:
 	var slots := []
 	for si in segs.size():
 		var s: Dictionary = segs[si]
@@ -255,14 +256,15 @@ static func _veins(rng: RandomNumberGenerator, segs: Array, idx: int, seed_v: in
 		var tmp = slots[i]
 		slots[i] = slots[j]
 		slots[j] = tmp
-	var n := VEIN_MIN + int(rng.randi() % (VEIN_MAX - VEIN_MIN + 1))
+	var n := (VEIN_MIN + int(rng.randi() % (VEIN_MAX - VEIN_MIN + 1))) * rich   # T320
+	var spacing := VEIN_SPACING if rich == 1 else 1.5   # T320: dreimal so viele passen nur dichter
 	var picked := []
 	for sl in slots:
 		if picked.size() >= n:
 			break
 		var ok := true
 		for q in picked:
-			if q[0] == sl[0] and q[2] == sl[2] and absf(float(q[1]) - float(sl[1])) < VEIN_SPACING:
+			if q[0] == sl[0] and q[2] == sl[2] and absf(float(q[1]) - float(sl[1])) < spacing:
 				ok = false
 		if ok:
 			picked.append(sl)
@@ -270,7 +272,7 @@ static func _veins(rng: RandomNumberGenerator, segs: Array, idx: int, seed_v: in
 	var kinds: Array[StringName] = []
 	if crystal:
 		kinds.append(&"crystal")
-	for k in (1 if picked.size() < 5 else 2):
+	for k in (1 if picked.size() < 5 else 2) * rich:
 		kinds.append(&"coal")
 	while kinds.size() < picked.size():
 		kinds.append(&"iron")

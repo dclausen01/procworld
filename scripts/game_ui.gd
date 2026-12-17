@@ -8,17 +8,17 @@ extends Control
 
 const SLOTS := 9
 const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber", &"wax"]
-const MAT_NAMES := {&"coconut": "Kokosnuss", &"bamboo": "Bambus", &"arrow": "Pfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall",
+const MAT_NAMES := {&"coconut": "Kokosnuss", &"bamboo": "Bambus", &"frost_crystal": "Frostkristall", &"peat": "Torf", &"obsidian": "Obsidian", &"arrow": "Pfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall",
 	&"waystone_shard": "Heimstein-Splitter", &"shadow_tooth": "Schattenzahn", &"wolf_pelt": "Wolfsfell", &"stone_shard": "Steinsplitter", &"old_coin": "Alte Muenze", &"rock_heart": "Felsenherz",
 	&"water": "Wasser", &"leather": "Leder", &"clay": "Lehm", &"retted_flax": "Roestflachs", &"stew": "Eintopf",
 	&"sulfur": "Schwefel", &"coal": "Kohle", &"gunpowder": "Schiesspulver", &"pot": "Topf",
 	&"seed": "Saatgut", &"grain": "Korn", &"flour": "Mehl", &"bread": "Brot",
 	&"feather": "Feder", &"fishnet": "Fischernetz", &"jerky": "Trockenfleisch", &"salt": "Salz", &"herbs": "Kraeuterbuendel", &"plank": "Bretter", &"rope": "Tau", &"fish": "Fisch", &"iron_ore": "Eisenerz", &"barren": "Eisenbarren", &"egg": "Ei", &"milk": "Milch", &"wool": "Wolle", &"crystal": "Kristall", &"pickaxe": "Spitzhacke"}   # T412: Fisch; T191, T353, T383, T403
 ## T76: Zusatzstoffe, im Panel getrennt von Holz/Stein/Faser (nur mit Bestand). T166: dazu die Beute der Gegner.
-const SEASONAL_MATS: Array[StringName] = [&"bamboo", &"resin", &"honey", &"mushroom", &"ice", &"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart", &"leather", &"clay", &"retted_flax", &"sulfur", &"coal", &"gunpowder", &"pot", &"seed", &"grain", &"flour", &"bread", &"feather", &"jerky", &"salt", &"herbs", &"plank", &"rope", &"fish", &"iron_ore", &"crystal", &"barren", &"egg", &"milk", &"wool"]   # T419: Zuchtertrag; T418: Erz, Barren; T412: Fisch; T403; T383; T191: Erzeugnisse aus Wasser; T353: aus Steinen, Topf
+const SEASONAL_MATS: Array[StringName] = [&"bamboo", &"frost_crystal", &"peat", &"obsidian", &"resin", &"honey", &"mushroom", &"ice", &"shadow_tooth", &"wolf_pelt", &"stone_shard", &"old_coin", &"rock_heart", &"leather", &"clay", &"retted_flax", &"sulfur", &"coal", &"gunpowder", &"pot", &"seed", &"grain", &"flour", &"bread", &"feather", &"jerky", &"salt", &"herbs", &"plank", &"rope", &"fish", &"iron_ore", &"crystal", &"barren", &"egg", &"milk", &"wool"]   # T419: Zuchtertrag; T418: Erz, Barren; T412: Fisch; T403; T383; T191: Erzeugnisse aus Wasser; T353: aus Steinen, Topf
 const MAT_COLORS := {&"wood": Color(0.58, 0.40, 0.21), &"stone": Color(0.62, 0.63, 0.67), &"fiber": Color(0.42, 0.72, 0.30), &"wax": Color(0.95, 0.80, 0.30), &"resin": Color(0.85, 0.55, 0.15), &"honey": Color(1.0, 0.72, 0.10), &"mushroom": Color(0.72, 0.45, 0.30), &"ice": Color(0.65, 0.88, 1.0),
 	&"shadow_tooth": Color(0.90, 0.88, 0.80), &"wolf_pelt": Color(0.36, 0.35, 0.42), &"stone_shard": Color(0.55, 0.55, 0.58), &"old_coin": Color(0.90, 0.72, 0.25), &"rock_heart": Color(0.62, 0.24, 0.18),
-	&"water": Color(0.35, 0.62, 0.95), &"leather": Color(0.55, 0.34, 0.18), &"clay": Color(0.70, 0.48, 0.32), &"retted_flax": Color(0.86, 0.78, 0.52), &"stew": Color(0.66, 0.40, 0.22), &"coconut": Color(0.55, 0.40, 0.24), &"bamboo": Color(0.62, 0.70, 0.30),
+	&"water": Color(0.35, 0.62, 0.95), &"leather": Color(0.55, 0.34, 0.18), &"clay": Color(0.70, 0.48, 0.32), &"retted_flax": Color(0.86, 0.78, 0.52), &"stew": Color(0.66, 0.40, 0.22), &"coconut": Color(0.55, 0.40, 0.24), &"bamboo": Color(0.62, 0.70, 0.30), &"frost_crystal": Color(0.55, 0.92, 1.0), &"peat": Color(0.45, 0.28, 0.14), &"obsidian": Color(0.45, 0.30, 0.62),
 	&"sulfur": Color(0.92, 0.86, 0.30), &"coal": Color(0.20, 0.20, 0.22), &"gunpowder": Color(0.38, 0.37, 0.40), &"pot": Color(0.66, 0.42, 0.28),
 	&"seed": Color(0.62, 0.52, 0.22), &"grain": Color(0.93, 0.76, 0.22), &"flour": Color(0.95, 0.93, 0.86), &"bread": Color(0.76, 0.50, 0.22),
 	&"feather": Color(0.88, 0.90, 0.92), &"fishnet": Color(0.45, 0.78, 0.80), &"jerky": Color(0.62, 0.30, 0.22), &"salt": Color(0.94, 0.94, 0.92), &"herbs": Color(0.40, 0.75, 0.32), &"plank": Color(0.72, 0.52, 0.28), &"rope": Color(0.78, 0.68, 0.45), &"fish": Color(0.62, 0.74, 0.86), &"iron_ore": Color(0.62, 0.36, 0.26), &"barren": Color(0.70, 0.72, 0.78), &"egg": Color(0.96, 0.92, 0.80), &"milk": Color(0.96, 0.96, 0.98), &"wool": Color(0.90, 0.88, 0.82), &"crystal": Color(0.55, 0.88, 0.96)}   # T412; T353, T383, T403
@@ -579,7 +579,7 @@ func _signature() -> String:
 	for m in MATERIALS:
 		items.append(inventory.count(m))
 	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0, inventory.count(&"water"), inventory.count(&"stew"), inventory.count(&"bread"), inventory.count(&"coconut"), inventory.count(&"bamboo"), inventory.count(&"leather"), inventory.count(&"clay"), inventory.count(&"retted_flax"), inventory.count(&"pot"), inventory.count(&"pot_queue"), clothing.owned.size() if clothing != null else 0, inventory.count(&"wolf_pelt")]   # T191   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
-	for m: StringName in [&"feather", &"fishnet", &"jerky", &"salt", &"herbs", &"plank", &"rope", &"fish"]:   # T403
+	for m: StringName in [&"feather", &"fishnet", &"jerky", &"salt", &"herbs", &"plank", &"rope", &"fish", &"frost_crystal", &"peat", &"obsidian"]:   # T403, T320
 		extra.append(inventory.count(m))
 	var locks := ""
 	var ctx := _ctx()
@@ -828,7 +828,7 @@ func _build_luggage_block() -> void:
 			sbtn.disabled = inventory.count(&"fiber") < 3 or inventory.count(&"wood") < 2
 			btns.append(sbtn)
 		btns.append(_row_button("LuggageBtn_boat", "Ins Wasser setzen", _on_place_boat))
-		_inv_box.add_child(_item_row("Luggage_boat", "B", Color(0.62, 0.45, 0.28), "Segelboot" if sail else "Boot", "" if sail else "Segel: 3 Faser, 2 Holz", btns, n))
+		_inv_box.add_child(_item_row("Luggage_boat", "B", Color(0.62, 0.45, 0.28), "Floss" if boats.rafts.has(boats.carried) else ("Segelboot" if sail else "Boot"), "" if sail or boats.rafts.has(boats.carried) else "Segel: 3 Faser, 2 Holz", btns, n))
 
 ## T182: Blockueberschrift mit Trennlinie darunter (Luft darueber, ausser beim ersten Block). Knoten Head_<key>, Sep_<key>.
 func _section(title: String, key: String) -> Label:

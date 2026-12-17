@@ -12,6 +12,9 @@ const ROW_SPEED := 5.0        ## m/s auf dem Wasser (Schwimmen 2,0)
 const SAIL_SPEED := 9.0
 const SAIL_COST := {&"fiber": 3, &"wood": 2}
 var sails := {}               ## uid -> true: Boot mit Segel (auch das getragene)
+## T320: Floss: langsamer als das Ruderboot, kein Segel. uid -> true (auch das getragene).
+const RAFT_SPEED := 3.5
+var rafts := {}
 const REACH := 3.5            ## Einsteigen: hoechstens so weit waagerecht
 const MIN_DEPTH := 0.4        ## Mindesttiefe unter dem Boot (m)
 const SHORE_SPOT_R := 8.0     ## Absetzen: Wasser hoechstens so weit vom Zielpunkt
@@ -108,7 +111,7 @@ func row(uid: int, wish: Vector2, dt: float) -> Vector3:
 		return b.get("pos", Vector3.ZERO)
 	if wish.length() > 1.0:
 		wish = wish.normalized()
-	var d := wish * (SAIL_SPEED if sails.has(uid) else ROW_SPEED) * dt
+	var d := wish * (SAIL_SPEED if sails.has(uid) else (RAFT_SPEED if rafts.has(uid) else ROW_SPEED)) * dt
 	var p: Vector3 = b["pos"]
 	var moved := false
 	b["speed"] = 0.0
@@ -231,6 +234,9 @@ func place_carried() -> bool:
 func rig_sail(inv: Inventory) -> String:
 	if carried < 0:
 		return "Kein Boot im Gepaeck"
+	if rafts.has(carried):
+		notice.emit("Ein Floss traegt kein Segel")
+		return "Ein Floss traegt kein Segel"
 	if sails.has(carried):
 		return "Das Boot hat schon ein Segel"
 	var miss := []
@@ -315,6 +321,8 @@ func to_array() -> Array:
 		var e := {"uid": b["uid"], "pos": [b["pos"].x, b["pos"].y, b["pos"].z], "yaw": b["yaw"]}
 		if sails.has(int(b["uid"])):
 			e["sail"] = true   # T174 Etappe 3
+		if rafts.has(int(b["uid"])):
+			e["raft"] = true   # T320
 		out.append(e)
 	return out
 
@@ -323,6 +331,13 @@ func restore(list: Array, carried_uid: int = -1) -> void:
 	sails.clear()
 	if keep_carried_sail:
 		sails[carried_uid] = true
+	var keep_carried_raft := carried_uid >= 0 and rafts.has(carried_uid)
+	rafts.clear()
+	if keep_carried_raft:
+		rafts[carried_uid] = true
+	for e in list:
+		if bool(e.get("raft", false)):
+			rafts[int(e["uid"])] = true
 	for e in list:
 		if bool(e.get("sail", false)):
 			sails[int(e["uid"])] = true
@@ -340,6 +355,12 @@ func restore(list: Array, carried_uid: int = -1) -> void:
 func _spawn(b: Dictionary) -> void:
 	var n := Node3D.new()
 	n.name = "Boat_%d" % b["uid"]
+	if rafts.has(int(b["uid"])):
+		_raft(n)
+		add_child(n)
+		_nodes[b["uid"]] = n
+		_sync(b)
+		return
 	_box(n, Vector3(0, 0.2, 0), Vector3(1.2, 0.4, 2.6), Color(0.45, 0.30, 0.16))
 	_box(n, Vector3(0, 0.45, -1.15), Vector3(0.9, 0.5, 0.3), Color(0.42, 0.28, 0.15))   # Bug
 	_box(n, Vector3(0, 0.45, 1.15), Vector3(0.9, 0.3, 0.3), Color(0.42, 0.28, 0.15))
@@ -352,6 +373,13 @@ func _spawn(b: Dictionary) -> void:
 	_nodes[b["uid"]] = n
 	_sync(b)
 	_apply_mast(int(b["uid"]), int(b["uid"]) == _mast_faded)   # T244: neu gebauter Knoten (Segel, Segmentwechsel) behaelt den Zustand
+
+## T320: Floss: sieben Bambushalme laengs, zwei Querhoelzer.
+func _raft(n: Node3D) -> void:
+	for k in 7:
+		_box(n, Vector3(-0.78 + 0.26 * float(k), 0.16, 0), Vector3(0.22, 0.2, 2.6 - 0.12 * float(k % 2)), Color(0.70, 0.68, 0.30) if k % 2 == 0 else Color(0.58, 0.60, 0.24))
+	for z in [-0.85, 0.85]:
+		_box(n, Vector3(0, 0.29, float(z)), Vector3(1.9, 0.08, 0.16), Color(0.45, 0.32, 0.14))
 
 ## T105: Ruder: Dollen auf dem Bootsrand, Schaft vom Griff im Boot (innen ueber der Ruderbank) durch die Dolle schraeg nach aussen unten,
 ## Blatt am Ende knapp unter der Wasserlinie (Wasserlinie = lokal y 0,12). Gehoert zum Boot (Kindknoten), keine freistehenden Leisten.

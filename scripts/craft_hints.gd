@@ -12,6 +12,10 @@ const SOURCES := {
 	&"ice": "an Felsen hoch oben",
 }
 
+## T320: ortsgebundene Stoffe: wo man sie findet.
+const PLACES := {&"bamboo": "nur auf Tropeninseln", &"frost_crystal": "nur auf Nordinseln an Felsen ueber 80 m",
+	&"peat": "nur auf Moorinseln am Seeufer", &"obsidian": "nur auf der Vulkaninsel nahe dem Gipfel"}
+
 static var season_day := -1.0   ## laufender Jahrestag (die Welt setzt ihn); < 0 = unbekannt
 
 static func recipe_for(m: StringName) -> Dictionary:
@@ -30,6 +34,8 @@ static func suffix(m: StringName, inv: Inventory) -> String:
 		if season_day >= 0.0 and not Seasons.available(m, season_day):
 			note = "%s — gerade %s)" % [note.trim_suffix(")"), Seasons.season_name(season_day)]
 		return "%s %s" % [note, SOURCES.get(m, "")]
+	if PLACES.has(m):
+		return " (%s)" % PLACES[m]
 	var r := recipe_for(m)
 	if r.is_empty():
 		return ""
