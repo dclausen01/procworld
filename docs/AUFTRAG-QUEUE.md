@@ -22,6 +22,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
 | 1 | T320 | Ortsgebundene Ressourcen je Inseltyp (Frostkristall, Torf, Obsidian, …) | Etappe 3, braucht Material-Unlock |
+| 1b | T463 | **Hand im Ego-Bild** erkennbar + Unterarm, nicht schwebend | Optik, Dennis 17.12. |
 | 2 | T458 | **Gatter in den Zaun** (Idee Dennis 16.12.) | mittel, selbst bauen |
 | 3 | T330–T335 | **Neue Gegner**: Krabbenpanzer, Frostwolf, Sumpfechse, Klippenadler, Glutgeist, Drache | Etappe Beute (braucht T425) |
 | 4 | T325 | Veredelungen (Obsidian, Glutklinge, Federn, Echsenhaut, Frostsehne, Panzerplatte, Feuerschild) | Etappe Beute, braucht T330–T335 |

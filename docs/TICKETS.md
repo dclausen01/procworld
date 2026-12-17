@@ -29892,3 +29892,49 @@ echten Fehler im curl-Weg belegt; vorher nicht.
 
 **Tabus:** Keine Aenderung am Hub-Protokoll, keine neue Abhaengigkeit, kein Ausfuehren per
 Shell, Passwoerter nie ins Log.
+
+## T463 — Hand im Ego-Bild: als Hand erkennbar, mit Unterarm statt schwebend (17.12.2026)
+
+Dennis (17.12.2026): "**Danke, ich sehe auch die Hand! Sie ist nur etwas schwer als Hand zu
+erkennen - kannst Du da noch etwas nachsteuern? Ausserdem schwebt sie in der Luft, da ist kein Arm
+dran.**"
+
+**Befund (aus den Quellen):** Die Hand ist seit T451 ein Kasten aus `HAND_BOXES`
+(`scripts/hand_tool.gd:55`) - Handteller, kurzer Daumen, ein paar Finger als Quader in Hautfarbe
+(`HAND_COL = 0.85, 0.68, 0.55`), ohne Unterarm, ohne Handgelenk; an jedem Werkzeug sitzt sie als
+eigener Knoten am Griff (`GRIP`), die leere Hand ist eine verkleinerte Kopie (`0,75`) an
+`REST_POS`. Deshalb: Quadrat mit Knubbsel = schwer als Hand zu lesen, und sie endet abrupt im
+Nichts, mitten im Bild.
+
+**Soll:**
+- **Hand lesbarer machen** (Form, nicht Groesse): Handteller flach und breiter als dick, **vier
+  Finger** als leicht gespreizte, nach vorn gekruemmte Glieder (2 Glieder je Finger, Daumen seitlich
+  abgespreizt), Handgelenk als schmaler Bund dazwischen. Handrücken leicht heller als die Innenseite
+  (zwei Hauttoene), dunkler Schattenbund am Handgelenk (Aermelrand der Kleidung). Aus der Ego-Sicht
+  von oben-seits muss man **Finger zaehlen koennen** (4 Finger + Daumen sichtbar).
+- **Unterarm dran:** Vom Handgelenk ein Unterarm (Aermel, Stofffarbe der Kleidung wie in
+  `scripts/clothing.gd`) schraeg nach **rechts unten aus dem Bild** und mindestens 0,45 m weit, so
+  dass er den Bildrand erreicht und die Hand **nicht mehr im Nichts endet**. Er sitzt am selben
+  Knoten wie die Hand (bewegt sich beim Hieb mit), ist bei allen vier Werkzeugen, beim Bogen (beide
+  Haende mit ihren Unterarmen) und bei der leeren Hand vorhanden. Er darf das **Fadenkreuz nie
+  verdecken** (Mitte +- 4 px 0 Pixel), die Werkzeuge nicht verdecken und beim Schwimmen weggesteckt
+  sein wie die Hand.
+- **Kosten:** Hand + Arm bleiben **ein Mesh je Hand** (1 Draw Call je Hand wie heute, T451), hoechstens
+  **96 Dreiecke** je Hand (Vorgabe T451 war 40; Erhoehung hier ausdruecklich erlaubt, die Pruefung
+  wird entsprechend angepasst und nennt die neue Zahl). Kein neues Shader, kein neues Material ausser
+  den zwei Hauttoenen und dem Stoffton (dieselbe `hand_view`-Technik).
+- **Neigung/Aussehen bei Hieb**: Arm bleibt am Handgelenk, reisst nicht ab; beim Bogen wandert die
+  Sehnenhand mit ihrem Unterarm.
+
+**Abnahme:** `tools/ego_hands_check.sh` gruen mit angepasster Dreiecksgrenze (<= 96) und neuer
+Zeile: **Unterarm reicht bis an den Bildrand** (Unterarm-Pixel an der rechten oder unteren
+Bildkante >= 200, bei 1280x720 **und** 640x480) und **Finger erkennbar** (mindestens 4
+Finger-Spitzen als getrennte Pixelspalten, Spaltenzahl >= 4), Fadenkreuz weiter 0 Pixel, Handpixel
+je Werkzeug weiter >= Schwelle von T451, Hieb-Drehung weiter >= 0,5 rad in 0,20 s, Bogen weiter
+zwei getrennte Haende + Sehnenhand wandert >= 0,05 m. `tools/test.sh` gruen; Gegenprobe am Stand
+2993 (`3fcc1d3` oder der Commit vor dem Fix): fehlende Unterarm-Zeile / Fingerspitzen-Zeile rot.
+Bildzeit: +<= 1 %.
+
+**Tabus:** Kamera (1,700 m), Fadenkreuz, Schwimm-/Sitz-/Flugposen, Werkzeugmodelle und Griffpunkte
+nicht veraendern; keine dritte Person; kein neues System fuer Arme am fremden Koerper
+(`body_figure.gd` bleibt, wie es ist - dort sind Arme schon vorhanden).
