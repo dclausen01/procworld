@@ -41,6 +41,8 @@ const LANTERN_RANGE := 6.0       ## ... und kleinere Reichweite (Fackel 9 m)
 const REST_POS := Vector3(0.34, -0.32, -0.6)
 ## T164: Bogen-Ansichtsmodell. Stab aus 7 Teilen auf einem Kreisbogen (Radius BOW_ARC_R, in z um BOW_ARC_Z gestreckt), Sehne STRING_W dick,
 ## voll gespannt wandert ihre Mitte DRAW_PULL m zum Schuetzen.
+const BOW_TILT := 0.35
+const BOW_ARM_TURN := -0.7   ## T463: Unterarm der Bogenhand nach unten statt quer zur Zughand
 const BOW_ARC_R := 0.55
 const BOW_ARC_Z := 1.6
 const BOW_SEG_A := 0.16
@@ -50,9 +52,10 @@ const DRAW_PULL := 0.22
 const REST_ROT := Vector3(-0.35, 0.25, 0.0)
 ## T357: in Ruhe um den Stiel gedreht (rad), damit man das Profil sieht statt des Nackens; bis zum Treffpunkt dreht die Schneide in die Hiebebene.
 const AXE_TURN := 0.8
-## T451: Faust (Hand) in Hautfarbe: EIN Mesh aus drei Quadern (Handballen, Finger, Daumen = 36 Dreiecke), ein Draw Call je Hand.
+## T451/T463: Hand mit Unterarm: EIN Mesh mit Vertexfarben (vier zweigliedrige Finger, Daumen, Handgelenk, Aermel), 93 Dreiecke, ein Draw Call je Hand.
+## Alpha der Vertexfarbe: 1 = Haut, 0 = Stoff (cloth_color), 0,5 = Aermelrand (Stoff dunkel) - siehe hand_view.gdshader.
 const HAND_COL := Color(0.85, 0.68, 0.55)
-const HAND_BOXES := [[Vector3(0, 0, 0), Vector3(0.085, 0.07, 0.09)], [Vector3(0, 0.005, -0.062), Vector3(0.082, 0.055, 0.04)], [Vector3(0.05, 0.03, -0.03), Vector3(0.03, 0.03, 0.06)]]
+const CLOTH_COL := Color(0.80, 0.30, 0.25)   ## ohne Mantel: Hemd in Spielerfarbe
 static var _hand_mesh: ArrayMesh
 ## Griffpunkt (im Modellraum) je Werkzeug: dort sitzt die Hand am Stiel
 const GRIP := {&"axe": Vector3(0, -0.06, 0), &"torch": Vector3(0, -0.12, 0), &"fishnet": Vector3(0, -0.14, 0), &"pickaxe": Vector3(0, -0.06, 0)}
@@ -80,6 +83,8 @@ var _struck := false
 var _night := 1.0
 var _pivot: Node3D
 var _empty_hand: Node3D   ## T451
+var _cloth := CLOTH_COL   ## T463
+var _hand_mats: Array[ShaderMaterial] = []
 var _models := {}
 var _flame_light: OmniLight3D
 ## T81: Im tiefen Wasser wird das Werkzeug in ~0,3 s weggesteckt (Hand leer) und beim Verlassen wieder hervorgeholt. `stowed` merkt das Werkzeug.
@@ -384,24 +389,108 @@ func light_energy() -> float:
 
 # ---------------------------------------------------------------- Ansichtsmodell
 
-## T451: Hand-Mesh (alle Quader in einem Mesh, flache Normalen aus BoxMesh), <= 40 Dreiecke.
+## T463: Hand-Mesh. Entworfen in Kameraachsen (x rechts, y oben, z zum Auge) fuer die Ruhelage und in den Hand-Raum zurueckgedreht:
+## Finger nach oben-vorn (vom Auge aus nebeneinander zaehlbar), Handruecken zum Auge, Unterarm nach rechts unten aus dem Bild.
 static func hand_mesh() -> ArrayMesh:
 	if _hand_mesh != null:
 		return _hand_mesh
+	var inv := Basis.from_euler(REST_ROT).inverse()
+	var f := Vector3(-0.22, 0.80, -0.55).normalized()     # Fingerrichtung
+	var n := Vector3(-0.20, 0.50, 0.84)                    # Handruecken (zum Auge)
+	n = (n - f * n.dot(f)).normalized()
+	var s := f.cross(n).normalized()                       # quer, nach rechts
+	var arm := Vector3(0.60, -0.72, 0.30).normalized()     # Unterarm
+	var back := HAND_COL.lightened(0.12).srgb_to_linear()
+	var inner := HAND_COL.darkened(0.25).srgb_to_linear()
+	var side_c := HAND_COL.srgb_to_linear()
+	var cuff := Color(0, 0, 0, 0.5)
+	var cloth := Color(0, 0, 0, 0.0)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for hb in HAND_BOXES:
-		var bm := BoxMesh.new()
-		bm.size = hb[1]
-		st.append_from(bm, 0, Transform3D(Basis.IDENTITY, hb[0]))
+	var tri := func(a: Vector3, b: Vector3, c: Vector3, mid: Vector3, col: Color) -> void:
+		var nrm := (b - a).cross(c - a)
+		if nrm.dot((a + b + c) / 3.0 - mid) > 0.0:   # Vorderseite = im Uhrzeigersinn
+			var t := b
+			b = c
+			c = t
+		else:
+			nrm = -nrm
+		for v in [a, b, c]:
+			st.set_color(col)
+			st.set_normal((inv * nrm).normalized())
+			st.add_vertex(inv * v)
+	## Roehre zwischen zwei Ringen; cols je Seite
+	var tube := func(r0: Array, r1: Array, cols: Array) -> void:
+		var mid := Vector3.ZERO
+		for v: Vector3 in r0 + r1:
+			mid += v / float(r0.size() * 2)
+		for i in r0.size():
+			var j := (i + 1) % r0.size()
+			tri.call(r0[i], r0[j], r1[j], mid, cols[i])
+			tri.call(r0[i], r1[j], r1[i], mid, cols[i])
+	# Handteller, Handgelenk, Aermelrand, Unterarm: Vierkant-Ringe [oben links, oben rechts, unten rechts, unten links]
+	var ring := func(c: Vector3, x: Vector3, y: Vector3, w: float, h: float) -> Array:
+		return [c - x * w + y * h, c + x * w + y * h, c + x * w - y * h, c - x * w - y * h]
+	var ax := arm.cross(n).normalized()
+	if ax.dot(s) < 0.0:
+		ax = -ax
+	var ay := (n - arm * n.dot(arm)).normalized()
+	var wrist := -f * 0.048
+	var rings := [
+		ring.call(f * 0.038, s, n, 0.056, 0.015),
+		ring.call(wrist, s, n, 0.033, 0.019),
+		ring.call(wrist - f * 0.018, ax, ay, 0.028, 0.019),
+		ring.call(wrist - f * 0.018 + arm * 0.035, ax, ay, 0.047, 0.036),
+		ring.call(wrist + arm * 0.95, ax, ay, 0.062, 0.050)]
+	tube.call(rings[0], rings[1], [back, side_c, inner, side_c])
+	tube.call(rings[1], rings[2], [side_c, side_c, inner, side_c])
+	tube.call(rings[2], rings[3], [cuff, cuff, cuff, cuff])
+	tube.call(rings[3], rings[4], [cloth, cloth, cloth, cloth])
+	var front: Array = rings[0]
+	var fm := f * 0.0
+	tri.call(front[0], front[1], front[2], fm, side_c)
+	tri.call(front[0], front[2], front[3], fm, side_c)
+	# Finger: Dreikant (Grat oben), Grundglied und Endglied, nach vorn gekruemmt und leicht gespreizt
+	var finger := func(root: Vector3, d: Vector3, lens: Array, w: float, bend: float) -> void:
+		var x := d.cross(n).normalized()
+		var y := x.cross(d).normalized()
+		var p := root
+		var prev: Array = [p + y * w, p + x * w - y * w * 0.7, p - x * w - y * w * 0.7]
+		var dir := d
+		for k in lens.size():
+			p += dir * float(lens[k])
+			var q := w * (1.0 - 0.18 * (k + 1))
+			var cur: Array = [p + y * q, p + x * q - y * q * 0.7, p - x * q - y * q * 0.7]
+			tube.call(prev, cur, [back, inner, back])
+			prev = cur
+			dir = (dir - y * sin(bend)).normalized()
+		tri.call(prev[0], prev[1], prev[2], p - dir * 0.02, side_c)
+	var lengths := [0.040, 0.052, 0.054, 0.046]   # kleiner Finger aussen, Zeigefinger innen
+	for k in 4:
+		var off := float(k) - 1.5
+		finger.call(f * 0.032 - s * off * 0.031, (f - s * off * 0.11).normalized(), [lengths[k], lengths[k] * 0.8], 0.0105, 0.42)
+	finger.call(-f * 0.012 - s * 0.046, (f * 0.55 - s * 0.85).normalized(), [0.058], 0.015, 0.0)
 	_hand_mesh = st.commit()
+	_hand_mesh.surface_set_material(0, null)
 	return _hand_mesh
 
-func _hand(parent: Node3D, nm: String, pos: Vector3) -> MeshInstance3D:
+## Haende ohne Drehung des Werkzeugmodells: alle liegen in Ruhe gleich im Bild (ein Mesh, eine Armrichtung).
+func _hand(parent: Node3D, nm: String, pos: Vector3, turn: Basis = Basis.IDENTITY) -> MeshInstance3D:
 	var h := _view_part(parent, hand_mesh(), HAND_COL)
 	h.name = nm
 	h.position = pos
+	h.basis = turn
+	var m := h.material_override as ShaderMaterial
+	m.set_shader_parameter("use_vertex_color", true)
+	m.set_shader_parameter("cloth_color", _cloth)
+	_hand_mats.append(m)
 	return h
+
+## T463: Stofffarbe des Aermels (Mantel, sonst Hemd in Spielerfarbe).
+func set_cloth(col: Color) -> void:
+	_cloth = col
+	for m in _hand_mats:
+		m.set_shader_parameter("cloth_color", col)
 
 func _box(parent: Node3D, c: Vector3, s: Vector3, col: Color, emit: bool = false) -> void:
 	var bm := BoxMesh.new()
@@ -486,7 +575,7 @@ func _build_models() -> void:
 	axe.name = "Axe"
 	for part in AXE_PARTS:
 		_view_part(axe, axe_mesh(part[2], part[3], FormStyle.of(FormStyle.CREATURES)), part[1]).name = part[0]
-	_hand(axe, "Hand", GRIP[&"axe"])
+	_hand(axe, "Hand", GRIP[&"axe"], Basis(Vector3.UP, -AXE_TURN))
 	_pivot.add_child(axe)
 	_models[&"axe"] = axe
 	var torch := Node3D.new()
@@ -543,9 +632,10 @@ func _build_models() -> void:
 	nock.visible = false
 	bowm.add_child(nock)
 	_update_string(bowm, 0.0)
-	_hand(bowm, "HandBack", Vector3(0, 0.06, 0.0))     # T451: Bogenhand am Ruecken (Griff)
-	_hand(bowm, "HandString", Vector3.ZERO).scale = Vector3.ONE * 0.55   # Zughand an der Sehne (naeher an der Kamera, daher kleiner), nur beim Spannen
-	bowm.rotation.z = 0.35   # schraeg gehalten
+	var untilt := Basis(Vector3(0, 0, 1), -BOW_TILT)
+	_hand(bowm, "HandBack", Vector3(0, 0.06, 0.0), untilt * Basis(Vector3(0, 0, 1), BOW_ARM_TURN))     # T451: Bogenhand am Ruecken (Griff)
+	_hand(bowm, "HandString", Vector3.ZERO, untilt).scale = Vector3.ONE * 0.55   # Zughand an der Sehne (naeher an der Kamera, daher kleiner), nur beim Spannen
+	bowm.rotation.z = BOW_TILT   # schraeg gehalten
 	_pivot.add_child(bowm)
 	_models[&"bow"] = bowm
 	# T72: Handlaterne am Guertel (links unten im Bild), unabhaengig vom Handplatz
