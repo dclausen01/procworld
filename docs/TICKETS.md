@@ -11274,6 +11274,11 @@ Beute: Glutstein (Axt-Veredelung Glutklinge, T325; Brennstoff: 1 Glutstein = 4 H
 
 ## T335 — Drache: Boss der Vulkaninsel (Etappe 5)
 
+**Entscheid Dennis 17.12.2026:** Erst **T239** (Waffen am Ofen aufwerten, Stahlbogen) und **T241**
+(Explosivpfeile) bauen, **dann** diesen Drachen — im **Krater** wie im Ticket, 750 Leben, Rechenprobe
+mit dem Stahlbogen. (Claudes Vorschlag „Gipfel statt Krater, ohne Stahlbogen und Explosivpfeile"
+ist abgelehnt.)
+
 **Voraussetzung:** T333 (Flug), T334 (Feuer), T314 (Koop-Skalierung), T239 (Stahlbogen),
 T241 (Explosivpfeile). Entwurf: `design-archipel-motivation.md` „Vorgemerkt: ein Drache"
 (29.11.2026).
