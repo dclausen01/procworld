@@ -36,7 +36,7 @@ const COLORS := {
 const COUNTS := {
 	&"heimat": {"night": 1.0, "runner": 1.0, "wolf": 4, "giant": 2},
 	&"mischwald": {"night": 1.0, "runner": 1.0, "wolf": 4, "giant": 2},
-	&"nord": {"night": 0.5, "runner": 1.0, "wolf": 0, "giant": 2},
+	&"nord": {"night": 0.5, "runner": 1.0, "wolf": 0, "giant": 2, "frost": 2},   # T331: "frost" = Frostwolf-Rudel
 	&"tropen": {"night": 1.0, "runner": 0.5, "wolf": 0, "giant": 1, "crab": 4},   # T330: "crab" = Gruppen zu 2-3 am Strand
 	&"fels": {"night": 0.5, "runner": 2.0, "wolf": 2, "giant": 3},
 	&"moor": {"night": 1.5, "runner": 0.5, "wolf": 4, "giant": 1},

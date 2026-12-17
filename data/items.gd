@@ -39,7 +39,7 @@ static func all() -> Dictionary:
 		_r(&"wood", "Holz", "Ernte: Baeume"), _r(&"stone", "Stein", "Ernte: Felsen"), _r(&"fiber", "Faser", "Ernte: Gras"), _r(&"wax", "Wachs", "Bienenstock"),
 		_r(&"resin", "Harz", "Ernte: Baeume (Saison)"), _r(&"honey", "Honig", "Bienenstock"), _r(&"mushroom", "Pilz", "Ernte: Wald (Saison)"), _r(&"ice", "Eiskristall", "Ernte: Schnee"),
 		_r(&"bamboo", "Bambus", "Ernte: Tropen"), _r(&"frost_crystal", "Frostkristall", "Fund: Nordinsel, Fels ueber 80 m"), _r(&"peat", "Torf", "Fund: Moorinsel, Seeufer"), _r(&"obsidian", "Obsidian", "Fund: Vulkaninsel, Gipfelzone"), _r(&"shadow_tooth", "Schattenzahn", "Beute: Schattenwesen"), _r(&"wolf_pelt", "Wolfsfell", "Beute: Wolf"),
-		_r(&"stone_shard", "Steinsplitter", "Beute: Steinwesen"), _r(&"old_coin", "Alte Muenze", "Beute"), _r(&"rock_heart", "Felsenherz", "Beute: Felsenwesen"), _r(&"armor_plate", "Panzerplatte", "Beute: Krabbenpanzer"),
+		_r(&"stone_shard", "Steinsplitter", "Beute: Steinwesen"), _r(&"old_coin", "Alte Muenze", "Beute"), _r(&"rock_heart", "Felsenherz", "Beute: Felsenwesen"), _r(&"armor_plate", "Panzerplatte", "Beute: Krabbenpanzer"), _r(&"frost_pelt", "Frostfell", "Beute: Frostwolf"),
 		_r(&"leather", "Leder", "Rezept: Gerben"), _r(&"clay", "Lehm", "Rezept: Lehm anruehren"), _r(&"retted_flax", "Roestflachs", "Rezept: Flachs roesten"),
 		_r(&"sulfur", "Schwefel", "Ernte: Vulkan"), _r(&"coal", "Kohle", "Ernte/Fund"), _r(&"gunpowder", "Schiesspulver", "Rezept: Schiesspulver mischen"),
 		_r(&"seed", "Saatgut", "Ernte: Wildkorn"), _r(&"grain", "Korn", "Ernte: Wildkorn, Feld"), _r(&"flour", "Mehl", "Muehle"),

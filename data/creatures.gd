@@ -100,6 +100,26 @@ const ROWS := {
 		"beute": [[&"armor_plate", 1, 1, 1.0]],
 		"inseln": [&"tropen"], "verhalten": &"jagend", "panzer_vorn": true, "rudel": true,
 	},
+	&"frostwolf": {   # T331: Werte des Schattenwolfs (T153), aber auch tags wach; Ausweichen im Korridor (T437)
+		"name": "Frostwolf", "leben": 8, "groesse": 0.9, "farbe": Color(0.74, 0.78, 0.84), "ai": &"wolf",
+		"tempo": {"streifen_tag": 1.6, "streifen_nacht": 1.6, "jagd_tag": 5.0, "jagd_nacht": 5.0},
+		"sicht": {"tag": 15.0, "nacht": 22.0}, "revier": 60.0, "verlust": 35.0,
+		"ausweichen": 0.33, "ausweich_sicht": 22.0,
+		"angriff": {"art": &"biss", "schaden": 2, "reichweite": 2.2, "pause": 1.5},
+		"beute": [[&"frost_pelt", 1, 1, 1.0]],
+		"inseln": [&"nord"], "verhalten": &"jagend",
+		"rudel": true, "flucht": true, "sucht": true,
+	},
+	&"alpha": {   # T331: Leitwolf - groesser (x 1,25), heult beim Entdecken; faellt er, flieht das Rudel
+		"name": "Leitwolf", "leben": 12, "groesse": 1.125, "farbe": Color(0.60, 0.66, 0.76), "ai": &"wolf",
+		"tempo": {"streifen_tag": 1.6, "streifen_nacht": 1.6, "jagd_tag": 5.0, "jagd_nacht": 5.0},
+		"sicht": {"tag": 15.0, "nacht": 22.0}, "revier": 60.0, "verlust": 35.0,
+		"ausweichen": 0.33, "ausweich_sicht": 22.0,
+		"angriff": {"art": &"biss", "schaden": 2, "reichweite": 2.2, "pause": 1.5},
+		"beute": [[&"frost_pelt", 1, 1, 1.0]],
+		"inseln": [&"nord"], "verhalten": &"jagend",
+		"rudel": true, "flucht": true, "sucht": true,
+	},
 }
 
 ## Zeilen zur Laufzeit (Pruefungen, spaetere Arten per Datei): kind -> Zeile. Nur Tabellenzeilen, kein Code.
