@@ -271,14 +271,28 @@ func _give_yield(id: int, kind: StringName) -> void:
 const SULFUR_PM := 60
 const COAL_PM := 90
 const MINERAL_SALT := 0x5ca1ab1e
+const SULFUR_VOLCANO := 3     ## T320: auf der Vulkaninsel dreimal so viel Schwefel
+## T320: Ortsgebundenes waechst erst nach 2 Spieltagen nach (Spieltag = 60 min Spielzeit).
+const ISLAND_RESPAWN_S := 2.0 * 3600.0
+
+func _island() -> StringName:
+	if vegetation == null or vegetation.terrain == null or vegetation.terrain.config == null:
+		return &"heimat"
+	return vegetation.terrain.config.island_type
+
+func respawn_of(id: int) -> float:
+	if kinds[id] == &"wood" and vegetation != null and vegetation.species_mode() and vegetation.species_of(indices[id]) == TreeSpecies.BAMBUS:
+		return ISLAND_RESPAWN_S
+	return RESPAWN_S
 
 func mineral_for(id: int) -> StringName:
 	if kinds[id] != &"stone":
 		return &""
 	var r := key_roll(keys[id] ^ MINERAL_SALT) % 1000
-	if r < SULFUR_PM:
+	var sulfur := SULFUR_PM * (SULFUR_VOLCANO if _island() == &"vulkan" else 1)   # T320
+	if r < sulfur:
 		return &"sulfur"
-	if r < SULFUR_PM + COAL_PM:
+	if r < sulfur + COAL_PM:
 		return &"coal"
 	return &""
 
@@ -297,7 +311,7 @@ func harvest_id(id: int) -> int:
 		inventory_full.emit(kind)   # T69: Limit erreicht, der Knoten bleibt stehen
 		return -1
 	_give_yield(id, kind)
-	regrow_at[id] = clock + RESPAWN_S
+	regrow_at[id] = clock + respawn_of(id)
 	_pending.append(id)
 	vegetation.set_node_active(kind, indices[id], false)
 	_give_bonus(id)
@@ -313,7 +327,7 @@ func harvest(p: Vector3) -> int:
 		inventory_full.emit(kind)
 		return -1
 	_give_yield(id, kind)
-	regrow_at[id] = clock + RESPAWN_S
+	regrow_at[id] = clock + respawn_of(id)
 	_pending.append(id)
 	vegetation.set_node_active(kind, indices[id], false)
 	_give_bonus(id)

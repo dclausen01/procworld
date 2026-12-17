@@ -77,6 +77,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"day": tod.day,   # T46: ganze Spieltage (Wettermodell); optional, alte Spielstaende laden mit 0
 		"snow_cover": weather.snow_cover if weather != null else 0.0,
 		"inventory": items,
+		"materials": inv.known().keys().map(func(k): return str(k)),   # T320: Merkliste (aeltere Staende ohne Feld: was im Gepaeck liegt)
 		"map": map.to_text() if map != null else "",   # T71: aufgedeckte Kartenzellen (Base64); aeltere Spielstaende ohne Feld: nichts aufgedeckt
 		"carried_boat": boats.carried if boats != null else -1,   # T105: getragenes Boot (uid, -1 = keins; aeltere Spielstaende ohne Feld: keins)
 		"boats": boats.to_array() if boats != null else [],   # T74: Boote (uid, Position, Blick); aeltere Spielstaende ohne Feld: keine
@@ -90,6 +91,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"funde": pois.funde_ids() if pois != null else [],
 		"quest": quest.to_dict() if quest != null else {},
 		"ponies": ponies.to_dict() if ponies != null and not ponies.hub_mode else {},   # T130: Zutraulichkeit je Pony; im Hub-Betrieb gehoeren die Herden dem Hub-Stand
+		"boat_rafts": boats.rafts.keys() if boats != null else [],   # T320: auch das getragene Floss
 		"boat_sails": boats.sails.keys() if boats != null else [],   # T174 Etappe 3: Boote mit Segel (auch das getragene)
 		"segment": [0, 0],
 		"segments": {"0_0": {"seed": config.world_seed, "heimat": true}},
@@ -330,6 +332,10 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 	inv.items.clear()
 	for k in d["inventory"]:
 		inv.items[StringName(k)] = int(d["inventory"][k])
+	inv.seen.clear()   # T320
+	for m in d.get("materials", []):
+		inv.seen[StringName(m)] = true
+	inv.known()
 	inv.adopt_stock()   # T91: Altbestand ueber dem Limit bleibt Kapazitaet
 	if hand != null:
 		hand.owned.clear()
@@ -352,6 +358,9 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 		map.restore(str(d.get("map", "")))
 	if boats != null:
 		boats.restore(d.get("boats", []), int(d.get("carried_boat", -1)))
+		var cr := int(d.get("carried_boat", -1))
+		if cr >= 0 and (d.get("boat_rafts", []) as Array).any(func(u): return int(u) == cr):
+			boats.rafts[cr] = true   # T320
 		var cb := int(d.get("carried_boat", -1))
 		if cb >= 0 and (d.get("boat_sails", []) as Array).any(func(u): return int(u) == cb):
 			boats.sails[cb] = true   # T174 Etappe 3: Segel des getragenen Boots (abgesetzte tragen "sail" in ihrem Eintrag)

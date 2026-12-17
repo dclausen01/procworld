@@ -11,7 +11,7 @@ const MARGIN := 0.25                 ## Kisten gelten um eine halbe Zelle dicker
 const MAX_CELLS := 3200              ## 800 m2: groesser ist kein Gehege mehr
 const BLOCK_LO := 0.3
 const BLOCK_HI := 0.9
-const BLOCKERS: Array[StringName] = [&"fence", &"wall", &"stonewall", &"timberwall", &"towerwall", &"slantwall"]
+const BLOCKERS: Array[StringName] = [&"fence", &"bamboofence", &"wall", &"stonewall", &"timberwall", &"towerwall", &"slantwall"]
 const NEIGHBOURS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 static var _sig := ""

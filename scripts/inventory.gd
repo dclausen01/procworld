@@ -13,6 +13,15 @@ var base_cap := -1
 var cap_bonus := 0
 ## T412: Werkzeuge (Items.Kat.WERKZEUG) liegen nie im Inventar: add() reicht sie an den Handplatz weiter (HandTool.grant, von der Welt gesetzt). Ohne Senke bleibt es beim alten Weg.
 var tool_sink: Callable = Callable()
+## T320: Merkliste: jedes Material, das je im Gepaeck war (schaltet Rezepte der Art `material` frei, bleibt auch nach dem Verbauen).
+var seen := {}
+
+## T320: Merkliste samt dem, was gerade im Gepaeck liegt (Zugaenge ohne add(), z. B. Tausch oder alter Spielstand).
+func known() -> Dictionary:
+	for m in items:
+		if int(items[m]) > 0:
+			seen[m] = true
+	return seen
 
 ## T91: Bestand aus Spielstaenden vor dem Limit (z. B. Holz 93) -> je Material mindestens dieser Bestand als Kapazitaet.
 var legacy_cap := {}
@@ -46,6 +55,8 @@ func add(material: StringName, amount: int) -> int:
 	if capacity() >= 0 and material in CAPPED:
 		n = clampi(capacity_for(material) - count(material), 0, n)
 	items[material] = count(material) + n
+	if n > 0:
+		seen[material] = true
 	return n
 
 func is_empty() -> bool:

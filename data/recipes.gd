@@ -632,6 +632,33 @@ const ALL := [
 			{"c": Vector3(0, 0.04, 0), "s": Vector3(1.1, 0.08, 0.4), "color": Color(0.40, 0.27, 0.14)},
 		],
 	},
+	{
+		# T320: Bambusboden (Freischaltung: einmal Bambus im Gepaeck). Masse wie der Holzboden.
+		"id": &"bamboofloor", "cat": &"bauen", "name": "Bambusboden", "place": &"floor", "shape": &"box", "stack": true,
+		"cost": {&"bamboo": 4}, "unlock": {"art": &"material", "id": &"bamboo"}, "color": Color(0.72, 0.70, 0.34),
+		"boxes": [{"c": Vector3(0, 0.125, 0), "s": Vector3(4, 0.25, 4)}],
+	},
+	{
+		# T320: Bambuszaun: Masse wie der Zaun (haelt Tiere im Gehege), senkrechte Halme.
+		"id": &"bamboofence", "cat": &"bauen", "name": "Bambuszaun", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"bamboo": 1}, "unlock": {"art": &"material", "id": &"bamboo"}, "color": Color(0.68, 0.72, 0.30),
+		"boxes": [
+			{"c": Vector3(-0.9, 0.55, 0), "s": Vector3(0.1, 1.1, 0.1)},
+			{"c": Vector3(-0.54, 0.5, 0), "s": Vector3(0.07, 1.0, 0.07)},
+			{"c": Vector3(-0.18, 0.55, 0), "s": Vector3(0.07, 1.1, 0.07)},
+			{"c": Vector3(0.18, 0.5, 0), "s": Vector3(0.07, 1.0, 0.07)},
+			{"c": Vector3(0.54, 0.55, 0), "s": Vector3(0.07, 1.1, 0.07)},
+			{"c": Vector3(0.9, 0.55, 0), "s": Vector3(0.1, 1.1, 0.1)},
+			{"c": Vector3(0, 0.4, 0), "s": Vector3(1.9, 0.08, 0.11), "color": Color(0.55, 0.52, 0.22)},
+			{"c": Vector3(0, 0.85, 0), "s": Vector3(1.9, 0.08, 0.11), "color": Color(0.55, 0.52, 0.22)},
+		],
+	},
+	{
+		# T320: Floss aus Bambus (Fahrzeug wie das Boot: am Wasser absetzen), langsamer, ohne Segel.
+		"id": &"raft", "cat": &"sonstiges", "name": "Floss", "place": &"free", "shape": &"box", "stack": false, "vehicle": true, "support": &"water_edge",
+		"cost": {&"bamboo": 10, &"fiber": 4}, "unlock": {"art": &"material", "id": &"bamboo"}, "color": Color(0.68, 0.66, 0.30),
+		"boxes": [{"c": Vector3(0, 0.14, 0), "s": Vector3(1.8, 0.22, 2.6)}],
+	},
 ]
 
 ## Zusätzliche Rezepte zur Laufzeit (Tech-Tree, Mods, Tests): kommen in dieselbe

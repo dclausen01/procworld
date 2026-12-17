@@ -16,6 +16,7 @@ const BAKE_S := 30.0
 const SMELT_S := 45.0
 const SMELT_CAP := 5
 const SMELT_ORE := 3
+const PEAT_HEAT := 2   ## T320: ein Torf heizt so viel wie 2 Holz (= 2 Barren); der Rest bleibt als "heat" im Ofen
 const WIND_MIN := 0.45
 const FIRE_R := 3.0
 const REACH := 2.8
@@ -217,12 +218,26 @@ func use(uid: int) -> String:
 		parts.append("+%d %s" % [out, GameUi.MAT_NAMES[thing]])
 	if kind == &"smelt":
 		var room := SMELT_CAP - int(pc.get("in", 0)) - int(pc.get("out", 0))
-		var sb := mini(mini(inventory.count(&"iron_ore") / SMELT_ORE, inventory.count(&"wood")), maxi(room, 0))
+		var heat := int(pc.get("heat", 0))
+		var sb := mini(mini(inventory.count(&"iron_ore") / SMELT_ORE, heat + PEAT_HEAT * inventory.count(&"peat") + inventory.count(&"wood")), maxi(room, 0))
 		if sb > 0:
+			# T320: erst die Restwaerme, dann Torf, dann Holz
+			var from_heat := mini(sb, heat)
+			var peat := mini(ceili(float(sb - from_heat) / PEAT_HEAT), inventory.count(&"peat"))
+			var from_peat := mini(sb - from_heat, PEAT_HEAT * peat)
+			var wood := sb - from_heat - from_peat
+			pc["heat"] = heat - from_heat + PEAT_HEAT * peat - from_peat
+			pc["wood_in"] = mini(int(pc.get("wood_in", pc.get("in", 0))), int(pc.get("in", 0))) + wood
 			inventory.items[&"iron_ore"] = inventory.count(&"iron_ore") - SMELT_ORE * sb
-			inventory.items[&"wood"] = inventory.count(&"wood") - sb
+			inventory.items[&"wood"] = inventory.count(&"wood") - wood
+			inventory.items[&"peat"] = inventory.count(&"peat") - peat
 			pc["in"] = int(pc.get("in", 0)) + sb
-			parts.append("eingelegt: Eisenerz %d, Holz %d" % [SMELT_ORE * sb, sb])
+			var fuel: Array[String] = []
+			if peat > 0:
+				fuel.append("Torf %d" % peat)
+			if wood > 0 or fuel.is_empty():
+				fuel.append("Holz %d" % wood)
+			parts.append("eingelegt: Eisenerz %d, %s" % [SMELT_ORE * sb, ", ".join(fuel)])
 		elif room <= 0:
 			parts.append("Der Ofen ist voll (hoechstens %d)" % SMELT_CAP)
 	elif kind == &"oven":
@@ -244,7 +259,7 @@ func use(uid: int) -> String:
 		if int(pc.get("in", 0)) > 0:
 			return _say(hint(pc))
 		if kind == &"smelt":
-			return _say("Der Schmelzofen braucht 3 Eisenerz und 1 Holz")
+			return _say("Der Schmelzofen braucht 3 Eisenerz und 1 Holz (oder Torf)")
 		return _say("Der Backofen braucht Mehl 2 und Wasser 1" if kind == &"oven" else "Die Muehle braucht Korn")
 	return _say(", ".join(parts))
 
@@ -271,7 +286,9 @@ func on_taken(pc: Dictionary) -> void:
 	var waiting := int(pc.get("in", 0))
 	if kind == &"smelt":
 		inventory.add(&"iron_ore", SMELT_ORE * waiting)
-		inventory.add(&"wood", waiting)
+		var wood := mini(waiting, int(pc.get("wood_in", waiting)))   # T320: was mit Torf geheizt war, kommt als Torf zurueck
+		inventory.add(&"wood", wood)
+		inventory.add(&"peat", (waiting - wood + int(pc.get("heat", 0))) / PEAT_HEAT)
 		inventory.add(&"barren", int(pc.get("out", 0)))
 	elif kind == &"oven":
 		inventory.add(&"flour", 2 * waiting)

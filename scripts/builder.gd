@@ -1016,7 +1016,7 @@ func unlock_ctx(aim: Vector3 = Vector3.ZERO) -> Dictionary:
 	var ppos := aim
 	if player != null:
 		ppos = player.global_position if player.is_inside_tree() else player.position
-	return {"pos": ppos, "pieces": pieces, "funde": funde, "wissen": knowledge.level() if knowledge != null else 0}
+	return {"pos": ppos, "pieces": pieces, "funde": funde, "wissen": knowledge.level() if knowledge != null else 0, "materials": inventory.known() if inventory != null else {}}
 
 ## Vorhandenes Modul, das `r` ersetzen soll (Art aus `replaces`), unter dem Zielpunkt.
 func _find_replaceable(r: Dictionary, aim: Vector3) -> Dictionary:

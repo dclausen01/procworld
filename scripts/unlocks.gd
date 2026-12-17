@@ -6,6 +6,7 @@ extends RefCounted
 ##   {"art": &"werkbank"}                    frei, solange eine Werkbank im Umkreis WORKBENCH_R steht
 ##   {"art": &"fundstueck", "id": ...}       T36: frei, wenn ctx["funde"] die ID enthaelt (dauerhaft, ortsunabhaengig); ohne `funde` im Kontext gesperrt
 ##   {"art": &"wissen", "stufe": n}          T382: frei ab Erkenntnisstufe n (ctx["wissen"]; ohne Angabe 0)
+##   {"art": &"material", "id": ...}         T320: frei, sobald ctx["materials"] die ID enthaelt (einmal im Gepaeck gehabt, dauerhaft)
 ##   {"art": &"trophaee"}                    T166: immer frei (es kostet nur Beute); eigene Gruppe "Trophaeen" im Baumodus
 ##   alles andere / unbekannte Art           gesperrt (Grund = die Bedingung als Text)
 ## Kontext: {"pos": Vector3 (Bezugspunkt, i. d. R. der Spieler), "pieces": Array (Builder.pieces), "funde": Dictionary (optional)}
@@ -28,6 +29,11 @@ static func check(r: Dictionary, ctx: Dictionary) -> Dictionary:
 			if workbench_near(ctx):
 				return {"ok": true, "reason": ""}
 			return {"ok": false, "reason": "Werkbank noetig"}
+		&"material":
+			var mid := StringName(u.get("id", &""))
+			if (ctx.get("materials", {}) as Dictionary).has(mid):
+				return {"ok": true, "reason": ""}
+			return {"ok": false, "reason": "Material fehlt: %s" % GameUi.MAT_NAMES.get(mid, str(mid))}
 		&"wissen":
 			var need := int(u.get("stufe", 1))
 			if int(ctx.get("wissen", 0)) >= need:
@@ -54,7 +60,7 @@ static func stage(r: Dictionary) -> int:
 	if (u as Dictionary).is_empty():
 		return 0
 	match StringName(u.get("art", &"")):
-		&"start":
+		&"start", &"material":   # T320: ohne Werkbank baubar, keine eigene Spalte (Untergruppen Bauen/Sonstiges)
 			return 0
 		&"werkbank":
 			return 1
