@@ -27,15 +27,15 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 4 | T335 | **Drache: Boss der Vulkaninsel** — im Krater, wie im Ticket (750 Leben, Stahlbogen 150 ± 5 Treffer, Feuerschild, Drachenschuppe ×5) | nach T239 + T241 |
 | 5 | T466 | Pruefung glider_flight_check ueber Spielzeit statt Wanduhr (lastabhaengig rot) | Pruefung, kein Release |
 | 6 | T325 | Veredelungen (Obsidian, Glutklinge, Federn, Echsenhaut, Frostsehne, Panzerplatte, Feuerschild) | Etappe Beute, braucht T330–T335 |
-| 6 | T321 | Kräuter aus Blumen, je Jahreszeit und Insel | aus dem Plan |
-| 7 | T322 | Inselquests mit Belohnung | aus dem Plan |
-| 8 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
-| 9 | T366 | Klettern über 45° | aus dem Plan |
-| 10 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
-| 11 | T368 | Nachtlager am Feuer | aus dem Plan |
-| 12 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
-| 13 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
-| 14 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
+| 7 | T321 | Kräuter aus Blumen, je Jahreszeit und Insel | aus dem Plan |
+| 8 | T322 | Inselquests mit Belohnung | aus dem Plan |
+| 9 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
+| 10 | T366 | Klettern über 45° | aus dem Plan |
+| 11 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
+| 12 | T368 | Nachtlager am Feuer | aus dem Plan |
+| 13 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
+| 14 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
+| 15 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
