@@ -11,7 +11,7 @@ const MARGIN := 0.25                 ## Kisten gelten um eine halbe Zelle dicker
 const MAX_CELLS := 3200              ## 800 m2: groesser ist kein Gehege mehr
 const BLOCK_LO := 0.3
 const BLOCK_HI := 0.9
-const BLOCKERS: Array[StringName] = [&"fence", &"bamboofence", &"wall", &"stonewall", &"timberwall", &"towerwall", &"slantwall"]
+const BLOCKERS: Array[StringName] = [&"fence", &"bamboofence", &"gate", &"wall", &"stonewall", &"timberwall", &"towerwall", &"slantwall"]
 const NEIGHBOURS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 static var _sig := ""
@@ -29,7 +29,7 @@ static func _signature(b: Builder) -> String:
 	for p: Dictionary in b.pieces:
 		if BLOCKERS.has(StringName(p["id"])):
 			n += 1
-			h = (h * 31 + int(p["uid"]) * 7 + int((p["pos"] as Vector3).x * 4.0) * 3 + int((p["pos"] as Vector3).z * 4.0)) & 0x3FFFFFFF
+			h = (h * 31 + int(p["uid"]) * 7 + (5 if p.get("open", false) else 0) + int((p["pos"] as Vector3).x * 4.0) * 3 + int((p["pos"] as Vector3).z * 4.0)) & 0x3FFFFFFF
 	return "%d:%d" % [n, h]
 
 ## Gesperrte Zellen aus den Bauteilen (zwischengespeichert, solange sich die Sperrteile nicht aendern).
@@ -47,7 +47,11 @@ static func blocked(b: Builder) -> Dictionary:
 			continue
 		var basis := Basis(Vector3.UP, int(p["rot"]) * PI * 0.5)
 		var pos: Vector3 = p["pos"]
-		for bx: Dictionary in r.get("boxes", []):
+		# T458: geschlossener Gatterfluegel sperrt wie ein Zaunstueck, offen nur noch die Pfosten
+		var boxes: Array = (r.get("boxes", []) as Array).duplicate()
+		if Recipes.has_leaf(r) and not p.get("open", false):
+			boxes.append(r["leaf"]["closed"])
+		for bx: Dictionary in boxes:
 			var c: Vector3 = bx["c"]
 			var s: Vector3 = bx["s"]
 			if c.y + s.y * 0.5 < BLOCK_LO or c.y - s.y * 0.5 > BLOCK_HI:

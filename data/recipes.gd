@@ -621,6 +621,32 @@ const ALL := [
 		],
 	},
 	{
+		# T458: Gatter: Pfosten wie beim Zaun, dazwischen ein Fluegel (E schaltet wie eine Tuer). Geschlossen zaehlt er im Gehege als Zaun, offen hat er keine Kollision.
+		# Frei wie der Zaun setzbar (Luecke); auf ein Zaunstueck gezielt ersetzt es dieses (`replaces_optional`, der Zaun wird erstattet).
+		"id": &"gate", "cat": &"bauen", "name": "Gatter", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"wood": 2, &"barren": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.55, 0.38, 0.20), "replaces_optional": [&"fence", &"bamboofence"],
+		"boxes": [
+			{"c": Vector3(-0.9, 0.55, 0), "s": Vector3(0.14, 1.1, 0.14)},
+			{"c": Vector3(0.9, 0.55, 0), "s": Vector3(0.14, 1.1, 0.14)},
+		],
+		"leaf": {
+			"label": "Gatter", "aim_y": 0.6, "aim_box": {"c": Vector3(0, 0.6, 0), "s": Vector3(2.0, 1.2, 0.5)}, "open_free": true,
+			"hinge": Vector3(-0.83, 0, 0), "angle": -PI * 0.5, "color": Color(0.62, 0.44, 0.24),
+			"closed": {"c": Vector3(0, 0.6, 0), "s": Vector3(1.66, 0.9, 0.08)},
+			"open": {"c": Vector3(-0.83, 0.6, 0.83), "s": Vector3(0.08, 0.9, 1.66)},
+			"parts": [
+				{"c": Vector3(0, 0.4, 0), "s": Vector3(1.66, 0.1, 0.06)},
+				{"c": Vector3(0, 0.9, 0), "s": Vector3(1.66, 0.1, 0.06)},
+				{"c": Vector3(-0.78, 0.62, 0), "s": Vector3(0.08, 0.86, 0.07)},
+				{"c": Vector3(-0.26, 0.62, 0), "s": Vector3(0.08, 0.86, 0.07)},
+				{"c": Vector3(0.26, 0.62, 0), "s": Vector3(0.08, 0.86, 0.07)},
+				{"c": Vector3(0.78, 0.62, 0), "s": Vector3(0.08, 0.86, 0.07)},
+				{"c": Vector3(-0.62, 0.4, 0.04), "s": Vector3(0.4, 0.05, 0.02), "color": Color(0.20, 0.20, 0.22)},
+				{"c": Vector3(-0.62, 0.9, 0.04), "s": Vector3(0.4, 0.05, 0.02), "color": Color(0.20, 0.20, 0.22)},
+			],
+		},
+	},
+	{
 		# T419: Futtertrog: Holzkasten mit Mulde. E mit Korn fuellt ihn (hoechstens LivestockTable.TROUGH_CAP); die Tiere im Gehege fressen daraus.
 		"id": &"trough", "cat": &"landwirtschaft", "name": "Trog", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 2}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.34, 0.18),
