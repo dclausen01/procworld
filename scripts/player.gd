@@ -207,6 +207,11 @@ var glide_speed := GLIDE_SPEED
 var glide_sink_factor := 1.0     ## 1 / Gleitzahlfaktor (Windstein: 1/1,5)
 var glide_wind := Vector2.ZERO   ## Abdrift (m/s, Welt x/z), vom Wetter gesetzt
 var glide_sink := 0.0            ## aktuelle Sinkrate (m/s), zur Anzeige
+var glide_hit_t := 0.0           ## T333: vom Adler getroffen - so lange noch doppelte Sinkrate
+
+func glide_hit(secs: float) -> void:
+	if gliding:
+		glide_hit_t = secs
 ## T207/T217: im Flug steuert die Maus OHNE Taste: GLIDE_MOUSE_FULL px/s seitlich = volle Drehrate wie A/D (Kurvenradius bleibt),
 ## (T225: senkrecht neigt die Maus nur den Blick, Tempo nur noch W/S). Rechte Maustaste halten = nur schauen (glide_look, Flug unveraendert); ohne sie folgt
 ## der Blick der Flugrichtung. (T207 verlangte eine gedrueckte Taste zum Steuern - im Spiel steuerte die Maus deshalb nicht, Dennis 29.11.)
@@ -228,6 +233,7 @@ var glide_grace := 0.0           ## T212: verbleibende Startphase (s): keine Lan
 ## grace: Startphase ohne Landung (T212, nur der Start vom liegenden Drachen); Fluege aus der Hoehe (Pruefungen) starten ohne.
 func start_glide(grace := 0.0) -> void:
 	gliding = true
+	glide_hit_t = 0.0
 	glide_grace = grace
 	glide_heading = yaw
 	glide_speed = GLIDE_SPEED
@@ -248,7 +254,8 @@ func _step_glide(delta: float, move: Vector2) -> void:
 	rotation.y = yaw   # auch beim Umschauen: die Maus dreht yaw, gezeigt wird es hier
 	var fwd := Vector2(-sin(glide_heading), -cos(glide_heading))
 	var step := fwd * glide_speed * delta + glide_wind * delta
-	glide_sink = glide_sink_rate(glide_speed) * glide_sink_factor
+	glide_sink = glide_sink_rate(glide_speed) * glide_sink_factor * (2.0 if glide_hit_t > 0.0 else 1.0)
+	glide_hit_t = maxf(glide_hit_t - delta, 0.0)   # T333
 	position.x += step.x
 	position.z += step.y
 	position.y -= glide_sink * delta

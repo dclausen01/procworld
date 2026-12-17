@@ -129,6 +129,15 @@ const ROWS := {
 		"beute": [[&"lizard_skin", 1, 1, 1.0]],
 		"inseln": [&"moor", &"tropen"], "verhalten": &"jagend", "lauern": true, "wasser": true,
 	},
+	&"eagle": {   # T333: Klippenadler - kreist ueber den Klippen der Felsinsel (eigener Ablauf)
+		"name": "Klippenadler", "leben": 6, "groesse": 0.4, "farbe": Color(0.34, 0.24, 0.14), "ai": &"eagle",
+		"tempo": {"streifen_tag": 9.0, "streifen_nacht": 9.0, "jagd_tag": 9.0, "jagd_nacht": 9.0, "sturz": 22.0},
+		"sicht": {"tag": 30.0, "nacht": 30.0}, "revier": 40.0, "verlust": 45.0,
+		"ausweichen": 0.25, "ausweich_sicht": 45.0,
+		"angriff": {"art": &"sturz", "schaden": 2, "reichweite": 1.5, "pause": 8.0},
+		"beute": [[&"feather", 1, 1, 1.0]],
+		"inseln": [&"fels"], "verhalten": &"jagend", "fliegt": true,
+	},
 }
 
 ## Zeilen zur Laufzeit (Pruefungen, spaetere Arten per Datei): kind -> Zeile. Nur Tabellenzeilen, kein Code.

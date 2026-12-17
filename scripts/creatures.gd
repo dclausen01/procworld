@@ -138,6 +138,7 @@ const PACK_FLEE_S := 10.0
 const ALPHA_SCALE := 1.25
 const HOWL_MSG := "Ein Leitwolf heult - das Rudel kommt!"
 signal howled(i: int)
+signal screeched(i: int)             ## T333: Adler setzt zum Sturz an (Meldung)
 ## T332: Sumpfechse (gleiche Zahlen wie procworld-server/creature_sim.py). "Ufer" ist der Rand zum Wasser; die Uferkarte (SHORE_N x SHORE_N Zellen a 1 m um die
 ## Heimat, je Zelle der Abstand zum Wasser in halben Metern als Zeichen ab "0", im Wasser 0) geht an den Hub, damit beide dieselbe Regel rechnen.
 const LZ_SPEED := 1.0
@@ -156,6 +157,23 @@ const LZ_DEPTH_LO := 0.4
 const LZ_DEPTH_HI := 1.5
 const SHORE_N := 41
 const SHORE_PAD := 8
+## T333: Klippenadler (gleiche Zahlen wie procworld-server/creature_sim.py). "alt" ist die Hoehe ueber dem Grund. Kreist EA_ORBIT m um seine Klippe in
+## EA_MID +- EA_SWING m; Sturz auf Spieler im Umkreis EA_SIGHT: EA_WARN_S Schrei (Fluegel angelegt), Sturz mit EA_DIVE m/s, danach EA_GROUND_S am Boden.
+const EA_SPEED := 9.0
+const EA_DIVE := 22.0             ## schneller als der Drachen (hoechstens 15 m/s)
+const EA_ORBIT := 12.0
+const EA_MID := 32.0
+const EA_SWING := 4.0
+const EA_FLAT := 4.0              ## Gelaende unter der Kreisbahn schwankt hoechstens so viel (dann bleibt er 25-40 m ueber Grund)
+const EA_LOW := 25.0
+const EA_SIGHT := 30.0
+const EA_ABORT := 45.0
+const EA_WARN_S := 1.0
+const EA_GROUND_S := 1.5
+const EA_CD := 8.0
+const EA_HIT := 1.5               ## so nah (3D) zaehlt der Sturz
+const EA_GLIDE_S := 3.0           ## getroffener Gleitflieger: Sinkrate x2 so lange
+const SCREECH_MSG := "Ein Klippenadler schreit - Sturzflug!"
 ## T330: Krabbenpanzer (gleiche Zahlen wie procworld-server/creature_sim.py). Treffer aus dem vorderen Kegel (halber Winkel CRAB_ARMOR_DEG) machen nichts,
 ## von hinten (ebenso breiter Kegel) das Doppelte. Der Koerper dreht sich in jedem Zustand hoechstens CRAB_TURN; die Zange greift nur nach vorn (CRAB_GRIP_DEG).
 const CRAB_TURN := PI / 2.0
@@ -205,8 +223,8 @@ const GI_SCALE := 2.4
 const GI_COUNT := 2
 ## T161: Ausweichen vor Pfeilen je Art (Chance je Pfeil, ein Seitwaertsschritt DODGE_STEP m). Nur, wer den Schuetzen sieht (wach, nicht verborgen, nicht
 ## benommen, Steinlaeufer nicht in der Erholung, Schuetze in Sichtweite DODGE_SEE oder schon in Verfolgung). Der Riese weicht nicht aus, er wirft.
-const ARROW_DODGE := {&"": CreatureTable.ROWS[&""]["ausweichen"], &"runner": CreatureTable.ROWS[&"runner"]["ausweichen"], &"guard": CreatureTable.ROWS[&"guard"]["ausweichen"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweichen"], &"giant": CreatureTable.ROWS[&"giant"]["ausweichen"], &"crab": CreatureTable.ROWS[&"crab"]["ausweichen"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweichen"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweichen"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweichen"]}
-const DODGE_SEE := {&"": CreatureTable.ROWS[&""]["ausweich_sicht"], &"runner": CreatureTable.ROWS[&"runner"]["ausweich_sicht"], &"guard": CreatureTable.ROWS[&"guard"]["ausweich_sicht"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweich_sicht"], &"giant": CreatureTable.ROWS[&"giant"]["ausweich_sicht"], &"crab": CreatureTable.ROWS[&"crab"]["ausweich_sicht"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweich_sicht"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweich_sicht"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweich_sicht"]}
+const ARROW_DODGE := {&"": CreatureTable.ROWS[&""]["ausweichen"], &"runner": CreatureTable.ROWS[&"runner"]["ausweichen"], &"guard": CreatureTable.ROWS[&"guard"]["ausweichen"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweichen"], &"giant": CreatureTable.ROWS[&"giant"]["ausweichen"], &"crab": CreatureTable.ROWS[&"crab"]["ausweichen"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweichen"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweichen"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweichen"], &"eagle": CreatureTable.ROWS[&"eagle"]["ausweichen"]}
+const DODGE_SEE := {&"": CreatureTable.ROWS[&""]["ausweich_sicht"], &"runner": CreatureTable.ROWS[&"runner"]["ausweich_sicht"], &"guard": CreatureTable.ROWS[&"guard"]["ausweich_sicht"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweich_sicht"], &"giant": CreatureTable.ROWS[&"giant"]["ausweich_sicht"], &"crab": CreatureTable.ROWS[&"crab"]["ausweich_sicht"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweich_sicht"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweich_sicht"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweich_sicht"], &"eagle": CreatureTable.ROWS[&"eagle"]["ausweich_sicht"]}
 const DODGE_STEP := 0.8
 ## T161: Felswurf des Riesen: aus mehr als TH_MIN m getroffen (bis TH_MAX) -> Ring (TH_R) am Ort des Schuetzen, TH_WARN_S Vorwarnung bis zum Einschlag,
 ## TH_DAMAGE Herzen (8 Viertel) auf alle naeher als TH_R. Der Fels fliegt die letzten TH_FLY_S * Abstand / TH_MAX Sekunden. Hoechstens ein Wurf je TH_CD s.
@@ -224,8 +242,8 @@ const FX_MIN := 0.08
 const FX_MAX := 0.16
 const FX_S := 0.8
 const FX_SHADOW_S := 1.5
-const BODY_COLOR := {&"": CreatureTable.ROWS[&""]["farbe"], &"runner": CreatureTable.ROWS[&"runner"]["farbe"], &"guard": CreatureTable.ROWS[&"guard"]["farbe"], &"wolf": CreatureTable.ROWS[&"wolf"]["farbe"], &"giant": CreatureTable.ROWS[&"giant"]["farbe"], &"crab": CreatureTable.ROWS[&"crab"]["farbe"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["farbe"], &"alpha": CreatureTable.ROWS[&"alpha"]["farbe"], &"lizard": CreatureTable.ROWS[&"lizard"]["farbe"]}
-const BODY_H := {&"": CreatureTable.ROWS[&""]["groesse"], &"runner": CreatureTable.ROWS[&"runner"]["groesse"], &"guard": CreatureTable.ROWS[&"guard"]["groesse"], &"wolf": CreatureTable.ROWS[&"wolf"]["groesse"], &"giant": CreatureTable.ROWS[&"giant"]["groesse"], &"crab": CreatureTable.ROWS[&"crab"]["groesse"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["groesse"], &"alpha": CreatureTable.ROWS[&"alpha"]["groesse"], &"lizard": CreatureTable.ROWS[&"lizard"]["groesse"]}
+const BODY_COLOR := {&"": CreatureTable.ROWS[&""]["farbe"], &"runner": CreatureTable.ROWS[&"runner"]["farbe"], &"guard": CreatureTable.ROWS[&"guard"]["farbe"], &"wolf": CreatureTable.ROWS[&"wolf"]["farbe"], &"giant": CreatureTable.ROWS[&"giant"]["farbe"], &"crab": CreatureTable.ROWS[&"crab"]["farbe"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["farbe"], &"alpha": CreatureTable.ROWS[&"alpha"]["farbe"], &"lizard": CreatureTable.ROWS[&"lizard"]["farbe"], &"eagle": CreatureTable.ROWS[&"eagle"]["farbe"]}
+const BODY_H := {&"": CreatureTable.ROWS[&""]["groesse"], &"runner": CreatureTable.ROWS[&"runner"]["groesse"], &"guard": CreatureTable.ROWS[&"guard"]["groesse"], &"wolf": CreatureTable.ROWS[&"wolf"]["groesse"], &"giant": CreatureTable.ROWS[&"giant"]["groesse"], &"crab": CreatureTable.ROWS[&"crab"]["groesse"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["groesse"], &"alpha": CreatureTable.ROWS[&"alpha"]["groesse"], &"lizard": CreatureTable.ROWS[&"lizard"]["groesse"], &"eagle": CreatureTable.ROWS[&"eagle"]["groesse"]}
 ## T166: Raeucherwerk haelt Nachtkreaturen (nur Art "") INCENSE_S s lang in INCENSE_R m fern - wie Licht: sie weichen aus und greifen dort niemanden an.
 const INCENSE_R := 12.0
 const INCENSE_S := 60.0
@@ -360,12 +378,15 @@ static func is_night_wolf(cr: Dictionary) -> bool:
 static func is_lizard(cr: Dictionary) -> bool:
 	return cr.get("kind", &"") == &"lizard"
 
+static func is_eagle(cr: Dictionary) -> bool:
+	return cr.get("kind", &"") == &"eagle"
+
 static func is_frost(cr: Dictionary) -> bool:
 	return cr.get("kind", &"") in FROST_KINDS
 
 ## T330/T331: Arten mit eigenem Vorkommen - sie zaehlen nicht zum Bestand, aus dem die Zusaetze (T358) entstehen.
 static func is_own_spawn(cr: Dictionary) -> bool:
-	return is_crab(cr) or is_frost(cr) or is_lizard(cr)
+	return is_crab(cr) or is_frost(cr) or is_lizard(cr) or is_eagle(cr)
 
 ## T313/T331: Gruppenschluessel - der Leitwolf gehoert zur Gruppe seiner Woelfe.
 static func pack_kind(cr: Dictionary) -> StringName:
@@ -923,6 +944,156 @@ func _lizard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 			cr["yaw"] = back.angle()
 			_lizard_walk(cr, back.angle(), minf(_lizard_speed(cr) * dt, back.length()))
 
+## T333: Spieler unter einem Dach oder in einem Haus (Modul senkrecht ueber dem Kopf) - kein Sturz.
+func player_roofed(ppos: Vector3) -> bool:
+	if builder == null or not is_finite(ppos.x):
+		return false
+	var hit_up: Dictionary = builder.raycast(ppos + Vector3(0, 1.7, 0), Vector3.UP)
+	return not hit_up.is_empty() and int(hit_up.get("uid", -1)) >= 0
+
+## T333: je Felsinsel Adler ueber den steilsten Stellen (Klippen), >= 45 m auseinander. Gibt ihre Zahl zurueck.
+func generate_eagles(seed_v: int, start: Vector2) -> int:
+	var want: int = int(IslandEnemies.counts(isle).get("eagle", 0))
+	if want <= 0:
+		return 0
+	var cands: Array = []   # [Schwankung unter der Bahn, Steilheit der Klippe daneben, Punkt, Basishoehe]
+	var extent: float = minf(EXTRA_REACH, terrain.config.size_m * 0.5 - 40.0)
+	var ox := -extent
+	while ox <= extent:
+		var oz := -extent
+		while oz <= extent:
+			if Vector2(ox - start.x, oz - start.y).length() >= R_HOME_MIN and terrain.above_water_at(ox, oz) > 2.0:
+				var lo: float = terrain.height_at(ox, oz)
+				var hi := lo
+				var cliff := 0.0
+				for k in 16:
+					var d := Vector2.from_angle(TAU * k / 16.0)
+					var h: float = terrain.height_at(ox + d.x * EA_ORBIT, oz + d.y * EA_ORBIT)
+					lo = minf(lo, h)
+					hi = maxf(hi, h)
+					cliff = maxf(cliff, absf(terrain.height_at(ox + d.x * 24.0, oz + d.y * 24.0) - terrain.height_at(ox + d.x * 18.0, oz + d.y * 18.0)) / 6.0)
+				cands.append([hi - lo, cliff, Vector2(ox, oz), (hi + lo) * 0.5])
+			oz += 9.0
+		ox += 9.0
+	# erst flache Bahnen mit der steilsten Klippe daneben; reicht das nicht, die flachsten
+	cands.sort_custom(func(a, b):
+		var fa: bool = a[0] <= EA_FLAT
+		if fa != (b[0] <= EA_FLAT):
+			return fa
+		var ka: float = -a[1] if fa else a[0]
+		var kb: float = -b[1] if fa else b[0]
+		return ka < kb if ka != kb else (a[2] as Vector2) < (b[2] as Vector2))
+	var chosen: Array[Vector2] = []
+	for e: Array in cands:
+		if chosen.size() >= want or list.size() >= SEG_MAX_CREATURES:
+			break
+		var c: Vector2 = e[2]
+		if chosen.any(func(o): return o.distance_to(c) < 45.0):
+			continue
+		var r2 := RandomNumberGenerator.new()
+		r2.seed = hash([seed_v, 333, chosen.size()])
+		var home := Vector3(c.x, terrain.height_at(c.x, c.y), c.y)
+		var orb := r2.randf() * TAU
+		var q := c + Vector2.from_angle(orb) * EA_ORBIT
+		list.append({"kind": &"eagle", "home": home, "pos": Vector3(q.x, float(e[3]) + EA_MID, q.y), "yaw": orb + PI / 2.0, "state": &"patrol", "t": 2.0, "cd": 0.0, "base": float(e[3]),
+			"hp": base_hp(&"eagle"), "rng": r2, "respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0, "alt": EA_MID, "orb": orb, "dcd": 0.0})
+		chosen.append(c)
+	_rebuild()
+	return chosen.size()
+
+static func eagle_cruise(orb: float) -> float:
+	return EA_MID + EA_SWING * sin(orb * 0.37)
+
+## Welthoehe zu "alt": ab EA_LOW zaehlt die feste Basishoehe der Klippe (kein Springen mit dem Gelaende), darunter geht sie in den Boden darunter ueber.
+func eagle_y(cr: Dictionary, x: float, z: float, alt: float) -> float:
+	var ground: float = terrain.height_at(x, z)
+	return alt + lerpf(ground, float(cr["base"]), clampf(alt / EA_LOW, 0.0, 1.0))
+
+## Umkehrung: "alt", mit dem der Adler bei (x, z) auf der Welthoehe y ist.
+func eagle_alt(cr: Dictionary, x: float, z: float, y: float) -> float:
+	var ground: float = terrain.height_at(x, z)
+	var base: float = cr["base"]
+	if y - base >= EA_LOW:
+		return y - base
+	return maxf((y - ground) / maxf(1.0 + (base - ground) / EA_LOW, 0.2), 0.0)
+
+## Adler auf Grundriss `at` mit Hoehe `alt` setzen.
+func _eagle_set(cr: Dictionary, at: Vector2, alt: float) -> void:
+	cr["alt"] = alt
+	cr["pos"] = Vector3(at.x, eagle_y(cr, at.x, at.y, alt), at.y)
+
+## T333: Ablauf eines Adlers. atk: "" kreisen, windup Schrei, dive Sturz, ground am Boden, rise Steigen.
+func _eagle_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
+	var pos: Vector3 = cr["pos"]
+	var here := Vector2(pos.x, pos.z)
+	var alt: float = cr["alt"]
+	var prey: bool = is_finite(ppos.x)
+	var there := Vector2(ppos.x, ppos.z) if prey else here
+	var dist := here.distance_to(there) if prey else 1e9
+	var p_alt: float = eagle_alt(cr, ppos.x, ppos.z, ppos.y + 0.8) if prey else 0.0   # Ziel des Sturzes
+	cr["dcd"] = maxf(float(cr["dcd"]) - dt, 0.0)
+	var atk: StringName = cr["atk"]
+	var home: Vector3 = cr["home"]
+	if atk == &"" or atk == &"rise":
+		cr["orb"] = float(cr["orb"]) + EA_SPEED / EA_ORBIT * dt
+		var goal := Vector2(home.x, home.z) + Vector2.from_angle(cr["orb"]) * EA_ORBIT
+		var next := here.move_toward(goal, EA_SPEED * dt)
+		if next.distance_to(here) > 0.001:
+			cr["yaw"] = (next - here).angle()
+		cr["moved"] += next.distance_to(here)
+		_eagle_set(cr, next, move_toward(alt, eagle_cruise(cr["orb"]), EA_SPEED * dt))
+		cr["state"] = &"patrol"
+		if atk == &"rise":
+			if cr["alt"] >= EA_LOW:
+				cr["atk"] = &""
+		elif prey and float(cr["dcd"]) <= 0.0 and dist <= EA_SIGHT and alt >= EA_LOW - 1.0 and not player_roofed(ppos):
+			cr["atk"] = &"windup"
+			cr["at"] = 0.0
+			cr["state"] = &"chase"
+			attack_started.emit(i)
+			screeched.emit(i)
+		return
+	cr["at"] += dt
+	cr["state"] = &"chase"
+	if atk != &"ground" and (not prey or dist > EA_ABORT or player_roofed(ppos)):
+		cr["atk"] = &"rise"
+		cr["dcd"] = EA_CD
+		return
+	if atk == &"windup":
+		cr["yaw"] = (there - here).angle()
+		_eagle_set(cr, here, alt)
+		if cr["at"] >= EA_WARN_S:
+			cr["atk"] = &"dive"
+			cr["at"] = 0.0
+	elif atk == &"dive":
+		var to := Vector3(there.x - here.x, p_alt - alt, there.y - here.y)
+		cr["yaw"] = (there - here).angle()
+		var d := to.length()
+		var move := to.normalized() * minf(EA_DIVE * dt, d)
+		_eagle_set(cr, here + Vector2(move.x, move.z), alt + move.y)
+		if d - EA_DIVE * dt <= EA_HIT:
+			var blocked := shield_blocks(shield_up, player_yaw, ppos, cr["pos"])
+			var hurt: bool = not blocked and vitals != null and _hurt(cr, dmg_of(cr, int(CreatureTable.row(&"eagle")["angriff"]["schaden"])))
+			var gliding: bool = player != null and player.get("gliding") == true
+			if hurt and gliding:
+				player.glide_hit(EA_GLIDE_S)
+			attack_struck.emit(i, hurt)
+			cr["dcd"] = EA_CD
+			cr["at"] = 0.0
+			if gliding:
+				cr["atk"] = &"rise"
+			else:
+				cr["atk"] = &"ground"
+				var back := (here - there).normalized() if here.distance_to(there) > 0.01 else Vector2.RIGHT
+				var by := there + back * 0.9
+				_eagle_set(cr, by, eagle_alt(cr, by.x, by.y, ppos.y))   # auf Hoehe des Spielers (am Hang nicht tief unter ihm), nie im Boden
+				cr["yaw"] = (-back).angle()
+		elif cr["at"] > 6.0:
+			cr["atk"] = &"rise"
+			cr["dcd"] = EA_CD
+	elif cr["at"] >= EA_GROUND_S:   # am Boden
+		cr["atk"] = &"rise"
+
 ## T358: mehr Gegner. Zusaetze haengen HINTEN an der bisherigen Liste (Indizes, Varianten und Orte der alten bleiben), je Segment abschaltbar
 ## (bestehende Welten, siehe World.gegner_alt). Tags EXTRA_X mehr, nachts weitere NIGHT_X obendrauf (nur dann da), nie mehr als SEG_MAX_CREATURES.
 const EXTRA_X := 0.6
@@ -1084,6 +1255,8 @@ func match_density(roster: Array) -> void:
 
 ## Gleichzeitig aktiv = greift an oder jagt, ohne zu warten (wie T313: Wartende zaehlen nicht).
 static func _engaged(cr: Dictionary) -> bool:
+	if is_eagle(cr):
+		return false   # T333: zaehlt nicht fuer die 3-Angreifer-Grenze (er ist die meiste Zeit unerreichbar)
 	if cr.get("crowd", false) or cr["state"] in [&"dead", &"hidden", &"dormant", &"stun"]:
 		return false
 	return cr["atk"] != &"" or (cr["state"] == &"chase" and cr.get("role", &"") != &"wait")
@@ -1137,6 +1310,8 @@ func export_for_hub() -> Array:
 		var e := {"hx": snappedf(home.x, 0.01), "hz": snappedf(home.z, 0.01), "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "yaw": snappedf(float(cr["yaw"]), 0.001), "grid": _walk_grid(home, is_runner(cr), GRID_NG if big else GRID_N, is_giant(cr), is_crab(cr))}
 		if is_wolf(cr) or is_giant(cr):
 			e["kind"] = str(kind_of(cr))
+		if is_eagle(cr):
+			e["kind"] = "eagle"
 		if is_lizard(cr):
 			e["kind"] = "lizard"
 			e["shore"] = str(cr["shore"])   # T332: der Hub kennt kein Gelaende
@@ -1267,6 +1442,10 @@ func apply_hub(entries: Array, full: bool = false, roster: Array = []) -> void:
 		cr["tx"] = float(e[1])
 		cr["tz"] = float(e[2])
 		cr["yaw"] = float(e[3])
+		if is_eagle(cr) and e.size() >= 8:   # T333: Hoehe ueber Grund
+			cr["ta"] = float(e[7])
+			if full:
+				cr["alt"] = cr["ta"]
 		if e.size() >= 9 and atk == &"throw":   # T161: Ziel des Felswurfs
 			cr["thx"] = float(e[7])
 			cr["thz"] = float(e[8])
@@ -1280,6 +1459,8 @@ func apply_hub(entries: Array, full: bool = false, roster: Array = []) -> void:
 				cr["jz"] = float(e[10]) if e.size() >= 11 else cr["pos"].z
 			if atk == &"windup":
 				attack_started.emit(i)
+				if is_eagle(cr):
+					screeched.emit(i)
 			elif atk == &"strike" and Time.get_ticks_msec() - int(_dmg_ts.get(i, -10000)) > 400:
 				_strike_pending[i] = 0.0
 		cr["state"] = st
@@ -1378,6 +1559,10 @@ func on_hub_damage(i: int, ppos: Vector3, rock: bool = false) -> void:
 				amount = W_DAMAGE
 			&"lizard":
 				amount = int(CreatureTable.row(&"lizard")["angriff"]["schaden"])
+			&"eagle":
+				amount = int(CreatureTable.row(&"eagle")["angriff"]["schaden"])
+				if not blocked and player != null and player.get("gliding") == true:
+					player.glide_hit(EA_GLIDE_S)   # T333
 			&"giant":
 				amount = GI_DAMAGE
 		if is_giant(list[i]):
@@ -1458,6 +1643,8 @@ static func body_r(cr: Dictionary) -> float:
 			return BODY_R * GI_SCALE
 		&"alpha":
 			return BODY_R * ALPHA_SCALE
+		&"eagle":
+			return 0.0   # T333: in der Luft, stoesst keinen an
 	return BODY_R
 
 const SWEEP_STEP := 0.15          ## T223: Teilschritt gegen Module (kleiner als jeder Koerperradius: kein Sprung durch eine Wand)
@@ -1593,6 +1780,9 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 			continue
 		if is_night_wolf(cr) and not c_night:
 			_hide_wolf(cr)   # T153: tags verborgen
+			continue
+		if is_eagle(cr):
+			_eagle_step(i_of(cr), cr, dt, ppos)   # T333
 			continue
 		if is_lizard(cr) and cr["state"] != &"stun":
 			_lizard_step(i_of(cr), cr, dt, ppos)   # T332 (vor dem Licht-Ausweichen: sie scheut kein Feuer)
@@ -2502,6 +2692,10 @@ func _advance_hub(dt: float, ppos: Vector3) -> void:
 			if to.length() > 0.001:
 				var q := Vector2(pos.x, pos.z) + to.normalized() * step
 				cr["pos"] = Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
+		if is_eagle(cr) and cr["state"] != &"dead":   # T333: Hoehe nachfuehren (Hub sendet "alt" ueber Grund)
+			cr["alt"] = move_toward(float(cr["alt"]), float(cr.get("ta", cr["alt"])), EA_DIVE * 1.2 * dt)
+			var at_e: Vector3 = cr["pos"]
+			cr["pos"] = Vector3(at_e.x, eagle_y(cr, at_e.x, at_e.z, float(cr["alt"])), at_e.z)
 		if cr["atk"] != &"":
 			cr["at"] += dt
 	for i in _strike_pending.keys():
@@ -2636,10 +2830,18 @@ func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: boo
 		cr["respawn"] = RESPAWN_S
 		_sync()
 		burst(i, cr["pos"])   # T165: im selben Bild wie der Treffer
+		if is_eagle(cr):   # T333: er faellt herab, die Feder liegt am Boden
+			cr["alt"] = 0.0
+			cr["pos"] = Vector3(cr["pos"].x, terrain.height_at(cr["pos"].x, cr["pos"].z), cr["pos"].z)
 		if kind_of(cr) == &"alpha":
 			_pack_flee(cr, from)   # T331
 		hit_landed.emit(i, true, cr["pos"])
 		return true
+	if is_eagle(cr):   # T333: keine Betaeubung, kein Rueckstoss (er fliegt weiter; am Boden bleibt die Zeit, wie sie ist)
+		_sync()
+		_update_bars(_ppos)
+		hit_landed.emit(i, false, cr["pos"])
+		return false
 	if is_giant(cr) and cr["atk"] == &"throw":   # T161: ein Treffer unterbricht den Felswurf nicht
 		_sync()
 		_update_bars(_ppos)
@@ -2758,6 +2960,9 @@ func provoke(i: int, from: Vector3) -> void:
 	_prov_set(cr, goal)
 
 func _prov_set(cr: Dictionary, goal: Vector2) -> void:
+	if is_eagle(cr):
+		cr["dcd"] = 0.0   # T333: ein Pfeil reizt ihn - er stuerzt, sobald er darf
+		return
 	var st: StringName = cr["state"]
 	if st == &"dead" or st == &"hidden" or st == &"dormant" or st == &"retreat" or st == &"flee":   # T312: wer flieht, laesst sich nicht reizen
 		return
@@ -2873,7 +3078,7 @@ func throw_fly_s(cr: Dictionary) -> float:
 
 ## T165: Koerperfarbe einer Kreatur nach Art und Variante (wie im Koerper-Shader).
 static func body_color(cr: Dictionary) -> Color:
-	var c: Color = IslandEnemies.tint(CreatureTable.row(kind_of(cr))["farbe"], &"heimat" if is_crab(cr) or is_lizard(cr) else cr.get("isle", &"heimat"))   # T306: erst die Insel, dann die Variante (wie im Shader; Krabbe/Echse ohne Inselton)
+	var c: Color = IslandEnemies.tint(CreatureTable.row(kind_of(cr))["farbe"], &"heimat" if is_crab(cr) or is_lizard(cr) or is_eagle(cr) else cr.get("isle", &"heimat"))   # T306: erst die Insel, dann die Variante (wie im Shader; Krabbe/Echse ohne Inselton)
 	match int(cr.get("var", 1)):
 		0:
 			c = c.lerp(Color(0.62, 0.74, 0.52), 0.55)
@@ -3038,6 +3243,8 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 				ch = 0.4
 			&"lizard":
 				ch = 0.3
+			&"eagle":
+				ch = 0.3
 			&"giant":
 				ch = 1.6   # Beine/Rumpf in Armhoehe (der Kopf ist weit oben)
 		var c: Vector3 = (cr["pos"] as Vector3) + Vector3(0, ch, 0)
@@ -3061,7 +3268,7 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 # ---------------------------------------------------------------- Zeichnen
 
 ## Netz je Art (T150/T151/T153): Art -> Name der MultiMesh-Instanz. Jede Instanz hat alle Indizes; was nicht ihre Art ist, steht mit Massstab 0.
-const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants", &"crab": "Crabs", &"frostwolf": "FrostWolves", &"alpha": "Alphas", &"lizard": "Lizards", &"lizard_open": "LizardsOpen", &"lizard_lurk": "LizardsLurk"}
+const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants", &"crab": "Crabs", &"frostwolf": "FrostWolves", &"alpha": "Alphas", &"lizard": "Lizards", &"lizard_open": "LizardsOpen", &"lizard_lurk": "LizardsLurk", &"eagle": "Eagles", &"eagle_fold": "EaglesFold"}
 var _mms := {}   ## Art -> MultiMeshInstance3D
 var _slot := {}  ## T257: Kreatur-Index -> Platz in der MultiMesh ihrer Art
 
@@ -3090,6 +3297,10 @@ static func _kind_mesh(kind: StringName) -> ArrayMesh:
 			return _lizard_mesh(false)
 		&"lizard_lurk":
 			return _lizard_lurk_mesh()
+		&"eagle":
+			return _eagle_mesh(false)
+		&"eagle_fold":
+			return _eagle_mesh(true)
 		&"lizard_open":
 			return _lizard_mesh(true)
 	return _mesh()
@@ -3150,6 +3361,7 @@ func _rebuild() -> void:
 		_mms[kind] = inst
 	for extra: StringName in [&"lizard_open", &"lizard_lurk"]:   # T332: weitere Netze (Maul auf, getaucht), gleiche Plaetze
 		(_mms[extra] as MultiMeshInstance3D).multimesh.instance_count = int(per_kind[&"lizard"])
+	(_mms[&"eagle_fold"] as MultiMeshInstance3D).multimesh.instance_count = int(per_kind[&"eagle"])   # T333
 	_mi = _mms[&""]
 	_mr = _mms[&"runner"]
 	_mg = _mms[&"guard"]
@@ -3198,7 +3410,7 @@ func _sync() -> void:
 	var zero := Basis.IDENTITY.scaled(Vector3.ZERO)
 	for i in list.size():
 		var cr := list[i]
-		var tint: int = 0 if is_crab(cr) or is_lizard(cr) else IslandEnemies.index(cr.get("isle", &"heimat"))   # T330/T332: Krabbe und Echse behalten ihre Eigenfarbe (Panzerplatte bzw. Tarngruen und roter Rachen)
+		var tint: int = 0 if is_crab(cr) or is_lizard(cr) or is_eagle(cr) else IslandEnemies.index(cr.get("isle", &"heimat"))   # T330/T332: Krabbe und Echse behalten ihre Eigenfarbe (Panzerplatte bzw. Tarngruen und roter Rachen)
 		var fl := Color(clampf(float(cr["flash"]) / FLASH_S, 0.0, 1.0), float(cr.get("var", 1)) / 3.0, float(tint) / 8.0, 0)   # x Aufblitzen, y Variante (T154), z Inseltyp (T306)
 		var hidden := Transform3D(zero, cr["pos"])
 		var kind_i: StringName = kind_of(cr) if _mms.has(kind_of(cr)) else &""
@@ -3206,6 +3418,10 @@ func _sync() -> void:
 		var si: int = _slot[i]
 		mmk.set_instance_custom_data(si, fl)
 		mmk.set_instance_transform(si, hidden)
+		if kind_i == &"eagle":
+			var mf: MultiMesh = (_mms[&"eagle_fold"] as MultiMeshInstance3D).multimesh
+			mf.set_instance_custom_data(si, fl)
+			mf.set_instance_transform(si, hidden)
 		if kind_i == &"lizard":
 			for extra: StringName in [&"lizard_open", &"lizard_lurk"]:
 				var mo: MultiMesh = (_mms[extra] as MultiMeshInstance3D).multimesh
@@ -3265,6 +3481,9 @@ func _sync() -> void:
 					mm3 = (_mms[&"lizard_open"] as MultiMeshInstance3D).multimesh
 				var snap := 0.35 if cr["atk"] == &"strike" else 0.0
 				mm3.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta), at3 + Vector3(cos(ang), 0, sin(ang)) * snap))
+			&"eagle":   # T333: beim Schrei und im Sturz die Fluegel angelegt
+				var wm: MultiMesh = (_mms[&"eagle_fold"] as MultiMeshInstance3D).multimesh if cr["atk"] in [&"windup", &"dive"] else mmk
+				wm.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta), cr["pos"]))
 			&"crab":   # T330: Panzer nach vorn; schaukelt im Seitwaertsgang, duckt sich beim Ausholen und stoesst mit den Zangen vor
 				var rock := sin(float(cr["moved"]) * 14.0) * 0.07
 				var duck := 1.0
@@ -3365,6 +3584,27 @@ static func _lizard_lurk_mesh() -> ArrayMesh:
 	for sx in [-0.12, 0.12]:
 		CreatureSurface.part(v, n, c, ix, Vector3(sx, 0.025, -0.52), Vector3(0.11, 0.05, 0.13), skin)
 	return _two_surface_mesh(v, n, c, ix, [Vector3(-0.12, 0.09, -0.53), Vector3(0.12, 0.09, -0.53)], Vector3(0.08, 0.08, 0.08), Color(1.0, 0.82, 0.15), &"lizard")
+
+## T333: Klippenadler: Rumpf, weisser Kopf mit gelbem Schnabel, Schwanz; Fluegel weit (2,2 m) oder angelegt.
+static func _eagle_mesh(folded: bool) -> ArrayMesh:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var ix := PackedInt32Array()
+	var brown := Color(0.34, 0.24, 0.14)
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.3, 0.05), Vector3(0.30, 0.28, 0.66), brown)                          # Rumpf
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.44, -0.36), Vector3(0.22, 0.20, 0.22), Color(0.92, 0.90, 0.84))      # Kopf
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.40, -0.52), Vector3(0.08, 0.08, 0.14), Color(0.96, 0.74, 0.12))      # Schnabel
+	CreatureSurface.part(v, n, c, ix, Vector3(0, 0.30, 0.52), Vector3(0.36, 0.06, 0.34), brown.darkened(0.25))          # Schwanz
+	for sx in [-1.0, 1.0]:
+		if folded:
+			CreatureSurface.part(v, n, c, ix, Vector3(0.19 * sx, 0.36, 0.22), Vector3(0.10, 0.20, 0.70), brown.darkened(0.15))
+		else:
+			CreatureSurface.part(v, n, c, ix, Vector3(0.48 * sx, 0.36, 0.0), Vector3(0.66, 0.07, 0.42), brown.darkened(0.1))
+			CreatureSurface.part(v, n, c, ix, Vector3(0.98 * sx, 0.40, 0.08), Vector3(0.36, 0.05, 0.28), brown.darkened(0.3))
+	for lx in [-0.08, 0.08]:
+		CreatureSurface.part(v, n, c, ix, Vector3(lx, 0.09, 0.08), Vector3(0.06, 0.16, 0.08), Color(0.96, 0.74, 0.12))   # Faenge
+	return _two_surface_mesh(v, n, c, ix, [Vector3(-0.11, 0.47, -0.42), Vector3(0.11, 0.47, -0.42)], Vector3(0.04, 0.05, 0.05), Color(1.0, 0.85, 0.2), &"eagle")
 
 ## T330: Krabbenpanzer: breit und flach, vorn (-Z) der graue Panzerschild und zwei Zangen, seitlich sechs Beine, Stielaugen. Hinten weiche, dunkle Haut.
 static func _crab_mesh() -> ArrayMesh:
