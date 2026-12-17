@@ -25,7 +25,8 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 2 | T239 | **Waffen am Ofen aufwerten** (Stufen je Werkzeug, Stahlbogen) | Entscheid Dennis 17.12.: vor dem Drachen |
 | 3 | T241 | **Explosivpfeile**: Schwefel, Kohle, Faser | Entscheid Dennis 17.12.: vor dem Drachen |
 | 4 | T335 | **Drache: Boss der Vulkaninsel** — im Krater, wie im Ticket (750 Leben, Stahlbogen 150 ± 5 Treffer, Feuerschild, Drachenschuppe ×5) | nach T239 + T241 |
-| 5 | T325 | Veredelungen (Obsidian, Glutklinge, Federn, Echsenhaut, Frostsehne, Panzerplatte, Feuerschild) | Etappe Beute, braucht T330–T335 |
+| 5 | T466 | Pruefung glider_flight_check ueber Spielzeit statt Wanduhr (lastabhaengig rot) | Pruefung, kein Release |
+| 6 | T325 | Veredelungen (Obsidian, Glutklinge, Federn, Echsenhaut, Frostsehne, Panzerplatte, Feuerschild) | Etappe Beute, braucht T330–T335 |
 | 6 | T321 | Kräuter aus Blumen, je Jahreszeit und Insel | aus dem Plan |
 | 7 | T322 | Inselquests mit Belohnung | aus dem Plan |
 | 8 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |

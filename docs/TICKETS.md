@@ -30050,3 +30050,21 @@ Gegenprobe am Stand 3000: Faust-Zeile und Handgelenk-Zeile rot (Finger offen, Wi
 
 **Tabus:** Werkzeugmodelle, Griffpunkte, Hieb-Reichweite und -Zeit (0,40 s), Kamera, Unterarm-Lauf
 (T463), Fadenkreuz, Schwimm-/Sitzposen nicht aendern; keine dritte Person.
+
+## T466 — Pruefung `glider_flight_check` ist lastabhaengig rot (17.12.2026)
+
+**Befund (Abnahme T333, 17.12.2026):** `tools/glider_flight_check.sh` meldet `CHECK Flug 60 s bei
+15 m/s (>= 850 m) FAIL 653 m` (T333-Stand) bzw. `FAIL 642 m` auf dem **Stand 3000** (Gegenprobe,
+gleiche Last) - waehrend parallel eine andere Godot-Pruefung lief (Last ~4,5). Die Pruefung misst
+die Flugstrecke ueber **Wanduhrzeit** (`Time.get_ticks_msec`, 60 s), das headless laufende Spiel
+kommt unter CPU-Last aber nicht auf 60 Spielsekunden (METRIC `tempo 15.0`, `fliegen 653 m / 60,3 s`,
+`groesste_bildzeit_ms 517`). Kein Spielcode-Fehler, sondern eine Pruefung, die Spielzeit mit
+Wanduhrzeit verwechselt.
+
+**Soll:** Die Pruefung misst **Spielzeit** (Summe der `delta`s oder `Performance`-frei) statt
+`get_ticks_msec` - oder laesst die Pruefung eine feste Anzahl Physikschritte rechnen. Die Schwelle
+(>= 850 m in 60 Spielsekunden) bleibt unveraendert. Ergebnis: gruen auch unter Last.
+
+**Abnahme:** `glider_flight_check.sh` gruen am Stand 3001, und mit einer parallel laufenden
+Godot-Lastprobe (z. B. `eagle_check.sh`) ebenfalls gruen; Gegenprobe: alte Messung (Wanduhr) unter
+derselben Last rot. Kein Spielcode geaendert -> kein Release.
