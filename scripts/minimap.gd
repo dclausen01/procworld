@@ -87,8 +87,36 @@ func _process(delta: float) -> void:
 		refresh()
 	_dot.queue_redraw()
 
+## T367: hoechstens so viele Markierungen (die naechsten, eigene und geteilte), ohne Namen.
+const MARK_MAX := 5
+var marks: MapMarks
+var mate_marks := {}
+var segments_cur := Callable()   ## () -> [Segment, Abstand]
+var mark_dots: Array[Dictionary] = []   ## im letzten Bild: {px, dist} (Pruefstand)
+
+func _draw_marks() -> void:
+	mark_dots.clear()
+	if marks == null or player == null or _center == Vector2.INF:
+		return
+	var cur: Vector2i = segments.cur if segments != null else Vector2i.ZERO
+	var step: float = segments.spacing if segments != null else 0.0
+	var all := []
+	var me := Vector2(player.global_position.x, player.global_position.z)
+	for m: Dictionary in marks.list:
+		all.append([me.distance_to(MapMarks.local(m, cur, step)), m, MapView.MARK_COL])
+	for e in feed.list:
+		for m: Dictionary in mate_marks.get(e["id"], []):
+			all.append([me.distance_to(MapMarks.local(m, cur, step)), m, e["color"]])
+	all.sort_custom(func(a, b): return a[0] < b[0])
+	for k in mini(all.size(), MARK_MAX):
+		var q: Vector2 = Vector2(SIZE, SIZE) * 0.5 + (MapMarks.local(all[k][1], cur, step) - _center) * (SIZE / extent())
+		q = q.clamp(Vector2(7, 7), Vector2(SIZE - 7, SIZE - 7))
+		MapMarks.draw_symbol(_dot, q, int(all[k][1]["sym"]), all[k][2], 0.7)
+		mark_dots.append({"px": q, "dist": all[k][0]})
+
 func _draw_dot() -> void:
 	mate_dots.clear()
+	_draw_marks()
 	if _center != Vector2.INF:
 		for e in feed.list:
 			if not e["same"]:

@@ -16,6 +16,9 @@ var _isle_taken := {}   ## T320: geerntete Fundstellen (Schluessel -> Spieltag),
 var _wild_taken := {}   ## T407: geerntetes Wildkorn (Schluessel -> Spieltag), alle Segmente
 var lakes_node: Node3D
 var island_quests := IslandQuests.new()   ## T322
+var map_marks := MapMarks.new()   ## T367
+var mark_dialog: MarkDialog
+var _mark_at := Vector3.ZERO
 var herbs: Herbs   ## T321
 var _herbs_taken := {}   ## T321: geerntete Kraeuter (Schluessel -> Spieltag), alle Segmente
 var player: PlayerController
@@ -396,6 +399,7 @@ func _spawn_player() -> void:
 	if not pending_save.is_empty():
 		finds.restore(pending_save.get("announced", []))   # T156: Gemeldetes bleibt gemeldet
 		island_quests.restore(pending_save.get("inselquests", {}) as Dictionary)   # T322
+		map_marks.restore(pending_save.get("marken", {}) as Dictionary)   # T367
 		pois.restore_places(pending_save.get("orte", {}) as Dictionary)   # T403: alter Spielstand (vor T421) - wandert ins Register
 		objects.from_save(pending_save.get("objekte", []) as Array)   # T421: Zustand der Orte aus dem Register
 		creatures._sync()   # T433: geladene tote Kreaturen sofort im Bild
@@ -1465,6 +1469,15 @@ func _build_hud() -> void:
 	minimap.segments = segments   # T185
 	minimap.player = player
 	minimap.ruins = ruins
+	map_view.marks = map_marks   # T367
+	minimap.marks = map_marks
+	mark_dialog = MarkDialog.new()
+	mark_dialog.world = self
+	add_child(mark_dialog)
+	mark_dialog.saved.connect(_on_mark_saved)
+	map_view.mark_edit.connect(func(i: int):
+		var m: Dictionary = map_marks.list[i]
+		mark_dialog.open(i, int(m["sym"]), str(m["name"])))
 	minimap.pois = pois
 	minimap.builder = builder
 	minimap.position = Vector2(get_viewport().get_visible_rect().size.x - Minimap.SIZE - 24.0, 140.0)
@@ -1691,6 +1704,7 @@ func save_dict() -> Dictionary:
 		d = Savegame.add_segments(d, segments, pois.taken)   # T174 Etappe 3: Heimat oben, alle anderen Archipele unter "segments"
 	d["announced"] = finds.to_list() if finds != null else []   # T156
 	d["inselquests"] = island_quests.to_dict()   # T322
+	d["marken"] = map_marks.to_dict()   # T367
 	if waystone != null:
 		d["waystone"] = waystone.to_dict()   # T187: Bindung und Abklingzeit
 	if vitals != null:
@@ -1799,12 +1813,43 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_F5:
 			save_game()
+		elif event.physical_keycode == KEY_L and not Modals.any_open() and not (ui != null and ui.panel_open):
+			set_mark()   # T367
+			get_viewport().set_input_as_handled()
 		elif event.physical_keycode == KEY_M and not (debug_panel != null and debug_panel.is_open):
 			toggle_map()
 		elif event.physical_keycode == KEY_V and event.shift_pressed and not Modals.any_open() and not (ui != null and ui.panel_open):
 			toggle_minimap()   # T440: Shift+V blendet die Minikarte aus/ein (V allein bleibt die Bauliste)
 		elif event.keycode == KEY_F12:
 			take_photo()
+
+## T367: Markierung an der Stelle, an der man jetzt steht; volle Liste gibt eine Meldung.
+func set_mark() -> void:
+	if map_marks.full():
+		_toast("Markierungen voll (%d/%d) - in der Karte (M) eine loeschen" % [map_marks.list.size(), MapMarks.MAX])
+		return
+	_mark_at = player.global_position
+	mark_dialog.open()
+
+func _on_mark_saved(i: int, sym: int, title: String) -> void:
+	if i >= 0:
+		map_marks.edit(i, sym, title)
+		return
+	map_marks.add(segments.cur if segments != null else Vector2i.ZERO, _mark_at.x, _mark_at.z, sym, title)
+	_toast("Markierung gesetzt: %s" % MapMarks.title_of(map_marks.list.back()))
+
+## T367: geteilte Markierungen an den Hub. Ohne Freigabe geht nichts raus (nur einmal "leer", um eine fruehere zurueckzunehmen).
+var _marks_sent := false
+func _send_marks() -> void:
+	if hub == null or not (map_marks.shared or _marks_sent):
+		return
+	hub.send({"t": "marks", "list": map_marks.pack() if map_marks.shared else []})
+	_marks_sent = map_marks.shared
+
+func _take_mate_marks(welcome: Dictionary) -> void:
+	map_view.mate_marks.clear()
+	for e in welcome.get("marks", []):
+		map_view.mate_marks[int(e.get("id", 0))] = MapMarks.unpack(e.get("list", []))
 
 ## T440: Minikarte per Shift+V; Spieler-Einstellung "minimap" (Vorgabe an). Das Aufdecken der Karte laeuft unabhaengig weiter (explore_map.reveal im Bild).
 func toggle_minimap() -> void:
@@ -2016,6 +2061,14 @@ func _setup_mp() -> void:
 	add_child(remote)
 	map_view.remote = remote   # T238: Mitspieler auf Karte und Minimap
 	minimap.remote = remote
+	minimap.mate_marks = map_view.mate_marks   # T367: dieselbe Ablage
+	map_marks.changed.connect(_send_marks)
+	hub.welcomed.connect(func(d, _again):   # Wiederverbindung: Stand neu, eigene erneut melden
+		_marks_sent = false
+		_take_mate_marks(d)
+		_send_marks())
+	_take_mate_marks(_hub_welcome)
+	_send_marks()
 	chat = ChatBox.new()
 	chat.player = player
 	_hud_layer.add_child(chat)
@@ -2632,6 +2685,8 @@ func _on_hub_message(d: Dictionary) -> void:
 				else:
 					chat.add_note("%s %s" % [who, "ist beigetreten" if d["event"] == "join" else "ging"])
 			_on_hub_online(true)
+		"marks":   # T367: geteilte Markierungen eines Mitspielers
+			map_view.mate_marks[int(d.get("id", 0))] = MapMarks.unpack(d.get("list", []))
 		"chat":
 			chat.add_line(str(d["name"]), str(d["text"]))
 		"creatures":   # T133: Stand der Kreaturen vom Hub (nur die geweckten Reviere in der Naehe)
