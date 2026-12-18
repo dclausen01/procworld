@@ -25,7 +25,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 2 | T468 | **Tutorial 'Erste Schritte' reihenfolge-frei** (jeder Schritt zaehlt sofort) | Idee Dennis 18.12. |
 | 3 | T473 | **Rezeptmenue/Widescreen**: Minimap aus, Hub-Zeile nicht ueber dem Menue | Till 18.12. |
 | 4 | T475 | **Gelaende-Stacheln** an Gipfeln (Glitches) finden und beheben | Till 18.12. |
-| 5 | T476 | **Stottern bei 3 Spielern**: Hub/Leitung/Client messen, Ursache beheben | Dennis 18.12. |
+| 5 | T476 | Fix gemergt (`8edbda3`, Strahl nach oben 468→2 ms, `Recipes.find`-Index); **kein Neubau** - offen nur die Sichtprobe mit 3 Spielern | Dennis/Till 18.12. |
 | 6 | T474 | Konsole: Window-Signal-Fehlerflut unter Linux | Till 18.12. |
 | 7 | T477 | **PvP-Modus** optional, Schalter in den Einstellungen (Standard aus, nur wenn beide zustimmen) | Wunsch Dennis 18.12. |
 | 8 | T472 | **Hoehle auf der Heimatinsel** (jede Welt, Fels ab 60 m / 35 Grad) - Grundlage fuer T470 | Wunsch Dennis 18.12. |

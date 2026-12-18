@@ -30461,6 +30461,15 @@ Ursache: `delta` fuer periodische Arbeit auf z. B. `minf(delta, 0.05)` begrenzen
 einzelnes langes Bild keine Kaskade ausloest. Auch pruefen, ob der 0,5-s-Block wirklich 0,5 s
 braucht oder nur bei Hub (viele Ponys/Kreaturen, 41 Module, `objects.tick`).
 
+**Geloest (PR #27 von Till, gemergt `8edbda3`, 18.12.2026):** Ursache war der Strahl nach oben in
+`creatures.player_roofed` -> `builder.raycast` (120 Schritte x alle Bauteile, je Bauteil
+`Recipes.find` mit Listenkopie): **468,6 ms** je Positions-Versand (nur mit Hub, alle 0,1 s); im
+Haus trifft der Strahl sofort das Dach, draussen laeuft er ins Freie. Fix: `_pieces_near_ray`
+(Huellkugel, verlustfrei, `raycast_slow` als Referenz) und `Recipes.find` mit Index; Strahl
+219,9 -> 2,2 ms, Hub draussen p50 ~510 -> 38 ms. Pruefungen bei mir: `raycast_perf_check.sh`
+RAYCAST-PERF OK, `net_stats_check.sh` NET-STATS OK, `finds_check.sh` FINDS-CHECK OK, `test.sh`
+TESTS OK. **Offen:** Sichtprobe mit 3 Spielern (Bildzeit/Zahlen im echten Spiel).
+
 **Soll:** Messen statt raten.
 - **Hub-Seite:** Zeit je Tick/Snapshot messen (Summe Senden je Spieler, JSON-Bauen, Speichern der
   Welt alle ~30 s - blockiert das Speichern die Schleife?), im STAT ausgeben; Lastprobe mit **3
