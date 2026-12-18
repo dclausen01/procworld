@@ -21,7 +21,8 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
+| 1 | T467 | **Hand durchsichtig am Handteller neben dem Stiel** (Dennis 18.12.) | Optik - zuerst! |
+| 2 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
 | 2 | T366 | Klettern über 45° | aus dem Plan |
 | 3 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
 | 4 | T368 | Nachtlager am Feuer | aus dem Plan |

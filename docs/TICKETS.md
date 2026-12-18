@@ -30083,3 +30083,34 @@ Wanduhrzeit verwechselt.
 **Abnahme:** `glider_flight_check.sh` gruen am Stand 3001, und mit einer parallel laufenden
 Godot-Lastprobe (z. B. `eagle_check.sh`) ebenfalls gruen; Gegenprobe: alte Messung (Wanduhr) unter
 derselben Last rot. Kein Spielcode geaendert -> kein Release.
+
+## T467 — Hand: durchsichtige Stelle am Handteller neben dem Stiel (18.12.2026)
+
+Dennis (18.12.2026, in-game): "**Die Hand ist an einer Stelle noch durchsichtig, beim Handteller,
+unmittebar rechts von Holzstiel z. B.**"
+
+**Befund (aus der Quelle, `scripts/hand_tool.gd:577-631`, Stand 3011):** Die Faust-Huelle um den
+Stiel ist ein Ringprofil: Handteller-`slab` deckt 46..118 Grad (Z. 594-596), die vier Finger laufen
+von 118 bis 338 Grad (Z. 603-604, kleiner Finger nur bis 305), der Daumen liegt oben quer. Damit
+bleibt zwischen Fingerende (338) und Handteller (46) ein **offener Sektor von ~68 Grad** unbedeckt;
+durch den sieht man den Hintergrund, genau unmittelbar rechts vom Stiel. Dazu `cull_back`
+(`shaders/hand_view.gdshader:2`) - wo eine Flaeche falsch herum steht, fehlt sie ganz.
+
+**Soll:**
+- Die Faust schliesst sich rund um den Stiel: **kein Hintergrund innerhalb der Hand-Silhouette**
+  (weder zwischen Handteller und kleinem Finger, noch im Handgelenk-Uebergang) - bei allen
+  Werkzeugen (Axt, Spitzhacke, Fackel, Netz), beim Bogen (Fuehrhand), bei der leeren Hand und in
+  Ruhe wie im Hieb (Ausholen/Treffer). Die Hand darf dabei natuerlich **aussen** ihre Umrisse
+  behalten; es geht nur um Loecher/Durchsicht.
+- Es bleibt bei einem Mesh je Hand (1 Draw Call), hoechstens 140 Dreiecke (T465: 120; Erhoehung
+  erlaubt, die Pruefung nennt die Zahl).
+
+**Abnahme:** `tools/ego_hands_check.sh` gruen, neue Zeile **"keine durchsichtige Stelle"** je
+Werkzeug und fuer leere Hand bei 1280x720 und 640x480: Maske der Handpixel bilden, loecher-grosse
+Zusammenhaenge im Inneren der Silhouette zaehlen (Floodfill von aussen; eingeschlossene Flaechen
+= Durchsicht) - **0** eingeschlossene Flaechen >= 4 Pixel, in Ruhe und im Hieb. Gegenprobe am
+Stand 3011: rot (eingeschlossene Flaeche am Handteller neben dem Stiel). Handpixelzahlen,
+Fadenkreuz, Dreiecke <= 140, hand_tool_check, bowstring_check, test.sh gruen.
+
+**Tabus:** Werkzeugmodelle, Griffpunkte, Hieb-Zeit (0,40 s), Unterarm-Lauf (T463), Kamera, Fadenkreuz
+nicht aendern.
