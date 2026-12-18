@@ -30414,6 +30414,18 @@ Bursts (mehrere Ticksudos in einer Schleife, `ein 14/s` statt 20/s)? (c) Client-
 `speedup/Verzoegerung` bei Ankunftsschwankungen, `remote.figures`-Stand bei Paketverlust.
 Messung soll die Hub-Snapshots mit Empfangszeit/Sequenz mitschreiben koennen.
 
+**Nachtrag (Dennis, 18.12.2026 21:32):** „**Als Hinweis: In Haeusern ist das Spiel komplett
+fluessig - aussen nicht (z. T. nur 5 fps).**" Damit ist es **kein Netzproblem**: Pakete koennen Figuren
+ruckeln lassen, aber nicht 5 fps erzeugen. Aussen ist die **Bildzeit** im Keller - vermutlich
+Zeichnungslast (Vegetation/Gras, Schatten, Partikel, viele Objekte/Chunks) oder CPU je Bild im
+Freien (Kreaturen, Ponys, Wetter); 3 Spiele aendern daran nur die Zahl der Nebenfiguren. Pflicht:
+(1) Bildzeit **drin/draussen** messen (im Spiel eine kleine Anzeige/Logzeile: fps, `RenderingServer`
+Draw Calls/Dreiecke, CPU-Zeit `_process`/`_physics_process`, Speicher), (2) die dicken Posten
+finden (Profil: Schatten an/aus, Gras, Sichtweite, Vegetationsdichte, Partikel, Figuren), (3)
+spuerbar besser machen: **draussen >= 30 fps** auf einem GTX-1060-Klasse-Rechner mit den
+Standard-Einstellungen (Notfall-Regler: Sichtweite, Grasdichte, Schattendistanz in den
+Einstellungen), Innen bleibt wie jetzt.
+
 **Soll:** Messen statt raten.
 - **Hub-Seite:** Zeit je Tick/Snapshot messen (Summe Senden je Spieler, JSON-Bauen, Speichern der
   Welt alle ~30 s - blockiert das Speichern die Schleife?), im STAT ausgeben; Lastprobe mit **3
