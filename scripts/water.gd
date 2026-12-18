@@ -32,6 +32,34 @@ const SEA_BAND := 0.35         ## ... zwischen SEA_BAND und FRESH_ABOVE ist es u
 const STEW_QUARTERS := 4     ## 1 Herz
 const STEW_S := 20.0
 
+## T321: Kraeuter-Eintoepfe (am Feuer mit Topf, Ergebnis ins Gepaeck): 1 Wasser oder Kokosnuss + 1 Pilz + 2 gleiche Kraeuter.
+const HERB_STEWS := {&"stew_rosemary": [&"rosemary", 480.0, "ein Herz mehr, 8 min"], &"stew_sage": [&"sage", 360.0, "halber Kaelteschaden, 6 min"],
+	&"stew_thyme": [&"thyme", 600.0, "Nachwachsen im Sitzen doppelt, 10 min"], &"stew_mugwort": [&"mugwort", 600.0, "doppelter Wasserschlauch, 10 min"]}
+
+## Kosten des Kraeuter-Eintopfs: ohne Wasser tritt eine Kokosnuss an seine Stelle.
+func herb_cost(id: StringName) -> Dictionary:
+	var wet: StringName = COCONUT if inventory != null and inventory.count(WATER) < 1 and inventory.count(COCONUT) > 0 else WATER
+	return {wet: 1, &"mushroom": 1, HERB_STEWS[id][0]: 2}
+
+static func herb_stew_name(id: StringName) -> String:
+	return "%s-Eintopf" % Herbs.NAMES[HERB_STEWS[id][0]]
+
+## Wasserschlauch: mit Beifuss doppelt so viel.
+func cap() -> int:
+	return CAP * 2 if vitals != null and vitals.buff == &"mugwort" else CAP
+
+func eat_herb_stew(id: StringName) -> String:
+	if inventory == null or vitals == null or inventory.count(id) <= 0:
+		return _say("Kein %s im Gepaeck" % herb_stew_name(id))
+	var herb: StringName = HERB_STEWS[id][0]
+	var old := vitals.buff
+	inventory.items[id] = inventory.count(id) - 1
+	vitals.set_buff(herb, HERB_STEWS[id][1])
+	if satiety != null:
+		satiety.meal(STEW)
+	var tail := " - ersetzt %s" % Herbs.NAMES[old] if old != &"" and old != herb else ""
+	return _say("%s: %s%s" % [herb_stew_name(id), HERB_STEWS[id][2], tail])
+
 const RECIPES := [
 	{"id": &"tan", "name": "Gerben", "cost": {&"wolf_pelt": 1, &"water": 1}, "out": {&"leather": 1}},
 	{"id": &"stew", "name": "Eintopf", "cost": {&"water": 1, &"mushroom": 1, &"honey": 1}, "out": {&"stew": 1}},
@@ -257,27 +285,27 @@ var _full_told := false   ## T370: "voll" nur einmal je Betreten der Reichweite
 ## Voller Schlauch an See, Brunnen oder Zisterne: einmal sagen, warum kein Angebot kommt.
 func tell_full() -> void:
 	var here := not _busy() and inventory != null and (source_near(player.global_position) >= 0 or lake_point() != Vector3.INF)
-	if here and water() >= CAP and not _full_told:
-		_say("Wasserschlauch voll (%d/%d)" % [CAP, CAP])
-	_full_told = here and (_full_told or water() >= CAP)
+	if here and water() >= cap() and not _full_told:
+		_say("Wasserschlauch voll (%d/%d)" % [cap(), cap()])
+	_full_told = here and (_full_told or water() >= cap())
 
 ## T171: E-Angebote (nur, wenn der Schlauch nicht voll ist).
 func offers() -> Array:
-	if _busy() or inventory == null or water() >= CAP:
+	if _busy() or inventory == null or water() >= cap():
 		return []
 	var uid := source_near(player.global_position)
 	if uid >= 0:
 		var pc := builder.piece_by_uid(uid)
 		var nm: String = Recipes.find(pc["id"]).get("name", "Brunnen")
 		var extra := " · Vorrat %d/%d" % [well_stock(pc), WELL_CAP] if pc["id"] == &"well" else ""   # T210
-		return [{"text": "Wasser schoepfen am %s (%d/%d)%s" % [nm, water(), CAP, extra], "key": &"e", "pos": (pc["pos"] as Vector3) + Vector3(0, 0.6, 0), "reach": SOURCE_R + 0.4, "target": "water%d" % uid, "act": func(): fill(&"source")}]
+		return [{"text": "Wasser schoepfen am %s (%d/%d)%s" % [nm, water(), cap(), extra], "key": &"e", "pos": (pc["pos"] as Vector3) + Vector3(0, 0.6, 0), "reach": SOURCE_R + 0.4, "target": "water%d" % uid, "act": func(): fill(&"source")}]
 	var lp := lake_point()
 	if lp == Vector3.INF:
 		return []
-	var t := "Loch ins Eis hacken, Wasser schoepfen (%d/%d)" % [water(), CAP] if terrain.ice_at(lp.x, lp.z) > -INF else "Wasser schoepfen (%d/%d)" % [water(), CAP]
+	var t := "Loch ins Eis hacken, Wasser schoepfen (%d/%d)" % [water(), cap()] if terrain.ice_at(lp.x, lp.z) > -INF else "Wasser schoepfen (%d/%d)" % [water(), cap()]
 	return [{"text": t, "key": &"e", "pos": lp, "reach": LAKE_REACH + 0.3, "target": "lake", "weak": true, "act": func(): fill(&"lake")}]
 
-## Fuellt den Schlauch bis CAP. `where`: &"lake" oder &"source" (der Ort wurde vom Angebot geprueft; ohne Angebot prueft fill selbst).
+## Fuellt den Schlauch bis cap(). `where`: &"lake" oder &"source" (der Ort wurde vom Angebot geprueft; ohne Angebot prueft fill selbst).
 func fill(where: StringName = &"") -> String:
 	if inventory == null:
 		return ""
@@ -288,22 +316,22 @@ func fill(where: StringName = &"") -> String:
 			where = &"lake"
 		else:
 			return _say("Hier gibt es kein Wasser (See, Brunnen oder Zisterne)")
-	if water() >= CAP:
-		return _say("Der Wasserschlauch ist voll (%d/%d)" % [CAP, CAP])
-	var got := CAP - water()
-	inventory.items[WATER] = CAP
+	if water() >= cap():
+		return _say("Der Wasserschlauch ist voll (%d/%d)" % [cap(), cap()])
+	var got := cap() - water()
+	inventory.items[WATER] = cap()
 	_full_told = true   # T370: gerade selbst gefuellt - nicht gleich noch "voll" melden
 	var lp := lake_point() if where == &"lake" else Vector3.INF
 	if where == &"lake" and terrain != null and lp != Vector3.INF and terrain.ice_at(lp.x, lp.z) > -INF:
-		return _say("Loch ins Eis gehackt: %d Wasser geschoepft (%d/%d)" % [got, CAP, CAP])
-	return _say("%d Wasser geschoepft (%d/%d)" % [got, CAP, CAP])
+		return _say("Loch ins Eis gehackt: %d Wasser geschoepft (%d/%d)" % [got, cap(), cap()])
+	return _say("%d Wasser geschoepft (%d/%d)" % [got, cap(), cap()])
 
 ## Zustand eines Rezepts: {ok, reason}.
 func craft_state(id: StringName) -> Dictionary:
-	var r := recipe(id)
+	var r: Dictionary = {"cost": herb_cost(id)} if HERB_STEWS.has(id) else recipe(id)
 	if r.is_empty() or inventory == null:
 		return {"ok": false, "reason": "?"}
-	if id == STEW and cooking != null:   # T352: erst das Feuer (Hinweis statt stillem Ausblenden), dann die Zutaten
+	if (id == STEW or HERB_STEWS.has(id)) and cooking != null:   # T352: erst das Feuer (Hinweis statt stillem Ausblenden), dann die Zutaten
 		var cs := cooking.state()
 		if not cs["ok"]:
 			return cs
@@ -320,6 +348,14 @@ func craft(id: StringName) -> String:
 	var st := craft_state(id)
 	if not st["ok"]:
 		return _say(st["reason"])
+	if HERB_STEWS.has(id):   # T321
+		var cost := herb_cost(id)
+		if cooking != null:
+			return cooking.start(cost, id)
+		for m: StringName in cost:
+			inventory.items[m] = inventory.count(m) - int(cost[m])
+		inventory.add(id, 1)
+		return _say("%s gekocht" % herb_stew_name(id))
 	var r := recipe(id)
 	if id == STEW and cooking != null:   # T352: kochen dauert, Zutaten beim Start, Eintopf am Ende
 		return cooking.start(r["cost"])

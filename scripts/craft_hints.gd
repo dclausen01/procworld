@@ -13,7 +13,8 @@ const SOURCES := {
 }
 
 ## T320: ortsgebundene Stoffe: wo man sie findet.
-const PLACES := {&"bamboo": "nur auf Tropeninseln", &"frost_crystal": "nur auf Nordinseln an Felsen ueber 80 m",
+const PLACES := {&"rosemary": "in Blumenflaechen im Sommer", &"thyme": "in Blumenflaechen im Sommer", &"sage": "in Blumenflaechen im Herbst, im Winter ueber 120 m",
+	&"mugwort": "in Blumenflaechen im Herbst", &"bamboo": "nur auf Tropeninseln", &"frost_crystal": "nur auf Nordinseln an Felsen ueber 80 m",
 	&"peat": "nur auf Moorinseln am Seeufer", &"obsidian": "nur auf der Vulkaninsel nahe dem Gipfel"}
 
 static var season_day := -1.0   ## laufender Jahrestag (die Welt setzt ihn); < 0 = unbekannt

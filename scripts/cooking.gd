@@ -94,7 +94,7 @@ func state() -> Dictionary:
 	return {"ok": true, "reason": ""}
 
 ## Kochen beginnen (Zutaten des Rezepts werden hier entnommen). Zutaten prueft WaterSkin.craft_state vorher.
-func start(cost: Dictionary) -> String:
+func start(cost: Dictionary, out: StringName = &"") -> String:   # T321: out = Kraeuter-Eintopf ins Gepaeck statt in den Topf
 	var st := state()
 	if not st["ok"]:
 		return _say(st["reason"])
@@ -103,16 +103,16 @@ func start(cost: Dictionary) -> String:
 		return _say("Feuer ist aus")
 	var pot := pot_near(uid)
 	var n := content(builder.piece_by_uid(pot))
-	if n >= POT_CAP:
+	if n >= POT_CAP and out == &"":
 		return _say("Der Topf ist voll (%d/%d) - erst Eintopf herausnehmen (E am Topf)" % [n, POT_CAP])
 	for m: StringName in cost:
 		if inventory.count(m) < int(cost[m]):
 			return _say("Fehlt: %s" % GameUi.MAT_NAMES.get(m, str(m)))
 	for m: StringName in cost:
 		inventory.items[m] = inventory.count(m) - int(cost[m])
-	active = {"fire": uid, "pot": pot, "left": COOK_S, "cost": cost.duplicate()}
+	active = {"fire": uid, "pot": pot, "left": COOK_S, "cost": cost.duplicate(), "out": out}
 	_show_bar()
-	return _say("Eintopf kocht (%d s)" % int(COOK_S))
+	return _say("%s kocht (%d s)" % ["Eintopf" if out == &"" else WaterSkin.herb_stew_name(out), int(COOK_S)])
 
 ## Abbruch: Zutaten zurueck, Meldung mit Grund.
 func abort(reason: String) -> String:
@@ -192,9 +192,14 @@ signal cooked   ## T382: ein Eintopf ist fertig
 
 func _finish() -> void:
 	var pot := builder.piece_by_uid(int(active["pot"]))
+	var out: StringName = active.get("out", &"")
 	active = {}
 	cooked.emit()
 	_hide_bar()
+	if out != &"":
+		inventory.add(out, 1)
+		_say("%s ist fertig - im Gepaeck" % WaterSkin.herb_stew_name(out))
+		return
 	var n := content(pot) + 1
 	set_content(pot, n)
 	_say("Eintopf ist fertig - im Topf (%d/%d)" % [n, POT_CAP])

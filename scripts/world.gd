@@ -15,6 +15,8 @@ var isle_goods: IslandGoods   ## T320
 var _isle_taken := {}   ## T320: geerntete Fundstellen (Schluessel -> Spieltag), alle Segmente
 var _wild_taken := {}   ## T407: geerntetes Wildkorn (Schluessel -> Spieltag), alle Segmente
 var lakes_node: Node3D
+var herbs: Herbs   ## T321
+var _herbs_taken := {}   ## T321: geerntete Kraeuter (Schluessel -> Spieltag), alle Segmente
 var player: PlayerController
 var env: Environment
 var sky_mat: ProceduralSkyMaterial
@@ -299,6 +301,7 @@ func _spawn_player() -> void:
 	_make_wildlife()
 	_make_livestock()   # T419
 	_make_wildgrain()   # T407
+	_make_herbs()   # T321
 	_make_isle_goods()   # T320
 	_make_ponies()
 	bow = Bow.new()   # T152: Bogen (Spannen, Flug, Treffer, liegende Pfeile)
@@ -395,6 +398,8 @@ func _spawn_player() -> void:
 		pois._refresh_goods()
 		if wildgrain != null:
 			wildgrain.restore(pending_save.get("wildkorn", {}) as Dictionary)   # T407
+		if herbs != null:
+			herbs.restore(pending_save.get("kraeuter", {}) as Dictionary)   # T321
 		if isle_goods != null:
 			isle_goods.restore(pending_save.get("inselgut", {}) as Dictionary)   # T320
 		if waystone != null:
@@ -459,6 +464,23 @@ func _make_wildgrain() -> void:
 	wildgrain.harvested.connect(_on_wild_harvest)
 	if player != null:
 		wildgrain.update(player.global_position, true)
+
+func _make_herbs() -> void:
+	herbs = Herbs.new()   # T321: Kraeuter in den Blumenflaechen
+	herbs.taken = _herbs_taken
+	herbs.tod = time_of_day
+	herbs.player = player
+	herbs.season_day = Seasons.season_day(time_of_day.total_hours()) if time_of_day != null else Seasons.START_OFFSET
+	herbs.avoid = wildgrain.avoid   # dieselben Sperrzonen (Ruinen)
+	herbs.blocked_fn = wildgrain.blocked_fn
+	add_child(herbs)
+	herbs.setup(terrain, segments.cur_key() if segments != null else "0_0")
+	herbs.harvested.connect(func(kind: StringName, pos: Vector3):
+		var got := inventory.add(kind, 1)
+		feedback.on_harvest(-1, &"fiber", 1, pos)
+		_toast("%s geerntet" % Herbs.NAMES[kind] if got > 0 else "Gepaeck voll"))
+	if player != null:
+		herbs.update(player.global_position, true)
 
 ## T320: Fundstellen der Insel (nur Nord, Moor, Vulkan haben welche).
 func _make_isle_goods() -> void:
@@ -609,7 +631,7 @@ func segment_unload() -> void:
 	pois.clear_world()
 	gathering.clear_world()
 	_lap("ablegen_module")
-	for n: Node in [creatures, wildlife, wildgrain, isle_goods, ponies, vegetation, flowers, lakes_node, terrain, smoke]:
+	for n: Node in [creatures, wildlife, wildgrain, herbs, isle_goods, ponies, vegetation, flowers, lakes_node, terrain, smoke]:
 		if n != null and is_instance_valid(n):
 			remove_child(n)
 			n.free()
@@ -786,6 +808,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	_make_wildlife()
 	_make_livestock()   # T419
 	_make_wildgrain()   # T407
+	_make_herbs()   # T321
 	_make_isle_goods()   # T320
 	_lap("wildtiere")
 	_make_ponies()
@@ -1281,6 +1304,7 @@ func _setup_summit() -> void:
 	for f in [seat.offers, pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, waystone.offers, water_skin.offers, cooking.offers, farm.offers, _aim_offers]:
 		interact.add_provider(f)
 	interact.add_provider(func(): return wildgrain.offers() if wildgrain != null else [])   # T407
+	interact.add_provider(func(): return herbs.offers() if herbs != null else [])   # T321
 	interact.add_provider(func(): return isle_goods.offers() if isle_goods != null else [])   # T320
 	interact.add_provider(func(): return ore.offers() if ore != null else [])   # T418 Teil B
 	interact.add_provider(func(): return livestock.offers() if livestock != null else [])   # T419
@@ -1507,6 +1531,11 @@ func _process(delta: float) -> void:
 		if wildgrain != null:
 			wildgrain.tod = time_of_day
 			wildgrain.season_day = gathering.season_day   # T407
+		if herbs != null:
+			herbs.tod = time_of_day
+			herbs.season_day = gathering.season_day   # T321
+		if vitals != null and player != null:
+			vitals.sitting = player.sitting_on >= 0   # T321: Thymian
 		if isle_goods != null:
 			isle_goods.tod = time_of_day   # T320
 		CraftHints.season_day = gathering.season_day   # T386: Hinweise nennen die laufende Jahreszeit
@@ -1629,6 +1658,7 @@ func save_dict() -> Dictionary:
 		d["karte_alles"] = true   # T415 (fehlt = nicht benutzt: alte Spielstaende behalten ihren Stand)
 	d["objekte"] = objects.to_save_kinds([&"place", &"creature"])   # T421/T433: Orte und verletzte/tote Kreaturen (Register); der alte Schluessel "orte" entfaellt
 	d["wildkorn"] = wildgrain.state() if wildgrain != null else {}   # T407
+	d["kraeuter"] = herbs.state() if herbs != null else {}   # T321
 	d["inselgut"] = isle_goods.state() if isle_goods != null else {}   # T320
 	if knowledge != null:
 		d["wissen"] = knowledge.to_list()   # T382

@@ -36,7 +36,7 @@ var hearts: int:
 		changed.emit()
 
 func max_quarters() -> int:
-	return max_hearts * QUARTERS
+	return heart_slots() * QUARTERS
 
 ## Ein Treffer von `n` Vierteln. Gibt true, wenn er zaehlte (nicht waehrend der Schonzeit).
 func damage(n: int = QUARTERS) -> bool:
@@ -77,6 +77,26 @@ func restore() -> void:
 	_regen = 0.0
 	changed.emit()
 
+## T321: Wirkung eines Kraeuter-Eintopfs, immer nur eine. rosemary: ein Herz ueber dem Maximum; sage: halber Kaelteschaden (ColdWater);
+## thyme: im Sitzen doppeltes Nachwachsen (sitting setzt die Welt); mugwort: doppelter Wasserschlauch (WaterSkin.cap).
+var buff := &""
+var buff_left := 0.0
+var sitting := false
+
+## Herzen samt Rosmarin-Herz.
+func heart_slots() -> int:
+	return max_hearts + (1 if buff == &"rosemary" else 0)
+
+## Neue Wirkung ersetzt die alte. id &"" = keine; Viertel ueber dem Maximum verfallen.
+func set_buff(id: StringName, seconds: float) -> void:
+	var had := buff == &"rosemary"
+	buff = id
+	buff_left = seconds if id != &"" else 0.0
+	if id == &"rosemary" and not had and quarters > 0:
+		quarters += QUARTERS
+	quarters = mini(quarters, max_quarters())
+	changed.emit()
+
 ## T159: Hoechstzahl der Herzen aendern (vierte Herz), aufgefuellt.
 func set_max_hearts(n: int) -> void:
 	max_hearts = n
@@ -84,6 +104,10 @@ func set_max_hearts(n: int) -> void:
 
 func advance(dt: float) -> void:
 	invuln = maxf(invuln - dt, 0.0)
+	if buff != &"":
+		buff_left -= dt
+		if buff_left <= 0.0:
+			set_buff(&"", 0.0)
 	if heal_left > 0:
 		_heal_t += dt
 		var healed := false
@@ -100,7 +124,7 @@ func advance(dt: float) -> void:
 	var before := since_hit
 	since_hit += dt
 	if quarters > 0 and quarters < max_quarters() and since_hit >= REGEN_DELAY_S and not no_regen:
-		_regen += minf(dt, since_hit - maxf(before, REGEN_DELAY_S))   # nur die Zeit nach der Wartefrist zaehlt (auch bei grossen Schritten)
+		_regen += minf(dt, since_hit - maxf(before, REGEN_DELAY_S)) * (2.0 if sitting and buff == &"thyme" else 1.0)   # nur die Zeit nach der Wartefrist zaehlt (auch bei grossen Schritten)
 		var grew := false
 		while _regen >= REGEN_EVERY_S - 1e-6 and quarters < max_quarters():
 			_regen -= REGEN_EVERY_S
@@ -113,9 +137,15 @@ func advance(dt: float) -> void:
 
 ## T191: laufende Heilung im Spielstand.
 func to_dict() -> Dictionary:
-	return {"heal_left": heal_left, "heal_every": heal_every, "heal_t": _heal_t}
+	return {"heal_left": heal_left, "heal_every": heal_every, "heal_t": _heal_t, "buff": str(buff), "buff_left": buff_left}
 
 func restore_heal(d: Dictionary) -> void:
 	heal_left = int(d.get("heal_left", 0))
 	heal_every = float(d.get("heal_every", 5.0))
 	_heal_t = float(d.get("heal_t", 0.0))
+	var full := quarters >= max_quarters()
+	buff = StringName(str(d.get("buff", "")))
+	buff_left = float(d.get("buff_left", 0.0))
+	if full:
+		quarters = max_quarters()   # T321: mit Rosmarin-Herz wieder voll
+	changed.emit()
