@@ -23,15 +23,16 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 |---|--------|------|---------|
 | 1 | T467 | **Hand durchsichtig am Handteller neben dem Stiel** (Dennis 18.12.) | Optik - zuerst! |
 | 2 | T468 | **Tutorial 'Erste Schritte' reihenfolge-frei** (jeder Schritt zaehlt sofort) | Idee Dennis 18.12. |
-| 3 | T470 | **Minispiel 'Dungeon des Grauens'** in einer Hoehle der Heimat: leuchtender Stein, Rueckfrage, oeffnet die HTML im Browser | Idee Dennis 18.12., Variante A |
-| 4 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
-| 5 | T366 | Klettern über 45° | aus dem Plan |
-| 6 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
-| 7 | T368 | Nachtlager am Feuer | aus dem Plan |
-| 8 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
-| 9 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
-| 10 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
-| 11 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **spaeter erst** (Dennis 18.12.) |
+| 3 | T471 | **Hand beim Schwimmen weg, beim Gehen leichter Bob** | Idee Dennis 18.12. |
+| 4 | T470 | **Minispiel 'Dungeon des Grauens'** in einer Hoehle der Heimat: leuchtender Stein, Rueckfrage, oeffnet die HTML im Browser | Idee Dennis 18.12., Variante A |
+| 5 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
+| 6 | T366 | Klettern über 45° | aus dem Plan |
+| 7 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
+| 8 | T368 | Nachtlager am Feuer | aus dem Plan |
+| 9 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
+| 10 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
+| 11 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
+| 12 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **spaeter erst** (Dennis 18.12.) |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 

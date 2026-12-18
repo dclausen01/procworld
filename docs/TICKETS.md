@@ -30228,3 +30228,43 @@ Spielpaket: **`include_filter` in `export_presets.cfg` um `extras/minigame/*.htm
 **Tabus:** Hoehlen-Gelaende unveraendert; andere Hoehlen bleiben leer; keine Aenderung an
 Spielmechanik, Hub, Speicherformat aelterer Felder (nur ein neues optionales Feld); kein Godot-Port
 der HTML (Variante B spaeter, falls gewuenscht).
+
+## T471 — Hand: beim Schwimmen aus dem Bild, beim Gehen leichtes Vor-und-Zurueck (18.12.2026)
+
+Dennis (18.12.2026): "**Beim Schwimmen sollte die Hand unsichtbar werden oder schwimmbewegungen
+machen - je nachdem, was sinnvoller ist. Und beim laufen darf die Hand leicht vor und zurueck
+gehen.**"
+
+**Befund (aus der Quelle):** Beim Schwimmen werden die Werkzeuge abgesenkt/weggesteckt
+(`hand_tool.gd:369-395`, `update_water`), aber die **leere Hand bleibt im Bild** (Kommentar
+Z. 651: „folgt dem Wegstecken nicht, sie bleibt im Bild"); `_empty_hand.visible = current == ""`
+(Z. 689). Beim Gehen steht die Hand still relativ zur Kamera (`_pose()` Z. 726 ff. setzt
+`_pivot.position = REST_POS + ...` nur fuer das Wegstecken).
+
+**Soll:**
+- **Schwimmen: Hand ganz weg.** Sobald `swimming` gilt (und beim Tauchen), sind Hand, leere Hand
+  und Werkzeuge **vollstaendig unsichtbar** (0 Handpixel) - die Werkzeuge sind im Wasser ohnehin
+  weggesteckt; ein Schwimmzug ohne sichtbaren Koerper (Ego-Ansicht) waere unstimmig. Beim
+  Verlassen des Wassers kommt der vorherige Zustand zurueck (Werkzeug wie bisher wieder in die
+  Hand). Uebergang: die vorhandene 0,3-s-Absenkbewegung (STOW_S) bleibt, danach zusaetzlich aus.
+- **Gehen: leichtes Vor-und-Zurueck.** Die Hand (samt Werkzeug) schwingt beim Gehen auf der
+  Stelle **entlang der Blickachse** vor und zurueck: **Amplitude +-0,018 m** (Spitze-Spitze
+  3,6 cm), dazu +-0,006 m hoch/runter, **eine Periode je zwei Schritte** (Periode 0,75 s +- 0,15
+  beim normalen Gehen, bei Sprint 1,2x so schnell und 1,2x so weit). Der Takt laeuft ueber die
+  gelaufene Strecke (nicht ueber die Uhr), damit die Hand beim Stehenbleiben **genau stehen bleibt**
+  (kein Nachschwingen, kein Zittern); er laeuft allmaehlich an (erste 0,4 s halbe Amplitude) und
+  beim Anhalten in <= 0,3 s aus. Kein Bob im Hieb (der Hieb hat Vorrang), beim Bogenziehen, im
+  Sitzen, im Sattel, beim Fliegen; beim Rueckwaertsgehen laeuft er rueckwaerts.
+- Kosten: keine neuen Netze/Materialien, keine neuen Shader.
+
+**Abnahme** (`tools/ego_hands_check.sh` gruen, neue Zeilen):
+- **Schwimmen**: nach 0,5 s im Wasser 0 Pixel von Hand/Werkzeug/leerer Hand (1280x720, mit Axt
+  und ohne Werkzeug), nach dem Rausgehen wieder die Handpixelzahl wie vorher (>= T465-Schwelle).
+- **Gehen**: ueber 2 s Geradeausgehen (4 m/s) schwankt die senkrechte Bildlage des Handschwerpunkts
+  um **>= 6 Pixel** (Spitze-Spitze, 1280x720) und jeden Schritt einmal hin und her; im **Stillstand**
+  ueber 2 s **<= 1 Pixel**; beim Hieb bleibt die Hieb-Drehung unveraendert (T465-Zeilen gruen).
+- Gegenprobe am Stand 3014: Schwimmen zeigt die leere Hand (rot), Gehen 0 Pixel Schwankung (rot).
+  `hand_tool_check.sh`, `bowstring_check.sh`, `test.sh` gruen; Bildzeit <= +1 %.
+
+**Tabus:** Handform/Griff (T465), Fadenkreuz, Hieb-Zeit, Bogen, Schwimmgeschwindigkeit des
+Spielers nicht aendern.
