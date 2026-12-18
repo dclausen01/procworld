@@ -7,7 +7,8 @@ extends RefCounted
 ##   amount  wie oft/wie viel (Standard 1); Ereignisse mit `amount` zaehlen ihre Menge
 ##   text    Anzeigetext des Schritts
 ## Die Schritte laufen nacheinander; Ereignisse fuer spaetere Schritte zaehlen nicht vorab.
-## Es gibt KEINE Belohnungs- oder Freischaltlogik: ein Quest zeigt nur Fortschritt.
+## Das Tutorial (ALL) hat keine Belohnung. T322: Inselaufgaben (ISLAND) haben `segment_type` (Inseltyp, der sie anbietet) und `reward`
+## {art: heart, sonst: Veredelung} oder {art: item, id: Veredelung}; Ereignisse dazu: &"kill" (kind), &"craft" (recipe), &"catch".
 const ALL := [
 	{
 		"id": &"tutorial", "title": "Erste Schritte",
@@ -21,7 +22,28 @@ const ALL := [
 	},
 ]
 
-const EVENT_KINDS := [&"harvest", &"place", &"discover", &"loot"]
+const EVENT_KINDS := [&"harvest", &"place", &"discover", &"loot", &"kill", &"craft", &"catch"]
+
+const ISLAND := [
+	{"id": &"insel_nord", "title": "Jagd im Eis", "segment_type": &"nord", "reward": {"art": &"heart", "sonst": &"frost_string"},
+		"steps": [{"on": &"kill", "kind": &"frostwolf", "amount": 3, "text": "Erlege Frostwoelfe"}]},
+	{"id": &"insel_mischwald", "title": "Kraeuterkueche", "segment_type": &"mischwald", "reward": {"art": &"item", "id": &"fletching"},
+		"steps": [{"on": &"craft", "recipe": &"herb_stew", "amount": 2, "text": "Koche Kraeuter-Eintopf"}]},
+	{"id": &"insel_tropen", "title": "Fangtag", "segment_type": &"tropen", "reward": {"art": &"item", "id": &"lizard_grip"},
+		"steps": [{"on": &"catch", "amount": 5, "text": "Fange Fische"}]},
+	{"id": &"insel_fels", "title": "Herr der Klippen", "segment_type": &"fels", "reward": {"art": &"item", "id": &"armor_plating"},
+		"steps": [{"on": &"kill", "kind": &"eagle", "amount": 2, "text": "Erlege Steinadler"}]},
+	{"id": &"insel_moor", "title": "Im Sumpf", "segment_type": &"moor", "reward": {"art": &"item", "id": &"frost_cover"},
+		"steps": [{"on": &"kill", "kind": &"lizard", "amount": 4, "text": "Erlege Sumpfechsen"}]},
+	{"id": &"insel_vulkan", "title": "Glut ersticken", "segment_type": &"vulkan", "reward": {"art": &"item", "id": &"ember_blade"},
+		"steps": [{"on": &"kill", "kind": &"ember", "amount": 3, "text": "Erlege Glutgeister"}]},
+]
+
+static func for_island(isle: StringName) -> Dictionary:
+	for q: Dictionary in ISLAND:
+		if q["segment_type"] == isle:
+			return q
+	return {}
 
 static func find(id: StringName) -> Dictionary:
 	for q: Dictionary in ALL:
