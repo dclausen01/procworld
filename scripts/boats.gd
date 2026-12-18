@@ -547,6 +547,7 @@ const AUTO_NOT_SEA := "Autopilot nur auf offener See"
 var segments: Segments
 var auto := {}                 ## laufende Zielfahrt: {ij, name, aim_g (global x/z), refined, still}
 var auto_runs := 0             ## Zahl der begonnenen Zielfahrten (Pruefstand)
+var beacons := Callable()      ## T323: () -> {Segment: Lage (global)} der Leuchttuerme - auch unbesucht und beliebig weit ein Ziel
 var auto_last_ij := Vector2i(99, 99)
 
 func auto_active() -> bool:
@@ -779,14 +780,20 @@ func mask_aim(from: Vector2, ij: Vector2i) -> Vector2:
 func autopilot_targets(from: Vector2) -> Array:
 	var out := []
 	var known: Dictionary = segments.visited if segments != null else {"0_0": true}
-	for k in known:
-		var ij := Segments._ij_of(str(k))
+	var lit: Dictionary = beacons.call() if beacons.is_valid() else {}
+	var ijs: Array = known.keys().map(func(k): return Segments._ij_of(str(k)))
+	for l in lit:
+		if not ijs.has(l):
+			ijs.append(l)
+	for ij: Vector2i in ijs:
 		var aim := Vector2.INF
 		var refined := ij == _cur_ij()
 		if refined:
 			aim = coast_aim(from)
 		elif segments != null and segments.enabled and segments.land_dist(from, ij) <= AUTO_RANGE:
 			aim = mask_aim(from, ij)
+		if aim == Vector2.INF and not refined and lit.has(ij):
+			aim = _to_local(lit[ij])   # Leuchtturm: direkt ansteuern, am Ufer wird nach dem Wechsel nachgefuehrt
 		if aim != Vector2.INF:
 			out.append({"ij": ij, "name": Waystone.seg_label(ij), "aim_g": _to_global(aim), "dist": from.distance_to(aim), "refined": refined})
 	out.sort_custom(func(a, b): return a["dist"] < b["dist"])
