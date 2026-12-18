@@ -21,17 +21,16 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1 | T321 | Kräuter aus Blumen, je Jahreszeit und Insel | aus dem Plan |
-| 2 | T322 | Inselquests mit Belohnung | aus dem Plan |
-| 3 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
-| 4 | T366 | Klettern über 45° | aus dem Plan |
-| 5 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
-| 6 | T368 | Nachtlager am Feuer | aus dem Plan |
-| 7 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
-| 8 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
-| 9 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
+| 1 | T322 | Inselquests mit Belohnung | aus dem Plan |
+| 2 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
+| 3 | T366 | Klettern über 45° | aus dem Plan |
+| 4 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
+| 5 | T368 | Nachtlager am Feuer | aus dem Plan |
+| 6 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
+| 7 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
+| 8 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
 T414, T447, T430, T449, T451, T452, T448, T453, T454, T426, T462, T457, T460, T459, T455, T427,
-T461, T428, T320, T463, T464, T458, T330, T331, T332, T333, T334, T465, T239, T241, T335, T466, T325
+T461, T428, T320, T463, T464, T458, T330, T331, T332, T333, T334, T465, T239, T241, T335, T466, T325, T321
