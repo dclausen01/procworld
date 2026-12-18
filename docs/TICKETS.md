@@ -30155,3 +30155,25 @@ dafuer nichts angerechnet.
 
 **Tabus:** Texte der Schritte und ihre Mengen (8 Holz, 4 Stein, 1 Boden, Ruine, Fundstueck) nicht
 aendern; Inselquests, Belohnungen, Tutorial-Belohnung (keine) unveraendert.
+
+## T469 — Schwefel und Kohle haeufiger beim Steinesammeln (18.12.2026, mittelfristig)
+
+Dennis (18.12.2026): "**Mittelfristig (also spaeter erst): Wir sollten die Wahrscheinlichkeit fuer
+Schwefel und Kohle etwas erhoehen, sonst muss man so wahnsinnig viel Stein ernten.**"
+
+**Bestand (T241):** je geerntetem Stein Schwefel **6 %** (gemessen 6,32 %), Kohle **10 %** (9,60 %),
+gesaeter Zufall (Spielstand-Seed). 1 Schwefel + 1 Kohle + 2 Faser -> 4 Explosivpfeile: mit den
+heutigen Werten gibt etwa **1 von 16 Steinen** einen Schwefel und etwa 1 von 10 Kohle - rund 100
+Steine je 24 Pfeile.
+
+**Soll (Vorschlag, Werte bitte vor dem Bau bestaetigen):**
+- Schwefel **12 %**, Kohle **16 %** (etwa das Doppelte) - dann rund 100 Steine je 48 Pfeile.
+- Die Wahrscheinlichkeit haengt weiterhin am Seed des Spielstands; bestehende Spielstaende zaehlen
+  unveraendert weiter (kein Nachwuerchen, kein Rueckwirken).
+- Anzeige/Fundmeldung unveraendert; das Rezept (1 + 1 + 2 -> 4) bleibt.
+
+**Abnahme** (in `tools/explosive_arrow_check.gd`, Werte ersetzen die T241-Zeilen): ueber 10 000
+Steine mit festem Seed Schwefel **12 +- 1 %**, Kohle **16 +- 1 %**; Gegenprobe am alten Stand:
+6,3 % / 9,6 % (rot gegen die neuen Schwellen). Erz-Anteil unveraendert; `test.sh` gruen.
+
+**Hinweis:** bewusst hinten in der Queue - „spaeter erst" (Dennis 18.12.2026).
