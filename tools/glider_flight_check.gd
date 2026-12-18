@@ -1,6 +1,6 @@
 extends SceneTree
 
-## T140: Nachladepruefung. 60 s Geradeausflug bei 15 m/s (W gehalten, echte Physik-Schritte) ueber die 10-km-Welt: in JEDEM Bild muss das Gelaende unter dem Spieler (und
+## T140: Nachladepruefung. 60 Spielsekunden (T466: feste Zahl Physikschritte, unter Last nicht kuerzer) Geradeausflug bei 15 m/s (W gehalten, echte Physik-Schritte) ueber die 10-km-Welt: in JEDEM Bild muss das Gelaende unter dem Spieler (und
 ## 30 m / 300 m voraus) als Kachel mit Mesh existieren und eine endliche, von 0 verschiedene Hoehe haben. Messung: Vorlauf (m) und Zeit (s) je neu geladener Kachel,
 ## Aufbauzeit einer Kachel (ms), groesste Bildzeit. Schlaegt es fehl, wird die Hoechstgeschwindigkeit (PlayerController.GLIDE_FAST) gesenkt - nicht die Kachelgroesse erhoeht.
 var fails := 0
@@ -27,7 +27,7 @@ func tile_loaded(chunks: TerrainChunks, field: HeightField, x: float, z: float) 
 	return node != null and (node as MeshInstance3D).mesh != null
 
 func _initialize() -> void:
-	ToolGuard.watch(self, 280.0)
+	ToolGuard.watch(self, 570.0)
 	await process_frame
 	var w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(["--seed", "1337", "--world", "archipel_gross"])
@@ -69,7 +69,8 @@ func _initialize() -> void:
 	var last_us := Time.get_ticks_usec()
 	var min_ahead300 := true
 	var t_start := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t_start < 60000 and p.gliding:
+	var steps := 60 * Engine.physics_ticks_per_second   # T466: Spielzeit, nicht Wanduhr
+	while frames_n < steps and p.gliding:
 		await physics_frame
 		frames_n += 1
 		var now := Time.get_ticks_usec()
@@ -98,7 +99,7 @@ func _initialize() -> void:
 	for e in new_tiles:
 		min_lead = minf(min_lead, e[0])
 		min_t = minf(min_t, e[1])
-	print("METRIC fluglaenge_m %.0f dauer_s %.1f tempo %.1f bilder %d" % [flown, float(Time.get_ticks_msec() - t_start) / 1000.0, p.glide_speed, frames_n])
+	print("METRIC fluglaenge_m %.0f spielzeit_s %.1f wanduhr_s %.1f tempo %.1f schritte %d" % [flown, float(frames_n) / Engine.physics_ticks_per_second, float(Time.get_ticks_msec() - t_start) / 1000.0, p.glide_speed, frames_n])
 	print("METRIC neue_kacheln %d kleinster_vorlauf_m %.0f entspricht_s %.1f groesste_bildzeit_ms %.1f" % [new_tiles.size(), min_lead if new_tiles.size() > 0 else -1.0, min_t if new_tiles.size() > 0 else -1.0, worst_ms])
 	check("Flug 60 s bei 15 m/s (>= 850 m)", flown >= 850.0 and p.glide_speed >= 14.9, "%.0f m" % flown)
 	check("in JEDEM Bild existiert der Boden unter dem Spieler und 30 m voraus (Kachel mit Mesh)", holes == 0, "%d Bilder mit Loch von %d" % [holes, frames_n])
