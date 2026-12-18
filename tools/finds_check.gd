@@ -177,7 +177,7 @@ func _initialize() -> void:
 		if "finds.announce(" in line:
 			calls += 1
 	var remote_fn := false
-	for key in ["_on_hub_message", "_apply_hub_state", "remote."]:
+	for key in ["_on_hub_message(", "_on_hub_message_inner(", "_apply_hub_state", "remote."]:   # T476: der Hubpfad steckt jetzt in _inner
 		var from := src.find("func " + key) if key.begins_with("_") else -1
 		if from >= 0:
 			var seg := src.substr(from, 6000)

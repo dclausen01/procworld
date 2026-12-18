@@ -1922,6 +1922,7 @@ func back_to_menu() -> void:
 # ---------------------------------------------------------------- Mehrspieler Stufe 2 (T110)
 
 var hub: HubLink
+var net_stats: NetStats   ## T476: Bildzeit-/Nachrichtenmessung im Hub-Spiel (Ausgabe mit --net-stat)
 var remote: RemotePlayers
 var chat: ChatBox
 var _pos_t := 0.0
@@ -2049,6 +2050,10 @@ func _setup_mp() -> void:
 	add_child(world_vote)
 	world_vote.answered.connect(func(vid, yes): hub.send({"t": "world_answer", "vid": vid, "yes": yes}))
 	_make_trade()   # T420
+	if net_stats == null:   # T476: ein Messknoten je Welt (ueberlebt Wiederverbindungen)
+		net_stats = NetStats.new()
+		net_stats.enabled = NetStats.wanted(cli_args if not cli_args.is_empty() else OS.get_cmdline_user_args())
+		add_child(net_stats)
 	hub.message.connect(_on_hub_message)
 	hub.welcomed.connect(_on_hub_welcomed)
 	creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": creatures.hub_of(i), "dmg": dmg, "burn": creatures.ember_blade}))   # T133
@@ -2605,7 +2610,16 @@ func _sync_time(t: Dictionary, force := false) -> void:
 		time_of_day.day = int(t["day"])
 		time_of_day.hour = float(t["hour"])
 
+## T476: Zeit je Hub-Nachricht messen (Hauptthread); die Arbeit selbst steht in _on_hub_message_inner.
 func _on_hub_message(d: Dictionary) -> void:
+	if net_stats == null:
+		_on_hub_message_inner(d)
+		return
+	var t0 := Time.get_ticks_usec()
+	_on_hub_message_inner(d)
+	net_stats.note_msg(str(d.get("t", "?")), Time.get_ticks_usec() - t0, float(d.get("_rx_ms", 0.0)))
+
+func _on_hub_message_inner(d: Dictionary) -> void:
 	var my := hub.my_id
 	if d.get("t", "") in ["seg_switch", "seg_denied", "seg_left"]:
 		_segment_hub_message(d)

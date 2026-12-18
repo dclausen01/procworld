@@ -1,0 +1,111 @@
+extends SceneTree
+
+## T476: Messwerkzeug fuer das Stottern im Hub-Spiel (scripts/net_stats.gd). Prueft das Werkzeug selbst, nicht den Hub:
+##  1. Spaetere Eingabe bekannter Abstaende: Perzentile, Luecken und Schuebe kommen richtig heraus.
+##  2. Echter Weg (_process, Wanduhr): ein Bild, das in der Nachrichtenverarbeitung haengt, wird als "Nachrichten" gezaehlt, ein gleich langes
+##     Bild OHNE Nachrichten als "sonst" (Gegenprobe: ein Zaehler, der alles dem Netz anlastet, faellt hier durch).
+##  3. Anbindung: world._on_hub_message meldet jede Nachricht an net_stats (Gegenprobe: im Stand 3011 gibt es net_stats nicht).
+## Aufruf ueber tools/net_stats_check.sh.
+var fails := 0
+
+func check(name: String, ok: bool, value: String = "") -> void:
+	print("CHECK ", name, " ", "OK " if ok else "FAIL ", value)
+	if not ok:
+		fails += 1
+
+## Knoten, der im Bild VOR dem Messknoten (Prioritaet 0 < 1000) arbeitet: Nachrichten bearbeiten (mit echter Wartezeit) oder nur ein langes Bild machen.
+class Worker extends Node:
+	var ns: NetStats
+	var todo: Array = []   # je Bild: {"msg_ms": int, "other_ms": int}
+	func _process(_d: float) -> void:
+		if todo.is_empty():
+			return
+		var job: Dictionary = todo.pop_front()
+		if int(job["msg_ms"]) > 0:
+			var t0 := Time.get_ticks_usec()
+			OS.delay_msec(int(job["msg_ms"]))
+			ns.note_msg("creatures", Time.get_ticks_usec() - t0, 0.0)
+		if int(job["other_ms"]) > 0:
+			OS.delay_msec(int(job["other_ms"]))
+
+func _initialize() -> void:
+	ToolGuard.watch(self, 240.0)
+	await process_frame
+
+	# --- 1. bekannte Eingabe -> bekannte Ausgabe -------------------------------------------------
+	var s := NetStats.new()
+	s.warmup = 0
+	for i in 1000:
+		s.record_frame(16.0 + (i % 5))   # 16..20 ms
+	var a := s.summary()
+	check("T476 Bildzeit p50 aus 16..20 ms", absf(float(a["p50"]) - 18.0) <= 1.0, "%.1f" % a["p50"])
+	check("T476 Bildzeit p95 aus 16..20 ms", absf(float(a["p95"]) - 20.0) <= 1.0, "%.1f" % a["p95"])
+	check("T476 ruhiger Lauf: kein Hitch", int(a["hitches"]) == 0, str(a["hitches"]))
+	# Eingang mit Jitter: 20 Snapshots im Takt von 100 ms, dann 450 ms Luecke, dann ein Schub von 4 Snapshots im Abstand von 5 ms
+	var t := 1.0e9
+	for i in 20:
+		s.note_msg("creatures", 100, t)
+		t += 100.0
+	t += 450.0
+	for i in 5:
+		s.note_msg("creatures", 100, t)
+		t += 5.0
+	var g: Dictionary = s.summary()["gaps"]["creatures"]
+	check("T476 Luecke >250 ms wird gezaehlt", int(g["late"]) == 1, str(g["late"]))
+	check("T476 Schub (Abstand <20 ms) wird gezaehlt", int(g["burst"]) == 4, str(g["burst"]))
+	check("T476 groesster Abstand = 550 ms", absf(float(g["max"]) - 550.0) < 1.0, "%.0f" % g["max"])
+	check("T476 Abstand p50 = 100 ms (Takt)", absf(float(g["p50"]) - 100.0) < 1.0, "%.0f" % g["p50"])
+	check("T476 Verarbeitungszeit je Art summiert", int(s.by_type["creatures"]["n"]) == 25 and int(s.by_type["creatures"]["us"]) == 2500, str(s.by_type["creatures"]))
+	s.free()
+
+	# --- 2. echter Weg: Wanduhr, Bild mit/ohne Nachrichten ---------------------------------------
+	var ns := NetStats.new()
+	ns.warmup = 5
+	root.add_child(ns)
+	var wk := Worker.new()
+	wk.ns = ns
+	root.add_child(wk)
+	for i in 30:
+		await process_frame
+	wk.todo = [{"msg_ms": 160, "other_ms": 0}]
+	for i in 3:
+		await process_frame
+	wk.todo = [{"msg_ms": 0, "other_ms": 160}]
+	for i in 3:
+		await process_frame
+	wk.todo = [{"msg_ms": 5, "other_ms": 160}]   # Grenzfall: Nachrichten sind da, aber nicht die Ursache
+	for i in 3:
+		await process_frame
+	var hs := ns.hitches
+	check("T476 drei Hitches erkannt", hs.size() == 3, str(hs.size()))
+	if hs.size() == 3:
+		check("T476 Hitch in der Nachrichtenverarbeitung -> Nachrichten (>= 150 ms, 'creatures')", hs[0]["kind"] == "Nachrichten" and float(hs[0]["ms"]) >= 150.0 and hs[0]["top"] == "creatures", "%s %.0f ms" % [hs[0]["kind"], hs[0]["ms"]])
+		check("T476 Gegenprobe: gleich langes Bild ohne Nachrichten -> sonst", hs[1]["kind"] == "sonst" and int(hs[1]["msgs"]) == 0, "%s %.0f ms" % [hs[1]["kind"], hs[1]["ms"]])
+		check("T476 Grenzfall: 5 ms Nachrichten in 165-ms-Bild -> sonst", hs[2]["kind"] == "sonst" and int(hs[2]["msgs"]) == 1, "%s %.0f ms, Nachrichten %.1f ms" % [hs[2]["kind"], hs[2]["ms"], hs[2]["msg_ms"]])
+	check("T476 Zaehler: 1 von 3 Hitches durch Nachrichten", ns.hitch_total == 3 and ns.hitch_msgs == 1, "%d/%d" % [ns.hitch_msgs, ns.hitch_total])
+	check("T476 STAT-Zeile nennt Bildzeit, Hitch und Abstaende", ns.line().begins_with("STAT Bildzeit p50/p95/p99/max") and "Hitch >100 ms: 3, davon durch Nachrichten: 1" in ns.line() and "creatures" in ns.line(), "")
+	wk.queue_free()
+	ns.queue_free()
+
+	# --- 3. Anbindung an die Welt -----------------------------------------------------------------
+	OS.set_environment("PW_CFG_PATH", "user://net_stats_check_cfg.json")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PlayerSettings.path()))
+	PlayerSettings.reload()
+	var w = load("res://scenes/world.tscn").instantiate()
+	w.cli_args = PackedStringArray(["--seed", "1337"])
+	root.add_child(w)
+	if not await ToolGuard.await_world(self, w):
+		return
+	w.player.set_physics_process(false)
+	w.hub = HubLink.new()   # nur fuer my_id; kein Netz
+	w.add_child(w.hub)
+	w.net_stats = NetStats.new()
+	w.net_stats.warmup = 0
+	w.add_child(w.net_stats)
+	var now_ms := Time.get_unix_time_from_system() * 1000.0
+	for i in 3:
+		w._on_hub_message({"t": "unbekannt_t476", "_rx_ms": now_ms - 30.0})
+	var bt: Dictionary = w.net_stats.by_type
+	check("T476 world._on_hub_message meldet jede Nachricht (3 von 3)", bt.has("unbekannt_t476") and int(bt["unbekannt_t476"]["n"]) == 3, str(bt))
+	check("T476 Alter am Hauptthread gemessen (>= 25 ms bei 30 ms Vorlauf)", float(w.net_stats.age.maxv()) >= 25.0, "%.1f ms" % w.net_stats.age.maxv())
+	quit(1 if fails > 0 else 0)
