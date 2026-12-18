@@ -30405,6 +30405,15 @@ Dennis (18.12.2026): "**Bei 3 Spielern gibt es vermehrt stottern - kann das am H
 Kreaturen, 59 Ponys: 198 Schritte / 10 s = 43,5 ms Rechenzeit -> der Hub ist dabei **nicht** ausgelastet;
 ein ~14/s, aus ~58/s je Spieler.)
 
+**Nachtrag (Dennis, 18.12.2026 21:18):** „**Die Clients sind nicht ausgelastet - Till baut eine
+Client-Messung, da gebe ich Dir gleich die Werte**." Live-Gegenprobe am Hub: 132 STAT-Zeilen in
+Folge mit Abstand 10-11 s (kein Haenger, kein Speichern-Halt), Segment ~44 ms/10 s, Prozess ~2 % CPU.
+Damit ruecken **Leitung/Timing** in den Vordergrund: (a) Funnel/Tailscale-RTT und Jitter je
+Spieler, (b) **Sendezeitpunkt** des Hubs - kommen die 20 Ticks/s als gleichmaessiger Strom oder als
+Bursts (mehrere Ticksudos in einer Schleife, `ein 14/s` statt 20/s)? (c) Client-Interpolation:
+`speedup/Verzoegerung` bei Ankunftsschwankungen, `remote.figures`-Stand bei Paketverlust.
+Messung soll die Hub-Snapshots mit Empfangszeit/Sequenz mitschreiben koennen.
+
 **Soll:** Messen statt raten.
 - **Hub-Seite:** Zeit je Tick/Snapshot messen (Summe Senden je Spieler, JSON-Bauen, Speichern der
   Welt alle ~30 s - blockiert das Speichern die Schleife?), im STAT ausgeben; Lastprobe mit **3
