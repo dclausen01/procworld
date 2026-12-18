@@ -300,6 +300,7 @@ var vitals: Vitals
 var player: Node3D
 var hand: HandTool               ## fuer die Fackel in der Hand (Lichtquelle)
 var shield_up := false           ## T149: Schild des Spielers oben (setzt die Welt je Bild)
+var shield_half := SHIELD_HALF_DEG   ## T239: Stufe des Schilds (setzt die Welt)
 var player_yaw := 0.0
 var night := 0.0                 ## Dunkelheit 0 (Tag) .. 1 (Nacht), von der Welt gesetzt
 ## Je Kreatur: {home: Vector3, pos: Vector3, yaw, state (&"rest"/&"patrol"/&"chase"/&"stun"/&"dead"), t (Restzeit), cd (Angriffspause), hp, rng, respawn, moved (Bewegung gesamt), hit_by_light}
@@ -923,7 +924,7 @@ func _lizard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 				cr["yaw"] = (there - here).angle()
 			if cr["at"] >= LZ_WINDUP_S:
 				var near: bool = dist <= LZ_REACH * STRIKE_REACH and not _in_boat() and not walled(cr, ppos)
-				var blocked := near and shield_blocks(shield_up, player_yaw, ppos, pos)
+				var blocked := near and shield_blocks(shield_up, player_yaw, ppos, pos, shield_half)
 				var hurt: bool = near and not blocked and vitals != null and _hurt(cr, dmg_of(cr, int(CreatureTable.row(&"lizard")["angriff"]["schaden"])))
 				cr["atk"] = &"strike"
 				cr["at"] = 0.0
@@ -1097,7 +1098,7 @@ func _eagle_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 		var move := to.normalized() * minf(EA_DIVE * dt, d)
 		_eagle_set(cr, here + Vector2(move.x, move.z), alt + move.y)
 		if d - EA_DIVE * dt <= EA_HIT:
-			var blocked := shield_blocks(shield_up, player_yaw, ppos, cr["pos"])
+			var blocked := shield_blocks(shield_up, player_yaw, ppos, cr["pos"], shield_half)
 			var hurt: bool = not blocked and vitals != null and _hurt(cr, dmg_of(cr, int(CreatureTable.row(&"eagle")["angriff"]["schaden"])))
 			var gliding: bool = player != null and player.get("gliding") == true
 			if hurt and gliding:
@@ -1709,7 +1710,7 @@ func on_hub_damage(i: int, ppos: Vector3, rock: bool = false) -> void:
 	i = local_of(i)   # T234
 	_strike_pending.erase(i)
 	_dmg_ts[i] = Time.get_ticks_msec()
-	var blocked := i >= 0 and i < list.size() and not is_ember(list[i]) and shield_blocks(shield_up, player_yaw, ppos, list[i]["pos"])   # T149: die Entscheidung liegt beim Hub; das hier faengt nur eine Meldung ab, die vor dem Heben unterwegs war
+	var blocked := i >= 0 and i < list.size() and not is_ember(list[i]) and shield_blocks(shield_up, player_yaw, ppos, list[i]["pos"], shield_half)   # T149: die Entscheidung liegt beim Hub; das hier faengt nur eine Meldung ab, die vor dem Heben unterwegs war
 	var amount := 1
 	if i >= 0 and i < list.size():
 		match kind_of(list[i]):
@@ -1739,14 +1740,14 @@ func on_hub_damage(i: int, ppos: Vector3, rock: bool = false) -> void:
 	attack_struck.emit(i, hurt)
 
 ## T149: Blockt das Schild den Schlag einer Kreatur an `cpos`? Nur mit Schild oben und nur im Kegel vor dem Spieler (Blick = -Z, um yaw gedreht).
-static func shield_blocks(up: bool, yaw: float, ppos: Vector3, cpos: Vector3) -> bool:
+static func shield_blocks(up: bool, yaw: float, ppos: Vector3, cpos: Vector3, half_deg: float = SHIELD_HALF_DEG) -> bool:
 	if not up:
 		return false
 	var d := Vector2(cpos.x - ppos.x, cpos.z - ppos.z)
 	if d.length() < 0.001:
 		return true
 	var f := Vector2(-sin(yaw), -cos(yaw))
-	return d.normalized().dot(f) >= cos(deg_to_rad(SHIELD_HALF_DEG))
+	return d.normalized().dot(f) >= cos(deg_to_rad(half_deg))
 
 func alive_count() -> int:
 	var c := 0
@@ -2163,7 +2164,7 @@ func _wolf_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, dist: float, t
 					cr["yaw"] = atan2(to_pl.y, to_pl.x)
 				if cr["at"] >= W_WINDUP_S:
 					var near := is_finite(ppos.x) and _in_cone(cr, ppos, W_BITE_R, W_BITE_DEG) and not walled(cr, ppos)   # T223
-					var blocked := near and shield_blocks(shield_up, player_yaw, ppos, pos)
+					var blocked := near and shield_blocks(shield_up, player_yaw, ppos, pos, shield_half)
 					var hurt: bool = near and not blocked and not _in_light(Vector2(ppos.x, ppos.z)) and vitals != null and _hurt(cr, dmg_of(cr, W_DAMAGE))
 					cr["atk"] = &"strike"
 					cr["at"] = 0.0
@@ -2662,7 +2663,7 @@ func _guard_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 					cr["yaw"] = atan2(ppos.z - pos.z, ppos.x - pos.x)
 				if cr["at"] >= G_WINDUP_S - 1e-6:   # Rundung beim Aufsummieren von dt
 					var near: bool = is_finite(ppos.x) and guard_cone(cr, ppos.x, ppos.z) and not walled(cr, ppos)   # T223
-					var blocked := near and shield_blocks(shield_up, player_yaw, ppos, pos)
+					var blocked := near and shield_blocks(shield_up, player_yaw, ppos, pos, shield_half)
 					var hurt: bool = near and not blocked and vitals != null and _hurt(cr, dmg_of(cr, G_DAMAGE))
 					cr["atk"] = &"strike"
 					cr["at"] = 0.0
@@ -2757,7 +2758,7 @@ func _runner_step(i: int, cr: Dictionary, dt: float, ppos: Vector3, is_night: bo
 			if cr["at"] >= R_JUMP_S:
 				var land := Vector3(float(cr["lx"]), 0.0, float(cr["lz"]))
 				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - land.x, ppos.z - land.z).length() <= R_HIT_R and not _in_light(Vector2(ppos.x, ppos.z)) and not walled(cr, ppos)   # T223
-				var blocked: bool = near and shield_blocks(shield_up, player_yaw, ppos, land)
+				var blocked: bool = near and shield_blocks(shield_up, player_yaw, ppos, land, shield_half)
 				var hurt: bool = near and not blocked and vitals != null and _hurt(cr, dmg_of(cr, R_DAMAGE))
 				cr["atk"] = &"recover"
 				cr["at"] = 0.0
@@ -2898,7 +2899,7 @@ func _attack_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 				var near: bool = is_finite(ppos.x) and Vector2(ppos.x - cr["pos"].x, ppos.z - cr["pos"].z).length() <= float(ag["reichweite"]) * STRIKE_REACH and not _in_light(Vector2(ppos.x, ppos.z)) and not walled(cr, ppos)   # T223
 				if near and is_crab(cr):
 					near = face_angle(cr, ppos, float(cr.get("face", cr["yaw"]))) <= CRAB_GRIP_DEG   # T330: die Zange greift nicht nach hinten
-				var blocked := near and shield_blocks(shield_up, player_yaw, ppos, cr["pos"])   # T149
+				var blocked := near and shield_blocks(shield_up, player_yaw, ppos, cr["pos"], shield_half)   # T149
 				var hurt: bool = near and not blocked and vitals != null and _hurt(cr, dmg_of(cr, int(ag["schaden"])))
 				cr["atk"] = &"strike"
 				cr["at"] = 0.0

@@ -32,6 +32,7 @@ signal notice(text: String)
 ## T380 liefert die Fluesse: Funktion (Vector3) -> Abstand zum naechsten fliessenden Wasser in m. Bis dahin leer = kein Fluss.
 static var river_distance := Callable()
 
+var hand: HandTool   ## T239: am Schmelzofen aufwerten (setzt die Welt)
 var builder: Builder
 var inventory: Inventory
 var player: Node3D
@@ -283,6 +284,10 @@ func offers() -> Array:
 			continue
 		var uid := int(pc["uid"])
 		out.append({"text": hint(pc), "key": &"e", "pos": q + Vector3(0, 0.6, 0), "reach": REACH, "target": "farm%d" % uid, "act": func(): use(uid)})
+		if KINDS[pc["id"]] == &"smelt" and hand != null and hand.upgrade_target() != &"":   # T239: Waffen aufwerten; E bleibt Einlegen/Entnehmen
+			var h: HandTool = hand
+			out.append({"text": h.upgrade_state(h.upgrade_target())["text"], "key": &"shift_e", "pos": q + Vector3(0, 0.6, 0), "reach": REACH,
+				"target": "farm%d" % uid, "act": func(): h.upgrade(h.upgrade_target())})
 	return out
 
 ## Modul abgebaut: Eingelegtes und Fertiges zurueck ins Gepaeck.

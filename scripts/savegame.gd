@@ -12,6 +12,12 @@ const GEN_KEYS := ["size_m", "resolution", "max_height_m", "sea_fraction"]
 # ---------------------------------------------------------------- Seed
 
 ## Ganze Zahl direkt, anderer Text deterministisch gehasht, leer = zufällig (rng optional für Tests).
+static func _str_keys(d: Dictionary) -> Dictionary:
+	var out := {}
+	for k in d:
+		out[str(k)] = d[k]
+	return out
+
 static func parse_seed(text: String, rng: RandomNumberGenerator = null) -> int:
 	var t := text.strip_edges()
 	if t.is_empty():
@@ -83,7 +89,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"boats": boats.to_array() if boats != null else [],   # T74: Boote (uid, Position, Blick); aeltere Spielstaende ohne Feld: keine
 		"riding": player.riding,                               # T74: uid des Boots, in dem der Spieler sitzt (-1 = an Land)
 		"spawn_bed": builder.spawn_bed,   # T70: zuletzt benutztes Bett (uid), -1 = keines; aeltere Spielstaende ohne Feld: keines
-		"hand": {"owned": hand.owned.keys().map(func(k): return str(k)), "current": str(hand.current_or_stowed())} if hand != null else {"owned": [], "current": ""},   # T59
+		"hand": {"owned": hand.owned.keys().map(func(k): return str(k)), "current": str(hand.current_or_stowed()), "levels": _str_keys(hand.levels)} if hand != null else {"owned": [], "current": ""},   # T59
 		"kleidung": clothing.to_dict() if clothing != null else {"owned": [], "worn": {}},   # T411: aeltere Staende ohne Feld: nichts besessen, nichts an
 		"builder": {"pieces": pieces, "next_uid": builder._next_uid},
 		"gathering": {"nodes": gathering.kinds.size(), "regrow": regrow, "regrow_keys": gathering.regrow_state()},   # T93: Schluessel statt Reihenfolge; "regrow" (Ordnungszahl) bleibt fuer aeltere Staende lesbar
@@ -348,6 +354,12 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 				if int(inv.items[tid]) > 0:
 					hand.owned[tid] = true
 				inv.items.erase(tid)
+		hand.levels.clear()   # T239: aeltere Staende ohne Feld: alles Stufe 0
+		var lv: Dictionary = hd.get("levels", {})
+		for k in lv:
+			if HandTool.UPGRADES.has(StringName(k)):
+				hand.levels[StringName(k)] = clampi(int(lv[k]), 0, 2)
+		hand.sync_levels()
 		hand.select(StringName(hd.get("current", "")) if hand.owned.has(StringName(hd.get("current", ""))) else &"")
 	if clothing != null:
 		clothing.restore(d.get("kleidung", {}))   # T411
