@@ -38,6 +38,11 @@ class Idler extends Node:
 	func _process(d: float) -> void:
 		x += d
 
+## Arbeit waechst mit delta (Rueckkopplung): je Bild 90 % der vergangenen Bildzeit verbrauchen.
+class Spiral extends Node:
+	func _process(d: float) -> void:
+		OS.delay_msec(int(d * 900.0))
+
 func _initialize() -> void:
 	ToolGuard.watch(self, 240.0)
 	await process_frame
@@ -162,6 +167,35 @@ func _initialize() -> void:
 	hog2.ms = 0   # Gegenprobe: ohne Fresser spart kein Teilbaum etwas
 	var rg0: Dictionary = await nb.run_groups(toy, 3)
 	check("T476 Gegenprobe Gruppen: ohne Fresser spart kein Teilbaum >= 15 ms", float((rg0["groups"] as Array)[0]["drop"]) < 15.0, "%.1f ms" % float((rg0["groups"] as Array)[0]["drop"]))
+	# Zeitlupen-Probe: feste Last bleibt, delta-proportionale Last (Rueckkopplung) bricht bei kleinem Massstab ein
+	hog2.ms = 40
+	var z_fest: Array = await nb.run_timescale([1.0, 0.05], 3)
+	check("T476 Zeitlupe: feste Last (40 ms je Bild) bleibt bei Massstab 0,05 (>= 70 %)", float(z_fest[1][1]) >= 0.7 * float(z_fest[0][1]), "%.0f -> %.0f ms" % [z_fest[0][1], z_fest[1][1]])
+	hog2.ms = 0
+	var spiral := Spiral.new()
+	spiral.name = "Spirale"
+	toy.add_child(spiral)
+	var sp_extra := Hog.new()   # Grundlast, damit die Rueckkopplung anspringt (T = c / (1 - 0,9))
+	sp_extra.ms = 10
+	toy.add_child(sp_extra)
+	var z_sp: Array = await nb.run_timescale([1.0, 0.05], 4)
+	check("T476 Zeitlupe: delta-proportionale Last bricht bei Massstab 0,05 ein (< 40 %)", float(z_sp[1][1]) < 0.4 * float(z_sp[0][1]), "%.0f -> %.0f ms" % [z_sp[0][1], z_sp[1][1]])
+	check("T476 Zeitlupe stellt time_scale wieder her", is_equal_approx(Engine.time_scale, 1.0), str(Engine.time_scale))
+	check("T476 Zeitlupen-Zeile nennt Massstab", "Zeitmassstab 0.05" in nb.timescale_text(z_sp), "")
+	spiral.queue_free()
+	sp_extra.queue_free()
+	# Kurve: Fresser steht in der Mitte, die Kurve faellt erst nach dem Schritt, der ihn einschliesst
+	hog2.ms = 40
+	var cv: Array = await nb.run_curve(toy, 8, 2)
+	var first_drop := -1
+	for e in cv:
+		if float(e[1]) < 0.5 * float(cv[0][1]):
+			first_drop = int(e[0])
+			break
+	var idx_hog := nb.bisect_candidates(toy).find(hog2)
+	check("T476 Kurve: Sprung erst im Schritt, der den Fresser einschliesst", first_drop > idx_hog and first_drop <= idx_hog + 8, "Fresser auf Platz %d, Sprung bei %d" % [idx_hog + 1, first_drop])
+	check("T476 Kurve: stellt alles wieder her", hog2.is_processing(), "")
+	check("T476 Kurvenzeile nennt Schritte", "BISECT-KURVE" in nb.curve_text(cv) and "0 aus:" in nb.curve_text(cv), "")
 	nb.queue_free()
 	toy.queue_free()
 

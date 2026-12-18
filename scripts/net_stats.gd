@@ -231,10 +231,14 @@ func _bisect_async() -> void:
 	active = false   # waehrend der Probe laufen die Bilder absichtlich anders: nicht mitzaehlen
 	var root := get_parent()
 	_log(nodes_text(root))
-	var res: Dictionary = await run_bisect(root)
-	_log(bisect_text(res))
+	var zl: Array = await run_timescale()
+	_log(timescale_text(zl))
+	var cv: Array = await run_curve(root)
+	_log(curve_text(cv))
 	var grp: Dictionary = await run_groups(root)
 	_log(groups_text(grp))
+	var res: Dictionary = await run_bisect(root)
+	_log(bisect_text(res))
 	active = was
 	_bisect_running = false
 
@@ -308,6 +312,48 @@ func run_bisect(root: Node, max_hogs := 4, frames_n := 3) -> Dictionary:
 	res["rest"] = cur
 	_switch(cands, state, true)
 	return res
+
+## Zeitlupen-Probe: Engine.time_scale verkleinert das `delta`, das jedes _process bekommt. Sinkt die Bildzeit dabei stark, waechst die Arbeit mit dem
+## delta (Rueckkopplung: langes Bild -> viel Arbeit -> langes Bild); bleibt sie gleich, kostet jedes Bild eine feste Zeit. Gibt [[Massstab, ms], ...] zurueck.
+func run_timescale(scales: Array = [1.0, 0.25, 0.05], frames_n := 3) -> Array:
+	var old := Engine.time_scale
+	var out: Array = []
+	for sc in scales:
+		Engine.time_scale = float(sc)
+		out.append([float(sc), await _measure_proc(frames_n)])
+	Engine.time_scale = old
+	return out
+
+func timescale_text(r: Array) -> String:
+	var parts: Array[String] = []
+	for e in r:
+		parts.append("Zeitmassstab %.2f: %.0f ms" % [e[0], e[1]])
+	return "BISECT-ZEITLUPE Bildzeit bei verkleinertem delta | %s" % " | ".join(parts)
+
+## Kurve: die Knoten der Liste in Schritten kumulativ abschalten und die Bildzeit je Schritt messen. Zeigt, ob die Zeit an wenigen Knoten haengt
+## (Sprung) oder verteilt ist (allmaehliches Absinken). Gibt [[Anzahl abgeschaltet, ms], ...] zurueck.
+func run_curve(root: Node, step := 8, frames_n := 2) -> Array:
+	var cands := bisect_candidates(root)
+	var state := {}
+	for n in cands:
+		state[n] = [n.is_processing(), n.is_processing_internal()]
+	var out: Array = [[0, await _measure_proc(frames_n)]]
+	var k := step
+	while true:
+		var upto := mini(k, cands.size())
+		_switch(cands.slice(0, upto), state, false)
+		out.append([upto, await _measure_proc(frames_n)])
+		if upto >= cands.size():
+			break
+		k += step
+	_switch(cands, state, true)
+	return out
+
+func curve_text(r: Array) -> String:
+	var parts: Array[String] = []
+	for e in r:
+		parts.append("%d aus: %.0f ms" % [e[0], e[1]])
+	return "BISECT-KURVE Knoten kumulativ abgeschaltet (Reihenfolge wie in BISECT-KNOTEN) | %s" % " | ".join(parts)
 
 ## Kurzname eines Knotens fuer die Logzeile: Pfad ab `root`, dazu Skriptdatei bzw. Klasse.
 static func node_label(n: Node, root: Node) -> String:
