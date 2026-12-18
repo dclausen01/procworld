@@ -401,7 +401,12 @@ func line() -> String:
 		s["p50"], s["p95"], s["p99"], s["max"], s["frames"], s["hitches"], s["hitches_msgs"], s["msgs_max"], s["msg_ms_p95"], s["msg_ms_max"],
 		s["age_p95"], s["age_max"], " | ".join(parts), top if top != "" else "-"] + " | " + split
 
+var _path_told := false
+
 func _log(text: String) -> void:
+	if not _path_told:
+		_path_told = true
+		print("NETSTAT Logdatei: ", ProjectSettings.globalize_path(log_path), " (Abschalt-Probe: ", "an" if bisect else "aus, PROCWORLD_NETBISECT=1 schaltet sie ein", ")")
 	print(text)
 	var f := FileAccess.open(log_path, FileAccess.READ_WRITE if FileAccess.file_exists(log_path) else FileAccess.WRITE)
 	if f != null:
