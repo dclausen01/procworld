@@ -86,6 +86,7 @@ var bisect := false
 var _bisect_due := 20.0
 var _bisect_tries := 0
 var _bisect_running := false
+var probe_lines: Array[String] = []   ## Ergebnisse der Probe; werden nach jeder STAT-Zeile wiederholt (sonst scrollen sie aus dem Terminal)
 var gaps := {}                       ## Art -> Ring der Abstaende am Socket (ms)
 var by_type := {}                    ## Art -> {n, us, max_us}
 var hitches: Array = []              ## letzte Hitches: {t, ms, msgs, msg_ms, top, kind}
@@ -217,6 +218,8 @@ func _process(delta: float) -> void:
 	if enabled and _report_t >= REPORT_S:
 		_report_t = 0.0
 		_log(line())
+		for pl in probe_lines:
+			print("(Probe, Wiederholung) ", pl)
 	if bisect and active and not _bisect_running and _bisect_tries < 3:
 		_bisect_due -= delta
 		if _bisect_due <= 0.0:
@@ -233,12 +236,16 @@ func _bisect_async() -> void:
 	_log(nodes_text(root))
 	var zl: Array = await run_timescale()
 	_log(timescale_text(zl))
+	probe_lines.append(timescale_text(zl))
 	var cv: Array = await run_curve(root)
 	_log(curve_text(cv))
+	probe_lines.append(curve_text(cv))
 	var grp: Dictionary = await run_groups(root)
 	_log(groups_text(grp))
+	probe_lines.append(groups_text(grp))
 	var res: Dictionary = await run_bisect(root)
 	_log(bisect_text(res))
+	probe_lines.append(bisect_text(res))
 	active = was
 	_bisect_running = false
 
