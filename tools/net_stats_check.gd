@@ -240,4 +240,13 @@ func _initialize() -> void:
 	var bt: Dictionary = w.net_stats.by_type
 	check("T476 world._on_hub_message meldet jede Nachricht (3 von 3)", bt.has("unbekannt_t476") and int(bt["unbekannt_t476"]["n"]) == 3, str(bt))
 	check("T476 Alter am Hauptthread gemessen (>= 25 ms bei 30 ms Vorlauf)", float(w.net_stats.age.maxv()) >= 25.0, "%.1f ms" % w.net_stats.age.maxv())
+	# Posten von world._process einzeln (Diagnose): Schluessel vorhanden, Signatur-Abweichung erzeugt einen sync-Posten (Gegenprobe: unveraendert -> kein sync)
+	w.objects.sync(w)
+	var p0: Dictionary = w.net_probe_parts(0.5)
+	check("T476 Welt-Posten: alle Schluessel gemessen", p0.has("finds") and p0.has("objekte_signatur") and p0.has("objekte_sync") and p0.has("objekte_tick") and p0.has("zufluesse") and p0.has("bienenstoecke") and p0.has("karte_aufdecken") and p0.has("segmente") and p0.has("kreaturen"), str(p0.keys()))
+	check("T476 Welt-Posten: Signatur gleich -> kein sync", p0["sig_geaendert"] == false and float(p0["objekte_sync"]) < 0.5, "sig_geaendert %s, sync %.2f ms" % [str(p0["sig_geaendert"]), p0["objekte_sync"]])
+	w.objects._sig = "veraendert"
+	var p1: Dictionary = w.net_probe_parts(0.5)
+	check("T476 Welt-Posten: Signatur weicht ab -> sync wird gemessen (> 0,1 ms, Gegenprobe zum Fall ohne Abweichung)", p1["sig_geaendert"] == true and float(p1["objekte_sync"]) > 0.1, "sync %.2f ms" % float(p1["objekte_sync"]))
+	check("T476 Welt-Zeile nennt Posten und Signatur", "objekte_sync" in w.net_stats.world_parts_text(w) and "Signatur geaendert" in w.net_stats.world_parts_text(w), "")
 	quit(1 if fails > 0 else 0)

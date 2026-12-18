@@ -235,6 +235,9 @@ func _bisect_async() -> void:
 	var root := get_parent()
 	_log(nodes_text(root))
 	var cpu_slow := cpu_probe()   # feste Rechenaufgabe im (langsamen) Ausgangszustand
+	var wl := world_parts_text(root)
+	_log(wl)
+	probe_lines.append(wl)
 	var dl: Array = run_delta_probe(root)
 	_log(delta_text(dl, cpu_slow))
 	probe_lines.append(delta_text(dl, cpu_slow))
@@ -327,6 +330,19 @@ func run_bisect(root: Node, max_hogs := 4, frames_n := 3) -> Dictionary:
 	res["rest"] = cur
 	_switch(cands, state, true)
 	return res
+
+## Posten von world._process einzeln gemessen (die Welt liefert sie: net_probe_parts). Leer, wenn `root` keine Welt ist.
+func world_parts_text(root: Node) -> String:
+	if not root.has_method("net_probe_parts"):
+		return "BISECT-WELT keine Welt (net_probe_parts fehlt)"
+	var parts: Dictionary = root.net_probe_parts(0.5)
+	var keys := parts.keys()
+	keys.sort_custom(func(a, b): return float(parts[a]) > float(parts[b]) if (parts[a] is float and parts[b] is float) else false)
+	var items: Array[String] = []
+	for k in keys:
+		if parts[k] is float:
+			items.append("%s %.1f ms" % [k, parts[k]])
+	return "BISECT-WELT world._process bei delta 0,5 s, Posten einzeln | %s | Signatur geaendert: %s | Kreaturenliste: %s" % [", ".join(items), str(parts.get("sig_geaendert", "?")), str(parts.get("kreaturen", "?"))]
 
 ## Feste Rechenaufgabe (ms). Gleich im langsamen und im schnellen Zustand = die Bildzeit ist echte Arbeit; viel laenger im langsamen = der Hauptthread
 ## wird ausgebremst (anderer Thread, Systemlast), nicht die Skripte.

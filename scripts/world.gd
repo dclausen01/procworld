@@ -1626,6 +1626,46 @@ func _process(delta: float) -> void:
 		if _autosave_t >= AUTOSAVE_S:
 			save_game(false)
 
+## T476: Diagnose fuer die Abschalt-Probe (NetStats): die einzelnen Posten von _process bei einem langen Bild (delta 0,5 s) getrennt messen.
+## Gibt {Posten: ms} zurueck, dazu "sig_geaendert" (Signatur des Welt-Registers weicht vom gemerkten Stand ab: dann laeuft sync) und "kreaturen" (Listenlaenge).
+## Ruft die Posten wirklich auf (Spielzustand schreitet um 0,5 s fort); nur fuer die Diagnose.
+func net_probe_parts(dt := 0.5) -> Dictionary:
+	var out := {}
+	var t := Time.get_ticks_usec()
+	_poll_finds(dt)
+	out["finds"] = (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	var sig_now := objects.signature(self)
+	out["objekte_signatur"] = (Time.get_ticks_usec() - t) / 1000.0
+	out["sig_geaendert"] = sig_now != objects._sig
+	t = Time.get_ticks_usec()
+	if sig_now != objects._sig:
+		objects.sync(self)
+	out["objekte_sync"] = (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	objects.tick(0.5)
+	out["objekte_tick"] = (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	if lakes_node != null:
+		var inflows := lakes_node.get_node_or_null(Waterfalls.NODE_NAME)
+		if inflows != null and inflows.visible:
+			Waterfalls.refresh(inflows, terrain, vegetation, builder)
+	out["zufluesse"] = (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	if builder != null and time_of_day != null:
+		builder.tick_hives(time_of_day.hours_per_second * dt, Seasons.wax_factor(Seasons.season_day(time_of_day.total_hours())), Seasons.available(&"honey", Seasons.season_day(time_of_day.total_hours())))
+	out["bienenstoecke"] = (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	if player != null and explore_map != null:
+		explore_map.reveal(player.global_position.x, player.global_position.z)
+	out["karte_aufdecken"] = (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	if player != null and segments != null and builder != null:
+		segments.poll(Vector2(player.position.x, player.position.z))
+	out["segmente"] = (Time.get_ticks_usec() - t) / 1000.0
+	out["kreaturen"] = creatures.list.size() if creatures != null else -1
+	return out
+
 ## T60: Ohnmacht: am Startpunkt aufwachen, Herzen voll, Inventar und Bauten bleiben unberuehrt.
 func _on_faint() -> void:
 	var sp := terrain.find_spawn()
