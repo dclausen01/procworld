@@ -11112,6 +11112,11 @@ Belohnungslogik** (`quests.gd:9`). Ereignisse: `harvest`, `place`, `discover`, `
 
 ## T323 — Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm (Etappe 3)
 
+**Entscheid Dennis 18.12.2026 („Ja mit Harz"):** Kosten wie vorgeschlagen:
+Leuchtturm Tropen 20 Stein + 10 Bambus; Leuchtturm Nord 20 Stein + 10 Frostkristall;
+Aussichtsturm Mischwald 20 Stein + 10 **Harz** (neues Gut, nur im Fruehjahr zu ernten);
+Aussichtsturm Fels 20 Stein + **10 Federn** (einheitliche Groessenordnung statt 6).
+
 **Voraussetzung:** T320 (Inselmaterial), T322.
 
 **Soll:** Zwei Bauwerke als Mehrteil-Module (wie Kamin T202), je nur mit Inselmaterial
