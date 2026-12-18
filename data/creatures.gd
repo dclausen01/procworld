@@ -22,6 +22,7 @@ const DODGE_CORRIDOR := [0.25, 0.33]
 const DODGE_EXCEPTIONS := {
 	&"wolf": [0.45, "Flinkster Gegner (Jagdtempo 5 m/s): weicht oefter aus als der Korridor erlaubt"],
 	&"giant": [0.05, "Traeger Koloss: weicht fast nie aus, ist aber nicht unfehlbar (vorher 0)"],
+	&"dragon": [0.0, "T335: Boss - weicht nie aus (Balance: genau 150 Stahlbogen-Treffer)"],
 }
 
 ## Arten (Tabelle + Laufzeitzeilen), die weder im Korridor liegen noch mit ihrem Wert in der Ausnahmeliste stehen: Text je Verstoss.
@@ -146,6 +147,15 @@ const ROWS := {
 		"angriff": {"art": &"feuer", "schaden": 2, "reichweite": 4.0, "pause": 3.0},
 		"beute": [[&"ember_stone", 1, 1, 1.0]],
 		"inseln": [&"vulkan"], "verhalten": &"jagend", "leuchtet": true,
+	},
+	&"dragon": {   # T335: der Drache im Krater (eigener Ablauf in scripts/dragon.gd, ohne Insel- und Variantenfaktoren)
+		"name": "Drache", "leben": 750, "groesse": 3.5, "farbe": Color(0.48, 0.07, 0.04), "ai": &"dragon",
+		"tempo": {"streifen_tag": 4.0, "streifen_nacht": 4.0, "jagd_tag": 4.0, "jagd_nacht": 4.0, "flug": 14.0},
+		"sicht": {"tag": 60.0, "nacht": 60.0}, "revier": 60.0, "verlust": 110.0,
+		"ausweichen": 0.0, "ausweich_sicht": 60.0,
+		"angriff": {"art": &"feuer", "schaden": 3, "reichweite": 9.0, "pause": 5.0},
+		"beute": [[&"dragon_scale", 5, 5, 1.0]],
+		"inseln": [&"vulkan"], "verhalten": &"jagend", "fliegt": true,
 	},
 }
 

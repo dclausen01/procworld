@@ -83,7 +83,7 @@ func daten(now: Array) -> void:
 	# Ausweich-Regel (T437): Korridor 0,25-0,33 oder benannte Ausnahme mit genau diesem Wert
 	var viol := CreatureTable.dodge_violations()
 	print("INFO Ausweichen je Art: ", ", ".join(KINDS.map(func(k): return "%s %.2f" % [str(k) if str(k) != "" else "nacht", CreatureTable.dodge(k)])), " | Korridor ", str(CreatureTable.DODGE_CORRIDOR), " | Ausnahmen ", str(CreatureTable.DODGE_EXCEPTIONS.keys().map(func(k): return "%s %.2f" % [str(k), CreatureTable.DODGE_EXCEPTIONS[k][0]])))
-	check("Ausweich-Regel: jede Art im Korridor 0,25-0,33 ODER in der Ausnahmeliste (Verstoesse: %d %s), Ausnahmen genau Wolf 0,45 und Riese 0,05" % [viol.size(), str(viol)], viol.is_empty() and CreatureTable.DODGE_EXCEPTIONS.size() == 2 and CreatureTable.dodge(&"wolf") == 0.45 and CreatureTable.dodge(&"giant") == 0.05, "")
+	check("Ausweich-Regel: jede Art im Korridor 0,25-0,33 ODER in der Ausnahmeliste (Verstoesse: %d %s), Ausnahmen genau Wolf 0,45, Riese 0,05 und Drache 0" % [viol.size(), str(viol)], viol.is_empty() and CreatureTable.DODGE_EXCEPTIONS.size() == 3 and CreatureTable.dodge(&"dragon") == 0.0 and CreatureTable.dodge(&"wolf") == 0.45 and CreatureTable.dodge(&"giant") == 0.05, "")
 	# Gegenprobe der Regel: eine neue Art mit 0,40 ohne Eintrag macht sie rot; mit 0,30 bleibt sie gruen; die Ausnahme mit falschem Wert wird auch gefunden
 	CreatureTable.add_row(&"neu_040", {"name": "Neu", "ausweichen": 0.40})
 	var v40 := CreatureTable.dodge_violations()

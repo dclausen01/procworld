@@ -403,6 +403,8 @@ func _spawn_player() -> void:
 			vitals.restore_heal(pending_save["heal"])   # T191
 		var live := Savegame.live_view(pending_save, segments, pois.taken)   # T174 Etappe 3: andere Segmente in die Ablage, das laufende nach oben
 		var err := Savegame.apply(live, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies, clothing)
+		if pois.taken.has("%s:%s" % [creatures.seg_key, Dragon.DEAD_KEY]):
+			creatures.bury_dragon()   # T335
 		_refile_misfiled()   # T213
 		vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)   # T93: gespeicherte Position kann weit vom Spawn liegen
 		_toast("Spielstand geladen" if err == "" else "Laden fehlgeschlagen: " + err)
@@ -437,6 +439,7 @@ func _make_creatures() -> void:
 	creatures.generate_lizards(seg_seed, terrain.find_spawn())   # T332: Sumpfechsen im Flachwasser
 	creatures.generate_eagles(seg_seed, terrain.find_spawn())   # T333: Klippenadler ueber den Felsen
 	creatures.generate_embers(seg_seed, terrain.find_spawn())   # T334: Glutgeister auf dem Vulkan
+	creatures.generate_dragon(pois != null and pois.taken.has("%s:%s" % [creatures.seg_key, Dragon.DEAD_KEY]))   # T335
 	creatures.generate_extra(seg_seed, terrain.find_spawn())   # T358: mehr Gegner
 	creatures.assign_variants(seg_seed, terrain.find_spawn())   # T154: Farbvarianten A..D nach Entfernung
 	creatures.use_extras(not gegner_alt.has(segments.cur_key()))
@@ -669,6 +672,7 @@ func segment_prebuild_job(cfg: WorldConfig, seg_key := "0_0") -> Dictionary:
 	cr.generate_lizards(cfg.world_seed, spawn)
 	cr.generate_eagles(cfg.world_seed, spawn)
 	cr.generate_embers(cfg.world_seed, spawn)
+	cr.generate_dragon()   # T335
 	cr.generate_extra(cfg.world_seed, spawn)
 	cr.assign_variants(cfg.world_seed, spawn)
 	cr.use_extras(not gegner_alt.has(seg_key))
@@ -813,6 +817,10 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 func _wire_fauna() -> void:
 	if waystone != null:
 		waystone.creatures = creatures   # T187: Kampf-Abfrage gegen die Kreaturen des aktuellen Segments
+	if pois != null and pois.taken.has("%s:%s" % [creatures.seg_key, Dragon.DEAD_KEY]):
+		creatures.bury_dragon()   # T335: auch im vorgebauten Segment
+	if creatures.dragon_sign != null:
+		(creatures.dragon_sign.get_node("DragonSmoke") as SmokePlume).weather = weather
 	if hub != null:   # T174 Etappe 3 / T188a: Koop - neue Tiere an den Hub binden; jedes Segment ist geteilt, der Stand kommt mit seg_state
 		creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": creatures.hub_of(i), "dmg": dmg}))
 		creatures.roster_lost.connect(_on_roster_lost)   # T242
@@ -996,6 +1004,8 @@ func _set_remote_finds(list: Array) -> void:
 
 ## T166: Beute an der Todesstelle (lokal; im Hub-Betrieb kommt die Kennung mit der Todesmeldung chit).
 func _creature_loot(i: int, killed: bool, pos: Vector3) -> void:
+	if killed and Dragon.is_dragon(creatures.list[i]):
+		pois.taken["%s:%s" % [creatures.seg_key, Dragon.DEAD_KEY]] = true   # T335: bleibt besiegt
 	if killed and not creatures.hub_mode:
 		loot.drop(Creatures.kind_of(creatures.list[i]), pos)
 

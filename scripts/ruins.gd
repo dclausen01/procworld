@@ -429,7 +429,7 @@ func _generate_plateau(terrain: HeightField, seed_v: int) -> void:
 		while z <= half:
 			var c := Vector2(x, z)
 			var h := terrain.height_at(x, z)
-			if c.distance_to(spawn) >= lo and h > best_h and terrain.above_water_at(x, z) >= 3.0:
+			if c.distance_to(spawn) >= lo and h > best_h and terrain.above_water_at(x, z) >= 3.0 and not terrain.in_crater_area(x, z):
 				var mn := h
 				var mx := h
 				for a in 8:
@@ -566,6 +566,8 @@ func _make_landmark(terrain: HeightField, c: Vector2, seed_v: int, kind: StringN
 
 ## Hoehenspanne der Grundflaeche samt Rand (11x9 m); INF, wenn irgendwo weniger als MIN_ABOVE_WATER ueber Meer/See.
 func _span(terrain: HeightField, c: Vector2) -> float:
+	if terrain.in_crater_area(c.x, c.y):
+		return INF   # T335: die Arena des Drachen bleibt frei von Bauten
 	var lo := 1e9
 	var hi := -1e9
 	for iz in 5:

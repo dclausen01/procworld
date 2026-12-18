@@ -245,8 +245,8 @@ const GI_SCALE := 2.4
 const GI_COUNT := 2
 ## T161: Ausweichen vor Pfeilen je Art (Chance je Pfeil, ein Seitwaertsschritt DODGE_STEP m). Nur, wer den Schuetzen sieht (wach, nicht verborgen, nicht
 ## benommen, Steinlaeufer nicht in der Erholung, Schuetze in Sichtweite DODGE_SEE oder schon in Verfolgung). Der Riese weicht nicht aus, er wirft.
-const ARROW_DODGE := {&"": CreatureTable.ROWS[&""]["ausweichen"], &"runner": CreatureTable.ROWS[&"runner"]["ausweichen"], &"guard": CreatureTable.ROWS[&"guard"]["ausweichen"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweichen"], &"giant": CreatureTable.ROWS[&"giant"]["ausweichen"], &"crab": CreatureTable.ROWS[&"crab"]["ausweichen"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweichen"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweichen"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweichen"], &"eagle": CreatureTable.ROWS[&"eagle"]["ausweichen"], &"ember": CreatureTable.ROWS[&"ember"]["ausweichen"]}
-const DODGE_SEE := {&"": CreatureTable.ROWS[&""]["ausweich_sicht"], &"runner": CreatureTable.ROWS[&"runner"]["ausweich_sicht"], &"guard": CreatureTable.ROWS[&"guard"]["ausweich_sicht"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweich_sicht"], &"giant": CreatureTable.ROWS[&"giant"]["ausweich_sicht"], &"crab": CreatureTable.ROWS[&"crab"]["ausweich_sicht"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweich_sicht"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweich_sicht"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweich_sicht"], &"eagle": CreatureTable.ROWS[&"eagle"]["ausweich_sicht"], &"ember": CreatureTable.ROWS[&"ember"]["ausweich_sicht"]}
+const ARROW_DODGE := {&"": CreatureTable.ROWS[&""]["ausweichen"], &"runner": CreatureTable.ROWS[&"runner"]["ausweichen"], &"guard": CreatureTable.ROWS[&"guard"]["ausweichen"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweichen"], &"giant": CreatureTable.ROWS[&"giant"]["ausweichen"], &"crab": CreatureTable.ROWS[&"crab"]["ausweichen"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweichen"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweichen"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweichen"], &"eagle": CreatureTable.ROWS[&"eagle"]["ausweichen"], &"ember": CreatureTable.ROWS[&"ember"]["ausweichen"], &"dragon": CreatureTable.ROWS[&"dragon"]["ausweichen"]}
+const DODGE_SEE := {&"": CreatureTable.ROWS[&""]["ausweich_sicht"], &"runner": CreatureTable.ROWS[&"runner"]["ausweich_sicht"], &"guard": CreatureTable.ROWS[&"guard"]["ausweich_sicht"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweich_sicht"], &"giant": CreatureTable.ROWS[&"giant"]["ausweich_sicht"], &"crab": CreatureTable.ROWS[&"crab"]["ausweich_sicht"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweich_sicht"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweich_sicht"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweich_sicht"], &"eagle": CreatureTable.ROWS[&"eagle"]["ausweich_sicht"], &"ember": CreatureTable.ROWS[&"ember"]["ausweich_sicht"], &"dragon": CreatureTable.ROWS[&"dragon"]["ausweich_sicht"]}
 const DODGE_STEP := 0.8
 ## T161: Felswurf des Riesen: aus mehr als TH_MIN m getroffen (bis TH_MAX) -> Ring (TH_R) am Ort des Schuetzen, TH_WARN_S Vorwarnung bis zum Einschlag,
 ## TH_DAMAGE Herzen (8 Viertel) auf alle naeher als TH_R. Der Fels fliegt die letzten TH_FLY_S * Abstand / TH_MAX Sekunden. Hoechstens ein Wurf je TH_CD s.
@@ -264,8 +264,8 @@ const FX_MIN := 0.08
 const FX_MAX := 0.16
 const FX_S := 0.8
 const FX_SHADOW_S := 1.5
-const BODY_COLOR := {&"": CreatureTable.ROWS[&""]["farbe"], &"runner": CreatureTable.ROWS[&"runner"]["farbe"], &"guard": CreatureTable.ROWS[&"guard"]["farbe"], &"wolf": CreatureTable.ROWS[&"wolf"]["farbe"], &"giant": CreatureTable.ROWS[&"giant"]["farbe"], &"crab": CreatureTable.ROWS[&"crab"]["farbe"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["farbe"], &"alpha": CreatureTable.ROWS[&"alpha"]["farbe"], &"lizard": CreatureTable.ROWS[&"lizard"]["farbe"], &"eagle": CreatureTable.ROWS[&"eagle"]["farbe"], &"ember": CreatureTable.ROWS[&"ember"]["farbe"]}
-const BODY_H := {&"": CreatureTable.ROWS[&""]["groesse"], &"runner": CreatureTable.ROWS[&"runner"]["groesse"], &"guard": CreatureTable.ROWS[&"guard"]["groesse"], &"wolf": CreatureTable.ROWS[&"wolf"]["groesse"], &"giant": CreatureTable.ROWS[&"giant"]["groesse"], &"crab": CreatureTable.ROWS[&"crab"]["groesse"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["groesse"], &"alpha": CreatureTable.ROWS[&"alpha"]["groesse"], &"lizard": CreatureTable.ROWS[&"lizard"]["groesse"], &"eagle": CreatureTable.ROWS[&"eagle"]["groesse"], &"ember": CreatureTable.ROWS[&"ember"]["groesse"]}
+const BODY_COLOR := {&"": CreatureTable.ROWS[&""]["farbe"], &"runner": CreatureTable.ROWS[&"runner"]["farbe"], &"guard": CreatureTable.ROWS[&"guard"]["farbe"], &"wolf": CreatureTable.ROWS[&"wolf"]["farbe"], &"giant": CreatureTable.ROWS[&"giant"]["farbe"], &"crab": CreatureTable.ROWS[&"crab"]["farbe"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["farbe"], &"alpha": CreatureTable.ROWS[&"alpha"]["farbe"], &"lizard": CreatureTable.ROWS[&"lizard"]["farbe"], &"eagle": CreatureTable.ROWS[&"eagle"]["farbe"], &"ember": CreatureTable.ROWS[&"ember"]["farbe"], &"dragon": CreatureTable.ROWS[&"dragon"]["farbe"]}
+const BODY_H := {&"": CreatureTable.ROWS[&""]["groesse"], &"runner": CreatureTable.ROWS[&"runner"]["groesse"], &"guard": CreatureTable.ROWS[&"guard"]["groesse"], &"wolf": CreatureTable.ROWS[&"wolf"]["groesse"], &"giant": CreatureTable.ROWS[&"giant"]["groesse"], &"crab": CreatureTable.ROWS[&"crab"]["groesse"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["groesse"], &"alpha": CreatureTable.ROWS[&"alpha"]["groesse"], &"lizard": CreatureTable.ROWS[&"lizard"]["groesse"], &"eagle": CreatureTable.ROWS[&"eagle"]["groesse"], &"ember": CreatureTable.ROWS[&"ember"]["groesse"], &"dragon": CreatureTable.ROWS[&"dragon"]["groesse"]}
 ## T166: Raeucherwerk haelt Nachtkreaturen (nur Art "") INCENSE_S s lang in INCENSE_R m fern - wie Licht: sie weichen aus und greifen dort niemanden an.
 const INCENSE_R := 12.0
 const INCENSE_S := 60.0
@@ -494,8 +494,10 @@ func assign_variants(seed_v: int, start: Vector2) -> Dictionary:
 		var home: Vector3 = cr["home"]
 		var zone := variant_zone(Vector2(home.x - start.x, home.z - start.y).length())
 		var v := test_variant if test_variant >= 0 else pick_variant(seed_v, i, zone)
+		if Dragon.is_dragon(cr):
+			v = 1   # T335: eine Fassung
 		cr["var"] = v
-		cr["isle"] = &"heimat" if is_ember(cr) else isle   # T306: Praegung des Segments (T334: der Glutgeist lebt nur auf dem Vulkan - seine Werte gelten unveraendert)
+		cr["isle"] = &"heimat" if is_ember(cr) or Dragon.is_dragon(cr) else isle   # T306: Praegung des Segments (T334: der Glutgeist lebt nur auf dem Vulkan - seine Werte gelten unveraendert)
 		cr["hp"] = max_hp(cr)
 		cr["hp0"] = cr["hp"]   # T433: Vollleben dieser Kreatur (Register speichert nur Abweichungen)
 		if not count.has(zone):
@@ -1153,6 +1155,126 @@ func generate_embers(seed_v: int, start: Vector2) -> int:
 	_rebuild()
 	return chosen.size()
 
+## T335: je Vulkaninsel mit Krater ein Drache; `dead`: schon besiegt. Gibt seine Zahl zurueck.
+func generate_dragon(dead: bool = false) -> int:
+	if isle != &"vulkan" or not terrain.has_crater() or list.size() >= SEG_MAX_CREATURES:
+		return 0
+	var c := terrain.crater
+	var cr := Dragon.make(Vector3(c.x, terrain.height_at(c.x, c.y), c.y))
+	if dead:
+		cr["state"] = &"dead"
+		cr["hp"] = 0.0
+		cr["respawn"] = INF
+	list.append(cr)
+	_rebuild()
+	_dragon_signal(c, cr["home"].y)
+	return 1
+
+## Von weitem zu sehen: Rauchsaeule und Glut ueber dem Krater, solange er lebt.
+func _dragon_signal(c: Vector2, floor_y: float) -> void:
+	dragon_sign = Node3D.new()
+	dragon_sign.name = "DragonSign"
+	dragon_sign.position = Vector3(c.x, floor_y, c.y)
+	add_child(dragon_sign)
+	var sp := SmokePlume.beacon()
+	sp.name = "DragonSmoke"
+	sp.height = 70.0
+	sp.roof = terrain.CRATER_DEPTH
+	sp.size0 = 14.0
+	sp.size_grow = 34.0
+	sp.vis_end = 3000.0
+	sp.fade_from = 2500.0
+	sp.color = Color(0.20, 0.17, 0.17)
+	dragon_sign.add_child(sp)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.disable_fog = true
+	m.albedo_color = Color(1.0, 0.40, 0.08, 0.55)
+	var glow := MeshInstance3D.new()
+	glow.name = "Glow"
+	var sm := SphereMesh.new()
+	sm.radius = 18.0
+	sm.height = 12.0
+	sm.radial_segments = 12
+	sm.rings = 4
+	glow.mesh = sm
+	glow.material_override = m
+	glow.visibility_range_begin = 200.0   # nur aus der Ferne: aus der Naehe haengt sonst ein Ball ueber dem Krater
+	glow.position = Vector3(0, terrain.CRATER_DEPTH + 3.0, 0)
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dragon_sign.add_child(glow)
+
+## T335: der Spielstand sagt "besiegt": still tot (keine Beute, kein Effekt).
+func bury_dragon() -> void:
+	for cr in list:
+		if Dragon.is_dragon(cr):
+			cr["state"] = &"dead"
+			cr["atk"] = &""
+			cr["hp"] = 0.0
+			cr["respawn"] = INF
+	_sync()
+
+func _dragon_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
+	cr.erase("prov")
+	var what := Dragon.step(cr, dt, ppos)
+	_dragon_height(cr)
+	if what == &"windup":
+		attack_started.emit(i)
+		glowed.emit(i)
+	elif what == &"fire":
+		var hurt: bool = is_finite(ppos.x) and Dragon.hits(cr, ppos.x, ppos.z) and not walled(cr, ppos) and vitals != null and _hurt(cr, dmg_of(cr, Dragon.HEARTS))
+		_dragon_blaze(cr)
+		attack_struck.emit(i, hurt)
+
+func _dragon_height(cr: Dictionary) -> void:
+	var at: Vector3 = cr["pos"]
+	cr["pos"] = Vector3(at.x, terrain.height_at(at.x, at.z) + float(cr.get("alt", 0.0)), at.z)
+
+## Feuer sichtbar machen: am Boden rund um ihn, im Flug entlang der Linie.
+func _dragon_blaze(cr: Dictionary) -> void:
+	var spots: Array[Vector2] = []
+	if cr["state"] == &"fly":
+		for k in 6:
+			spots.append(Vector2(cr["beam"][0], cr["beam"][1]).lerp(Vector2(cr["beam"][2], cr["beam"][3]), k / 5.0))
+	else:
+		for k in 8:
+			spots.append(Vector2(cr["pos"].x, cr["pos"].z) + Vector2.from_angle(TAU * k / 8.0) * Dragon.FIRE_R * 0.7)
+	for q in spots:
+		burst_fire(Vector3(q.x, terrain.height_at(q.x, q.y) + 0.6, q.y))
+
+## Warnung auf dem Boden: Kreis (Feuerschlag) bzw. Streifen (Strahl) waehrend des Luftholens.
+func _update_fire(i: int, cr: Dictionary) -> void:
+	if not _fire_marks.has(i):
+		return
+	var mi: MeshInstance3D = _fire_marks[i]
+	var on: bool = cr["atk"] == &"windup" and cr["state"] != &"dead"
+	mi.visible = on
+	if not on:
+		return
+	if cr["state"] != &"fly":
+		mi.remove_meta("beam")
+		_place_ring(mi, Vector3(cr["pos"].x, terrain.height_at(cr["pos"].x, cr["pos"].z), cr["pos"].z))
+		_ring_alpha(mi, float(cr["at"]) / Dragon.WINDUP_S)
+		return
+	var beam: Array = cr["beam"]
+	if mi.get_meta("beam", []) != beam:
+		mi.set_meta("beam", beam.duplicate())
+		mi.remove_meta("at")   # _place_ring baut danach neu
+		var a := Vector2(beam[0], beam[1])
+		var b := Vector2(beam[2], beam[3])
+		var side := (b - a).normalized().orthogonal() * Dragon.BEAM_W / 2.0
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in 15:
+			var q: Array[Vector3] = []
+			for p: Vector2 in [a.lerp(b, k / 15.0) - side, a.lerp(b, k / 15.0) + side, a.lerp(b, (k + 1) / 15.0) - side, a.lerp(b, (k + 1) / 15.0) + side]:
+				q.append(Vector3(p.x, terrain.height_at(p.x, p.y) + 0.25, p.y))
+			for j in [0, 1, 2, 1, 3, 2]:
+				st.add_vertex(q[j])
+		mi.mesh = st.commit()
+	_ring_alpha(mi, float(cr["at"]) / Dragon.BEAM_WINDUP_S)
+
 ## T334: Schwebehoehe wiederherstellen (Bewegung und Rueckstoss setzen auf den Boden).
 func _hover(cr: Dictionary) -> void:
 	var at: Vector3 = cr["pos"]
@@ -1414,6 +1536,8 @@ func match_density(roster: Array) -> void:
 
 ## Gleichzeitig aktiv = greift an oder jagt, ohne zu warten (wie T313: Wartende zaehlen nicht).
 static func _engaged(cr: Dictionary) -> bool:
+	if Dragon.is_dragon(cr):
+		return false   # T335: der Boss zaehlt nicht fuer die 3-Angreifer-Grenze
 	if is_eagle(cr):
 		return false   # T333: zaehlt nicht fuer die 3-Angreifer-Grenze (er ist die meiste Zeit unerreichbar)
 	if cr.get("crowd", false) or cr["state"] in [&"dead", &"hidden", &"dormant", &"stun"]:
@@ -1473,6 +1597,8 @@ func export_for_hub() -> Array:
 			e["kind"] = "eagle"
 		if is_ember(cr):
 			e["kind"] = "ember"
+		if Dragon.is_dragon(cr):
+			e["kind"] = "dragon"
 		if is_lizard(cr):
 			e["kind"] = "lizard"
 			e["shore"] = str(cr["shore"])   # T332: der Hub kennt kein Gelaende
@@ -1603,14 +1729,19 @@ func apply_hub(entries: Array, full: bool = false, roster: Array = []) -> void:
 		cr["tx"] = float(e[1])
 		cr["tz"] = float(e[2])
 		cr["yaw"] = float(e[3])
-		if is_eagle(cr) and e.size() >= 8:   # T333: Hoehe ueber Grund
+		if Dragon.is_dragon(cr) and e.size() >= 12:   # T335: Hoehe und Strahl
+			cr["ta"] = float(e[7])
+			if full:
+				cr["alt"] = cr["ta"]
+			cr["beam"] = [float(e[8]), float(e[9]), float(e[10]), float(e[11])]
+		elif is_eagle(cr) and e.size() >= 8:   # T333: Hoehe ueber Grund
 			cr["ta"] = float(e[7])
 			if full:
 				cr["alt"] = cr["ta"]
 		if e.size() >= 9 and atk == &"throw":   # T161: Ziel des Felswurfs
 			cr["thx"] = float(e[7])
 			cr["thz"] = float(e[8])
-		elif e.size() >= 9:   # T150: Landepunkt des Sprungs
+		elif e.size() >= 9 and not Dragon.is_dragon(cr):   # T150: Landepunkt des Sprungs
 			cr["lx"] = float(e[7])
 			cr["lz"] = float(e[8])
 		if atk != cr["atk"]:
@@ -1622,7 +1753,7 @@ func apply_hub(entries: Array, full: bool = false, roster: Array = []) -> void:
 				attack_started.emit(i)
 				if is_eagle(cr):
 					screeched.emit(i)
-				if is_ember(cr):
+				if is_ember(cr) or Dragon.is_dragon(cr):
 					glowed.emit(i)
 			elif atk == &"strike" and Time.get_ticks_msec() - int(_dmg_ts.get(i, -10000)) > 400:
 				_strike_pending[i] = 0.0
@@ -1730,6 +1861,9 @@ func on_hub_damage(i: int, ppos: Vector3, rock: bool = false) -> void:
 				amount = int(CreatureTable.row(&"ember")["angriff"]["schaden"])
 			&"giant":
 				amount = GI_DAMAGE
+			&"dragon":
+				amount = Dragon.HEARTS
+				blocked = false   # T335: Feuer, das Schild hilft nicht
 		if is_giant(list[i]):
 			blocked = false   # T153: Flaechenschlag, das Schild hilft nicht
 			if rock:
@@ -1952,6 +2086,9 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 			continue
 		if is_night_wolf(cr) and not c_night:
 			_hide_wolf(cr)   # T153: tags verborgen
+			continue
+		if Dragon.is_dragon(cr):
+			_dragon_step(i_of(cr), cr, dt, ppos)   # T335
 			continue
 		if is_ember(cr) and cr["state"] != &"stun":
 			_ember_step(i_of(cr), cr, dt, ppos)   # T334
@@ -2869,6 +3006,11 @@ func _advance_hub(dt: float, ppos: Vector3) -> void:
 				cr["pos"] = Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
 		if is_ember(cr) and cr["state"] != &"dead":
 			_hover(cr)   # T334
+		if Dragon.is_dragon(cr) and cr["state"] != &"dead":   # T335
+			cr["alt"] = move_toward(float(cr["alt"]), float(cr.get("ta", cr["alt"])), Dragon.CLIMB * 1.2 * dt)
+			_dragon_height(cr)
+			if cr["atk"] == &"strike" and float(cr["at"]) == 0.0:
+				_dragon_blaze(cr)
 		if is_eagle(cr) and cr["state"] != &"dead":   # T333: Hoehe nachfuehren (Hub sendet "alt" ueber Grund)
 			cr["alt"] = move_toward(float(cr["alt"]), float(cr.get("ta", cr["alt"])), EA_DIVE * 1.2 * dt)
 			var at_e: Vector3 = cr["pos"]
@@ -2981,6 +3123,27 @@ func hit(i: int, damage: float, from: Vector3 = Vector3(INF, 0, INF), knock: boo
 	if cr["state"] == &"retreat":   # T201: zieht sich zurueck - kein Ziel
 		deflected.emit(i)
 		return false
+	if Dragon.is_dragon(cr):   # T335: keine Betaeubung, kein Rueckstoss; im Flug trifft nur der Bogen; tot bleibt tot
+		if cr["state"] == &"fly" and knock:
+			deflected.emit(i)
+			return false
+		cr["hp"] -= damage
+		cr["flash"] = FLASH_S
+		if cr["state"] != &"chase" and cr["state"] != &"fly":
+			cr["state"] = &"chase"
+			cr["atk"] = &""
+			cr["ph_t"] = 0.0
+		var dead: bool = cr["hp"] <= 0
+		if dead:
+			cr["state"] = &"dead"
+			cr["atk"] = &""
+			cr["alt"] = 0.0
+			cr["pos"] = Vector3(cr["pos"].x, terrain.height_at(cr["pos"].x, cr["pos"].z), cr["pos"].z)
+			burst(i, cr["pos"])
+		_sync()
+		_update_bars(_ppos)
+		hit_landed.emit(i, dead, cr["pos"])
+		return dead
 	if CreatureTable.marker(kind_of(cr), "panzer_vorn"):   # T330: Panzer vorn (vor allem anderen: kein Schaden, keine Betaeubung)
 		damage = armored_damage(cr, damage, from)
 		if damage <= 0:
@@ -3397,6 +3560,9 @@ func _update_bars(ppos: Vector3) -> void:
 					bh = 1.15
 				&"lizard":
 					bh = 0.9
+				&"dragon":
+					bh = 4.6
+			b.scale = Vector3.ONE * (3.0 if kind_of(cr) == &"dragon" else 1.0)
 			b.position = (cr["pos"] as Vector3) + Vector3(0, bh, 0)
 			(b.material_override as ShaderMaterial).set_shader_parameter("frac", clampf(float(cr["hp"]) / maxf(max_hp(cr), float(cr.get("hp_top", 0.0))), 0.0, 1.0))
 
@@ -3426,11 +3592,15 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 				ch = 0.3
 			&"ember":
 				ch = 0.55
+			&"dragon":
+				ch = 1.4
 			&"giant":
 				ch = 1.6   # Beine/Rumpf in Armhoehe (der Kopf ist weit oben)
 		var c: Vector3 = (cr["pos"] as Vector3) + Vector3(0, ch, 0)
 		var to := c - origin
 		var d := to.length()
+		if Dragon.is_dragon(cr):
+			d = maxf(d - Dragon.BODY, 0.1)   # T335: der Hieb trifft die Flanke
 		if d > best_d or d < 0.01:
 			continue
 		if to.normalized().dot(dir) < REACH_COS:
@@ -3449,8 +3619,10 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 # ---------------------------------------------------------------- Zeichnen
 
 ## Netz je Art (T150/T151/T153): Art -> Name der MultiMesh-Instanz. Jede Instanz hat alle Indizes; was nicht ihre Art ist, steht mit Massstab 0.
-const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants", &"crab": "Crabs", &"frostwolf": "FrostWolves", &"alpha": "Alphas", &"lizard": "Lizards", &"lizard_open": "LizardsOpen", &"lizard_lurk": "LizardsLurk", &"eagle": "Eagles", &"eagle_fold": "EaglesFold", &"ember": "Embers", &"ember_hot": "EmbersHot"}
+const KIND_MESH := {&"": "Creatures", &"runner": "Runners", &"guard": "Guards", &"wolf": "Wolves", &"giant": "Giants", &"crab": "Crabs", &"frostwolf": "FrostWolves", &"alpha": "Alphas", &"lizard": "Lizards", &"lizard_open": "LizardsOpen", &"lizard_lurk": "LizardsLurk", &"eagle": "Eagles", &"eagle_fold": "EaglesFold", &"ember": "Embers", &"ember_hot": "EmbersHot", &"dragon": "Dragons", &"dragon_up": "DragonsUp", &"dragon_down": "DragonsDown"}
 var _mms := {}   ## Art -> MultiMeshInstance3D
+var _fire_marks := {}   ## T335: Index -> Feuerwarnung am Boden
+var dragon_sign: Node3D   ## T335: Rauch und Glut ueber dem Krater
 var _slot := {}  ## T257: Kreatur-Index -> Platz in der MultiMesh ihrer Art
 
 ## T257: MultiMesh und Platz, in dem Kreatur i gezeichnet wird.
@@ -3482,6 +3654,12 @@ static func _kind_mesh(kind: StringName) -> ArrayMesh:
 			return _eagle_mesh(false)
 		&"eagle_fold":
 			return _eagle_mesh(true)
+		&"dragon":
+			return Dragon.mesh(0)
+		&"dragon_up":
+			return Dragon.mesh(1)
+		&"dragon_down":
+			return Dragon.mesh(-1)
 		&"ember":
 			return _ember_mesh(false)
 		&"ember_hot":
@@ -3548,6 +3726,14 @@ func _rebuild() -> void:
 		(_mms[extra] as MultiMeshInstance3D).multimesh.instance_count = int(per_kind[&"lizard"])
 	(_mms[&"eagle_fold"] as MultiMeshInstance3D).multimesh.instance_count = int(per_kind[&"eagle"])   # T333
 	(_mms[&"ember_hot"] as MultiMeshInstance3D).multimesh.instance_count = int(per_kind[&"ember"])   # T334
+	for extra: StringName in [&"dragon_up", &"dragon_down"]:   # T335: Fluegelschlag
+		(_mms[extra] as MultiMeshInstance3D).multimesh.instance_count = int(per_kind[&"dragon"])
+	for k in _fire_marks:
+		(_fire_marks[k] as Node).queue_free()
+	_fire_marks.clear()
+	for i in list.size():
+		if Dragon.is_dragon(list[i]):
+			_fire_marks[i] = _ring_node(Dragon.FIRE_R)
 	for l in _em_lights:
 		l.queue_free()
 	_em_lights.clear()
@@ -3586,7 +3772,7 @@ func _rebuild() -> void:
 		bi.mesh = q
 		var sm := ShaderMaterial.new()
 		sm.shader = _bar_shader()
-		sm.set_shader_parameter("segs", float(max_hp(list[i])) / 2.0)   # ein Abschnitt = ein Axttreffer
+		sm.set_shader_parameter("segs", minf(float(max_hp(list[i])) / 2.0, 20.0))   # ein Abschnitt = ein Axttreffer (T335: hoechstens 20)
 		bi.material_override = sm
 		bi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		bi.visible = false
@@ -3629,6 +3815,14 @@ func _sync() -> void:
 				var mo: MultiMesh = (_mms[extra] as MultiMeshInstance3D).multimesh
 				mo.set_instance_custom_data(si, fl)
 				mo.set_instance_transform(si, hidden)
+		if kind_i == &"dragon":
+			if dragon_sign != null:
+				dragon_sign.visible = cr["state"] != &"dead"
+			for extra: StringName in [&"dragon_up", &"dragon_down"]:
+				var md: MultiMesh = (_mms[extra] as MultiMeshInstance3D).multimesh
+				md.set_instance_custom_data(si, fl)
+				md.set_instance_transform(si, hidden)
+			_update_fire(i, cr)
 		if _rings.has(i):
 			_update_ring(i, cr)
 			_update_throw(i, cr)
@@ -3694,6 +3888,11 @@ func _sync() -> void:
 			&"eagle":   # T333: beim Schrei und im Sturz die Fluegel angelegt
 				var wm: MultiMesh = (_mms[&"eagle_fold"] as MultiMeshInstance3D).multimesh if cr["atk"] in [&"windup", &"dive"] else mmk
 				wm.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta), cr["pos"]))
+			&"dragon":   # T335: am Boden angelegte Fluegel, in der Luft Schlag
+				var dm: MultiMesh = mmk
+				if float(cr.get("alt", 0.0)) > 0.3:
+					dm = (_mms[&"dragon_up" if fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.4 else &"dragon_down"] as MultiMeshInstance3D).multimesh
+				dm.set_instance_transform(si, Transform3D(Basis(Vector3.UP, theta), cr["pos"]))
 			&"crab":   # T330: Panzer nach vorn; schaukelt im Seitwaertsgang, duckt sich beim Ausholen und stoesst mit den Zangen vor
 				var rock := sin(float(cr["moved"]) * 14.0) * 0.07
 				var duck := 1.0

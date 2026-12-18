@@ -55,6 +55,10 @@ var _crater_on := false
 func has_crater() -> bool:
 	return _crater_on
 
+## T335: in der Arena (Krater samt Rand, 40 m darueber hinaus)?
+func in_crater_area(x: float, z: float) -> bool:
+	return _crater_on and Vector2(x - crater.x, z - crater.y).length() < CRATER_R + 40.0
+
 ## Kratermitte: hoechste Probe eines Rasters (Kante n, Schritt `step`, Ursprung `origin`) im Kartenmittelfeld.
 func _place_crater(h: PackedFloat32Array, n: int, step: float, origin: float) -> void:
 	_crater_on = false
