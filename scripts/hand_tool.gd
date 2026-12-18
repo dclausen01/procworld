@@ -52,11 +52,13 @@ const DRAW_PULL := 0.22
 const REST_ROT := Vector3(-0.35, 0.25, 0.0)
 ## T357: in Ruhe um den Stiel gedreht (rad), damit man das Profil sieht statt des Nackens; bis zum Treffpunkt dreht die Schneide in die Hiebebene.
 const AXE_TURN := 0.8
-## T451/T463: Hand mit Unterarm: EIN Mesh mit Vertexfarben (vier zweigliedrige Finger, Daumen, Handgelenk, Aermel), 93 Dreiecke, ein Draw Call je Hand.
+## T451/T463/T465: Hand mit Unterarm: EIN Mesh mit Vertexfarben (vier Finger, Daumen, Handgelenk, Aermel), hoechstens 120 Dreiecke, ein Draw Call je Hand.
 ## Alpha der Vertexfarbe: 1 = Haut, 0 = Stoff (cloth_color), 0,5 = Aermelrand (Stoff dunkel) - siehe hand_view.gdshader.
 const HAND_COL := Color(0.85, 0.68, 0.55)
 const CLOTH_COL := Color(0.80, 0.30, 0.25)   ## ohne Mantel: Hemd in Spielerfarbe
-static var _hand_mesh: ArrayMesh
+static var _hand_meshes := {}   ## Haltung -> ArrayMesh
+const WRIST_BACK := 0.16   ## T465: Handgelenk beim Ausholen (rad)
+const WRIST_HIT := 0.34    ## ... und im Treffer
 ## Griffpunkt (im Modellraum) je Werkzeug: dort sitzt die Hand am Stiel
 const GRIP := {&"axe": Vector3(0, -0.06, 0), &"torch": Vector3(0, -0.12, 0), &"fishnet": Vector3(0, -0.14, 0), &"pickaxe": Vector3(0, -0.06, 0)}
 ## T357: Axt aus Querschnitten. Je Teil: Name, Farbe, Laengsachse ("y" oder "z") und Schnitte [Lage, halbe Breite x, von, bis der anderen Achse].
@@ -390,17 +392,34 @@ func light_energy() -> float:
 
 # ---------------------------------------------------------------- Ansichtsmodell
 
-## T463: Hand-Mesh. Entworfen in Kameraachsen (x rechts, y oben, z zum Auge) fuer die Ruhelage und in den Hand-Raum zurueckgedreht:
-## Finger nach oben-vorn (vom Auge aus nebeneinander zaehlbar), Handruecken zum Auge, Unterarm nach rechts unten aus dem Bild.
-static func hand_mesh() -> ArrayMesh:
-	if _hand_mesh != null:
-		return _hand_mesh
-	var inv := Basis.from_euler(REST_ROT).inverse()
-	var f := Vector3(-0.22, 0.80, -0.55).normalized()     # Fingerrichtung
-	var n := Vector3(-0.20, 0.50, 0.84)                    # Handruecken (zum Auge)
-	n = (n - f * n.dot(f)).normalized()
-	var s := f.cross(n).normalized()                       # quer, nach rechts
-	var arm := Vector3(0.60, -0.72, 0.30).normalized()     # Unterarm
+## T463/T465: Hand-Meshes. Entworfen in Kameraachsen (x rechts, y oben, z zum Auge) und in den Hand-Raum zurueckgedreht. "empty" = locker halb
+## geschlossen; sonst eine Faust um einen Stiel: Achse = +Y des Werkzeugmodells durch den Griffpunkt, Finger hinten herum, Kuppen auf der Gegenseite,
+## Daumen vorn quer. UV.x = 1: Unterarm (dreht im Shader ums Handgelenk).
+## r = Huellradius des Stiels, frame = Modell -> Kamera (Ruhe), at = Griffpunkt in Kameraachsen, arm = Richtung des Unterarms.
+static func grip_spec(pose: StringName) -> Dictionary:
+	var rest := Basis.from_euler(REST_ROT)
+	var bowf := rest * Basis(Vector3(0, 0, 1), BOW_TILT)
+	var arm := Vector3(0.60, -0.72, 0.30)
+	var at_tool := func(id: StringName) -> Vector3: return REST_POS + rest * (GRIP[id] * 0.75)
+	match pose:
+		&"axe", &"pickaxe":   # die Faust sitzt etwas ueber dem Griffpunkt (er liegt in ihr), sonst schneidet der Bildrand die Finger ab
+			return {"r": 0.031, "frame": rest, "at": at_tool.call(pose), "arm": arm, "off": [0.058, 0.031, 0.004, -0.023]}
+		&"fishnet":
+			return {"r": 0.031, "frame": rest, "at": at_tool.call(pose), "arm": arm, "off": [0.082, 0.055, 0.028, 0.001]}
+		&"torch":
+			return {"r": 0.039, "frame": rest, "at": at_tool.call(pose), "arm": arm, "off": [0.076, 0.049, 0.022, -0.005]}
+		&"bow":
+			return {"r": 0.018, "frame": bowf, "at": REST_POS + bowf * Vector3(0, 0.045, 0), "arm": Vector3(-0.14, -0.95, 0.28), "wrist_deg": 84.0, "off": [0.039, 0.012, -0.015, -0.042]}
+		&"string":   # Zughand: die Sehne laeuft zwischen den Kuppen durch, der Pfeil zwischen Zeige- und Mittelfinger
+			return {"r": 0.004, "frame": bowf, "at": Vector3(0.12, -0.16, -0.40), "arm": Vector3(0.96, -0.02, 0.28), "off": [0.010, -0.007, -0.033, -0.056]}
+	return {}
+
+static func hand_mesh(pose: StringName = &"empty") -> ArrayMesh:
+	if _hand_meshes.has(pose):
+		return _hand_meshes[pose]
+	var spec := grip_spec(pose)
+	var frame: Basis = spec.get("frame", Basis.from_euler(REST_ROT))
+	var inv := frame.inverse()
 	var back := HAND_COL.lightened(0.12).srgb_to_linear()
 	var inner := HAND_COL.darkened(0.25).srgb_to_linear()
 	var side_c := HAND_COL.srgb_to_linear()
@@ -408,76 +427,185 @@ static func hand_mesh() -> ArrayMesh:
 	var cloth := Color(0, 0, 0, 0.0)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tri := func(a: Vector3, b: Vector3, c: Vector3, mid: Vector3, col: Color) -> void:
+	var tri := func(a: Vector3, b: Vector3, c: Vector3, mid: Vector3, col: Color, wa: float = 0.0, wb: float = 0.0, wc: float = 0.0) -> void:
 		var nrm := (b - a).cross(c - a)
 		if nrm.dot((a + b + c) / 3.0 - mid) > 0.0:   # Vorderseite = im Uhrzeigersinn
 			var t := b
 			b = c
 			c = t
+			var tw := wb
+			wb = wc
+			wc = tw
 		else:
 			nrm = -nrm
-		for v in [a, b, c]:
+		var vs := [a, b, c]
+		var ws := [wa, wb, wc]
+		for i in 3:
 			st.set_color(col)
+			st.set_uv(Vector2(ws[i], 0.0))
 			st.set_normal((inv * nrm).normalized())
-			st.add_vertex(inv * v)
-	## Roehre zwischen zwei Ringen; cols je Seite
-	var tube := func(r0: Array, r1: Array, cols: Array) -> void:
+			st.add_vertex(inv * (vs[i] as Vector3))
+	## Roehre zwischen zwei Ringen; cols je Seite, w0/w1 = Unterarm-Gewicht der Ringe
+	var tube := func(r0: Array, r1: Array, cols: Array, w0: float = 0.0, w1: float = 0.0) -> void:
 		var mid := Vector3.ZERO
 		for v: Vector3 in r0 + r1:
 			mid += v / float(r0.size() * 2)
 		for i in r0.size():
 			var j := (i + 1) % r0.size()
-			tri.call(r0[i], r0[j], r1[j], mid, cols[i])
-			tri.call(r0[i], r1[j], r1[i], mid, cols[i])
-	# Handteller, Handgelenk, Aermelrand, Unterarm: Vierkant-Ringe [oben links, oben rechts, unten rechts, unten links]
+			tri.call(r0[i], r0[j], r1[j], mid, cols[i], w0, w0, w1)
+			tri.call(r0[i], r1[j], r1[i], mid, cols[i], w0, w1, w1)
 	var ring := func(c: Vector3, x: Vector3, y: Vector3, w: float, h: float) -> Array:
-		return [c - x * w + y * h, c + x * w + y * h, c + x * w - y * h, c - x * w - y * h]
-	var ax := arm.cross(n).normalized()
-	if ax.dot(s) < 0.0:
-		ax = -ax
-	var ay := (n - arm * n.dot(arm)).normalized()
-	var wrist := -f * 0.048
-	var rings := [
-		ring.call(f * 0.038, s, n, 0.056, 0.015),
-		ring.call(wrist, s, n, 0.033, 0.019),
-		ring.call(wrist - f * 0.018, ax, ay, 0.028, 0.019),
-		ring.call(wrist - f * 0.018 + arm * 0.035, ax, ay, 0.047, 0.036),
-		ring.call(wrist + arm * 0.95, ax, ay, 0.062, 0.050)]
-	tube.call(rings[0], rings[1], [back, side_c, inner, side_c])
-	tube.call(rings[1], rings[2], [side_c, side_c, inner, side_c])
-	tube.call(rings[2], rings[3], [cuff, cuff, cuff, cuff])
-	tube.call(rings[3], rings[4], [cloth, cloth, cloth, cloth])
-	var front: Array = rings[0]
-	var fm := f * 0.0
-	tri.call(front[0], front[1], front[2], fm, side_c)
-	tri.call(front[0], front[2], front[3], fm, side_c)
-	# Finger: Dreikant (Grat oben), Grundglied und Endglied, nach vorn gekruemmt und leicht gespreizt
-	var finger := func(root: Vector3, d: Vector3, lens: Array, w: float, bend: float) -> void:
-		var x := d.cross(n).normalized()
-		var y := x.cross(d).normalized()
-		var p := root
-		var prev: Array = [p + y * w, p + x * w - y * w * 0.7, p - x * w - y * w * 0.7]
-		var dir := d
-		for k in lens.size():
-			p += dir * float(lens[k])
-			var q := w * (1.0 - 0.18 * (k + 1))
-			var cur: Array = [p + y * q, p + x * q - y * q * 0.7, p - x * q - y * q * 0.7]
-			tube.call(prev, cur, [back, inner, back])
-			prev = cur
-			dir = (dir - y * sin(bend)).normalized()
-		tri.call(prev[0], prev[1], prev[2], p - dir * 0.02, side_c)
-	var lengths := [0.040, 0.052, 0.054, 0.046]   # kleiner Finger aussen, Zeigefinger innen
-	for k in 4:
-		var off := float(k) - 1.5
-		finger.call(f * 0.032 - s * off * 0.031, (f - s * off * 0.11).normalized(), [lengths[k], lengths[k] * 0.8], 0.0105, 0.42)
-	finger.call(-f * 0.012 - s * 0.046, (f * 0.55 - s * 0.85).normalized(), [0.058], 0.015, 0.0)
-	_hand_mesh = st.commit()
-	_hand_mesh.surface_set_material(0, null)
-	return _hand_mesh
+		return [c + x * w + y * h, c + x * w - y * h, c - x * w - y * h, c - x * w + y * h]
+	var wrist := Vector3.ZERO
+	var arm := Vector3.ZERO
+	var palm_end: Array = []   # letzter Hand-Ring vor dem Handgelenk
+	if spec.is_empty():
+		var f := Vector3(-0.22, 0.80, -0.55).normalized()     # Fingerrichtung
+		var n := Vector3(-0.20, 0.50, 0.84)                    # Handruecken (zum Auge)
+		n = (n - f * n.dot(f)).normalized()
+		var s := f.cross(n).normalized()                       # quer, nach rechts
+		arm = Vector3(0.60, -0.72, 0.30).normalized()
+		wrist = -f * 0.048
+		var front: Array = ring.call(f * 0.038, s, n, 0.036, 0.015)
+		palm_end = ring.call(wrist, s, n, 0.033, 0.019)
+		tube.call(front, palm_end, [side_c, inner, side_c, back])
+		# Finger: Dreikant (Grat oben), Grund-, Mittel- und Endglied, halb eingerollt
+		var finger := func(root: Vector3, d: Vector3, lens: Array, w: float, bend: float) -> void:
+			var x := d.cross(n).normalized()
+			var y := x.cross(d).normalized()
+			var p := root
+			var prev: Array = [p + y * w, p + x * w - y * w * 0.7, p - x * w - y * w * 0.7]
+			var dir := d
+			for k in lens.size():
+				p += dir * float(lens[k])
+				var q := w * (1.0 - 0.14 * (k + 1))
+				var cur: Array = [p + y * q, p + x * q - y * q * 0.7, p - x * q - y * q * 0.7]
+				tube.call(prev, cur, [back, inner, back])
+				prev = cur
+				dir = (dir * cos(bend) - y * sin(bend)).normalized()
+				y = x.cross(dir).normalized()
+			tri.call(prev[0], prev[1], prev[2], p - dir * 0.02, side_c)
+		var lengths := [0.029, 0.037, 0.039, 0.033]
+		for k in 4:
+			var off := float(k) - 1.5
+			finger.call(f * 0.032 - s * off * 0.0154, (f - s * off * 0.085).normalized(), [lengths[k], lengths[k] * 0.75, lengths[k] * 0.55] if k > 0 else [lengths[k], lengths[k] * 0.9], 0.0076, 1.05)
+		finger.call(-f * 0.012 - s * 0.032, (f * 0.75 - s * 0.45 - n * 0.35).normalized(), [0.034, 0.026], 0.0135, 0.65)
+	else:
+		var r: float = spec["r"]
+		var at: Vector3 = spec["at"]
+		var a := (frame * Vector3.UP).normalized()             # Stielachse
+		var e := (-at - a * (-at).dot(a)).normalized()         # quer zum Stiel, zum Auge
+		var q := a.cross(e).normalized()                       # quer, nach rechts
+		if q.x < 0.0:
+			q = -q
+		arm = (spec["arm"] as Vector3).normalized()
+		var around := func(deg: float) -> Vector3: return e * cos(deg_to_rad(deg)) + q * sin(deg_to_rad(deg))
+		## Ring des Handtellers bei Winkel deg: von h_top bis h_low entlang des Stiels, radial von r_in bis r_out
+		var slab := func(deg: float, h_top: float, h_low: float, r_in: float, r_out: float) -> Array:
+			var d: Vector3 = around.call(deg)
+			return [a * h_top + d * r_out, a * h_top + d * r_in, a * h_low + d * r_in, a * h_low + d * r_out]
+		var off: Array = spec["off"]
+		var top: float = float(off[0]) + 0.011
+		var low: float = float(off[3]) - 0.009
+		var knuckle: Array = slab.call(118.0, top, low, r / cos(deg_to_rad(40.0)), r + 0.034)
+		var heel: Array = slab.call(46.0, top - 0.008, low + 0.008, r / cos(deg_to_rad(40.0)), r + 0.038)
+		tube.call(knuckle, heel, [side_c, inner, side_c, back])
+		palm_end = heel
+		wrist = (around.call(float(spec.get("wrist_deg", 52.0))) as Vector3) * (r + 0.020) + arm * 0.042 + a * (float(off[1]) - 0.020)
+		# Finger: Dreikant (Grat aussen), Glieder als Sehnen um den Stiel, Innenseite liegt an; 120 -> 318 Grad (Kuppe wieder auf der Augenseite)
+		var w := 0.0100
+		for k in 4:
+			var segs := 3 if k < 3 else 2
+			var from := 118.0
+			var to := 338.0 if k < 3 else 305.0
+			var step := (to - from) / float(segs)
+			var rc := (r + 0.7 * w) / cos(deg_to_rad(step * 0.5))
+			var h := a * float(off[k])
+			var cross := func(deg: float, wk: float) -> Array:
+				var d: Vector3 = around.call(deg)
+				var c := h + d * rc
+				return [c + d * wk * 0.55, c + a * wk - d * wk * 0.7, c - a * wk - d * wk * 0.7]
+			var prev: Array = cross.call(from, w)
+			var tone := back if k % 2 == 0 else side_c
+			for seg in segs:
+				var cur: Array = cross.call(from + step * (seg + 1), w * (1.0 - 0.15 * (seg + 1)))
+				tube.call(prev, cur, [tone, inner, tone])
+				prev = cur
+			tri.call(prev[0], prev[1], prev[2], h + (around.call(to - 30.0) as Vector3) * rc, side_c)
+		# Daumen: vom Ballen vorn quer ueber den Stiel auf die Gegenseite, ueber dem Zeigefinger
+		var tw := 0.0138
+		var trc := (r + 0.7 * tw) / cos(deg_to_rad(34.0))
+		var tcross := func(deg: float, h: float, wk: float) -> Array:
+			var d: Vector3 = around.call(deg)
+			var c := a * h + d * trc
+			return [c + d * wk * 0.6, c + a * wk - d * wk * 0.7, c - a * wk - d * wk * 0.7]
+		var t0: Array = tcross.call(68.0, top + 0.006, tw)
+		var t1: Array = tcross.call(8.0, top - 0.002, tw * 0.92)
+		var t2: Array = tcross.call(-56.0, top - 0.020, tw * 0.78)
+		tube.call(t0, t1, [back, inner, back])
+		tube.call(t1, t2, [back, inner, back])
+		tri.call(t2[0], t2[1], t2[2], a * top, side_c)
+	var ax := arm.cross(Vector3.BACK).normalized()
+	var ay := ax.cross(arm).normalized()
+	if ay.z < 0.0:
+		ay = -ay
+	ax = arm.cross(ay).normalized()
+	# Ringfolge an den Hand-Ring angleichen (sonst verdreht sich die Roehre)
+	var cands := []
+	for flip in [1.0, -1.0]:
+		var base: Array = ring.call(wrist, ax * flip, ay, 0.031, 0.022)
+		for shift in 4:
+			cands.append([flip, shift, base])
+	var best: Array = cands[0]
+	var best_d := INF
+	for c in cands:
+		var d := 0.0
+		var centre := Vector3.ZERO
+		for v: Vector3 in palm_end:
+			centre += v * 0.25
+		for i in 4:
+			d += ((palm_end[i] as Vector3) - centre).normalized().distance_squared_to(((c[2][(i + int(c[1])) % 4] as Vector3) - wrist).normalized())
+		if d < best_d:
+			best_d = d
+			best = c
+	var rings := []
+	for part in [[0.0, 0.031, 0.022], [0.040, 0.046, 0.036], [0.95, 0.062, 0.050]]:
+		var base: Array = ring.call(wrist + arm * float(part[0]), ax * float(best[0]), ay, part[1], part[2])
+		rings.append([base[int(best[1]) % 4], base[(int(best[1]) + 1) % 4], base[(int(best[1]) + 2) % 4], base[(int(best[1]) + 3) % 4]])
+	tube.call(palm_end, rings[0], [side_c, side_c, side_c, side_c])
+	tube.call(rings[0], rings[1], [cuff, cuff, cuff, cuff], 0.0, 1.0)
+	tube.call(rings[1], rings[2], [cloth, cloth, cloth, cloth], 1.0, 1.0)
+	var mesh := st.commit()
+	mesh.surface_set_material(0, null)
+	mesh.set_meta("wrist", inv * wrist)
+	_hand_meshes[pose] = mesh
+	return mesh
 
-## Haende ohne Drehung des Werkzeugmodells: alle liegen in Ruhe gleich im Bild (ein Mesh, eine Armrichtung).
-func _hand(parent: Node3D, nm: String, pos: Vector3, turn: Basis = Basis.IDENTITY) -> MeshInstance3D:
-	var h := _view_part(parent, hand_mesh(), HAND_COL)
+## T465: Handgelenkwinkel (rad) im Hieb: nach 0,10 s nach hinten (Ausholen), nach 0,20 s nach vorn (Treffer), bis 0,40 s zurueck. In Ruhe 0.
+func wrist_angle() -> float:
+	if _swing_t < 0.0 or current == &"":
+		return 0.0
+	var keys := [[0.0, 0.0], [0.10, -WRIST_BACK], [0.20, WRIST_HIT], [SWING_S, 0.0]]
+	for i in 3:
+		if _swing_t <= keys[i + 1][0]:
+			var u := smoothstep(0.0, 1.0, (_swing_t - keys[i][0]) / (keys[i + 1][0] - keys[i][0]))
+			return lerpf(keys[i][1], keys[i + 1][1], u)
+	return 0.0
+
+## Der Unterarm bleibt gegen die Hand zurueck: Drehung um die Querachse des Pivots, um den Handgelenkpunkt.
+func _bend_wrist(h: MeshInstance3D, angle: float) -> void:
+	if h == null:
+		return
+	var model := h.get_parent() as Node3D
+	var axis := ((model.basis * h.basis).orthonormalized().inverse() * Vector3.RIGHT).normalized()
+	var m := h.material_override as ShaderMaterial
+	m.set_shader_parameter("wrist_center", h.mesh.get_meta("wrist"))
+	m.set_shader_parameter("wrist_axis", axis)
+	m.set_shader_parameter("wrist_angle", angle)
+
+## Haende: das Netz waehlt die Haltung; `turn` dreht gegen die Eigendrehung des Werkzeugmodells.
+func _hand(parent: Node3D, nm: String, pos: Vector3, pose: StringName = &"empty", turn: Basis = Basis.IDENTITY) -> MeshInstance3D:
+	var h := _view_part(parent, hand_mesh(pose), HAND_COL)
 	h.name = nm
 	h.position = pos
 	h.basis = turn
@@ -584,7 +712,7 @@ func _build_models() -> void:
 	axe.name = "Axe"
 	for part in AXE_PARTS:
 		_view_part(axe, axe_mesh(part[2], part[3], FormStyle.of(FormStyle.CREATURES)), part[1]).name = part[0]
-	_hand(axe, "Hand", GRIP[&"axe"], Basis(Vector3.UP, -AXE_TURN))
+	_hand(axe, "Hand", GRIP[&"axe"], &"axe", Basis(Vector3.UP, -AXE_TURN))
 	_pivot.add_child(axe)
 	_models[&"axe"] = axe
 	var torch := Node3D.new()
@@ -599,7 +727,7 @@ func _build_models() -> void:
 	_flame_light.shadow_enabled = false
 	_flame_light.light_energy = 0.0
 	torch.add_child(_flame_light)
-	_hand(torch, "Hand", GRIP[&"torch"])
+	_hand(torch, "Hand", GRIP[&"torch"], &"torch")
 	_pivot.add_child(torch)
 	_models[&"torch"] = torch
 	# T152: Bogen: gebogener Stab (Teile entlang eines Kreisbogens gedreht). T164: Bogenruecken zum Ziel (-Z), die Enden biegen zum Schuetzen (+Z);
@@ -610,7 +738,7 @@ func _build_models() -> void:
 	_box(netm, Vector3(0, -0.05, 0), Vector3(0.05, 0.42, 0.05), Color(0.50, 0.34, 0.18))
 	for k in 4:
 		_box(netm, Vector3(0.0, 0.17 + 0.035 * k, 0.0), Vector3(0.30 - 0.03 * k, 0.04, 0.26 - 0.03 * k), Color(0.45, 0.78, 0.80).darkened(0.08 * k))
-	_hand(netm, "Hand", GRIP[&"fishnet"])
+	_hand(netm, "Hand", GRIP[&"fishnet"], &"fishnet")
 	_pivot.add_child(netm)
 	_models[&"fishnet"] = netm
 	# T418: Spitzhacke: Holzstiel, quer eine Eisenspitze (beidseitig) mit Hammerseite. T441: der Kopf liegt wie bei der Axt in Hiebrichtung (-Z), nicht quer (X):
@@ -621,7 +749,7 @@ func _build_models() -> void:
 	_box(pick, Vector3(0, 0.26, 0), Vector3(0.07, 0.06, 0.40), Color(0.62, 0.64, 0.68))
 	_box(pick, Vector3(0, 0.24, -0.21), Vector3(0.05, 0.06, 0.07), Color(0.72, 0.74, 0.78))
 	_box(pick, Vector3(0, 0.24, 0.21), Vector3(0.05, 0.06, 0.07), Color(0.72, 0.74, 0.78))
-	_hand(pick, "Hand", GRIP[&"pickaxe"])
+	_hand(pick, "Hand", GRIP[&"pickaxe"], &"pickaxe")
 	_pivot.add_child(pick)
 	_models[&"pickaxe"] = pick
 	var bowm := Node3D.new()
@@ -641,9 +769,8 @@ func _build_models() -> void:
 	nock.visible = false
 	bowm.add_child(nock)
 	_update_string(bowm, 0.0)
-	var untilt := Basis(Vector3(0, 0, 1), -BOW_TILT)
-	_hand(bowm, "HandBack", Vector3(0, 0.06, 0.0), untilt * Basis(Vector3(0, 0, 1), BOW_ARM_TURN))     # T451: Bogenhand am Ruecken (Griff)
-	_hand(bowm, "HandString", Vector3.ZERO, untilt).scale = Vector3.ONE * 0.55   # Zughand an der Sehne (naeher an der Kamera, daher kleiner), nur beim Spannen
+	_hand(bowm, "HandBack", Vector3(0, 0.045, 0.0), &"bow")     # T451/T465: Bogenhand als Faust um den Griff
+	_hand(bowm, "HandString", Vector3.ZERO, &"string").scale = Vector3.ONE * 0.7   # Zughand an der Sehne (naeher an der Kamera, daher kleiner), nur beim Spannen
 	bowm.rotation.z = BOW_TILT   # schraeg gehalten
 	_pivot.add_child(bowm)
 	_models[&"bow"] = bowm
@@ -721,7 +848,7 @@ func _update_string(bm: Node3D, dfrac: float) -> void:
 	(bm.get_node("NockedArrow") as Node3D).position = mid
 	var hs := bm.get_node_or_null("HandString") as Node3D   # T451: die Zughand haelt die Sehnenmitte
 	if hs != null:
-		hs.position = mid + Vector3(0, 0, 0.045)
+		hs.position = mid
 
 func _pose() -> void:
 	if _pivot == null:
@@ -731,6 +858,9 @@ func _pose() -> void:
 	_pivot.position = REST_POS + Vector3(0.0, -STOW_DROP * smoothstep(0.0, 1.0, _stow_phase), 0.0)
 	_pivot.scale = Vector3.ONE * 0.75
 	_pivot.rotation = REST_ROT + Vector3(-swing_angle(), 0.0, 0.0)
+	var model: Node3D = _models.get(current)
+	if model != null and current != &"bow":
+		_bend_wrist(model.get_node_or_null("Hand") as MeshInstance3D, wrist_angle())   # T465
 	if _models.has(&"axe"):
 		var hit := sin(PI * clampf(_swing_t / SWING_S, 0.0, 1.0)) if _swing_t >= 0.0 else 0.0
 		(_models[&"axe"] as Node3D).rotation.y = AXE_TURN * (1.0 - hit)
