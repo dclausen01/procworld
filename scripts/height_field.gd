@@ -63,7 +63,7 @@ func in_crater_area(x: float, z: float) -> bool:
 func _place_crater(h: PackedFloat32Array, n: int, step: float, origin: float) -> void:
 	_crater_on = false
 	crater = Vector2(INF, INF)
-	if config.island_type != &"vulkan":
+	if config.island_type != &"vulkan" or config.rivers <= 0:   # Gelaendeeingriffe nur in neuen Welten (Weiche wie T380/T417)
 		return
 	var lim := config.size_m * 0.5 - minf(CRATER_MARGIN, config.size_m * 0.25)
 	var best := -INF

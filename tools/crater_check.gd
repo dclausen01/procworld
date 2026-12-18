@@ -10,11 +10,12 @@ func check(name: String, ok: bool, info: String = "") -> void:
 	if not ok:
 		fails += 1
 
-func make(seed_v: int, isle: StringName, preset: StringName) -> HeightField:
+func make(seed_v: int, isle: StringName, preset: StringName, rivers: int = 1) -> HeightField:
 	var cfg := WorldConfig.new()
 	cfg.world_seed = seed_v
 	cfg.apply_preset(preset)
 	cfg.island_type = isle
+	cfg.rivers = rivers
 	var f := HeightField.new()
 	f.data_only = true
 	f.generate(cfg)
@@ -66,6 +67,33 @@ func _initialize() -> void:
 					"Rand %.1f..%.1f m, Ø %.0f m, Tiefe %.1f..%.1f m" % [rim_lo, rim_hi, diam, rim_lo - floor_h, rim_hi - floor_h])
 			check("%s Seed %d: Boden eben (< 1 m), Wand <= 40 Grad, trocken" % [preset, seed_v], flat < 1.0 and slope <= 40.0 and wet == 0, "Boden %.2f m, Wand %.1f Grad, %d nasse Proben" % [flat, slope, wet])
 			f.free()
+	# alte Welt (rivers 0): die Vulkaninsel behaelt ihr Gelaende - Vergleich mit dem Feld ohne jeden Eingriff (Heimat, gleicher Seed)
+	for preset: StringName in [&"archipel_gross", &"klein"]:
+		var old := make(1337, &"vulkan", preset, 0)
+		var ref := make(1337, &"heimat", preset, 0)
+		var neu := make(1337, &"vulkan", preset)
+		var c = neu.get("crater")
+		var centre: Vector2 = c if c != null else Vector2.ZERO
+		var d_old := 0.0
+		var d_new := 0.0
+		var half: float = old.config.size_m * 0.5 - 1.0
+		for j in 121:
+			for i in 121:
+				for q: Vector2 in [Vector2(i, j) / 60.0 * half - Vector2(half, half), centre + Vector2(i - 60, j - 60) * 5.0]:
+					d_old = maxf(d_old, absf(old.height_at(q.x, q.y) - ref.height_at(q.x, q.y)))
+					d_new = maxf(d_new, absf(neu.height_at(q.x, q.y) - ref.height_at(q.x, q.y)))
+		check("%s alte Welt: kein Krater, Hoehen 0 Abweichung (neue Welt weicht ab)" % preset, not old.call("has_crater") and d_old < 0.001 and d_new > 10.0, "alt %.6f m, neu %.1f m" % [d_old, d_new])
+		var dragons := []
+		for f: HeightField in [old, neu]:
+			var cr := Creatures.new()
+			cr.setup(f, null, null, null, null)
+			cr.isle = &"vulkan"
+			dragons.append(cr.call("generate_dragon") if cr.has_method("generate_dragon") else 0)
+			cr.free()
+		check("%s Drache: alte Welt keiner, neue Welt einer" % preset, dragons == [0, 1], str(dragons))
+		old.free()
+		ref.free()
+		neu.free()
 	# Heimat unveraendert und am Kraterfuss stetig
 	var h := make(1337, &"heimat", &"archipel_gross")
 	check("Heimatsegment: kein Krater", h.get("crater") == null or not h.call("has_crater"), "")
