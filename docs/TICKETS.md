@@ -30114,3 +30114,44 @@ Fadenkreuz, Dreiecke <= 140, hand_tool_check, bowstring_check, test.sh gruen.
 
 **Tabus:** Werkzeugmodelle, Griffpunkte, Hieb-Zeit (0,40 s), Unterarm-Lauf (T463), Kamera, Fadenkreuz
 nicht aendern.
+
+## T468 — Tutorial „Erste Schritte": jeder Schritt zählt für sich, in beliebiger Reihenfolge (18.12.2026)
+
+Dennis (18.12.2026): "**Das Tutorial 'erste Schritte' beharrt auf der Reihenfolge (erst Holz, dann
+Stein...) - das könnte etwas offener sein, dass man die Dinge auch in anderer Reihenfolge
+abslolvieren kann.**"
+
+**Befund (aus der Quelle):** `data/quests.gd` (Tutorial `tutorial`, 5 Schritte: 8 Holz, 4 Stein,
+Boden bauen, Ruine finden, Fundstoeck mitnehmen) und `scripts/quest_log.gd`: ein einziger Zeiger
+`step` + ein `progress` (Z. 11-12, 36-52); „Die Schritte laufen nacheinander; Ereignisse fuer
+spaetere Schritte zaehlen nicht vorab" (Z. 8). Wer zuerst Stein sammelt oder die Ruine findet, bekommt
+dafuer nichts angerechnet.
+
+**Soll:**
+- Jeder Schritt des Tutorials hat **eigenen Fortschritt** und wird gezaehlt, **sobald sein Ereignis
+  kommt - unabhaengig von der Reihenfolge** (Stein vor Holz, Ruine/Fundstueck vor dem Boden: alles
+  zaehlt). Teilmengen zaehlen weiter (3 Holz, spaeter 5 Holz = 8).
+- Das Tutorial ist fertig, wenn **alle** Schritte erledigt sind; der Abschluss-Banner erscheint
+  beim letzten erledigten Schritt (egal welcher es ist).
+- Anzeige (HUD-Zeile und Tab-Menue): alle Schritte untereinander, erledigte mit Haken, offene mit
+  Fortschritt (z. B. „Sammle Holz (5/8)"); kein „aktueller Schritt"-Vorrang, keine Sperre.
+  Die **Reihenfolge der Anzeige** bleibt wie heute (Holz, Stein, Boden, Ruine, Fundstueck).
+- Inselaufgaben (T322) sind unberuehrt (je eine Bedingung).
+- Spielstand: je Schritt Fortschritt gespeichert; **alter Spielstand** (Format `step`, `progress` wie
+  bis 3011) laedt fehlerfrei: die ersten `step` Schritte gelten als erledigt, der laufende behaelt
+  seinen `progress`, der Rest 0.
+
+**Abnahme** (in `tools/quest_check.gd`, das es schon gibt - oder neu `tools/tutorial_open_check.gd`):
+- Stein 4 vor Holz 8: nach Stein-Ernte steht Stein auf erledigt, Holz bei 0; nach Holz 8 ist auch
+  Holz erledigt, aktuell ist der Boden.
+- Ruine entdecken und Fundstueck nehmen, bevor der Boden steht: beide Schritte erledigt, Tutorial
+  erst nach dem Boden fertig; Abschluss-Banner genau einmal.
+- Teilmenge: 3 Holz -> Fortschritt 3/8, weitere 5 -> erledigt.
+- Anzeige: alle 5 Schritte sichtbar, 2 erledigt mit Haken, 1 mit „(3/8)", keine Sperre.
+- Spielstand-Rundlauf mit neuem Format; alter Spielstand (step=2, progress=3) -> Schritte 0,1
+  erledigt, Schritt 2 bei 3, Rest 0.
+- Inselaufgaben-Test (T322) bleibt gruen. Gegenprobe am Stand 3011: Stein vor Holz zaehlt nicht
+  (rot).
+
+**Tabus:** Texte der Schritte und ihre Mengen (8 Holz, 4 Stein, 1 Boden, Ruine, Fundstueck) nicht
+aendern; Inselquests, Belohnungen, Tutorial-Belohnung (keine) unveraendert.
