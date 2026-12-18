@@ -30177,3 +30177,54 @@ Steine mit festem Seed Schwefel **12 +- 1 %**, Kohle **16 +- 1 %**; Gegenprobe a
 6,3 % / 9,6 % (rot gegen die neuen Schwellen). Erz-Anteil unveraendert; `test.sh` gruen.
 
 **Hinweis:** bewusst hinten in der Queue - „spaeter erst" (Dennis 18.12.2026).
+
+## T470 — Minispiel „Dungeon des Grauens" als Easter Egg in einer Hoehle der Heimat (18.12.2026)
+
+Dennis (18.12.2026): "**In EINER Hoehle in der Heimatwelt bekommt man, wenn man sie erkundet einen
+kleinen Hinweis 'Hier ist etwas seltsames, ein leuchtender Stein... beruehren?' Und wenn man Ja
+auswaehlt, startet das Spiel (ist nur die HTML) in einem Overlay-Fenster oder so?**" - Entscheid:
+**Variante A** („Ja, mach mal A, das reicht voellig!") = Browser oeffnen, kein Godot-Port.
+
+**Vorlage:** `extras/minigame/dungeon_des_grauens.html` (46,7 KB, eigenstaendiges HTML/JS,
+Raycaster-Dungeon, speichert im Browser-localStorage; liegt schon im Repo). Muss mit ins
+Spielpaket: **`include_filter` in `export_presets.cfg` um `extras/minigame/*.html` ergaenzen**
+(alle Presets) und pruefen, dass die exportierte `.pck` die Datei enthaelt.
+
+**Soll:**
+- **Ein** leuchtender Stein in **einer** Hoehle des **Heimatsegments** (Hoehlen: `scripts/caves.gd`,
+  T418): fester, aus der Welt berechneter Platz auf dem Hoehlenboden, nicht auf dem Weg zum
+  Eingang; Modell klein (etwa 0,35 m, Kristall/Rock in Warm-Weiss-Gelb, leuchtet statt Textur),
+  sanftes Pulsieren (Licht +2..+4 % in 1,6 s), aus 3 m sichtbar. Auch in **bestehenden** Welten
+  (die Heimat bleibt dieselbe) - kein Gelaendeeingriff, nur ein Objekt (Spielstand-Ergaenzung,
+  aeltere Spielstaende laden weiter).
+- **E** in 2 m: erst die **Rueckfrage** im Spiel (Dialogfeld wie Tuer/Bestaeigung, zwei Knoepfe,
+  Maus + Tastatur, Links/Rechts waehlt, Enter bestaetigt, Esc bricht ab):
+  **„Hier ist etwas Seltsames … ein leuchtender Stein. Beruehren?"** [Beruehren] [Lieber nicht].
+  - „Lieber nicht": Dialog zu, nichts passiert (Stein bleibt, wieder beruehrbar).
+  - „Beruehren": die HTML wird **aus dem Paket** nach `user://dungeon_des_grauens.html`
+    geschrieben (`FileAccess.get_file_as_string("res://extras/minigame/dungeon_des_grauens.html")`)
+    und mit `OS.shell_open(<absoluter Pfad>)` im Standardbrowser geoeffnet; das Spiel **pausiert**
+    (wie Pausenmenue) und zeigt einen kurzen Hinweis „Das Mini-Spiel laeuft im Browser - hier
+    weiter mit einem Klick" (Maus faengt wieder). Schlaegt `shell_open` fehl (Rueckgabe != 0 oder
+    Datei nicht schreibbar), kommt eine Meldung „Kein Browser gefunden" - kein Absturz, kein Log-
+    Fehler.
+  - Wiederholbar: der Stein leuchtet danach weiter, darf mehrfach beruehrt werden.
+- Sprache deutsch; keine neuen Gems/Plugins; kein Netz.
+
+**Abnahme** (`tools/minigame_check.gd`):
+- Stein existiert im Heimatsegment-Hoehlen (Position auf Hoehlenboden, Abstand zum Eingang > 10 m,
+  Hoehe = Boden + 0,2 m); in einem **anderen** Segment gibt es ihn nicht.
+- Sichtprobe 1280x720 (Render): aus 3 m ist der Stein im Bild (helle Pixel >= 40 im 40x40-Fenster
+  um seine Projektion, nachts staerker als tags).
+- Dialog: E in 2 m zeigt den Text **woertlich** „Hier ist etwas Seltsames … ein leuchtender
+  Stein. Beruehren?" mit beiden Knoepfen; Esc/„Lieber nicht" schliesst ohne Aufruf; „Beruehren"
+  ruft `OS.shell_open` mit einem Pfad auf `.../dungeon_des_grauens.html` (im Test ueber einen
+  Haken abgefangen) und pausiert das Spiel; Fortsetzen per Klick setzt Geschwindigkeit und
+  Steuerung wie vorher zurueck.
+- `FileAccess.file_exists("res://extras/minigame/dungeon_des_grauens.html")` im exportierten
+  Stand wahr (Pruefung in der `.pck`), Groesse 46,7 KB +- 1 KB, Anfang `<!DOCTYPE html>`.
+- Gegenprobe am Stand 3011: kein Stein, kein Dialog (rot). `test.sh` gruen; Bildzeit <= +1 %.
+
+**Tabus:** Hoehlen-Gelaende unveraendert; andere Hoehlen bleiben leer; keine Aenderung an
+Spielmechanik, Hub, Speicherformat aelterer Felder (nur ein neues optionales Feld); kein Godot-Port
+der HTML (Variante B spaeter, falls gewuenscht).
