@@ -1025,6 +1025,36 @@ func _build_tools_block() -> void:
 	ebtn.disabled = not est["ok"]
 	var estate: String = "%d im Gepaeck - 1 Schwefel, 1 Kohle, 2 Faser" % inventory.count(&"explosive_arrow") if est["ok"] else est["reason"] + " - 1 Schwefel, 1 Kohle, 2 Faser"
 	_inv_box.add_child(_item_row("Tool_explosive", "X", Color(0.85, 0.45, 0.25), "Explosivpfeile", estate, [ebtn], n + 1, "ToolReason_explosive", COL_DIM if est["ok"] else COL_MISSING))
+	_mod_rows(bench, n + 2)
+
+## T325: Veredelungen: je Werkzeug eine Zeile mit Stufe und den zwei Plaetzen, darunter die sichtbaren Veredelungen (Bauen / Einsetzen / Abnehmen an der
+## Werkbank). Knoten: ModSlots_<werkzeug>, Mod_<id>, ModBtn_<id>, ModReason_<id>.
+func _mod_rows(bench: bool, n: int) -> void:
+	var ctx: Dictionary = hand.builder.unlock_ctx() if hand.builder != null else {}
+	for tool_id: StringName in Veredelung.TOOLS:
+		var ids := Veredelung.of_tool(tool_id).filter(func(id): return Veredelung.visible(id, hand, ctx))
+		if ids.is_empty():
+			continue
+		var nm := HandTool.tool_name(tool_id)
+		var names: Array = hand.fitted_of(tool_id).map(func(id): return Veredelung.TABLE[id]["name"])
+		while names.size() < Veredelung.MAX_FIT:
+			names.append("leer")
+		var lvl: String = HandTool.LEVEL_NAMES[hand.level(tool_id)]
+		_inv_box.add_child(_item_row("ModSlots_%s" % tool_id, "V", Color(0.60, 0.55, 0.85), "%s%s veredeln" % [nm, " (%s)" % lvl if lvl != "" else ""], "Platz 1: %s, Platz 2: %s" % [names[0], names[1]], [], n, "ModSlotText_%s" % tool_id, COL_DIM))
+		n += 1
+		for id: StringName in ids:
+			var row: Dictionary = Veredelung.TABLE[id]
+			var st := Veredelung.state(id, hand, bench)
+			var btn := _row_button("ModBtn_%s" % id, st["button"], func():
+				flash(Veredelung.press(id, hand, bench))
+				_sig = ""
+				_refresh(true))
+			btn.disabled = not st["ok"]
+			var info: String = row["text"] + ("" if hand.built.has(id) else " - " + Veredelung.cost_text(row["cost"]))
+			if not st["ok"]:
+				info = "%s - %s" % [st["reason"], info]
+			_inv_box.add_child(_item_row("Mod_%s" % id, row["name"].left(1), Color(0.60, 0.55, 0.85), row["name"], info, [btn], n, "ModReason_%s" % id, COL_DIM if st["ok"] else COL_MISSING))
+			n += 1
 
 ## T411: Kleidung: drei Stuecke mit Kosten, Waerme und Herstellen-Knopf (an der Werkbank). Knoten: Cloth_<id>, ClothBtn_<id>, ClothReason_<id>. Angezogen wird im K-Fenster.
 func _build_clothing_block() -> void:

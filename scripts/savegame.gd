@@ -89,7 +89,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"boats": boats.to_array() if boats != null else [],   # T74: Boote (uid, Position, Blick); aeltere Spielstaende ohne Feld: keine
 		"riding": player.riding,                               # T74: uid des Boots, in dem der Spieler sitzt (-1 = an Land)
 		"spawn_bed": builder.spawn_bed,   # T70: zuletzt benutztes Bett (uid), -1 = keines; aeltere Spielstaende ohne Feld: keines
-		"hand": {"owned": hand.owned.keys().map(func(k): return str(k)), "current": str(hand.current_or_stowed()), "levels": _str_keys(hand.levels)} if hand != null else {"owned": [], "current": ""},   # T59
+		"hand": {"owned": hand.owned.keys().map(func(k): return str(k)), "current": str(hand.current_or_stowed()), "levels": _str_keys(hand.levels), "built": hand.built.keys().map(func(k): return str(k)), "fitted": hand.fitted.keys().map(func(k): return str(k))} if hand != null else {"owned": [], "current": ""},   # T59
 		"kleidung": clothing.to_dict() if clothing != null else {"owned": [], "worn": {}},   # T411: aeltere Staende ohne Feld: nichts besessen, nichts an
 		"builder": {"pieces": pieces, "next_uid": builder._next_uid},
 		"gathering": {"nodes": gathering.kinds.size(), "regrow": regrow, "regrow_keys": gathering.regrow_state()},   # T93: Schluessel statt Reihenfolge; "regrow" (Ordnungszahl) bleibt fuer aeltere Staende lesbar
@@ -359,6 +359,15 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 		for k in lv:
 			if HandTool.UPGRADES.has(StringName(k)):
 				hand.levels[StringName(k)] = clampi(int(lv[k]), 0, 2)
+		hand.built.clear()   # T325
+		hand.fitted.clear()
+		for k in hd.get("built", []):
+			if Veredelung.TABLE.has(StringName(str(k))):
+				hand.built[StringName(str(k))] = true
+		for k in hd.get("fitted", []):
+			var mid := StringName(str(k))
+			if hand.built.has(mid) and hand.fitted_of(Veredelung.TABLE[mid]["tool"]).size() < Veredelung.MAX_FIT:
+				hand.fitted[mid] = true
 		hand.sync_levels()
 		hand.select(StringName(hd.get("current", "")) if hand.owned.has(StringName(hd.get("current", ""))) else &"")
 	if clothing != null:

@@ -81,6 +81,14 @@ var inventory: Inventory
 var builder: Builder
 var owned := {}                      ## id -> true
 var levels := {}                     ## T239: id -> Stufe (fehlt = 0)
+var built := {}                      ## T325: gebaute Veredelungen id -> true
+var fitted := {}                     ## T325: eingesetzte Veredelungen id -> true
+
+func mod(id: StringName) -> bool:
+	return fitted.has(id)
+
+func fitted_of(tool: StringName) -> Array:
+	return fitted.keys().filter(func(id): return Veredelung.TABLE[id]["tool"] == tool)
 var current: StringName = &""        ## "" = leere Hand
 var blocked := false
 var force_captured := false          ## nur fuer Tests (headless haelt keinen Mausmodus)
@@ -303,15 +311,19 @@ func upgrade(id: StringName) -> String:
 func sync_levels() -> void:
 	if bow != null:
 		bow.dmg_full = UPGRADES[&"bow"][level(&"bow")]
+		bow.speed_full = Veredelung.SPEED_FLETCH if mod(&"fletching") else Bow.SPEED   # T325
+		bow.draw_s = Veredelung.DRAW_GRIP_S if mod(&"lizard_grip") else Bow.DRAW_S
+		bow.iron_tips = mod(&"iron_tips")
+		bow.frost = mod(&"frost_string")
 	if player != null:
-		player.shield_half = UPGRADES[&"shield"][level(&"shield")]
+		player.shield_half = UPGRADES[&"shield"][level(&"shield")] + (Veredelung.PLATE_DEG if mod(&"armor_plating") else 0.0)
 
 # ---------------------------------------------------------------- Hieb
 
 ## Schaden eines Hiebs mit dem Werkzeug in der Hand (leere Hand: 0).
 func attack_damage() -> int:
 	if current == &"axe":
-		return UPGRADES[&"axe"][level(&"axe")]   # T239
+		return UPGRADES[&"axe"][level(&"axe")] + (1 if mod(&"obsidian_edge") else 0)   # T239; T325
 	return DAMAGE.get(current, 0)
 
 ## Hieb beginnen. `strike`: ein Schlag (LMB), der in der Mitte `struck` ausloest; Ernte-Hiebe tun das nicht.
