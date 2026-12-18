@@ -30266,5 +30266,20 @@ Z. 651: „folgt dem Wegstecken nicht, sie bleibt im Bild"); `_empty_hand.visibl
 - Gegenprobe am Stand 3014: Schwimmen zeigt die leere Hand (rot), Gehen 0 Pixel Schwankung (rot).
   `hand_tool_check.sh`, `bowstring_check.sh`, `test.sh` gruen; Bildzeit <= +1 %.
 
+**Nachtrag (Dennis, 18.12.2026): „Auf dem Pony: Hand an die Mähne."** Im Sattel werden die
+Werkzeuge weggesteckt (T132; nur der Bogen bleibt, T227) - bisher erscheint dort die leere Hand in
+Ruhehaltung. Im Sattel soll die Hand **die Maehne halten**: eine geschlossene Faust (Griff wie T465)
+schraeg vorn-oben am unteren Bildrand, rechts der Bildmitte, so als umfasse sie die Maehne des
+Ponys; Daumen oben, Handruecken zum Auge. Sie **schwingt mit dem Gang des Ponys** (Amplitude
++-0,015 m vor/zurueck und +-0,010 m hoch/runter im Takt der Pony-Schritte, Stillstand = keine
+Bewegung), beim Galopp/Sprint 1,3x so weit. Wird der **Bogen** gespannt, verschwindet die
+Maehnen-Hand und es gelten die Bogen-Haende (T451/T465) wie bisher; nach dem Schuss kommt die
+Maehnen-Hand zurueck. Absteigen -> normaler Handzustand. Beim Fliegen (Drache/Gleiter) und Sitzen
+gilt das nicht.
+Abnahmepruefung (zusaetzliche Zeilen): im Sattel 0 Pixel von Werkzeug/leerer Rest-Hand, aber
+>= 800 Handpixel geschlossene Faust (1280x720); ueber 2 s Reiten Spitze-Spitze >= 5 px Schwankung,
+im Stand <= 1 px; Bogen gespannt: Maehnen-Hand weg, Bogen-Haende wie bisher (bowstring_check
+gruen). Gegenprobe am Stand 3014: im Sattel leere Hand in Ruhehaltung (rot).
+
 **Tabus:** Handform/Griff (T465), Fadenkreuz, Hieb-Zeit, Bogen, Schwimmgeschwindigkeit des
 Spielers nicht aendern.
