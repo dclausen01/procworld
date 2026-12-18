@@ -42,7 +42,54 @@ var _tiles_mutex := Mutex.new()
 var _coarse_raw := PackedFloat32Array()   ## T138: das grobe Stichprobenraster (LAZY_COARSE^2) bleibt fuer die Gipfelsuche erhalten
 var lazy_norm_override := Vector3.ZERO   ## (lo, span, sea_raw) fuer Tests: erzwingt die exakte Normierung des Gesamtfeldes
 
+## T335/T305: Krater der Vulkaninsel auf dem hoechsten Punkt: ebener Boden, gleichmaessige Wand (31 Grad, zu Fuss begehbar), Aussenkegel.
+const CRATER_FLOOR_R := 30.0
+const CRATER_R := 80.0          ## Rand (Durchmesser 160 m)
+const CRATER_DEPTH := 30.0
+const CRATER_RIM := 0.95        ## Randhoehe als Anteil von max_height_m (228 m)
+const CRATER_SLOPE := 0.55      ## Aussenkegel (m je m)
+const CRATER_MARGIN := 500.0    ## Mindestabstand der Mitte vom Kartenrand
+var crater := Vector2(INF, INF)  ## Kratermitte (x, z); INF = kein Krater
+var _crater_on := false
+
+func has_crater() -> bool:
+	return _crater_on
+
+## T335: in der Arena (Krater samt Rand, 40 m darueber hinaus)?
+func in_crater_area(x: float, z: float) -> bool:
+	return _crater_on and Vector2(x - crater.x, z - crater.y).length() < CRATER_R + 40.0
+
+## Kratermitte: hoechste Probe eines Rasters (Kante n, Schritt `step`, Ursprung `origin`) im Kartenmittelfeld.
+func _place_crater(h: PackedFloat32Array, n: int, step: float, origin: float) -> void:
+	_crater_on = false
+	crater = Vector2(INF, INF)
+	if config.island_type != &"vulkan" or config.rivers <= 0:   # Gelaendeeingriffe nur in neuen Welten (Weiche wie T380/T417)
+		return
+	var lim := config.size_m * 0.5 - minf(CRATER_MARGIN, config.size_m * 0.25)
+	var best := -INF
+	for j in n:
+		var z := origin + j * step
+		if absf(z) > lim:
+			continue
+		for i in n:
+			var x := origin + i * step
+			if absf(x) <= lim and h[j * n + i] > best:
+				best = h[j * n + i]
+				crater = Vector2(x, z)
+	_crater_on = best > -INF
+
+## Hoehe h (m) an (x, z) mit Krater: ausserhalb des Rands ein Kegel mit fester Neigung, der im Gelaende auslaeuft; dicht am Rand
+## ragt nichts Hoeheres darueber.
+func crater_shape(h: float, x: float, z: float) -> float:
+	var r := Vector2(x - crater.x, z - crater.y).length()
+	var rim := config.max_height_m * CRATER_RIM
+	if r <= CRATER_R:
+		return rim - CRATER_DEPTH * (1.0 - clampf((r - CRATER_FLOOR_R) / (CRATER_R - CRATER_FLOOR_R), 0.0, 1.0))
+	var out := (r - CRATER_R) * CRATER_SLOPE
+	return minf(maxf(h, rim - out), rim + out)
+
 func generate(cfg: WorldConfig) -> void:
+	_crater_on = false
 	config = cfg
 	cell = cfg.size_m / float(cfg.resolution - 1)
 	_make_noise()
@@ -55,7 +102,21 @@ func generate(cfg: WorldConfig) -> void:
 	_normalize_heights()
 	lake_map = LakeMap.new()
 	lake_map.with_springs = config.rivers > 0   # T417 C: nur neue Welten
-	lake_map.compute(heights, config.resolution, cell, water_level)
+	var n := config.resolution
+	_place_crater(heights, n, cell, -n * 0.5 * cell)
+	var lake_heights := heights
+	if _crater_on:   # T335: Kegel und Krater; die Seen rechnen mit gefuellter Senke (sonst liefe der Krater voll)
+		for j in n:
+			for i in n:
+				var x := (i - n * 0.5) * cell
+				var z := (j - n * 0.5) * cell
+				heights[j * n + i] = edge_shape(crater_shape(heights[j * n + i], x, z), mini(mini(i, j), mini(n - 1 - i, n - 1 - j)))
+		lake_heights = heights.duplicate()
+		for j in n:
+			for i in n:
+				if Vector2((i - n * 0.5) * cell - crater.x, (j - n * 0.5) * cell - crater.y).length() <= CRATER_R + 4.0:
+					lake_heights[j * n + i] = config.max_height_m * CRATER_RIM
+	lake_map.compute(lake_heights, config.resolution, cell, water_level)
 	if not data_only:
 		_build_mesh()
 	generated.emit()
@@ -83,6 +144,8 @@ func _generate_lazy() -> void:
 		_norm_span = maxf(sorted[sorted.size() - 1] - _norm_lo, 1.0)
 		sea_raw = sorted[int(sorted.size() * config.sea_fraction)]
 	water_level = (sea_raw - _norm_lo) / _norm_span * config.max_height_m
+	if not _coarse_raw.is_empty():
+		_place_crater(_coarse_raw, LAZY_COARSE, config.size_m / float(LAZY_COARSE - 1), -config.size_m * 0.5)
 	lake_map = LakeMap.new()   # leer bis make_lakes()
 	lake_map.n = 0
 	_tiles_h.clear()
@@ -99,6 +162,8 @@ func _generate_lazy() -> void:
 ## T371: Binnenseen grosser Welten. Erst NACH Ruinen.generate aufrufen: die Erzeugung von Ruinen sieht so dasselbe Gelaende wie vorher.
 ## `avoid`: Punkte (x, z), an die kein See reichen darf. Kleine Welten haben ihre Seen schon aus generate().
 func make_lakes(avoid: Array) -> void:
+	if _crater_on:
+		avoid = avoid + [crater]   # T335: kein See und kein Fluss im Krater
 	if lazy:
 		lake_map = WindowLakes.make(self, avoid)
 	if config.rivers > 0:
@@ -115,6 +180,8 @@ func in_big_lake(x: float, z: float) -> bool:
 func _lazy_sample(i: int, j: int) -> float:
 	var n := config.resolution
 	var h := (h_at((i - n * 0.5) * cell, (j - n * 0.5) * cell) - _norm_lo) / _norm_span * config.max_height_m
+	if _crater_on:
+		h = crater_shape(h, (i - n * 0.5) * cell, (j - n * 0.5) * cell)
 	return edge_shape(h, mini(mini(i, j), mini(n - 1 - i, n - 1 - j)))
 
 ## T98: Randkuestenstreifen. Hoehe h (m) einer Gitterzelle mit `ring` Zellen Abstand zum Gitterrand wird von einer Deckelfunktion begrenzt:
@@ -147,6 +214,9 @@ func summits(min_h: float, sep: float, limit := 1000) -> Array[Dictionary]:
 	gh.resize(n * n)
 	for k in n * n:
 		gh[k] = (_coarse_raw[k] - _norm_lo) / _norm_span * config.max_height_m if lazy else heights[k]
+	if lazy and _crater_on:   # T335: die grobe Probe kennt den Krater nicht
+		for k in n * n:
+			gh[k] = crater_shape(gh[k], -config.size_m * 0.5 + (k % n) * config.size_m / float(n - 1), -config.size_m * 0.5 + (k / n) * config.size_m / float(n - 1))
 	var step := (config.size_m / float(n - 1)) if lazy else cell
 	var origin := -config.size_m * 0.5 if lazy else -n * 0.5 * cell
 	for j in range(1, n - 1):

@@ -263,6 +263,8 @@ static func body_of(cr: Dictionary) -> Vector2:
 			return Vector2(1.2, HIT_R_CREATURE * 1.4)
 		&"giant":
 			return Vector2(2.2, HIT_R_CREATURE * 2.2)
+		&"dragon":
+			return Vector2(1.6, Dragon.BODY)   # T335
 	return Vector2(0.9, HIT_R_CREATURE)
 
 ## Kreaturen im Explosionsradius (Abstand zur Koerperachse), die kein Modul deckt.
@@ -423,6 +425,9 @@ func _hit_test(p0: Vector3, p1: Vector3, skip: int = -1) -> Dictionary:
 			var hgt := 0.9
 			var r := HIT_R_CREATURE
 			match Creatures.kind_of(cr):
+				&"dragon":
+					hgt = 1.6
+					r = Dragon.BODY
 				&"runner", &"wolf", &"frostwolf", &"alpha":
 					hgt = 0.5
 				&"crab", &"lizard":
