@@ -2053,6 +2053,7 @@ func _setup_mp() -> void:
 	if net_stats == null:   # T476: ein Messknoten je Welt (ueberlebt Wiederverbindungen)
 		net_stats = NetStats.new()
 		net_stats.enabled = NetStats.wanted(cli_args if not cli_args.is_empty() else OS.get_cmdline_user_args())
+		net_stats.active = false   # zaehlt erst nach hub.release() (Aufbau und zurueckgehaltene Nachrichten verfaelschen sonst Alter und Bildzeit)
 		add_child(net_stats)
 	hub.message.connect(_on_hub_message)
 	hub.welcomed.connect(_on_hub_welcomed)
@@ -2074,6 +2075,7 @@ func _setup_mp() -> void:
 	_on_hub_online(hub.online)
 	_replay_journal()   # Absturz in der Offline-Zeit: das Journal der letzten Sitzung geht jetzt an den Hub
 	hub.release()   # Nebenbefund T156: was waehrend des Aufbaus kam (Beitritte, Module, Chat), jetzt nach dem Hub-Stand zustellen
+	net_stats.start()   # T476: Messfenster beginnt hier
 	# T152: Pfeilflug an alle (Startpunkt + Geschwindigkeit), Treffer entscheidet der Schuetze, der Hub fuehrt die Lebenspunkte (Antwort als chit)
 	bow.shot.connect(func(st: Vector3, v: Vector3):
 		hub.send({"t": "arrow", "x": snappedf(st.x, 0.01), "y": snappedf(st.y, 0.01), "z": snappedf(st.z, 0.01), "vx": snappedf(v.x, 0.001), "vy": snappedf(v.y, 0.001), "vz": snappedf(v.z, 0.001)}))

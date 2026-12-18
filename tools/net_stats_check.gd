@@ -58,6 +58,20 @@ func _initialize() -> void:
 	check("T476 Verarbeitungszeit je Art summiert", int(s.by_type["creatures"]["n"]) == 25 and int(s.by_type["creatures"]["us"]) == 2500, str(s.by_type["creatures"]))
 	s.free()
 
+	# 1b. Langsames Spiel (5 fps, 10 s = 50 Bilder) darf nicht im Aufwaermen verschwinden (Fund vom 18.12.: "0 Bilder"), Aufbauphase zaehlt nicht
+	var sl := NetStats.new()
+	sl.active = false
+	for i in 50:
+		sl.record_frame(1500.0)   # Welt wird aufgebaut: Riesenbilder
+	sl.note_msg("pos", 100, Time.get_unix_time_from_system() * 1000.0 - 4000.0)   # zurueckgehaltene Nachricht
+	check("T476 vor start() zaehlt nichts (Aufbau, zurueckgehaltene Nachrichten)", sl.frames.n == 0 and sl.age.n == 0 and sl.by_type.is_empty() and sl.hitch_total == 0, "%d Bilder, %d Alter" % [sl.frames.n, sl.age.n])
+	sl.start()
+	for i in 50:
+		sl.record_frame(200.0)
+	check("T476 5 fps, 10 s: Bilder werden gezaehlt (nicht 0)", sl.frames.n >= 15, "%d von 50" % sl.frames.n)
+	check("T476 5 fps: Bildzeit p95 = 200 ms und Hitches erkannt", absf(float(sl.summary()["p95"]) - 200.0) < 1.0 and sl.hitch_total == sl.frames.n, "%.0f ms, %d Hitches" % [sl.summary()["p95"], sl.hitch_total])
+	sl.free()
+
 	# --- 2. echter Weg: Wanduhr, Bild mit/ohne Nachrichten ---------------------------------------
 	var ns := NetStats.new()
 	ns.warmup = 5
@@ -83,6 +97,9 @@ func _initialize() -> void:
 		check("T476 Gegenprobe: gleich langes Bild ohne Nachrichten -> sonst", hs[1]["kind"] == "sonst" and int(hs[1]["msgs"]) == 0, "%s %.0f ms" % [hs[1]["kind"], hs[1]["ms"]])
 		check("T476 Grenzfall: 5 ms Nachrichten in 165-ms-Bild -> sonst", hs[2]["kind"] == "sonst" and int(hs[2]["msgs"]) == 1, "%s %.0f ms, Nachrichten %.1f ms" % [hs[2]["kind"], hs[2]["ms"], hs[2]["msg_ms"]])
 	check("T476 Zaehler: 1 von 3 Hitches durch Nachrichten", ns.hitch_total == 3 and ns.hitch_msgs == 1, "%d/%d" % [ns.hitch_msgs, ns.hitch_total])
+	var sp := ns.summary()
+	check("T476 Zerlegung: Physikschritte je Bild gemessen (>= 1 bei 160-ms-Bildern, 60 Hz)", ns.r_steps.n > 0 and float(sp["steps_max"]) >= 2.0, "max %.0f" % sp["steps_max"])
+	check("T476 STAT-Zeile enthaelt die Zerlegung", "Zerlegung p50/p95: Skript" in ns.line() and "Draw Calls" in ns.line(), "")
 	check("T476 STAT-Zeile nennt Bildzeit, Hitch und Abstaende", ns.line().begins_with("STAT Bildzeit p50/p95/p99/max") and "Hitch >100 ms: 3, davon durch Nachrichten: 1" in ns.line() and "creatures" in ns.line(), "")
 	wk.queue_free()
 	ns.queue_free()

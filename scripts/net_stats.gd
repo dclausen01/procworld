@@ -55,11 +55,21 @@ class Ring:
 		return c
 
 var enabled := false          ## STAT-Zeilen ausgeben
-var warmup := 120             ## die ersten Bilder (Welt wird noch aufgebaut) zaehlen nicht
+var warmup := 30              ## die ersten Bilder nach start() zaehlen nicht (bei 5 fps waeren 120 Bilder 24 s Blindflug gewesen)
+var active := true            ## false = Welt wird noch aufgebaut / Hub-Stau wird zugestellt: nichts zaehlt (world.gd ruft start() danach)
 var frames := Ring.new(WINDOW)       ## Bildzeit ms
 var msg_ms := Ring.new(WINDOW)       ## Zeit in Hub-Nachrichten je Bild (ms)
 var msg_n := Ring.new(WINDOW)        ## Nachrichten je Bild
 var age := Ring.new(WINDOW)          ## Alter einer Nachricht beim Verarbeitungsbeginn (ms): Socket -> Hauptthread
+## Zerlegung der Bildzeit (aus den Engine-Messwerten, je Bild): wohin gehen die ms?
+var r_proc := Ring.new(WINDOW)       ## Skript _process aller Knoten (ms)
+var r_phys := Ring.new(WINDOW)       ## Physik je Bild (ms), alle Schritte zusammen
+var r_steps := Ring.new(WINDOW)      ## Physikschritte je Bild (> 1: Aufholen, bei vielen droht die Abwaertsspirale)
+var r_rcpu := Ring.new(WINDOW)       ## Rendern CPU (ms)
+var r_rgpu := Ring.new(WINDOW)       ## Rendern GPU (ms, 0 = Treiber meldet nichts)
+var r_draw := Ring.new(WINDOW)       ## Draw Calls je Bild
+var r_prim := Ring.new(WINDOW)       ## Dreiecke je Bild
+var _last_phys := -1
 var gaps := {}                       ## Art -> Ring der Abstaende am Socket (ms)
 var by_type := {}                    ## Art -> {n, us, max_us}
 var hitches: Array = []              ## letzte Hitches: {t, ms, msgs, msg_ms, top, kind}
@@ -81,8 +91,57 @@ func _init() -> void:
 	for t in TRACKED:
 		gaps[t] = Ring.new(GAP_WINDOW)
 
+func _ready() -> void:
+	if is_inside_tree():
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)   # CPU-/GPU-Renderzeit je Bild
+
+## Engine-Messwerte des letzten Bildes in die Zerlegung schreiben (nur _process; Pruefungen koennen es ebenfalls rufen).
+func sample_engine() -> void:
+	if not active:
+		return
+	var steps := 0
+	var pf := Engine.get_physics_frames()
+	if _last_phys >= 0:
+		steps = pf - _last_phys
+	_last_phys = pf
+	r_proc.push(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+	r_phys.push(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+	r_steps.push(steps)
+	var vp := get_viewport().get_viewport_rid() if is_inside_tree() else RID()
+	r_rcpu.push(RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu() if vp.is_valid() else 0.0)
+	r_rgpu.push(RenderingServer.viewport_get_measured_render_time_gpu(vp) if vp.is_valid() else 0.0)
+	r_draw.push(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	r_prim.push(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+
+## Ab jetzt zaehlt es: nach hub.release() (zurueckgehaltene Nachrichten sind zugestellt), Messfenster leer.
+func start() -> void:
+	active = true
+	_skipped = 0
+	frames = Ring.new(WINDOW)
+	msg_ms = Ring.new(WINDOW)
+	msg_n = Ring.new(WINDOW)
+	age = Ring.new(WINDOW)
+	for r in ["r_proc", "r_phys", "r_steps", "r_rcpu", "r_rgpu", "r_draw", "r_prim"]:
+		set(r, Ring.new(WINDOW))
+	_last_phys = -1
+	for t in TRACKED:
+		gaps[t] = Ring.new(GAP_WINDOW)
+	by_type.clear()
+	_last_rx.clear()
+	hitches.clear()
+	hitch_total = 0
+	hitch_msgs = 0
+	frame_count = 0
+	_f_msgs = 0
+	_f_us = 0
+	_f_top = ""
+	_f_top_us = 0
+	_report_t = 0.0
+
 ## Aufruf fuer JEDE verarbeitete Hub-Nachricht (usec = Dauer der Verarbeitung, rx_ms = Ankunft am Socket, Unix-ms; 0 = unbekannt).
 func note_msg(t: String, usec: int, rx_ms: float) -> void:
+	if not active:
+		return
 	var s: Dictionary = by_type.get(t, {"n": 0, "us": 0, "max_us": 0})
 	s["n"] += 1
 	s["us"] += usec
@@ -104,6 +163,8 @@ func note_msg(t: String, usec: int, rx_ms: float) -> void:
 
 ## Ein Bild abschliessen (ms = Wanduhr zwischen zwei _process-Aufrufen). Oeffentlich, damit Pruefungen es mit festen Werten fuettern koennen.
 func record_frame(ms: float) -> void:
+	if not active:
+		return
 	var m_ms := _f_us / 1000.0
 	var m_n := _f_msgs
 	var top := _f_top
@@ -133,6 +194,7 @@ func record_frame(ms: float) -> void:
 func _process(delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	if _last_us != 0:
+		sample_engine()
 		record_frame((now - _last_us) / 1000.0)
 	_last_us = now
 	_report_t += delta
@@ -150,6 +212,9 @@ func summary() -> Dictionary:
 		"hitches": hitch_total, "hitches_msgs": hitch_msgs,
 		"msg_ms_p95": msg_ms.pct(0.95), "msg_ms_max": msg_ms.maxv(), "msgs_max": int(msg_n.maxv()),
 		"age_p95": age.pct(0.95), "age_max": age.maxv(), "gaps": g,
+		"proc_p50": r_proc.pct(0.5), "proc_p95": r_proc.pct(0.95), "phys_p50": r_phys.pct(0.5), "phys_p95": r_phys.pct(0.95),
+		"steps_p50": r_steps.pct(0.5), "steps_max": r_steps.maxv(), "rcpu_p50": r_rcpu.pct(0.5), "rcpu_p95": r_rcpu.pct(0.95),
+		"rgpu_p50": r_rgpu.pct(0.5), "rgpu_p95": r_rgpu.pct(0.95), "draw_p50": r_draw.pct(0.5), "prim_p50": r_prim.pct(0.5),
 	}
 
 func line() -> String:
@@ -164,9 +229,11 @@ func line() -> String:
 		if int(by_type[t]["us"]) > top_us:
 			top_us = int(by_type[t]["us"])
 			top = "%s %d x je %.2f ms (max %.1f ms)" % [t, by_type[t]["n"], by_type[t]["us"] / 1000.0 / by_type[t]["n"], by_type[t]["max_us"] / 1000.0]
+	var split := "Zerlegung p50/p95: Skript %.1f/%.1f ms, Physik %.1f/%.1f ms (Schritte/Bild p50 %.0f, max %.0f), Render CPU %.1f/%.1f ms, GPU %.1f/%.1f ms, Draw Calls %.0f, Dreiecke %.0f" % [
+		s["proc_p50"], s["proc_p95"], s["phys_p50"], s["phys_p95"], s["steps_p50"], s["steps_max"], s["rcpu_p50"], s["rcpu_p95"], s["rgpu_p50"], s["rgpu_p95"], s["draw_p50"], s["prim_p50"]]
 	return "STAT Bildzeit p50/p95/p99/max %.1f/%.1f/%.1f/%.1f ms (%d Bilder) | Hitch >100 ms: %d, davon durch Nachrichten: %d | Nachrichten/Bild max %d, Zeit/Bild p95 %.2f ms max %.1f ms | Alter am Hauptthread p95/max %.0f/%.0f ms | %s | teuerste Art: %s" % [
 		s["p50"], s["p95"], s["p99"], s["max"], s["frames"], s["hitches"], s["hitches_msgs"], s["msgs_max"], s["msg_ms_p95"], s["msg_ms_max"],
-		s["age_p95"], s["age_max"], " | ".join(parts), top if top != "" else "-"]
+		s["age_p95"], s["age_max"], " | ".join(parts), top if top != "" else "-"] + " | " + split
 
 func _log(text: String) -> void:
 	print(text)
