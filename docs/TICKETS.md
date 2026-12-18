@@ -30330,3 +30330,95 @@ ist 2,5-4 m breit, mit Geroell; die Wahrscheinlichkeit, ihn ohne Hinweis zu find
 
 **Tabus:** Hoehenkarte der Heimatinsel nicht aendern; T418-Eingaenge auf anderen Inseln nicht
 verschieben; Lazy/10-km-Welten bleiben ohne Hoehlen; keine Kartenmarkierung.
+
+## T473 — Rezeptmenue und Minimap im Widescreen (18.12.2026)
+
+Till (3er-Runde mit Dennis, 18.12.2026, Build 3011, Screenshot): Auf einem **Widescreen-Monitor**
+liegt die **Minimap ueber dem Rezeptmenue** (sie schwebt ueber den Karten in der Mitte), und die
+Zeile **„Hub: online (3 Spieler)"** ueberlagert den Kompass und die Kopfzeile „Rezepte nach Stufe".
+
+**Befund:** `world.gd:1590` blendet die Minimap nur bei offener Karte aus
+(`minimap.visible = has_map() and minimap and not map_view.is_open`); das Rezeptmenue ist kein
+Grund. Position `size.x - SIZE - 24, 140` (Z. 1470). Das Hub-Label sitzt mittig oben.
+
+**Soll:**
+- Solange ein **bildschirmfuellendes Overlay** offen ist (Rezept/Bauen, Pause, Karte, Handwerk,
+  Lagerfeuer) ist die **Minimap unsichtbar**; danach wieder wie eingestellt (T172/T440).
+- Das Rezeptmenue hat einen **eigenen Hintergrund** (kein Durchscheinen von Welt/Kompass/Minimap),
+  Kopfzeile und Karten bleiben lesbar; **„Hub: online"** und der Kompass sind dann ausgeblendet
+  oder liegen sichtbar **hinter** dem Menue (keine Ueberlagerung von Text auf Text).
+- Mit `window/stretch/aspect="expand"` (bis 32:9, 2560x1080) gilt dasselbe.
+
+**Abnahme** (`tools/recipe_layout_check.gd`, neu): bei 1280x720, 1920x1080 und 2560x1080
+Rezeptmenue oeffnen -> `minimap.visible == false`, keine Minimap-Pixel im Menuebereich (200x200-
+Fenster an der Minimap-Position ist einfarbig Menuehintergrund), Hub-Label nicht sichtbar ueber dem
+Menue; Menue schliessen -> Minimap wieder sichtbar an der richtigen Stelle. Gegenprobe am Stand
+3011: rot (Minimap im Menue sichtbar). `test.sh` gruen.
+
+## T474 — Fehlerflut in der Konsole unter Linux: Window-Signale (18.12.2026)
+
+Till (Build 3011, Linux, Godot 4.7.2.stable, Vulkan, NVIDIA GTX 1080, Screenshot 2): beim Start
+wiederholt sich in der Konsole:
+```
+ERROR: Attempt to disconnect a nonexistent connection from 'root:<Window#30970742108>'. Signal 'focus_entered', callable: ''.
+ERROR: Signal 'focus_entered' is already connected to given callable '' in that object.
+ERROR: Signal 'tree_exited' is already connected to given callable '' in that object.
+(at: _disconnect/connect (core/object/object.cpp:1644/1562))
+```
+**Soll:** Ursache finden (im Spielcode gibt es kein `Window.new`/`extends Window` - kommt es aus
+einem Control, `PopupMenu`, SubViewport-Container, `accept_event`/`grab_focus`-Wechsel, Focus-
+Handling beim Pausieren, oder aus Godot selbst bei Fokuswechsel/Alt-Tab?) und abstellen, wenn
+unser Code die Ursache ist; wenn es ein Engine-Fehler ist: ein sauberer Ausweg (z. B. kein
+wiederholtes `grab_focus` auf einem freigegebenen Fenster). Kein `ERROR` dieser Art beim Start,
+beim Alt-Tab, beim Oeffnen/Schliessen von Menues, Dialog und Karte.
+
+**Abnahme:** Start + Fokuswechsel (Fenster aktiv/inaktiv) in 1280x720: Konsole enthaelt keine
+Zeile `Window#`/`focus_entered`/`tree_exited`; ein Log-Lauf unter xvfb mit 30 Fokus-Ereignissen
+(`tools/focus_console_check.sh` neu) ist leer. Gegenprobe am Stand 3011: reproduziert (Screenshot).
+
+## T475 — Ausgezaehlte Dreiecke / „Glitches" am Bergmassiv (18.12.2026)
+
+Till (Build 3011, Screenshot 3): In der Nacht auf einem verschneiten Gipfel ziehen sich
+**riesige, dünne, in den Himmel gespießte Dreiecke** aus dem Fels (einzelne Gelaende-Ecken sitzen
+Meter über dem Berg, wie ein Stück Haut, das weit herausgezogen ist); daneben schwebt ein flaches
+helles Band.
+
+**Vermutung:** Falsche Eck-Indizierung bei **Chunk-/LOD-Grenzen** oder beim **Naehten**/der
+Wasserflaeche (ein Vertex des einen Chunks greift auf Hoehe/Index eines anderen) - typisch
+„Spike aus einem Gitterpunkt" - oder ein Mesh ohne Neuberechnung nach Gelaendenaenderung.
+
+**Soll:** Ursache finden und beseitigen; kein Dreieck darf eine Kante haben, die laenger ist als
+**2,0 x Chunk-Gitterweite** (ausser senkrechte Wandstuecke, die senkrecht oder <= 1,5x sind) oder
+deren Hoehenunterschied groesser ist als `max_steigung * horizontale_laenge` + 1 m. Gilt fuer alle
+LOD-Stufen, Naht Dreiecke und die Wasserflaeche.
+
+**Abnahme** (`tools/terrain_spike_check.gd`, neu): fuer 8 Seeds (klein und archipel) alle Chunks
+(+ LOD 0/1/2, alle 4 Seiten des Sichtbereichs) bauen und pruefen: 0 Dreiecke mit Kantenlaenge
+> 2 x Gitterweite in horizontaler Projektion oder Hoehensprueng > 1 m ueber einer Gitterkante;
+zusaetzlich Bildprobe am Gipfel aus der Naehe (Render), 0 hochgezogene Pixel. Gegenprobe am Stand
+3011: mindestens 1 Verstoss (rot). `test.sh` gruen; Bildzeit <= +1 %.
+
+## T476 — Stottern bei 3 Spielern: Hub oder Leitung? (18.12.2026)
+
+Dennis (18.12.2026): "**Bei 3 Spielern gibt es vermehrt stottern - kann das am Hub liegen?**"
+(Live-Messung 20:10 bei „Tennis mit Dill 1": Hub-Prozess 0,3 % CPU, Segment 41 Module, 48
+Kreaturen, 59 Ponys: 198 Schritte / 10 s = 43,5 ms Rechenzeit -> der Hub ist dabei **nicht** ausgelastet;
+ein ~14/s, aus ~58/s je Spieler.)
+
+**Soll:** Messen statt raten.
+- **Hub-Seite:** Zeit je Tick/Snapshot messen (Summe Senden je Spieler, JSON-Bauen, Speichern der
+  Welt alle ~30 s - blockiert das Speichern die Schleife?), im STAT ausgeben; Lastprobe mit **3
+  simulierten Clients** (`tools/hub_load_test.py`): p95 Zeit je Snapshot < 10 ms, kein Speichern-
+  Halt > 50 ms.
+- **Client-Seite:** Bildzeit/Hitches erfassen (`--hitch-log` oder Zaehler in der STAT-Zeile):
+  Netzwerk-Nachrichten je Bild verarbeiten (JSON-Parser auf dem Hauptthread je Nachricht?), Figuren/
+  Ponys/Kreaturen-Neubau je Nachricht, und **laufende Uhr** (der 30-s-Save des Hubs?).
+- **Leitung:** Weg ueber den Funnel (Tailscale) im STAT: Roundtrip/Latenz p50/p95 je Spieler.
+- Ursache beheben: falls Client - Nachrichten entkoppeln (Sammeln, 1x je Bild), Objekte
+  wiederverwenden statt neu bauen; falls Hub - Senden entzerren/Speichern in Thread; falls Funnel
+  nicht abstellbar, mindestens sauber puffernd interpolieren.
+
+**Abnahme:** Lastprobe gruen; mit 3 Clients (eine Maschine, `hub_load_test.py`) 60 s: p95 Bildzeit
+<= 22 ms, kein Hitch > 100 ms; im echten Spiel (3 Spieler) liefert die STAT-Zeile p95-Bildzeit und
+- Netz-Roundtrip; Vorher/Nachher im Ticket. Gegenprobe: am Stand 3011 mindestens eine Ursache
+nachweisbar (rot).
