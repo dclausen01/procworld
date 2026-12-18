@@ -30292,3 +30292,41 @@ gruen). Gegenprobe am Stand 3014: im Sattel leere Hand in Ruhehaltung (rot).
 
 **Tabus:** Handform/Griff (T465), Fadenkreuz, Hieb-Zeit, Bogen, Schwimmgeschwindigkeit des
 Spielers nicht aendern.
+
+## T472 — Eine Hoehle auf der Heimatinsel (18.12.2026)
+
+Dennis (18.12.2026): "**In der Heimatwelt, Archipel 2,2 km suche ich - waere schoen, wenn es da
+eine Hoehle gaebe.**"
+
+**Befund (Probe, `Caves.derive`):** Jede 2,2-km-Archipelwelt hat **genau eine** Hoehle, aber bei
+120-142 m Hoehe an einer Felswand >= 45 Grad - also an einem hohen Felsgipfel irgendeiner Insel des
+Startsegments, nie auf der flachen Heimatinsel (die Hoehe dort liegt weit unter 120 m). Der Eingang
+ist 2,5-4 m breit, mit Geroell; die Wahrscheinlichkeit, ihn ohne Hinweis zu finden, ist klein.
+
+**Soll:**
+- **Jede neue und bestehende Welt (klein und Archipel 2,2 km, nicht die 10-km-Lazy-Welten) hat
+  zusaetzlich genau eine Hoehle auf der Heimatinsel** - an deren hoechstem Gelaende, mit
+  entschaerfter Schwelle nur fuer sie: Fels ab **60 m** (statt 120) und Wand ab **35 Grad**
+  (statt 45), davor ebene trockene Flaeche, kein Wasser. Die Hoehle selbst (Gang, Tiefe 20-60 m,
+  Breite/Hoehe, Erz, Dunkelheit, Fackel) bleibt wie T418.
+- Die **bestehenden** Hoehlen bleiben unveraendert (gleiche Plaetze, gleiche Kennungen, Erz-Zaehler
+  im Spielstand und im Hub bleiben gueltig); die Heimatinsel-Hoehle kommt beim naechsten Laden
+  hinzu - kein Gelaendeeingriff (Innenraum wie T418).
+- **Hinweis im Spiel:** Beim ersten Betreten der Hoehle auf der Heimatinsel/Blick in den Eingang
+  ein kurzer Hinweis („Dunkel da drin - ohne Fackel siehst du nichts") wie die Fund-Hinweise; keine
+  Karte, kein Kompass.
+- Die **hohen Fels-Hoehlen** der anderen Inseln bleiben zusaetzlich bestehen (Regel T418
+  unveraendert).
+
+**Abnahme** (`tools/cave_check.sh` erweitern):
+- 20 Seeds je `klein` und `archipel`: **genau 1** Hoehle liegt auf der Heimatinsel
+  (Hoehe >= 60 m, Wand >= 35 Grad), die uebrigen Regeln (0 in Sand/Gras/Wasser, Mindestabstand,
+  Dichte) unveraendert; Gesamtzahl = alte Zahl (>= 1) **+1**.
+- Bestehende Welt: Hoehlenliste vor/nach der Aenderung vergleichen - alte Hoehlen bitgleich,
+  Erz-Zaehler erhalten, nur die neue kommt dazu.
+- Im Spiel (klein, Seed mit Heimat-Hoehle): Eingang auf der Heimatinsel aus 15 m sichtbar
+  (>= 300 dunkle Pixel), Gang begehbar; Hilfssatz erscheint einmal.
+- Gegenprobe am Stand 3014: 0 Hoehlen auf der Heimatinsel (rot). `test.sh` gruen.
+
+**Tabus:** Hoehenkarte der Heimatinsel nicht aendern; T418-Eingaenge auf anderen Inseln nicht
+verschieben; Lazy/10-km-Welten bleiben ohne Hoehlen; keine Kartenmarkierung.
