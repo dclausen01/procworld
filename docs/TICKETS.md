@@ -11073,6 +11073,16 @@ heilt 4 Viertel über 20 s).
 
 ## T322 — Inselquests mit Belohnung (Etappe 3)
 
+**Entscheid Dennis 18.12.2026 („Guter Plan, finde ich auch - so bauen!"):** Gebaut wird Claudes
+Vorschlag mit heute vorhandenen Systemen (keine neuen Pläne/Bauwerke):
+Nord: 3 Frostwölfe erlegen -> ein Herz; Mischwald: 2 Kräuter-Eintöpfe kochen -> Befiederung;
+Tropen: 5 Fische fangen -> Echsengriff; Fels: 2 Steinadler erlegen -> Panzerplatte;
+Moor: 4 Sumpfechsen erlegen -> Frostfellbezug; Vulkan: 3 Glutgeister erlegen -> Glutklinge.
+Regeln: **höchstens ein Quest-Herz je Spieler** insgesamt; jede weitere Nordinsel gibt statt des
+Herzens die **Frostsehne**; ist eine Veredelung schon gebaut, gibt es stattdessen ihre Materialien;
+die Plan-Welle (Töpferei, Webstuhl, Stall, Garten) bleibt weg, bis es die Bauwerke gibt.
+(Abweichend vom Beispiel unten: kein "Baue den Leuchtturm", kein Plan als Belohnung.)
+
 **Voraussetzung:** T300.
 
 **Bestand:** `data/quests.gd` hat nur das Tutorial und ausdrücklich **keine
