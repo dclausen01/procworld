@@ -30426,6 +30426,17 @@ spuerbar besser machen: **draussen >= 30 fps** auf einem GTX-1060-Klasse-Rechner
 Standard-Einstellungen (Notfall-Regler: Sichtweite, Grasdichte, Schattendistanz in den
 Einstellungen), Innen bleibt wie jetzt.
 
+**Nachtrag 2 (Dennis, 18.12.2026 21:34):** „**Ohne Netzwerkspiel ist es ueberall fluessig.**"
+Also: **Einzelspieler ueberall fluessig, Hub-Spiel drinnen fluessig, draussen 5 fps.** Damit haengt es
+am **Hub-Pfad** (Code, der nur mit `hub_mode` / `_on_hub_message` laeuft) und wirkt nur draussen.
+Kandidaten: (a) je Hub-Nachricht teure Arbeit (z. B. `ponies.apply_hub` / `creatures.apply_hub`
+ueber 59 Ponys + Kreaturen, `remote.apply_pos`, JSON) auf dem Hauptthread; (b) `hub_mode` schaltet
+die lokale Kreaturen-/Ponysimulation ab und jede Kreatur holt sich ihre Oberflaeche/Position neu
+(Physik-Raycasts); (c) was draussen zusaetzlich laeuft (Sicht auf mehrere Chunks, Partikel, Laub,
+Wetter) in Kombination mit einer Hub-Schleife je Bild. Pruefauftrag: **Hub an mit 2 simulierten
+Spielern** (Client-Messung von Till, `hub_load_test.py`), Bildzeit drinnen/draussen messen und die
+einzelnen Nachrichtentypen einzeln abschalten (pos/ponies/creatures/pride) bis die 5 fps weg sind.
+
 **Soll:** Messen statt raten.
 - **Hub-Seite:** Zeit je Tick/Snapshot messen (Summe Senden je Spieler, JSON-Bauen, Speichern der
   Welt alle ~30 s - blockiert das Speichern die Schleife?), im STAT ausgeben; Lastprobe mit **3
