@@ -30153,6 +30153,15 @@ dafuer nichts angerechnet.
 - Inselaufgaben-Test (T322) bleibt gruen. Gegenprobe am Stand 3011: Stein vor Holz zaehlt nicht
   (rot).
 
+**Nachtrag (Dennis, 18.12.2026):** "**Wenn man im Tutorial andere Fundstuecke findet, als das,
+was einem anempfohlen wird, dann zaehlt das nicht. Das sollte auch korrigiert werden.**" Der
+Hinweis im Spiel schickt zu einer bestimmten Ruine (T136: `pois.gd:574`), der Tutorial-Text lautet
+nur "Nimm ein Fundstueck mit (E)". Soll: **jedes** Fundstueck zaehlt fuer diesen Schritt - egal
+aus welcher Ruine, egal welcher Fund; ebenso das Entdecken **jeder** Ruine fuer "Finde die Ruine"
+und jedes Aufheben einer Beute/Fundstelle (loot.gd), nicht nur des anempfohlenen Ortes. Pruefzeile:
+Fund aus Ruine B (nicht die empfohlene A) looten -> Schritt erledigt; Ruine C entdecken -> zaehlt.
+Gegenprobe am Stand 3014.
+
 **Tabus:** Texte der Schritte und ihre Mengen (8 Holz, 4 Stein, 1 Boden, Ruine, Fundstueck) nicht
 aendern; Inselquests, Belohnungen, Tutorial-Belohnung (keine) unveraendert.
 
