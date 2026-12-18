@@ -30447,6 +30447,20 @@ nicht anfallen, sowie alles andere, was `hub_mode` umschaltet (KI, Oberflaeche, 
 Meshes). Tills Mess-PR #26 (`scripts/net_stats.gd`, `--net-stat`) ist getestet und wird **nicht**
 gemergt (Dennis 21:48); die Messung dort ist nur Vorbild.
 
+**Nachtrag 4 (Till ueber Dennis, 18.12.2026 22:30):** Messung: **`world.gd` `_process` kostet
+0,24 ms bei delta = 0,016 s, aber 498,6 ms bei delta = 0,5 s** - die Kosten wachsen mit delta, das
+ist die **Rueckkopplung**: ein langsames Bild macht delta gross, das macht das naechste Bild noch
+langsamer. Dazu **HUD/Minimap 46 ms**. Till liest `world._process` und prueft `objects.poll`.
+Hinweis aus der Quelle: In `world._process` sind **die 0,5-s-Bloecke** die Kandidaten, die ein
+delta = 0,5 in EINEM Aufruf ausloesen: `_poll_finds(delta)` (island_quests.enter, finds.announce,
+Gipfel-Schleife), `objects.poll(self, delta)` (signature + `tick(0.5)`), der
+`Waterfalls.refresh(...)`-Zweig (`_inflow_t`), `builder.tick_hives`, `segments.poll` (Silhouetten/
+Vorbau). Der Hub-Bezug muss in einem dieser Bloecke stecken (z. B. was `tick(0.5)` oder
+`_poll_finds` nur mit `hub_mode`/`segments`/offener Verbindung tut). Sofortbremse zusaetzlich zur
+Ursache: `delta` fuer periodische Arbeit auf z. B. `minf(delta, 0.05)` begrenzen, damit ein
+einzelnes langes Bild keine Kaskade ausloest. Auch pruefen, ob der 0,5-s-Block wirklich 0,5 s
+braucht oder nur bei Hub (viele Ponys/Kreaturen, 41 Module, `objects.tick`).
+
 **Soll:** Messen statt raten.
 - **Hub-Seite:** Zeit je Tick/Snapshot messen (Summe Senden je Spieler, JSON-Bauen, Speichern der
   Welt alle ~30 s - blockiert das Speichern die Schleife?), im STAT ausgeben; Lastprobe mit **3
