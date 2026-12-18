@@ -31,13 +31,17 @@ func is_winter() -> bool:
 func in_cold_water() -> bool:
 	return player != null and bool(player.get("swimming")) and is_winter()
 
+## T321: Salbei - halb so viel Kaelteschaden (Takt doppelt so lang).
+func _slow() -> float:
+	return 2.0 if vitals != null and vitals.buff == &"sage" else 1.0
+
 func advance(dt: float) -> void:
 	if not in_cold_water():
 		_t = -1.0
 		return
 	if _t < 0.0:
 		_t = 0.0
-		_next = FIRST_S
+		_next = FIRST_S * _slow()
 		if not announced:
 			announced = true
 			announce_count += 1
@@ -47,7 +51,7 @@ func advance(dt: float) -> void:
 				hearts_bar.set("pulse", 0.6)
 	_t += dt
 	while _t >= _next - 1e-6 and vitals != null:
-		_next += EVERY_S
+		_next += EVERY_S * _slow()
 		var last := vitals.quarters <= 1   # dieses Viertel fuehrt zur Ohnmacht (die Welt fuellt danach sofort wieder auf)
 		if vitals.drain(1):
 			dealt += 1
