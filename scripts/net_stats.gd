@@ -234,6 +234,10 @@ func _bisect_async() -> void:
 	active = false   # waehrend der Probe laufen die Bilder absichtlich anders: nicht mitzaehlen
 	var root := get_parent()
 	_log(nodes_text(root))
+	var cpu_slow := cpu_probe()   # feste Rechenaufgabe im (langsamen) Ausgangszustand
+	var dl: Array = run_delta_probe(root)
+	_log(delta_text(dl, cpu_slow))
+	probe_lines.append(delta_text(dl, cpu_slow))
 	var zl: Array = await run_timescale()
 	_log(timescale_text(zl))
 	probe_lines.append(timescale_text(zl))
@@ -246,6 +250,10 @@ func _bisect_async() -> void:
 	var res: Dictionary = await run_bisect(root)
 	_log(bisect_text(res))
 	probe_lines.append(bisect_text(res))
+	var cpu_end := cpu_probe()   # dieselbe Aufgabe nach der Zeitlupe (Spiel ist dann meist im schnellen Zustand)
+	var cpu_line := "BISECT-CPU feste Rechenaufgabe (300000 Schritte): vorher %.1f ms, nachher %.1f ms (Bildzeit vorher %.0f ms)" % [cpu_slow, cpu_end, frames.tail_avg(10)]
+	_log(cpu_line)
+	probe_lines.append(cpu_line)
 	active = was
 	_bisect_running = false
 
@@ -319,6 +327,48 @@ func run_bisect(root: Node, max_hogs := 4, frames_n := 3) -> Dictionary:
 	res["rest"] = cur
 	_switch(cands, state, true)
 	return res
+
+## Feste Rechenaufgabe (ms). Gleich im langsamen und im schnellen Zustand = die Bildzeit ist echte Arbeit; viel laenger im langsamen = der Hauptthread
+## wird ausgebremst (anderer Thread, Systemlast), nicht die Skripte.
+func cpu_probe(n := 300000) -> float:
+	var t0 := Time.get_ticks_usec()
+	var x := 0.0
+	for i in n:
+		x += sqrt(float(i)) * 0.5
+	if x < 0.0:
+		print(x)   # nur damit die Schleife nicht wegoptimiert aussieht
+	return (Time.get_ticks_usec() - t0) / 1000.0
+
+## Direktaufruf: je arbeitendem Knoten _process mit kleinem und grossem delta, Zeit je Aufruf. Zeigt Knoten, deren Arbeit mit delta waechst.
+## ACHTUNG: ruft _process wirklich auf (Spielzustand schreitet um das delta fort); nur fuer die Diagnose. Gibt [{path, small, large}] zurueck, absteigend nach large.
+func run_delta_probe(root: Node, small := 0.016, large := 0.5) -> Array:
+	var out: Array = []
+	for n in bisect_candidates(root):
+		if not n.has_method("_process") or n.get_script() == null:
+			continue
+		var t0 := Time.get_ticks_usec()
+		n._process(small)
+		n._process(small)
+		var ts := (Time.get_ticks_usec() - t0) / 2000.0
+		var t1 := Time.get_ticks_usec()
+		n._process(large)
+		var tl := (Time.get_ticks_usec() - t1) / 1000.0
+		out.append({"path": node_label(n, root), "small": ts, "large": tl})
+	out.sort_custom(func(a, b): return float(a["large"]) > float(b["large"]))
+	return out
+
+func delta_text(r: Array, cpu_ms: float) -> String:
+	var parts: Array[String] = []
+	var sum_s := 0.0
+	var sum_l := 0.0
+	for e in r:
+		sum_s += float(e["small"])
+		sum_l += float(e["large"])
+	for e in r:
+		if parts.size() >= 10:
+			break
+		parts.append("%s: %.2f -> %.1f ms" % [e["path"], e["small"], e["large"]])
+	return "BISECT-DELTA _process je Knoten bei delta 0,016 -> 0,5 s | Summe %.1f -> %.1f ms (%d Knoten) | Rechenprobe %.1f ms | groesste: %s" % [sum_s, sum_l, r.size(), cpu_ms, "; ".join(parts)]
 
 ## Zeitlupen-Probe: Engine.time_scale verkleinert das `delta`, das jedes _process bekommt. Sinkt die Bildzeit dabei stark, waechst die Arbeit mit dem
 ## delta (Rueckkopplung: langes Bild -> viel Arbeit -> langes Bild); bleibt sie gleich, kostet jedes Bild eine feste Zeit. Gibt [[Massstab, ms], ...] zurueck.

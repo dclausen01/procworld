@@ -167,6 +167,26 @@ func _initialize() -> void:
 	hog2.ms = 0   # Gegenprobe: ohne Fresser spart kein Teilbaum etwas
 	var rg0: Dictionary = await nb.run_groups(toy, 3)
 	check("T476 Gegenprobe Gruppen: ohne Fresser spart kein Teilbaum >= 15 ms", float((rg0["groups"] as Array)[0]["drop"]) < 15.0, "%.1f ms" % float((rg0["groups"] as Array)[0]["drop"]))
+	# Delta-Probe: Knoten mit delta-proportionaler Arbeit steht oben, feste Last und Mitlaeufer nicht
+	var spi := Spiral.new()
+	spi.name = "SpiraleD"
+	toy.add_child(spi)
+	var fest := Hog.new()   # feste Last: 5 ms, unabhaengig von delta
+	fest.name = "Fest5"
+	fest.ms = 5
+	toy.add_child(fest)
+	var dl: Array = nb.run_delta_probe(toy)
+	check("T476 Delta-Probe: delta-proportionaler Knoten steht oben (0,5 s -> ~450 ms)", dl.size() > 0 and str(dl[0]["path"]).begins_with("SpiraleD") and float(dl[0]["large"]) >= 300.0 and float(dl[0]["small"]) < 40.0, str(dl.slice(0, 1)))
+	var fest_e := {}
+	for e in dl:
+		if str(e["path"]).begins_with("Fest5"):
+			fest_e = e
+	check("T476 Delta-Probe: feste Last bleibt gleich (5 ms -> 5 ms +-3)", not fest_e.is_empty() and absf(float(fest_e["large"]) - float(fest_e["small"])) < 3.0, str(fest_e))
+	check("T476 Delta-Zeile nennt Summe und Rechenprobe", "Summe" in nb.delta_text(dl, 1.5) and "Rechenprobe 1.5 ms" in nb.delta_text(dl, 1.5), "")
+	check("T476 Rechenprobe liefert eine Zeit > 0", nb.cpu_probe(50000) > 0.0, "")
+	spi.free()
+	fest.free()
+
 	# Zeitlupen-Probe: feste Last bleibt, delta-proportionale Last (Rueckkopplung) bricht bei kleinem Massstab ein
 	hog2.ms = 40
 	var z_fest: Array = await nb.run_timescale([1.0, 0.05], 3)
