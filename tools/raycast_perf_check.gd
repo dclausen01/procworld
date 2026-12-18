@@ -100,6 +100,38 @@ func _initialize() -> void:
 	else:
 		check("T476 Tuer vorhanden (fuer den Offen-Fall)", false, "keine Tuer unter den Bauteilen")
 
+	# --- 1b. Recipes.find wie die Referenz (auch mit zur Laufzeit registrierten Rezepten und nach extra.clear) ---
+	var bad_find := 0
+	var all_ids: Array = []
+	for r: Dictionary in Recipes.ALL:
+		all_ids.append(r["id"])
+	for r: Dictionary in Recipes.HIDDEN:
+		all_ids.append(r["id"])
+	all_ids.append(&"gibt_es_nicht")
+	for id in all_ids:
+		if Recipes.find(id) != Recipes.find_slow(id):
+			bad_find += 1
+	var rec_a := {"id": &"t476_a", "name": "A", "place": &"wall", "shape": &"box", "stack": true, "cost": {&"wood": 1}, "unlock": {}, "color": Color(0.5, 0.5, 0.5), "boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(0.6, 3, 0.6)}]}
+	check("T476 Testrezept A ist gueltig und registriert", Recipes.register(rec_a), "")
+	if Recipes.find(&"t476_a") != Recipes.find_slow(&"t476_a") or Recipes.find(&"t476_a").is_empty():
+		bad_find += 1
+	Recipes.extra.clear()   # gleiche Groesse, andere Kennung: ein Index ueber extra wuerde hier veralten
+	var rec_b := {"id": &"t476_b", "name": "B", "place": &"wall", "shape": &"box", "stack": true, "cost": {&"wood": 1}, "unlock": {}, "color": Color(0.5, 0.5, 0.5), "boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(0.6, 3, 0.6)}]}
+	check("T476 Testrezept B ist gueltig und registriert", Recipes.register(rec_b), "")
+	if not Recipes.find(&"t476_a").is_empty() or Recipes.find(&"t476_b").is_empty() or Recipes.find(&"t476_b") != Recipes.find_slow(&"t476_b"):
+		bad_find += 1
+	Recipes.extra.clear()
+	check("T476 Recipes.find wie die Referenz (%d Kennungen, Laufzeit-Rezepte, extra geleert und neu belegt)" % all_ids.size(), bad_find == 0, "%d Abweichungen" % bad_find)
+	var tf := Time.get_ticks_usec()
+	for i in 20000:
+		Recipes.find(&"floor")
+	var us_new := (Time.get_ticks_usec() - tf) / 20000.0
+	tf = Time.get_ticks_usec()
+	for i in 20000:
+		Recipes.find_slow(&"floor")
+	var us_old := (Time.get_ticks_usec() - tf) / 20000.0
+	check("T476 Recipes.find >= 4 x schneller als die Referenz", us_new * 4.0 <= us_old, "%.2f us statt %.2f us (%.0f x)" % [us_new, us_old, us_old / maxf(us_new, 0.001)])
+
 	# --- 2. Zeit: Strahl nach oben ins Freie ---------------------------------------------------
 	var open_spot := c + Vector3(400.0, 0.0, 400.0)   # weit weg von allen Bauteilen
 	open_spot.y = w.terrain.height_at(open_spot.x, open_spot.z) + 1.7

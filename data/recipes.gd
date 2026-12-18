@@ -741,7 +741,30 @@ static func valid(r: Dictionary) -> bool:
 static func has_leaf(r: Dictionary) -> bool:
 	return r.has("leaf")
 
+## T476: find kopierte bei jedem Aufruf die ganze Liste (list()) und suchte linear: 6 us je Aufruf, und boxes_of/Aim.resolve rufen es je Bauteil und Bild.
+## Jetzt je ein Index fuer ALL und HIDDEN (beide const, also nie veraltet), `extra` (zur Laufzeit registriert, Tests leeren es) bleibt eine kleine lineare Suche.
+## Reihenfolge wie zuvor: ALL, dann extra, dann HIDDEN; bei doppelter Kennung gewinnt der erste.
+static var _idx_all := {}
+static var _idx_hidden := {}
+
 static func find(id: StringName) -> Dictionary:
+	if _idx_all.is_empty():
+		for r: Dictionary in ALL:
+			if not _idx_all.has(r["id"]):
+				_idx_all[r["id"]] = r
+		for r: Dictionary in HIDDEN:
+			if not _idx_hidden.has(r["id"]):
+				_idx_hidden[r["id"]] = r
+	var a: Variant = _idx_all.get(id)
+	if a != null:
+		return a
+	for r: Dictionary in extra:
+		if r["id"] == id:
+			return r
+	return _idx_hidden.get(id, {})
+
+## Referenz (so war find bis T475): nur fuer die Pruefung.
+static func find_slow(id: StringName) -> Dictionary:
 	for r: Dictionary in list():
 		if r["id"] == id:
 			return r
