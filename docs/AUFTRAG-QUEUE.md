@@ -23,12 +23,12 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 |---|--------|------|---------|
 | 1 | T467 | **Hand durchsichtig am Handteller neben dem Stiel** (Dennis 18.12.) | Optik - zuerst! |
 | 2 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
-| 2 | T366 | Klettern über 45° | aus dem Plan |
-| 3 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
-| 4 | T368 | Nachtlager am Feuer | aus dem Plan |
-| 5 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
-| 6 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
-| 7 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
+| 3 | T366 | Klettern über 45° | aus dem Plan |
+| 4 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
+| 5 | T368 | Nachtlager am Feuer | aus dem Plan |
+| 6 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
+| 7 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
+| 8 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
