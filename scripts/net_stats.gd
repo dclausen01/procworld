@@ -342,7 +342,7 @@ func world_parts_text(root: Node) -> String:
 	for k in keys:
 		if parts[k] is float:
 			items.append("%s %.1f ms" % [k, parts[k]])
-	return "BISECT-WELT world._process bei delta 0,5 s, Posten einzeln | %s | Signatur geaendert: %s | Kreaturenliste: %s" % [", ".join(items), str(parts.get("sig_geaendert", "?")), str(parts.get("kreaturen", "?"))]
+	return "BISECT-WELT world._process bei delta 0,5 s, Posten einzeln | %s | Signatur geaendert: %s | Kreaturenliste: %s | Bauteile: %s | Hub online: %s" % [", ".join(items), str(parts.get("sig_geaendert", "?")), str(parts.get("kreaturen", "?")), str(parts.get("bauteile", "?")), str(parts.get("hub_online", "?"))]
 
 ## Feste Rechenaufgabe (ms). Gleich im langsamen und im schnellen Zustand = die Bildzeit ist echte Arbeit; viel laenger im langsamen = der Hauptthread
 ## wird ausgebremst (anderer Thread, Systemlast), nicht die Skripte.

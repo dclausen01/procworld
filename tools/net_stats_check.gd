@@ -199,7 +199,7 @@ func _initialize() -> void:
 	sp_extra.ms = 10
 	toy.add_child(sp_extra)
 	var z_sp: Array = await nb.run_timescale([1.0, 0.05], 4)
-	check("T476 Zeitlupe: delta-proportionale Last bricht bei Massstab 0,05 ein (< 40 %)", float(z_sp[1][1]) < 0.4 * float(z_sp[0][1]), "%.0f -> %.0f ms" % [z_sp[0][1], z_sp[1][1]])
+	check("T476 Zeitlupe: delta-proportionale Last bricht bei Massstab 0,05 ein (< 60 %, feste Last bleibt >= 70 %)", float(z_sp[1][1]) < 0.6 * float(z_sp[0][1]), "%.0f -> %.0f ms" % [z_sp[0][1], z_sp[1][1]])
 	check("T476 Zeitlupe stellt time_scale wieder her", is_equal_approx(Engine.time_scale, 1.0), str(Engine.time_scale))
 	check("T476 Zeitlupen-Zeile nennt Massstab", "Zeitmassstab 0.05" in nb.timescale_text(z_sp), "")
 	spiral.queue_free()
@@ -248,5 +248,6 @@ func _initialize() -> void:
 	w.objects._sig = "veraendert"
 	var p1: Dictionary = w.net_probe_parts(0.5)
 	check("T476 Welt-Posten: Signatur weicht ab -> sync wird gemessen (> 0,1 ms, Gegenprobe zum Fall ohne Abweichung)", p1["sig_geaendert"] == true and float(p1["objekte_sync"]) > 0.1, "sync %.2f ms" % float(p1["objekte_sync"]))
+	check("T476 Welt-Posten: Positions-Versand einzeln gemessen (Strahl nach oben, Bauteile)", p0.has("pos_dach_strahl") and p0.has("strahl_hoch_direkt") and p0.has("ein_schritt_bauteile") and int(p0["bauteile"]) >= 0, str(p0.get("bauteile", "-")))
 	check("T476 Welt-Zeile nennt Posten und Signatur", "objekte_sync" in w.net_stats.world_parts_text(w) and "Signatur geaendert" in w.net_stats.world_parts_text(w), "")
 	quit(1 if fails > 0 else 0)

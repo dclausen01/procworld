@@ -1663,7 +1663,36 @@ func net_probe_parts(dt := 0.5) -> Dictionary:
 	if player != null and segments != null and builder != null:
 		segments.poll(Vector2(player.position.x, player.position.z))
 	out["segmente"] = (Time.get_ticks_usec() - t) / 1000.0
+	# Positions-Versand (nur im Hub): die Posten des pos-Dictionaries einzeln. Die Schleife in _process feuert bei delta >= 0,1 s in jedem Bild.
+	if player != null and creatures != null:
+		t = Time.get_ticks_usec()
+		creatures.player_roofed(player.position)
+		out["pos_dach_strahl"] = (Time.get_ticks_usec() - t) / 1000.0
+		t = Time.get_ticks_usec()
+		creatures.player_deep(player.position)
+		creatures.wet_depth(player.position)
+		out["pos_wasser"] = (Time.get_ticks_usec() - t) / 1000.0
+		t = Time.get_ticks_usec()
+		if clothing != null:
+			clothing.wear_code()
+		if hand != null:
+			hand.light_energy()
+			hand.level(&"shield")
+			hand.mod(&"armor_plating")
+		out["pos_kleidung_hand"] = (Time.get_ticks_usec() - t) / 1000.0
+		t = Time.get_ticks_usec()
+		terrain.height_at(player.position.x, player.position.z)
+		out["pos_gelaende"] = (Time.get_ticks_usec() - t) / 1000.0
+		if builder != null:
+			t = Time.get_ticks_usec()
+			builder.raycast(player.position + Vector3(0, 1.7, 0), Vector3.UP)
+			out["strahl_hoch_direkt"] = (Time.get_ticks_usec() - t) / 1000.0
+			t = Time.get_ticks_usec()
+			builder._piece_at_point(player.position + Vector3(0, 3.0, 0))
+			out["ein_schritt_bauteile"] = (Time.get_ticks_usec() - t) / 1000.0
+			out["bauteile"] = builder.pieces.size()
 	out["kreaturen"] = creatures.list.size() if creatures != null else -1
+	out["hub_online"] = hub != null and hub.online
 	return out
 
 ## T60: Ohnmacht: am Startpunkt aufwachen, Herzen voll, Inventar und Bauten bleiben unberuehrt.
