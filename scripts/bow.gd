@@ -17,6 +17,13 @@ const PICK_R := 1.4
 const MAX_FLIGHT_S := 6.0
 const PER_CRAFT := 4
 const CRAFT_COST := {&"wood": 2, &"fiber": 1}
+## T241: Explosivpfeile (Munition, keine Werkzeugstufe). F schaltet um; Aufprall auf Kreatur, Boden oder Modul -> Explosion.
+const EXPL_COST := {&"sulfur": 1, &"coal": 1, &"fiber": 2}
+const EXPL_R := 3.0
+const EXPL_DMG := 4
+const FLASH_S := 0.25
+const SMOKE_S := 2.0
+const BANG_M := 25.0            ## so weit ist der Knall zu hoeren
 const LAUNCH_FWD := 0.4          ## Startpunkt: so weit vor der Kamera
 const HIT_R_CREATURE := 0.55
 const HIT_R_ANIMAL := 0.45
@@ -24,6 +31,7 @@ const HIT_R_ANIMAL := 0.45
 signal shot(start: Vector3, vel: Vector3)                 ## eigener Schuss (an den Hub)
 signal hit_request(i: int, damage: float)                 ## Treffer auf Kreatur i im Hub-Betrieb (arrow_hit)
 signal notice(msg: String)
+signal exploded(pos: Vector3, ids: Array)                 ## T241: eigene Explosion (an den Hub): Einschlag und die nicht durch Module gedeckten Kreaturen im Radius
 signal landed(pos: Vector3, what: String, lying: bool)    ## Einschlag eines eigenen Pfeils (what: ground/creature/pony/animal)
 
 var inventory: Inventory
@@ -33,6 +41,9 @@ var ponies: Ponies
 var wildlife: Wildlife
 var camera: Camera3D
 var player: Node3D
+var builder: Builder   ## T241: Explosivpfeile schlagen an Modulen auf
+var explosive := false   ## T241: Pfeilart (F)
+var fx: Array[Dictionary] = []   ## T241: laufende Effekte {node, light, t}
 
 var drawing := false
 var draw_t := 0.0
@@ -76,8 +87,31 @@ var dmg_full := DMG_FULL   ## T239: Schaden beim vollen Zug je nach Stufe des Bo
 static func damage_of(frac: float, full: float = DMG_FULL) -> float:
 	return maxf(0.5, snappedf(full * clampf(frac, 0.0, 1.0), 0.5))
 
+## Inventarname der eingestellten Pfeilart.
+func ammo() -> StringName:
+	return &"explosive_arrow" if explosive else &"arrow"
+
 func arrows() -> int:
-	return inventory.count(&"arrow") if inventory != null else 0
+	if inventory == null:
+		return 0
+	if explosive and inventory.count(&"explosive_arrow") <= 0:
+		explosive = false   # T241: aufgebraucht -> zurueck auf Normal
+	return inventory.count(ammo())
+
+## T241: Pfeilart umschalten; ohne Explosivpfeile bleibt es bei Normal.
+func toggle_ammo() -> void:
+	if explosive:
+		explosive = false
+	elif inventory != null and inventory.count(&"explosive_arrow") > 0:
+		explosive = true
+	else:
+		notice.emit("Keine Explosivpfeile")
+		return
+	notice.emit("Pfeile: %s" % ammo_label())
+
+func ammo_label() -> String:
+	arrows()   # faellt bei 0 zurueck
+	return "Explosiv (%d)" % inventory.count(&"explosive_arrow") if explosive else "Normal"
 
 ## Spannen beginnen. Ohne Pfeile: Meldung, kein Spannen.
 func press() -> bool:
@@ -108,9 +142,12 @@ func fire(origin: Vector3, dir: Vector3, frac: float) -> bool:
 	if arrows() <= 0:
 		notice.emit("Keine Pfeile")
 		return false
-	inventory.items[&"arrow"] = arrows() - 1
+	var left := arrows()
+	var boom := explosive
+	inventory.items[ammo()] = left - 1
+	arrows()   # der letzte Explosivpfeil stellt zurueck
 	var vel := dir.normalized() * speed_of(frac)
-	flights.append({"pos": origin, "start": origin, "vel": vel, "t": 0.0, "own": true, "dmg": damage_of(frac, dmg_full), "node": _arrow_node()})
+	flights.append({"pos": origin, "start": origin, "vel": vel, "t": 0.0, "own": true, "boom": boom, "dmg": damage_of(frac, dmg_full), "node": _arrow_node()})
 	shots += 1
 	shot.emit(origin, vel)
 	return true
@@ -151,6 +188,7 @@ func advance(dt: float) -> void:
 		elif f["node"] != null:
 			(f["node"] as Node3D).queue_free()
 	flights = keep
+	_fx_step(dt)
 	_pickup()
 
 ## Ein Flugschritt (in Teilschritten <= 1/60 s). false = Pfeil ist angekommen.
@@ -166,6 +204,15 @@ func _step(f: Dictionary, dt: float) -> bool:
 		f["vel"] = v
 		f["t"] += h
 		var hit := _hit_test(p0, p1, int(f.get("skip", -1)))
+		var boom: bool = f.get("boom", false)
+		if boom:
+			var wall := _module_hit(p0, hit["pos"] if not hit.is_empty() else p1)
+			if not wall.is_empty():
+				_explode(wall["pos"])   # vor der Wand
+				return false
+			if not hit.is_empty():
+				_explode(hit["pos"])
+				return false
 		if not hit.is_empty():
 			if f["own"]:
 				if hit["what"] == "creature" and not creatures.hub_mode and creatures.arrow_hit(hit["i"], f["dmg"], f["start"]) == &"dodged":
@@ -177,13 +224,185 @@ func _step(f: Dictionary, dt: float) -> bool:
 			return false   # fremder Pfeil: bleibt zur Anzeige am Koerper stecken, ohne Wirkung (den Treffer meldet der Schuetze)
 		if terrain != null and p1.y <= terrain.height_at(p1.x, p1.z):
 			var g := Vector3(p1.x, terrain.height_at(p1.x, p1.z), p1.z)
-			if f["own"]:
+			if boom:
+				_explode(g)
+			elif f["own"]:
 				_impact(f, {"what": "ground", "pos": g, "i": -1})
 			return false
 		f["pos"] = p1
 		if f["t"] > MAX_FLIGHT_S:
 			return false
 	_place(f["node"], f["pos"], f["vel"])
+	return true
+
+# ---------------------------------------------------------------- T241: Explosion
+
+## Erster Modulpunkt auf der Strecke p0 -> p1: {pos = letzter freier Punkt} oder {}.
+func _module_hit(p0: Vector3, p1: Vector3) -> Dictionary:
+	if builder == null:
+		return {}
+	var steps := maxi(ceili(p0.distance_to(p1) / 0.05), 1)
+	var prev := p0
+	for k in range(1, steps + 1):
+		var q := p0.lerp(p1, float(k) / steps)
+		if builder._piece_at_point(q) >= 0:
+			return {"pos": prev}
+		prev = q
+	return {}
+
+## Koerperhoehe einer Kreatur fuer die Treffer (Mitte der unteren/oberen Kugel haengt daran) und Trefferradius.
+static func body_of(cr: Dictionary) -> Vector2:
+	match Creatures.kind_of(cr):
+		&"runner", &"wolf", &"frostwolf", &"alpha", &"ember":
+			return Vector2(0.5, HIT_R_CREATURE)
+		&"crab", &"lizard":
+			return Vector2(0.3, HIT_R_CREATURE)
+		&"eagle":
+			return Vector2(0.25, 0.6)   # T333: Spannweite
+		&"guard":
+			return Vector2(1.2, HIT_R_CREATURE * 1.4)
+		&"giant":
+			return Vector2(2.2, HIT_R_CREATURE * 2.2)
+	return Vector2(0.9, HIT_R_CREATURE)
+
+## Kreaturen im Explosionsradius (Abstand zur Koerperachse), die kein Modul deckt.
+func blast_targets(pos: Vector3) -> Array:
+	var out := []
+	if creatures == null:
+		return out
+	for i in creatures.list.size():
+		var cr: Dictionary = creatures.list[i]
+		if cr["state"] == &"dead" or cr["state"] == &"hidden":
+			continue
+		var foot: Vector3 = cr["pos"]
+		var near := Vector3(foot.x, clampf(pos.y, foot.y, foot.y + body_of(cr).x * 1.4), foot.z)
+		if near.distance_to(pos) <= EXPL_R and not creatures.walled(cr, pos):
+			out.append(i)
+	return out
+
+## Eigene Explosion: Schaden nur an Kreaturen (nie am Schuetzen oder an Mitspielern), alle Getroffenen sind gereizt und suchen an der Einschlagstelle.
+func _explode(pos: Vector3) -> void:
+	var ids := blast_targets(pos)
+	if creatures != null and not creatures.hub_mode:
+		for i: int in ids:
+			if not creatures.hit(i, EXPL_DMG, pos, false, false):
+				creatures.provoke(i, pos)
+	if wildlife != null:
+		for i in wildlife.animals.size():
+			if (wildlife.animals[i]["pos"] as Vector3).distance_to(pos) <= EXPL_R * 3.0:
+				wildlife.scare(i, pos)
+	log.append({"what": "blast", "i": -1, "dmg": float(EXPL_DMG), "pos": pos, "lying": false, "ids": ids})
+	show_blast(pos)
+	exploded.emit(pos, ids)
+
+## Blitz 0,25 s, Rauchwolke 2 s, Knall bis 25 m (auch fuer Explosionen der Mitspieler).
+func show_blast(pos: Vector3) -> void:
+	var node := Node3D.new()
+	node.name = "Blast"
+	add_child(node)
+	node.position = pos
+	var light := OmniLight3D.new()
+	light.omni_range = 9.0
+	light.light_color = Color(1.0, 0.72, 0.35)
+	light.light_energy = 6.0
+	light.position = Vector3(0, 0.6, 0)
+	node.add_child(light)
+	var ball := MeshInstance3D.new()
+	ball.name = "Flash"
+	var sm := SphereMesh.new()
+	sm.radius = 0.9
+	sm.height = 1.8
+	sm.radial_segments = 10
+	sm.rings = 5
+	ball.mesh = sm
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.albedo_color = Color(1.0, 0.78, 0.30)
+	ball.material_override = fm
+	ball.position = Vector3(0, 0.6, 0)
+	node.add_child(ball)
+	var sr := RandomNumberGenerator.new()
+	sr.seed = hash([pos.snapped(Vector3.ONE * 0.1), 241])
+	var smoke := StandardMaterial3D.new()
+	smoke.albedo_color = Color(0.30, 0.29, 0.28, 0.75)
+	smoke.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smoke.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var puffs := Node3D.new()
+	puffs.name = "Smoke"
+	node.add_child(puffs)
+	for k in 9:
+		var p := MeshInstance3D.new()
+		p.mesh = sm
+		p.material_override = smoke
+		p.scale = Vector3.ONE * sr.randf_range(0.45, 0.8)
+		p.position = Vector3(sr.randf_range(-1.1, 1.1), sr.randf_range(0.2, 1.4), sr.randf_range(-1.1, 1.1))
+		puffs.add_child(p)
+	if DisplayServer.get_name() != "headless":
+		var a := AudioStreamPlayer3D.new()
+		a.stream = _bang()
+		a.max_distance = BANG_M
+		a.unit_size = 8.0
+		node.add_child(a)
+		a.play()
+	fx.append({"node": node, "light": light, "ball": ball, "smoke": puffs, "mat": smoke, "t": 0.0})
+
+func _fx_step(dt: float) -> void:
+	var keep: Array[Dictionary] = []
+	for e in fx:
+		e["t"] += dt
+		var t: float = e["t"]
+		(e["light"] as OmniLight3D).visible = t < FLASH_S
+		(e["ball"] as Node3D).visible = t < FLASH_S
+		(e["smoke"] as Node3D).position.y = t * 0.5
+		(e["smoke"] as Node3D).scale = Vector3.ONE * (1.0 + t * 0.35)
+		(e["mat"] as StandardMaterial3D).albedo_color.a = 0.75 * clampf((SMOKE_S - t) / 0.8, 0.0, 1.0)
+		if t >= SMOKE_S:
+			(e["node"] as Node).queue_free()
+		else:
+			keep.append(e)
+	fx = keep
+
+static var _bang_stream: AudioStreamWAV
+
+## Knall: abklingendes Rauschen, 0,6 s.
+static func _bang() -> AudioStreamWAV:
+	if _bang_stream == null:
+		var rate := 22050
+		var data := PackedByteArray()
+		var r := RandomNumberGenerator.new()
+		r.seed = 241
+		var low := 0.0
+		for k in int(rate * 0.6):
+			low = lerpf(low, r.randf_range(-1.0, 1.0), 0.18)
+			var v := int(clampf(low * 2.4 * exp(-float(k) / (rate * 0.12)), -1.0, 1.0) * 32000.0)
+			data.append(v & 0xff)
+			data.append((v >> 8) & 0xff)
+		_bang_stream = AudioStreamWAV.new()
+		_bang_stream.format = AudioStreamWAV.FORMAT_16_BITS
+		_bang_stream.mix_rate = rate
+		_bang_stream.data = data
+	return _bang_stream
+
+## Zustand der Herstellung: nur mit Bogen und Werkbank in der Naehe. {ok, reason}.
+static func explosive_state(inv: Inventory, has_bow: bool, near_bench: bool) -> Dictionary:
+	if not has_bow:
+		return {"ok": false, "reason": "Erst einen Bogen herstellen"}
+	if not near_bench:
+		return {"ok": false, "reason": "Werkbank noetig"}
+	var miss := []
+	for m: StringName in EXPL_COST:
+		if inv.count(m) < EXPL_COST[m]:
+			miss.append("%s %d" % [GameUi.MAT_NAMES[m], EXPL_COST[m] - inv.count(m)])
+	if not miss.is_empty():
+		return {"ok": false, "reason": "Fehlt: " + ", ".join(miss)}
+	return {"ok": true, "reason": ""}
+
+static func craft_explosive(inv: Inventory, has_bow: bool, near_bench: bool) -> bool:
+	if not explosive_state(inv, has_bow, near_bench)["ok"]:
+		return false
+	for m: StringName in EXPL_COST:
+		inv.items[m] = inv.count(m) - EXPL_COST[m]
+	inv.add(&"explosive_arrow", PER_CRAFT)
 	return true
 
 static func _seg_dist(p0: Vector3, p1: Vector3, c: Vector3) -> Array:

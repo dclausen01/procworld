@@ -8,7 +8,7 @@ extends Control
 
 const SLOTS := 9
 const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber", &"wax"]
-const MAT_NAMES := {&"coconut": "Kokosnuss", &"bamboo": "Bambus", &"frost_crystal": "Frostkristall", &"peat": "Torf", &"obsidian": "Obsidian", &"arrow": "Pfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall",
+const MAT_NAMES := {&"coconut": "Kokosnuss", &"bamboo": "Bambus", &"frost_crystal": "Frostkristall", &"peat": "Torf", &"obsidian": "Obsidian", &"arrow": "Pfeile", &"explosive_arrow": "Explosivpfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall",
 	&"waystone_shard": "Heimstein-Splitter", &"shadow_tooth": "Schattenzahn", &"wolf_pelt": "Wolfsfell", &"stone_shard": "Steinsplitter", &"old_coin": "Alte Muenze", &"rock_heart": "Felsenherz", &"armor_plate": "Panzerplatte", &"frost_pelt": "Frostfell", &"lizard_skin": "Echsenhaut", &"ember_stone": "Glutstein",
 	&"water": "Wasser", &"leather": "Leder", &"clay": "Lehm", &"retted_flax": "Roestflachs", &"stew": "Eintopf",
 	&"sulfur": "Schwefel", &"coal": "Kohle", &"gunpowder": "Schiesspulver", &"pot": "Topf",
@@ -614,6 +614,8 @@ func _refresh(force: bool) -> void:
 		_hand_label.text = "[Q] Hand: %s" % (hand.current_name() if hand != null else "leer")
 		if hand != null and hand.current == &"bow" and inventory != null:   # T152: Pfeile und Spannung
 			_hand_label.text += "  -  Pfeile: %d" % inventory.count(&"arrow")
+			if hand.bow != null:
+				_hand_label.text += "  -  F: %s" % hand.bow.ammo_label()   # T241
 			if hand.bow != null and hand.bow.drawing:
 				_hand_label.text += "  -  Spannung %d %%" % int(round(hand.bow.draw_frac() * 100.0))
 		_hand_label.add_theme_color_override("font_color", COL_SELECT if hand != null and hand.current != &"" else COL_DIM)
@@ -1012,6 +1014,17 @@ func _build_tools_block() -> void:
 	abtn.disabled = not ast["ok"]
 	var astate: String = "%d im Gepaeck - 2 Holz, 1 Faser" % inventory.count(&"arrow") if ast["ok"] else ast["reason"] + " - 2 Holz, 1 Faser"
 	_inv_box.add_child(_item_row("Tool_arrows", "P", Color(0.78, 0.74, 0.62), "Pfeile", astate, [abtn], n, "ToolReason_arrows", COL_DIM if ast["ok"] else COL_MISSING))
+	# T241: Explosivpfeile (Werkbank in der Naehe)
+	var bench: bool = hand.builder != null and Unlocks.check({"unlock": {"art": &"werkbank"}}, hand.builder.unlock_ctx())["ok"]
+	var est := Bow.explosive_state(inventory, hand.owned.has(&"bow"), bench)
+	var ebtn := _row_button("ToolBtn_explosive", "+%d" % Bow.PER_CRAFT, func():
+		if Bow.craft_explosive(inventory, hand.owned.has(&"bow"), bench):
+			flash("%d Explosivpfeile hergestellt" % Bow.PER_CRAFT)
+		_sig = ""
+		_refresh(true))
+	ebtn.disabled = not est["ok"]
+	var estate: String = "%d im Gepaeck - 1 Schwefel, 1 Kohle, 2 Faser" % inventory.count(&"explosive_arrow") if est["ok"] else est["reason"] + " - 1 Schwefel, 1 Kohle, 2 Faser"
+	_inv_box.add_child(_item_row("Tool_explosive", "X", Color(0.85, 0.45, 0.25), "Explosivpfeile", estate, [ebtn], n + 1, "ToolReason_explosive", COL_DIM if est["ok"] else COL_MISSING))
 
 ## T411: Kleidung: drei Stuecke mit Kosten, Waerme und Herstellen-Knopf (an der Werkbank). Knoten: Cloth_<id>, ClothBtn_<id>, ClothReason_<id>. Angezogen wird im K-Fenster.
 func _build_clothing_block() -> void:
