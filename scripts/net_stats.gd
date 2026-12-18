@@ -229,10 +229,14 @@ func _bisect_async() -> void:
 	_bisect_running = true
 	var was := active
 	active = false   # waehrend der Probe laufen die Bilder absichtlich anders: nicht mitzaehlen
-	var res: Dictionary = await run_bisect(get_parent())
+	var root := get_parent()
+	_log(nodes_text(root))
+	var res: Dictionary = await run_bisect(root)
+	_log(bisect_text(res))
+	var grp: Dictionary = await run_groups(root)
+	_log(groups_text(grp))
 	active = was
 	_bisect_running = false
-	_log(bisect_text(res))
 
 ## Knoten unter `root`, die im Bild arbeiten (_process oder interner Prozess), ohne den Messknoten und die Hub-Verbindung.
 func bisect_candidates(root: Node) -> Array:
@@ -304,6 +308,56 @@ func run_bisect(root: Node, max_hogs := 4, frames_n := 3) -> Dictionary:
 	res["rest"] = cur
 	_switch(cands, state, true)
 	return res
+
+## Kurzname eines Knotens fuer die Logzeile: Pfad ab `root`, dazu Skriptdatei bzw. Klasse.
+static func node_label(n: Node, root: Node) -> String:
+	var sc := ""
+	if n.get_script() != null:
+		sc = str(n.get_script().resource_path).get_file()
+	return "%s [%s]" % [str(root.get_path_to(n)), sc if sc != "" else n.get_class()]
+
+func nodes_text(root: Node) -> String:
+	var parts: Array[String] = []
+	for n in bisect_candidates(root):
+		parts.append(node_label(n, root))
+	return "BISECT-KNOTEN %d arbeitende Knoten: %s" % [parts.size(), " | ".join(parts)]
+
+## Teilbaum-Messung: je direktem Kind von `root` alle arbeitenden Knoten darunter abschalten. Findet auch Kosten, die auf viele Knoten verteilt sind
+## oder nur zusammen entstehen. Gibt {noise, base, groups: [{name, n, drop}]} zurueck (absteigend nach gesparter Zeit).
+func run_groups(root: Node, frames_n := 4) -> Dictionary:
+	var cands := bisect_candidates(root)
+	var state := {}
+	var groups := {}
+	for n in cands:
+		state[n] = [n.is_processing(), n.is_processing_internal()]
+		var top: Node = n
+		while top.get_parent() != null and top.get_parent() != root:
+			top = top.get_parent()
+		var key := str(top.name)
+		if not groups.has(key):
+			groups[key] = []
+		(groups[key] as Array).append(n)
+	var b: Array[float] = []
+	for i in 3:
+		b.append(await _measure_proc(frames_n))
+	var base := (b[0] + b[1] + b[2]) / 3.0
+	var res := {"base": base, "noise": maxf(b[0], maxf(b[1], b[2])) - minf(b[0], minf(b[1], b[2])), "groups": []}
+	for key in groups:
+		var list: Array = groups[key]
+		_switch(list, state, false)
+		var t: float = await _measure_proc(frames_n)
+		_switch(list, state, true)
+		(res["groups"] as Array).append({"name": key, "n": list.size(), "drop": base - t})
+	(res["groups"] as Array).sort_custom(func(x, y): return float(x["drop"]) > float(y["drop"]))
+	return res
+
+func groups_text(r: Dictionary) -> String:
+	var parts: Array[String] = []
+	for g in r["groups"]:
+		if parts.size() >= 12:
+			break
+		parts.append("%s (%d Knoten) -%.0f ms" % [g["name"], g["n"], g["drop"]])
+	return "BISECT-GRUPPEN Grundlinie %.0f ms, Rauschen +-%.0f ms | je Teilbaum abgeschaltet: %s" % [r["base"], float(r["noise"]) / 2.0, "; ".join(parts)]
 
 func bisect_text(r: Dictionary) -> String:
 	var parts: Array[String] = []

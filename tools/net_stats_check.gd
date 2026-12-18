@@ -137,6 +137,31 @@ func _initialize() -> void:
 	var rc: Dictionary = await nb.run_bisect(toy, 3, 3)
 	check("T476 Gegenprobe: ohne Fresser keine Funde", (rc["hogs"] as Array).is_empty(), str(rc["hogs"]))
 	check("T476 Abschalt-Probe: Text nennt Fund", "Fresser" in nb.bisect_text(rb) and "keiner" in nb.bisect_text(rc), "")
+	# Teilbaum-Messung: der Fresser liegt zwei Ebenen tief in "GruppeX", Rauschen und Reihenfolge werden gemeldet
+	var gx := Node.new()
+	gx.name = "GruppeX"
+	var gy := Node.new()
+	gy.name = "Unter"
+	gx.add_child(gy)
+	toy.add_child(gx)
+	var hog2 := Hog.new()
+	hog2.name = "Fresser2"
+	hog2.ms = 40
+	gy.add_child(hog2)
+	hog_node.ms = 0
+	for i in 5:
+		var idl2 := Idler.new()
+		idl2.name = "Gx%d" % i
+		gx.add_child(idl2)
+	var rg: Dictionary = await nb.run_groups(toy, 3)
+	var gl: Array = rg["groups"]
+	check("T476 Gruppenmessung: Teilbaum mit dem Fresser steht oben", gl.size() > 0 and gl[0]["name"] == "GruppeX" and float(gl[0]["drop"]) >= 25.0, str(gl.slice(0, 2)))
+	check("T476 Gruppenmessung: Mitlaeufer-Gruppen sparen < 15 ms", gl.size() > 1 and float(gl[1]["drop"]) < 15.0, "%.1f ms" % (float(gl[1]["drop"]) if gl.size() > 1 else -1.0))
+	check("T476 Gruppenzeile nennt Rauschen und Teilbaum", "Rauschen" in nb.groups_text(rg) and "GruppeX" in nb.groups_text(rg), "")
+	check("T476 Knotenliste nennt Fresser mit Klasse", "GruppeX/Unter/Fresser2" in nb.nodes_text(toy), "")
+	hog2.ms = 0   # Gegenprobe: ohne Fresser spart kein Teilbaum etwas
+	var rg0: Dictionary = await nb.run_groups(toy, 3)
+	check("T476 Gegenprobe Gruppen: ohne Fresser spart kein Teilbaum >= 15 ms", float((rg0["groups"] as Array)[0]["drop"]) < 15.0, "%.1f ms" % float((rg0["groups"] as Array)[0]["drop"]))
 	nb.queue_free()
 	toy.queue_free()
 
