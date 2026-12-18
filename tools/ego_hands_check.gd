@@ -3,6 +3,8 @@ extends SceneTree
 ## Echter Weg: Welt-Szene, Player.step, Mausklicks ueber Input.parse_input_event (hand.force_captured), Bilder aus dem gerenderten Frame (Pixel mit/ohne Hand).
 ## Laeuft auch am alten Stand (Gegenprobe): fehlende Knoten zaehlen als 0 Pixel/FAIL. Fenstergroesse kommt vom Aufrufer (xvfb --resolution).
 var fails := 0
+const REACH_MAX := 92.0   ## Faustradius + Fingerhoehe ueber dem Griff im 720p-Bild; die offene Hand (Finger 10 cm) reicht weiter
+const TIP_SPAN_T463 := 87.0   ## gemessen mit dieser Pruefung am Stand vor T465, 1280x720
 var w
 var win := Vector2i(1280, 720)
 var k_area := 1.0   ## Flaechenfaktor der Pixelschwellen gegen 1280x720
@@ -99,6 +101,131 @@ func touches(a: Dictionary, b: Dictionary, r: int) -> bool:
 					if mb[dy * win.x + dx] == 1:
 						return true
 	return false
+
+## T465: Spanne der Fingerspitzen = Breite der Hand in den obersten 24 Zeilen (bei 720p; dort sind nur Finger, der Daumen liegt tiefer).
+func tip_span(m: Dictionary) -> int:
+	var mask: PackedByteArray = m.get("mask", PackedByteArray())
+	var r: Rect2i = m["rect"]
+	var x0 := win.x
+	var x1 := -1
+	for y in range(r.position.y, mini(r.position.y + int(24.0 * sqrt(k_area)), r.end.y)):
+		for x in range(r.position.x, r.end.x):
+			if mask[y * win.x + x] == 1:
+				x0 = mini(x0, x)
+				x1 = maxi(x1, x)
+	return maxi(x1 - x0 + 1, 0)
+
+func on(m: Dictionary, p: Vector2) -> bool:
+	var mask: PackedByteArray = m.get("mask", PackedByteArray())
+	var x := int(round(p.x))
+	var y := int(round(p.y))
+	return not mask.is_empty() and x >= 0 and y >= 0 and x < win.x and y < win.y and mask[y * win.x + x] == 1
+
+## Abstand (px) von `p` zum naechsten Pixel der Maske, hoechstens `lim`.
+func dist_to(m: Dictionary, p: Vector2, lim: int = 40) -> float:
+	var best := float(lim)
+	for dy in range(-lim, lim + 1):
+		for dx in range(-lim, lim + 1):
+			var q := p + Vector2(dx, dy)
+			if Vector2(dx, dy).length() < best and on(m, q):
+				best = Vector2(dx, dy).length()
+	return best
+
+## T465: Griff um den Stiel. Stielachse aus der Projektion (Modell +Y durch `grip`). Liefert:
+## both = [links, rechts] Handpixel in der besten Querzeile, deren Mitte Stiel ist; tips = getrennte Handstuecke (>= 8 px) auf der Gegenseite
+## (links) des Stiels; thumb = Handpixel links des Stiels oberhalb von `thumb_h`.
+func grip_of(model: Node3D, grip: Vector3, hand_px: Dictionary, stem_px: Dictionary, thumb_h: float) -> Dictionary:
+	var cam: Camera3D = w.player.camera
+	var at := func(h: float) -> Vector2:
+		return cam.unproject_position(model.to_global(grip + Vector3(0, h, 0))) * Vector2(win) / root.get_visible_rect().size
+	var both := [0, 0]
+	var row_h := 0.0
+	var half := 0.0
+	var h := -0.02
+	while h <= 0.09:
+		var c: Vector2 = at.call(h)
+		var d: Vector2 = ((at.call(h + 0.01) as Vector2) - c).normalized()
+		var nr := Vector2(-d.y, d.x)
+		if nr.x < 0.0:
+			nr = -nr
+		h += 0.003
+		if not on(stem_px, c):
+			continue
+		var side := [0, 0]
+		for k in 2:
+			var sg := -1.0 if k == 0 else 1.0
+			for i in range(1, 45):
+				if on(hand_px, c + nr * sg * i):
+					side[k] += 1
+		if mini(side[0], side[1]) > mini(both[0], both[1]):
+			both = side
+			row_h = h
+	# Stielhalbbreite im Bild an der besten Zeile
+	var c0: Vector2 = at.call(row_h)
+	var d0: Vector2 = ((at.call(row_h + 0.01) as Vector2) - c0).normalized()
+	var n0 := Vector2(-d0.y, d0.x)
+	if n0.x < 0.0:
+		n0 = -n0
+	while half < 30.0 and on(stem_px, c0 - n0 * (half + 1.0)):
+		half += 1.0
+	half = maxf(half, 3.0)
+	var mask: PackedByteArray = hand_px.get("mask", PackedByteArray())
+	var seen := {}
+	var tips := 0
+	var thumb := 0
+	var r: Rect2i = hand_px["rect"]
+	var top: Vector2 = at.call(thumb_h)
+	var g0: Vector2 = at.call(0.0)
+	var reach := 0.0   # weitester Handpixel auf der Gegenseite oberhalb der Griffzeile (offene Finger stehen weit ab)
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			var i := y * win.x + x
+			if mask[i] != 1 or (Vector2(x, y) - c0).dot(n0) > -half:
+				continue
+			if (Vector2(x, y) - g0).dot(d0) > 0.0:
+				reach = maxf(reach, (Vector2(x, y) - g0).length())
+			if (Vector2(x, y) - top).dot(d0) > 0.0:
+				thumb += 1
+			if seen.has(i):
+				continue
+			var stack := [Vector2i(x, y)]
+			seen[i] = true
+			var size := 0
+			while not stack.is_empty():
+				var q: Vector2i = stack.pop_back()
+				size += 1
+				for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var nq: Vector2i = q + o
+					var j := nq.y * win.x + nq.x
+					if r.has_point(nq) and mask[j] == 1 and not seen.has(j) and (Vector2(nq) - c0).dot(n0) <= -half:
+						seen[j] = true
+						stack.append(nq)
+			if size >= 8:
+				tips += 1
+	return {"both": both, "tips": tips, "thumb": thumb, "h": row_h, "reach": reach}
+
+func stem_of(id: StringName) -> Node3D:
+	var model: Node3D = w.hand._models[id]
+	if id == &"axe":
+		return model.get_node("Handle")
+	return model.get_child(3 if id == &"bow" else 0)
+
+func check_fist(id: StringName, label: String, hand_node: Node3D, grip: Vector3, thumb_h: float) -> void:
+	var hp: Dictionary = await px_of(hand_node)
+	var sp: Dictionary = await px_of(stem_of(id))
+	if id == &"bow":   # die Faust umschliesst das Mittelstueck: der Stab ist erst im Nachbarteil darueber zu sehen
+		var up: Dictionary = await px_of(w.hand._models[id].get_child(4))
+		var um: PackedByteArray = up["mask"]
+		var sm: PackedByteArray = sp["mask"]
+		for i in sm.size():
+			sm[i] = maxi(sm[i], um[i])
+		sp["mask"] = sm
+	var g := grip_of(w.hand._models[id], grip, hp, sp, thumb_h)
+	var k := sqrt(k_area)
+	check("T465 %s: kein Finger steht ab (Handpixel auf der Gegenseite oberhalb des Griffs hoechstens %d px vom Griff)" % [label, int(REACH_MAX * k)], g["reach"] <= REACH_MAX * k, "%d px" % int(g["reach"]))
+	check("T465 %s: Faust um den Stiel (Handpixel links und rechts des Stiels je >= %d, Stiel dazwischen)" % [label, int(8 * k)], g["both"][0] >= 8 * k and g["both"][1] >= 8 * k, "links %d, rechts %d" % [g["both"][0], g["both"][1]])
+	check("T465 %s: Fingerkuppen auf der Gegenseite (>= 2 getrennte Stuecke links des Stiels)" % label, g["tips"] >= 2, "%d Stuecke" % g["tips"])
+	check("T465 %s: Daumen quer (>= %d Handpixel links des Stiels ueber dem obersten Finger)" % [label, int(20 * k_area)], g["thumb"] >= 20 * k_area, "%d Pixel" % g["thumb"])
 
 func draw_calls() -> int:
 	return int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
@@ -293,7 +420,6 @@ func _initialize() -> void:
 	w.wildlife.visible = false
 	w.creatures.visible = false
 	var pl: PlayerController = w.player
-	var hand = w.hand
 	print("INFO Fenster ", win, " Flaechenfaktor ", k_area)
 
 	# ======== A. Hang ====================================================================================================================
@@ -304,6 +430,10 @@ func _initialize() -> void:
 	check("Stellen gefunden (eben, 20-23 Grad, >= 30 Grad)", flat.x < 1e8 and s20.x < 1e8 and s30.x < 1e8, "")
 	if flat.x > 1e8 or s20.x > 1e8:
 		quit(1)
+		return
+	if "teil=haende" in OS.get_cmdline_user_args():   # nur zum Nachstellen: Abschnitt B allein (die volle Pruefung laeuft ohne)
+		await frames(90)
+		await haende(flat, s20)
 		return
 	await stand_at(flat, 0.0)
 	var g := sole_gap()
@@ -352,7 +482,13 @@ func _initialize() -> void:
 	pl.camera.rotation.x = 0.0
 
 	await t464(flat)
-	# ======== B. Haende ==================================================================================================================
+	await haende(flat, s20)
+
+# ======== B. Haende ======================================================================================================================
+func haende(flat: Vector2, _s20: Vector2) -> void:
+	var pl: PlayerController = w.player
+	var eb = pl.get("ego_body")
+	var hand = w.hand
 	await stand_at(flat, 0.0)
 	pl.camera.rotation.x = 0.0
 	hand.set_process(false)
@@ -385,6 +521,10 @@ func _initialize() -> void:
 	w.clothing.take_off(&"wool_coat")
 	var mc2: Dictionary = await px_of(eh_hand)
 	check("T463 Aermel folgt der Kleidung: mit Wollmantel dunkler (mittlere Farbe der Hand), ausgezogen wieder wie vorher", bare.length() > 0.1 and coat.x < bare.x * 0.93 and (mc2.get("col", Vector3.ZERO) as Vector3).distance_to(bare) < 0.02, "Rot %.3f -> %.3f -> %.3f" % [bare.x, coat.x, (mc2.get("col", Vector3.ZERO) as Vector3).x])
+	# T465: halb geschlossene leere Hand (T463-Stand: Spanne der Fingerspitzen 0 = Referenzwert unten)
+	var span := tip_span(m0)
+	var ref := int(TIP_SPAN_T463 * sqrt(k_area))
+	check("T465 leere Hand: Finger halb geschlossen (Spanne der Fingerspitzen <= 60 %% von T463 = %d px)" % int(ref * 0.6), span > 0 and span <= ref * 0.6, "%d px (T463: %d)" % [span, ref])
 	# --- Werkzeuge: Werkzeug bleibt sichtbar UND Hand zusaetzlich
 	for id in [&"axe", &"torch", &"pickaxe", &"fishnet"]:
 		hand.current = id
@@ -398,6 +538,15 @@ func _initialize() -> void:
 		check("T463 %s: Unterarm/Hand laeuft aus dem Bild (>= 200 Pixel an der rechten/unteren Kante)" % id, mh.get("edge", 0) >= 200, "%d Pixel" % mh.get("edge", 0))
 		(await shot()).save_png("res://renders/t463_%s.png" % id)
 		check("%s: Werkzeug sichtbar (%d Pixel ohne Hand >= %d) und zusaetzlich Hand >= %d Pixel, Fadenkreuz frei" % [id, tool_only, int(thr2), int(thr2)], tool_only >= thr2 and mh["px"] >= thr2 and mh["cross"] == 0 and mt["cross"] == 0, "Hand %d, Fadenkreuz %d" % [mh["px"], mh["cross"]])
+	# T465: Faust um den Stiel je Werkzeug und Bogenhand
+	for id in [&"axe", &"torch", &"pickaxe", &"fishnet", &"bow"]:
+		hand.current = id
+		hand._apply()
+		hand._pose()
+		var hn: Node3D = hand._models[id].get_node_or_null("HandBack" if id == &"bow" else "Hand")
+		var grip: Vector3 = Vector3(0, 0.0, 0) if id == &"bow" else HandTool.GRIP[id]
+		var thumb_h: float = {&"axe": 0.050, &"pickaxe": 0.050, &"torch": 0.068, &"fishnet": 0.068, &"bow": 0.075}[id]
+		await check_fist(id, str(id), hn, grip, thumb_h)
 	# --- Hieb: Hand schwingt mit
 	hand.current = &"axe"
 	hand._apply()
@@ -412,6 +561,38 @@ func _initialize() -> void:
 	check("Hieb (echter Mausklick): nach 0,20 s hat sich die Hand um >= 0,5 rad gedreht", hand.is_swinging() and q0.angle_to(q1) >= 0.5, "%.2f rad" % q0.angle_to(q1))
 	for i in 12:
 		hand.advance(0.05)
+	# T465: Handgelenk beim Hieb (echter Klick); Winkel aus dem Material, Wirkung im Bild = Pixel, die sich mit festgestelltem Gelenk unterscheiden
+	var mat: ShaderMaterial = (ah as MeshInstance3D).material_override
+	var angle := func() -> float:
+		var v = mat.get_shader_parameter("wrist_angle")
+		return float(v) if v != null else 0.0
+	var seq := [angle.call()]
+	click(MOUSE_BUTTON_LEFT, true)
+	click(MOUSE_BUTTON_LEFT, false)
+	var moved := 0
+	var held := [0, 0]
+	for step in [0.10, 0.10, 0.25]:
+		hand.advance(step)
+		seq.append(angle.call())
+		if seq.size() == 3:   # Treffermoment
+			var bent := await shot()
+			mat.set_shader_parameter("wrist_angle", 0.0)
+			var straight := await shot()
+			mat.set_shader_parameter("wrist_angle", seq[2])
+			for y in win.y:
+				for x in win.x:
+					var a := bent.get_pixel(x, y)
+					var b := straight.get_pixel(x, y)
+					if absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > 0.15:
+						moved += 1
+			bent.save_png("res://renders/t465_hieb.png")
+			var gh := grip_of(hand._models[&"axe"], HandTool.GRIP[&"axe"], await px_of(ah), await px_of(stem_of(&"axe")), 0.05)
+			held = gh["both"]
+	check("T465 Handgelenk: Ruhe 0, nach 0,10 s >= 0,10 rad zurueck, nach 0,20 s >= 0,25 rad vor, nach 0,45 s < 0,10 rad", absf(seq[0]) < 0.01 and seq[1] <= -0.10 and seq[2] >= 0.25 and absf(seq[3]) < 0.10, "%.2f / %.2f / %.2f / %.2f rad" % seq)
+	check("T465 Handgelenk im Bild: im Treffer >= %d Pixel anders als mit steifem Gelenk" % int(1000 * k_area), moved >= 1000 * k_area, "%d Pixel" % moved)
+	check("T465 im Treffer bleibt die Faust am Stiel (Hand beidseits)", mini(held[0], held[1]) >= 4 * sqrt(k_area), "links %d, rechts %d" % held)
+	for i in 12:
+		hand.advance(0.05)
 	# --- Bogen: zwei Haende
 	hand.current = &"bow"
 	hand._apply()
@@ -422,6 +603,9 @@ func _initialize() -> void:
 	var cam: Camera3D = pl.camera
 	var z0 := (cam.global_transform.affine_inverse() * hs.global_position).z if hs != null else 0.0
 	click(MOUSE_BUTTON_LEFT, true)
+	hand.advance(0.0)
+	var nock_of := func() -> Vector2: return cam.unproject_position(bm.to_global(bm.get_node("NockedArrow").position)) * Vector2(win) / root.get_visible_rect().size
+	var d_start := dist_to(await px_of(hs), nock_of.call()) if hs != null else 99.0
 	for i in 14:
 		hand.bow.advance(0.1)
 		hand.advance(0.0)
@@ -433,6 +617,8 @@ func _initialize() -> void:
 	check("Bogen gespannt: zwei getrennte Haende, je >= %d Pixel (Ruecken %d, Sehne %d), Luecke >= 8 px zwischen ihren Pixeln, Fadenkreuz frei" % [int(thr2), mb["px"], ms["px"]], hand.bow.drawing and mb["px"] >= thr2 and ms["px"] >= thr2 and not touches(mb, ms, 8) and mb["cross"] == 0 and ms["cross"] == 0, "Ruecken %s, Sehne %s, Fadenkreuz %d/%d" % [str(ra), str(rb), mb["cross"], ms["cross"]])
 	check("T463 Bogen gespannt: beide Haende mit Unterarm bis an den Bildrand (je >= 200)", mb.get("edge", 0) >= 200 and ms.get("edge", 0) >= 200, "Ruecken %d, Sehne %d Pixel" % [mb.get("edge", 0), ms.get("edge", 0)])
 	check("Bogen: Sehnenhand wandert beim Spannen nach hinten (>= 0,05 m)", z1 - z0 >= 0.05, "%.3f m (z %.3f -> %.3f)" % [z1 - z0, z0, z1])
+	var d_full := dist_to(ms, nock_of.call())
+	check("T465 Zughand klemmt die Sehne: Handpixel <= %d px von der Sehnenmitte, bei Zug 0 und voll" % 3, d_start <= 3.0 and d_full <= 3.0, "%.1f px / %.1f px" % [d_start, d_full])
 	var im1 := await shot()
 	im1.save_png("res://renders/t451_bogen.png")
 	click(MOUSE_BUTTON_LEFT, false)
@@ -470,7 +656,12 @@ func _initialize() -> void:
 	var d0 := draw_calls()
 	if ah != null:
 		ah.visible = true
-	check("Kosten: Hand <= 96 Dreiecke (%d), +1 Draw Call je Hand (Axt mit Hand %d, ohne %d)" % [tris, d1, d0], tris <= 96 and d1 - d0 == 1, "%+d" % (d1 - d0))
+	var all_tris := {}
+	if hand.has_method("grip_spec"):
+		for pose in [&"empty", &"axe", &"pickaxe", &"torch", &"fishnet", &"bow", &"string"]:
+			all_tris[pose] = (hand.call("hand_mesh", pose).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+			tris = maxi(tris, all_tris[pose])
+	check("Kosten: Hand <= 120 Dreiecke je Haltung (%s), +1 Draw Call je Hand (Axt mit Hand %d, ohne %d)" % [str(all_tris), d1, d0], tris <= 120 and d1 - d0 == 1, "%+d" % (d1 - d0))
 	print("CHECK Haende vorhanden (leere Hand als Knoten): ", "OK" if has_hand else "FAIL (alter Stand)")
 	if not has_hand:
 		fails += 1

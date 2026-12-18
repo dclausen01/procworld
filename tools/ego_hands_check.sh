@@ -10,7 +10,7 @@ flock 9
 rc_all=0
 for wh in 1280x720 640x480; do
   echo "== Fenster $wh"
-  out=$(timeout "${RENDER_TIMEOUT:-500}" xvfb-run -a -s "-screen 0 ${wh}x24" \
+  out=$(timeout "${RENDER_TIMEOUT:-900}" xvfb-run -a -s "-screen 0 ${wh}x24" \
     godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution "$wh" \
     --script res://tools/ego_hands_check.gd -- --seed 1337 2>&1)
   rc=$?
