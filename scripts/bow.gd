@@ -65,22 +65,32 @@ func set_seed(s: int) -> void:
 func _stays() -> bool:
 	if _bag.is_empty():
 		_bag = [true, false]
-		if rng.randf() < 0.5:
+		if iron_tips:   # T325: 3 von 4 bleiben
+			_bag = [true, true, true, false]
+			var k := rng.randi_range(0, 3)
+			_bag[3] = _bag[k]
+			_bag[k] = false
+		elif rng.randf() < 0.5:
 			_bag.reverse()
 	return _bag.pop_front()
 
 # ---------------------------------------------------------------- Spannen und Schiessen
 
-static func draw_frac_of(t: float) -> float:
-	return clampf(t / DRAW_S, 0.0, 1.0)
+var draw_s := DRAW_S        ## T325: Echsengriff
+var speed_full := SPEED     ## T325: Befiederung
+var iron_tips := false      ## T325: Eisenspitzen
+var frost := false          ## T325: Frostsehne
+
+static func draw_frac_of(t: float, full_s: float = DRAW_S) -> float:
+	return clampf(t / full_s, 0.0, 1.0)
 
 func draw_frac() -> float:
-	return draw_frac_of(draw_t) if drawing else 0.0
+	return draw_frac_of(draw_t, draw_s) if drawing else 0.0
 
 const SPEED_MIN_SQ := 0.443     ## ungespannt: Tempo^2-Anteil, so dass die Reichweite auf ebenem Boden (Abschuss aus 1,6 m, 15 Grad) genau halb so gross ist
 
-static func speed_of(frac: float) -> float:
-	return SPEED * sqrt(lerpf(SPEED_MIN_SQ, 1.0, clampf(frac, 0.0, 1.0)))
+static func speed_of(frac: float, full: float = SPEED) -> float:
+	return full * sqrt(lerpf(SPEED_MIN_SQ, 1.0, clampf(frac, 0.0, 1.0)))
 
 var dmg_full := DMG_FULL   ## T239: Schaden beim vollen Zug je nach Stufe des Bogens (setzt HandTool.sync_levels)
 
@@ -146,7 +156,7 @@ func fire(origin: Vector3, dir: Vector3, frac: float) -> bool:
 	var boom := explosive
 	inventory.items[ammo()] = left - 1
 	arrows()   # der letzte Explosivpfeil stellt zurueck
-	var vel := dir.normalized() * speed_of(frac)
+	var vel := dir.normalized() * speed_of(frac, speed_full)
 	flights.append({"pos": origin, "start": origin, "vel": vel, "t": 0.0, "own": true, "boom": boom, "dmg": damage_of(frac, dmg_full), "node": _arrow_node()})
 	shots += 1
 	shot.emit(origin, vel)
@@ -220,6 +230,8 @@ func _step(f: Dictionary, dt: float) -> bool:
 					log.append({"what": "dodged", "i": hit["i"], "dmg": 0.0, "pos": hit["pos"], "lying": false})
 					f["pos"] = p1
 					continue
+				if frost and hit["what"] == "creature" and not creatures.hub_mode:
+					creatures.list[hit["i"]]["slow"] = Veredelung.SLOW_S   # T325: Frostsehne
 				_impact(f, hit)
 			return false   # fremder Pfeil: bleibt zur Anzeige am Koerper stecken, ohne Wirkung (den Treffer meldet der Schuetze)
 		if terrain != null and p1.y <= terrain.height_at(p1.x, p1.z):

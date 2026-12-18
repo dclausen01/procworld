@@ -300,6 +300,9 @@ var vitals: Vitals
 var player: Node3D
 var hand: HandTool               ## fuer die Fackel in der Hand (Lichtquelle)
 var shield_up := false           ## T149: Schild des Spielers oben (setzt die Welt je Bild)
+var fire_shield := false   ## T325: Feuerschild eingesetzt (blockt Feuer im Kegel)
+var frost_cover := false   ## T325: Frostfellbezug (kein Frost- und Giftbiss)
+var ember_blade := false   ## T325: Glutklinge in der Hand
 var shield_half := SHIELD_HALF_DEG   ## T239: Stufe des Schilds (setzt die Welt)
 var player_yaw := 0.0
 var night := 0.0                 ## Dunkelheit 0 (Tag) .. 1 (Nacht), von der Welt gesetzt
@@ -1223,7 +1226,7 @@ func _dragon_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 		attack_started.emit(i)
 		glowed.emit(i)
 	elif what == &"fire":
-		var hurt: bool = is_finite(ppos.x) and Dragon.hits(cr, ppos.x, ppos.z) and not walled(cr, ppos) and vitals != null and _hurt(cr, dmg_of(cr, Dragon.HEARTS))
+		var hurt: bool = is_finite(ppos.x) and Dragon.hits(cr, ppos.x, ppos.z) and not walled(cr, ppos) and not fire_blocked(ppos, cr["pos"]) and vitals != null and _hurt(cr, dmg_of(cr, Dragon.HEARTS))
 		_dragon_blaze(cr)
 		attack_struck.emit(i, hurt)
 
@@ -1297,7 +1300,7 @@ func _ember_step(i: int, cr: Dictionary, dt: float, ppos: Vector3) -> void:
 				cr["yaw"] = (there - here).angle()
 			if cr["at"] >= EM_WINDUP_S:
 				var near: bool = dist <= EM_BURST_R and absf(ppos.y - pos.y) < 3.0 and wet_depth(ppos) < EM_WET and not walled(cr, ppos)
-				var hurt: bool = near and vitals != null and _hurt(cr, dmg_of(cr, int(CreatureTable.row(&"ember")["angriff"]["schaden"])))
+				var hurt: bool = near and not fire_blocked(ppos, cr["pos"]) and vitals != null and _hurt(cr, dmg_of(cr, int(CreatureTable.row(&"ember")["angriff"]["schaden"])))
 				burst_fire(cr["pos"])
 				cr["atk"] = &"strike"
 				cr["at"] = 0.0
@@ -1841,6 +1844,7 @@ func on_hub_damage(i: int, ppos: Vector3, rock: bool = false) -> void:
 	i = local_of(i)   # T234
 	_strike_pending.erase(i)
 	_dmg_ts[i] = Time.get_ticks_msec()
+	var fire: bool = i >= 0 and i < list.size() and (is_ember(list[i]) or Dragon.is_dragon(list[i]))
 	var blocked := i >= 0 and i < list.size() and not is_ember(list[i]) and shield_blocks(shield_up, player_yaw, ppos, list[i]["pos"], shield_half)   # T149: die Entscheidung liegt beim Hub; das hier faengt nur eine Meldung ab, die vor dem Heben unterwegs war
 	var amount := 1
 	if i >= 0 and i < list.size():
@@ -1863,17 +1867,22 @@ func on_hub_damage(i: int, ppos: Vector3, rock: bool = false) -> void:
 				amount = GI_DAMAGE
 			&"dragon":
 				amount = Dragon.HEARTS
-				blocked = false   # T335: Feuer, das Schild hilft nicht
 		if is_giant(list[i]):
 			blocked = false   # T153: Flaechenschlag, das Schild hilft nicht
 			if rock:
 				amount = TH_DAMAGE   # T161: Felswurf
 		amount = dmg_of(list[i], amount)   # T154: Variante
+	if fire:
+		blocked = fire_blocked(ppos, list[i]["pos"])   # T325: Feuer haelt nur der Feuerschild
 	var lit := _in_light(Vector2(ppos.x, ppos.z)) and not (i >= 0 and i < list.size() and is_giant(list[i]))   # der Riese meidet kein Licht (wie lokal)
 	var hurt: bool = vitals != null and not blocked and not lit and _hurt(list[i] if i >= 0 and i < list.size() else {}, amount)
 	attack_struck.emit(i, hurt)
 
 ## T149: Blockt das Schild den Schlag einer Kreatur an `cpos`? Nur mit Schild oben und nur im Kegel vor dem Spieler (Blick = -Z, um yaw gedreht).
+## T325: Feuer (Glutgeist, Drache, Glut-Praegung) von `cpos` haelt der Feuerschild im Kegel.
+func fire_blocked(ppos: Vector3, cpos: Vector3) -> bool:
+	return fire_shield and shield_blocks(shield_up, player_yaw, ppos, cpos, shield_half)
+
 static func shield_blocks(up: bool, yaw: float, ppos: Vector3, cpos: Vector3, half_deg: float = SHIELD_HALF_DEG) -> bool:
 	if not up:
 		return false
@@ -2006,6 +2015,8 @@ func walled(cr: Dictionary, p: Vector3) -> bool:
 	return builder.creature_line_blocked(Vector2(a.x, a.z), Vector2(p.x, p.z), a.y, 0.0, true)
 
 func _walk(cr: Dictionary, ang: float, dist: float, goal := Vector2(INF, INF), extra: float = 0.0) -> bool:
+	if float(cr.get("slow", 0.0)) > 0.0:
+		dist *= Veredelung.SLOW_X   # T325: Frostsehne
 	dist *= IslandEnemies.speed_factor(cr.get("isle", &"heimat"))   # T306: Tempo des Inseltyps (alle Gangarten, wie im Hub)
 	var pos: Vector3 = cr["pos"]
 	if goal.x != INF and builder != null:
@@ -2022,6 +2033,7 @@ func _walk(cr: Dictionary, ang: float, dist: float, goal := Vector2(INF, INF), e
 
 ## Zeit fortschreiben. `ppos` = Fusspunkt des Spielers (INF = kein Spieler), `sources` = Lichtquellen [{pos, r}].
 func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
+	effects_step(dt)
 	_sources = sources
 	_ppos_prev = _ppos
 	_ppos = ppos
@@ -2238,12 +2250,14 @@ func _hurt(cr: Dictionary, amount: int) -> bool:
 		return false
 	match IslandEnemies.spec(cr.get("isle", &"heimat")):
 		&"frost":
-			if player != null and player.has_method("chill"):
+			if not frost_cover and player != null and player.has_method("chill"):
 				player.chill(IslandEnemies.FROST_X, IslandEnemies.FROST_S)
 		&"gift":
-			poison_t = IslandEnemies.POISON_S
+			if not frost_cover:
+				poison_t = IslandEnemies.POISON_S
 		&"glut":
-			ember_t = IslandEnemies.EMBER_S
+			if not (cr.has("pos") and fire_blocked(_ppos, cr["pos"])):
+				ember_t = IslandEnemies.EMBER_S
 	return true
 
 ## T306: Gift und Glut nachlaufen lassen (auch im Hub-Betrieb: der Schaden am Spieler gehoert dem Client). Glut erlischt in mindestens 0,6 m tiefem Wasser.
@@ -3566,6 +3580,33 @@ func _update_bars(ppos: Vector3) -> void:
 			b.position = (cr["pos"] as Vector3) + Vector3(0, bh, 0)
 			(b.material_override as ShaderMaterial).set_shader_parameter("frac", clampf(float(cr["hp"]) / maxf(max_hp(cr), float(cr.get("hp_top", 0.0))), 0.0, 1.0))
 
+## T325: Verlangsamung laeuft ab; Nachbrennen (nur ohne Hub): +1 nach 2 s, ohne Betaeubung.
+func effects_step(dt: float) -> void:
+	for i in list.size():
+		var cr := list[i]
+		if cr.has("slow"):
+			cr["slow"] = float(cr["slow"]) - dt
+			if float(cr["slow"]) <= 0.0:
+				cr.erase("slow")
+		if not cr.has("burns"):
+			continue
+		var rest: Array = []
+		for t: float in cr["burns"]:
+			if t - dt > 1e-6:
+				rest.append(t - dt)
+			elif cr["state"] != &"dead":
+				if float(cr["hp"]) > Veredelung.BURN_DMG:
+					cr["hp"] -= Veredelung.BURN_DMG
+					cr["flash"] = FLASH_S
+					hit_landed.emit(i, false, cr["pos"])
+				else:
+					hit(i, float(cr["hp"]) * 4.0, Vector3(INF, 0, INF), false, false)   # toedlich: mit Tod, Beute, Effekt
+		if rest.is_empty():
+			cr.erase("burns")
+		else:
+			cr["burns"] = rest
+		_update_bars(_ppos)
+
 ## Hieb des Spielers aus `origin` in Richtung `dir` (normiert): trifft die naechste Kreatur in REACH und im Winkel. Gibt deren Index oder -1.
 func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 	if damage <= 0:
@@ -3613,7 +3654,10 @@ func player_strike(origin: Vector3, dir: Vector3, damage: int) -> int:
 		if hub_mode:
 			strike_request.emit(best, damage)   # T133: der Hub entscheidet (Reichweite, Schaden) und verteilt HP und Erlegen an alle
 		else:
+			var before: float = list[best]["hp"]
 			hit(best, damage, origin)
+			if ember_blade and float(list[best]["hp"]) < before and list[best]["state"] != &"dead":   # T325: brennt nach
+				(list[best].get_or_add("burns", []) as Array).append(Veredelung.BURN_S)
 	return best
 
 # ---------------------------------------------------------------- Zeichnen

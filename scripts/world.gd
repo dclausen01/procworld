@@ -822,7 +822,7 @@ func _wire_fauna() -> void:
 	if creatures.dragon_sign != null:
 		(creatures.dragon_sign.get_node("DragonSmoke") as SmokePlume).weather = weather
 	if hub != null:   # T174 Etappe 3 / T188a: Koop - neue Tiere an den Hub binden; jedes Segment ist geteilt, der Stand kommt mit seg_state
-		creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": creatures.hub_of(i), "dmg": dmg}))
+		creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": creatures.hub_of(i), "dmg": dmg, "burn": creatures.ember_blade}))
 		creatures.roster_lost.connect(_on_roster_lost)   # T242
 		ponies.strike_request.connect(func(i): hub.send({"t": "phit", "i": i}))
 		ponies.feed_request.connect(func(i): hub.send({"t": "pfeed", "i": i}))
@@ -1522,6 +1522,9 @@ func _process(delta: float) -> void:
 	if hand != null and player != null:   # T149: Schildzustand an die Kreaturen (lokal) und den Hub (pos "sh")
 		creatures.shield_up = hand.shield_up
 		creatures.shield_half = player.shield_half   # T239
+		creatures.fire_shield = hand.mod(&"fire_shield")   # T325
+		creatures.frost_cover = hand.mod(&"frost_cover")
+		creatures.ember_blade = hand.mod(&"ember_blade") and hand.current == &"axe"
 		creatures.raining = weather != null and weather.rain > Creatures.EM_RAIN_MIN   # T334
 		creatures.player_yaw = player.yaw
 	if hub != null and hub.online and player != null:
@@ -1529,7 +1532,7 @@ func _process(delta: float) -> void:
 		if _pos_t >= 0.1:   # T110: Position 10 Hz
 			_pos_t = 0.0
 			var st := "sit" if player.sitting_on >= 0 else ("ride" if player.riding_pony >= 0 else "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk"))))   # T203: sit
-			hub.send({"t": "pos", "seg": [segments.cur.x, segments.cur.y] if segments != null else [0, 0], "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "sl": hand.level(&"shield") if hand != null else 0, "dw": creatures.player_deep(player.position), "wr": clothing.wear_code() if clothing != null else "", "al": snappedf(maxf(player.position.y - terrain.height_at(player.position.x, player.position.z), 0.0), 0.1), "rf": creatures.player_roofed(player.position), "wd": snappedf(creatures.wet_depth(player.position), 0.01), "rn": weather != null and weather.rain > Creatures.EM_RAIN_MIN})   # T333: Hoehe ueber Grund, unter Dach   # T153: dw = im tiefen Wasser (Spur des Wolfs)
+			hub.send({"t": "pos", "seg": [segments.cur.x, segments.cur.y] if segments != null else [0, 0], "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "sl": hand.level(&"shield") if hand != null else 0, "sp": hand != null and hand.mod(&"armor_plating"), "fs": hand != null and hand.mod(&"fire_shield"), "dw": creatures.player_deep(player.position), "wr": clothing.wear_code() if clothing != null else "", "al": snappedf(maxf(player.position.y - terrain.height_at(player.position.x, player.position.z), 0.0), 0.1), "rf": creatures.player_roofed(player.position), "wd": snappedf(creatures.wet_depth(player.position), 0.01), "rn": weather != null and weather.rain > Creatures.EM_RAIN_MIN})   # T333: Hoehe ueber Grund, unter Dach   # T153: dw = im tiefen Wasser (Spur des Wolfs)
 	if terrain != null and weather != null and lakes_node != null:
 		var frozen := Seasons.lakes_frozen(weather.season_day)   # T175: Seen frieren an Jahrestag 10,5 zu, tauen bei 12,0
 		if frozen != terrain.lakes_frozen or _ice_on != lakes_node:
@@ -1976,7 +1979,7 @@ func _setup_mp() -> void:
 	_make_trade()   # T420
 	hub.message.connect(_on_hub_message)
 	hub.welcomed.connect(_on_hub_welcomed)
-	creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": creatures.hub_of(i), "dmg": dmg}))   # T133
+	creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": creatures.hub_of(i), "dmg": dmg, "burn": creatures.ember_blade}))   # T133
 	creatures.roster_lost.connect(_on_roster_lost)   # T242
 	hub.online_changed.connect(_on_hub_online)
 	hub.rejected.connect(func(reason: String): _toast("Verbindung zum Hub verloren: %s - Einzelspieler, verbinde neu ..." % reason, true))   # T443
@@ -1997,7 +2000,7 @@ func _setup_mp() -> void:
 	# T152: Pfeilflug an alle (Startpunkt + Geschwindigkeit), Treffer entscheidet der Schuetze, der Hub fuehrt die Lebenspunkte (Antwort als chit)
 	bow.shot.connect(func(st: Vector3, v: Vector3):
 		hub.send({"t": "arrow", "x": snappedf(st.x, 0.01), "y": snappedf(st.y, 0.01), "z": snappedf(st.z, 0.01), "vx": snappedf(v.x, 0.001), "vy": snappedf(v.y, 0.001), "vz": snappedf(v.z, 0.001)}))
-	bow.hit_request.connect(func(i, dmg): hub.send({"t": "arrow_hit", "i": creatures.hub_of(i), "dmg": dmg}))
+	bow.hit_request.connect(func(i, dmg): hub.send({"t": "arrow_hit", "i": creatures.hub_of(i), "dmg": dmg, "slow": bow.frost}))
 	loot.take_request.connect(func(id): hub.send({"t": "loot_take", "id": id}))   # T166
 	ore.mine_request.connect(func(c, v): hub.send({"t": "ore_mine", "seg": _seg_arr(), "cave": c, "vein": v}))   # T418 Teil B
 	_connect_livestock_hub()   # T419
