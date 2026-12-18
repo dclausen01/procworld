@@ -2053,6 +2053,7 @@ func _setup_mp() -> void:
 	if net_stats == null:   # T476: ein Messknoten je Welt (ueberlebt Wiederverbindungen)
 		net_stats = NetStats.new()
 		net_stats.enabled = NetStats.wanted(cli_args if not cli_args.is_empty() else OS.get_cmdline_user_args())
+		net_stats.bisect = NetStats.wanted_bisect(cli_args if not cli_args.is_empty() else OS.get_cmdline_user_args())   # Abschalt-Probe
 		net_stats.active = false   # zaehlt erst nach hub.release() (Aufbau und zurueckgehaltene Nachrichten verfaelschen sonst Alter und Bildzeit)
 		add_child(net_stats)
 	hub.message.connect(_on_hub_message)

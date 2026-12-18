@@ -36,6 +36,14 @@ class Ring:
 		var s := values()
 		s.sort()
 		return s[clampi(int(ceil(p * n)) - 1, 0, n - 1)]
+	func tail_avg(k: int) -> float:   ## Mittel der letzten k Eintraege
+		var m := mini(k, n)
+		if m == 0:
+			return 0.0
+		var sum := 0.0
+		for j in m:
+			sum += a[(i - 1 - j + a.size()) % a.size()]
+		return sum / m
 	func maxv() -> float:
 		var m := 0.0
 		for v in values():
@@ -70,6 +78,14 @@ var r_rgpu := Ring.new(WINDOW)       ## Rendern GPU (ms, 0 = Treiber meldet nich
 var r_draw := Ring.new(WINDOW)       ## Draw Calls je Bild
 var r_prim := Ring.new(WINDOW)       ## Dreiecke je Bild
 var _last_phys := -1
+## Abschalt-Probe (--net-bisect / PROCWORLD_NETBISECT=1): findet den Knoten, dessen _process die Skriptzeit frisst. Opt-in, weil das Spiel fuer ein bis zwei
+## Minuten sichtbar stoert (Knoten werden einzeln kurz abgeschaltet). Laeuft erst, wenn die Bildzeit laenger als BISECT_MIN_MS ist, hoechstens 3 Mal.
+const BISECT_MIN_MS := 100.0   ## Bildzeit (ms), ab der die Probe loslaeuft
+const BISECT_DROP_MS := 15.0   ## ein Knoten zaehlt als Fund, wenn sein Abschalten mindestens so viel Skriptzeit spart
+var bisect := false
+var _bisect_due := 20.0
+var _bisect_tries := 0
+var _bisect_running := false
 var gaps := {}                       ## Art -> Ring der Abstaende am Socket (ms)
 var by_type := {}                    ## Art -> {n, us, max_us}
 var hitches: Array = []              ## letzte Hitches: {t, ms, msgs, msg_ms, top, kind}
@@ -201,6 +217,102 @@ func _process(delta: float) -> void:
 	if enabled and _report_t >= REPORT_S:
 		_report_t = 0.0
 		_log(line())
+	if bisect and active and not _bisect_running and _bisect_tries < 3:
+		_bisect_due -= delta
+		if _bisect_due <= 0.0:
+			_bisect_due = 30.0
+			if frames.n >= 10 and frames.tail_avg(10) > BISECT_MIN_MS:
+				_bisect_tries += 1
+				_bisect_async()
+
+func _bisect_async() -> void:
+	_bisect_running = true
+	var was := active
+	active = false   # waehrend der Probe laufen die Bilder absichtlich anders: nicht mitzaehlen
+	var res: Dictionary = await run_bisect(get_parent())
+	active = was
+	_bisect_running = false
+	_log(bisect_text(res))
+
+## Knoten unter `root`, die im Bild arbeiten (_process oder interner Prozess), ohne den Messknoten und die Hub-Verbindung.
+func bisect_candidates(root: Node) -> Array:
+	var out: Array = []
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n == self or n is HubLink:
+			continue
+		if n.is_processing() or n.is_processing_internal():
+			out.append(n)
+	return out
+
+## Mittlere Bildzeit (ms) ueber frames_n Bilder, Wanduhr zwischen zwei Bildanfaengen. Bewusst nicht Performance.TIME_PROCESS: das liefert
+## ohne echtes Fenster 0. Im Spiel ist die Bildzeit bei diesem Fehlerbild fast gleich der Skriptzeit (Render CPU/GPU zusammen ~12 ms).
+func _measure_proc(frames_n: int) -> float:
+	var tree := get_tree()
+	await tree.process_frame   # ein Bild einschwingen
+	var t0 := Time.get_ticks_usec()
+	for i in frames_n:
+		await tree.process_frame
+	return (Time.get_ticks_usec() - t0) / 1000.0 / frames_n
+
+static func _switch(nodes: Array, state: Dictionary, on: bool) -> void:
+	for n in nodes:
+		if is_instance_valid(n):
+			n.set_process(on and state[n][0])
+			n.set_process_internal(on and state[n][1])
+
+## Halbierungssuche nach den groessten Skriptzeit-Fressern. Gibt {base, all_off, n, hogs: [{path, cls, drop}], rest} zurueck; stellt alles wieder her.
+func run_bisect(root: Node, max_hogs := 4, frames_n := 3) -> Dictionary:
+	var cands := bisect_candidates(root)
+	var state := {}
+	for n in cands:
+		state[n] = [n.is_processing(), n.is_processing_internal()]
+	var res := {"base": 0.0, "all_off": 0.0, "n": cands.size(), "hogs": [], "rest": 0.0}
+	var cur: float = await _measure_proc(frames_n)
+	res["base"] = cur
+	_switch(cands, state, false)
+	res["all_off"] = await _measure_proc(frames_n)   # bleibt das hoch, liegt die Zeit NICHT in einem _process (Signale, await, Tweens, Animation, Rendern ...)
+	_switch(cands, state, true)
+	var off: Array = []
+	for round in max_hogs:
+		var pool: Array = cands.filter(func(n): return is_instance_valid(n) and not off.has(n))
+		while pool.size() > 1:
+			var half := pool.size() / 2
+			var a_part: Array = pool.slice(0, half)
+			var b_part: Array = pool.slice(half)
+			_switch(a_part, state, false)
+			var ta: float = await _measure_proc(2)
+			_switch(a_part, state, true)
+			_switch(b_part, state, false)
+			var tb: float = await _measure_proc(2)
+			_switch(b_part, state, true)
+			pool = a_part if ta <= tb else b_part
+		if pool.is_empty():
+			break
+		var hog: Node = pool[0]
+		_switch([hog], state, false)
+		var t: float = await _measure_proc(frames_n)
+		if cur - t < BISECT_DROP_MS:
+			_switch([hog], state, true)
+			break
+		res["hogs"].append({"path": str(hog.get_path()), "cls": (str(hog.get_script().resource_path) if str(hog.get_script().resource_path) != "" else hog.get_class()) if hog.get_script() != null else hog.get_class(), "drop": cur - t})
+		cur = t
+		off.append(hog)
+	res["rest"] = cur
+	_switch(cands, state, true)
+	return res
+
+func bisect_text(r: Dictionary) -> String:
+	var parts: Array[String] = []
+	var k := 1
+	for h in r["hogs"]:
+		parts.append("%d. %s (%s) -%.0f ms" % [k, h["path"], h["cls"], h["drop"]])
+		k += 1
+	return "BISECT Bildzeit %.0f ms bei %d arbeitenden Knoten | alle abgeschaltet: %.0f ms | Funde: %s | Rest nach Abschalten der Funde: %.0f ms" % [
+		r["base"], r["n"], r["all_off"], "; ".join(parts) if not parts.is_empty() else "keiner (> %.0f ms einzeln)" % BISECT_DROP_MS, r["rest"]]
 
 func summary() -> Dictionary:
 	var g := {}
@@ -244,4 +356,7 @@ func _log(text: String) -> void:
 
 ## --net-stat oder PROCWORLD_NETSTAT=1 schaltet die Ausgabe ein.
 static func wanted(cli: PackedStringArray) -> bool:
-	return cli.has("--net-stat") or OS.get_environment("PROCWORLD_NETSTAT") == "1"
+	return cli.has("--net-stat") or cli.has("--net-bisect") or OS.get_environment("PROCWORLD_NETSTAT") == "1" or wanted_bisect(cli)
+
+static func wanted_bisect(cli: PackedStringArray) -> bool:
+	return cli.has("--net-bisect") or OS.get_environment("PROCWORLD_NETBISECT") == "1"

@@ -28,6 +28,16 @@ class Worker extends Node:
 		if int(job["other_ms"]) > 0:
 			OS.delay_msec(int(job["other_ms"]))
 
+## Ein Knoten, der im Bild bewusst Zeit verbraucht (Fresser), und Mitlaeufer mit ein wenig Arbeit.
+class Hog extends Node:
+	var ms := 40
+	func _process(_d: float) -> void:
+		OS.delay_msec(ms)
+class Idler extends Node:
+	var x := 0.0
+	func _process(d: float) -> void:
+		x += d
+
 func _initialize() -> void:
 	ToolGuard.watch(self, 240.0)
 	await process_frame
@@ -103,6 +113,32 @@ func _initialize() -> void:
 	check("T476 STAT-Zeile nennt Bildzeit, Hitch und Abstaende", ns.line().begins_with("STAT Bildzeit p50/p95/p99/max") and "Hitch >100 ms: 3, davon durch Nachrichten: 1" in ns.line() and "creatures" in ns.line(), "")
 	wk.queue_free()
 	ns.queue_free()
+
+	# --- 2b. Abschalt-Probe: findet den Fresser in einem Baum mit Mitlaeufern (Gegenprobe: ohne Fresser findet sie nichts) ---
+	var toy := Node.new()
+	root.add_child(toy)
+	var hog_node := Hog.new()
+	hog_node.name = "Fresser"
+	for i in 37:
+		var idl := Idler.new()
+		idl.name = "Mitlaeufer%d" % i
+		toy.add_child(idl)
+		if i == 23:
+			toy.add_child(hog_node)
+	var nb := NetStats.new()
+	root.add_child(nb)
+	var rb: Dictionary = await nb.run_bisect(toy, 3, 3)
+	var hogs: Array = rb["hogs"]
+	check("T476 Abschalt-Probe: findet den Fresser unter 38 Knoten", hogs.size() == 1 and str(hogs[0]["path"]).ends_with("/Fresser"), "%s" % [str(hogs)])
+	check("T476 Abschalt-Probe: gesparte Zeit passt zu 40 ms (25..60)", hogs.size() == 1 and float(hogs[0]["drop"]) >= 25.0 and float(hogs[0]["drop"]) <= 60.0, "%.1f ms" % (float(hogs[0]["drop"]) if hogs.size() == 1 else -1.0))
+	check("T476 Abschalt-Probe: alles abgeschaltet -> Bildzeit sinkt (alle aus < Grundlinie - 25 ms)", float(rb["all_off"]) < float(rb["base"]) - 25.0, "%.0f -> %.0f ms" % [rb["base"], rb["all_off"]])
+	check("T476 Abschalt-Probe: stellt alles wieder her", hog_node.is_processing() and toy.get_child(0).is_processing(), "")
+	hog_node.ms = 0   # Gegenprobe: derselbe Baum ohne Fresser
+	var rc: Dictionary = await nb.run_bisect(toy, 3, 3)
+	check("T476 Gegenprobe: ohne Fresser keine Funde", (rc["hogs"] as Array).is_empty(), str(rc["hogs"]))
+	check("T476 Abschalt-Probe: Text nennt Fund", "Fresser" in nb.bisect_text(rb) and "keiner" in nb.bisect_text(rc), "")
+	nb.queue_free()
+	toy.queue_free()
 
 	# --- 3. Anbindung an die Welt -----------------------------------------------------------------
 	OS.set_environment("PW_CFG_PATH", "user://net_stats_check_cfg.json")
