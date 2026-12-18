@@ -479,6 +479,7 @@ func _step_pony(delta: float, move: Vector2) -> void:
 	p["tz"] = position.z
 
 var shielding := false   ## T149: Schild oben (setzt HandTool)
+var shield_half := 15.0   ## T239: halber Winkel des geblockten Kegels (Stufe des Schilds, setzt HandTool.sync_levels)
 var chill_t := 0.0     ## T306: Frost (Nord-Gegner) - verbleibende Zeit (s) ...
 var chill_x := 1.0     ## ... und Tempo-Faktor solange
 var scoping := false   ## T138: Fernrohr vor dem Auge: Gehtempo, Maus langsamer

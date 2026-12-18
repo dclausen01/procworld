@@ -71,8 +71,10 @@ const SPEED_MIN_SQ := 0.443     ## ungespannt: Tempo^2-Anteil, so dass die Reich
 static func speed_of(frac: float) -> float:
 	return SPEED * sqrt(lerpf(SPEED_MIN_SQ, 1.0, clampf(frac, 0.0, 1.0)))
 
-static func damage_of(frac: float) -> float:
-	return maxf(0.5, snappedf(DMG_FULL * clampf(frac, 0.0, 1.0), 0.5))
+var dmg_full := DMG_FULL   ## T239: Schaden beim vollen Zug je nach Stufe des Bogens (setzt HandTool.sync_levels)
+
+static func damage_of(frac: float, full: float = DMG_FULL) -> float:
+	return maxf(0.5, snappedf(full * clampf(frac, 0.0, 1.0), 0.5))
 
 func arrows() -> int:
 	return inventory.count(&"arrow") if inventory != null else 0
@@ -108,7 +110,7 @@ func fire(origin: Vector3, dir: Vector3, frac: float) -> bool:
 		return false
 	inventory.items[&"arrow"] = arrows() - 1
 	var vel := dir.normalized() * speed_of(frac)
-	flights.append({"pos": origin, "start": origin, "vel": vel, "t": 0.0, "own": true, "dmg": damage_of(frac), "node": _arrow_node()})
+	flights.append({"pos": origin, "start": origin, "vel": vel, "t": 0.0, "own": true, "dmg": damage_of(frac, dmg_full), "node": _arrow_node()})
 	shots += 1
 	shot.emit(origin, vel)
 	return true

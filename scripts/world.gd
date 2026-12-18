@@ -1212,6 +1212,7 @@ func _setup_summit() -> void:
 	farm.builder = builder
 	farm.inventory = inventory
 	farm.player = player
+	farm.hand = hand   # T239
 	farm.weather = weather
 	farm.tod = time_of_day
 	farm.notice.connect(_toast)
@@ -1506,6 +1507,7 @@ func _process(delta: float) -> void:
 		player.can_climb = hand != null and hand.owned.has(&"climbing")   # T78
 	if hand != null and player != null:   # T149: Schildzustand an die Kreaturen (lokal) und den Hub (pos "sh")
 		creatures.shield_up = hand.shield_up
+		creatures.shield_half = player.shield_half   # T239
 		creatures.raining = weather != null and weather.rain > Creatures.EM_RAIN_MIN   # T334
 		creatures.player_yaw = player.yaw
 	if hub != null and hub.online and player != null:
@@ -1513,7 +1515,7 @@ func _process(delta: float) -> void:
 		if _pos_t >= 0.1:   # T110: Position 10 Hz
 			_pos_t = 0.0
 			var st := "sit" if player.sitting_on >= 0 else ("ride" if player.riding_pony >= 0 else "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk"))))   # T203: sit
-			hub.send({"t": "pos", "seg": [segments.cur.x, segments.cur.y] if segments != null else [0, 0], "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "dw": creatures.player_deep(player.position), "wr": clothing.wear_code() if clothing != null else "", "al": snappedf(maxf(player.position.y - terrain.height_at(player.position.x, player.position.z), 0.0), 0.1), "rf": creatures.player_roofed(player.position), "wd": snappedf(creatures.wet_depth(player.position), 0.01), "rn": weather != null and weather.rain > Creatures.EM_RAIN_MIN})   # T333: Hoehe ueber Grund, unter Dach   # T153: dw = im tiefen Wasser (Spur des Wolfs)
+			hub.send({"t": "pos", "seg": [segments.cur.x, segments.cur.y] if segments != null else [0, 0], "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "sl": hand.level(&"shield") if hand != null else 0, "dw": creatures.player_deep(player.position), "wr": clothing.wear_code() if clothing != null else "", "al": snappedf(maxf(player.position.y - terrain.height_at(player.position.x, player.position.z), 0.0), 0.1), "rf": creatures.player_roofed(player.position), "wd": snappedf(creatures.wet_depth(player.position), 0.01), "rn": weather != null and weather.rain > Creatures.EM_RAIN_MIN})   # T333: Hoehe ueber Grund, unter Dach   # T153: dw = im tiefen Wasser (Spur des Wolfs)
 	if terrain != null and weather != null and lakes_node != null:
 		var frozen := Seasons.lakes_frozen(weather.season_day)   # T175: Seen frieren an Jahrestag 10,5 zu, tauen bei 12,0
 		if frozen != terrain.lakes_frozen or _ice_on != lakes_node:

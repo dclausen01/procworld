@@ -29,6 +29,11 @@ const TOOLS := {
 const ORDER: Array[StringName] = [&"axe", &"torch", &"bow", &"fishnet", &"pickaxe"]
 const PANEL_ORDER: Array[StringName] = [&"axe", &"bow", &"pickaxe", &"fishnet", &"shield", &"lantern", &"climbing"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
 const DAMAGE := {&"axe": 2, &"torch": 1, &"pickaxe": 2}   ## T61: Schaden je Hieb (Kreatur: 6 Trefferpunkte); T441: die Spitzhacke schlaegt wie die Axt (keine Aufruestung)
+## T239: Aufwertung am Schmelzofen (Shift+E), je Spieler: Stufe 0 heute, 1 Eisen, 2 Stahl. Axt = Schaden je Hieb, Bogen = Schaden beim vollen Zug,
+## Schild = halber Winkel (Grad) des geblockten Kegels. Kosten je naechste Stufe.
+const UPGRADES := {&"axe": [2, 3, 4], &"bow": [3.0, 4.0, 5.0], &"shield": [15.0, 20.0, 25.0]}
+const UPGRADE_COST := [{&"barren": 2}, {&"barren": 4, &"iron_ore": 2}]
+const LEVEL_NAMES := ["", "Eisen", "Stahl"]
 const SWING_S := 0.4                 ## Dauer eines Hiebs
 const SWING_PEAK := {&"axe": 1.2, &"torch": 0.5, &"bow": 0.3, &"fishnet": 0.3, &"pickaxe": 1.1}   ## groesster Ausschlag (rad) um die Querachse
 const MINE_S := 0.9                  ## T418: ein Hieb an der Erzader (wie die Steinernte mit der Axt)
@@ -75,6 +80,7 @@ const AXE_PARTS := [
 var inventory: Inventory
 var builder: Builder
 var owned := {}                      ## id -> true
+var levels := {}                     ## T239: id -> Stufe (fehlt = 0)
 var current: StringName = &""        ## "" = leere Hand
 var blocked := false
 var force_captured := false          ## nur fuer Tests (headless haelt keinen Mausmodus)
@@ -129,7 +135,8 @@ static func tool_name(id: StringName) -> String:
 	return TOOLS[id]["name"] if TOOLS.has(id) else "leer"
 
 func current_name() -> String:
-	return tool_name(current)
+	var n := tool_name(current)
+	return n if level(current) == 0 else "%s (%s)" % [n, LEVEL_NAMES[level(current)]]
 
 ## Naechstes Werkzeug im Handplatz: leer, dann die hergestellten in ORDER, dann wieder leer.
 ## T62: Die Fackel gibt es nur als ein Rezept: beim ersten Q wird sie dazu hergestellt (Kosten des Rezepts `torch`), falls moeglich.
@@ -242,10 +249,69 @@ func wrong_tool_hint(kind: StringName) -> String:
 		return "Stein - Spitzhacke in die Hand (Q)"
 	return "%s - Axt in die Hand (Q)" % ("Holz" if kind == &"wood" else "Faser")
 
+# ---------------------------------------------------------------- Aufwertung (T239)
+
+func level(id: StringName) -> int:
+	return clampi(int(levels.get(id, 0)), 0, LEVEL_NAMES.size() - 1) if UPGRADES.has(id) else 0
+
+## Was am Ofen aufgewertet wuerde: Axt oder Bogen in der Hand, bei leerer Hand das Schild; &"" = nichts.
+func upgrade_target() -> StringName:
+	if (current == &"axe" or current == &"bow") and owned.has(current):
+		return current
+	return &"shield" if current == &"" and owned.has(&"shield") else &""
+
+## {ok, text}: Hinweis am Ofen. ok = jetzt aufwertbar.
+func upgrade_state(id: StringName) -> Dictionary:
+	if not UPGRADES.has(id) or not owned.has(id):
+		return {"ok": false, "text": "Zum Aufwerten Axt oder Bogen in die Hand (leere Hand: Schild)"}
+	var l := level(id)
+	if l >= UPGRADE_COST.size():
+		return {"ok": false, "text": "%s ist schon Stahl" % tool_name(id)}
+	var head := "%s auf %s aufwerten (%s)" % [tool_name(id), LEVEL_NAMES[l + 1], _upgrade_cost_text(UPGRADE_COST[l])]
+	var miss := {}
+	for m: StringName in UPGRADE_COST[l]:
+		var lack: int = UPGRADE_COST[l][m] - inventory.count(m)
+		if lack > 0:
+			miss[m] = lack
+	if not miss.is_empty():
+		return {"ok": false, "text": "%s - fehlt: %s" % [head, _upgrade_cost_text(miss)]}
+	return {"ok": true, "text": head}
+
+static func _upgrade_cost_text(c: Dictionary) -> String:
+	var parts: Array[String] = []
+	for m: StringName in c:
+		parts.append("%d %s" % [c[m], GameUi.MAT_NAMES[m]])
+	return ", ".join(parts)
+
+## Eine Stufe hoeher; ohne Material passiert nichts (Meldung). Liefert die Meldung.
+func upgrade(id: StringName) -> String:
+	var st := upgrade_state(id)
+	if not st["ok"]:
+		message = st["text"]
+	else:
+		var l := level(id)
+		for m: StringName in UPGRADE_COST[l]:
+			inventory.items[m] = inventory.count(m) - UPGRADE_COST[l][m]
+		levels[id] = l + 1
+		sync_levels()
+		message = "%s ist jetzt %s" % [tool_name(id), LEVEL_NAMES[l + 1]]
+		changed.emit()
+	notice.emit(message)
+	return message
+
+## Stufen an Bogen (Pfeilschaden) und Spieler (Schildkegel) weitergeben - nach Aufwertung und Laden.
+func sync_levels() -> void:
+	if bow != null:
+		bow.dmg_full = UPGRADES[&"bow"][level(&"bow")]
+	if player != null:
+		player.shield_half = UPGRADES[&"shield"][level(&"shield")]
+
 # ---------------------------------------------------------------- Hieb
 
 ## Schaden eines Hiebs mit dem Werkzeug in der Hand (leere Hand: 0).
 func attack_damage() -> int:
+	if current == &"axe":
+		return UPGRADES[&"axe"][level(&"axe")]   # T239
 	return DAMAGE.get(current, 0)
 
 ## Hieb beginnen. `strike`: ein Schlag (LMB), der in der Mitte `struck` ausloest; Ernte-Hiebe tun das nicht.
