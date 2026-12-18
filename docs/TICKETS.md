@@ -30437,6 +30437,16 @@ Wetter) in Kombination mit einer Hub-Schleife je Bild. Pruefauftrag: **Hub an mi
 Spielern** (Client-Messung von Till, `hub_load_test.py`), Bildzeit drinnen/draussen messen und die
 einzelnen Nachrichtentypen einzeln abschalten (pos/ponies/creatures/pride) bis die 5 fps weg sind.
 
+**Nachtrag 3 (Dennis, 18.12.2026 21:48):** Till hat gemessen: **~430 ms pro Bild, nicht die
+Nachrichtenverarbeitung**; **dieselbe Welt solo ist komplett fluessig** (Till). Also liegt es am
+**`hub_mode`-Pfad des Clients** (nur mit Hub gesetzt). Erster Blick: `world.gd` setzt bei
+`creatures`/`ponies`-Nachrichten `hub_mode = true`; `creatures.apply_hub` / `ponies.apply_hub`
+rufen `_sync()` ueber alle Tiere je Nachricht **und** je Bild - pruefen, ob dort je Bild
+Physik/Raycasts/Animation-Neubau ueber 59 Ponys + ~48 Kreaturen laufen, die lokal/spielerlos
+nicht anfallen, sowie alles andere, was `hub_mode` umschaltet (KI, Oberflaeche, Schatten,
+Meshes). Tills Mess-PR #26 (`scripts/net_stats.gd`, `--net-stat`) ist getestet und wird **nicht**
+gemergt (Dennis 21:48); die Messung dort ist nur Vorbild.
+
 **Soll:** Messen statt raten.
 - **Hub-Seite:** Zeit je Tick/Snapshot messen (Summe Senden je Spieler, JSON-Bauen, Speichern der
   Welt alle ~30 s - blockiert das Speichern die Schleife?), im STAT ausgeben; Lastprobe mit **3
