@@ -430,6 +430,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			bow.press()   # Spannen (ohne Pfeile: Meldung)
 			get_viewport().set_input_as_handled()
 		return
+	if current == &"bow" and bow != null and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F \
+			and not (builder != null and builder.active):   # T241: im Baumodus gehoert F dem Verschieben
+		bow.toggle_ammo()
+		changed.emit()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Q:
 		cycle()
 		get_viewport().set_input_as_handled()

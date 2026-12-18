@@ -311,6 +311,10 @@ func _spawn_player() -> void:
 	bow.wildlife = wildlife
 	bow.camera = player.camera
 	bow.player = player
+	bow.builder = builder   # T241
+	bow.exploded.connect(func(pos: Vector3, ids: Array):
+		if hub != null and hub.online:
+			hub.send({"t": "blast", "x": pos.x, "y": pos.y, "z": pos.z, "ids": ids.map(func(i): return creatures.hub_of(i))}))
 	bow.notice.connect(_toast)
 	hand.bow = bow
 	fishing = Fishing.new()   # T412: Fischernetz (Pilotfall des Gegenstands-Systems)
@@ -2524,7 +2528,7 @@ func _on_hub_message(d: Dictionary) -> void:
 	if d.get("t", "") == "module" and d.has("seg") and _seg_key_of(d) != builder.seg:
 		_module_elsewhere(d)   # T213: Antwort auf eine eigene Operation in einem anderen Segment (Journal, Wechsel unterwegs)
 		return
-	if d.get("t", "") in ["creatures", "ponies", "pride", "pfeed", "phit", "chit", "cdamage", "loot", "loot_gone", "arrow", "seg_state", "ore", "ore_state", "lv_list", "lv_state", "lv_trough_state"] and d.has("seg") and not _for_my_seg(d):
+	if d.get("t", "") in ["creatures", "ponies", "pride", "pfeed", "phit", "chit", "cdamage", "loot", "loot_gone", "arrow", "blast", "seg_state", "ore", "ore_state", "lv_list", "lv_state", "lv_trough_state"] and d.has("seg") and not _for_my_seg(d):
 		return   # T188a: verspaetet aus einem anderen Segment (der Hub schickt sonst nur, was zum eigenen Segment gehoert)
 	match d.get("t", ""):
 		"pos":
@@ -2575,6 +2579,9 @@ func _on_hub_message(d: Dictionary) -> void:
 		"arrow":   # T152: Pfeil eines anderen Spielers (nur Anzeige)
 			if int(d.get("by_id", -1)) != my:
 				bow.spawn_remote(Vector3(float(d["x"]), float(d["y"]), float(d["z"])), Vector3(float(d["vx"]), float(d["vy"]), float(d["vz"])))
+		"blast":
+			if bow != null:
+				bow.show_blast(Vector3(float(d["x"]), float(d["y"]), float(d["z"])))   # T241: Explosion eines Mitspielers
 		"chit":
 			if d.get("ok", false):
 				creatures.on_hub_hit(int(d["i"]), float(d["hp"]), bool(d["killed"]), float(d["x"]), float(d["z"]), bool(d.get("dodged", false)))
