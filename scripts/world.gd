@@ -15,6 +15,7 @@ var isle_goods: IslandGoods   ## T320
 var _isle_taken := {}   ## T320: geerntete Fundstellen (Schluessel -> Spieltag), alle Segmente
 var _wild_taken := {}   ## T407: geerntetes Wildkorn (Schluessel -> Spieltag), alle Segmente
 var lakes_node: Node3D
+var island_quests := IslandQuests.new()   ## T322
 var herbs: Herbs   ## T321
 var _herbs_taken := {}   ## T321: geerntete Kraeuter (Schluessel -> Spieltag), alle Segmente
 var player: PlayerController
@@ -325,6 +326,8 @@ func _spawn_player() -> void:
 	fishing.setup(player, player.camera, terrain, inventory, hand)
 	player.leash = fishing   # T432
 	fishing.notice.connect(_toast)
+	fishing.caught.connect(func(): quest_event({"on": &"catch"}))   # T322
+	island_quests.offered.connect(_on_island_offer)
 	inventory.tool_sink = hand.grant   # T412: Werkzeuge liegen nie im Inventar, sondern im Handplatz
 	player.bow = bow   # T216: gespannt kein Einsteigen auf die Leiter
 	loot = Loot.new()   # T166: Beute erscheint nach dem Aufloesen an der Todesstelle, E nimmt sie
@@ -392,6 +395,7 @@ func _spawn_player() -> void:
 	add_child(guard)
 	if not pending_save.is_empty():
 		finds.restore(pending_save.get("announced", []))   # T156: Gemeldetes bleibt gemeldet
+		island_quests.restore(pending_save.get("inselquests", {}) as Dictionary)   # T322
 		pois.restore_places(pending_save.get("orte", {}) as Dictionary)   # T403: alter Spielstand (vor T421) - wandert ins Register
 		objects.from_save(pending_save.get("objekte", []) as Array)   # T421: Zustand der Orte aus dem Register
 		creatures._sync()   # T433: geladene tote Kreaturen sofort im Bild
@@ -429,6 +433,7 @@ func _spawn_player() -> void:
 ## T174: Segmentgebundene Tiere (Seed des aktuellen Segments). Beim Segmentwechsel neu angelegt, die Verweise setzt _wire_fauna().
 func _make_creatures() -> void:
 	creatures = Creatures.new()
+	creatures.hit_landed.connect(_quest_local_hit)   # T322
 	creatures.name = "Creatures"
 	add_child(creatures)
 	creatures.setup(terrain, vegetation, builder, ruins, vitals)
@@ -1107,7 +1112,7 @@ func _setup_finds() -> void:
 	add_child(finds)
 	pois.looted.connect(func(_id, fund, _pos):
 		if Funde.find(fund).get("heart", false):   # T159: Bernsteinherz -> viertes Herz, sofort aufgefuellt
-			vitals.set_max_hearts(Vitals.MAX_HEARTS + 1)
+			_apply_hearts()
 			finds.announce("fund:%s" % fund, "Bernsteinherz gefunden - ein viertes Herz")
 			return
 		finds.announce("fund:%s" % fund, "%s gefunden" % Funde.name_of(fund))
@@ -1131,6 +1136,8 @@ func _poll_finds(delta: float) -> void:
 	if _finds_t < 0.5 or finds == null or player == null:
 		return
 	_finds_t = 0.0
+	if segments != null:   # T322: Aufgabe beim ersten Betreten der Insel
+		island_quests.enter(segments.cur_key(), segments.island_type(segments.cur))
 	if builder != null and Unlocks.workbench_near(builder.unlock_ctx()):
 		finds.announce("stage:1", "Neue Stufe: Werkbank")
 	if _finds_summits.is_empty():
@@ -1147,9 +1154,41 @@ func _poll_finds(delta: float) -> void:
 
 ## T159: hat der Spieler das Bernsteinherz (Spielstand), hat er vier Herzen.
 func _apply_heart_fund() -> void:
-	for f in pois.funde:
-		if Funde.find(f).get("heart", false):
-			vitals.set_max_hearts(Vitals.MAX_HEARTS + 1)
+	if island_quests.heart or pois.funde.keys().any(func(f): return Funde.find(f).get("heart", false)):
+		_apply_hearts()
+
+## Grundausstattung + Bernsteinherz + Aufgaben-Herz (T322).
+func _apply_hearts() -> void:
+	var amber := 1 if pois.funde.keys().any(func(f): return Funde.find(f).get("heart", false)) else 0
+	vitals.set_max_hearts(Vitals.MAX_HEARTS + amber + (1 if island_quests.heart else 0))
+
+## T322: Ereignis fuer die Aufgabe der Insel; bei Abschluss Belohnung ausgeben.
+func quest_event(ev: Dictionary) -> void:
+	var q := island_quests.notify(ev)
+	if q.is_empty():
+		return
+	var had := island_quests.heart
+	var got := island_quests.grant(q, hand, inventory)
+	if island_quests.heart and not had:
+		_apply_hearts()
+	var text := "Inselaufgabe erledigt: %s - %s" % [q["title"], got]
+	finds.notify(text)
+	_toast(text)
+
+func _on_island_offer(q: Dictionary) -> void:
+	if finds != null:
+		finds.notify("Neue Inselaufgabe: %s - Belohnung: %s" % [q["title"], IslandQuests.reward_text(q)])
+
+## T322: erlegte Art fuer die Aufgabe (das Alphatier zaehlt zum Rudel der Frostwoelfe).
+func _quest_kill(i: int) -> void:
+	if i >= 0 and i < creatures.list.size():
+		var k := Creatures.kind_of(creatures.list[i])
+		quest_event({"on": &"kill", "kind": &"frostwolf" if k == &"alpha" else k})
+
+## Ohne Hub zaehlt der eigene toedliche Treffer; mit Hub die Todesmeldung (chit, je Beteiligtem).
+func _quest_local_hit(i: int, killed: bool, _pos: Vector3) -> void:
+	if killed and not creatures.hub_mode:
+		_quest_kill(i)
 
 ## T151: Waechter der Ruinen, deren Fundstueck schon genommen ist, sind wach; beim Nehmen erwachen sie (lokal und, mit Hub, fuer alle).
 func _wake_looted_guards() -> void:
@@ -1242,6 +1281,7 @@ func _setup_summit() -> void:
 	cooking.vitals = vitals
 	cooking.weather = weather
 	cooking.water_skin = water_skin
+	cooking.meal_done.connect(func(out: StringName): quest_event({"on": &"craft", "recipe": &"herb_stew" if out != &"" else &"stew"}))   # T322
 	water_skin.cooking = cooking
 	ui.cooking = cooking   # T373
 	add_child(cooking)
@@ -1464,6 +1504,7 @@ func _build_hud() -> void:
 		_toast("Gut geschlafen - Bett als Aufwachpunkt gemerkt"))
 	gathering.inventory_full.connect(func(k): ui.flash("Inventar voll (%d) - %s: Lagerkiste bauen" % [inventory.capacity_for(k), GameUi.MAT_NAMES.get(k, str(k))]))
 	ui.quest = quest
+	ui.island_quests = island_quests
 	ui.pois = pois
 	debug_panel = DebugPanel.new()
 	debug_panel.name = "DebugPanel"
@@ -1649,6 +1690,7 @@ func save_dict() -> Dictionary:
 	if segments != null:
 		d = Savegame.add_segments(d, segments, pois.taken)   # T174 Etappe 3: Heimat oben, alle anderen Archipele unter "segments"
 	d["announced"] = finds.to_list() if finds != null else []   # T156
+	d["inselquests"] = island_quests.to_dict()   # T322
 	if waystone != null:
 		d["waystone"] = waystone.to_dict()   # T187: Bindung und Abklingzeit
 	if vitals != null:
@@ -2632,6 +2674,8 @@ func _on_hub_message(d: Dictionary) -> void:
 				var lid := str(d.get("loot", ""))
 				if d.get("loot_for") is Dictionary:   # T314: Beute je Beteiligtem - nur die eigene (keine, wenn ich nicht getroffen habe)
 					lid = str(d["loot_for"].get(str(my), ""))
+				if bool(d["killed"]) and lid != "":
+					_quest_kill(li)   # T322: wer getroffen hat, dem zaehlt der Abschuss
 				if bool(d["killed"]) and lid != "" and li >= 0 and li < creatures.list.size():   # T166: Beute mit der Kennung des Hubs
 					loot.drop(Creatures.kind_of(creatures.list[li]), Vector3(float(d["x"]), 0.0, float(d["z"])), lid)
 			else:

@@ -189,12 +189,14 @@ func advance(dt: float) -> void:
 	_update_bar(q)
 
 signal cooked   ## T382: ein Eintopf ist fertig
+signal meal_done(out: StringName)   ## T322: &"" = Eintopf im Topf, sonst der Kraeuter-Eintopf
 
 func _finish() -> void:
 	var pot := builder.piece_by_uid(int(active["pot"]))
 	var out: StringName = active.get("out", &"")
 	active = {}
 	cooked.emit()
+	meal_done.emit(out)
 	_hide_bar()
 	if out != &"":
 		inventory.add(out, 1)

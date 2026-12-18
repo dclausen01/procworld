@@ -9,6 +9,7 @@ extends Node3D
 ## Animation und Fang sind lokal (kein Netzpaket); Mitspieler sehen nichts davon.
 
 signal notice(msg: String)
+signal caught   ## T322: ein Fisch ist im Gepaeck
 
 enum S { IDLE, CAST, WAIT, HAUL, FLOP }
 const CAST_S := 0.6
@@ -439,6 +440,8 @@ func advance(dt: float) -> void:
 			if t >= FLOP_S:
 				var got := inventory.add(FISH, 1)
 				catches += got
+				if got > 0:
+					caught.emit()
 				state = S.IDLE
 				_hide_all()
 				notice.emit("Fisch gefangen: %d x Fisch" % got)

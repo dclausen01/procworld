@@ -52,6 +52,7 @@ var vitals: Vitals    ## optional (T60): Herzen
 var _hearts: Control
 var _hand_label: Label
 var quest: QuestLog   ## optional (T33): Aufgabenkarte
+var island_quests: IslandQuests   ## T322: Aufgabe der Insel unter dem Tutorial
 var pois: Pois        ## optional (T33): Richtungshinweis zur Ruine
 var panel_open := false
 ## Soll die Maus gefangen sein (Spiel) oder frei (Panel)? Zusaetzlich in Input.mouse_mode gesetzt; der Display-Server
@@ -623,7 +624,8 @@ func _refresh(force: bool) -> void:
 	var hint := {}
 	if pois != null and player != null:
 		hint = pois.hint_from(player.global_position)
-	_quest_label.text = quest_text(quest, hint)
+	var isle_text := island_quests.text() if island_quests != null else ""
+	_quest_label.text = quest_text(quest, hint) + ("\n\n" + isle_text if isle_text != "" else "")
 	var sig := _signature()
 	if not force and sig == _sig:
 		return
@@ -1526,6 +1528,11 @@ func add_satiety(s: Satiety) -> void:
 	badge.offset_left = -170.0
 	badge.offset_right = -96.0
 	badge.offset_bottom = 40.0
+	if vitals != null:   # T322: bei sechs Herzen reicht das erste bis an das Zeichen - dann 4 px nach links
+		vitals.changed.connect(func():
+			var dx := -4.0 if vitals.heart_slots() >= 6 else 0.0
+			badge.offset_left = -170.0 + dx
+			badge.offset_right = -96.0 + dx)
 
 ## T400: duenner Balken unter den Herzen, so breit wie sie. Keine Zahl, keine Warnung.
 func add_stamina(s: Stamina) -> void:
