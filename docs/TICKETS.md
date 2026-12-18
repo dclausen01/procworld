@@ -30431,3 +30431,39 @@ Messung soll die Hub-Snapshots mit Empfangszeit/Sequenz mitschreiben koennen.
 <= 22 ms, kein Hitch > 100 ms; im echten Spiel (3 Spieler) liefert die STAT-Zeile p95-Bildzeit und
 - Netz-Roundtrip; Vorher/Nachher im Ticket. Gegenprobe: am Stand 3011 mindestens eine Ursache
 nachweisbar (rot).
+
+## T477 — Optionaler PvP-Modus (18.12.2026)
+
+Dennis (18.12.2026): "**Kannst Du einen optionalen PvP - Modus integrieren? Den kann man dann in den
+Einstellungen anschalten**"
+
+**Soll (Vorschlag zur Umsetzung, gilt bis Dennis etwas anderes sagt):**
+- **Einstellung** in den Einstellungen: **„PvP erlauben"** (an/aus, Standard **aus**), Schluessel
+  `pvp` in `PlayerSettings` (bleibt nach Neustart erhalten). Nur im Hub-Spiel wirksam.
+- **Einwilligung beider Seiten:** Schaden zwischen zwei Spielern **nur, wenn beide PvP an haben**.
+  Wer PvP aus hat, ist unverwundbar und teilt auch keinen aus. Jede Aenderung geht sofort an den
+  Hub; der Hub fuehrt `pvp` je Spieler in `info()`/`roster()` und entscheidet (nicht der Client).
+- **Schaden** (Spieler hat 3 Herzen): Axt-Hieb **1 Herz**, Pfeil **1 Herz**, Explosivpfeil **1 Herz**
+  (Flaeche zaehlt gegen Spieler genauso), **keine** Waffenstufen-Boni gegen Spieler (T239 gilt nur
+  fuer Kreaturen). Treffer nur **mit freier Sicht** - es gelten dieselben Regeln wie bei Kreaturen
+  (T223: keine Wand, kein Fenster, kein Durchschlagen).
+- **Feedback:** Getroffener: rotes Aufblitzen am Bildrand 0,25 s + kurze Zeile „Getroffen von
+  <Name>"; Angreifer: Treffermarke wie bei Kreaturen.
+- **Bewusstlos:** bei 0 Herzen 2 s dunkler Bildschirm mit „Du wurdest von <Name> erledigt", dann
+  **am Startpunkt der Heimatinsel** mit vollen Herzen aufwachen, 3 s unverwundbar. **Inventar
+  bleibt** (kein Item-Verlust).
+- **Unberuehrt:** Kreaturen, Ponys, Tiere, Spieler mit PvP aus; Kreaturen-Schaden an Spielern,
+  Hunger, Fall- und Feuerschaden wie bisher. Nach dem Ausschalten von PvP endet jeder laufende
+  Kampf sofort (kein Schaden mehr).
+
+**Abnahme** (`tools/pvp_check.gd` + `procworld-server/tools/pvp_test.py`, neu):
+- Einstellung vorhanden, Standard aus, uebrigt nach Neustart; im Spieler-Info beim Hub sichtbar.
+- Axt/Pfeil/Explosivpfeil: beide an -> 1 Herz weg je Treffer; einer aus -> 0 Schaden; beide aus ->
+  0 Schaden; 3 Treffer -> bewusstlos -> nach 2 s + 3 s am Startpunkt, volle Herzen, Inventar
+  unveraendert; Schaden durch Wand/Fenster -> 0.
+- Hub-Entscheidung: gefaelschter Client-Treffer an Spieler mit PvP aus wird abgelehnt.
+- Gegenprobe am Stand 3011: Einstellung fehlt, kein PvP-Schaden (rot). `test.sh` gruen, Hub-Tests
+  gruen.
+
+**Tabus:** Kreaturen/Ponys/Tiere nicht veraendern; kein Item-Verlust, kein Griefing ohne
+Einwilligung; Schaden nicht im Client entscheiden.
