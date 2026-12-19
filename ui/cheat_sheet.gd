@@ -237,6 +237,7 @@ const MESSAGES := [
 const TICK_HUD := "Tasten-Hinweise im HUD"
 const TICK_FINDS := "Funde melden"
 const TICK_COLD := "Kaeltewarnung: Flash"
+const TICK_PVP := "PvP erlauben"
 const TICK_CENTER := "Hinweis in der Mitte"
 const TICK_GFX := "Grafik sparsam (Schatten aus, Sichtweite 60 %, ohne Kantenglaettung, 60 Bilder/s)"
 const GFX_HINT := "Bei Grafikabsturz (Spiel endet ploetzlich): die Datei ProcWorld-OpenGL.bat starten."
@@ -269,6 +270,7 @@ var _root: Control
 var _hud_check: CheckBox
 var _find_check: CheckBox
 var _cold_check: CheckBox
+var _pvp_check: CheckBox
 var _center_check: CheckBox
 var _gfx_check: CheckBox
 var _scroll: ScrollContainer   ## Seite "Meldungen" (fuer right_edge_x)
@@ -574,6 +576,8 @@ func _build_settings(box: VBoxContainer, fs: int) -> void:
 	_center_check = _tick(box, "TickCenterHint", TICK_CENTER, "center_hint", fs, "Was E beim Angeschauten tut (die Taste wirkt auch ohne Hinweis).")
 	_sep(box)
 	_cold_check = _tick(box, "TickColdFlash", TICK_COLD, "cold_flash", fs, "Blauer Bildrand-Flash alle 2 Minuten bei beissender Kaelte (das Thermometer bleibt).")   # T410
+	_group_head(box, "Mehrspieler", &"gear", fs)
+	_pvp_check = _tick(box, "TickPvp", TICK_PVP, "pvp", fs, "Nur im Hub-Spiel: Axt und Pfeile treffen andere Spieler - nur, wenn beide es an haben. Das Gepaeck bleibt.")   # T477
 	_group_head(box, "Grafik", &"gear", fs)
 	_gfx_check = _tick(box, "TickGfxLow", TICK_GFX, "gfx_low", fs, "")   # T235
 	_gfx_check.toggled.connect(func(_on): Graphics.apply(get_tree().get_first_node_in_group(&"pw_world")))
@@ -877,6 +881,7 @@ func set_open(open: bool) -> void:
 		_find_check.set_pressed_no_signal(PlayerSettings.get_bool("find_banner"))
 		_center_check.set_pressed_no_signal(PlayerSettings.get_bool("center_hint"))
 		_cold_check.set_pressed_no_signal(PlayerSettings.get_bool("cold_flash"))
+		_pvp_check.set_pressed_no_signal(PlayerSettings.get_bool("pvp"))
 		_gfx_check.set_pressed_no_signal(PlayerSettings.get_bool("gfx_low"))
 		_form_sync()   # T341/T346
 		_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED

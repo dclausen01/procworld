@@ -321,6 +321,11 @@ func _spawn_player() -> void:
 			hub.send({"t": "blast", "x": pos.x, "y": pos.y, "z": pos.z, "ids": ids.map(func(i): return creatures.hub_of(i))}))
 	bow.notice.connect(_toast)
 	hand.bow = bow
+	pvp = Pvp.new()   # T477: PvP (nur im Hub, nur mit beidseitiger Einwilligung)
+	pvp.world = self
+	add_child(pvp)
+	bow.pvp = pvp
+	bow.exploded.connect(func(pos: Vector3, _ids: Array): pvp.blast(pos))
 	fishing = Fishing.new()   # T412: Fischernetz (Pilotfall des Gegenstands-Systems)
 	add_child(fishing)
 	fishing.setup(player, player.camera, terrain, inventory, hand)
@@ -1697,6 +1702,8 @@ func net_probe_parts(dt := 0.5) -> Dictionary:
 
 ## T60: Ohnmacht: am Startpunkt aufwachen, Herzen voll, Inventar und Bauten bleiben unberuehrt.
 func _on_faint() -> void:
+	if pvp != null and pvp.claim_faint():
+		return   # T477: Sturz durch einen Mitspieler - eigener Ablauf, Inventar bleibt
 	var sp := terrain.find_spawn()
 	var wp := builder.wake_point(Vector3(sp.x, 0.0, sp.y))   # T70: zuletzt benutztes Bett, sonst Startpunkt
 	var at_bed := builder.spawn_bed >= 0 and not builder.piece_by_uid(builder.spawn_bed).is_empty()
@@ -1708,11 +1715,25 @@ func _on_faint() -> void:
 	_fade_t = 2.0
 	_toast("Ohnmaechtig geworden - am Bett aufgewacht" if at_bed else "Ohnmaechtig geworden - am Startpunkt aufgewacht")
 
+## T477: Aufwachen nach einem PvP-Sturz: am Startpunkt der Heimatinsel (nicht am Bett), egal in welchem Archipel der Kampf war.
+func wake_home() -> void:
+	if segments != null and segments.cur != Vector2i.ZERO:
+		segments.switch_to(Vector2i.ZERO)
+	player.riding = -1
+	player.riding_pony = -1
+	player.gliding = false
+	if player.sitting_on >= 0:
+		player.stand_at(player.position)
+	var sp := terrain.find_spawn()
+	player.place_at(sp.x, sp.y)
+	creatures.calm()
+	_toast("Am Startpunkt aufgewacht - 3 s geschuetzt")
+
 ## T61: Hieb (Linksklick). Zuerst die Kreatur in Reichweite, sonst der Erntepunkt unter dem Kreuz (nur mit der Axt, ein Hieb).
 func _on_strike(dmg: int) -> void:
 	var o := player.camera.global_position
 	var d := -player.camera.global_transform.basis.z
-	if creatures.player_strike(o, d, dmg) < 0 and ponies.player_strike(o, d, dmg) < 0:   # T130: Pony getroffen = Zutraulichkeit -0,50
+	if creatures.player_strike(o, d, dmg) < 0 and not (pvp != null and pvp.strike(o, d)) and ponies.player_strike(o, d, dmg) < 0:   # T130: Pony getroffen = Zutraulichkeit -0,50
 		gathering.strike_harvest(o, d)
 
 ## T461: Abstand von `p` zum Rand des naechsten fliessenden Wassers in m (INF: kein Fluss in Reichweite, siehe Rivers.REACH).
@@ -1896,6 +1917,7 @@ var ore: Ore             ## T418 Teil B: Erzadern
 var livestock: Livestock ## T419: Nutztiere (Huhn, Ziege, Schaf)
 var vitals: Vitals
 var hit_fb: HitFeedback
+var pvp: Pvp   ## T477
 var creatures: Creatures
 var explore_map: ExploreMap
 var boats: Boats
@@ -2597,6 +2619,7 @@ func _apply_hub_creatures(d: Dictionary) -> void:
 ## Hub ist massgeblich: Mitspieler und Uhr uebernehmen (die Module des Segments: _apply_hub_seg).
 func _apply_hub_state(d: Dictionary) -> void:
 	remote.set_roster(d["players"], hub.my_id)
+	pvp.on_welcome(d)   # T477
 	_sync_ego_color(d["players"])
 	_sync_time(d["time"], true)
 
@@ -2708,8 +2731,11 @@ func _on_hub_message_inner(d: Dictionary) -> void:
 		"meal":   # T384: geteiltes Brot (der Hub hat die 6 m schon geprueft)
 			if water_skin != null and str(d.get("food", "")) == "bread":
 				water_skin.shared_bread(str(d.get("name", "Jemand")))
+		"pvp_state", "pvp_ok", "pvp_dmg":
+			pvp.on_msg(d)
 		"players":
 			remote.set_roster(d["players"], my)
+			pvp.on_roster(d["players"])
 			var who := str(d["player"]["name"])
 			if int(d["player"]["id"]) != my:
 				if d["event"] == "seg":   # T188a: Mitspieler hat das Segment gewechselt
