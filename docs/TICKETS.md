@@ -27536,6 +27536,9 @@ mergen, dann Release. Ab jetzt: Merge erst nach gruener Abnahme, auch wenn es Ze
 
 ## T396 — Feuer-Optik (Vorschlag, noch nicht beauftragt) (10.12.2026)
 
+**Freigegeben 19.12.2026 (Dennis):** „Ich gebe uebrigens Feueroptik frei!" - Auftrag gilt, nach der
+Queue an der Reihe.
+
 Befund aus dem Bild `docs/bilder/t385/t385_lagerfeuer_a.png` (Standbild der Animation): Die
 **Bewegung** ist da (30,9 % Flaechenaenderung, Flackern 7,1 %, Windneigung 10,5°), die **Form**
 wirkt aber noch wie ein Platzhalter — leuchtender gelber Wuerfel als Basis, flache Dreieckszungen,
@@ -30166,6 +30169,9 @@ Gegenprobe am Stand 3014.
 aendern; Inselquests, Belohnungen, Tutorial-Belohnung (keine) unveraendert.
 
 ## T469 — Schwefel und Kohle haeufiger beim Steinesammeln (18.12.2026, mittelfristig)
+
+**Freigegeben 19.12.2026 (Dennis):** „Auch die erhoehte Quote fuer Schwefel und Kohle kannst Du
+freigeben." - Zahlen wie im Ticket (12 % / 16 %), nach der Queue an der Reihe.
 
 Dennis (18.12.2026): "**Mittelfristig (also spaeter erst): Wir sollten die Wahrscheinlichkeit fuer
 Schwefel und Kohle etwas erhoehen, sonst muss man so wahnsinnig viel Stein ernten.**"

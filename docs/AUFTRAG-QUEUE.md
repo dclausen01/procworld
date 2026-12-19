@@ -31,9 +31,9 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 8 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
 | 9 | T368 | Nachtlager am Feuer | aus dem Plan |
 | 10 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
-| 11 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
+| 11 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **freigegeben** (Dennis 19.12.) |
 | 12 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
-| 13 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **spaeter erst** (Dennis 18.12.) |
+| 13 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **freigegeben** (Dennis 19.12.) |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
