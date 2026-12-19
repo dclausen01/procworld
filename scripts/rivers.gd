@@ -33,6 +33,8 @@ const POOL_LIP := 0.5         ## Breite der Lippe um das Wasser
 const POOL_LIP_H := 0.2       ## ihre Hoehe ueber dem Wasser
 const POOL_SLOPE := 1.0       ## 45 Grad zurueck zum Gelaende
 const POOL_REACH := 9.0
+const POOL_RAISE_CELLS := 1.0 ## T475: hoechstens so viele Gitterzellen (3,7 m) schuettet ein Becken auf (vorher bis 27 m am Steilhang: Spiesse und Loecher)
+const FALL_DROP_MAX := 7.9   ## T475: so weit unter der Oberkante darf ein abgesenktes Becken hoechstens liegen
 const OUTLET_CUT := 6.0       ## der Bach vom Becken muss sein: er darf tiefer einschneiden
 const SUB := 4                ## Unterteilung einer Gelaendezelle an der Rinne (3,7 m -> 0,92 m)
 
@@ -264,6 +266,11 @@ func _add_pools(f: HeightField) -> void:
 		if f.standing_water_at(foot.x, foot.y) - _base(f, foot.x, foot.y) >= 0.35:
 			continue
 		var level := _base(f, foot.x, foot.y)
+		var lowest := minf(level, float(fall["top"]) - FALL_DROP_MAX)   # tiefer nicht: der Fall (Quellen: 3-8 m) soll nicht laenger werden
+		for k in 16:   # T475: am Steilhang liegt das Becken tiefer, statt talseits aufgetuermt zu werden
+			var rp := foot + Vector2.from_angle(k * TAU / 16.0) * POOL_WET
+			level = minf(level, _base(f, rp.x, rp.y) + POOL_RAISE_CELLS * _cell - POOL_LIP_H)
+		level = maxf(level, lowest)
 		var pool := {"pos": foot, "level": level, "edge": fall["edge"], "outlet": false}
 		pools.append(pool)
 		_mark(foot - Vector2.ONE * POOL_REACH, foot + Vector2.ONE * POOL_REACH)
@@ -285,6 +292,7 @@ func _mark(lo: Vector2, hi: Vector2) -> void:
 
 ## T381: Gelaendehoehe `h` an (x, z) mit Becken.
 func _carve_pools(x: float, z: float, h: float) -> float:
+	var roof := h + POOL_RAISE_CELLS * _cell   # T475: bezogen auf den Grund - ueberlappende Becken stapeln sich nicht
 	for pool: Dictionary in pools:
 		var c: Vector2 = pool["pos"]
 		var dx := x - c.x
@@ -295,7 +303,7 @@ func _carve_pools(x: float, z: float, h: float) -> float:
 		var d := sqrt(d2)
 		var level: float = pool["level"]
 		if d <= POOL_WET:
-			return level - DEPTH * minf((POOL_WET - d) / 0.8, 1.0)
+			return minf(level - DEPTH * minf((POOL_WET - d) / 0.8, 1.0), roof)   # T475: auch die Sohle wird nicht aufgetuermt
 		var rim := POOL_WET + POOL_LIP
 		var lip := level + POOL_LIP_H * minf((d - POOL_WET) / POOL_LIP, 1.0)
 		var spread := maxf(d - rim, 0.0) * POOL_SLOPE
@@ -304,7 +312,7 @@ func _carve_pools(x: float, z: float, h: float) -> float:
 			out = maxf(out, h)   # unter der Oberkante des Falls nichts wegnehmen (Seerand)
 		if d > POOL_REACH - 1.0:
 			out = lerpf(out, h, d - POOL_REACH + 1.0)
-		h = out
+		h = minf(out, roof)
 	return h
 
 ## T381: Wasserspiegel eines Beckens an (x, z) oder -INF.
@@ -567,6 +575,7 @@ func mesh_node(f: HeightField) -> Node3D:
 		arrays[Mesh.ARRAY_NORMAL] = norms
 		arrays[Mesh.ARRAY_TEX_UV] = uvs
 		arrays[Mesh.ARRAY_INDEX] = idxs
+		TerrainChunks.clean_surface(arrays, "Fluss %d" % k)   # T475
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var mi := MeshInstance3D.new()
@@ -628,6 +637,7 @@ func _pool_mesh(k: int, f: HeightField = null) -> MeshInstance3D:
 	arrays[Mesh.ARRAY_NORMAL] = norms
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = idxs
+	TerrainChunks.clean_surface(arrays, "Becken %d" % k)   # T475
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mi := MeshInstance3D.new()
