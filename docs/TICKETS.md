@@ -30558,3 +30558,46 @@ Einwilligung; Schaden nicht im Client entscheiden.
 **Abgenommen 19.12.2026 (T475, T477, T367):** `terrain_spike_check.sh` GELAENDE OK (alt: 553 Hoehen-/58 Steilheits-Verstoesse); `pvp_check.sh` PVP OK; `map_marks_check.sh` allein OK (0 Fehler), zeit OK (+0,1 %; im Lastlauf +4,6 % war Messrauschen, Einzellauf gruen), coop ueber echten Hub OK; Hub `pvp_test.py` PVP-HUB OK, `marks_test.py` T367 OK; `test.sh` TESTS OK. Release b3013 / 0.1.93.
 
 **Abgenommen 19.12.2026 (T472, T471, T470):** `cave_home_check.sh` START-HOEHLE OK; `cave_check.sh` HOEHLE OK (T418 OK, alte Hoehlen unveraendert); `minigame_check.sh` MINIGAME OK; `hand_tool_check.sh` HAND-TOOL OK; `bowstring_check.sh` BOWSTRING-CHECK OK; `ego_hands_check.sh` EGO-HANDS-CHECK OK bei 1280x720 (Gehen 8,4 px, Schwimmen 0 px mit/ohne Axt, Sattel-Faust 12622 px, Bogen-Vorrang) und 640x480 (5,5 px >= 4,0 skaliert, alles OK) - der erste Lauf war nur im Zeitlimit 900 s haengen geblieben; `test.sh` TESTS OK. Release b3014 / 0.1.94.
+
+
+## T478 — Bogenhand (linke Hand) ist falsch herum (19.12.2026, Fehlerbild Dennis)
+
+Dennis: „Die Hand, die den Bogen hält, ist falsch herum - es ist ja die linke Hand und die Finger
+muessten rechts sein, man muesste links den Handruecken sehen."
+
+- Betroffen: die **Bogenhand** (links) des Ansichtsmodells in `scripts/hand_tool.gd` (`BOW_ARM_TURN` Z. 50,
+  `_pose()`/Bogenhaltung ab Z. 526, Bogenmodell Z. 898–913) — die Hand ist um die Laengsachse
+  falsch orientiert: man sieht die Handflaeche/Finger auf der linken Seite und den Handruecken rechts.
+- Muster: dieselbe Faust, die T465 fuer die Zughand benutzt (Handruecken, Daumen oben, Finger gekruemmt um
+  einen Griff), passend gedreht fuer die **linke** Hand: **Handruecken links** (aussen, zum linken Bildrand),
+  **Finger rechts**, **Daumen oben**; der Bogenstab liegt in der Hand wie bisher.
+- Zughand (rechts) bleibt unveraendert.
+- **Abnahme** (`tools/ego_hands_check.gd` erweitern, Pruefung auf Pixelebene im gespannten Bogen):
+  Handmitte bestimmen, **Handruecken-Flaeche links der Handmitte** (mehr Pixel der Handruecken-Farbe links
+  als rechts), **Fingerspitzen rechts der Handmitte**, Daumenkuppe oberhalb der Handmitte; Zughand klemmt
+  weiter die Sehne (<= 3 px), Luecke >= 8 px, Fadenkreuz frei (T465-Zeilen bleiben gruen). Sichtprobe:
+  Render des gespannten Bogens bei 1280x720 zur Ansicht.
+  **Gegenprobe:** Stand 3014 rot (Handruecken rechts / Finger links).
+- Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
+
+## T479 — Verzerrter Koerper beim Schwimmen mit Blick nach unten (19.12.2026, Fehlerbild Dennis)
+
+Dennis: „Wenn man im Wasser schwimmt und nach unten sieht (ca. ab 10-15 Grad), sieht man den verzerrten
+Koerper." Bild: ein flaechiges rotes Dreieck (Arme/Rumpf) ueber den halben Bildschirm und ein blauer Klotz
+(Beine unter Wasser).
+
+- Ursache liegt auf der Hand: `scripts/ego_body.gd` (Z. 8 `EGO_BACK := 0.22`, Z. 41 `shows(pitch)` ab
+  -20 Grad, Z. 54 `state_of` -> `"swim"`), `body_figure.gd` Schwimm-Pose Z. 290–304 (`hips` 1.08,
+  `HIPS = -PI/2`, Arme vorgestreckt): der Koerper liegt waagerecht **um die Kamera herum** (0,22 m hinter
+  dem Auge), die Kamera steht mitten im Modell -> alles wird zu riesigen Dreiecken.
+- Ziel: beim **Schwimmen** ist kein verzerrter eigener Koerper zu sehen. Empfohlen und minimal: **EgoBody
+  beim Schwimmen ausblenden** (wie die Haende seit T471: `update_water`/`swimming` -> `visible = false`,
+  kein Pixel), auf festem Boden unveraendert wie T464 (Brust, Beine, Fuesse beim Blick nach unten).
+  Wer eine saubere Schwimm-Pose bauen will, muss sie aus der Kamera heraushalten (Kopf/Rumpf nicht vor der
+  Kamera) — sonst lieber ausblenden.
+- **Abnahme** (`tools/ego_hands_check.gd` erweitern, Bildprobe im Wasser):
+  Schwimmen, Blick nach unten **-10, -15, -30, -60 Grad**: **0 Pixel** des Ego-Koerpers im Bild
+  (Vergleich ohne EgoBody bzw. Farbzaehlung Rumpffarbe im unteren Bildbereich), HUD unveraendert;
+  an Land Blick -30 Grad: Koerper weiter sichtbar (T464-Zeilen bleiben gruen); `ego_hands_check` bei
+  1280x720 gruen. **Gegenprobe:** Stand 3014 zeigt beim Schwimmen deutlich EgoBody-Pixel (> 5 % des Bildes).
+- Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.

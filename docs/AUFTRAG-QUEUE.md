@@ -19,15 +19,18 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 ## Offen (in dieser Reihenfolge)
 
+
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
-| 2 | T366 | Klettern über 45° | aus dem Plan |
-| 3 | T368 | Nachtlager am Feuer | aus dem Plan |
-| 4 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
-| 5 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **freigegeben** (Dennis 19.12.) |
-| 6 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
-| 7 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **freigegeben** (Dennis 19.12.) |
+| 1 | T478 | **Bogenhand (links) umdrehen: Handruecken links, Finger rechts** (Fehlerbild Dennis 19.12.) | Fehlerbild Dennis 19.12. |
+| 2 | T479 | **Beim Schwimmen Blick nach unten: verzerrter Koerper aus dem Bild** (EgoBody beim Schwimmen ausblenden) | Fehlerbild Dennis 19.12. |
+| 3 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
+| 4 | T366 | Klettern über 45° | aus dem Plan |
+| 5 | T368 | Nachtlager am Feuer | aus dem Plan |
+| 6 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
+| 7 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **freigegeben** (Dennis 19.12.) |
+| 8 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
+| 9 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **freigegeben** (Dennis 19.12.) |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
