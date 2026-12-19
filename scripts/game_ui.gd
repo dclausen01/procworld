@@ -75,6 +75,7 @@ var _hive_label: Label   ## T65: Bienen-Status, nur in Reichweite eines Korbs
 var _hotbar: HBoxContainer
 var _slot_buttons: Array[Button] = []
 var _backdrop: ColorRect
+var _hotbar_wrap: Control
 var _panel: PanelContainer
 var _panel_wrap: MarginContainer
 var _scroll: ScrollContainer
@@ -207,6 +208,9 @@ func setup(inv: Inventory, b: Builder, p: PlayerController, g: Gathering = null)
 	_hive_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
 	_hive_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hive_label.offset_bottom = -150.0
+	# T473: Menue ueber die ganze Anzeige (Herzen, Tasten- und Handzeile lagen als Text auf dem Menue), nur die Hotbar bleibt darueber
+	for c: Control in [_backdrop, _panel_wrap, _hotbar_wrap]:
+		move_child(c, -1)
 	_refresh(true)
 
 ## Unter einer CanvasLayer liefern Anker keine Flaeche (gemessen: Groesse 0); die Wurzel nimmt die Viewport-Groesse selbst.
@@ -277,6 +281,7 @@ func _build_resource_bar() -> void:
 
 func _build_hotbar() -> void:
 	var wrap := VBoxContainer.new()
+	_hotbar_wrap = wrap
 	wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(wrap)
@@ -328,7 +333,7 @@ func _fit_panel() -> void:
 
 func _build_panel() -> void:
 	_backdrop = ColorRect.new()
-	_backdrop.color = Color(0, 0, 0, 0.5)
+	_backdrop.color = Color(0.05, 0.06, 0.08, 1.0)   # T473: eigener Hintergrund, nichts scheint durch
 	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.visible = false
