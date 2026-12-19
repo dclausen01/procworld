@@ -3350,6 +3350,7 @@ static func _lake_meshes(field: HeightField) -> Node3D:
 		arrays[Mesh.ARRAY_VERTEX] = surf["verts"]
 		arrays[Mesh.ARRAY_NORMAL] = surf["norms"]
 		arrays[Mesh.ARRAY_INDEX] = surf["idxs"]
+		TerrainChunks.clean_surface(arrays, "See %d" % k)   # T475
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var mi := MeshInstance3D.new()

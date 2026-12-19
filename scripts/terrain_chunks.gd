@@ -35,6 +35,10 @@ var built_ms_max := 0.0             ## laengste Bauzeit einer Aktualisierung (Pr
 var tiles_built := 0
 var lod_switches := 0
 var _edge_err := {}                  ## Stufe -> groesster Sehnenfehler an Kachelkanten (m)
+## T475: Heilung direkt nach dem Erzeugen - eine kaputte Kachel darf das Bild nicht zerreissen. Zaehler fuer Pruefungen; jede Heilung steht als
+## GELAENDE-WARN im Log. Gitterpunkte muessen den Hoehendaten entsprechen (nicht den Vertex-Kopien, die koennten selbst kaputt sein).
+var healed := {"vertices": 0, "normals": 0}
+const HEAL_EPS := 0.01               ## Abweichung Gitterpunkt - Hoehendaten (m), ab der er ersetzt wird
 var _acc := 0.0
 var _verts := PackedVector3Array()
 var _norms := PackedVector3Array()
@@ -243,6 +247,19 @@ func _build_tile(i0: int, j0: int, i1: int, j1: int, step: int) -> ArrayMesh:
 			cols.append(_cols[g])
 			uvs.append(_uvs[g])
 			uv2s.append(_uv2s[g])
+	var before: Array[int] = [healed["vertices"], healed["normals"]]
+	for b in nz:
+		var wz := (zs[b] - n * 0.5) * field.cell
+		for a in nx:
+			var v := b * nx + a
+			var p := verts[v]
+			var len := norms[v].length_squared()
+			var c := cols[v]
+			# schneller Pfad: passt der Punkt zu den Daten, ist nichts zu tun (jeder Vergleich mit NaN ist falsch)
+			if absf(p.z - wz) <= HEAL_EPS and absf(p.x - (xs[a] - n * 0.5) * field.cell) <= HEAL_EPS and len > 0.25 and len < 4.0 \
+					and is_finite(p.y + c.r + c.g + c.b + uvs[v].x + uvs[v].y + uv2s[v].x) and (lazy or absf(p.y - field.heights[zs[b] * n + xs[a]]) <= HEAL_EPS):
+				continue
+			_heal_vertex(v, xs[a], zs[b], verts, norms, cols, uvs, uv2s)
 	var fine: Array[Vector2i] = []   # T380: Zellen an einem Fluss (nur in der nahen Stufe)
 	for b in nz - 1:
 		for a in nx - 1:
@@ -283,6 +300,9 @@ func _build_tile(i0: int, j0: int, i1: int, j1: int, step: int) -> ArrayMesh:
 			idxs.append_array([t0, t1, b0, t1, b1, b0, t0, b0, t1, t1, b0, b1])
 	for c: Vector2i in fine:
 		_fine_cell(c.y * nx + c.x, nx, xs[c.x], zs[c.y], verts, norms, cols, uvs, uv2s, idxs)
+	if healed["vertices"] != before[0] or healed["normals"] != before[1]:
+		print("GELAENDE-WARN Kachel %d,%d Stufe %d: %d Vertices geheilt, %d Normalen" % [i0 / CHUNK_CELLS, j0 / CHUNK_CELLS, LOD_STEPS.find(step),
+			healed["vertices"] - before[0], healed["normals"] - before[1]])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -294,6 +314,81 @@ func _build_tile(i0: int, j0: int, i1: int, j1: int, step: int) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+# ---------------------------------------------------------------- T475: Pruefen und heilen
+
+## Hoehe eines Gitterpunkts aus den Daten; ist sie selbst nicht endlich, der Mittelwert der endlichen Nachbarn.
+func _data_height(i: int, j: int) -> float:
+	var n := field.config.resolution
+	var h := field.grid_height(i, j) if lazy else field.heights[clampi(j, 0, n - 1) * n + clampi(i, 0, n - 1)]
+	if is_finite(h):
+		return h
+	var sum := 0.0
+	var cnt := 0
+	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var a := clampi(i + d.x, 0, n - 1)
+		var b := clampi(j + d.y, 0, n - 1)
+		var v := field.grid_height(a, b) if lazy else field.heights[b * n + a]
+		if is_finite(v):
+			sum += v
+			cnt += 1
+	return sum / cnt if cnt > 0 else field.water_level
+
+func _heal_vertex(v: int, i: int, j: int, verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, uvs: PackedVector2Array, uv2s: PackedVector2Array) -> void:
+	var n := field.config.resolution
+	var want := Vector3((i - n * 0.5) * field.cell, _data_height(i, j), (j - n * 0.5) * field.cell)
+	var p := verts[v]
+	if not (p.is_finite() and absf(p.x - want.x) <= HEAL_EPS and absf(p.y - want.y) <= HEAL_EPS and absf(p.z - want.z) <= HEAL_EPS):
+		verts[v] = want
+		healed["vertices"] += 1
+	var nr := norms[v]
+	if not (nr.is_finite() and nr.length_squared() > 0.25):
+		var near := norms[v - 1] if v > 0 else Vector3.UP
+		norms[v] = near if near.is_finite() and near.length_squared() > 0.25 else Vector3.UP
+		healed["normals"] += 1
+	if not (is_finite(cols[v].r) and is_finite(cols[v].g) and is_finite(cols[v].b)):
+		cols[v] = Color(0.45, 0.45, 0.42)
+		healed["vertices"] += 1
+	if not uvs[v].is_finite() or not uv2s[v].is_finite():
+		uvs[v] = Vector2.ZERO
+		uv2s[v] = Vector2(want.y - field.water_level, 0.0)
+		healed["vertices"] += 1
+
+## Wasserflaechen (Seen, Fluesse, Becken): nicht endliche Vertices ersetzen, Dreiecke mit ihnen oder mit ungueltigem Index weglassen. Aendert `arrays`.
+static func clean_surface(arrays: Array, label: String) -> void:
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var idxs: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var bad := {}
+	var fill := Vector3.ZERO
+	for v in verts.size():
+		if not verts[v].is_finite():
+			bad[v] = true
+			verts[v] = fill
+		else:
+			fill = verts[v]
+		if v < norms.size() and not (norms[v].is_finite() and norms[v].length_squared() > 0.25):
+			norms[v] = Vector3.UP
+	var lo := 0
+	var hi := -1
+	for i in idxs:
+		lo = mini(lo, i)
+		hi = maxi(hi, i)
+	if bad.is_empty() and lo >= 0 and hi < verts.size() and idxs.size() % 3 == 0:
+		arrays[Mesh.ARRAY_NORMAL] = norms
+		return
+	var out := PackedInt32Array()
+	for k in range(0, idxs.size() - idxs.size() % 3, 3):
+		var ok := true
+		for o in 3:
+			var i := idxs[k + o]
+			ok = ok and i >= 0 and i < verts.size() and not bad.has(i)
+		if ok:
+			out.append_array([idxs[k], idxs[k + 1], idxs[k + 2]])
+	print("GELAENDE-WARN %s: %d Vertices nicht endlich, %d Dreiecke verworfen" % [label, bad.size(), (idxs.size() - out.size()) / 3])
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_INDEX] = out
 
 ## T380: eine Zelle an der Rinne in SUB x SUB Felder teilen, Hoehen aus height_at (mit Rinne). Am Rand zu einer ungeteilten Zelle liegt die
 ## Hoehe linear zwischen den Gitterpunkten (die Rinne reicht nie bis dorthin): keine Spalte. Farbe und UV aus den vier Ecken gemischt,
@@ -307,9 +402,22 @@ func _fine_cell(p: int, nx: int, i: int, j: int, verts: PackedVector3Array, norm
 	var w := sub + 3   # Hoehen mit einem Rand ringsum (Normalen)
 	var hs := PackedFloat32Array()
 	hs.resize(w * w)
+	# T475: Rinne und Becken senken ab (Fluss hoechstens bis knapp unter den Meeresspiegel) und heben hoechstens eine Gitterzelle ueber den Grund
+	var lo := field.water_level
+	for c: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i, j + 1), Vector2i(i + 1, j + 1)]:
+		lo = minf(lo, _data_height(c.x, c.y))
+	lo -= field.cell
 	for b in w:
 		for a in w:
-			hs[b * w + a] = field.height_at(x0 + (a - 1) * d, z0 + (b - 1) * d)
+			var hv := field.height_at(x0 + (a - 1) * d, z0 + (b - 1) * d)
+			if a >= 1 and a <= sub + 1 and b >= 1 and b <= sub + 1:
+				var hi := field.base_height_at(x0 + (a - 1) * d, z0 + (b - 1) * d) + Rivers.POOL_RAISE_CELLS * field.cell + HEAL_EPS
+				if not is_finite(hv) or hv < lo or hv > hi:
+					healed["vertices"] += 1
+					hv = clampf(hv, lo, hi) if is_finite(hv) else lo
+			elif not is_finite(hv):
+				hv = lo
+			hs[b * w + a] = hv
 	var base := verts.size()
 	for b in sub + 1:
 		for a in sub + 1:
