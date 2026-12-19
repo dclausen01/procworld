@@ -10,6 +10,11 @@ extends RefCounted
 
 const MIN_H := 120.0
 static var min_h := MIN_H   ## Pruefungen: Gegenprobe (Eingaenge auch unter 120 m)
+## T472: die eine zusaetzliche Hoehle der Heimatinsel hat eigene Schwellen: Fels ab 60 m, Wand ab 35 Grad.
+const HOME_MIN_H := 60.0
+const HOME_WALL_K := 0.7      ## Anstieg je Meter vor dem Eingang (tan 35 Grad; sonst 0,9)
+const HOME_MIN_D := 40.0      ## nicht auf dem Startplatz selbst
+static var wall_k := 0.9
 const KM2 := 6.0
 const APPROACH := 2.0        ## Vorbau vor der Felswand (m)
 const SCAN := 10.0           ## Raster der Suche (m)
@@ -39,7 +44,7 @@ static func _slope(f: HeightField, x: float, z: float) -> float:
 	return Vector2((f.height_at(x + 1.0, z) - f.height_at(x - 1.0, z)) * 0.5, (f.height_at(x, z + 1.0) - f.height_at(x, z - 1.0)) * 0.5).length()
 
 ## Eine Insel: alle Hoehlen. Leer fuer Lazy-Welten (grosse Archipele) und alte Welten ohne Fluesse (config.rivers == 0 ist hier ohne Belang).
-static func derive(f: HeightField) -> Array[Dictionary]:
+static func derive(f: HeightField, home := false) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if f == null or f.lazy:
 		return out
@@ -77,6 +82,59 @@ static func derive(f: HeightField) -> Array[Dictionary]:
 		var cave := _build(f, c, seed_v, out.size())
 		if not cave.is_empty():
 			out.append(cave)
+	if home:   # T472: erst NACH den Fels-Hoehlen - deren Plaetze, Kennungen und Adern bleiben bitgleich
+		var h := _home_cave(f, seed_v, out)
+		if not h.is_empty():
+			out.append(h)
+	return out
+
+## T472: Rasterzellen (SCAN) der Landmasse, auf der der Startpunkt liegt.
+static func home_land(f: HeightField) -> Dictionary:
+	var sp := f.find_spawn()
+	var half := f.config.size_m * 0.5 - SCAN
+	var seen := {Vector2i.ZERO: true}
+	var todo: Array[Vector2i] = [Vector2i.ZERO]
+	while not todo.is_empty():
+		var c: Vector2i = todo.pop_back()
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var q := c + d
+			var p := sp + Vector2(q) * SCAN
+			if seen.has(q) or absf(p.x) > half or absf(p.y) > half or f.height_at(p.x, p.y) <= f.water_level + 0.3:
+				continue
+			seen[q] = true
+			todo.append(q)
+	return seen
+
+## T472: genau eine Hoehle auf der Heimatinsel, so NAH am Start wie moeglich (damit man sie findet). {} wenn keine passt.
+static func _home_cave(f: HeightField, seed_v: int, others: Array[Dictionary]) -> Dictionary:
+	var sp := f.find_spawn()
+	var spots: Array[Dictionary] = []
+	for c: Vector2i in home_land(f):
+		var p := sp + Vector2(c) * SCAN
+		if Vector2(c).length() * SCAN < HOME_MIN_D or f.height_at(p.x, p.y) < HOME_MIN_H:
+			continue
+		var g := Vector2((f.height_at(p.x + 1.0, p.y) - f.height_at(p.x - 1.0, p.y)) * 0.5, (f.height_at(p.x, p.y + 1.0) - f.height_at(p.x, p.y - 1.0)) * 0.5)
+		if g.length() >= HOME_WALL_K:
+			spots.append({"p": p, "up": g.normalized(), "d": Vector2(c).length_squared(), "k": _hash(c.x, c.y, seed_v)})
+	spots.sort_custom(func(a, b): return a["d"] < b["d"] if a["d"] != b["d"] else a["k"] < b["k"])
+	var old_min := min_h
+	min_h = HOME_MIN_H
+	wall_k = HOME_WALL_K
+	var out := {}
+	for s in spots:
+		var cell := _foot(f, s["p"].x, s["p"].y, s["up"], seed_v)
+		if cell.is_empty() or others.any(func(o): return Vector2(o["mouth"].x - cell["x"], o["mouth"].z - cell["z"]).length() < SPACING):
+			continue
+		out = _build(f, cell, seed_v, others.size())
+		if not out.is_empty():
+			var m: Vector3 = out["mouth"]   # _build verschiebt den Eingang noch: erst jetzt steht fest, ob er trocken liegt
+			if m.y - maxf(f.water_surface_at(m.x, m.z), f.water_level) < 1.0:
+				out = {}
+				continue
+			out["home"] = true
+			break
+	min_h = old_min
+	wall_k = 0.9
 	return out
 
 ## Von einem Wandpunkt (x, z) mit Steigrichtung `up` zurueck zum Fuss der Wand: erster ebener Punkt (Neigung <= FLAT_MAX) innerhalb 16 m; dort ein
@@ -92,7 +150,7 @@ static func _foot(f: HeightField, x: float, z: float, up: Vector2, seed_v: int) 
 			if f.height_at(px, pz) - maxf(f.water_surface_at(px, pz), f.water_level) < 1.0:
 				return _no("wasser")
 			var y := f.height_at(px, pz)
-			if f.height_at(px + up.x * WALL_RISE, pz + up.y * WALL_RISE) - y < WALL_RISE * 0.9 or f.height_at(px + up.x * 3.5, pz + up.y * 3.5) - y < 1.5:
+			if f.height_at(px + up.x * WALL_RISE, pz + up.y * WALL_RISE) - y < WALL_RISE * wall_k or f.height_at(px + up.x * 3.5, pz + up.y * 3.5) - y < 1.5:
 				return _no("keine_wand")
 			if f.height_at(px - up.x * 3.0, pz - up.y * 3.0) > y + 1.0:
 				return _no("vorplatz")
