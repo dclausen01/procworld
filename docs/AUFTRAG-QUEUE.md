@@ -21,26 +21,24 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1 | T467 | **Hand durchsichtig am Handteller neben dem Stiel** (Dennis 18.12.) | Optik - zuerst! |
-| 2 | T468 | **Tutorial 'Erste Schritte' reihenfolge-frei** (jeder Schritt zaehlt sofort) | Idee Dennis 18.12. |
-| 3 | T473 | **Rezeptmenue/Widescreen**: Minimap aus, Hub-Zeile nicht ueber dem Menue | Till 18.12. |
-| 4 | T475 | **Gelaende-Stacheln** an Gipfeln (Glitches) finden und beheben | Till 18.12. |
-| 5 | T476 | Fix gemergt (`8edbda3`, Strahl nach oben 468→2 ms, `Recipes.find`-Index); **kein Neubau** - offen nur die Sichtprobe mit 3 Spielern | Dennis/Till 18.12. |
-| 6 | T474 | Konsole: Window-Signal-Fehlerflut unter Linux | Till 18.12. |
-| 7 | T477 | **PvP-Modus** optional, Schalter in den Einstellungen (Standard aus, nur wenn beide zustimmen) | Wunsch Dennis 18.12. |
-| 8 | T472 | **Hoehle auf der Heimatinsel** (jede Welt, Fels ab 60 m / 35 Grad) - Grundlage fuer T470 | Wunsch Dennis 18.12. |
-| 9 | T471 | **Hand beim Schwimmen weg, beim Gehen leichter Bob** | Idee Dennis 18.12. |
-| 10 | T470 | **Minispiel 'Dungeon des Grauens'** in einer Hoehle der Heimat: leuchtender Stein, Rueckfrage, oeffnet die HTML im Browser | Idee Dennis 18.12., Variante A |
-| 11 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
-| 12 | T366 | Klettern über 45° | aus dem Plan |
-| 13 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
-| 14 | T368 | Nachtlager am Feuer | aus dem Plan |
-| 15 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
-| 16 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
-| 17 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
-| 18 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **spaeter erst** (Dennis 18.12.) |
+| 1 | T475 | **Gelaende-Stacheln** an Gipfeln (Glitches) finden und beheben | Till 18.12. |
+| 2 | T474 | Konsole: Window-Signal-Fehlerflut unter Linux | Till 18.12. |
+| 3 | T477 | **PvP-Modus** optional, Schalter in den Einstellungen (Standard aus, nur wenn beide zustimmen) | Wunsch Dennis 18.12. |
+| 4 | T472 | **Hoehle auf der Heimatinsel** (jede Welt, Fels ab 60 m / 35 Grad) - Grundlage fuer T470 | Wunsch Dennis 18.12. |
+| 5 | T471 | **Hand beim Schwimmen weg, beim Gehen leichter Bob** | Idee Dennis 18.12. |
+| 6 | T470 | **Minispiel 'Dungeon des Grauens'** in einer Hoehle der Heimat: leuchtender Stein, Rueckfrage, oeffnet die HTML im Browser | Idee Dennis 18.12., Variante A |
+| 7 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
+| 8 | T366 | Klettern über 45° | aus dem Plan |
+| 9 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
+| 10 | T368 | Nachtlager am Feuer | aus dem Plan |
+| 11 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
+| 12 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
+| 13 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
+| 14 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **spaeter erst** (Dennis 18.12.) |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
 T414, T447, T430, T449, T451, T452, T448, T453, T454, T426, T462, T457, T460, T459, T455, T427,
 T461, T428, T320, T463, T464, T458, T330, T331, T332, T333, T334, T465, T239, T241, T335, T466, T325, T321, T322
+
+T467 Hand undurchsichtig, T468 Tutorial reihenfolge-frei, T473 Rezeptmenue/Widescreen (19.12.), T476 Hub-Stottern draussen (Strahl nach oben; Sichtprobe mit 3 Spielern noch offen, kein Neubau)

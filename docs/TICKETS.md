@@ -30523,3 +30523,5 @@ Einstellungen anschalten**"
 
 **Tabus:** Kreaturen/Ponys/Tiere nicht veraendern; kein Item-Verlust, kein Griefing ohne
 Einwilligung; Schaden nicht im Client entscheiden.
+
+**Abgenommen 19.12.2026 (T473):** `recipe_layout_check.sh` RECIPE-LAYOUT OK (1280x720, 1920x1080, 2560x1080; Menue ohne Minikarte/Hub-Zeile, Hotbar bleibt, Minikarte danach bei x 1532); `panel_layout_check`, `recipe_visibility_check`, `compass_map_check`, `minimap_toggle_check`, `hud_toggle_check`, `hud_specials_check` rc=0; `test.sh` TESTS OK. `tab_layout_check` war vorbestehend rot.
