@@ -21,20 +21,19 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1 | T475 | **Gelaende-Stacheln** an Gipfeln (Glitches) finden und beheben | Till 18.12. |
-| 2 | T474 | Konsole: Window-Signal-Fehlerflut unter Linux | Till 18.12. |
-| 3 | T477 | **PvP-Modus** optional, Schalter in den Einstellungen (Standard aus, nur wenn beide zustimmen) | Wunsch Dennis 18.12. |
-| 4 | T472 | **Hoehle auf der Heimatinsel** (jede Welt, Fels ab 60 m / 35 Grad) - Grundlage fuer T470 | Wunsch Dennis 18.12. |
-| 5 | T471 | **Hand beim Schwimmen weg, beim Gehen leichter Bob** | Idee Dennis 18.12. |
-| 6 | T470 | **Minispiel 'Dungeon des Grauens'** in einer Hoehle der Heimat: leuchtender Stein, Rueckfrage, oeffnet die HTML im Browser | Idee Dennis 18.12., Variante A |
-| 7 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
-| 8 | T366 | Klettern über 45° | aus dem Plan |
-| 9 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
-| 10 | T368 | Nachtlager am Feuer | aus dem Plan |
-| 11 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
-| 12 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
-| 13 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
-| 14 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **spaeter erst** (Dennis 18.12.) |
+| 1 | T475 | **Gelaende-Zeichnung allgemein robuster** (NaN/Ausreisser/Degenerate/Spieß-Dreiecke in `terrain_chunks.gd` abfangen, `terrain_spike_check`) - keine Till-Daten noetig | Dennis 19.12. |
+| 2 | T477 | **PvP-Modus** optional, Schalter in den Einstellungen (Standard aus, nur wenn beide zustimmen) | Wunsch Dennis 18.12. |
+| 3 | T472 | **Hoehle auf der Heimatinsel** (jede Welt, Fels ab 60 m / 35 Grad) - Grundlage fuer T470 | Wunsch Dennis 18.12. |
+| 4 | T471 | **Hand beim Schwimmen weg, beim Gehen leichter Bob** | Idee Dennis 18.12. |
+| 5 | T470 | **Minispiel 'Dungeon des Grauens'** in einer Hoehle der Heimat: leuchtender Stein, Rueckfrage, oeffnet die HTML im Browser | Idee Dennis 18.12., Variante A |
+| 6 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
+| 7 | T366 | Klettern über 45° | aus dem Plan |
+| 8 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
+| 9 | T368 | Nachtlager am Feuer | aus dem Plan |
+| 10 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
+| 11 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
+| 12 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
+| 13 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **spaeter erst** (Dennis 18.12.) |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 

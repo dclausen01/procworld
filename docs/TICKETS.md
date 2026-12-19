@@ -30357,6 +30357,8 @@ Menue; Menue schliessen -> Minimap wieder sichtbar an der richtigen Stelle. Gege
 
 ## T474 — Fehlerflut in der Konsole unter Linux: Window-Signale (18.12.2026)
 
+**Zurueckgezogen 19.12.2026 (Dennis):** nicht reproduzierbar, ignorieren - kein Auftrag.
+
 Till (Build 3011, Linux, Godot 4.7.2.stable, Vulkan, NVIDIA GTX 1080, Screenshot 2): beim Start
 wiederholt sich in der Konsole:
 ```
@@ -30487,6 +30489,25 @@ TESTS OK. **Offen:** Sichtprobe mit 3 Spielern (Bildzeit/Zahlen im echten Spiel)
 <= 22 ms, kein Hitch > 100 ms; im echten Spiel (3 Spieler) liefert die STAT-Zeile p95-Bildzeit und
 - Netz-Roundtrip; Vorher/Nachher im Ticket. Gegenprobe: am Stand 3011 mindestens eine Ursache
 nachweisbar (rot).
+
+**Nachtrag 19.12.2026 (Dennis):** „**Bei den Grafikglitches koenntest du schauen, ob wir generell die
+Zeichnung der Polygone robuster machen koennen.**" Tills Screenshot-Daten (Seed/Position) gibt es
+nicht mehr - kein Einzelfall-Reproduzieren mehr, sondern **die Gelaende-Zeichnung allgemein
+robust** machen (`scripts/terrain_chunks.gd`: `_build_tile`, `_samples`, `_fine_cell`,
+`rebuild_cells`, `skirt_depth`, LOD 0/1/2-Naehte, Wasserflaeche). Soll:
+- **Jeder Vertex endlich** (kein NaN/INF), Hoehe innerhalb der Nachbar-Stichproben (nie ein
+  Ausreisser ueber +-1 Gitterzelle Hoehe), Indizes im gueltigen Bereich, Dreiecke mit
+  Flaechennormale (nie 0-Laenge -> Nachbarnormale), kein Dreieck lang wie ein Spieß.
+- **Schutz beim Bau:** eine legale Pruefung/Heilung direkt nach dem Erzeugen der Arrays
+  (klammern, Degenerate ueberspringen, Normalen neu, Warnung mit Kachel/LOD ins Log) - eine
+  kaputte Kachel darf das Bild nicht mehr zerreissen, sichtbar im Log als `GELAENDE-WARN`.
+- **Pruefung** (`tools/terrain_spike_check.gd`, neu): 8 Seeds (klein + archipel) x LOD 0/1/2 +
+  Nahtstuecke + `rebuild_cells` (Graben/Damm setzen und wieder weg): **0** Vertices nicht endlich,
+  **0** Hoehenausreisser, **0** Dreiecke mit Kante > 2 Gitterweiten (waagerecht) oder Steigung
+  > Gelaende-Maximum; Renderprobe Gipfel aus der Naehe: 0 hochgezogene Pixel. Gegenprobe am Stand
+  3012: mindestens 1 Verstoss in irgendeinem Seed (sonst Nachweis im Ticket, dass die Regel gegriffen
+  haette, z. B. durch Einschleusen eines Ausreissers -> Pruefung wird rot).
+- Bildzeit <= +1 %, Aussehen unveraendert (`img_checks` gruen).
 
 ## T477 — Optionaler PvP-Modus (18.12.2026)
 
