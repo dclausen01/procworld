@@ -572,7 +572,7 @@ static func hand_mesh(pose: StringName = &"empty") -> ArrayMesh:
 		var lengths := [0.029, 0.037, 0.039, 0.033]
 		for k in 4:
 			var off := float(k) - 1.5
-			finger.call(f * 0.032 - s * off * 0.0154, (f - s * off * 0.085).normalized(), [lengths[k], lengths[k] * 0.75, lengths[k] * 0.55] if k > 0 else [lengths[k], lengths[k] * 0.9], 0.0076, 1.05)
+			finger.call(f * 0.032 - s * off * 0.0154, (f - s * off * 0.05).normalized(), [lengths[k], lengths[k] * 0.75, lengths[k] * 0.55] if k > 0 else [lengths[k], lengths[k] * 0.9], 0.0086, 1.05)   # T467: etwas breiter, weniger gespreizt
 		finger.call(-f * 0.012 - s * 0.032, (f * 0.75 - s * 0.45 - n * 0.35).normalized(), [0.034, 0.026], 0.0135, 0.65)
 	else:
 		var r: float = spec["r"]
@@ -591,41 +591,49 @@ static func hand_mesh(pose: StringName = &"empty") -> ArrayMesh:
 		var off: Array = spec["off"]
 		var top: float = float(off[0]) + 0.011
 		var low: float = float(off[3]) - 0.009
-		var knuckle: Array = slab.call(118.0, top, low, r / cos(deg_to_rad(40.0)), r + 0.034)
+		var knuckle: Array = slab.call(118.0, top, low, r * 0.8, r + 0.034)   # T467: Innenkante im Stiel, kein Ringspalt am Fingeransatz
 		var heel: Array = slab.call(46.0, top - 0.008, low + 0.008, r / cos(deg_to_rad(40.0)), r + 0.038)
 		tube.call(knuckle, heel, [side_c, inner, side_c, back])
+		# T467: Handballen bis an den Stiel (Innenkante steckt im Holz) - sonst sieht man zwischen Handteller und Stiel hindurch
+		var web: Array = slab.call(16.0, top - 0.012, low + 0.012, r * 0.5, r + 0.006)
+		tube.call(heel, web, [side_c, inner, side_c, back])
+		for cap: Array in [web, knuckle]:   # offene Roehrenenden schliessen
+			var mid: Vector3 = (heel[0] + heel[1] + heel[2] + heel[3]) * 0.25
+			tri.call(cap[0], cap[1], cap[2], mid, side_c)
+			tri.call(cap[0], cap[2], cap[3], mid, side_c)
 		palm_end = heel
 		wrist = (around.call(float(spec.get("wrist_deg", 52.0))) as Vector3) * (r + 0.020) + arm * 0.042 + a * (float(off[1]) - 0.020)
 		# Finger: Dreikant (Grat aussen), Glieder als Sehnen um den Stiel, Innenseite liegt an; 120 -> 318 Grad (Kuppe wieder auf der Augenseite)
 		var w := 0.0100
 		for k in 4:
-			var segs := 3 if k < 3 else 2
+			var segs := 3
 			var from := 118.0
-			var to := 338.0 if k < 3 else 305.0
+			var to := 338.0
 			var step := (to - from) / float(segs)
-			var rc := (r + 0.7 * w) / cos(deg_to_rad(step * 0.5))
+			var rc := r + 0.011   # T467: Finger eng am Stiel (die Sehnen tauchen ins Holz), sonst sieht man zwischen Finger und Stiel hindurch
 			var h := a * float(off[k])
-			var cross := func(deg: float, wk: float) -> Array:
+			# T467: am Ballen stossen die Finger aneinander (Hoehe hk fast = Fingerabstand, sonst Durchsicht); ab dem zweiten Gelenk schlank und getrennt (T465)
+			var cross := func(deg: float, wk: float, hk: float, rad: float = rc) -> Array:
 				var d: Vector3 = around.call(deg)
-				var c := h + d * rc
-				return [c + d * wk * 0.55, c + a * wk - d * wk * 0.7, c - a * wk - d * wk * 0.7]
-			var prev: Array = cross.call(from, w)
+				var c := h + d * rad
+				return [c + d * wk * 0.55, c + a * hk - d * wk * 0.7, c - a * hk - d * wk * 0.7]
+			var prev: Array = cross.call(from, w, 0.0146, r)   # T467: Wurzel im Stiel, sonst Spalt zwischen Ballen, Stiel und Finger
 			var tone := back if k % 2 == 0 else side_c
 			for seg in segs:
-				var cur: Array = cross.call(from + step * (seg + 1), w * (1.0 - 0.15 * (seg + 1)))
+				var cur: Array = cross.call(from + step * (seg + 1), w * (1.0 - 0.15 * (seg + 1)), 0.0142 if seg == 0 else w * (1.0 - 0.15 * (seg + 1)))
 				tube.call(prev, cur, [tone, inner, tone])
 				prev = cur
 			tri.call(prev[0], prev[1], prev[2], h + (around.call(to - 30.0) as Vector3) * rc, side_c)
 		# Daumen: vom Ballen vorn quer ueber den Stiel auf die Gegenseite, ueber dem Zeigefinger
 		var tw := 0.0138
 		var trc := (r + 0.7 * tw) / cos(deg_to_rad(34.0))
-		var tcross := func(deg: float, h: float, wk: float) -> Array:
+		var tcross := func(deg: float, h: float, wk: float, rad: float = trc) -> Array:
 			var d: Vector3 = around.call(deg)
-			var c := a * h + d * trc
+			var c := a * h + d * rad
 			return [c + d * wk * 0.6, c + a * wk - d * wk * 0.7, c - a * wk - d * wk * 0.7]
 		var t0: Array = tcross.call(68.0, top + 0.006, tw)
 		var t1: Array = tcross.call(8.0, top - 0.002, tw * 0.92)
-		var t2: Array = tcross.call(-56.0, top - 0.020, tw * 0.78)
+		var t2: Array = tcross.call(-56.0, top - 0.020, tw * 0.78, r + 0.008)   # T467: die Kuppe liegt am Stiel an (sonst Spalt Daumen/Stiel/Zeigefinger)
 		tube.call(t0, t1, [back, inner, back])
 		tube.call(t1, t2, [back, inner, back])
 		tri.call(t2[0], t2[1], t2[2], a * top, side_c)

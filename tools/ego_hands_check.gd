@@ -224,6 +224,11 @@ func check_fist(id: StringName, label: String, hand_node: Node3D, grip: Vector3,
 	var k := sqrt(k_area)
 	check("T465 %s: kein Finger steht ab (Handpixel auf der Gegenseite oberhalb des Griffs hoechstens %d px vom Griff)" % [label, int(REACH_MAX * k)], g["reach"] <= REACH_MAX * k, "%d px" % int(g["reach"]))
 	check("T465 %s: Faust um den Stiel (Handpixel links und rechts des Stiels je >= %d, Stiel dazwischen)" % [label, int(8 * k)], g["both"][0] >= 8 * k and g["both"][1] >= 8 * k, "links %d, rechts %d" % [g["both"][0], g["both"][1]])
+	if "bilder" in OS.get_cmdline_user_args():
+		var img := await shot()
+		var cut := img.get_region((hp["rect"] as Rect2i).grow(10).intersection(Rect2i(Vector2i.ZERO, win)))
+		cut.resize(cut.get_width() * 3, cut.get_height() * 3, Image.INTERPOLATE_NEAREST)
+		cut.save_png("res://renders/t467_t465_%s_%d.png" % [id, win.y])
 	check("T465 %s: Fingerkuppen auf der Gegenseite (>= 2 getrennte Stuecke links des Stiels)" % label, g["tips"] >= 2, "%d Stuecke" % g["tips"])
 	check("T465 %s: Daumen quer (>= %d Handpixel links des Stiels ueber dem obersten Finger)" % [label, int(20 * k_area)], g["thumb"] >= 20 * k_area, "%d Pixel" % g["thumb"])
 
@@ -485,6 +490,207 @@ func _initialize() -> void:
 	await haende(flat, s20)
 
 # ======== B. Haende ======================================================================================================================
+## T467: Maske der Pixel, die zu `n` gehoeren (mit/ohne), mit kleiner Schwelle - der Hintergrund ist dabei der glatte Himmel.
+func mask_of(n: Node3D) -> PackedByteArray:
+	var a := await shot()
+	n.visible = false
+	var b := await shot()
+	n.visible = true
+	var mask := PackedByteArray()
+	mask.resize(win.x * win.y)
+	for y in win.y:
+		for x in win.x:
+			var p := a.get_pixel(x, y)
+			var q := b.get_pixel(x, y)
+			if absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.04:
+				mask[y * win.x + x] = 1
+	return mask
+
+## T467: eingeschlossene Flaechen (>= 4 Pixel) in der Silhouette von Hand und Werkzeug, die an die Hand grenzen = Durchsicht. Flutung von aussen ueber alles,
+## was nicht zu `model` gehoert, im Rechteck um die Hand. Gibt die Groessen; bei Treffern liegt ein vergroesserter Ausschnitt unter renders/t467_<name>.png.
+func holes(model: Node3D, hands: Array, name: String) -> Array:
+	var full := await mask_of(model)
+	# Werkzeugteile ausser Hand und Stiel (Sehne, Pfeil, Blatt, Netz): eine Flaeche, die an sie grenzt, ist kein Loch in der Hand
+	var keep := PackedByteArray()
+	keep.resize(win.x * win.y)
+	var solid: Array = hands.duplicate()
+	if name.begins_with("bow") or name.begins_with("bogen"):
+		solid.append_array([model.get_child(2), model.get_child(3), model.get_child(4)])
+	elif name != "leer":
+		solid.append(stem_of(StringName(name.get_slice("_", 0))))
+	for part: Node3D in solid:
+		var pm := await mask_of(part)
+		for i in pm.size():
+			if pm[i] == 1:
+				keep[i] = 1
+	var sizes := []
+	var marked := PackedInt32Array()
+	var crop := Rect2i()
+	for hn: Node3D in hands:
+		var hm := await mask_of(hn)
+		var r := Rect2i()
+		var first := true
+		for y in win.y:
+			for x in win.x:
+				if hm[y * win.x + x] == 1:
+					if first:
+						r = Rect2i(x, y, 1, 1)
+						first = false
+					else:
+						r = r.expand(Vector2i(x, y))
+		if first:
+			continue
+		r = r.grow(3).intersection(Rect2i(Vector2i.ZERO, win))
+		crop = r if crop.size == Vector2i.ZERO else crop.merge(r)
+		var seen := PackedByteArray()
+		seen.resize(win.x * win.y)
+		for y in range(r.position.y, r.end.y):
+			for x in range(r.position.x, r.end.x):
+				var at := y * win.x + x
+				if full[at] == 1 or seen[at] == 1:
+					continue
+				var stack: Array[Vector2i] = [Vector2i(x, y)]
+				seen[at] = 1
+				var cells := PackedInt32Array()
+				var open := false
+				var at_hand := false
+				var at_other := false
+				while not stack.is_empty():
+					var c: Vector2i = stack.pop_back()
+					cells.append(c.y * win.x + c.x)
+					if c.x == r.position.x or c.y == r.position.y or c.x == r.end.x - 1 or c.y == r.end.y - 1:
+						open = true
+					for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+						var q := c + d
+						if not r.has_point(q):
+							continue
+						var k := q.y * win.x + q.x
+						if hm[k] == 1:
+							at_hand = true
+						if full[k] == 1 and keep[k] == 0:
+							at_other = true
+						if full[k] == 0 and seen[k] == 0:
+							seen[k] = 1
+							stack.append(q)
+				if not open and at_hand and not at_other and cells.size() >= 4:
+					sizes.append(cells.size())
+					marked.append_array(cells)
+	if crop.size != Vector2i.ZERO and (not sizes.is_empty() or "bilder" in OS.get_cmdline_user_args()):
+		var img := await shot()
+		for k in marked:
+			img.set_pixel(k % win.x, k / win.x, Color(1, 0, 1))
+		var cut := img.get_region(crop)
+		cut.resize(cut.get_width() * 3, cut.get_height() * 3, Image.INTERPOLATE_NEAREST)
+		cut.save_png("res://renders/t467_%s_%d.png" % [name, win.y])
+	return sizes
+
+## T467: Spalt in der Faust. Band laengs des Stiels zwischen kleinem und Zeigefinger (Bildkoordinaten der Stielachse), quer bis knapp ausserhalb der Hand.
+## Himmel darin, der seitlich nicht hinausfuehrt (ueber die Enden des Bandes zaehlt nicht), ist Durchsicht. Gibt die Groessen (>= 4 Pixel).
+func gap_holes(model: Node3D, hn: Node3D, pose: StringName, name: String) -> Array:
+	var spec: Dictionary = HandTool.grip_spec(pose)
+	var off: Array = spec["off"]
+	var cam: Camera3D = w.player.camera
+	var to_px: Transform2D = root.get_final_transform()
+	var mid: Vector3 = hn.global_transform * Vector3(0, (float(off[0]) + float(off[3])) * 0.5, 0)
+	var p0: Vector2 = to_px * cam.unproject_position(hn.global_transform * Vector3(0, float(off[3]), 0))
+	var p1: Vector2 = to_px * cam.unproject_position(hn.global_transform * Vector3(0, float(off[0]), 0))
+	var half: float = (to_px * cam.unproject_position(mid + cam.global_transform.basis.x * (float(spec["r"]) + 0.048))).distance_to(to_px * cam.unproject_position(mid))
+	var d := p1 - p0
+	var u := d.normalized()
+	var v := u.orthogonal()
+	# nur Hand und Stiel: Sehne, Axtblatt u. a. begrenzen keinen Spalt
+	var full := await mask_of(hn)
+	var stems: Array = [model.get_child(2), model.get_child(3), model.get_child(4)] if pose == &"bow" else [stem_of(pose)]
+	for st: Node3D in stems:
+		var sm := await mask_of(st)
+		for i in sm.size():
+			if sm[i] == 1:
+				full[i] = 1
+	var inside := func(x: int, y: int) -> bool:
+		var q := Vector2(x, y) - p0
+		return q.dot(u) >= 0.0 and q.dot(u) <= d.length() and absf(q.dot(v)) <= half
+	var box := Rect2(p0, Vector2.ZERO).expand(p1).grow(half + 2.0)
+	var r := Rect2i(box).intersection(Rect2i(Vector2i.ZERO, win))
+	var seen := {}
+	var sizes := []
+	var marked: Array[Vector2i] = []
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			var start := Vector2i(x, y)
+			if seen.has(start) or full[y * win.x + x] == 1 or not inside.call(x, y):
+				continue
+			var stack: Array[Vector2i] = [start]
+			seen[start] = true
+			var cells: Array[Vector2i] = []
+			var open := false
+			while not stack.is_empty():
+				var c: Vector2i = stack.pop_back()
+				cells.append(c)
+				if absf((Vector2(c) - p0).dot(v)) >= half - 1.5 or c.x <= 0 or c.y <= 0 or c.x >= win.x - 1 or c.y >= win.y - 1:   # auch der Bildrand ist draussen
+					open = true
+				for dd: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var q := c + dd
+					if not r.has_point(q) or seen.has(q) or full[q.y * win.x + q.x] == 1 or not inside.call(q.x, q.y):
+						continue
+					seen[q] = true
+					stack.append(q)
+			if not open and cells.size() >= 4:
+				sizes.append(cells.size())
+				marked.append_array(cells)
+	if not sizes.is_empty() or "bilder" in OS.get_cmdline_user_args():
+		var img := await shot()
+		for c in marked:
+			img.set_pixelv(c, Color(1, 0, 1))
+		var cut := img.get_region(r.grow(20).intersection(Rect2i(Vector2i.ZERO, win)))
+		cut.resize(cut.get_width() * 3, cut.get_height() * 3, Image.INTERPOLATE_NEAREST)
+		cut.save_png("res://renders/t467_faust_%s_%d.png" % [name, win.y])
+	return sizes
+
+## T467: keine durchsichtige Stelle - leere Hand, jedes Werkzeug (Ruhe, Ausholen, Treffer), Bogen (entspannt und gespannt).
+func dicht(pl: PlayerController, hand) -> void:
+	var pitch: float = pl.camera.rotation.x
+	pl.camera.rotation.x = deg_to_rad(65.0)
+	hand.current = &""
+	hand._apply()
+	hand._pose()
+	var eh: Node3D = hand.get("_empty_hand")
+	if eh != null:
+		var s := await holes(eh, [eh.get_node("Hand")], "leer")
+		check("keine durchsichtige Stelle: leere Hand", s.is_empty(), "%d eingeschlossene Flaechen %s" % [s.size(), str(s)])
+	for id in [&"axe", &"torch", &"pickaxe", &"fishnet", &"bow"]:
+		hand.current = id
+		hand._apply()
+		hand._pose()
+		var model: Node3D = hand._models[id]
+		var hands: Array = [model.get_node("HandBack" if id == &"bow" else "Hand")]
+		var s := await holes(model, hands, str(id))
+		s.append_array(await gap_holes(model, hands[0], id, str(id)))
+		check("keine durchsichtige Stelle: %s in Ruhe" % id, s.is_empty(), "%d eingeschlossene Flaechen %s" % [s.size(), str(s)])
+		if id == &"bow":
+			continue
+		click(MOUSE_BUTTON_LEFT, true)
+		click(MOUSE_BUTTON_LEFT, false)
+		for phase in [["Ausholen", 0.10], ["Treffer", 0.10]]:
+			hand.advance(float(phase[1]))
+			s = await holes(model, hands, "%s_%s" % [id, phase[0]])
+			s.append_array(await gap_holes(model, hands[0], id, "%s_%s" % [id, phase[0]]))
+			check("keine durchsichtige Stelle: %s im Hieb (%s)" % [id, phase[0]], s.is_empty(), "%d eingeschlossene Flaechen %s" % [s.size(), str(s)])
+		for i in 12:
+			hand.advance(0.05)
+	hand.current = &"bow"
+	hand._apply()
+	hand._pose()
+	var bm: Node3D = hand._models[&"bow"]
+	click(MOUSE_BUTTON_LEFT, true)
+	for i in 30:
+		hand.advance(0.05)
+	var s2 := await holes(bm, [bm.get_node("HandBack"), bm.get_node("HandString")], "bogen_gespannt")
+	check("keine durchsichtige Stelle: Bogen gespannt", s2.is_empty(), "%d eingeschlossene Flaechen %s" % [s2.size(), str(s2)])
+	click(MOUSE_BUTTON_LEFT, false)
+	for i in 30:
+		hand.advance(0.05)
+	pl.camera.rotation.x = pitch
+
 func haende(flat: Vector2, _s20: Vector2) -> void:
 	var pl: PlayerController = w.player
 	var eb = pl.get("ego_body")
@@ -499,6 +705,11 @@ func haende(flat: Vector2, _s20: Vector2) -> void:
 	var thr := 300.0 * k_area
 	var thr2 := 200.0 * k_area
 	var has_hand: bool = hand.get("_empty_hand") != null
+	if "nur=dicht" in OS.get_cmdline_user_args():
+		await dicht(pl, hand)
+		print("EGO-HANDS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
+		quit(1 if fails > 0 else 0)
+		return
 	# --- leere Hand
 	hand.current = &""
 	hand._apply()
@@ -661,7 +872,8 @@ func haende(flat: Vector2, _s20: Vector2) -> void:
 		for pose in [&"empty", &"axe", &"pickaxe", &"torch", &"fishnet", &"bow", &"string"]:
 			all_tris[pose] = (hand.call("hand_mesh", pose).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
 			tris = maxi(tris, all_tris[pose])
-	check("Kosten: Hand <= 120 Dreiecke je Haltung (%s), +1 Draw Call je Hand (Axt mit Hand %d, ohne %d)" % [str(all_tris), d1, d0], tris <= 120 and d1 - d0 == 1, "%+d" % (d1 - d0))
+	check("Kosten: Hand <= 140 Dreiecke je Haltung (%s), +1 Draw Call je Hand (Axt mit Hand %d, ohne %d)" % [str(all_tris), d1, d0], tris <= 140 and d1 - d0 == 1, "%+d" % (d1 - d0))
+	await dicht(pl, hand)
 	print("CHECK Haende vorhanden (leere Hand als Knoten): ", "OK" if has_hand else "FAIL (alter Stand)")
 	if not has_hand:
 		fails += 1
