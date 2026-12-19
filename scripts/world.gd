@@ -352,7 +352,7 @@ func _spawn_player() -> void:
 			creatures.add_incense(builder.piece_by_uid(uid)["pos"]))   # T166: Raeucherwerk brennt ab dem Setzen
 	quest = QuestLog.new()
 	quest.setup(Quests.find(&"tutorial"))
-	QuestLog.wire(quest, gathering, builder, pois)
+	QuestLog.wire(quest, gathering, builder, pois, loot)
 	feedback = Feedback.new()
 	feedback.name = "Feedback"
 	add_child(feedback)
@@ -1110,6 +1110,7 @@ func _end_ride() -> void:
 func _setup_finds() -> void:
 	finds = FindsBanner.new()
 	add_child(finds)
+	quest.completed.connect(func(): finds.announce("quest:tutorial", "Erste Schritte geschafft"))   # T468: Abschluss, egal welcher Schritt zuletzt kam
 	pois.looted.connect(func(_id, fund, _pos):
 		if Funde.find(fund).get("heart", false):   # T159: Bernsteinherz -> viertes Herz, sofort aufgefuellt
 			_apply_hearts()

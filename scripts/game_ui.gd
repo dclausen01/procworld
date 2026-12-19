@@ -135,7 +135,7 @@ static func state_text(r: Dictionary, inv: Inventory, ctx: Dictionary = {}) -> S
 	var miss := missing(r, inv)
 	return "Baubar" if miss.is_empty() else "Fehlt: " + missing_text(miss)
 
-## Aufgabenkarte als Text: Titel, je Schritt [x] erledigt / > aktuell / [ ] offen, beim Schritt "Ruine finden" Richtung und Entfernung.
+## Aufgabenkarte als Text: Titel, je Schritt [x] erledigt / [ ] offen (T468: keine Reihenfolge), beim offenen Schritt "Ruine finden" Richtung und Entfernung.
 static func quest_text(log: QuestLog, hint: Dictionary) -> String:
 	if log == null or log.quest.is_empty():
 		return ""
@@ -143,9 +143,9 @@ static func quest_text(log: QuestLog, hint: Dictionary) -> String:
 		return "Aufgabe erledigt: %s" % log.quest["title"]
 	var lines: Array[String] = ["Aufgabe: %s" % log.quest["title"]]
 	for i in log.steps().size():
-		var mark := ["[x] ", "> ", "[ ] "][log.state_of(i)] as String
+		var mark := "[x] " if log.state_of(i) == 0 else "[ ] "
 		var line := mark + log.step_text(i)
-		if i == log.step and log.current()["on"] == &"discover" and not hint.is_empty():
+		if log.state_of(i) != 0 and log.steps()[i]["on"] == &"discover" and not hint.is_empty():
 			line += " - ca. %d m nach %s" % [roundi(float(hint["dist"]) / 10.0) * 10, hint["dir"]]
 		lines.append(line)
 	return "\n".join(lines)
