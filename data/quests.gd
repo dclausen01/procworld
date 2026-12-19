@@ -6,7 +6,7 @@ extends RefCounted
 ##   <Filter> weitere Felder (ausser on/amount/text) muessen im Ereignis gleich sein
 ##   amount  wie oft/wie viel (Standard 1); Ereignisse mit `amount` zaehlen ihre Menge
 ##   text    Anzeigetext des Schritts
-## Die Schritte laufen nacheinander; Ereignisse fuer spaetere Schritte zaehlen nicht vorab.
+## T468: jeder Schritt zaehlt fuer sich, in beliebiger Reihenfolge; fertig ist der Quest, wenn alle Schritte erledigt sind.
 ## Das Tutorial (ALL) hat keine Belohnung. T322: Inselaufgaben (ISLAND) haben `segment_type` (Inseltyp, der sie anbietet) und `reward`
 ## {art: heart, sonst: Veredelung} oder {art: item, id: Veredelung}; Ereignisse dazu: &"kill" (kind), &"craft" (recipe), &"catch".
 const ALL := [

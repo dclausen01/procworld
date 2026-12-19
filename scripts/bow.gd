@@ -43,6 +43,7 @@ var camera: Camera3D
 var player: Node3D
 var builder: Builder   ## T241: Explosivpfeile schlagen an Modulen auf
 var explosive := false   ## T241: Pfeilart (F)
+var pvp: Pvp   ## T477: trifft eigene Pfeile auch Mitspieler (nur wenn beide PvP an haben)
 var fx: Array[Dictionary] = []   ## T241: laufende Effekte {node, light, t}
 
 var drawing := false
@@ -215,6 +216,10 @@ func _step(f: Dictionary, dt: float) -> bool:
 		f["t"] += h
 		var hit := _hit_test(p0, p1, int(f.get("skip", -1)))
 		var boom: bool = f.get("boom", false)
+		if pvp != null and f["own"]:
+			var ph := pvp.arrow_test(p0, p1, f["start"])
+			if not ph.is_empty() and (hit.is_empty() or p0.distance_to(ph["pos"]) < p0.distance_to(hit["pos"])):
+				hit = {"what": "player", "i": ph["id"], "pos": ph["pos"]}
 		if boom:
 			var wall := _module_hit(p0, hit["pos"] if not hit.is_empty() else p1)
 			if not wall.is_empty():
@@ -490,6 +495,9 @@ func _impact(f: Dictionary, hit: Dictionary) -> void:
 			if creatures.hub_mode:
 				hit_request.emit(i, dmg)   # der Hub entscheidet ueber Ausweichen (T161) und Felswurf und fuehrt die Lebenspunkte
 			# ohne Hub: Creatures.arrow_hit schon in _step (Ausweichen dort)
+		"player":
+			if pvp != null:
+				pvp.arrow_hit(i)
 		"pony":
 			ponies.arrow_hit(i)
 		"animal":

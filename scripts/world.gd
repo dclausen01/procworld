@@ -17,6 +17,9 @@ var _wild_taken := {}   ## T407: geerntetes Wildkorn (Schluessel -> Spieltag), a
 var lakes_node: Node3D
 var island_quests := IslandQuests.new()   ## T322
 var landmarks: Landmarks   ## T323
+var map_marks := MapMarks.new()   ## T367
+var mark_dialog: MarkDialog
+var _mark_at := Vector3.ZERO
 var herbs: Herbs   ## T321
 var _herbs_taken := {}   ## T321: geerntete Kraeuter (Schluessel -> Spieltag), alle Segmente
 var player: PlayerController
@@ -323,6 +326,11 @@ func _spawn_player() -> void:
 			hub.send({"t": "blast", "x": pos.x, "y": pos.y, "z": pos.z, "ids": ids.map(func(i): return creatures.hub_of(i))}))
 	bow.notice.connect(_toast)
 	hand.bow = bow
+	pvp = Pvp.new()   # T477: PvP (nur im Hub, nur mit beidseitiger Einwilligung)
+	pvp.world = self
+	add_child(pvp)
+	bow.pvp = pvp
+	bow.exploded.connect(func(pos: Vector3, _ids: Array): pvp.blast(pos))
 	fishing = Fishing.new()   # T412: Fischernetz (Pilotfall des Gegenstands-Systems)
 	add_child(fishing)
 	fishing.setup(player, player.camera, terrain, inventory, hand)
@@ -354,7 +362,7 @@ func _spawn_player() -> void:
 			creatures.add_incense(builder.piece_by_uid(uid)["pos"]))   # T166: Raeucherwerk brennt ab dem Setzen
 	quest = QuestLog.new()
 	quest.setup(Quests.find(&"tutorial"))
-	QuestLog.wire(quest, gathering, builder, pois)
+	QuestLog.wire(quest, gathering, builder, pois, loot)
 	feedback = Feedback.new()
 	feedback.name = "Feedback"
 	add_child(feedback)
@@ -398,6 +406,7 @@ func _spawn_player() -> void:
 	if not pending_save.is_empty():
 		finds.restore(pending_save.get("announced", []))   # T156: Gemeldetes bleibt gemeldet
 		island_quests.restore(pending_save.get("inselquests", {}) as Dictionary)   # T322
+		map_marks.restore(pending_save.get("marken", {}) as Dictionary)   # T367
 		pois.restore_places(pending_save.get("orte", {}) as Dictionary)   # T403: alter Spielstand (vor T421) - wandert ins Register
 		objects.from_save(pending_save.get("objekte", []) as Array)   # T421: Zustand der Orte aus dem Register
 		creatures._sync()   # T433: geladene tote Kreaturen sofort im Bild
@@ -1113,6 +1122,7 @@ func _end_ride() -> void:
 func _setup_finds() -> void:
 	finds = FindsBanner.new()
 	add_child(finds)
+	quest.completed.connect(func(): finds.announce("quest:tutorial", "Erste Schritte geschafft"))   # T468: Abschluss, egal welcher Schritt zuletzt kam
 	pois.looted.connect(func(_id, fund, _pos):
 		if Funde.find(fund).get("heart", false):   # T159: Bernsteinherz -> viertes Herz, sofort aufgefuellt
 			_apply_hearts()
@@ -1469,10 +1479,23 @@ func _build_hud() -> void:
 	minimap.segments = segments   # T185
 	minimap.player = player
 	minimap.ruins = ruins
+	map_view.marks = map_marks   # T367
+	minimap.marks = map_marks
+	mark_dialog = MarkDialog.new()
+	mark_dialog.world = self
+	add_child(mark_dialog)
+	mark_dialog.saved.connect(_on_mark_saved)
+	map_view.mark_edit.connect(func(i: int):
+		var m: Dictionary = map_marks.list[i]
+		mark_dialog.open(i, int(m["sym"]), str(m["name"])))
 	minimap.pois = pois
 	minimap.builder = builder
 	minimap.position = Vector2(get_viewport().get_visible_rect().size.x - Minimap.SIZE - 24.0, 140.0)
 	minimap.visible = false
+	var watch := OverlayWatch.new()   # T473
+	watch.name = "OverlayWatch"
+	watch.world = self
+	add_child(watch)
 	crosshair = Crosshair.new()   # T54: Fadenkreuz, Kind der HUD-Ebene (Foto blendet es aus)
 	layer.add_child(crosshair)
 	crosshair.setup(ui, builder, gathering, player)
@@ -1598,7 +1621,7 @@ func _process(delta: float) -> void:
 		if compass != null:   # Guard: ohne HUD (Aufbau unvollstaendig, Pruefskripte) nicht jedes Bild einen Fehler werfen
 			compass.set_state(player.yaw, true)   # T240: Kompassband ab dem ersten Bild, der Fund schaltet nur noch die Karte (M, Minikarte) frei
 			if minimap != null:
-				minimap.visible = has_map() and PlayerSettings.get_bool("minimap") and not map_view.is_open   # T172/T440
+				minimap.visible = has_map() and PlayerSettings.get_bool("minimap") and not overlay_open()   # T172/T440/T473
 		player.can_climb = hand != null and hand.owned.has(&"climbing")   # T78
 	if hand != null and player != null:   # T149: Schildzustand an die Kreaturen (lokal) und den Hub (pos "sh")
 		creatures.shield_up = hand.shield_up
@@ -1637,8 +1660,79 @@ func _process(delta: float) -> void:
 		if _autosave_t >= AUTOSAVE_S:
 			save_game(false)
 
+## T476: Diagnose fuer die Abschalt-Probe (NetStats): die einzelnen Posten von _process bei einem langen Bild (delta 0,5 s) getrennt messen.
+## Gibt {Posten: ms} zurueck, dazu "sig_geaendert" (Signatur des Welt-Registers weicht vom gemerkten Stand ab: dann laeuft sync) und "kreaturen" (Listenlaenge).
+## Ruft die Posten wirklich auf (Spielzustand schreitet um 0,5 s fort); nur fuer die Diagnose.
+func net_probe_parts(dt := 0.5) -> Dictionary:
+	var out := {}
+	var t := Time.get_ticks_usec()
+	_poll_finds(dt)
+	out["finds"] = (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	var sig_now := objects.signature(self)
+	out["objekte_signatur"] = (Time.get_ticks_usec() - t) / 1000.0
+	out["sig_geaendert"] = sig_now != objects._sig
+	t = Time.get_ticks_usec()
+	if sig_now != objects._sig:
+		objects.sync(self)
+	out["objekte_sync"] = (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	objects.tick(0.5)
+	out["objekte_tick"] = (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	if lakes_node != null:
+		var inflows := lakes_node.get_node_or_null(Waterfalls.NODE_NAME)
+		if inflows != null and inflows.visible:
+			Waterfalls.refresh(inflows, terrain, vegetation, builder)
+	out["zufluesse"] = (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	if builder != null and time_of_day != null:
+		builder.tick_hives(time_of_day.hours_per_second * dt, Seasons.wax_factor(Seasons.season_day(time_of_day.total_hours())), Seasons.available(&"honey", Seasons.season_day(time_of_day.total_hours())))
+	out["bienenstoecke"] = (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	if player != null and explore_map != null:
+		explore_map.reveal(player.global_position.x, player.global_position.z)
+	out["karte_aufdecken"] = (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	if player != null and segments != null and builder != null:
+		segments.poll(Vector2(player.position.x, player.position.z))
+	out["segmente"] = (Time.get_ticks_usec() - t) / 1000.0
+	# Positions-Versand (nur im Hub): die Posten des pos-Dictionaries einzeln. Die Schleife in _process feuert bei delta >= 0,1 s in jedem Bild.
+	if player != null and creatures != null:
+		t = Time.get_ticks_usec()
+		creatures.player_roofed(player.position)
+		out["pos_dach_strahl"] = (Time.get_ticks_usec() - t) / 1000.0
+		t = Time.get_ticks_usec()
+		creatures.player_deep(player.position)
+		creatures.wet_depth(player.position)
+		out["pos_wasser"] = (Time.get_ticks_usec() - t) / 1000.0
+		t = Time.get_ticks_usec()
+		if clothing != null:
+			clothing.wear_code()
+		if hand != null:
+			hand.light_energy()
+			hand.level(&"shield")
+			hand.mod(&"armor_plating")
+		out["pos_kleidung_hand"] = (Time.get_ticks_usec() - t) / 1000.0
+		t = Time.get_ticks_usec()
+		terrain.height_at(player.position.x, player.position.z)
+		out["pos_gelaende"] = (Time.get_ticks_usec() - t) / 1000.0
+		if builder != null:
+			t = Time.get_ticks_usec()
+			builder.raycast(player.position + Vector3(0, 1.7, 0), Vector3.UP)
+			out["strahl_hoch_direkt"] = (Time.get_ticks_usec() - t) / 1000.0
+			t = Time.get_ticks_usec()
+			builder._piece_at_point(player.position + Vector3(0, 3.0, 0))
+			out["ein_schritt_bauteile"] = (Time.get_ticks_usec() - t) / 1000.0
+			out["bauteile"] = builder.pieces.size()
+	out["kreaturen"] = creatures.list.size() if creatures != null else -1
+	out["hub_online"] = hub != null and hub.online
+	return out
+
 ## T60: Ohnmacht: am Startpunkt aufwachen, Herzen voll, Inventar und Bauten bleiben unberuehrt.
 func _on_faint() -> void:
+	if pvp != null and pvp.claim_faint():
+		return   # T477: Sturz durch einen Mitspieler - eigener Ablauf, Inventar bleibt
 	var sp := terrain.find_spawn()
 	var wp := builder.wake_point(Vector3(sp.x, 0.0, sp.y))   # T70: zuletzt benutztes Bett, sonst Startpunkt
 	var at_bed := builder.spawn_bed >= 0 and not builder.piece_by_uid(builder.spawn_bed).is_empty()
@@ -1650,11 +1744,25 @@ func _on_faint() -> void:
 	_fade_t = 2.0
 	_toast("Ohnmaechtig geworden - am Bett aufgewacht" if at_bed else "Ohnmaechtig geworden - am Startpunkt aufgewacht")
 
+## T477: Aufwachen nach einem PvP-Sturz: am Startpunkt der Heimatinsel (nicht am Bett), egal in welchem Archipel der Kampf war.
+func wake_home() -> void:
+	if segments != null and segments.cur != Vector2i.ZERO:
+		segments.switch_to(Vector2i.ZERO)
+	player.riding = -1
+	player.riding_pony = -1
+	player.gliding = false
+	if player.sitting_on >= 0:
+		player.stand_at(player.position)
+	var sp := terrain.find_spawn()
+	player.place_at(sp.x, sp.y)
+	creatures.calm()
+	_toast("Am Startpunkt aufgewacht - 3 s geschuetzt")
+
 ## T61: Hieb (Linksklick). Zuerst die Kreatur in Reichweite, sonst der Erntepunkt unter dem Kreuz (nur mit der Axt, ein Hieb).
 func _on_strike(dmg: int) -> void:
 	var o := player.camera.global_position
 	var d := -player.camera.global_transform.basis.z
-	if creatures.player_strike(o, d, dmg) < 0 and ponies.player_strike(o, d, dmg) < 0:   # T130: Pony getroffen = Zutraulichkeit -0,50
+	if creatures.player_strike(o, d, dmg) < 0 and not (pvp != null and pvp.strike(o, d)) and ponies.player_strike(o, d, dmg) < 0:   # T130: Pony getroffen = Zutraulichkeit -0,50
 		gathering.strike_harvest(o, d)
 
 ## T461: Abstand von `p` zum Rand des naechsten fliessenden Wassers in m (INF: kein Fluss in Reichweite, siehe Rivers.REACH).
@@ -1702,6 +1810,7 @@ func save_dict() -> Dictionary:
 		d = Savegame.add_segments(d, segments, pois.taken)   # T174 Etappe 3: Heimat oben, alle anderen Archipele unter "segments"
 	d["announced"] = finds.to_list() if finds != null else []   # T156
 	d["inselquests"] = island_quests.to_dict()   # T322
+	d["marken"] = map_marks.to_dict()   # T367
 	if waystone != null:
 		d["waystone"] = waystone.to_dict()   # T187: Bindung und Abklingzeit
 	if vitals != null:
@@ -1810,6 +1919,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_F5:
 			save_game()
+		elif event.physical_keycode == KEY_L and not Modals.any_open() and not (ui != null and ui.panel_open):
+			set_mark()   # T367
+			get_viewport().set_input_as_handled()
 		elif event.physical_keycode == KEY_M and not (debug_panel != null and debug_panel.is_open):
 			toggle_map()
 		elif event.physical_keycode == KEY_V and event.shift_pressed and not Modals.any_open() and not (ui != null and ui.panel_open):
@@ -1817,12 +1929,70 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_F12:
 			take_photo()
 
+## T473: Fenster, die den Bildschirm fuellen (dazu das Rezept-/Baumenue mit Handwerk und Lagerfeuer und die Karte).
+const OVERLAY_MODALS: Array[StringName] = [&"pause", &"waystone_menu", &"wissen", &"body_window", &"cheat_sheet", &"trade", &"debug"]
+
+func overlay_open() -> bool:
+	return (ui != null and ui.panel_open) or (map_view != null and map_view.is_open) or OVERLAY_MODALS.any(func(id): return Modals.is_open(id))
+
+## T473: solange ein Overlay offen ist, weder Minikarte noch Kompass noch Hub-Zeile (Karte: Kompass bleibt); die Positionen folgen der Fenstergroesse.
+func apply_overlay() -> void:
+	var open := overlay_open()
+	var width := get_viewport().get_visible_rect().size.x
+	if minimap != null:
+		minimap.position.x = width - Minimap.SIZE - 24.0
+		minimap.visible = has_map() and PlayerSettings.get_bool("minimap") and not open
+	if compass != null:
+		compass.visible = compass.unlocked and (not open or (map_view != null and map_view.is_open))   # T240/T415: auf der Karte bleibt das Band
+	if _net_label != null:
+		_net_label.position.x = width * 0.5 - 70.0
+		_net_label.visible = not open
+
+## Laeuft auch im Pause-Menue (dort steht die Welt), nach World._process.
+class OverlayWatch extends Node:
+	var world: Node
+
+	func _init() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		process_priority = 100
+
+	func _process(_delta: float) -> void:
+		world.apply_overlay()
+
+## T367: Markierung an der Stelle, an der man jetzt steht; volle Liste gibt eine Meldung.
+func set_mark() -> void:
+	if map_marks.full():
+		_toast("Markierungen voll (%d/%d) - in der Karte (M) eine loeschen" % [map_marks.list.size(), MapMarks.MAX])
+		return
+	_mark_at = player.global_position
+	mark_dialog.open()
+
+func _on_mark_saved(i: int, sym: int, title: String) -> void:
+	if i >= 0:
+		map_marks.edit(i, sym, title)
+		return
+	map_marks.add(segments.cur if segments != null else Vector2i.ZERO, _mark_at.x, _mark_at.z, sym, title)
+	_toast("Markierung gesetzt: %s" % MapMarks.title_of(map_marks.list.back()))
+
+## T367: geteilte Markierungen an den Hub. Ohne Freigabe geht nichts raus (nur einmal "leer", um eine fruehere zurueckzunehmen).
+var _marks_sent := false
+func _send_marks() -> void:
+	if hub == null or not (map_marks.shared or _marks_sent):
+		return
+	hub.send({"t": "marks", "list": map_marks.pack() if map_marks.shared else []})
+	_marks_sent = map_marks.shared
+
+func _take_mate_marks(welcome: Dictionary) -> void:
+	map_view.mate_marks.clear()
+	for e in welcome.get("marks", []):
+		map_view.mate_marks[int(e.get("id", 0))] = MapMarks.unpack(e.get("list", []))
+
 ## T440: Minikarte per Shift+V; Spieler-Einstellung "minimap" (Vorgabe an). Das Aufdecken der Karte laeuft unabhaengig weiter (explore_map.reveal im Bild).
 func toggle_minimap() -> void:
 	var on := not PlayerSettings.get_bool("minimap")
 	PlayerSettings.set_bool("minimap", on)
 	if minimap != null:
-		minimap.visible = on and has_map() and not (map_view != null and map_view.is_open)
+		minimap.visible = on and has_map() and not overlay_open()
 	if not on:
 		_toast("Minikarte aus - Shift+V holt sie zurueck")
 
@@ -1838,6 +2008,7 @@ var ore: Ore             ## T418 Teil B: Erzadern
 var livestock: Livestock ## T419: Nutztiere (Huhn, Ziege, Schaf)
 var vitals: Vitals
 var hit_fb: HitFeedback
+var pvp: Pvp   ## T477
 var creatures: Creatures
 var explore_map: ExploreMap
 var boats: Boats
@@ -1933,6 +2104,7 @@ func back_to_menu() -> void:
 # ---------------------------------------------------------------- Mehrspieler Stufe 2 (T110)
 
 var hub: HubLink
+var net_stats: NetStats   ## T476: Bildzeit-/Nachrichtenmessung im Hub-Spiel (Ausgabe mit --net-stat)
 var remote: RemotePlayers
 var chat: ChatBox
 var _pos_t := 0.0
@@ -2027,6 +2199,14 @@ func _setup_mp() -> void:
 	add_child(remote)
 	map_view.remote = remote   # T238: Mitspieler auf Karte und Minimap
 	minimap.remote = remote
+	minimap.mate_marks = map_view.mate_marks   # T367: dieselbe Ablage
+	map_marks.changed.connect(_send_marks)
+	hub.welcomed.connect(func(d, _again):   # Wiederverbindung: Stand neu, eigene erneut melden
+		_marks_sent = false
+		_take_mate_marks(d)
+		_send_marks())
+	_take_mate_marks(_hub_welcome)
+	_send_marks()
 	chat = ChatBox.new()
 	chat.player = player
 	_hud_layer.add_child(chat)
@@ -2060,6 +2240,12 @@ func _setup_mp() -> void:
 	add_child(world_vote)
 	world_vote.answered.connect(func(vid, yes): hub.send({"t": "world_answer", "vid": vid, "yes": yes}))
 	_make_trade()   # T420
+	if net_stats == null:   # T476: ein Messknoten je Welt (ueberlebt Wiederverbindungen)
+		net_stats = NetStats.new()
+		net_stats.enabled = NetStats.wanted(cli_args if not cli_args.is_empty() else OS.get_cmdline_user_args())
+		net_stats.bisect = NetStats.wanted_bisect(cli_args if not cli_args.is_empty() else OS.get_cmdline_user_args())   # Abschalt-Probe
+		net_stats.active = false   # zaehlt erst nach hub.release() (Aufbau und zurueckgehaltene Nachrichten verfaelschen sonst Alter und Bildzeit)
+		add_child(net_stats)
 	hub.message.connect(_on_hub_message)
 	hub.welcomed.connect(_on_hub_welcomed)
 	creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": creatures.hub_of(i), "dmg": dmg, "burn": creatures.ember_blade}))   # T133
@@ -2080,6 +2266,7 @@ func _setup_mp() -> void:
 	_on_hub_online(hub.online)
 	_replay_journal()   # Absturz in der Offline-Zeit: das Journal der letzten Sitzung geht jetzt an den Hub
 	hub.release()   # Nebenbefund T156: was waehrend des Aufbaus kam (Beitritte, Module, Chat), jetzt nach dem Hub-Stand zustellen
+	net_stats.start()   # T476: Messfenster beginnt hier
 	# T152: Pfeilflug an alle (Startpunkt + Geschwindigkeit), Treffer entscheidet der Schuetze, der Hub fuehrt die Lebenspunkte (Antwort als chit)
 	bow.shot.connect(func(st: Vector3, v: Vector3):
 		hub.send({"t": "arrow", "x": snappedf(st.x, 0.01), "y": snappedf(st.y, 0.01), "z": snappedf(st.z, 0.01), "vx": snappedf(v.x, 0.001), "vy": snappedf(v.y, 0.001), "vz": snappedf(v.z, 0.001)}))
@@ -2532,6 +2719,7 @@ func _apply_hub_creatures(d: Dictionary) -> void:
 ## Hub ist massgeblich: Mitspieler und Uhr uebernehmen (die Module des Segments: _apply_hub_seg).
 func _apply_hub_state(d: Dictionary) -> void:
 	remote.set_roster(d["players"], hub.my_id)
+	pvp.on_welcome(d)   # T477
 	_sync_ego_color(d["players"])
 	_sync_time(d["time"], true)
 
@@ -2617,7 +2805,16 @@ func _sync_time(t: Dictionary, force := false) -> void:
 		time_of_day.day = int(t["day"])
 		time_of_day.hour = float(t["hour"])
 
+## T476: Zeit je Hub-Nachricht messen (Hauptthread); die Arbeit selbst steht in _on_hub_message_inner.
 func _on_hub_message(d: Dictionary) -> void:
+	if net_stats == null:
+		_on_hub_message_inner(d)
+		return
+	var t0 := Time.get_ticks_usec()
+	_on_hub_message_inner(d)
+	net_stats.note_msg(str(d.get("t", "?")), Time.get_ticks_usec() - t0, float(d.get("_rx_ms", 0.0)))
+
+func _on_hub_message_inner(d: Dictionary) -> void:
 	var my := hub.my_id
 	if d.get("t", "") in ["seg_switch", "seg_denied", "seg_left"]:
 		_segment_hub_message(d)
@@ -2634,8 +2831,11 @@ func _on_hub_message(d: Dictionary) -> void:
 		"meal":   # T384: geteiltes Brot (der Hub hat die 6 m schon geprueft)
 			if water_skin != null and str(d.get("food", "")) == "bread":
 				water_skin.shared_bread(str(d.get("name", "Jemand")))
+		"pvp_state", "pvp_ok", "pvp_dmg":
+			pvp.on_msg(d)
 		"players":
 			remote.set_roster(d["players"], my)
+			pvp.on_roster(d["players"])
 			var who := str(d["player"]["name"])
 			if int(d["player"]["id"]) != my:
 				if d["event"] == "seg":   # T188a: Mitspieler hat das Segment gewechselt
@@ -2644,6 +2844,8 @@ func _on_hub_message(d: Dictionary) -> void:
 				else:
 					chat.add_note("%s %s" % [who, "ist beigetreten" if d["event"] == "join" else "ging"])
 			_on_hub_online(true)
+		"marks":   # T367: geteilte Markierungen eines Mitspielers
+			map_view.mate_marks[int(d.get("id", 0))] = MapMarks.unpack(d.get("list", []))
 		"chat":
 			chat.add_line(str(d["name"]), str(d["text"]))
 		"creatures":   # T133: Stand der Kreaturen vom Hub (nur die geweckten Reviere in der Naehe)
@@ -3243,6 +3445,7 @@ static func _lake_meshes(field: HeightField) -> Node3D:
 		arrays[Mesh.ARRAY_VERTEX] = surf["verts"]
 		arrays[Mesh.ARRAY_NORMAL] = surf["norms"]
 		arrays[Mesh.ARRAY_INDEX] = surf["idxs"]
+		TerrainChunks.clean_surface(arrays, "See %d" % k)   # T475
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var mi := MeshInstance3D.new()

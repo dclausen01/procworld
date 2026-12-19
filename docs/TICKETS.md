@@ -27536,6 +27536,9 @@ mergen, dann Release. Ab jetzt: Merge erst nach gruener Abnahme, auch wenn es Ze
 
 ## T396 — Feuer-Optik (Vorschlag, noch nicht beauftragt) (10.12.2026)
 
+**Freigegeben 19.12.2026 (Dennis):** „Ich gebe uebrigens Feueroptik frei!" - Auftrag gilt, nach der
+Queue an der Reihe.
+
 Befund aus dem Bild `docs/bilder/t385/t385_lagerfeuer_a.png` (Standbild der Animation): Die
 **Bewegung** ist da (30,9 % Flaechenaenderung, Flackern 7,1 %, Windneigung 10,5°), die **Form**
 wirkt aber noch wie ein Platzhalter — leuchtender gelber Wuerfel als Basis, flache Dreieckszungen,
@@ -30083,3 +30086,473 @@ Wanduhrzeit verwechselt.
 **Abnahme:** `glider_flight_check.sh` gruen am Stand 3001, und mit einer parallel laufenden
 Godot-Lastprobe (z. B. `eagle_check.sh`) ebenfalls gruen; Gegenprobe: alte Messung (Wanduhr) unter
 derselben Last rot. Kein Spielcode geaendert -> kein Release.
+
+## T467 — Hand: durchsichtige Stelle am Handteller neben dem Stiel (18.12.2026)
+
+Dennis (18.12.2026, in-game): "**Die Hand ist an einer Stelle noch durchsichtig, beim Handteller,
+unmittebar rechts von Holzstiel z. B.**"
+
+**Befund (aus der Quelle, `scripts/hand_tool.gd:577-631`, Stand 3011):** Die Faust-Huelle um den
+Stiel ist ein Ringprofil: Handteller-`slab` deckt 46..118 Grad (Z. 594-596), die vier Finger laufen
+von 118 bis 338 Grad (Z. 603-604, kleiner Finger nur bis 305), der Daumen liegt oben quer. Damit
+bleibt zwischen Fingerende (338) und Handteller (46) ein **offener Sektor von ~68 Grad** unbedeckt;
+durch den sieht man den Hintergrund, genau unmittelbar rechts vom Stiel. Dazu `cull_back`
+(`shaders/hand_view.gdshader:2`) - wo eine Flaeche falsch herum steht, fehlt sie ganz.
+
+**Soll:**
+- Die Faust schliesst sich rund um den Stiel: **kein Hintergrund innerhalb der Hand-Silhouette**
+  (weder zwischen Handteller und kleinem Finger, noch im Handgelenk-Uebergang) - bei allen
+  Werkzeugen (Axt, Spitzhacke, Fackel, Netz), beim Bogen (Fuehrhand), bei der leeren Hand und in
+  Ruhe wie im Hieb (Ausholen/Treffer). Die Hand darf dabei natuerlich **aussen** ihre Umrisse
+  behalten; es geht nur um Loecher/Durchsicht.
+- Es bleibt bei einem Mesh je Hand (1 Draw Call), hoechstens 140 Dreiecke (T465: 120; Erhoehung
+  erlaubt, die Pruefung nennt die Zahl).
+
+**Abnahme:** `tools/ego_hands_check.sh` gruen, neue Zeile **"keine durchsichtige Stelle"** je
+Werkzeug und fuer leere Hand bei 1280x720 und 640x480: Maske der Handpixel bilden, loecher-grosse
+Zusammenhaenge im Inneren der Silhouette zaehlen (Floodfill von aussen; eingeschlossene Flaechen
+= Durchsicht) - **0** eingeschlossene Flaechen >= 4 Pixel, in Ruhe und im Hieb. Gegenprobe am
+Stand 3011: rot (eingeschlossene Flaeche am Handteller neben dem Stiel). Handpixelzahlen,
+Fadenkreuz, Dreiecke <= 140, hand_tool_check, bowstring_check, test.sh gruen.
+
+**Tabus:** Werkzeugmodelle, Griffpunkte, Hieb-Zeit (0,40 s), Unterarm-Lauf (T463), Kamera, Fadenkreuz
+nicht aendern.
+
+## T468 — Tutorial „Erste Schritte": jeder Schritt zählt für sich, in beliebiger Reihenfolge (18.12.2026)
+
+Dennis (18.12.2026): "**Das Tutorial 'erste Schritte' beharrt auf der Reihenfolge (erst Holz, dann
+Stein...) - das könnte etwas offener sein, dass man die Dinge auch in anderer Reihenfolge
+abslolvieren kann.**"
+
+**Befund (aus der Quelle):** `data/quests.gd` (Tutorial `tutorial`, 5 Schritte: 8 Holz, 4 Stein,
+Boden bauen, Ruine finden, Fundstoeck mitnehmen) und `scripts/quest_log.gd`: ein einziger Zeiger
+`step` + ein `progress` (Z. 11-12, 36-52); „Die Schritte laufen nacheinander; Ereignisse fuer
+spaetere Schritte zaehlen nicht vorab" (Z. 8). Wer zuerst Stein sammelt oder die Ruine findet, bekommt
+dafuer nichts angerechnet.
+
+**Soll:**
+- Jeder Schritt des Tutorials hat **eigenen Fortschritt** und wird gezaehlt, **sobald sein Ereignis
+  kommt - unabhaengig von der Reihenfolge** (Stein vor Holz, Ruine/Fundstueck vor dem Boden: alles
+  zaehlt). Teilmengen zaehlen weiter (3 Holz, spaeter 5 Holz = 8).
+- Das Tutorial ist fertig, wenn **alle** Schritte erledigt sind; der Abschluss-Banner erscheint
+  beim letzten erledigten Schritt (egal welcher es ist).
+- Anzeige (HUD-Zeile und Tab-Menue): alle Schritte untereinander, erledigte mit Haken, offene mit
+  Fortschritt (z. B. „Sammle Holz (5/8)"); kein „aktueller Schritt"-Vorrang, keine Sperre.
+  Die **Reihenfolge der Anzeige** bleibt wie heute (Holz, Stein, Boden, Ruine, Fundstueck).
+- Inselaufgaben (T322) sind unberuehrt (je eine Bedingung).
+- Spielstand: je Schritt Fortschritt gespeichert; **alter Spielstand** (Format `step`, `progress` wie
+  bis 3011) laedt fehlerfrei: die ersten `step` Schritte gelten als erledigt, der laufende behaelt
+  seinen `progress`, der Rest 0.
+
+**Abnahme** (in `tools/quest_check.gd`, das es schon gibt - oder neu `tools/tutorial_open_check.gd`):
+- Stein 4 vor Holz 8: nach Stein-Ernte steht Stein auf erledigt, Holz bei 0; nach Holz 8 ist auch
+  Holz erledigt, aktuell ist der Boden.
+- Ruine entdecken und Fundstueck nehmen, bevor der Boden steht: beide Schritte erledigt, Tutorial
+  erst nach dem Boden fertig; Abschluss-Banner genau einmal.
+- Teilmenge: 3 Holz -> Fortschritt 3/8, weitere 5 -> erledigt.
+- Anzeige: alle 5 Schritte sichtbar, 2 erledigt mit Haken, 1 mit „(3/8)", keine Sperre.
+- Spielstand-Rundlauf mit neuem Format; alter Spielstand (step=2, progress=3) -> Schritte 0,1
+  erledigt, Schritt 2 bei 3, Rest 0.
+- Inselaufgaben-Test (T322) bleibt gruen. Gegenprobe am Stand 3011: Stein vor Holz zaehlt nicht
+  (rot).
+
+**Nachtrag (Dennis, 18.12.2026):** "**Wenn man im Tutorial andere Fundstuecke findet, als das,
+was einem anempfohlen wird, dann zaehlt das nicht. Das sollte auch korrigiert werden.**" Der
+Hinweis im Spiel schickt zu einer bestimmten Ruine (T136: `pois.gd:574`), der Tutorial-Text lautet
+nur "Nimm ein Fundstueck mit (E)". Soll: **jedes** Fundstueck zaehlt fuer diesen Schritt - egal
+aus welcher Ruine, egal welcher Fund; ebenso das Entdecken **jeder** Ruine fuer "Finde die Ruine"
+und jedes Aufheben einer Beute/Fundstelle (loot.gd), nicht nur des anempfohlenen Ortes. Pruefzeile:
+Fund aus Ruine B (nicht die empfohlene A) looten -> Schritt erledigt; Ruine C entdecken -> zaehlt.
+Gegenprobe am Stand 3014.
+
+**Tabus:** Texte der Schritte und ihre Mengen (8 Holz, 4 Stein, 1 Boden, Ruine, Fundstueck) nicht
+aendern; Inselquests, Belohnungen, Tutorial-Belohnung (keine) unveraendert.
+
+## T469 — Schwefel und Kohle haeufiger beim Steinesammeln (18.12.2026, mittelfristig)
+
+**Freigegeben 19.12.2026 (Dennis):** „Auch die erhoehte Quote fuer Schwefel und Kohle kannst Du
+freigeben." - Zahlen wie im Ticket (12 % / 16 %), nach der Queue an der Reihe.
+
+Dennis (18.12.2026): "**Mittelfristig (also spaeter erst): Wir sollten die Wahrscheinlichkeit fuer
+Schwefel und Kohle etwas erhoehen, sonst muss man so wahnsinnig viel Stein ernten.**"
+
+**Bestand (T241):** je geerntetem Stein Schwefel **6 %** (gemessen 6,32 %), Kohle **10 %** (9,60 %),
+gesaeter Zufall (Spielstand-Seed). 1 Schwefel + 1 Kohle + 2 Faser -> 4 Explosivpfeile: mit den
+heutigen Werten gibt etwa **1 von 16 Steinen** einen Schwefel und etwa 1 von 10 Kohle - rund 100
+Steine je 24 Pfeile.
+
+**Soll (Vorschlag, Werte bitte vor dem Bau bestaetigen):**
+- Schwefel **12 %**, Kohle **16 %** (etwa das Doppelte) - dann rund 100 Steine je 48 Pfeile.
+- Die Wahrscheinlichkeit haengt weiterhin am Seed des Spielstands; bestehende Spielstaende zaehlen
+  unveraendert weiter (kein Nachwuerchen, kein Rueckwirken).
+- Anzeige/Fundmeldung unveraendert; das Rezept (1 + 1 + 2 -> 4) bleibt.
+
+**Abnahme** (in `tools/explosive_arrow_check.gd`, Werte ersetzen die T241-Zeilen): ueber 10 000
+Steine mit festem Seed Schwefel **12 +- 1 %**, Kohle **16 +- 1 %**; Gegenprobe am alten Stand:
+6,3 % / 9,6 % (rot gegen die neuen Schwellen). Erz-Anteil unveraendert; `test.sh` gruen.
+
+**Hinweis:** bewusst hinten in der Queue - „spaeter erst" (Dennis 18.12.2026).
+
+## T470 — Minispiel „Dungeon des Grauens" als Easter Egg in einer Hoehle der Heimat (18.12.2026)
+
+Dennis (18.12.2026): "**In EINER Hoehle in der Heimatwelt bekommt man, wenn man sie erkundet einen
+kleinen Hinweis 'Hier ist etwas seltsames, ein leuchtender Stein... beruehren?' Und wenn man Ja
+auswaehlt, startet das Spiel (ist nur die HTML) in einem Overlay-Fenster oder so?**" - Entscheid:
+**Variante A** („Ja, mach mal A, das reicht voellig!") = Browser oeffnen, kein Godot-Port.
+
+**Vorlage:** `extras/minigame/dungeon_des_grauens.html` (46,7 KB, eigenstaendiges HTML/JS,
+Raycaster-Dungeon, speichert im Browser-localStorage; liegt schon im Repo). Muss mit ins
+Spielpaket: **`include_filter` in `export_presets.cfg` um `extras/minigame/*.html` ergaenzen**
+(alle Presets) und pruefen, dass die exportierte `.pck` die Datei enthaelt.
+
+**Soll:**
+- **Ein** leuchtender Stein in **einer** Hoehle des **Heimatsegments** (Hoehlen: `scripts/caves.gd`,
+  T418): fester, aus der Welt berechneter Platz auf dem Hoehlenboden, nicht auf dem Weg zum
+  Eingang; Modell klein (etwa 0,35 m, Kristall/Rock in Warm-Weiss-Gelb, leuchtet statt Textur),
+  sanftes Pulsieren (Licht +2..+4 % in 1,6 s), aus 3 m sichtbar. Auch in **bestehenden** Welten
+  (die Heimat bleibt dieselbe) - kein Gelaendeeingriff, nur ein Objekt (Spielstand-Ergaenzung,
+  aeltere Spielstaende laden weiter).
+- **E** in 2 m: erst die **Rueckfrage** im Spiel (Dialogfeld wie Tuer/Bestaeigung, zwei Knoepfe,
+  Maus + Tastatur, Links/Rechts waehlt, Enter bestaetigt, Esc bricht ab):
+  **„Hier ist etwas Seltsames … ein leuchtender Stein. Beruehren?"** [Beruehren] [Lieber nicht].
+  - „Lieber nicht": Dialog zu, nichts passiert (Stein bleibt, wieder beruehrbar).
+  - „Beruehren": die HTML wird **aus dem Paket** nach `user://dungeon_des_grauens.html`
+    geschrieben (`FileAccess.get_file_as_string("res://extras/minigame/dungeon_des_grauens.html")`)
+    und mit `OS.shell_open(<absoluter Pfad>)` im Standardbrowser geoeffnet; das Spiel **pausiert**
+    (wie Pausenmenue) und zeigt einen kurzen Hinweis „Das Mini-Spiel laeuft im Browser - hier
+    weiter mit einem Klick" (Maus faengt wieder). Schlaegt `shell_open` fehl (Rueckgabe != 0 oder
+    Datei nicht schreibbar), kommt eine Meldung „Kein Browser gefunden" - kein Absturz, kein Log-
+    Fehler.
+  - Wiederholbar: der Stein leuchtet danach weiter, darf mehrfach beruehrt werden.
+- Sprache deutsch; keine neuen Gems/Plugins; kein Netz.
+
+**Abnahme** (`tools/minigame_check.gd`):
+- Stein existiert im Heimatsegment-Hoehlen (Position auf Hoehlenboden, Abstand zum Eingang > 10 m,
+  Hoehe = Boden + 0,2 m); in einem **anderen** Segment gibt es ihn nicht.
+- Sichtprobe 1280x720 (Render): aus 3 m ist der Stein im Bild (helle Pixel >= 40 im 40x40-Fenster
+  um seine Projektion, nachts staerker als tags).
+- Dialog: E in 2 m zeigt den Text **woertlich** „Hier ist etwas Seltsames … ein leuchtender
+  Stein. Beruehren?" mit beiden Knoepfen; Esc/„Lieber nicht" schliesst ohne Aufruf; „Beruehren"
+  ruft `OS.shell_open` mit einem Pfad auf `.../dungeon_des_grauens.html` (im Test ueber einen
+  Haken abgefangen) und pausiert das Spiel; Fortsetzen per Klick setzt Geschwindigkeit und
+  Steuerung wie vorher zurueck.
+- `FileAccess.file_exists("res://extras/minigame/dungeon_des_grauens.html")` im exportierten
+  Stand wahr (Pruefung in der `.pck`), Groesse 46,7 KB +- 1 KB, Anfang `<!DOCTYPE html>`.
+- Gegenprobe am Stand 3011: kein Stein, kein Dialog (rot). `test.sh` gruen; Bildzeit <= +1 %.
+
+**Tabus:** Hoehlen-Gelaende unveraendert; andere Hoehlen bleiben leer; keine Aenderung an
+Spielmechanik, Hub, Speicherformat aelterer Felder (nur ein neues optionales Feld); kein Godot-Port
+der HTML (Variante B spaeter, falls gewuenscht).
+
+## T471 — Hand: beim Schwimmen aus dem Bild, beim Gehen leichtes Vor-und-Zurueck (18.12.2026)
+
+Dennis (18.12.2026): "**Beim Schwimmen sollte die Hand unsichtbar werden oder schwimmbewegungen
+machen - je nachdem, was sinnvoller ist. Und beim laufen darf die Hand leicht vor und zurueck
+gehen.**"
+
+**Befund (aus der Quelle):** Beim Schwimmen werden die Werkzeuge abgesenkt/weggesteckt
+(`hand_tool.gd:369-395`, `update_water`), aber die **leere Hand bleibt im Bild** (Kommentar
+Z. 651: „folgt dem Wegstecken nicht, sie bleibt im Bild"); `_empty_hand.visible = current == ""`
+(Z. 689). Beim Gehen steht die Hand still relativ zur Kamera (`_pose()` Z. 726 ff. setzt
+`_pivot.position = REST_POS + ...` nur fuer das Wegstecken).
+
+**Soll:**
+- **Schwimmen: Hand ganz weg.** Sobald `swimming` gilt (und beim Tauchen), sind Hand, leere Hand
+  und Werkzeuge **vollstaendig unsichtbar** (0 Handpixel) - die Werkzeuge sind im Wasser ohnehin
+  weggesteckt; ein Schwimmzug ohne sichtbaren Koerper (Ego-Ansicht) waere unstimmig. Beim
+  Verlassen des Wassers kommt der vorherige Zustand zurueck (Werkzeug wie bisher wieder in die
+  Hand). Uebergang: die vorhandene 0,3-s-Absenkbewegung (STOW_S) bleibt, danach zusaetzlich aus.
+- **Gehen: leichtes Vor-und-Zurueck.** Die Hand (samt Werkzeug) schwingt beim Gehen auf der
+  Stelle **entlang der Blickachse** vor und zurueck: **Amplitude +-0,018 m** (Spitze-Spitze
+  3,6 cm), dazu +-0,006 m hoch/runter, **eine Periode je zwei Schritte** (Periode 0,75 s +- 0,15
+  beim normalen Gehen, bei Sprint 1,2x so schnell und 1,2x so weit). Der Takt laeuft ueber die
+  gelaufene Strecke (nicht ueber die Uhr), damit die Hand beim Stehenbleiben **genau stehen bleibt**
+  (kein Nachschwingen, kein Zittern); er laeuft allmaehlich an (erste 0,4 s halbe Amplitude) und
+  beim Anhalten in <= 0,3 s aus. Kein Bob im Hieb (der Hieb hat Vorrang), beim Bogenziehen, im
+  Sitzen, im Sattel, beim Fliegen; beim Rueckwaertsgehen laeuft er rueckwaerts.
+- Kosten: keine neuen Netze/Materialien, keine neuen Shader.
+
+**Abnahme** (`tools/ego_hands_check.sh` gruen, neue Zeilen):
+- **Schwimmen**: nach 0,5 s im Wasser 0 Pixel von Hand/Werkzeug/leerer Hand (1280x720, mit Axt
+  und ohne Werkzeug), nach dem Rausgehen wieder die Handpixelzahl wie vorher (>= T465-Schwelle).
+- **Gehen**: ueber 2 s Geradeausgehen (4 m/s) schwankt die senkrechte Bildlage des Handschwerpunkts
+  um **>= 6 Pixel** (Spitze-Spitze, 1280x720) und jeden Schritt einmal hin und her; im **Stillstand**
+  ueber 2 s **<= 1 Pixel**; beim Hieb bleibt die Hieb-Drehung unveraendert (T465-Zeilen gruen).
+- Gegenprobe am Stand 3014: Schwimmen zeigt die leere Hand (rot), Gehen 0 Pixel Schwankung (rot).
+  `hand_tool_check.sh`, `bowstring_check.sh`, `test.sh` gruen; Bildzeit <= +1 %.
+
+**Nachtrag (Dennis, 18.12.2026): „Auf dem Pony: Hand an die Mähne."** Im Sattel werden die
+Werkzeuge weggesteckt (T132; nur der Bogen bleibt, T227) - bisher erscheint dort die leere Hand in
+Ruhehaltung. Im Sattel soll die Hand **die Maehne halten**: eine geschlossene Faust (Griff wie T465)
+schraeg vorn-oben am unteren Bildrand, rechts der Bildmitte, so als umfasse sie die Maehne des
+Ponys; Daumen oben, Handruecken zum Auge. Sie **schwingt mit dem Gang des Ponys** (Amplitude
++-0,015 m vor/zurueck und +-0,010 m hoch/runter im Takt der Pony-Schritte, Stillstand = keine
+Bewegung), beim Galopp/Sprint 1,3x so weit. Wird der **Bogen** gespannt, verschwindet die
+Maehnen-Hand und es gelten die Bogen-Haende (T451/T465) wie bisher; nach dem Schuss kommt die
+Maehnen-Hand zurueck. Absteigen -> normaler Handzustand. Beim Fliegen (Drache/Gleiter) und Sitzen
+gilt das nicht.
+Abnahmepruefung (zusaetzliche Zeilen): im Sattel 0 Pixel von Werkzeug/leerer Rest-Hand, aber
+>= 800 Handpixel geschlossene Faust (1280x720); ueber 2 s Reiten Spitze-Spitze >= 5 px Schwankung,
+im Stand <= 1 px; Bogen gespannt: Maehnen-Hand weg, Bogen-Haende wie bisher (bowstring_check
+gruen). Gegenprobe am Stand 3014: im Sattel leere Hand in Ruhehaltung (rot).
+
+**Tabus:** Handform/Griff (T465), Fadenkreuz, Hieb-Zeit, Bogen, Schwimmgeschwindigkeit des
+Spielers nicht aendern.
+
+## T472 — Eine Hoehle auf der Heimatinsel (18.12.2026)
+
+Dennis (18.12.2026): "**In der Heimatwelt, Archipel 2,2 km suche ich - waere schoen, wenn es da
+eine Hoehle gaebe.**"
+
+**Befund (Probe, `Caves.derive`):** Jede 2,2-km-Archipelwelt hat **genau eine** Hoehle, aber bei
+120-142 m Hoehe an einer Felswand >= 45 Grad - also an einem hohen Felsgipfel irgendeiner Insel des
+Startsegments, nie auf der flachen Heimatinsel (die Hoehe dort liegt weit unter 120 m). Der Eingang
+ist 2,5-4 m breit, mit Geroell; die Wahrscheinlichkeit, ihn ohne Hinweis zu finden, ist klein.
+
+**Soll:**
+- **Jede neue und bestehende Welt (klein und Archipel 2,2 km, nicht die 10-km-Lazy-Welten) hat
+  zusaetzlich genau eine Hoehle auf der Heimatinsel** - an deren hoechstem Gelaende, mit
+  entschaerfter Schwelle nur fuer sie: Fels ab **60 m** (statt 120) und Wand ab **35 Grad**
+  (statt 45), davor ebene trockene Flaeche, kein Wasser. Die Hoehle selbst (Gang, Tiefe 20-60 m,
+  Breite/Hoehe, Erz, Dunkelheit, Fackel) bleibt wie T418.
+- Die **bestehenden** Hoehlen bleiben unveraendert (gleiche Plaetze, gleiche Kennungen, Erz-Zaehler
+  im Spielstand und im Hub bleiben gueltig); die Heimatinsel-Hoehle kommt beim naechsten Laden
+  hinzu - kein Gelaendeeingriff (Innenraum wie T418).
+- **Hinweis im Spiel:** Beim ersten Betreten der Hoehle auf der Heimatinsel/Blick in den Eingang
+  ein kurzer Hinweis („Dunkel da drin - ohne Fackel siehst du nichts") wie die Fund-Hinweise; keine
+  Karte, kein Kompass.
+- Die **hohen Fels-Hoehlen** der anderen Inseln bleiben zusaetzlich bestehen (Regel T418
+  unveraendert).
+
+**Abnahme** (`tools/cave_check.sh` erweitern):
+- 20 Seeds je `klein` und `archipel`: **genau 1** Hoehle liegt auf der Heimatinsel
+  (Hoehe >= 60 m, Wand >= 35 Grad), die uebrigen Regeln (0 in Sand/Gras/Wasser, Mindestabstand,
+  Dichte) unveraendert; Gesamtzahl = alte Zahl (>= 1) **+1**.
+- Bestehende Welt: Hoehlenliste vor/nach der Aenderung vergleichen - alte Hoehlen bitgleich,
+  Erz-Zaehler erhalten, nur die neue kommt dazu.
+- Im Spiel (klein, Seed mit Heimat-Hoehle): Eingang auf der Heimatinsel aus 15 m sichtbar
+  (>= 300 dunkle Pixel), Gang begehbar; Hilfssatz erscheint einmal.
+- Gegenprobe am Stand 3014: 0 Hoehlen auf der Heimatinsel (rot). `test.sh` gruen.
+
+**Tabus:** Hoehenkarte der Heimatinsel nicht aendern; T418-Eingaenge auf anderen Inseln nicht
+verschieben; Lazy/10-km-Welten bleiben ohne Hoehlen; keine Kartenmarkierung.
+
+## T473 — Rezeptmenue und Minimap im Widescreen (18.12.2026)
+
+Till (3er-Runde mit Dennis, 18.12.2026, Build 3011, Screenshot): Auf einem **Widescreen-Monitor**
+liegt die **Minimap ueber dem Rezeptmenue** (sie schwebt ueber den Karten in der Mitte), und die
+Zeile **„Hub: online (3 Spieler)"** ueberlagert den Kompass und die Kopfzeile „Rezepte nach Stufe".
+
+**Befund:** `world.gd:1590` blendet die Minimap nur bei offener Karte aus
+(`minimap.visible = has_map() and minimap and not map_view.is_open`); das Rezeptmenue ist kein
+Grund. Position `size.x - SIZE - 24, 140` (Z. 1470). Das Hub-Label sitzt mittig oben.
+
+**Soll:**
+- Solange ein **bildschirmfuellendes Overlay** offen ist (Rezept/Bauen, Pause, Karte, Handwerk,
+  Lagerfeuer) ist die **Minimap unsichtbar**; danach wieder wie eingestellt (T172/T440).
+- Das Rezeptmenue hat einen **eigenen Hintergrund** (kein Durchscheinen von Welt/Kompass/Minimap),
+  Kopfzeile und Karten bleiben lesbar; **„Hub: online"** und der Kompass sind dann ausgeblendet
+  oder liegen sichtbar **hinter** dem Menue (keine Ueberlagerung von Text auf Text).
+- Mit `window/stretch/aspect="expand"` (bis 32:9, 2560x1080) gilt dasselbe.
+
+**Abnahme** (`tools/recipe_layout_check.gd`, neu): bei 1280x720, 1920x1080 und 2560x1080
+Rezeptmenue oeffnen -> `minimap.visible == false`, keine Minimap-Pixel im Menuebereich (200x200-
+Fenster an der Minimap-Position ist einfarbig Menuehintergrund), Hub-Label nicht sichtbar ueber dem
+Menue; Menue schliessen -> Minimap wieder sichtbar an der richtigen Stelle. Gegenprobe am Stand
+3011: rot (Minimap im Menue sichtbar). `test.sh` gruen.
+
+## T474 — Fehlerflut in der Konsole unter Linux: Window-Signale (18.12.2026)
+
+**Zurueckgezogen 19.12.2026 (Dennis):** nicht reproduzierbar, ignorieren - kein Auftrag.
+
+Till (Build 3011, Linux, Godot 4.7.2.stable, Vulkan, NVIDIA GTX 1080, Screenshot 2): beim Start
+wiederholt sich in der Konsole:
+```
+ERROR: Attempt to disconnect a nonexistent connection from 'root:<Window#30970742108>'. Signal 'focus_entered', callable: ''.
+ERROR: Signal 'focus_entered' is already connected to given callable '' in that object.
+ERROR: Signal 'tree_exited' is already connected to given callable '' in that object.
+(at: _disconnect/connect (core/object/object.cpp:1644/1562))
+```
+**Soll:** Ursache finden (im Spielcode gibt es kein `Window.new`/`extends Window` - kommt es aus
+einem Control, `PopupMenu`, SubViewport-Container, `accept_event`/`grab_focus`-Wechsel, Focus-
+Handling beim Pausieren, oder aus Godot selbst bei Fokuswechsel/Alt-Tab?) und abstellen, wenn
+unser Code die Ursache ist; wenn es ein Engine-Fehler ist: ein sauberer Ausweg (z. B. kein
+wiederholtes `grab_focus` auf einem freigegebenen Fenster). Kein `ERROR` dieser Art beim Start,
+beim Alt-Tab, beim Oeffnen/Schliessen von Menues, Dialog und Karte.
+
+**Abnahme:** Start + Fokuswechsel (Fenster aktiv/inaktiv) in 1280x720: Konsole enthaelt keine
+Zeile `Window#`/`focus_entered`/`tree_exited`; ein Log-Lauf unter xvfb mit 30 Fokus-Ereignissen
+(`tools/focus_console_check.sh` neu) ist leer. Gegenprobe am Stand 3011: reproduziert (Screenshot).
+
+## T475 — Ausgezaehlte Dreiecke / „Glitches" am Bergmassiv (18.12.2026)
+
+Till (Build 3011, Screenshot 3): In der Nacht auf einem verschneiten Gipfel ziehen sich
+**riesige, dünne, in den Himmel gespießte Dreiecke** aus dem Fels (einzelne Gelaende-Ecken sitzen
+Meter über dem Berg, wie ein Stück Haut, das weit herausgezogen ist); daneben schwebt ein flaches
+helles Band.
+
+**Vermutung:** Falsche Eck-Indizierung bei **Chunk-/LOD-Grenzen** oder beim **Naehten**/der
+Wasserflaeche (ein Vertex des einen Chunks greift auf Hoehe/Index eines anderen) - typisch
+„Spike aus einem Gitterpunkt" - oder ein Mesh ohne Neuberechnung nach Gelaendenaenderung.
+
+**Soll:** Ursache finden und beseitigen; kein Dreieck darf eine Kante haben, die laenger ist als
+**2,0 x Chunk-Gitterweite** (ausser senkrechte Wandstuecke, die senkrecht oder <= 1,5x sind) oder
+deren Hoehenunterschied groesser ist als `max_steigung * horizontale_laenge` + 1 m. Gilt fuer alle
+LOD-Stufen, Naht Dreiecke und die Wasserflaeche.
+
+**Abnahme** (`tools/terrain_spike_check.gd`, neu): fuer 8 Seeds (klein und archipel) alle Chunks
+(+ LOD 0/1/2, alle 4 Seiten des Sichtbereichs) bauen und pruefen: 0 Dreiecke mit Kantenlaenge
+> 2 x Gitterweite in horizontaler Projektion oder Hoehensprueng > 1 m ueber einer Gitterkante;
+zusaetzlich Bildprobe am Gipfel aus der Naehe (Render), 0 hochgezogene Pixel. Gegenprobe am Stand
+3011: mindestens 1 Verstoss (rot). `test.sh` gruen; Bildzeit <= +1 %.
+
+## T476 — Stottern bei 3 Spielern: Hub oder Leitung? (18.12.2026)
+
+Dennis (18.12.2026): "**Bei 3 Spielern gibt es vermehrt stottern - kann das am Hub liegen?**"
+(Live-Messung 20:10 bei „Tennis mit Dill 1": Hub-Prozess 0,3 % CPU, Segment 41 Module, 48
+Kreaturen, 59 Ponys: 198 Schritte / 10 s = 43,5 ms Rechenzeit -> der Hub ist dabei **nicht** ausgelastet;
+ein ~14/s, aus ~58/s je Spieler.)
+
+**Nachtrag (Dennis, 18.12.2026 21:18):** „**Die Clients sind nicht ausgelastet - Till baut eine
+Client-Messung, da gebe ich Dir gleich die Werte**." Live-Gegenprobe am Hub: 132 STAT-Zeilen in
+Folge mit Abstand 10-11 s (kein Haenger, kein Speichern-Halt), Segment ~44 ms/10 s, Prozess ~2 % CPU.
+Damit ruecken **Leitung/Timing** in den Vordergrund: (a) Funnel/Tailscale-RTT und Jitter je
+Spieler, (b) **Sendezeitpunkt** des Hubs - kommen die 20 Ticks/s als gleichmaessiger Strom oder als
+Bursts (mehrere Ticksudos in einer Schleife, `ein 14/s` statt 20/s)? (c) Client-Interpolation:
+`speedup/Verzoegerung` bei Ankunftsschwankungen, `remote.figures`-Stand bei Paketverlust.
+Messung soll die Hub-Snapshots mit Empfangszeit/Sequenz mitschreiben koennen.
+
+**Nachtrag (Dennis, 18.12.2026 21:32):** „**Als Hinweis: In Haeusern ist das Spiel komplett
+fluessig - aussen nicht (z. T. nur 5 fps).**" Damit ist es **kein Netzproblem**: Pakete koennen Figuren
+ruckeln lassen, aber nicht 5 fps erzeugen. Aussen ist die **Bildzeit** im Keller - vermutlich
+Zeichnungslast (Vegetation/Gras, Schatten, Partikel, viele Objekte/Chunks) oder CPU je Bild im
+Freien (Kreaturen, Ponys, Wetter); 3 Spiele aendern daran nur die Zahl der Nebenfiguren. Pflicht:
+(1) Bildzeit **drin/draussen** messen (im Spiel eine kleine Anzeige/Logzeile: fps, `RenderingServer`
+Draw Calls/Dreiecke, CPU-Zeit `_process`/`_physics_process`, Speicher), (2) die dicken Posten
+finden (Profil: Schatten an/aus, Gras, Sichtweite, Vegetationsdichte, Partikel, Figuren), (3)
+spuerbar besser machen: **draussen >= 30 fps** auf einem GTX-1060-Klasse-Rechner mit den
+Standard-Einstellungen (Notfall-Regler: Sichtweite, Grasdichte, Schattendistanz in den
+Einstellungen), Innen bleibt wie jetzt.
+
+**Nachtrag 2 (Dennis, 18.12.2026 21:34):** „**Ohne Netzwerkspiel ist es ueberall fluessig.**"
+Also: **Einzelspieler ueberall fluessig, Hub-Spiel drinnen fluessig, draussen 5 fps.** Damit haengt es
+am **Hub-Pfad** (Code, der nur mit `hub_mode` / `_on_hub_message` laeuft) und wirkt nur draussen.
+Kandidaten: (a) je Hub-Nachricht teure Arbeit (z. B. `ponies.apply_hub` / `creatures.apply_hub`
+ueber 59 Ponys + Kreaturen, `remote.apply_pos`, JSON) auf dem Hauptthread; (b) `hub_mode` schaltet
+die lokale Kreaturen-/Ponysimulation ab und jede Kreatur holt sich ihre Oberflaeche/Position neu
+(Physik-Raycasts); (c) was draussen zusaetzlich laeuft (Sicht auf mehrere Chunks, Partikel, Laub,
+Wetter) in Kombination mit einer Hub-Schleife je Bild. Pruefauftrag: **Hub an mit 2 simulierten
+Spielern** (Client-Messung von Till, `hub_load_test.py`), Bildzeit drinnen/draussen messen und die
+einzelnen Nachrichtentypen einzeln abschalten (pos/ponies/creatures/pride) bis die 5 fps weg sind.
+
+**Nachtrag 3 (Dennis, 18.12.2026 21:48):** Till hat gemessen: **~430 ms pro Bild, nicht die
+Nachrichtenverarbeitung**; **dieselbe Welt solo ist komplett fluessig** (Till). Also liegt es am
+**`hub_mode`-Pfad des Clients** (nur mit Hub gesetzt). Erster Blick: `world.gd` setzt bei
+`creatures`/`ponies`-Nachrichten `hub_mode = true`; `creatures.apply_hub` / `ponies.apply_hub`
+rufen `_sync()` ueber alle Tiere je Nachricht **und** je Bild - pruefen, ob dort je Bild
+Physik/Raycasts/Animation-Neubau ueber 59 Ponys + ~48 Kreaturen laufen, die lokal/spielerlos
+nicht anfallen, sowie alles andere, was `hub_mode` umschaltet (KI, Oberflaeche, Schatten,
+Meshes). Tills Mess-PR #26 (`scripts/net_stats.gd`, `--net-stat`) ist getestet und wird **nicht**
+gemergt (Dennis 21:48); die Messung dort ist nur Vorbild.
+
+**Nachtrag 4 (Till ueber Dennis, 18.12.2026 22:30):** Messung: **`world.gd` `_process` kostet
+0,24 ms bei delta = 0,016 s, aber 498,6 ms bei delta = 0,5 s** - die Kosten wachsen mit delta, das
+ist die **Rueckkopplung**: ein langsames Bild macht delta gross, das macht das naechste Bild noch
+langsamer. Dazu **HUD/Minimap 46 ms**. Till liest `world._process` und prueft `objects.poll`.
+Hinweis aus der Quelle: In `world._process` sind **die 0,5-s-Bloecke** die Kandidaten, die ein
+delta = 0,5 in EINEM Aufruf ausloesen: `_poll_finds(delta)` (island_quests.enter, finds.announce,
+Gipfel-Schleife), `objects.poll(self, delta)` (signature + `tick(0.5)`), der
+`Waterfalls.refresh(...)`-Zweig (`_inflow_t`), `builder.tick_hives`, `segments.poll` (Silhouetten/
+Vorbau). Der Hub-Bezug muss in einem dieser Bloecke stecken (z. B. was `tick(0.5)` oder
+`_poll_finds` nur mit `hub_mode`/`segments`/offener Verbindung tut). Sofortbremse zusaetzlich zur
+Ursache: `delta` fuer periodische Arbeit auf z. B. `minf(delta, 0.05)` begrenzen, damit ein
+einzelnes langes Bild keine Kaskade ausloest. Auch pruefen, ob der 0,5-s-Block wirklich 0,5 s
+braucht oder nur bei Hub (viele Ponys/Kreaturen, 41 Module, `objects.tick`).
+
+**Geloest (PR #27 von Till, gemergt `8edbda3`, 18.12.2026):** Ursache war der Strahl nach oben in
+`creatures.player_roofed` -> `builder.raycast` (120 Schritte x alle Bauteile, je Bauteil
+`Recipes.find` mit Listenkopie): **468,6 ms** je Positions-Versand (nur mit Hub, alle 0,1 s); im
+Haus trifft der Strahl sofort das Dach, draussen laeuft er ins Freie. Fix: `_pieces_near_ray`
+(Huellkugel, verlustfrei, `raycast_slow` als Referenz) und `Recipes.find` mit Index; Strahl
+219,9 -> 2,2 ms, Hub draussen p50 ~510 -> 38 ms. Pruefungen bei mir: `raycast_perf_check.sh`
+RAYCAST-PERF OK, `net_stats_check.sh` NET-STATS OK, `finds_check.sh` FINDS-CHECK OK, `test.sh`
+TESTS OK. **Offen:** Sichtprobe mit 3 Spielern (Bildzeit/Zahlen im echten Spiel).
+
+**Soll:** Messen statt raten.
+- **Hub-Seite:** Zeit je Tick/Snapshot messen (Summe Senden je Spieler, JSON-Bauen, Speichern der
+  Welt alle ~30 s - blockiert das Speichern die Schleife?), im STAT ausgeben; Lastprobe mit **3
+  simulierten Clients** (`tools/hub_load_test.py`): p95 Zeit je Snapshot < 10 ms, kein Speichern-
+  Halt > 50 ms.
+- **Client-Seite:** Bildzeit/Hitches erfassen (`--hitch-log` oder Zaehler in der STAT-Zeile):
+  Netzwerk-Nachrichten je Bild verarbeiten (JSON-Parser auf dem Hauptthread je Nachricht?), Figuren/
+  Ponys/Kreaturen-Neubau je Nachricht, und **laufende Uhr** (der 30-s-Save des Hubs?).
+- **Leitung:** Weg ueber den Funnel (Tailscale) im STAT: Roundtrip/Latenz p50/p95 je Spieler.
+- Ursache beheben: falls Client - Nachrichten entkoppeln (Sammeln, 1x je Bild), Objekte
+  wiederverwenden statt neu bauen; falls Hub - Senden entzerren/Speichern in Thread; falls Funnel
+  nicht abstellbar, mindestens sauber puffernd interpolieren.
+
+**Abnahme:** Lastprobe gruen; mit 3 Clients (eine Maschine, `hub_load_test.py`) 60 s: p95 Bildzeit
+<= 22 ms, kein Hitch > 100 ms; im echten Spiel (3 Spieler) liefert die STAT-Zeile p95-Bildzeit und
+- Netz-Roundtrip; Vorher/Nachher im Ticket. Gegenprobe: am Stand 3011 mindestens eine Ursache
+nachweisbar (rot).
+
+**Nachtrag 19.12.2026 (Dennis):** „**Bei den Grafikglitches koenntest du schauen, ob wir generell die
+Zeichnung der Polygone robuster machen koennen.**" Tills Screenshot-Daten (Seed/Position) gibt es
+nicht mehr - kein Einzelfall-Reproduzieren mehr, sondern **die Gelaende-Zeichnung allgemein
+robust** machen (`scripts/terrain_chunks.gd`: `_build_tile`, `_samples`, `_fine_cell`,
+`rebuild_cells`, `skirt_depth`, LOD 0/1/2-Naehte, Wasserflaeche). Soll:
+- **Jeder Vertex endlich** (kein NaN/INF), Hoehe innerhalb der Nachbar-Stichproben (nie ein
+  Ausreisser ueber +-1 Gitterzelle Hoehe), Indizes im gueltigen Bereich, Dreiecke mit
+  Flaechennormale (nie 0-Laenge -> Nachbarnormale), kein Dreieck lang wie ein Spieß.
+- **Schutz beim Bau:** eine legale Pruefung/Heilung direkt nach dem Erzeugen der Arrays
+  (klammern, Degenerate ueberspringen, Normalen neu, Warnung mit Kachel/LOD ins Log) - eine
+  kaputte Kachel darf das Bild nicht mehr zerreissen, sichtbar im Log als `GELAENDE-WARN`.
+- **Pruefung** (`tools/terrain_spike_check.gd`, neu): 8 Seeds (klein + archipel) x LOD 0/1/2 +
+  Nahtstuecke + `rebuild_cells` (Graben/Damm setzen und wieder weg): **0** Vertices nicht endlich,
+  **0** Hoehenausreisser, **0** Dreiecke mit Kante > 2 Gitterweiten (waagerecht) oder Steigung
+  > Gelaende-Maximum; Renderprobe Gipfel aus der Naehe: 0 hochgezogene Pixel. Gegenprobe am Stand
+  3012: mindestens 1 Verstoss in irgendeinem Seed (sonst Nachweis im Ticket, dass die Regel gegriffen
+  haette, z. B. durch Einschleusen eines Ausreissers -> Pruefung wird rot).
+- Bildzeit <= +1 %, Aussehen unveraendert (`img_checks` gruen).
+
+## T477 — Optionaler PvP-Modus (18.12.2026)
+
+Dennis (18.12.2026): "**Kannst Du einen optionalen PvP - Modus integrieren? Den kann man dann in den
+Einstellungen anschalten**"
+
+**Soll (Vorschlag zur Umsetzung, gilt bis Dennis etwas anderes sagt):**
+- **Einstellung** in den Einstellungen: **„PvP erlauben"** (an/aus, Standard **aus**), Schluessel
+  `pvp` in `PlayerSettings` (bleibt nach Neustart erhalten). Nur im Hub-Spiel wirksam.
+- **Einwilligung beider Seiten:** Schaden zwischen zwei Spielern **nur, wenn beide PvP an haben**.
+  Wer PvP aus hat, ist unverwundbar und teilt auch keinen aus. Jede Aenderung geht sofort an den
+  Hub; der Hub fuehrt `pvp` je Spieler in `info()`/`roster()` und entscheidet (nicht der Client).
+- **Schaden** (Spieler hat 3 Herzen): Axt-Hieb **1 Herz**, Pfeil **1 Herz**, Explosivpfeil **1 Herz**
+  (Flaeche zaehlt gegen Spieler genauso), **keine** Waffenstufen-Boni gegen Spieler (T239 gilt nur
+  fuer Kreaturen). Treffer nur **mit freier Sicht** - es gelten dieselben Regeln wie bei Kreaturen
+  (T223: keine Wand, kein Fenster, kein Durchschlagen).
+- **Feedback:** Getroffener: rotes Aufblitzen am Bildrand 0,25 s + kurze Zeile „Getroffen von
+  <Name>"; Angreifer: Treffermarke wie bei Kreaturen.
+- **Bewusstlos:** bei 0 Herzen 2 s dunkler Bildschirm mit „Du wurdest von <Name> erledigt", dann
+  **am Startpunkt der Heimatinsel** mit vollen Herzen aufwachen, 3 s unverwundbar. **Inventar
+  bleibt** (kein Item-Verlust).
+- **Unberuehrt:** Kreaturen, Ponys, Tiere, Spieler mit PvP aus; Kreaturen-Schaden an Spielern,
+  Hunger, Fall- und Feuerschaden wie bisher. Nach dem Ausschalten von PvP endet jeder laufende
+  Kampf sofort (kein Schaden mehr).
+
+**Abnahme** (`tools/pvp_check.gd` + `procworld-server/tools/pvp_test.py`, neu):
+- Einstellung vorhanden, Standard aus, uebrigt nach Neustart; im Spieler-Info beim Hub sichtbar.
+- Axt/Pfeil/Explosivpfeil: beide an -> 1 Herz weg je Treffer; einer aus -> 0 Schaden; beide aus ->
+  0 Schaden; 3 Treffer -> bewusstlos -> nach 2 s + 3 s am Startpunkt, volle Herzen, Inventar
+  unveraendert; Schaden durch Wand/Fenster -> 0.
+- Hub-Entscheidung: gefaelschter Client-Treffer an Spieler mit PvP aus wird abgelehnt.
+- Gegenprobe am Stand 3011: Einstellung fehlt, kein PvP-Schaden (rot). `test.sh` gruen, Hub-Tests
+  gruen.
+
+**Tabus:** Kreaturen/Ponys/Tiere nicht veraendern; kein Item-Verlust, kein Griefing ohne
+Einwilligung; Schaden nicht im Client entscheiden.
+
+**Abgenommen 19.12.2026 (T473):** `recipe_layout_check.sh` RECIPE-LAYOUT OK (1280x720, 1920x1080, 2560x1080; Menue ohne Minikarte/Hub-Zeile, Hotbar bleibt, Minikarte danach bei x 1532); `panel_layout_check`, `recipe_visibility_check`, `compass_map_check`, `minimap_toggle_check`, `hud_toggle_check`, `hud_specials_check` rc=0; `test.sh` TESTS OK. `tab_layout_check` war vorbestehend rot.
+
+**Abgenommen 19.12.2026 (T467, T468):** `ego_hands_check.sh` EGO-HANDS-CHECK OK (Axt in Ruhe 678 px -> 0), `hand_tool_check.sh` HAND-TOOL OK, `bowstring_check.sh` BOWSTRING-CHECK OK, `tutorial_open_check.sh` TUTORIAL-OPEN OK, `island_quest_check.sh` ISLAND-QUEST OK, `fund_check.sh` rc=0, `test.sh` TESTS OK. Release b3012 / 0.1.92.
+
+**Abgenommen 19.12.2026 (T475, T477, T367):** `terrain_spike_check.sh` GELAENDE OK (alt: 553 Hoehen-/58 Steilheits-Verstoesse); `pvp_check.sh` PVP OK; `map_marks_check.sh` allein OK (0 Fehler), zeit OK (+0,1 %; im Lastlauf +4,6 % war Messrauschen, Einzellauf gruen), coop ueber echten Hub OK; Hub `pvp_test.py` PVP-HUB OK, `marks_test.py` T367 OK; `test.sh` TESTS OK. Release b3013 / 0.1.93.

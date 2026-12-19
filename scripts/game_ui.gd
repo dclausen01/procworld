@@ -75,6 +75,7 @@ var _hive_label: Label   ## T65: Bienen-Status, nur in Reichweite eines Korbs
 var _hotbar: HBoxContainer
 var _slot_buttons: Array[Button] = []
 var _backdrop: ColorRect
+var _hotbar_wrap: Control
 var _panel: PanelContainer
 var _panel_wrap: MarginContainer
 var _scroll: ScrollContainer
@@ -135,7 +136,7 @@ static func state_text(r: Dictionary, inv: Inventory, ctx: Dictionary = {}) -> S
 	var miss := missing(r, inv)
 	return "Baubar" if miss.is_empty() else "Fehlt: " + missing_text(miss)
 
-## Aufgabenkarte als Text: Titel, je Schritt [x] erledigt / > aktuell / [ ] offen, beim Schritt "Ruine finden" Richtung und Entfernung.
+## Aufgabenkarte als Text: Titel, je Schritt [x] erledigt / [ ] offen (T468: keine Reihenfolge), beim offenen Schritt "Ruine finden" Richtung und Entfernung.
 static func quest_text(log: QuestLog, hint: Dictionary) -> String:
 	if log == null or log.quest.is_empty():
 		return ""
@@ -143,9 +144,9 @@ static func quest_text(log: QuestLog, hint: Dictionary) -> String:
 		return "Aufgabe erledigt: %s" % log.quest["title"]
 	var lines: Array[String] = ["Aufgabe: %s" % log.quest["title"]]
 	for i in log.steps().size():
-		var mark := ["[x] ", "> ", "[ ] "][log.state_of(i)] as String
+		var mark := "[x] " if log.state_of(i) == 0 else "[ ] "
 		var line := mark + log.step_text(i)
-		if i == log.step and log.current()["on"] == &"discover" and not hint.is_empty():
+		if log.state_of(i) != 0 and log.steps()[i]["on"] == &"discover" and not hint.is_empty():
 			line += " - ca. %d m nach %s" % [roundi(float(hint["dist"]) / 10.0) * 10, hint["dir"]]
 		lines.append(line)
 	return "\n".join(lines)
@@ -207,6 +208,9 @@ func setup(inv: Inventory, b: Builder, p: PlayerController, g: Gathering = null)
 	_hive_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
 	_hive_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hive_label.offset_bottom = -150.0
+	# T473: Menue ueber die ganze Anzeige (Herzen, Tasten- und Handzeile lagen als Text auf dem Menue), nur die Hotbar bleibt darueber
+	for c: Control in [_backdrop, _panel_wrap, _hotbar_wrap]:
+		move_child(c, -1)
 	_refresh(true)
 
 ## Unter einer CanvasLayer liefern Anker keine Flaeche (gemessen: Groesse 0); die Wurzel nimmt die Viewport-Groesse selbst.
@@ -277,6 +281,7 @@ func _build_resource_bar() -> void:
 
 func _build_hotbar() -> void:
 	var wrap := VBoxContainer.new()
+	_hotbar_wrap = wrap
 	wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(wrap)
@@ -328,7 +333,7 @@ func _fit_panel() -> void:
 
 func _build_panel() -> void:
 	_backdrop = ColorRect.new()
-	_backdrop.color = Color(0, 0, 0, 0.5)
+	_backdrop.color = Color(0.05, 0.06, 0.08, 1.0)   # T473: eigener Hintergrund, nichts scheint durch
 	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.visible = false
