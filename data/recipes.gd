@@ -850,6 +850,11 @@ static func find(id: StringName) -> Dictionary:
 	var a: Variant = _idx_all.get(id)
 	if a != null:
 		return a
+	if _landmarks.is_empty():
+		set_island(island)
+	for r: Dictionary in _landmarks:   # T323: Kosten je Insel, deshalb nicht im festen Index
+		if r["id"] == id:
+			return r
 	for r: Dictionary in extra:
 		if r["id"] == id:
 			return r

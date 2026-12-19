@@ -268,9 +268,22 @@ func light() -> void:
 	await night(false)
 	pt = lm.points[0]
 	img = await shot()
+	var ctl := await shot()
+	var noise := 0
+	for y in range(box.position.y, box.end.y):
+		for x in range(box.position.x, box.end.x):
+			var a1 := img.get_pixel(x, y)
+			var a2 := ctl.get_pixel(x, y)
+			if absf(a1.r - a2.r) + absf(a1.g - a2.g) + absf(a1.b - a2.b) > 0.12:
+				noise += 1
+	print("METRIC tags Kontrolle (zwei Bilder ohne Aenderung): %d Pixel Unterschied" % noise)
+	if out_dir != "":
+		img.save_png(out_dir.path_join("tags_an.png"))
 	lm.process_mode = Node.PROCESS_MODE_DISABLED
 	lm.visible = false
 	var img2 := await shot()
+	if out_dir != "":
+		img2.save_png(out_dir.path_join("tags_aus.png"))
 	lm.visible = true
 	lm.process_mode = Node.PROCESS_MODE_INHERIT
 	var diff := 0
