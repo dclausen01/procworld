@@ -86,6 +86,18 @@ var bisect := false
 var _bisect_due := 20.0
 var _bisect_tries := 0
 var _bisect_running := false
+## Knotenprofil (--net-profile / PROCWORLD_NETPROFILE=1): je arbeitendem Knoten zwei winzige Messknoten VOR und NACH seinem _process (eigene Prioritaet in
+## der alten Reihenfolge). Zeigt im laufenden Spiel, wer in langen Bildern (> HITCH_MS) die Zeit braucht. Opt-in, weil es die Prioritaeten der Knoten umnummeriert
+## (Reihenfolge untereinander bleibt, nur gegenueber Knoten mit Prioritaet 0 ausserhalb der Liste verschiebt sie sich).
+var profile := false
+var _pf_nodes: Array = []
+var _pf_t0 := PackedInt64Array()
+var _pf_cur := PackedInt64Array()        ## us dieses Bildes je Knoten
+var _pf_slow_sum := PackedFloat64Array() ## ms in Hitch-Bildern
+var _pf_fast_sum := PackedFloat64Array() ## ms in normalen Bildern
+var _pf_slow_n := 0
+var _pf_fast_n := 0
+var _pf_labels: Array[String] = []
 var probe_lines: Array[String] = []   ## Ergebnisse der Probe; werden nach jeder STAT-Zeile wiederholt (sonst scrollen sie aus dem Terminal)
 var gaps := {}                       ## Art -> Ring der Abstaende am Socket (ms)
 var by_type := {}                    ## Art -> {n, us, max_us}
@@ -129,6 +141,89 @@ func sample_engine() -> void:
 	r_rgpu.push(RenderingServer.viewport_get_measured_render_time_gpu(vp) if vp.is_valid() else 0.0)
 	r_draw.push(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	r_prim.push(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+
+class PfProbe extends Node:
+	var ns: NetStats
+	var idx := 0
+	var is_begin := true
+	func _process(_d: float) -> void:
+		ns._pf_hit(idx, is_begin)
+
+func _pf_hit(i: int, begin: bool) -> void:
+	var now := Time.get_ticks_usec()
+	if begin:
+		_pf_t0[i] = now
+	else:
+		_pf_cur[i] += now - _pf_t0[i]
+
+## Knoten in Baumreihenfolge (Vorordnung = Reihenfolge, in der gleichrangige Knoten laufen), nur solche mit Prioritaet 0.
+func _pf_collect(root: Node, out: Array) -> void:
+	for c in root.get_children():
+		if c != self and not (c is HubLink) and not (c is PfProbe) and (c.is_processing() or c.is_processing_internal()) and c.process_priority == 0 and c.get_script() != null:
+			out.append(c)
+		_pf_collect(c, out)
+
+func setup_profile(root: Node) -> int:
+	_pf_nodes.clear()
+	_pf_collect(root, _pf_nodes)
+	var n := _pf_nodes.size()
+	_pf_t0.resize(n)
+	_pf_cur.resize(n)
+	_pf_slow_sum.resize(n)
+	_pf_fast_sum.resize(n)
+	_pf_labels.clear()
+	for i in n:
+		var node: Node = _pf_nodes[i]
+		_pf_labels.append(node_label(node, root))
+		node.process_priority = 10 + i * 3
+		for b in [true, false]:
+			var pb := PfProbe.new()
+			pb.ns = self
+			pb.idx = i
+			pb.is_begin = b
+			pb.process_priority = 10 + i * 3 + (-1 if b else 1)
+			add_child(pb)
+	profile = true
+	return n
+
+func _pf_end_frame(ms: float) -> void:
+	var slow := ms > HITCH_MS
+	for i in _pf_nodes.size():
+		var d := _pf_cur[i] / 1000.0
+		if slow:
+			_pf_slow_sum[i] += d
+		else:
+			_pf_fast_sum[i] += d
+		_pf_cur[i] = 0
+	if slow:
+		_pf_slow_n += 1
+	else:
+		_pf_fast_n += 1
+
+func profile_text(top := 6) -> String:
+	if _pf_nodes.is_empty():
+		return "PROFIL aus"
+	var idx: Array = range(_pf_nodes.size())
+	var slow_n := maxi(_pf_slow_n, 1)
+	var fast_n := maxi(_pf_fast_n, 1)
+	idx.sort_custom(func(a, b): return _pf_slow_sum[a] / slow_n > _pf_slow_sum[b] / slow_n)
+	var parts: Array[String] = []
+	var total_slow := 0.0
+	var total_fast := 0.0
+	for i in _pf_nodes.size():
+		total_slow += _pf_slow_sum[i] / slow_n
+		total_fast += _pf_fast_sum[i] / fast_n
+	for k in mini(top, idx.size()):
+		var i: int = idx[k]
+		parts.append("%s %.1f ms (normal %.1f)" % [_pf_labels[i], _pf_slow_sum[i] / slow_n, _pf_fast_sum[i] / fast_n])
+	return "PROFIL in %d langen Bildern (>%d ms), Mittel je Knoten; in %d normalen daneben | Summe aller Knoten: lang %.1f ms, normal %.1f ms | %s" % [_pf_slow_n, int(HITCH_MS), _pf_fast_n, total_slow, total_fast, "; ".join(parts)]
+
+func profile_reset() -> void:
+	for i in _pf_nodes.size():
+		_pf_slow_sum[i] = 0.0
+		_pf_fast_sum[i] = 0.0
+	_pf_slow_n = 0
+	_pf_fast_n = 0
 
 ## Ab jetzt zaehlt es: nach hub.release() (zurueckgehaltene Nachrichten sind zugestellt), Messfenster leer.
 func start() -> void:
@@ -193,6 +288,8 @@ func record_frame(ms: float) -> void:
 		_skipped += 1
 		return
 	frame_count += 1
+	if profile:
+		_pf_end_frame(ms)
 	frames.push(ms)
 	msg_ms.push(m_ms)
 	msg_n.push(m_n)
@@ -220,6 +317,9 @@ func _process(delta: float) -> void:
 		_log(line())
 		for pl in probe_lines:
 			print("(Probe, Wiederholung) ", pl)
+		if profile:
+			_log(profile_text())
+			profile_reset()
 	if bisect and active and not _bisect_running and _bisect_tries < 3:
 		_bisect_due -= delta
 		if _bisect_due <= 0.0:
@@ -533,8 +633,11 @@ func _log(text: String) -> void:
 		f.store_line(text)
 
 ## --net-stat oder PROCWORLD_NETSTAT=1 schaltet die Ausgabe ein.
+static func wanted_profile(cli: PackedStringArray) -> bool:
+	return cli.has("--net-profile") or OS.get_environment("PROCWORLD_NETPROFILE") == "1"
+
 static func wanted(cli: PackedStringArray) -> bool:
-	return cli.has("--net-stat") or cli.has("--net-bisect") or OS.get_environment("PROCWORLD_NETSTAT") == "1" or wanted_bisect(cli)
+	return wanted_profile(cli) or cli.has("--net-stat") or cli.has("--net-bisect") or OS.get_environment("PROCWORLD_NETSTAT") == "1" or wanted_bisect(cli)
 
 static func wanted_bisect(cli: PackedStringArray) -> bool:
 	return cli.has("--net-bisect") or OS.get_environment("PROCWORLD_NETBISECT") == "1"
