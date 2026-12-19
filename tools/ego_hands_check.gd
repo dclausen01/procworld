@@ -35,9 +35,10 @@ func px_of(n: Node3D) -> Dictionary:
 	if n == null:
 		return {"px": 0, "cross": 0, "rect": Rect2i()}
 	var a := await shot()
+	var was := n.visible
 	n.visible = false
 	var b := await shot()
-	n.visible = true
+	n.visible = was
 	var cnt := 0
 	var cross := 0
 	var x0 := win.x
@@ -407,6 +408,142 @@ func t464(flat: Vector2) -> void:
 	pl.camera.current = true
 	await look(0.0)
 
+# ---- T471: Schwimmen ohne Hand, Schwingen beim Gehen, Faust an der Maehne
+
+func hold(k: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	e.keycode = k
+	e.pressed = down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+## `n` echte Bewegungsschritte zu 1/60 s (Taste gedrueckt), die Hand laeuft mit.
+func play(pl: PlayerController, hand, n: int) -> void:
+	for i in n:
+		pl._physics_process(1.0 / 60.0)
+		hand.advance(1.0 / 60.0)
+
+## Senkrechte Bildlage des Schwerpunkts der Pixel von `node` ueber 2 s (24 Bilder).
+func series(pl: PlayerController, hand, node: Node3D) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for s in 24:
+		play(pl, hand, 5)
+		var m: Dictionary = await px_of(node)
+		var sum := 0.0
+		var mask: PackedByteArray = m.get("mask", PackedByteArray())
+		for i in mask.size():
+			if mask[i] == 1:
+				sum += i / win.x
+		out.append(sum / maxf(m["px"], 1.0))
+	return out
+
+static func span_of(v: PackedFloat32Array) -> float:
+	var lo := INF
+	var hi := -INF
+	for x in v:
+		lo = minf(lo, x)
+		hi = maxf(hi, x)
+	return hi - lo
+
+static func crossings(v: PackedFloat32Array) -> int:
+	var mean := 0.0
+	for x in v:
+		mean += x / v.size()
+	var n := 0
+	for i in range(1, v.size()):
+		if (v[i] > mean) != (v[i - 1] > mean):
+			n += 1
+	return n
+
+func t471(pl: PlayerController, hand, flat: Vector2) -> void:
+	var thr := 300.0 * k_area
+	var f: HeightField = w.terrain
+	var sea := Vector2.INF
+	for k in range(10, 400):
+		var q := flat + Vector2.from_angle(k * 0.7) * (k * 5.0)
+		if f.water_level - f.height_at(q.x, q.y) > 3.0:
+			sea = q
+			break
+	# --- Schwimmen
+	for tool_id in [&"", &"axe"]:
+		var label: String = "mit Axt" if tool_id == &"axe" else "ohne Werkzeug"
+		await stand_at(flat, 0.0)
+		pl.camera.rotation.x = 0.0
+		hand.current = tool_id
+		hand._apply()
+		play(pl, hand, 40)
+		var dry: int = (await px_of(hand))["px"]
+		pl.position = Vector3(sea.x, f.water_level - 1.2, sea.y)
+		play(pl, hand, 36)
+		var wet: int = (await px_of(hand))["px"]
+		check("T471 Schwimmen %s: nach 0,6 s im Wasser 0 Pixel von Hand und Werkzeug" % label, pl.swimming and wet == 0, "schwimmt %s, %d Pixel" % [str(pl.swimming), wet])
+		await stand_at(flat, 0.0)
+		play(pl, hand, 40)
+		var back: int = (await px_of(hand))["px"]
+		check("T471 wieder an Land %s: Hand zurueck wie vorher" % label, not pl.swimming and hand.current == tool_id and back >= thr and absi(back - dry) <= maxi(dry / 10, 40), "%d -> %d Pixel" % [dry, back])
+	# --- Gehen (Blick in den Himmel: kein Hintergrund verschiebt den Schwerpunkt)
+	await stand_at(flat, 0.0)
+	pl.camera.rotation.x = 0.7
+	hand.current = &""
+	hand._apply()
+	var eh: Node3D = hand.get("_empty_hand")
+	play(pl, hand, 30)
+	var from := pl.position
+	hold(KEY_W, true)
+	play(pl, hand, 30)
+	var walk := await series(pl, hand, eh)
+	hold(KEY_W, false)
+	var gone := Vector2(pl.position.x - from.x, pl.position.z - from.z).length()
+	check("T471 Gehen (Taste W, 2 s): Hand schwingt senkrecht um >= 6 Pixel Spitze-Spitze", gone > 8.0 and span_of(walk) >= 6.0 * win.y / 720.0, "%.1f px, gelaufen %.1f m" % [span_of(walk), gone])
+	check("T471 Gehen: ein Hin und Her je zwei Schritte (2 s -> 4 bis 7 Durchgaenge durch die Mitte)", crossings(walk) >= 4 and crossings(walk) <= 7, "%d" % crossings(walk))
+	play(pl, hand, 30)
+	var stand := await series(pl, hand, eh)
+	check("T471 Stillstand (2 s): <= 1 Pixel", span_of(stand) <= 1.0, "%.2f px" % span_of(stand))
+	# --- Pony
+	await stand_at(flat, 0.0)
+	w.ponies.list[0]["pos"] = pl.position
+	pl.mount_pony(0)
+	pl.camera.rotation.x = 0.7
+	play(pl, hand, 40)
+	var mane: Node3D = hand.get("_mane")
+	var m_px: int = (await px_of(mane))["px"]
+	var rest_px: int = (await px_of(eh))["px"] + (await px_of(hand.get("_pivot")))["px"]
+	check("T471 Sattel: 0 Pixel von Werkzeug und leerer Ruhehand, geschlossene Faust >= %d Pixel" % int(800 * k_area), rest_px == 0 and m_px >= 800 * k_area, "Rest %d, Faust %d" % [rest_px, m_px])
+	pl.camera.rotation.x = 0.0
+	(await shot()).save_png("res://renders/t471_maehne.png")
+	pl.camera.rotation.x = 0.7
+	var still := await series(pl, hand, mane)
+	from = pl.position
+	hold(KEY_W, true)
+	play(pl, hand, 40)
+	var ride := await series(pl, hand, mane)
+	hold(KEY_W, false)
+	gone = Vector2(pl.position.x - from.x, pl.position.z - from.z).length()
+	check("T471 Reiten (2 s): Faust schwingt >= 5 px, im Stand <= 1 px", mane != null and gone > 5.0 and span_of(ride) >= 5.0 * win.y / 720.0 and span_of(still) <= 1.0, "Ritt %.1f px (%.1f m), Stand %.2f px" % [span_of(ride), gone, span_of(still)])
+	play(pl, hand, 60)
+	pl.camera.rotation.x = 0.0
+	hand.current = &"bow"
+	hand._apply()
+	play(pl, hand, 30)
+	var idle: int = (await px_of(mane))["px"]
+	click(MOUSE_BUTTON_LEFT, true)
+	Input.flush_buffered_events()
+	play(pl, hand, 20)
+	var drawn: int = (await px_of(mane))["px"]
+	var drawing: bool = hand.bow != null and hand.bow.drawing
+	click(MOUSE_BUTTON_LEFT, false)
+	Input.flush_buffered_events()
+	play(pl, hand, 60)
+	var after: int = (await px_of(mane))["px"]
+	check("T471 Sattel mit Bogen: beim Spannen keine Maehnen-Hand, davor und nach dem Schuss wieder", drawing and idle > 0 and drawn == 0 and after > 0, "Spannen %s: %d / %d / %d Pixel" % [str(drawing), idle, drawn, after])
+	(await shot()).save_png("res://renders/t471_bogen.png")
+	pl.dismount_pony()
+	hand.current = &""
+	hand._apply()
+	play(pl, hand, 40)
+	check("T471 abgestiegen: leere Hand wie gewohnt, keine Maehnen-Hand", (await px_of(eh))["px"] >= thr and (await px_of(mane))["px"] == 0, "")
+
 func _initialize() -> void:
 	w = load("res://scenes/world.tscn").instantiate()
 	root.add_child(w)
@@ -705,6 +842,11 @@ func haende(flat: Vector2, _s20: Vector2) -> void:
 	var thr := 300.0 * k_area
 	var thr2 := 200.0 * k_area
 	var has_hand: bool = hand.get("_empty_hand") != null
+	if "nur=t471" in OS.get_cmdline_user_args():
+		await t471(pl, hand, flat)
+		print("EGO-HANDS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
+		quit(1 if fails > 0 else 0)
+		return
 	if "nur=dicht" in OS.get_cmdline_user_args():
 		await dicht(pl, hand)
 		print("EGO-HANDS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
@@ -837,7 +979,7 @@ func haende(flat: Vector2, _s20: Vector2) -> void:
 	hand._pose()
 	var mb2: Dictionary = await px_of(hb)
 	check("Bogen entspannt: Bogenhand sichtbar (>= %d), Sehnenhand weg" % int(thr2), mb2["px"] >= thr2 and hs != null and not hs.visible, "%d Pixel, Sehnenhand sichtbar %s" % [mb2["px"], str(hs.visible if hs != null else "-")])
-	# --- Schwimmen: Hand leer und sichtbar, Werkzeug weg
+	# --- Schwimmen: Werkzeug weg und (T471, ersetzt T451) auch die leere Hand aus dem Bild
 	hand.current = &"axe"
 	hand._apply()
 	pl.swimming = true
@@ -846,7 +988,7 @@ func haende(flat: Vector2, _s20: Vector2) -> void:
 	var eh2: Node3D = hand.get("_empty_hand")
 	var ms2: Dictionary = await px_of(eh2.get_node_or_null("Hand") if eh2 != null else null)
 	var axe_vis: bool = hand._models[&"axe"].visible
-	check("Schwimmen: Werkzeug weggesteckt, Hand leer und sichtbar (>= %d Pixel)" % int(thr), hand.current == &"" and not axe_vis and ms2["px"] >= thr and ms2["cross"] == 0, "Hand %d Pixel, Axt sichtbar %s, current '%s'" % [ms2["px"], str(axe_vis), str(hand.current)])
+	check("Schwimmen: Werkzeug weggesteckt, keine Hand im Bild", hand.current == &"" and not axe_vis and ms2["px"] == 0, "Hand %d Pixel, Axt sichtbar %s, current '%s'" % [ms2["px"], str(axe_vis), str(hand.current)])
 	pl.swimming = false
 	for i in 12:
 		hand.advance(0.05)
@@ -874,6 +1016,7 @@ func haende(flat: Vector2, _s20: Vector2) -> void:
 			tris = maxi(tris, all_tris[pose])
 	check("Kosten: Hand <= 140 Dreiecke je Haltung (%s), +1 Draw Call je Hand (Axt mit Hand %d, ohne %d)" % [str(all_tris), d1, d0], tris <= 140 and d1 - d0 == 1, "%+d" % (d1 - d0))
 	await dicht(pl, hand)
+	await t471(pl, hand, flat)
 	print("CHECK Haende vorhanden (leere Hand als Knoten): ", "OK" if has_hand else "FAIL (alter Stand)")
 	if not has_hand:
 		fails += 1
