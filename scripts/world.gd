@@ -1137,6 +1137,8 @@ func _poll_finds(delta: float) -> void:
 	if _finds_t < 0.5 or finds == null or player == null:
 		return
 	_finds_t = 0.0
+	if caves != null and is_instance_valid(caves) and player.camera != null and not finds.seen.has("cave:home") and caves.looks_into_home(player.camera):
+		finds.announce("cave:home", "Dunkel da drin - ohne Fackel siehst du nichts")   # T472
 	if segments != null:   # T322: Aufgabe beim ersten Betreten der Insel
 		island_quests.enter(segments.cur_key(), segments.island_type(segments.cur))
 	if builder != null and Unlocks.workbench_near(builder.unlock_ctx()):
@@ -2097,7 +2099,7 @@ func _make_caves() -> void:
 		caves.free()
 	caves = CaveWorld.new()
 	add_child(caves)
-	caves.setup(terrain, Caves.derive(terrain), sun, moon)
+	caves.setup(terrain, Caves.derive(terrain, segments == null or segments.cur == Vector2i.ZERO), sun, moon)   # T472: Heimatsegment bekommt die Start-Hoehle
 	player.caves = caves
 	if ore != null and is_instance_valid(ore):
 		remove_child(ore)
