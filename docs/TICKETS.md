@@ -30525,3 +30525,5 @@ Einstellungen anschalten**"
 Einwilligung; Schaden nicht im Client entscheiden.
 
 **Abgenommen 19.12.2026 (T473):** `recipe_layout_check.sh` RECIPE-LAYOUT OK (1280x720, 1920x1080, 2560x1080; Menue ohne Minikarte/Hub-Zeile, Hotbar bleibt, Minikarte danach bei x 1532); `panel_layout_check`, `recipe_visibility_check`, `compass_map_check`, `minimap_toggle_check`, `hud_toggle_check`, `hud_specials_check` rc=0; `test.sh` TESTS OK. `tab_layout_check` war vorbestehend rot.
+
+**Abgenommen 19.12.2026 (T467, T468):** `ego_hands_check.sh` EGO-HANDS-CHECK OK (Axt in Ruhe 678 px -> 0), `hand_tool_check.sh` HAND-TOOL OK, `bowstring_check.sh` BOWSTRING-CHECK OK, `tutorial_open_check.sh` TUTORIAL-OPEN OK, `island_quest_check.sh` ISLAND-QUEST OK, `fund_check.sh` rc=0, `test.sh` TESTS OK. Release b3012 / 0.1.92.
