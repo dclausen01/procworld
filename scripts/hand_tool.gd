@@ -112,6 +112,21 @@ var stowed: StringName = &""
 var swimming_now := false   ## Hand weggepackt (Wasser; Sattel ausser mit dem Bogen)
 var saddle_now := false     ## T227: im Sattel (Pony)
 var _stow_phase := 0.0
+## T471: Schwimmen (Hand ganz aus dem Bild), Schwingen beim Gehen und Reiten, Faust an der Maehne.
+var _water := 0.0            ## 0 = an Land, 1 = im Wasser ganz abgesenkt und unsichtbar
+var _mane: Node3D
+var _bob_phase := 0.0        ## ueber die gelaufene Strecke getaktet
+var _bob_env := 0.0          ## Huellkurve (Anlaufen, Auslaufen)
+var _bob_time := 0.0         ## Sekunden in Bewegung
+var _bob_still := 1.0        ## Sekunden seit der letzten Ortsaenderung (Bildtakt und Physiktakt laufen nicht gleich)
+var _bob := Vector3.ZERO
+var _last_pos := Vector3.INF
+const BOB_WALK := Vector2(0.018, 0.006)   ## Ausschlag entlang der Blickachse / hoch-runter (m)
+const BOB_PONY := Vector2(0.015, 0.010)
+const BOB_WALK_M := 3.75     ## Weg je Periode (zwei Schritte): 0,75 s bei Gehtempo
+const BOB_RUN_M := 5.6       ## Sprint: 1,2x so schnell
+const BOB_PONY_M := 4.2
+const MANE_POS := Vector3(0.08, -0.30, -0.62)
 var _lantern: Node3D
 var _lantern_light: OmniLight3D
 ## T149: Schild oben (RMB gehalten). Gesperrt: Werkzeugbenutzung, Rennen; Gehtempo SHIELD_SPEED (PlayerController).
@@ -407,6 +422,8 @@ func advance(dt: float) -> void:
 				bow.cancel()   # T227: Auf-/Absitzen beendet eine laufende Spannung ohne Schuss
 		# T132: im Sattel sind die Werkzeuge weggepackt wie beim Schwimmen - T227: ausser dem Bogen (spannen, zielen, schiessen vom Pony)
 		update_water(player.swimming or (riding and current != &"bow"), dt)
+		_water = move_toward(_water, 1.0 if player.swimming else 0.0, dt / STOW_S)   # T471: auch die leere Hand
+		_step_bob(dt)
 	if _swing_t >= 0.0:
 		_swing_t += dt
 		if _strike and not _struck and _swing_t >= SWING_S * 0.5:
@@ -415,6 +432,36 @@ func advance(dt: float) -> void:
 		if _swing_t >= SWING_S:
 			_swing_t = -1.0
 	_pose()
+
+## T471: Versatz der Hand beim Gehen und Reiten. Der Takt kommt aus der Ortsaenderung: steht man, steht auch die Hand.
+func _step_bob(dt: float) -> void:
+	var pos := player.position
+	var d := Vector2(pos.x - _last_pos.x, pos.z - _last_pos.z) if _last_pos.is_finite() else Vector2.ZERO
+	_last_pos = pos
+	var len := d.length()
+	if len > 2.0:   # Sprung (Heimstein, Segmentwechsel)
+		len = 0.0
+		d = Vector2.ZERO
+	var riding := player.riding_pony >= 0
+	var free := not player.swimming and not player.gliding and player.riding < 0 and player.sitting_on < 0 and player.on_ladder < 0 and (riding or player.on_ground)
+	if not free:
+		len = 0.0
+	_bob_still = 0.0 if len > 0.001 else _bob_still + dt
+	var moving := free and _bob_still < 0.08
+	_bob_time = _bob_time + dt if moving else 0.0
+	_bob_env = move_toward(_bob_env, (0.5 if _bob_time < 0.4 else 1.0) if moving else 0.0, dt / (0.15 if moving else 0.25))
+	var speed := len / maxf(dt, 0.001)
+	var amp := BOB_PONY if riding else BOB_WALK
+	var way := BOB_PONY_M if riding else BOB_WALK_M
+	if riding and absf(player.ride_speed) > PlayerController.PONY_SPEED * 0.8:
+		amp *= 1.3
+	elif not riding and speed > PlayerController.WALK_SPEED * 1.3:
+		amp *= 1.2
+		way = BOB_RUN_M
+	var back := d.dot(Vector2(-sin(player.yaw), -cos(player.yaw))) < -0.5 * len
+	_bob_phase = wrapf(_bob_phase + (-1.0 if back else 1.0) * len / way * TAU, 0.0, TAU)
+	var wave := sin(_bob_phase) * _bob_env
+	_bob = Vector3(0.0, -amp.y * wave, amp.x * wave) if _swing_t < 0.0 else Vector3.ZERO
 
 func _process(delta: float) -> void:
 	advance(delta)
@@ -874,6 +921,13 @@ func _build_models() -> void:
 	_empty_hand.scale = Vector3.ONE * 0.75
 	_hand(_empty_hand, "Hand", Vector3.ZERO)
 	add_child(_empty_hand)
+	_mane = Node3D.new()   # T471: im Sattel haelt die Faust die Maehne (Griffnetz der Axt, ohne neues Netz)
+	_mane.name = "ManeHand"
+	_mane.rotation = REST_ROT
+	_mane.scale = Vector3.ONE * 0.75
+	_mane.visible = false
+	_hand(_mane, "Hand", Vector3.ZERO, &"axe")
+	add_child(_mane)
 	_lantern = Node3D.new()
 	_lantern.name = "Lantern"
 	_lantern.position = Vector3(-0.30, -0.30, -0.55)
@@ -904,8 +958,6 @@ func _build_models() -> void:
 	_pose()
 
 func _apply() -> void:
-	if _empty_hand != null:
-		_empty_hand.visible = current == &""
 	for id in _models:
 		(_models[id] as Node3D).visible = id == current and not (id == &"fishnet" and fishing != null and not fishing.in_hand())
 	if _flame_light != null:
@@ -947,7 +999,16 @@ func _pose() -> void:
 		return
 	if _models.has(&"fishnet"):   # T412: waehrend Wurf, Warten und Einholen ist das Netz nicht in der Hand
 		(_models[&"fishnet"] as Node3D).visible = current == &"fishnet" and (fishing == null or fishing.in_hand())
-	_pivot.position = REST_POS + Vector3(0.0, -STOW_DROP * smoothstep(0.0, 1.0, _stow_phase), 0.0)
+	var wet := smoothstep(0.0, 1.0, _water)
+	_pivot.position = REST_POS + Vector3(0.0, -STOW_DROP * maxf(smoothstep(0.0, 1.0, _stow_phase), wet), 0.0) + _bob
+	_pivot.visible = _water < 1.0
+	var drawing := bow != null and bow.drawing
+	if _empty_hand != null:
+		_empty_hand.visible = current == &"" and _water < 1.0 and not saddle_now
+		_empty_hand.position = REST_POS + Vector3(0.0, -STOW_DROP * wet, 0.0) + _bob
+	if _mane != null:
+		_mane.visible = saddle_now and _water < 1.0 and not drawing and (current == &"" or current == &"bow")
+		_mane.position = MANE_POS + _bob
 	_pivot.scale = Vector3.ONE * 0.75
 	_pivot.rotation = REST_ROT + Vector3(-swing_angle(), 0.0, 0.0)
 	var model: Node3D = _models.get(current)

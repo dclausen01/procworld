@@ -21,16 +21,13 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1 | T472 | **Hoehle auf der Heimatinsel** (jede Welt, Fels ab 60 m / 35 Grad) - Grundlage fuer T470 | Wunsch Dennis 18.12. |
-| 2 | T471 | **Hand beim Schwimmen weg, beim Gehen leichter Bob** | Idee Dennis 18.12. |
-| 3 | T470 | **Minispiel 'Dungeon des Grauens'** in einer Hoehle der Heimat: leuchtender Stein, Rueckfrage, oeffnet die HTML im Browser | Idee Dennis 18.12., Variante A |
-| 4 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
-| 5 | T366 | Klettern über 45° | aus dem Plan |
-| 6 | T368 | Nachtlager am Feuer | aus dem Plan |
-| 7 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
-| 8 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **freigegeben** (Dennis 19.12.) |
-| 9 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
-| 10 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **freigegeben** (Dennis 19.12.) |
+| 1 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
+| 2 | T366 | Klettern über 45° | aus dem Plan |
+| 3 | T368 | Nachtlager am Feuer | aus dem Plan |
+| 4 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
+| 5 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **freigegeben** (Dennis 19.12.) |
+| 6 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
+| 7 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **freigegeben** (Dennis 19.12.) |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
@@ -39,3 +36,4 @@ T461, T428, T320, T463, T464, T458, T330, T331, T332, T333, T334, T465, T239, T2
 
 T467 Hand undurchsichtig, T468 Tutorial reihenfolge-frei, T473 Rezeptmenue/Widescreen (19.12.), T476 Hub-Stottern draussen (Strahl nach oben; Sichtprobe mit 3 Spielern noch offen, kein Neubau)
 T475 Gelaende-Zeichnung robuster (Becken-Aufschuettung 27 m -> 3,69 m; Selbstheilung GELAENDE-WARN), T477 PvP (beidseitige Einwilligung), T367 Kartenmarkierungen (19.12.)
+T472 Start-Hoehle auf der Heimatinsel (40 von 40 Welten genau eine), T471 Hand beim Schwimmen weg/Bob beim Gehen/Faust an der Maehne, T470 Minispiel 'Dungeon des Grauens' ueber leuchtenden Stein in der Start-Hoehle (19.12.)

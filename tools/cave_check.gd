@@ -469,7 +469,10 @@ func _initialize() -> void:
 
 	# Abbau solo mit echter Taste E: jede Ader 3 Ernten, dann leer
 	var orn = w.get("ore")
-	check("Erz-Knoten und Register: Adern der Hoehle stehen als Objekte (Art ore, Hub-Art)", orn != null and w.objects.count(&"ore") == (c.get("veins", []) as Array).size() and Authority.classify(&"ore") == &"hub", "%d Objekte, Art %s" % [w.objects.count(&"ore"), str(Authority.classify(&"ore"))])
+	var all_veins := 0   # T472: die Welt hat jetzt auch die Start-Hoehle
+	for cc: Dictionary in cw.caves:
+		all_veins += (cc.get("veins", []) as Array).size()
+	check("Erz-Knoten und Register: Adern der Hoehle stehen als Objekte (Art ore, Hub-Art)", orn != null and w.objects.count(&"ore") == all_veins and Authority.classify(&"ore") == &"hub", "%d Objekte von %d Adern in %d Hoehlen, Art %s" % [w.objects.count(&"ore"), all_veins, cw.caves.size(), str(Authority.classify(&"ore"))])
 	var vein_n: int = (c.get("veins", []) as Array).size()
 	if orn == null:
 		check("Abbau, Bild und Koop nicht pruefbar: es gibt keinen Erz-Knoten (alter Stand)", false, "w.ore fehlt")
