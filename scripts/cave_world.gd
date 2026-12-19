@@ -347,6 +347,10 @@ func tick(pos: Vector3) -> void:
 		_interior[i].visible = near
 		_veins[i].visible = near
 
+## T470: ist der Innenraum der Hoehle gerade sichtbar (Spieler in der Naehe)?
+func shows(i: int) -> bool:
+	return i >= 0 and i < _interior.size() and _interior[i].visible
+
 ## T472: Schaut die Kamera in den Eingang der Start-Hoehle (bis HOME_HINT_M), oder steht man darin?
 const HOME_HINT_M := 18.0
 func looks_into_home(cam: Camera3D) -> bool:
