@@ -1146,6 +1146,8 @@ func _poll_finds(delta: float) -> void:
 	if _finds_t < 0.5 or finds == null or player == null:
 		return
 	_finds_t = 0.0
+	if caves != null and is_instance_valid(caves) and player.camera != null and not finds.seen.has("cave:home") and caves.looks_into_home(player.camera):
+		finds.announce("cave:home", "Dunkel da drin - ohne Fackel siehst du nichts")   # T472
 	if segments != null:   # T322: Aufgabe beim ersten Betreten der Insel
 		island_quests.enter(segments.cur_key(), segments.island_type(segments.cur))
 	if builder != null and Unlocks.workbench_near(builder.unlock_ctx()):
@@ -1351,7 +1353,7 @@ func _setup_summit() -> void:
 	seat.builder = builder
 	seat.notice.connect(_toast)
 	add_child(seat)
-	for f in [seat.offers, pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, waystone.offers, water_skin.offers, cooking.offers, farm.offers, _aim_offers]:
+	for f in [seat.offers, pony_interact.offers, boats.offers, glider.offers, loot.offers, pois.offers, summit.offers, windstone.offers, waystone.offers, water_skin.offers, cooking.offers, farm.offers, _aim_offers, _stone_offers]:
 		interact.add_provider(f)
 	interact.add_provider(func(): return wildgrain.offers() if wildgrain != null else [])   # T407
 	interact.add_provider(func(): return herbs.offers() if herbs != null else [])   # T321
@@ -1993,6 +1995,7 @@ var wildlife: Wildlife
 var hand: HandTool
 var clothing: Clothing   ## T411
 var caves: CaveWorld     ## T418: Hoehlen dieser Insel
+var stone: GlowStone     ## T470: nur im Heimatsegment
 var ore: Ore             ## T418 Teil B: Erzadern
 var livestock: Livestock ## T419: Nutztiere (Huhn, Ziege, Schaf)
 var vitals: Vitals
@@ -2157,6 +2160,9 @@ func _cli_val(cli: PackedStringArray, key: String, fallback: String) -> String:
 	var i := cli.find(key)
 	return cli[i + 1] if i >= 0 and cli.size() > i + 1 else fallback
 
+func _stone_offers() -> Array:
+	return stone.offers() if stone != null else []
+
 ## T418: Hoehlen der Insel ableiten und bauen (Hoehenkarte bleibt unberuehrt); Sonne und Mond lassen den Innenraum aus.
 func _make_caves() -> void:
 	if caves != null and is_instance_valid(caves):
@@ -2164,8 +2170,18 @@ func _make_caves() -> void:
 		caves.free()
 	caves = CaveWorld.new()
 	add_child(caves)
-	caves.setup(terrain, Caves.derive(terrain), sun, moon)
+	caves.setup(terrain, Caves.derive(terrain, segments == null or segments.cur == Vector2i.ZERO), sun, moon)   # T472: Heimatsegment bekommt die Start-Hoehle
 	player.caves = caves
+	if stone != null and is_instance_valid(stone):
+		stone.close()
+		remove_child(stone)
+		stone.free()
+	stone = null
+	var spot := GlowStone.place(caves.caves)   # T470: nur die Start-Hoehle des Heimatsegments hat einen
+	if not spot.is_empty():
+		stone = GlowStone.new()
+		add_child(stone)
+		stone.setup(self, spot[0], spot[1])
 	if ore != null and is_instance_valid(ore):
 		remove_child(ore)
 		ore.free()
