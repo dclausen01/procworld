@@ -1469,6 +1469,10 @@ func _build_hud() -> void:
 	minimap.builder = builder
 	minimap.position = Vector2(get_viewport().get_visible_rect().size.x - Minimap.SIZE - 24.0, 140.0)
 	minimap.visible = false
+	var watch := OverlayWatch.new()   # T473
+	watch.name = "OverlayWatch"
+	watch.world = self
+	add_child(watch)
 	crosshair = Crosshair.new()   # T54: Fadenkreuz, Kind der HUD-Ebene (Foto blendet es aus)
 	layer.add_child(crosshair)
 	crosshair.setup(ui, builder, gathering, player)
@@ -1587,7 +1591,7 @@ func _process(delta: float) -> void:
 		if compass != null:   # Guard: ohne HUD (Aufbau unvollstaendig, Pruefskripte) nicht jedes Bild einen Fehler werfen
 			compass.set_state(player.yaw, true)   # T240: Kompassband ab dem ersten Bild, der Fund schaltet nur noch die Karte (M, Minikarte) frei
 			if minimap != null:
-				minimap.visible = has_map() and PlayerSettings.get_bool("minimap") and not map_view.is_open   # T172/T440
+				minimap.visible = has_map() and PlayerSettings.get_bool("minimap") and not overlay_open()   # T172/T440/T473
 		player.can_climb = hand != null and hand.owned.has(&"climbing")   # T78
 	if hand != null and player != null:   # T149: Schildzustand an die Kreaturen (lokal) und den Hub (pos "sh")
 		creatures.shield_up = hand.shield_up
@@ -1875,12 +1879,42 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_F12:
 			take_photo()
 
+## T473: Fenster, die den Bildschirm fuellen (dazu das Rezept-/Baumenue mit Handwerk und Lagerfeuer und die Karte).
+const OVERLAY_MODALS: Array[StringName] = [&"pause", &"waystone_menu", &"wissen", &"body_window", &"cheat_sheet", &"trade", &"debug"]
+
+func overlay_open() -> bool:
+	return (ui != null and ui.panel_open) or (map_view != null and map_view.is_open) or OVERLAY_MODALS.any(func(id): return Modals.is_open(id))
+
+## T473: solange ein Overlay offen ist, weder Minikarte noch Kompass noch Hub-Zeile (Karte: Kompass bleibt); die Positionen folgen der Fenstergroesse.
+func apply_overlay() -> void:
+	var open := overlay_open()
+	var width := get_viewport().get_visible_rect().size.x
+	if minimap != null:
+		minimap.position.x = width - Minimap.SIZE - 24.0
+		minimap.visible = has_map() and PlayerSettings.get_bool("minimap") and not open
+	if compass != null:
+		compass.visible = compass.unlocked and (not open or (map_view != null and map_view.is_open))   # T240/T415: auf der Karte bleibt das Band
+	if _net_label != null:
+		_net_label.position.x = width * 0.5 - 70.0
+		_net_label.visible = not open
+
+## Laeuft auch im Pause-Menue (dort steht die Welt), nach World._process.
+class OverlayWatch extends Node:
+	var world: Node
+
+	func _init() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		process_priority = 100
+
+	func _process(_delta: float) -> void:
+		world.apply_overlay()
+
 ## T440: Minikarte per Shift+V; Spieler-Einstellung "minimap" (Vorgabe an). Das Aufdecken der Karte laeuft unabhaengig weiter (explore_map.reveal im Bild).
 func toggle_minimap() -> void:
 	var on := not PlayerSettings.get_bool("minimap")
 	PlayerSettings.set_bool("minimap", on)
 	if minimap != null:
-		minimap.visible = on and has_map() and not (map_view != null and map_view.is_open)
+		minimap.visible = on and has_map() and not overlay_open()
 	if not on:
 		_toast("Minikarte aus - Shift+V holt sie zurueck")
 
