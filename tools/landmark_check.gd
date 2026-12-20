@@ -139,6 +139,16 @@ func bright(a: Image, r: Rect2i) -> int:
 				n += 1
 	return n
 
+func changed(a: Image, b: Image, r: Rect2i) -> int:
+	var n := 0
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			var c1 := a.get_pixel(x, y)
+			var c2 := b.get_pixel(x, y)
+			if absf(c1.r - c2.r) + absf(c1.g - c2.g) + absf(c1.b - c2.b) > 0.12:
+				n += 1
+	return n
+
 func load_world() -> bool:
 	w = load("res://scenes/world.tscn").instantiate()
 	if not OS.get_cmdline_user_args().has("--hub"):
@@ -266,34 +276,27 @@ func light() -> void:
 	lm.process_mode = Node.PROCESS_MODE_INHERIT
 	check("ohne das Licht dort dunkel", off == 0, "%d Pixel" % off)
 	await night(false)
+	await wait(2.0)   # Wasser und Himmel ziehen nach dem Zeitsprung nach (sonst 138 Pixel dunkles Nachtwasser im ersten Bild)
 	pt = lm.points[0]
+	# enge Box um den Lichtpunkt: die 20x20-Box reicht unter den Horizont, dort bewegen sich die Wellen (18 Pixel Unterschied ohne Aenderung)
+	var near := Rect2i(Vector2i(sp) - Vector2i(4, 4), Vector2i(8, 8))
+	await shot()   # Wegwerfbild: das erste Bild nach dem Zeitsprung zeigt noch Nachtwasser
+	await wait(2.0)
 	img = await shot()
 	var ctl := await shot()
-	var noise := 0
-	for y in range(box.position.y, box.end.y):
-		for x in range(box.position.x, box.end.x):
-			var a1 := img.get_pixel(x, y)
-			var a2 := ctl.get_pixel(x, y)
-			if absf(a1.r - a2.r) + absf(a1.g - a2.g) + absf(a1.b - a2.b) > 0.12:
-				noise += 1
-	print("METRIC tags Kontrolle (zwei Bilder ohne Aenderung): %d Pixel Unterschied" % noise)
-	if out_dir != "":
-		img.save_png(out_dir.path_join("tags_an.png"))
+	var noise := changed(img, ctl, near)
+	var shown: bool = pt.visible
 	lm.process_mode = Node.PROCESS_MODE_DISABLED
 	lm.visible = false
 	var img2 := await shot()
-	if out_dir != "":
-		img2.save_png(out_dir.path_join("tags_aus.png"))
 	lm.visible = true
+	pt.visible = true   # Positivprobe: erzwungen muss dieselbe Messung anschlagen
+	var forced := changed(await shot(), img2, near)
+	pt.visible = false
 	lm.process_mode = Node.PROCESS_MODE_INHERIT
-	var diff := 0
-	for y in range(box.position.y, box.end.y):
-		for x in range(box.position.x, box.end.x):
-			var c1 := img.get_pixel(x, y)
-			var c2 := img2.get_pixel(x, y)
-			if absf(c1.r - c2.r) + absf(c1.g - c2.g) + absf(c1.b - c2.b) > 0.12:
-				diff += 1
-	check("tags: 0 Pixel vom Licht", not pt.visible and diff == 0, "%d" % diff)
+	var diff := changed(img, img2, near)
+	print("METRIC tags: Kontrolle %d, erzwungener Lichtpunkt %d Pixel" % [noise, forced])
+	check("tags: 0 Pixel vom Licht", not shown and diff == 0 and forced >= 4, "%d (erzwungen %d)" % [diff, forced])
 
 	# Autopilot: auch unbesucht und von weiter weg ein Ziel
 	w.segments.visited.erase(Segments.key_of(ij))
