@@ -16,6 +16,7 @@ var _isle_taken := {}   ## T320: geerntete Fundstellen (Schluessel -> Spieltag),
 var _wild_taken := {}   ## T407: geerntetes Wildkorn (Schluessel -> Spieltag), alle Segmente
 var lakes_node: Node3D
 var island_quests := IslandQuests.new()   ## T322
+var landmarks: Landmarks   ## T323
 var map_marks := MapMarks.new()   ## T367
 var mark_dialog: MarkDialog
 var _mark_at := Vector3.ZERO
@@ -141,6 +142,7 @@ func _ready() -> void:
 			start_cfg.world_seed = seg_seed
 	gegner_alt = _old_density_segments(pending_save)   # T358: bestehende Welten behalten ihre Gegner
 	_build_segment(start_cfg)
+	Recipes.set_island(start_cfg.island_type)   # T323
 	pois = Pois.new()
 	pois.name = "Pois"
 	pois.segment = segments.cur_key()
@@ -783,6 +785,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 		_build_segment(cfg)
 	else:
 		_adopt_segment(parts)
+	Recipes.set_island(segments.island_type(segments.cur))   # T323: Kosten und Sperre der Inselbauwerke
 	player.position -= Vector3(shift.x, 0.0, shift.y)
 	player.reset_fall()   # T218: Segmentwechsel ist kein Fall
 	if not _seg_boat.is_empty():
@@ -1359,6 +1362,7 @@ func _setup_summit() -> void:
 	interact.add_provider(func(): return herbs.offers() if herbs != null else [])   # T321
 	interact.add_provider(func(): return isle_goods.offers() if isle_goods != null else [])   # T320
 	interact.add_provider(func(): return ore.offers() if ore != null else [])   # T418 Teil B
+	interact.add_provider(func(): return landmarks.offers() if landmarks != null else [])   # T323
 	interact.add_provider(func(): return livestock.offers() if livestock != null else [])   # T419
 	interact.add_info(_tool_hint)   # T444
 	interact.add_info(water_skin.sea_hint)   # T370: am Meer sagen, warum es hier kein Wasser gibt
@@ -1503,6 +1507,13 @@ func _build_hud() -> void:
 	boats.setup(terrain)
 	boats.player = player
 	boats.segments = segments   # T229: Autopilot-Ziele
+	landmarks = Landmarks.new()   # T323
+	landmarks.world = self
+	add_child(landmarks)
+	landmarks.notice.connect(_toast)
+	boats.beacons = landmarks.beacons
+	if hub != null:
+		landmarks.hub_lights = _hub_welcome.get("lights", [])
 	boats.vitals = vitals       # T376: Kurs halten schaltet bei Schaden und Gegnern ab
 	boats.creatures = creatures
 	time_lapse = TimeLapse.new()   # T230: Zeitraffer 3x auf offener See (allein)
@@ -2333,6 +2344,7 @@ func _on_hub_welcomed(d: Dictionary, again: bool) -> void:
 	builder.my_by = str(d.get("by", builder.my_by))
 	_apply_hub_state(d)
 	_apply_hub_seg(d)
+	landmarks.hub_lights = d.get("lights", [])   # T323
 	_on_hub_online(true)
 	if again:
 		if builder.journal.is_empty():
@@ -2947,6 +2959,8 @@ func _on_hub_message_inner(d: Dictionary) -> void:
 			elif str(d.get("what", "")) == "season" and weather != null:
 				weather.force_season(float(DebugPanel.SEASON_MID[int(d["i"])]))
 			chat.add_note("(Weltregie) %s: %s" % [d.get("by", "?"), d.get("text", "")])
+		"lights":   # T323: Leuchttuerme der ganzen Welt
+			landmarks.hub_lights = d.get("list", [])
 		"seg_state":   # T188a: Stand des betretenen Segments
 			_apply_hub_seg(d)
 		"resync":   # T114: der Hub hat save.json neu gelesen (externe Aenderung) und schickt den gueltigen Stand

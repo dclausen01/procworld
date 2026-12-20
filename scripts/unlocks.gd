@@ -17,6 +17,8 @@ const WORKBENCH_ID := &"workbench"
 
 ## {ok: bool, reason: String} (reason leer, wenn ok).
 static func check(r: Dictionary, ctx: Dictionary) -> Dictionary:
+	if r.has("islands") and not (r["islands"] as Array).has(Recipes.island):   # T323: nur auf bestimmten Inseln
+		return {"ok": false, "reason": str(r.get("island_reason", "nicht auf dieser Insel"))}
 	var u: Variant = r.get("unlock", {})
 	if typeof(u) != TYPE_DICTIONARY:
 		return {"ok": false, "reason": describe(u)}   # kaputte Daten sperren, sie schalten nichts frei

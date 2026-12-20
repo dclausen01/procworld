@@ -114,6 +114,7 @@ const MESSAGES := [
 	{"match": "Fahrzeuge lassen sich nicht verschieben", "text": "Boote nimmst du ueber das Gepaeck auf."},
 	{"match": "Tuer klemmt", "text": "Tritt aus dem Durchgang, bevor du die Tuer bewegst."},
 	{"match": "Verschieben: Klick setzt", "text": "Du traegst ein Modul: Klick setzt es, R dreht, Esc bricht ab."},
+	{"match": "Ausschau gehalten", "text": "Vom Aussichtsturm (Leiter hinauf, oben E) wird der Umkreis von 600 m auf der Karte aufgedeckt."},
 	{"match": "Markierungen voll", "text": "20 Markierungen sind das Maximum; in der Karte (M) rechts eine mit X loeschen."},
 	{"match": "Markierung gesetzt", "text": "Sie erscheint auf der Karte mit Entfernung und auf der Minikarte (dort hoechstens die 5 naechsten)."},
 	{"match": "Minikarte aus", "text": "Die Minikarte oben rechts ist ausgeblendet; Shift+V holt sie zurueck. Die grosse Karte (M) und das Aufdecken laufen weiter."},

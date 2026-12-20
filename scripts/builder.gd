@@ -1838,29 +1838,43 @@ func ladder_at(q: Vector3, r: float) -> Dictionary:
 	var best_d := INF
 	for p in pieces:
 		var pr := Recipes.find(p["id"])
-		if not pr.get("ladder", false) or absf(p["pos"].x - q.x) > 2.0 or absf(p["pos"].z - q.z) > 2.0:
+		if not _climbable(pr) or absf(p["pos"].x - q.x) > 3.0 or absf(p["pos"].z - q.z) > 3.0:
 			continue
 		var foot: float = p["pos"].y
-		var top: float = foot + Recipes.height(pr)
+		var top: float = foot + _ladder_height(pr)
 		if q.y < foot - 0.3 or q.y > top + 0.3:
 			continue
 		var basis := Basis(Vector3.UP, p["rot"] * PI * 0.5)
-		var local: Vector3 = basis.inverse() * Vector3(q.x - p["pos"].x, 0, q.z - p["pos"].z)
+		var at := _ladder_origin(p, pr)
+		var local: Vector3 = basis.inverse() * Vector3(q.x - at.x, 0, q.z - at.z)
 		if absf(local.x) > LADDER_HALF_W + r * 0.5 or absf(local.z) > LADDER_HALF_D + r:
 			continue
 		if absf(local.z) < best_d:
 			best_d = absf(local.z)
 			var n: Vector3 = basis * Vector3(0, 0, 1)
-			best = {"uid": p["uid"], "pos": p["pos"], "rot": p["rot"], "foot": foot, "top": top, "normal": Vector2(n.x, n.z), "side": 1.0 if local.z >= 0.0 else -1.0}
+			best = {"uid": p["uid"], "pos": at, "rot": p["rot"], "foot": foot, "top": top, "normal": Vector2(n.x, n.z), "side": 1.0 if local.z >= 0.0 else -1.0}
 	return best
 
 ## T216: Leiter mit dieser uid (leer, wenn entfernt).
 func ladder_by_uid(uid: int) -> Dictionary:
 	var p := piece_by_uid(uid)
-	if p.is_empty() or not Recipes.find(p["id"]).get("ladder", false):
+	if p.is_empty() or not _climbable(Recipes.find(p["id"])):
 		return {}
+	var pr := Recipes.find(p["id"])
 	var n: Vector3 = Basis(Vector3.UP, p["rot"] * PI * 0.5) * Vector3(0, 0, 1)
-	return {"uid": uid, "pos": p["pos"], "rot": p["rot"], "foot": p["pos"].y, "top": p["pos"].y + Recipes.height(Recipes.find(p["id"])), "normal": Vector2(n.x, n.z)}
+	return {"uid": uid, "pos": _ladder_origin(p, pr), "rot": p["rot"], "foot": p["pos"].y, "top": p["pos"].y + _ladder_height(pr), "normal": Vector2(n.x, n.z)}
+
+## T216/T323: Leiter-Modul oder Bauwerk mit eingebauter Leiter (`rungs`).
+static func _climbable(pr: Dictionary) -> bool:
+	return pr.get("ladder", false) or pr.has("rungs")
+
+static func _ladder_height(pr: Dictionary) -> float:
+	return float(pr["rungs"]["h"]) if pr.has("rungs") else Recipes.height(pr)
+
+static func _ladder_origin(p: Dictionary, pr: Dictionary) -> Vector3:
+	if not pr.has("rungs"):
+		return p["pos"]
+	return p["pos"] + Basis(Vector3.UP, p["rot"] * PI * 0.5) * Vector3(0, 0, float(pr["rungs"]["z"]))
 
 ## Schiebt einen Kreis (Mittelpunkt p, Radius r) aus Hindernissen heraus. Hindernis =
 ## Quader, der den Körper (y+0,1 .. y+head) schneidet und nicht begehbar ist

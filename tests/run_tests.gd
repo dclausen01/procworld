@@ -2713,7 +2713,7 @@ func _test_quest_end_to_end() -> void:
 	src_sorted.sort()
 	all_ids.sort()
 	_expect(src_ids.size() > 0 and src_sorted == all_ids, "T33 E2E: Rezepte in data/recipes.gd (%d) != Recipes.ALL (%d)" % [src_ids.size(), all_ids.size()])
-	_expect(Recipes.list().size() == Recipes.ALL.size() + Recipes.extra.size(), "T33 E2E: Recipes.list() falsch gebaut (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() == Recipes.ALL.size() + Recipes.LANDMARKS.size() + Recipes.extra.size(), "T33 E2E: Recipes.list() falsch gebaut (%d)" % Recipes.list().size())
 	_expect(Recipes.list().size() >= 53, "T33 E2E: Rezept verschwunden (%d, Untergrenze 53)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
@@ -4484,7 +4484,7 @@ func _test_techtree_input() -> void:
 		_expect(order_key > last_x and panel_rect.position.x <= hx and head.get_global_rect().end.x <= panel_rect.end.x, "T37: Gruppenkopf %d nicht in Leserichtung im Panel (x %.0f y %.0f)" % [st, hx, hy])
 		last_x = order_key
 	# --- Mitgliedschaft der Rezepte je Stufe (Knotennamen)
-	_expect(_row_names(ui, 0) == ["Row_campfire", "Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench", "Row_bamboofloor", "Row_bamboofence", "Row_raft"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))   # T446: Untergruppen Lichtquellen (Lagerfeuer) vor Bauen; alles baubar, also Quellreihenfolge je Gruppe; T353: Lagerfeuer von Anfang an; T373: der Topf ist kein Bauteil mehr (getragenes Gut)
+	_expect(_row_names(ui, 0) == ["Row_campfire", "Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench", "Row_bamboofloor", "Row_bamboofence", "Row_lighthouse", "Row_lookout", "Row_raft"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))   # T446: Untergruppen Lichtquellen (Lagerfeuer) vor Bauen; alles baubar, also Quellreihenfolge je Gruppe; T353: Lagerfeuer von Anfang an; T373: der Topf ist kein Bauteil mehr (getragenes Gut)
 	# T419: Stufe 1 aus der Quelle abgeleitet (alle Rezepte mit Freischaltung "werkbank", in Listenreihenfolge), nicht als feste Liste, die bei jedem neuen Bauteil verrottet.
 	# Untergrenze: die zwoelf bekannten Eintraege muessen weiter in Stufe 1 stehen.
 	var stage1_src: Array = []
@@ -5197,6 +5197,8 @@ func _test_seasonal_materials() -> void:
 	for r in Recipes.list():
 		if r.has("carry_item"):
 			continue   # T140: der Flugdrachen (Gepaeckstueck, Stufe 2) braucht laut Ticket Harz schon vor Stufe 4: bewusste Ausnahme
+		if r.has("islands"):
+			continue   # T323: der Aussichtsturm kostet im Mischwald Harz und ist von Anfang an sichtbar (Entscheid Dennis: "Ja mit Harz")
 		var used := []
 		for mat in r["cost"]:
 			if Seasons.is_seasonal(mat):
