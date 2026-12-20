@@ -26376,3 +26376,5 @@ Ueberlauf und eins von unten):
   Gegenprobe am Stand 2929 rot.
 
 
+
+**Abgenommen 20.12.2026 (T478, T479):** `ego_hands_check.sh` EGO-HANDS-CHECK OK bei 1280x720 und 640x480 (T478: Bogenhand Handruecken links 1429 / rechts 224 Pixel, Finger rechts, Daumen oben; Zughand/Sehne/Luecke/Fadenkreuz-Zeilen gruen. T479: Schwimmen bei Blick nach unten 0 Pixel EgoBody statt bis 164795; an Land/Waten unveraendert); `bowstring_check.sh` OK; `hand_tool_check.sh` OK (im Sammellauf eine rote Hieb-Timing-Zeile unter Last, allein gruen); `test.sh` TESTS OK. Kein Hub-Anteil. Release b3016 / 0.1.96.
