@@ -57,6 +57,8 @@ var on_ladder := -1           ## uid der Leiter, an der man haengt (-1 = keine)
 var _ladder_side := 1.0       ## Seite der Leiter (lokal +z = 1), auf der man klettert
 var _ladder_note_t := 0.0
 var _ladder_note_last := ""
+var _steep_note_t := 0.0   ## T366: Rest (s) bis der Hinweis "Zu steil" wieder erscheinen darf
+const STEEP_NOTE_S := 10.0
 var bow: Object               ## T216: Bogen (world.gd), gespannt = kein Einsteigen
 
 var terrain: HeightField
@@ -660,6 +662,7 @@ func _step_move(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
 	var depth := surface - ground
 	swimming = in_water and depth > SWIM_DEPTH
 	_ladder_note_t = maxf(0.0, _ladder_note_t - delta)
+	_steep_note_t = maxf(0.0, _steep_note_t - delta)
 	if _step_ladder(delta, move, jump):   # T216
 		return
 	var speed := SPRINT_SPEED if sprint else WALK_SPEED
@@ -915,6 +918,7 @@ func _push_out_of_trees() -> void:
 ## entlang gerutscht (nur x oder nur z), sonst bleibt man stehen.
 func _move_horizontal(d: Vector2) -> void:
 	climbing = false
+	var gear_would_help := false   # T366: gesperrt, aber die Kletterausruestung (bis 65 Grad) kaeme hinauf
 	for cand: Vector2 in [d, Vector2(d.x, 0.0), Vector2(0.0, d.y)]:
 		var len := cand.length()
 		if len < 1e-6:
@@ -933,6 +937,10 @@ func _move_horizontal(d: Vector2) -> void:
 			position.z += cand.y * CLIMB_FACTOR
 			climbing = true
 			return
+		gear_would_help = gear_would_help or (not can_climb and not in_water and not swimming and rise <= CLIMB_MAX_SLOPE * len + 0.001)
+	if gear_would_help and _steep_note_t <= 0.0:
+		_steep_note_t = STEEP_NOTE_S
+		notice.emit("Zu steil - mit %s moeglich" % HandTool.TOOLS[&"climbing"]["name"])
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
