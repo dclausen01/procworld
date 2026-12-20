@@ -135,7 +135,7 @@ func dist_to(m: Dictionary, p: Vector2, lim: int = 40) -> float:
 ## T465: Griff um den Stiel. Stielachse aus der Projektion (Modell +Y durch `grip`). Liefert:
 ## both = [links, rechts] Handpixel in der besten Querzeile, deren Mitte Stiel ist; tips = getrennte Handstuecke (>= 8 px) auf der Gegenseite
 ## (links) des Stiels; thumb = Handpixel links des Stiels oberhalb von `thumb_h`.
-func grip_of(model: Node3D, grip: Vector3, hand_px: Dictionary, stem_px: Dictionary, thumb_h: float) -> Dictionary:
+func grip_of(model: Node3D, grip: Vector3, hand_px: Dictionary, stem_px: Dictionary, thumb_h: float, tip_side: float = -1.0) -> Dictionary:
 	var cam: Camera3D = w.player.camera
 	var at := func(h: float) -> Vector2:
 		return cam.unproject_position(model.to_global(grip + Vector3(0, h, 0))) * Vector2(win) / root.get_visible_rect().size
@@ -167,7 +167,7 @@ func grip_of(model: Node3D, grip: Vector3, hand_px: Dictionary, stem_px: Diction
 	var n0 := Vector2(-d0.y, d0.x)
 	if n0.x < 0.0:
 		n0 = -n0
-	while half < 30.0 and on(stem_px, c0 - n0 * (half + 1.0)):
+	while half < 30.0 and on(stem_px, c0 + n0 * tip_side * (half + 1.0)):
 		half += 1.0
 	half = maxf(half, 3.0)
 	var mask: PackedByteArray = hand_px.get("mask", PackedByteArray())
@@ -181,7 +181,7 @@ func grip_of(model: Node3D, grip: Vector3, hand_px: Dictionary, stem_px: Diction
 	for y in range(r.position.y, r.end.y):
 		for x in range(r.position.x, r.end.x):
 			var i := y * win.x + x
-			if mask[i] != 1 or (Vector2(x, y) - c0).dot(n0) > -half:
+			if mask[i] != 1 or (Vector2(x, y) - c0).dot(n0) * tip_side < half:
 				continue
 			if (Vector2(x, y) - g0).dot(d0) > 0.0:
 				reach = maxf(reach, (Vector2(x, y) - g0).length())
@@ -198,7 +198,7 @@ func grip_of(model: Node3D, grip: Vector3, hand_px: Dictionary, stem_px: Diction
 				for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 					var nq: Vector2i = q + o
 					var j := nq.y * win.x + nq.x
-					if r.has_point(nq) and mask[j] == 1 and not seen.has(j) and (Vector2(nq) - c0).dot(n0) <= -half:
+					if r.has_point(nq) and mask[j] == 1 and not seen.has(j) and (Vector2(nq) - c0).dot(n0) * tip_side >= half:
 						seen[j] = true
 						stack.append(nq)
 			if size >= 8:
@@ -221,7 +221,9 @@ func check_fist(id: StringName, label: String, hand_node: Node3D, grip: Vector3,
 		for i in sm.size():
 			sm[i] = maxi(sm[i], um[i])
 		sp["mask"] = sm
-	var g := grip_of(w.hand._models[id], grip, hp, sp, thumb_h)
+	var tip_side := 1.0 if id == &"bow" else -1.0   # T478: die Bogenhand ist die linke, ihre Kuppen liegen rechts
+	var side_name := "rechts" if tip_side > 0.0 else "links"
+	var g := grip_of(w.hand._models[id], grip, hp, sp, thumb_h, tip_side)
 	var k := sqrt(k_area)
 	check("T465 %s: kein Finger steht ab (Handpixel auf der Gegenseite oberhalb des Griffs hoechstens %d px vom Griff)" % [label, int(REACH_MAX * k)], g["reach"] <= REACH_MAX * k, "%d px" % int(g["reach"]))
 	check("T465 %s: Faust um den Stiel (Handpixel links und rechts des Stiels je >= %d, Stiel dazwischen)" % [label, int(8 * k)], g["both"][0] >= 8 * k and g["both"][1] >= 8 * k, "links %d, rechts %d" % [g["both"][0], g["both"][1]])
@@ -230,8 +232,41 @@ func check_fist(id: StringName, label: String, hand_node: Node3D, grip: Vector3,
 		var cut := img.get_region((hp["rect"] as Rect2i).grow(10).intersection(Rect2i(Vector2i.ZERO, win)))
 		cut.resize(cut.get_width() * 3, cut.get_height() * 3, Image.INTERPOLATE_NEAREST)
 		cut.save_png("res://renders/t467_t465_%s_%d.png" % [id, win.y])
-	check("T465 %s: Fingerkuppen auf der Gegenseite (>= 2 getrennte Stuecke links des Stiels)" % label, g["tips"] >= 2, "%d Stuecke" % g["tips"])
-	check("T465 %s: Daumen quer (>= %d Handpixel links des Stiels ueber dem obersten Finger)" % [label, int(20 * k_area)], g["thumb"] >= 20 * k_area, "%d Pixel" % g["thumb"])
+	check("T465 %s: Fingerkuppen auf der Gegenseite (>= 2 getrennte Stuecke %s des Stiels)" % [label, side_name], g["tips"] >= 2, "%d Stuecke" % g["tips"])
+	check("T465 %s: Daumen quer (>= %d Handpixel %s des Stiels ueber dem obersten Finger)" % [label, int(20 * k_area), side_name], g["thumb"] >= 20 * k_area, "%d Pixel" % g["thumb"])
+
+## T478: Handruecken-Pixel links/rechts der Stabachse. Die Flaechen in Handruecken-Farbe werden fuer das Bild gruen gefaerbt.
+func back_of_hand(hn: MeshInstance3D, model: Node3D) -> Array:
+	var cam: Camera3D = w.player.camera
+	var back := HandTool.HAND_COL.lightened(0.12).srgb_to_linear()
+	var old: Mesh = hn.mesh
+	var arr := old.surface_get_arrays(0)
+	var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+	for i in cols.size():
+		var c := cols[i]
+		if absf(c.r - back.r) + absf(c.g - back.g) + absf(c.b - back.b) < 0.03 and c.a > 0.9:
+			cols[i] = Color(0.0, 1.0, 0.0, 1.0)
+	arr[Mesh.ARRAY_COLOR] = cols
+	var painted := ArrayMesh.new()
+	painted.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	hn.mesh = painted
+	var img := await shot()
+	hn.mesh = old
+	var scale := Vector2(win) / root.get_visible_rect().size
+	var c0: Vector2 = cam.unproject_position(model.to_global(Vector3(0, 0.03, 0))) * scale
+	var d: Vector2 = (cam.unproject_position(model.to_global(Vector3(0, 0.06, 0))) * scale - c0).normalized()
+	var nr := Vector2(-d.y, d.x)
+	if nr.x < 0.0:
+		nr = -nr
+	var side := [0, 0]
+	for y in win.y:
+		for x in win.x:
+			var q := img.get_pixel(x, y)
+			if q.g > 0.15 and q.g > q.r * 2.0 and q.g > q.b * 2.0:
+				var at := Vector2(x, y) - c0
+				if at.length() < 90.0 * sqrt(k_area):   # nur die Hand, nicht Gruen im Gelaende
+					side[0 if at.dot(nr) < 0.0 else 1] += 1
+	return side
 
 func draw_calls() -> int:
 	return int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
@@ -313,6 +348,57 @@ func body_px() -> int:
 	if eb == null:
 		return 0
 	return int((await px_of(eb.figure))["px"])
+
+## Wasserstelle mit Tiefe (Wasserspiegel - Grund) zwischen lo und hi Metern.
+func water_spot(lo: float, hi: float) -> Vector2:
+	var t: HeightField = w.terrain
+	for gx in range(-700, 701, 3):
+		for gz in range(-700, 701, 3):
+			var x := float(gx)
+			var z := float(gz)
+			var d := t.water_surface_at(x, z) - t.height_at(x, z)
+			if d >= lo and d <= hi and t.ice_at(x, z) == -INF:
+				return Vector2(x, z)
+	return Vector2(INF, INF)
+
+## Spieler an der Stelle ins Wasser setzen; ob er schwimmt, entscheidet allein pl.step (kein Setzen von Hand).
+func put_water(p: Vector2) -> void:
+	var pl: PlayerController = w.player
+	pl.swimming = false
+	pl.velocity = Vector3.ZERO
+	pl.position = Vector3(p.x, w.terrain.water_surface_at(p.x, p.y) - 0.3, p.y)
+	for i in 90:
+		pl.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	await frames(30)   # die Figur blendet in ihre Pose
+
+## T479: beim Schwimmen 0 Pixel des eigenen Koerpers, im flachen Wasser und an Land bleibt er.
+func t479(flat: Vector2) -> void:
+	var pl: PlayerController = w.player
+	w.hand.current = &""
+	w.hand._apply()
+	w.hand._pose()
+	var deep := water_spot(2.5, 8.0)
+	var shallow := water_spot(0.3, 0.6)
+	check("T479 Stellen: tiefes und flaches Wasser gefunden", deep.x < 1e8 and shallow.x < 1e8, "%s / %s" % [str(deep), str(shallow)])
+	await put_water(deep)
+	var px: Array = []
+	for deg in [-10.0, -15.0, -21.0, -30.0, -60.0]:
+		await look(deg)
+		px.append(await body_px())
+		if deg == -30.0:
+			(await shot()).save_png("res://renders/t479_schwimmen.png")
+	var share := 100.0 * float(px.max()) / float(win.x * win.y)
+	check("T479 Schwimmen, Blick 10/15/21/30/60 Grad nach unten: 0 Koerperpixel", pl.swimming and px.max() == 0, "schwimmt %s, Pixel %s, groesster Anteil %.1f %%" % [str(pl.swimming), str(px), share])
+	await put_water(shallow)
+	await look(-60.0)
+	var wade := await body_px()
+	check("T479 Grenzfall flaches Wasser (waten): Koerper weiter im Bild", pl.in_water and not pl.swimming and wade >= 300.0 * k_area, "im Wasser %s, schwimmt %s, %d Pixel" % [str(pl.in_water), str(pl.swimming), wade])
+	await stand_at(flat, 0.0)
+	await frames(30)
+	await look(-60.0)
+	var land := await body_px()
+	check("T479 wieder an Land: Koerper zurueck", not pl.swimming and land >= 1000.0 * k_area, "%d Pixel" % land)
+	await look(0.0)
 
 ## T464: Ego-Koerper nur beim Blick nach unten, am Hang nicht im Blick, bei Menue/Spickzettel weg, oben mit Kragen.
 func t464(flat: Vector2) -> void:
@@ -623,7 +709,13 @@ func _initialize() -> void:
 	im.save_png("res://renders/t451_hang.png")
 	pl.camera.rotation.x = 0.0
 
+	if "nur=t479" in OS.get_cmdline_user_args():   # Kurzlauf nur Koerper im Wasser
+		await t479(flat)
+		print("EGO-HANDS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
+		quit(1 if fails > 0 else 0)
+		return
 	await t464(flat)
+	await t479(flat)
 	await haende(flat, s20)
 
 # ======== B. Haende ======================================================================================================================
@@ -847,6 +939,19 @@ func haende(flat: Vector2, _s20: Vector2) -> void:
 		print("EGO-HANDS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
 		quit(1 if fails > 0 else 0)
 		return
+	if "nur=t478" in OS.get_cmdline_user_args():   # Kurzlauf nur Bogenhand (zum Abstimmen)
+		hand.current = &"bow"
+		hand._apply()
+		hand._pose()
+		var m: Node3D = hand._models[&"bow"]
+		await check_fist(&"bow", "bow", m.get_node("HandBack"), Vector3.ZERO, 0.075)
+		var sides: Array = await back_of_hand(m.get_node("HandBack"), m)
+		print("METRIC Handruecken links %d, rechts %d" % sides)
+		var img := await shot()
+		img.save_png("res://renders/t478_ruhe.png")
+		print("EGO-HANDS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
+		quit(1 if fails > 0 else 0)
+		return
 	if "nur=dicht" in OS.get_cmdline_user_args():
 		await dicht(pl, hand)
 		print("EGO-HANDS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
@@ -972,6 +1077,8 @@ func haende(flat: Vector2, _s20: Vector2) -> void:
 	check("Bogen: Sehnenhand wandert beim Spannen nach hinten (>= 0,05 m)", z1 - z0 >= 0.05, "%.3f m (z %.3f -> %.3f)" % [z1 - z0, z0, z1])
 	var d_full := dist_to(ms, nock_of.call())
 	check("T465 Zughand klemmt die Sehne: Handpixel <= %d px von der Sehnenmitte, bei Zug 0 und voll" % 3, d_start <= 3.0 and d_full <= 3.0, "%.1f px / %.1f px" % [d_start, d_full])
+	var bs: Array = await back_of_hand(hb, bm)
+	check("T478 Bogenhand gespannt: Handruecken links (>= %d Pixel und mehr als doppelt so viel wie rechts)" % int(100 * k_area), bs[0] >= 100 * k_area and bs[0] > 2 * bs[1], "links %d, rechts %d" % bs)
 	var im1 := await shot()
 	im1.save_png("res://renders/t451_bogen.png")
 	click(MOUSE_BUTTON_LEFT, false)
