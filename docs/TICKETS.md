@@ -30601,3 +30601,5 @@ Koerper." Bild: ein flaechiges rotes Dreieck (Arme/Rumpf) ueber den halben Bilds
   an Land Blick -30 Grad: Koerper weiter sichtbar (T464-Zeilen bleiben gruen); `ego_hands_check` bei
   1280x720 gruen. **Gegenprobe:** Stand 3014 zeigt beim Schwimmen deutlich EgoBody-Pixel (> 5 % des Bildes).
 - Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
+
+**Abgenommen 20.12.2026 (T323):** `landmark_check.sh alle` LANDMARK-CHECK OK (0 Fehler: licht, turm, hub - Mitspieler-Leuchtturm kommt per Hub-Meldung an, Fernlicht nachts, Autopilot-Ziel, Abriss); `modules_check.sh` MODULES-CHECK OK (Hub-modules.json 64 Module == frischer Export); Hub `landmark_test.py` T323 OK, `pvp_test`/`marks_test`/`upgrade_test` OK; `test.sh` TESTS OK. Server-Branch t323-tuerme (lights in hub.py) gemergt und deployed; ohne ihn war der hub-Teil rot. Release b3015 / 0.1.95.
