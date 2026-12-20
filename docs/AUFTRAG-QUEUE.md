@@ -24,7 +24,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 |---|--------|------|---------|
 | 1 | T478 | **Bogenhand (links) umdrehen: Handruecken links, Finger rechts** (Fehlerbild Dennis 19.12.) | Fehlerbild Dennis 19.12. |
 | 2 | T479 | **Beim Schwimmen Blick nach unten: verzerrter Koerper aus dem Bild** (EgoBody beim Schwimmen ausblenden) | Fehlerbild Dennis 19.12. |
-| 3 | T366 | Klettern über 45° | aus dem Plan |
+| 3 | T366 | **Nur noch Hinweis „Zu steil — mit Kletterausrüstung möglich"** (1×/10 s); Klettern = T78 erledigt, Kletterhaken entfällt | Entscheid Dennis 20.12. |
 | 4 | T368 | Nachtlager am Feuer | aus dem Plan |
 | 5 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
 | 6 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **freigegeben** (Dennis 19.12.) |
