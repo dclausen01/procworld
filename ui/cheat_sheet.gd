@@ -234,6 +234,8 @@ const MESSAGES := [
 	{"match": "gefunden", "text": "Fund-Hinweis: Fundstueck, Fernrohr oder Windstein aufgenommen."},
 	{"match": "Neue Stufe", "text": "Eine neue Stufe der Werkzeug- und Baurezepte ist freigeschaltet."},
 	{"match": "Gipfel erreicht", "text": "Du stehst auf einem Gipfel."},
+	{"match": "Du schlaefst bis zum Morgen", "text": "Nachts (21 bis 5 Uhr) E am brennenden Feuer: es wird 06:00, ein Viertel Herz und volle Ausdauer. Im Regen ohne Dach wacht man nass auf und erholt sich nicht."},
+	{"match": "Kein Schlaf im Kampf", "text": "Schlafen geht erst, wenn kein Gegner in 20 m ist und keiner jagt."},
 	{"match": "Eine Ruine - hier liegt etwas", "text": "In dieser Ruine liegt ein Fundstueck (E nimmt es mit)."},
 	{"match": "%s: %s", "text": "Rueckmeldung zu einem Werkzeug: Name, dann der Grund (z. B. \"Fehlt: Holz 2\")."},
 ]

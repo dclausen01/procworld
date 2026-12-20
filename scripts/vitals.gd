@@ -68,6 +68,13 @@ func heal_over(n: int, seconds: float) -> void:
 	heal_every = seconds / maxf(float(n), 1.0)
 	_heal_t = 0.0
 
+## T368: `n` Viertel sofort (ausgeruht am Feuer), nie ueber das Maximum.
+func give(n: int) -> void:
+	if n <= 0 or quarters >= max_quarters():
+		return
+	quarters = mini(quarters + n, max_quarters())
+	changed.emit()
+
 func restore() -> void:
 	heal_left = 0
 	_heal_t = 0.0
