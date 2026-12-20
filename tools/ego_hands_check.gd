@@ -349,6 +349,57 @@ func body_px() -> int:
 		return 0
 	return int((await px_of(eb.figure))["px"])
 
+## Wasserstelle mit Tiefe (Wasserspiegel - Grund) zwischen lo und hi Metern.
+func water_spot(lo: float, hi: float) -> Vector2:
+	var t: HeightField = w.terrain
+	for gx in range(-700, 701, 3):
+		for gz in range(-700, 701, 3):
+			var x := float(gx)
+			var z := float(gz)
+			var d := t.water_surface_at(x, z) - t.height_at(x, z)
+			if d >= lo and d <= hi and t.ice_at(x, z) == -INF:
+				return Vector2(x, z)
+	return Vector2(INF, INF)
+
+## Spieler an der Stelle ins Wasser setzen; ob er schwimmt, entscheidet allein pl.step (kein Setzen von Hand).
+func put_water(p: Vector2) -> void:
+	var pl: PlayerController = w.player
+	pl.swimming = false
+	pl.velocity = Vector3.ZERO
+	pl.position = Vector3(p.x, w.terrain.water_surface_at(p.x, p.y) - 0.3, p.y)
+	for i in 90:
+		pl.step(1.0 / 60.0, Vector2.ZERO, false, false)
+	await frames(30)   # die Figur blendet in ihre Pose
+
+## T479: beim Schwimmen 0 Pixel des eigenen Koerpers, im flachen Wasser und an Land bleibt er.
+func t479(flat: Vector2) -> void:
+	var pl: PlayerController = w.player
+	w.hand.current = &""
+	w.hand._apply()
+	w.hand._pose()
+	var deep := water_spot(2.5, 8.0)
+	var shallow := water_spot(0.3, 0.6)
+	check("T479 Stellen: tiefes und flaches Wasser gefunden", deep.x < 1e8 and shallow.x < 1e8, "%s / %s" % [str(deep), str(shallow)])
+	await put_water(deep)
+	var px: Array = []
+	for deg in [-10.0, -15.0, -21.0, -30.0, -60.0]:
+		await look(deg)
+		px.append(await body_px())
+		if deg == -30.0:
+			(await shot()).save_png("res://renders/t479_schwimmen.png")
+	var share := 100.0 * float(px.max()) / float(win.x * win.y)
+	check("T479 Schwimmen, Blick 10/15/21/30/60 Grad nach unten: 0 Koerperpixel", pl.swimming and px.max() == 0, "schwimmt %s, Pixel %s, groesster Anteil %.1f %%" % [str(pl.swimming), str(px), share])
+	await put_water(shallow)
+	await look(-60.0)
+	var wade := await body_px()
+	check("T479 Grenzfall flaches Wasser (waten): Koerper weiter im Bild", pl.in_water and not pl.swimming and wade >= 300.0 * k_area, "im Wasser %s, schwimmt %s, %d Pixel" % [str(pl.in_water), str(pl.swimming), wade])
+	await stand_at(flat, 0.0)
+	await frames(30)
+	await look(-60.0)
+	var land := await body_px()
+	check("T479 wieder an Land: Koerper zurueck", not pl.swimming and land >= 1000.0 * k_area, "%d Pixel" % land)
+	await look(0.0)
+
 ## T464: Ego-Koerper nur beim Blick nach unten, am Hang nicht im Blick, bei Menue/Spickzettel weg, oben mit Kragen.
 func t464(flat: Vector2) -> void:
 	var pl: PlayerController = w.player
@@ -658,7 +709,13 @@ func _initialize() -> void:
 	im.save_png("res://renders/t451_hang.png")
 	pl.camera.rotation.x = 0.0
 
+	if "nur=t479" in OS.get_cmdline_user_args():   # Kurzlauf nur Koerper im Wasser
+		await t479(flat)
+		print("EGO-HANDS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
+		quit(1 if fails > 0 else 0)
+		return
 	await t464(flat)
+	await t479(flat)
 	await haende(flat, s20)
 
 # ======== B. Haende ======================================================================================================================
