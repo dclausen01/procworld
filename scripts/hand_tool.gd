@@ -540,7 +540,7 @@ static func grip_spec(pose: StringName) -> Dictionary:
 		&"torch":
 			return {"r": 0.039, "frame": rest, "at": at_tool.call(pose), "arm": arm, "off": [0.076, 0.049, 0.022, -0.005]}
 		&"bow":
-			return {"r": 0.018, "frame": bowf, "at": REST_POS + bowf * Vector3(0, 0.045, 0), "arm": Vector3(-0.14, -0.95, 0.28), "wrist_deg": 84.0, "off": [0.039, 0.012, -0.015, -0.042]}
+			return {"r": 0.018, "frame": bowf, "at": REST_POS + bowf * Vector3(0, 0.045, 0), "arm": Vector3(-0.14, -0.95, 0.28), "wrist_deg": 84.0, "off": [0.039, 0.012, -0.015, -0.042], "left": true}
 		&"string":   # Zughand: die Sehne laeuft zwischen den Kuppen durch, der Pfeil zwischen Zeige- und Mittelfinger
 			return {"r": 0.004, "frame": bowf, "at": Vector3(0.12, -0.16, -0.40), "arm": Vector3(0.96, -0.02, 0.28), "off": [0.010, -0.007, -0.033, -0.056]}
 	return {}
@@ -629,6 +629,8 @@ static func hand_mesh(pose: StringName = &"empty") -> ArrayMesh:
 		var q := a.cross(e).normalized()                       # quer, nach rechts
 		if q.x < 0.0:
 			q = -q
+		if spec.get("left", false):
+			q = -q   # T478: linke Hand = gespiegelt an der Ebene Stiel/Blick: Handruecken links, Finger rechts, Daumen bleibt oben
 		arm = (spec["arm"] as Vector3).normalized()
 		var around := func(deg: float) -> Vector3: return e * cos(deg_to_rad(deg)) + q * sin(deg_to_rad(deg))
 		## Ring des Handtellers bei Winkel deg: von h_top bis h_low entlang des Stiels, radial von r_in bis r_out
@@ -680,7 +682,8 @@ static func hand_mesh(pose: StringName = &"empty") -> ArrayMesh:
 			return [c + d * wk * 0.6, c + a * wk - d * wk * 0.7, c - a * wk - d * wk * 0.7]
 		var t0: Array = tcross.call(68.0, top + 0.006, tw)
 		var t1: Array = tcross.call(8.0, top - 0.002, tw * 0.92)
-		var t2: Array = tcross.call(-56.0, top - 0.020, tw * 0.78, r + 0.008)   # T467: die Kuppe liegt am Stiel an (sonst Spalt Daumen/Stiel/Zeigefinger)
+		var tip_deg := -84.0 if spec.get("left", false) else -56.0   # T478: links weiter ueber den Stab, sonst verschwindet die Kuppe dahinter
+		var t2: Array = tcross.call(tip_deg, top - (0.012 if spec.get("left", false) else 0.020), tw * 0.78, r + 0.008)   # T467: die Kuppe liegt am Stiel an (sonst Spalt Daumen/Stiel/Zeigefinger)
 		tube.call(t0, t1, [back, inner, back])
 		tube.call(t1, t2, [back, inner, back])
 		tri.call(t2[0], t2[1], t2[2], a * top, side_c)
