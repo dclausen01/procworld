@@ -28,6 +28,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 
 
+
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
 | 1 | T490 | **Floete wird gehalten** (rechte Hand greift das Rohr; Fehlerbild Dennis 21.12.) | Fehlerbild Dennis 21.12. |
@@ -45,6 +46,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 13 | T487 | **Steinmännchen als Wegmarke** (Modul `cairn`, Symbol auf Karte) | Vorschlag 7 |
 | 14 | T488 | **Hängematte** (Nickerchen 20 s: 1/4 Herz, volle Ausdauer) | Vorschlag 8 |
 | 15 | T489 | **Sternschnuppen mit Wunsch** (nachts, 1x je Nacht eine Zeile) | Vorschlag 11, winzig |
+| 16 | T501 | **Hoehlen selbst graben (Stollen mit der Spitzhacke)** (V1: 10 Hiebe oeffnen, 2 m je Hieb, max 20 m, Erzadern, im Hub sichtbar) | Idee Dennis 21.12., gross |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
