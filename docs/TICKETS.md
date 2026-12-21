@@ -26735,3 +26735,32 @@ Dennis: „Bei Fischen mit Netz: Die Wahrscheinlichkeit fuer einen Fisch sollte 
   - `net_look_check`, `net_leash_check`, `net_mesh_check`, `net_stats_check` unveraendert gruen;
     `test.sh` gruen; Bildzeit ±2 %; **Gegenprobe Stand b3020 rot** (Fangchance 100 %, keine Meldung).
 - Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
+
+## T499 — Bogen beim Spannen auf die linke Seite (21.12.2026, Fehlerbild Dennis)
+
+Dennis: „Auf dem Pony stimmen die Handhaltungen des Bogens noch nicht - eigentlich ist beides korrekt,
+aber der Bogen muesste auf die Linke Seite, oder?" Bild (Nacht, im Sattel, gespannter Bogen): der Bogen
+steht **rechts** im Bild, die Zughand davor **links** davon nahe der Bildmitte — gespiegelt zur
+Wirklichkeit: der Bogen gehoert in die **linke** Hand und damit nach **links**, die Zughand (rechts)
+zieht von rechts.
+
+- **Soll:** beim Spannen (und Halten) des Bogens liegen Bogenhand + Bogen **links der Bildmitte** und die
+  Zughand **rechts** davon (Sehne zieht nach rechts hinten), Ansicht wie beim Bogenschiessen ueber die
+  linke Schulter; Fadenkreuz bleibt frei, der Pony-Kopf/die Maehne mittig bleibt sichtbar. **Im Sattel
+  und zu Fuss gleich** (heute ist die Zeichnung in beiden Faellen gespiegelt; im Sattel faellt es
+  besonders auf). Die Handhaltungen selbst (T478: Handruecken links, Finger rechts, Daumen oben an der
+  Bogenhand; T465 Zughand) bleiben wie sie sind; Bogenstab und Sehne duerfen dafuer ihre Stellung im
+  Bild wechseln (z. B. `_pivot.position`/`rotation` beim Spannen, `scripts/hand_tool.gd` Z. 1089,
+  `REST_POS` Z. 48, `HandBack`/`HandString` Z. 959 f.).
+- Nicht aendern: Bogen-Koerper in der Welt (Schussrichtung, Zielen), Schussverhalten, Reichweite.
+- **Abnahme** `tools/ego_hands_check.gd` erweitern (Bildprobe, 1280x720, gespannt, **zu Fuss und im
+  Sattel**):
+  - Schwerpunkt der **Bogen-Pixel** (Stab + Sehne, ohne Haende) liegt **links der Bildmitte** (x <= Mitte - 30 px),
+    Schwerpunkt der **Zughand** rechts der Bogenmitte und rechts der Bildmitte (x >= Mitte + 30 px),
+    Abstand der Schwerpunkte >= 60 px; Luecke zwischen den Handpixeln >= 8 px; Fadenkreuz frei;
+  - T478-Zeilen (Handruecken links >= Schwelle, mehr als doppelt so viel wie rechts, Finger rechts)
+    bleiben gruen — jetzt **mit dem Bogen links**; T463 (beide Haende mit Unterarm bis an den Bildrand)
+    bleibt gruen; `bowstring_check` gruen; Sattel: 0 Pixel Maehnen-Hand beim Spannen (T471-Zeile bleibt);
+  - Bildproben „gespannt zu Fuss" und „gespannt im Sattel" zur Ansicht;
+  - **Gegenprobe Stand b3020 rot** (Bogen rechts, Zughand links davon); `test.sh` gruen; Bildzeit ±2 %.
+- Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
