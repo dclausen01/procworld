@@ -35,6 +35,14 @@ func _initialize() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 476
 	var uid := 900000
+	# feste Auswahl zuerst (die Rezeptliste waechst mit dem Spiel; die Zufallsauswahl allein enthielt zeitweise keine Tuer und keinen Sockel):
+	# Boeden hoch ueber dem Hang (haben einen Sockel), Waende, Tuer, Dach, jeweils in beiden Drehungen
+	for fixed_id in [&"floor", &"wall", &"door", &"doorleaf", &"roof", &"floor", &"floor"]:
+		for rot_k in [0, 1, 3]:
+			var fpos := c + Vector3(rng.randf_range(-12.0, 12.0), 0.0, rng.randf_range(-12.0, 12.0))
+			fpos.y = w.terrain.height_at(fpos.x, fpos.z) + rng.randf_range(1.0, 3.0)
+			uid += 1
+			b.add_local_only(fixed_id, fpos, rot_k, uid)
 	while b.pieces.size() < 80:
 		var id: StringName = ids[rng.randi() % ids.size()]
 		var pos := c + Vector3(rng.randf_range(-24.0, 24.0), 0.0, rng.randf_range(-24.0, 24.0))
@@ -99,6 +107,44 @@ func _initialize() -> void:
 		check("T476 Tuer offen/zu/offen: Strahl wie Referenz (360 Strahlen)", dd == 0, "%d Abweichungen" % dd)
 	else:
 		check("T476 Tuer vorhanden (fuer den Offen-Fall)", false, "keine Tuer unter den Bauteilen")
+
+	# --- 1a. support_of (Zwischenspeicher) wie die Referenz, auch nach Verschieben/Drehen und beim zweiten Aufruf ---
+	var bad_sup := 0
+	var sup_with := 0
+	for pass_n in 2:   # 1. Durchgang fuellt den Speicher, 2. Durchgang liest daraus
+		for p in b.pieces:
+			var a: Dictionary = b.support_of(p)
+			if a != b.support_of_slow(p):
+				bad_sup += 1
+			if not a.is_empty():
+				sup_with += 1
+	var moved := 0
+	for k in mini(12, b.pieces.size()):   # Lage und Drehung aendern: der Schluessel muss mitgehen (alter Eintrag darf nicht gelten)
+		var p: Dictionary = b.pieces[k]
+		p["pos"] = (p["pos"] as Vector3) + Vector3(rng.randf_range(-3.0, 3.0), rng.randf_range(-1.5, 1.5), rng.randf_range(-3.0, 3.0))
+		p["rot"] = (int(p["rot"]) + 1) % 4
+		if b.support_of(p) != b.support_of_slow(p):
+			bad_sup += 1
+		moved += 1
+	var sup_copy_ok := true
+	for p in b.pieces:
+		var s1: Dictionary = b.support_of(p)
+		if not s1.is_empty():
+			s1["c"] = Vector3(99, 99, 99)   # Aufrufer veraendert seine Kopie ...
+			sup_copy_ok = sup_copy_ok and b.support_of(p)["c"] != Vector3(99, 99, 99)   # ... der Speicher bleibt unberuehrt
+	check("T476 support_of wie die Referenz (160 Aufrufe, %d mit Sockel, %d verschoben/gedreht)" % [sup_with, moved], bad_sup == 0 and sup_with > 0, "%d Abweichungen" % bad_sup)
+	check("T476 support_of liefert Kopien (Aenderung beim Aufrufer verfaelscht den Speicher nicht)", sup_copy_ok, "")
+	var tb := Time.get_ticks_usec()
+	for i in 100:
+		for p in b.pieces:
+			b.support_of(p)
+	var ms_sup := (Time.get_ticks_usec() - tb) / 1000.0 / 100.0
+	tb = Time.get_ticks_usec()
+	for i in 100:
+		for p in b.pieces:
+			b.support_of_slow(p)
+	var ms_sup_slow := (Time.get_ticks_usec() - tb) / 1000.0 / 100.0
+	check("T476 support_of >= 4 x schneller als die Referenz (alle Bauteile)", ms_sup * 4.0 <= ms_sup_slow, "%.3f ms statt %.3f ms (%.0f x)" % [ms_sup, ms_sup_slow, ms_sup_slow / maxf(ms_sup, 0.0001)])
 
 	# --- 1b. Recipes.find wie die Referenz (auch mit zur Laufzeit registrierten Rezepten und nach extra.clear) ---
 	var bad_find := 0

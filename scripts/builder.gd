@@ -1985,7 +1985,27 @@ func cut_mesh_of(piece: Dictionary) -> ArrayMesh:
 const SUPPORT_MIN_GAP := 0.05
 const SUPPORT_DEPTH := 0.3
 
+## T476: support_of tastete bei JEDEM Aufruf 25 Geländepunkte je Quader ab, und boxes_of ruft es für jedes Bodenteil in jedem Strahl, im Fadenkreuz und bei
+## Interact (je Bild, alle Bauteile). Das Ergebnis haengt nur an Gelaende, Kennung, Lage und Drehung - das Gelaende aendert sich zur Laufzeit nicht -, also
+## wird es je (Gelaende, Kennung, Lage, Drehung) einmal gerechnet. Eine verschobene/gedrehte Platte bekommt einen neuen Schluessel; die Rueckgabe ist eine Kopie.
+var _support_cache := {}
+
 func support_of(piece: Dictionary) -> Dictionary:
+	var r := Recipes.find(piece["id"])
+	if r.is_empty() or not Recipes.is_floor(r) or terrain == null or r.get("elevated", false):   # T106: Decke ohne Sockel
+		return {}
+	var key := [terrain.get_instance_id(), piece["id"], piece["pos"], piece["rot"]]
+	var hit: Variant = _support_cache.get(key)
+	if hit != null:
+		return (hit as Dictionary).duplicate()
+	var res := support_of_slow(piece)
+	if _support_cache.size() >= 4096:
+		_support_cache.clear()
+	_support_cache[key] = res
+	return res.duplicate()
+
+## Referenz (so war support_of bis T475): nur fuer die Pruefung und als Rechenweg des Zwischenspeichers.
+func support_of_slow(piece: Dictionary) -> Dictionary:
 	var r := Recipes.find(piece["id"])
 	if r.is_empty() or not Recipes.is_floor(r) or terrain == null or r.get("elevated", false):   # T106: Decke ohne Sockel
 		return {}

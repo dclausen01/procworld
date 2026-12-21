@@ -2305,6 +2305,8 @@ func _setup_mp() -> void:
 	_replay_journal()   # Absturz in der Offline-Zeit: das Journal der letzten Sitzung geht jetzt an den Hub
 	hub.release()   # Nebenbefund T156: was waehrend des Aufbaus kam (Beitritte, Module, Chat), jetzt nach dem Hub-Stand zustellen
 	net_stats.start()   # T476: Messfenster beginnt hier
+	if NetStats.wanted_profile(cli_args if not cli_args.is_empty() else OS.get_cmdline_user_args()) and not net_stats.profile:
+		net_stats.setup_profile(self)   # T476: Knotenprofil (--net-profile)
 	# T152: Pfeilflug an alle (Startpunkt + Geschwindigkeit), Treffer entscheidet der Schuetze, der Hub fuehrt die Lebenspunkte (Antwort als chit)
 	bow.shot.connect(func(st: Vector3, v: Vector3):
 		hub.send({"t": "arrow", "x": snappedf(st.x, 0.01), "y": snappedf(st.y, 0.01), "z": snappedf(st.z, 0.01), "vx": snappedf(v.x, 0.001), "vy": snappedf(v.y, 0.001), "vz": snappedf(v.z, 0.001)}))

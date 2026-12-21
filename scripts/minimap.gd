@@ -77,14 +77,47 @@ func refresh() -> void:
 	_tex.texture = ImageTexture.create_from_image(map.render_region(field, _center, extent(), RES, marks, segments.local_limits() if segments != null else Rect2()))   # T185
 	_t = 0.0
 
+## T476: Neuaufbau in Zeilenscheiben statt auf einmal (17-46 ms am Stueck gaben alle 0,5 s eine Bildzeit-Spitze). Das alte Bild und `_center` bleiben stehen, bis das
+## neue fertig ist (Spielerpunkt und Markierungen rechnen gegen `_center`, bleiben also zum alten Bild stimmig). refresh() bleibt der Weg "alles sofort" (erstes Bild, Pruefungen).
+const SLICE_MS := 2.0   ## Rechenzeit je Bild fuer den Neuaufbau
+var _job := {}
+var _job_center := Vector2.ZERO
+
+func _begin_refresh() -> void:
+	if map == null or field == null or player == null:
+		return
+	_job_center = Vector2(player.global_position.x, player.global_position.z)
+	var mk := ExploreMap.markers(ruins, pois.discovered_ids if pois != null else {}, builder.pieces if builder != null else [], player.global_position, map)
+	_job = map.render_region_begin(field, _job_center, extent(), RES, mk, segments.local_limits() if segments != null else Rect2())   # T185
+	_t = 0.0
+
+func _step_refresh() -> void:
+	var t0 := Time.get_ticks_usec()
+	var done := false
+	while not done:
+		done = map.render_region_rows(_job, 1)
+		if (Time.get_ticks_usec() - t0) / 1000.0 >= SLICE_MS:
+			break
+	if done:
+		_tex.texture = ImageTexture.create_from_image(_job["img"])
+		_center = _job_center
+		_job = {}
+
 func _process(delta: float) -> void:
 	if not visible or player == null:
 		return
 	_t += delta
 	feed.tick(delta)
-	var here := Vector2(player.global_position.x, player.global_position.z)
-	if _center == Vector2.INF or _t >= REFRESH_S or here.distance_to(_center) >= MOVE_M:
-		refresh()
+	if not _job.is_empty() and (not is_instance_valid(_job["field"]) or _job["field"] != field or map == null):
+		_job = {}   # Segmentwechsel: das Gelaende, auf dem der Job rechnete, ist ersetzt oder freigegeben - neu beginnen statt auf Freigegebenes zu schreiben
+	if not _job.is_empty():
+		_step_refresh()
+	else:
+		var here := Vector2(player.global_position.x, player.global_position.z)
+		if _center == Vector2.INF:
+			refresh()   # erstes Bild sofort
+		elif _t >= REFRESH_S or here.distance_to(_center) >= MOVE_M:
+			_begin_refresh()
 	_dot.queue_redraw()
 
 ## T367: hoechstens so viele Markierungen (die naechsten, eigene und geteilte), ohne Namen.

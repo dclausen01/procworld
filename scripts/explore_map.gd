@@ -218,7 +218,10 @@ func coast_distance(field: HeightField, x: float, z: float) -> float:
 
 ## T185: `limits` = Rand der Welt (lokal); leer = das Landquadrat (eine Welt ohne Segmente). Ausserhalb des Landquadrats, aber innerhalb der Grenzen:
 ## offenes Meer ohne Schraffur (dort liegen die Nachbar-Archipele, MapView zeichnet ihre Umrisse).
-func render_region(field: HeightField, center: Vector2, extent: float, res: int, marks: Array[Dictionary], limits := Rect2()) -> Image:
+## T476: Das Bild laesst sich in Zeilenscheiben rechnen (Minimap: ein Neuaufbau auf einmal kostete 17-46 ms und gab alle 0,5 s eine Bildzeit-Spitze).
+## render_region = begin + alle Zeilen auf einmal; derselbe Rechenweg, also dasselbe Bild. Zustand in einem Dictionary: {img, kimg, field, center, extent, res,
+## marks, limits, half, step, row, done}. render_region_rows(st, n) rechnet n Zeilen und gibt true zurueck, wenn das Bild fertig ist (Marken eingezeichnet).
+func render_region_begin(field: HeightField, center: Vector2, extent: float, res: int, marks: Array[Dictionary], limits := Rect2()) -> Dictionary:
 	var img := Image.create(res, res, false, Image.FORMAT_RGBA8)
 	var step := extent / res
 	var half := size_m * 0.5
@@ -245,7 +248,23 @@ func render_region(field: HeightField, center: Vector2, extent: float, res: int,
 		img = low
 	if limits.size == Vector2.ZERO:
 		limits = Rect2(-half, -half, size_m, size_m)
-	for py in res:
+	return {"img": img, "kimg": kimg, "field": field, "center": center, "extent": extent, "res": res, "marks": marks, "limits": limits, "half": half, "step": step, "row": 0, "done": false}
+
+func render_region_rows(st: Dictionary, count: int) -> bool:
+	if bool(st["done"]):
+		return true
+	var img: Image = st["img"]
+	var kimg: Image = st["kimg"]
+	var field: HeightField = st["field"]
+	var center: Vector2 = st["center"]
+	var extent: float = st["extent"]
+	var res: int = st["res"]
+	var marks: Array = st["marks"]
+	var limits: Rect2 = st["limits"]
+	var half: float = st["half"]
+	var step: float = st["step"]
+	var last := mini(int(st["row"]) + count, res)
+	for py in range(int(st["row"]), last):
 		for px in res:
 			var x := center.x + ((float(px) + 0.5) / res - 0.5) * extent
 			var z := center.y + ((float(py) + 0.5) / res - 0.5) * extent
@@ -274,6 +293,9 @@ func render_region(field: HeightField, center: Vector2, extent: float, res: int,
 				var shade := (field.height_at(x - step, z - step) - field.height_at(x + step, z + step)) * 0.04
 				col = col.lightened(clampf(shade, -0.25, 0.25)) if shade > 0.0 else col.darkened(clampf(-shade, 0.0, 0.25))
 			img.set_pixel(px, py, col)
+	st["row"] = last
+	if last < res:
+		return false
 	for m in marks:
 		var p := Vector2(((m["pos"].x - center.x) / extent + 0.5) * res, ((m["pos"].y - center.y) / extent + 0.5) * res)
 		match m["kind"]:
@@ -281,7 +303,14 @@ func render_region(field: HeightField, center: Vector2, extent: float, res: int,
 				_dot_res(img, p, 3, Color(0.98, 0.80, 0.25), Color(0.2, 0.15, 0.0))
 			&"build":
 				_dot_res(img, p, 2, Color(1.0, 0.62, 0.25), Color(0.2, 0.08, 0.0))   # T375: Kontrast zum Meer >= 4,5:1
-	return img
+
+	st["done"] = true
+	return true
+
+func render_region(field: HeightField, center: Vector2, extent: float, res: int, marks: Array[Dictionary], limits := Rect2()) -> Image:
+	var st := render_region_begin(field, center, extent, res, marks, limits)
+	render_region_rows(st, res)
+	return st["img"]
 
 static func _dot_res(img: Image, c: Vector2, r: int, fill: Color, edge: Color) -> void:
 	for dy in range(-r - 1, r + 2):

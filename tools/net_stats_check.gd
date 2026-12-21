@@ -43,6 +43,14 @@ class Spiral extends Node:
 	func _process(d: float) -> void:
 		OS.delay_msec(int(d * 900.0))
 
+## Knoten, der nur jedes 5. Bild 120 ms braucht (wie ein 0,5-s-Takt im Spiel).
+class Selten extends Node:
+	var k := 0
+	func _process(_d: float) -> void:
+		k += 1
+		if k % 5 == 0:
+			OS.delay_msec(120)
+
 func _initialize() -> void:
 	ToolGuard.watch(self, 240.0)
 	await process_frame
@@ -218,6 +226,48 @@ func _initialize() -> void:
 	check("T476 Kurvenzeile nennt Schritte", "BISECT-KURVE" in nb.curve_text(cv) and "0 aus:" in nb.curve_text(cv), "")
 	nb.queue_free()
 	toy.queue_free()
+
+	# --- 2c. Knotenprofil: wer verbraucht die Zeit in den langen Bildern (nicht: wer ist im Mittel teuer) ---
+	var ptoy := Node.new()
+	root.add_child(ptoy)
+	for i in 3:
+		var pid := Idler.new()
+		pid.name = "Ruhig%d" % i
+		ptoy.add_child(pid)
+	var psel := Selten.new()
+	psel.name = "Selten"
+	ptoy.add_child(psel)
+	for i in 2:
+		var pid2 := Idler.new()
+		pid2.name = "Ruhig%d" % (i + 3)
+		ptoy.add_child(pid2)
+	var np := NetStats.new()
+	np.warmup = 0
+	root.add_child(np)
+	var n_prof := np.setup_profile(ptoy)
+	for i in 70:
+		await process_frame
+	check("T476 Profil: alle 6 arbeitenden Knoten erfasst", n_prof == 6, str(n_prof))
+	var prios: Array = []
+	for ch in ptoy.get_children():
+		prios.append(ch.process_priority)
+	var ordered := true
+	for i in range(1, prios.size()):
+		if not (prios[i] > prios[i - 1]):
+			ordered = false
+	check("T476 Profil: Reihenfolge der Knoten bleibt (Prioritaeten steigen in Baumreihenfolge)", ordered, str(prios))
+	var si := np._pf_labels.find(np._pf_labels.filter(func(l): return l.begins_with("Selten"))[0])
+	var slow_mean: float = np._pf_slow_sum[si] / maxf(float(np._pf_slow_n), 1.0)
+	var fast_mean: float = np._pf_fast_sum[si] / maxf(float(np._pf_fast_n), 1.0)
+	check("T476 Profil: der seltene Fresser kostet in langen Bildern ~120 ms (100..160), in normalen ~0", np._pf_slow_n >= 8 and slow_mean >= 100.0 and slow_mean <= 160.0 and fast_mean < 5.0, "lang %.0f ms (%d Bilder), normal %.1f ms (%d Bilder)" % [slow_mean, np._pf_slow_n, fast_mean, np._pf_fast_n])
+	var worst_quiet := 0.0
+	for i in np._pf_nodes.size():
+		if i != si:
+			worst_quiet = maxf(worst_quiet, np._pf_slow_sum[i] / maxf(float(np._pf_slow_n), 1.0))
+	check("T476 Gegenprobe Profil: ruhige Knoten werden in langen Bildern nicht beschuldigt (< 5 ms)", worst_quiet < 5.0, "%.2f ms" % worst_quiet)
+	check("T476 Profilzeile nennt den Fresser zuerst", np.profile_text().find("Selten") >= 0 and np.profile_text().find("Selten") < np.profile_text().find("Ruhig"), np.profile_text().substr(0, 150))
+	np.queue_free()
+	ptoy.queue_free()
 
 	# --- 3. Anbindung an die Welt -----------------------------------------------------------------
 	OS.set_environment("PW_CFG_PATH", "user://net_stats_check_cfg.json")
