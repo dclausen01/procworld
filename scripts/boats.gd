@@ -15,6 +15,7 @@ var sails := {}               ## uid -> true: Boot mit Segel (auch das getragene
 ## T320: Floss: langsamer als das Ruderboot, kein Segel. uid -> true (auch das getragene).
 const RAFT_SPEED := 3.5
 var rafts := {}
+var sleds := {}               ## T456: uid -> true: Schlitten statt Boot (gleiche Liste, damit Spielstand und Segmentablage mitlaufen)
 const REACH := 3.5            ## Einsteigen: hoechstens so weit waagerecht
 const MIN_DEPTH := 0.4        ## Mindesttiefe unter dem Boot (m)
 const SHORE_SPOT_R := 8.0     ## Absetzen: Wasser hoechstens so weit vom Zielpunkt
@@ -89,6 +90,8 @@ func nearest(p: Vector3) -> int:
 	var best := -1
 	var best_d := REACH * REACH
 	for b in boats:
+		if sleds.has(int(b["uid"])):
+			continue
 		var d := Vector2(b["pos"].x - p.x, b["pos"].z - p.z).length_squared()
 		if d <= best_d:
 			best_d = d
@@ -292,6 +295,8 @@ func offers() -> Array:
 		return []
 	var out := []
 	for b in boats:
+		if sleds.has(int(b["uid"])):
+			continue
 		var pos: Vector3 = b["pos"]
 		out.append({"text": "Boot einsteigen", "key": &"e", "pos": pos, "reach": REACH, "target": "boat%d" % b["uid"], "act": board.bind(int(b["uid"]))})
 		out.append({"text": "Boot aufnehmen", "key": &"shift_e", "pos": pos, "reach": REACH, "target": "boat%d" % b["uid"], "act": pick_up_uid.bind(int(b["uid"]))})
@@ -323,6 +328,10 @@ func to_array() -> Array:
 			e["sail"] = true   # T174 Etappe 3
 		if rafts.has(int(b["uid"])):
 			e["raft"] = true   # T320
+		if sleds.has(int(b["uid"])):
+			e["sled"] = true   # T456
+			var sv: Vector2 = b.get("vel", Vector2.ZERO)
+			e["vel"] = [sv.x, sv.y]
 		out.append(e)
 	return out
 
@@ -335,9 +344,12 @@ func restore(list: Array, carried_uid: int = -1) -> void:
 	rafts.clear()
 	if keep_carried_raft:
 		rafts[carried_uid] = true
+	sleds.clear()
 	for e in list:
 		if bool(e.get("raft", false)):
 			rafts[int(e["uid"])] = true
+		if bool(e.get("sled", false)):
+			sleds[int(e["uid"])] = true
 	for e in list:
 		if bool(e.get("sail", false)):
 			sails[int(e["uid"])] = true
@@ -349,12 +361,22 @@ func restore(list: Array, carried_uid: int = -1) -> void:
 	for e in list:
 		var p: Array = e["pos"]
 		add(int(e["uid"]), Vector3(float(p[0]), float(p[1]), float(p[2])), float(e.get("yaw", 0.0)))
+		if sleds.has(int(e["uid"])):
+			var ev: Array = e.get("vel", [0.0, 0.0])
+			by_uid(int(e["uid"]))["vel"] = Vector2(float(ev[0]), float(ev[1]))   # T456
 
 # ---------------------------------------------------------------- Ansicht
 
 func _spawn(b: Dictionary) -> void:
 	var n := Node3D.new()
 	n.name = "Boat_%d" % b["uid"]
+	if sleds.has(int(b["uid"])):
+		n.name = "Sled_%d" % b["uid"]
+		n.add_child(Sleds.model())
+		add_child(n)
+		_nodes[b["uid"]] = n
+		_sync(b)
+		return
 	if rafts.has(int(b["uid"])):
 		_raft(n)
 		add_child(n)
@@ -526,6 +548,10 @@ func _box(parent: Node3D, c: Vector3, s: Vector3, col: Color) -> void:
 func _sync(b: Dictionary) -> void:
 	if _nodes.has(b["uid"]):
 		var n := _nodes[b["uid"]] as Node3D
+		if sleds.has(int(b["uid"])):   # T456: der Schlitten liegt auf dem Schnee, nicht im Wasser
+			n.position = b["pos"]
+			n.rotation.y = b["yaw"]
+			return
 		n.position = Vector3(b["pos"].x, b["pos"].y - 0.12 + sway_offset(b["uid"]), b["pos"].z)
 		n.rotation.y = b["yaw"]
 

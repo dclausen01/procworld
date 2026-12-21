@@ -305,6 +305,16 @@ const ALL := [
 			{"c": Vector3(0, 0.4, 0), "s": Vector3(0.1, 0.8, 0.1)},
 		],
 	},
+	{
+		# T456: Schlitten (Werkbank). Gepaeckstueck wie der Flugdrachen: Tab - Gepaeck - Auslegen, E fahren, Shift+E aufnehmen. Faehrt nur auf Schnee (Sleds).
+		"id": &"sled", "cat": &"sonstiges", "name": "Schlitten", "place": &"free", "shape": &"box", "stack": false, "vehicle": true, "carry_item": &"schlitten", "support": &"ground_or_stack",
+		"cost": {&"wood": 6, &"barren": 2}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.34, 0.18),
+		"boxes": [
+			{"c": Vector3(0, 0.26, 0), "s": Vector3(0.62, 0.07, 1.3)},
+			{"c": Vector3(-0.28, 0.07, 0), "s": Vector3(0.06, 0.10, 1.5), "color": Color(0.52, 0.54, 0.58)},
+			{"c": Vector3(0.28, 0.07, 0), "s": Vector3(0.06, 0.10, 1.5), "color": Color(0.52, 0.54, 0.58)},
+		],
+	},
 	# ---- T76: je ein Rezept pro saisonalem Rohstoff (Stufe 4/5, nie in Stufe 0-3)
 	{
 		# Pechfackel (Harz, Fruehling): heller und weiter als die Fackel

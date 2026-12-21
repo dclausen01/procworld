@@ -835,7 +835,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	_lap("ponys")
 	_wire_fauna()
 	# Uebrige Verweise
-	for n in [bow, loot, glider, boats, feedback, remote, water_skin, fishing]:   # T371: ohne water_skin gab es nach der Reise kein Wasser am See
+	for n in [bow, loot, glider, boats, sleds, feedback, remote, water_skin, fishing]:   # T371: ohne water_skin gab es nach der Reise kein Wasser am See
 		if n != null:
 			n.terrain = terrain
 	feedback.vegetation = vegetation
@@ -1367,10 +1367,11 @@ func _setup_summit() -> void:
 	interact.add_provider(func(): return ore.offers() if ore != null else [])   # T418 Teil B
 	interact.add_provider(func(): return landmarks.offers() if landmarks != null else [])   # T323
 	interact.add_provider(func(): return camp.offers() if camp != null else [])   # T368
+	interact.add_provider(func(): return sleds.offers() if sleds != null else [])   # T456
 	interact.add_provider(func(): return livestock.offers() if livestock != null else [])   # T419
 	interact.add_info(_tool_hint)   # T444
 	interact.add_info(water_skin.sea_hint)   # T370: am Meer sagen, warum es hier kein Wasser gibt
-	for n in [pony_interact, boats, glider, loot, pois, summit, windstone, waystone, water_skin, gathering, builder]:
+	for n in [pony_interact, boats, glider, loot, pois, summit, windstone, waystone, water_skin, gathering, builder, sleds]:
 		n.mediated = true   # ihre eigene E-Behandlung schweigt, E vergibt nur noch der Vermittler
 
 ## T171: Angebote unter dem Fadenkreuz (Blickstrahl wie bisher, Aim.resolve): Ernten, Bienenkorb, Tuer, Bett.
@@ -1532,6 +1533,17 @@ func _build_hud() -> void:
 	builder.boats = boats
 	boats.notice.connect(func(t): ui.flash(t))
 	ui.boats = boats   # T105: Gepaeck im Tab-Menue
+	sleds = Sleds.new()   # T456
+	sleds.name = "Sleds"
+	sleds.boats = boats
+	sleds.player = player
+	sleds.terrain = terrain
+	sleds.weather = weather
+	sleds.inventory = inventory
+	add_child(sleds)
+	player.sleds = sleds
+	sleds.notice.connect(_toast)
+	ui.sleds = sleds
 	boats.stroke.connect(feedback.on_stroke)   # T90
 	builder.vehicle_placed.connect(func(id, uid, pos, rot):
 		if id == &"raft":
@@ -1645,7 +1657,7 @@ func _process(delta: float) -> void:
 		_pos_t += delta
 		if _pos_t >= 0.1:   # T110: Position 10 Hz
 			_pos_t = 0.0
-			var st := "sit" if player.sitting_on >= 0 else ("ride" if player.riding_pony >= 0 else "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk"))))   # T203: sit
+			var st := "sled" if player.sledding >= 0 else "sit" if player.sitting_on >= 0 else ("ride" if player.riding_pony >= 0 else "glide" if player.gliding else ("boat" if player.riding >= 0 else ("swim" if player.swimming else ("climb" if player.climbing else "walk"))))   # T203: sit
 			hub.send({"t": "pos", "seg": [segments.cur.x, segments.cur.y] if segments != null else [0, 0], "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": player.yaw, "pitch": player.pitch, "st": st, "lr": Creatures.LIGHT_R if hand != null and hand.light_energy() > 0.05 else 0.0, "sh": hand != null and hand.shield_up, "sl": hand.level(&"shield") if hand != null else 0, "sp": hand != null and hand.mod(&"armor_plating"), "fs": hand != null and hand.mod(&"fire_shield"), "dw": creatures.player_deep(player.position), "wr": clothing.wear_code() if clothing != null else "", "al": snappedf(maxf(player.position.y - terrain.height_at(player.position.x, player.position.z), 0.0), 0.1), "rf": creatures.player_roofed(player.position), "wd": snappedf(creatures.wet_depth(player.position), 0.01), "rn": weather != null and weather.rain > Creatures.EM_RAIN_MIN})   # T333: Hoehe ueber Grund, unter Dach   # T153: dw = im tiefen Wasser (Spur des Wolfs)
 	if terrain != null and weather != null and lakes_node != null:
 		var frozen := Seasons.lakes_frozen(weather.season_day)   # T175: Seen frieren an Jahrestag 10,5 zu, tauen bei 12,0
@@ -1759,6 +1771,7 @@ func wake_home() -> void:
 	if segments != null and segments.cur != Vector2i.ZERO:
 		segments.switch_to(Vector2i.ZERO)
 	player.riding = -1
+	player.sledding = -1   # T456
 	player.riding_pony = -1
 	player.gliding = false
 	if player.sitting_on >= 0:
@@ -2023,6 +2036,7 @@ var pvp: Pvp   ## T477
 var creatures: Creatures
 var explore_map: ExploreMap
 var boats: Boats
+var sleds: Sleds
 var time_lapse: TimeLapse   ## T230
 var compass: Compass
 var map_view: MapView

@@ -873,7 +873,7 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 			plan["message"] = "Fehlt: " + CraftHints.text(miss_c, inventory)
 			return plan
 		plan["pos"] = aim
-		if carry_spot.is_valid():   # T226: liegt sichtbar vor dem Spieler; nur einer (auch kein liegender in der Naehe)
+		if r["carry_item"] == Glider.ITEM and carry_spot.is_valid():   # T226 (T456: nur der Drachen; der Schlitten kommt ins Gepaeck): liegt sichtbar vor dem Spieler; nur einer (auch kein liegender in der Naehe)
 			var cs: Dictionary = carry_spot.call()
 			if cs.has("msg"):
 				plan["message"] = cs["msg"]
