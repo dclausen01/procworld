@@ -22,12 +22,10 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1 | T366 | **Nur noch Hinweis „Zu steil — mit Kletterausrüstung möglich"** (1×/10 s); Klettern = T78 erledigt, Kletterhaken entfällt | Entscheid Dennis 20.12. |
-| 2 | T368 | Nachtlager am Feuer | aus dem Plan |
-| 3 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
-| 4 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **freigegeben** (Dennis 19.12.) |
-| 5 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
-| 6 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **freigegeben** (Dennis 19.12.) |
+| 1 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
+| 2 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **freigegeben** (Dennis 19.12.) |
+| 3 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
+| 4 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **freigegeben** (Dennis 19.12.) |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
@@ -39,3 +37,4 @@ T475 Gelaende-Zeichnung robuster (Becken-Aufschuettung 27 m -> 3,69 m; Selbsthei
 T472 Start-Hoehle auf der Heimatinsel (40 von 40 Welten genau eine), T471 Hand beim Schwimmen weg/Bob beim Gehen/Faust an der Maehne, T470 Minispiel 'Dungeon des Grauens' ueber leuchtenden Stein in der Start-Hoehle (19.12.)
 T323 Leuchtturm (Tropen/Nord, Fernlicht 3500 m) und Aussichtsturm (Mischwald/Fels, Leiter, 600 m Aufdeckung) + Leuchttuerme im Hub (20.12.)
 T478 Bogenhand (links) richtig herum (Handruecken links, Finger rechts), T479 EgoBody beim Schwimmen ausgeblendet (20.12.)
+T366 Hinweiszeile 'Zu steil - mit Kletterausruestung moeglich' (1x/10 s; Klettern selbst = T78), T368 Nachtlager am Feuer (E schlaeft bis 06:00) + Turm-Hinweis 'E - E' korrigiert (21.12.)

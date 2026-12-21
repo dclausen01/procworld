@@ -26378,3 +26378,5 @@ Ueberlauf und eins von unten):
 
 
 **Abgenommen 20.12.2026 (T478, T479):** `ego_hands_check.sh` EGO-HANDS-CHECK OK bei 1280x720 und 640x480 (T478: Bogenhand Handruecken links 1429 / rechts 224 Pixel, Finger rechts, Daumen oben; Zughand/Sehne/Luecke/Fadenkreuz-Zeilen gruen. T479: Schwimmen bei Blick nach unten 0 Pixel EgoBody statt bis 164795; an Land/Waten unveraendert); `bowstring_check.sh` OK; `hand_tool_check.sh` OK (im Sammellauf eine rote Hieb-Timing-Zeile unter Last, allein gruen); `test.sh` TESTS OK. Kein Hub-Anteil. Release b3016 / 0.1.96.
+
+**Abgenommen 21.12.2026 (T366, T368):** `climb_hint_check.sh` KLETTER-HINWEIS OK (Hinweis 0,02 / 10,02 / 20,02 s, nicht ueber 65 Grad, nicht im Wasser; 60 Grad ohne Ausruestung blockiert 0,00 m in 2 s); `climb_check.sh` rc=0 (T78 unveraendert: mit Ausruestung 8,3 m hoeher in 2,5 s); `sleep_check.sh` SLEEP OK (allein + hub, Koop Vorsprung 6,9 h); `landmark_check.sh turm` LANDMARK-CHECK OK (0 Fehler); `test.sh` TESTS OK. Kein Hub-Anteil. Release b3017 / 0.1.97.
