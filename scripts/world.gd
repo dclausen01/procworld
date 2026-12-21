@@ -559,6 +559,19 @@ func _bark(pos: Vector3) -> void:
 	a.global_position = pos
 	a.play()
 
+## T485: Briefmoewe. Hub und Mitspieler kommen erst mit _setup_mp (dort nachgetragen).
+func _make_mail() -> void:
+	if mail == null:
+		mail = Mail.new()
+		mail.name = "Mail"
+		mail.notice.connect(_toast)
+		add_child(mail)
+	mail.player = player
+	mail.builder = builder
+	mail.hub = hub
+	mail.remote = remote
+	mail.gull_parent = self
+
 func _make_herbs() -> void:
 	herbs = Herbs.new()   # T321: Kraeuter in den Blumenflaechen
 	herbs.taken = _herbs_taken
@@ -1444,6 +1457,8 @@ func _setup_summit() -> void:
 	interact.add_provider(func(): return villagers.offers() if villagers != null else [])   # T324
 	interact.add_provider(func(): return cat.offers() if cat != null else [])   # T480
 	interact.add_provider(func(): return dog.offers() if dog != null else [])   # T483
+	_make_mail()   # T485
+	interact.add_provider(func(): return mail.offers())
 	interact.add_provider(func(): return isle_goods.offers() if isle_goods != null else [])   # T320
 	interact.add_provider(func(): return ore.offers() if ore != null else [])   # T418 Teil B
 	interact.add_provider(func(): return landmarks.offers() if landmarks != null else [])   # T323
@@ -2217,6 +2232,7 @@ var hub: HubLink
 var net_stats: NetStats   ## T476: Bildzeit-/Nachrichtenmessung im Hub-Spiel (Ausgabe mit --net-stat)
 var remote: RemotePlayers
 var chat: ChatBox
+var mail: Mail   ## T485
 var _pos_t := 0.0
 var _rid := 0
 var _net_label: Label
@@ -2334,6 +2350,8 @@ func _setup_mp() -> void:
 	chat.player = player
 	_hud_layer.add_child(chat)
 	chat.submitted.connect(func(t): hub.send({"t": "chat", "text": t}))
+	mail.hub = hub   # T485
+	mail.remote = remote
 	_net_label = Label.new()
 	_net_label.name = "NetStatus"
 	_net_label.position = Vector2(get_viewport().get_visible_rect().size.x * 0.5 - 70.0, 40)   # mittig oben, unter den Anzeigen
@@ -2988,6 +3006,8 @@ func _on_hub_message_inner(d: Dictionary) -> void:
 			map_view.mate_marks[int(d.get("id", 0))] = MapMarks.unpack(d.get("list", []))
 		"chat":
 			chat.add_line(str(d["name"]), str(d["text"]))
+		"mail", "mail_sent", "mail_no":   # T485: Briefmoewe
+			mail.on_hub(d)
 		"creatures":   # T133: Stand der Kreaturen vom Hub (nur die geweckten Reviere in der Naehe)
 			creatures.hub_mode = true
 			creatures.apply_hub(d["list"], bool(d.get("full", false)), d.get("roster", []) if d.get("roster") is Array else [])
