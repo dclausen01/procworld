@@ -26851,9 +26851,9 @@ Dennis (21.12.2026): „Der Aussichtsturm ist aktuell nicht besteigbar ... Es pa
 Springe, falle ich gleich weiter, bei W passiert nichts. Ich stehe vor dem Turm. Der Turm steht auf
 einer Mischwald-Insel." Build 3020; Nachtrag Dennis 21.12. 23:14: „Du hast recht, von der anderen Seite geht es!"
 (am Hang auf der Bergauf-Seite kletterbar, auf der Bergab-Seite nicht — Verdacht bestaetigt). Bisher: `landmark_check turm` ist auf ebenem Testgrund gruen (Turm gebaut,
-W, oben auf 8,8 m). Wahrscheinlichste Ursache: **Hoehenversatz am Hang**.
+W, oben auf 8,8 m). **Ursache (bestaetigt): Hoehenversatz am Hang**.
 
-- **Ursache (zu pruefen):** `builder.ladder_at` (Z. 1841 ff.) verwirft eine Leiter, wenn
+- **Ursache (bestaetigt):** `builder.ladder_at` (Z. 1841 ff.) verwirft eine Leiter, wenn
   `q.y < foot - 0.3` (Spielerfuesse tiefer als 0,3 m unter dem Leiterfuss = `piece["pos"].y` des
   Turms). Steht der 2,6 m breite Turm auf schraegem Boden, liegt der Boden an der Leiter (1,35 m vor der
   Mitte, lokal z) bei 10-15 Grad schnell 0,3-0,5 m unter `pos.y` (frei platzierte Teile bekommen die
