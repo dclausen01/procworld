@@ -291,6 +291,12 @@ func _spawn_player() -> void:
 	hand = HandTool.new()   # T59: Werkzeug in der Hand (Ansichtsmodell an der Kamera)
 	hand.setup(inventory, builder, player.camera)
 	hand.player = player   # T81: Werkzeug im tiefen Wasser wegstecken
+	hand.weather = weather   # T481: Regen daempft die Floete
+	hand.note_played.connect(func(_i: int):   # T481: Ponys und friedliche Tiere werden aufmerksam
+		if ponies != null:
+			ponies.lure(player.global_position)
+		if wildlife != null:
+			wildlife.lure(player.global_position))
 	if player.ego_body != null:
 		player.ego_body.hand = hand   # T464: bei Menue/Spickzettel mit ausblenden
 	clothing = Clothing.new()   # T411: Kleidung (Besitz und angezogen, im Spielstand)

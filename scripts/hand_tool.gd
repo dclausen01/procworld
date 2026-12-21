@@ -25,9 +25,11 @@ const TOOLS := {
 	&"pickaxe": {"name": "Spitzhacke", "cost": {&"wood": 2, &"stone": 3}, "unlock": {"art": &"werkbank"}},
 	&"fishnet": {"name": "Fischernetz", "cost": {&"fiber": 3, &"wood": 1}, "unlock": {"art": &"start"}},
 	&"lantern": {"name": "Handlaterne", "cost": {&"wood": 2, &"fiber": 1, &"wax": 1}, "unlock": {"art": &"fundstueck", "id": &"verwitterte_karte"}, "carry": true},   ## T62: kein eigenes Rezept, Kosten/Freischaltung kommen vom Bau-Rezept `torch` (data/recipes.gd)
+	## T481: Floete, getragen; "in die Hand" ueber Tab - Gepaeck (flute_out), dann spielen die Ziffern 1-8.
+	&"flute": {"name": "Floete", "cost": {&"wood": 2, &"fiber": 1}, "unlock": {"art": &"werkbank"}, "carry": true},
 }
 const ORDER: Array[StringName] = [&"axe", &"torch", &"bow", &"fishnet", &"pickaxe"]
-const PANEL_ORDER: Array[StringName] = [&"axe", &"bow", &"pickaxe", &"fishnet", &"shield", &"lantern", &"climbing"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
+const PANEL_ORDER: Array[StringName] = [&"axe", &"bow", &"pickaxe", &"fishnet", &"shield", &"lantern", &"climbing", &"flute"]   ## T62: im Werkzeug-Block des Panels nur Werkzeuge mit eigenem Rezept; die Fackel steht dort nicht (ein Rezept)
 const DAMAGE := {&"axe": 2, &"torch": 1, &"pickaxe": 2}   ## T61: Schaden je Hieb (Kreatur: 6 Trefferpunkte); T441: die Spitzhacke schlaegt wie die Axt (keine Aufruestung)
 ## T239: Aufwertung am Schmelzofen (Shift+E), je Spieler: Stufe 0 heute, 1 Eisen, 2 Stahl. Axt = Schaden je Hieb, Bogen = Schaden beim vollen Zug,
 ## Schild = halber Winkel (Grad) des geblockten Kegels. Kosten je naechste Stufe.
@@ -198,8 +200,51 @@ func select(id: StringName) -> bool:
 	if id != &"bow" and bow != null:
 		bow.cancel()
 	current = id
+	flute_out = false   # T481: ein anderes Werkzeug (oder Q) steckt die Floete weg
 	_apply()
 	changed.emit()
+	return true
+
+# ---------------------------------------------------------------- T481: Floete
+
+const RAIN_GAIN := 0.6
+const NOTE_DB := -6.0
+signal note_played(i: int)
+var flute_out := false
+var weather: Node          ## Regen macht den Ton leiser (von der Welt gesetzt)
+var _flute: Node3D
+var _note_players: Array[AudioStreamPlayer] = []
+var _note_streams: Array[AudioStreamWAV] = []
+var _note_next := 0
+
+## Floete in die Hand nehmen / wegstecken. Die Hand ist dabei sonst leer.
+func toggle_flute() -> bool:
+	if not owned.has(&"flute") or swimming_now:
+		return false
+	var on := not flute_out
+	select(&"")
+	flute_out = on
+	_apply()
+	changed.emit()
+	return on
+
+## Ton i (0..7, C4..C5). false: keine Floete in der Hand.
+func play_note(i: int) -> bool:
+	if not flute_out or swimming_now or i < 0 or i >= Sfx.NOTES.size():
+		return false
+	if _note_streams.is_empty():
+		for k in Sfx.NOTES.size():
+			_note_streams.append(Sfx.to_stream(Sfx.flute(k)))
+		for k in 3:
+			var p := AudioStreamPlayer.new()
+			add_child(p)
+			_note_players.append(p)
+	var pl := _note_players[_note_next]
+	_note_next = (_note_next + 1) % _note_players.size()
+	pl.stream = _note_streams[i]
+	pl.volume_db = NOTE_DB + (linear_to_db(RAIN_GAIN) if weather != null and float(weather.get("rain")) > 0.05 else 0.0)
+	pl.play()
+	note_played.emit(i)
 	return true
 
 ## Rezept der Werkzeugstufe in Rezeptform (fuer Unlocks.check): Kosten, Freischaltung.
@@ -931,6 +976,16 @@ func _build_models() -> void:
 	_mane.visible = false
 	_hand(_mane, "Hand", Vector3.ZERO, &"axe")
 	add_child(_mane)
+	_flute = Node3D.new()   # T481: Holzrohr mit Grifflochern, schraeg unten rechts
+	_flute.name = "Flute"
+	_flute.position = Vector3(0.16, -0.22, -0.55)
+	_flute.rotation = Vector3(0.35, 0.5, -0.5)
+	_box(_flute, Vector3.ZERO, Vector3(0.035, 0.035, 0.42), Color(0.72, 0.50, 0.24))
+	_box(_flute, Vector3(0, 0, -0.20), Vector3(0.044, 0.044, 0.035), Color(0.40, 0.26, 0.12))
+	for k in 6:
+		_box(_flute, Vector3(0, 0.018, -0.11 + 0.045 * k), Vector3(0.014, 0.004, 0.014), Color(0.10, 0.06, 0.03))
+	_flute.visible = false
+	add_child(_flute)
 	_lantern = Node3D.new()
 	_lantern.name = "Lantern"
 	_lantern.position = Vector3(-0.30, -0.30, -0.55)
@@ -967,6 +1022,8 @@ func _apply() -> void:
 		var lit := current == &"torch" and not swimming_now   # T81: im Wasser brennt die Fackel nicht
 		_flame_light.light_energy = TORCH_ENERGY * _night if lit else 0.0
 		_flame_light.visible = lit and _night > 0.01
+	if _flute != null:
+		_flute.visible = flute_out and not swimming_now
 	if _lantern != null:
 		var has := owned.has(&"lantern")
 		_lantern.visible = has

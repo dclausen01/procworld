@@ -192,6 +192,26 @@ static func hit() -> PackedFloat32Array:
 		s[i] = 0.9 * sin(TAU * f * t) * exp(-t / 0.07) + 0.7 * y * exp(-t / 0.02)
 	return _normalize(s, 0.9)
 
+## T481: Floete - die C-Dur-Tonleiter C4..C5 (Hz).
+const NOTES := [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25]
+const NOTE_S := 0.55
+
+static func flute(i: int) -> PackedFloat32Array:
+	var f: float = NOTES[i]
+	var n := int(NOTE_S * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := _rng("flute", i)
+	var breath := 0.0
+	var a := _alpha(2500.0)
+	for k in n:
+		var t := float(k) / RATE
+		var env := minf(t / 0.04, 1.0) * minf((NOTE_S - t) / 0.18, 1.0)
+		breath += a * (rng.randf_range(-1.0, 1.0) - breath)
+		var w := TAU * f * t + 0.03 * sin(TAU * 5.0 * t)   # leichtes Vibrato
+		out[k] = env * (sin(w) + 0.22 * sin(2.0 * w) + 0.07 * sin(3.0 * w) + 0.05 * breath)
+	return _normalize(out, 0.7)
+
 static func to_stream(samples: PackedFloat32Array, loop := false) -> AudioStreamWAV:
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
