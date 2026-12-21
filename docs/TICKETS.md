@@ -26764,3 +26764,5 @@ zieht von rechts.
   - Bildproben „gespannt zu Fuss" und „gespannt im Sattel" zur Ansicht;
   - **Gegenprobe Stand b3020 rot** (Bogen rechts, Zughand links davon); `test.sh` gruen; Bildzeit ±2 %.
 - Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
+
+**Abgenommen 21.12.2026 (T485, T486):** `seagull_check.sh` SEAGULL OK (23 Pruefungen am echten Hub, Ankunft im Alleinlauf; im ersten Lauf 8,3 s unter Renderlast rot, danach allein gruen); `donkey_check.sh` DONKEY OK (34 Pruefungen, 8 Faecher gespeichert); Hub `mail_test.py` T485 OK, `pvp_test`/`marks_test`/`landmark_test`/`sled_state_test` OK; `modules_check.sh` MODULES-CHECK OK (67 Module); `test.sh` TESTS OK. Server t485-briefmoewe (Hub mail, 67 Module) gemergt und deployed. Release b3021 / 0.1.101.
