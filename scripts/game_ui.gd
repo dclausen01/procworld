@@ -82,6 +82,9 @@ var _panel_wrap: MarginContainer
 var _scroll: ScrollContainer
 var _inv_box: VBoxContainer
 var _rows_box: GridContainer
+var search_text := ""        ## T497: Suchtext des Rezeptmenues (leer = der Baum wie bisher)
+var search_hits: Array[StringName] = []   ## T497: Treffer in Anzeigereihenfolge (nur waehrend einer Suche)
+var _search: LineEdit
 ## T166-Nachtrag: eingeklappte Gruppen (Stufe -> true); die Trophaeen beginnen eingeklappt, der Zustand gilt fuer die Sitzung.
 var collapsed := {Unlocks.STAGE_TROPHY: true}
 var collapsed_cat := {}   # T446: eingeklappte Untergruppen, Schluessel "<Stufe>_<cat>" (nur Sitzung)
@@ -397,6 +400,17 @@ func _build_panel() -> void:
 	t2.text = "Rezepte nach Stufe"
 	_style_label(t2, 22, COL_SELECT)
 	right.add_child(t2)
+	# T497: Suchfeld, eine Zeile unter der Ueberschrift (verdeckt keine Karte); filtert bei jedem Zeichen
+	_search = LineEdit.new()
+	_search.name = "RecipeSearch"
+	_search.placeholder_text = "Rezept suchen ..."
+	_search.clear_button_enabled = true
+	_search.max_length = 40
+	_search.custom_minimum_size = Vector2(0, 30)
+	_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_search.text_changed.connect(_on_search_changed)
+	_search.text_submitted.connect(func(_t: String): _choose_first_hit())
+	right.add_child(_search)
 	# T166-Nachtrag: klebende Gruppenkoepfe. Ein eigener Streifen (verdeckt keine Karte); leer, solange die Koepfe der obersten Zeile selbst zu sehen sind.
 	_sticky = Control.new()
 	_sticky.name = "StickyHeads"
@@ -1157,7 +1171,72 @@ func _build_craft_block() -> void:
 
 ## Tech-Tree (T37): eine Spalte je Stufe (Kopf mit Titel und Zustand der Stufe, darunter die Rezepte in Listenreihenfolge).
 ## Knotennamen fuer Tests: Stage_<n>, GroupHeader_<n>, GroupStatus_<n>, Row_<id>, Name_<id>, Reason_<id>.
+## T497: Umlaute und Gross/Klein glaetten ("ue" findet "Bruecke", "ü" ebenfalls).
+static func fold(s: String) -> String:
+	var t := s.to_lower().strip_edges()
+	for p: Array in [["ä", "ae"], ["ö", "oe"], ["ü", "ue"], ["ß", "ss"]]:
+		t = t.replace(p[0], p[1])
+	return t
+
+## T497: Treffer, wenn jedes Wort der Anfrage in Name oder Kategorie vorkommt (Teiltreffer mitten im Wort).
+static func search_matches(r: Dictionary, query: String) -> bool:
+	var hay := fold(str(r.get("name", ""))) + " " + fold(str(CAT_NAMES[recipe_cat(r)]))
+	for w: String in fold(query).split(" ", false):
+		if not hay.contains(w):
+			return false
+	return true
+
+func _on_search_changed(t: String) -> void:
+	search_text = t
+	_clear(_rows_box)
+	_row_buttons.clear()
+	_build_tree()
+
+func _clear_search() -> void:
+	_search.text = ""
+	_on_search_changed("")
+
+func _choose_first_hit() -> void:
+	if not search_hits.is_empty():
+		choose(search_hits[0])
+
+## T497: waehrend einer Suche die Treffer als fortlaufende Kartenliste (Reihenfolge wie im Baum: Stufe, Gruppe, baubar zuerst); ohne Gruppenkoepfe.
+func _build_search_list() -> void:
+	var ctx := _ctx()
+	var by_stage := {}
+	for r in Recipes.menu():
+		if hide_missing_plans and plan_hidden(r, ctx):
+			continue   # T195 gilt auch in der Suche
+		if not search_matches(r, search_text):
+			continue
+		var st := Unlocks.stage(r)
+		if not by_stage.has(st):
+			by_stage[st] = []
+		(by_stage[st] as Array).append(r)
+	var order := by_stage.keys()
+	order.sort()
+	search_hits.clear()
+	for st: int in order:
+		for cat: StringName in CAT_ORDER:
+			var rows: Array = (by_stage[st] as Array).filter(func(r: Dictionary) -> bool: return recipe_cat(r) == cat)
+			for r: Dictionary in sorted_buildable_first(rows, ctx):
+				_rows_box.add_child(_make_row(r))
+				search_hits.append(r["id"])
+	if search_hits.is_empty():
+		var none := Label.new()
+		none.name = "NoRecipeFound"
+		none.text = "Kein Rezept gefunden."
+		_style_label(none, 15, COL_DIM)
+		_rows_box.add_child(none)
+		_detail.text = "Kein Treffer"
+	else:
+		_detail.text = "%d Treffer" % search_hits.size()
+
 func _build_tree() -> void:
+	search_hits.clear()
+	if search_text.strip_edges() != "":
+		_build_search_list()
+		return
 	var ctx := _ctx()
 	var groups := {}
 	for r in Recipes.menu():
@@ -1463,6 +1542,9 @@ func choose_slot(i: int) -> bool:
 
 func open_panel() -> void:
 	panel_open = true
+	search_text = ""   # T497: beim Oeffnen ist das Suchfeld leer
+	if _search != null:
+		_search.text = ""
 	_fit_panel()
 	_backdrop.visible = true
 	_panel_wrap.visible = true
@@ -1520,6 +1602,21 @@ func _input(event: InputEvent) -> void:
 	if Modals.any_open():
 		return   # T155: ein Dialog ist offen: Ziffern, Tab und Esc gehoeren ihm, nicht der Hotbar / dem Panel
 	var k: int = event.physical_keycode
+	if panel_open and _search != null and k != KEY_TAB:   # T497: Suchfeld
+		if k == KEY_ESCAPE and search_text != "":
+			_clear_search()   # erstes Esc leert, das zweite schliesst
+			get_viewport().set_input_as_handled()
+			return
+		if k == KEY_DOWN and _search.has_focus() and not search_hits.is_empty() and _row_buttons.has(search_hits[0]):
+			(_row_buttons[search_hits[0]] as Button).grab_focus()
+			get_viewport().set_input_as_handled()
+			return
+		if k != KEY_ESCAPE:
+			if _search.has_focus():
+				return   # Ziffern, Buchstaben und Pfeile gehoeren dem Feld
+			if k >= KEY_A and k <= KEY_Z and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+				_search.grab_focus()   # Tippen ohne Klick: der Buchstabe landet im Feld
+				return
 	if k == KEY_TAB:
 		toggle_panel()
 		get_viewport().set_input_as_handled()
