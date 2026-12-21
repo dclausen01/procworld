@@ -26817,26 +26817,26 @@ wie die natuerlichen Hoehlen (T418/T472: `Caves`-Liste + `CaveWorld`: Vorbau mit
 Felswand, Gang liegt unter dem Gelaende, nur Fackellicht). Ein selbst gegrabener Stollen ist also eine
 **vom Spieler erzeugte Hoehle** in derselben Liste, keine veraenderte Landschaft.
 
-**Vorschlag V1 (duenn, worauf wir uns einigen sollten):**
+**V1 (Entscheid Dennis 21.12.2026: 20 Hiebe zum Oeffnen, 1 m Gang je Hieb; sonst wie vorgeschlagen):**
 - **Anlegen:** Mit der **Spitzhacke** in der Hand gegen eine **Felswand** schlagen (Neigung >= 30 Grad,
   Felsfarbe des Terrain-Shaders, kein Wasser, mindestens 8 m Abstand zu jedem anderen Eingang und nicht
-  in einer bestehenden Hoehle). Jeder Hieb kostet Ausdauer (wie Axt); nach **10 Hieben** bricht der
+  in einer bestehenden Hoehle). Jeder Hieb kostet Ausdauer (wie Axt); nach **20 Hieben** bricht der
   Eingang auf: Vorbau mit Tuer wie bei natuerlichen Hoehlen, Zeile „Der Stollen ist offen."
 - **Weiter graben:** Drinnen mit der Spitzhacke auf die **Stirnwand** schlagen (E im Blick auf die Wand oder
-  Hieb): jeder Hieb verlaengert den Gang um **2 m** (Breite 2,6 m, Hoehe 2,5 m, Gefaelle 0 Grad), hoechstens
-  **20 m** (danach „Weiter traegt der Fels nicht."); alle 6 m eine **Erzader** (wie natuerliche Hoehlen,
+  Hieb): jeder Hieb verlaengert den Gang um **1 m** (Breite 2,6 m, Hoehe 2,5 m, Gefaelle 0 Grad), hoechstens
+  **20 m** (also 20 Hiebe drinnen) (danach „Weiter traegt der Fels nicht."); alle 6 m eine **Erzader** (wie natuerliche Hoehlen,
   ganz normal mit der Spitzhacke abbaubar, dieselben Erze, kein neues Erz). Sackgasse, keine Abzweige in V1.
 - **Grenzen:** hoechstens **1 eigener Stollen je Insel** und **3 je Welt/Spieler**; nicht im Wasser, nicht
   durch gebaute Teile, nicht durch natuerliche Hoehlen; der Eingang verschwindet nicht von selbst
-  (Rueckbau nur mit E am Eingang „Stollen zuschuetten" — Gaenge weg, Erze weg, wie natuerliche Hoehlen
-  nicht wieder auffuellbar; noch offen fuer Dennis).
+  (V1: kein Zuschuetten — ein Stollen bleibt wie eine natuerliche Hoehle; ein spaeteres Zuschuetten waere
+  ein eigenes kleines Ticket).
 - **Speichern und Koop:** selbst gegrabene Hoehlen gehoeren in den **Spielstand** (eigener Abschnitt, je
   Welt wie Module) und in den **Hub** (Meldung `digcave` beim Anlegen/Hieb/wieder Abriss, Liste im
   Welcome) — Mitspieler sehen den Eingang und koennen hinein, Erze sind wie bei natuerlichen Hoehlen
   weltweit je Ader gezaehlt. Kein neues Modul, `modules.json` bleibt.
 - **Abnahme** `tools/dig_cave_check.gd` + `procworld-server/tools/digcave_test.py`: Felswand-Suche wie
-  `cave_probe` (2 Seeds); 10 Hiebe oeffnen (9 nicht), Ausdauer sinkt je Hieb; Gang 20 m nach 10 Hieben,
-  11. Hieb abgelehnt; Erzadern bei 6/12/18 m abbaubar und nur einmal ergiebig; kein Graben in Wasser,
+  `cave_probe` (2 Seeds); 20 Hiebe oeffnen (19 nicht), Ausdauer sinkt je Hieb; jeder Hieb drinnen +1 m, Gang 20 m nach 20 Hieben,
+  21. Hieb abgelehnt; Erzadern bei 6/12/18 m abbaubar und nur einmal ergiebig; kein Graben in Wasser,
   auf flachem Boden, an Sand/Kies, in natuerlicher Hoehle, durch Bauteile; zweiter Stollen je Insel
   abgelehnt; Speichern/Laden, Hub: 2 Spieler sehen denselben Stollen und koennen ihn begehen, Erze
   geteilt gezaehlt; natuerliche Hoehlen unveraendert (`cave_check`, `cave_home_check` gruen); `test.sh`
