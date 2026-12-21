@@ -26706,3 +26706,32 @@ filtert?" (Rezeptmenue Tab: linke Spalte Inventar, rechte Spalte „Rezepte nach
     `hud_toggle_check`, `tab_layout_check` unveraendertes Ergebnis; `test.sh` gruen; Bildzeit ±2 %;
     **Gegenprobe Stand b3020 rot** (kein Suchfeld).
 - Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
+
+## T498 — Fischernetz: 75 % Fangchance und grosse Meldung „Fisch gefangen!" (21.12.2026, Wunsch Dennis)
+
+Dennis: „Bei Fischen mit Netz: Die Wahrscheinlichkeit fuer einen Fisch sollte bei 75% liegen, nicht bei
+100%. und eine grosse Meldung in der Mitte des Bildschirms, wenn ein Fisch gefangen wurde."
+
+- **Fangchance 75 %:** Jeder Wurf des Fischernetzes (`scripts/fishing.gd`, heute `will_catch := true`
+  bei jedem Auswurf, Z. 353; Fang nach `CATCH_S` 20 s) gelingt mit **75 %**; in 25 % der Würfe ist
+  nichts im Netz: der bisherige Ablauf ohne Fisch bis „Nichts im Netz" (Netz einholen, keine Meldung,
+  kein Inventar, kein Quest-Fortschritt). Die Zufallsfolge kommt aus einem `RandomNumberGenerator`, der
+  mit Welt-Seed und Wurfzaehler gesaet ist (gleicher Seed = gleiche Folge, zwei Laeufe gleich; kein
+  Zeit-Zufall). Kein Einfluss auf andere Faenge (Angeln mit der Rute ist ein anderes System, bleibt).
+- **Grosse Meldung in der Bildmitte beim Fang:** sobald der Fisch im Gepaeck liegt (bisheriges
+  `caught`-Signal), erscheint mittig gross **„Fisch gefangen!"** (Schrift mindestens 44 px bei 1280x720,
+  fett, helle Farbe mit dunklem Rand/Schatten, Hintergrundband optional), Einblenden 0,2 s, sichtbar
+  insgesamt 2,5 s, Ausblenden 0,4 s; blockiert keine Eingabe, keine Maus, kein HUD; deckt die
+  Fundstueck-Meldung (FindsBanner) nicht ab (wenn beide kommen, löst sie ab/steht darunter); bei
+  „Nichts im Netz" erscheint sie **nicht**.
+- Kein Hub-Anteil.
+- **Abnahme** `tools/net_catch_check.gd` (kopf­los, viele Würfe ohne Wartezeit):
+  - 20 000 Würfe: Fangquote **74,0–76,0 %** (Erwartung 75 %); gleicher Seed -> gleiche Trefferfolge
+    (2 Laeufe identisch); verschiedene Seeds verschieden; ein Wurf mit Treffer gibt genau 1 Fisch,
+    ein Fehlwurf 0; kein Quest-Fortschritt bei Fehlwurf; Fehlwurf bringt die Zeile „Nichts im Netz".
+  - **Bildprobe 1280x720** (Bildteil): nach einem Treffer ist „Fisch gefangen!" im Bild: Textblock
+    Breite >= 380 px, Hoehe >= 44 px, Mitte innerhalb 30 px der Bildmitte; sichtbar von 0,3 s bis 2,3 s
+    nach dem Fang, bei 3,2 s verschwunden; bei einem Fehlwurf kein Textblock in der Mitte.
+  - `net_look_check`, `net_leash_check`, `net_mesh_check`, `net_stats_check` unveraendert gruen;
+    `test.sh` gruen; Bildzeit ±2 %; **Gegenprobe Stand b3020 rot** (Fangchance 100 %, keine Meldung).
+- Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
