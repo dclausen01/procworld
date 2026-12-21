@@ -26766,3 +26766,45 @@ zieht von rechts.
 - Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
 
 **Abgenommen 21.12.2026 (T485, T486):** `seagull_check.sh` SEAGULL OK (23 Pruefungen am echten Hub, Ankunft im Alleinlauf; im ersten Lauf 8,3 s unter Renderlast rot, danach allein gruen); `donkey_check.sh` DONKEY OK (34 Pruefungen, 8 Faecher gespeichert); Hub `mail_test.py` T485 OK, `pvp_test`/`marks_test`/`landmark_test`/`sled_state_test` OK; `modules_check.sh` MODULES-CHECK OK (67 Module); `test.sh` TESTS OK. Server t485-briefmoewe (Hub mail, 67 Module) gemergt und deployed. Release b3021 / 0.1.101.
+
+## T500 — Briefmoewe ausbauen: Empfaenger waehlen, 250 Zeichen, Briefe speichern, Kasten auf jeder Insel (21.12.2026, Dennis)
+
+Dennis (21.12.2026): „Kann der Spieler auch auswaehlen, welcher Spieler angemailt wird? Das ist also wie der
+Chat, aber asynchron, richtig? Aber dazu muesste der Brief gespeichert werden, oder? Und wir sollten
+vielleicht ein Limit von 250 Zeichen nehmen? Und nur fuer Leute, die einen Briefkasten haben? Waere es
+nicht sinnvoll, den Briefkasten auf mehreren Inseln haben zu koennen?" -> alles vier soll umgesetzt werden.
+
+- **Empfaenger waehlen:** E am eigenen Kasten oeffnet das Brieffenster; oben eine Liste der moeglichen
+  Empfaenger (Mitspieler der Welt, die **einen Briefkasten** gesetzt haben, mit Namen; man selbst nicht),
+  Auswahl per Pfeiltasten/Klick/Ziffern; „Alle" gibt es nicht. Ohne Mitspieler mit Kasten: „Kein
+  Mitspieler mit Briefkasten in Sicht." (kein Brief). Die bisherige Automatik (naechster Spieler im
+  Kreis / Antwort an letzten Absender) faellt weg; eine Antwort ist ein neuer Brief an den Absender
+  (der in der Liste vorausgewaehlt ist, wenn er einen Kasten hat).
+- **250 Zeichen:** Eingabe mehrzeilig (3 Zeilen umbrechend), hoechstens **250 Zeichen**, sichtbarer
+  Zaehler „n/250"; laenger -> „Der Brief ist zu lang (hoechstens 250 Zeichen)." Hub und Client pruefen
+  beide; Hub sendet/empfaengt bis 250 Zeichen (Umlaute erlaubt, UTF-8; keine Steuerzeichen, keine
+  Zeilenumbrueche ausser Leerzeichen-Ersatz).
+- **Briefe speichern (asynchron):** Der Hub haelt Briefe vor, bis der Empfaenger das naechste Mal
+  beitritt (Weltstand, auf Platte wie Module/Kreaturen; uebersteht Hub-Neustart). Beim Beitritt bekommt
+  der Empfaenger seine Briefe als „Moewe von <Name>: <Text>" (nacheinander/gebundelt, hoechstens 5 auf
+  einmal, Rest bei der naechsten Anmeldung) — und die Moewe fliegt beim Beitritt zu seinem Kasten.
+  Mindestens 20 offene Briefe je Empfaenger duerfen gespeichert sein; ist voll: „Der Briefkasten von
+  <Name> ist voll." Absender bekommt „Die Moewe fliegt zu <Name>." auch wenn der Empfaenger offline ist.
+  **60-s-Sperre je Absender bleibt.** Kein Brief an sich selbst.
+- **Briefkasten auf jeder Insel:** `home_only` bei `mailbox` streichen (Bauen frei auf jeder Insel,
+  auch mehrere je Spieler; der zuletzt gesetzte Kasten ist der zum Schreiben bei E). Der Hub fuehrt je
+  Spieler, ob/dass ein Kasten steht (neue Meldung `mailbox` beim Setzen/Abreissen mit Segment), die
+  Empfaengerliste kommt daraus.
+- **Abnahme** `tools/mail_check.gd` (am echten Hub, 2-3 Spieler) + `procworld-server/tools/mail_test.py`:
+  - Liste zeigt nur Mitspieler mit Kasten (eigener nicht); Auswahl A -> nur A bekommt „Moewe von …",
+    B nichts; ohne Kasten bei B erscheint B nicht; „Kein Mitspieler mit Briefkasten in Sicht." bei leer;
+  - 250 Zeichen werden uebertragen (Umlaute, Satzzeichen), 251 abgelehnt; Zaehler stimmt;
+  - B ist offline: Brief wird angenommen, gespeichert (Weltstand-Datei), nach Hub-Neustart und Beitritt
+    bekommt B die Zeile woertlich; A sieht „Moewe fliegt zu B."; Sperre 60 s bleibt; 21. Brief an vollen
+    Kasten abgelehnt; Brief an sich selbst abgelehnt;
+  - Kasten auf zweiter Insel baubar (nicht home_only), E nutzt den letzten; Module: `modules.json` 67
+    bleibt (kein neues Modul); `modules_check`, `seagull_check` (an den neuen Ablauf angepasst),
+    `test.sh` gruen; Bildzeit ±2 %; **Gegenprobe Stand b3021 rot** (keine Empfaengerliste, 60 Zeichen,
+    kein Speichern, home_only).
+- Server: `hub.py` (Briefe im Weltstand, `mailbox`-Meldung, Empfaenger nach `to`), keine Aenderung an
+  `modules.json`. Kein Release ohne Client+Hub zusammen.
