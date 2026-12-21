@@ -776,8 +776,9 @@ func _build_luggage_block() -> void:
 	var has_bread := water_skin != null and inventory.count(WaterSkin.BREAD) > 0   # T384
 	var has_pot := cooking != null and inventory.count(Cooking.POT_ID) > 0   # T373
 	var has_herbs := water_skin != null and inventory.count(WaterSkin.HERBS) > 0   # T403
+	var has_flute := hand != null and hand.owned.has(&"flute")   # T481
 	var herb_stews: Array = WaterSkin.HERB_STEWS.keys().filter(func(id): return water_skin != null and inventory.count(id) > 0)   # T321
-	if not has_boat and not has_glider and not has_sled and not has_shard and not has_water and not has_stew and not has_coco and not has_pot and not has_bread and not has_herbs and herb_stews.is_empty():
+	if not has_boat and not has_glider and not has_sled and not has_shard and not has_water and not has_stew and not has_coco and not has_pot and not has_bread and not has_herbs and not has_flute and herb_stews.is_empty():
 		var none := Label.new()
 		none.name = "LuggageEmpty"
 		none.text = "Nichts getragen"
@@ -839,6 +840,12 @@ func _build_luggage_block() -> void:
 	if has_glider:
 		var gbtn := _row_button("LuggageBtn_glider", "Auslegen", _on_place_glider)
 		_inv_box.add_child(_item_row("Luggage_glider", "D", Color(0.55, 0.75, 0.95), "Flugdrache", "", [gbtn], n))
+		n += 1
+	if has_flute:   # T481
+		var fbtn := _row_button("LuggageBtn_flute", "Wegstecken" if hand.flute_out else "Spielen", func():
+			hand.toggle_flute()
+			close_panel())
+		_inv_box.add_child(_item_row("Luggage_flute", "F", Color(0.72, 0.50, 0.24), "Floete", "Ziffern 1-8 spielen, Q steckt sie weg", [fbtn], n))
 		n += 1
 	if has_sled:   # T456
 		var sbtn := _row_button("LuggageBtn_sled", "Auslegen", _on_place_sled)
@@ -1518,6 +1525,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif k == KEY_ESCAPE and panel_open:
 		close_panel()
+		get_viewport().set_input_as_handled()
+	elif k >= KEY_1 and k <= KEY_8 and hand != null and hand.flute_out and not panel_open:   # T481: in der Hand spielen die Ziffern Toene
+		hand.play_note(k - KEY_1)
 		get_viewport().set_input_as_handled()
 	elif k >= KEY_1 and k <= KEY_9:
 		choose_slot(k - KEY_1)

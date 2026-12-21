@@ -19,6 +19,13 @@ const SPECIES := {
 	&"deer": {"walk": 1.4, "flee": 9.0, "flee_r": 16.0, "calm_r": 28.0, "home_r": 14.0, "hop": 0.0, "scale": 1.0},
 	&"hare": {"walk": 1.0, "flee": 7.5, "flee_r": 10.0, "calm_r": 20.0, "home_r": 9.0, "hop": 0.22, "scale": 1.0},
 }
+## T481: Tiere im Umkreis `r` werden LURE_S lang aufmerksam (Floete).
+func lure(at: Vector3, r := 12.0, secs := 10.0) -> void:
+	for a in animals:
+		var q: Vector3 = a["pos"]
+		if Vector2(q.x - at.x, q.z - at.z).length() <= r:
+			a["lure"] = secs
+
 ## T86: Weiche Bewegung. `facing` dreht gedaempft zur Laufrichtung (TURN_RATE rad/s; bei 60 Bildern/s ~4,8 Grad je Bild), gelaufen wird entlang `facing`.
 ## Beim Laufen hebt und senkt sich der Koerper (BOB m, Hase: `hop`) und neigt sich leicht (PITCH rad) im Schritttakt `phase`; `bob` blendet in BOB_BLEND s ein/aus, im Stand ist alles 0.
 ## Takt (Schritte je Sekunde) = Phasenrate / PI (|sin| hat die Periode PI): Gehen 8 rad/s, Flucht 14 rad/s.
@@ -312,6 +319,13 @@ func advance(dt_frame: float, player: Vector3) -> void:
 			a["acc"] = 0.0
 		var state: StringName = a["state"]
 		var scared_now: bool = float(a.get("scared_t", 0.0)) > 0.0
+		if not scared_now and float(a.get("lure", 0.0)) > 0.0:   # T481: aufmerksam: stehen und zur Floete schauen
+			a["lure"] = float(a["lure"]) - dt
+			a["state"] = &"idle"
+			a["t"] = 1.0
+			a["yaw"] = atan2(to_pl.y, to_pl.x)
+			a["bob"] = 0.0
+			continue
 		if scared_now:   # T152: vom Pfeil getroffen: weg vom Schuetzen
 			a["scared_t"] = float(a["scared_t"]) - dt
 			var sf: Vector2 = a["scared_from"]

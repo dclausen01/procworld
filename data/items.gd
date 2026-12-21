@@ -55,6 +55,7 @@ static func all() -> Dictionary:
 		_w(&"fishnet", "Fischernetz", "Q waehlen, am Wasser LMB auswerfen", "Rezept: 3 Faser + 1 Holz; Fund: Fischerhuette"),
 		_w(&"pickaxe", "Spitzhacke", "Q waehlen, E an der Erzader", "Rezept: 2 Holz + 3 Stein (Werkbank)"),
 		_w(&"shield", "Schild", "RMB halten", "Rezept: Start"), _w(&"lantern", "Handlaterne", "getragen, leuchtet nachts", "Rezept: Werkbank"), _w(&"climbing", "Kletterausruestung", "getragen, steile Haenge", "Rezept: verwitterte Karte"),
+		_w(&"flute", "Floete", "Tab - Gepaeck - Spielen, Ziffern 1-8", "Rezept: Werkbank"),
 		# --- Ausruestung (Koerperplatz, T411): K oeffnen, E an/aus
 		_a(&"wool_coat", "Wollmantel", "K oeffnen, E an/aus (+3 K)", "Rezept: 4 Faser + 2 Leder (Werkbank)"),
 		_a(&"fur_cap", "Fellmuetze", "K oeffnen, E an/aus (+2 K)", "Rezept: 2 Wolfsfell + 1 Faser (Werkbank)"),

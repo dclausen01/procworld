@@ -17,6 +17,7 @@ const KEYS := [
 	{"keys": "Shift", "group": "bewegen", "caps": ["Shift"], "text": "Rennen, solange die Ausdauer reicht (Balken unter den Herzen; mit Schild nicht moeglich)", "codes": ["KEY_SHIFT"]},
 	{"keys": "Leertaste", "group": "bewegen", "caps": ["Leertaste"], "text": "Springen; an der Leiter: loslassen", "codes": ["KEY_SPACE"]},
 	{"keys": "E", "group": "handeln", "caps": ["E"], "text": "Benutzt, was im Fadenkreuz steht (der Hinweis darunter sagt was): ernten, Fundstueck oder Beute nehmen, Tuer, Boot, Pony fuettern, Bienenkorb, Wasser schoepfen am See/Brunnen/Zisterne (Schlauch fasst 3; eine Zisterne bis 8 m neben dem Brunnen fuellt bei Regen dessen Vorrat, bis 6); im Sattel/Boot: absteigen", "codes": ["KEY_E"]},
+	{"keys": "1 - 8 mit Floete", "group": "handeln", "caps": ["1", "bis", "8"], "text": "Floete (Werkbank: 2 Holz, 1 Faser; Tab - Gepaeck - Spielen): die Ziffern spielen C bis c. Ponys in 12 m kommen naeher, Q steckt sie weg", "codes": ["KEY_1"]},
 	{"keys": "Shift+E", "group": "handeln", "caps": ["Shift", "+", "E"], "text": "Aufnehmen: Boot oder liegenden Flugdrachen (abgelegt wird ueber Tab - Gepaeck)"},
 	{"keys": "Linke Maustaste", "group": "handeln", "caps": ["@mouse_l"], "text": "Schlagen / ernten mit der Axt; im Baumodus Modul setzen; mit dem Bogen: halten spannt (1,2 s), loslassen schiesst", "codes": []},
 	{"keys": "Rechte Maustaste", "group": "handeln", "caps": ["@mouse_r"], "text": "Schild halten (blockt nur von vorn); im Baumodus Modul entfernen; im Flug: halten = umschauen (die Maus lenkt dann nicht)", "codes": []},

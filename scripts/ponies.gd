@@ -233,6 +233,18 @@ func mount_block(i: int) -> String:
 		return "Das Pony braucht erst einen Flachs"
 	return ""
 
+## T481: Floetenton bei `at`: Ponys im Umkreis LURE_R kommen bis LURE_STOP heran und bleiben LURE_S nach dem letzten Ton.
+const LURE_R := 12.0
+const LURE_S := 10.0
+const LURE_STOP := 4.0
+const LURE_PACE := 1.4
+
+func lure(at: Vector3) -> void:
+	for p in list:
+		var q: Vector3 = p["pos"]
+		if p["state"] != &"ridden" and Vector2(q.x - at.x, q.z - at.z).length() <= LURE_R:
+			p["lure"] = LURE_S
+
 ## Zeit fortschreiben. `ppos` = Fusspunkt des Spielers (INF = keiner); `pspeed` >= 0 setzt das Tempo des Spielers vor (Tests), sonst wird es aus der Bewegung gemessen.
 const ICE_REFUSE := "Das Pony traut dem Eis nicht"   ## T175
 
@@ -282,6 +294,13 @@ func _step(p: Dictionary, dt: float, to_pl: Vector2, dist: float) -> void:
 		p["head"] = move_toward(float(p["head"]), 0.0, dt * 2.0)
 		if dist < SHY_R:
 			_walk(p, atan2(-to_pl.y, -to_pl.x), FLEE_PACE * 0.6 * dt)
+		return
+	if float(p.get("lure", 0.0)) > 0.0:   # T481: aufmerksam: herankommen, Kopf oben
+		p["lure"] = float(p["lure"]) - dt
+		p["state"] = &"calm"
+		p["head"] = move_toward(float(p["head"]), 0.0, dt * 2.0)
+		if dist > LURE_STOP and dist < 1e8:
+			_walk(p, atan2(to_pl.y, to_pl.x), minf(LURE_PACE * dt, dist - LURE_STOP))
 		return
 	if not tame and float(p["trust"]) < FLEE_TRUST and dist < FLEE_R and _pspeed > FLEE_SPEED:
 		p["state"] = &"flee"
