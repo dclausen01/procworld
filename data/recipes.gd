@@ -306,6 +306,14 @@ const ALL := [
 		],
 	},
 	{
+		# T482: Wetterfahne: Mast mit Pfeil (WeatherVane dreht ihn nach weather.wind_dir). Steht wie die Fackel auf Boden, Dach, Saeule oder Zaun.
+		"id": &"weathervane", "cat": &"sonstiges", "name": "Wetterfahne", "place": &"free", "shape": &"box", "stack": false, "vane": true, "support": &"ground_or_stack",
+		"cost": {&"barren": 1, &"wood": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.20, 0.20, 0.22),
+		"boxes": [
+			{"c": Vector3(0, 0.45, 0), "s": Vector3(0.07, 0.9, 0.07)},
+		],
+	},
+	{
 		# T456: Schlitten (Werkbank). Gepaeckstueck wie der Flugdrachen: Tab - Gepaeck - Auslegen, E fahren, Shift+E aufnehmen. Faehrt nur auf Schnee (Sleds).
 		"id": &"sled", "cat": &"sonstiges", "name": "Schlitten", "place": &"free", "shape": &"box", "stack": false, "vehicle": true, "carry_item": &"schlitten", "support": &"ground_or_stack",
 		"cost": {&"wood": 6, &"barren": 2}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.34, 0.18),

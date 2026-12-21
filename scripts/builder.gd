@@ -1473,6 +1473,8 @@ func _has_support(p: Dictionary) -> bool:
 		var ground := terrain.height_at(p["pos"].x, p["pos"].z)
 		if p["pos"].y - ground <= GROUND_TOL:
 			return true
+	if pr.get("vane", false) and absf(_vane_top_at(p["pos"].x, p["pos"].z, p["pos"].y) - p["pos"].y) <= 0.1:   # T482: Zaun, Pfeiler, Dach
+		return true
 	if mode == &"ground_or_table":
 		var tt := _tabletop_at(p["pos"].x, p["pos"].z, p["pos"].y)
 		if not tt.is_empty() and absf(tt["y"] - p["pos"].y) <= 0.05:
@@ -2205,7 +2207,32 @@ func _snap_free(aim: Vector3, rotation: int, r: Dictionary = {}) -> Dictionary:
 		var storey := _storey_top_at(x, z, aim.y)
 		if not is_nan(storey):
 			y = maxf(y, storey)
+	if r.get("vane", false):
+		y = maxf(y, _vane_top_at(x, z, aim.y))
 	return {"pos": Vector3(x, y, z), "rot": rotation}
+
+## T482: Die Wetterfahne sitzt auch oben auf Zaun, Gatter, Pfeiler und Dachschraege: hoechste Box-Oberkante bzw. Dachflaeche unter (x, z) (0,15 m Spiel fuer duenne Latten), die
+## hoechstens 0,6 m um die Zielhoehe liegt. Platten liefert schon surface_at. -INF = keine.
+func _vane_top_at(x: float, z: float, aim_y: float) -> float:
+	var best := -INF
+	for p in pieces:
+		var pr := Recipes.find(p["id"])
+		var slope: bool = pr["shape"] == &"slope"
+		if (pr["place"] != &"free" and not slope) or pr.get("vane", false) or absf(p["pos"].x - x) > 2.0 or absf(p["pos"].z - z) > 2.0:
+			continue
+		var boxes := _world_boxes(pr, p["pos"], p["rot"])
+		for k in boxes.size():
+			var wb: Array = boxes[k]
+			if x < wb[0].x - 0.15 or x > wb[1].x + 0.15 or z < wb[0].z - 0.15 or z > wb[1].z + 0.15:
+				continue
+			var top: float = wb[1].y
+			if slope:   # wie rain_cover_into: Grat an der +x-Kante des Prismas
+				var b: Dictionary = pr["boxes"][k]
+				var q: Vector3 = Basis(Vector3.UP, p["rot"] * PI * 0.5).inverse() * Vector3(x - p["pos"].x, 0, z - p["pos"].z)
+				top = wb[0].y + clampf((q.x - b["c"].x) / b["s"].x + 0.5, 0.0, 1.0) * (wb[1].y - wb[0].y)
+			if absf(top - aim_y) <= 0.6:
+				best = maxf(best, top)
+	return best
 
 ## T219: Oberkante der obersten Box eines stapelbaren FREIEN Moduls (Steinpfeiler), die (x, z) im Grundriss enthaelt und hoechstens 0,3 m um `aim_y` liegt
 ## (der Zielpunkt zeigt auf diese Flaeche, nicht auf den Schaft darunter). -INF = keins.
@@ -2451,7 +2478,7 @@ func _occupied(r: Dictionary, pos: Vector3, rotation: int, ignore_uid: int = -1)
 		if p["uid"] == ignore_uid:
 			continue
 		var pr := Recipes.find(p["id"])
-		if r.get("ridge", false) and pr["shape"] == &"slope":
+		if (r.get("ridge", false) or r.get("vane", false)) and pr["shape"] == &"slope":
 			continue   # T180: der Grat liegt auf den Schraegen
 		if r["place"] == &"free" or pr["place"] == &"free":
 			if flue_through and ((r["id"] == FLUE_ID and (pr["place"] == &"floor" or pr.get("ridge", false))) or (pr["id"] == FLUE_ID and (r["place"] == &"floor" or r.get("ridge", false)))):
@@ -2849,6 +2876,8 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 	var rotor := MillRotor.make(r.get("id", &""), alpha)   # T429: Fluegelrad bzw. Wasserrad
 	if rotor != null:
 		root.add_child(rotor)
+	if r.get("vane", false):   # T482: drehbarer Pfeil auf dem Mast
+		root.add_child(WeatherVane.make(alpha))
 	if r.has("light") and alpha >= 1.0:
 		var lt: Dictionary = r["light"]
 		var ol := OmniLight3D.new()
@@ -2958,6 +2987,8 @@ func _spawn_node(piece: Dictionary) -> void:
 		cs.weather = weather
 		cs.position = r["smoke"]["c"]
 		n.add_child(cs)
+	if r.get("vane", false):
+		(n.get_node(WeatherVane.NODE) as WeatherVane).weather = weather
 	if r.has("light") and FireAnim.has_flame(piece["id"]):   # T385: bewegte Flamme, flackerndes Licht
 		var fa := FireAnim.new()
 		fa.setup(self, piece, r)
