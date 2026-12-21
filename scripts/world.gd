@@ -24,6 +24,7 @@ var map_marks := MapMarks.new()   ## T367
 var mark_dialog: MarkDialog
 var _mark_at := Vector3.ZERO
 var herbs: Herbs   ## T321
+var villagers: Villagers   ## T324
 var _herbs_taken := {}   ## T321: geerntete Kraeuter (Schluessel -> Spieltag), alle Segmente
 var player: PlayerController
 var env: Environment
@@ -312,6 +313,7 @@ func _spawn_player() -> void:
 	_make_wildgrain()   # T407
 	_make_herbs()   # T321
 	_make_isle_goods()   # T320
+	_make_villagers()   # T324
 	_make_ponies()
 	bow = Bow.new()   # T152: Bogen (Spannen, Flug, Treffer, liegende Pfeile)
 	add_child(bow)
@@ -418,6 +420,8 @@ func _spawn_player() -> void:
 			wildgrain.restore(pending_save.get("wildkorn", {}) as Dictionary)   # T407
 		if herbs != null:
 			herbs.restore(pending_save.get("kraeuter", {}) as Dictionary)   # T321
+		if villagers != null:
+			villagers.restore(pending_save.get("bewohner", {}) as Dictionary)   # T324
 		if isle_goods != null:
 			isle_goods.restore(pending_save.get("inselgut", {}) as Dictionary)   # T320
 		if waystone != null:
@@ -483,6 +487,21 @@ func _make_wildgrain() -> void:
 	wildgrain.harvested.connect(_on_wild_harvest)
 	if player != null:
 		wildgrain.update(player.global_position, true)
+
+## T324: Bewohner dieses Segments (ein Knoten fuer die ganze Sitzung, Figur je Segment neu).
+func _make_villagers() -> void:
+	if villagers == null:
+		villagers = Villagers.new()
+		villagers.name = "Villagers"
+		villagers.caves_fn = func(): return caves.caves if caves != null and is_instance_valid(caves) else []
+		villagers.sites_fn = func(): return ruins.all_sites() if ruins != null else []
+		add_child(villagers)
+	villagers.player = player
+	villagers.tod = time_of_day
+	villagers.inventory = inventory
+	villagers.segments = segments
+	villagers.herbs = herbs
+	villagers.rebuild(terrain)
 
 func _make_herbs() -> void:
 	herbs = Herbs.new()   # T321: Kraeuter in den Blumenflaechen
@@ -830,6 +849,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	_make_wildgrain()   # T407
 	_make_herbs()   # T321
 	_make_isle_goods()   # T320
+	_make_villagers()   # T324
 	_lap("wildtiere")
 	_make_ponies()
 	_lap("ponys")
@@ -1363,6 +1383,7 @@ func _setup_summit() -> void:
 		interact.add_provider(f)
 	interact.add_provider(func(): return wildgrain.offers() if wildgrain != null else [])   # T407
 	interact.add_provider(func(): return herbs.offers() if herbs != null else [])   # T321
+	interact.add_provider(func(): return villagers.offers() if villagers != null else [])   # T324
 	interact.add_provider(func(): return isle_goods.offers() if isle_goods != null else [])   # T320
 	interact.add_provider(func(): return ore.offers() if ore != null else [])   # T418 Teil B
 	interact.add_provider(func(): return landmarks.offers() if landmarks != null else [])   # T323
@@ -1496,6 +1517,8 @@ func _build_hud() -> void:
 		var m: Dictionary = map_marks.list[i]
 		mark_dialog.open(i, int(m["sym"]), str(m["name"])))
 	minimap.pois = pois
+	map_view.villagers = villagers   # T324
+	minimap.villagers = villagers
 	minimap.builder = builder
 	minimap.position = Vector2(get_viewport().get_visible_rect().size.x - Minimap.SIZE - 24.0, 140.0)
 	minimap.visible = false
@@ -1844,6 +1867,7 @@ func save_dict() -> Dictionary:
 	d["objekte"] = objects.to_save_kinds([&"place", &"creature"])   # T421/T433: Orte und verletzte/tote Kreaturen (Register); der alte Schluessel "orte" entfaellt
 	d["wildkorn"] = wildgrain.state() if wildgrain != null else {}   # T407
 	d["kraeuter"] = herbs.state() if herbs != null else {}   # T321
+	d["bewohner"] = villagers.to_dict() if villagers != null else {}   # T324
 	d["inselgut"] = isle_goods.state() if isle_goods != null else {}   # T320
 	if knowledge != null:
 		d["wissen"] = knowledge.to_list()   # T382

@@ -21,6 +21,7 @@ var map: ExploreMap
 var field: HeightField
 var ruins: Ruins
 var pois: Pois
+var villagers: Villagers   ## T324: Kartentipps und bekannte Inselnamen
 var builder: Builder
 var player: PlayerController
 var is_open := false
@@ -486,6 +487,8 @@ func refresh() -> void:
 		_since_render = 0.0
 		return
 	_marks = ExploreMap.markers(ruins, pois.discovered_ids if pois != null else {}, builder.pieces if builder != null else [], player.global_position if player != null else Vector3.ZERO, map)
+	if villagers != null:
+		_marks.append_array(villagers.marks())
 	marker_count = _marks.size()
 	_revealed_seen = map.revealed_count()
 	_tex.texture = ImageTexture.create_from_image(map.render_region(field, center, extent(), RES, _marks, limits()))
@@ -628,12 +631,22 @@ func _draw_pois() -> void:
 ## T403: Farbe je neuer Ortsart (auf Karte und Minikarte unterscheidbar von dem Gold der alten Punkte und untereinander).
 const PLACE_COLORS := {&"fisher": Color(0.25, 0.85, 0.85), &"hermit": Color(0.50, 0.90, 0.35), &"signal": Color(1.0, 0.42, 0.12), &"wreck": Color(0.78, 0.82, 1.0)}
 
+func _named(key: String) -> bool:
+	return villagers != null and villagers.named.has(key)
+
 ## Ruine = Quadrat, Turm = Dreieck, Steinkreis = Ring, Brunnen = Kreis mit Punkt, Werkstatt = Raute.
 ## T403: Fischerhuette = Netz (Raster im Kreis), Einsiedlerhuette = Huette (Haus), Signalstein = Stein mit Flamme, Wrack = Rumpf mit Mast.
 func _poi_symbol(q: Vector2, kind: StringName) -> void:
 	var fill := Color(0.98, 0.80, 0.25)
 	var edge := Color(0.15, 0.10, 0.0)
 	match kind:
+		&"herbspot":   # T324
+			_you.draw_circle(q, 5.5, edge)
+			_you.draw_circle(q, 4.0, Color(0.45, 0.90, 0.35))
+		&"cave":   # T324
+			_you.draw_circle(q, 7.0, fill)
+			_you.draw_rect(Rect2(q + Vector2(-3.5, -2.0), Vector2(7.0, 7.0)), edge)
+			_you.draw_circle(q + Vector2(0, -2.0), 3.5, edge)
 		&"tower":
 			var t := PackedVector2Array([q + Vector2(0, -7), q + Vector2(6, 5), q + Vector2(-6, 5)])
 			_you.draw_colored_polygon(t, fill)
@@ -735,7 +748,7 @@ func _draw_outlines() -> void:
 	for di in range(-1, 2):
 		for dj in range(-1, 2):
 			var ijl := segments.cur + Vector2i(di, dj)
-			if segments.islands != "" and segments.visited.has("%d_%d" % [ijl.x, ijl.y]):   # T300: Name der betretenen Insel in ihrer Mitte
+			if segments.islands != "" and (segments.visited.has("%d_%d" % [ijl.x, ijl.y]) or _named(Segments.key_of(ijl))):   # T300: Name der betretenen Insel in ihrer Mitte
 				var cl := world_to_view(di * segments.spacing, dj * segments.spacing) + Vector2(0, 30)   # unter der Inselmitte, damit der Spielerpfeil frei bleibt
 				if frame.has_point(cl):
 					var nm := IslandTypes.display_name(segments.island_type(ijl))
@@ -924,6 +937,10 @@ func _draw_world() -> void:
 				_poi_symbol(r.end - Vector2(14.0, 14.0), &"tower")
 		else:
 			_draw_dashed_rect(r, WORLD_DASH)
+			if _named(e["key"]):   # T324: vom Leuchtturmwaerter genannt
+				e["name"] = IslandTypes.display_name(segments.island_type(e["ij"]))
+				island_labels.append(e["name"])
+				e["label"] = _draw_world_label(r, e["sil"], e["name"], -1)
 		if e["current"]:
 			_you.draw_rect(r.grow(-1.0), WORLD_CUR, false, 3.0)
 		e.erase("mask")
