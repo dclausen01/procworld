@@ -26580,3 +26580,92 @@ Bild, die leere Hand steht getrennt davon am rechten Rand und greift nichts.
     0 px an der Floete).
   - Sichtprobe: Render „Floete in der Hand" (1280x720) zur Ansicht.
 - Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
+
+## T491 — Floeten-Melodien mit Wirkung (21.12.2026, Dennis: „Finde ich gut")
+
+Vier Melodien, gespielt auf den Zifferntasten 1-8 der Floete (Noten 0..7 = C4..C5 wie T481). Folge in
+einem Zug innerhalb 6 s (Pause > 2 s oder falsche Taste bricht ab). Wirkung + kurze Zeile nach der
+letzten richtigen Taste; je Melodie **30 s Sperre**; HUD zeigt 4 s eine kleine Notenzeile der gedrueckten
+Tasten (Punkte/Striche), bei Erfolg den Namen.
+- **Lockruf** `3 2 1 2 3` — Ponys bis **30 m** (statt 12 m) kommen bis auf 4 m, 15 s lang; der T481-Effekt
+  (12 m, 8 s) bleibt fuer einzelne Toene. Zeile: „Die Ponys spitzen die Ohren — sie kommen."
+- **Wiegenlied** `8 6 5 3 2` — friedliche Kreaturen (Rehe, Hasen, Voegel — alles ohne Jagd-Verhalten) im
+  Umkreis von 15 m legen sich fuer 20 s hin (Pose ruhen, keine Bewegung, kein Schaden); Raubtiere und
+  Gegner unberuehrt. Zeile: „Ein Wiegenlied."
+- **Nebellied** `2 4 6 8 6 4` — bei Nebelwetter (`weather`) sinkt die Nebelstaerke fuer 30 s auf 0
+  (danach sofort wieder wie vorher, Wetterzeit laeuft weiter); bei klarem Wetter nur die Zeile.
+  Zeile: „Der Nebel hebt sich."
+- **Nachtwaechter-Lied** `1 3 5 3 1 5` — Raubtiere (alles mit Jagd-Verhalten, auch Drache) halten 30 s
+  lang 40 m Abstand zum Spieler (drehen ab, kommen nicht naeher; nach 30 s wie gehabt) — auch am
+  Lagerfeuer. Zeile: „Das Nachtwaechter-Lied."
+- Braucht T490 (Hand haelt die Floete) und T481. Kein Hub-Anteil.
+- **Abnahme** `tools/melody_check.gd`: jede Melodie nur mit exakter Folge (falsche Taste oder > 2 s Pause
+  -> keine Wirkung, keine Sperre); genau bei 6 s noch machbar, bei 6,5 s nicht; jede Wirkung gemessen
+  (Ponyabstand in 30 m ueber 15 s; Kreaturenzustand ruhen 20 s vs. Raubtier aktiv; Nebelwert 0 fuer 30 s
+  und danach wieder alt; Raubtier dreht bei 35 m ab, kommt nicht unter 40 m, nach 30 s wieder); Sperre
+  30 s je Melodie; ohne Floete in der Hand keine Wirkung; Gegenprobe b3020 rot; `test.sh` gruen; Bildzeit ±2 %.
+
+## T492 — Notenblaetter zum Finden (21.12.2026, Dennis: „deshalb ist auch 2 gut so")
+
+- Vier **Notenblaetter** (eins je Melodie aus T491: Lockruf, Wiegenlied, Nebellied, Nachtwaechter-Lied)
+  liegen als Fundstueck (`loot`/`finds`, wie T468) an vier **verschiedenen** Ruinen/Hoehlen-Plaetzen der
+  Welt, deterministisch aus dem Seed (nicht auf der Heimatinsel, Abstand mindestens 2 Segmente je Blatt).
+  Aufheben mit E in 1 m (oder wie die anderen Fundstuecke) — Zeile: „Notenblatt: Lockruf — 3 2 1 2 3".
+- **Eine Melodie wirkt erst, wenn ihr Blatt gefunden ist** (vorher: nur die Toene, keine Wirkung, keine
+  Zeile). Die F1-Hilfe listet gefundene Melodien mit Tastenfolge („Floete: Lockruf 3 2 1 2 3 — ..."),
+  der Spielstand merkt die gefundenen Blaetter.
+- Kein Hub-Anteil.
+- **Abnahme** `tools/notes_check.gd`: je Seed 4 Blaetter an 4 verschiedenen POIs (>= 2 Segmente auseinander,
+  nicht Segment 0,0), 2 Seeds = feste Plaetze; Aufheben gibt die Zeile woertlich, Blatt verschwindet und
+  bleibt weg; Melodie vor dem Blatt: keine Wirkung; nach dem Blatt: Wirkung; F1 listet nur gefundene;
+  Speichern/Laden erhaelt die Liste; Gegenprobe b3020 rot (keine Blaetter); `test.sh` gruen; Bildzeit ±2 %.
+
+## T493 — Vogelantwort (21.12.2026, Dennis: „3 ist wirklich nett")
+
+- Wer auf der Floete eine kurze Folge (mindestens 3 Toene, beliebig) spielt, bekommt **1,5-3 s nach dem
+  letzten Ton** eine Antwort: in **Mischwald und Moor** zwitschert ein Vogel 2-3 Toene (hohe Lage,
+  C5-G5), in den **Tropen** antwortet ein Papagei mit 2 Toenen (rauher, eine Quinte tiefer), auf **Nord-
+  und Felsinseln** bleibt es still. Hoechstens eine Antwort je 8 s. Antwort nur im Freien (nicht in
+  Hoehle/Dach) — im Regen leise, aber da.
+- Die Antwort ist ein Klang ueber `scripts/sfx.gd` (gleiche Bauart wie die Floetentoene); KEINE Zeile.
+  Kein Hub-Anteil.
+- **Abnahme** `tools/bird_answer_check.gd`: Ton-Ereignisse mitschreiben (Frequenz, Zeit, Quelle): Antwort
+  2-3 Toene nach 1,5-3 s in Mischwald und Moor, Papagei (2 Toene, tiefer) in Tropen, nichts auf Nord/Fels;
+  nichts ohne Floete, nichts nach 2 Toenen, nichts unter Dach/in der Hoehle; Abstand > 8 s zwischen zwei
+  Antworten; Gegenprobe b3020 rot; `test.sh` gruen; Bildzeit ±2 %.
+
+## T494 — Duett im Koop (21.12.2026, Dennis: „4 finde ich gut!")
+
+- Die Hub-Nachricht **`note`** (Spieler-ID, Ton 0..11 = Halbton ueber C4, Melodie-Name oder leer, Zeit)
+  geht wie `pos` an alle Mitspieler im Segment; hoechstens 8 je Sekunde je Spieler. Der Empfaenger hoert
+  den Ton ortsbezogen (lauter naeher als 5 m, leiser bis 30 m, darueber still, Faktor 0,6) ueber
+  `scripts/sfx.gd` und sieht **1,5 s eine kleine Note ueber dem Kopf** des Spielers (Marke ueber der Figur).
+- **Duett:** Spielen zwei Spieler innerhalb von 10 s dieselbe Melodie aus T491 (jeder mindestens die
+  Haelfte der Toene, Reihenfolge egal) erscheint bei beiden einmal je 60 s: „Spielmann! Schönes Duett."
+  Allein oder mit verschiedener Melodie keine Zeile.
+- Server: `hub.py` leitet `note` nur weiter, speichert nichts, keine Aenderung an `modules.json`.
+- **Abnahme** `tools/duet_check.gd` (am echten Hub, 2 Spieler) + `procworld-server/tools/note_test.py`:
+  Ton kommt an (<= 0,5 s), Lautstaerke faellt mit Abstand (5 m vs. 25 m vs. 40 m), Note ueber dem Kopf 1,5 s;
+  Duett-Zeile bei beiden (gleiche Melodie, versetzt), keine bei verschiedener, einmal je 60 s; ohne Hub
+  keine Wirkung; Gegenprobe b3020 rot; `test.sh` gruen; Bildzeit ±2 %.
+
+## T495 — Hirtenfloete aus Bambus (21.12.2026, Dennis: „5 - ok!")
+
+- Zweite Floete: **Hirtenfloete** (`shepherd_flute`), Rezept an der Werkbank **2 Bambus + 1 Faser**;
+  getragen wie die Floete (T481), eigene Handhaltung wie T490, etwas laenger und groeber (Bambusknoten).
+- **Klaenge eine Quinte tiefer** (G3-G4 statt C4-C5, 8 Toene auf 1-8), die Melodien aus T491 gelten
+  auch hier (Erkennung verschiebt sich mit). **Reichweite 20 m** statt 12 m fuer Lockruf (Ponys) und
+  Wiegenlied (Kreaturen); die Holfloete bleibt bei 12 m.
+- **Abnahme** `tools/shepherd_flute_check.gd`: Rezept baubar; 8 Frequenzen G3..G4 (±3 %); Lockruf lockt
+  Ponys aus 20 m (Pony bei 18 m kommt, bei 25 m nicht); Wiegenlied wirkt bis 20 m; Holfloete unveraendert
+  12 m; Handhaltung: dieselbe Pruefung wie `flute_hold_check`; Gegenprobe b3020 rot; `test.sh` gruen; Bildzeit ±2 %.
+
+## T496 — Tanz der Katze, Kopf schief beim Hund (21.12.2026, Dennis: „6 - Auch gut!")
+
+- Spielt der Spieler auf der Floete eine Folge von mindestens 2 Toenen (Abstand < 0,6 s): die **Katze**
+  in 12 m kommt bis auf 2,5 m heran, setzt sich und wiegt den Kopf im Takt (±10°, 2 Hz), solange
+  gespielt wird und noch 5 s danach; der **Hund** in 12 m legt den Kopf schief (15°, 8 s) und schaut zu.
+  Beide hoeren nach 5 s ohne Ton wieder auf; ohne Floete keine Reaktion; im Schwimmen nicht.
+- **Abnahme** `tools/pet_dance_check.gd`: Katze kommt aus 10 m auf 2,5 m in 6 s, Kopfneigung wechselt
+  mit mindestens 2 Ausschlaegen (±8°) waehrend 3 s Spiel; Hund Kopf 15° ±3° fuer 8 s; nach 5 s still;
+  ohne Floete nichts; Gegenprobe b3020 rot; `test.sh` gruen; Bildzeit ±2 %.
