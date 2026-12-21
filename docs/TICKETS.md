@@ -26669,3 +26669,40 @@ Tasten (Punkte/Striche), bei Erfolg den Namen.
 - **Abnahme** `tools/pet_dance_check.gd`: Katze kommt aus 10 m auf 2,5 m in 6 s, Kopfneigung wechselt
   mit mindestens 2 Ausschlaegen (±8°) waehrend 3 s Spiel; Hund Kopf 15° ±3° fuer 8 s; nach 5 s still;
   ohne Floete nichts; Gegenprobe b3020 rot; `test.sh` gruen; Bildzeit ±2 %.
+
+## T497 — Rezeptsuche: globales Suchfeld filtert beim Tippen (21.12.2026, Wunsch Dennis)
+
+Dennis: „Koennen wir fuer die Rezepte oben eine globale Suche einfuegen, die beim Tippen die Rezepte
+filtert?" (Rezeptmenue Tab: linke Spalte Inventar, rechte Spalte „Rezepte nach Stufe" mit Tech-Tree,
+3 Spalten, Gruppen `Moebel`/`Landwirtschaft`/`Lichtquellen`/`Bauen`/`Sonstiges`, klebenden Koepfen).
+
+- **Soll:** oben in der rechten Spalte (ueber der Stufe/den Karten, unter oder neben der Ueberschrift
+  „Rezepte nach Stufe") ein **Suchfeld** (`LineEdit`, Knoten `RecipeSearch`, Platzhalter „Rezept suchen …"),
+  sichtbar, solange das Rezeptmenue offen ist. Beim Tippen filtert es **sofort bei jedem Zeichen**:
+  - Gross/Klein egal; Umlaute tolerant („ue" findet „Bruecke", „u" findet „Bruecke", „ae" findet „Saeg…");
+  - Teiltreffer auch mitten im Wort („dach" findet „Schiefer-Dachschraege", „leiter" „Leiter");
+  - gesucht wird in **Name und Kategorie** (z. B. „licht" findet Lichtquellen-Rezepte).
+- **Anzeige waehrend der Suche:** die Treffer als fortlaufende Kartenliste (weiter 3 Spalten, ohne
+  Gruppenkoepfe/Sticky, in der bisherigen Baumreihenfolge Stufe/Gruppe/Name); **was im Baum nicht
+  sichtbar ist, ist auch kein Treffer** (gesperrte Rezepte erscheinen weiter grau mit Grund wie jetzt;
+  Rezepte ohne Plan/Fundstueck bleiben verborgen wie T195). Trefferzahl 0: eine Zeile „Kein Rezept
+  gefunden." Kein Suchtext = der bisherige Baum, unveraendert.
+- **Tastatur:** Tippen schreibt ins Feld (Panel-Kuerzel wie Tab/B/E/Q bleiben aussen vor, solange das
+  Feld den Fokus hat; Tab schliesst weiter); **Enter** waehlt den ersten Treffer (wie bisher), Pfeiltasten
+  bewegen die Auswahl, Klick waehlt; **Esc** leert bei vorhandenem Suchtext erst die Suche, ein zweites
+  Esc schliesst das Menue; beim Schliessen und erneuten Oeffnen ist das Feld leer. Das Feld bleibt eine
+  Zeile hoch, ueberdeckt keine Karte, die Notiz-Zeile unten nennt bei Treffern „n Treffer".
+- Kein Hub-Anteil, keine Aenderung an Rezepten/Daten/Reihenfolge ohne Suchtext.
+- **Abnahme** `tools/recipe_search_check.gd` (UI wie `recipe_layout_check`/`recipe_visibility_check`,
+  1280x720, 1920x1080, 2560x1080; Bildproben mit Suche „dach"):
+  - Feld vorhanden, sichtbar, in der rechten Spalte oberhalb der Karten, ueberdeckt keine Karte;
+  - „bogen" -> genau die Bogen-Rezepte; „dach" -> „Schiefer-Dachschraege" (und was sonst passt);
+    „ue" -> Treffer, die „ue" haben; „ue" und „u" liefern beide „Bruecke"; Gross/Klein gleich;
+    „licht" findet die Kategorie Lichtquellen; jede Trefferliste == Erwartung aus `data/recipes.gd`;
+  - gesperrte Treffer grau mit Grund; T195-Ausblendung bleibt; 0 Treffer -> Zeile woertlich;
+  - Esc (leert) -> Esc (schliesst); nach Neuoeffnen Feld leer; Enter waehlt ersten Treffer; Klick waehlt;
+    Tab/B/E/Q tippen nicht ins Feld und loesen ihre Kuerzel nicht aus, solange das Feld Fokus hat;
+  - `recipe_layout_check`, `recipe_visibility_check`, `panel_layout_check`, `minimap_toggle_check`,
+    `hud_toggle_check`, `tab_layout_check` unveraendertes Ergebnis; `test.sh` gruen; Bildzeit ±2 %;
+    **Gegenprobe Stand b3020 rot** (kein Suchfeld).
+- Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
