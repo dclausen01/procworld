@@ -268,8 +268,8 @@ func _give_yield(id: int, kind: StringName) -> void:
 
 ## T353: Schwefel (SULFUR_PM Promille) und Kohle (COAL_PM) zusaetzlich aus Steinen, unabhaengig von Jahreszeit und Eiskristall. Wurf aus dem
 ## Knotenschluessel mit eigenem Salz (deterministisch, unabhaengig von der Ladereihenfolge und vom Harz-/Pilzwurf); der Steinertrag bleibt YIELD.
-const SULFUR_PM := 60
-const COAL_PM := 90
+const SULFUR_PM := 120    ## T469: 12 % (vorher 6 %, T353)
+const COAL_PM := 160      ## T469: 16 % (vorher 9 %)
 const MINERAL_SALT := 0x5ca1ab1e
 const SULFUR_VOLCANO := 3     ## T320: auf der Vulkaninsel dreimal so viel Schwefel
 ## T320: Ortsgebundenes waechst erst nach 2 Spieltagen nach (Spieltag = 60 min Spielzeit).

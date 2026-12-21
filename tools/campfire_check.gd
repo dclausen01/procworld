@@ -19,9 +19,9 @@ extends SceneTree
 ## Offen (nicht geraten): Aschehaufen (nur INFO: Knoten im Umkreis von 1,5 m nach dem Erloeschen), Bildzeit +5 %, Koop (Lagerfeuer hub-autoritativ).
 
 const STONES := 1000
-const SULFUR_P := 6.0
-const COAL_P := 9.0
-const TOL_P := 1.5
+const SULFUR_P := 12.0   # T469 (vorher 6)
+const COAL_P := 16.0     # T469 (vorher 9)
+const TOL_P := 2.5   # T469: nur 1000 Steine (Streuung ~1 %); die 10 000-Stein-Pruefung (+-1 %) steht in explosive_arrow_check
 const STONE_SUM_OLD := 3000   ## 1000 Steine x 3 (Gathering.YIELD am Stand c8f06a1)
 const BURN_S := 600.0
 const BURN_TOL := 10.0
