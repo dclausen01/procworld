@@ -112,6 +112,21 @@ var stowed: StringName = &""
 var swimming_now := false   ## Hand weggepackt (Wasser; Sattel ausser mit dem Bogen)
 var saddle_now := false     ## T227: im Sattel (Pony)
 var _stow_phase := 0.0
+## T471: Schwimmen (Hand ganz aus dem Bild), Schwingen beim Gehen und Reiten, Faust an der Maehne.
+var _water := 0.0            ## 0 = an Land, 1 = im Wasser ganz abgesenkt und unsichtbar
+var _mane: Node3D
+var _bob_phase := 0.0        ## ueber die gelaufene Strecke getaktet
+var _bob_env := 0.0          ## Huellkurve (Anlaufen, Auslaufen)
+var _bob_time := 0.0         ## Sekunden in Bewegung
+var _bob_still := 1.0        ## Sekunden seit der letzten Ortsaenderung (Bildtakt und Physiktakt laufen nicht gleich)
+var _bob := Vector3.ZERO
+var _last_pos := Vector3.INF
+const BOB_WALK := Vector2(0.018, 0.006)   ## Ausschlag entlang der Blickachse / hoch-runter (m)
+const BOB_PONY := Vector2(0.015, 0.010)
+const BOB_WALK_M := 3.75     ## Weg je Periode (zwei Schritte): 0,75 s bei Gehtempo
+const BOB_RUN_M := 5.6       ## Sprint: 1,2x so schnell
+const BOB_PONY_M := 4.2
+const MANE_POS := Vector3(0.08, -0.30, -0.62)
 var _lantern: Node3D
 var _lantern_light: OmniLight3D
 ## T149: Schild oben (RMB gehalten). Gesperrt: Werkzeugbenutzung, Rennen; Gehtempo SHIELD_SPEED (PlayerController).
@@ -407,6 +422,8 @@ func advance(dt: float) -> void:
 				bow.cancel()   # T227: Auf-/Absitzen beendet eine laufende Spannung ohne Schuss
 		# T132: im Sattel sind die Werkzeuge weggepackt wie beim Schwimmen - T227: ausser dem Bogen (spannen, zielen, schiessen vom Pony)
 		update_water(player.swimming or (riding and current != &"bow"), dt)
+		_water = move_toward(_water, 1.0 if player.swimming else 0.0, dt / STOW_S)   # T471: auch die leere Hand
+		_step_bob(dt)
 	if _swing_t >= 0.0:
 		_swing_t += dt
 		if _strike and not _struck and _swing_t >= SWING_S * 0.5:
@@ -415,6 +432,36 @@ func advance(dt: float) -> void:
 		if _swing_t >= SWING_S:
 			_swing_t = -1.0
 	_pose()
+
+## T471: Versatz der Hand beim Gehen und Reiten. Der Takt kommt aus der Ortsaenderung: steht man, steht auch die Hand.
+func _step_bob(dt: float) -> void:
+	var pos := player.position
+	var d := Vector2(pos.x - _last_pos.x, pos.z - _last_pos.z) if _last_pos.is_finite() else Vector2.ZERO
+	_last_pos = pos
+	var len := d.length()
+	if len > 2.0:   # Sprung (Heimstein, Segmentwechsel)
+		len = 0.0
+		d = Vector2.ZERO
+	var riding := player.riding_pony >= 0
+	var free := not player.swimming and not player.gliding and player.riding < 0 and player.sitting_on < 0 and player.on_ladder < 0 and (riding or player.on_ground)
+	if not free:
+		len = 0.0
+	_bob_still = 0.0 if len > 0.001 else _bob_still + dt
+	var moving := free and _bob_still < 0.08
+	_bob_time = _bob_time + dt if moving else 0.0
+	_bob_env = move_toward(_bob_env, (0.5 if _bob_time < 0.4 else 1.0) if moving else 0.0, dt / (0.15 if moving else 0.25))
+	var speed := len / maxf(dt, 0.001)
+	var amp := BOB_PONY if riding else BOB_WALK
+	var way := BOB_PONY_M if riding else BOB_WALK_M
+	if riding and absf(player.ride_speed) > PlayerController.PONY_SPEED * 0.8:
+		amp *= 1.3
+	elif not riding and speed > PlayerController.WALK_SPEED * 1.3:
+		amp *= 1.2
+		way = BOB_RUN_M
+	var back := d.dot(Vector2(-sin(player.yaw), -cos(player.yaw))) < -0.5 * len
+	_bob_phase = wrapf(_bob_phase + (-1.0 if back else 1.0) * len / way * TAU, 0.0, TAU)
+	var wave := sin(_bob_phase) * _bob_env
+	_bob = Vector3(0.0, -amp.y * wave, amp.x * wave) if _swing_t < 0.0 else Vector3.ZERO
 
 func _process(delta: float) -> void:
 	advance(delta)
@@ -493,7 +540,7 @@ static func grip_spec(pose: StringName) -> Dictionary:
 		&"torch":
 			return {"r": 0.039, "frame": rest, "at": at_tool.call(pose), "arm": arm, "off": [0.076, 0.049, 0.022, -0.005]}
 		&"bow":
-			return {"r": 0.018, "frame": bowf, "at": REST_POS + bowf * Vector3(0, 0.045, 0), "arm": Vector3(-0.14, -0.95, 0.28), "wrist_deg": 84.0, "off": [0.039, 0.012, -0.015, -0.042]}
+			return {"r": 0.018, "frame": bowf, "at": REST_POS + bowf * Vector3(0, 0.045, 0), "arm": Vector3(-0.14, -0.95, 0.28), "wrist_deg": 84.0, "off": [0.039, 0.012, -0.015, -0.042], "left": true}
 		&"string":   # Zughand: die Sehne laeuft zwischen den Kuppen durch, der Pfeil zwischen Zeige- und Mittelfinger
 			return {"r": 0.004, "frame": bowf, "at": Vector3(0.12, -0.16, -0.40), "arm": Vector3(0.96, -0.02, 0.28), "off": [0.010, -0.007, -0.033, -0.056]}
 	return {}
@@ -572,7 +619,7 @@ static func hand_mesh(pose: StringName = &"empty") -> ArrayMesh:
 		var lengths := [0.029, 0.037, 0.039, 0.033]
 		for k in 4:
 			var off := float(k) - 1.5
-			finger.call(f * 0.032 - s * off * 0.0154, (f - s * off * 0.085).normalized(), [lengths[k], lengths[k] * 0.75, lengths[k] * 0.55] if k > 0 else [lengths[k], lengths[k] * 0.9], 0.0076, 1.05)
+			finger.call(f * 0.032 - s * off * 0.0154, (f - s * off * 0.05).normalized(), [lengths[k], lengths[k] * 0.75, lengths[k] * 0.55] if k > 0 else [lengths[k], lengths[k] * 0.9], 0.0086, 1.05)   # T467: etwas breiter, weniger gespreizt
 		finger.call(-f * 0.012 - s * 0.032, (f * 0.75 - s * 0.45 - n * 0.35).normalized(), [0.034, 0.026], 0.0135, 0.65)
 	else:
 		var r: float = spec["r"]
@@ -582,6 +629,8 @@ static func hand_mesh(pose: StringName = &"empty") -> ArrayMesh:
 		var q := a.cross(e).normalized()                       # quer, nach rechts
 		if q.x < 0.0:
 			q = -q
+		if spec.get("left", false):
+			q = -q   # T478: linke Hand = gespiegelt an der Ebene Stiel/Blick: Handruecken links, Finger rechts, Daumen bleibt oben
 		arm = (spec["arm"] as Vector3).normalized()
 		var around := func(deg: float) -> Vector3: return e * cos(deg_to_rad(deg)) + q * sin(deg_to_rad(deg))
 		## Ring des Handtellers bei Winkel deg: von h_top bis h_low entlang des Stiels, radial von r_in bis r_out
@@ -591,41 +640,50 @@ static func hand_mesh(pose: StringName = &"empty") -> ArrayMesh:
 		var off: Array = spec["off"]
 		var top: float = float(off[0]) + 0.011
 		var low: float = float(off[3]) - 0.009
-		var knuckle: Array = slab.call(118.0, top, low, r / cos(deg_to_rad(40.0)), r + 0.034)
+		var knuckle: Array = slab.call(118.0, top, low, r * 0.8, r + 0.034)   # T467: Innenkante im Stiel, kein Ringspalt am Fingeransatz
 		var heel: Array = slab.call(46.0, top - 0.008, low + 0.008, r / cos(deg_to_rad(40.0)), r + 0.038)
 		tube.call(knuckle, heel, [side_c, inner, side_c, back])
+		# T467: Handballen bis an den Stiel (Innenkante steckt im Holz) - sonst sieht man zwischen Handteller und Stiel hindurch
+		var web: Array = slab.call(16.0, top - 0.012, low + 0.012, r * 0.5, r + 0.006)
+		tube.call(heel, web, [side_c, inner, side_c, back])
+		for cap: Array in [web, knuckle]:   # offene Roehrenenden schliessen
+			var mid: Vector3 = (heel[0] + heel[1] + heel[2] + heel[3]) * 0.25
+			tri.call(cap[0], cap[1], cap[2], mid, side_c)
+			tri.call(cap[0], cap[2], cap[3], mid, side_c)
 		palm_end = heel
 		wrist = (around.call(float(spec.get("wrist_deg", 52.0))) as Vector3) * (r + 0.020) + arm * 0.042 + a * (float(off[1]) - 0.020)
 		# Finger: Dreikant (Grat aussen), Glieder als Sehnen um den Stiel, Innenseite liegt an; 120 -> 318 Grad (Kuppe wieder auf der Augenseite)
 		var w := 0.0100
 		for k in 4:
-			var segs := 3 if k < 3 else 2
+			var segs := 3
 			var from := 118.0
-			var to := 338.0 if k < 3 else 305.0
+			var to := 338.0
 			var step := (to - from) / float(segs)
-			var rc := (r + 0.7 * w) / cos(deg_to_rad(step * 0.5))
+			var rc := r + 0.011   # T467: Finger eng am Stiel (die Sehnen tauchen ins Holz), sonst sieht man zwischen Finger und Stiel hindurch
 			var h := a * float(off[k])
-			var cross := func(deg: float, wk: float) -> Array:
+			# T467: am Ballen stossen die Finger aneinander (Hoehe hk fast = Fingerabstand, sonst Durchsicht); ab dem zweiten Gelenk schlank und getrennt (T465)
+			var cross := func(deg: float, wk: float, hk: float, rad: float = rc) -> Array:
 				var d: Vector3 = around.call(deg)
-				var c := h + d * rc
-				return [c + d * wk * 0.55, c + a * wk - d * wk * 0.7, c - a * wk - d * wk * 0.7]
-			var prev: Array = cross.call(from, w)
+				var c := h + d * rad
+				return [c + d * wk * 0.55, c + a * hk - d * wk * 0.7, c - a * hk - d * wk * 0.7]
+			var prev: Array = cross.call(from, w, 0.0146, r)   # T467: Wurzel im Stiel, sonst Spalt zwischen Ballen, Stiel und Finger
 			var tone := back if k % 2 == 0 else side_c
 			for seg in segs:
-				var cur: Array = cross.call(from + step * (seg + 1), w * (1.0 - 0.15 * (seg + 1)))
+				var cur: Array = cross.call(from + step * (seg + 1), w * (1.0 - 0.15 * (seg + 1)), 0.0142 if seg == 0 else w * (1.0 - 0.15 * (seg + 1)))
 				tube.call(prev, cur, [tone, inner, tone])
 				prev = cur
 			tri.call(prev[0], prev[1], prev[2], h + (around.call(to - 30.0) as Vector3) * rc, side_c)
 		# Daumen: vom Ballen vorn quer ueber den Stiel auf die Gegenseite, ueber dem Zeigefinger
 		var tw := 0.0138
 		var trc := (r + 0.7 * tw) / cos(deg_to_rad(34.0))
-		var tcross := func(deg: float, h: float, wk: float) -> Array:
+		var tcross := func(deg: float, h: float, wk: float, rad: float = trc) -> Array:
 			var d: Vector3 = around.call(deg)
-			var c := a * h + d * trc
+			var c := a * h + d * rad
 			return [c + d * wk * 0.6, c + a * wk - d * wk * 0.7, c - a * wk - d * wk * 0.7]
 		var t0: Array = tcross.call(68.0, top + 0.006, tw)
 		var t1: Array = tcross.call(8.0, top - 0.002, tw * 0.92)
-		var t2: Array = tcross.call(-56.0, top - 0.020, tw * 0.78)
+		var tip_deg := -84.0 if spec.get("left", false) else -56.0   # T478: links weiter ueber den Stab, sonst verschwindet die Kuppe dahinter
+		var t2: Array = tcross.call(tip_deg, top - (0.012 if spec.get("left", false) else 0.020), tw * 0.78, r + 0.008)   # T467: die Kuppe liegt am Stiel an (sonst Spalt Daumen/Stiel/Zeigefinger)
 		tube.call(t0, t1, [back, inner, back])
 		tube.call(t1, t2, [back, inner, back])
 		tri.call(t2[0], t2[1], t2[2], a * top, side_c)
@@ -866,6 +924,13 @@ func _build_models() -> void:
 	_empty_hand.scale = Vector3.ONE * 0.75
 	_hand(_empty_hand, "Hand", Vector3.ZERO)
 	add_child(_empty_hand)
+	_mane = Node3D.new()   # T471: im Sattel haelt die Faust die Maehne (Griffnetz der Axt, ohne neues Netz)
+	_mane.name = "ManeHand"
+	_mane.rotation = REST_ROT
+	_mane.scale = Vector3.ONE * 0.75
+	_mane.visible = false
+	_hand(_mane, "Hand", Vector3.ZERO, &"axe")
+	add_child(_mane)
 	_lantern = Node3D.new()
 	_lantern.name = "Lantern"
 	_lantern.position = Vector3(-0.30, -0.30, -0.55)
@@ -896,8 +961,6 @@ func _build_models() -> void:
 	_pose()
 
 func _apply() -> void:
-	if _empty_hand != null:
-		_empty_hand.visible = current == &""
 	for id in _models:
 		(_models[id] as Node3D).visible = id == current and not (id == &"fishnet" and fishing != null and not fishing.in_hand())
 	if _flame_light != null:
@@ -939,7 +1002,16 @@ func _pose() -> void:
 		return
 	if _models.has(&"fishnet"):   # T412: waehrend Wurf, Warten und Einholen ist das Netz nicht in der Hand
 		(_models[&"fishnet"] as Node3D).visible = current == &"fishnet" and (fishing == null or fishing.in_hand())
-	_pivot.position = REST_POS + Vector3(0.0, -STOW_DROP * smoothstep(0.0, 1.0, _stow_phase), 0.0)
+	var wet := smoothstep(0.0, 1.0, _water)
+	_pivot.position = REST_POS + Vector3(0.0, -STOW_DROP * maxf(smoothstep(0.0, 1.0, _stow_phase), wet), 0.0) + _bob
+	_pivot.visible = _water < 1.0
+	var drawing := bow != null and bow.drawing
+	if _empty_hand != null:
+		_empty_hand.visible = current == &"" and _water < 1.0 and not saddle_now
+		_empty_hand.position = REST_POS + Vector3(0.0, -STOW_DROP * wet, 0.0) + _bob
+	if _mane != null:
+		_mane.visible = saddle_now and _water < 1.0 and not drawing and (current == &"" or current == &"bow")
+		_mane.position = MANE_POS + _bob
 	_pivot.scale = Vector3.ONE * 0.75
 	_pivot.rotation = REST_ROT + Vector3(-swing_angle(), 0.0, 0.0)
 	var model: Node3D = _models.get(current)

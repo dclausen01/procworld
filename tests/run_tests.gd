@@ -2583,23 +2583,26 @@ func _test_quest_log() -> void:
 	q.completed.connect(func(): done_n[0] += 1)
 	_expect(q.setup(Quests.find(&"tutorial")), "T33: Quest-Setup")
 	_expect(q.steps().size() == 5 and q.step == 0 and not q.done, "T33: Anfangszustand")
-	# Ereignis fuer spaeteren Schritt zaehlt nicht vorab
-	_expect(not q.notify({"on": &"loot", "fund": &"verwitterter_plan"}) and not q.notify({"on": &"discover", "poi": &"ruin"}), "T33: spaeterer Schritt zaehlt vorab")
-	_expect(not q.notify({"on": &"harvest", "kind": &"stone", "amount": 3}) and q.progress == 0, "T33: falsche Sorte zaehlt")
+	# T468: jeder Schritt zaehlt fuer sich, in beliebiger Reihenfolge; die falsche Sorte zaehlt beim passenden Schritt, nicht beim Holz
+	_expect(q.notify({"on": &"harvest", "kind": &"stone", "amount": 3}) and q.counts == [0, 3, 0, 0, 0] and q.step == 0, "T468: Stein vor Holz: %s" % str(q.counts))
 	_expect(q.notify({"on": &"harvest", "kind": &"wood", "amount": 3}) and q.progress == 3 and q.step == 0, "T33: Fortschritt 3/8")
-	_expect(q.step_text(0) == "Sammle Holz (3/8)" and q.state_of(0) == 1 and q.state_of(1) == 2, "T33: Schritttext '%s'" % q.step_text(0))
+	_expect(q.step_text(0) == "Sammle Holz (3/8)" and q.state_of(0) == 2 and q.state_of(1) == 2, "T33: Schritttext '%s'" % q.step_text(0))
 	q.notify({"on": &"harvest", "kind": &"wood", "amount": 3})
 	q.notify({"on": &"harvest", "kind": &"wood", "amount": 3})
-	_expect(q.step == 1 and q.progress == 0 and finished == [0] and q.state_of(0) == 0, "T33: Schritt 1 nicht abgeschlossen (Schritt %d, Fortschritt %d)" % [q.step, q.progress])
+	_expect(q.step == 1 and q.progress == 3 and finished == [0] and q.state_of(0) == 0, "T33: Schritt 1 nicht abgeschlossen (Schritt %d, Fortschritt %d)" % [q.step, q.progress])
 	_expect(q.step_text(0) == "Sammle Holz (8/8)", "T33: erledigter Schritt zeigt nicht 8/8: %s" % q.step_text(0))
 	# Teilstand sichern/wiederherstellen
 	var snap := q.to_dict()
 	var q2 := QuestLog.new()
 	q2.setup(Quests.find(&"tutorial"))
-	_expect(q2.restore(snap) and q2.step == 1 and q2.progress == 0 and not q2.done, "T33: Restore Teilstand")
+	_expect(q2.restore(snap) and q2.counts == q.counts and q2.step == 1 and not q2.done, "T33: Restore Teilstand %s" % str(q2.counts))
 	_expect(not q2.restore({"id": "anderer", "step": 0, "progress": 0, "done": false}) and not q2.restore({"id": "tutorial", "step": 9, "progress": 0, "done": false}) and not q2.restore({"id": "tutorial", "step": 1, "progress": -1, "done": false}), "T33: ungueltige Restore-Daten akzeptiert")
 	_expect(q2.step == 1, "T33: fehlgeschlagener Restore veraendert Zustand")
-	q.notify({"on": &"harvest", "kind": &"stone", "amount": 2})
+	# T468: alter Stand (step, progress): erste Schritte erledigt, der laufende behaelt seinen Fortschritt, der Rest 0
+	var qa := QuestLog.new()
+	qa.setup(Quests.find(&"tutorial"))
+	_expect(qa.restore({"id": "tutorial", "step": 1, "progress": 3, "done": false}) and qa.counts == [8, 3, 0, 0, 0], "T468: alter Stand step=1: %s" % str(qa.counts))
+	_expect(qa.restore({"id": "tutorial", "step": 2, "progress": 3, "done": false}) and qa.counts == [8, 4, 0, 0, 0], "T468: alter Stand step=2: %s" % str(qa.counts))
 	q.notify({"on": &"harvest", "kind": &"stone", "amount": 2})
 	q.notify({"on": &"place", "recipe": &"wall"})
 	_expect(q.step == 2, "T33: falsches Rezept zaehlt fuer 'baue Boden' (Schritt %d)" % q.step)
@@ -2633,7 +2636,7 @@ func _test_quest_text_compass() -> void:
 	q.notify({"on": &"place", "recipe": &"floor"})
 	var t := GameUi.quest_text(q, {"dist": 183.0, "dir": "Nordosten"})
 	_expect("[x] Sammle Holz (8/8)" in t and "[x] Sammle Stein (4/4)" in t and "[x] Baue einen Boden" in t, "T33: erledigte Schritte nicht abgehakt:\n" + t)
-	_expect("> Finde die Ruine - ca. 180 m nach Nordosten" in t and "[ ] Nimm ein Fundstueck mit (E)" in t, "T33: aktueller/offener Schritt:\n" + t)
+	_expect("[ ] Finde die Ruine - ca. 180 m nach Nordosten" in t and "[ ] Nimm ein Fundstueck mit (E)" in t, "T33: aktueller/offener Schritt:\n" + t)
 	_expect(not ("ca." in GameUi.quest_text(q, {})), "T33: Hinweis ohne Daten")
 	q.notify({"on": &"discover", "poi": &"ruin"})
 	_expect(not ("ca." in GameUi.quest_text(q, {"dist": 5.0, "dir": "Norden"})), "T33: Hinweis nach dem Finden noch sichtbar")
@@ -2710,7 +2713,7 @@ func _test_quest_end_to_end() -> void:
 	src_sorted.sort()
 	all_ids.sort()
 	_expect(src_ids.size() > 0 and src_sorted == all_ids, "T33 E2E: Rezepte in data/recipes.gd (%d) != Recipes.ALL (%d)" % [src_ids.size(), all_ids.size()])
-	_expect(Recipes.list().size() == Recipes.ALL.size() + Recipes.extra.size(), "T33 E2E: Recipes.list() falsch gebaut (%d)" % Recipes.list().size())
+	_expect(Recipes.list().size() == Recipes.ALL.size() + Recipes.LANDMARKS.size() + Recipes.extra.size(), "T33 E2E: Recipes.list() falsch gebaut (%d)" % Recipes.list().size())
 	_expect(Recipes.list().size() >= 53, "T33 E2E: Rezept verschwunden (%d, Untergrenze 53)" % Recipes.list().size())
 	for n in [g, b, pois, player]:
 		n.queue_free()
@@ -2733,7 +2736,7 @@ func _test_quest_no_dead_end() -> void:
 	QuestLog.wire(log, null, null, pois)
 	for s in ru.sites:
 		pois.poll_discovery(Vector3(s["pos"].x, s["pos"].y, s["pos"].z))
-	_expect(pois.discovered_ids.size() == ru.sites.size() and log.step == 0, "T33: Ruinen entdeckt, Quest bleibt bei Schritt 0")
+	_expect(pois.discovered_ids.size() == ru.sites.size() and log.step == 0 and log.state_of(3) == 0, "T468: Ruine vor Holz zaehlt sofort")
 	log.notify({"on": &"harvest", "kind": &"wood", "amount": 8})
 	log.notify({"on": &"harvest", "kind": &"stone", "amount": 4})
 	log.notify({"on": &"place", "recipe": &"floor"})
@@ -4481,7 +4484,7 @@ func _test_techtree_input() -> void:
 		_expect(order_key > last_x and panel_rect.position.x <= hx and head.get_global_rect().end.x <= panel_rect.end.x, "T37: Gruppenkopf %d nicht in Leserichtung im Panel (x %.0f y %.0f)" % [st, hx, hy])
 		last_x = order_key
 	# --- Mitgliedschaft der Rezepte je Stufe (Knotennamen)
-	_expect(_row_names(ui, 0) == ["Row_campfire", "Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench", "Row_bamboofloor", "Row_bamboofence", "Row_raft"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))   # T446: Untergruppen Lichtquellen (Lagerfeuer) vor Bauen; alles baubar, also Quellreihenfolge je Gruppe; T353: Lagerfeuer von Anfang an; T373: der Topf ist kein Bauteil mehr (getragenes Gut)
+	_expect(_row_names(ui, 0) == ["Row_campfire", "Row_floor", "Row_wall", "Row_door", "Row_roof", "Row_doorleaf", "Row_workbench", "Row_bamboofloor", "Row_bamboofence", "Row_lighthouse", "Row_lookout", "Row_raft"], "T37: Stufe 0: %s" % str(_row_names(ui, 0)))   # T446: Untergruppen Lichtquellen (Lagerfeuer) vor Bauen; alles baubar, also Quellreihenfolge je Gruppe; T353: Lagerfeuer von Anfang an; T373: der Topf ist kein Bauteil mehr (getragenes Gut)
 	# T419: Stufe 1 aus der Quelle abgeleitet (alle Rezepte mit Freischaltung "werkbank", in Listenreihenfolge), nicht als feste Liste, die bei jedem neuen Bauteil verrottet.
 	# Untergrenze: die zwoelf bekannten Eintraege muessen weiter in Stufe 1 stehen.
 	var stage1_src: Array = []
@@ -5194,6 +5197,8 @@ func _test_seasonal_materials() -> void:
 	for r in Recipes.list():
 		if r.has("carry_item"):
 			continue   # T140: der Flugdrachen (Gepaeckstueck, Stufe 2) braucht laut Ticket Harz schon vor Stufe 4: bewusste Ausnahme
+		if r.has("islands"):
+			continue   # T323: der Aussichtsturm kostet im Mischwald Harz und ist von Anfang an sichtbar (Entscheid Dennis: "Ja mit Harz")
 		var used := []
 		for mat in r["cost"]:
 			if Seasons.is_seasonal(mat):

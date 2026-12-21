@@ -19,27 +19,33 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 ## Offen (in dieser Reihenfolge)
 
+
+
+
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1 | T467 | **Hand durchsichtig am Handteller neben dem Stiel** (Dennis 18.12.) | Optik - zuerst! |
-| 2 | T468 | **Tutorial 'Erste Schritte' reihenfolge-frei** (jeder Schritt zaehlt sofort) | Idee Dennis 18.12. |
-| 3 | T473 | **Rezeptmenue/Widescreen**: Minimap aus, Hub-Zeile nicht ueber dem Menue | Till 18.12. |
-| 4 | T475 | **Gelaende-Stacheln** an Gipfeln (Glitches) finden und beheben | Till 18.12. |
-| 5 | T476 | **Stottern bei 3 Spielern**: Hub/Leitung/Client messen, Ursache beheben | Dennis 18.12. |
-| 6 | T474 | Konsole: Window-Signal-Fehlerflut unter Linux | Till 18.12. |
-| 7 | T472 | **Hoehle auf der Heimatinsel** (jede Welt, Fels ab 60 m / 35 Grad) - Grundlage fuer T470 | Wunsch Dennis 18.12. |
-| 8 | T471 | **Hand beim Schwimmen weg, beim Gehen leichter Bob** | Idee Dennis 18.12. |
-| 9 | T470 | **Minispiel 'Dungeon des Grauens'** in einer Hoehle der Heimat: leuchtender Stein, Rueckfrage, oeffnet die HTML im Browser | Idee Dennis 18.12., Variante A |
-| 10 | T323 | Ein Bauwerk je Insel als Ziel: Leuchtturm, Aussichtsturm | aus dem Plan |
-| 11 | T366 | Klettern über 45° | aus dem Plan |
-| 12 | T367 | Eigene Kartenmarkierungen | aus dem Plan |
-| 13 | T368 | Nachtlager am Feuer | aus dem Plan |
-| 14 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
-| 15 | T396 | Feuer-Optik (Glutkern, Funken, Bodenlicht) | **nur auf Freigabe von Dennis** |
-| 16 | T456 | **Schlittenfahren im Winter** (Idee Dennis, 16.12.; Entscheidungen im Ticket: frei am Hang, selbst bauen) | Ende der Kette |
-| 17 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **spaeter erst** (Dennis 18.12.) |
+| 1 | T324 | **Bewohner je Insel mit Dialog und Tauschhandel** (4 Leute, 12 Angebote, Karte-Tipps) | Vorschlag 1, Dennis 21.12. |
+| 2 | T480 | **Katze am Lagerfeuer** (streift auf der Heimatinsel, sitzt abends am Feuer, schnurrt) | Vorschlag 9, nett |
+| 3 | T481 | **Flöte am Lagerfeuer** (8 Töne auf 1–8; Ponys kommen näher) | Vorschlag 10, nett |
+| 4 | T482 | **Wetterfahne auf dem Dach** (zeigt sichtbar die Windrichtung) | Vorschlag 6, nützlich |
+| 5 | T483 | **Hütehund** (folgt, treibt Ponys, warnt vor Raubtieren) | Vorschlag 3, nützlich |
+| 6 | T484 | **Wanderhändler mit Boot** (jeden 3. Spieltag, seltene Ware) - braucht T324 | Vorschlag 2, nützlich |
+| 7 | T485 | **Briefmöwe** (Nachricht an Mitspieler, Hub `mail`) | Vorschlag 4, Koop |
+| 8 | T486 | **Packesel** (Beutel mit 8 Fächern, folgt) | Vorschlag 5, nützlich |
+| 9 | T487 | **Steinmännchen als Wegmarke** (Modul `cairn`, Symbol auf Karte) | Vorschlag 7 |
+| 10 | T488 | **Hängematte** (Nickerchen 20 s: 1/4 Herz, volle Ausdauer) | Vorschlag 8 |
+| 11 | T489 | **Sternschnuppen mit Wunsch** (nachts, 1x je Nacht eine Zeile) | Vorschlag 11, winzig |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
 T414, T447, T430, T449, T451, T452, T448, T453, T454, T426, T462, T457, T460, T459, T455, T427,
 T461, T428, T320, T463, T464, T458, T330, T331, T332, T333, T334, T465, T239, T241, T335, T466, T325, T321, T322
+
+T467 Hand undurchsichtig, T468 Tutorial reihenfolge-frei, T473 Rezeptmenue/Widescreen (19.12.), T476 Hub-Stottern draussen (Strahl nach oben; Sichtprobe mit 3 Spielern noch offen, kein Neubau)
+T475 Gelaende-Zeichnung robuster (Becken-Aufschuettung 27 m -> 3,69 m; Selbstheilung GELAENDE-WARN), T477 PvP (beidseitige Einwilligung), T367 Kartenmarkierungen (19.12.)
+T472 Start-Hoehle auf der Heimatinsel (40 von 40 Welten genau eine), T471 Hand beim Schwimmen weg/Bob beim Gehen/Faust an der Maehne, T470 Minispiel 'Dungeon des Grauens' ueber leuchtenden Stein in der Start-Hoehle (19.12.)
+T323 Leuchtturm (Tropen/Nord, Fernlicht 3500 m) und Aussichtsturm (Mischwald/Fels, Leiter, 600 m Aufdeckung) + Leuchttuerme im Hub (20.12.)
+T478 Bogenhand (links) richtig herum (Handruecken links, Finger rechts), T479 EgoBody beim Schwimmen ausgeblendet (20.12.)
+T366 Hinweiszeile 'Zu steil - mit Kletterausruestung moeglich' (1x/10 s; Klettern selbst = T78), T368 Nachtlager am Feuer (E schlaeft bis 06:00) + Turm-Hinweis 'E - E' korrigiert (21.12.)
+T396 Feuer-Optik (Farbverlauf weiss/gelb/orange/rot, 3 Funken, Glutbett rot), T456 Schlitten (bauen, auslegen, fahren auf Schnee, im Hub sichtbar) (21.12.)
+T469 Schwefel 12 % / Kohle 16 % beim Steinesammeln (gemessen 12,54 / 15,38 % ueber 10 000 Steine; 21.12.)

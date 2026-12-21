@@ -72,6 +72,23 @@ var remote: RemotePlayers:
 		remote = v
 		feed.remote = v
 var feed := RemotePlayers.MapFeed.new()
+## T367: eigene Markierungen (Symbol, Kurzname, Entfernung; ausserhalb des Ausschnitts am Rand mit Pfeil), geteilte der Mitspieler und die Liste daneben.
+signal mark_edit(i: int)
+const MARK_COL := Color(0.35, 0.92, 1.0)
+const MARK_INSET := 14.0
+const MARK_FONT := 13
+var marks: MapMarks:
+	set(v):
+		marks = v
+		if marks != null:
+			marks.changed.connect(_rebuild_list)
+var mate_marks := {}          ## Spieler-id -> Array (MapMarks.unpack)
+var mark_shown: Array[Dictionary] = []   ## im letzten Bild: {own, i, px, edge, dist, text} (Pruefstand)
+var _list: PanelContainer
+var _rows: VBoxContainer
+var _head: Label
+var _share: CheckBox
+var _list_t := 0.0
 const MATE_R := 5.0          ## Punktradius (px)
 const MATE_FONT := 16        ## Namensschrift (px)
 var mate_dots: Array[Dictionary] = []   ## im letzten Bild: [{id, name, px: Vector2, color, label: Rect2}] (Pruefstand)
@@ -140,6 +157,7 @@ func _ready() -> void:
 	_note.add_theme_stylebox_override("normal", nb)
 	_note.visible = false
 	add_child(_note)
+	_build_list()
 	_set_title()
 	_fit()
 	get_viewport().size_changed.connect(_fit)
@@ -157,6 +175,10 @@ func _fit() -> void:
 	(get_node("Frame") as Control).position = _frame_pos
 	_you.position = _frame_pos
 	_title.position = Vector2(_frame_pos.x, _frame_pos.y - 28.0)
+	if _list != null:
+		var w := clampf(vp.x - _frame_pos.x - VIEW - 16.0, 250.0, 330.0)
+		_list.position = Vector2(minf(_frame_pos.x + VIEW + 10.0, vp.x - w - 6.0), _frame_pos.y)
+		_list.size = Vector2(w, minf(VIEW, vp.y - _frame_pos.y - 6.0))
 	_place_note()
 
 ## T391: Hinweis "Inseln vergroessert dargestellt" unter dem Rahmen; ist darunter kein Platz (Fensterhoehe <= Karte + NOTE_ROOM), INNEN am unteren Rand des
@@ -188,6 +210,110 @@ func world_base() -> float:
 func world_center() -> Vector2:
 	return -Vector2(segments.cur) * segments.spacing
 
+func _build_list() -> void:
+	_list = PanelContainer.new()
+	_list.name = "MarkList"
+	add_child(_list)
+	var box := VBoxContainer.new()
+	_list.add_child(box)
+	_head = Label.new()
+	_head.name = "MarkHead"
+	box.add_child(_head)
+	_share = CheckBox.new()
+	_share.name = "MarkShare"
+	_share.text = "Fuer Mitspieler sichtbar"
+	_share.focus_mode = Control.FOCUS_NONE
+	_share.toggled.connect(func(on: bool):
+		if marks != null:
+			marks.shared = on
+			marks.changed.emit())
+	box.add_child(_share)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	_rows = VBoxContainer.new()
+	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_rows)
+
+func _rebuild_list() -> void:
+	if _rows == null or marks == null:
+		return
+	for c in _rows.get_children():
+		_rows.remove_child(c)
+		c.queue_free()
+	_head.text = "Markierungen %d/%d  (L setzt eine)" % [marks.list.size(), MapMarks.MAX]
+	_share.visible = remote != null
+	_share.set_pressed_no_signal(marks.shared)
+	for i in marks.list.size():
+		var row := HBoxContainer.new()
+		var lab := Label.new()
+		lab.name = "MarkRow%d" % i
+		lab.clip_text = true
+		lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lab)
+		var ed := Button.new()
+		ed.name = "MarkEdit%d" % i
+		ed.text = "Aendern"
+		ed.focus_mode = Control.FOCUS_NONE
+		ed.pressed.connect(func(): mark_edit.emit(i))
+		row.add_child(ed)
+		var del := Button.new()
+		del.name = "MarkDel%d" % i
+		del.text = "X"
+		del.focus_mode = Control.FOCUS_NONE
+		del.pressed.connect(func(): marks.remove(i))
+		row.add_child(del)
+		_rows.add_child(row)
+	_update_list()
+
+## Entfernung (m) vom Spieler zur Markierung.
+func mark_dist(m: Dictionary) -> float:
+	var at := _mark_pos(m)
+	return Vector2(player.global_position.x, player.global_position.z).distance_to(at)
+
+func _mark_pos(m: Dictionary) -> Vector2:
+	return MapMarks.local(m, segments.cur if segments != null else Vector2i.ZERO, segments.spacing if segments != null else 0.0)
+
+func _update_list() -> void:
+	if _rows == null or marks == null or player == null:
+		return
+	for i in mini(marks.list.size(), _rows.get_child_count()):
+		var lab := _rows.get_child(i).get_child(0) as Label
+		lab.text = "%s  %d m" % [MapMarks.title_of(marks.list[i]), roundi(mark_dist(marks.list[i]))]
+
+func _draw_marks() -> void:
+	mark_shown.clear()
+	if marks != null:
+		for i in marks.list.size():
+			_draw_mark(marks.list[i], MARK_COL, true, i)
+	for e in feed.list:
+		for m: Dictionary in mate_marks.get(e["id"], []):
+			_draw_mark(m, e["color"], false, -1)
+
+func _draw_mark(m: Dictionary, col: Color, own: bool, i: int) -> void:
+	var real := _mark_pos(m)
+	var q := world_to_view(real.x, real.y)
+	var at := q.clamp(Vector2(MARK_INSET, MARK_INSET), Vector2(VIEW, VIEW) - Vector2(MARK_INSET, MARK_INSET))
+	var edge := at != q
+	MapMarks.draw_symbol(_you, at, int(m["sym"]), col)
+	if edge:   # Randpfeil zur wahren Lage
+		var d := (q - at).normalized()
+		var tip := at + d * 13.0
+		var tri := PackedVector2Array([tip, at + d * 7.0 + d.orthogonal() * 5.0, at + d * 7.0 - d.orthogonal() * 5.0])
+		_you.draw_colored_polygon(tri, col)
+		_you.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color.BLACK, 1.2)
+	var dist := mark_dist(m)
+	var text := "%s %d m" % [MapMarks.title_of(m), roundi(dist)]
+	var font := ThemeDB.fallback_font
+	var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, MARK_FONT)
+	var pos := Vector2(clampf(at.x - sz.x * 0.5, 2.0, VIEW - sz.x - 2.0), at.y + 12.0 + font.get_ascent(MARK_FONT))
+	if pos.y > VIEW - 4.0:
+		pos.y = at.y - 12.0
+	_you.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, MARK_FONT, 4, Color(0, 0, 0, 0.9))
+	_you.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, MARK_FONT, col.lightened(0.4))
+	mark_shown.append({"own": own, "i": i, "px": at, "edge": edge, "dist": dist, "text": text, "color": col})
+
 func _set_title() -> void:
 	var head := "Weltkarte · G = Inselkarte" if world_mode else "Inselkarte · G = Weltkarte"
 	_title.text = "%s   (M schliesst)   Mausrad zoomt, Ziehen/Pfeile verschieben, C zentriert, Norden oben" % head
@@ -196,6 +322,8 @@ func _set_title() -> void:
 func set_world_mode(on: bool) -> void:
 	if on == world_mode or segments == null:
 		return
+	if _list != null:
+		_list.visible = not on   # T367: Markierungen gehoeren zur Inselkarte
 	var z := zoom
 	var c := center
 	world_mode = on
@@ -266,6 +394,7 @@ func open() -> void:
 	refresh()
 	is_open = true
 	visible = true
+	_rebuild_list()
 	_prev_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE   # Ziehen und Mausrad brauchen den Zeiger
 
@@ -383,6 +512,10 @@ func _process(delta: float) -> void:
 		_dirty = true
 	keep_player_in_view()
 	feed.tick(delta)
+	_list_t += delta
+	if _list_t >= 0.5:
+		_list_t = 0.0
+		_update_list()
 	_since_render += delta
 	if world_mode:
 		pass
@@ -428,6 +561,7 @@ func _draw_overlay() -> void:
 	var b := world_to_view(lim.end.x, lim.end.y)
 	_you.draw_rect(Rect2(a, b - a), Color(1.0, 0.95, 0.70), false, 2.0)
 	_draw_pois()
+	_draw_marks()
 	_draw_mates()
 	_draw_player_and_scale()
 

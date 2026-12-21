@@ -8,7 +8,7 @@ extends Control
 
 const SLOTS := 9
 const MATERIALS: Array[StringName] = [&"wood", &"stone", &"fiber", &"wax"]
-const MAT_NAMES := {&"coconut": "Kokosnuss", &"bamboo": "Bambus", &"frost_crystal": "Frostkristall", &"peat": "Torf", &"obsidian": "Obsidian", &"arrow": "Pfeile", &"explosive_arrow": "Explosivpfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall", &"rosemary": "Rosmarin", &"thyme": "Thymian", &"sage": "Salbei", &"mugwort": "Beifuss",
+const MAT_NAMES := {&"schlitten": "Schlitten", &"coconut": "Kokosnuss", &"bamboo": "Bambus", &"frost_crystal": "Frostkristall", &"peat": "Torf", &"obsidian": "Obsidian", &"arrow": "Pfeile", &"explosive_arrow": "Explosivpfeile", &"wood": "Holz", &"stone": "Stein", &"fiber": "Faser", &"wax": "Wachs", &"resin": "Harz", &"honey": "Honig", &"mushroom": "Pilz", &"ice": "Eiskristall", &"rosemary": "Rosmarin", &"thyme": "Thymian", &"sage": "Salbei", &"mugwort": "Beifuss",
 	&"waystone_shard": "Heimstein-Splitter", &"shadow_tooth": "Schattenzahn", &"wolf_pelt": "Wolfsfell", &"stone_shard": "Steinsplitter", &"old_coin": "Alte Muenze", &"rock_heart": "Felsenherz", &"armor_plate": "Panzerplatte", &"frost_pelt": "Frostfell", &"lizard_skin": "Echsenhaut", &"ember_stone": "Glutstein", &"dragon_scale": "Drachenschuppe",
 	&"water": "Wasser", &"leather": "Leder", &"clay": "Lehm", &"retted_flax": "Roestflachs", &"stew": "Eintopf",
 	&"sulfur": "Schwefel", &"coal": "Kohle", &"gunpowder": "Schiesspulver", &"pot": "Topf",
@@ -45,6 +45,7 @@ var hand: HandTool    ## optional (T59): Handplatz
 var clothing: Clothing   ## optional (T411): Kleidung (Panel-Block "Kleidung")
 var boats: Boats      ## optional (T105): getragenes Boot im Bereich Gepaeck
 var cooking: Cooking   ## T373: Topf im Gepaeck
+var sleds: Sleds   ## T456: Schlitten im Gepaeck (Auslegen)
 var glider: Glider   ## T173: Flugdrache im Gepaeck (Auslegen)
 var waystone: Waystone   ## T187: Heimstein-Splitter im Gepaeck (Heimkehr)
 var water_skin: WaterSkin   ## T191: Wasserschlauch und Eintopf im Gepaeck, Bereich Verarbeiten
@@ -75,6 +76,7 @@ var _hive_label: Label   ## T65: Bienen-Status, nur in Reichweite eines Korbs
 var _hotbar: HBoxContainer
 var _slot_buttons: Array[Button] = []
 var _backdrop: ColorRect
+var _hotbar_wrap: Control
 var _panel: PanelContainer
 var _panel_wrap: MarginContainer
 var _scroll: ScrollContainer
@@ -135,7 +137,7 @@ static func state_text(r: Dictionary, inv: Inventory, ctx: Dictionary = {}) -> S
 	var miss := missing(r, inv)
 	return "Baubar" if miss.is_empty() else "Fehlt: " + missing_text(miss)
 
-## Aufgabenkarte als Text: Titel, je Schritt [x] erledigt / > aktuell / [ ] offen, beim Schritt "Ruine finden" Richtung und Entfernung.
+## Aufgabenkarte als Text: Titel, je Schritt [x] erledigt / [ ] offen (T468: keine Reihenfolge), beim offenen Schritt "Ruine finden" Richtung und Entfernung.
 static func quest_text(log: QuestLog, hint: Dictionary) -> String:
 	if log == null or log.quest.is_empty():
 		return ""
@@ -143,9 +145,9 @@ static func quest_text(log: QuestLog, hint: Dictionary) -> String:
 		return "Aufgabe erledigt: %s" % log.quest["title"]
 	var lines: Array[String] = ["Aufgabe: %s" % log.quest["title"]]
 	for i in log.steps().size():
-		var mark := ["[x] ", "> ", "[ ] "][log.state_of(i)] as String
+		var mark := "[x] " if log.state_of(i) == 0 else "[ ] "
 		var line := mark + log.step_text(i)
-		if i == log.step and log.current()["on"] == &"discover" and not hint.is_empty():
+		if log.state_of(i) != 0 and log.steps()[i]["on"] == &"discover" and not hint.is_empty():
 			line += " - ca. %d m nach %s" % [roundi(float(hint["dist"]) / 10.0) * 10, hint["dir"]]
 		lines.append(line)
 	return "\n".join(lines)
@@ -207,6 +209,9 @@ func setup(inv: Inventory, b: Builder, p: PlayerController, g: Gathering = null)
 	_hive_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
 	_hive_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hive_label.offset_bottom = -150.0
+	# T473: Menue ueber die ganze Anzeige (Herzen, Tasten- und Handzeile lagen als Text auf dem Menue), nur die Hotbar bleibt darueber
+	for c: Control in [_backdrop, _panel_wrap, _hotbar_wrap]:
+		move_child(c, -1)
 	_refresh(true)
 
 ## Unter einer CanvasLayer liefern Anker keine Flaeche (gemessen: Groesse 0); die Wurzel nimmt die Viewport-Groesse selbst.
@@ -277,6 +282,7 @@ func _build_resource_bar() -> void:
 
 func _build_hotbar() -> void:
 	var wrap := VBoxContainer.new()
+	_hotbar_wrap = wrap
 	wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(wrap)
@@ -328,7 +334,7 @@ func _fit_panel() -> void:
 
 func _build_panel() -> void:
 	_backdrop = ColorRect.new()
-	_backdrop.color = Color(0, 0, 0, 0.5)
+	_backdrop.color = Color(0.05, 0.06, 0.08, 1.0)   # T473: eigener Hintergrund, nichts scheint durch
 	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.visible = false
@@ -579,7 +585,7 @@ func _signature() -> String:
 	var items := []
 	for m in MATERIALS:
 		items.append(inventory.count(m))
-	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0, inventory.count(&"water"), inventory.count(&"stew"), inventory.count(&"bread"), inventory.count(&"coconut"), inventory.count(&"bamboo"), inventory.count(&"leather"), inventory.count(&"clay"), inventory.count(&"retted_flax"), inventory.count(&"pot"), inventory.count(&"pot_queue"), clothing.owned.size() if clothing != null else 0, inventory.count(&"wolf_pelt")]   # T191   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
+	var extra := [inventory.capacity(), inventory.count(&"resin"), inventory.count(&"honey"), inventory.count(&"mushroom"), inventory.count(&"ice"), pois.funde.size() if pois != null else 0, hand.owned.size() if hand != null else 0, str(hand.current) if hand != null else "", boats.carried if boats != null else -1, inventory.count(&"drachen"), inventory.count(&"schlitten"), boats != null and boats.has_sail(boats.carried), inventory.count(&"waystone_shard"), waystone.bindings.size() if waystone != null else 0, inventory.count(&"water"), inventory.count(&"stew"), inventory.count(&"bread"), inventory.count(&"coconut"), inventory.count(&"bamboo"), inventory.count(&"leather"), inventory.count(&"clay"), inventory.count(&"retted_flax"), inventory.count(&"pot"), inventory.count(&"pot_queue"), clothing.owned.size() if clothing != null else 0, inventory.count(&"wolf_pelt")]   # T191   # T173: Flugdrache im Gepaeck; T174: Segel; T187: Splitter, Bindung
 	extra.append_array([str(vitals.buff) if vitals != null else "", inventory.count(&"mushroom")])   # T321
 	for m: StringName in [&"feather", &"fishnet", &"jerky", &"salt", &"herbs", &"plank", &"rope", &"fish", &"frost_crystal", &"peat", &"obsidian", &"rosemary", &"thyme", &"sage", &"mugwort", &"stew_rosemary", &"stew_sage", &"stew_thyme", &"stew_mugwort"]:   # T403, T320, T321
 		extra.append(inventory.count(m))
@@ -762,6 +768,7 @@ func _build_luggage_block() -> void:
 	head.name = "LuggageHead"
 	var has_boat := boats != null and boats.carried >= 0
 	var has_glider := glider != null and inventory.count(Glider.ITEM) > 0 and not glider.player.gliding   # T173
+	var has_sled := sleds != null and inventory.count(Sleds.ITEM) > 0 and sleds.player.sledding < 0   # T456
 	var has_shard := waystone != null and waystone.has_shard()   # T187
 	var has_water := water_skin != null and inventory.count(WaterSkin.WATER) > 0   # T191
 	var has_stew := water_skin != null and inventory.count(WaterSkin.STEW) > 0
@@ -770,7 +777,7 @@ func _build_luggage_block() -> void:
 	var has_pot := cooking != null and inventory.count(Cooking.POT_ID) > 0   # T373
 	var has_herbs := water_skin != null and inventory.count(WaterSkin.HERBS) > 0   # T403
 	var herb_stews: Array = WaterSkin.HERB_STEWS.keys().filter(func(id): return water_skin != null and inventory.count(id) > 0)   # T321
-	if not has_boat and not has_glider and not has_shard and not has_water and not has_stew and not has_coco and not has_pot and not has_bread and not has_herbs and herb_stews.is_empty():
+	if not has_boat and not has_glider and not has_sled and not has_shard and not has_water and not has_stew and not has_coco and not has_pot and not has_bread and not has_herbs and herb_stews.is_empty():
 		var none := Label.new()
 		none.name = "LuggageEmpty"
 		none.text = "Nichts getragen"
@@ -832,6 +839,10 @@ func _build_luggage_block() -> void:
 	if has_glider:
 		var gbtn := _row_button("LuggageBtn_glider", "Auslegen", _on_place_glider)
 		_inv_box.add_child(_item_row("Luggage_glider", "D", Color(0.55, 0.75, 0.95), "Flugdrache", "", [gbtn], n))
+		n += 1
+	if has_sled:   # T456
+		var sbtn := _row_button("LuggageBtn_sled", "Auslegen", _on_place_sled)
+		_inv_box.add_child(_item_row("Luggage_sled", "S", Color(0.75, 0.62, 0.40), "Schlitten", "", [sbtn], n))
 		n += 1
 	if has_boat:
 		var sail := boats.has_sail(boats.carried)
@@ -972,6 +983,10 @@ func _on_place_pot() -> void:
 ## T173: Flugdrache aus dem Gepaeck 1,5 m vor dem Spieler auslegen.
 func _on_place_glider() -> void:
 	if glider != null and glider.place_carried():
+		close_panel()
+
+func _on_place_sled() -> void:   # T456
+	if sleds != null and sleds.place_carried():
 		close_panel()
 
 func _on_place_boat() -> void:

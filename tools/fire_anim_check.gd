@@ -24,7 +24,7 @@ func shot() -> Image:
 	return root.get_texture().get_image()
 
 func warm(c: Color) -> bool:
-	return c.r > 0.96 and c.g > 0.3 and c.b < 0.5 and c.r - c.b > 0.45
+	return c.r > 0.85 and c.g > 0.12 and c.r - c.b > 0.35   # T396: weisser Kern und rote Spitze zaehlen mit
 
 func mask(img: Image) -> Dictionary:
 	var m := {}
@@ -89,7 +89,10 @@ func node_of(uid: int) -> Node3D:
 	return w.builder._nodes[uid]
 
 func flame(uid: int) -> Node:
-	return node_of(uid).get_node_or_null("Flame")
+	var f := node_of(uid).get_node_or_null("Flame")
+	if f != null:
+		f.set("spark_near_override", 40.0)   # T396: Funken gehoeren nicht zur Flammenform dieser Pruefung (eigene Pruefung: fire_look_check)
+	return f
 
 func hide_smoke(uid: int) -> void:
 	var s := node_of(uid).get_node_or_null("Smoke") as Node3D

@@ -305,6 +305,16 @@ const ALL := [
 			{"c": Vector3(0, 0.4, 0), "s": Vector3(0.1, 0.8, 0.1)},
 		],
 	},
+	{
+		# T456: Schlitten (Werkbank). Gepaeckstueck wie der Flugdrachen: Tab - Gepaeck - Auslegen, E fahren, Shift+E aufnehmen. Faehrt nur auf Schnee (Sleds).
+		"id": &"sled", "cat": &"sonstiges", "name": "Schlitten", "place": &"free", "shape": &"box", "stack": false, "vehicle": true, "carry_item": &"schlitten", "support": &"ground_or_stack",
+		"cost": {&"wood": 6, &"barren": 2}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.34, 0.18),
+		"boxes": [
+			{"c": Vector3(0, 0.26, 0), "s": Vector3(0.62, 0.07, 1.3)},
+			{"c": Vector3(-0.28, 0.07, 0), "s": Vector3(0.06, 0.10, 1.5), "color": Color(0.52, 0.54, 0.58)},
+			{"c": Vector3(0.28, 0.07, 0), "s": Vector3(0.06, 0.10, 1.5), "color": Color(0.52, 0.54, 0.58)},
+		],
+	},
 	# ---- T76: je ein Rezept pro saisonalem Rohstoff (Stufe 4/5, nie in Stufe 0-3)
 	{
 		# Pechfackel (Harz, Fruehling): heller und weiter als die Fackel
@@ -381,7 +391,7 @@ const ALL := [
 			{"c": Vector3(0, 1.75, 0.05), "s": Vector3(1.6, 0.3, 0.8)},
 			{"c": Vector3(0, 1.2, -0.35), "s": Vector3(1.6, 2.4, 0.3)},
 			{"c": Vector3(0, 2.9, -0.35), "s": Vector3(0.7, 1.0, 0.5)},
-			{"c": Vector3(0, 0.36, 0.0), "s": Vector3(0.8, 0.12, 0.4), "emit": true},
+			{"c": Vector3(0, 0.36, 0.0), "s": Vector3(0.8, 0.12, 0.4), "emit": true, "ember": true},
 		],
 		"light": {"c": Vector3(0, 0.8, 0.25), "energy": 1.6, "range": 10.0, "color": Color(1.0, 0.68, 0.34)},
 		"smoke": {"c": Vector3(0, 3.45, -0.35)},
@@ -398,7 +408,7 @@ const ALL := [
 			{"c": Vector3(0, 0.06, 0), "s": Vector3(1.1, 0.12, 1.1)},
 			{"c": Vector3(0, 0.18, 0), "s": Vector3(0.9, 0.12, 0.16), "color": Color(0.40, 0.26, 0.13)},
 			{"c": Vector3(0, 0.26, 0), "s": Vector3(0.16, 0.12, 0.9), "color": Color(0.36, 0.23, 0.12)},
-			{"c": Vector3(0, 0.36, 0), "s": Vector3(0.45, 0.18, 0.45), "emit": true},
+			{"c": Vector3(0, 0.36, 0), "s": Vector3(0.45, 0.18, 0.45), "emit": true, "ember": true},
 		],
 		"light": {"c": Vector3(0, 0.6, 0), "energy": 1.6, "range": 10.0, "color": Color(1.0, 0.68, 0.34)},
 		"smoke": {"c": Vector3(0, 0.9, 0)},
@@ -707,6 +717,95 @@ const HIDDEN: Array[Dictionary] = [
 	},
 ]
 
+## T323: die zwei Inselbauwerke. Die Kosten haengen an der Insel, auf der gebaut wird (`island`, setzt die Welt beim Aufbau jedes Segments);
+## auf anderen Inseln sind sie gesperrt (`islands`). "cost" ist der Wert ausserhalb (Anzeige).
+static var island: StringName = &"heimat"
+static var _landmarks: Array[Dictionary] = []
+const LANDMARKS: Array[Dictionary] = [
+	{
+		"id": &"lighthouse", "cat": &"bauen", "name": "Leuchtturm", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"cost": {&"stone": 20, &"bamboo": 10}, "cost_by_island": {&"tropen": {&"stone": 20, &"bamboo": 10}, &"nord": {&"stone": 20, &"frost_crystal": 10}},
+		"islands": [&"tropen", &"nord"], "island_reason": "nur auf Tropen- oder Nordinseln", "unlock": {"art": &"start"}, "color": Color(0.82, 0.80, 0.74),
+		"boxes": [
+			{"c": Vector3(0, 0.3, 0), "s": Vector3(3.2, 0.6, 3.2), "color": Color(0.45, 0.43, 0.41)},
+			{"c": Vector3(0, 2.1, 0), "s": Vector3(2.4, 3.0, 2.4)},
+			{"c": Vector3(0, 5.1, 0), "s": Vector3(2.1, 3.0, 2.1), "color": Color(0.70, 0.22, 0.16)},
+			{"c": Vector3(0, 8.1, 0), "s": Vector3(1.8, 3.0, 1.8)},
+			{"c": Vector3(0, 9.75, 0), "s": Vector3(2.4, 0.3, 2.4), "color": Color(0.30, 0.30, 0.32)},
+			{"c": Vector3(0, 10.9, 0), "s": Vector3(1.2, 1.2, 1.2), "color": Color(1.0, 0.90, 0.55), "emit": true},
+			{"c": Vector3(-0.75, 10.9, -0.75), "s": Vector3(0.14, 2.0, 0.14), "color": Color(0.20, 0.20, 0.22)},
+			{"c": Vector3(-0.75, 10.9, 0.75), "s": Vector3(0.14, 2.0, 0.14), "color": Color(0.20, 0.20, 0.22)},
+			{"c": Vector3(0.75, 10.9, -0.75), "s": Vector3(0.14, 2.0, 0.14), "color": Color(0.20, 0.20, 0.22)},
+			{"c": Vector3(0.75, 10.9, 0.75), "s": Vector3(0.14, 2.0, 0.14), "color": Color(0.20, 0.20, 0.22)},
+			{"c": Vector3(0, 11.75, 0), "s": Vector3(1.9, 0.5, 1.9), "color": Color(0.70, 0.22, 0.16)},
+		],
+	},
+	{
+		# Leiter an der Vorderseite (`rungs`: Abstand der Leiterebene von der Mitte, Hoehe), oben die Plattform (walk) mit Gelaender.
+		"id": &"lookout", "cat": &"bauen", "name": "Aussichtsturm", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
+		"walk": true, "rungs": {"z": 1.35, "h": 8.8},
+		"cost": {&"stone": 20, &"resin": 10}, "cost_by_island": {&"mischwald": {&"stone": 20, &"resin": 10}, &"fels": {&"stone": 20, &"feather": 10}},
+		"islands": [&"mischwald", &"fels"], "island_reason": "nur auf Mischwald- oder Felsinseln", "unlock": {"art": &"start"}, "color": Color(0.55, 0.40, 0.22),
+		"boxes": [
+			{"c": Vector3(-1.15, 4.35, -1.15), "s": Vector3(0.22, 8.7, 0.22), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(-1.15, 9.575, -1.15), "s": Vector3(0.14, 1.55, 0.14), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(-1.15, 4.35, 1.15), "s": Vector3(0.22, 8.7, 0.22), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(-1.15, 9.575, 1.15), "s": Vector3(0.14, 1.55, 0.14), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(1.15, 4.35, -1.15), "s": Vector3(0.22, 8.7, 0.22), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(1.15, 9.575, -1.15), "s": Vector3(0.14, 1.55, 0.14), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(1.15, 4.35, 1.15), "s": Vector3(0.22, 8.7, 0.22), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(1.15, 9.575, 1.15), "s": Vector3(0.14, 1.55, 0.14), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 8.7, 0), "s": Vector3(2.6, 0.2, 2.6)},
+			{"c": Vector3(-1.24, 9.55, 0), "s": Vector3(0.1, 0.12, 2.6), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(1.24, 9.55, 0), "s": Vector3(0.1, 0.12, 2.6), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 9.55, -1.24), "s": Vector3(2.6, 0.12, 0.1), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(-0.87, 9.55, 1.24), "s": Vector3(0.86, 0.12, 0.1), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0.87, 9.55, 1.24), "s": Vector3(0.86, 0.12, 0.1), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 10.425, 0), "s": Vector3(3.0, 0.15, 3.0), "color": Color(0.55, 0.30, 0.18)},
+			{"c": Vector3(-0.3, 4.4, 1.33), "s": Vector3(0.08, 8.8, 0.06), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0.3, 4.4, 1.33), "s": Vector3(0.08, 8.8, 0.06), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 0.3, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 0.6, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 0.9, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 1.2, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 1.5, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 1.8, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 2.1, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 2.4, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 2.7, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 3.0, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 3.3, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 3.6, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 3.9, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 4.2, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 4.5, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 4.8, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 5.1, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 5.4, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 5.7, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 6.0, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 6.3, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 6.6, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 6.9, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 7.2, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 7.5, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 7.8, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 8.1, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+			{"c": Vector3(0, 8.4, 1.33), "s": Vector3(0.6, 0.05, 0.04), "color": Color(0.36, 0.24, 0.13)},
+		],
+	},
+]
+
+static func set_island(t: StringName) -> void:
+	if t == island and not _landmarks.is_empty():
+		return
+	island = t
+	_landmarks = []
+	for r: Dictionary in LANDMARKS:
+		var c: Dictionary = r.duplicate()
+		c["cost"] = (r["cost_by_island"] as Dictionary).get(t, r["cost"])
+		_landmarks.append(c)
+
 ## T373: die Rezepte im Baumenue (Liste, Zahlentasten, Mausrad): ohne getragene Gueter.
 static func menu() -> Array[Dictionary]:
 	return list().filter(func(r: Dictionary) -> bool: return not r.get("carried", false))
@@ -715,6 +814,9 @@ static func list() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for r: Dictionary in ALL:
 		out.append(r)
+	if _landmarks.is_empty():
+		set_island(island)
+	out.append_array(_landmarks)
 	out.append_array(extra)
 	return out
 
@@ -758,6 +860,11 @@ static func find(id: StringName) -> Dictionary:
 	var a: Variant = _idx_all.get(id)
 	if a != null:
 		return a
+	if _landmarks.is_empty():
+		set_island(island)
+	for r: Dictionary in _landmarks:   # T323: Kosten je Insel, deshalb nicht im festen Index
+		if r["id"] == id:
+			return r
 	for r: Dictionary in extra:
 		if r["id"] == id:
 			return r

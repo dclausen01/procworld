@@ -99,6 +99,7 @@ func _process(delta: float) -> void:
 			continue
 		var n: Node3D = f["node"]
 		var before := n.position
+		var yaw_before := n.rotation.y
 		n.position = n.position.lerp(f["target"], k)
 		n.rotation.y = lerp_angle(n.rotation.y, f["yaw"], k)
 		# T447: Tempo aus der geglaetteten Bewegung (kein neues Netzfeld); Pose aus dem Zustand `st`
@@ -107,6 +108,7 @@ func _process(delta: float) -> void:
 		f["speed"] = lerpf(float(f["speed"]), spd, 1.0 - exp(-12.0 * delta))
 		var fig := f["fig"] as BodyFigure
 		fig.update(delta, _pose_state(str(f["state"])), float(f["speed"]))
+		_update_sled(n, str(f["state"]) == "sled", angle_difference(yaw_before, n.rotation.y) / maxf(delta, 1e-4), float(f["speed"]), delta)
 		var tag := n.get_node("Nametag") as Node3D
 		tag.visible = true
 		tag.position.y = fig.head_top() + TAG_ABOVE
@@ -118,7 +120,21 @@ func swing(id: int) -> void:
 
 ## T447: Zustand der pos-Nachricht -> Pose. Nicht vorhandene Zustaende (reiten, klettern) stehen einfach.
 static func _pose_state(st: String) -> String:
+	if st == "sled":
+		return "sit"   # T456: auf dem Schlitten sitzend (der Schlitten selbst haengt als SledModel am Knoten)
 	return st if st in ["walk", "sit", "swim", "boat", "glide"] else "stand"
+
+## T456: Schlitten unter dem sitzenden Mitspieler; neigt sich in der Kurve (Gierrate -> Rollwinkel, hoechstens 14 Grad), nur mit Fahrt.
+func _update_sled(n: Node3D, on: bool, yaw_rate: float, speed: float, delta: float) -> void:
+	var sm := n.get_node_or_null("SledModel") as Node3D
+	if on and sm == null:
+		sm = Sleds.model()
+		n.add_child(sm)
+	if sm == null:
+		return
+	sm.visible = on
+	var want := clampf(yaw_rate * minf(speed, 12.0) * 0.03, -0.25, 0.25)
+	sm.rotation.z = lerpf(sm.rotation.z, want, 1.0 - exp(-8.0 * delta))
 
 ## T238: Mitspieler fuer Karte und Minimap: [{id, name, color: Color, pos: Vector2 (x, z), same: im eigenen Segment}]. Im eigenen Segment nur mit
 ## bekannter Position (erstes `pos` angekommen); Mitspieler in anderen Segmenten zaehlen nur (ihre Koordinaten gelten dort).

@@ -59,7 +59,8 @@ func _process(delta: float) -> void:
 	if player == null or figure == null:
 		return
 	var hidden := menu_open()
-	visible = not hidden and player.camera != null and shows(player.camera.rotation.x)
+	# T479: beim Schwimmen liegt die Figur waagerecht um die Kamera herum (nur noch riesige Dreiecke) - dann weg, wie die Haende (T471)
+	visible = not hidden and not player.swimming and player.camera != null and shows(player.camera.rotation.x)
 	if hand != null:
 		hand.set_view_hidden(hidden)
 	if get_tree() != null and get_tree().paused:

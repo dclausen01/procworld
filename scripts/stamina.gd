@@ -64,6 +64,12 @@ func advance(dt: float, cost: float, jumped: bool, walking: bool, in_water: bool
 	else:
 		_show = maxf(_show - dt, 0.0)
 
+## T368: ausgeschlafen - volle Leiste, keine Sperre.
+func fill() -> void:
+	value = MAX
+	lock = 0.0
+	_winded = false
+
 func regen_factor() -> float:
 	if satiety == null or not satiety.full():
 		return 1.0

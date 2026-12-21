@@ -31,6 +31,7 @@ const KEYS := [
 	{"keys": "F", "group": "bauen", "caps": ["F"], "text": "Modul unter dem Fadenkreuz aufnehmen und verschieben (Baumodus)", "codes": ["KEY_F"]},
 	{"keys": "T", "group": "unterwegs", "caps": ["T"], "text": "Chat (nur mit Hub), Enter sendet; am Steuer: Autopilot zur naechsten betretenen Insel (nochmal T: naechstes Ziel)", "codes": ["KEY_T"]},
 	{"keys": "M", "group": "unterwegs", "caps": ["M"], "text": "Karte", "codes": ["KEY_M"]},
+	{"keys": "L", "group": "unterwegs", "caps": ["L"], "text": "Markierung an dieser Stelle setzen (Kurzname, Symbol; hoechstens 20). Liste, Aendern und Loeschen rechts neben der Karte (M)", "codes": ["KEY_L"]},
 	{"keys": "Shift+V", "group": "unterwegs", "caps": ["Shift", "+", "V"], "text": "Minikarte oben rechts ausblenden / einblenden (bleibt so, auch nach dem Neustart; das Aufdecken der Karte laeuft weiter)"},
 	{"keys": "P", "group": "unterwegs", "caps": ["P"], "text": "Im Boot auf offener See: Autopilot haelt den Kurs (an/aus). A/D/W/S uebernimmt sofort; aus bei Land oder Untiefe unter 40 m voraus, Segmentgrenze, Schaden, Gegner unter 20 m, Aussteigen", "codes": ["KEY_P"]},
 	{"keys": "X", "group": "unterwegs", "caps": ["X"], "text": "Im Boot auf offener See: Zeitraffer 3x (nur allein; jede Taste, Land unter 80 m, Kreatur unter 40 m oder Schaden beendet ihn)", "codes": ["KEY_X"]},
@@ -113,6 +114,9 @@ const MESSAGES := [
 	{"match": "Fahrzeuge lassen sich nicht verschieben", "text": "Boote nimmst du ueber das Gepaeck auf."},
 	{"match": "Tuer klemmt", "text": "Tritt aus dem Durchgang, bevor du die Tuer bewegst."},
 	{"match": "Verschieben: Klick setzt", "text": "Du traegst ein Modul: Klick setzt es, R dreht, Esc bricht ab."},
+	{"match": "Ausschau gehalten", "text": "Vom Aussichtsturm (Leiter hinauf, oben E) wird der Umkreis von 600 m auf der Karte aufgedeckt."},
+	{"match": "Markierungen voll", "text": "20 Markierungen sind das Maximum; in der Karte (M) rechts eine mit X loeschen."},
+	{"match": "Markierung gesetzt", "text": "Sie erscheint auf der Karte mit Entfernung und auf der Minikarte (dort hoechstens die 5 naechsten)."},
 	{"match": "Minikarte aus", "text": "Die Minikarte oben rechts ist ausgeblendet; Shift+V holt sie zurueck. Die grosse Karte (M) und das Aufdecken laufen weiter."},
 	{"match": "Bauleiste aus", "text": "Die Leiste unten ist ausgeblendet; V holt sie zurueck. 1-9 waehlen weiter ein Bauteil."},
 	{"match": "Bauen:", "text": "Baumodus: Linksklick setzt, Rechtsklick entfernt, R dreht, B beendet."},
@@ -230,6 +234,18 @@ const MESSAGES := [
 	{"match": "gefunden", "text": "Fund-Hinweis: Fundstueck, Fernrohr oder Windstein aufgenommen."},
 	{"match": "Neue Stufe", "text": "Eine neue Stufe der Werkzeug- und Baurezepte ist freigeschaltet."},
 	{"match": "Gipfel erreicht", "text": "Du stehst auf einem Gipfel."},
+	{"match": "Du schlaefst bis zum Morgen", "text": "Nachts (21 bis 5 Uhr) E am brennenden Feuer: es wird 06:00, ein Viertel Herz und volle Ausdauer. Im Regen ohne Dach wacht man nass auf und erholt sich nicht."},
+	{"match": "Kein Schlaf im Kampf", "text": "Schlafen geht erst, wenn kein Gegner in 20 m ist und keiner jagt."},
+	{"match": "Zu steil - mit", "text": "Hang ueber 45 Grad: ohne Kletterausruestung kommt man nicht hinauf (mit ihr bis 65 Grad, langsam). Der Hinweis erscheint hoechstens alle 10 s."},
+	{"match": "Hier kein Schnee", "text": "Der Schlitten faehrt nur auf Schnee (Schneedecke mindestens zur Haelfte)."},
+	{"match": "Kein Schnee auf dem Wasser", "text": "Der Schlitten rutscht nicht ins Wasser: er bleibt am Ufer stehen."},
+	{"match": "Zu steil zum Rutschen", "text": "Ab 30 Grad Hang rutscht der Schlitten nicht mehr: er steht, E steigt ab."},
+	{"match": "Aufgeprallt - der Schlitten steht", "text": "Baum oder Klippe stoppen den Schlitten auf der Stelle."},
+	{"match": "Auf dem Schlitten: A/D", "text": "Schlitten: A/D lenkt, S bremst, W schiebt an (kostet Ausdauer), E steigt ab."},
+	{"match": "Abgestiegen - der Schlitten bleibt", "text": "Der Schlitten bleibt stehen; Shift+E nimmt ihn mit."},
+	{"match": "Schlitten ausgelegt", "text": "Schlitten (Tab - Gepaeck - Auslegen): E setzt Dich drauf, Shift+E nimmt ihn auf."},
+	{"match": "Schlitten aufgenommen", "text": "Der Schlitten liegt im Gepaeck (Tab - Gepaeck - Auslegen)."},
+	{"match": "Du hast schon einen Schlitten", "text": "Es passt nur ein Schlitten ins Gepaeck."},
 	{"match": "Eine Ruine - hier liegt etwas", "text": "In dieser Ruine liegt ein Fundstueck (E nimmt es mit)."},
 	{"match": "%s: %s", "text": "Rueckmeldung zu einem Werkzeug: Name, dann der Grund (z. B. \"Fehlt: Holz 2\")."},
 ]
@@ -237,6 +253,7 @@ const MESSAGES := [
 const TICK_HUD := "Tasten-Hinweise im HUD"
 const TICK_FINDS := "Funde melden"
 const TICK_COLD := "Kaeltewarnung: Flash"
+const TICK_PVP := "PvP erlauben"
 const TICK_CENTER := "Hinweis in der Mitte"
 const TICK_GFX := "Grafik sparsam (Schatten aus, Sichtweite 60 %, ohne Kantenglaettung, 60 Bilder/s)"
 const GFX_HINT := "Bei Grafikabsturz (Spiel endet ploetzlich): die Datei ProcWorld-OpenGL.bat starten."
@@ -269,6 +286,7 @@ var _root: Control
 var _hud_check: CheckBox
 var _find_check: CheckBox
 var _cold_check: CheckBox
+var _pvp_check: CheckBox
 var _center_check: CheckBox
 var _gfx_check: CheckBox
 var _scroll: ScrollContainer   ## Seite "Meldungen" (fuer right_edge_x)
@@ -574,6 +592,8 @@ func _build_settings(box: VBoxContainer, fs: int) -> void:
 	_center_check = _tick(box, "TickCenterHint", TICK_CENTER, "center_hint", fs, "Was E beim Angeschauten tut (die Taste wirkt auch ohne Hinweis).")
 	_sep(box)
 	_cold_check = _tick(box, "TickColdFlash", TICK_COLD, "cold_flash", fs, "Blauer Bildrand-Flash alle 2 Minuten bei beissender Kaelte (das Thermometer bleibt).")   # T410
+	_group_head(box, "Mehrspieler", &"gear", fs)
+	_pvp_check = _tick(box, "TickPvp", TICK_PVP, "pvp", fs, "Nur im Hub-Spiel: Axt und Pfeile treffen andere Spieler - nur, wenn beide es an haben. Das Gepaeck bleibt.")   # T477
 	_group_head(box, "Grafik", &"gear", fs)
 	_gfx_check = _tick(box, "TickGfxLow", TICK_GFX, "gfx_low", fs, "")   # T235
 	_gfx_check.toggled.connect(func(_on): Graphics.apply(get_tree().get_first_node_in_group(&"pw_world")))
@@ -877,6 +897,7 @@ func set_open(open: bool) -> void:
 		_find_check.set_pressed_no_signal(PlayerSettings.get_bool("find_banner"))
 		_center_check.set_pressed_no_signal(PlayerSettings.get_bool("center_hint"))
 		_cold_check.set_pressed_no_signal(PlayerSettings.get_bool("cold_flash"))
+		_pvp_check.set_pressed_no_signal(PlayerSettings.get_bool("pvp"))
 		_gfx_check.set_pressed_no_signal(PlayerSettings.get_bool("gfx_low"))
 		_form_sync()   # T341/T346
 		_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED

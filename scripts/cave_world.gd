@@ -347,6 +347,25 @@ func tick(pos: Vector3) -> void:
 		_interior[i].visible = near
 		_veins[i].visible = near
 
+## T470: ist der Innenraum der Hoehle gerade sichtbar (Spieler in der Naehe)?
+func shows(i: int) -> bool:
+	return i >= 0 and i < _interior.size() and _interior[i].visible
+
+## T472: Schaut die Kamera in den Eingang der Start-Hoehle (bis HOME_HINT_M), oder steht man darin?
+const HOME_HINT_M := 18.0
+func looks_into_home(cam: Camera3D) -> bool:
+	for i in caves.size():
+		var c: Dictionary = caves[i]
+		if not c.get("home", false):
+			continue
+		if inside and active == i:
+			return true
+		var d: Vector2 = c["dir"]
+		var door: Vector3 = (c["mouth"] as Vector3) + Vector3(d.x, 0.0, d.y) * float(c["approach"]) + Vector3(0, 1.2, 0)
+		var to := door - cam.global_position
+		return to.length() <= HOME_HINT_M and to.normalized().dot(-cam.global_transform.basis.z) > 0.9
+	return false
+
 ## Nach der Bewegung: Zustand (drinnen/draussen) nachfuehren und die Position begrenzen. Gibt die korrigierte Position zurueck.
 func resolve(pos: Vector3) -> Vector3:
 	var q := Vector2(pos.x, pos.z)
