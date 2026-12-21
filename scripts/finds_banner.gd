@@ -20,6 +20,10 @@ var _t := 0.0                 ## Zeit des laufenden Hinweises
 var _label: Label
 var log: Array[String] = []   ## alle je gezeigten Texte (Tests)
 
+## T498: laeuft gerade ein Hinweis? (die Fangmeldung rutscht dann darunter)
+func is_running() -> bool:
+	return not _queue.is_empty()
+
 func _init() -> void:
 	layer = 10
 	name = "FindsBanner"
