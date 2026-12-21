@@ -22,14 +22,16 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 
 
+
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1 | T484 | **Wanderhändler mit Boot** (jeden 3. Spieltag, seltene Ware) - braucht T324 | Vorschlag 2, nützlich |
-| 2 | T485 | **Briefmöwe** (Nachricht an Mitspieler, Hub `mail`) | Vorschlag 4, Koop |
-| 3 | T486 | **Packesel** (Beutel mit 8 Fächern, folgt) | Vorschlag 5, nützlich |
-| 4 | T487 | **Steinmännchen als Wegmarke** (Modul `cairn`, Symbol auf Karte) | Vorschlag 7 |
-| 5 | T488 | **Hängematte** (Nickerchen 20 s: 1/4 Herz, volle Ausdauer) | Vorschlag 8 |
-| 6 | T489 | **Sternschnuppen mit Wunsch** (nachts, 1x je Nacht eine Zeile) | Vorschlag 11, winzig |
+| 1 | T490 | **Floete wird gehalten** (rechte Hand greift das Rohr; Fehlerbild Dennis 21.12.) | Fehlerbild Dennis 21.12. |
+| 2 | T484 | **Wanderhändler mit Boot** (jeden 3. Spieltag, seltene Ware) - braucht T324 | Vorschlag 2, nützlich |
+| 3 | T485 | **Briefmöwe** (Nachricht an Mitspieler, Hub `mail`) | Vorschlag 4, Koop |
+| 4 | T486 | **Packesel** (Beutel mit 8 Fächern, folgt) | Vorschlag 5, nützlich |
+| 5 | T487 | **Steinmännchen als Wegmarke** (Modul `cairn`, Symbol auf Karte) | Vorschlag 7 |
+| 6 | T488 | **Hängematte** (Nickerchen 20 s: 1/4 Herz, volle Ausdauer) | Vorschlag 8 |
+| 7 | T489 | **Sternschnuppen mit Wunsch** (nachts, 1x je Nacht eine Zeile) | Vorschlag 11, winzig |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 

@@ -26552,3 +26552,31 @@ die **sichtbare** Variante am Haus, die jeder sehen kann.
   Gegenprobe b3019 rot; `test.sh` grün; Bildzeit ±2 %.
 
 **Abgenommen 21.12.2026 (T324, T480, T481, T482, T483 + PR #28):** `villager_check.sh` VILLAGER OK (4 Bewohner deterministisch, 12 Angebote, 21 Inselnamen, Spielstand); `cat_check.sh` CAT OK; `flute_check.sh` FLUTE OK; `vane_check.sh` VANE OK (Pfeil = Drachen-Abdrift, 1,1 us je Fahne); `dog_check.sh` DOG OK (0 Fehler; 27 Zeilen unter Vulkan nur ueber 50 min, mit `--rendering-driver opengl3` in ~15 min, gleiche Pruefungen); `modules_check.sh` OK (66 Module), `raycast_perf_check` RAYCAST-PERF OK, `minimap_slice_check` MINIMAP-SLICE OK, `net_stats_check` NET-STATS OK (allein); `test.sh` TESTS OK. Server t482-wetterfahne (modules.json 66) gemergt und deployed. Release b3020 / 0.1.100.
+
+## T490 — Floete wird gehalten: Hand greift das Rohr (21.12.2026, Fehlerbild Dennis)
+
+Dennis (21.12.2026): „Schau mal, die Floete wird noch nicht richtig angefasst - und was koennen wir
+noch mal mit der Floete machen?" Bild (Regen ueber dem Meer): das Holzrohr schwebt schraeg quer im
+Bild, die leere Hand steht getrennt davon am rechten Rand und greift nichts.
+
+- **Ursache:** `scripts/hand_tool.gd` Z. 979–988 legt die Floete (`_flute`) als eigenes Modell mit festem
+  Versatz an (`position (0.16, -0.22, -0.55)`, `rotation (0.35, 0.5, -0.5)`); die Hand bleibt in der
+  leeren Pose (Z. 220: „Die Hand ist dabei sonst leer"). Hand und Rohr sind nie verbunden.
+- **Soll:** die rechte Hand **haelt** die Floete wie ein Werkzeug (Griffmuster wie Axt/Bogen T465/T467:
+  Faust um das Rohr, Handruecken aussen sichtbar, Daumen oben); das Rohr sitzt **in** der Faust an den
+  Griffloechern, Mundstueck schraeg nach links-unten-vorn (unten rechts im Bild wie Bogen/Axt, nicht in
+  die Bildmitte, Fadenkreuz frei). Hand und Floete sind **ein** Stueck: sie bewegen sich zusammen mit
+  dem Geh-Bob (T471), verschwinden beim Schwimmen (0 Pixel) und in Menue/Spickzettel (T464), auf dem
+  Pony/Bogen gilt das bisherige Verhalten. Beim Spielen eines Tons ein kleines Heben des Rohrs fuer
+  0,15 s (Atem) — darf.
+- **Abnahme** `tools/flute_hold_check.gd` (Bildprobe 1280x720, Floete in der Hand, wie in T481 genommen):
+  - Hand greift: mindestens 25 % der Floetenpixel beruehren Handpixel (8-Nachbarschaft) und die Handmitte
+    liegt <= 0,03 m von der Rohrachse; Abstand Hand-Floete bleibt waehrend 2 s Gehen konstant (< 0,005 m);
+  - Hand in Griffpose (>= 3000 Handpixel), die leere Ruhehand ist **nicht** zusaetzlich sichtbar;
+  - Fadenkreuz frei (kein Floetenpixel innerhalb 40 px um die Bildmitte bei 1280x720);
+  - Geh-Bob: Hand+Floete zusammen >= 6 px Spitze-Spitze in 2 s; Stillstand <= 1 px;
+  - Schwimmen: 0 Pixel Hand und Floete; `ego_hands_check`, `hand_tool_check`, `bowstring_check`,
+    `flute_check` bleiben gruen; `test.sh` gruen; **Gegenprobe Stand b3020 rot** (Floete schwebt, Hand
+    0 px an der Floete).
+  - Sichtprobe: Render „Floete in der Hand" (1280x720) zur Ansicht.
+- Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
