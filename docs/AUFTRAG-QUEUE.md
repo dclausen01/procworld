@@ -23,7 +23,6 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
 | 1 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
-| 2 | T469 | Schwefel 12 % / Kohle 16 % statt 6,3/9,6 beim Steinesammeln | **freigegeben** (Dennis 19.12.) |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
@@ -37,3 +36,4 @@ T323 Leuchtturm (Tropen/Nord, Fernlicht 3500 m) und Aussichtsturm (Mischwald/Fel
 T478 Bogenhand (links) richtig herum (Handruecken links, Finger rechts), T479 EgoBody beim Schwimmen ausgeblendet (20.12.)
 T366 Hinweiszeile 'Zu steil - mit Kletterausruestung moeglich' (1x/10 s; Klettern selbst = T78), T368 Nachtlager am Feuer (E schlaeft bis 06:00) + Turm-Hinweis 'E - E' korrigiert (21.12.)
 T396 Feuer-Optik (Farbverlauf weiss/gelb/orange/rot, 3 Funken, Glutbett rot), T456 Schlitten (bauen, auslegen, fahren auf Schnee, im Hub sichtbar) (21.12.)
+T469 Schwefel 12 % / Kohle 16 % beim Steinesammeln (gemessen 12,54 / 15,38 % ueber 10 000 Steine; 21.12.)
