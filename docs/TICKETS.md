@@ -26844,3 +26844,36 @@ Felswand, Gang liegt unter dem Gelaende, nur Fackellicht). Ein selbst gegrabener
   Innenraum mit Ader.
 - Kein Release ohne Client+Hub. Regeln 1–7. Spaeter (V2, eigenes Ticket): Abzweige, Kammern, groessere
   Tiefe, Erzreichtum nach Tiefe.
+
+## T502 — Aussichtsturm auf schraegem Boden: Leiter nicht besteigbar (21.12.2026, Fehlerbild Dennis)
+
+Dennis (21.12.2026): „Der Aussichtsturm ist aktuell nicht besteigbar ... Es passiert gar nichts, wenn ich
+Springe, falle ich gleich weiter, bei W passiert nichts. Ich stehe vor dem Turm. Der Turm steht auf
+einer Mischwald-Insel." Build 3020; `landmark_check turm` ist auf ebenem Testgrund gruen (Turm gebaut,
+W, oben auf 8,8 m). Wahrscheinlichste Ursache: **Hoehenversatz am Hang**.
+
+- **Ursache (zu pruefen):** `builder.ladder_at` (Z. 1841 ff.) verwirft eine Leiter, wenn
+  `q.y < foot - 0.3` (Spielerfuesse tiefer als 0,3 m unter dem Leiterfuss = `piece["pos"].y` des
+  Turms). Steht der 2,6 m breite Turm auf schraegem Boden, liegt der Boden an der Leiter (1,35 m vor der
+  Mitte, lokal z) bei 10-15 Grad schnell 0,3-0,5 m unter `pos.y` (frei platzierte Teile bekommen die
+  Hoehe der Mitte) — dann findet `ladder_at` die Leiter nie, W tut nichts, und Springen scheitert an
+  „nicht `on_ground`". Auf ebenem Boden (Test) faellt das nicht auf.
+- **Soll:** der Einstieg klappt auch, wenn der Boden am Leiterfuss bis zu **1,2 m unter `pos.y`** liegt
+  (Leiterfuss tiefer legen: `foot` = Gelaendehoehe an der Leiterbasis, mindestens aber `pos.y - 1.2`;
+  `top` bleibt `pos.y + 8.8`). Die **Leiter muss sichtbar bis an den Boden reichen**: Holme und Sprossen
+  werden um den Versatz (0 bis 1,2 m, aus der Gelaendehoehe an der Leiterbasis) nach unten verlaengert
+  bzw. der untere Teil abgeschnitten — keine schwebende Leiter, keine im Boden verschwindende Sprossen.
+  Auch der umgekehrte Fall (Boden davor bis 0,6 m *ueber* `pos.y`, Leiterfuss im Fels) muss kletterbar
+  sein. Oben (Plattform, Ausstieg, Geländer, „Ausschau halten", 600 m Aufdeckung) bleibt wie es ist.
+  Die natuerliche Leiter aus dem Baumenue (T216) verhaelt sich unveraendert.
+- **Abnahme** `tools/landmark_check.gd` erweitern (Teil turm, echte Physikschritte):
+  - Turm auf **12 Grad Hang** bauen, einmal mit der Leiter **bergab** (Boden am Fuss >= 0,35 m unter
+    `pos.y`) und einmal **bergauf**: jeweils vor die Leiter stellen, W halten -> oben auf der Plattform
+    (`|y - (pos.y + 8.8)| <= 0.15`, `on_ladder < 0`, `on_ground`), E „Ausschau halten" bietet an,
+    mit S wieder hinunter bis auf den Boden (`on_ladder < 0`);
+  - Bildprobe „Leiter am Hang": unterste Sprosse beruehrt das Gelaende (kein Spalt > 0,05 m, Pixel-
+    pruefung an der Leiterbasis), Leiter reicht nicht in den Fels hinein (auf dem bergauf-Fall);
+  - ebener Fall wie bisher gruen; natuerliche Leiter (`ladder_check`/`ladder_top_check` falls
+    vorhanden) gruen; `test.sh` gruen; Bildzeit ±2 %; **Gegenprobe Stand b3021 rot** (am Hang kein
+    Einstieg: in 3 s kein Hoehengewinn).
+- Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
