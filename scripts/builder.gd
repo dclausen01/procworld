@@ -2835,6 +2835,11 @@ func _make_node(r: Dictionary, color: Color, alpha: float) -> Node3D:
 			em.emission_enabled = true
 			em.emission = Color(1.0, 0.6, 0.2)
 			em.emission_energy_multiplier = 2.0
+			if b.get("ember", false):
+				# T396: Glutbett statt leuchtendem gelbem Wuerfel - dunkles Rot, die Flamme sitzt darueber
+				em.albedo_color = Color(0.45, 0.10, 0.04, alpha)
+				em.emission = Color(1.0, 0.22, 0.05)
+				em.emission_energy_multiplier = 0.9
 			if alpha < 1.0:
 				em.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			mi.material_override = em
