@@ -11139,14 +11139,47 @@ Inselmaterial).
 - Gegenprobe am Stand 2921: Rezepte unbekannt.
 
 
-## T324 — Ein Bewohner je Insel (Etappe 3, nur vorgemerkt)
+## T324 — Bewohner je Insel: vier Leute mit Dialog und Tauschhandel (Etappe 3; ausformuliert 21.12.2026)
 
-Entwurf 2 aus `design-archipel-motivation.md` (Einsiedler, Leuchtturmwärter). Braucht
-Dialoge (neues UI) und eine Figur (T236). Erst schneiden, wenn T322 im Spiel erprobt ist;
-bis dahin übernimmt das Quest-Banner die Rolle des Bewohners. Bewohner je Typ (Vorschlag):
-Nord Fallensteller, Moor Kräuterfrau, Tropen Leuchtturmwärter, Fels Steinmetz-Geselle.
+Dennis (21.12.2026): Vorschlagsliste angenommen („Pack die alle als Tickets in die Queue!"), „nützliche
+Leute/Wesen" ausdrücklich erwünscht. Grundlage: `design-archipel-motivation.md` Entwurf 2. Die Figur
+kommt aus `BodyFigure` (wie Mitspieler), das Dialogfeld ist neu (kleines, nicht-modales Kasten-UI unten).
 
+**Soll**
+- **Je Inseltyp ein Bewohner** — genau **eine** Insel je Typ (Nord, Moor, Tropen, Fels) trägt ihn: die
+ jenige, die dem Heimathafen (Segment 0,0) am nächsten liegt; Position deterministisch aus dem Seed
+  (2 Seeds = 2 feste Stellen), auf trockenem Boden, Neigung < 20°, mindestens 8 m vom Wasser entfernt,
+  nicht in einer Höhle oder einem Dorf/Bauplatz. Vier Bewohner je Welt, sie stehen still (Idle) und
+  drehen sich zum Spieler, wenn er näher als 4 m kommt.
+- **Über dem Kopf** (bei < 6 m) der Name; **E in 2 m** öffnet ein **Dialogfeld** unten: eine Begrüßungs-
+  zeile, darunter 1–3 Tausch-Angebote („1: 2 Wolle → 1 Schnur") und „4: Tschüss". Ziffer wählt ein
+  Angebot: fehlt Ware -> Zeile „Fehlt: …"; sonst wird abgezogen und gutgeschrieben (Mengen exakt) und
+  die Zeile bestätigt („Danke!"); dasselbe Angebot nur **einmal je Spieltag** (erneuert sich um 06:00);
+  **Esc** oder 4 schließt. Kein Pause-Modus, Bewegung bleibt möglich (wer das Feld verlässt, schließt es).
+- **Angebote** (alle Waren/Mengen aus `data/items.gd`):
+  - **Nord — Fallensteller:** 2 Wolle → 1 Schnur · 1 Wolfspelz → 2 Eisenbarren · 5 Feder → 5 Pfeile.
+  - **Moor — Kräuterfrau:** 3 Kräuter → 1 Eintopf · 2 Pilze → 1 Salz · 5 Kräuter → 1 Honig. Dazu:
+    beim ersten Reden je Spieltag zeigt sie **bis zu 5 Kräuterstellen** im Umkreis von 150 m auf der Karte.
+  - **Tropen — Leuchtturmwärter:** 2 Kokosnuss → 1 Salz · 3 Fisch → 1 Eisenbarren · 1 altes Goldstück →
+    1 Kristall. Dazu: beim Reden werden die **Namen** der Nachbarinseln bis 3 Segmente weit auf der Karte
+    sichtbar (nur noch nie gesehene).
+  - **Fels — Steinmetz-Geselle:** 5 Stein → 1 Eisenbarren · 2 Steinbrocken → 1 Kristall · 5 Kohle → 1 Barren.
+    Dazu: beim ersten Reden erscheint der nächste **Höhleneingang** (bis 600 m) einmalig auf der Karte.
+- Der Hinweis in der F1-Hilfe: „E in 2 m: reden und tauschen — jeder Bewohner hat drei Angebote, je eins
+  pro Tag." Kein Hub-Anteil (Positionen ergeben sich aus dem Seed; Tausch ist lokal wie das Inventar).
+- Keine Kollision, kein Schaden, nicht angreifbar, nicht tötbar.
 
+**Abnahme** `tools/villager_check.gd` (echte Physikschritte; Kopf- und Bildteil), im Bild außerdem ein
+Render der vier Bewohner von vorn:
+- Zwei Seeds: je Welt 4 Bewohner, je Typ genau einer, Abstand ≥ 8 m zum Wasser, Neigung < 20°, zwei
+  Aufrufe mit demselben Seed liefern dieselbe Stelle (Bit-Gleichheit der Positionen).
+- Begrüßung woertlich; E in 2 m öffnet; Esc und 4 schließen; weiter als 3 m weg -> Feld schließt.
+- Jedes der 12 Angebote: mit Ware genau abgezogen und gutgeschrieben; ohne Ware „Fehlt: …" und Inventar
+  unverändert; zweiter Versuch am selben Tag abgelehnt („Morgen wieder!"), nach dem Tageswechsel (06:00)
+  wieder möglich.
+- Kräuterfrau: Kartenaufdeckung genau 5 Stellen, keine außerhalb 150 m; Leuchtturmwärter: Namen der
+  Nachbarinseln vorhanden; Steinmetz: genau 1 Höhleneingang markiert.
+- Gegenprobe Stand b3019: keine Bewohner (rot). `test.sh` grün, Bildzeit ±2 %.
 ## T325 — Veredelungen für Axt, Bogen und Schild aus Inselbeute (Etappe 3/4, Dennis 05.12.2026)
 
 Dennis (05.12.2026): „**Feuerschild gerne als Upgrade für den Schild — ich möchte prinzipiell
@@ -24674,14 +24707,6 @@ Inselmaterial).
 - Gegenprobe am Stand 2921: Rezepte unbekannt.
 
 
-## T324 — Ein Bewohner je Insel (Etappe 3, nur vorgemerkt)
-
-Entwurf 2 aus `design-archipel-motivation.md` (Einsiedler, Leuchtturmwärter). Braucht
-Dialoge (neues UI) und eine Figur (T236). Erst schneiden, wenn T322 im Spiel erprobt ist;
-bis dahin übernimmt das Quest-Banner die Rolle des Bewohners. Bewohner je Typ (Vorschlag):
-Nord Fallensteller, Moor Kräuterfrau, Tropen Leuchtturmwärter, Fels Steinmetz-Geselle.
-
-
 ## T325 — Veredelungen für Axt, Bogen und Schild aus Inselbeute (Etappe 3/4, Dennis 05.12.2026)
 
 Dennis (05.12.2026): „**Feuerschild gerne als Upgrade für den Schild — ich möchte prinzipiell
@@ -26384,3 +26409,144 @@ Ueberlauf und eins von unten):
 **Abgenommen 21.12.2026 (T396, T456):** `fire_look_check.sh` FIRE-LOOK OK (4 Pruefzeilen: Verlauf, 3 Funken, Bodenlicht +63,7 % 0,270 -> 0,442, Glutbett rot); `sled_check.sh` SLED OK (32 Pruefungen); Hub `sled_state_test.py` T456 OK, `pvp_test`/`marks_test`/`landmark_test` OK; `modules_check.sh` OK (65 Module); `test.sh` TESTS OK. Server-Branch t456-schlitten gemergt und deployed. Release b3018 / 0.1.98.
 
 **Abgenommen 21.12.2026 (T469):** `explosive_arrow_check.sh` EXPLOSIVE-CHECK OK (0 Fehler; 10 000 Steine: Schwefel 12,54 %, Kohle 15,38 %; Gegenprobe b3018: 6,35 / 8,97 % rot); `campfire_check.sh` CAMPFIRE-CHECK OK; `test.sh` TESTS OK. Kein Hub-Anteil. Release b3019 / 0.1.99.
+
+## T480 — Katze am Lagerfeuer (21.12.2026, nett)
+
+Dennis (21.12.2026): „ Mach gerne mal Vorschläge" -> Vorschlag 9 angenommen.
+- Auf der **Heimatinsel** streift eine Katze umher (kleine Figur: Rumpf, Kopf, Ohren, Schwanz; grau oder
+  rot getigert; 0,28 m hoch), läuft langsam und ohne Ziel in einem Umkreis von 40 m um den Heimathafen,
+  bleibt beim Laufen alle 20–40 s kurz stehen. Kein Kollisionskörper, kein Schaden, nicht jagbar, nicht
+  zu schlachten (Hausregel: keine Tiere schlachten).
+- **Abends ab 19 Uhr** (bis 6 Uhr) setzt sie sich an das **nächste brennende Feuer** im Umkreis von 25 m
+  (sonst an denselben Platz wie tags); bei Regen sitzt sie nicht am Feuer (schlecht: dann an der Kiste? —
+  einfach: sie bleibt dann, wo sie ist).
+- **E in 1,5 m** gibt die Zeile „Miau — die Katze schnurrt." (höchstens 1x je 5 s).
+- Koop: Position deterministisch aus Seed, keine Hub-Änderung.
+- **Abnahme** `tools/cat_check.gd`: 2 Seeds: Katze vorhanden, bleibt in 40 m um den Hafen; um 19:30 an
+  einem Feuer (< 4 m) wenn eines brennt, um 12:00 nicht; E gibt die Zeile genau 1x/5 s; kein Schaden,
+  keine Kollision; Gegenprobe b3019 rot; `test.sh` grün; Bildzeit ±2 %.
+
+## T481 — Flöte am Lagerfeuer (21.12.2026, nett)
+
+- Neues Gut **Flöte** (Rezept an der Werkbank: 2 Holz + 1 Faser), in `data/items.gd` als getragener
+  Gegenstand wie die Handlaterne (nicht in der Werkzeugleiste, verbraucht sich nicht). Ausgerüstet über
+  das Gepäck (wie die Laterne).
+- In der Hand spielen die **Zifferntasten 1–8** acht Töne der C-Dur-Tonleiter (C4–C5), erzeugt wie die
+  übrigen Klänge in `scripts/sfx.gd` (kein neues Asset); bei Regen leiser (Faktor 0,6).
+- **Wirkung:** friedliche Kreaturen und **Ponys** im Umkreis von 12 m werden aufmerksam: Ponys kommen
+  näher (Abstand im Mittel mindestens 30 % geringer innerhalb von 8 s, höchstens bis 4 m) und bleiben
+  bis 10 s nach dem letzten Ton; Gegner reagieren nicht anders als bisher.
+- **Abnahme** `tools/flute_check.gd`: Rezept baubar; 8 Tasten -> 8 verschiedene Frequenzen (±3 %);
+  Ponys: Abstand sinkt >= 30 % in 8 s; ohne Flöte in der Hand kein Ton und keine Wirkung; Gegner
+  unverändert (Abstand wie Gegenprobe); Gegenprobe b3019 rot; `test.sh` grün; Bildzeit ±2 %.
+
+## T482 — Wetterfahne auf dem Dach (21.12.2026)
+
+Hinweis: Die Windanzeige als HUD gibt es schon (T139 WindGauge, nur mit Windstein). Die Wetterfahne ist
+die **sichtbare** Variante am Haus, die jeder sehen kann.
+- Neues **Baumodul `weathervane`** (Rezept: 1 Eisenbarren + 1 Holz), auf Dächern, Säulen, Zäunen platzierbar
+  wie eine Fackel; kleiner Mast (0,9 m) mit Pfeil, dreht sich **ständig** nach `weather.wind_dir`; bei
+  Windstärke < 0,2 steht er still. Von außen 40 m sichtbar, im Hub wie ein normales Modul.
+- **Abnahme** `tools/vane_check.gd`: Modul baubar und platzierbar; bei drei künstlichen Windrichtungen
+  (0°, 120°, 240°) zeigt der Pfeil in dieselbe Richtung (±5°), in der `glide_wind` weht; bei Flaute still;
+  Drehung ändert sich, wenn sich der Wind dreht; Gegenprobe b3019 rot (Rezept unbekannt).
+  Hub: `modules.json` neu exportieren (66 Module), `tools/modules_check.sh` OK, `modules_test.py` OK;
+  `test.sh` grün; Bildzeit ±2 %.
+
+## T483 — Hütehund (21.12.2026, nützlich)
+
+- Auf der Heimatinsel lebt ein **Hund** (Figur wie die Katze, größer, 0,55 m Schulterhöhe). Über **E in
+  2 m** zwei Befehle: „**Folge mir**" / „**Bleib**" (wechselt; Anfang: Bleib an seinem Platz).
+- **Folgt** er: hält 3–5 m Abstand (läuft schneller, bis er dran ist; wartet, wenn du stehst), weicht
+  Wasser und steilen Hängen aus (wie ein Pony), steht an deinem Feuer, wenn du schläfst.
+- **Treibt Ponys:** Ponys im Umkreis von 12 m von ihm laufen von ihm weg (mindestens 2 m Abstand
+  innerhalb von 4 s, höchstens 12 m weit), ohne Panik; das Pony, das der Spieler zuletzt gerufen hat,
+  bleibt ihm folgen.
+- **Warnt:** kommt ein Raubtier (Kreatur mit Jagd-Verhalten: Fuchs, Wolf, Frostwolf, Sumpfechse, Drache
+  und was sonst Jagd-Typ heißt — aus `data/creatures.gd`) in den Umkreis von 25 m, bellt er und eine
+  Zeile erscheint: „Der Hund knurrt — da ist etwas!" (höchstens 1x je 15 s); friedliche Tiere lösen nichts aus.
+- **Abnahme** `tools/dog_check.gd` (echte Physikschritte): Folge/Bleib per E; Abstand beim Folgen 3–5 m
+  über 10 s; Pony flieht (2 m in 4 s); Warnung genau bei Raubtier in 25 m, nicht bei Pony/Katze, 1x/15 s;
+  Hund läuft nicht ins Wasser; Gegenprobe b3019 rot; `test.sh` grün; Bildzeit ±2 %.
+
+## T484 — Wanderhändler mit Boot (21.12.2026, nützlich)
+
+- **Jeden dritten Spieltag** (Tag aus der Weltzeit, fest je Seed: Tage 1, 4, 7, …) läuft in der
+  Zeit von 08:00 bis 18:00 ein **Segelboot** mit Händler an der Küste der Heimatinsel ein (nächste flache
+  Stelle mit Wasser, mindestens 6 m tief). Beim Einlaufen eine Zeile: „Ein Horn — ein Händlerboot läuft ein."
+  Über Nacht (18:00) verschwindet es (Zeile „Das Händlerboot legt wieder ab.").
+- Der Händler sitzt am Boot (Dialog wie T324 über **E in 2,5 m**): vier Angebote, die aus dem Tag
+  berechnet werden (Losung = Seed + Tag), **seltene Ware gegen Überschuss**:
+  je zwei der Art „3 Überschuss -> 1 seltene Ware" und „5 Überschuss -> 1 seltene Ware" (Überschuss aus
+  Holz, Stein, Faser, Beeren/Muscheln/Honig/Wachs/Kräuter; selten: Salz, Pfeil, Eisenerz, Samen, Harz,
+  Kristall). Jedes Angebot einmal, wird beim neuen Tag neu gelost.
+- Braucht T324 (Dialogfeld und Tausch-Mechanik) — nicht vorher bauen.
+- **Abnahme** `tools/trader_check.gd`: 2 Seeds: Boot erscheint nur an Tagen mit Tag % 3 == 1 im Zeitfenster,
+  an der Küste (Abstand 6–20 m vom Wasser); Zeilen woertlich; 4 Angebote je Tag, morgen andere (mindestens
+  eines verschieden), Mengen exakt; ein- und ausgeblendet im rechten Zeitfenster; Gegenprobe b3019 rot;
+  `test.sh` grün; Bildzeit ±2 %.
+
+## T485 — Briefmöwe (21.12.2026, Koop)
+
+- Neues **Baumodul `mailbox`** (Rezept: 2 Holz + 1 Faser): ein Briefkasten, im Heimbereich platzierbar.
+  **E** öffnet ein einzeiliges Eingabefeld (höchstens 60 Zeichen, keine Umlaute nötig).
+- Absenden (Enter): Wenn mindestens ein Mitspieler im Hub spielt, fliegt eine **Möwe** (kleine Figur,
+  weiß, von beiden Spielern gesehen) von deinem Kasten zum Kasten des Nächsten (Reihenfolge der Spieler-ID)
+  und dieser bekommt die Zeile: „Möwe von <Name>: <Text>" — und kann mit E am eigenen Kasten antworten.
+  Ohne Mitspieler: Zeile „Kein Mitspieler in Sicht." und kein Brief. Höchstens ein Brief je 60 s je Spieler.
+- Der Text reist als neue Hub-Nachricht `mail` (Text + Absender-Name), höchstens 60 Zeichen; Hub schickt
+  sie nur an den genannten Empfänger (kein Broadcast).
+- **Abnahme** `tools/seagull_check.gd` (am echten Hub, 2 Spieler) + `procworld-server/tools/mail_test.py`:
+  Brief kommt an (< 5 s), Text woertlich; Absender ohne Mitspieler -> „Kein Mitspieler in Sicht.";
+  nach 2 Briefen innerhalb 60 s wird der dritte abgelehnt; nochmal ohne Hub-Prozess: Möwe fliegt nur
+  hin, wenn einer da ist; Gegenprobe b3019 rot; `test.sh` grün; Bildzeit ±2 %.
+
+## T486 — Packesel (21.12.2026, nützlich)
+
+- Auf der Heimatinsel steht ein **Esel** (Figur wie der Hund, grau, lange Ohren). **E in 2 m**: öffnet
+  seinen **Beutel** — acht Fächer, in die je eine Warenart bis zur Hälfte der normalen Spielerkapazität
+  passt (Zahl und Kapazität aus `scripts/inventory.gd`). Der Inhalt bleibt über das Speichern erhalten
+  und ist nur am Esel zugänglich. Nebendran „1: Folge mir / Bleib" (wie beim Hund).
+- **Folgt** er, läuft er auf 4 m hinterher, aber **nicht** ins Wasser und nicht über Hänge über 30°;
+  ein Ruf (Entfernung > 40 m) setzt ihn an seinen Platz zurück.
+- **Abnahme** `tools/donkey_check.gd`: Beutel nimmt genau 8 Arten an, je bis zur Hälfte der Kapazität,
+  neunte Art abgelehnt; Speichern und Laden erhält den Inhalt; Folgen 3–5 m, stoppt am Wasser;
+  Gegenprobe b3019 rot; `test.sh` grün; Bildzeit ±2 %.
+
+## T487 — Steinmännchen als Wegmarke (21.12.2026)
+
+- Neues **Baumodul `cairn`** (Rezept: 3 Stein): drei übereinander gelegte Steine, 0,8 m hoch; auch auf
+  lockerem Boden platzierbar (nicht nur im Raster), im Hub wie ein Modul sichtbar. Bis zu 20 je Spieler;
+  ist die Grenze erreicht, kommt die Zeile „Mehr Steinmännchen gehen nicht — setz die ältesten zurück."
+  (E auf ein Männchen nimmt es weg.)
+- Auf der **Karte und der Minikarte** erscheint es als kleines graues Dreieck-Symbol (nur eigene;
+  Mitspieler sehen ihre eigenen), die Wege ergänzt es neben T367 (die bleiben).
+- **Abnahme** `tools/cairn_check.gd`: Platzieren, Abbauen, Zählung genau 20, 21. abgelehnt; Symbol auf
+  Karte nach erstem Zeichnen vorhanden (Pixelprüfung), nach Abbau weg; Gegenprobe b3019 rot;
+  Hub: `modules.json` (66 -> 67 Module), `modules_check.sh` OK; `test.sh` grün; Bildzeit ±2 %.
+
+## T488 — Hängematte (21.12.2026)
+
+- Neues **Baumodul `hammock`** (Rezept: 4 Faser + 2 Holz): Hängematte zwischen zwei Pfosten (1,8 m),
+  im Freien platzierbar. **E** legt sich hinein: Bild neigt sich, 20 s vergehen in Spielzeit (wie beim
+  Nickerchen), danach **1/4 Herz** (wenn nicht ohnehin voll) und **volle Ausdauer**; kein Sprung der
+  Uhrzeit auf 06:00 (das bleibt dem Nachtlager T368 vorbehalten). Höchstens **einmal je Spieltag**,
+  danach nur noch „Zu frisch — erst wieder morgen." Mit E aufrichten.
+- Im Regen: kein Nickerchen („Im Regen — lieber ein Dach.").
+- **Abnahme** `tools/hammock_check.gd`: Ein-/Aussteigen (Bewegung gesperrt, Kamera geneigt); Uhrzeit
+  läuft um genau 20 s weiter, danach +1/4 Herz (gekappt) und volle Ausdauer; zweiter Versuch am selben
+  Tag abgelehnt; im Regen abgelehnt; T368-Schlaf am Feuer unverändert (`sleep_check.sh` grün);
+  Gegenprobe b3019 rot; Hub: `modules.json` (66 -> 68 Module), `modules_check.sh` OK; `test.sh` grün;
+  Bildzeit ±2 %.
+
+## T489 — Sternschnuppen mit Wunsch (21.12.2026, winzig)
+
+- Des Nachts (ab 20 Uhr bis 5 Uhr, nur bei klarem Himmel: kein Regen, kein Nebel; nicht unter Dach —
+  `creatures.player_roofed`/Dach-Hülle zählt) erscheint **alle 40–90 s** (zufällig, Seed aus der Weltzeit)
+  eine **Sternschnuppe**: kurze helle Linie über den Himmel (0,8 s, 1,2 s Sichtbarkeit), sichtbar für
+  alle Spieler (lokal berechnet, kein Hub nötig). Schaut der Spieler in dem Moment hin (Blickrichtung
+  innerhalb 25° und Blick nach oben), erscheint **einmal je Nacht** die Zeile: „Sternschnuppe — wünsch
+  dir was." Keine weitere Wirkung: keine Zeit, keine Werte, nur das Bild.
+- **Abnahme** `tools/meteor_check.gd` (Bildprobe, nachts): in zwei Nächten mindestens 3 Sternschnuppen,
+  je 1,2 s ±0,2 s sichtbar, keine am Tag, keine im Regen; Zeile genau 1x je Nacht und nur beim Hinsehen;
+  Gegenprobe b3019 rot; `test.sh` grün; Bildzeit ±2 %.

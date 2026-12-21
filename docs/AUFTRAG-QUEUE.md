@@ -20,9 +20,21 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 ## Offen (in dieser Reihenfolge)
 
 
+
+
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1 | T324 | Ein Bewohner je Insel | nur vorgemerkt |
+| 1 | T324 | **Bewohner je Insel mit Dialog und Tauschhandel** (4 Leute, 12 Angebote, Karte-Tipps) | Vorschlag 1, Dennis 21.12. |
+| 2 | T480 | **Katze am Lagerfeuer** (streift auf der Heimatinsel, sitzt abends am Feuer, schnurrt) | Vorschlag 9, nett |
+| 3 | T481 | **Flöte am Lagerfeuer** (8 Töne auf 1–8; Ponys kommen näher) | Vorschlag 10, nett |
+| 4 | T482 | **Wetterfahne auf dem Dach** (zeigt sichtbar die Windrichtung) | Vorschlag 6, nützlich |
+| 5 | T483 | **Hütehund** (folgt, treibt Ponys, warnt vor Raubtieren) | Vorschlag 3, nützlich |
+| 6 | T484 | **Wanderhändler mit Boot** (jeden 3. Spieltag, seltene Ware) - braucht T324 | Vorschlag 2, nützlich |
+| 7 | T485 | **Briefmöwe** (Nachricht an Mitspieler, Hub `mail`) | Vorschlag 4, Koop |
+| 8 | T486 | **Packesel** (Beutel mit 8 Fächern, folgt) | Vorschlag 5, nützlich |
+| 9 | T487 | **Steinmännchen als Wegmarke** (Modul `cairn`, Symbol auf Karte) | Vorschlag 7 |
+| 10 | T488 | **Hängematte** (Nickerchen 20 s: 1/4 Herz, volle Ausdauer) | Vorschlag 8 |
+| 11 | T489 | **Sternschnuppen mit Wunsch** (nachts, 1x je Nacht eine Zeile) | Vorschlag 11, winzig |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
