@@ -24,6 +24,8 @@ var map_marks := MapMarks.new()   ## T367
 var mark_dialog: MarkDialog
 var _mark_at := Vector3.ZERO
 var herbs: Herbs   ## T321
+var dog: Dog   ## T483
+var _dog_saved := {}   ## T483: Stand aus dem Spielstand bzw. vor dem Verlassen der Heimat
 var _herbs_taken := {}   ## T321: geerntete Kraeuter (Schluessel -> Spieltag), alle Segmente
 var player: PlayerController
 var env: Environment
@@ -313,6 +315,7 @@ func _spawn_player() -> void:
 	_make_herbs()   # T321
 	_make_isle_goods()   # T320
 	_make_ponies()
+	_make_dog()   # T483
 	bow = Bow.new()   # T152: Bogen (Spannen, Flug, Treffer, liegende Pfeile)
 	add_child(bow)
 	bow.set_seed(config.world_seed)
@@ -418,6 +421,9 @@ func _spawn_player() -> void:
 			wildgrain.restore(pending_save.get("wildkorn", {}) as Dictionary)   # T407
 		if herbs != null:
 			herbs.restore(pending_save.get("kraeuter", {}) as Dictionary)   # T321
+		if dog != null:
+			_dog_saved = pending_save.get("hund", {}) as Dictionary   # T483
+			dog.rebuild(terrain, dog.present, _dog_saved)
 		if isle_goods != null:
 			isle_goods.restore(pending_save.get("inselgut", {}) as Dictionary)   # T320
 		if waystone != null:
@@ -483,6 +489,37 @@ func _make_wildgrain() -> void:
 	wildgrain.harvested.connect(_on_wild_harvest)
 	if player != null:
 		wildgrain.update(player.global_position, true)
+
+## T483: Huetehund (ein Knoten fuer die Sitzung, sichtbar nur im Heimatsegment).
+func _make_dog() -> void:
+	if dog == null:
+		dog = Dog.new()
+		dog.name = "Dog"
+		dog.notice.connect(_toast)
+		dog.barked.connect(_bark)
+		add_child(dog)
+	elif dog.present:
+		_dog_saved = dog.state()
+	dog.player = player
+	dog.builder = builder
+	dog.weather = weather
+	dog.vegetation = vegetation
+	dog.creatures = creatures
+	dog.rebuild(terrain, segments == null or segments.cur == Vector2i.ZERO, _dog_saved)
+	ponies.herder = dog
+	if builder != null and not builder.slept.is_connected(_dog_sleep):
+		builder.slept.connect(_dog_sleep)
+
+func _dog_sleep(_uid: int) -> void:
+	dog.on_sleep.call_deferred()   # erst nach dem Zeitsprung der Welt
+
+func _bark(pos: Vector3) -> void:
+	var a := AudioStreamPlayer3D.new()
+	a.stream = Sfx.to_stream(Sfx.bark())
+	a.finished.connect(a.queue_free)
+	add_child(a)
+	a.global_position = pos
+	a.play()
 
 func _make_herbs() -> void:
 	herbs = Herbs.new()   # T321: Kraeuter in den Blumenflaechen
@@ -832,6 +869,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	_make_isle_goods()   # T320
 	_lap("wildtiere")
 	_make_ponies()
+	_make_dog()   # T483
 	_lap("ponys")
 	_wire_fauna()
 	# Uebrige Verweise
@@ -1363,6 +1401,7 @@ func _setup_summit() -> void:
 		interact.add_provider(f)
 	interact.add_provider(func(): return wildgrain.offers() if wildgrain != null else [])   # T407
 	interact.add_provider(func(): return herbs.offers() if herbs != null else [])   # T321
+	interact.add_provider(func(): return dog.offers() if dog != null else [])   # T483
 	interact.add_provider(func(): return isle_goods.offers() if isle_goods != null else [])   # T320
 	interact.add_provider(func(): return ore.offers() if ore != null else [])   # T418 Teil B
 	interact.add_provider(func(): return landmarks.offers() if landmarks != null else [])   # T323
@@ -1844,6 +1883,7 @@ func save_dict() -> Dictionary:
 	d["objekte"] = objects.to_save_kinds([&"place", &"creature"])   # T421/T433: Orte und verletzte/tote Kreaturen (Register); der alte Schluessel "orte" entfaellt
 	d["wildkorn"] = wildgrain.state() if wildgrain != null else {}   # T407
 	d["kraeuter"] = herbs.state() if herbs != null else {}   # T321
+	d["hund"] = dog.state() if dog != null and dog.present else _dog_saved   # T483
 	d["inselgut"] = isle_goods.state() if isle_goods != null else {}   # T320
 	if knowledge != null:
 		d["wissen"] = knowledge.to_list()   # T382

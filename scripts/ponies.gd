@@ -70,6 +70,9 @@ var builder: Builder
 var ruins: Ruins
 var player: Node3D
 var hub_mode := false
+var herder: Node3D   ## T483: Huetehund; Ponys in HERD_R gehen ohne Panik von ihm weg
+const HERD_R := 12.0
+const HERD_PACE := 1.4
 var list: Array[Dictionary] = []     ## je Pony: {home: Vector3, pos, yaw, state, trust, feeds, rider, t, cd, rng, color, head, grazing}
 var herds: Array[Dictionary] = []    ## {home: Vector3, first, count}
 var _body: MultiMeshInstance3D
@@ -283,6 +286,8 @@ func _step(p: Dictionary, dt: float, to_pl: Vector2, dist: float) -> void:
 		if dist < SHY_R:
 			_walk(p, atan2(-to_pl.y, -to_pl.x), FLEE_PACE * 0.6 * dt)
 		return
+	if herder != null and herder.visible and _herded(p, dt):
+		return
 	if not tame and float(p["trust"]) < FLEE_TRUST and dist < FLEE_R and _pspeed > FLEE_SPEED:
 		p["state"] = &"flee"
 		p["head"] = 1.0
@@ -310,6 +315,26 @@ func _step(p: Dictionary, dt: float, to_pl: Vector2, dist: float) -> void:
 			p["yaw"] += 1.9
 	else:
 		p["head"] = move_toward(float(p["head"]), 1.0, dt * 2.0)   # grasen: Kopf unten
+
+## T483: Abstand zum Hund vergroessern (gerade weg, am Heimradius oder Hindernis schraeg). Zutraulichkeit bleibt.
+func _herded(p: Dictionary, dt: float) -> bool:
+	var pos: Vector3 = p["pos"]
+	var away := Vector2(pos.x - herder.position.x, pos.z - herder.position.z)
+	var d := away.length()
+	if d >= HERD_R:
+		return false
+	p["state"] = &"wander"
+	p["t"] = 2.0
+	p["head"] = move_toward(float(p["head"]), 0.0, dt * 2.0)
+	var step := HERD_PACE * dt
+	for a: float in [0.0, 0.7, -0.7, 1.4, -1.4]:
+		var ang := away.angle() + a
+		var q := _try_step(p, Vector2(pos.x, pos.z) + Vector2.from_angle(ang) * step)
+		if q.x != INF and q.distance_to(Vector2(herder.position.x, herder.position.z)) > d + step * 0.1:
+			p["pos"] = Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
+			p["yaw"] = ang
+			break
+	return true
 
 # ---------------------------------------------------------------- T355: anstupsen
 
