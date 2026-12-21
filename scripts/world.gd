@@ -17,6 +17,9 @@ var _wild_taken := {}   ## T407: geerntetes Wildkorn (Schluessel -> Spieltag), a
 var lakes_node: Node3D
 var island_quests := IslandQuests.new()   ## T322
 var landmarks: Landmarks   ## T323
+var camp: NightCamp   ## T368
+var sleep_ahead := 0.0   ## T368: Spielstunden, die dieser Spieler der Hub-Uhr voraus ist
+var _server_hours := -1.0
 var map_marks := MapMarks.new()   ## T367
 var mark_dialog: MarkDialog
 var _mark_at := Vector3.ZERO
@@ -1363,6 +1366,7 @@ func _setup_summit() -> void:
 	interact.add_provider(func(): return isle_goods.offers() if isle_goods != null else [])   # T320
 	interact.add_provider(func(): return ore.offers() if ore != null else [])   # T418 Teil B
 	interact.add_provider(func(): return landmarks.offers() if landmarks != null else [])   # T323
+	interact.add_provider(func(): return camp.offers() if camp != null else [])   # T368
 	interact.add_provider(func(): return livestock.offers() if livestock != null else [])   # T419
 	interact.add_info(_tool_hint)   # T444
 	interact.add_info(water_skin.sea_hint)   # T370: am Meer sagen, warum es hier kein Wasser gibt
@@ -1511,6 +1515,10 @@ func _build_hud() -> void:
 	landmarks.world = self
 	add_child(landmarks)
 	landmarks.notice.connect(_toast)
+	camp = NightCamp.new()   # T368
+	camp.world = self
+	add_child(camp)
+	camp.notice.connect(_toast)
 	boats.beacons = landmarks.beacons
 	if hub != null:
 		landmarks.hub_lights = _hub_welcome.get("lights", [])
@@ -2816,10 +2824,25 @@ func _on_seg_switched(_from: Vector2i, _to: Vector2i) -> void:
 func _sync_time(t: Dictionary, force := false) -> void:
 	if time_of_day == null:
 		return
-	var target := float(t["day"]) * 24.0 + float(t["hour"])
+	var server := float(t["day"]) * 24.0 + float(t["hour"])
+	# T368: neu beigetreten oder die Weltzeit wurde verstellt (Sprung > 1 h): der eigene Vorsprung verfaellt
+	if force or (_server_hours >= 0.0 and absf(server - _server_hours) > 1.0):
+		sleep_ahead = 0.0
+	_server_hours = server
+	var target := server + sleep_ahead
 	if force or absf(target - time_of_day.total_hours()) > 0.01:
-		time_of_day.day = int(t["day"])
-		time_of_day.hour = float(t["hour"])
+		time_of_day.day = int(floor(target / 24.0))
+		time_of_day.hour = fposmod(target, 24.0)
+
+## T368: fuer diesen Spieler auf den naechsten Morgen (06:00). Am Hub laeuft die Weltzeit weiter; der Vorsprung bleibt bis zum naechsten Beitritt.
+func skip_to_morning() -> void:
+	var before := time_of_day.total_hours()
+	var m := Builder.morning_after(time_of_day.day, time_of_day.hour)
+	time_of_day.day = m["day"]
+	time_of_day.hour = m["hour"]
+	if hub != null:
+		sleep_ahead += time_of_day.total_hours() - before
+	_fade_t = 2.0
 
 ## T476: Zeit je Hub-Nachricht messen (Hauptthread); die Arbeit selbst steht in _on_hub_message_inner.
 func _on_hub_message(d: Dictionary) -> void:

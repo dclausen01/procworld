@@ -31,6 +31,7 @@ const BITE_S := 40.0       ## T410: war 20 s
 const FLASH_S := 120.0     ## T410: Abstand der Flashes in "beissend"
 const EVERY_S := 0.25      ## so oft wird neu gemessen (Dach und Feuer gehen alle Bauteile durch)
 const NOTE_S := 60.0
+const SOAK_S := 120.0      ## T368: so lange bleibt nass, wer im Regen geschlafen hat
 
 var player: Node          ## PlayerController
 var vitals: Vitals
@@ -46,6 +47,7 @@ var shown := false        ## Temperatur im HUD zeigen?
 var _wait := 0.0
 var _bite := 0.0
 var _note := 0.0
+var soaked := 0.0         ## Rest (s) der Naesse nach dem Schlaf im Regen
 var _flash := 0.0         ## Rest bis zum naechsten Flash (zaehlt nur in "beissend" herunter, bleibt beim Verlassen stehen)
 
 func _init() -> void:
@@ -66,7 +68,7 @@ func falling() -> bool:
 func measure() -> float:
 	var at: Vector3 = player.position
 	var air := Seasons.temperature(weather.season_day, maxf(0.0, at.y)) + float(IslandClimate.params(weather.island_type)["temp"])
-	var wet: bool = falling() or bool(player.in_water)
+	var wet: bool = falling() or bool(player.in_water) or soaked > 0.0
 	var t := air - WIND_K * clampf(weather.wind, 0.0, 1.0) - (WET_K if wet else 0.0)
 	if tod != null and tod.daylight() > 0.5 and weather.cloud < 0.7 and not falling():
 		t += SUN_K
@@ -97,7 +99,7 @@ func update() -> void:
 	felt = measure()
 	var was := stage
 	stage = stage_of(felt)
-	shown = felt < SHOW_BELOW or falling() or bool(player.in_water)
+	shown = felt < SHOW_BELOW or falling() or bool(player.in_water) or soaked > 0.0
 	var cold := stage >= COLD
 	player.cold_x = SPRINT_X if cold else 1.0
 	if player.stamina != null:
@@ -108,7 +110,12 @@ func update() -> void:
 		_note = NOTE_S
 		bite_started.emit()
 
+func soak() -> void:
+	soaked = SOAK_S
+	update()
+
 func advance(dt: float) -> void:
+	soaked = maxf(soaked - dt, 0.0)
 	_note = maxf(_note - dt, 0.0)
 	_wait -= dt
 	if stage == BITING:

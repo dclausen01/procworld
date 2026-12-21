@@ -168,7 +168,7 @@ func offers() -> Array:
 	var p := deck_at(world.player.position)
 	if p.is_empty():
 		return []
-	return [{"id": "lookout", "text": "E - Ausschau halten", "key": &"e", "force": true, "priority": 2, "target": "lookout", "action": look_out.bind(p["pos"])}]
+	return [{"id": "lookout", "text": "Ausschau halten", "key": &"e", "force": true, "priority": 2, "target": "lookout", "action": look_out.bind(p["pos"])}]
 
 func look_out(at: Vector3) -> void:
 	var fresh: int = world.explore_map.reveal(at.x, at.z, REVEAL_M)
