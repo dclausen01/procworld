@@ -26550,3 +26550,5 @@ die **sichtbare** Variante am Haus, die jeder sehen kann.
 - **Abnahme** `tools/meteor_check.gd` (Bildprobe, nachts): in zwei Nächten mindestens 3 Sternschnuppen,
   je 1,2 s ±0,2 s sichtbar, keine am Tag, keine im Regen; Zeile genau 1x je Nacht und nur beim Hinsehen;
   Gegenprobe b3019 rot; `test.sh` grün; Bildzeit ±2 %.
+
+**Abgenommen 21.12.2026 (T324, T480, T481, T482, T483 + PR #28):** `villager_check.sh` VILLAGER OK (4 Bewohner deterministisch, 12 Angebote, 21 Inselnamen, Spielstand); `cat_check.sh` CAT OK; `flute_check.sh` FLUTE OK; `vane_check.sh` VANE OK (Pfeil = Drachen-Abdrift, 1,1 us je Fahne); `dog_check.sh` DOG OK (0 Fehler; 27 Zeilen unter Vulkan nur ueber 50 min, mit `--rendering-driver opengl3` in ~15 min, gleiche Pruefungen); `modules_check.sh` OK (66 Module), `raycast_perf_check` RAYCAST-PERF OK, `minimap_slice_check` MINIMAP-SLICE OK, `net_stats_check` NET-STATS OK (allein); `test.sh` TESTS OK. Server t482-wetterfahne (modules.json 66) gemergt und deployed. Release b3020 / 0.1.100.
