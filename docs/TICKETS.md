@@ -26878,3 +26878,48 @@ W, oben auf 8,8 m). **Ursache (bestaetigt): Hoehenversatz am Hang**.
     vorhanden) gruen; `test.sh` gruen; Bildzeit ±2 %; **Gegenprobe Stand b3021 rot** (am Hang kein
     Einstieg: in 3 s kein Hoehengewinn).
 - Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
+
+## T503 — Mac-Updater: das Ersetzungs-Terminal schliesst sich nach dem Neustart (21.12.2026, Wunsch Dennis)
+
+Dennis (21.12.2026): „Kannst Du beim Autoupdater (der uebrigens auf dem Mac super funktioniert) noch mal
+schauen, dass das Terminal, das fuer die Ersetzung der .app zustaendig ist, sich nach dem Neustart der
+App selbst schliesst oder mindestens schliessbar ist?"
+
+- **Stand:** `tools/mac/ProcWorld-Update.command` (T430, steckt im Mac-Paket, von der App per
+  `OS.shell_open` gestartet -> laeuft in **Terminal.app**). Am Ende startet es die neue App mit
+  `nohup "$BIN" >/dev/null 2>&1 &` (Z. 95) und beendet sich mit `exit 0`. Das Fenster bleibt, weil die
+  neue App **am selben Terminal (stdin) haengt** und/oder Terminal.app die Einstellung „Fenster schliessen,
+  wenn die Shell sauber endet" nicht gesetzt hat.
+- **Soll:**
+  1. Neue App **komplett vom Terminal loesen**: `nohup "$BIN" </dev/null >/dev/null 2>&1 &` und `disown`
+     (kein offener stdin, keine Prozessgruppe der Shell), damit ein Fensterschliessen die App nie beendet —
+     und Terminal die Sitzung als beendet ansieht.
+  2. **Fenster selbst schliessen**, ohne auf eine Terminal-Einstellung zu hoffen: am Ende (nur im
+     Erfolgs- UND im Abbruchpfad, ausser bei `Absturz -> alte App zurueck`, da auch) einen abgekoppelten
+     Helfer starten, der ~1,5 s nach dem Skriptende **nur das Fenster schliesst, in dem dieses Skript
+     lief** (Titel/Namensfilter `ProcWorld-Update`, z. B. `osascript -e 'tell application "Terminal" to
+     close (every window whose name contains "ProcWorld-Update")'`; Fehler, fehlendes Recht oder ein
+     anderer Terminal-Aufbau werden still ignoriert). Kein fremdes Fenster schliessen; falls AppleScript
+     die Zustimmung des Nutzers braucht: nur einmal, nicht blockierend (Helfer laeuft im Hintergrund,
+     das Skript wartet nicht).
+  3. **Schliessbar bleibt schliessbar:** solange das Skript laeuft, darf ein Schliessen des Fensters
+     nichts kaputt machen: die neue App ist nach Punkt 1 vom Terminal unabhaengig; bricht der Nutzer das
+     Fenster waehrend des Austauschs ab, greift beim naechsten Start die bestehende Wiederherstellung
+     (`$APP.pending`) — Zeile im Log beim Start wie bisher. Nach dem Ende sagt eine klare letzte Zeile
+     „Fertig: die neue Version laeuft. Dieses Fenster schliesst sich." (im Log wie bisher).
+  4. Windows/Linux-Updater bleiben unveraendert.
+- **Abnahme** `tools/updater_mac_check.py` erweitern (laeuft auf Linux mit Attrappen-App, Stub-Terminal/
+  `osascript` im PATH, Temp-Ordnern):
+  - Neustart-Fall: die gestartete neue App hat **kein Terminal** (`tty` = `?`/leer) und **stdin = /dev/null**;
+    der Aufruf von `osascript` (Stub) enthaelt `close` und den Fensterfilter `ProcWorld-Update` und
+    laeuft **nach** der Started-Zeile (Zeitstempel/Reihenfolge im Stub-Log), ohne dass das Skript darauf
+    wartet (Skript endet in < 2 s nach „Fertig"); fehlt `osascript` oder schlaegt er fehl (Stub Exit 1):
+    Skript endet trotzdem mit 0 und derselben Fertig-Zeile;
+  - Abbruchfall (falsche Pruefsumme): auch hier versucht der Helfer das Fenster zu schliessen;
+  - Absturzfall (neue App beendet sich mit Code != 0): alte App zurueck, Fenster-Schliessversuch, Exit 1;
+  - bisherige Faelle von `updater_mac_check` (T430/T462: Ersatz, Quarantaene, Wiederherstellung,
+    Translocation, Fortschritt/Pause) alle unveraendert gruen; `test.sh` gruen; **Gegenprobe b3021 rot**
+    (App haengt an tty/stdin, kein Schliessversuch).
+  - Sichtprobe auf dem Mac durch Dennis (wir koennen den echten Terminal-Effekt hier nicht sehen):
+    Update fahren, App startet neu, Terminalfenster weg (oder mindestens normal schliessbar).
+- Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
