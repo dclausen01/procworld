@@ -76,6 +76,23 @@ static func bow_wave(seed_v: int = 1) -> PackedFloat32Array:
 			out[i] = y2 * g
 	return _normalize(out, 0.55)
 
+## T483: Hundegebell - zweimal kurz "wuff" (fallender Ton mit Rauschanteil).
+static func bark() -> PackedFloat32Array:
+	var n := int(RATE * 0.5)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var r := _rng("bark", 0)
+	var y := 0.0
+	var a := _alpha(900.0)
+	for start: float in [0.0, 0.24]:
+		var ph := 0.0
+		for i in int(RATE * 0.16):
+			var t := float(i) / RATE
+			ph += TAU * (420.0 - 1400.0 * t) / RATE
+			y += a * (r.randf() * 2.0 - 1.0 - y)
+			out[int(start * RATE) + i] = (sin(ph) + 0.4 * sin(2.0 * ph) + 1.2 * y) * minf(t / 0.008, 1.0) * exp(-t / 0.05)
+	return _normalize(out, 0.6)
+
 ## Ein Schritt. Untergrund bestimmt Klangfarbe und Laenge, Variante die Feinheiten.
 static func step(surface: StringName, variant: int) -> PackedFloat32Array:
 	var r := _rng("step_" + str(surface), variant)
