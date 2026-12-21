@@ -26849,7 +26849,8 @@ Felswand, Gang liegt unter dem Gelaende, nur Fackellicht). Ein selbst gegrabener
 
 Dennis (21.12.2026): „Der Aussichtsturm ist aktuell nicht besteigbar ... Es passiert gar nichts, wenn ich
 Springe, falle ich gleich weiter, bei W passiert nichts. Ich stehe vor dem Turm. Der Turm steht auf
-einer Mischwald-Insel." Build 3020; `landmark_check turm` ist auf ebenem Testgrund gruen (Turm gebaut,
+einer Mischwald-Insel." Build 3020; Nachtrag Dennis 21.12. 23:14: „Du hast recht, von der anderen Seite geht es!"
+(am Hang auf der Bergauf-Seite kletterbar, auf der Bergab-Seite nicht — Verdacht bestaetigt). Bisher: `landmark_check turm` ist auf ebenem Testgrund gruen (Turm gebaut,
 W, oben auf 8,8 m). Wahrscheinlichste Ursache: **Hoehenversatz am Hang**.
 
 - **Ursache (zu pruefen):** `builder.ladder_at` (Z. 1841 ff.) verwirft eine Leiter, wenn
