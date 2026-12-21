@@ -28,6 +28,8 @@ var villagers: Villagers   ## T324
 var cat: Cat   ## T480
 var dog: Dog   ## T483
 var _dog_saved := {}   ## T483: Stand aus dem Spielstand bzw. vor dem Verlassen der Heimat
+var donkey: Donkey   ## T486
+var _donkey_saved := {}   ## T486: Stand aus dem Spielstand bzw. vor dem Verlassen der Heimat
 var _herbs_taken := {}   ## T321: geerntete Kraeuter (Schluessel -> Spieltag), alle Segmente
 var player: PlayerController
 var env: Environment
@@ -326,6 +328,7 @@ func _spawn_player() -> void:
 	_make_cat()   # T480
 	_make_ponies()
 	_make_dog()   # T483
+	_make_donkey()   # T486
 	bow = Bow.new()   # T152: Bogen (Spannen, Flug, Treffer, liegende Pfeile)
 	add_child(bow)
 	bow.set_seed(config.world_seed)
@@ -436,6 +439,9 @@ func _spawn_player() -> void:
 		if dog != null:
 			_dog_saved = pending_save.get("hund", {}) as Dictionary   # T483
 			dog.rebuild(terrain, dog.present, _dog_saved)
+		if donkey != null:
+			_donkey_saved = pending_save.get("esel", {}) as Dictionary   # T486
+			donkey.rebuild(terrain, donkey.present, _donkey_saved)
 		if isle_goods != null:
 			isle_goods.restore(pending_save.get("inselgut", {}) as Dictionary)   # T320
 		if waystone != null:
@@ -558,6 +564,21 @@ func _bark(pos: Vector3) -> void:
 	add_child(a)
 	a.global_position = pos
 	a.play()
+
+## T486: Packesel (ein Knoten fuer die Sitzung, sichtbar nur im Heimatsegment).
+func _make_donkey() -> void:
+	if donkey == null:
+		donkey = Donkey.new()
+		donkey.name = "Donkey"
+		donkey.notice.connect(_toast)
+		add_child(donkey)
+	elif donkey.present:
+		_donkey_saved = donkey.state()
+	donkey.player = player
+	donkey.builder = builder
+	donkey.vegetation = vegetation
+	donkey.inventory = inventory
+	donkey.rebuild(terrain, segments == null or segments.cur == Vector2i.ZERO, _donkey_saved)
 
 func _make_herbs() -> void:
 	herbs = Herbs.new()   # T321: Kraeuter in den Blumenflaechen
@@ -910,6 +931,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	_lap("wildtiere")
 	_make_ponies()
 	_make_dog()   # T483
+	_make_donkey()   # T486
 	_lap("ponys")
 	_wire_fauna()
 	# Uebrige Verweise
@@ -1444,6 +1466,7 @@ func _setup_summit() -> void:
 	interact.add_provider(func(): return villagers.offers() if villagers != null else [])   # T324
 	interact.add_provider(func(): return cat.offers() if cat != null else [])   # T480
 	interact.add_provider(func(): return dog.offers() if dog != null else [])   # T483
+	interact.add_provider(func(): return donkey.offers() if donkey != null else [])   # T486
 	interact.add_provider(func(): return isle_goods.offers() if isle_goods != null else [])   # T320
 	interact.add_provider(func(): return ore.offers() if ore != null else [])   # T418 Teil B
 	interact.add_provider(func(): return landmarks.offers() if landmarks != null else [])   # T323
@@ -1929,6 +1952,7 @@ func save_dict() -> Dictionary:
 	d["kraeuter"] = herbs.state() if herbs != null else {}   # T321
 	d["bewohner"] = villagers.to_dict() if villagers != null else {}   # T324
 	d["hund"] = dog.state() if dog != null and dog.present else _dog_saved   # T483
+	d["esel"] = donkey.state() if donkey != null and donkey.present else _donkey_saved   # T486
 	d["inselgut"] = isle_goods.state() if isle_goods != null else {}   # T320
 	if knowledge != null:
 		d["wissen"] = knowledge.to_list()   # T382
@@ -2038,7 +2062,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			take_photo()
 
 ## T473: Fenster, die den Bildschirm fuellen (dazu das Rezept-/Baumenue mit Handwerk und Lagerfeuer und die Karte).
-const OVERLAY_MODALS: Array[StringName] = [&"pause", &"waystone_menu", &"wissen", &"body_window", &"cheat_sheet", &"trade", &"debug"]
+const OVERLAY_MODALS: Array[StringName] = [&"pause", &"waystone_menu", &"wissen", &"body_window", &"cheat_sheet", &"trade", &"debug", &"donkey"]
 
 func overlay_open() -> bool:
 	return (ui != null and ui.panel_open) or (map_view != null and map_view.is_open) or OVERLAY_MODALS.any(func(id): return Modals.is_open(id))
