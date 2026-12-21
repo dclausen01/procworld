@@ -26536,7 +26536,7 @@ die **sichtbare** Variante am Haus, die jeder sehen kann.
 - **Abnahme** `tools/hammock_check.gd`: Ein-/Aussteigen (Bewegung gesperrt, Kamera geneigt); Uhrzeit
   läuft um genau 20 s weiter, danach +1/4 Herz (gekappt) und volle Ausdauer; zweiter Versuch am selben
   Tag abgelehnt; im Regen abgelehnt; T368-Schlaf am Feuer unverändert (`sleep_check.sh` grün);
-  Gegenprobe b3019 rot; Hub: `modules.json` (66 -> 68 Module), `modules_check.sh` OK; `test.sh` grün;
+  Gegenprobe b3019 rot; Hub: `modules.json` (67 -> 68 Module), `modules_check.sh` OK; `test.sh` grün;
   Bildzeit ±2 %.
 
 ## T489 — Sternschnuppen mit Wunsch (21.12.2026, winzig)
