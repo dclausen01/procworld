@@ -25,6 +25,7 @@ var mark_dialog: MarkDialog
 var _mark_at := Vector3.ZERO
 var herbs: Herbs   ## T321
 var villagers: Villagers   ## T324
+var cat: Cat   ## T480
 var _herbs_taken := {}   ## T321: geerntete Kraeuter (Schluessel -> Spieltag), alle Segmente
 var player: PlayerController
 var env: Environment
@@ -314,6 +315,7 @@ func _spawn_player() -> void:
 	_make_herbs()   # T321
 	_make_isle_goods()   # T320
 	_make_villagers()   # T324
+	_make_cat()   # T480
 	_make_ponies()
 	bow = Bow.new()   # T152: Bogen (Spannen, Flug, Treffer, liegende Pfeile)
 	add_child(bow)
@@ -502,6 +504,18 @@ func _make_villagers() -> void:
 	villagers.segments = segments
 	villagers.herbs = herbs
 	villagers.rebuild(terrain)
+## T480: Katze (ein Knoten fuer die Sitzung, sichtbar nur im Heimatsegment). Bauer und Wetter entstehen spaeter: _process holt sie nach.
+func _make_cat() -> void:
+	if cat == null:
+		cat = Cat.new()
+		cat.name = "Cat"
+		cat.notice.connect(_toast)
+		add_child(cat)
+	cat.player = player
+	cat.tod = time_of_day
+	cat.builder = builder
+	cat.weather = weather
+	cat.rebuild(terrain, config.world_seed, segments == null or segments.cur == Vector2i.ZERO)
 
 func _make_herbs() -> void:
 	herbs = Herbs.new()   # T321: Kraeuter in den Blumenflaechen
@@ -850,6 +864,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 	_make_herbs()   # T321
 	_make_isle_goods()   # T320
 	_make_villagers()   # T324
+	_make_cat()   # T480
 	_lap("wildtiere")
 	_make_ponies()
 	_lap("ponys")
@@ -1384,6 +1399,7 @@ func _setup_summit() -> void:
 	interact.add_provider(func(): return wildgrain.offers() if wildgrain != null else [])   # T407
 	interact.add_provider(func(): return herbs.offers() if herbs != null else [])   # T321
 	interact.add_provider(func(): return villagers.offers() if villagers != null else [])   # T324
+	interact.add_provider(func(): return cat.offers() if cat != null else [])   # T480
 	interact.add_provider(func(): return isle_goods.offers() if isle_goods != null else [])   # T320
 	interact.add_provider(func(): return ore.offers() if ore != null else [])   # T418 Teil B
 	interact.add_provider(func(): return landmarks.offers() if landmarks != null else [])   # T323
