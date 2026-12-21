@@ -212,7 +212,32 @@ func _initialize() -> void:
 		seq.append(g.mineral_for(id))
 	var ps: float = 100.0 * got[&"sulfur"] / maxf(stones, 1)
 	var pc: float = 100.0 * got[&"coal"] / maxf(stones, 1)
-	check("Ernte: >= 2000 Steine, Schwefel 6 +- 1,5 %, Kohle 10 +- 1,5 %", stones >= 2000 and absf(ps - 6.0) <= 1.5 and absf(pc - 10.0) <= 1.5, "%d Steine: Schwefel %.2f %%, Kohle %.2f %%" % [stones, ps, pc])
+	# T469: 10 000 Steine mit festem Seed durch dieselbe Funktion (mineral_for) - die Welt hat nur ~2500 Steine
+	var n_fake := 10000
+	var base: int = g.kinds.size()
+	var sd := 0x9e3779b97f4a7c15
+	for i in n_fake:
+		sd = (sd * 6364136223846793005 + 1442695040888963407) & 0x7fffffffffffffff
+		g.kinds.append(&"stone")
+		g.keys.append(sd >> 8)
+	var f_s := 0
+	var f_c := 0
+	var f_o := 0
+	for i in n_fake:
+		var mm: StringName = g.mineral_for(base + i)
+		if mm == &"sulfur":
+			f_s += 1
+		elif mm == &"coal":
+			f_c += 1
+		else:
+			f_o += 1
+	var fs: float = 100.0 * f_s / n_fake
+	var fc: float = 100.0 * f_c / n_fake
+	check("10 000 Steine (fester Seed): Schwefel 12 +- 1 %, Kohle 16 +- 1 %, Rest gleich 72 +- 1 %", absf(fs - 12.0) <= 1.0 and absf(fc - 16.0) <= 1.0 and absf(100.0 * f_o / n_fake - 72.0) <= 1.0, "Schwefel %.2f %%, Kohle %.2f %%, nichts %.2f %%" % [fs, fc, 100.0 * f_o / n_fake])
+	for i in n_fake:
+		g.kinds.remove_at(g.kinds.size() - 1)
+		g.keys.remove_at(g.keys.size() - 1)
+	check("Ernte der echten Welt: >= 2000 Steine, Schwefel 12 +- 1,5 %, Kohle 16 +- 1,5 %", stones >= 2000 and absf(ps - 12.0) <= 1.5 and absf(pc - 16.0) <= 1.5, "%d Steine: Schwefel %.2f %%, Kohle %.2f %%" % [stones, ps, pc])
 
 	# ---- Rezept ueber den Knopf im Panel
 	var spot := flat_spot()
