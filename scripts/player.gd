@@ -82,6 +82,10 @@ var _gait_phase := 0.0
 ## T74: Ruderboot. `riding` = uid des Boots, in dem der Spieler sitzt (-1 = keins); Bewegung ersetzt dann step().
 var boats: Boats
 var riding := -1
+## T456: Schlitten. `sledding` = uid des Schlittens, auf dem der Spieler sitzt (-1 = keiner); Bewegung ersetzt dann step() (Sleds.ride).
+var sleds: Sleds
+var sledding := -1
+const SLED_BUMP := 0.05   ## Baum-Abschub in einem Schritt, ab dem der Schlitten gegen einen Stamm geprallt ist (m)
 ## T203: Sitzen (Seat). uid des Stuhls oder -1; im Sitzen steht die Position, Augenhoehe SIT_EYE, Drehen hoechstens SIT_TURN um sit_yaw.
 ## W oder Leertaste setzen stand_wish (Seat laesst aufstehen).
 const SIT_EYE := 1.15
@@ -142,6 +146,34 @@ func leave_boat() -> bool:
 	riding = -1
 	place_at(sp["x"], sp["z"])
 	return true
+
+func _step_sled(delta: float, move: Vector2) -> void:
+	var b := sleds.boats.by_uid(sledding)
+	if b.is_empty() or sleds.boats.sleds.get(sledding, false) == false:
+		sledding = -1
+		return
+	var push_ok := stamina == null or stamina.value > Stamina.LOW
+	var r := sleds.ride(sledding, move, delta, push_ok)
+	b = sleds.boats.by_uid(sledding)
+	yaw += float(r["dyaw"])
+	position = Vector3(b["pos"].x, b["pos"].y, b["pos"].z)
+	var before := position
+	_push_out_of_trees()
+	if position.distance_to(before) > SLED_BUMP:   # Stamm im Weg: der Schlitten steht
+		sleds.hit_obstacle(sledding)
+		b["pos"] = Vector3(position.x, b["pos"].y, position.z)
+		sleds.boats._sync(b)
+	if stamina != null:
+		stamina.advance(delta, Sleds.PUSH_COST if bool(r["push"]) else 0.0, false, false, false)
+	velocity = Vector3.ZERO
+	on_ground = true
+	swimming = false
+	in_water = false
+	eye_height = lerpf(eye_height, Sleds.SIT_EYE, minf(1.0, EYE_BLEND * delta))
+	if camera != null:
+		camera.position.y = eye_height
+	rotation.y = yaw
+	reset_fall()
 
 func _step_boat(delta: float, move: Vector2) -> void:
 	var b := boats.by_uid(riding)
@@ -577,6 +609,9 @@ func _step_dive(delta: float) -> void:
 var leash   ## T432: Fishing (untypisiert), von der Welt gesetzt; haelt den Spieler im Wartezustand bei hold_r
 
 func step(delta: float, move: Vector2, jump: bool, sprint: bool) -> void:
+	if sledding >= 0 and sleds != null:   # T456: auf dem Schlitten ersetzt der Fahrschritt alles (kein Fallschaden, kein Sprint)
+		_step_sled(delta, move)
+		return
 	if _fall_top == -INF or (_fall_last != Vector3.INF and position.distance_to(_fall_last) > FALL_TELEPORT_M):
 		_fall_top = position.y
 	if caves != null:
