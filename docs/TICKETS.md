@@ -26498,7 +26498,7 @@ die **sichtbare** Variante am Haus, die jeder sehen kann.
   sie nur an den genannten Empfänger (kein Broadcast).
 - **Abnahme** `tools/seagull_check.gd` (am echten Hub, 2 Spieler) + `procworld-server/tools/mail_test.py`:
   Brief kommt an (< 5 s), Text woertlich; Absender ohne Mitspieler -> „Kein Mitspieler in Sicht.";
-  nach 2 Briefen innerhalb 60 s wird der dritte abgelehnt; nochmal ohne Hub-Prozess: Möwe fliegt nur
+  nach einem Brief innerhalb von 60 s wird der zweite abgelehnt (ein Brief je 60 s); nochmal ohne Hub-Prozess: Möwe fliegt nur
   hin, wenn einer da ist; Gegenprobe b3019 rot; `test.sh` grün; Bildzeit ±2 %.
 
 ## T486 — Packesel (21.12.2026, nützlich)
