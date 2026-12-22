@@ -26923,3 +26923,5 @@ App selbst schliesst oder mindestens schliessbar ist?"
   - Sichtprobe auf dem Mac durch Dennis (wir koennen den echten Terminal-Effekt hier nicht sehen):
     Update fahren, App startet neu, Terminalfenster weg (oder mindestens normal schliessbar).
 - Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
+
+**Abgenommen 22.12.2026 (T490):** `flute_hold_check.sh` FLUTEHOLD OK (13 Pruefungen: Hand 12628 px, Handmitte 0,002 m von der Rohrachse, Silhouette 28 % an/unter der Faust, Fadenkreuz frei, Geb-Bob 27 px / Stand 0 px, Abstand Hand-Floete 0,0000 m, Ton hebt 3,7 px, F1/Schwimmen 0 px); `flute_check` FLUTE OK, `bowstring_check` OK, `hand_tool_check` HAND-TOOL OK, `ego_hands_check` EGO-HANDS-CHECK OK (1280x720 und 640x480), `test.sh` TESTS OK. Kein Hub-Anteil. Release b3022 / 0.1.102.
