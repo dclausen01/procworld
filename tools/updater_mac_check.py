@@ -320,6 +320,10 @@ def closers(log, wait=4.0):
         if l: return l
         time.sleep(0.1)
     return []
+def late(log, end):
+    """Sekunden vom Skriptende bis zum einzigen Schliessversuch, -1 = keiner oder mehrere"""
+    l = closers(log, 20.0)
+    return float(l[0].split()[1]) - end if len(l) == 1 else -1.0
 def tty_zip(path, note, tail):
     with zipfile.ZipFile(path, "w") as zf:
         zi = zipfile.ZipInfo("ProcWorld.app/Contents/MacOS/ProcWorld"); zi.external_attr = 0o100755 << 16
@@ -333,17 +337,19 @@ check("T503: das neue Spiel hat kein Terminal, stdin ist /dev/null", tty in ("?"
 check("T503: letzte Zeile sagt, dass sich das Fenster schliesst", rc == 0 and out.strip().splitlines()[-1].strip() == "Fertig: die neue Version laeuft. Dieses Fenster schliesst sich.", out.strip().splitlines()[-1].strip())
 check("T503: das Skript wartet nicht auf den Helfer (Ende < 1 s nach der letzten Zeile)", lag < 1.0, "%.2f s" % lag)
 cl = closers(log)
-check("T503: genau ein Schliessversuch, nur fuer Fenster 'ProcWorld-Update', erst nach dem Skriptende", len(cl) == 1 and 'close (every window whose name contains "ProcWorld-Update")' in cl[0] and float(cl[0].split()[1]) > end, "%s" % [x[:170] for x in cl])
+check("T503: genau ein Schliessversuch, nur fuer Fenster 'ProcWorld-Update', erst nach dem Skriptende", len(cl) == 1 and 'close (every window whose name contains "ProcWorld-Update")' in cl[0] and 0.0 < float(cl[0].split()[1]) - end < 4.0, "%s" % [x[:170] for x in cl])
 check("T503: das Fenster traegt den Titel, nach dem der Helfer sucht", "\x1b]0;ProcWorld-Update\x07" in out)
 os.close(fd); time.sleep(0.5)
 check("T503: Terminal zu (Leitung weg): das Spiel laeuft weiter", gp > 0 and alive(gp), "PID %d" % gp)
 if gp > 0 and alive(gp): os.kill(gp, 9)
 d, app, save, script = make_world("t503b"); z = os.path.join(d, "p.zip"); tty_zip(z, os.path.join(d, "note"), "sleep 3")
 rc, out, lag, log, end, fd = run_pty(script, [z, "0" * 64, app]); os.close(fd)
-check("T503: Abbruch (falsche Pruefsumme): Exit 1, Schliessversuch", rc == 1 and len(closers(log)) == 1, "rc=%d" % rc)
+s = late(log, end)
+check("T503: Abbruch (falsche Pruefsumme): Exit 1, Grund steht noch 15 s da, dann Schliessversuch", rc == 1 and 14.5 <= s <= 17.0 and "Pruefsumme stimmt nicht" in out and "schliesst sich in 15 s" in out, "rc=%d, %.1f s nach dem Ende" % (rc, s))
 d, app, save, script = make_world("t503c"); z = os.path.join(d, "p.zip"); tty_zip(z, os.path.join(d, "note"), "exit 3")
 rc, out, lag, log, end, fd = run_pty(script, [z, fsha(z), app]); os.close(fd)
-check("T503: Absturz (Code 3): alte App zurueck, Exit 1, Schliessversuch", rc == 1 and "abgestuerzt (Code 3)" in out and build_of(app) == 2965 and len(closers(log)) == 1, "rc=%d Version=%d" % (rc, build_of(app)))
+s = late(log, end)
+check("T503: Absturz (Code 3): alte App zurueck, Exit 1, Schliessversuch nach 15 s", rc == 1 and "abgestuerzt (Code 3)" in out and build_of(app) == 2965 and 14.5 <= s <= 17.0, "rc=%d Version=%d, %.1f s nach dem Ende" % (rc, build_of(app), s))
 d, app, save, script = make_world("t503d"); z = os.path.join(d, "p.zip"); tty_zip(z, os.path.join(d, "note"), "exit 0")
 rc, out, lag, log, end, fd = run_pty(script, [z, fsha(z), app]); os.close(fd)
 check("T503: Spiel gleich wieder sauber beendet (Code 0) gilt nicht als Absturz", rc == 0 and build_of(app) == 2966, "rc=%d Version=%d" % (rc, build_of(app)))

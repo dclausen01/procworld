@@ -33,12 +33,15 @@ detach() {
   if command -v perl >/dev/null 2>&1; then exec perl -e 'use POSIX (); $SIG{HUP} = "IGNORE"; POSIX::setsid(); exec { $ARGV[0] } @ARGV; exit 127' "$@"; fi
   exec nohup "$@"
 }
-# T503: Bei jedem Ende (fertig, Abbruch, Absturz) schliesst ein abgekoppelter Helfer 1,5 s spaeter nur das Fenster dieses Skripts. Fehler, fehlendes
+# T503: Bei jedem Ende (fertig, Abbruch, Absturz) schliesst ein abgekoppelter Helfer nur das Fenster dieses Skripts: nach Erfolg
+# 1,5 s spaeter, nach Abbruch oder Absturz erst nach 15 s (der Grund soll lesbar sein). Fehler, fehlendes
 # Recht oder ein anderes Terminal-Programm: still. "is running" verhindert, dass Terminal.app dafuer erst startet.
 TITLE="ProcWorld-Update"
 close_window() {
+  local rc=$? wait_s=1.5
+  [ $rc -eq 0 ] || { wait_s=15; echo "Dieses Fenster schliesst sich in $wait_s s."; }
   trap '' HUP   # vor dem Abspalten: mit dem Skriptende kann das Terminal HUP schicken, bevor der Helfer seine eigene Sitzung hat
-  detach /bin/sh -c 'sleep 1.5; exec osascript -e "if application \"Terminal\" is running then tell application \"Terminal\" to close (every window whose name contains \"$1\")"' sh "$TITLE" </dev/null >/dev/null 2>&1 &
+  detach /bin/sh -c 'sleep "$2"; exec osascript -e "if application \"Terminal\" is running then tell application \"Terminal\" to close (every window whose name contains \"$1\")"' sh "$TITLE" "$wait_s" </dev/null >/dev/null 2>&1 &
   disown 2>/dev/null
 }
 trap close_window EXIT
