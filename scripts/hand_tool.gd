@@ -207,6 +207,17 @@ func select(id: StringName) -> bool:
 
 # ---------------------------------------------------------------- T481: Floete
 
+## T490: Die Faust greift das Rohr (Griffmuster wie Axt). FLUTE_AT = Griffmitte, FLUTE_UP = Rohrachse zum Daumen (Mundstueck gegenueber: links unten vorn).
+const FLUTE_AT := Vector3(0.30, -0.24, -0.6)
+const FLUTE_UP := Vector3(0.50, 0.75, 0.43)
+const BREATH_S := 0.15   ## Heben des Rohrs beim Ton
+var _breath := 0.0
+
+static func flute_frame() -> Basis:
+	var y := FLUTE_UP.normalized()
+	var z := (Vector3.BACK - y * y.dot(Vector3.BACK)).normalized()
+	return Basis(y.cross(z), y, z)
+
 const RAIN_GAIN := 0.6
 const NOTE_DB := -6.0
 signal note_played(i: int)
@@ -244,6 +255,7 @@ func play_note(i: int) -> bool:
 	pl.stream = _note_streams[i]
 	pl.volume_db = NOTE_DB + (linear_to_db(RAIN_GAIN) if weather != null and float(weather.get("rain")) > 0.05 else 0.0)
 	pl.play()
+	_breath = BREATH_S
 	note_played.emit(i)
 	return true
 
@@ -469,6 +481,7 @@ func advance(dt: float) -> void:
 		update_water(player.swimming or (riding and current != &"bow"), dt)
 		_water = move_toward(_water, 1.0 if player.swimming else 0.0, dt / STOW_S)   # T471: auch die leere Hand
 		_step_bob(dt)
+	_breath = maxf(0.0, _breath - dt)
 	if _swing_t >= 0.0:
 		_swing_t += dt
 		if _strike and not _struck and _swing_t >= SWING_S * 0.5:
@@ -578,6 +591,8 @@ static func grip_spec(pose: StringName) -> Dictionary:
 	var arm := Vector3(0.60, -0.72, 0.30)
 	var at_tool := func(id: StringName) -> Vector3: return REST_POS + rest * (GRIP[id] * 0.75)
 	match pose:
+		&"flute":
+			return {"r": 0.022, "frame": flute_frame(), "at": FLUTE_AT, "arm": arm, "off": [0.058, 0.031, 0.004, -0.023]}
 		&"axe", &"pickaxe":   # die Faust sitzt etwas ueber dem Griffpunkt (er liegt in ihr), sonst schneidet der Bildrand die Finger ab
 			return {"r": 0.031, "frame": rest, "at": at_tool.call(pose), "arm": arm, "off": [0.058, 0.031, 0.004, -0.023]}
 		&"fishnet":
@@ -976,14 +991,17 @@ func _build_models() -> void:
 	_mane.visible = false
 	_hand(_mane, "Hand", Vector3.ZERO, &"axe")
 	add_child(_mane)
-	_flute = Node3D.new()   # T481: Holzrohr mit Grifflochern, schraeg unten rechts
+	_flute = Node3D.new()   # T481/T490: Holzrohr mit Grifflochern in der Faust, unten rechts
 	_flute.name = "Flute"
-	_flute.position = Vector3(0.16, -0.22, -0.55)
-	_flute.rotation = Vector3(0.35, 0.5, -0.5)
-	_box(_flute, Vector3.ZERO, Vector3(0.035, 0.035, 0.42), Color(0.72, 0.50, 0.24))
-	_box(_flute, Vector3(0, 0, -0.20), Vector3(0.044, 0.044, 0.035), Color(0.40, 0.26, 0.12))
+	_flute.position = FLUTE_AT
+	_flute.basis = flute_frame().scaled(Vector3.ONE * 0.75)
+	var eye := flute_frame().inverse() * (-FLUTE_AT)   # Richtung zum Auge: dort liegen die Grifflocher
+	eye = Vector3(eye.x, 0.0, eye.z).normalized()
+	_box(_flute, Vector3(0, -0.09, 0), Vector3(0.035, 0.36, 0.035), Color(0.72, 0.50, 0.24))
+	_box(_flute, Vector3(0, -0.25, 0), Vector3(0.044, 0.035, 0.044), Color(0.40, 0.26, 0.12))   # Mundstueck
 	for k in 6:
-		_box(_flute, Vector3(0, 0.018, -0.11 + 0.045 * k), Vector3(0.014, 0.004, 0.014), Color(0.10, 0.06, 0.03))
+		_box(_flute, eye * 0.018 + Vector3(0, -0.05 - 0.034 * k, 0), Vector3(0.012, 0.014, 0.012), Color(0.10, 0.06, 0.03))
+	_hand(_flute, "Hand", Vector3.ZERO, &"flute")
 	_flute.visible = false
 	add_child(_flute)
 	_lantern = Node3D.new()
@@ -1064,11 +1082,14 @@ func _pose() -> void:
 	_pivot.visible = _water < 1.0
 	var drawing := bow != null and bow.drawing
 	if _empty_hand != null:
-		_empty_hand.visible = current == &"" and _water < 1.0 and not saddle_now
+		_empty_hand.visible = current == &"" and _water < 1.0 and not saddle_now and not flute_out
 		_empty_hand.position = REST_POS + Vector3(0.0, -STOW_DROP * wet, 0.0) + _bob
 	if _mane != null:
-		_mane.visible = saddle_now and _water < 1.0 and not drawing and (current == &"" or current == &"bow")
+		_mane.visible = saddle_now and _water < 1.0 and not drawing and (current == &"" or current == &"bow") and not flute_out   # T490: keine zweite rechte Hand
 		_mane.position = MANE_POS + _bob
+	if _flute != null:
+		var lift := sin(PI * _breath / BREATH_S) * 0.012 if _breath > 0.0 else 0.0
+		_flute.position = FLUTE_AT + Vector3(0.0, -STOW_DROP * wet + lift, 0.0) + _bob
 	_pivot.scale = Vector3.ONE * 0.75
 	_pivot.rotation = REST_ROT + Vector3(-swing_angle(), 0.0, 0.0)
 	var model: Node3D = _models.get(current)
