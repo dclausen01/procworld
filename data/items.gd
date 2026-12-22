@@ -45,11 +45,14 @@ static func all() -> Dictionary:
 		_r(&"seed", "Saatgut", "Ernte: Wildkorn"), _r(&"grain", "Korn", "Ernte: Wildkorn, Feld"), _r(&"flour", "Mehl", "Muehle"),
 		_r(&"feather", "Feder", "Fund: Vogelnest"), _r(&"jerky", "Trockenfleisch", "Fund: Fischerhuette"), _r(&"salt", "Salz", "Fund: Fischerhuette"), _r(&"plank", "Bretter", "Fund: Wrack"), _r(&"rope", "Tau", "Rezept: Tau drehen"),
 		_r(&"fish", "Fisch", "Fang mit dem Fischernetz"), _r(&"egg", "Ei", "Ernte: Huhn im Gehege"), _r(&"milk", "Milch", "Ernte: Ziege im Gehege"), _r(&"wool", "Wolle", "Ernte: Schaf im Gehege (scheren)"), _r(&"barren", "Eisenbarren", "Ernte: Schmelzofen (3 Eisenerz + 1 Holz)"), _r(&"iron_ore", "Eisenerz", "Ernte: Eisenader in Hoehlen (Spitzhacke)"), _r(&"crystal", "Kristall", "Ernte: Kristallader in Hoehlen (Spitzhacke)"), _r(&"arrow", "Pfeile", "Rezept: Pfeile (Bogen)"), _r(&"explosive_arrow", "Explosivpfeile", "Rezept: Explosivpfeile (Werkbank)"), _r(&"waystone_shard", "Heimstein-Splitter", "Fund"),
+		_r(&"rosemary", "Rosmarin", "Ernte: Blumenflaechen im Sommer"), _r(&"thyme", "Thymian", "Ernte: Blumenflaechen im Sommer"),
+		_r(&"sage", "Salbei", "Ernte: Blumenflaechen im Herbst, im Winter ueber 120 m"), _r(&"mugwort", "Beifuss", "Ernte: Blumenflaechen im Herbst"),
 		# --- Verbrauch (Inventar, Stapel 10)
 		_v(&"water", "Wasser", "Wasserschlauch fuellen/trinken", "Quelle, See"), _v(&"stew", "Eintopf", "E essen", "Rezept: Eintopf (Feuer)"), _v(&"bread", "Brot", "E essen", "Backofen"),
 		_v(&"coconut", "Kokosnuss", "E essen", "Ernte: Palme"), _v(&"herbs", "Kraeuterbuendel", "E essen", "Fund: Einsiedler"),
 		# --- Platzierbar (Inventar als Stueck)
 		_p(&"pot", "Topf", "Auslegen am Feuer", "Rezept: Topf formen"), _p(&"drachen", "Flugdrache", "Auslegen, E daran", "Rezept: Flugdrache"), _p(&"boat", "Boot", "Auslegen im Wasser", "Bau: Boot"),
+		_p(&"schlitten", "Schlitten", "Auslegen im Schnee, E daran", "Bau: Schlitten"),
 		# --- Werkzeug (Handplatz, nie Inventar)
 		_w(&"axe", "Axt", "Q waehlen, LMB hauen", "Rezept: Werkbank"), _w(&"torch", "Fackel", "Q waehlen, leuchtet nachts", "Rezept: Fackel"), _w(&"bow", "Bogen", "Q waehlen, LMB spannen/schiessen", "Rezept: Werkbank"),
 		_w(&"fishnet", "Fischernetz", "Q waehlen, am Wasser LMB auswerfen", "Rezept: 3 Faser + 1 Holz; Fund: Fischerhuette"),

@@ -163,6 +163,23 @@ func face(shore: Dictionary) -> void:
 	w.player.yaw = atan2(-d.x, -d.y)
 	w.player.rotation.y = w.player.yaw
 
+## T498: wirft (echte Maustaste), bis ein Wurf im Wasser liegt, der fangen wuerde; Fehlwuerfe werden vorher leer eingeholt.
+func cast_hit(fishing: Fishing) -> bool:
+	for k in 10:
+		click(true)
+		click(false)
+		await frames(1)
+		if fishing.get("rolled") != false and fishing.state == Fishing.S.CAST:   # Stand vor T498 kennt `rolled` nicht: jeder Wurf faengt
+			return true
+		for i in 60:
+			fishing.advance(1.0 / 60.0)
+		click(true)
+		click(false)
+		await frames(1)
+		for i in 60:
+			fishing.advance(1.0 / 60.0)
+	return false
+
 func part_world() -> void:
 	w = load("res://scenes/world.tscn").instantiate()
 	w.cli_args = PackedStringArray(["--seed", "1337", "--world", "klein"])
@@ -308,7 +325,6 @@ func part_world() -> void:
 	face(shore)
 	await frames(3)
 	# Wurf: LMB (echte Maustaste)
-	var fish0 := inv.count(&"fish")
 	click(true)
 	click(false)
 	await frames(1)
@@ -360,33 +376,53 @@ func part_world() -> void:
 	var amp: float = (float(ys.max()) - float(ys.min())) * 0.5
 	check("Schwimmer wippt (Amplitude ~0,02 m, 1 Hz)", fishing.state == Fishing.S.WAIT and absf(amp - Fishing.BOB_AMP) <= 0.006, "Amplitude %.3f m" % amp)
 	t_total += wait_t
-	# Warten bis der Fisch im Inventar liegt
-	var caught_at := -1.0
-	var haul_area_start := 0
-	var haul_area_end := 0
-	var saw_flop := false
-	while t_total < 40.0 and caught_at < 0.0:
-		var before := fishing.state
-		fishing.advance(DT)
-		t_total += DT
-		if fishing.state == Fishing.S.HAUL and before != Fishing.S.HAUL:
+	# T498: ein Wurf faengt mit 75 %. Geworfen wird (echte Maustaste), bis ein Fang UND ein Fehlwurf zu Ende gespielt sind, hoechstens 10 Wuerfe;
+	# welcher Wurf trifft, gibt die Pruefung nicht vor. Der erste Wurf ist der oben gemessene.
+	var notes: Array[String] = []
+	fishing.notice.connect(func(m: String): notes.append(m))
+	var hit := {}
+	var miss := {}
+	var throws := 0
+	while throws < 10 and (hit.is_empty() or miss.is_empty()):
+		throws += 1
+		if throws > 1:
+			click(true)
+			click(false)
 			await frames(1)
-			haul_area_start = await net_area(fishing, mid)
-		if fishing.state == Fishing.S.HAUL and fishing.t >= Fishing.HAUL_S - DT * 1.5 and haul_area_end == 0:
-			await frames(1)
-			haul_area_end = maxi(await net_area(fishing, mid), 1)
-		if fishing.state == Fishing.S.FLOP:
-			saw_flop = true
-		if inv.count(&"fish") > fish0:
-			caught_at = t_total
-	check("LMB am Wasser: nach 20 s (+-2) liegt ein Fisch im Inventar", caught_at >= 18.0 and caught_at <= 22.0 and inv.count(&"fish") == fish0 + 1, "%.2f s, Fisch %d -> %d" % [caught_at, fish0, inv.count(&"fish")])
-	check("Einholen: das Netz schliesst sich, Flaeche >= 3x kleiner (%d -> %d Pixel)" % [haul_area_start, haul_area_end], haul_area_start > 0 and haul_area_start >= 3 * haul_area_end, "%d -> %d (%.1fx)" % [haul_area_start, haul_area_end, float(haul_area_start) / maxf(haul_area_end, 1)])
-	check("Fang zappelt (Zustand 0,5 s) und liegt dann im Inventar als Rohstoff (Stapel 99), Netz wieder in der Hand", saw_flop and Items.kat(&"fish") == Items.Kat.ROHSTOFF and fishing.state == Fishing.S.IDLE and hand.owned.has(&"fishnet") and inv.count(&"fishnet") == 0, "Zustand %d" % fishing.state)
-	# Ohne Fang: LMB waehrend des Wartens holt leer ein
+			t_total = 0.0
+		notes.clear()
+		var had := inv.count(&"fish")
+		var r := {"flop": false, "a0": 0, "a1": 0}
+		while t_total < 40.0 and fishing.state != Fishing.S.IDLE:
+			var before := fishing.state
+			fishing.advance(DT)
+			t_total += DT
+			if hit.is_empty() and fishing.state == Fishing.S.HAUL and before != Fishing.S.HAUL:
+				await frames(1)
+				r["a0"] = await net_area(fishing, mid)
+			if hit.is_empty() and fishing.state == Fishing.S.HAUL and fishing.t >= Fishing.HAUL_S - DT * 1.5 and r["a1"] == 0:
+				await frames(1)
+				r["a1"] = maxi(await net_area(fishing, mid), 1)
+			if fishing.state == Fishing.S.FLOP:
+				r["flop"] = true
+		r["t"] = t_total
+		r["fish"] = inv.count(&"fish") - had
+		r["idle"] = fishing.state == Fishing.S.IDLE and hand.owned.has(&"fishnet") and inv.count(&"fishnet") == 0
+		r["empty_note"] = notes.has("Nichts im Netz")
+		r["nr"] = throws
+		if int(r["fish"]) != 0 and hit.is_empty():
+			hit = r
+		elif int(r["fish"]) == 0 and miss.is_empty():
+			miss = r
+	check("LMB am Wasser: ein Fang legt nach 20 s (+-2) genau einen Fisch ins Inventar (hoechstens 10 Wuerfe)", not hit.is_empty() and hit["t"] >= 18.0 and hit["t"] <= 22.0 and hit["fish"] == 1 and not hit["empty_note"], str(hit))
+	var ha: int = hit.get("a0", 0)
+	var hz: int = hit.get("a1", 0)
+	check("Einholen: das Netz schliesst sich, Flaeche >= 3x kleiner (%d -> %d Pixel)" % [ha, hz], ha > 0 and ha >= 3 * hz, "%d -> %d (%.1fx)" % [ha, hz, float(ha) / maxf(hz, 1)])
+	check("Fang zappelt (Zustand 0,5 s) und liegt dann im Inventar als Rohstoff (Stapel 99), Netz wieder in der Hand", hit.get("flop", false) and Items.kat(&"fish") == Items.Kat.ROHSTOFF and hit.get("idle", false), "")
+	check("Fehlwurf (T498): volle Wartezeit 20 s (+-2), 0 Fisch, kein Zappeln, Meldung 'Nichts im Netz', Netz wieder in der Hand", not miss.is_empty() and miss["t"] >= 18.0 and miss["t"] <= 22.0 and not miss["flop"] and miss["empty_note"] and miss["idle"], str(miss) if not miss.is_empty() else "kein Fehlwurf in %d Wuerfen" % throws)
+	# Ohne Fang: LMB waehrend des Wartens holt leer ein (nur mit einem Wurf, der sonst faengt - ein Fehlwurf waere ohnehin leer)
 	var fish1 := inv.count(&"fish")
-	click(true)
-	click(false)
-	await frames(1)
+	var sure1 := await cast_hit(fishing)
 	for i in 120:
 		fishing.advance(DT)   # Wurf + 1,4 s Warten
 	click(true)
@@ -394,18 +430,16 @@ func part_world() -> void:
 	await frames(1)
 	for i in 120:
 		fishing.advance(DT)
-	check("Ohne Fang: frueh eingeholt kommt das Netz leer zurueck, 0 Items", fishing.state == Fishing.S.IDLE and inv.count(&"fish") == fish1, "Zustand %d, Fisch %d -> %d" % [fishing.state, fish1, inv.count(&"fish")])
+	check("Ohne Fang: frueh eingeholt kommt das Netz leer zurueck, 0 Items (Wurf haette getroffen)", sure1 and fishing.state == Fishing.S.IDLE and inv.count(&"fish") == fish1, "Zustand %d, Fisch %d -> %d" % [fishing.state, fish1, inv.count(&"fish")])
 	# Werkzeug wechseln waehrend des Wartens bricht ab, leer
-	click(true)
-	click(false)
-	await frames(1)
+	var sure2 := await cast_hit(fishing)
 	for i in 200:
 		fishing.advance(DT)
 	hand.select(&"")
 	fishing.advance(DT)
 	for i in 1500:
 		fishing.advance(DT)
-	check("Grenzfall: Netz weggesteckt waehrend des Wartens - kein Fang, Zustand ruhig", fishing.state == Fishing.S.IDLE and inv.count(&"fish") == fish1, "Zustand %d, Fisch %d" % [fishing.state, inv.count(&"fish")])
+	check("Grenzfall: Netz weggesteckt waehrend des Wartens - kein Fang, Zustand ruhig (Wurf haette getroffen)", sure2 and fishing.state == Fishing.S.IDLE and inv.count(&"fish") == fish1, "Zustand %d, Fisch %d" % [fishing.state, inv.count(&"fish")])
 	Engine.time_scale = 1.0
 	# ---- 5. Bildzeit: Netz liegt im Wasser (sichtbar) gegen dasselbe Bild mit ausgeblendetem Fishing-Knoten; Code im Ruhezustand je Bild
 	hand.select(&"fishnet")
