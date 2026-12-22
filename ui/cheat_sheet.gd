@@ -28,6 +28,7 @@ const KEYS := [
 	{"keys": "Rechte Maustaste", "group": "handeln", "caps": ["@mouse_r"], "text": "Schild halten (blockt nur von vorn); im Baumodus Modul entfernen; im Flug: halten = umschauen (die Maus lenkt dann nicht)", "codes": []},
 	{"keys": "Q", "group": "handeln", "caps": ["Q"], "text": "Werkzeug in der Hand wechseln (leer, Axt, Fackel)", "codes": ["KEY_Q"]},
 	{"keys": "Tab", "group": "handeln", "caps": ["Tab"], "text": "Rezepte, Gepaeck und Werkzeuge", "codes": ["KEY_TAB"]},
+	{"keys": "A - Z im Rezeptmenue", "group": "handeln", "caps": ["A", "-", "Z"], "text": "Rezeptsuche: im Menue (Tab) einfach tippen, Name oder Kategorie, Umlaute egal (ue = ü). Enter waehlt den ersten Treffer, Pfeil runter springt zu den Karten, Esc leert die Suche (zweites Esc schliesst)", "codes": ["KEY_Z"]},
 	{"keys": "B", "group": "bauen", "caps": ["B"], "text": "Baumodus an / aus", "codes": ["KEY_B"]},
 	{"keys": "V", "group": "bauen", "caps": ["V"], "text": "Bauleiste ausblenden / einblenden, in jedem Modus (bleibt so bis zum naechsten V; Wahl weiter mit 1-9, im Baumodus auch Mausrad, dort nennt die Zeile unten das Modul)", "codes": ["KEY_V"]},
 	{"keys": "1 - 9", "group": "bauen", "caps": ["1", "bis", "9"], "text": "Bauplatz (Hotbar) waehlen; in Dialogen: Antwort", "codes": ["KEY_1", "KEY_2", "KEY_3", "KEY_4", "KEY_5", "KEY_6", "KEY_7", "KEY_8", "KEY_9"]},
