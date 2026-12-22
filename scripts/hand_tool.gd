@@ -56,6 +56,10 @@ const BOW_SEG_A := 0.16
 const BOW_SEG_L := 0.1
 const STRING_W := 0.006
 const DRAW_PULL := 0.22
+## T499: gespannt steht der Bogen links der Bildmitte, die Sehne zieht nach rechts hinten zur Zughand. BOW_YAW dreht das Bogenmodell um die eigene
+## Stabachse; beide Haende drehen um denselben Winkel zurueck und stehen damit zur Kamera wie vorher (T465, T478).
+const BOW_DRAW_POS := Vector3(-0.15, -0.16, -0.62)
+const BOW_YAW := 0.70   ## 40 Grad: der Pfeil zeigt noch nach vorn, die Zughand liegt rechts der Bildmitte
 const REST_ROT := Vector3(-0.35, 0.25, 0.0)
 ## T357: in Ruhe um den Stiel gedreht (rad), damit man das Profil sieht statt des Nackens; bis zum Treffpunkt dreht die Schneide in die Hiebebene.
 const AXE_TURN := 0.8
@@ -1072,6 +1076,14 @@ func _update_string(bm: Node3D, dfrac: float) -> void:
 	if hs != null:
 		hs.position = mid
 
+## T499: Bogen um die Stabachse drehen, die Haende gegenlaeufig (sie behalten ihre Haltung zur Kamera).
+func _turn_bow(bm: Node3D, yaw: float) -> void:
+	bm.basis = Basis(Vector3(0, 0, 1), BOW_TILT) * Basis(Vector3.UP, yaw)
+	for nm in ["HandBack", "HandString"]:
+		var h := bm.get_node_or_null(nm) as Node3D
+		if h != null:
+			h.basis = Basis(Vector3.UP, -yaw).scaled(Vector3.ONE * (0.7 if nm == "HandString" else 1.0))
+
 func _pose() -> void:
 	if _pivot == null:
 		return
@@ -1107,5 +1119,9 @@ func _pose() -> void:
 			hs2.visible = bow != null and bow.drawing
 		_update_string(bm, dfrac)
 		if current == &"bow" and bow != null and bow.drawing:
-			_pivot.position = REST_POS.lerp(Vector3(0.12, -0.16, -0.62), smoothstep(0.0, 1.0, minf(dfrac * 3.0, 1.0)))
+			var turn := smoothstep(0.0, 1.0, minf(dfrac * 3.0, 1.0))
+			_pivot.position = REST_POS.lerp(BOW_DRAW_POS, turn)
 			_pivot.rotation = Vector3(0.0, 0.0, 0.0)
+			_turn_bow(bm, BOW_YAW * turn)
+		else:
+			_turn_bow(bm, 0.0)
