@@ -137,7 +137,7 @@ func choose(id: String) -> void:
 		"options":
 			_open_options()
 		"menu":
-			if _save_or_stay():
+			if await _save_or_stay():
 				_leaving = true
 				close()
 				world.back_to_menu()
@@ -146,7 +146,7 @@ func choose(id: String) -> void:
 			_confirm.visible = true
 			(nodes["quit_no"] as Button).grab_focus()
 		"quit_yes":
-			if _save_or_stay():
+			if await _save_or_stay():
 				_leaving = true
 				close()
 				await world.quit_clean()
@@ -158,6 +158,7 @@ func _fail_text() -> String:
 
 ## Vor Startmenue und Beenden speichern. Scheitert es: zurueck ins Spiel mit Meldung, kein Wechsel.
 func _save_or_stay() -> bool:
+	await world.settle_trade()   # T507: kehrt ohne Tausch sofort zurueck
 	if world.save_game():
 		return true
 	close()
