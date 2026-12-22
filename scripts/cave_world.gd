@@ -415,3 +415,19 @@ func resolve(pos: Vector3) -> Vector3:
 func leave() -> void:
 	inside = false
 	active = -1
+	_prev = Vector2(INF, INF)   # T506: der Sprung ist kein Gang durch die Tuer
+
+## T506: Laden: steht `pos` in einem Gang (Grundriss und Hoehe), ist man drinnen.
+func enter_at(pos: Vector3) -> bool:
+	leave()
+	for i in caves.size():
+		var k := _seg_at(caves[i], Vector2(pos.x, pos.z))
+		if k < 0:
+			continue
+		var s: Dictionary = caves[i]["segs"][k]
+		var up := pos.y - floor_of(s, maxf(_tl(s, Vector2(pos.x, pos.z)).x, 0.0))
+		if up > -0.5 and up < float(s["h"]):
+			inside = true
+			active = i
+			return true
+	return false

@@ -128,6 +128,13 @@ func _on_ended(kind: StringName, pos: Vector3) -> void:
 			notice.emit("Absturz!")
 			crashed.emit()
 
+## T506: Der Spieler verlaesst den Flug ohne Landung (Ohnmacht): der Drachen liegt danach unter der Stelle am Boden.
+func abandon() -> void:
+	player.gliding = false
+	var p := Vector3(player.position.x, terrain.height_at(player.position.x, player.position.z), player.position.z)
+	pois.glider_drops.append(p)
+	_spawn_drop(p)
+
 ## T174: liegende Drachen neu aus pois.glider_drops (Segmentwechsel: die des alten Segments verschwinden, die des neuen erscheinen).
 func respawn_drops() -> void:
 	for d in _drops:

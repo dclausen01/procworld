@@ -78,7 +78,7 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 		"gen_version": SaveMigration.GEN_VERSION,   # T423: Fassung der Weltserzeugung, getrennt von der Formatversion
 		"seed": config.world_seed,
 		"gen": gen,
-		"player": {"pos": _v3(player.position), "yaw": player.yaw, "pitch": player.pitch},
+		"player": {"pos": _v3(player.position), "yaw": player.yaw, "pitch": player.pitch, "cave": player.caves != null and player.caves.inside},   # T506: im Gang
 		"hour": tod.hour,
 		"day": tod.day,   # T46: ganze Spieltage (Wettermodell); optional, alte Spielstaende laden mit 0
 		"snow_cover": weather.snow_cover if weather != null else 0.0,
@@ -400,6 +400,8 @@ static func apply(d: Dictionary, player: PlayerController, tod: TimeOfDay, inv: 
 	var pl: Dictionary = d["player"]
 	player.position = _to_v3(pl["pos"])
 	player.velocity = Vector3.ZERO
+	if player.caves != null and bool(pl.get("cave", true)):   # T506: im Gang gespeichert; aeltere Staende ohne Feld: aus Ort und Hoehe
+		player.caves.enter_at(player.position)
 	player.yaw = float(pl.get("yaw", 0.0))
 	player.pitch = float(pl.get("pitch", 0.0))
 	player.rotation.y = player.yaw
