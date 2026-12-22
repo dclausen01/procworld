@@ -40,37 +40,36 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 9 | T488 | **Hängematte** (Nickerchen 20 s: 1/4 Herz, volle Ausdauer) | Vorschlag 8 |
 | 10 | T489 | **Sternschnuppen mit Wunsch** (nachts, 1x je Nacht eine Zeile) | Vorschlag 11, winzig |
 | 11 | T501 | **Hoehlen selbst graben (Stollen mit der Spitzhacke)** (V1: 20 Hiebe oeffnen, 1 m je Hieb, max 20 m, Erzadern, im Hub sichtbar) | Idee Dennis 21.12., gross |
-| 12 | T504 | **Solo-Spielstand: gezaehmte Tiere + abgebaute Erzadern fehlen** | Review R1 |
-| 13 | T505 | **Inselaufgaben zaehlen nach Ueberfahrt nicht (Solo)** | Review R2 |
-| 14 | T506 | **Ohnmacht/Heimstein/PvP beenden Boot/Schlitten/Sattel/Leiter; Hoehle im Spielstand** | Review R3/R15/R31/R48 |
-| 15 | T507 | **Koop: Offline-Journal vs. Inventar; Handelspfand beim Beenden** | Review R4/R27 |
-| 16 | T508 | **Koop: Feld/Muehle/Ofen/Bienenkorb behalten Inhalt; Bettschlaf-Reife; Erzader `_pending`** | Review R5/R16/R36 |
-| 17 | T509 | **Ponys: Herde 10-km-Welt, zahme Heimat-Ponys bleiben, ridden zuruecksetzen** | Review R6/R13/R14/R32 |
-| 18 | T510 | **Drache: Flug speichern, besiegter Drache bleibt weg, Auslegen zieht eins ab** | Review R7/R24/R30 |
-| 19 | T511 | **Menue/Textfelder/Bambus: Rezept-Freischaltung, K/J/H/Esc im Textfeld, Bambus bei vollem Holz** | Review R8/R9/R17/R29 |
-| 20 | T512 | **Hub-Link: nach Ablehnung weiter versuchen** | Review R10 |
-| 21 | T513 | **Koop: Erz nach Segmentwechsel; lokal behaltene Module abstreissbar/resync** | Review R11/R23/R37 |
-| 22 | T514 | **Gefaellte Baeume in Kachelwelten: Radius-Kopie (zuerst messen)** | Review R12 |
-| 23 | T515 | **10-km-Welt: 2-4 Hoehlen Heimatinsel + mehr Erzquellen** | Review R18, Dennis 22.12. |
-| 24 | T517 | **Laden auf fremder Insel: Inselklima + Bett-Aufwachpunkt** | Review R19/R28 |
-| 25 | T518 | **Bauen: Abriss mit vollem Gepaeck, Verschieben umgeht Regeln/rastet ein** | Review R20/R21/R22 |
-| 26 | T519 | **Turmwand-Fenster Hoehe; Fenster/Tuerfluegel im Gehege** | Review R39/R38 |
-| 27 | T520 | **Koop: Lichtschutz nur fuer lichtscheue Arten** | Review R25 |
-| 28 | T522 | **Spielstand: Ofen-Hitze, Kochen, kaputter Stand Rueckfall** | Review R34/R35/R46 |
-| 29 | T523 | **Texte: F1-Spickzettel (31 Fehler) in test.sh, Meldungen, Eselbeutel, Doku** | Review R33/R41/R42/R51 |
-| 30 | T524 | **Segmentwechsel: Asche/Pfeile, Vulkan-Silhouette, Fundstuecke sichtbar** | Review R40/R44/R43 |
-| 31 | T525 | **Hoehle: unsichtbare Staemme; Gegner ohne Hoehe** | Review R45/R49 |
-| 32 | T526 | **Hub-Welt ueber 2 Adressen; abgerissene Heimsteine** | Review R47/R50 |
-| 33 | T527 | **Grafik G1: kein weisser Saum um Halme/Dinge vor Wasser** | Grafik-Entwurf G1, klein |
-| 34 | T528 | **Grafik G2: Schaum am flachen Strand schmal statt weisser Teppich** | Grafik G2, nach T527 |
-| 35 | T529 | **Grafik G3: Baeume/Buesche wiegen sich im Wind** (Ausschlag nach Windstaerke) | Grafik G3 |
-| 36 | T530 | **Grafik G4: Schattenseiten nicht fast schwarz (Bodenlicht des Himmels)** | Grafik G4 |
-| 37 | T531 | **Grafik G5: Gras feiner (nicht dichter), am Fuss in Bodenfarbe** | Grafik G5, mittel |
-| 38 | T532 | **Grafik G6: Rauschen aus Textur (spart Bildzeit; Messung auf Dennis' Mac)** | Grafik G6 |
-| 39 | T533 | **Grafik G7: Sonnenscheibe/Schattenlicht trennen (spart; Messung auf Dennis' Mac)** | Grafik G7 |
-| 40 | T534 | **Grafik G8: Felswaende ohne Schlieren** | Grafik G8, nach T532 |
-| 41 | T535 | **Grafik G9: leichtes Bodenrelief im Nahbereich** | Grafik G9, nach T532 |
-| 42 | T536 | **Grafik G10: Preset 'Sparsam' aufwerten (Kantenglaettung, Schattenflecken)** | Grafik G10 |
+| 12 | T505 | **Inselaufgaben zaehlen nach Ueberfahrt nicht (Solo)** | Review R2 |
+| 13 | T506 | **Ohnmacht/Heimstein/PvP beenden Boot/Schlitten/Sattel/Leiter; Hoehle im Spielstand** | Review R3/R15/R31/R48 |
+| 14 | T507 | **Koop: Offline-Journal vs. Inventar; Handelspfand beim Beenden** | Review R4/R27 |
+| 15 | T508 | **Koop: Feld/Muehle/Ofen/Bienenkorb behalten Inhalt; Bettschlaf-Reife; Erzader `_pending`** | Review R5/R16/R36 |
+| 16 | T509 | **Ponys: Herde 10-km-Welt, zahme Heimat-Ponys bleiben, ridden zuruecksetzen** | Review R6/R13/R14/R32 |
+| 17 | T510 | **Drache: Flug speichern, besiegter Drache bleibt weg, Auslegen zieht eins ab** | Review R7/R24/R30 |
+| 18 | T511 | **Menue/Textfelder/Bambus: Rezept-Freischaltung, K/J/H/Esc im Textfeld, Bambus bei vollem Holz** | Review R8/R9/R17/R29 |
+| 19 | T512 | **Hub-Link: nach Ablehnung weiter versuchen** | Review R10 |
+| 20 | T513 | **Koop: Erz nach Segmentwechsel; lokal behaltene Module abstreissbar/resync** | Review R11/R23/R37 |
+| 21 | T514 | **Gefaellte Baeume in Kachelwelten: Radius-Kopie (zuerst messen)** | Review R12 |
+| 22 | T515 | **10-km-Welt: 2-4 Hoehlen Heimatinsel + mehr Erzquellen** | Review R18, Dennis 22.12. |
+| 23 | T517 | **Laden auf fremder Insel: Inselklima + Bett-Aufwachpunkt** | Review R19/R28 |
+| 24 | T518 | **Bauen: Abriss mit vollem Gepaeck, Verschieben umgeht Regeln/rastet ein** | Review R20/R21/R22 |
+| 25 | T519 | **Turmwand-Fenster Hoehe; Fenster/Tuerfluegel im Gehege** | Review R39/R38 |
+| 26 | T520 | **Koop: Lichtschutz nur fuer lichtscheue Arten** | Review R25 |
+| 27 | T522 | **Spielstand: Ofen-Hitze, Kochen, kaputter Stand Rueckfall** | Review R34/R35/R46 |
+| 28 | T523 | **Texte: F1-Spickzettel (31 Fehler) in test.sh, Meldungen, Eselbeutel, Doku** | Review R33/R41/R42/R51 |
+| 29 | T524 | **Segmentwechsel: Asche/Pfeile, Vulkan-Silhouette, Fundstuecke sichtbar** | Review R40/R44/R43 |
+| 30 | T525 | **Hoehle: unsichtbare Staemme; Gegner ohne Hoehe** | Review R45/R49 |
+| 31 | T526 | **Hub-Welt ueber 2 Adressen; abgerissene Heimsteine** | Review R47/R50 |
+| 32 | T527 | **Grafik G1: kein weisser Saum um Halme/Dinge vor Wasser** | Grafik-Entwurf G1, klein |
+| 33 | T528 | **Grafik G2: Schaum am flachen Strand schmal statt weisser Teppich** | Grafik G2, nach T527 |
+| 34 | T529 | **Grafik G3: Baeume/Buesche wiegen sich im Wind** (Ausschlag nach Windstaerke) | Grafik G3 |
+| 35 | T530 | **Grafik G4: Schattenseiten nicht fast schwarz (Bodenlicht des Himmels)** | Grafik G4 |
+| 36 | T531 | **Grafik G5: Gras feiner (nicht dichter), am Fuss in Bodenfarbe** | Grafik G5, mittel |
+| 37 | T532 | **Grafik G6: Rauschen aus Textur (spart Bildzeit; Messung auf Dennis' Mac)** | Grafik G6 |
+| 38 | T533 | **Grafik G7: Sonnenscheibe/Schattenlicht trennen (spart; Messung auf Dennis' Mac)** | Grafik G7 |
+| 39 | T534 | **Grafik G8: Felswaende ohne Schlieren** | Grafik G8, nach T532 |
+| 40 | T535 | **Grafik G9: leichtes Bodenrelief im Nahbereich** | Grafik G9, nach T532 |
+| 41 | T536 | **Grafik G10: Preset 'Sparsam' aufwerten (Kantenglaettung, Schattenflecken)** | Grafik G10 |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
@@ -96,3 +95,4 @@ T521 'Beenden und ersetzen' speichert wie Fensterschliessen (updater_save_check 
 T503 Mac-Updater: App vom Terminal geloest (eigene Sitzung), Fenster schliesst sich selbst (updater_mac_check OK) (22.12.)
 T502 Aussichtsturm am Hang: Leiterfuss + Pfosten folgen dem Gelaende bis zum Boden (landmark_check hang/turm OK; 22.12.)
 T516 Bogen auf dem Pony ungespannt links, Maehnen-Hand rechts (ego_hands_check t516 OK; 22.12.)
+T504 Solo-Spielstand fuehrt gezaehmte Tiere + Erzadern (solo_save_check OK; 22.12.)
