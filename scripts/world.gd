@@ -454,6 +454,8 @@ func _spawn_player() -> void:
 		var err := Savegame.apply(live, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies, clothing)
 		if pois.taken.has("%s:%s" % [creatures.seg_key, Dragon.DEAD_KEY]):
 			creatures.bury_dragon()   # T335
+		livestock.reload_tamed()   # T504: _make_livestock lief vor objects.from_save
+		ore.setup()   # T504: Restbestand der Adern im Bild
 		_refile_misfiled()   # T213
 		vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)   # T93: gespeicherte Position kann weit vom Spawn liegen
 		_toast("Spielstand geladen" if err == "" else "Laden fehlgeschlagen: " + err)
@@ -1967,7 +1969,10 @@ func save_dict() -> Dictionary:
 	d["gegner_alt"] = gegner_alt   # T358
 	if karte_alles:
 		d["karte_alles"] = true   # T415 (fehlt = nicht benutzt: alte Spielstaende behalten ihren Stand)
-	d["objekte"] = objects.to_save_kinds([&"place", &"creature"])   # T421/T433: Orte und verletzte/tote Kreaturen (Register); der alte Schluessel "orte" entfaellt
+	var kinds: Array = [&"place", &"creature"]   # T421/T433: Orte und verletzte/tote Kreaturen (Register); der alte Schluessel "orte" entfaellt
+	if hub == null:
+		kinds.append_array([&"tame_animal", &"ore"])   # T504: gezaehmte Tiere und Erzadern; im Koop fuehrt sie der Hub
+	d["objekte"] = objects.to_save_kinds(kinds)
 	d["wildkorn"] = wildgrain.state() if wildgrain != null else {}   # T407
 	d["kraeuter"] = herbs.state() if herbs != null else {}   # T321
 	d["bewohner"] = villagers.to_dict() if villagers != null else {}   # T324

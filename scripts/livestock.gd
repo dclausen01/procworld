@@ -134,6 +134,16 @@ func load_tamed() -> void:
 		p.y = terrain.height_at(p.x, p.z)
 		_add(key, StringName(str(st["k"])), p, Vector2(float(st["home_x"]), float(st["home_z"])), &"tame", o["id"])
 
+## T504: nach dem Auflegen eines Spielstands. Die wilden Tiere stehen dann schon; wer im Register gezaehmt ist, wird nicht doppelt gefuehrt:
+## erst das wilde Tier derselben Kennung abbauen, dann das gezaehmte aufstellen.
+func reload_tamed() -> void:
+	if objects == null:
+		return
+	for i in range(animals.size() - 1, -1, -1):
+		if animals[i]["mode"] != &"tame" and objects.objects.has(_oid(animals[i]["key"])):
+			_free(i)
+	load_tamed()
+
 func _add(key: String, k: StringName, pos: Vector3, home: Vector2, mode: StringName, oid: StringName) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = _mesh(k)
