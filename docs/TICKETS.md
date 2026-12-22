@@ -27602,3 +27602,5 @@ verkuerzen?"
 - **Abnahme:** `tempo_check` (METRIC Honig erste Einheit nach ~600 s), `hint_chain_check`, `season_span_check`,
   `pot_check` gruen; Gegenprobe b3033: Honig erst nach 1200 s. `test.sh` gruen. Kein Hub-Anteil, keine
   Spielstand-Aenderung (lauffaeche Werte `honey` sind schon Bruchteile). Regeln 1-7. Aufwand S.
+
+**Abgenommen 22.12.2026 (T507):** `547ce99` (Merge `6177900`): vor dem letzten Speichern endet ein laufender Tausch (Hub entscheidet, 1,5 s Timeout -> Pfand lokal zurueck), Autosave rechnet mit; Speichern erneuert das Inventar-Abbild im Journal, juengerer Spielstand gilt. `leave_save_check` LEAVE-SAVE OK (echter Hub; Pfand 7 -> 12/12 Holz, offline 26 -> 46/46 Holz), `offline_check` OFFLINE OK, `trade_ui_check` HANDEL OK, `pause_menu_check` PAUSE-MENU OK, `test.sh` TESTS OK. Release b3034 / 0.1.114.
