@@ -135,6 +135,7 @@ func part_halten(shore: Dictionary) -> void:
 	var fish0: int = w.inventory.count(&"fish")
 	msgs.clear()
 	var ok := await cast(shore)
+	w.fishing.set("rolled", true)   # T498: hier geht es um die Leine - dieser Wurf trifft (die Fangquote prueft net_catch_check)
 	check("LMB (echte Maustaste) wirft aus: Netz liegt nach 0,6 s im Wasser (Zustand Warten)", ok, "Zustand %d" % w.fishing.state)
 	var d0 := dist_to_net()
 	w.player.yaw += PI   # vom Wasser weg

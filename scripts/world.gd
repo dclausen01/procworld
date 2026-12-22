@@ -356,6 +356,8 @@ func _spawn_player() -> void:
 	player.leash = fishing   # T432
 	fishing.notice.connect(_toast)
 	fishing.caught.connect(func(): quest_event({"on": &"catch"}))   # T322
+	fishing.world_seed = config.world_seed   # T498: Fangwuerfe aus Welt-Seed und Wurfnummer
+	fishing.caught.connect(func(): if catch_banner != null: catch_banner.show_catch())   # T498
 	island_quests.offered.connect(_on_island_offer)
 	inventory.tool_sink = hand.grant   # T412: Werkzeuge liegen nie im Inventar, sondern im Handplatz
 	player.bow = bow   # T216: gespannt kein Einsteigen auf die Leiter
@@ -1186,6 +1188,7 @@ var satiety: Satiety        ## T384
 var frost: Frost            ## T401
 var cold_flash: ColdFlash   ## T410
 var fishing: Fishing        ## T412
+var catch_banner: CatchBanner   ## T498
 var body_window: BodyWindow ## T412
 var cooking: Cooking   ## T352
 var wind_gauge: WindGauge
@@ -1237,6 +1240,9 @@ func _end_ride() -> void:
 func _setup_finds() -> void:
 	finds = FindsBanner.new()
 	add_child(finds)
+	catch_banner = CatchBanner.new()   # T498: grosse Meldung "Fisch gefangen!"
+	catch_banner.finds = finds
+	add_child(catch_banner)
 	quest.completed.connect(func(): finds.announce("quest:tutorial", "Erste Schritte geschafft"))   # T468: Abschluss, egal welcher Schritt zuletzt kam
 	pois.looted.connect(func(_id, fund, _pos):
 		if Funde.find(fund).get("heart", false):   # T159: Bernsteinherz -> viertes Herz, sofort aufgefuellt

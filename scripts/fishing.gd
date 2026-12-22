@@ -15,6 +15,7 @@ enum S { IDLE, CAST, WAIT, HAUL, FLOP }
 const CAST_S := 0.6
 const HAUL_S := 0.8
 const FLOP_S := 0.5
+const CATCH_P := 0.75           ## T498: so viele Wuerfe bringen einen Fisch (die uebrigen: "Nichts im Netz")
 const CATCH_S := 20.0          ## von LMB bis der Fisch im Inventar liegt
 const R_CLOSED := 0.3
 const R_OPEN := 1.4
@@ -56,6 +57,8 @@ var target := Vector3.ZERO      ## Landepunkt auf der Wasserflaeche
 var catches := 0                ## gefangene Fische (Pruefung)
 var casts := 0
 var will_catch := true
+var world_seed := 0             ## T498: Welt-Seed (von der Welt gesetzt); mit dem Wurfzaehler legt er fest, ob ein Wurf trifft
+var rolled := true              ## T498: Ergebnis des Wurfs, der gerade laeuft (gilt nach CATCH_S)
 var radius := R_CLOSED
 var _from := Vector3.ZERO
 var _net: MeshInstance3D
@@ -351,6 +354,7 @@ func press() -> void:
 			t = 0.0
 			since_cast = 0.0
 			will_catch = true
+			rolled = catch_roll(world_seed, casts + 1)   # casts zaehlt unten hoch: der erste Wurf ist Nr. 1
 			_taut_said = false
 			hold_r = LEASH_HOLD
 			_hs_ok = false
@@ -361,6 +365,12 @@ func press() -> void:
 			_start_haul(false)
 		_:
 			pass   # Wurf und Einholen laufen durch
+
+## T498: trifft Wurf Nr. n (ab 1)? Reine Funktion von Seed und Nummer: gleiche Welt = gleiche Folge, kein Zeit-Zufall, andere Faenge bleiben unberuehrt.
+static func catch_roll(seed_value: int, n: int) -> bool:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value, n, "netz"])
+	return rng.randf() < CATCH_P
 
 func _start_haul(with_fish: bool) -> void:
 	state = S.HAUL
@@ -408,7 +418,7 @@ func advance(dt: float) -> void:
 			_float.global_position = p + Vector3(0, 0.07 + bob, 0)
 			_show_line(hand_smooth(), _float.global_position)
 			if since_cast >= CATCH_S - HAUL_S - FLOP_S:
-				_start_haul(true)
+				_start_haul(rolled)
 		S.HAUL:
 			var s := clampf(t / HAUL_S, 0.0, 1.0)
 			radius = lerpf(R_OPEN, R_CLOSED, s)   # die Leine zieht, das Netz schliesst sich an Ort und Stelle und hebt sich aus dem Wasser
