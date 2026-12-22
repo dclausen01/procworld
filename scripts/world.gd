@@ -990,6 +990,8 @@ func _wire_fauna() -> void:
 		ponies.hub_mode = false
 		builder.net_active = hub.online
 	creatures.hand = hand
+	if not creatures.hit_landed.is_connected(_quest_local_hit):   # T505: im Vorbau erzeugte Tiere kommen ohne _make_creatures hierher
+		creatures.hit_landed.connect(_quest_local_hit)
 	creatures.hit_landed.connect(_creature_loot)
 	creatures.deflected.connect(func(i): ui.flash(creatures.deflect_msg(i)))   # T201, T330
 	creatures.howled.connect(func(_i): ui.flash(Creatures.HOWL_MSG, true))   # T331
