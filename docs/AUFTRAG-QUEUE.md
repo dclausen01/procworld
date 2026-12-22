@@ -30,51 +30,50 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
 | 1 | T502 | **Aussichtsturm am Hang besteigbar** (Leiterfuss folgt dem Gelaende bis 1,2 m; Leiter sichtbar bis zum Boden) | Fehlerbild Dennis 21.12. |
-| 2 | T503 | **Mac-Updater: Terminalfenster schliesst sich** (App vom Terminal abkoppeln + Fenster selbst schliessen) | Wunsch Dennis 21.12. |
-| 3 | T516 | **Bogen auf dem Pony ungespannt links** (rechte Hand an Maehne/Zuegel) | Dennis 22.12. |
-| 4 | T491 | **Floeten-Melodien mit Wirkung** (Lockruf, Wiegenlied, Nebellied, Nachtwaechter-Lied; 1-8) | Flöte 1 |
-| 5 | T492 | **Notenblaetter finden** (4 Melodien in Ruinen/Hoehlen; wirkt erst mit Blatt; F1 zeigt Tasten) | Flöte 2, braucht T491 |
-| 6 | T493 | **Vogelantwort** (Vogel im Mischwald/Moor, Papagei in Tropen; 2-3 Toene) | Flöte 3, nett |
-| 7 | T494 | **Duett im Koop** (Hub `note`, Note ueber dem Kopf, Spielmann-Zeile) | Flöte 4, braucht T491 |
-| 8 | T495 | **Hirtenfloete aus Bambus** (G3-G4, Reichweite 20 m) | Flöte 5 |
-| 9 | T496 | **Tanz der Katze, Hund Kopf schief** (bei Floetenmusik) | Flöte 6 |
-| 10 | T484 | **Wanderhändler mit Boot** (jeden 3. Spieltag, seltene Ware) - braucht T324 | Vorschlag 2, nützlich |
-| 11 | T487 | **Steinmännchen als Wegmarke** (Modul `cairn`, Symbol auf Karte) | Vorschlag 7 |
-| 12 | T488 | **Hängematte** (Nickerchen 20 s: 1/4 Herz, volle Ausdauer) | Vorschlag 8 |
-| 13 | T489 | **Sternschnuppen mit Wunsch** (nachts, 1x je Nacht eine Zeile) | Vorschlag 11, winzig |
-| 14 | T501 | **Hoehlen selbst graben (Stollen mit der Spitzhacke)** (V1: 20 Hiebe oeffnen, 1 m je Hieb, max 20 m, Erzadern, im Hub sichtbar) | Idee Dennis 21.12., gross |
-| 15 | T504 | **Solo-Spielstand: gezaehmte Tiere + abgebaute Erzadern fehlen** | Review R1 |
-| 16 | T505 | **Inselaufgaben zaehlen nach Ueberfahrt nicht (Solo)** | Review R2 |
-| 17 | T506 | **Ohnmacht/Heimstein/PvP beenden Boot/Schlitten/Sattel/Leiter; Hoehle im Spielstand** | Review R3/R15/R31/R48 |
-| 18 | T507 | **Koop: Offline-Journal vs. Inventar; Handelspfand beim Beenden** | Review R4/R27 |
-| 19 | T508 | **Koop: Feld/Muehle/Ofen/Bienenkorb behalten Inhalt; Bettschlaf-Reife; Erzader `_pending`** | Review R5/R16/R36 |
-| 20 | T509 | **Ponys: Herde 10-km-Welt, zahme Heimat-Ponys bleiben, ridden zuruecksetzen** | Review R6/R13/R14/R32 |
-| 21 | T510 | **Drache: Flug speichern, besiegter Drache bleibt weg, Auslegen zieht eins ab** | Review R7/R24/R30 |
-| 22 | T511 | **Menue/Textfelder/Bambus: Rezept-Freischaltung, K/J/H/Esc im Textfeld, Bambus bei vollem Holz** | Review R8/R9/R17/R29 |
-| 23 | T512 | **Hub-Link: nach Ablehnung weiter versuchen** | Review R10 |
-| 24 | T513 | **Koop: Erz nach Segmentwechsel; lokal behaltene Module abstreissbar/resync** | Review R11/R23/R37 |
-| 25 | T514 | **Gefaellte Baeume in Kachelwelten: Radius-Kopie (zuerst messen)** | Review R12 |
-| 26 | T516 | **Bogen auf dem Pony ungespannt links** (rechte Hand an Maehne/Zuegel) | Dennis 22.12. |
-| 27 | T515 | **10-km-Welt: 2-4 Hoehlen Heimatinsel + mehr Erzquellen** | Review R18, Dennis 22.12. |
-| 28 | T517 | **Laden auf fremder Insel: Inselklima + Bett-Aufwachpunkt** | Review R19/R28 |
-| 29 | T518 | **Bauen: Abriss mit vollem Gepaeck, Verschieben umgeht Regeln/rastet ein** | Review R20/R21/R22 |
-| 30 | T519 | **Turmwand-Fenster Hoehe; Fenster/Tuerfluegel im Gehege** | Review R39/R38 |
-| 31 | T520 | **Koop: Lichtschutz nur fuer lichtscheue Arten** | Review R25 |
-| 32 | T522 | **Spielstand: Ofen-Hitze, Kochen, kaputter Stand Rueckfall** | Review R34/R35/R46 |
-| 33 | T523 | **Texte: F1-Spickzettel (31 Fehler) in test.sh, Meldungen, Eselbeutel, Doku** | Review R33/R41/R42/R51 |
-| 34 | T524 | **Segmentwechsel: Asche/Pfeile, Vulkan-Silhouette, Fundstuecke sichtbar** | Review R40/R44/R43 |
-| 35 | T525 | **Hoehle: unsichtbare Staemme; Gegner ohne Hoehe** | Review R45/R49 |
-| 36 | T526 | **Hub-Welt ueber 2 Adressen; abgerissene Heimsteine** | Review R47/R50 |
-| 37 | T527 | **Grafik G1: kein weisser Saum um Halme/Dinge vor Wasser** | Grafik-Entwurf G1, klein |
-| 38 | T528 | **Grafik G2: Schaum am flachen Strand schmal statt weisser Teppich** | Grafik G2, nach T527 |
-| 39 | T529 | **Grafik G3: Baeume/Buesche wiegen sich im Wind** (Ausschlag nach Windstaerke) | Grafik G3 |
-| 40 | T530 | **Grafik G4: Schattenseiten nicht fast schwarz (Bodenlicht des Himmels)** | Grafik G4 |
-| 41 | T531 | **Grafik G5: Gras feiner (nicht dichter), am Fuss in Bodenfarbe** | Grafik G5, mittel |
-| 42 | T532 | **Grafik G6: Rauschen aus Textur (spart Bildzeit; Messung auf Dennis' Mac)** | Grafik G6 |
-| 43 | T533 | **Grafik G7: Sonnenscheibe/Schattenlicht trennen (spart; Messung auf Dennis' Mac)** | Grafik G7 |
-| 44 | T534 | **Grafik G8: Felswaende ohne Schlieren** | Grafik G8, nach T532 |
-| 45 | T535 | **Grafik G9: leichtes Bodenrelief im Nahbereich** | Grafik G9, nach T532 |
-| 46 | T536 | **Grafik G10: Preset 'Sparsam' aufwerten (Kantenglaettung, Schattenflecken)** | Grafik G10 |
+| 2 | T516 | **Bogen auf dem Pony ungespannt links** (rechte Hand an Maehne/Zuegel) | Dennis 22.12. |
+| 3 | T491 | **Floeten-Melodien mit Wirkung** (Lockruf, Wiegenlied, Nebellied, Nachtwaechter-Lied; 1-8) | Flöte 1 |
+| 4 | T492 | **Notenblaetter finden** (4 Melodien in Ruinen/Hoehlen; wirkt erst mit Blatt; F1 zeigt Tasten) | Flöte 2, braucht T491 |
+| 5 | T493 | **Vogelantwort** (Vogel im Mischwald/Moor, Papagei in Tropen; 2-3 Toene) | Flöte 3, nett |
+| 6 | T494 | **Duett im Koop** (Hub `note`, Note ueber dem Kopf, Spielmann-Zeile) | Flöte 4, braucht T491 |
+| 7 | T495 | **Hirtenfloete aus Bambus** (G3-G4, Reichweite 20 m) | Flöte 5 |
+| 8 | T496 | **Tanz der Katze, Hund Kopf schief** (bei Floetenmusik) | Flöte 6 |
+| 9 | T484 | **Wanderhändler mit Boot** (jeden 3. Spieltag, seltene Ware) - braucht T324 | Vorschlag 2, nützlich |
+| 10 | T487 | **Steinmännchen als Wegmarke** (Modul `cairn`, Symbol auf Karte) | Vorschlag 7 |
+| 11 | T488 | **Hängematte** (Nickerchen 20 s: 1/4 Herz, volle Ausdauer) | Vorschlag 8 |
+| 12 | T489 | **Sternschnuppen mit Wunsch** (nachts, 1x je Nacht eine Zeile) | Vorschlag 11, winzig |
+| 13 | T501 | **Hoehlen selbst graben (Stollen mit der Spitzhacke)** (V1: 20 Hiebe oeffnen, 1 m je Hieb, max 20 m, Erzadern, im Hub sichtbar) | Idee Dennis 21.12., gross |
+| 14 | T504 | **Solo-Spielstand: gezaehmte Tiere + abgebaute Erzadern fehlen** | Review R1 |
+| 15 | T505 | **Inselaufgaben zaehlen nach Ueberfahrt nicht (Solo)** | Review R2 |
+| 16 | T506 | **Ohnmacht/Heimstein/PvP beenden Boot/Schlitten/Sattel/Leiter; Hoehle im Spielstand** | Review R3/R15/R31/R48 |
+| 17 | T507 | **Koop: Offline-Journal vs. Inventar; Handelspfand beim Beenden** | Review R4/R27 |
+| 18 | T508 | **Koop: Feld/Muehle/Ofen/Bienenkorb behalten Inhalt; Bettschlaf-Reife; Erzader `_pending`** | Review R5/R16/R36 |
+| 19 | T509 | **Ponys: Herde 10-km-Welt, zahme Heimat-Ponys bleiben, ridden zuruecksetzen** | Review R6/R13/R14/R32 |
+| 20 | T510 | **Drache: Flug speichern, besiegter Drache bleibt weg, Auslegen zieht eins ab** | Review R7/R24/R30 |
+| 21 | T511 | **Menue/Textfelder/Bambus: Rezept-Freischaltung, K/J/H/Esc im Textfeld, Bambus bei vollem Holz** | Review R8/R9/R17/R29 |
+| 22 | T512 | **Hub-Link: nach Ablehnung weiter versuchen** | Review R10 |
+| 23 | T513 | **Koop: Erz nach Segmentwechsel; lokal behaltene Module abstreissbar/resync** | Review R11/R23/R37 |
+| 24 | T514 | **Gefaellte Baeume in Kachelwelten: Radius-Kopie (zuerst messen)** | Review R12 |
+| 25 | T516 | **Bogen auf dem Pony ungespannt links** (rechte Hand an Maehne/Zuegel) | Dennis 22.12. |
+| 26 | T515 | **10-km-Welt: 2-4 Hoehlen Heimatinsel + mehr Erzquellen** | Review R18, Dennis 22.12. |
+| 27 | T517 | **Laden auf fremder Insel: Inselklima + Bett-Aufwachpunkt** | Review R19/R28 |
+| 28 | T518 | **Bauen: Abriss mit vollem Gepaeck, Verschieben umgeht Regeln/rastet ein** | Review R20/R21/R22 |
+| 29 | T519 | **Turmwand-Fenster Hoehe; Fenster/Tuerfluegel im Gehege** | Review R39/R38 |
+| 30 | T520 | **Koop: Lichtschutz nur fuer lichtscheue Arten** | Review R25 |
+| 31 | T522 | **Spielstand: Ofen-Hitze, Kochen, kaputter Stand Rueckfall** | Review R34/R35/R46 |
+| 32 | T523 | **Texte: F1-Spickzettel (31 Fehler) in test.sh, Meldungen, Eselbeutel, Doku** | Review R33/R41/R42/R51 |
+| 33 | T524 | **Segmentwechsel: Asche/Pfeile, Vulkan-Silhouette, Fundstuecke sichtbar** | Review R40/R44/R43 |
+| 34 | T525 | **Hoehle: unsichtbare Staemme; Gegner ohne Hoehe** | Review R45/R49 |
+| 35 | T526 | **Hub-Welt ueber 2 Adressen; abgerissene Heimsteine** | Review R47/R50 |
+| 36 | T527 | **Grafik G1: kein weisser Saum um Halme/Dinge vor Wasser** | Grafik-Entwurf G1, klein |
+| 37 | T528 | **Grafik G2: Schaum am flachen Strand schmal statt weisser Teppich** | Grafik G2, nach T527 |
+| 38 | T529 | **Grafik G3: Baeume/Buesche wiegen sich im Wind** (Ausschlag nach Windstaerke) | Grafik G3 |
+| 39 | T530 | **Grafik G4: Schattenseiten nicht fast schwarz (Bodenlicht des Himmels)** | Grafik G4 |
+| 40 | T531 | **Grafik G5: Gras feiner (nicht dichter), am Fuss in Bodenfarbe** | Grafik G5, mittel |
+| 41 | T532 | **Grafik G6: Rauschen aus Textur (spart Bildzeit; Messung auf Dennis' Mac)** | Grafik G6 |
+| 42 | T533 | **Grafik G7: Sonnenscheibe/Schattenlicht trennen (spart; Messung auf Dennis' Mac)** | Grafik G7 |
+| 43 | T534 | **Grafik G8: Felswaende ohne Schlieren** | Grafik G8, nach T532 |
+| 44 | T535 | **Grafik G9: leichtes Bodenrelief im Nahbereich** | Grafik G9, nach T532 |
+| 45 | T536 | **Grafik G10: Preset 'Sparsam' aufwerten (Kantenglaettung, Schattenflecken)** | Grafik G10 |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
@@ -97,3 +96,4 @@ T498 Fischernetz 75 % + grosse Meldung "Fisch gefangen!"; 5 Anzeigenamen ergaenz
 T499 Bogen beim Spannen auf die linke Seite (zu Fuss und im Sattel) (22.12.)
 T500 Briefmoewe ausgebaut (Empfaengerliste, 250 Zeichen, Briefe warten im Hub/weltweit, Kasten auf jeder Insel; mail_test 23 OK) (22.12.)
 T521 'Beenden und ersetzen' speichert wie Fensterschliessen (updater_save_check 7/7 Holz; 22.12.)
+T503 Mac-Updater: App vom Terminal geloest (eigene Sitzung), Fenster schliesst sich selbst (updater_mac_check OK) (22.12.)
