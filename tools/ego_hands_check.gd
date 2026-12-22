@@ -630,6 +630,77 @@ func t471(pl: PlayerController, hand, flat: Vector2) -> void:
 	play(pl, hand, 40)
 	check("T471 abgestiegen: leere Hand wie gewohnt, keine Maehnen-Hand", (await px_of(eh))["px"] >= thr and (await px_of(mane))["px"] == 0, "")
 
+static func centroid(m: Dictionary) -> Vector2:
+	var sum := Vector2.ZERO
+	var n := 0
+	var mask: PackedByteArray = m["mask"]
+	for i in mask.size():
+		if mask[i] == 1:
+			sum += Vector2(i % win_w, i / win_w)
+			n += 1
+	return sum / maxf(n, 1.0)
+
+static var win_w := 1280
+
+## T499: gespannter Bogen (echte Maustaste) steht links der Bildmitte, die Zughand rechts - zu Fuss und im Sattel. Gemessen wird im Bild.
+func t499(pl: PlayerController, hand, flat: Vector2) -> void:
+	win_w = win.x
+	var k := float(win.y) / 720.0
+	var mid := win.x * 0.5
+	for ort in ["zu Fuss", "im Sattel"]:
+		await stand_at(flat, 0.0)
+		if ort == "im Sattel":
+			w.ponies.list[0]["pos"] = pl.position
+			pl.mount_pony(0)
+		pl.camera.rotation.x = 0.0
+		hand.current = &"bow"
+		hand._apply()
+		play(pl, hand, 30)
+		var bm: Node3D = hand._models[&"bow"]
+		var hb: Node3D = bm.get_node("HandBack")
+		var hs: Node3D = bm.get_node("HandString")
+		click(MOUSE_BUTTON_LEFT, true)
+		Input.flush_buffered_events()
+		# Grenzfall: waehrend des Spannens (nicht nur am Ende) laeuft keine Hand durchs Fadenkreuz
+		var cross := 0
+		for i in 8:
+			play(pl, hand, 6)
+			cross = maxi(cross, maxi((await px_of(hb))["cross"], (await px_of(hs))["cross"]))
+		play(pl, hand, 60)
+		var full: bool = hand.bow.drawing and hand.bow.draw_frac() >= 1.0
+		var mb := await px_of(hb)
+		var ms := await px_of(hs)
+		(await shot()).save_png("res://renders/t499_%s_%d.png" % ["fuss" if ort == "zu Fuss" else "sattel", win.x])
+		var na: Node3D = bm.get_node("NockedArrow")
+		var nock_px: Vector2 = pl.camera.unproject_position(bm.to_global(na.position)) * Vector2(win) / root.get_visible_rect().size
+		# Stab und Sehne allein: Pfeil und Haende fuer diese Messung ausgeblendet (Netz weg, nicht der Knoten: _pose setzt ihn sonst wieder)
+		for n in [hb, hs, na]:
+			n.visible = false
+		var mw := await px_of(bm)
+		for n in [hb, hs, na]:
+			n.visible = true
+		var cw := centroid(mw)
+		var cs := centroid(ms)
+		check("T499 %s: Bogen (Stab + Sehne) links der Bildmitte (x <= Mitte - %d px)" % [ort, int(30 * k)], full and mw["px"] > 300 * k_area and cw.x <= mid - 30 * k, "Schwerpunkt %s, Mitte %d, %d Pixel" % [str(cw.round()), int(mid), mw["px"]])
+		check("T499 %s: Zughand rechts der Bildmitte (x >= Mitte + %d px) und >= %d px rechts vom Bogen" % [ort, int(30 * k), int(60 * k)], cs.x >= mid + 30 * k and cs.x - cw.x >= 60 * k, "Schwerpunkt %s, Abstand %d px" % [str(cs.round()), int(cs.x - cw.x)])
+		check("T499 %s: Haende getrennt (Luecke >= 8 px), Fadenkreuz frei beim Spannen und gespannt" % ort, not touches(mb, ms, 8) and mb["cross"] == 0 and ms["cross"] == 0 and mw["cross"] == 0 and cross == 0, "Bogenhand %s, Zughand %s, Fadenkreuz %d/%d/%d, unterwegs %d" % [str(mb["rect"]), str(ms["rect"]), mb["cross"], ms["cross"], mw["cross"], cross])
+		check("T499 %s: beide Haende mit Unterarm bis an den Bildrand (je >= %d), je >= %d Pixel" % [ort, int(200 * k), int(200 * k_area)], mb.get("edge", 0) >= 200 * k and ms.get("edge", 0) >= 200 * k and mb["px"] >= 200 * k_area and ms["px"] >= 200 * k_area, "Rand %d / %d, Pixel %d / %d" % [mb.get("edge", 0), ms.get("edge", 0), mb["px"], ms["px"]])
+		check("T499 %s: Zughand an der Sehne (<= 3 px)" % ort, dist_to(ms, nock_px) <= 3.0, "%.1f px" % dist_to(ms, nock_px))
+		var bs: Array = await back_of_hand(hb, bm)
+		check("T499 %s: Handruecken der Bogenhand weiter links (>= %d Pixel, mehr als doppelt so viel wie rechts)" % [ort, int(100 * k_area)], bs[0] >= 100 * k_area and bs[0] > 2 * bs[1], "links %d, rechts %d" % bs)
+		if ort == "im Sattel":
+			var mane: Node3D = hand.get("_mane")
+			check("T499 im Sattel: keine Maehnen-Hand beim Spannen", (await px_of(mane))["px"] == 0, "")
+		click(MOUSE_BUTTON_LEFT, false)
+		Input.flush_buffered_events()
+		play(pl, hand, 60)
+		var m2 := await px_of(hb)
+		check("T499 %s: nach dem Schuss Bogenhand wieder rechts unten, Zughand weg" % ort, not hand.bow.drawing and not hs.visible and centroid(m2).x > mid + 60 * k, "Schwerpunkt %s" % str(centroid(m2).round()))
+	pl.dismount_pony()
+	hand.current = &""
+	hand._apply()
+	play(pl, hand, 40)
+
 func _initialize() -> void:
 	w = load("res://scenes/world.tscn").instantiate()
 	root.add_child(w)
@@ -939,6 +1010,11 @@ func haende(flat: Vector2, _s20: Vector2) -> void:
 		print("EGO-HANDS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
 		quit(1 if fails > 0 else 0)
 		return
+	if "nur=t499" in OS.get_cmdline_user_args():
+		await t499(pl, hand, flat)
+		print("EGO-HANDS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
+		quit(1 if fails > 0 else 0)
+		return
 	if "nur=t478" in OS.get_cmdline_user_args():   # Kurzlauf nur Bogenhand (zum Abstimmen)
 		hand.current = &"bow"
 		hand._apply()
@@ -1124,6 +1200,7 @@ func haende(flat: Vector2, _s20: Vector2) -> void:
 	check("Kosten: Hand <= 140 Dreiecke je Haltung (%s), +1 Draw Call je Hand (Axt mit Hand %d, ohne %d)" % [str(all_tris), d1, d0], tris <= 140 and d1 - d0 == 1, "%+d" % (d1 - d0))
 	await dicht(pl, hand)
 	await t471(pl, hand, flat)
+	await t499(pl, hand, flat)
 	print("CHECK Haende vorhanden (leere Hand als Knoten): ", "OK" if has_hand else "FAIL (alter Stand)")
 	if not has_hand:
 		fails += 1
