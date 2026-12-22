@@ -27,17 +27,6 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 ## Offen (in dieser Reihenfolge)
 
 
-
-
-
-
-
-
-
-
-
-
-
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
 | 1 | T500 | **Briefmoewe ausbauen** (Empfaenger waehlen, 250 Zeichen, Briefe speichern/zustellen wenn offline, Kasten auf jeder Insel) | Dennis 21.12. |
@@ -54,6 +43,17 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 12 | T488 | **Hängematte** (Nickerchen 20 s: 1/4 Herz, volle Ausdauer) | Vorschlag 8 |
 | 13 | T489 | **Sternschnuppen mit Wunsch** (nachts, 1x je Nacht eine Zeile) | Vorschlag 11, winzig |
 | 14 | T501 | **Hoehlen selbst graben (Stollen mit der Spitzhacke)** (V1: 20 Hiebe oeffnen, 1 m je Hieb, max 20 m, Erzadern, im Hub sichtbar) | Idee Dennis 21.12., gross |
+| 15 | T504 | **Solo-Spielstand: gezaehmte Tiere + abgebaute Erzadern fehlen** | Review R1 |
+| 16 | T505 | **Inselaufgaben zaehlen nach Ueberfahrt nicht (Solo)** | Review R2 |
+| 17 | T506 | **Ohnmacht/Heimstein/PvP beenden Boot/Schlitten/Sattel/Leiter; Hoehle im Spielstand** | Review R3/R15/R31/R48 |
+| 18 | T507 | **Koop: Offline-Journal vs. Inventar; Handelspfand beim Beenden** | Review R4/R27 |
+| 19 | T508 | **Koop: Feld/Muehle/Ofen/Bienenkorb behalten Inhalt; Bettschlaf-Reife; Erzader `_pending`** | Review R5/R16/R36 |
+| 20 | T509 | **Ponys: Herde 10-km-Welt, zahme Heimat-Ponys bleiben, ridden zuruecksetzen** | Review R6/R13/R14/R32 |
+| 21 | T510 | **Drache: Flug speichern, besiegter Drache bleibt weg, Auslegen zieht eins ab** | Review R7/R24/R30 |
+| 22 | T511 | **Menue/Textfelder/Bambus: Rezept-Freischaltung, K/J/H/Esc im Textfeld, Bambus bei vollem Holz** | Review R8/R9/R17/R29 |
+| 23 | T512 | **Hub-Link: nach Ablehnung weiter versuchen** | Review R10 |
+| 24 | T513 | **Koop: Erz nach Segmentwechsel; lokal behaltene Module abstreissbar/resync** | Review R11/R23/R37 |
+| 25 | T514 | **Gefaellte Baeume in Kachelwelten: Radius-Kopie (zuerst messen)** | Review R12 |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 

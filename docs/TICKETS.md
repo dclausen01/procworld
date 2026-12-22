@@ -26933,3 +26933,188 @@ App selbst schliesst oder mindestens schliessbar ist?"
 **Abgenommen 22.12.2026 (T499):** `bowstring_check` BOWSTRING-CHECK OK, `hand_tool_check` HAND-TOOL OK, `flute_hold_check` FLUTEHOLD OK (Ton 6,0 px), `ego_hands_check` EGO-HANDS-CHECK OK (1280x720: 109 Zeilen, 640x480), `test.sh` TESTS OK. Bogen 546 px links der Mitte, Zughand 975 px; Schuss/Zielen unveraendert. Kein Hub-Anteil. Release b3025 / 0.1.105.
 
 **Nachtrag 22.12.2026 (T490, nur Pruefcode):** `flute_hold_check.sh` faehrt mit festem Bildtakt (`--fixed-fps 60`, Zweig `t490-floetenprobe` `4d656a4`, gemergt `05233a4`): Zeile Ton 3 von 3 Laeufen 10,1 px (vorher 0,5-3,5 px bildtaktabhaengig), Schwellen unveraendert; `test.sh` TESTS OK. Kein Release, da kein Spielcode geaendert.
+
+## T504 — Solo-Spielstand: gezaehmte Tiere und abgebaute Erzadern fehlen (Review R1, 22.12.2026)
+
+Quelle: REVIEW-2026-12-22.md R1 (`scripts/world.gd:1970`, Ladeweg `world.gd:323` vs. `:432`).
+
+- **Befund:** `save_dict` schreibt nur `to_save_kinds([&"place", &"creature"])`; `tame_animal` und `ore` fehlen, obwohl
+  beide Arten als speicherbar angelegt sind. Nach Neuladen sind Huhn/Ziege/Schaf samt Ertrag wieder wild, leere
+  Erzadern wieder voll. (Koop: Hub fuehrt den Stand, dort nicht betroffen.)
+- **Soll:** Beide Arten mitspeichern. `load_tamed()` laeuft vor `objects.from_save` und muss danach noch einmal laufen
+  (ebenso die Aderanzeige/Aderstand). Alter Spielstand ohne diese Felder laedt weiter.
+- **Abnahme:** Neuer Test (oder Erweiterung von `tests/run_tests.gd`): Tier zaehmen + Erzader leeren, `save_dict()` ->
+  JSON -> neu laden -> Tier ist zahm mit demselben Ertrag, Ader leer, Zaehler stimmt. Gegenprobe Stand b3025 rot
+  (beide Arten fehlen im `objekte`-Block). `test.sh` gruen. Kein Hub-Anteil.
+- Regeln 1-7. Aufwand S.
+
+## T505 — Inselaufgaben „Erlege ..." zaehlen nach einer normalen Ueberfahrt nicht (Review R2, 22.12.2026)
+
+Quelle: REVIEW-2026-12-22.md R2 (`scripts/world.gd:476`, `_wire_fauna` `world.gd:974`).
+
+- **Befund:** Beim Segeln uebernimmt `segment_load` die vorgebauten Kreaturen und ruft `_make_creatures()` nicht auf;
+  `_wire_fauna()` verdrahtet Beute/Klang/Warnungen neu, die Aufgabe (`_quest_local_hit`) nicht. Auf Nordinsel, Fels,
+  Moor, Vulkan bleibt der Zaehler 0 (Solo; Koop zaehlt ueber `_quest_kill`).
+- **Soll:** Verbindung nach `_wire_fauna()` legen, doppelte Verbindung vermeiden (auch beim ersten Betreten der Welt
+  darf nicht doppelt gezaehlt werden).
+- **Abnahme:** `tools/island_quest_check.gd` so erweitern, dass es **ueber den Vorbau** das Segment wechselt (nicht
+  `force_switch`), Zielart toeten, Fortschritt 1/3, 2/3, 3/3 lesen; Gegenprobe b3025 rot (Zaehler 0). Test direkt
+  auf der Insel laden bleibt gruen. `test.sh` gruen. Kein Hub-Anteil.
+
+## T506 — Ohnmacht, Heimstein und PvP-Niederlage beenden Boot/Schlitten/Sattel/Leiter nicht; Hoehle nicht verlassen (R3, R15, R31, R48)
+
+Quelle: REVIEW-2026-12-22.md R3, R15, R31, R48 (`cave_world.gd:370`/`:415`, `waystone.gd:352`/`:160`, `world.gd:1881`/`:1896`, `savegame.gd:401`).
+
+- **Befund:** `_on_faint` versetzt nur die Position; Boot und Schlitten setzen sie im naechsten Schritt zurueck
+  (man wacht „auf" und sitzt wieder im Boot), im Sattel kommt das Pony mit ans Bett. Heimstein aus der Hoehle:
+  `inside` bleibt wahr, der naechste Schritt klemmt die Position an die Gangachse zurueck. `wake_home` raeumt
+  viele Zustaende auf, `_on_faint` und der Heimstein nicht. Im Boot auf fremder Insel ist nach der Niederlage das
+  Boot weg (erst Segmentwechsel, dann aussteigen — Boot gilt noch als mitfahrend). Im Spielstand fehlt der
+  Hoehlenzustand: in der Hoehle gespeichert, nach dem Laden steht man auf dem Berg darueber.
+- **Soll:** Eine gemeinsame Funktion „Fortbewegung beenden" (Boot, Schlitten, Sattel/reiten, Sitz, Klettern/Leiter,
+  Hoehle verlassen) fuer Ohnmacht, PvP-Niederlage und Heimstein; `wake_home` raeumt sie ebenfalls auf (und meldet
+  Absteigen an den Hub, s. T509/R32). Hoehlenzustand im Spielstand fuehren (vor T501 erledigen, sonst trifft es
+  auch gegrabene Stollen).
+- **Abnahme:** Tests mit echten Physikschritten: (a) ins Boot, `vitals.drain(99)` -> nach 1 s steht man am Bett,
+  nicht im Boot; (b) im Sattel ohnmaechtig -> Pony bleibt am Ort liegen, Spieler am Bett, Ernten/Bauen gehen ohne
+  Menue-Oeffnen; (c) Heimstein aus der Start-Hoehle -> 2 s laufen, Abstand zum Stein passt, `inside == false`;
+  (d) in der Hoehle 10 m im Gang speichern, laden -> nach 1 s Hoehe wie im Gang (nicht Gelaende); (e) Boot auf
+  fremder Insel nach Niederlage bleibt an seinem Ort; (f) Heimstein/Drache: im Flug/Schlitten nicht ausloesen
+  oder sauber landen. Gegenprobe b3025 rot in allen fuenf Faellen. `test.sh` gruen. Koop nur Client-Seite.
+- Aufwand S-M.
+
+## T507 — Koop: Offline-Journal ueberschreibt neueres Inventar; Handelspfand beim Beenden weg (R4, R27)
+
+Quelle: REVIEW-2026-12-22.md R4, R27 (`world.gd:2534-2556`, `trade.gd:286`, `world.gd:2220-2224`).
+
+- **Befund:** (a) Das Journal enthaelt ein Inventar-Abbild vom letzten Eintrag; `_journal_load` ersetzt das Inventar,
+  auch wenn der ordentliche Spielstand neuer ist, und `save_game()` frischt das Abbild nicht auf. Verbindung weg,
+  Wand gebaut, eine Stunde gesammelt, sauber beendet -> alles nach der Wand Gesammelte ist beim naechsten Beitritt
+  weg. (b) Handel: das Pfand ist schon aus dem Inventar genommen; beim Fensterschliessen wird gespeichert, bevor
+  der Handel abgebrochen und das Pfand zurueckgegeben wird -> Ware weg.
+- **Soll:** (a) Beim Laden den neueren Stand nehmen (oder das Abbild in `save_game()` mitschreiben); nichts von
+  einem neueren ordentlichen Spielstand verlieren. (b) Vor dem Speichern laufende Handelsangebote abbrechen und
+  das Pfand zurueckgeben.
+- **Abnahme:** (a) Hub aus, ein Modul bauen, 20 Holz sammeln, beenden, Hub an, beitreten: Holz vollstaendig da;
+  (b) 5 Holz anbieten, bestaetigen, Fenster schliessen, neu beitreten: 5 Holz sind da, kein Tausch. Gegenprobe
+  b3025 rot in beiden Faellen. Bestehende Journal-Tests (`cross_write_test`, Journal-Replay) gruen. `test.sh` gruen.
+
+## T508 — Koop: Felder/Muehle/Backofen/Schmelzofen/Bienenkorb verlieren beim Hub-Neuladen den Inhalt; Bettschlaf laesst Felder beliebig reifen; Erzader verstummt (R5, R16, R36)
+
+Quelle: REVIEW-2026-12-22.md R5, R16, R36 (`world.gd:2940`, `:3142`, `:2408`, `:1678-1682` vs. `:2986`, `ore.gd:83/100/119`).
+
+- **Befund:** (a) `builder.restore` aus dem Hub-Stand ersetzt alle Module; fuer Farm-Module, Ofen, Muehle, Bienenkorb
+  gibt es keine Zustandsuebernahme (fuer den Topf schon, `cooking.gd`). Folgen: Ofen leer nach Verbindungsabriss,
+  Inselwechsel oder neuem Beitritt; Felder/Aussaat weg. (b) Bettschlaf im Koop meldet den Zeitsprung nicht als
+  „Schlafvorsprung": der Hub setzt die Uhr zurueck, das Feld zaehlt den Sprung vor und (falsch) den Ruecksprung
+  nicht -> mehrmals E am Bett macht Felder reif. (c) `ore._pending` wird nur durch die Hub-Antwort geloescht;
+  bleibt sie aus, reagiert die Ader nicht mehr.
+- **Soll:** (a) Lokalen Zustand je Segment/uid ueber das Neuladen retten (ins eigene Inventar des Moduls oder,
+  sauber, Hub fuehrt ihn wie den Trog; Client-Seite kurzfristig genuegt); nichts von Spielerware verlieren.
+  (b) Fuer das Bett denselben Weg wie `skip_to_morning` nehmen. (c) Bei Trennung/Timeout `_pending` leeren
+  (zusammen mit T513/R11).
+- **Abnahme:** Hub-Test (echter Hub): Ofen mit 15 Eisenerz fuellen, Verbindung trennen/wieder beitreten -> Erz
+  noch drin; Feld besaeen, neu laden -> Aussaat da; Bienenkorb Honig/Wachs wie gesendet; dreimal Bett -> Uhr
+  morgen->nacht->morgen wie ohne Hub, Reife zaehlt nur den echten Schlafvorsprung; Hub-Antwort verwerfen -> E an
+  der Ader reagiert nach Abbruch wieder. Gegenprobe b3025 rot. `test.sh` + `trade_check` gruen.
+
+## T509 — Ponys: Herde in der 10-km-Welt am Ladeort, zahme Heimat-Ponys nach jeder Reise wild, geparktes Pony erstarrt (R6, R13, R14, R32)
+
+Quelle: REVIEW-2026-12-22.md R6, R13, R14, R32 (`world.gd:678`, `:732`, `ponies.gd` `generate`/`restore`/`_try_step`/`lure`/`advance`, `player.gd:511`, `savegame.gd:149`).
+
+- **Befund:** (a) Das Suchfenster der Herden liegt um die Spielerposition, `restore()` verlaesst sich aber auf
+  „immer dieselben Ponys" -> 10-km-Welt (Archipel gross): Herden stehen beim Laden woanders, das zahme Pony ist
+  weg, bei gleicher Anzahl landet Vertrauen auf fremden Ponys (Vorschlag: Startpunkt als Mitte, Zuordnung ueber
+  Heimat statt Index; alte Spielstaende bedenken). (b) `segment_stash` enthaelt keine Ponys -> zahme Heimat-Ponys
+  nach jeder Inselreise (und nach Speichern in der Fremde) wieder wild. T169 verspricht „dauerhaft". (c) `ridden`
+  wird beim Absteigen lokal nie zurueckgenommen -> Pony reagiert nicht mehr (auch nicht auf die Floete); nach dem
+  Neuladen springt es per Heimatradius zur alten Heimat statt nur zu bremsen. (d) PvP-Niederlage im Sattel beendet
+  den Ritt nicht sauber (`pride` beendet nur bei keinem Reiter); nach Verbindungsabriss koennen zwei Spieler auf
+  demselben Pony sitzen.
+- **Soll:** (a) stabile Herden in allen Weltgroessen; (b) Ponystand (Heimat, Vertrauen, zaehm) in Ablage und
+  Segment-Eintrag; (c) beim Absteigen Zustand zuruecksetzen und den Abstellort zur neuen Heimat machen;
+  (d) Absteigen ordentlich melden und nach Wiederverbinden abgleichen.
+- **Abnahme:** Tests: 10-km-Seed 1337 (a) `generate` mit Mitte Start vs. Start+800 m liefert dieselbe Anzahl und
+  Heimatpunkte; (b) Pony zaehmen (rideable), Segment hin und zurueck -> rideable erhalten; (c) Pony 300 m von
+  `home`, Zustand `graze`, `lure`, kurzes `advance` -> bewegt sich zum Spieler, kein Sprung zur Heimat;
+  (d) im Sattel besiegen -> abgestiegen, Ernten/Bauen ohne Menue; Hub: nach Abriss Reiter frei. Gegenprobe b3025 rot.
+  `test.sh` gruen.
+
+## T510 — Drache: Flug beim Speichern erhalten, besiegter Drache bleibt besiegt, Auslegen zieht nur eins ab (R7, R24, R30)
+
+Quelle: REVIEW-2026-12-22.md R7, R24, R30 (`glider.gd:85-103`, `:390`, `sleds.gd:103`, `world.gd:1896`, `creatures.gd:3184`/`:2070`).
+
+- **Befund:** (a) Beim Flugstart verschwindet der Drache aus der Liste der liegenden; kehrt erst bei der Landung
+  zurueck -> Beenden/Autosave in der Luft vernichtet ihn (ebenso `wake_home()`). (b) Der Tod setzt die normale
+  Wiederkehrzeit 300 s; `bury_dragon()` laeuft nur beim Laden/Segmentwechsel -> wer nach dem Sieg bleibt, trifft
+  ihn nach 5 Minuten wieder (T335: „Kehrt nach Niederlage nicht wieder"). (c) Auslegen setzt den Bestand auf 0
+  statt um eins zu verringern -> mit zwei Flugdrachen/Schluesseln im Gepaeck (Esel/Haendler) ist das zweite weg.
+- **Soll:** (a) Beim Speichern im Flug den Drachen als unter dem Spieler liegend schreiben und den Spieler dort
+  absetzen; `wake_home` beendet den Flug mit Landung. (b) `bury_dragon()` gleich beim Sieg aufrufen. (c) Auslegen
+  zieht eins ab (Esel/Haendler duerfen Stuecke ohne Sperre liefern, aber nie mehr als eins verschwinden lassen).
+- **Abnahme:** (a) abheben, 2 s, `save_dict()` -> Drache in den liegenden, laden -> Drache da, Spieler am Boden;
+  (b) Drache toeten, `advance` 301 s, Zustand gelesen = tot/weg, kein zweiter Erfolg; (c) Bestand 2, auslegen,
+  zaehlen = 1; Esel-Stueck ebenso. Gegenprobe b3025 rot in allen drei. `test.sh` gruen.
+
+## T511 — Menue/Textfelder/Bambus: Bambus-Rezepte nie waehlbar, K (und J/H) tippen in Textfeldern, Bambus bei vollem Holz nicht erntebar (R8, R9, R17, R29)
+
+Quelle: REVIEW-2026-12-22.md R8, R9, R17, R29 (`game_ui.gd:590-596`, `:1495`, `:1520`; `body_window.gd:201-207`; `world_vote.gd:79-86`; `trade.gd:304-312`; `gathering.gd:310`/`:326`; `data/tree_species.gd:20`).
+
+- **Befund:** (a) Die Freischaltung „Material" prueft `ctx["materials"]`; das Rezeptmenue liefert das Feld nicht
+  (der Builder schon) -> Bambusboden, Bambuszaun, Floss bleiben mit „Material fehlt: Bambus" gesperrt, obwohl
+  Bambus im Gepaeck ist (T320 verlangt Freischaltung nach dem ersten Bambus). (b) `ui/body_window.gd._input` laeuft
+  vor den Textfeldern und faengt K ohne Bedingung ab -> in Chat, Brief, Markenname, Rezeptsuche erscheint kein „k".
+  Ebenso stimmen `world_vote` (J) und `trade` (H/Esc) in Textfeldern mit ab bzw. nehmen einen Handel an
+  („jetzt nicht" -> J zaehlt als Ja). (c) Bambus zaehlt als Knotenart Holz; die Pruefung „Holz voll" schaut auf
+  die Knotenart statt auf den Ertrag -> bei vollem Holz kein Bambus erntebar.
+- **Soll:** (a) Das Menue nutzt denselben Freischalt-Kontext wie der Builder (Bambus-Rezepte nach erstem Bambus
+  waehlbar); (b) Tasten J/N/H/Esc/K nicht abfangen, solange ein Textfeld den Fokus hat (Tasten kommen im Textfeld
+  an, normale Wirkung sonst unveraendert); (c) Ertrag pruefen statt Knotenart (Bambus geht auch bei vollem Holz).
+- **Abnahme:** Echte Tasten im Test: (a) einen Bambus ins Inventar, Rezept ueber das Tab-Menue waehlen -> baubar,
+  Platzieren klappt; ohne Bambus weiter gesperrt; (b) Tab-Menue / Chat / Brief / Marke / Rezeptsuche: „kamin"
+  tippen -> „k" steht im Feld, Koerperfenster bleibt zu; Vote offen + „j" im Chat tippen -> keine Stimme;
+  Handelsanfrage + „h" im Chat -> kein Handel; (c) Holz auf Obergrenze, Bambus schlagen -> Ertrag kommt, Meldung
+  stimmt. Gegenprobe b3025 rot. `test.sh` gruen.
+
+## T512 — Hub-Link: nach einer Ablehnung endet das Wiederverbinden fuer immer (R10)
+
+Quelle: REVIEW-2026-12-22.md R10 (`hub_link.gd`, Zweig `"reject"` -> `_run = false`, `_process` `_stopped = true`).
+
+- **Befund:** T443 behandelt nur die Ablehnung nach dem `welcome`. Beim Neuversuch ist `my == -1`; die Ablehnung
+  gilt dann als endgueltig, der Netz-Thread endet -> nach einem WLAN-Aussetzer steht „verbinde neu ..." und es
+  passiert nichts mehr; man spielt unbemerkt allein weiter (denkbar, solange der Hub die tote Leitung noch haelt,
+  T117, oder nach hartem Hub-Abbruch, T119).
+- **Soll:** Nach einmal gelungenem Beitritt weiter versuchen, ausser bei falschem Passwort oder Protokollfehler;
+  beim endgueltigen Aufgeben eine ehrliche Meldung zeigen.
+- **Abnahme:** Test-Hub, der den ersten Wiederbeitritt ablehnt: Client versucht es erneut (mind. 3 Versuche),
+  verbindet sich beim naechsten Erfolg; falsches Passwort -> endet mit klarer Meldung; Test-Hub sauber beenden.
+  Gegenprobe b3025 rot (kein zweiter Versuch). `test.sh` gruen.
+
+## T513 — Koop: kein Erzabbau mehr nach jeder Ueberfahrt; lokal behaltene Module; resync zeigt sie nicht (R11, R23, R37)
+
+Quelle: REVIEW-2026-12-22.md R11, R23, R37 (`world.gd:2447`, `:2351`, `ore.gd:99-102`, `builder.gd:1188`, `world.gd:2838-2851`, `:3139-3143` vs. `:2941`).
+
+- **Befund:** (a) `_make_caves()` legt bei jedem Segmentwechsel ein neues `Ore` an; `mine_request` wird nur einmal
+  beim Beitritt verbunden -> nach jeder Ueberfahrt schlaegt die Spitzhacke, es kommt nichts und die Ader reagiert
+  gar nicht mehr (auch wieder zu Hause, bis Neustart). (b) Vom Hub abgelehnte („lokal behaltene") Module: online
+  nicht abstreissbar, offline gibt der Abriss erneut Material und beim naechsten Verbinden steht das Modul wieder
+  da; die Merkliste wird nie bereinigt. (c) Der `resync`-Zweig ruft `_restore_local_only()` nicht auf -> lokal
+  behaltene Module sind bis zum naechsten Beitritt unsichtbar.
+- **Soll:** (a) Beim Anlegen neu verbinden (wie bei den Tieren); (b) lokal behaltene Module immer lokal entfernen,
+  ohne Erstattung, und aus der Merkliste streichen; (c) `resync` zeigt sie wieder.
+- **Abnahme:** Hub-Tests: (a) mit Hub Segment wechseln -> `ore.mine_request.get_connections()` nicht leer, Erz
+  kommt an, Ader zeigt Zustand; (b) lokales Modul abstreissen -> weg, kein Material, nach neuem Verbinden nicht
+  wieder da; (c) `resync` mit lokalem Modul -> sichtbar, baubar. Gegenprobe b3025 rot. `test.sh` + `hub_test`
+  gruen (bekannte rote hub_test-Zeilen unveraendert).
+
+## T514 — Gefaellte Baeume bleiben in Kachelwelten als unsichtbares Hindernis (Review R12, 22.12.2026 — zuerst messen)
+
+Quelle: REVIEW-2026-12-22.md R12 (`scripts/vegetation.gd:1428`).
+
+- **Verdacht:** `(tile["radius"] as PackedFloat32Array)[k] = ...` aendert nur eine Kopie; `push_out` liest den
+  alten Radius -> Baum gefaellt, Stamm weg, man stoesst weiter an (jede Welt ab 2000 m). Bitte zuerst mit einem
+  kleinen Godot-Lauf messen (`tile["radius"][k]` nach dem Faellen lesen, erwartet 0), dann fixen: Array holen,
+  aendern, zurueckschreiben (oder direkt bearbeiten).
+- **Abnahme:** Messung im Ticket-Commit nennen; Test: in einer Kachelwelt Baum faellen -> `radius[k] == 0`,
+  `push_out` laesst den Spieler durch die alte Stammstelle (vorher blockiert); in kleinen Welten unveraendert.
+  Gegenprobe b3025: Messung zeigt alten Radius. `test.sh` gruen.
