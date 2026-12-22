@@ -40,23 +40,22 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1 | T497 | **Rezeptsuche oben im Rezeptmenue** (tippen filtert Rezepte sofort) | Wunsch Dennis 21.12. |
-| 2 | T498 | **Fischernetz 75 % Fangchance + grosse Meldung „Fisch gefangen!"** | Wunsch Dennis 21.12. |
-| 3 | T499 | **Bogen beim Spannen links** (Bogenhand+Bogen links der Mitte, Zughand rechts; Sattel und zu Fuss) | Fehlerbild Dennis 21.12. |
-| 4 | T500 | **Briefmoewe ausbauen** (Empfaenger waehlen, 250 Zeichen, Briefe speichern/zustellen wenn offline, Kasten auf jeder Insel) | Dennis 21.12. |
-| 5 | T502 | **Aussichtsturm am Hang besteigbar** (Leiterfuss folgt dem Gelaende bis 1,2 m; Leiter sichtbar bis zum Boden) | Fehlerbild Dennis 21.12. |
-| 6 | T503 | **Mac-Updater: Terminalfenster schliesst sich** (App vom Terminal abkoppeln + Fenster selbst schliessen) | Wunsch Dennis 21.12. |
-| 7 | T491 | **Floeten-Melodien mit Wirkung** (Lockruf, Wiegenlied, Nebellied, Nachtwaechter-Lied; 1-8) | Flöte 1 |
-| 8 | T492 | **Notenblaetter finden** (4 Melodien in Ruinen/Hoehlen; wirkt erst mit Blatt; F1 zeigt Tasten) | Flöte 2, braucht T491 |
-| 9 | T493 | **Vogelantwort** (Vogel im Mischwald/Moor, Papagei in Tropen; 2-3 Toene) | Flöte 3, nett |
-| 10 | T494 | **Duett im Koop** (Hub `note`, Note ueber dem Kopf, Spielmann-Zeile) | Flöte 4, braucht T491 |
-| 11 | T495 | **Hirtenfloete aus Bambus** (G3-G4, Reichweite 20 m) | Flöte 5 |
-| 12 | T496 | **Tanz der Katze, Hund Kopf schief** (bei Floetenmusik) | Flöte 6 |
-| 13 | T484 | **Wanderhändler mit Boot** (jeden 3. Spieltag, seltene Ware) - braucht T324 | Vorschlag 2, nützlich |
-| 14 | T487 | **Steinmännchen als Wegmarke** (Modul `cairn`, Symbol auf Karte) | Vorschlag 7 |
-| 15 | T488 | **Hängematte** (Nickerchen 20 s: 1/4 Herz, volle Ausdauer) | Vorschlag 8 |
-| 16 | T489 | **Sternschnuppen mit Wunsch** (nachts, 1x je Nacht eine Zeile) | Vorschlag 11, winzig |
-| 17 | T501 | **Hoehlen selbst graben (Stollen mit der Spitzhacke)** (V1: 20 Hiebe oeffnen, 1 m je Hieb, max 20 m, Erzadern, im Hub sichtbar) | Idee Dennis 21.12., gross |
+| 1 | T498 | **Fischernetz 75 % Fangchance + grosse Meldung „Fisch gefangen!"** | Wunsch Dennis 21.12. |
+| 2 | T499 | **Bogen beim Spannen links** (Bogenhand+Bogen links der Mitte, Zughand rechts; Sattel und zu Fuss) | Fehlerbild Dennis 21.12. |
+| 3 | T500 | **Briefmoewe ausbauen** (Empfaenger waehlen, 250 Zeichen, Briefe speichern/zustellen wenn offline, Kasten auf jeder Insel) | Dennis 21.12. |
+| 4 | T502 | **Aussichtsturm am Hang besteigbar** (Leiterfuss folgt dem Gelaende bis 1,2 m; Leiter sichtbar bis zum Boden) | Fehlerbild Dennis 21.12. |
+| 5 | T503 | **Mac-Updater: Terminalfenster schliesst sich** (App vom Terminal abkoppeln + Fenster selbst schliessen) | Wunsch Dennis 21.12. |
+| 6 | T491 | **Floeten-Melodien mit Wirkung** (Lockruf, Wiegenlied, Nebellied, Nachtwaechter-Lied; 1-8) | Flöte 1 |
+| 7 | T492 | **Notenblaetter finden** (4 Melodien in Ruinen/Hoehlen; wirkt erst mit Blatt; F1 zeigt Tasten) | Flöte 2, braucht T491 |
+| 8 | T493 | **Vogelantwort** (Vogel im Mischwald/Moor, Papagei in Tropen; 2-3 Toene) | Flöte 3, nett |
+| 9 | T494 | **Duett im Koop** (Hub `note`, Note ueber dem Kopf, Spielmann-Zeile) | Flöte 4, braucht T491 |
+| 10 | T495 | **Hirtenfloete aus Bambus** (G3-G4, Reichweite 20 m) | Flöte 5 |
+| 11 | T496 | **Tanz der Katze, Hund Kopf schief** (bei Floetenmusik) | Flöte 6 |
+| 12 | T484 | **Wanderhändler mit Boot** (jeden 3. Spieltag, seltene Ware) - braucht T324 | Vorschlag 2, nützlich |
+| 13 | T487 | **Steinmännchen als Wegmarke** (Modul `cairn`, Symbol auf Karte) | Vorschlag 7 |
+| 14 | T488 | **Hängematte** (Nickerchen 20 s: 1/4 Herz, volle Ausdauer) | Vorschlag 8 |
+| 15 | T489 | **Sternschnuppen mit Wunsch** (nachts, 1x je Nacht eine Zeile) | Vorschlag 11, winzig |
+| 16 | T501 | **Hoehlen selbst graben (Stollen mit der Spitzhacke)** (V1: 20 Hiebe oeffnen, 1 m je Hieb, max 20 m, Erzadern, im Hub sichtbar) | Idee Dennis 21.12., gross |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
@@ -74,3 +73,4 @@ T469 Schwefel 12 % / Kohle 16 % beim Steinesammeln (gemessen 12,54 / 15,38 % ueb
 T324 Bewohner je Insel (4 Leute, Dialog, 12 Tausch-Angebote, Karten-Tipps), T480 Katze, T481 Floete, T482 Wetterfahne (Modul weathervane), T483 Huetehund; PR #28 (Till: support_of-Zwischenspeicher, Minimap-Scheiben, Knotenprofil) (21.12.)
 T485 Briefmoewe (Briefkasten, ein Brief je 60 s, Hub mail), T486 Packesel (Beutel 8 Faecher, folgt) (21.12.)
 T490 Floete wird gehalten (rechte Hand greift das Rohr; Fenster/Bob/Schwimmen) (22.12.)
+T497 Rezeptsuche im Rezeptmenue (filtert je Zeichen, 3 Fenstergrößen) (22.12.)

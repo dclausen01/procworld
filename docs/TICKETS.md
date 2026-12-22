@@ -26925,3 +26925,5 @@ App selbst schliesst oder mindestens schliessbar ist?"
 - Kein Hub-Anteil. Regeln 1–7. Pruefungen im Vordergrund mit Timeout.
 
 **Abgenommen 22.12.2026 (T490):** `flute_hold_check.sh` FLUTEHOLD OK (13 Pruefungen: Hand 12628 px, Handmitte 0,002 m von der Rohrachse, Silhouette 28 % an/unter der Faust, Fadenkreuz frei, Geb-Bob 27 px / Stand 0 px, Abstand Hand-Floete 0,0000 m, Ton hebt 3,7 px, F1/Schwimmen 0 px); `flute_check` FLUTE OK, `bowstring_check` OK, `hand_tool_check` HAND-TOOL OK, `ego_hands_check` EGO-HANDS-CHECK OK (1280x720 und 640x480), `test.sh` TESTS OK. Kein Hub-Anteil. Release b3022 / 0.1.102.
+
+**Abgenommen 22.12.2026 (T497):** `recipe_search_check` RECIPE-SEARCH OK (84 Prüfungen, 1280x720/1920x1080/2560x1080, „bogen" 2 und „dach" 3 Treffer, echte Tasten/Maus), `recipe_layout` RECIPE-LAYOUT OK, `recipe_visibility` RECIPE-VISIBILITY OK (einzeln; im Kettenlauf einmal 5,29 % Bildzeit-Delta während Claudes Render — Lastrauschen, Einzellauf gruen), `panel_layout`, `minimap_toggle` MINIKARTE OK, `hud_toggle` HUD-TOGGLE OK, `test.sh` TESTS OK. `tab_layout_check` rot wie auf master (Altfehler). Kein Hub-Anteil. Release b3023 / 0.1.103.
