@@ -27332,6 +27332,8 @@ Quelle: REVIEW-2026-12-22.md R47, R50 (`world.gd:2015`, `:2297`, `world_join.gd:
 - **Aufwand:** S, nach G1
 ## T529 — G3: Bäume und Büsche wiegen sich im Wind
 
+**Entscheid Dennis 22.12.2026:** sanftes Wiegen als Grundton, Ausschlag waechst mit der Windstaerke (bei Sturm deutlich staerker); passt zu Wetter.
+
 - **Erlebnis:** Das Gras bewegt sich, die Bäume stehen starr. Die Landschaft wirkt dadurch eingefroren.
 
 - **Bestand:** `shaders/grass.gdshader` hat Wind (T27). `shaders/tree.gdshader` hat im Vertex-Teil keine Bewegung. Bäume und Büsche teilen sich dieses Material.
@@ -27376,6 +27378,8 @@ Quelle: REVIEW-2026-12-22.md R47, R50 (`world.gd:2015`, `:2297`, `world_join.gd:
 - **Aufwand:** S
 ## T531 — G5: Gras feiner, am Fuß in Bodenfarbe
 
+**Entscheid Dennis 22.12.2026:** nur feiner, nicht dichter (dichter waere ein spaeteres eigenes Ticket).
+
 - **Erlebnis:** Aus der Nähe wirken die Halme wie breite, hellgrüne Papierdreiecke, die auf dem Boden stehen statt aus ihm zu wachsen (`docs/bilder/t348/t348_1200_klar.png`).
 
 - **Bestand:** `scripts/vegetation.gd:1066` (`_grass_mesh`): 5 Halme je Büschel, jeder am Fuß 0,28 m breit (2 × 0,14 m). Mit der Instanzgröße 1,0 bis 1,8 (`vegetation.gd:305`) sind das 28 bis 50 cm. Die Fußfarbe ist fest und kennt den Boden nicht.
@@ -27400,6 +27404,8 @@ Quelle: REVIEW-2026-12-22.md R47, R50 (`world.gd:2015`, `:2297`, `world_join.gd:
 - **Aufwand:** M
 ## T532 — G6: Rauschen aus einer Textur statt aus Formeln
 
+**Entscheid Dennis 22.12.2026:** Bildzeit-Messung auf dem Mac (Apple M4, macOS); Windows gibt es nicht mehr, der Arbeits-Laptop ist Linux Mint. Messweg auf dem Mac (Godot 4.7.2 dort installieren oder ein Messwerkzeug im Export) im Ticket-Commit nennen.
+
 - **Erlebnis:** Keins, das man sehen soll. Es schafft Luft für G8 und G9.
 
 - **Bestand:** Jeder Geländepixel berechnet mindestens 8-mal Rauschen (`shaders/terrain.gdshader:78-80`, `:90-91`, `:123`, `:127`), im Winter 9-mal. Jeder Wasserpixel 7-mal: 3-mal `wave_h` mit je 2 plus einmal Schaum. Jeder Aufruf rechnet 4 Hashwerte.
@@ -27417,6 +27423,8 @@ Quelle: REVIEW-2026-12-22.md R47, R50 (`world.gd:2015`, `:2297`, `world_join.gd:
   - Wird es auf echter Hardware nicht schneller: Ticket ohne Umbau schließen und G9 streichen.
 - **Aufwand:** M
 ## T533 — G7: Sonnenscheibe und Schattenlicht trennen
+
+**Entscheid Dennis 22.12.2026:** Bildzeit-Messung auf dem Mac (Apple M4, macOS), wie T532.
 
 - **Erlebnis:** Keins, das man sehen soll, außer eventuell etwas anderen Schattenkanten.
 

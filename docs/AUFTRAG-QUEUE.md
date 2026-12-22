@@ -68,11 +68,11 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 37 | T526 | **Hub-Welt ueber 2 Adressen; abgerissene Heimsteine** | Review R47/R50 |
 | 38 | T527 | **Grafik G1: kein weisser Saum um Halme/Dinge vor Wasser** | Grafik-Entwurf G1, klein |
 | 39 | T528 | **Grafik G2: Schaum am flachen Strand schmal statt weisser Teppich** | Grafik G2, nach T527 |
-| 40 | T529 | **Grafik G3: Baeume/Buesche wiegen sich im Wind** | Grafik G3 |
+| 40 | T529 | **Grafik G3: Baeume/Buesche wiegen sich im Wind** (Ausschlag nach Windstaerke) | Grafik G3 |
 | 41 | T530 | **Grafik G4: Schattenseiten nicht fast schwarz (Bodenlicht des Himmels)** | Grafik G4 |
-| 42 | T531 | **Grafik G5: Gras feiner, am Fuss in Bodenfarbe** | Grafik G5, mittel |
-| 43 | T532 | **Grafik G6: Rauschen aus Textur (spart Bildzeit; auf echtem Mac messen)** | Grafik G6 |
-| 44 | T533 | **Grafik G7: Sonnenscheibe und Schattenlicht trennen (spart; auf echtem Mac messen)** | Grafik G7 |
+| 42 | T531 | **Grafik G5: Gras feiner (nicht dichter), am Fuss in Bodenfarbe** | Grafik G5, mittel |
+| 43 | T532 | **Grafik G6: Rauschen aus Textur (spart Bildzeit; Messung auf Dennis' Mac)** | Grafik G6 |
+| 44 | T533 | **Grafik G7: Sonnenscheibe/Schattenlicht trennen (spart; Messung auf Dennis' Mac)** | Grafik G7 |
 | 45 | T534 | **Grafik G8: Felswaende ohne Schlieren** | Grafik G8, nach T532 |
 | 46 | T535 | **Grafik G9: leichtes Bodenrelief im Nahbereich** | Grafik G9, nach T532 |
 | 47 | T536 | **Grafik G10: Preset 'Sparsam' aufwerten (Kantenglaettung, Schattenflecken)** | Grafik G10 |
