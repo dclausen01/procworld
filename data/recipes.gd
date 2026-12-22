@@ -314,8 +314,8 @@ const ALL := [
 		],
 	},
 	{
-		# T485: Briefkasten (Briefmoewe): Pfosten, Kasten, rotes Faehnchen; nur auf der Heimatinsel.
-		"id": &"mailbox", "cat": &"sonstiges", "name": "Briefkasten", "place": &"free", "shape": &"box", "stack": false, "home_only": true, "support": &"ground_or_stack",
+		# T485: Briefkasten (Briefmoewe): Pfosten, Kasten, rotes Faehnchen; T500: auf jeder Insel, auch mehrere.
+		"id": &"mailbox", "cat": &"sonstiges", "name": "Briefkasten", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"wood": 2, &"fiber": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.20, 0.34, 0.55),
 		"boxes": [
 			{"c": Vector3(0, 0.5, 0), "s": Vector3(0.1, 1.0, 0.1)},
