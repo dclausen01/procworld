@@ -17,6 +17,13 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 6. Neue Skripte mit `class_name` → vor der eigenen Prüfung `godot --headless --path . --import`.
 7. Kein Push, kein Release, kein Deploy — das macht Hermes.
 
+8. **Seit 22.12.2026 arbeitest Du mit Claude Opus 5.6.** Dieses Modell denkt und plant besser als 5.5 — nutze
+   das: vor jedem groesseren Ticket kurz selbst einen Plan machen (Zerlegung, Risiken, Pruefungen), bei
+   Bedarf Teilaufgaben an **Subagents** auslagern (nur lesende Suche/Analyse und Prueflaeufe; **eine
+   Godot-/Renderpruefung gleichzeitig**, keine Subagents, die parallel rendern oder committen), und
+   Pruefungen, die sich unabhaengig fahren lassen, an einen Subagent geben statt alles selbst hintereinander
+   zu machen. Regeln 1-7 gelten weiter (der letzte Commit je Ticket bleibt bei Dir im Hauptbaum).
+
 ## Offen (in dieser Reihenfolge)
 
 
