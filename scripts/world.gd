@@ -1962,6 +1962,9 @@ func save_dict() -> Dictionary:
 	d["marken"] = map_marks.to_dict()   # T367
 	if waystone != null:
 		d["waystone"] = waystone.to_dict()   # T187: Bindung und Abklingzeit
+	if trade != null and is_instance_valid(trade) and not trade.escrow.is_empty():   # T507: das Pfand gehoert uns, bis der Hub den Tausch meldet
+		var it := str(trade.escrow["item"])
+		d["inventory"][it] = int(d["inventory"].get(it, 0)) + int(trade.escrow["n"])
 	if vitals != null:
 		d["heal"] = vitals.to_dict()   # T191: laufender Eintopf (Wasser, Leder, Lehm, Roestflachs, Eintopf stehen im Inventar)
 	d["gegner_alt"] = gegner_alt   # T358
@@ -2002,6 +2005,8 @@ func save_game(upload := true) -> bool:
 		return false
 	var d := save_dict()
 	var ok := Savegame.write(d, _local_save_path())
+	if hub != null and not builder.journal.is_empty():
+		_journal_save()   # T507: das Abbild im Journal darf nie aelter sein als der Spielstand
 	_toast("Gespeichert" if ok else "Speichern fehlgeschlagen")
 	if link != null:
 		WorldJoin.mark_dirty(link.base_url, link.welt, true, link.rev)   # T122: Basisrevision merken. T115: ungesichert, bis ein Upload geklappt hat (auch Autosave)
@@ -2219,9 +2224,22 @@ func take_photo() -> String:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		await settle_trade()   # T507
 		save_game()
 		await quit_clean()
 		get_tree().quit()
+
+## T507: Vor dem letzten Speichern einen laufenden Tausch beenden. Der Hub entscheidet, ob er noch zustande kam (trade_done) oder abgebrochen ist
+## (trade_end); erst ohne Antwort kommt das Pfand hier zurueck.
+const TRADE_SETTLE_MS := 1500
+func settle_trade() -> void:
+	if trade == null or not is_instance_valid(trade) or (trade.phase == &"none" and trade.escrow.is_empty()):
+		return
+	trade.cancel()
+	var t0 := Time.get_ticks_msec()
+	while hub != null and hub.online and trade.phase != &"none" and Time.get_ticks_msec() - t0 < TRADE_SETTLE_MS:
+		await get_tree().process_frame
+	trade.abort_local("Tausch abgebrochen")
 
 ## T108: Beim Beenden: laufenden Upload abwarten, dann Sperre freigeben (Fehler egal, sie laeuft sonst ab).
 func quit_clean() -> void:
@@ -2294,9 +2312,11 @@ func _hub_connect(host: String, port: int, who: String, welt: String, pw: String
 	config.rivers = Savegame.gen_rivers(hd)   # T380
 	config.world2 = Savegame.gen_world2(hd)   # T426
 	pending_save = {}
+	_hub_save_used = false
 	var loc := Savegame.read(WorldJoin.cache_path("%s:%d" % [host, port], welt))
 	if loc["ok"] and int(loc["data"]["seed"]) == config.world_seed:
 		pending_save = loc["data"]
+		_hub_save_used = true
 	WorldJoin.save_cfg("%s:%d" % [host, port], welt, who)
 	return {"ok": true, "msg": "Hub verbunden: %s (%d Mitspieler)" % [welt, (_hub_welcome["players"] as Array).size()]}
 
@@ -2518,6 +2538,8 @@ var _replay_ok := 0
 var _replay_bad := 0
 var _replay_refund := {}
 
+var _hub_save_used := false   ## T507: der lokale Spielerstand dieser Hub-Welt wurde geladen
+
 func _journal_file() -> String:
 	return WorldJoin.journal_path("%s:%d" % [hub.host, hub.port], hub.welt)
 
@@ -2549,6 +2571,9 @@ func _journal_load() -> void:
 	builder.journal_delta = {}
 	for k in p.get("delta", {}):
 		builder.journal_delta[k] = int(p["delta"][k])
+	var save := _local_save_path()
+	if _hub_save_used and FileAccess.get_modified_time(save) > FileAccess.get_modified_time(path):
+		return   # T507: der Spielstand ist juenger als das Journal (Staende von vor T507) - sein Inventar gilt, das Delta steckt schon darin
 	if typeof(p.get("inventory")) == TYPE_DICTIONARY:   # Stand zum Zeitpunkt des letzten Journal-Eintrags (passt zum Delta)
 		inventory.items.clear()
 		for k in p["inventory"]:
