@@ -599,7 +599,10 @@ func replace_and_quit() -> bool:
 	if rc != OK:
 		_st("error", "Skript konnte nicht gestartet werden - bitte von Hand entpacken und ersetzen: %s" % mac_zip)
 		return false
-	get_tree().quit()
+	# T521: derselbe Weg wie beim Schliessen des Fensters: die Welt speichert, trennt den Hub und beendet selbst. Ohne Welt beendet der Baum wie beim Fenster.
+	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	if get_tree().auto_accept_quit:
+		get_tree().quit()
 	return true
 
 ## Datei ist geladen und geprueft (SHA-256 gleich latest.json): installieren. Mac: ZIP bleibt in user://updates/. Sonst neben das Programm (<Name>.new + .sha256).
