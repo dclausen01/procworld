@@ -27499,3 +27499,5 @@ Quelle: REVIEW-2026-12-22.md R47, R50 (`world.gd:2015`, `:2297`, `world_join.gd:
 1. **Wind (G3):** Reicht ein sanftes Wiegen, oder sollen die Bäume bei Sturm deutlich stärker schwanken?
 2. **Gras (G5):** Soll die Wiese insgesamt dichter wirken oder nur feiner? Dichter kostet Leistung.
 3. **Messgeräte (G6, G7):** Auf welchem Rechner lässt sich messen? Ohne echte Grafikkarte sind diese beiden Tickets nicht abnehmbar.
+
+**Abgenommen 22.12.2026 (T500):** `mail_check.sh` MAIL OK (0 Fehler; Briefe 6+7 warten im Weltstand), `seagull_check.sh` SEAGULL OK (Bildzeit 4,2 us, ohne Hub keine Moewe), `modules_check.sh` MODULES-CHECK OK, `test.sh` TESTS OK. Hub: `t500-briefe` gemergt (`cb07895`), `/opt` aktualisiert, Hub neu gestartet, `mail_test.py` T500 OK (23 Pruefungen: 5 je Beitritt, alle 20 in Reihenfolge, keiner doppelt, abgerissener Kasten fliesst aus der Liste, Zahl statt Kennung abgelehnt). Release b3026 / 0.1.106.
