@@ -49,6 +49,7 @@ const KEYS := [
 	{"keys": "J", "group": "system", "caps": ["J"], "text": "Wissensbuch: Erkenntnisse, Stufe und was als naechstes frei wird (bei einer Weltregie-Abstimmung: Ja)", "codes": ["KEY_J"]},
 	{"keys": "F1", "group": "system", "caps": ["F1"], "text": "Diese Tafel: Reiter oben anklicken, im Suchfeld nach einem Wort suchen (z. B. Pony, Boot, Wand)", "codes": ["KEY_F1"]},
 	{"keys": "F3", "group": "system", "caps": ["F3"], "text": "Debug-Menue (im Hub: Antraege an alle)", "codes": ["KEY_F3"]},
+	{"keys": "F4", "group": "system", "caps": ["F4"], "text": "FPS und Bildzeit rechts unter der Minikarte ein / aus (auch als Haken unter Einstellungen)", "codes": ["KEY_F4"]},
 	{"keys": "F5", "group": "system", "caps": ["F5"], "text": "Speichern", "codes": ["KEY_F5"]},
 	{"keys": "F12", "group": "system", "caps": ["F12"], "text": "Bildschirmfoto", "codes": ["KEY_F12"]},
 	{"keys": "Esc", "group": "system", "caps": ["Esc"], "text": "Zurueck: schliesst das oberste Fenster; ist keins offen, oeffnet es das Pause-Menue (Weiterspielen, Speichern, Optionen, Zum Startmenue, Beenden)", "codes": ["KEY_ESCAPE"]},
@@ -269,6 +270,7 @@ const TICK_FINDS := "Funde melden"
 const TICK_COLD := "Kaeltewarnung: Flash"
 const TICK_PVP := "PvP erlauben"
 const TICK_CENTER := "Hinweis in der Mitte"
+const TICK_FPS := "FPS und Bildzeit anzeigen"
 const TICK_GFX := "Grafik sparsam (Schatten aus, Sichtweite 60 %, ohne Kantenglaettung, 60 Bilder/s)"
 const GFX_HINT := "Bei Grafikabsturz (Spiel endet ploetzlich): die Datei ProcWorld-OpenGL.bat starten."
 const SEP_COLOR := Color(0.62, 0.62, 0.70, 0.75)
@@ -302,6 +304,7 @@ var _find_check: CheckBox
 var _cold_check: CheckBox
 var _pvp_check: CheckBox
 var _center_check: CheckBox
+var _fps_check: CheckBox
 var _gfx_check: CheckBox
 var _scroll: ScrollContainer   ## Seite "Meldungen" (fuer right_edge_x)
 var _search: LineEdit
@@ -606,6 +609,8 @@ func _build_settings(box: VBoxContainer, fs: int) -> void:
 	_center_check = _tick(box, "TickCenterHint", TICK_CENTER, "center_hint", fs, "Was E beim Angeschauten tut (die Taste wirkt auch ohne Hinweis).")
 	_sep(box)
 	_cold_check = _tick(box, "TickColdFlash", TICK_COLD, "cold_flash", fs, "Blauer Bildrand-Flash alle 2 Minuten bei beissender Kaelte (das Thermometer bleibt).")   # T410
+	_sep(box)
+	_fps_check = _tick(box, "TickFps", TICK_FPS, "fps_anzeige", fs, "Rechts unter der Minikarte: Bilder je Sekunde, Bildzeit und das laengste Bild. Auch mit F4.")   # T476
 	_group_head(box, "Mehrspieler", &"gear", fs)
 	_pvp_check = _tick(box, "TickPvp", TICK_PVP, "pvp", fs, "Nur im Hub-Spiel: Axt und Pfeile treffen andere Spieler - nur, wenn beide es an haben. Das Gepaeck bleibt.")   # T477
 	_group_head(box, "Grafik", &"gear", fs)
@@ -910,6 +915,7 @@ func set_open(open: bool) -> void:
 		_hud_check.set_pressed_no_signal(PlayerSettings.get_bool("hud_hints"))   # Anzeige angleichen, nichts schreiben
 		_find_check.set_pressed_no_signal(PlayerSettings.get_bool("find_banner"))
 		_center_check.set_pressed_no_signal(PlayerSettings.get_bool("center_hint"))
+		_fps_check.set_pressed_no_signal(PlayerSettings.get_bool("fps_anzeige"))
 		_cold_check.set_pressed_no_signal(PlayerSettings.get_bool("cold_flash"))
 		_pvp_check.set_pressed_no_signal(PlayerSettings.get_bool("pvp"))
 		_gfx_check.set_pressed_no_signal(PlayerSettings.get_bool("gfx_low"))
