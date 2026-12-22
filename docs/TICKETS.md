@@ -27551,3 +27551,39 @@ eingelegten Pfeils weist schraeg nach links statt durch die Bildmitte).
   um >= 60 px nach hinten, die Spitze bleibt auf der Achse. Gegenprobe b3030: Pfeil um ~40 Grad nach links
   verdreht (rot). Bogen-Schwerpunkt (546 px), Zughand (975 px), Maehnen-Hand (757 px) unveraendert; `test.sh`
   gruen. Kein Hub-Anteil. Regeln 1-7. Aufwand S.
+
+## T538 — Bauen am Hang: Gelaende sticht durch den Boden, man laeuft innen auf dem urspruenglichen Gelaende (22.12.2026, Fehlerbild Dennis)
+
+Dennis (22.12.2026): „Die Waende funktionieren am Hang nicht so gut, zumal ich dann in der Luft laufe (also quasi
+auf dem urspruenglichen Boden)" — Bild: Holzboden + Holzwand am Hang, mitten im Raum schaut ein grasgruener
+Gelaendekeil durch den Boden (daneben ein dunkler Streifen), der Spieler steht darueber, als liefe er in der Luft.
+
+- **Ausgangslage im Code:** (1) Eine Bodenplatte am Hang sitzt auf dem Mittel aus Mitte und Ecken, halb eingegraben
+  (T13) — auf der Bergseite liegt das Gelaende hoeher als die Plattenoberseite. (2) T66 blendet das Gelaende
+  **nur in der Anzeige** ueber begehbaren Platten aus (Shader `clip_rect/clip_top`, hoechstens 128 Platten!);
+  die **Kollision** des Gelaendes bleibt ausdruecklich, wo sie ist (TICKETS T66: „Grenze: nur Anzeige"). (3) Fuer
+  den Blick von aussen schliesst T82 den Schnitt mit einem zweiseitigen Erdstreifen („Schnittwand") — der steht
+  auch innen und ist im Bild der gruene Keil. (4) Der Spieler nimmt in `_surf()` den **max** aus Gelaende und
+  Plattenoberkante (`player.gd:907`) -> wo das Gelaende ueber der Platte liegt, laeuft er auf dem Gelaende
+  („in der Luft" ueber dem Holzboden) statt auf dem Boden. (5) Wandfuss auf Boden am Hang: Wand sitzt auf der
+  Plattenhoehe, an der Bergseite ist ihr Fuss im Gelaende vergraben, an der Talseite klafft ggf. ein Spalt
+  (bitte mitpruefen und mitloesen).
+- **Soll (Entscheid Hermes 22.12.2026):** Ein Haus/Boden am Hang muss **innen begehbar** sein, wie Dennis es
+  erwartet: Wer auf einer Bodenplatte steht, steht **auf der Platte** (deren Oberkante), nicht auf dem Gelaende
+  darueber — das Gelaende ueber einer Plattenoberseite ist innerhalb der Plattenflaeche auch fuer die Bewegung
+  nicht mehr da (nur dort, nicht ausserhalb; draussen bleibt es wie bisher). Das Innere eines Raumes zeigt
+  keinen Erdkeil / kein Gelaende (die Schnittwand T82 darf nur aussen sichtbar sein bzw. hinter der Wand
+  verschwinden; kein gruener Keil auf dem Boden innen). Waende sitzen am Hang auf der Bodenkante, ohne dass man
+  durch einen Spalt/unter der Wand durchfaellt oder bis zur Huefte im Hang steckt. Bestehende Zusagen bleiben:
+  T66-Ausblendung aussen, T82-Schnittwand von aussen, Platten am Hang sitzen wie bisher (kein Anheben aller
+  Platten), Abriss stellt das Gelaende wieder her, Klettern/Leiter (T502) unberuehrt.
+- **Abnahme:** (a) Test am Hang (~20 Grad): 2x2 Holzboden + Waende, Spieler im Raum: Standhoehe = Platten-
+  oberkante +-0,05 m an **allen** vier Ecken des Raums (heute: an der Bergseite bis ueber 1 m darueber);
+  Laufen im Raum bleibt auf der Plattenebene, Treppen/Stufe an der Tuer funktionieren, Verlassen fuehrt aufs
+  Gelaende; (b) Bildprobe von innen: kein Gelaende-/Erdstreifenpixel ueber der Plattenoberkante im Raum (gegen
+  Referenz ohne Gelaende), von aussen Schnittwand wie bisher; (c) Waende am Hang: an der Bergseite kein
+  Durchschlupf unter der Wand, an der Talseite kein Spalt > 5 cm, Sturz/Kopf passt; (d) Gegenprobe Stand b3033:
+  innen Gelaendehoehe (FAIL), Erdkeil im Bild (FAIL); (e) `clip_check`, `builder_check`/`build_check`, `test.sh`
+  gruen; Bildzeit +-2 %. Kein Hub-Anteil. Regeln 1-7. Aufwand M-L.
+
+## T539 — (Platzhalter, nicht vergeben)
