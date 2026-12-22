@@ -27585,5 +27585,3 @@ Gelaendekeil durch den Boden (daneben ein dunkler Streifen), der Spieler steht d
   Durchschlupf unter der Wand, an der Talseite kein Spalt > 5 cm, Sturz/Kopf passt; (d) Gegenprobe Stand b3033:
   innen Gelaendehoehe (FAIL), Erdkeil im Bild (FAIL); (e) `clip_check`, `builder_check`/`build_check`, `test.sh`
   gruen; Bildzeit +-2 %. Kein Hub-Anteil. Regeln 1-7. Aufwand M-L.
-
-## T539 — (Platzhalter, nicht vergeben)
