@@ -27527,3 +27527,27 @@ Quelle: REVIEW-2026-12-22.md R47, R50 (`world.gd:2015`, `:2297`, `world_join.gd:
 **Abgenommen 22.12.2026 (T505):** `ad3da74` (Merge `894ba13`): `_wire_fauna` verbindet die im Vorbau erzeugten Tiere mit der Aufgabe, kein doppeltes Zaehlen. `island_quest_check` ISLAND-QUEST OK (0 Fehler, beide Teile inkl. vorbau: Frostwoelfe 1/3, 2/3, 3/3, Herzen 3->4, nach Hin-/Rueckfahrt weiter 4; Gegenprobe b3028: 3 Zeilen rot), `test.sh` TESTS OK. Release b3032 / 0.1.112.
 
 **Abgenommen 22.12.2026 (T506):** `45cb72e` (Merge `1cda5f9`): `end_travel()` steigt vor jedem Versetzen aus Boot, Schlitten, Sattel, Flug, Stuhl, Leiter, Wasser; bricht Angeln/Wirbel ab; verlaesst die Hoehle; Boot/Pony/Schlitten/Drache bleiben am Ort; PvP-Niederlage beendet die Fahrt vor dem Segmentwechsel; Heimstein verweigert auf Schlitten/Leiter; Spielstand merkt sich 'im Gang' (alte Staende aus Ort und Hoehe abgeleitet). `travel_end_check` TRAVEL-END OK (0 Fehler, Boot-Ohnmacht 597,4 -> 0,0 m; Gegenprobe b3029: 18 rot), `waystone_check` OK, `waystone_multi_check` WAYSTONE-MULTI OK, `cave_check` HOEHLE OK, `cave_home_check` START-HOEHLE OK, `sled_check` SLED OK, `pony_ride_check` PONY-RIDE OK, `boat_check` OK, `pvp_check` PVP OK, `test.sh` TESTS OK. Release b3033 / 0.1.113.
+
+## T537 — Gespannter Bogen: der eingelegte Pfeil zeigt nach links statt in Schussrichtung (22.12.2026, Fehlerbild Dennis)
+
+Dennis (22.12.2026): „Schau mal, der Bogen - nach der Neusortierung schiesst nun eigentlich nach links, der
+Pfeil fliegt aber korrekt nach rechts" (Bild: Bogen links, Sehne und Zughand rechts, der Holzschaft des
+eingelegten Pfeils weist schraeg nach links statt durch die Bildmitte).
+
+- **Ursache:** T499 dreht das ganze Bogenmodell um die Stabachse (`_turn_bow`, `scripts/hand_tool.gd` Z. 1080-1085,
+  `BOW_YAW = 0.70` = 40 Grad), damit die Sehne nach rechts zur Zughand zeigt. `NockedArrow` ist ein Kind von
+  `BowModel` (Z. 974-981, Spitze bei lokal z = -0,52) und wird dadurch mitgedreht: Der **gezeichnete** Pfeil
+  zeigt 40 Grad nach links, waehrend der Schuss entlang der Kameraachse zum Fadenkreuz geht (deshalb fliegt
+  er richtig). Beim vollen Spannen ist der Fehler am groessten (turn = 1).
+- **Soll:** Der eingelegte Pfeil weist im Bild **entlang der Schussrichtung** (Blickachse/Fadenkreuz) - die
+  Spitze zielt auf das Fadenkreuz, das hintere Ende sitzt auf der Sehne und wandert beim Ziehen mit ihr
+  zurueck. Bogenkoerper, Haende, Sehne und **alle T499-/T516-Posen bleiben wie sie sind** (Bogen 546 px
+  links, Zughand 975 px; im Sattel T516). Der Pfeil ist nur beim Spannen sichtbar, auch bei fruehem Loslassen
+  (0,3 s) und vollem Ziehen, zu Fuss und im Sattel; Schuss selbst (Richtung, Startpunkt, Flug) unveraendert.
+- **Abnahme:** `bowstring_check` bzw. `ego_hands_check` um eine Messung ergaenzen (1280x720, zu Fuss und im
+  Sattel): Winkel zwischen der Schaftachse des gezeichneten Pfeils und der Senkrechten durch das Fadenkreuz
+  hoechstens 2 Grad (Messung aus den gezeichneten/dunklen Schaftpixeln oder projizierten Modellenden), Spitze
+  auf der Zielachse (Abstand zur Bildmitte < 25 px bei vollem Spannen); beim Ziehen wandert das hintere Ende
+  um >= 60 px nach hinten, die Spitze bleibt auf der Achse. Gegenprobe b3030: Pfeil um ~40 Grad nach links
+  verdreht (rot). Bogen-Schwerpunkt (546 px), Zughand (975 px), Maehnen-Hand (757 px) unveraendert; `test.sh`
+  gruen. Kein Hub-Anteil. Regeln 1-7. Aufwand S.
