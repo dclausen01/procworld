@@ -27585,3 +27585,20 @@ Gelaendekeil durch den Boden (daneben ein dunkler Streifen), der Spieler steht d
   Durchschlupf unter der Wand, an der Talseite kein Spalt > 5 cm, Sturz/Kopf passt; (d) Gegenprobe Stand b3033:
   innen Gelaendehoehe (FAIL), Erdkeil im Bild (FAIL); (e) `clip_check`, `builder_check`/`build_check`, `test.sh`
   gruen; Bildzeit +-2 %. Kein Hub-Anteil. Regeln 1-7. Aufwand M-L.
+
+## T539 — Honig doppelt so schnell: 1 Honig je 10 Echtminuten (Wunsch Dennis 22.12.2026)
+
+Dennis (22.12.2026): „das mit dem Honig ist ja schon eher selten - alle 20 min. Koennten wir das auf 10 min
+verkuerzen?"
+
+- **Stand:** `scripts/builder.gd` `HONEY_PER_HOUR := 0.125` (T76/T147): 1 Honig je 8 Spielstunden = 20 Echtminuten
+  (Spieltag 60 min = 24 Spielstunden), nur Fruehling/Sommer, `HONEY_CAP = 3.0`, unabhaengig von der Wachsrate.
+- **Soll:** **0.25 je Spielstunde** -> 1 Honig je 4 Spielstunden = **10 Echtminuten**; Kappe 3 und „nur
+  Fruehling/Sommer" bleiben (Korb voll also in 6 Spielstunden = 30 Echtminuten). Wachsrate unveraendert.
+- **Mit anpassen:** der Craft-Hinweis `scripts/craft_hints.gd:11` („0,125 je Spielstunde, hoechstens 3" ->
+  „0,25 je Spielstunde, hoechstens 3"), `tools/hint_chain_check.gd` (erwartet den alten Text), `tools/tempo_check.gd`
+  (erwartet 1 Honig je 20 min = 1200 s +/- 120 -> neu 600 s +/- 60), und prufen, ob `tools/season_span_check.gd`
+  mit der alten Rate rechnet. Alte und neue Zahl in der Abschlussnachricht nennen.
+- **Abnahme:** `tempo_check` (METRIC Honig erste Einheit nach ~600 s), `hint_chain_check`, `season_span_check`,
+  `pot_check` gruen; Gegenprobe b3033: Honig erst nach 1200 s. `test.sh` gruen. Kein Hub-Anteil, keine
+  Spielstand-Aenderung (lauffaeche Werte `honey` sind schon Bruchteile). Regeln 1-7. Aufwand S.
