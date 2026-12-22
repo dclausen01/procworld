@@ -27,6 +27,23 @@ say() {
 }
 die() { say "ABBRUCH: $* - es wurde nichts veraendert."; exit 1; }
 
+# T503: Befehl ohne Bindung an dieses Terminal ausfuehren (mit & aufrufen): eigene Sitzung ueber perl (gehoert zu macOS, setsid gibt es dort nicht), sonst nohup.
+# exec: die PID bleibt, wait liefert den Code des Befehls.
+detach() {
+  if command -v perl >/dev/null 2>&1; then exec perl -e 'use POSIX (); $SIG{HUP} = "IGNORE"; POSIX::setsid(); exec { $ARGV[0] } @ARGV; exit 127' "$@"; fi
+  exec nohup "$@"
+}
+# T503: Bei jedem Ende (fertig, Abbruch, Absturz) schliesst ein abgekoppelter Helfer 1,5 s spaeter nur das Fenster dieses Skripts. Fehler, fehlendes
+# Recht oder ein anderes Terminal-Programm: still. "is running" verhindert, dass Terminal.app dafuer erst startet.
+TITLE="ProcWorld-Update"
+close_window() {
+  trap '' HUP   # vor dem Abspalten: mit dem Skriptende kann das Terminal HUP schicken, bevor der Helfer seine eigene Sitzung hat
+  detach /bin/sh -c 'sleep 1.5; exec osascript -e "if application \"Terminal\" is running then tell application \"Terminal\" to close (every window whose name contains \"$1\")"' sh "$TITLE" </dev/null >/dev/null 2>&1 &
+  disown 2>/dev/null
+}
+trap close_window EXIT
+[ -t 1 ] && printf '\033]0;%s\007' "$TITLE"   # Fenstertitel, an dem der Helfer das Fenster erkennt
+
 sha_of() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1; else sha256sum "$1" | cut -d' ' -f1; fi; }
 # Befehle mit Rechten: schreibbar -> direkt, sonst NUR nach Abfrage ueber osascript (nie sudo)
 priv() {
@@ -92,7 +109,7 @@ say "Quarantaene entfernt (xattr Code $rc; 1 = es gab keine)"
 # 6. neue App starten und beobachten; Absturz innerhalb der Frist -> alte App zurueck
 BIN=$(find "$APP/Contents/MacOS" -maxdepth 1 -type f -perm -u+x | head -1)
 [ -n "$BIN" ] || BIN=$(find "$APP/Contents/MacOS" -maxdepth 1 -type f | head -1)
-nohup "$BIN" >/dev/null 2>&1 &   # nohup: das Spiel ueberlebt das Schliessen des Terminalfensters
+detach "$BIN" </dev/null >/dev/null 2>&1 &   # das Spiel haengt nicht am Terminal: es ueberlebt das Schliessen, und das Fenster gilt danach als frei
 LP=$!
 say "Neue Version gestartet (PID $LP), beobachte ${WATCH_S} s"
 t=0; limit=$((WATCH_S * 4))
@@ -111,6 +128,7 @@ while [ $t -lt $limit ]; do
   fi
   t=$((t+1)); sleep 0.25
 done
+disown "$LP" 2>/dev/null   # erst jetzt: vorher braucht wait den Code eines Absturzes
 rm -f "$APP.pending"
-say "Fertig: die neue Version laeuft."
+say "Fertig: die neue Version laeuft. Dieses Fenster schliesst sich."
 exit 0
