@@ -2,13 +2,13 @@
 """T430: Abnahme Mac-Update aus der App. Teil A: echtes ProcWorld-Update.command in Temp-Ordnern mit Attrappen-App (Stubs fuer xattr/osascript
 protokollieren, Quarantaene wird als Marker-Datei in der App nachgebildet; keine Downloads). Teil B: Updater + F1-Menue in Godot (lokaler Server,
 PW_UPDATE_PLATFORM=mac): Meldungen, Knopf "Beenden und ersetzen" im Bild, Skript aus dem geladenen Paket, Auftrag -> Skript-Lauf (Ende-zu-Ende).
-Aufruf: tools/updater_mac_check.py [--tree PFAD]  (--tree = anderer Stand fuer die Gegenprobe; das Skript kommt immer aus dem Stand dieser Pruefung)."""
+Aufruf: tools/updater_mac_check.py [--tree PFAD] [--script-tree PFAD]  (Gegenprobe: --tree = anderer Stand des Spiels, --script-tree = des Skripts)."""
 import fcntl, hashlib, json, os, re, shutil, stat, subprocess, sys, tempfile, threading, time, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TREE = sys.argv[sys.argv.index("--tree") + 1] if "--tree" in sys.argv else ROOT
-SCRIPT_SRC = os.path.join(ROOT, "tools", "mac", "ProcWorld-Update.command")
+SCRIPT_SRC = os.path.join(sys.argv[sys.argv.index("--script-tree") + 1] if "--script-tree" in sys.argv else ROOT, "tools", "mac", "ProcWorld-Update.command")
 fails = 0
 def check(name, ok, val=""):
     global fails
@@ -20,6 +20,7 @@ def fsha(p): return sha(open(p, "rb").read())
 tmp = tempfile.mkdtemp(prefix="pw430_")
 BIN = os.path.join(tmp, "bin"); os.makedirs(BIN)
 LOG = os.path.join(tmp, "stub.log")
+RUNS = 0   # T503: je Lauf ein eigenes Protokoll, der Fenster-Helfer schreibt erst nach dem Skriptende
 XQ = "com.apple.quarantine"
 # xattr-Attrappe: Attribut = Marker-Datei (.xq.<name> in einem Ordner, <Datei>.xq.<name> neben einer Datei); jeder Aufruf wird protokolliert
 open(os.path.join(BIN, "xattr"), "w").write(r'''#!/bin/bash
@@ -33,7 +34,7 @@ case "$1" in
 esac
 exit 0
 ''')
-open(os.path.join(BIN, "osascript"), "w").write('#!/bin/bash\necho "osascript $*" >> "$PW_STUB_LOG"\nexit 1\n')
+open(os.path.join(BIN, "osascript"), "w").write('#!/bin/bash\necho "osascript $(date +%s.%N) $*" >> "$PW_STUB_LOG"\nexit 1\n')
 for f in ("xattr", "osascript"): os.chmod(os.path.join(BIN, f), 0o755)
 
 def app_zip(path, build, mode="ok", quarantined=True):
@@ -60,6 +61,8 @@ def build_of(app):
     except Exception: return -1
 
 def run_script(script, args, extra_env=None, timeout=60):
+    global LOG, RUNS
+    RUNS += 1; LOG = os.path.join(tmp, "stub%d.log" % RUNS)
     open(LOG, "w").close()
     env = dict(os.environ, PATH=BIN + ":" + os.environ["PATH"], PW_STUB_LOG=LOG, PW_UPDATE_WATCH_S="1", PW_UPDATE_CONF=os.path.join(tmp, "keine.conf"))
     env.update(extra_env or {})
@@ -85,7 +88,7 @@ d, app, save, script = make_world("a2"); z = os.path.join(d, "ProcWorld-2966-mac
 h0 = fsha(save)
 rc, out, xlog, secs = run_script(script, [z, "0" * 64, app])
 check("Pruefsumme falsch: nichts ersetzt (App bleibt 2965, kein .old/.new), Spielstand gleich", rc != 0 and build_of(app) == 2965 and not os.path.exists(app + ".old") and not os.path.exists(app + ".new") and fsha(save) == h0, f"rc={rc} Version={build_of(app)}")
-check("Pruefsumme falsch: 0 xattr-Aufrufe gegen die App (Protokoll) und 0 osascript", not [l for l in xlog if l.startswith("xattr")] and not [l for l in xlog if l.startswith("osascript")], f"{len(xlog)} Zeilen: {xlog}")
+check("Pruefsumme falsch: 0 xattr-Aufrufe gegen die App (Protokoll) und 0 Rechteabfragen", not [l for l in xlog if l.startswith("xattr")] and not [l for l in xlog if "administrator" in l], f"{len(xlog)} Zeilen: {xlog}")
 check("Pruefsumme falsch: Meldung nennt den Grund", "Pruefsumme stimmt nicht" in out, out.strip().splitlines()[-1] if out.strip() else "")
 # Grenzfall: Pruefsumme gueltig geformt, aber Gross-/Kleinschreibung (latest.json kann Grossbuchstaben liefern) -> trotzdem akzeptiert
 d, app, save, script = make_world("a2b"); z = os.path.join(d, "p.zip"); app_zip(z, 2966)
@@ -108,7 +111,7 @@ def xp(path):
 rca, ta = xp(app); rcs, ts = xp(script)
 check("Quarantaene: Paket war markiert, neue App danach ohne Marke ('No such xattr')", has_q and rca != 0 and "No such xattr" in ta, f"Paket markiert={has_q}; {ta}")
 check("Quarantaene: das Skript selbst danach ohne Marke ('No such xattr')", rcs != 0 and "No such xattr" in ts, ts)
-check("Quarantaene: 0 Passwortabfragen (kein osascript-Aufruf), xattr -dr und -d im Protokoll", not [l for l in xlog if l.startswith("osascript")] and any(l.startswith("xattr -dr") for l in xlog) and any(l.startswith("xattr -d ") for l in xlog), [l for l in xlog])
+check("Quarantaene: 0 Passwortabfragen (kein osascript mit Rechten), xattr -dr und -d im Protokoll", not [l for l in xlog if "administrator" in l] and any(l.startswith("xattr -dr") for l in xlog) and any(l.startswith("xattr -d ") for l in xlog), [l for l in xlog])
 check("Quarantaene Gegenprobe: ohne das Skript bleibt die Marke (neue App direkt aus der ZIP entpackt hat sie)", subprocess.run(["bash", "-c", "mkdir -p %s/g && cd %s/g && unzip -q -o %s && ls -a ProcWorld.app | grep -c xq" % (tmp, tmp, z)], capture_output=True, text=True).stdout.strip() == "1", "Marke in frisch entpackter App vorhanden")
 
 # A4 Absturz-Attrappe
@@ -290,6 +293,67 @@ with zipfile.ZipFile(z, "w") as zf:
     zf.writestr(zi, "#!/bin/bash\nrm -rf '%s.old'\nexit 3\n" % app)
 rc, out, xlog, secs = run_script(script, [z, fsha(z), app])
 check("Rueckfall scheitert: Meldung sagt NICHT 'wiederhergestellt'", rc != 0 and "wurde wiederhergestellt" not in out and "NICHT zurueckholen" in out, out.strip().splitlines()[-1] if out.strip() else "")
+
+# T503: Lauf in einem echten Pseudo-Terminal wie in Terminal.app. Die Attrappe schreibt auf, woran sie haengt.
+import pty, select
+def run_pty(script, args, bindir=BIN, path=None):
+    """Rueckgabe (rc, Ausgabe, Sekunden von der letzten Zeile bis zum Skriptende, Protokollpfad, Uhrzeit des Endes)"""
+    global RUNS
+    RUNS += 1; log = os.path.join(tmp, "stub%d.log" % RUNS); open(log, "w").close()
+    env = dict(os.environ, PATH=path or (bindir + ":" + os.environ["PATH"]), PW_STUB_LOG=log, PW_UPDATE_WATCH_S="1", PW_UPDATE_CONF=os.path.join(tmp, "keine.conf"))
+    pid, fd = pty.fork()
+    if pid == 0: os.execve("/bin/bash", ["bash", script] + args, env)
+    out = b""; last = time.time(); st = None
+    while st is None:
+        if select.select([fd], [], [], 0.02)[0]:
+            try: b = os.read(fd, 65536)
+            except OSError: b = b""
+            if b: out += b; last = time.time()
+        w, s = os.waitpid(pid, os.WNOHANG)
+        if w: st = s
+    end = time.time()
+    return os.waitstatus_to_exitcode(st), out.decode(errors="replace"), end - last, log, end, fd
+def closers(log, wait=4.0):
+    t = time.time()
+    while time.time() - t < wait:
+        l = [x for x in open(log).read().splitlines() if x.startswith("osascript") and "close" in x]
+        if l: return l
+        time.sleep(0.1)
+    return []
+def tty_zip(path, note, tail):
+    with zipfile.ZipFile(path, "w") as zf:
+        zi = zipfile.ZipInfo("ProcWorld.app/Contents/MacOS/ProcWorld"); zi.external_attr = 0o100755 << 16
+        zf.writestr(zi, "#!/bin/bash\necho \"$(ps -o tty= -p $$ | tr -d ' ')|$(readlink /proc/$$/fd/0)|$$\" > '%s'\n%s\n" % (note, tail))
+        zf.writestr("ProcWorld.app/Contents/build", "2966\n")
+d, app, save, script = make_world("t503a"); z = os.path.join(d, "p.zip"); note = os.path.join(d, "note")
+tty_zip(z, note, "exec sleep 30")
+rc, out, lag, log, end, fd = run_pty(script, [z, fsha(z), app])
+tty, stdin, gp = (open(note).read().strip().split("|") + ["", "", "-1"])[:3] if os.path.exists(note) else ("(kein Start)", "", "-1"); gp = int(gp)
+check("T503: das neue Spiel hat kein Terminal, stdin ist /dev/null", tty in ("?", "") and stdin == "/dev/null", "tty '%s', stdin %s" % (tty, stdin))
+check("T503: letzte Zeile sagt, dass sich das Fenster schliesst", rc == 0 and out.strip().splitlines()[-1].strip() == "Fertig: die neue Version laeuft. Dieses Fenster schliesst sich.", out.strip().splitlines()[-1].strip())
+check("T503: das Skript wartet nicht auf den Helfer (Ende < 1 s nach der letzten Zeile)", lag < 1.0, "%.2f s" % lag)
+cl = closers(log)
+check("T503: genau ein Schliessversuch, nur fuer Fenster 'ProcWorld-Update', erst nach dem Skriptende", len(cl) == 1 and 'close (every window whose name contains "ProcWorld-Update")' in cl[0] and float(cl[0].split()[1]) > end, "%s" % [x[:170] for x in cl])
+check("T503: das Fenster traegt den Titel, nach dem der Helfer sucht", "\x1b]0;ProcWorld-Update\x07" in out)
+os.close(fd); time.sleep(0.5)
+check("T503: Terminal zu (Leitung weg): das Spiel laeuft weiter", gp > 0 and alive(gp), "PID %d" % gp)
+if gp > 0 and alive(gp): os.kill(gp, 9)
+d, app, save, script = make_world("t503b"); z = os.path.join(d, "p.zip"); tty_zip(z, os.path.join(d, "note"), "sleep 3")
+rc, out, lag, log, end, fd = run_pty(script, [z, "0" * 64, app]); os.close(fd)
+check("T503: Abbruch (falsche Pruefsumme): Exit 1, Schliessversuch", rc == 1 and len(closers(log)) == 1, "rc=%d" % rc)
+d, app, save, script = make_world("t503c"); z = os.path.join(d, "p.zip"); tty_zip(z, os.path.join(d, "note"), "exit 3")
+rc, out, lag, log, end, fd = run_pty(script, [z, fsha(z), app]); os.close(fd)
+check("T503: Absturz (Code 3): alte App zurueck, Exit 1, Schliessversuch", rc == 1 and "abgestuerzt (Code 3)" in out and build_of(app) == 2965 and len(closers(log)) == 1, "rc=%d Version=%d" % (rc, build_of(app)))
+d, app, save, script = make_world("t503d"); z = os.path.join(d, "p.zip"); tty_zip(z, os.path.join(d, "note"), "exit 0")
+rc, out, lag, log, end, fd = run_pty(script, [z, fsha(z), app]); os.close(fd)
+check("T503: Spiel gleich wieder sauber beendet (Code 0) gilt nicht als Absturz", rc == 0 and build_of(app) == 2966, "rc=%d Version=%d" % (rc, build_of(app)))
+# ohne osascript und ohne perl: nur die noetigen Werkzeuge im Pfad
+lean = os.path.join(tmp, "lean"); os.makedirs(lean)
+for t in "bash sh dirname basename date sha256sum cut grep sed tr mktemp rm mv mkdir unzip find head sleep nohup ps readlink cat".split():
+    if shutil.which(t): os.symlink(shutil.which(t), os.path.join(lean, t))
+d, app, save, script = make_world("t503e"); z = os.path.join(d, "p.zip"); tty_zip(z, os.path.join(d, "note"), "sleep 3")
+rc, out, lag, log, end, fd = run_pty(script, [z, fsha(z), app], path=lean); os.close(fd)
+check("T503: ohne osascript und ohne perl: trotzdem ersetzt, Exit 0, dieselbe letzte Zeile, keine Fehlermeldung", rc == 0 and build_of(app) == 2966 and "Dieses Fenster schliesst sich." in out.strip().splitlines()[-1] and "not found" not in out, out.strip().splitlines()[-1].strip())
 
 # Spielseite
 trans = os.path.join(tmp, "private", "var", "folders", "ab", "T", "AppTranslocation", "1234", "d", "ProcWorld.app", "Contents", "MacOS", "ProcWorld")

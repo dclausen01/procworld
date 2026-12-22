@@ -26847,6 +26847,8 @@ Felswand, Gang liegt unter dem Gelaende, nur Fackellicht). Ein selbst gegrabener
 
 ## T502 — Aussichtsturm auf schraegem Boden: Leiter nicht besteigbar (21.12.2026, Fehlerbild Dennis)
 
+Nachtrag 22.12.2026 (Frage Claude, Entscheid Hermes): die **Pfosten des Turms reichen am Hang ebenfalls bis zum Boden** (gehoert mit in T502, kein eigenes Ticket) - der Turm soll am Hang insgesamt auf dem Boden stehen.
+
 Dennis (21.12.2026): „Der Aussichtsturm ist aktuell nicht besteigbar ... Es passiert gar nichts, wenn ich
 Springe, falle ich gleich weiter, bei W passiert nichts. Ich stehe vor dem Turm. Der Turm steht auf
 einer Mischwald-Insel." Build 3020; Nachtrag Dennis 21.12. 23:14: „Du hast recht, von der anderen Seite geht es!"
@@ -27509,3 +27511,7 @@ Quelle: REVIEW-2026-12-22.md R47, R50 (`world.gd:2015`, `:2297`, `world_join.gd:
 3. **Messgeräte (G6, G7):** Auf welchem Rechner lässt sich messen? Ohne echte Grafikkarte sind diese beiden Tickets nicht abnehmbar.
 
 **Abgenommen 22.12.2026 (T500):** `mail_check.sh` MAIL OK (0 Fehler; Briefe 6+7 warten im Weltstand), `seagull_check.sh` SEAGULL OK (Bildzeit 4,2 us, ohne Hub keine Moewe), `modules_check.sh` MODULES-CHECK OK, `test.sh` TESTS OK. Hub: `t500-briefe` gemergt (`cb07895`), `/opt` aktualisiert, Hub neu gestartet, `mail_test.py` T500 OK (23 Pruefungen: 5 je Beitritt, alle 20 in Reihenfolge, keiner doppelt, abgerissener Kasten fliesst aus der Liste, Zahl statt Kennung abgelehnt). Release b3026 / 0.1.106.
+
+**Abgenommen 22.12.2026 (T521):** `updater_save_check` UPDATER-SAVE OK (echter Mausklick, Spielstand geschrieben, 7 Holz nach Neustart da), `updater_mac_check` UPDATER-MAC OK (0 FAIL), `test.sh` TESTS OK. Release b3027 / 0.1.107.
+
+**Abgenommen 22.12.2026 (T503):** `0758ffa` (Merge `104ea4c`): neue App in eigener Sitzung ueber perl (setsid gibt es auf macOS nicht), Fallback nohup -> kein Terminal mehr an der App (tty '?'); abgekoppelter Helfer schliesst nur das Fenster mit Titel 'ProcWorld-Update' (auch nach Abbruch/Absturz), Fehler still. `updater_mac_check` UPDATER-MAC OK (0 FAIL; im Pseudoterminal; Gegenprobe Skript b3025: 7 Zeilen rot), `test.sh` TESTS OK. Entscheid Hermes 22.12. (Frage Claude): bei Abbruch/Absturz bleibt das Fenster **15 s** stehen (Grund lesbar), im Erfolgsfall 1,5 s. Release b3027 / 0.1.107.
