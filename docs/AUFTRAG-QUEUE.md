@@ -67,6 +67,16 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 36 | T524 | **Segmentwechsel: Asche/Pfeile, Vulkan-Silhouette, Fundstuecke sichtbar** | Review R40/R44/R43 |
 | 37 | T525 | **Hoehle: unsichtbare Staemme; Gegner ohne Hoehe** | Review R45/R49 |
 | 38 | T526 | **Hub-Welt ueber 2 Adressen; abgerissene Heimsteine** | Review R47/R50 |
+| 39 | T527 | **Grafik G1: kein weisser Saum um Halme/Dinge vor Wasser** | Grafik-Entwurf G1, klein |
+| 40 | T528 | **Grafik G2: Schaum am flachen Strand schmal statt weisser Teppich** | Grafik G2, nach T527 |
+| 41 | T529 | **Grafik G3: Baeume/Buesche wiegen sich im Wind** | Grafik G3 |
+| 42 | T530 | **Grafik G4: Schattenseiten nicht fast schwarz (Bodenlicht des Himmels)** | Grafik G4 |
+| 43 | T531 | **Grafik G5: Gras feiner, am Fuss in Bodenfarbe** | Grafik G5, mittel |
+| 44 | T532 | **Grafik G6: Rauschen aus Textur (spart Bildzeit; auf echtem Mac messen)** | Grafik G6 |
+| 45 | T533 | **Grafik G7: Sonnenscheibe und Schattenlicht trennen (spart; auf echtem Mac messen)** | Grafik G7 |
+| 46 | T534 | **Grafik G8: Felswaende ohne Schlieren** | Grafik G8, nach T532 |
+| 47 | T535 | **Grafik G9: leichtes Bodenrelief im Nahbereich** | Grafik G9, nach T532 |
+| 48 | T536 | **Grafik G10: Preset 'Sparsam' aufwerten (Kantenglaettung, Schattenflecken)** | Grafik G10 |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
