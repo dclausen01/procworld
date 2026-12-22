@@ -630,6 +630,55 @@ func t471(pl: PlayerController, hand, flat: Vector2) -> void:
 	play(pl, hand, 40)
 	check("T471 abgestiegen: leere Hand wie gewohnt, keine Maehnen-Hand", (await px_of(eh))["px"] >= thr and (await px_of(mane))["px"] == 0, "")
 
+## T516: im Sattel mit ungespanntem Bogen: Bogen in der linken Hand links der Mitte, rechte Hand an der Maehne. Nach Schuss und Absteigen stimmt es wieder.
+func t516(pl: PlayerController, hand, flat: Vector2) -> void:
+	win_w = win.x
+	var k := float(win.y) / 720.0
+	var mid := win.x * 0.5
+	var bm: Node3D = hand._models[&"bow"]
+	var hb: Node3D = bm.get_node("HandBack")
+	var mane: Node3D = hand.get("_mane")
+	await stand_at(flat, 0.0)
+	pl.camera.rotation.x = 0.0
+	hand.current = &"bow"
+	hand._apply()
+	play(pl, hand, 40)
+	var foot := centroid(await px_of(bm))
+	check("T516 zu Fuss: ungespannter Bogen bleibt rechts", foot.x > mid + 60 * k, "Schwerpunkt %s, Mitte %d" % [str(foot.round()), int(mid)])
+	w.ponies.list[0]["pos"] = pl.position
+	pl.mount_pony(0)
+	pl.camera.rotation.x = 0.0
+	play(pl, hand, 60)
+	(await shot()).save_png("res://renders/t516_sattel_%d.png" % win.x)
+	var mb := await px_of(bm)
+	var mh := await px_of(hb)
+	var mm := await px_of(mane)
+	var cb := centroid(mb)
+	var cm := centroid(mm)
+	check("T516 im Sattel: Bogen samt Hand links der Mitte (x <= Mitte - %d px), nichts davon rechts der Mitte" % int(120 * k), mb["px"] > 300 * k_area and cb.x <= mid - 120 * k and (mb["rect"] as Rect2i).end.x <= mid, "Schwerpunkt %s, Mitte %d, %s" % [str(cb.round()), int(mid), str(mb["rect"])])
+	check("T516 im Sattel: rechte Faust an der Maehne rechts der Mitte, >= 8 px Luecke zum Bogen", mm["px"] >= 800 * k_area and cm.x > mid and not touches(mb, mm, 8), "%d Pixel, Schwerpunkt %s" % [mm["px"], str(cm.round())])
+	check("T516 im Sattel: Fadenkreuz frei, Bogenhand mit Unterarm bis an den Bildrand", mb["cross"] == 0 and mm["cross"] == 0 and mh.get("edge", 0) >= 60 * k and mh["px"] >= 800 * k_area, "Fadenkreuz %d/%d, Rand %d, Hand %d Pixel" % [mb["cross"], mm["cross"], mh.get("edge", 0), mh["px"]])
+	await check_fist(&"bow", "bow im Sattel", hb, Vector3.ZERO, 0.075)
+	var bs: Array = await back_of_hand(hb, bm)
+	check("T516 im Sattel: Handruecken links (>= %d Pixel, mehr als doppelt so viel wie rechts)" % int(100 * k_area), bs[0] >= 100 * k_area and bs[0] > 2 * bs[1], "links %d, rechts %d" % bs)
+	click(MOUSE_BUTTON_LEFT, true)
+	Input.flush_buffered_events()
+	play(pl, hand, 30)
+	var drew: bool = hand.bow.drawing
+	click(MOUSE_BUTTON_LEFT, false)
+	Input.flush_buffered_events()
+	play(pl, hand, 90)
+	var again := centroid(await px_of(bm))
+	check("T516 im Sattel: nach dem Schuss steht der Bogen wieder dort (+- 3 px), Faust wieder an der Maehne", drew and again.distance_to(cb) <= 3.0 and (await px_of(mane))["px"] >= 800 * k_area, "%.1f px daneben" % again.distance_to(cb))
+	pl.dismount_pony()
+	await stand_at(flat, 0.0)
+	play(pl, hand, 60)
+	var off := centroid(await px_of(bm))
+	check("T516 abgestiegen: Bogen wieder rechts wie vorher (+- 3 px)", off.distance_to(foot) <= 3.0 and (await px_of(mane))["px"] == 0, "%.1f px daneben" % off.distance_to(foot))
+	hand.current = &""
+	hand._apply()
+	play(pl, hand, 40)
+
 static func centroid(m: Dictionary) -> Vector2:
 	var sum := Vector2.ZERO
 	var n := 0
@@ -695,7 +744,8 @@ func t499(pl: PlayerController, hand, flat: Vector2) -> void:
 		Input.flush_buffered_events()
 		play(pl, hand, 60)
 		var m2 := await px_of(hb)
-		check("T499 %s: nach dem Schuss Bogenhand wieder rechts unten, Zughand weg" % ort, not hand.bow.drawing and not hs.visible and centroid(m2).x > mid + 60 * k, "Schwerpunkt %s" % str(centroid(m2).round()))
+		var side := -1.0 if ort == "im Sattel" else 1.0   # T516: im Sattel ruht der Bogen links
+		check("T499 %s: nach dem Schuss Bogenhand wieder %s unten, Zughand weg" % [ort, "links" if side < 0.0 else "rechts"], not hand.bow.drawing and not hs.visible and (centroid(m2).x - mid) * side > 60 * k, "Schwerpunkt %s" % str(centroid(m2).round()))
 	pl.dismount_pony()
 	hand.current = &""
 	hand._apply()
@@ -1010,6 +1060,12 @@ func haende(flat: Vector2, _s20: Vector2) -> void:
 		print("EGO-HANDS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
 		quit(1 if fails > 0 else 0)
 		return
+	if "nur=t516" in OS.get_cmdline_user_args():   # Kurzlauf nur Bogen im Sattel
+		await t516(pl, hand, flat)
+		await t499(pl, hand, flat)
+		print("EGO-HANDS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
+		quit(1 if fails > 0 else 0)
+		return
 	if "nur=t499" in OS.get_cmdline_user_args():
 		await t499(pl, hand, flat)
 		print("EGO-HANDS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
@@ -1200,6 +1256,7 @@ func haende(flat: Vector2, _s20: Vector2) -> void:
 	check("Kosten: Hand <= 140 Dreiecke je Haltung (%s), +1 Draw Call je Hand (Axt mit Hand %d, ohne %d)" % [str(all_tris), d1, d0], tris <= 140 and d1 - d0 == 1, "%+d" % (d1 - d0))
 	await dicht(pl, hand)
 	await t471(pl, hand, flat)
+	await t516(pl, hand, flat)
 	await t499(pl, hand, flat)
 	print("CHECK Haende vorhanden (leere Hand als Knoten): ", "OK" if has_hand else "FAIL (alter Stand)")
 	if not has_hand:
