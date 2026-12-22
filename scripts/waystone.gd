@@ -168,8 +168,10 @@ func block_reason() -> String:
 		return "Der Heimstein ruht noch (%d s)" % ceili(cooldown)
 	if player.swimming:
 		return "Nicht im Wasser"
-	if player.riding >= 0 or player.riding_pony >= 0 or player.gliding:
+	if player.riding >= 0 or player.riding_pony >= 0 or player.gliding or player.sledding >= 0:
 		return "Erst absteigen bzw. landen"
+	if player.on_ladder >= 0:
+		return "Erst von der Leiter steigen"   # T506
 	if player.sitting_on >= 0:
 		return "Erst aufstehen"   # T203
 	if builder != null and builder.active:
@@ -348,13 +350,20 @@ func advance(dt: float) -> void:
 	if whirl_t >= WHIRL_S:
 		_arrive()
 
-var last_jump_s := 0.0   ## Dauer des letzten Wirbels (Pruefstand)
-func _arrive() -> void:
-	last_jump_s = whirl_t
+## T506: Wirbel ohne Sprung beenden (Ohnmacht waehrenddessen).
+func cancel_whirl() -> void:
 	whirl_t = -1.0
 	if _whirl != null:
 		_whirl.queue_free()
 		_whirl = null
+
+var before_jump := Callable()   ## T506: von der Welt: beendet jede Fortbewegung vor dem Versetzen
+var last_jump_s := 0.0   ## Dauer des letzten Wirbels (Pruefstand)
+func _arrive() -> void:
+	last_jump_s = whirl_t
+	cancel_whirl()
+	if before_jump.is_valid():
+		before_jump.call()
 	fade_t = 0.0   # T208: der Bildschirmwirbel blendet in FADE_S aus
 	var b := bound()
 	var from := _cur_seg()

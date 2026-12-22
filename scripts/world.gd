@@ -1380,6 +1380,7 @@ func _setup_summit() -> void:
 	waystone.creatures = creatures
 	waystone.online = func() -> bool: return hub != null and hub.online
 	waystone.notice.connect(_toast)
+	waystone.before_jump = end_travel   # T506
 	add_child(waystone)
 	water_skin = WaterSkin.new()   # T191: Wasser als Material (Schlauch, Schoepfen, Verarbeiten), kein Durst
 	water_skin.player = player
@@ -1881,6 +1882,33 @@ func net_probe_parts(dt := 0.5) -> Dictionary:
 	out["hub_online"] = hub != null and hub.online
 	return out
 
+## T506: Jede Fortbewegung beenden, bevor der Spieler versetzt wird (Ohnmacht, PvP-Niederlage, Heimstein). Boot, Schlitten, Pony und Drachen
+## bleiben, wo sie sind; den neuen Ort setzt der Aufrufer danach.
+func end_travel() -> void:
+	if player.riding >= 0:
+		player.riding = -1
+		boats.auto = {}
+		boats.course_off("Boot verlassen")
+	if player.sledding >= 0:
+		sleds.dismount()
+	if player.riding_pony >= 0:
+		if ponies.hub_mode:
+			hub.send({"t": "pdismount"})
+		_end_ride()
+	if player.gliding:
+		glider.abandon()
+	if player.sitting_on >= 0:
+		player.stand_at(player.position)
+	player.on_ladder = -1
+	player.dive_t = -1.0
+	player.swimming = false
+	if fishing != null:
+		fishing.cancel()
+	if waystone != null:
+		waystone.cancel_whirl()
+	if caves != null and is_instance_valid(caves):
+		caves.leave()
+
 ## T60: Ohnmacht: am Startpunkt aufwachen, Herzen voll, Inventar und Bauten bleiben unberuehrt.
 func _on_faint() -> void:
 	if pvp != null and pvp.claim_faint():
@@ -1888,6 +1916,7 @@ func _on_faint() -> void:
 	var sp := terrain.find_spawn()
 	var wp := builder.wake_point(Vector3(sp.x, 0.0, sp.y))   # T70: zuletzt benutztes Bett, sonst Startpunkt
 	var at_bed := builder.spawn_bed >= 0 and not builder.piece_by_uid(builder.spawn_bed).is_empty()
+	end_travel()   # T506
 	player.place_at(wp.x, wp.z)
 	if at_bed:
 		player.position.y = wp.y
@@ -1898,14 +1927,9 @@ func _on_faint() -> void:
 
 ## T477: Aufwachen nach einem PvP-Sturz: am Startpunkt der Heimatinsel (nicht am Bett), egal in welchem Archipel der Kampf war.
 func wake_home() -> void:
+	end_travel()   # T506: vor dem Wechsel - sonst gilt das Boot als mitfahrend
 	if segments != null and segments.cur != Vector2i.ZERO:
 		segments.switch_to(Vector2i.ZERO)
-	player.riding = -1
-	player.sledding = -1   # T456
-	player.riding_pony = -1
-	player.gliding = false
-	if player.sitting_on >= 0:
-		player.stand_at(player.position)
 	var sp := terrain.find_spawn()
 	player.place_at(sp.x, sp.y)
 	creatures.calm()
