@@ -2380,6 +2380,7 @@ func _setup_mp() -> void:
 	_hud_layer.add_child(chat)
 	chat.submitted.connect(func(t): hub.send({"t": "chat", "text": t}))
 	mail.hub = hub   # T485
+	mail.boxes = _hub_welcome.get("mailboxes", [])   # T500
 	mail.remote = remote
 	_net_label = Label.new()
 	_net_label.name = "NetStatus"
@@ -2501,6 +2502,7 @@ func _on_hub_welcomed(d: Dictionary, again: bool) -> void:
 	_apply_hub_state(d)
 	_apply_hub_seg(d)
 	landmarks.hub_lights = d.get("lights", [])   # T323
+	mail.boxes = d.get("mailboxes", [])   # T500
 	_on_hub_online(true)
 	if again:
 		if builder.journal.is_empty():
@@ -3035,7 +3037,7 @@ func _on_hub_message_inner(d: Dictionary) -> void:
 			map_view.mate_marks[int(d.get("id", 0))] = MapMarks.unpack(d.get("list", []))
 		"chat":
 			chat.add_line(str(d["name"]), str(d["text"]))
-		"mail", "mail_sent", "mail_no":   # T485: Briefmoewe
+		"mail", "mail_sent", "mail_no", "mailboxes":   # T485/T500: Briefmoewe
 			mail.on_hub(d)
 		"creatures":   # T133: Stand der Kreaturen vom Hub (nur die geweckten Reviere in der Naehe)
 			creatures.hub_mode = true

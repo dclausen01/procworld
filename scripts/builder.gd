@@ -863,9 +863,6 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	if not lock["ok"]:
 		plan["message"] = lock["reason"]
 		return plan
-	if r.get("home_only", false) and seg != "0_0":   # T485: Briefkasten nur im Heimbereich
-		plan["message"] = "%s geht nur auf der Heimatinsel" % r["name"]
-		return plan
 	if r.has("carry_item"):
 		# T140: Gepaeckstueck (Flugdrachen): kein Platz, kein Wasser; nur eines zugleich
 		if inventory.count(r["carry_item"]) > 0:
