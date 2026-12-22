@@ -278,12 +278,36 @@ static func _cell_rand(i: int, j: int, salt: int, seed_v: int) -> float:
 const NEAR_SLICE_MS := 2.0
 var _near_job := {}
 
+## T476: Bauen/Abriss. Frueher hier der komplette Neuaufbau (hier 56 ms; im Hub bei jeder Modul-Bestaetigung ueber 100 ms). Jetzt: gesperrte Halme verschwinden
+## sofort (nur filtern), der Neuaufbau - er holt nach einem Abriss Halme zurueck - laeuft in Scheiben. Ohne `follow` wie bisher beim naechsten update_near_grass.
+var _near_stale := false
+
+func _near_blocked_changed() -> void:
+	_near_job = {}
+	if follow == null:
+		_near_key = Vector2i(1 << 30, 1 << 30)
+		return
+	var keep: Array[Transform3D] = []
+	for x in near_xf:
+		if not Builder.covered(blocked, x.origin.x, x.origin.z):
+			keep.append(x)
+	if keep.size() != near_xf.size():
+		near_xf.assign(keep)
+		var mm := grass_near.multimesh
+		mm.instance_count = near_xf.size()
+		for k in near_xf.size():
+			mm.set_instance_transform(k, near_xf[k])
+	_near_stale = true
+
 func _near_cell(center: Vector3) -> Vector2i:
 	return Vector2i(roundi(center.x / NEAR_SNAP), roundi(center.z / NEAR_SNAP))
 
 func update_near_grass(center: Vector3) -> void:
 	_near_job = {}   # ein laufender Scheiben-Aufbau ist damit ueberholt
 	var key := _near_cell(center)
+	if _near_stale:   # nach Bauen/Abriss: auch in derselben Zelle neu rechnen
+		_near_stale = false
+		_near_key = Vector2i(1 << 30, 1 << 30)
 	if key == _near_key or not near_enabled:
 		return
 	var job := _near_begin(key)
@@ -298,8 +322,9 @@ func step_near_grass(center: Vector3) -> void:
 		return
 	if _near_job.is_empty():
 		var key := _near_cell(center)
-		if key == _near_key:
+		if key == _near_key and not _near_stale:
 			return
+		_near_stale = false
 		if _near_key == Vector2i(1 << 30, 1 << 30):
 			update_near_grass(center)
 			return
@@ -366,9 +391,7 @@ func apply_blocked(rects: Array[Rect2], dirty: Rect2) -> void:
 	if tiled:
 		for t: Dictionary in _by_idx.values():
 			_tile_apply_blocked(t, rects, dirty)
-		_near_key = Vector2i(1 << 30, 1 << 30)
-		if follow != null:
-			update_near_grass(follow.global_position)
+		_near_blocked_changed()
 		return
 	var mm := grass.multimesh
 	for k in grass_xf.size():
@@ -384,9 +407,7 @@ func apply_blocked(rects: Array[Rect2], dirty: Rect2) -> void:
 		else:
 			_hidden.erase(k)
 			mm.set_instance_transform(k, grass_xf[k])
-	_near_key = Vector2i(1 << 30, 1 << 30)
-	if follow != null:
-		update_near_grass(follow.global_position)
+	_near_blocked_changed()
 
 func hidden_far_count() -> int:
 	var n := _hidden.size()

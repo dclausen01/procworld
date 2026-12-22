@@ -104,8 +104,33 @@ func _initialize() -> void:
 	for x: Transform3D in v.near_xf:
 		if rect.has_point(Vector2(x.origin.x, x.origin.z)):
 			inside += 1
-	var after := v.near_xf.duplicate()
 	for i in 100:
 		v.step_near_grass(pa)
-	check("T476 Bauen mitten im Aufbau: Job verworfen, kein Gras in der Sperrzone, kein Nachzuegler ueberschreibt", started and v._near_job.is_empty() and inside == 0 and v.near_xf == after and after.size() > 0, "gestartet %s, in der Zone %d, Halme %d" % [str(started), inside, after.size()])
+	var after := v.near_xf.duplicate()
+	var want_blocked := sync_xf(v, pa)
+	check("T476 Bauen mitten im Aufbau: Job verworfen, kein Gras in der Sperrzone, danach wie der vollstaendige Aufbau", started and v._near_job.is_empty() and inside == 0 and after == want_blocked and after.size() > 0, "gestartet %s, in der Zone %d, Halme %d / %d" % [str(started), inside, after.size(), want_blocked.size()])
+	# --- (4) Bauen und Abriss: kein Neuaufbau am Stueck mehr (das war die 112-252-ms-Modulnachricht im Hub) ---
+	w.player.global_position = pa
+	var none: Array[Rect2] = []
+	v.apply_blocked(none, rect)   # Sperre aus dem vorigen Abschnitt aufheben
+	var full := sync_xf(v, pa)
+	var t_sync := Time.get_ticks_usec()
+	sync_xf(v, pa)
+	var ms_full := (Time.get_ticks_usec() - t_sync) / 1000.0
+	var t_bl := Time.get_ticks_usec()
+	v.apply_blocked(rects, rect)
+	var ms_block := (Time.get_ticks_usec() - t_bl) / 1000.0
+	var left := 0
+	for x: Transform3D in v.near_xf:
+		if rect.has_point(Vector2(x.origin.x, x.origin.z)):
+			left += 1
+	check("T476 Bauen: Gras unter dem Boden sofort weg, Aufruf < 40 %% des Neuaufbaus (%.1f ms)" % ms_full, left == 0 and v.near_xf.size() < full.size() and ms_block < 0.4 * ms_full, "%.1f ms, %d in der Zone, %d -> %d Halme" % [ms_block, left, full.size(), v.near_xf.size()])
+	var filtered := v.near_xf.duplicate()
+	for i in 100:
+		v.step_near_grass(pa)
+	check("T476 Bauen: der Neuaufbau in Scheiben ergibt dieselben Halme wie das Filtern", v.near_xf == filtered and v._near_job.is_empty() and not v._near_stale, "%d / %d" % [v.near_xf.size(), filtered.size()])
+	v.apply_blocked(none, rect)
+	for i in 100:
+		v.step_near_grass(pa)
+	check("T476 Abriss: die Halme kommen in Scheiben zurueck (gleich wie vor dem Bau)", v.near_xf == full, "%d / %d" % [v.near_xf.size(), full.size()])
 	quit(1 if fails > 0 else 0)
