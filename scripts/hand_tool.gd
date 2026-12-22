@@ -61,6 +61,11 @@ const DRAW_PULL := 0.22
 const BOW_DRAW_POS := Vector3(-0.15, -0.16, -0.62)
 const BOW_YAW := 0.70   ## 40 Grad: der Pfeil zeigt noch nach vorn, die Zughand liegt rechts der Bildmitte
 const REST_ROT := Vector3(-0.35, 0.25, 0.0)
+## T516: im Sattel ruht der Bogen in der linken Hand links der Bildmitte (rechts haelt die Faust die Maehne). Die Hand ist zur Kamera hin gedreht, damit
+## man wie zu Fuss ihren Ruecken sieht; der Bogen selbst dreht um BOW_SADDLE_YAW zurueck und zeigt nach vorn, leicht nach links.
+const BOW_SADDLE_POS := Vector3(-0.32, -0.30, -0.6)
+const BOW_SADDLE_ROT := Vector3(-0.35, 1.05, 0.0)
+const BOW_SADDLE_YAW := -0.75
 ## T357: in Ruhe um den Stiel gedreht (rad), damit man das Profil sieht statt des Nackens; bis zum Treffpunkt dreht die Schneide in die Hiebebene.
 const AXE_TURN := 0.8
 ## T451/T463/T465: Hand mit Unterarm: EIN Mesh mit Vertexfarben (vier Finger, Daumen, Handgelenk, Aermel), hoechstens 120 Dreiecke, ein Draw Call je Hand.
@@ -1090,7 +1095,9 @@ func _pose() -> void:
 	if _models.has(&"fishnet"):   # T412: waehrend Wurf, Warten und Einholen ist das Netz nicht in der Hand
 		(_models[&"fishnet"] as Node3D).visible = current == &"fishnet" and (fishing == null or fishing.in_hand())
 	var wet := smoothstep(0.0, 1.0, _water)
-	_pivot.position = REST_POS + Vector3(0.0, -STOW_DROP * maxf(smoothstep(0.0, 1.0, _stow_phase), wet), 0.0) + _bob
+	var saddle_bow := saddle_now and current == &"bow"   # T516
+	var home := BOW_SADDLE_POS if saddle_bow else REST_POS
+	_pivot.position = home + Vector3(0.0, -STOW_DROP * maxf(smoothstep(0.0, 1.0, _stow_phase), wet), 0.0) + _bob
 	_pivot.visible = _water < 1.0
 	var drawing := bow != null and bow.drawing
 	if _empty_hand != null:
@@ -1103,7 +1110,7 @@ func _pose() -> void:
 		var lift := sin(PI * _breath / BREATH_S) * 0.012 if _breath > 0.0 else 0.0
 		_flute.position = FLUTE_AT + Vector3(0.0, -STOW_DROP * wet + lift, 0.0) + _bob
 	_pivot.scale = Vector3.ONE * 0.75
-	_pivot.rotation = REST_ROT + Vector3(-swing_angle(), 0.0, 0.0)
+	_pivot.rotation = (BOW_SADDLE_ROT if saddle_bow else REST_ROT) + Vector3(-swing_angle(), 0.0, 0.0)
 	var model: Node3D = _models.get(current)
 	if model != null and current != &"bow":
 		_bend_wrist(model.get_node_or_null("Hand") as MeshInstance3D, wrist_angle())   # T465
@@ -1120,8 +1127,8 @@ func _pose() -> void:
 		_update_string(bm, dfrac)
 		if current == &"bow" and bow != null and bow.drawing:
 			var turn := smoothstep(0.0, 1.0, minf(dfrac * 3.0, 1.0))
-			_pivot.position = REST_POS.lerp(BOW_DRAW_POS, turn)
-			_pivot.rotation = Vector3(0.0, 0.0, 0.0)
-			_turn_bow(bm, BOW_YAW * turn)
+			_pivot.position = home.lerp(BOW_DRAW_POS, turn)
+			_pivot.rotation = BOW_SADDLE_ROT * (1.0 - turn) if saddle_bow else Vector3.ZERO
+			_turn_bow(bm, lerpf(BOW_SADDLE_YAW if saddle_bow else 0.0, BOW_YAW, turn))
 		else:
-			_turn_bow(bm, 0.0)
+			_turn_bow(bm, BOW_SADDLE_YAW if saddle_bow else 0.0)
