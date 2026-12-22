@@ -186,6 +186,59 @@ func islands(isle: StringName, n: int) -> Array:
 					out.append(Vector2i(i, j))
 	return out
 
+## T505: Ueberfahrt wie im Spiel: der Nachbar wird im Hintergrund vorgebaut, der Wechsel uebernimmt ihn (cross_ahead, der Weg des Autopiloten).
+## Dann drei Abschuesse; am Stand b3029 bleibt der Zaehler auf 0. Danach ueber einen zweiten Vorbau wieder weg.
+func crossing() -> void:
+	var sg = w.segments
+	var to := Vector2i(99, 99)
+	var from := Vector2i.ZERO
+	for t: Vector2i in islands(&"nord", 99):
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if sg._in_grid(t - d) and to.x == 99:
+				to = t
+				from = t - d
+	check("Vorbau: Nordinsel mit Nachbar gefunden", to.x != 99, "%s -> %s" % [from, to])
+	if to.x == 99:
+		return
+	await go(from)
+	var built := await cross(to)
+	check("Vorbau: gewechselt, die Tiere stammen aus dem Vorbau", sg.cur == to and built, "%s" % sg.cur)
+	var h0: int = w.vitals.max_hearts
+	var seen := []
+	for k in 3:
+		kill(&"frostwolf")
+		seen.append(count())
+	check("Vorbau: Frostwoelfe zaehlen 1/3, 2/3, 3/3 (keiner doppelt)", seen == [1, 2, 3], str(seen))
+	check("Vorbau: die Belohnung kommt, genau ein Herz", w.island_quests.current() != null and w.island_quests.current().done and w.vitals.max_hearts == h0 + 1, "%d -> %d" % [h0, w.vitals.max_hearts])
+	await cross(from)
+	await cross(to)
+	kill(&"frostwolf")
+	check("Vorbau: nach Hin- und Rueckfahrt bleibt die Aufgabe erledigt, kein zweites Herz", w.island_quests.current().done and w.vitals.max_hearts == h0 + 1, "%d" % w.vitals.max_hearts)
+
+## Eine Ueberfahrt ueber den Vorbau; wahr, wenn die vorgebauten Tiere uebernommen wurden.
+func cross(to: Vector2i) -> bool:
+	var sg = w.segments
+	var ahead: Vector2 = Vector2(to - sg.cur) * (sg.spacing * 0.5 + 600.0)
+	var pre_cr: Object = null
+	var t0 := Time.get_ticks_msec()
+	var state := ""
+	while state != "switched" and Time.get_ticks_msec() - t0 < 180000:
+		sg.prepare_ahead(ahead)   # wie der Autopilot: der bestellte Vorbau bleibt, auch weit vor der Grenze
+		if sg.pre.get("ij") == to and sg.pre.has("parts") and (sg.pre["parts"] as Dictionary).has("creatures") and sg._pre_ready():
+			pre_cr = sg.pre["parts"]["creatures"]
+		state = sg.cross_ahead(ahead)
+		if state != "switched":
+			await process_frame
+	var sp: Vector2 = w.terrain.find_spawn()
+	w.player.place_at(sp.x, sp.y)
+	for k in 90:
+		await frames(1)
+		if w.island_quests.here == sg.cur_key():
+			break
+	print("INFO Ueberfahrt nach %s: '%s' nach %.1f s" % [to, state, (Time.get_ticks_msec() - t0) / 1000.0])
+	w.creatures.set_process(false)
+	return pre_cr != null and pre_cr == w.creatures
+
 ## Toter Feind ohne Klick: ueber den echten Schadensweg (hit), damit hit_landed die Aufgabe speist.
 func kill(kind: StringName) -> void:
 	var cs = w.creatures
@@ -228,6 +281,11 @@ func _initialize() -> void:
 	var offers := []
 	iq.offered.connect(func(q): offers.append(q["id"]))
 	await frames(40)
+	if OS.get_cmdline_user_args().has("vorbau"):
+		await crossing()
+		print("ISLAND-QUEST-CHECK %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
+		quit(1 if fails > 0 else 0)
+		return
 	check("Heimat bietet keine Aufgabe", iq.current() == null and offers.is_empty(), str(offers))
 	var nords := islands(&"nord", 2)
 	check("Zwei Nordinseln in der Welt gefunden", nords.size() == 2, str(nords))
