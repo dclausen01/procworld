@@ -8,7 +8,7 @@ godot --headless --path . --import >/dev/null 2>&1 || true
 exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"
 flock 9
 out=$(timeout "${RENDER_TIMEOUT:-1800}" xvfb-run -a -s "-screen 0 1280x720x24" 9>&- \
-  godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 \
+  godot --path . --fixed-fps 60 --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 \
   --script res://tools/flute_hold_check.gd -- --seed 1337 2>&1)
 rc=$?
 grep -E "CHECK|INFO|SCRIPT ERROR|Parse Error" <<<"$out"
