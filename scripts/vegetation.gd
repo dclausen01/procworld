@@ -219,7 +219,7 @@ func _make_variants(kind: StringName, node_name: String, meshes: Array, xf: Arra
 
 func _process(_delta: float) -> void:
 	if follow != null:
-		update_near_grass(follow.global_position)
+		step_near_grass(follow.global_position)
 		if tiled:
 			update_tiles(follow.global_position)
 	if tiled:
@@ -272,43 +272,89 @@ static func _cell_rand(i: int, j: int, salt: int, seed_v: int) -> float:
 
 ## Baut das Nah-Gras um `center` neu, sobald sich der 8-m-Rasterpunkt ändert.
 ## Positionen hängen nur von Weltkoordinaten ab, nicht von der Bewegungshistorie.
+## T476: Nah-Gras. Ein Neuaufbau prueft rund 5000 Grasplaetze (gemessen 38 ms im Mittel, bis 70 ms) und lief beim Laufen alle 8 m auf einmal: die Vegetations-
+## Spitze (82 ms im Knotenprofil). Jetzt rechnet _process in Zeilenscheiben (hoechstens NEAR_SLICE_MS je Bild); die alten Halme bleiben stehen, bis die neuen fertig
+## sind. update_near_grass bleibt "alles sofort" (erster Aufbau, Bauen, Pruefungen) - derselbe Rechenweg, also dieselben Halme.
+const NEAR_SLICE_MS := 2.0
+var _near_job := {}
+
+func _near_cell(center: Vector3) -> Vector2i:
+	return Vector2i(roundi(center.x / NEAR_SNAP), roundi(center.z / NEAR_SNAP))
+
 func update_near_grass(center: Vector3) -> void:
-	var key := Vector2i(roundi(center.x / NEAR_SNAP), roundi(center.z / NEAR_SNAP))
+	_near_job = {}   # ein laufender Scheiben-Aufbau ist damit ueberholt
+	var key := _near_cell(center)
 	if key == _near_key or not near_enabled:
 		return
-	_near_key = key
-	near_xf.clear()
+	var job := _near_begin(key)
+	while not _near_row(job):
+		pass
+	_near_commit(job)
+
+## Aus _process: hoechstens NEAR_SLICE_MS (mindestens eine Zeile) je Bild. Der allererste Aufbau laeuft sofort.
+func step_near_grass(center: Vector3) -> void:
+	if not near_enabled:
+		_near_job = {}
+		return
+	if _near_job.is_empty():
+		var key := _near_cell(center)
+		if key == _near_key:
+			return
+		if _near_key == Vector2i(1 << 30, 1 << 30):
+			update_near_grass(center)
+			return
+		_near_job = _near_begin(key)
+	var t0 := Time.get_ticks_usec()
+	while true:
+		if _near_row(_near_job):
+			_near_commit(_near_job)
+			_near_job = {}
+			return
+		if (Time.get_ticks_usec() - t0) / 1000.0 >= NEAR_SLICE_MS:
+			return
+
+func _near_begin(key: Vector2i) -> Dictionary:
 	var c := Vector2(key.x, key.y) * NEAR_SNAP
-	var seed_v := terrain.config.world_seed
-	var i0 := floori((c.x - NEAR_RADIUS) / NEAR_SPACING)
-	var i1 := ceili((c.x + NEAR_RADIUS) / NEAR_SPACING)
-	var j0 := floori((c.y - NEAR_RADIUS) / NEAR_SPACING)
-	var j1 := ceili((c.y + NEAR_RADIUS) / NEAR_SPACING)
-	var half := terrain.config.size_m * 0.5 - 8.0
-	for j in range(j0, j1 + 1):
-		for i in range(i0, i1 + 1):
-			var x := (i + _cell_rand(i, j, 1, seed_v)) * NEAR_SPACING
-			var z := (j + _cell_rand(i, j, 2, seed_v)) * NEAR_SPACING
-			if absf(x) > half or absf(z) > half or Vector2(x, z).distance_squared_to(c) > NEAR_RADIUS * NEAR_RADIUS:
-				continue
-			if _avoided(x, z) or Builder.covered(blocked, x, z):
-				continue
-			var h := terrain.height_at(x, z)
-			if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > GRASS_MAX_H:
-				continue
-			var m := terrain.moisture_at(x, z)
-			if m < 0.3 or _cell_rand(i, j, 3, seed_v) > smoothstep(0.3, 0.6, m) * 0.9:
-				continue
-			var g := _grad_at(x, z)
-			if g.length() > GRASS_MAX_SLOPE:
-				continue
-			var sc := 1.0 + _cell_rand(i, j, 4, seed_v) * 0.8
-			var yaw := _cell_rand(i, j, 5, seed_v) * TAU
-			near_xf.append(Transform3D(aligned_basis(g, yaw, Vector3(sc, sc, sc), GRASS_ALIGN), Vector3(x, h - 0.05, z)))
-			if near_xf.size() >= NEAR_MAX:
-				break
-		if near_xf.size() >= NEAR_MAX:
+	return {"key": key, "c": c, "seed": terrain.config.world_seed, "i0": floori((c.x - NEAR_RADIUS) / NEAR_SPACING), "i1": ceili((c.x + NEAR_RADIUS) / NEAR_SPACING),
+		"j": floori((c.y - NEAR_RADIUS) / NEAR_SPACING), "j1": ceili((c.y + NEAR_RADIUS) / NEAR_SPACING), "half": terrain.config.size_m * 0.5 - 8.0,
+		"out": [] as Array[Transform3D]}
+
+## Eine Zeile rechnen; true, wenn der Aufbau fertig ist.
+func _near_row(job: Dictionary) -> bool:
+	var j: int = job["j"]
+	if j > int(job["j1"]):
+		return true
+	var c: Vector2 = job["c"]
+	var seed_v: int = job["seed"]
+	var half: float = job["half"]
+	var out: Array[Transform3D] = job["out"]
+	for i in range(int(job["i0"]), int(job["i1"]) + 1):
+		var x := (i + _cell_rand(i, j, 1, seed_v)) * NEAR_SPACING
+		var z := (j + _cell_rand(i, j, 2, seed_v)) * NEAR_SPACING
+		if absf(x) > half or absf(z) > half or Vector2(x, z).distance_squared_to(c) > NEAR_RADIUS * NEAR_RADIUS:
+			continue
+		if _avoided(x, z) or Builder.covered(blocked, x, z):
+			continue
+		var h := terrain.height_at(x, z)
+		if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > GRASS_MAX_H:
+			continue
+		var m := terrain.moisture_at(x, z)
+		if m < 0.3 or _cell_rand(i, j, 3, seed_v) > smoothstep(0.3, 0.6, m) * 0.9:
+			continue
+		var g := _grad_at(x, z)
+		if g.length() > GRASS_MAX_SLOPE:
+			continue
+		var sc := 1.0 + _cell_rand(i, j, 4, seed_v) * 0.8
+		var yaw := _cell_rand(i, j, 5, seed_v) * TAU
+		out.append(Transform3D(aligned_basis(g, yaw, Vector3(sc, sc, sc), GRASS_ALIGN), Vector3(x, h - 0.05, z)))
+		if out.size() >= NEAR_MAX:
 			break
+	job["j"] = j + 1
+	return j + 1 > int(job["j1"]) or out.size() >= NEAR_MAX
+
+func _near_commit(job: Dictionary) -> void:
+	_near_key = job["key"]
+	near_xf.assign(job["out"])
 	var mm := grass_near.multimesh
 	mm.instance_count = near_xf.size()
 	for k in near_xf.size():
