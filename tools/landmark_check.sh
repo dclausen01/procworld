@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# T323: Leuchtturm und Aussichtsturm. Teile einzeln waehlbar: licht | turm | hub (ohne Argument alle). PW_BILD=<ordner> legt 127_leuchtturm_nacht ab.
+# T323: Leuchtturm und Aussichtsturm. Teile einzeln waehlbar: licht | turm | hang | hub (ohne Argument alle). PW_BILD=<ordner> legt 127_leuchtturm_nacht ab.
 set -uo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export SRV=${SRV:-/root/Projekte/procworld-server}
@@ -17,7 +17,7 @@ judge() {
   { [ "$1" -eq 0 ] && ! printf '%s\n' "$2" | grep -q "FAIL"; } || { echo "LANDMARK ROT (Exit $1)"; exit 1; }
 }
 T=${1:-alle}
-for t in licht turm; do
+for t in licht turm hang; do
   if [ "$T" = alle ] || [ "$T" = "$t" ]; then out=$(run "$t"); judge $? "$out"; fi
 done
 if [ "$T" = alle ] || [ "$T" = hub ]; then

@@ -719,6 +719,8 @@ func recipe_of(p: Dictionary) -> Dictionary:
 		return flue_recipe(r, float(p["flue"]))
 	if FRAMED.has(p["id"]) and FRAME_WALLS.has(StringName(p.get("frame", &""))):
 		return framed_recipe(r, StringName(p["frame"]))
+	if r.has("rungs"):   # T502
+		return _rungs_recipe(p, r)
 	return r
 
 func place(id: StringName, aim: Vector3, rotation: int) -> int:
@@ -1842,9 +1844,9 @@ func ladder_at(q: Vector3, r: float) -> Dictionary:
 		var pr := Recipes.find(p["id"])
 		if not _climbable(pr) or absf(p["pos"].x - q.x) > 3.0 or absf(p["pos"].z - q.z) > 3.0:
 			continue
-		var foot: float = p["pos"].y
-		var top: float = foot + _ladder_height(pr)
-		if q.y < foot - 0.3 or q.y > top + 0.3:
+		var foot: float = p["pos"].y + rung_offset(p, pr, 0.0)
+		var top: float = p["pos"].y + _ladder_height(pr)
+		if q.y < foot - (RUNG_BELOW if pr.has("rungs") else 0.3) or q.y > top + 0.3:
 			continue
 		var basis := Basis(Vector3.UP, p["rot"] * PI * 0.5)
 		var at := _ladder_origin(p, pr)
@@ -1864,7 +1866,7 @@ func ladder_by_uid(uid: int) -> Dictionary:
 		return {}
 	var pr := Recipes.find(p["id"])
 	var n: Vector3 = Basis(Vector3.UP, p["rot"] * PI * 0.5) * Vector3(0, 0, 1)
-	return {"uid": uid, "pos": _ladder_origin(p, pr), "rot": p["rot"], "foot": p["pos"].y, "top": p["pos"].y + _ladder_height(pr), "normal": Vector2(n.x, n.z)}
+	return {"uid": uid, "pos": _ladder_origin(p, pr), "rot": p["rot"], "foot": p["pos"].y + rung_offset(p, pr, 0.0), "top": p["pos"].y + _ladder_height(pr), "normal": Vector2(n.x, n.z)}
 
 ## T216/T323: Leiter-Modul oder Bauwerk mit eingebauter Leiter (`rungs`).
 static func _climbable(pr: Dictionary) -> bool:
@@ -1872,6 +1874,76 @@ static func _climbable(pr: Dictionary) -> bool:
 
 static func _ladder_height(pr: Dictionary) -> float:
 	return float(pr["rungs"]["h"]) if pr.has("rungs") else Recipes.height(pr)
+
+## T502: Eingebaute Leiter am Hang. Der Fuss folgt dem Gelaende an der Leiterbasis (nicht der Mitte des Bauwerks).
+const RUNG_DOWN := 1.2     ## so weit reicht die Leiter unter pos.y
+const RUNG_UP := 0.6       ## so weit wird sie unten abgeschnitten, wenn der Boden davor hoeher liegt
+const RUNG_BELOW := 0.6    ## so tief unter dem Leiterfuss darf man beim Einsteigen stehen (am Hang steht man vor der Leiter noch tiefer als ihr Fuss)
+const RUNG_STEP := 0.3
+const POST_DOWN := 2.5     ## so weit reichen die Eckpfosten hoechstens unter pos.y
+var _rungs_cache := {}     ## Schluessel wie _support_cache: das Gelaende aendert sich zur Laufzeit nicht
+
+## Gelaende an der Leiterbasis (lokal x) relativ zu pos.y. Steht das Bauwerk auf einem gebauten Boden, endet die Leiter dort (0).
+func rung_offset(p: Dictionary, pr: Dictionary, x: float) -> float:
+	return clampf(_ground_rel(p, x, float(pr["rungs"]["z"])), -RUNG_DOWN, RUNG_UP) if pr.has("rungs") else 0.0
+
+## Gelaende am lokalen Punkt (x, z) relativ zu pos.y; 0, wenn das Bauwerk auf einem gebauten Boden steht.
+func _ground_rel(p: Dictionary, x: float, z: float) -> float:
+	var pos: Vector3 = p["pos"]
+	if terrain == null or pos.y - terrain.height_at(pos.x, pos.z) > 0.1:
+		return 0.0
+	var q: Vector3 = pos + Basis(Vector3.UP, p["rot"] * PI * 0.5) * Vector3(x, 0, z)
+	return terrain.height_at(q.x, q.z) - pos.y
+
+## Unterkante eines Eckpfostens: tiefste Stelle unter seinen vier Ecken (kein Spalt an der Talseite); bergauf bleibt er wie im Rezept im Boden.
+func _post_low(p: Dictionary, b: Dictionary) -> float:
+	var low := 0.0
+	for cx in [-0.5, 0.5]:
+		for cz in [-0.5, 0.5]:
+			low = minf(low, _ground_rel(p, b["c"].x + b["s"].x * cx, b["c"].z + b["s"].z * cz))
+	return maxf(low, -POST_DOWN)
+
+## Rezept mit Eckpfosten, Holmen (je Seite bis an den Boden) und Sprossen (die unterste liegt auf dem Boden) fuer diesen Standort; Bild und Kollision.
+func _rungs_recipe(p: Dictionary, r: Dictionary) -> Dictionary:
+	if terrain == null:
+		return r
+	var key := [terrain.get_instance_id(), p["id"], p["pos"], p["rot"]]
+	if _rungs_cache.has(key):
+		return _rungs_cache[key]
+	var out := r
+	var mid := rung_offset(p, r, 0.0)
+	var off := maxf(absf(mid), maxf(absf(rung_offset(p, r, -0.3)), absf(rung_offset(p, r, 0.3))))
+	for b: Dictionary in r["boxes"]:
+		if b.get("post", false):
+			off = maxf(off, -_post_low(p, b))
+	if off > 0.05:
+		out = r.duplicate()
+		var boxes := []
+		var rung := {}
+		for b: Dictionary in r["boxes"]:
+			if b.get("stile", false) or b.get("post", false):
+				var low := rung_offset(p, r, b["c"].x) if b.get("stile", false) else _post_low(p, b)
+				var top: float = b["c"].y + b["s"].y * 0.5
+				b = b.duplicate()
+				b["c"].y = (top + low) * 0.5
+				b["s"].y = top - low
+			elif b.get("rung", false):
+				rung = b
+				if b["c"].y < mid + RUNG_STEP * 0.5:
+					continue
+			boxes.append(b)
+		var ys := [mid + rung["s"].y * 0.5]   # die unterste liegt auf dem Boden, darueber geht das Raster des Rezepts nach unten weiter
+		for k in range(ceili(mid / RUNG_STEP + 0.5), 1):
+			ys.append(k * RUNG_STEP)
+		for y: float in ys:
+			var add := rung.duplicate()
+			add["c"].y = y
+			boxes.append(add)
+		out["boxes"] = boxes
+	if _rungs_cache.size() >= 256:
+		_rungs_cache.clear()
+	_rungs_cache[key] = out
+	return out
 
 static func _ladder_origin(p: Dictionary, pr: Dictionary) -> Vector3:
 	if not pr.has("rungs"):

@@ -1,6 +1,6 @@
 extends SceneTree
 
-## T323: Leuchtturm (Tropen/Nord) und Aussichtsturm (Mischwald/Fels). Teile: --teil licht | turm | hub (mit --hub).
+## T323: Leuchtturm (Tropen/Nord) und Aussichtsturm (Mischwald/Fels). Teile: --teil licht | turm | hang (T502) | hub (mit --hub).
 ## Gegenprobe: am Stand ohne T323 sind die Rezepte unbekannt.
 
 var fails := 0
@@ -186,6 +186,8 @@ func _initialize() -> void:
 				await light()
 			"turm":
 				await tower()
+			"hang":
+				await slopes()
 			"hub":
 				await coop()
 	print("LANDMARK-CHECK %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
@@ -379,6 +381,204 @@ func tower() -> void:
 	hold(KEY_S, false)
 	await wait(1.0)
 	check("mit S wieder hinunter", p.position.y <= tp.y + 0.7 and p.on_ladder < 0, "Hoehe %.2f, Leiter %d" % [p.position.y - tp.y, p.on_ladder])
+
+## T502: Bauplatz, dessen Boden an der Leiterbasis (1,35 m vor der Mitte, +z) um lo..hi (m) hoeher liegt als die Mitte (negativ: bergab); quer dazu fast eben.
+func slope_site(lo: float, hi: float) -> Vector3:
+	var t = w.terrain
+	var o := Vector2(p.position.x, p.position.z)
+	for k in 60000:
+		var q := o + Vector2.from_angle(k * 2.399) * (6.0 + sqrt(float(k)) * 2.2)
+		q = q.snapped(Vector2(0.5, 0.5))
+		var h: float = t.height_at(q.x, q.y)
+		if h < t.water_level + 2.0:
+			continue
+		var d: float = t.height_at(q.x, q.y + 1.35) - h
+		if d < lo or d > hi or absf(t.height_at(q.x + 0.3, q.y + 1.35) - t.height_at(q.x - 0.3, q.y + 1.35)) > 0.06:
+			continue
+		if absf((t.height_at(q.x, q.y + 2.7) - h) - 2.0 * d) > 0.12 or absf(t.height_at(q.x, q.y + 5.0) - h) > 4.0:
+			continue
+		var dry := true   # auch davor kein Wasser: mit S laeuft man nach dem Abstieg noch ein Stueck hangabwaerts, schwimmend steht man nie am Boden
+		for dz in [2.0, 4.0, 6.0, 8.0]:
+			dry = dry and t.height_at(q.x, q.y + dz) > t.water_surface_at(q.x, q.y + dz) + 0.3
+		if dry and b._plan(&"lookout", Vector3(q.x, h, q.y), 0)["ok"]:
+			return Vector3(q.x, h, q.y)
+	return Vector3.INF
+
+## Abstand (m) vom Boden zum untersten Leiterpixel am Holm lokal x = 0,3 und Pixel der Leiter dicht ueber dem Boden zwischen den Holmen (unterste Sprosse).
+## Leiter = Unterschied zum selben Bild ohne den Turm.
+func ladder_gap(uid: int, tp: Vector3, shot_name: String) -> Array:
+	var base := tp + Vector3(0, 0, 1.35)
+	base.y = w.terrain.height_at(base.x, base.z)
+	var foot := tp + Vector3(0.3, 0, 1.33)
+	foot.y = w.terrain.height_at(foot.x, foot.z)
+	w.vegetation.visible = false
+	var cam := Camera3D.new()
+	cam.fov = 50.0
+	w.add_child(cam)
+	cam.look_at_from_position(base + Vector3(1.1, 0.55, 1.5), base + Vector3(0, 0.25, 0))
+	var before := root.get_camera_3d()
+	cam.current = true
+	p.visible = false
+	Engine.time_scale = 0.0
+	var a := await shot()
+	b._nodes[uid].visible = false
+	var none := await shot()
+	b._nodes[uid].visible = true
+	Engine.time_scale = 1.0
+	if OS.get_environment("PW_BILD") != "":
+		a.save_png(OS.get_environment("PW_BILD").path_join("t502_%s.png" % shot_name))
+	var ft := root.get_final_transform()
+	var g: Vector2 = ft * cam.unproject_position(foot)
+	var up: Vector2 = ft * cam.unproject_position(foot + Vector3(0, 0.5, 0))
+	var per_m := (g.y - up.y) / 0.5
+	var low := -1
+	for y in range(a.get_height() - 1, -1, -1):
+		if changed(a, none, Rect2i(int(g.x) - 3, y, 7, 1)) >= 2:
+			low = y
+			break
+	var m: Vector2 = ft * cam.unproject_position(base + Vector3(0, 0.03, -0.02))
+	var rung := changed(a, none, Rect2i(Vector2i(m) - Vector2i(8, 8), Vector2i(16, 16)))
+	before.current = true
+	p.visible = true
+	cam.queue_free()
+	w.vegetation.visible = true
+	return [(g.y - low) / per_m if low >= 0 else INF, rung]
+
+## Groesster Spalt (m) zwischen Boden und unterstem Pfostenpixel an der aeusseren Kante der vier Eckpfosten; Kamera je Pfosten von aussen. Der Turm wirft dabei
+## keinen Schatten (er zaehlte sonst mit), alle Anzeigen sind aus (Fadenkreuz und Meldungen liegen auf dem Pfosten).
+func post_gap(uid: int, tp: Vector3) -> float:
+	var worst := 0.0
+	w.vegetation.visible = false
+	p.visible = false
+	var before := root.get_camera_3d()
+	var ft := root.get_final_transform()
+	Engine.time_scale = 0.0
+	var parts: Array = b._nodes[uid].find_children("*", "MeshInstance3D", true, false)   # nicht am Licht: das Spiel stellt dessen Schatten jedes Bild neu
+	for m in parts:
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var layers: Array = root.find_children("*", "CanvasLayer", true, false).filter(func(l): return l.visible)
+	for l in layers:
+		l.visible = false
+	var each := []
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var out := Vector3(sx, 0, sz).normalized()
+			var foot := tp + Vector3(sx * 1.26, 0, sz * 1.26)
+			foot.y = w.terrain.height_at(foot.x, foot.z)
+			var eye := foot + out * 1.6
+			eye.y = maxf(foot.y, w.terrain.height_at(eye.x, eye.z)) + 0.6
+			var cam := Camera3D.new()
+			cam.fov = 50.0
+			w.add_child(cam)
+			cam.look_at_from_position(eye, foot + Vector3(0, 0.3, 0))
+			cam.current = true
+			var a := await shot()
+			b._nodes[uid].visible = false
+			var none := await shot()
+			b._nodes[uid].visible = true
+			var g: Vector2 = ft * cam.unproject_position(foot)
+			var per_m: float = (g.y - (ft * cam.unproject_position(foot + Vector3(0, 0.3, 0))).y) / 0.3
+			var low := -1   # zusammenhaengend vom Pfosten (0,3 m ueber dem Boden) nach unten bis zu seinem Ende
+			var y := int((ft * cam.unproject_position(foot + Vector3(0, 0.3, 0))).y)
+			var top := y - int(0.3 * per_m)   # haengt der Pfosten hoeher, beginnt er erst weiter oben
+			while y > top and changed(a, none, Rect2i(int(g.x) - 3, y, 7, 1)) < 3:
+				y -= 1
+			while y < a.get_height() and changed(a, none, Rect2i(int(g.x) - 3, y, 7, 1)) >= 3:
+				low = y
+				y += 1
+			var stray := PackedInt32Array()
+			for y2 in range(low + 4, a.get_height()):
+				if changed(a, none, Rect2i(int(g.x) - 3, y2, 7, 1)) >= 3:
+					stray.append(y2)
+			if stray.size() > 0:
+				print("INFO Pfosten (%d, %d): Ende y %d, Boden y %d; %d fremde Zeilen darunter, y %d bis %d" % [int(sx), int(sz), low, int(g.y), stray.size(), stray[0], stray[-1]])
+				if OS.get_environment("PW_BILD") != "":
+					none.save_png(OS.get_environment("PW_BILD").path_join("t502_ohne_turm_%d.png" % uid))
+					a.save_png(OS.get_environment("PW_BILD").path_join("t502_mit_turm_%d.png" % uid))
+			var gap: float = (g.y - low) / per_m if low >= 0 else 9.0   # negativ: der Pfosten steckt im Boden (gezeichnetes Gelaende etwas tiefer als berechnet) - kein Spalt
+			each.append(snappedf((g.y - low) / per_m, 0.001))
+			if gap > worst:
+				worst = gap
+				if OS.get_environment("PW_BILD") != "":
+					a.save_png(OS.get_environment("PW_BILD").path_join("t502_pfosten_%d.png" % uid))
+			cam.queue_free()
+	before.current = true
+	Engine.time_scale = 1.0
+	for m in parts:
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for l in layers:
+		l.visible = true
+	p.visible = true
+	w.vegetation.visible = true
+	print("METRIC Spalt je Pfosten (+ = ueber dem Boden): %s m" % str(each))
+	return worst
+
+func ride(k: Key, until: Callable, sec: float) -> void:
+	hold(k, true)
+	var t0 := Time.get_ticks_msec()
+	while not until.call() and Time.get_ticks_msec() - t0 < int(sec * 1000.0):
+		await process_frame
+	await frames(6)
+	hold(k, false)
+	await wait(1.0)
+
+## T502: Turm am Hang, Leiter bergab, bergauf und am steilen Hang: hinauf, Aussicht, wieder hinunter bis auf den Boden.
+func slopes() -> void:
+	await go(of_type(&"mischwald"))
+	for c: Array in [["bergab", -0.50, -0.35], ["bergauf", 0.35, 0.50], ["steil bergab", -1.15, -0.85]]:
+		var nm: String = c[0]
+		w.inventory.items[&"stone"] = 20
+		w.inventory.items[&"resin"] = 10
+		var at := slope_site(c[1], c[2])
+		if at == Vector3.INF:
+			check(nm + ": Bauplatz gefunden", false)
+			continue
+		p.process_mode = Node.PROCESS_MODE_INHERIT
+		p.place_at(at.x, at.z + 5.0)
+		await wait(1.0)
+		var uid: int = b.place(&"lookout", at, 0)
+		await frames(4)
+		if uid < 0:
+			check(nm + ": Turm gebaut", false, b.message)
+			continue
+		var tp: Vector3 = b.piece_by_uid(uid)["pos"]
+		var drop: float = w.terrain.height_at(tp.x, tp.z + 1.35) - tp.y
+		print("INFO %s: Boden an der Leiter %+.2f m zur Turmmitte (%.0f Grad)" % [nm, drop, rad_to_deg(atan(absf(drop) / 1.35))])
+		var pic := await ladder_gap(uid, tp, nm.replace(" ", "_"))
+		check(nm + ": Leiter reicht im Bild bis an den Boden (Spalt <= 0,05 m), Sprosse am Boden", absf(pic[0]) <= 0.05 and pic[1] >= 20, "Spalt %.3f m, Sprosse %d Pixel" % pic)
+		var pg := await post_gap(uid, tp)
+		check(nm + ": alle vier Turmpfosten reichen im Bild bis an den Boden (<= 0,05 m)", pg <= 0.05, "groesster Spalt %.3f m" % pg)
+		var deep := 0.0
+		for bx: Dictionary in b.boxes_of(b.piece_by_uid(uid)):
+			if absf(bx["c"].z - 1.33) < 0.001:
+				deep = maxf(deep, w.terrain.height_at(tp.x + bx["c"].x, tp.z + 1.33) - (tp.y + bx["c"].y - bx["s"].y * 0.5))
+		check(nm + ": nichts von der Leiter steckt im Fels (<= 0,05 m)", deep <= 0.05, "%.2f m" % deep)
+		p.place_at(tp.x, tp.z + 1.75)
+		await wait(1.0)
+		look(tp + Vector3(0, 1.7, 0))
+		var y0: float = p.position.y
+		hold(KEY_W, true)
+		await wait(4.0)
+		check(nm + ": W greift die Leiter", p.on_ladder == uid and p.position.y > y0 + 0.2, "Hoehengewinn %.2f m" % (p.position.y - y0))
+		await ride(KEY_W, func(): return p.position.y >= tp.y + 8.7 or p.on_ladder < 0, 90.0)
+		check(nm + ": oben auf der Plattform", absf(p.position.y - (tp.y + 8.8)) <= 0.15 and p.on_ladder < 0 and p.on_ground, "Hoehe %.2f" % (p.position.y - tp.y))
+		check(nm + ": E bietet die Aussicht an", w.landmarks.offers().size() == 1)
+		if p.position.y < tp.y + 8.0:
+			continue
+		look(tp + Vector3(0, 8.8 + 1.7, 3.0))
+		await ride(KEY_W, func(): return p.position.z - tp.z >= 0.5, 60.0)
+		look(tp + Vector3(0, 8.8 + 1.7, 0))
+		await ride(KEY_S, func(): return p.on_ladder < 0 and p.position.y < tp.y + 2.0, 90.0)
+		var ground: float = w.terrain.height_at(p.position.x, p.position.z)
+		check(nm + ": mit S hinunter bis auf den Boden", p.on_ladder < 0 and p.on_ground and absf(p.position.y - ground) <= 0.05, "%.2f m ueber dem Boden, Leiter %d, schwimmt %s" % [p.position.y - ground, p.on_ladder, p.swimming])
+	# auf einem gebauten Boden endet die Leiter am Boden dieses Bodens, und das Baumenue-Teil Leiter bleibt unveraendert
+	var q := slope_site(-0.50, -0.35)
+	var deck := {"uid": 9901, "id": &"lookout", "pos": q + Vector3(0, 1.0, 0), "rot": 0}
+	check("Turm auf gebautem Boden: Leiter wie im Rezept", b.boxes_of(deck) == Recipes.find(&"lookout")["boxes"])
+	var us := Time.get_ticks_usec()
+	for i in 20000:
+		b.boxes_of(b.pieces.back())
+	print("METRIC boxes_of am Hang %.2f us je Aufruf" % ((Time.get_ticks_usec() - us) / 20000.0))
 
 ## Ein Mitspieler baut auf einer anderen Insel: die Welt erfaehrt es.
 func coop() -> void:
