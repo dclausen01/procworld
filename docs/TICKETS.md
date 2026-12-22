@@ -27118,3 +27118,185 @@ Quelle: REVIEW-2026-12-22.md R12 (`scripts/vegetation.gd:1428`).
 - **Abnahme:** Messung im Ticket-Commit nennen; Test: in einer Kachelwelt Baum faellen -> `radius[k] == 0`,
   `push_out` laesst den Spieler durch die alte Stammstelle (vorher blockiert); in kleinen Welten unveraendert.
   Gegenprobe b3025: Messung zeigt alten Radius. `test.sh` gruen.
+
+## T515 — 10-km-Welt: 2-4 Hoehlen auf der Heimatinsel und mehr Erzquellen (Review R18, Entscheid Dennis 22.12.2026)
+
+Quelle: REVIEW-2026-12-22.md R18 (`scripts/caves.gd:49` `if f == null or f.lazy: return out`, `ui/start_screen.gd:20`, `scripts/hand_tool.gd:37`).
+
+- **Befund:** Fuer grosse Welten (10 km, erste Weltgroesse im Menue) werden Hoehlen uebersprungen. Eisenerz gibt es
+  nur aus Hoehlenadern, Werkzeugstufe 2 kostet 2 Eisenerz -> keine Hoehle, kein Erz, kein Schmelzofen-Nutzen.
+- **Entscheid Dennis 22.12.:** „die 10 km Inseln sind ohnehin immer noch relativ leer, da koennen gerne 2-4
+  Hoehlen auf der Heimatinsel und mehr Erzquellen sein."
+- **Soll:** In der 10-km-Welt hat die **Heimatinsel 2-4 Hoehlen** (Start-Hoehle wie T472 + 1-3 weitere, sauber im
+  Gelaende, mit Erzadern), mindestens eine davon mit genug Erz fuer Werkzeugstufe 2; zusaetzlich **mehr Erzquellen**
+  (mehr Adern je Hoehle und/oder oberirdische Erzfelder/Felsadern, die auch mit Stufe 1 erreichbar sind). Keine
+  Hoehle in fremden/wilden Segmenten der 10-km-Welt (Lazy-Gelaende bleibt unbezahlt). Bestehende Spielstaende:
+  neue Welt noetig (Gelaendeeingriff); `hauptwelt` bleibt unangetastet.
+- **Abnahme:** Fuer 20 Seeds der Weltgroesse 10 km: `caves.caves` auf der Heimatinsel 2-4 (Eintraege sichtbar, begehbar,
+  Erzadern zaehlbar), Erzmenge im Startbereich >= 8 Stueck (Stufe 2 machbar), 0 Hoehlen in fremden Segmenten;
+  Segment-Ladezeit unveraendert (+-2 %); Test-Hub/Koop zeigt die Hoehlen auch Mitspielern; Gegenprobe b3025: 0 Hoehlen.
+  `test.sh` + `cave_check`/`cave_home_check` gruen.
+
+## T516 — Bogen auf dem Pony: ungespannt links, Zuegel/Maehne in der rechten Hand (22.12.2026, Beobachtung Dennis)
+
+Dennis (22.12.2026): „Der Bogen wird jetzt nach links gespannt, das ist ok, aber er muesste ja vor allem auf dem
+Pony in der ungespannten Version links sein, denn dort wird die rechte Hand genutzt, um den Zuegel zu halten."
+
+- **Befund:** T499 hat nur den **gespannten** Bogen nach links gedreht (`BOW_DRAW_POS`, `BOW_YAW`,
+  `_turn_bow` in `scripts/hand_tool.gd` Z. 61-62, 1081, 1119-1127). **Ungespannt** sitzt das Bogenmodell weiter
+  am rechten `REST_POS`, wo im Sattel die rechte Hand an der Maehne/Zuegel liegt (`_mane`, Z. 1100; `EgoBody`
+  und Hand sind dort schon T471/T490/T499-konform). Man sieht also rechts Zuegel-Hand **und** Bogen uebereinander.
+- **Soll:** Im Sattel (`saddle_now`) mit Bogen in der Hand und **nicht** gespannt steht der Bogen links der
+  Bildmitte, gehalten von der linken Hand mit korrekter Haltung (Handruecken links/aussen, Finger rechts, Daumen
+  oben - Muster T465/T478), der Bogen (Stab) zeigt nach vorn/leicht links, Fadenkreuz frei; die **rechte Hand
+  bleibt an der Maehne** (keine dritte/zweite rechte Hand). Beim Spannen wechselt er in die T499-Pose
+  (links Mitte + Zughand rechts), beim Schuss/Abbrechen sauber zurueck; zu Fuss (nicht im Sattel) bleibt der
+  ungespannte Bogen wie heute rechts. Leiter/Klettern/Schwimmen unveraendert.
+- **Abnahme:** `ego_hands_check` um den Fall „im Sattel, Bogen ungespannt" erweitern (Handhaltung linke Hand:
+  Handruecken links 1444 px, Finger rechts 238 px wie T478; Bogen-Schwerpunkt links der Mitte; Maehne-Hand rechts;
+  Fadenkreuz frei; Bilder 1280x720 + 640x480), gespannt (T499-Pose) unveraendert gruen; `bowstring_check`,
+  `hand_tool_check`, `flute_hold_check`, `test.sh` gruen; Gegenprobe b3025: Bogen ungespannt auf dem Pony rechts der
+  Mitte (FAIL).
+
+## T517 — Laden auf fremder Insel: Heimatklima statt Inselklima, Bett-Aufwachpunkt verloren (Review R19, R28)
+
+Quelle: REVIEW-2026-12-22.md R19, R28 (`world.gd:962` einziger Aufruf `weather.set_island`; `savegame.gd:390`, `world.gd:1885-1890`).
+
+- **Befund:** (a) Der Inseltyp wird nur beim Segmentwechsel gesetzt, nicht beim Weltstart -> wer auf der Nordinsel
+  speichert und laedt, hat Heimatklima (Schneegrenze, Farben, Kaelte) bis zum Segmentwechsel. (b) Das Bett als
+  Aufwachpunkt wird nur als uid ohne Segment gemerkt; beim Laden gegen die Module des falschen Segments geprueft
+  und verworfen -> nach Speichern in der Fremde wacht man zu Hause am Start statt am Bett auf.
+- **Soll:** (a) Inseltyp beim Start genauso setzen wie beim Segmentwechsel; (b) Bett mit Segment speichern und beim
+  Laden nicht verwerfen (Aufwachen am Bett auch nach Reise).
+- **Abnahme:** Test: im Nordsegment laden -> `weather.island_type == &"nord"`, Schneegrenze/Farben wie auf der Insel
+  (Bildprobe oder Zustand); Schlafen, uebersetzen, speichern, laden -> `spawn_bed` gesetzt und gueltig, Ohnmacht
+  weckt am Bett. Gegenprobe b3025 rot. `test.sh` gruen.
+
+## T518 — Bauen: Abriss mit vollem Gepaeck vernichtet Material; Verschieben umgeht die Bauregeln und rastet an sich selbst (Review R20, R21, R22)
+
+Quelle: REVIEW-2026-12-22.md R20, R21, R22 (`builder.gd:1264-1269` `_erase`, `:1097-1116` `_move_plan` vs. `:916-974` `_plan`, `:2335` `_snap_floor`, `:2474` `_support_piece`).
+
+- **Befund:** (a) `_erase` beachtet die Rueckgabe von `inventory.add` nicht -> volle Obergaenze verschlucken den
+  Rest ohne Hinweis (zugesagt: volle Erstattung, TICKETS T186/T193-nah). (b) `_move_plan` kennt die Regeln des
+  Bauens (Fluss, Standort, Ufer, Grat, Steinunterbau) nicht -> Windmuehle ins Tal, Bruecke auf die Wiese
+  verschiebbar. (c) Beim Verschieben fehlt `moving_uid` in `_snap_floor`/`_support_piece`/Zielstrahl -> Modul
+  rastet an sich selbst ein oder gilt als von sich selbst getragen.
+- **Soll:** (a) Abriss: Rest als Beute ablegen oder vorher warnen (nichts vernichten, ohne Hinweis); (b) Verschieben
+  laeuft durch dieselbe Regelpruefung wie das Bauen; (c) das bewegte Modul ist ueberall ausgenommen.
+- **Abnahme:** (a) Holz bis zur Grenze, Wand abstreissen -> Bestand + Restbeute = voller Erstattungswert; (b)
+  Windmuehle auf dem Grat mit F ins Tal setzen -> abgelehnt mit Hinweis, Bruecke auf Wiese ebenso; (c) einzelne
+  Bodenplatte mit F um 1 m versetzen -> rastet nicht zurueck, bleibt nicht in der Luft, traegt danach korrekt.
+  Gegenprobe b3025 rot. `test.sh` gruen.
+
+## T519 — Turmwand-Fenster zaehlt als 3 m hoch; Fenster/Tuerfluegel schliessen kein Gehege (Review R39, R38)
+
+Quelle: REVIEW-2026-12-22.md R39, R38 (`builder.gd:1012` `_wall_below`, `roof_groups.gd:26`; `pens.gd:18` `BLOCKERS`, `_signature`).
+
+- **Befund:** (a) `_wall_below`/`roof_groups` lesen das Grundrezept statt `recipe_of` -> ueber einem Turmfenster setzen
+  Wand oder Dach auf falscher Hoehe an. (b) `BLOCKERS` enthaelt Fenster/Rundbogenfenster/Tuerfluegel nicht; die
+  Drehung fehlt in der Gehege-Signatur -> Stall mit Fenster gilt als offen, Drehen eines Moduls berechnet das
+  Gehege nicht neu.
+- **Soll:** (a) ueberall `recipe_of`; (b) Fenster/Rundbogenfenster/Tuerfluegel als abschliessend aufnehmen (Regel
+  mit Dennis abstimmen: Fenster soll schliessen) und Drehung in die Signatur.
+- **Abnahme:** (a) Turmwand mit Fenster, darauf eine zweite Wand -> Unterkante = 5 m (wie ohne Fenster), Dach
+  passt; (b) vier Waende mit einer Fensterwand -> `pens` gilt als geschlossen; Modul drehen -> Signatur aendert
+  sich, Gehege wird neu bewertet. Gegenprobe b3025 rot. `test.sh` gruen.
+
+## T520 — Koop: Fackellicht schuetzt vor Gegnern, die Licht nicht scheuen (Review R25)
+
+Quelle: REVIEW-2026-12-22.md R25 (`creatures.gd:1877`).
+
+- **Befund:** Der Koop-Weg (`on_hub_damage`) nimmt nur den Riesen vom Lichtschutz aus; Solo-Wege pruefen fuer
+  Waechter, Echse, Adler, Glutgeist, Drache kein Licht. T151: Waechter „meiden kein Licht". Im Koop trifft der
+  Waechter sichtbar, kostet aber keine Herzen.
+- **Soll:** Lichtschutz nur fuer Arten, die ihn auch solo haben (Liste aus den Solo-Wegen ziehen, Riese bleibt
+  ausgenommen).
+- **Abnahme:** Test: `hub_mode` an, Lichtquelle neben Waechter/Echse/Adler/Glutgeist/Drache -> ein Treffer kostet
+  Herzen; Wolf/Riese mit Licht -> Schutzwirkung wie bisher; Solo unveraendert. Gegenprobe b3025: Herzen bleiben
+  gleich. `test.sh` gruen.
+
+## T521 — „Beenden und ersetzen" (Mac-Update) speichert nicht (Review R26)
+
+Quelle: REVIEW-2026-12-22.md R26 (`updater.gd:589-606`, Aufruf `ui/cheat_sheet.gd:729`, Speichern `world.gd:2220`).
+
+- **Befund:** `get_tree().quit()` loest die Fensterschliessen-Nachricht nicht aus; nur dort wird beim Beenden
+  gespeichert -> nach dem Update fehlt bis zu eine Minute Spiel. Passt zu T503 (Mac-Updater) - bitte im selben
+  Zug/Abnahmelauf bearbeiten.
+- **Soll:** Vor dem Neustart denselben Speicherweg gehen wie beim Fensterschliessen (inkl. laufender Aktionen
+  sauber abbrechen, s. T507).
+- **Abnahme:** Etwas aufsammeln, sofort „Beenden und ersetzen" -> nach dem Neustart ist das Aufgesammelte da
+  (Test ueber `updater_mac_check`/Stub: `save_game` vor `quit` gerufen, Datei geschrieben); Gegenprobe b3025:
+  nichts gespeichert. `test.sh` gruen.
+
+## T522 — Spielstand: Schmelzofen-Hitze/Brennstoff, laufendes Kochen, kaputter Stand ohne Rueckfall (Review R34, R35, R46)
+
+Quelle: REVIEW-2026-12-22.md R34, R35, R46 (`savegame.gd` `record_of`/`pieces_of`; `cooking.gd` `active`; `savegame.gd:280-287`).
+
+- **Befund:** (a) `heat`, `wood_in`, `ember_in` des Schmelzofens fehlen im Spielstand -> Resthitze/Brennstoff weg
+  nach Laden. (b) Ein laufender Kochvorgang steht nicht im Spielstand -> in den 8 s beenden = Zutaten und Eintopf
+  weg. (c) Schreibfehler beim Speichern werden nicht geprueft, `.bak` nie gelesen -> abgeschnittener Stand kann den
+  guten ersetzen, kein Rueckfall.
+- **Soll:** (a) Felder mitspeichern; (b) laufenden Kochvorgang sichern oder Zutaten beim Speichern zurueckgeben;
+  (c) nach dem Schreiben pruefen (JSON lesbar/Groesse) und bei Lesefehler `.bak` anbieten/zurueckfallen.
+- **Abnahme:** (a) Torf einlegen, speichern, laden -> `heat`/`wood_in` wie vorher; (b) Kochen starten, `save_dict()`,
+  laden -> Zutaten oder Eintopf vorhanden, nichts verloren; (c) Spielstand abschneiden -> Laden meldet Fehler und
+  nimmt `.bak`, aktueller Stand bleibt erhalten. Gegenprobe b3025 rot. `test.sh` gruen.
+
+## T523 — Texte: Spickzettel F1 veraltet (Pruefung 31 Fehler), falsche Meldungen, Eselbeutel, Doku-Widersprueche (Review R33, R41, R42, R51)
+
+Quelle: REVIEW-2026-12-22.md R33, R41, R42, R51 (`ui/cheat_sheet.gd:29/48/81/86`, `tools/cheat_sheet_check.py`, `builder.gd:3470`, `feedback.gd:17`, `gathering.gd` `_give_yield`, `donkey.gd`, `cooking.gd` `QUEUE`, `CLAUDE.md`, `docs/TICKETS.md`, `data/quests.gd:35`, `scripts/mail.gd`).
+
+- **Befund:** (a) F1 nennt Koerperfenster „noch leer", Q nur leer/Axt/Fackel, Netz „sicherer Fang nach 20 s und 22 m
+  Leine", ohne Kleidung (T411), Handwerkzeuge, 75 % (T498), Leine 12/14 m (T432); `python3 tools/cheat_sheet_check.py`
+  meldet **31 Fehler** und laeuft in `test.sh` nicht mit. (b) Meldeduplikate: „+n Honig" wird von „+n Wachs"
+  ueberschrieben; „+1 sulfur"/„+1 coal" ohne deutsche Namen; bei fast vollem Gepaeck steht voller Ertrag, obwohl
+  weniger ankam. (c) Eselbeutel listet interne Eintraege wie `pot_queue`, Topf und Inhalt einzeln. (d) `CLAUDE.md`
+  nennt „Fallschaden" als Beispiel fuer ein System, das es nicht gibt (T218 hat ihn); `docs/TICKETS.md` doppelt
+  T192/T218; Quest sagt „Steinadler", das Tier heisst „Klippenadler"; „Moewe"/„Möwe" gemischt in `mail.gd`.
+- **Soll:** F1 auf aktuellen Stand (alle Werkzeuge/Kleidung/Zahlen aus der Quelle), `cheat_sheet_check.py` in
+  `test.sh` aufnehmen und gruen; Meldungen zusammenfassen/deutsch/echten Zugang; interne Eintraege im Beutel
+  ausblenden; Doku/Code/Questnamen angleichen (doppelten Ticketblock entfernen).
+- **Abnahme:** `cheat_sheet_check.py` 0 Fehler und in `test.sh`; Bildprobe F1-Tastenzeile + F1-Texte (Stichproben
+  gegen `data/*.gd`); Honig+Wachs-Meldung in einem Bild lesbar, „+1 Schwefel"/„+1 Kohle"; Ertragsmeldung mit
+  Grenze stimmt mit Bestand ueberein; Eselbeutel ohne `*_queue`; `grep` auf Steinadler/Doppelblock leer.
+  Gegenprobe b3025: 31 Fehler. `test.sh` gruen.
+
+## T524 — Segmentwechsel: Asche/steckende Pfeile reisen mit; Vulkaninsel aus der Ferne ohne Vulkan; genommene Fundstuecke wieder sichtbar (Review R40, R44, R43)
+
+Quelle: REVIEW-2026-12-22.md R40, R44, R43 (`builder.gd:1362` `spawn_ash`, `bow.gd` `lying`; `segments.gd:213-216`, `:281-284`, `height_field.gd:66`; `pois.gd:621-643`).
+
+- **Befund:** (a) Beim Segmentwechsel werden Aschehaufen und steckende Pfeile nicht geraeumt -> liegen an falschen
+  Stellen (in der Luft). (b) Silhouette/Kartenumriss setzen den Inseltyp nicht -> Vulkaninsel ohne Kegel aus der
+  Ferne, beim Naeherkommen steht er da. (c) `pois.restore` schaltet alle Fundstuecke sichtbar, blendet nur im
+  Heimatsegment wieder aus -> ein genommener Plan ist auf fremden Archipeln sichtbar, aber nicht nehmbar.
+- **Soll:** (a) beim Entladen raeumen; (b) Inseltyp wie im Vorbau setzen; (c) am Ende aus `is_looted` setzen.
+- **Abnahme:** (a) Feuer ausgehen lassen, Segment wechseln -> Knotenzahl Asche/Pfeile 0 (lokal), drueben kein
+  Altobjekt; (b) Hoehe am Kratermittelpunkt mit/ohne `island_type` gleich; Bildprobe Vulkan-Silhouette aus 3 km;
+  (c) in 1_0 Fundstueck nehmen, speichern, laden -> Sichtbarkeit `false` (genommen), nicht wieder da. Gegenprobe
+  b3025 rot. `test.sh` gruen.
+
+## T525 — Hoehlengang: unsichtbare Baumstaemme blockieren; Gegner treffen ohne Ruecksicht auf die Hoehe (Review R45, R49)
+
+Quelle: REVIEW-2026-12-22.md R45, R49 (`vegetation.gd:241` `push_out`, `player.gd:944`, `creatures.gd` (Wolf, Riese, Waechterkegel), `dragon.gd:51-54`).
+
+- **Befund:** (a) Die Stammkollision kennt nur x/z -> im Gang bleibt man an Baeumen haengen, die oben auf dem Berg
+  stehen. (b) Gegner-Reichweiten (Wolf, Riese, Waechterkegel, Drache) rechnen nur in x/z; nur der Glutgeist prueft
+  die Hoehe -> Wolf unter einer offenen Plattform beisst nach oben.
+- **Soll:** (a) Baumkollision in der Hoehle ueberspringen; (b) Hoehenfenster wie beim Glutgeist (Hub muss
+  mitziehen).
+- **Abnahme:** (a) Hoehlentest: Gang unter einem Baum (Seed finden) -> Spieler laeuft durch, ohne Stamm-Hit;
+  (b) Spieler 6 m ueber einem Wolf, `advance` bis Biss -> kein Schaden; auf gleicher Hoehe wie bisher. Gegenprobe
+  b3025 rot. `test.sh` gruen.
+
+## T526 — Hub-Welt ueber zwei Adressen = zwei Spielerstaende; abgerissene Heimsteine bleiben waehlbar (Review R47, R50)
+
+Quelle: REVIEW-2026-12-22.md R47, R50 (`world.gd:2015`, `:2297`, `world_join.gd:9-11`; `waystone.gd:182` `target_reason`).
+
+- **Befund:** (a) Der Dateiname des Spielerstands entsteht aus Adresse und Weltname -> wer die Tailnet- statt der
+  Funnel-Adresse nimmt, steht mit leerem Inventar am Start. (b) `target_reason` prueft nur im eigenen Segment ->
+  abgerissene Steine bleiben in der Zielliste, von anderen Inseln springt man ins Leere; Entfernen gibt es nicht.
+- **Soll:** (a) eine Weltkennung des Hubs verwenden (alte Dateien uebernehmen, nie zwei Staende fuer dieselbe Welt);
+  (b) Abriss loescht die Bindung (Hub/Datei), nicht mehr stehende Steine sind nicht Ziel.
+- **Abnahme:** (a) derselbe Rechner tritt nacheinander ueber beide Adressen bei -> gleicher Stand (Inventar, Module);
+  Migration alter Datei vorhanden; (b) Stein binden, abstreissen, von anderer Insel -> nicht in der Zielliste, kein
+  Sprung ins Leere. Gegenprobe b3025 rot. `test.sh` + `hub_test` gruen.
