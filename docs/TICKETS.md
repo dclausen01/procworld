@@ -27947,3 +27947,79 @@ Glutstein entsprechend hoeherwertig."
   Torf bleibt": jetzt 1 Torf -> 10 Einheiten Waerme; mit 15 Erz + 1 Torf = 5 Schuebe, 5 Restwaerme usw.), `ember_check`
   (bisher „1 Glutstein heizt 4 Barren") auf 20 umstellen, `test.sh` gruen; Gegenprobe b3039: 1 Torf = 2 Holz
   (rot). Kein Hub-Anteil. Regeln 1-7. Aufwand S.
+
+## T552 — Rauchzeichen: Torf auf ein brennendes Feuer = weithin sichtbare dunkle Rauchsaeule (23.12.2026, Wunsch Dennis)
+
+Dennis (23.12.2026): Torf-Idee 1 („Rauchzeichen") — „Finde ich witzig - mach mal!"
+
+- **Soll:** Am **brennenden Feuer** (Kamin oder Lagerfeuer, in Reichweite) kann man mit **1 Torf** im Gepaeck ein
+  **Rauchzeichen** auflegen (neues Angebot am Feuer, z. B. Taste E mit Blick aufs Feuer, Meldung „Rauchzeichen
+  brennt (N s)"): das Feuer brennt dunkel und wirft eine **dichte, dunkle Rauchsaeule** hoch (deutlich hoeher
+  und dunkler als der normale Kochdampf, auch nachts aus >= 300 m als dunkle Saeule am Himmel zu sehen), Dauer
+  **120 s**, danach wieder normal. Waehrend es brennt kein zweites Rauchzeichen auf demselben Feuer (Meldung mit
+  Restzeit) und keine Koch-Ablehnung (Kochen/E am Feuer bleibt sonst wie es ist). Das Rauchzeichen erscheint
+  auf der **eigenen Karte/Minikarte** als kleines Rauch-Symbol (wie eine fluechtige Markierung, 120 s).
+  **Koop:** Mitspieler sehen die Saeule auch (Hub-Nachricht `smoke`: Segment, Position, Ende — Hub leitet nur
+  weiter, kein Zustand noetig) und bekommen das Symbol auf ihrer Karte/Minikarte.
+- **Abnahme:** Bildprobe 1280x720: dunkle Rauchpixelsaeule aus 300 m sichtbar (>= 200 Pixel dunkler Rauch ueber
+  dem Feuer gegen Himmel; Gegenprobe b3039: 0), Feuer brennt dunkler, nach 120 s wieder normal; Angebot erscheint
+  nur mit Torf, verbraucht genau 1 Torf; 2. Versuch waehrend aktiv -> Meldung; Karte/Minikarte zeigt Symbol waehrend
+  der 120 s, danach nicht mehr; Hub-Test: Partner bekommt `smoke` und zeigt Saeule/Symbol (Gegenprobe: alte
+  Hub-Version kennt `smoke` nicht -> Client darf nicht stolpern); `test.sh` + Hub-Tests gruen; Bildzeit +-2 %.
+  Regeln 1-7 (Hub-Deploy macht Hermes). Aufwand M.
+
+## T553 — Raedercherfisch: 1 Fisch + 1 Torf am Feuer, heilt sofort ALLE Herzen (23.12.2026, Wunsch Dennis)
+
+Dennis (23.12.2026): Torf-Idee 2 („Raedercherfisch") — „Finde ich sehr gut - kann man mitnehmen und ist krass:
+Heilt alle Herzen auf einmal hoch!"
+
+- **Soll:** Neues Item **`smoked_fish` „Raedercherfisch"** (Nahrung, stapelbar wie Fisch, Farbe rauchig-braun-
+  golden). Herstellung: am **brennenden Feuer** (Kamin/Lagerfeuer in Reichweite, ohne Topf): **1 Fisch + 1 Torf
+  -> 1 Raedercherfisch** (Rezept in „Verarbeiten" mit Feuer-Bedingung und Fortschritt wie Eintopf, 8 s; Ergebnis
+  direkt ins Gepaeck, Abbruch gibt Fisch+Torf zurueck; auch als Eintrag im Craft-Hinweis/F1). **Essen (E im
+  Gepaeck wie Eintopf/Brot): heilt sofort ALLE Herzen hoch** (alle Viertel auf `max_quarters`, auf einen Schlag,
+  keine 20-s-Verzoegerung; bei vollen Herzen wie bei anderen Speisen „Deine Herzen sind voll") und macht
+  10 min satt. Ein Raedercherfisch = eine Mahlzeit; stapelbar, reist im Spielstand/Hub wie andere Esswaren.
+  Inselaufgaben/Rezepte, die „Fisch" verlangen, bleiben auf rohem Fisch (Raedercherfisch zaehlt nicht als Fisch
+  fuer Quests).
+- **Abnahme:** `test.sh`-Test + neuer Check (`smoked_fish_check`): Rezept nur am Feuer/brennend, Verbrauch
+  genau 1 Fisch + 1 Torf, Ergebnis im Gepaeck; Essen bei 1 von 12 Vierteln -> sofort 12/12 in einem Bild, satt
+  10 min; bei 12/12 Meldung „volle Herzen", Item bleibt; Reise durch Speichern/Laden und Hub (Liste); im
+  Anzeigenamen Umlaut korrekt „Raedercherfisch" (Anzeige „Räucherfisch"); Gegenprobe b3039: Item/Rezept fehlt
+  (rot); Bildzeit +-2 %. `test.sh` gruen. Regeln 1-7. Aufwand S-M.
+
+## T554 — Torfsoden-Bau: Torfwand als Baumodul mit Daemmwirkung (23.12.2026, Wunsch Dennis)
+
+Dennis (23.12.2026): Torf-Idee 3 („Torfsoden-Bau / Daemmung") — „Ja, sehr cool!"
+
+- **Soll:** Neues Baumodul **`peatwall` „Torfsoden-Wand"** (Bauen-Kategorie, Maße wie die Holz-Wand 4x3x0,25 m,
+  Optik: dunkle Torfsoden/Erdstich, sichtbare Soden-Stapelung; Kollision wie Wand, begehbar wie Wand, stapelbar,
+  Abbau gibt verbauten Torf zurueck). Kosten: **3 Torf**; frei nach dem ersten gefundenen Torf (Freischaltung
+  „material" wie bei anderen Moorstoffen); im Hub sichtbar und platzierbar wie jede Wand (modules/trade-Daten
+  pruefen, ggf. Server-Liste ergaenzen).
+  **Daemmwirkung:** Ein Raum/Unterschlupf mit **Dach ueber dem Kopf und mindestens einer Torfsoden-Wand im
+  Abstand <= 3 m** kuehlt **halb so schnell** aus wie einer aus Holzwaenden: die Kaelte-/Froststufen (Frieren,
+  `frost.gd`: Stufe, Kaeltefaktor, `stamina.cold_x`/`vitals.no_regen` einsetzen) brauchen **doppelt so lange**
+  bis zur naechsten Stufe; draussen/im Wasser ohne Dach aendert sich nichts. Mehr als 2 Torfwaende bringen
+  keinen weiteren Bonus (Deckel 2x).
+- **Abnahme:** Messung in `frost_check`-Umgebung: identische Stelle mit Dach, Holzwand vs. Torfwand -> Zeit bis
+  Frierstufe 2 (bzw. bis zum ersten Frostschaden) mit Torfwand mindestens 1,8x, hoechstens 2,1x so lang; 2 vs. 3
+  Torfwaende gleich; ohne Dach = wie heute; Bildprobe: Torfsoden-Wand neben Holz-Wand klar unterscheidbar (Farbe/
+  Struktur), Platzieren/Abbau/Refund 3 Torf; Spielstand laden + Hub: Wand bleibt; `test.sh` gruen; Gegenprobe
+  b3039: kein Modul/keine Daemmung (rot); Bildzeit +-2 %. Regeln 1-7. Aufwand M.
+
+## T555 — Torf-Erde: Feld mit 1 Torf duengen (30 % schneller reif, +1 Korn) (23.12.2026, Wunsch Dennis)
+
+Dennis (23.12.2026): Torf-Idee 4 („Torf-Erde fuer's Feld") — „Stimmt, das ist schlau - machen wir!"
+
+- **Soll:** Mit **1 Torf** im Gepaeck auf ein Feld (E, solange es nicht besaeet ist, `grow < 0`): das Feld gilt
+  fuer diese Aussaat als **geduengt** (Feld `fert = true`, Meldung „Feld gedaengt"); es waechst **30 % schneller**
+  (Reife nach ~37 statt 48 Spielstunden: `GROW_H / 1.3`) und liefert bei der Ernte **+1 Korn** (4–6 statt 3–5).
+  Der Duenger wird einmal je Saatzyklus verbraucht (nach der Ernte `fert` weg; im Winter kein Wachstum wie
+  heute); nur 1 Torf je Feld (zweiter Versuch auf gedaengtem Feld: Meldung „Feld ist schon geduengt"), kein
+  Duengen waehrend des Wachsens. Anzeige: Hinweis am Feld bzw. im Feld-Text „geduengt" (z. B. „Korn waechst
+  gedaengt (42 %)"); `fert` wird gespeichert und im Koop ueber den Hub gefuehrt wie `grow`.
+- **Abnahme:** Test: Feld duengen (1 Torf weg, Meldung), Saat einsetzen, bei 37 Spielstunden reif (ungeduengt erst
+  48), Ertrag mit `randi`-Seed: Bereich 4–6 und um +1 gegen ungeduengt (gleicher Seed); nach Ernte wieder
+  ungeduengt; gedaengtes Feld speichern/laden + Hub-Neustart behaelt `fert`; doppeltes Duengen abgelehnt;
+  Gegenprobe b3039: 48 h, 3–5 Korn (rot); `test.sh` gruen; Bildzeit +-2 %. Regeln 1-7. Aufwand S-M.

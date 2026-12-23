@@ -78,6 +78,10 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 47 | T549 | **Gegner ueberall verdoppeln (Drache unveraendert)** (IslandEnemies.COUNTS x2; Zusaetze/Crowd/Cap bleiben; auch alte Welten) | Wunsch Dennis 23.12., klein |
 | 48 | T550 | **Regel 2X: jede Aufgabe braucht doppelt so viel Verfuegbares (Gegner/Dinge) wie verlangt** + Pruefstand aufgaben_reserve_check | Entscheid Dennis 23.12., klein |
 | 49 | T551 | **Schmelzofen: 1 Torf = 10 Holz, 1 Glutstein = 20 Holz** (PEAT_HEAT 10, EMBER_HEAT 20; Tests/Texte) | Wunsch Dennis 23.12., klein |
+| 50 | T552 | **Rauchzeichen: 1 Torf aufs Feuer = dunkle Rauchsaeule 120 s** (Karte/Minikarte, im Koop sichtbar; Hub `smoke`) | Torf-Idee 1, Dennis 23.12. |
+| 51 | T553 | **Raedercherfisch: 1 Fisch + 1 Torf am Feuer -> heilt sofort ALLE Herzen, 10 min satt** | Torf-Idee 2, Dennis 23.12. |
+| 52 | T554 | **Torfsoden-Wand (Bauen, 3 Torf) mit Daemmung: mit Dach halb so schnelle Kaelte** | Torf-Idee 3, Dennis 23.12. |
+| 53 | T555 | **Torf-Erde: Feld mit 1 Torf duengen (30 % schneller, +1 Korn)** | Torf-Idee 4, Dennis 23.12. |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
