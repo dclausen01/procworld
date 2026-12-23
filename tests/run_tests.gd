@@ -5172,15 +5172,15 @@ func _test_seasonal_materials() -> void:
 	var uh := b.place(&"beehive", Vector3(ox - 3.0, h, oz), 0)
 	b.tick_hives(8.0, 1.0, false)
 	_expect(b.hive_honey(uh) == 0, "T76: Honig ausserhalb des Sommers")
-	b.tick_hives(16.0, 2.0, true)
-	_expect(b.hive_honey(uh) == 2 and is_equal_approx(float(b.piece_by_uid(uh)["honey"]), 2.0), "T76/T147: Honig nach 16 Sommerstunden %.2f" % float(b.piece_by_uid(uh).get("honey", -1.0)))
+	b.tick_hives(8.0, 2.0, true)   # T539: 0,25 je Stunde
+	_expect(b.hive_honey(uh) == 2 and is_equal_approx(float(b.piece_by_uid(uh)["honey"]), 2.0), "T76/T147: Honig nach 8 Sommerstunden %.2f" % float(b.piece_by_uid(uh).get("honey", -1.0)))
 	b.tick_hives(100.0, 2.0, true)
 	_expect(float(b.piece_by_uid(uh)["honey"]) == Builder.HONEY_CAP, "T76: Honigkappe")
 	b.inventory.items = {}
 	b.collect_hive(uh)
 	_expect(b.inventory.count(&"honey") == 3 and b.hive_honey(uh) == 0 and b.inventory.count(&"wax") == 5, "T76: Honig sammeln (Honig %d, Wachs %d)" % [b.inventory.count(&"honey"), b.inventory.count(&"wax")])
 	# Spielstand: Honig im Korb
-	b.tick_hives(8.0, 1.0, true)
+	b.tick_hives(4.0, 1.0, true)
 	var d := Savegame.capture(w["cfg"], w["pl"], w["tod"], b.inventory, b, g)
 	var w2 := _sg_world(1337)
 	_expect(Savegame.apply(Savegame.parse(Savegame.to_text(d))["data"], w2["pl"], w2["tod"], w2["inv"], w2["b"], w2["g"]) == "" and is_equal_approx(float((w2["b"] as Builder).piece_by_uid(uh)["honey"]), 1.0), "T76: Honig im Spielstand")

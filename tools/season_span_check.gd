@@ -29,6 +29,7 @@ func _initialize() -> void:
 	var honey := []
 	var avail_h := []
 	var wax := []
+	var hours := []
 	for i in 4:
 		var th := fposmod(Seasons.mid(i) - Seasons.START_OFFSET, Seasons.YEAR_DAYS) * 24.0 - 4.0
 		th = fposmod(th, Seasons.YEAR_DAYS * 24.0)
@@ -41,11 +42,13 @@ func _initialize() -> void:
 		while tod.total_hours() - t0 < 8.2:
 			await process_frame
 		tod.hours_per_second = 0.0
+		hours.append(tod.total_hours() - t0)
 		honey.append(float(b.piece_by_uid(8870).get("honey", 0.0)))
 		wax.append(float(b.piece_by_uid(8870)["wax"]))
 		avail_h.append(Seasons.available(&"honey", Seasons.mid(i)))
 	check("Honig verfuegbar im Fruehling und Sommer, nicht im Herbst und Winter", avail_h == [true, true, false, false], str(avail_h))
 	check("Korb sammelt je 8 Spielstunden: Fruehling >= 1, Sommer >= 1, Herbst 0, Winter 0", honey[0] >= 1.0 - 1e-3 and honey[1] >= 1.0 - 1e-3 and honey[2] == 0.0 and honey[3] == 0.0, str(honey.map(func(v): return snappedf(v, 0.01))))
+	check("T539 Honig 0,25 je Spielstunde (+- 5 %) in Fruehling und Sommer", absf(honey[0] / hours[0] - 0.25) <= 0.0125 and absf(honey[1] / hours[1] - 0.25) <= 0.0125, "%.3f / %.3f" % [honey[0] / hours[0], honey[1] / hours[1]])
 	check("Wachsraten unveraendert (Sommer doppelt, Winter 0)", wax[3] == 0.0 and wax[0] > 0.0 and absf(wax[1] / maxf(wax[0], 1e-6) - 2.0) < 0.15 and absf(wax[2] / maxf(wax[0], 1e-6) - 1.0) < 0.08, str(wax.map(func(v): return snappedf(v, 0.01))))
 	var g: Gathering = w.gathering
 	var bushes := []
