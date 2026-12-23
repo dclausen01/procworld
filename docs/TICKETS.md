@@ -27750,3 +27750,23 @@ manchmal zu lang (z. B: beim Backofen). Kannst Du kuerzen und ggf. 2-zeilig mach
   `farm`/`oven`-Tests, `game_ui`-Layouttests gruen; Bildprobe: zweizeiliger Hinweis (z. B. fehlender Honig)
   vollstaendig im Bild, beide Zeilen lesbar (Pixelzeilen), Backofen-Hinweis kurz und ganz sichtbar; Gegenprobe
   b3039: alter langer Text (rot). `test.sh` gruen; Bildzeit +-2 %. Kein Hub-Anteil. Regeln 1-7. Aufwand S-M.
+
+## T545 — Herzen erholen sich von Natur aus langsamer (1 Herz in 40 s); Thymian im Sitzen holt das auf 20 s (23.12.2026, Entscheid Dennis)
+
+Dennis (23.12.2026): „Dazu muessten uebrigens die Herzen sich von Natur aus langsamer erholen - sonst ist es ein
+nutzloser Bonus."
+
+- **Stand:** `scripts/vitals.gd`: `REGEN_DELAY_S := 15.0` (Ruhe ohne Treffer), `REGEN_EVERY_S := 5.0` -> ein
+  Viertel je 5 s = **1 Herz in 20 s**; Thymian-Eintopf im Sitzen (Stuhl) verdoppelt die Rate auf 2,5 s/Viertel
+  = 1 Herz in 10 s.
+- **Soll:** Natur-Regeneration **halbieren**: `REGEN_EVERY_S` 5.0 -> **10.0** (ein Viertel je 10 s, **1 Herz in
+  40 s**); `REGEN_DELAY_S` 15 s bleibt, Kaelte (`no_regen`) und alles andere unveraendert. **Thymian-Eintopf im
+  Sitzen** verdoppelt wieder (10 s/2 = 5 s/Viertel = **1 Herz in 20 s** = der alte Naturwert) — damit ist der
+  Bonus spuerbar. Eintopf-Heilung ueber Zeit (`heal_over`, 5 s/Viertel) bleibt unveraendert.
+- **Texte:** Der Thymian-Text (T544) bleibt „Herzen erholen sich im Sitzen doppelt so schnell - 10 min";
+  wenn irgendwo „ein Herz in 20 s" als Naturwert steht (Spickzettel F1, Hilfe), auf 40 s anpassen.
+- **Abnahme:** Test: nach 15 s Ruhe + 40 s = 1 Herz voll (4 Viertel in 40 s), im Stehen wie im Sitzen ohne
+  Thymian gleich; mit Thymian-Eintopf im Sitzen 4 Viertel in 20 s; im Stehen mit Thymian 40 s; Kaelte stoppt
+  weiter; `heal_left` (Eintopf) unveraendert 5 s/Viertel. `herbs_check` (erwartet bisher „normal (20 s)") auf die
+  neuen Zeiten umstellen, `tests/run_tests.gd:6337`-REGEN-Test anpassen; `test.sh` gruen; Gegenprobe b3039: 1 Herz
+  in 20 s (rot). Kein Hub-Anteil. Regeln 1-7. Aufwand S.
