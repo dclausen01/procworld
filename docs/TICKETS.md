@@ -27608,3 +27608,36 @@ verkuerzen?"
 **Abgenommen 23.12.2026 (T537):** `5dfc1bc` (Merge `ad17bfb`): Pfeil zeigt zur Blickachse (Modell 1,6 Grad, Pixelachse 2,4 Grad statt 87), Spitze 14 px (Modell 23) von der Bildmitte, hinteres Ende wandert 69 px mit dem Zug; Bogen/Haende T499/T516 unveraendert; zu Fuss und im Sattel, frueh losgelassen und voll gezogen. `ego_hands_check` EGO-HANDS-CHECK OK (1280x720 und 640x480, 0 Fehler; 640er Lauf unter Last einmal in die Zeitgrenze, allein nachgeholt gruen), `bowstring_check` OK, `hand_tool_check` HAND-TOOL OK, `test.sh` TESTS OK. Gegenprobe b3030: 8 Fehler. Release b3035 / 0.1.115.
 
 **Nachtrag 23.12.2026 (T476, PR #29 von Till):** Nah-Gras in Scheiben (keine Spitzen beim Laufen/Bauen: nah_grass 1997/1610/1428/1209 Halme an 4 Orten, Scheiben sofort 0 Abweichungen, Gras-Zeit 4,7 ms statt 135,4 ms sofort, Bauen 1,2 ms statt 133,8 ms, Abriss 1997/1997) und FPS-/Bildzeit-Anzeige (F4; 1716 px bei 1280x720, 1024x768 683 px, keine Ueberdeckung mit Minikarte/Wind/Kompass, 30er-Drossel 30 FPS/33,4 ms, Speicherung + F1-Haken). Gemergt ueber hermes-check `c586e10` (2a63d6f + e0eff5d), PR MERGED. `near_grass_slice_check` NEAR-GRASS-SLICE OK, `fps_meter_check` FPS-METER OK, `test.sh` TESTS OK. Altlasten unveraendert rot: `floor_check` (T43), `cheat_sheet_check` (T523). Release b3036 / 0.1.116.
+
+## T540 — Waffen-Veredelungen am Werkzeug sichtbar (22.12.2026/23.12.2026, Wunsch Dennis: „Befiederung am Bogen soll man sehen")
+
+Dennis (23.12.2026): „Wenn wir Waffen veredeln (z. B. den Bogen mit Befiederung), dann sollte man das am Bogen
+auch sehen."
+
+- **Stand:** `Veredelung.TABLE` (`scripts/veredelung.gd:9-19`) kennt 9 Veredelungen — Axt: Obsidianschneide,
+  Glutklinge; Bogen: Befiederung, Echsengriff, Frostsehne, Eisenspitzen; Schild: Panzerplatte, Frostfellbezug,
+  Feuerschild. Sie wirken nur in Zahlen (`dmg_full`, `speed_full`, `draw_s`, `iron_tips`, `frost …`) und im
+  Panel; die Modelle in `scripts/hand_tool.gd` (Axt, Bogen samt aufgelegtem Pfeil, Schild) und der fliegende/
+  liegende Pfeil (`scripts/bow.gd`) sehen fuer jede Kombination gleich aus.
+- **Soll:** Jede gebaute Veredelung ist **am Geraet zu sehen**, das der Spieler in der Hand haelt (Ego-Sicht,
+  1280x720 und 640x480, beim Halten und in der Bewegung; Bogen auch gespannt und auf dem Pony T516; Pfeil
+  zusaetzlich im Flug). Vorschlaege (Farbe/Material am Modell, kein neues Werkzeug):
+  - Bogen **Befiederung** (Dennis' Beispiel): sichtbare Federn am Pfeilschaft (aufgelegter Pfeil und Flugpfeil;
+    helle Federfahne am hinteren Ende, evtl. zweifarbig) — deutlich erkennbar im Bild.
+  - Bogen **Echsengriff**: Griffstueck mit gruener Schuppenwicklung umwickelt.
+  - Bogen **Frostsehne**: Sehne eisblau/weiss statt hellgrau, leichter Schimmer.
+  - Bogen **Eisenspitzen**: Pfeilspitze stahlgrau/metallisch statt holzfarben.
+  - Axt **Obsidianschneide**: Schneider dunkel/glasig (schwarz-violett) statt Stahl.
+  - Axt **Glutklinge**: Schneide gluehend orange, leicht pulsierend (nur Optik).
+  - Schild **Panzerplatte**: Metallplatte auf der Front; **Frostfellbezug**: weisser Fellbelag; **Feuerschild**:
+    dunkelrote Schuppen.
+  Mehrere Veredelungen am selben Geraet kombinieren sich (z. B. Befiederung + Frostsehne gleichzeitig sichtbar).
+  Ohne Veredelung sieht alles aus wie heute (T478/T499/T516 unveraendert); Handhaltungen, Groessen, Fadenkreuz
+  und Bildzeit (+-2 %) unveraendert.
+- **Abnahme:** Neuer Bildtest `tools/veredelung_look_check.sh/.gd` (Hand-Ansicht, feste Kamera, klar Wetter):
+  fuer jede der 9 Veredelungen gebaut vs. nicht gebaut — Pixel-/Farbmessung im Modellbereich (Differenz
+  >= Schwelle, Startwert messen; z. B. Federn: helle Pixel am Pfeilende; Frostsehne: Blauanteil der Sehne;
+  Glutklinge: orange Pixel an der Schneide; Panzerplatte: Metallpixel; mind. 2 Veredelungen gleichzeitig
+  sichtbar; Kombination ohne Veredelung = 0 Abweichung zum alten Stand). Gegenprobe b3036: 0 sichtbare
+  Aenderung (rot). `hand_tool_check`, `ego_hands_check` (inkl. T516/T537-Teile), `bowstring_check`,
+  `veredelung`-Tests, `test.sh` gruen. Regeln 1-7. Aufwand M.
