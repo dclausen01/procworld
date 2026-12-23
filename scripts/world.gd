@@ -1709,8 +1709,20 @@ func _build_hud() -> void:
 ## T66: Bodenplatten an den Gelaende-Shader geben (hoechstens CLIP_MAX = 128; weitere bleiben ohne Ausblendung).
 const CLIP_MAX := 128
 
+## T538: So weit ragt das Gelaende hoechstens ueber die Platte (5 x 5 Punkte; negativ: liegt darunter).
+func _over_plate(c: Dictionary) -> float:
+	var r: Rect2 = c["rect"]
+	var h := -INF
+	for i in 25:
+		h = maxf(h, terrain.height_at(lerpf(r.position.x, r.end.x, (i % 5) / 4.0), lerpf(r.position.y, r.end.y, (i / 5) / 4.0)))
+	return h - float(c["top"])
+
 func _apply_terrain_clip() -> void:
 	var cl := builder.floor_clips()
+	if cl.size() > CLIP_MAX:   # T538: zuerst die Platten, ueber denen wirklich Gelaende liegt
+		for c in cl:
+			c["over"] = _over_plate(c)
+		cl.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["over"] > b["over"])
 	var n := mini(cl.size(), CLIP_MAX)
 	var rects := PackedVector4Array()
 	var tops := PackedFloat32Array()

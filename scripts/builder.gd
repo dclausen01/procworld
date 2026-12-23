@@ -91,9 +91,11 @@ func restore(saved: Array[Dictionary], next_uid: int, seg_key := "") -> void:
 	revision += 1
 	_next_uid = next_uid
 	_burn_any = false
+	_filling = true
 	for p in pieces:
 		_spawn_node(p)
 		_burn_any = _burn_any or p.has("burn")   # T353
+	_filling = false
 	_refresh_support()
 	_refresh_storage()
 	var dirty := Rect2(-1e5, -1e5, 2e5, 2e5)   # Spielstand laden: ganze Karte neu bewerten
@@ -1234,6 +1236,46 @@ func floor_clips() -> Array[Dictionary]:
 			out.append({"rect": Rect2(b[0].x, b[0].z, b[1].x - b[0].x, b[1].z - b[0].z), "top": b[1].y})
 	return out
 
+const CUT_CELL := 8.0
+var _cut_cells := {}   ## T538: Zelle -> [[Rechteck, Oberkante]] der Platten, die Gelaende ausschneiden; neu bei jeder Aenderung der Modulmenge
+var _cut_rev := -1
+var _cut_n := -1
+
+func _index_cuts() -> void:
+	_cut_rev = revision
+	_cut_n = pieces.size()
+	_cut_cells.clear()
+	for p in pieces:
+		var r := Recipes.find(p["id"])
+		if r.is_empty() or not Recipes.is_floor(r) or r.get("elevated", false):
+			continue
+		for b in _world_boxes(r, p["pos"], p["rot"]):
+			var e := [Rect2(b[0].x, b[0].z, b[1].x - b[0].x, b[1].z - b[0].z), b[1].y]
+			for i in range(floori(b[0].x / CUT_CELL), floori(b[1].x / CUT_CELL) + 1):
+				for j in range(floori(b[0].z / CUT_CELL), floori(b[1].z / CUT_CELL) + 1):
+					var c := Vector2i(i, j)
+					if not _cut_cells.has(c):
+						_cut_cells[c] = []
+					_cut_cells[c].append(e)
+
+## T538: Oberkante der Platte, die bei (x, z) das Gelaende ausschneidet (bei mehreren die tiefste, wie im Shader T66); INF = keine.
+func cut_top(x: float, z: float) -> float:
+	if _cut_rev != revision or _cut_n != pieces.size():
+		_index_cuts()
+	var best := INF
+	for e: Array in _cut_cells.get(Vector2i(floori(x / CUT_CELL), floori(z / CUT_CELL)), []):
+		var r: Rect2 = e[0]
+		if x >= r.position.x and x <= r.end.x and z >= r.position.y and z <= r.end.y:
+			best = minf(best, e[1])
+	return best
+
+## T538: Gelaendehoehe, wie man sie sieht und begeht: ueber einer Bodenplatte am Hang ist das Gelaende bis zu deren Oberkante weg, sonst wie die Hoehenkarte.
+func ground_at(x: float, z: float) -> float:
+	return minf(terrain.height_at(x, z), cut_top(x, z))
+
+func _in_ground(p: Vector3) -> bool:
+	return p.y <= terrain.height_at(p.x, p.z) and p.y <= cut_top(p.x, p.z)   # die Platten nur dort fragen, wo das Gelaende ueber dem Punkt liegt
+
 func _piece_rects(p: Dictionary, margin: float) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	var r := Recipes.find(p["id"])
@@ -2006,6 +2048,10 @@ func boxes_of(piece: Dictionary) -> Array:
 ## T82: Schnittwand: wo das Gelaende am Rand der Plattengrundflaeche ueber der Plattenoberseite liegt, blendet der Gelaende-Shader (T66) es innerhalb der Flaeche aus;
 ## damit man dort nicht durch den Hang in den Himmel sieht, schliesst ein zweiseitiger Erdstreifen den Schnitt (von der Plattenoberseite bis zur Gelaendehoehe am Rand).
 ## Gibt ein Mesh in lokalen Koordinaten oder null (nirgends ueber der Platte).
+## T538: Schneidet jenseits der Kante eine Nachbarplatte das Gelaende ebenfalls aus, reicht der Streifen nur bis unter deren Platte - bei gleicher Hoehe
+## entfaellt er (sonst stuende er mitten im Raum).
+const CUT_PLATE := 0.26   ## Plattendicke + 1 cm
+const CUT_STEP := 2.6   ## bis hierhin ist die Nachbarplatte eine Stufe am Hang, darueber ein Stockwerk (3,25 m)
 func cut_mesh_of(piece: Dictionary) -> ArrayMesh:
 	var r := Recipes.find(piece["id"])
 	if r.is_empty() or not Recipes.is_floor(r) or terrain == null or r.get("elevated", false):
@@ -2024,24 +2070,39 @@ func cut_mesh_of(piece: Dictionary) -> ArrayMesh:
 		var a: Vector2 = corners[e]
 		var b: Vector2 = corners[(e + 1) % 4]
 		var out_n := basis * Vector3((b - a).y, 0.0, -(b - a).x).normalized()   # nach aussen
-		var prev_top := -1.0
+		var prev_h := -INF
+		var inset := Vector3.ZERO
 		var prev_l := Vector3.ZERO
 		for i in steps + 1:
 			var l := a.lerp(b, float(i) / float(steps))
 			var wl: Vector3 = piece["pos"] + basis * Vector3(l.x + float(fb["c"].x), 0.0, l.y + float(fb["c"].z))
 			var th := terrain.height_at(wl.x, wl.z)
 			var tt := maxf(th, top_y)
+			var prev_top := maxf(prev_h, top_y)
 			var local_l := Vector3(l.x + float(fb["c"].x), 0.0, l.y + float(fb["c"].z))
 			if i > 0 and (tt > top_y + 0.02 or prev_top > top_y + 0.02):
+				inset = Vector3.ZERO
+				var m: Vector3 = piece["pos"] + basis * ((prev_l + local_l) * 0.5) + out_n * 0.02
+				var nb := cut_top(m.x, m.z)
+				if nb > top_y + CUT_PLATE and nb < top_y + CUT_STEP:   # Stufe zur hoeheren Platte: bis an deren Unterseite zu, sonst schaut darunter das Gelaende heraus
+					tt = nb - CUT_PLATE + 0.01
+					prev_top = tt
+					inset = out_n * -0.01   # knapp vor der Schnittkante des Gelaendes, deren Rand sonst als Haarlinie durchscheint
+				else:
+					var beyond := maxf(nb - CUT_PLATE, top_y)
+					tt = minf(tt, beyond)
+					prev_top = minf(prev_top, beyond)
+			if i > 0 and (tt > top_y + 0.02 or prev_top > top_y + 0.02):
 				any = true
-				var v0 := prev_l + Vector3(0, top_y - piece["pos"].y, 0)
-				var v1 := local_l + Vector3(0, top_y - piece["pos"].y, 0)
+				var shift := basis.inverse() * inset
+				var v0 := prev_l + shift + Vector3(0, top_y - piece["pos"].y, 0)
+				var v1 := local_l + shift + Vector3(0, top_y - piece["pos"].y, 0)
 				var base := verts.size()
-				verts.append_array([v0, v1, local_l + Vector3(0, tt - piece["pos"].y, 0), prev_l + Vector3(0, prev_top - piece["pos"].y, 0)])
+				verts.append_array([v0, v1, local_l + shift + Vector3(0, tt - piece["pos"].y, 0), prev_l + shift + Vector3(0, prev_top - piece["pos"].y, 0)])
 				for k in 4:
 					norms.append(out_n)
 				idx.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
-			prev_top = tt
+			prev_h = th
 			prev_l = local_l
 	if not any:
 		return null
@@ -2285,7 +2346,7 @@ func _snap_crown(aim: Vector3, rotation: int) -> Dictionary:
 func _snap_free(aim: Vector3, rotation: int, r: Dictionary = {}) -> Dictionary:
 	var x := snappedf(aim.x, FREE_GRID)
 	var z := snappedf(aim.z, FREE_GRID)
-	var y := terrain.height_at(x, z)
+	var y := ground_at(x, z)   # T538
 	var surf := surface_at(x, z, aim.y + 0.4)
 	if surf > -INF:
 		y = maxf(y, surf)
@@ -2483,7 +2544,9 @@ func _refresh_seam(p: Dictionary) -> void:
 	var mi := n.get_child(0) as MeshInstance3D
 	if mi == null:
 		return
-	var mask := seam_mask(p) if seam_cull else 0
+	var joined := seam_mask(p)
+	_fit_support(p, joined)
+	var mask := joined if seam_cull else 0
 	if int(mi.get_meta("seam", 0)) == mask and mi.has_meta("seam"):
 		return
 	mi.set_meta("seam", mask)
@@ -2492,6 +2555,22 @@ func _refresh_seam(p: Dictionary) -> void:
 	else:
 		mi.mesh = bevel_box(r["boxes"][0]["s"], BEVEL_K if bevel else 0.0, mask)
 
+## T538: Der Sockel (T82) ist rundum 0,1 m eingerueckt; am Stoss zweier Platten einer Ebene reicht er bis an die Kante, sonst klafft dort ein 0,2 m breiter Schlitz.
+func _fit_support(p: Dictionary, joined: int) -> void:
+	var sm := (_nodes[p["uid"]] as Node3D).get_node_or_null("Support") as MeshInstance3D
+	if sm == null:
+		return
+	var sup := support_of(p)
+	var size: Vector3 = sup["s"]
+	var c: Vector3 = sup["c"]
+	for k in 4:
+		if joined & (1 << k):
+			var d: Vector3 = [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD][k]
+			size += d.abs() * 0.1
+			c += d * 0.05
+	(sm.mesh as BoxMesh).size = size
+	sm.position = c
+
 ## Naehte der Platte bei `pos` und ihrer vier Nachbarn neu bestimmen (nach Setzen, Entfernen, Verschieben, Laden).
 func _refresh_seams_near(pos: Vector3) -> void:
 	for p in pieces:
@@ -2499,6 +2578,8 @@ func _refresh_seams_near(pos: Vector3) -> void:
 		var dz := absf(p["pos"].z - pos.z)
 		if dx <= FLUSH + 0.01 and dz <= FLUSH + 0.01:
 			_refresh_seam(p)
+			if not _filling:
+				_refresh_cut(p)   # T538: am Stoss zweier Platten steht kein Erdstreifen
 
 const DECK_TOL := 1.25   ## T388: halbe Wandhoehe; bis hierhin wird nie gestuft
 
@@ -2708,13 +2789,13 @@ func _raycast_in(origin: Vector3, dir: Vector3, plist: Array) -> Dictionary:
 		t += step
 		var p := origin + dir * t
 		var uid := _piece_at_point_in(plist, p)
-		var ground := p.y <= terrain.height_at(p.x, p.z)
+		var ground := _in_ground(p)
 		if uid >= 0 or ground:
 			var lo := prev
 			var hi := p
 			for i in 6:
 				var mid := lo.lerp(hi, 0.5)
-				var inside := _piece_at_point_in(plist, mid) >= 0 or mid.y <= terrain.height_at(mid.x, mid.z)
+				var inside := _piece_at_point_in(plist, mid) >= 0 or _in_ground(mid)
 				if inside:
 					hi = mid
 				else:
@@ -3092,18 +3173,7 @@ func _spawn_node(piece: Dictionary) -> void:
 			if b.get("emit", false):
 				sp.position = b["c"] + Vector3(0, b["s"].y * 0.5, 0)
 		n.add_child(sp)
-	var cut := cut_mesh_of(piece)
-	if cut != null:
-		var cm := MeshInstance3D.new()   # T82: Schnittwand: Erdstreifen zwischen Plattenoberseite und Hang (siehe cut_mesh_of)
-		cm.name = "Cut"
-		cm.mesh = cut
-		var cmat := StandardMaterial3D.new()
-		cmat.albedo_color = Color(0.36, 0.29, 0.19)
-		cmat.roughness = 1.0
-		cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		cmat.set_meta("keep", true)
-		cm.material_override = cmat
-		n.add_child(cm)
+	_spawn_cut(n, piece)
 	_refresh_seams_near(piece["pos"])   # T388
 	var sup := support_of(piece)
 	if not sup.is_empty():
@@ -3121,10 +3191,43 @@ func _spawn_node(piece: Dictionary) -> void:
 		PieceMaterial.apply(smat, PieceMaterial.WOOD)
 		sm.material_override = smat
 		n.add_child(sm)
+		if _nodes.has(piece["uid"]):
+			_fit_support(piece, seam_mask(piece))   # T538
 	if Recipes.has_leaf(r):
 		var target := _leaf_target(piece)
 		_leaves[piece["uid"]] = {"pivot": n.get_node("Leaf"), "angle": target}  # beim Setzen/Laden ohne Animation im Zielzustand
 		(n.get_node("Leaf") as Node3D).rotation.y = target
+
+var _filling := false   ## T538: beim Laden stehen alle Platten schon in der Liste, die Streifen der Nachbarn stimmen sofort
+
+func _spawn_cut(n: Node3D, piece: Dictionary) -> void:
+	var cut := cut_mesh_of(piece)
+	if cut == null:
+		return
+	var cm := MeshInstance3D.new()   # T82: Schnittwand: Erdstreifen zwischen Plattenoberseite und Hang (siehe cut_mesh_of)
+	cm.name = "Cut"
+	cm.mesh = cut
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(0.36, 0.29, 0.19)
+	cmat.roughness = 1.0
+	cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cmat.set_meta("keep", true)
+	cm.material_override = cmat
+	n.add_child(cm)
+
+## T538: Streifen einer Platte neu, wenn sich ihre Nachbarn geaendert haben.
+func _refresh_cut(p: Dictionary) -> void:
+	if not _nodes.has(p["uid"]):
+		return
+	var r := Recipes.find(p["id"])
+	if r.is_empty() or not Recipes.is_floor(r) or r.get("elevated", false):
+		return
+	var n: Node3D = _nodes[p["uid"]]
+	var old := n.get_node_or_null("Cut")
+	if old != null:
+		n.remove_child(old)
+		old.queue_free()
+	_spawn_cut(n, p)
 
 # ---------------------------------------------------------------- Tuerblatt (T38)
 
@@ -3488,7 +3591,7 @@ func wake_point(fallback: Vector3) -> Vector3:
 		return fallback
 	var off := Basis(Vector3.UP, p["rot"] * PI * 0.5) * Vector3(WAKE_OFFSET, 0, 0)
 	var q: Vector3 = p["pos"] + off
-	q.y = maxf(terrain.height_at(q.x, q.z), surface_at(q.x, q.z, p["pos"].y + 0.6))
+	q.y = maxf(ground_at(q.x, q.z), surface_at(q.x, q.z, p["pos"].y + 0.6))
 	return q
 
 ## Uhrzeit nach dem Schlafen: naechster 06:00-Morgen (vor 06:00 noch am selben Tag). {day, hour}
