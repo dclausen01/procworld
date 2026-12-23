@@ -27858,3 +27858,37 @@ Dennis (23.12.2026) nach T547 (Moor): „Mach das passend auch fuer die anderen 
   `herbs_check`, `treasure`/`pois`-Tests falls Typbezug) + `test.sh` gruen; Bildzeit +-2 %. Gegenprobe b3039:
   alle Typen sehen aus wie Mischwald (rot). Aufwand L (5 Typen; Mischwald/Nord/Fels zuerst, dann Tropen, Vulkan
   nur pruefen).
+
+## T549 — Gegner ueberall verdoppeln (Drache ausgenommen) (23.12.2026, Wunsch Dennis)
+
+Dennis (23.12.2026): „Aber 4 sind ja sehr sehr wenig - koennen wir insgesamt die Gegner verdoppeln? Ueberall? Mit
+Ausnahme des Drachen."
+
+- **Stand:** `scripts/island_enemies.gd` `COUNTS` (je Inseltyp) sind die Obergrenzen/Grundzahlen der Gegner:
+  - heimat / mischwald: night 1.0, runner 1.0, wolf 4, giant 2
+  - nord: night 0.5, runner 1.0, giant 2, frost 2
+  - tropen: night 1.0, runner 0.5, giant 1, crab 4, lizard 3
+  - fels: night 0.5, runner 2.0, wolf 2, giant 3, eagle 4
+  - moor: night 1.5, runner 0.5, wolf 4, giant 1, lizard 4
+  - vulkan: night 0.5, runner 1.0, giant 2, ember 7
+- **Soll:** **alle Werte verdoppeln** (night/runner-Faktoren UND die absoluten Zahlen je Art), also:
+  - heimat / mischwald: night 2.0, runner 2.0, wolf 8, giant 4
+  - nord: night 1.0, runner 2.0, giant 4, frost 4
+  - tropen: night 2.0, runner 1.0, giant 2, crab 8, lizard 6
+  - fels: night 1.0, runner 4.0, wolf 4, giant 6, eagle 8
+  - moor: night 3.0, runner 1.0, wolf 8, giant 2, lizard 8
+  - vulkan: night 1.0, runner 2.0, giant 4, ember 14
+  **Der Drache bleibt genau wie heute** (nicht in COUNTS; Vulkan-Krater/Drachen-Regeln, -Leben, -Beute unberuehrt —
+  1 Drache je Vulkaninsel). Die T358-Zusaetze (`EXTRA_X`, `NIGHT_X`, `EXTRA_KINDS`) bleiben unveraendert; sie
+  haengen an der Basis und werden dadurch automatisch mit mehr. Die gleichzeitige Angriffsbegrenzung
+  (`CROWD_MAX` 3 / Koop 4) und `SEG_MAX_CREATURES` 48 (Hub `MAX_CREATURES`) bleiben als Deckel — wo die Kappe
+  greift, in der Abschlussnachricht nennen (wie viele je Typ wirklich entstehen, vorher/nachher).
+- **Gilt „ueberall":** auch fuer bestehende Spielstaende/Welten (kein neues Weltversionsfeld; die Gegnerlisten
+  entstehen beim Segmentaufbau neu — kein Gelaendeeingriff). Tierzucht/Ponys/Dorfbewohner bleiben unberuehrt.
+- **Abnahme:** Zaehltabelle vorher/nachher je Inseltyp (aus `creatures.list` nach Generierung, 10 Seeds): jede Art
+  genau doppelt (Toleranz durch Ortssuche: nicht weniger als 2x - 1, nie mehr als 2x), Drache bleibt 1, keine
+  Liste ueber 48; bestehende Gegner-Checks (`beast_check` erwartet heute „vier Schattenwoelfe/zwei Bergriesen",
+  `crab_test`, `frostwolf_test`, `eagle_test`, `ember_test`, `island_enemies`/`hub_creature_roster_check`
+  soweit sie Zahlen nennen) auf die doppelten Werte umgestellt, nicht gelockert; `test.sh` gruen; Bildzeit
+  +-2 % (bei voller Liste 48 messen); Gegenprobe b3039: alte Zahlen (halb) -> rot. Hub-Anteil: nur falls
+  `MAX_CREATURES`/Roster im Hub-Server Zahlen braucht (pruefen, sonst keiner). Aufwand S-M.
