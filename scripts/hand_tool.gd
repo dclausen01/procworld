@@ -398,8 +398,10 @@ func sync_levels() -> void:
 		bow.draw_s = Veredelung.DRAW_GRIP_S if mod(&"lizard_grip") else Bow.DRAW_S
 		bow.iron_tips = mod(&"iron_tips")
 		bow.frost = mod(&"frost_string")
+		bow.feathers = mod(&"fletching")   # T540
 	if player != null:
 		player.shield_half = UPGRADES[&"shield"][level(&"shield")] + (Veredelung.PLATE_DEG if mod(&"armor_plating") else 0.0)
+	_sync_look()
 
 # ---------------------------------------------------------------- Hieb
 
@@ -534,6 +536,9 @@ func _step_bob(dt: float) -> void:
 
 func _process(delta: float) -> void:
 	advance(delta)
+	if _ember_mat != null and current == &"axe":   # T540: die Glut atmet
+		_ember_t = fposmod(_ember_t + delta, 1.6)
+		_ember_mat.set_shader_parameter("emission_energy", 1.2 + 0.35 * sin(_ember_t / 1.6 * TAU))
 
 func _unhandled_input(event: InputEvent) -> void:
 	if blocked:
@@ -1042,7 +1047,133 @@ func _build_models() -> void:
 	_box(_shield, Vector3(0, 0.0, 0.025), Vector3(0.05, 0.52, 0.03), Color(0.50, 0.50, 0.54))
 	_shield.visible = false
 	add_child(_shield)
+	_sync_look()
 	_pose()
+
+# ---------------------------------------------------------------- Veredelungen am Modell (T540)
+
+const FEATHER_A := Color(0.95, 0.95, 0.90)
+const FEATHER_B := Color(0.80, 0.16, 0.12)
+const FROST_COL := Color(0.45, 0.80, 1.0)
+const IRON_COL := Color(0.24, 0.28, 0.36)
+const SCALE_COLS := [Color(0.20, 0.50, 0.20), Color(0.32, 0.64, 0.24)]
+const EMBER_COL := Color(1.0, 0.42, 0.08)
+const FIRE_COLS := [Color(0.50, 0.06, 0.05), Color(0.66, 0.12, 0.07)]
+var _look := {}                      ## Veredelung -> ihre Zusatzteile am Modell (nur solange eingesetzt)
+var _look_col := {}                  ## umgefaerbtes Netz -> Farbe ohne Veredelung
+var _ember_mat: ShaderMaterial
+var _ember_t := 0.0
+
+func _tint(mi: MeshInstance3D, col: Color, rough := 0.9, glow := 0.0) -> void:
+	var m := mi.material_override as ShaderMaterial
+	if not _look_col.has(mi):
+		_look_col[mi] = m.get_shader_parameter("albedo_color")
+	m.set_shader_parameter("albedo_color", col)
+	m.set_shader_parameter("roughness", rough)
+	m.set_shader_parameter("emission_color", col)
+	m.set_shader_parameter("emission_energy", glow)
+
+func _untint(mi: MeshInstance3D) -> void:
+	if _look_col.has(mi):
+		_tint(mi, _look_col[mi])
+		_look_col.erase(mi)
+
+## Eingesetzte Veredelungen am Ansichtsmodell zeigen, abgenommene wieder entfernen. Ohne Veredelung steht genau das Modell aus _build_models.
+func _sync_look() -> void:
+	if _pivot == null:
+		return
+	for id: StringName in Veredelung.TABLE:
+		if fitted.has(id) == _look.has(id):
+			continue
+		if fitted.has(id):
+			_look[id] = _add_look(id)
+		else:
+			for n: Node3D in _look[id]:
+				n.get_parent().remove_child(n)
+				n.queue_free()
+			_look.erase(id)
+			if id == &"ember_blade":
+				_ember_mat = null
+	var bm: Node3D = _models[&"bow"]
+	for nm in ["StringTop", "StringBottom"]:
+		if mod(&"frost_string"):
+			_tint(bm.get_node(nm), FROST_COL, 0.3, 0.35)
+		else:
+			_untint(bm.get_node(nm))
+	var blade: MeshInstance3D = _models[&"axe"].get_node("Blade")
+	if mod(&"obsidian_edge"):
+		_tint(blade, Color(0.10, 0.05, 0.16), 0.12)
+	else:
+		_untint(blade)
+	_pose()
+
+func _part(out: Array, parent: Node3D, c: Vector3, s: Vector3, col: Color, rough := 0.9, rot := Vector3.ZERO, glow := 0.0) -> void:
+	var bx := BoxMesh.new()
+	bx.size = s
+	var mi := _view_part(parent, bx, col)
+	var m := mi.material_override as ShaderMaterial
+	m.set_shader_parameter("roughness", rough)
+	m.set_shader_parameter("emission_color", col)
+	m.set_shader_parameter("emission_energy", glow)
+	mi.position = c
+	mi.rotation = rot
+	out.append(mi)
+
+## Punkt und Neigung des Bogenstabs beim Winkel `a` (wie in _build_models).
+static func _bow_at(a: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.RIGHT, atan2(BOW_ARC_Z * sin(a), cos(a))), Vector3(0, sin(a) * BOW_ARC_R, (1.0 - cos(a)) * BOW_ARC_R * BOW_ARC_Z))
+
+func _add_look(id: StringName) -> Array:
+	var out := []
+	var bm: Node3D = _models[&"bow"]
+	var arrow: Node3D = bm.get_node("NockedArrow")
+	match id:
+		&"fletching":
+			for k in 3:   # drei Fahnen am hinteren Schaft, je zur Haelfte weiss und rot
+				var rot := Vector3(0, 0, k * TAU / 3.0)
+				var up := Basis.from_euler(rot) * Vector3(0, 0.022, 0)
+				_part(out, arrow, up + Vector3(0, 0, -0.16), Vector3(0.005, 0.034, 0.09), FEATHER_A, 0.9, rot)
+				_part(out, arrow, up + Vector3(0, 0, -0.23), Vector3(0.005, 0.030, 0.05), FEATHER_B, 0.9, rot)
+			var at := _bow_at(2.3 * BOW_SEG_A)   # zwei Federn am oberen Wurfarm: auch ohne aufgelegten Pfeil zu sehen
+			for k in 2:
+				var tilt := Vector3(0.0, 0.0, 0.5 + 0.45 * k)
+				var dir := Basis.from_euler(tilt) * Vector3.DOWN
+				_part(out, bm, at.origin + Vector3(0.016, 0, 0) + dir * 0.05, Vector3(0.024, 0.09, 0.005), FEATHER_A, 0.9, tilt)
+				_part(out, bm, at.origin + Vector3(0.016, 0, 0) + dir * 0.11, Vector3(0.018, 0.035, 0.005), FEATHER_B, 0.9, tilt)
+		&"lizard_grip":
+			for k in 13:   # Schuppenwicklung um das Griffstueck, ober- und unterhalb der Faust zu sehen
+				var a := (float(k) - 6.0) * 0.26 * BOW_SEG_A
+				var t := _bow_at(a)
+				_part(out, bm, t.origin, Vector3(0.036 + 0.004 * (k % 2), 0.024, 0.041 + 0.004 * (k % 2)), SCALE_COLS[k % 2], 0.6, t.basis.get_euler())
+		&"iron_tips":
+			_part(out, arrow, Vector3(0, 0, -0.522), Vector3(0.034, 0.034, 0.056), IRON_COL, 0.25)
+			_part(out, arrow, Vector3(0, 0, -0.485), Vector3(0.050, 0.010, 0.024), IRON_COL, 0.25)
+			for sg in [-1.0, 1.0]:   # Eisenkappen an den Bogenenden: auch ohne aufgelegten Pfeil zu sehen
+				var t := _bow_at(sg * 3.0 * BOW_SEG_A)
+				_part(out, bm, t * Vector3(0, sg * 0.028, 0), Vector3(0.034, 0.050, 0.040), IRON_COL, 0.25, t.basis.get_euler())
+		&"ember_blade":
+			var edge := _view_part(_models[&"axe"], axe_mesh("z", [[-0.216, 0.031, 0.140, 0.400], [-0.155, 0.033, 0.166, 0.374]], 0), EMBER_COL)
+			_ember_mat = edge.material_override
+			_ember_mat.set_shader_parameter("emission_color", EMBER_COL)
+			_ember_mat.set_shader_parameter("emission_energy", 1.2)
+			out.append(edge)
+		&"armor_plating":
+			_part(out, _shield, Vector3(0, 0, 0.026), Vector3(0.27, 0.34, 0.022), Color(0.46, 0.50, 0.56), 0.25)
+			for q in [Vector2(-0.115, -0.15), Vector2(0.115, -0.15), Vector2(-0.115, 0.15), Vector2(0.115, 0.15)]:
+				_part(out, _shield, Vector3(q.x, q.y, 0.04), Vector3(0.022, 0.022, 0.01), Color(0.78, 0.80, 0.84), 0.25)
+		&"frost_cover":
+			for k in 72:   # schmale Fellzotteln in zwei Lagen rund um den Rand, nach aussen gerichtet; hell auch im Gegenlicht
+				var t := (float(k) + 0.5) / 72.0 * 4.0
+				var q: Vector2 = [Vector2(t - 0.5, 0.5), Vector2(0.5, 1.5 - t), Vector2(2.5 - t, -0.5), Vector2(-0.5, t - 3.5)][int(t)]
+				var lay := float(k % 2)
+				var turn: float = [0.0, -PI * 0.5, PI, PI * 0.5][int(t)] + 0.28 * sin(k * 2.4)
+				_part(out, _shield, Vector3(q.x * (0.42 - 0.05 * lay), q.y * (0.50 - 0.05 * lay), 0.020 + 0.012 * lay), Vector3(0.020, 0.075 + 0.012 * (k % 3), 0.012), Color(0.93, 0.95, 0.98).darkened(0.10 * (k % 3)), 1.0, Vector3(0, 0, turn), 0.45)
+		&"fire_shield":
+			for j in 6:
+				for i in 5:
+					var x := (float(i) - 2.0) * 0.082 + (0.02 if j % 2 == 1 else -0.02)
+					_part(out, _shield, Vector3(x, (float(j) - 2.5) * 0.078, 0.021), Vector3(0.06, 0.06, 0.012), FIRE_COLS[(i + j) % 2], 0.5, Vector3(0, 0, PI * 0.25), 0.5)
+	return out
 
 func _apply() -> void:
 	for id in _models:
