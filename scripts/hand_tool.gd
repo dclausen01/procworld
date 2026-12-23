@@ -60,6 +60,8 @@ const DRAW_PULL := 0.22
 ## Stabachse; beide Haende drehen um denselben Winkel zurueck und stehen damit zur Kamera wie vorher (T465, T478).
 const BOW_DRAW_POS := Vector3(-0.15, -0.16, -0.62)
 const BOW_YAW := 0.70   ## 40 Grad: der Pfeil zeigt noch nach vorn, die Zughand liegt rechts der Bildmitte
+const ARROW_LEN := 0.545   ## T537: hinteres Ende bis Spitze des aufgelegten Pfeils (Modellmass)
+const ARROW_TIP_RAY := Vector3(0.017, -0.041, -1.0)   ## T537: Sehstrahl der Spitze bei vollem Zug: knapp unter dem Fadenkreuz (8/19 px bei 720 Zeilen), das frei bleibt
 const REST_ROT := Vector3(-0.35, 0.25, 0.0)
 ## T516: im Sattel ruht der Bogen in der linken Hand links der Bildmitte (rechts haelt die Faust die Maehne). Die Hand ist zur Kamera hin gedreht, damit
 ## man wie zu Fuss ihren Ruecken sieht; der Bogen selbst dreht um BOW_SADDLE_YAW zurueck und zeigt nach vorn, leicht nach links.
@@ -1089,6 +1091,19 @@ func _turn_bow(bm: Node3D, yaw: float) -> void:
 		if h != null:
 			h.basis = Basis(Vector3.UP, -yaw).scaled(Vector3.ONE * (0.7 if nm == "HandString" else 1.0))
 
+## T537: Der aufgelegte Pfeil zeigt in Schussrichtung, nicht mit dem gedrehten Bogen nach links: hinteres Ende auf der Sehne, anfangs gleichlaufend
+## zur Blickachse, mit `turn` = 1 liegt die Spitze auf ARROW_TIP_RAY (unabhaengig vom Zug).
+func _aim_arrow(bm: Node3D, turn: float) -> void:
+	var na: Node3D = bm.get_node("NockedArrow")
+	var to_cam := _pivot.transform * bm.transform
+	var rear := to_cam * na.position
+	var u := ARROW_TIP_RAY.normalized()
+	var l := ARROW_LEN * _pivot.scale.x
+	var along := rear.dot(u)
+	var tip := u * (along + sqrt(maxf(along * along - rear.length_squared() + l * l, 0.0)))
+	var dir := Vector3.FORWARD.lerp((tip - rear).normalized(), turn).normalized()
+	na.basis = to_cam.basis.orthonormalized().inverse() * Basis.looking_at(dir)
+
 func _pose() -> void:
 	if _pivot == null:
 		return
@@ -1130,5 +1145,6 @@ func _pose() -> void:
 			_pivot.position = home.lerp(BOW_DRAW_POS, turn)
 			_pivot.rotation = BOW_SADDLE_ROT * (1.0 - turn) if saddle_bow else Vector3.ZERO
 			_turn_bow(bm, lerpf(BOW_SADDLE_YAW if saddle_bow else 0.0, BOW_YAW, turn))
+			_aim_arrow(bm, turn)
 		else:
 			_turn_bow(bm, BOW_SADDLE_YAW if saddle_bow else 0.0)

@@ -58,6 +58,7 @@ func set_draw(frac: float) -> void:
 	hand.advance(0.0)
 	bowm.position = Vector3.ZERO
 	bowm.rotation = Vector3.ZERO
+	(bowm.get_node("NockedArrow") as Node3D).basis = Basis.IDENTITY   # T537: der Pfeil zielt sonst zum Fadenkreuz; wie der Bogen gerade gestellt (Richtung: ego_hands_check)
 
 func shot() -> Image:
 	await frames(4)
