@@ -72,6 +72,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 41 | T543 | **Gespannter Bogen: Bogen, Sehne und Pfeil in einer Flucht** (Bogen bleibt links, Zughand rechts, Pfeil zum Fadenkreuz; Federn bleiben) | Fehlerbild Dennis 23.12., mittel |
 | 42 | T544 | **Hinweis-/Meldungstexte kuerzen, zweizeilig erlauben** (Thymian: 'Herzen erholen sich im Sitzen ...'; Backofen usw.) | Wunsch Dennis 23.12., klein |
 | 43 | T545 | **Natur-Regeneration der Herzen langsamer (1 Herz in 40 s); Thymian im Sitzen 20 s** | Entscheid Dennis 23.12., klein |
+| 44 | T546 | **Karte: Bedienanleitung raus aus dem Titel, steht unter F1** (Titel nur Name + Tasten) | Wunsch Dennis 23.12., klein |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 

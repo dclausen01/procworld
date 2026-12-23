@@ -27770,3 +27770,21 @@ nutzloser Bonus."
   weiter; `heal_left` (Eintopf) unveraendert 5 s/Viertel. `herbs_check` (erwartet bisher „normal (20 s)") auf die
   neuen Zeiten umstellen, `tests/run_tests.gd:6337`-REGEN-Test anpassen; `test.sh` gruen; Gegenprobe b3039: 1 Herz
   in 20 s (rot). Kein Hub-Anteil. Regeln 1-7. Aufwand S.
+
+## T546 — Karte: lange Bedienanleitung raus aus dem Kartentitel, sie steht unter F1 (23.12.2026, Wunsch Dennis)
+
+Dennis (23.12.2026): „Die Anleitung der Karte muss uebrigens nicht komplett ueber der Karte stehen - das kann
+unter F1 stehen. Das ist auch ein zu langer Text."
+
+- **Befund:** `scripts/map_view.gd:320` `_set_title()`: „Inselkarte · G = Weltkarte   (M schliesst)   Mausrad
+  zoomt, Ziehen/Pfeile verschieben, C zentriert, Norden oben" (Weltkarte analog) — langer Titel ueber der
+  Karte. Die Bedienung steht schon in F1 (`ui/cheat_sheet.gd:45/46`).
+- **Soll:** Titelzeile nur noch „Inselkarte · G = Weltkarte  (M schliesst)" bzw. „Weltkarte · G = Inselkarte
+  (M schliesst)" — ohne Anleitungstext. Die vollstaendige Bedienung (Mausrad zoomt, Ziehen/Pfeile verschieben,
+  C/Pos1 zentriert, Norden oben, G wechselt Insel-/Weltkarte, M schliesst) steht unter F1 und wird dort auf
+  Vollstaendigkeit/Kuerze geprueft. Bedienung selbst (Zoomen, Ziehen, Pfeile, C/Pos1, G, M) unveraendert;
+  keine anderen Texte der Karte.
+- **Abnahme:** `map_check`, `map_start_check`, `world_map_check`: Titel enthaelt Insel-/Weltkarte + Tasten-Hinweis,
+  aber nicht „Mausrad"/„Ziehen"/„Norden"; F1 zeigt die Anleitung (Pruefung: Suchbegriffe im F1-Text). Bildprobe:
+  Titelzeile in 1280x720 und 1024x768 einzeilig, ganz im Bild (Pixelbreite <= Fenster); Gegenprobe b3039: alter
+  langer Titel (rot). `test.sh` gruen; Bildzeit +-2 %. Kein Hub-Anteil. Regeln 1-7. Aufwand S.
