@@ -27670,3 +27670,26 @@ Topf wird reines Kochgeraet, wie bei den Kraeuter-Eintoepfen schon elegant geloe
   `stew: 2` im Topf: E nimmt beide heraus; Balkentext bei Rosmarin-Eintopf heisst „Rosmarin-Eintopf …";
   Topf-Hinweis ebenso; Zeile in Verarbeiten mit „-> 1 Rosmarin-Eintopf". Gegenprobe b3036: normaler Eintopf
   landet im Topf (rot). `test.sh` gruen, Bildzeit +-2 %. Kein Hub-Anteil. Regeln 1-7. Aufwand S-M.
+
+## T542 — Solange ein Eintopf wirkt: Ausdauer wird nicht verbraucht (23.12.2026, Idee Dennis)
+
+Dennis (23.12.2026): „Kleine Idee: Solange ein Eintopf 'wirkt': Ausdauerleiste geht nicht runter (man hat also
+mehr Ausdauern)."
+
+- **Gemeint:** der normale Eintopf heilt 20 s ueber (`Vitals.heal_left > 0`, Anzeige „wirkt noch (N Viertel)").
+  In dieser Zeit soll die **Ausdauer nicht sinken**: Sprinten, Schwimmen, Klettern und Springen kosten nichts
+  (Verbrauch 0), Erholung laeuft normal weiter; die Erschoepfungs-Sperre (`Stamina.lock`) gilt wie sonst (wer
+  vor dem Essen schon leer war, wartet sie ab). Danach wieder unveraendert wie heute. Kraeuter-Eintoepfe
+  (Buffs 6–10 min) aendern nichts an der Ausdauer.
+- **Wo:** `scripts/player.gd` `_spend_stamina` (Z. 656-667) uebergibt `cost` und `_jumped` an
+  `stamina.advance(...)`; hier bei aktivem Eintopf `cost = 0.0` und kein Sprungverbrauch (`jumped` false bzw.
+  eine Option in `Stamina.advance`). Anzeige: der Balken bleibt unveraendert (`value` sinkt nur nicht).
+- **Soll:** waehrend `vitals.heal_left > 0` bleibt `stamina.value` konstant, egal was der Spieler tut (Sprint,
+  Sprung, Klettern, Schwimmen); nach Ablauf sinkt sie beim naechsten Verbrauch wieder (gleiche Betraege wie
+  heute). Ein Hinweis in der Eintopf-Zeile im Gepaeck ist schoen, aber optional (z. B. „Ausdauer bleibt X s
+  voll").
+- **Abnahme:** Test mit echten Schritten: Eintopf essen (heal_left > 0), Sprinten bis der Balken sonst leer
+  waere -> `stamina.value` bleibt bei MAX (bzw. dem Wert beim Essen), danach (heal_left == 0) sinkt sie wie
+  heute; Sprung/Klettern ebenso; wer ohne Eintopf sprintet, verliert wie bisher (Gegenprobe b3036: Wert faellt
+  in 20 s um X, rot). `stamina_check`/`sprint`-Tests und `test.sh` gruen; Bildzeit +-2 %. Kein Hub-Anteil.
+  Regeln 1-7. Aufwand S.
