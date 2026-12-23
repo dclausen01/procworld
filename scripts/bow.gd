@@ -81,6 +81,7 @@ var draw_s := DRAW_S        ## T325: Echsengriff
 var speed_full := SPEED     ## T325: Befiederung
 var iron_tips := false      ## T325: Eisenspitzen
 var frost := false          ## T325: Frostsehne
+var feathers := false       ## T540: Befiederung (nur Aussehen; das Tempo steht in speed_full)
 
 static func draw_frac_of(t: float, full_s: float = DRAW_S) -> float:
 	return clampf(t / full_s, 0.0, 1.0)
@@ -158,7 +159,7 @@ func fire(origin: Vector3, dir: Vector3, frac: float) -> bool:
 	inventory.items[ammo()] = left - 1
 	arrows()   # der letzte Explosivpfeil stellt zurueck
 	var vel := dir.normalized() * speed_of(frac, speed_full)
-	flights.append({"pos": origin, "start": origin, "vel": vel, "t": 0.0, "own": true, "boom": boom, "dmg": damage_of(frac, dmg_full), "node": _arrow_node()})
+	flights.append({"pos": origin, "start": origin, "vel": vel, "t": 0.0, "own": true, "boom": boom, "dmg": damage_of(frac, dmg_full), "node": _arrow_node(feathers, iron_tips)})
 	shots += 1
 	shot.emit(origin, vel)
 	return true
@@ -506,7 +507,7 @@ func _impact(f: Dictionary, hit: Dictionary) -> void:
 	var stays := _stays()
 	if stays:
 		var g := Vector3(pos.x, terrain.height_at(pos.x, pos.z) if terrain != null else pos.y, pos.z)
-		var node := _arrow_node()
+		var node := _arrow_node(feathers, iron_tips)
 		_place(node, g + Vector3(0, 0.25, 0), Vector3(f["vel"].x * 0.2, -1.0, f["vel"].z * 0.2))   # steckt schraeg im Boden
 		lying.append({"pos": g, "node": node})
 		while lying.size() > MAX_LYING:
@@ -536,7 +537,8 @@ func _pickup() -> void:
 
 # ---------------------------------------------------------------- Anzeige
 
-func _arrow_node() -> Node3D:
+## T540: eigene Pfeile zeigen Befiederung (hohe rote Fahne) und Eisenspitze (dunkel, breiter); fremde sind schlicht.
+func _arrow_node(plumes := false, iron := false) -> Node3D:
 	var n := Node3D.new()
 	var shaft := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -553,6 +555,10 @@ func _arrow_node() -> Node3D:
 	tip.position = Vector3(0, 0, -0.4)
 	var m2 := StandardMaterial3D.new()
 	m2.albedo_color = Color(0.6, 0.62, 0.66)
+	if iron:
+		m2.albedo_color = HandTool.IRON_COL
+		m2.roughness = 0.25
+		tm.size = Vector3(0.09, 0.05, 0.13)
 	tip.material_override = m2
 	n.add_child(tip)
 	var fl := MeshInstance3D.new()
@@ -564,6 +570,17 @@ func _arrow_node() -> Node3D:
 	m3.albedo_color = Color(0.92, 0.92, 0.88)
 	fl.material_override = m3
 	n.add_child(fl)
+	if plumes:
+		fm.size = Vector3(0.17, 0.01, 0.18)
+		var up := MeshInstance3D.new()
+		var um := BoxMesh.new()
+		um.size = Vector3(0.012, 0.17, 0.18)
+		up.mesh = um
+		up.position = fl.position
+		var m4 := StandardMaterial3D.new()
+		m4.albedo_color = HandTool.FEATHER_B
+		up.material_override = m4
+		n.add_child(up)
 	add_child(n)
 	return n
 
