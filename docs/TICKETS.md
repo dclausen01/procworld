@@ -27892,3 +27892,39 @@ Ausnahme des Drachen."
   soweit sie Zahlen nennen) auf die doppelten Werte umgestellt, nicht gelockert; `test.sh` gruen; Bildzeit
   +-2 % (bei voller Liste 48 messen); Gegenprobe b3039: alte Zahlen (halb) -> rot. Hub-Anteil: nur falls
   `MAX_CREATURES`/Roster im Hub-Server Zahlen braucht (pruefen, sonst keiner). Aufwand S-M.
+
+## T550 — Regel: Jede Aufgabe muss doppelt so viel Material/Gegner in ihrer Welt haben, wie sie verlangt (23.12.2026, Entscheid Dennis)
+
+Dennis (23.12.2026): „Es muessen ja mindestens 4 Echsen sein, weil man 4 fangen/besiegen soll fuer die Aufgabe. Und
+eigentlich: Es muessen immer mindestens doppelt so viele Gegner oder Dinge da sein wie man fuer eine Aufgabe
+benoetigt."
+
+- **Regel (gilt fuer alle Aufgaben, auch kuenftige):** Eine Aufgabe, die X von etwas verlangt (erlegen, sammeln,
+  fangen, herstellen), setzt voraus, dass **mindestens 2X** davon in der Welt/ihrem Segment **gleichzeitig**
+  vorhanden sind — die Reserve zaehlt wirklich erzeugte Gegner/Dinge (nicht nur die Obergrenze `want`), nicht
+  Respawn ueber Zeit.
+- **Ist-Stand mit T549 (COUNTS x2):** Inselaufgaben (`data/quests.gd` `ISLAND`):
+  - Nord „Jagd im Eis": 3 Frostwoelfe -> braucht 6; 2 Rudel x 4–5 = 8–10 (mit T549 4 Rudel = 16–20) OK.
+  - Fels „Herr der Klippen": 2 Klippenadler -> braucht 4; Adler 4 (T549: 8) OK (Erzeugung braucht 4/8 Plaetze).
+  - Moor „Im Sumpf": **4 Sumpfechsen -> braucht 8**; T549 setzt `lizard` 4 -> 8, aber `generate_lizards` erzeugt
+    nur so viele, wie es Flachwasser-Kandidaten (0,4–1,5 m, <= 8 m vom Land, >= 40 m Abstand) findet -> **muss
+    geprueft/abgesichert werden**, dass jedes Moor-Segment wirklich 8 Echsen bekommt (T547 bringt viele Tuempel;
+    notfalls Kandidatensuche erweitern/Abstand lockern, aber nicht die Tiefen-/Uferregel).
+  - Vulkan „Glut ersticken": 3 Glutgeister -> braucht 6; `ember` 7 (T549: 14) OK.
+  - Tropen „Fangtag": 5 Fische -> Fischbestand unbegrenzt (Netz im Wasser) OK.
+  - Mischwald „Kraeuterkueche": 2 Kraeuter-Eintoepfe -> braucht 2x den Zutatenbedarf (2x [Wasser 1 + Pilz 1 +
+    2 Rosmarin] = 4 Rosmarin-Pflanzen + 2 Pilze + Wasser) -> pruefen, dass ein Mischwald-Segment (Sommer) so viele
+    Kraeuter-/Pilz-Standorte hat; sonst aufstocken (Herbs-/Pilz-Spawn), oder die Aufgabe ist saisonal loesbar zu
+    machen (Sommer/Herbst: Rosmarin waechst auf Fels/Vulkan nach `Herbs.HOME`? -> pruefen wo Rosmarin im Mischwald
+    wirklich waechst!).
+  - Tutorial (`ALL`): 8 Holz, 4 Stein, 1 Boden, 1 Ruine, 1 Fundstueck — Heimat hat das reichlich; kurz belegen.
+- **Soll:** (1) Fuer jede Aufgabe gilt die 2X-Regel; wo sie heute verletzt ist (Echsen-Erzeugung, Kraeuter im
+  Mischwald), wird die Verfuegbarkeit hergestellt. (2) Ein **Pruefstand** (`tools/aufgaben_reserve_check.gd/.sh`)
+  rechnet fuer die Aufgaben `Quests.ISLAND` (+ Tutorial) die geforderte Menge und die **echt erzeugte** Menge im
+  Segment (echte Generierung, dieselben Funktionen wie im Spiel: Kreaturenlisten, Kraeuter-/Pilzstandorte,
+  Fischgewaesser) und meldet `verfuegbar >= 2 * bedarf` (bei „unbegrenzt" wie Fischen genuegt der Nachweis
+  Wasserflaeche > 0). Der Pruefstand laeuft in `test.sh` mit oder wird von `test.sh` aufgerufen.
+- **Abnahme:** `aufgaben_reserve_check` ueber 20 Seeds, Welt „archipel": Liste Aufgabe -> Bedarf -> verfuegbar
+  (alle >= 2x); Gegenprobe b3039: Moor-Echsen 4 < 8 (rot); bestehende Aufgaben-/Kreaturen-Tests + `test.sh`
+  gruen; keine Senkung der Aufgabenmengen (Echsen bleiben 4 usw.), Bildzeit +-2 %. Kein Hub-Anteil, ausser
+  die Echsen-/Kraeuter-Erzeugung aendert sich (dann Hub-Liste pruefen). Regeln 1-7. Aufwand S-M.

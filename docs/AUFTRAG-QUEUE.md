@@ -76,6 +76,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 45 | T547 | **Moorinsel mooriger: 6-16 Tuempel, eigene Farben, flach (<=70 m), mehr Wald** (deterministisch; nur neue Welten) | Wunsch Dennis 23.12., gross |
 | 46 | T548 | **Alle Inseltypen mit eigener Gelaendeform/Wasser/Wald** (Nord hoch/schroff+Seen, Tropen flach/dicht, Fels schroff, Mischwald sanft, Heimat/Vulkan unveraendert) | Wunsch Dennis 23.12., gross; nach T547 |
 | 47 | T549 | **Gegner ueberall verdoppeln (Drache unveraendert)** (IslandEnemies.COUNTS x2; Zusaetze/Crowd/Cap bleiben; auch alte Welten) | Wunsch Dennis 23.12., klein |
+| 48 | T550 | **Regel 2X: jede Aufgabe braucht doppelt so viel Verfuegbares (Gegner/Dinge) wie verlangt** + Pruefstand aufgaben_reserve_check | Entscheid Dennis 23.12., klein |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
