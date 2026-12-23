@@ -751,6 +751,93 @@ func t499(pl: PlayerController, hand, flat: Vector2) -> void:
 	hand._apply()
 	play(pl, hand, 40)
 
+## Hauptachse einer Pixelmaske (Einheitsvektor, zeigt im Bild nach oben).
+static func axis_of(m: Dictionary) -> Vector2:
+	var c := centroid(m)
+	var mask: PackedByteArray = m["mask"]
+	var xx := 0.0
+	var yy := 0.0
+	var xy := 0.0
+	for i in mask.size():
+		if mask[i] == 1:
+			var d := Vector2(i % win_w, i / win_w) - c
+			xx += d.x * d.x
+			yy += d.y * d.y
+			xy += d.x * d.y
+	var v := Vector2.from_angle(0.5 * atan2(2.0 * xy, xx - yy))
+	return v if v.y < 0.0 else -v
+
+## Wie play, der Bogen laeuft mit (die Welt fuehrt ihn sonst nur in echten Bildern weiter: ohne das bliebe der Zug zwischen zwei Bildern stehen).
+func play_bow(pl: PlayerController, hand, n: int) -> void:
+	for i in n:
+		hand.bow.advance(1.0 / 60.0)
+		play(pl, hand, 1)
+
+## T537: der aufgelegte Pfeil zeigt zum Fadenkreuz (echte Maustaste, zu Fuss und im Sattel, frueh losgelassen und voll gezogen).
+func t537(pl: PlayerController, hand, flat: Vector2) -> void:
+	win_w = win.x
+	var k := float(win.y) / 720.0
+	var mid := Vector2(win) * 0.5
+	var bm: Node3D = hand._models[&"bow"]
+	var na: Node3D = bm.get_node("NockedArrow")
+	var cam: Camera3D = pl.camera
+	var to_px := func(q: Vector3) -> Vector2: return cam.unproject_position(na.to_global(q)) * Vector2(win) / root.get_visible_rect().size
+	var tip_at := Vector3(0, 0, -0.545)
+	for ort in ["zu Fuss", "im Sattel"]:
+		await stand_at(flat, 0.0)
+		if ort == "im Sattel":
+			w.ponies.list[0]["pos"] = pl.position
+			pl.mount_pony(0)
+		cam.rotation.x = 0.0
+		hand.current = &"bow"
+		hand._apply()
+		play_bow(pl, hand, 60)
+		check("T537 %s: ohne Spannen kein Pfeil im Bild" % ort, (await px_of(na))["px"] == 0, "")
+		# Grenzfall: nach 0,3 s losgelassen
+		click(MOUSE_BUTTON_LEFT, true)
+		Input.flush_buffered_events()
+		play_bow(pl, hand, 18)
+		var early := await px_of(na)
+		var dir: Vector3 = (cam.global_transform.basis.inverse() * (na.to_global(tip_at) - na.global_position)).normalized()
+		check("T537 %s, nach 0,3 s: Pfeil im Bild, zeigt nach vorn (<= 20 Grad zur Blickachse) und nicht nach links" % ort, early["px"] >= 60 * k_area and rad_to_deg(dir.angle_to(Vector3.FORWARD)) <= 20.0 and dir.x >= -0.02, "%d Pixel, %.1f Grad, seitlich %+.2f" % [early["px"], rad_to_deg(dir.angle_to(Vector3.FORWARD)), dir.x])
+		click(MOUSE_BUTTON_LEFT, false)
+		Input.flush_buffered_events()
+		play_bow(pl, hand, 90)
+		check("T537 %s: nach fruehem Loslassen kein Pfeil mehr im Bild" % ort, not hand.bow.drawing and (await px_of(na))["px"] == 0, "")
+		# voll gezogen; ab einem Drittel des Zugs steht der Bogen, danach wandert nur noch die Sehne
+		click(MOUSE_BUTTON_LEFT, true)
+		Input.flush_buffered_events()
+		play_bow(pl, hand, 25)
+		var rear0: Vector2 = to_px.call(Vector3.ZERO)
+		var z0: float = (cam.global_transform.affine_inverse() * na.global_position).z
+		var tip0: Vector2 = to_px.call(tip_at)
+		play_bow(pl, hand, 90)
+		var full: bool = hand.bow.drawing and hand.bow.draw_frac() >= 1.0
+		var rear: Vector2 = to_px.call(Vector3.ZERO)
+		var z1: float = (cam.global_transform.affine_inverse() * na.global_position).z
+		var tip: Vector2 = to_px.call(tip_at)
+		var m := await px_of(na)
+		(await shot()).save_png("res://renders/t537_%s_%d.png" % ["fuss" if ort == "zu Fuss" else "sattel", win.x])
+		var up := Vector2.UP
+		var a_model := rad_to_deg(absf((tip - rear).angle_to(up)))
+		var a_px := rad_to_deg(absf(axis_of(m).angle_to(up)))
+		check("T537 %s: Schaft senkrecht unter dem Fadenkreuz (Modellenden <= 2 Grad, Pixelachse <= 3 Grad)" % ort, full and m["px"] >= 150 * k_area and a_model <= 2.0 and a_px <= 3.0, "%.1f / %.1f Grad, %d Pixel" % [a_model, a_px, m["px"]])
+		var top := Vector2.ZERO   # das vom hinteren Ende entfernteste Pfeilpixel
+		var mask: PackedByteArray = m["mask"]
+		for i in mask.size():
+			var q := Vector2(i % win_w, i / win_w)
+			if mask[i] == 1 and (top == Vector2.ZERO or q.distance_to(rear) > top.distance_to(rear)):
+				top = q
+		check("T537 %s: Spitze am Ziel (< %d px zur Bildmitte, Modell und Pixel), Fadenkreuz frei" % [ort, int(25 * k)], tip.distance_to(mid) < 25 * k and top.distance_to(mid) < 25 * k and m["cross"] == 0, "%.0f / %.0f px, Fadenkreuz %d" % [tip.distance_to(mid), top.distance_to(mid), m["cross"]])
+		check("T537 %s: beim Ziehen wandert das hintere Ende (>= %d px, zum Schuetzen), die Spitze bleibt (<= %d px)" % [ort, int(60 * k), int(5 * k)], rear.distance_to(rear0) >= 60 * k and z1 - z0 >= 0.05 and tip.distance_to(tip0) <= 5 * k, "hinten %s -> %s (%.0f px, %.3f m), Spitze %.0f px" % [str(rear0.round()), str(rear.round()), rear.distance_to(rear0), z1 - z0, tip.distance_to(tip0)])
+		click(MOUSE_BUTTON_LEFT, false)
+		Input.flush_buffered_events()
+		play_bow(pl, hand, 60)
+	pl.dismount_pony()
+	hand.current = &""
+	hand._apply()
+	play_bow(pl, hand, 40)
+
 func _initialize() -> void:
 	w = load("res://scenes/world.tscn").instantiate()
 	root.add_child(w)
@@ -1068,6 +1155,7 @@ func haende(flat: Vector2, _s20: Vector2) -> void:
 		return
 	if "nur=t499" in OS.get_cmdline_user_args():
 		await t499(pl, hand, flat)
+		await t537(pl, hand, flat)
 		print("EGO-HANDS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
 		quit(1 if fails > 0 else 0)
 		return
@@ -1258,6 +1346,7 @@ func haende(flat: Vector2, _s20: Vector2) -> void:
 	await t471(pl, hand, flat)
 	await t516(pl, hand, flat)
 	await t499(pl, hand, flat)
+	await t537(pl, hand, flat)
 	print("CHECK Haende vorhanden (leere Hand als Knoten): ", "OK" if has_hand else "FAIL (alter Stand)")
 	if not has_hand:
 		fails += 1
