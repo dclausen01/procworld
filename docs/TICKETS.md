@@ -27788,3 +27788,40 @@ unter F1 stehen. Das ist auch ein zu langer Text."
   aber nicht „Mausrad"/„Ziehen"/„Norden"; F1 zeigt die Anleitung (Pruefung: Suchbegriffe im F1-Text). Bildprobe:
   Titelzeile in 1280x720 und 1024x768 einzeilig, ganz im Bild (Pixelbreite <= Fenster); Gegenprobe b3039: alter
   langer Titel (rot). `test.sh` gruen; Bildzeit +-2 %. Kein Hub-Anteil. Regeln 1-7. Aufwand S.
+
+## T547 — Moorinsel deutlich mooriger: viele kleine Wasserstellen, eigene Farben, flach (keine hohen Berge), mehr Wald (23.12.2026, Wunsch Dennis)
+
+Dennis (23.12.2026): „Die Moorinsel sieht uebrigens fast 1:1 so aus wie die Mischwald-Insel. Koennen wir sie noch
+'mooriger' machen, z. B. mehr kleine Wasserstellen (deterministisch aus dem Seed), andere Texturfarben, weniger
+Berge und keine hohe Berge und mehr Waelder?"
+
+- **Befund:** Der Inseltyp `moor` aendert heute nur Klima/Tint, Baumarten (Birke/Weide/Totbaum) und Gegner — die
+  **Gelaendeform ist fuer alle Typen gleich** (`WorldConfig` hat keine Typwerte fuer Hoehe/Grate; `height_field.gd`
+  nutzt `island_type` nur fuer den Vulkan-Krater; `tree_species.gd` Moor-Dichte 1.0 wie Mischwald; Seen kommen aus
+  `LakeMap` ohne Typbezug).
+- **Soll (nur fuer `moor`, alles deterministisch aus Segment-/Welt-Seed, nur in neuen Welten — bestehende Welten
+  behalten ihr Gelaende):**
+  1. **Mehr kleine Wasserstellen:** je Moor-Segment **6–16 kleine Moorloecher/Tuempel** (Flaeche ~4–200 m², 0,2–1,0 m
+     tief, Wasserstand = Gelaendeoberflaeche minus Tiefe) im Flachland (Hoehe <= 25 m ueber Meer, Neigung <= 12°),
+     mit schlammigem/torfigem Rand; dieselbe Stelle bei gleichem Seed (zwei Builds = gleiche Tuempel), nicht auf
+     Start/Hoehle und nicht in der Startzone; als begehbare Flachwasserstellen (man kann waten), keine neuen
+     Fluesse. Andere Inseltypen unveraendert (Mischwald-Segmente pixelgleich zu b3039).
+  2. **Eigene Texturfarben:** Moor-Gelaende klar anders als Mischwald — torfig-dunkle Boeden, braun-oliv-gruen,
+     dunklere/hartere Tint-Werte als jetzt (`island_climate.gd:23` `tint` (1.02,0.92,0.72) ist fast Mischwald),
+     z. B. `tint` ~ (0.74, 0.72, 0.56) plus Torf-/Heide-Flecken in der Moor-Inselfarbe; Jahreszeit-Toenung bleibt,
+     Schnee/Frost wie gehabt. Messbar: mittlere Luma des Moor-Bodens deutlich unter Mischwald (>= 15 % dunkler),
+     Farbabstand (RGB) >= 0.06.
+  3. **Flach, keine hohen Berge:** Moor-Segmente bekommen eigene Hoehenwerte in `WorldConfig`/`HeightField`
+     (`max_height_m` z. B. 240 -> ~70 m, `ridge_soft` 0.30 -> ~0.10, `peak_round` 1.0), also sanfte Huegel,
+     **hoechste Erhebung <= 70 m ueber Meer** (Mischwald bleibt bis 240 m); die Silhouette aus der Ferne ist
+     entsprechend flach (kein Bergkegel). Gelaende hoehen an den Kuesten weiter <= 70 m.
+  4. **Mehr Wald:** Baumstandorte auf Moor deutlich dichter (Ziel: **>= 1,5-fache Baumzahl** je 200x200 m gegen
+     Mischwald gleicher Seed, mit Wald-Stuecken und Lichtungen; Birke/Weide/Totbaum-Mix bleibt, Weiden fuer die
+     feuchten Stellen), ohne dass der Moor-Wald die Bildzeit drueckt (Bildzeit +-2 %).
+- **Abnahme:** Neuer Test (z. B. `tools/moor_check.gd`), Welt "archipel"/10 km, 20 Seeds: Moor-Segmente (per
+  `island_type`) haben 6–16 Tuempel, alle im Flachland, deterministisch (2 Laeufe gleich), keine Tuempel in
+  Mischwald; `max`-Hoehe Moor <= 70 m, Mischwald unveraendert; Baumzahl-Verhaeltnis Moor/Mischwald >= 1,5;
+  Bildprobe Moor (12 Uhr, klar) vs. Mischwald gleiche Kamera: Luma Moor <= 0,85 x Mischwald, RGB-Abstand >= 0,06,
+  Tuempel im Bild sichtbar; bestehende Insel-/Klima-/Vegetationstests + `test.sh` gruen; Gegenprobe b3039: Moor
+  sieht wie Mischwald (rot). `hauptwelt` unangetastet (Gelaendeeingriff nur neue Welten, `islands`-Version
+  hochziehen wie bei frueheren Gelaendeeingriffen). Aufwand M–L.
