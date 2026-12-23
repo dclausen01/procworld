@@ -211,7 +211,7 @@ func setup(field: HeightField, veg: Vegetation = null) -> void:
 
 ## Setzt den Spieler auf den Boden an (x, z).
 func place_at(x: float, z: float) -> void:
-	position = Vector3(x, terrain.height_at(x, z), z)
+	position = Vector3(x, builder.ground_at(x, z) if builder != null else terrain.height_at(x, z), z)   # T538
 	velocity = Vector3.ZERO
 	on_ground = true
 	reset_fall()   # T218
@@ -901,7 +901,7 @@ func _gait_factor(delta: float, move: Vector2, sprint: bool) -> float:
 func _ground(x: float, z: float) -> float:
 	if caves != null and caves.inside:
 		return caves.floor_at(x, z)   # T418: im Gang gilt der Gangboden, das Gelaende liegt darueber
-	var t := maxf(terrain.height_at(x, z), terrain.ice_at(x, z))   # T175: Eis traegt
+	var t := maxf(_surf(x, z), terrain.ice_at(x, z))   # T175: Eis traegt; T538: ueber einer Bodenplatte ist das Gelaende weg
 	if builder == null:
 		return t
 	return maxf(t, builder.surface_at(x, z, position.y + STEP_UP))
@@ -930,8 +930,11 @@ func _push_out_of_caves() -> void:
 	position.x = q.x
 	position.z = q.z
 
+## Begehbares Gelaende: Gangboden in der Hoehle, sonst Hoehenkarte ohne das, was Bodenplatten am Hang ausschneiden (T538).
 func _surf(x: float, z: float) -> float:
-	return caves.floor_at(x, z) if caves != null and caves.inside else terrain.height_at(x, z)
+	if caves != null and caves.inside:
+		return caves.floor_at(x, z)
+	return builder.ground_at(x, z) if builder != null else terrain.height_at(x, z)
 
 func _push_out_of_ruins() -> void:
 	if ruins == null or ruins.sites.is_empty():
@@ -962,6 +965,8 @@ func _move_horizontal(d: Vector2) -> void:
 		var nz := position.z + cand.y
 		var on_floor := builder != null and builder.surface_at(nx, nz, position.y + STEP_UP) >= _surf(nx, nz)
 		var rise := _surf(nx, nz) - position.y
+		if not on_floor and rise > 0.0 and rise <= STEP_UP and builder != null and builder.cut_top(position.x, position.z) < INF:
+			on_floor = true   # T538: aus dem Ausschnitt einer Platte eine Stufe hinauf aufs Gelaende
 		if on_floor or rise <= MAX_SLOPE * len + 0.001:
 			position.x = nx
 			position.z = nz
