@@ -27928,3 +27928,22 @@ benoetigt."
   (alle >= 2x); Gegenprobe b3039: Moor-Echsen 4 < 8 (rot); bestehende Aufgaben-/Kreaturen-Tests + `test.sh`
   gruen; keine Senkung der Aufgabenmengen (Echsen bleiben 4 usw.), Bildzeit +-2 %. Kein Hub-Anteil, ausser
   die Echsen-/Kraeuter-Erzeugung aendert sich (dann Hub-Liste pruefen). Regeln 1-7. Aufwand S-M.
+
+## T551 — Schmelzofen: 1 Torf = 10 Holz, 1 Glutstein = 20 Holz (23.12.2026, Wunsch Dennis)
+
+Dennis (23.12.2026): „Lass uns mal 1 Torf = 10 Holz machen (Holz ist so unfassbar einfach zu bekommen) -
+Glutstein entsprechend hoeherwertig."
+
+- **Stand:** `scripts/farm.gd:17-18`: `EMBER_HEAT := 4` (Glutstein = 4 Holz), `PEAT_HEAT := 2` (Torf = 2 Holz).
+  Abbrand-Reihenfolge beim Einlegen: Restwaerme (`heat`) -> Torf -> Holz -> Glutstein; Rest bleibt als
+  `heat` im Ofen. SMELT_ORE 3 Erz je Barren, SMELT_S 45 s, SMELT_CAP 5 je Schub.
+- **Soll:** `PEAT_HEAT := 10` (1 Torf = 10 Holz = 10 Barren) und `EMBER_HEAT := 20` (1 Glutstein = 2 Torf =
+  20 Holz = 20 Barren) — Verhaeltnis Glutstein:Torf bleibt 2:1, Torf bleibt vor Holz, Glutstein zuletzt. Restwaerme
+  wird weiter ganzzahlig im Ofen gefuehrt und verfaellt nicht; Abbau des Ofens gibt unverbrauchte Brennstoffe
+  zurueck (Torf zaehlt als Torf, Glutstein als Glutstein, kein Holz aus Torf). Hinweise/Texte, die „1 Torf = 2 Holz"
+  oder „Glutstein = 4 Barren" nennen (Spickzettel F1, Ofen-Hinweise), anpassen: „1 Torf = 10 Barren",
+  „1 Glutstein = 20 Barren".
+- **Abnahme:** `island_resource_check`-Torfteil an die neuen Werte (statt „9 Erz + 2 Torf -> 3 Schuebe, 1 halber
+  Torf bleibt": jetzt 1 Torf -> 10 Einheiten Waerme; mit 15 Erz + 1 Torf = 5 Schuebe, 5 Restwaerme usw.), `ember_check`
+  (bisher „1 Glutstein heizt 4 Barren") auf 20 umstellen, `test.sh` gruen; Gegenprobe b3039: 1 Torf = 2 Holz
+  (rot). Kein Hub-Anteil. Regeln 1-7. Aufwand S.
