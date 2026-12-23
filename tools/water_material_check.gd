@@ -106,18 +106,7 @@ func stew_row(ui: GameUi) -> Array:
 	while t < 8.5:
 		await process_frame
 		t += root.get_process_delta_time()
-	# T353: der Eintopf liegt im Topf; mit E (Vermittler, Tab zu) heraus ins Gepaeck
-	var was_open: bool = ui.panel_open
-	if was_open:
-		ui.close_panel()
-		await frames(1)
-	w.player.yaw = 0.0
-	var took: bool = w.interact.press(false)
-	await frames(1)
-	if was_open:
-		ui.open_panel()
-		ui._refresh(true)
-		await frames(1)
+	# T541: der Eintopf liegt nach dem Kochen im Gepaeck
 	var delta := {}
 	for k in inv.items.keys() + before.keys():
 		var dv := inv.count(k) - int(before.get(k, 0))
@@ -129,7 +118,7 @@ func stew_row(ui: GameUi) -> Array:
 	if uid > 0:
 		b.remove(uid)
 	inv.items = after
-	print("METRIC eintopf am Kamin (uid %d, 2 m, Topf %d): nach %.1f s, E am Topf %s, %s" % [uid, pot, t, took, delta])
+	print("METRIC eintopf am Kamin (uid %d, 2 m, Topf %d): nach %.1f s, %s" % [uid, pot, t, delta])
 	return [&"stew", dis, delta]
 
 func sprint_speed() -> float:
@@ -194,7 +183,7 @@ func _initialize() -> void:
 	w.interact.add_provider(prov)
 	w.interact.resolve()
 	var win_boat := str(w.interact.winner.get("text", "-"))
-	w.interact._providers.erase(prov)
+	w.interact.reg._providers.erase(prov)
 	check("Anderes Angebot am Ufer (Boot) gewinnt gegen 'Wasser schoepfen'", win_boat == "Boot (Pruefung)", win_boat)
 	# --- Meer: kein Angebot
 	var ss := shore(false, sp)

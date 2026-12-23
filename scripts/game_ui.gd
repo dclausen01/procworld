@@ -1163,7 +1163,7 @@ func _build_craft_block() -> void:
 			_refresh(true))
 		hbtn.disabled = not hst["ok"]
 		var cost := water_skin.herb_cost(hid)
-		var txt := ", ".join(cost.keys().map(func(m): return "%d %s" % [cost[m], MAT_NAMES[m]]))
+		var txt := ", ".join(cost.keys().map(func(m): return "%d %s" % [cost[m], MAT_NAMES[m]])) + " -> 1 " + WaterSkin.herb_stew_name(hid)   # T541: wie die anderen Zeilen
 		if not hst["ok"]:
 			txt = "%s - %s" % [txt, hst["reason"]]
 		_inv_box.add_child(_item_row("Craft_%s" % hid, "", MAT_COLORS[hid], WaterSkin.herb_stew_name(hid), txt, [hbtn], n, "CraftState_%s" % hid, COL_DIM if hst["ok"] else COL_MISSING))

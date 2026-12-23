@@ -11,8 +11,9 @@ extends Node
 ## stehen als Warteschlange in einer Zahl (QUEUE, Basis 4, niedrigste Stelle = naechster Topf), so reisen sie mit dem Inventar durch Spielstand und Hub.
 ## T372: der Topf haengt auf dem Feuer und zeigt Fuellstand, Kochen (Dampf, Blubbern, Ring) und den naechsten Schritt (PotView).
 ## T353: Feuer ist auch das Lagerfeuer (brennt bis zum Verloeschen, Regen loescht es nicht). Ohne Topf am Feuer (Modul "Topf" hoechstens REACH vom
-## Feuer) kein Eintopf: "Kochen braucht einen Topf am Feuer". Der fertige Eintopf kommt in den Topf (POT_CAP = 3); ein voller Topf lehnt ab (Meldung,
-## nichts verbraucht). E am Topf nimmt einen Eintopf heraus, Shift+E nimmt den Topf auf (Gut "pot" zurueck, Inhalt in CARRIED); beim naechsten eigenen
+## Feuer) kein Eintopf: "Kochen braucht einen Topf am Feuer".
+## T541: Jeder fertige Eintopf (auch mit Kraeutern) geht direkt ins Gepaeck, der Topf ist nur noch Kochgeraet. Eintopf, der in alten Spielstaenden noch
+## im Topf liegt (bis POT_CAP = 3), bleibt dort abholbar: E am Topf nimmt einen heraus, Shift+E nimmt den Topf auf (Gut "pot" zurueck, Inhalt in CARRIED); beim naechsten eigenen
 ## Abstellen kommt der Inhalt (bis POT_CAP) wieder hinein. Inhalt lokal beim Besitzer: Feld "stew" am eigenen Modul-Eintrag (allein im Spielstand),
 ## am Hub zusaetzlich _net_pots, falls der Hub-Stand die Eintraege neu laedt.
 
@@ -94,7 +95,7 @@ func state() -> Dictionary:
 	return {"ok": true, "reason": ""}
 
 ## Kochen beginnen (Zutaten des Rezepts werden hier entnommen). Zutaten prueft WaterSkin.craft_state vorher.
-func start(cost: Dictionary, out: StringName = &"") -> String:   # T321: out = Kraeuter-Eintopf ins Gepaeck statt in den Topf
+func start(cost: Dictionary, out: StringName = &"") -> String:   # T321: out = Kraeuter-Eintopf, leer = der normale
 	var st := state()
 	if not st["ok"]:
 		return _say(st["reason"])
@@ -102,9 +103,6 @@ func start(cost: Dictionary, out: StringName = &"") -> String:   # T321: out = K
 	if not burning(builder.piece_by_uid(uid)):
 		return _say("Feuer ist aus")
 	var pot := pot_near(uid)
-	var n := content(builder.piece_by_uid(pot))
-	if n >= POT_CAP and out == &"":
-		return _say("Der Topf ist voll (%d/%d) - erst Eintopf herausnehmen (E am Topf)" % [n, POT_CAP])
 	for m: StringName in cost:
 		if inventory.count(m) < int(cost[m]):
 			return _say("Fehlt: %s" % GameUi.MAT_NAMES.get(m, str(m)))
@@ -112,7 +110,11 @@ func start(cost: Dictionary, out: StringName = &"") -> String:   # T321: out = K
 		inventory.items[m] = inventory.count(m) - int(cost[m])
 	active = {"fire": uid, "pot": pot, "left": COOK_S, "cost": cost.duplicate(), "out": out}
 	_show_bar()
-	return _say("%s kocht (%d s)" % ["Eintopf" if out == &"" else WaterSkin.herb_stew_name(out), int(COOK_S)])
+	return _say("%s kocht (%d s)" % [dish_name(out), int(COOK_S)])
+
+## T541: Name des Gerichts (leer = der normale Eintopf).
+static func dish_name(out: StringName) -> String:
+	return "Eintopf" if out == &"" else WaterSkin.herb_stew_name(out)
 
 ## Abbruch: Zutaten zurueck, Meldung mit Grund.
 func abort(reason: String) -> String:
@@ -151,10 +153,10 @@ func refresh_views() -> void:
 ## T372: naechster Schritt am Topf ("" bei 1/3 und 2/3 mit brennendem Feuer: dort sagt "E - Eintopf nehmen" genug).
 func pot_hint(pc: Dictionary) -> String:
 	if not active.is_empty() and int(active["pot"]) == int(pc["uid"]):
-		return "Eintopf kocht (%d s)" % ceili(float(active["left"]))
+		return "%s kocht (%d s)" % [dish_name(active.get("out", &"")), ceili(float(active["left"]))]
 	var n := content(pc)
 	if n >= POT_CAP:
-		return "Topf voll (%d/%d) — E nimmt Eintopf heraus" % [n, POT_CAP]
+		return "Noch %d Eintopf im Topf — E nimmt ihn heraus" % n   # Altbestand vor T541
 	var f := fire_near(pc["pos"])
 	if f < 0 or not burning(builder.piece_by_uid(f)):
 		return "Feuer ist aus — Topf steht bereit"
@@ -189,22 +191,16 @@ func advance(dt: float) -> void:
 	_update_bar(q)
 
 signal cooked   ## T382: ein Eintopf ist fertig
-signal meal_done(out: StringName)   ## T322: &"" = Eintopf im Topf, sonst der Kraeuter-Eintopf
+signal meal_done(out: StringName)   ## T322: &"" = Eintopf, sonst der Kraeuter-Eintopf
 
 func _finish() -> void:
-	var pot := builder.piece_by_uid(int(active["pot"]))
 	var out: StringName = active.get("out", &"")
 	active = {}
 	cooked.emit()
 	meal_done.emit(out)
 	_hide_bar()
-	if out != &"":
-		inventory.add(out, 1)
-		_say("%s ist fertig - im Gepaeck" % WaterSkin.herb_stew_name(out))
-		return
-	var n := content(pot) + 1
-	set_content(pot, n)
-	_say("Eintopf ist fertig - im Topf (%d/%d)" % [n, POT_CAP])
+	inventory.add(STEW if out == &"" else out, 1)
+	_say("%s ist fertig - im Gepaeck" % dish_name(out))
 
 # ------------------------------------------------------------------ T353: Topf
 
@@ -379,7 +375,7 @@ func _update_bar(fire_pos: Vector3) -> void:
 		return
 	var n := 10
 	var k := int(round(progress() * n))
-	_bar.text = "Eintopf  %s%s  %d s" % ["■".repeat(k), "□".repeat(n - k), ceili(float(active["left"]))]
+	_bar.text = "%s  %s%s  %d s" % [dish_name(active.get("out", &"")), "■".repeat(k), "□".repeat(n - k), ceili(float(active["left"]))]
 	_bar.global_position = fire_pos + Vector3(0, 2.3, 0.4)
 
 func _hide_bar() -> void:

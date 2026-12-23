@@ -5,7 +5,7 @@ extends SceneTree
 ## Ohne Zugriff auf Klassen, die es am alten Stand nicht gibt (Gegenprobe soll rot melden, nicht abstuerzen).
 
 const H_EMPTY := "Topf leer — Zutaten im Verarbeiten-Fenster (Wasser, Pilz, Honig)"
-const H_FULL := "Topf voll (3/3) — E nimmt Eintopf heraus"
+const H_FULL := "Noch 3 Eintopf im Topf — E nimmt ihn heraus"
 const H_OFF := "Feuer ist aus — Topf steht bereit"
 
 var fails := 0
@@ -134,23 +134,31 @@ func rect(p0: Vector3, p1: Vector3) -> Rect2i:
 	var c := cam.unproject_position(p1) * k
 	return Rect2i(Vector2i(int(minf(a.x, c.x)), int(minf(a.y, c.y))), Vector2i(int(absf(c.x - a.x)), int(absf(c.y - a.y)))).intersection(Rect2i(Vector2i.ZERO, Vector2i(img_size)))
 
+## Ebenster trockener Platz (13 Punkte im Umkreis von 6 m): der erste unter 0,4 m Abweichung, sonst der beste bis 900 m. Frueher fiel die Suche
+## auf den Startpunkt zurueck - seit der am Hang liegt, stand das Feuer dort schief.
 func flat_site(from: Vector2) -> Vector2:
 	var f: HeightField = w.terrain
+	var best := from
+	var best_d := INF
 	var r := 0.0
-	while r <= 500.0:
+	while r <= 900.0:
 		var steps := maxi(1, int(r / 6.0) * 2)
 		for k in steps:
 			var p := (from + Vector2.from_angle(TAU * k / steps) * r).snappedf(4.0)
 			var h: float = f.height_at(p.x, p.y)
-			var ok: bool = h > f.water_level + 1.5
-			for gx in [-6.0, 0.0, 6.0]:
-				for gz in [-6.0, 0.0, 6.0]:
-					if absf(f.height_at(p.x + gx, p.y + gz) - h) > 0.4:
-						ok = false
-			if ok:
+			if h <= f.water_level + 1.5:
+				continue
+			var d := 0.0
+			for g: Vector2 in [Vector2(-6, -6), Vector2(0, -6), Vector2(6, -6), Vector2(-6, 0), Vector2(6, 0), Vector2(-6, 6), Vector2(0, 6), Vector2(6, 6), Vector2(0, 2), Vector2(0, -2), Vector2(2, 0), Vector2(-2, 0)]:
+				d = maxf(d, absf(f.height_at(p.x + g.x, p.y + g.y) - h))
+			if d < best_d:
+				best_d = d
+				best = p
+			if d <= 0.4:
 				return p
 		r += 6.0
-	return from
+	print("INFO ebenster Platz: %.2f m Abweichung" % best_d)
+	return best
 
 func node_of(uid: int) -> Node3D:
 	return b._nodes.get(uid)
@@ -240,6 +248,11 @@ func run() -> void:
 	for m in fire_node.find_children("*", "MeshInstance3D", true, false):
 		if m.has_meta("emit"):
 			flame = m
+	for a in fire_node.find_children("*", "", true, false):   # T396: Funken und Flackern laufen sonst durch jede Pixelmessung
+		if a is FireAnim:
+			(a as FireAnim).spark_near_override = 1e9
+			await frames(3)
+			a.set_process(false)
 	stage(true, fp)
 	img_size = Vector2((await shot()).get_size())
 	print("METRIC Bildgroesse %s, Spielaufloesung %s" % [img_size, root.get_visible_rect().size])
@@ -390,7 +403,7 @@ func run() -> void:
 	w.cooking.set_process(true)
 	await frames(4)
 	w.cooking.set_process(false)
-	check("nach dem Ende: Inhalt +1", w.cooking.content(pot) == 1, "%d" % w.cooking.content(pot))
+	check("nach dem Ende: Eintopf im Gepaeck, Topf leer (T541)", w.cooking.content(pot) == 0 and inv.count(&"stew") == 1, "%d / %d" % [w.cooking.content(pot), inv.count(&"stew")])
 	show_hint(uid, false)
 	aim_cam(pp + Vector3(0, 0.55, 2.0), pp + Vector3(0, 0.55, 0))
 	backdrop.visible = true
@@ -398,7 +411,7 @@ func run() -> void:
 	var left := count_yellow(await shot(), ring_rect)
 	check("nach dem Ende: Ring weg (0 px)", left == 0 and full > 200, "%d px" % left)
 	var end_px := diff(await shot(), empty_ref, above)
-	check("nach dem Ende (1/3): Dampf aus (<= 30 px)", end_px <= 30, "%d px" % end_px)
+	check("nach dem Ende: Dampf aus (<= 30 px)", end_px <= 30, "%d px" % end_px)
 	backdrop.visible = false
 	aim_cam(eye, pp + Vector3(0, 0.25, 0))
 	a = await shot()
@@ -421,6 +434,29 @@ func run() -> void:
 	await frames(40)
 	(await shot()).save_png("res://renders/t372_kochend.png")
 	w.cooking.abort("Pruefung")
+	# ---- T541: Balken ueber dem Feuer und Topf-Hinweis nennen das Gericht: der laengere Name ist im Bild breiter
+	var wide := []
+	for meal: StringName in [&"", &"stew_rosemary"]:
+		inv.items.merge({&"water": 1}, true)
+		w.cooking.start({&"water": 1}, meal)
+		w.cooking.refresh_views()
+		check("T541 Hinweis nennt das Gericht", hint_of(uid) == ("Eintopf kocht (8 s)" if meal == &"" else "Rosmarin-Eintopf kocht (8 s)"), "'%s'" % hint_of(uid))
+		var bar: Label3D = w.cooking._bar
+		aim_cam(bar.global_position + Vector3(0, 0.1, 2.5), bar.global_position)
+		await frames(10)
+		(await shot()).save_png("res://renders/t541_balken_%s.png" % ("eintopf" if meal == &"" else "rosmarin"))
+		var img := await shot()
+		var lo := 1 << 20
+		var hi := 0
+		var n := 0
+		for q: Vector2i in await mask(bar):
+			if absi(q.y - int(img_size.y) / 2) <= 14 and yellow(img.get_pixel(q.x, q.y)):   # nur die gelbe Schriftzeile in der Bildmitte
+				n += 1
+				lo = mini(lo, q.x)
+				hi = maxi(hi, q.x)
+		wide.append(hi - lo if n > 100 else 0)
+		w.cooking.abort("Pruefung")
+	check("T541 Balken: 'Rosmarin-Eintopf' im Bild breiter als 'Eintopf' (>= 1,15-fach)", wide[0] > 50 and wide[1] >= wide[0] * 1.15, str(wide))
 	# ---- Feuer aus: Kamin im Regen
 	var s2 := flat_site(site + Vector2(30, 0))
 	if s2.distance_to(site) < 12.0:
