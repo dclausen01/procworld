@@ -75,13 +75,17 @@ func _initialize() -> void:
 	b.piece_by_uid(uh)["honey"] = 0.0
 	rt = 0.0
 	var t_honey := -1.0
+	var t_cap := -1.0
 	while rt < 2700.0:
 		b.tick_hives(clk.hours_per_second * step, 2.0, true)
 		rt += step
 		if t_honey < 0.0 and float(b.piece_by_uid(uh)["honey"]) >= 1.0 - 1e-6:
 			t_honey = rt
-	print("METRIC Honig (Sommer): erste Einheit nach %.0f s" % t_honey)
-	check("Honig im Sommer: 1 Einheit je 20 min Realzeit wie vor dem Zeitraffer", absf(t_honey - 1200.0) <= 120.0, "%.0f s" % t_honey)
+		if t_cap < 0.0 and float(b.piece_by_uid(uh)["honey"]) >= 3.0 - 1e-6:
+			t_cap = rt
+	print("METRIC Honig (Sommer): erste Einheit nach %.0f s, Kappe 3 nach %.0f s" % [t_honey, t_cap])
+	check("T539 Honig im Sommer: 1 Einheit je 10 min Realzeit +-10 %", absf(t_honey - 600.0) <= 60.0, "%.0f s" % t_honey)
+	check("T539 Honig: Kappe 3 nach 30 min erreicht und nie ueberschritten", absf(t_cap - 1800.0) <= 60.0 and float(b.piece_by_uid(uh)["honey"]) <= 3.0 + 1e-6, "%.0f s, Bestand %.2f" % [t_cap, float(b.piece_by_uid(uh)["honey"])])
 	# ---- Wetterlagen: kuerzeste Lage in Echtminuten
 	var seg_min := Weather.SEG_H * 3600.0 / 24.0 / 60.0
 	var tr_min := Weather.TRANS_H * 3600.0 / 24.0 / 60.0

@@ -8,7 +8,7 @@ const VERBS := {&"leather": "gerben", &"clay": "anruehren", &"retted_flax": "roe
 const SOURCES := {
 	&"mushroom": "an Bueschen (jeder 6.)",
 	&"resin": "an Baeumen",
-	&"honey": "am Bienenkorb (0,125 je Spielstunde, hoechstens 3)",
+	&"honey": "am Bienenkorb (0,25 je Spielstunde, hoechstens 3)",
 	&"ice": "an Felsen hoch oben",
 }
 

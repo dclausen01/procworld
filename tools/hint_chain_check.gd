@@ -91,7 +91,7 @@ func _initialize() -> void:
 	var ice := suffix(&"ice")
 	check("Eiskristall im Herbst", ice == " (nur Winter — gerade Herbst) an Felsen hoch oben", ice)
 	var hon := suffix(&"honey")
-	check("Honig im Herbst", hon == " (Fruehling und Sommer — gerade Herbst) am Bienenkorb (0,125 je Spielstunde, hoechstens 3)", hon)
+	check("Honig im Herbst", hon == " (Fruehling und Sommer — gerade Herbst) am Bienenkorb (0,25 je Spielstunde, hoechstens 3)", hon)
 	# Bild: Verarbeiten-Fenster im Winter
 	season(3)
 	w.inventory.items = {&"water": 1}
