@@ -27641,3 +27641,32 @@ auch sehen."
   sichtbar; Kombination ohne Veredelung = 0 Abweichung zum alten Stand). Gegenprobe b3036: 0 sichtbare
   Aenderung (rot). `hand_tool_check`, `ego_hands_check` (inkl. T516/T537-Teile), `bowstring_check`,
   `veredelung`-Tests, `test.sh` gruen. Regeln 1-7. Aufwand M.
+
+## T541 — Eintoepfe gleich behandelt: Ergebnis immer ins Gepaeck; Hinweise nennen das Gericht (23.12.2026, Entscheid Hermes nach Wunsch Dennis)
+
+Dennis (23.12.2026): „Was wir vielleicht machen sollten: Entweder beides im Topf lassen zum herausnehmen oder
+beides direkt ins Inventar." (Der fehlende Eindruck eines „fertig-Spinners" war nur ein Uebersehen des
+Fortschrittsrings — der ist bei beiden gleich, geprueft.) **Entscheid Hermes: beides direkt ins Gepaeck** — der
+Topf wird reines Kochgeraet, wie bei den Kraeuter-Eintoepfen schon elegant geloest.
+
+- **Befund:** `Cooking._finish` legt beim normalen Eintopf (`out == &""`) das Ergebnis in den Topf
+  (`set_content + 1`, Meldung „Eintopf ist fertig - im Topf (n/3)"), Kraeuter-Eintoepfe gehen ins Gepaeck
+  (`inventory.add(out,1)`, „… ist fertig - im Gepaeck"). `start()` lehnt bei vollem Topf ab (`POT_CAP 3`);
+  `pot_hint`/`take_stew` behandeln Topfinhalt. Ausserdem sagen Balkenanzeige (`_update_bar`: „Eintopf …")
+  und Topf-Hinweis (`pot_hint`) immer „Eintopf", auch wenn ein Kraeutereintopf kocht; die Verarbeiten-Zeile
+  des normalen Eintopfs zeigt „… -> 1 Eintopf", die Kraeuterzeilen nur die Kosten.
+- **Soll:** (1) **Jeder** fertig gekochte Eintopf (normal und alle vier Kraeutereintoepfe) geht direkt ins
+  Gepaeck (`inventory.add`), Meldung „<Name> ist fertig - im Gepaeck". Der Topf fuellt sich nicht mehr; die
+  Regeln „Topf voll", `POT_CAP`-Ablehnung und „E am Topf nimmt Eintopf heraus" entfallen fuer neu Gekochtes
+  (Angebote/Hinweis am Topf entsprechend entfernen: „Topf leer — Zutaten im Verarbeiten-Fenster" genuegt).
+  **Alte Spielstaende mit Eintopf im Topf** (`stew`-Feld): bleiben lesbar und abholbar (E am Topf wie bisher;
+  `_net_pots` nicht anfassen) — nichts verlieren. Topf-Aufnahme/Auslegen (T373, `pot_queue`) unveraendert.
+  (2) Balkenanzeige ueber dem Feuer und Topf-Hinweis nennen das **tatsaechlich kochende Gericht** („Eintopf"
+  bzw. „Rosmarin-Eintopf kocht (N s)"); die Verarbeiten-Zeilen zeigen alle „Kosten -> Ergebnis" wie die
+  normale Zeile (Kraeuterzeilen ergaenzen „-> 1 Rosmarin-Eintopf"). Fortschrittsring, Dampf, Blubbern,
+  Abbruchregeln (zu weit weg, Schaden, Feuer aus/weg) unveraendert; Kochen weiter nur mit Topf am Feuer.
+- **Abnahme:** `pot_check`, `pot_visual_check`, ein `trank`/Kraeuter-Test: normaler Eintopf gekocht -> `stew`
+  im Gepaeck (nicht im Topf), Topf bleibt leer, sofort wieder kochbar; Kraeutereintopf ebenso; alter Stand mit
+  `stew: 2` im Topf: E nimmt beide heraus; Balkentext bei Rosmarin-Eintopf heisst „Rosmarin-Eintopf …";
+  Topf-Hinweis ebenso; Zeile in Verarbeiten mit „-> 1 Rosmarin-Eintopf". Gegenprobe b3036: normaler Eintopf
+  landet im Topf (rot). `test.sh` gruen, Bildzeit +-2 %. Kein Hub-Anteil. Regeln 1-7. Aufwand S-M.
