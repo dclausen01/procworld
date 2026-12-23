@@ -8,10 +8,11 @@ extends SceneTree
 ##   2 Topf herstellen im Tab-Fenster: 2 Lehm + 1 Stein -> 1 Topf (genau).
 ##   3 Topf am Kamin abstellen (1,2 m vor dem Kamin): Modul gesetzt, Topf aus dem Gepaeck.
 ##   4 Dreimal kochen (je 1 Wasser, 1 Pilz, 1 Honig, je 8,5 s warten): je Zutaten verbraucht, nicht zurueckgegeben.
-##   5 Vierter Versuch: abgelehnt mit neuer Meldung, Zutaten unveraendert nach 10 s.
+##     T541: jeder fertige Eintopf liegt im Gepaeck, der Topf bleibt leer.
+##   5 Vierter Versuch: geht ebenso (T541: kein "Topf voll" mehr).
 ##   6 Aufnehmen ueber den Vermittler (Interact.press, wie die Taste E bzw. Shift+E): Angebot mit "Topf", danach Modul weg, Gepaeck +1 Topf.
-##   7 An einem zweiten Kamin (30 m weiter) wieder abstellen: Inhalt noch da = ein weiterer Kochversuch wird abgelehnt (Topf voll),
-##     Zutaten unveraendert.
+##   7 An einem zweiten Kamin (30 m weiter) wieder abstellen und dort weiterkochen.
+##   8 T541, alter Spielstand mit 2 Eintopf im Topf: Kochen geht trotzdem ins Gepaeck, E am Topf nimmt beide heraus, nichts verloren.
 ## Offen (nicht geraten): Inhalt direkt lesen (keine Schnittstelle; METRIC zeigt die Felder des Topf-Moduls), Eintopf aus dem Topf nehmen,
 ## Koop (Topf hub-autoritativ, Inhalt lokal beim Besitzer), Bildzeit.
 
@@ -212,14 +213,15 @@ func run(dummy := false) -> void:
 		cooked.append([r["disabled"], few_left()])
 	print("METRIC drei Kochgaenge: %s; Topf-Modul %s" % [cooked, b.piece_by_uid(u)])
 	check("Drei Kochgaenge am Topf: Zutaten je verbraucht", cooked.all(func(e: Array) -> bool: return not e[0] and e[1] == {&"water": 0, &"mushroom": 0, &"honey": 0}), str(cooked))
+	check("T541: die drei Eintoepfe liegen im Gepaeck, der Topf ist leer", inv.count(&"stew") == 3 and w.cooking.content(b.piece_by_uid(u)) == 0, "Gepaeck %d, Topf %d" % [inv.count(&"stew"), w.cooking.content(b.piece_by_uid(u))])
+	check("T541: Meldung nennt Gericht und Gepaeck", msgs.any(func(t: String) -> bool: return t == "Eintopf ist fertig - im Gepaeck"), str(msgs))
 	# 5 vierter Versuch
 	give_few()
 	msgs.clear()
 	await press_stew()
 	await wait_s(10.0)
 	print("METRIC vierter Versuch: %s, Meldungen %s" % [few_left(), msgs])
-	check("Vierter Eintopf abgelehnt: Zutaten unveraendert", few_left() == FEW, str(few_left()))
-	check("Vierter Eintopf abgelehnt: Meldung (und nichts verbraucht)", not msgs.is_empty() and few_left() == FEW, str(msgs))
+	check("T541: vierter Eintopf geht sofort weiter (4 im Gepaeck, keine Ablehnung)", inv.count(&"stew") == 4 and few_left() != FEW and not msgs.any(func(t: String) -> bool: return t.contains("voll")), "%d, %s" % [inv.count(&"stew"), msgs])
 	# 6 aufnehmen
 	await stand(f1, 2.2)
 	var it: Interact = w.interact
@@ -248,4 +250,23 @@ func run(dummy := false) -> void:
 	await stand(f2, 2.2)
 	await press_stew()
 	await wait_s(10.0)
-	check("Inhalt mitgenommen: am neuen Feuer weiter voll (Kochen abgelehnt, Zutaten unveraendert)", few_left() == FEW and not msgs.is_empty(), "%s, Meldungen %s" % [few_left(), msgs])
+	check("T541: am neuen Feuer weitergekocht (5 im Gepaeck)", inv.count(&"stew") == 5, "%d, Meldungen %s" % [inv.count(&"stew"), msgs])
+	# 8 alter Stand: 2 Eintopf im Topf, wie aus einem Spielstand vor T541 geladen
+	var saved: Array[Dictionary] = []
+	for p: Dictionary in b.pieces:
+		var q: Dictionary = p.duplicate(true)
+		if int(q["uid"]) == u2:
+			q["stew"] = 2
+		saved.append(q)
+	b.restore(saved, 100)
+	await stand(f2, 2.2)
+	check("T541 alter Stand: Topf hat 2, E bietet sie an", w.cooking.content(b.piece_by_uid(u2)) == 2, "%d" % w.cooking.content(b.piece_by_uid(u2)))
+	give_few()
+	await press_stew()
+	await wait_s(COOK_WAIT)
+	check("T541 alter Stand: neu Gekochtes geht ins Gepaeck, der Topf behaelt seine 2", inv.count(&"stew") == 6 and w.cooking.content(b.piece_by_uid(u2)) == 2, "%d / %d" % [inv.count(&"stew"), w.cooking.content(b.piece_by_uid(u2))])
+	for k in 2:
+		await stand(f2, 2.2)
+		w.interact.press(false)
+		await frames(3)
+	check("T541 alter Stand: zweimal E holt beide heraus", inv.count(&"stew") == 8 and w.cooking.content(b.piece_by_uid(u2)) == 0, "%d / %d" % [inv.count(&"stew"), w.cooking.content(b.piece_by_uid(u2))])

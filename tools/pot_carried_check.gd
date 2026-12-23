@@ -254,7 +254,9 @@ func solo() -> void:
 		inv.items.merge({&"water": 1, &"mushroom": 1, &"honey": 1}, true)
 		await press_button("CraftBtn_stew")
 		w.cooking.advance(8.1)
-	check("zweimal gekocht: Topf 2/3", w.cooking.content(pots()[0]) == 2, "%d" % w.cooking.content(pots()[0]))
+	check("T541: zweimal gekocht: 2 im Gepaeck, Topf leer", inv.count(&"stew") == 2 and w.cooking.content(pots()[0]) == 0, "%d / %d" % [inv.count(&"stew"), w.cooking.content(pots()[0])])
+	w.cooking.set_content(pots()[0], 2)   # Altbestand vor T541: so viel lag im Topf
+	check("Altbestand: Topf 2/3", w.cooking.content(pots()[0]) == 2, "%d" % w.cooking.content(pots()[0]))
 	var rest := inv.items.duplicate()
 	rest.erase(&"pot")
 	rest.erase(&"pot_queue")
@@ -288,9 +290,7 @@ func solo() -> void:
 	check("Reihenfolge: jetzt der leere zuerst, danach wartet der mit 2/3", order == "Topf 0/3 (2 im Gepaeck)" and pots().size() == 1 and w.cooking.content(pots()[0]) == 0 and w.cooking.next_fill() == 2, "%s, im Feuer %d" % [order, w.cooking.content(pots()[0]) if not pots().is_empty() else -1])
 	# ---- Neustart: einer im Gepaeck (2/3), einer auf dem Feuer (1/3)
 	await stand(camp["pos"], 1.5)
-	inv.items.merge({&"water": 1, &"mushroom": 1, &"honey": 1}, true)
-	await press_button("CraftBtn_stew")
-	w.cooking.advance(8.1)
+	w.cooking.set_content(pots()[0], 1)   # Altbestand vor T541
 	var pos_before: Vector3 = pots()[0]["pos"]
 	var d: Dictionary = JSON.parse_string(JSON.stringify(w.save_dict()))
 	w.queue_free()

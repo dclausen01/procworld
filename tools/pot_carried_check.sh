@@ -24,7 +24,7 @@ if [ "$mode" = all ] || [ "$mode" = solo ]; then
   echo "== solo"; count "$out" solo
 fi
 if [ "$mode" = all ] || [ "$mode" = hub ]; then
-  PW_BIND=127.0.0.1 PW_HUB_PORT=$PORT PW_DATA=$D/data WORLD_testwelt=test python3 "$SRV/hub.py" 2>>"$D/hub.log" & HUBPID=$!
+  PW_BIND=127.0.0.1 PW_HUB_PORT=$PORT PW_DATA=$D/data WORLD_testwelt=test python3 "$SRV/hub.py" 2>>"$D/hub.log" 9>&- & HUBPID=$!   # 9>&-: sonst erbt der Hub die Render-Sperre von oben und der Lauf wartet ewig auf sich selbst
   sleep 0.8
   exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"; flock 9
   out=$(XDG_DATA_HOME=$D/ub timeout 500 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 --script res://tools/pot_carried_check.gd -- --seed 1337 --hub 127.0.0.1:$PORT --join-welt testwelt --join-pw test 2>&1)

@@ -317,8 +317,12 @@ func _initialize() -> void:
 	check("Ein Kraut reicht nicht (2 gleiche noetig); Rezepte ohne Kraut unsichtbar", btn != null and btn.disabled and why.contains("Rosmarin") and w.ui.find_child("CraftBtn_stew_sage", true, false) == null, "'%s'" % why)
 	w.inventory.items = {&"water": 1, &"mushroom": 1, &"rosemary": 2}
 	await open_panel()
+	var row := text_of("CraftState_stew_rosemary")
+	check("T541: Zeile nennt das Ergebnis", row.ends_with("-> 1 Rosmarin-Eintopf"), "'%s'" % row)
 	await press_button("CraftBtn_stew_rosemary")
 	w.ui.close_panel()
+	var hint: String = w.cooking.pot_hint(b.piece_by_uid(pot))
+	check("T541: Topf-Hinweis und Balken nennen das Gericht", hint.begins_with("Rosmarin-Eintopf kocht") and w.cooking._bar.text.begins_with("Rosmarin-Eintopf"), "'%s' / '%s'" % [hint, w.cooking._bar.text])
 	w.cooking.advance(8.1)
 	await frames(3)
 	check("Klick am Feuer: nach 8 s ein Rosmarin-Eintopf, Zutaten weg", pot > 0 and n_of(&"stew_rosemary") == 1 and n_of(&"rosemary") == 0 and n_of(&"water") == 0, str(w.inventory.items))

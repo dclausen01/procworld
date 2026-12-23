@@ -435,7 +435,7 @@ const ALL := [
 	},
 	{
 		# T353/T373: Topf. Getragenes Gut wie Boot und Drache (Tab - Gepaeck - Auslegen), KEIN Eintrag im Baumenue ("carried"); er geht nur aufs
-		# Feuer ("on_fire", T372). Eintopf bis Cooking.POT_CAP, Inhalt lokal beim Besitzer; E nimmt Eintopf heraus, Shift+E nimmt den Topf auf.
+		# Feuer ("on_fire", T372). Fertiger Eintopf geht ins Gepaeck (T541); Inhalt nur aus alten Staenden, E nimmt ihn heraus, Shift+E nimmt den Topf auf.
 		"carried": true, "on_fire": true,
 		"id": &"pot", "cat": &"sonstiges", "name": "Topf", "place": &"free", "shape": &"box", "stack": false, "support": &"ground_or_stack",
 		"cost": {&"pot": 1}, "unlock": {"art": &"start"}, "color": Color(0.66, 0.42, 0.28),
