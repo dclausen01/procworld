@@ -69,6 +69,8 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 38 | T534 | **Grafik G8: Felswaende ohne Schlieren** | Grafik G8, nach T532 |
 | 39 | T535 | **Grafik G9: leichtes Bodenrelief im Nahbereich** | Grafik G9, nach T532 |
 | 40 | T536 | **Grafik G10: Preset 'Sparsam' aufwerten (Kantenglaettung, Schattenflecken)** | Grafik G10 |
+| 41 | T543 | **Gespannter Bogen: Bogen, Sehne und Pfeil in einer Flucht** (Bogen bleibt links, Zughand rechts, Pfeil zum Fadenkreuz; Federn bleiben) | Fehlerbild Dennis 23.12., mittel |
+| 42 | T544 | **Hinweis-/Meldungstexte kuerzen, zweizeilig erlauben** (Thymian: 'Herzen erholen sich im Sitzen ...'; Backofen usw.) | Wunsch Dennis 23.12., klein |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 

@@ -27699,3 +27699,54 @@ mehr Ausdauern)."
 **Abgenommen 23.12.2026 (T539):** `e28b577` (Merge `74bef68`): `HONEY_PER_HOUR` 0,125 -> 0,25; erste Einheit nach 600 s (Toleranz +-10 %), Kappe 3 nach 1800 s; nur Fruehling/Sommer; Hinweistext '0,25 je Spielstunde, hoechstens 3'. `tempo_check` TEMPO-CHECK OK, `hint_chain_check` HINT-CHAIN OK, `season_span_check` SEASON-SPAN OK (0,250/0,250), `pot_check` POT-CHECK OK, `test.sh` TESTS OK; Gegenprobe b3033 rot. Release b3038 / 0.1.118.
 
 **Abgenommen 23.12.2026 (T540):** `7384491` (Merge `3aa301a`): alle 9 Veredelungen sichtbar (982 bis 47318 Pixel in ihrer Farbe statt 0): Bogen Federn am Wurfarm + Fahnen am Pfeil, Schuppengriff, eisblaue Sehne, Eisenkappen/Eisenspitze; Axt schwarze Schneide, pulsierende Glutkante; Schild Panzerplatte mit Nieten, weisser Fellrand, rote Schuppen; nur solange eingesetzt, ohne Veredelung Bild wie b3036 (<= 1/255). `veredelung_look_check` VEREDELUNG-LOOK-CHECK OK (1280x720 + 640x480, Gegenprobe b3036 rot), `hand_tool_check` HAND-TOOL OK, `bowstring_check` OK, `upgrade_check` UPGRADE OK, `ego_hands_check` EGO-HANDS-CHECK OK, `test.sh` TESTS OK. Release b3039 / 0.1.119.
+
+## T543 — Gespannter Bogen: Pfeil liegt nicht in der Bogenflucht (23.12.2026, Fehlerbild Dennis)
+
+Dennis (23.12.2026): „Die Federn sind toll, aber der Bogen spannt so, wie er nach links schiessen wuerde - also dein
+zweiter Punkt trifft zu" (Bild: Bogen links, Zughand rechts, Pfeil zeigt zum Fadenkreuz - aber Bogenebene/Sehne
+stehen schraeg dazu).
+
+- **Befund:** T499 dreht das Bogenmodell (`_turn_bow`, `BOW_YAW = 0.70` = 40 Grad um die Stabachse), damit der
+  Bogen links und die Zughand rechts stehen; T537 richtet den `NockedArrow` entlang der Blickachse
+  (Fadenkreuz) aus. Ergebnis: Die **Bogenebene (Wurfarme + Sehne) steht 40 Grad schraeg zur Pfeilachse** — der
+  Pfeil schneidet die Sehne/Bogenflucht schraeg, der Bogen wirkt „misaligned" und als wuerde er nach links
+  schiessen. Die Federn am Wurfarm und die Fahnen am Pfeil (T540) bleiben.
+- **Soll:** **Bogen, Sehne und Pfeil in einer Flucht**: die Pfeilachse liegt in der Bogenebene (Winkel <= 5 Grad),
+  die Sehne laeuft senkrecht zur Pfeilrichtung durch das hintere Ende des aufgespannten Pfeils (Nockpunkt an
+  der Zughand rechts). Bogen-Schwerpunkt bleibt **links der Bildmitte** (wie T499, 546 +- 30 px bei 1280x720),
+  Zughand rechts (~975 px), Pfeil zeigt zum Fadenkreuz (T537: Schaft <= 3 Grad zur Senkrechten, Spitze <= 25 px
+  von der Mitte), Fadenkreuz frei. Handhaltungen (T465/T478/T499) und Sattel-Pose T516 unveraendert; auch beim
+  Spannen-UEbergang, frueh loslassen, Schuss, Abbruch (Wasser, Dialog, Sattel) und ohne Pfeile stimmig.
+- **Abnahme:** `ego_hands_check` erweitern (1280x720 + 640x480, zu Fuss und im Sattel, voll gespannt): Winkel
+  zwischen Pfeilachse und Bogenebene <= 5 Grad (Bogenebene aus den Wurfarm-Punkten bzw. Sehne, Modellachsen
+  projiziert); Pixelprobe: Sehne laeuft durch das hintere Pfeilende (Abstand Sehne-Schaft <= 4 px, kein
+  schraeges Kreuzen), Bogen-Schwerpunkt 546 +- 30 px, Zughand 975 +- 40 px; Gegenprobe b3039 rot (~40 Grad
+  schraeg). `bowstring_check`, `veredelung_look_check`, `hand_tool_check`, `test.sh` gruen; Bildzeit +-2 %.
+  Kein Hub-Anteil. Regeln 1-7. Aufwand M.
+
+## T544 — Hinweis- und Meldungstexte kuerzen, zweizeilig erlauben (23.12.2026, Wunsch Dennis)
+
+Dennis (23.12.2026): „Lass uns doch 'Herzen erholen sich im Sitzen...' verwenden. Die Erklaerungen sind auch
+manchmal zu lang (z. B: beim Backofen). Kannst Du kuerzen und ggf. 2-zeilig machen?"
+
+- **Soll:**
+  1. **Thymian-Eintopf** (`WaterSkin.HERB_STEWS[&"stew_thyme"]`): „Herzen erholen sich im Sitzen doppelt so
+     schnell - 10 min" (laenger als 1 Zeile erlaubt, s. 3).
+  2. **Erklaerende Texte kuerzen** — HUD-Meldungen (`_say`), Hinweiszeilen an Modulen/Objekten (`hint`/`pot_hint`,
+     `Farm.stopped`/`hint`/`use`), Rezept-Zeilen mit Begruendung im Tab-Fenster: eine Aussage + hoechstens eine
+     Zahl, Artikel/Fuellwoerter raus. Beispiele:
+     - „Der Backofen ist kalt: er braucht ein brennendes Feuer in 3 m" -> „Backofen kalt - Feuer in 3 m noetig"
+     - „Der Backofen braucht Mehl 2 und Wasser 1" -> „Backofen: 2 Mehl + 1 Wasser"
+     - „Der Schmelzofen braucht 3 Eisenerz und 1 Holz (oder Torf)" -> „Schmelzofen: 3 Eisenerz + 1 Holz/Torf"
+     - „Die Muehle steht: zu wenig Wind (%.2f, noetig %.2f)" -> „Muehle steht - zu wenig Wind (%.2f < %.2f)"
+     - „Fehlt: Honig 1 (Fruehling und Sommer - gerade Herbst) am Bienenkorb (0,25 je Spielstunde, hoechstens 3)"
+       -> zwei Zeilen: „Fehlt: Honig 1 (Fruehling/Sommer, gerade Herbst)" / „Quelle: Bienenkorb (0,25/Std., max. 3)"
+     (die Beispiele sind Muster; Info-Inhalt darf nicht verloren gehen, kein Abschneiden).
+  3. **Zweizeilig:** Die Hinweis-/Meldungsanzeige (Objekt-Hinweis ueber dem Ding, Meldungszeile im HUD,
+     Rezept-Zeile) bricht bei Bedarf auf **zwei Zeilen** um und zeigt beide vollstaendig (kein Abschneiden, kein
+     Ueberlauf), auch bei 1024x768 und 640x480. Bestehende Einzeiler bleiben moeglichst kurz (Richtwert <= 55
+     Zeichen), Zweizeiler nur wo noetig.
+- **Abnahme:** `hint_chain_check` an die neuen Texte angepasst (inkl. Thymian-Text wortgetreu), `season_span`,
+  `farm`/`oven`-Tests, `game_ui`-Layouttests gruen; Bildprobe: zweizeiliger Hinweis (z. B. fehlender Honig)
+  vollstaendig im Bild, beide Zeilen lesbar (Pixelzeilen), Backofen-Hinweis kurz und ganz sichtbar; Gegenprobe
+  b3039: alter langer Text (rot). `test.sh` gruen; Bildzeit +-2 %. Kein Hub-Anteil. Regeln 1-7. Aufwand S-M.
