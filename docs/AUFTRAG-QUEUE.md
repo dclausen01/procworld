@@ -74,6 +74,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 43 | T545 | **Natur-Regeneration der Herzen langsamer (1 Herz in 40 s); Thymian im Sitzen 20 s** | Entscheid Dennis 23.12., klein |
 | 44 | T546 | **Karte: Bedienanleitung raus aus dem Titel, steht unter F1** (Titel nur Name + Tasten) | Wunsch Dennis 23.12., klein |
 | 45 | T547 | **Moorinsel mooriger: 6-16 Tuempel, eigene Farben, flach (<=70 m), mehr Wald** (deterministisch; nur neue Welten) | Wunsch Dennis 23.12., gross |
+| 46 | T548 | **Alle Inseltypen mit eigener Gelaendeform/Wasser/Wald** (Nord hoch/schroff+Seen, Tropen flach/dicht, Fels schroff, Mischwald sanft, Heimat/Vulkan unveraendert) | Wunsch Dennis 23.12., gross; nach T547 |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 

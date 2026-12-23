@@ -27825,3 +27825,36 @@ Berge und keine hohe Berge und mehr Waelder?"
   Tuempel im Bild sichtbar; bestehende Insel-/Klima-/Vegetationstests + `test.sh` gruen; Gegenprobe b3039: Moor
   sieht wie Mischwald (rot). `hauptwelt` unangetastet (Gelaendeeingriff nur neue Welten, `islands`-Version
   hochziehen wie bei frueheren Gelaendeeingriffen). Aufwand M–L.
+
+## T548 — Alle Inseltypen mit eigener Gelaendeform, Wasser und Wald (23.12.2026, Wunsch Dennis: „Mach das passend auch fuer die anderen Inseltypen!")
+
+Dennis (23.12.2026) nach T547 (Moor): „Mach das passend auch fuer die anderen Inseltypen!"
+
+- **Befund:** wie T547 — Inseltyp aendert heute nur Klima-Farbe, Baumarten und Gegner; Hoehe/Grate/Seen/Wald
+  sind fuer alle Typen gleich (nur Vulkan-Krater und Baum-Dichte Fels/Vulkan sind eigene Wege). Damit sehen sich
+  die Inseln aehnlich; jeder Typ soll eine erkennbare Handschrift bekommen — **deterministisch aus dem Seed**,
+  **nur in neuen Welten** (Version hochziehen wie bei frueheren Gelaendeeingriffen, `hauptwelt` bleibt).
+- **Soll je Typ** (Richtwerte; Zahlen in Klammern sind Abnahmegrenzen):
+  - **Heimat:** unveraendert (Referenz, alle Werte wie heute; Bild wie b3039).
+  - **Mischwald (bleibt die Basis fuer Vergleiche):** sanfte Huegel (hoechste Erhebung 140–170 m statt bis 240 m),
+    lichter Mischwald mit Lichtungen (Baumzahl = Referenz 1,0), Seen wie heute.
+  - **Nord:** hoch und schroff (260–300 m), steile Grate/Fjordtäler (schroffer als Mischwald), kuehle
+    Felsen; **mehr kleine Seen/Karentuempel** 4–10 je Segment im Flachland; Fichten/Tannen/Kiefern/Birke-Mix
+    wie heute (Baumzahl 0,8–1,0).
+  - **Tropen:** flach (max 40–80 m), sanfte Huegel, breite Straende (Sand wie heute), **viele Lagunen/Tuempel**
+    (6–16 je Segment im Flachland, begehbar) und **dichter Wald** (Baumzahl >= 1,25, Palmen/Mangroven/Bambus);
+    Farben satt gruen wie heute.
+  - **Fels:** hoch und sehr schroff (280–320 m), Klippen/steile Waende, wenig Vegetation (Baumzahl wie heute
+    0,4), hoechstens 0–3 kleine Wasserstellen, viel nackter Fels (Felsfarbe wie heute).
+  - **Moor:** wie T547 (max <= 70 m, 6–16 Tuempel, torfige Farben, Wald >= 1,5).
+  - **Vulkan:** Kegel mit Krater wie heute (nicht anfassen), keine Tuempel, Baumzahl 0,25.
+  - Farbe/Klima der Typen bleibt wie heute (ausser Moor nach T547; Tint/Helligkeit je Typ pruefbar verschieden).
+- **Abnahme:** `tools/moor_check.gd` zu `tools/island_look_check.gd` erweitern (oder neu), 20 Seeds, fuer jeden
+  Typ per `island_type`: hoechste Erhebung im Band, Tuempelzahl im Band/Flachland, Baumzahl-Verhaeltnis zur
+  Mischwald-Referenz (>= / <= wie oben), Determinismus (2 Laeufe gleich), keine Tuempel in Heimat/Mischwald/Fels
+  ausser den heutigen Seen, Vulkan-Krater/Rauchebene unveraendert; Bildproben (12 Uhr, klar, gleiche Kamera)
+  je Typ: deutlicher Unterschied zu Mischwald (Luma/Farbabstand, Wasserstellen/Wald im Bild); Heimat-Bild
+  pixelgleich zu b3039; bestehende Insel-/Klima-/Vegetationstests (`island_type_check`, `island_neighbors`,
+  `herbs_check`, `treasure`/`pois`-Tests falls Typbezug) + `test.sh` gruen; Bildzeit +-2 %. Gegenprobe b3039:
+  alle Typen sehen aus wie Mischwald (rot). Aufwand L (5 Typen; Mischwald/Nord/Fels zuerst, dann Tropen, Vulkan
+  nur pruefen).
