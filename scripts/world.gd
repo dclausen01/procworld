@@ -1610,6 +1610,9 @@ func _build_hud() -> void:
 	map_view.player = player
 	minimap = Minimap.new()   # T172: Minimap am HUD (um den Spieler, 180 m Radius)
 	layer.add_child(minimap)
+	var fps_meter := FpsMeter.new()   # T476: FPS und Bildzeit (F4)
+	fps_meter.covered = overlay_open
+	layer.add_child(fps_meter)
 	minimap.map = explore_map
 	minimap.field = terrain
 	minimap.segments = segments   # T185
@@ -2114,6 +2117,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_map()
 		elif event.physical_keycode == KEY_V and event.shift_pressed and not Modals.any_open() and not (ui != null and ui.panel_open):
 			toggle_minimap()   # T440: Shift+V blendet die Minikarte aus/ein (V allein bleibt die Bauliste)
+		elif event.keycode == KEY_F4 and not event.alt_pressed:
+			FpsMeter.toggle()   # T476: FPS-/Bildzeit-Anzeige
 		elif event.keycode == KEY_F12:
 			take_photo()
 
