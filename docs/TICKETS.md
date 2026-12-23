@@ -28023,3 +28023,37 @@ Dennis (23.12.2026): Torf-Idee 4 („Torf-Erde fuer's Feld") — „Stimmt, das 
   48), Ertrag mit `randi`-Seed: Bereich 4–6 und um +1 gegen ungeduengt (gleicher Seed); nach Ernte wieder
   ungeduengt; gedaengtes Feld speichern/laden + Hub-Neustart behaelt `fert`; doppeltes Duengen abgelehnt;
   Gegenprobe b3039: 48 h, 3–5 Korn (rot); `test.sh` gruen; Bildzeit +-2 %. Regeln 1-7. Aufwand S-M.
+
+## T556 — Hoehlen leichter finden (23.12.2026, Rueckmeldung Dennis: „ich habe noch keine einzige Hoehle gefunden")
+
+Dennis (23.12.2026): „ich habe noch keine einzige Hoehle gefunden. Es ist wirklich schwierig, die zu finden,
+scheint mir."
+
+- **Befund:** `scripts/caves.gd`: Felshoehen nur bei Fels ab **`MIN_H` 120 m** UND Felswand >= **45 Grad**
+  (`wall_k 0.9`), mit ebenem Vorplatz; `want = maxi(1, rock_km2 / 6)` — gibt es keinen passenden Fels, gibt es
+  **0 Hoehlen**. Die Heimat-Hoehle (T472) hat mildere Schwellen (60 m, 35 Grad, `HOME_MIN_D` 40 m), ist aber nur
+  EINE, ohne Kartensymbol/Hinweis. Andere Inseln haben in der 2,2-km-Welt oft gar keinen Fels > 120 m mit
+  45-Grad-Wand -> 0 Hoehlen. Auf der Karte erscheint ein Hoehlen-Symbol (`map_view.gd:646` `cave`) nur ueber
+  Bewohner-Tipps (`villagers.gd:316-348`, Kraeuterfrau/Punkt auf der Karte); der Eingang selbst ist eine schwarze
+  Tuer in der Felswand ohne Ankuendigung (nur „Dunkel da drin" beim Hineinsehen, T472).
+- **Soll:**
+  1. **Jede Insel hat mindestens eine echte, begehbare Hoehle** — Schwellen wie bei der T472-Heimat-Hoehle
+     (Fels ab 60 m, Wand ab 35°) fuer **alle** Inseltypen (nicht nur Heimat); wo keine Wand passt, notfalls ein
+     kleiner Felssturz/Spalt-Eingang als Ersatz (selbe Gang-Logik). Heimat: bisherige Hoehle (T472) bleibt
+     bitgleich + **eine zweite** hoehere Felshoehe (wie bisherige 120-m-Regel) dazu, sofern vorhanden. Hoehere
+     Inseln (Nord/Fels/Vulkan) duerfen weiter 2–3 haben (`want` wie heute, aber mind. 1 garantiert).
+  2. **Eingang auffindbar:** Der Hoehleneingang ist als solcher zu erkennen — markanter Steinbogen/Holzrahmen
+     mit dunklem Loch (aus >= 30 m sichtbar, nicht nur eine schwarze Flaeche im Fels), und beim ersten
+     Sichtkontakt (<= 40 m) eine Ankuendigung („Ein Hoehleneingang im Fels" o. ae.) mit POI-Symbol **auf Karte
+     und Minikarte** (auch ohne Bewohnertipp, sobald entdeckt — wie andere entdeckte Orte).
+  3. **Hinweisweg:** Mindestens der Bewohner der Insel (Kraeuterfrau/Tipp-System `villagers.tips`) hat immer
+     einen Hoehlen-Tipp, wenn die Insel eine Hoehle hat; im Spickzettel F1 (Hoehle) steht ein Satz, wo man
+     sucht („Felswaende ab ~60 m Hoehe, schwarzer Eingang mit Steinbogen").
+- **Abnahme:** `cave_check`/`cave_home_check`/`tunnel`-Tests erweitert: 20 Seeds, Welt „archipel": jede Insel
+  (`island_type`) hat >= 1 Hoehle mit erreichbarem Eingang (Spieler kann hineinlaufen, Gang begehbar, Erzadern),
+  Heimat mindestens T472 + ggf. zweite; Determinismus (2 Laeufe gleich); Eingang-Bildprobe aus 30 m: Bogen/Rahmen
+  >= 300 Pixel anders als reine Felswand (Gegenprobe b3039: schmale schwarze Tuer, 0 Bogen); Ankuendigung +
+  Karten-/Minikarten-Symbol erscheint beim Annaehern (Test mit echter Bewegung), nicht vorher; Bewohner-Tipp
+  vorhanden; `test.sh` gruen; Bildzeit +-2 %. Kein Hub-Anteil (Hoehlen sind lokal abgeleitet; Koop zeigt sie
+  durch die vorhandene Segment-Logik). Regel „2X-Verfuegbarkeit fuer Aufgaben" (T550) gilt fuer Erzadern weiter.
+  Regeln 1-7. Aufwand M.
