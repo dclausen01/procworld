@@ -27,6 +27,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 ## Offen (in dieser Reihenfolge)
 
 
+
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
 | 1 | T508 | **Koop: Feld/Muehle/Ofen/Bienenkorb behalten Inhalt; Bettschlaf-Reife; Erzader `_pending`** | Review R5/R16/R36 |
@@ -67,9 +68,9 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 36 | T534 | **Grafik G8: Felswaende ohne Schlieren** | Grafik G8, nach T532 |
 | 37 | T535 | **Grafik G9: leichtes Bodenrelief im Nahbereich** | Grafik G9, nach T532 |
 | 38 | T536 | **Grafik G10: Preset 'Sparsam' aufwerten (Kantenglaettung, Schattenflecken)** | Grafik G10 |
-| 39 | T557 | **Einfrieren beim Inselwechsel (Bild steht waehrend Vorbau)** - Ursache finden, Block in Scheiben/Thread, Frames muessen weiterlaufen | Fund T547, vor T548 |
-| 40 | T548 | **Alle Inseltypen mit eigener Gelaendeform/Wasser/Wald** (Nord hoch/schroff+Seen, Tropen flach/dicht, Fels schroff, Mischwald sanft, Heimat/Vulkan unveraendert) | Wunsch Dennis 23.12., gross; nach T547 |
-| 41 | T558 | **Bildzeit Moorwald: +16 % llvmpipe** - erst auf dem Mac messen, dann LOD/Schatten aus Fernbaeume (Dichte >= 1,5x bleibt) | Folge T547, klein |
+| 39 | T548 | **Alle Inseltypen mit eigener Gelaendeform/Wasser/Wald** (Nord hoch/schroff+Seen, Tropen flach/dicht, Fels schroff, Mischwald sanft, Heimat/Vulkan unveraendert) | Wunsch Dennis 23.12., gross; nach T547 |
+| 40 | T558 | **Bildzeit Moorwald: +16 % llvmpipe** - erst auf dem Mac messen, dann LOD/Schatten aus Fernbaeume (Dichte >= 1,5x bleibt) | Folge T547, klein |
+| 41 | T559 | **Geisterkueste nach dem Entladen (6193 Pixel alter Nachbar bleibt)** - crossing_check Zeile gruen machen | Fund T557-Abnahme, klein |
 | 42 | T549 | **Gegner ueberall verdoppeln (Drache unveraendert)** (IslandEnemies.COUNTS x2; Zusaetze/Crowd/Cap bleiben; auch alte Welten) | Wunsch Dennis 23.12., klein |
 | 43 | T550 | **Regel 2X: jede Aufgabe braucht doppelt so viel Verfuegbares (Gegner/Dinge) wie verlangt** + Pruefstand aufgaben_reserve_check | Entscheid Dennis 23.12., klein |
 | 44 | T551 | **Schmelzofen: 1 Torf = 10 Holz, 1 Glutstein = 20 Holz** (PEAT_HEAT 10, EMBER_HEAT 20; Tests/Texte) | Wunsch Dennis 23.12., klein |
@@ -118,3 +119,4 @@ T546 Kartentitel kurz (nur Name + Tasten; Bedienung steht unter F1) (24.12.)
 T545 Herzen wachsen halb so schnell nach (1 Herz in 40 s; Thymian im Sitzen 20 s) (24.12.)
 T544 Hinweis-/Meldungstexte gekuerzt, zweizeilig ohne Abschneiden (Thymian 'Herzen erholen sich im Sitzen ...'; 24.12.)
 T547 Moorinsel mooriger (flach 58 m, 6-16 Tuempel, Bäume 2,17x, Boden 34 % dunkler; Bildzeit +16 % offen -> T558) (24.12.)
+T557 Kein Einfrieren beim Inselwechsel (Vorbau-Lock behoben; 1,68x statt 2,25x; crossing_freeze_check OK; 24./25.12.)

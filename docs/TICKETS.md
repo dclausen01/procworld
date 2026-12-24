@@ -28109,3 +28109,16 @@ abgenommen (das dichtere Waldziel ist gewollt); die Bildzeit soll wieder in den 
   gruen; Gegenprobe b3045/T547: +16 % (rot), falls Optimierung. Aufwand S-M.
 
 **Abgenommen 24.12.2026 (T547):** `1e887c4` (Merge `1d6a61d`): Moor flach (58 statt 184 m), 6-16 Tuempel je Segment (42-172 m2, <=1 m tief, durchwatbar, 0,2-1,0 m), Baeume 2,17x (1,82-2,70), Boden 34 % dunkler (Luma 0,66, Farbabstand 0,315), eigene Moorwasserfarbe, Farben auch in alten Welten; Gelaende/Tuempel/Wald nur neue Welten (gen 'shapes'). `moor_check` MOOR OK (20 Inseln, Bild, Watprobe 241 Schritte nass / tiefste Stelle 0,99 m, Determinismus, alte Welt unveraendert; Gegenprobe b3045 rot), `test.sh` TESTS OK; rot wie auf b3045: `river`, `lakes_big_world`, `island_resource`. **Offen:** Bildzeit llvmpipe +16 % (1293 statt 1114 ms; dichter Wald) -> T558 (erst Mac-Messung); Ladezeit Moorwechsel 58-60 statt 51-54 s. Fund dabei: Einfrieren beim Inselwechsel -> T557. Release b3046 / 0.1.126.
+
+**Abgenommen 25.12.2026 (T557):** `745a6e3` (Merge `2ed55b1`): Ursache war ein Lock zwischen Main-Thread und Vorbau (Thread-Pool-Slot); BgJobs (eigene Threads fuer lange Auftraege), Rechengruppen nur halbe Poolgroesse, Materialien ueber den Wechsel halten, Ruinen-/Kleinkram-/Pfadnetze im Vorbau, Gruppen je Bild. `crossing_freeze_check` CROSSING-FREEZE OK (1,68x: 684 ms bei Median 407 ms, kein Bild > 1 s, 72 Bilder durch; die Laeufe unter Claudes T548-Last 2,04x/2,18x waren Rauschen, allein gruen), `segment_buildings_check` OK, `segment_build_roundtrip_check` OK, `test.sh` TESTS OK. Offen und auch auf b3046 rot: `crossing_check` 'Keine Geisterkueste nach dem Entladen' (6193 Pixel) -> T559; `segment_hub_check` (Hub-Neustart). Release b3047 / 0.1.127.
+
+## T559 — Geisterkueste nach dem Entladen: alter Nachbar bleibt sichtbar (24./25.12.2026, Fund bei T557)
+
+Bei der T557-Abnahme rot und schon auf b3046: `tools/crossing_check.sh` „Keine Geisterkueste nach dem Entladen
+(0 Pixel)" FAIL 6193 Pixel — nach dem Entladen des Nachbarsegments bleiben ~6200 Pixel des alten Nachbarn im Bild.
+
+- **Soll:** Ursache finden und beheben: beim Entladen des Nachbarsegments (Silhouette/angehaengte Kueste) darf
+  kein Pixel der alten Insel stehen bleiben (`crossing_check` Zeile gruen). Keine Nebenwirkung auf T557 (kein
+  Standbild, `crossing_freeze_check` bleibt gruen) oder auf die Kuesten-Uebergabe (T174: Silhouette -> echte Kueste).
+- **Abnahme:** `crossing_check` CROSSING-CHECK OK (Geisterkueste 0 Pixel; vorher 6193), `crossing_freeze_check`
+  OK, `segment_*`-Tests + `test.sh` gruen. Gegenprobe b3047: 6193 Pixel (rot). Aufwand S-M.
