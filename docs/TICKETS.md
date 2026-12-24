@@ -28071,3 +28071,39 @@ scheint mir."
 **Abgenommen 24.12.2026 (T545):** `3237725` (Merge `8325eb8`): `REGEN_EVERY_S` 5 -> 10 s je Viertel (1 Herz in 40 s; ab Treffer 55 s = 15 Ruhe + 40), mit Thymian im Sitzen 35 s (15 + 20), bei Kaelte nie; Eintopf-Heilung unveraendert; F1 'alle 10 s ein Viertel'. `hearts_check` HEARTS-CHECK OK (Gegenprobe b3041 rot), `herbs_check` HERBS OK, `test.sh` TESTS OK. Release b3044 / 0.1.124.
 
 **Abgenommen 24.12.2026 (T544):** `f92da05` (Merge `1686e48`): Texte gekuerzt (Thymian 'Herzen erholen sich im Sitzen doppelt so schnell - 10 min', Backofen 'Backofen kalt - Feuer in 3 m noetig', 'Fehlt: ...' zweizeilig mit 'Quelle:'); Meldung/Hinweis brechen um, Aufgabenliste rueckt nach; Tab-Fenster: Grund in voller Breite unter der Rezeptzeile (2 Zeilen), 640x480 Honig-Meldung 192 px (vorher aus dem Bild), 300 Zeichen = 8 Zeilen; Bildzeit -0,2 %. `hint_chain_check` HINT-CHAIN OK (Gegenprobe b3041 rot), `season_span` OK, `bread_chain` BREAD-CHAIN OK, `water_kind` WATER-KIND OK, `water_hint` WATER-HINT OK, `pot_visual` POT-VISUAL OK, `herbs` HERBS OK, `water_material` OK, `tab_width` TAB-WIDTH OK, `map_start` MAP-START OK, `stew_cooking` STEW-COOKING OK, `test.sh` TESTS OK. Altlasten unveraendert: center_hint_check (Pony fuettern), stone_plans_check (4 Punkte). Release b3045 / 0.1.125.
+
+## T557 — Einfrieren beim Inselwechsel: das Bild bleibt stehen, waehrend die Nachbarinsel vorgebaut wird (24.12.2026, Fund bei T547)
+
+Fund von Claude bei T547: „Das Bild kann ganz stehen bleiben, waehrend die Nachbarinsel im Hintergrund vorgebaut
+wird. Das passiert auch in b3045. Gesehen habe ich es nur auf diesem Server nach einem erzwungenen Wechsel,
+denselben Vorbau gibt es aber im normalen Spiel. Die genaue Ursache ist offen." Dennis (24.12.): eigenes Ticket
+vor T548.
+
+- **Soll:** Ursache finden und beheben — waehrend der Vorbau der Nachbarinsel laeuft (Thread, `segments.gd`
+  `_start_prebuild`/`_pre_ready`/`_attach`, `segment_prebuild_job`, `segment_lake_material`, `attach`), darf der
+  Haupt-Thread nicht so lange blockieren, dass das Bild steht. Messen, was den Halt erzeugt (Thread-Warten, Anhaengen
+  der Kacheln/Seen, `TerrainChunks`-Upload, Ruinensuche, Mesh-Erzeugung im Hauptthread, GC …) und den Block auf
+  Einzelbild-Groesse bringen (Arbeit in Scheiben mit Budget wie `BUILD_MS` 8 ms, Thread auslagern, Vorbau frueher
+  starten). Waehrend des Wechsels soll das Bild weiterlaufen (Frames kommen weiter, Steuerung reagiert), auch
+  wenn die Kueste noch aufgebaut wird (Silhouette bleibt, wie T174).
+- **Abnahme:** Messung mit echtem Wechsel (Boot, nicht `force_switch`): groesste Bildzeit (laengstes Einzelbild)
+  waehrend der Ueberfahrt/des Anhaftens <= 2x der normalen Bildzeit der Szene (heute: Standbild, Zahl nennen);
+  kein Frame > 1 s auf llvmpipe; danach Kueste vollstaendig da, Segmentwechsel-Funktion wie bisher (Test
+  `segment_build_roundtrip`, `segment_*`-Tests gruen, `test.sh` gruen); Gegenprobe b3045: Standbild (rot).
+  Kein Hub-Anteil. Regeln 1-7. Aufwand M-L.
+
+## T558 — Bildzeit Moorwald: Moorinsel +16 % auf llvmpipe (Folge aus T547; erst auf dem Mac messen!)
+
+Fund bei T547: Die Moorinsel braucht auf dem Server (llvmpipe) **1293 statt 1114 ms** (+16 %), ohne Pflanzen
+903 statt 954 ms — der dichtere Wald (Baumzahl 2,17x) ist die Ursache. T547 wurde mit dieser offenen Abweichung
+abgenommen (das dichtere Waldziel ist gewollt); die Bildzeit soll wieder in den Rahmen.
+
+- **Soll:** (1) **Messung auf Dennis' Mac (Apple M4, Godot 4.7.2)**: Moor- vs. Mischwaldblick, Bildzeit und
+  FPS mit demselben Stand; erst danach entscheiden, wie viel Optimierung noetig ist (llvmpipe ueberzeichnet
+  Pflanzenlast). (2) Wenn noetig: Moor-Wald guenstiger machen — Fern-LOD fuer Moor-Baeume (weniger Dreiecke
+  ausserhalb ~40 m), Dichte mit Abstand staffeln, Schatten aus fuer Fernbaeume, MultiMesh wie bei den anderen
+  Baeumen pruefen; Ziel Bildzeit Moor <= +2 % gegen Mischwald auf dem Messgeraet, ohne die Walddichte sichtbar
+  zu senken (Baumzahl >= 1,5x bleibt, `moor_check` gruen).
+- **Abnahme:** Mac-Messwerte (Moor/Mischwald, vorher/nachher) im Ticket nennen; auf llvmpipe hoechstens +5 %
+  (Rest ist Rauschuntergrenze) und auf dem Mac nicht schlechter als Mischwald +2 %; `moor_check`, `test.sh`
+  gruen; Gegenprobe b3045/T547: +16 % (rot), falls Optimierung. Aufwand S-M.
