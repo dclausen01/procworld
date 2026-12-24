@@ -28057,3 +28057,5 @@ scheint mir."
   vorhanden; `test.sh` gruen; Bildzeit +-2 %. Kein Hub-Anteil (Hoehlen sind lokal abgeleitet; Koop zeigt sie
   durch die vorhandene Segment-Logik). Regel „2X-Verfuegbarkeit fuer Aufgaben" (T550) gilt fuer Erzadern weiter.
   Regeln 1-7. Aufwand M.
+
+**Abgenommen 24.12.2026 (T541):** `b48b07c` (Merge `70ac6ad`): jeder Eintopf (normal + Kraeuter) ins Gepaeck, Topf voll lehnt nicht mehr ab (4. Eintopf sofort; Topf danach 0 statt 3), alter Topfinhalt abholbar; Balken/Topf-Hinweis/Kraeuterzeilen nennen das Gericht. `pot_check` POT-CHECK OK, `pot_visual_check` POT-VISUAL OK, `herbs_check` HERBS OK, `stew_cooking_check` STEW-COOKING OK, `cooking_time_check` COOKING-TIME OK (Bildzeit 1,021), `food_buff_check` FOOD-BUFF OK, `test.sh` TESTS OK; Gegenprobe b3036 rot. Release b3040 / 0.1.120.
