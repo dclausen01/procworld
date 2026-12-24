@@ -90,7 +90,7 @@ func setup(field: HeightField, r: Ruins) -> void:
 	for s in ruins.all_sites():
 		var mi := MeshInstance3D.new()
 		mi.name = str(s["id"])
-		mi.mesh = Ruins.build_mesh(s)
+		mi.mesh = _ready_meshes[str(mi.name)] if _ready_meshes.has(str(mi.name)) else Ruins.build_mesh(s)
 		mi.material_override = stone
 		mi.position = s["pos"]
 		add_child(mi)
@@ -121,6 +121,31 @@ func setup(field: HeightField, r: Ruins) -> void:
 		add_child(rm)
 		_relic_nodes[s["id"]] = rm
 
+## T557: die Netze des Nachbarsegments schon im Vorbau rechnen (Knotenname -> Netz, ohne Material und ohne Szenenbaum); im Wechselbild kosteten sie 117 ms.
+var _ready_meshes := {}
+static func prebuild_meshes(t: HeightField, r: Ruins) -> Dictionary:
+	var out := {}
+	for s in r.all_sites():
+		out[str(s["id"])] = Ruins.build_mesh(s)
+	var tr := {}
+	for s: Dictionary in r.trinkets:
+		var k := _tile_of(s["pos"].x, s["pos"].z)
+		if not tr.has(k):
+			tr[k] = []
+		(tr[k] as Array).append(s)
+	for k: Vector2i in tr:
+		out["Kleinkram_%d_%d" % [k.x, k.y]] = Trinkets.build_mesh(tr[k], t, _tile_origin(k))
+	var pt := _path_tiles(r)
+	for k: Vector2i in pt:
+		out["Pfad_%d_%d" % [k.x, k.y]] = Paths.build_mesh(pt[k], t, _tile_origin(k))
+	return out
+
+static func _tile_of(x: float, z: float) -> Vector2i:
+	return Vector2i(floori(x / Trinkets.CELL), floori(z / Trinkets.CELL))
+
+static func _tile_origin(k: Vector2i) -> Vector3:
+	return Vector3((float(k.x) + 0.5) * Trinkets.CELL, 0.0, (float(k.y) + 0.5) * Trinkets.CELL)
+
 ## T426: Kleinkram (Welten mit gen.world2): je 200-m-Kachel ein Netz, nur in der Naehe gezeichnet; Stuecke mit Fund stehen im Register (Art place, sparse).
 const TRINKET_RANGE := 420.0
 var _trinket_goods: Array[Dictionary] = []   ## Stuecke mit Fund (Teilmenge von ruins.trinkets)
@@ -144,7 +169,7 @@ func _build_trinkets() -> void:
 		mi.name = "Kleinkram_%d_%d" % [k.x, k.y]
 		var origin := Vector3((float(k.x) + 0.5) * Trinkets.CELL, 0.0, (float(k.y) + 0.5) * Trinkets.CELL)   # die Sichtweite misst vom Ursprung des Knotens
 		mi.position = origin
-		mi.mesh = Trinkets.build_mesh(tiles[k], terrain, origin)
+		mi.mesh = _ready_meshes[str(mi.name)] if _ready_meshes.has(str(mi.name)) else Trinkets.build_mesh(tiles[k], terrain, origin)
 		mi.material_override = ruin_material
 		mi.visibility_range_end = TRINKET_RANGE
 		mi.visibility_range_end_margin = 40.0
@@ -154,11 +179,9 @@ func _build_trinkets() -> void:
 ## T426 Etappe 3: Pfade als Baender auf dem Boden, je 200-m-Kachel ein Netz, nur in der Naehe gezeichnet. Kein Koerper (man laeuft auf dem Gelaende).
 const PATH_RANGE := 320.0
 
-func _build_paths() -> void:
-	if ruins == null or ruins.paths.is_empty():
-		return
+static func _path_tiles(r: Ruins) -> Dictionary:
 	var tiles := {}   # Vector2i -> Array[PackedVector2Array]
-	for path: Dictionary in ruins.paths:
+	for path: Dictionary in r.paths:
 		var pts: PackedVector2Array = path["points"]
 		var chunk := PackedVector2Array([pts[0]])
 		var k := Vector2i(floori(pts[0].x / Trinkets.CELL), floori(pts[0].y / Trinkets.CELL))
@@ -171,6 +194,12 @@ func _build_paths() -> void:
 				(tiles[k] as Array).append(chunk)
 				chunk = PackedVector2Array([pts[i]])
 				k = kn
+	return tiles
+
+func _build_paths() -> void:
+	if ruins == null or ruins.paths.is_empty():
+		return
+	var tiles := _path_tiles(ruins)
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX   # billig: das Band liegt flach auf dem Boden und fuellt aus der Naehe viel Bild
@@ -181,7 +210,7 @@ func _build_paths() -> void:
 		mi.name = "Pfad_%d_%d" % [k.x, k.y]
 		var origin := Vector3((float(k.x) + 0.5) * Trinkets.CELL, 0.0, (float(k.y) + 0.5) * Trinkets.CELL)
 		mi.position = origin
-		mi.mesh = Paths.build_mesh(tiles[k], terrain, origin)
+		mi.mesh = _ready_meshes[str(mi.name)] if _ready_meshes.has(str(mi.name)) else Paths.build_mesh(tiles[k], terrain, origin)
 		mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = PATH_RANGE
@@ -381,9 +410,11 @@ func clear_world() -> void:
 	ruins = null
 
 ## T174: Ruinen des neuen Segments aufbauen; schon genommene Fundstuecke (Schluessel mit Segmentkennung) bleiben weg.
-func load_world(field: HeightField, r: Ruins, seg: String, discovered: Array, gliders: Array) -> void:
+func load_world(field: HeightField, r: Ruins, seg: String, discovered: Array, gliders: Array, meshes := {}) -> void:   # meshes: prebuild_meshes (T557)
 	segment = seg
+	_ready_meshes = meshes
 	setup(field, r)
+	_ready_meshes = {}
 	for id in discovered:
 		if not _site(StringName(id)).is_empty():
 			discovered_ids[StringName(id)] = true

@@ -57,11 +57,11 @@ func build_tiled(field: HeightField) -> void:
 func build_async(field: HeightField) -> void:
 	terrain = field
 	_make_material()
-	_task = WorkerThreadPool.add_task(_scatter, false, "Flowers")
+	_task = BgJobs.add(_scatter)
 
 func _process(_delta: float) -> void:
-	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
-		WorkerThreadPool.wait_for_task_completion(_task)
+	if _task >= 0 and BgJobs.is_done(_task):
+		BgJobs.wait(_task)
 		_task = -1
 		_make_multimesh()
 		if not blocked.is_empty():
@@ -69,7 +69,7 @@ func _process(_delta: float) -> void:
 
 func _exit_tree() -> void:
 	if _task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_task)
+		BgJobs.finish(_task)
 		_task = -1
 
 ## T200: Schnee-Angaben des Gelaendes am Fusspunkt fuer den Blumen-Shader: floor = Wasserabstand-Faktor (wie terrain.gdshader smoothstep(0,15..0,6) der

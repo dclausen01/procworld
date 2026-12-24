@@ -91,7 +91,7 @@ static func make(field: HeightField, avoid: Array) -> WindowLakes:
 		done.resize(pick.size())
 		var task := func(k: int) -> void:
 			done[k] = out._flood(field, pick[k])
-		var gid := WorkerThreadPool.add_group_task(task, pick.size(), -1, true, "Seen")
+		var gid := WorkerThreadPool.add_group_task(task, pick.size(), BgJobs.group_threads(), true, "Seen")
 		WorkerThreadPool.wait_for_group_task_completion(gid)
 		for w: Dictionary in done:   # in Reihenfolge der Auswahl: deterministisch
 			if out.lakes.size() < MAX_LAKES:

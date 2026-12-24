@@ -1473,15 +1473,15 @@ func update_tiles(center: Vector3, sync := false, sync_radius := INF) -> void:
 		if sync and tile_distance(key, center) <= sync_radius:
 			load_tile(key)
 		elif _pending.size() < max_pending:
-			_pending[key] = WorkerThreadPool.add_task(func() -> void: _pending_data[key] = generate_tile(key), false, "VegTile")
+			_pending[key] = BgJobs.add(func() -> void: _pending_data[key] = generate_tile(key))
 	for key: Vector2i in _by_key.keys():
 		if tile_distance(key, center) > unload_radius:
 			unload_tile(key)
 
 func _poll_tile_tasks() -> void:
 	for key: Vector2i in _pending.keys():
-		if WorkerThreadPool.is_task_completed(_pending[key]):
-			WorkerThreadPool.wait_for_task_completion(_pending[key])
+		if BgJobs.is_done(_pending[key]):
+			BgJobs.wait(_pending[key])
 			_pending.erase(key)
 			var data: Dictionary = _pending_data.get(key, {})
 			_pending_data.erase(key)
@@ -1491,7 +1491,7 @@ func _poll_tile_tasks() -> void:
 
 func _exit_tree() -> void:
 	for key: Vector2i in _pending.keys():
-		WorkerThreadPool.wait_for_task_completion(_pending[key])
+		BgJobs.finish(_pending[key])
 	_pending.clear()
 
 func _tile_set_active(kind: StringName, handle: int, active: bool) -> void:
