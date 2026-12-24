@@ -743,13 +743,32 @@ func segment_stash() -> Dictionary:
 	return {"pieces": cap["builder"]["pieces"], "regrow": gathering.regrow_state(), "map": cap["map"], "boats": bl,
 		"discovered": cap["poi"]["discovered"], "gliders": cap["poi"].get("gliders", [])}
 
+## T557: Nach einem Wechsel zeichnete ein einziges Bild alles Neue der Insel zum ersten Mal (Puffer, Shader: gut 1 s auf llvmpipe). Das Gelaende mit den Seen
+## haengt schon vorher als echte Kueste in der Welt und bleibt sichtbar; die uebrigen Gruppen kommen einzeln, je Bild eine (bei 60 Bildern/s in 0,2 s).
+var _stage: Array[Node3D] = []
+func segment_stage_in() -> void:
+	_stage.clear()
+	for n in [pois, creatures, vegetation, flowers, wildlife, livestock, villagers, ponies, herbs, isle_goods, wildgrain, summit, caves, smoke]:
+		if n is Node3D and is_instance_valid(n) and (n as Node3D).visible:
+			(n as Node3D).visible = false
+			_stage.append(n)
+
+func _stage_step() -> void:
+	while not _stage.is_empty():
+		var n = _stage.pop_front()
+		if is_instance_valid(n):
+			n.visible = true
+			return
+
 ## Altes Segment abbauen. Erst die Module (ihr Fussabdruck-Signal braucht noch Vegetation und Gelaende), dann alle Segmentknoten sofort freigeben.
 func segment_unload() -> void:
+	while not _stage.is_empty():
+		_stage_step()
 	seg_prof = {}
 	_lap_t = Time.get_ticks_usec()
 	_seg_keep_mats = []   # vor dem Abraeumen einsammeln (Ruinen, Boote, Beute, Module werden gleich frei)
-	for n: Node in [creatures, wildlife, ponies, vegetation, flowers, lakes_node, terrain, pois, summit, windstone, builder, boats, loot]:
-		if n != null and is_instance_valid(n):
+	for n in get_children():   # T557: alles in der Welt - in der festen Liste fehlten die Gruppen seit T320 (Nutztiere, Kraeuter, Getreide, Hoehlen ...): 18 Shader neu uebersetzt
+		if n is Node3D:
 			_collect_materials(n, _seg_keep_mats)
 	if pois.ruin_material != null and not _seg_keep_mats.has(pois.ruin_material):
 		_seg_keep_mats.append(pois.ruin_material)
@@ -831,7 +850,10 @@ func segment_prebuild_job(cfg: WorldConfig, seg_key := "0_0") -> Dictionary:
 	cr.generate_extra(cfg.world_seed, spawn)
 	cr.assign_variants(cfg.world_seed, spawn)
 	cr.use_extras(not gegner_alt.has(seg_key))
-	return {"cfg": cfg, "terrain": f, "lakes": lakes, "ruins": ru, "veg": veg, "flowers": fl, "creatures": cr,
+	# T557: Kopflos baut der Wechsel diese Netze selbst: Godots Renderer-Attrappe verwaltet Netze ohne Sperre (RID_Owner<DummyMesh>), zwei Threads
+	# zugleich beschaedigen ihre Liste (Absturz beim Beenden). Der echte Renderer ist dafuer gebaut.
+	var meshes := {} if DisplayServer.get_name() == "headless" else Pois.prebuild_meshes(f, ru)
+	return {"poi_meshes": meshes, "cfg": cfg, "terrain": f, "lakes": lakes, "ruins": ru, "veg": veg, "flowers": fl, "creatures": cr,
 		"summit": SummitSecret.pick_pair(f, spawn), "ms": (Time.get_ticks_usec() - t0) / 1000.0}
 
 ## Verworfenen Vorbau freigeben (nicht im Baum oder schon ausgehaengt).
@@ -924,7 +946,7 @@ func segment_load(seed_v: int, shift: Vector2, parts := {}) -> void:
 		terrain.chunks.update_lazy(player.position, 9)   # vorgebaut: die Kacheln laden schon mit Budget (echte Kueste), kein Nachholen in diesem Bild
 	vegetation.update_tiles(player.position, true, SPAWN_SYNC_R)
 	_lap("kacheln_sofort")
-	pois.load_world(terrain, ruins, segments.cur_key(), [], [])
+	pois.load_world(terrain, ruins, segments.cur_key(), [], [], parts.get("poi_meshes", {}))
 	_lap("ruinen_meshes")
 	# Tiere
 	if parts.has("creatures"):
@@ -1150,15 +1172,15 @@ func _start_remote_finds() -> void:
 		cfg.world_seed = Segments.segment_seed(config.world_seed, ij.x, ij.y)
 		jobs.append([cfg, k])
 	var me := self
-	remote_finds_task = WorkerThreadPool.add_task(func() -> void:
+	remote_finds_task = BgJobs.add(func() -> void:
 		var out := []
 		for j in jobs:
 			out.append_array(Ruins.fund_sites_in(j[0], j[1]))
-		me.call_deferred("_set_remote_finds", out), false, "Fundstellen je Segment")
+		me.call_deferred("_set_remote_finds", out))
 
 func _exit_tree() -> void:
 	if remote_finds_task >= 0:   # T198: Hintergrund-Thread nicht ueber die Welt hinaus laufen lassen
-		WorkerThreadPool.wait_for_task_completion(remote_finds_task)
+		BgJobs.finish(remote_finds_task)
 		remote_finds_task = -1
 
 func _set_remote_finds(list: Array) -> void:
@@ -1817,6 +1839,7 @@ func _process(delta: float) -> void:
 				and player.position.y <= terrain.height_at(player.position.x, player.position.z) + 0.6:
 			segments.visited[segments.cur_key()] = true   # T229: auf dem Land dieses Archipels gestanden - Ziel fuer den Boot-Autopiloten
 		var tp := Time.get_ticks_usec()
+		_stage_step()   # T557
 		var sw := segments.poll(Vector2(player.position.x, player.position.z))   # T174: Silhouetten, Vorbau, echte Kueste; jenseits der Mitte + 400 m wechseln
 		seg_poll_ms = (Time.get_ticks_usec() - tp) / 1000.0
 		if sw:

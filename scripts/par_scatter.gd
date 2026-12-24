@@ -56,7 +56,7 @@ static func run(rng: RandomNumberGenerator, rows: int, cols: int, steps_per_cell
 			r.state = starts[b]
 			body.call(r, bounds[b], bounds[b + 1], outs[b])
 			ends[b] = r.state
-		var gid := WorkerThreadPool.add_group_task(task, BANDS, -1, true, "ParScatter")
+		var gid := WorkerThreadPool.add_group_task(task, BANDS, BgJobs.group_threads(), true, "ParScatter")
 		WorkerThreadPool.wait_for_group_task_completion(gid)
 		var ok := true
 		for b in BANDS:

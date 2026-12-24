@@ -213,13 +213,13 @@ func _update_silhouettes(p: Vector2) -> void:
 				var cfg: WorldConfig = world.config.duplicate()
 				cfg.world_seed = segment_seed(base_seed, ij.x, ij.y)
 				var e := {"arr": [], "node": null}
-				e["task"] = WorkerThreadPool.add_task(func() -> void: e["arr"] = Silhouette.arrays(cfg), false, "Silhouette")
+				e["task"] = BgJobs.add(func() -> void: e["arr"] = Silhouette.arrays(cfg))
 				sil[key] = e
 			var s: Dictionary = sil[key]
 			if s["node"] == null:
-				if not WorkerThreadPool.is_task_completed(int(s["task"])):
+				if not BgJobs.is_done(int(s["task"])):
 					continue
-				WorkerThreadPool.wait_for_task_completion(int(s["task"]))
+				BgJobs.wait(int(s["task"]))
 				s["tris"] = Silhouette.triangles(s["arr"])
 				var n := Silhouette.make_node(s["arr"])
 				n.name = "Silhouette_" + key
@@ -249,18 +249,18 @@ func _update_silhouettes(p: Vector2) -> void:
 func _exit_tree() -> void:
 	for k in outlines:
 		if outlines[k].has("task"):
-			WorkerThreadPool.wait_for_task_completion(int(outlines[k]["task"]))
+			BgJobs.finish(int(outlines[k]["task"]))
 			outlines[k].erase("task")
 	for k in sil:
 		if sil[k]["node"] == null:
-			WorkerThreadPool.wait_for_task_completion(int(sil[k]["task"]))
+			BgJobs.finish(int(sil[k]["task"]))
 	var all := _trash.duplicate()
 	if not pre.is_empty():
 		all.append(pre)
 	for e in all:
 		if not e.has("done"):
-			WorkerThreadPool.wait_for_task_completion(int(e["task"]))
-		if not e.get("attached", false) and world != null:
+			BgJobs.finish(int(e["task"]))
+		if not e.get("attached", false) and world != null and e.has("parts"):   # T557: gestrichener Vorbau hat keine Teile
 			world.segment_parts_free(e["parts"])
 	_trash.clear()
 	pre = {}
@@ -281,13 +281,13 @@ func outline_mask(ij: Vector2i) -> PackedByteArray:
 		var cfg: WorldConfig = world.config.duplicate()
 		cfg.world_seed = segment_seed(base_seed, ij.x, ij.y)
 		var e := {"mask": PackedByteArray()}
-		e["task"] = WorkerThreadPool.add_task(func() -> void: e["mask"] = Silhouette.land_mask(cfg), false, "Umriss")
+		e["task"] = BgJobs.add(func() -> void: e["mask"] = Silhouette.land_mask(cfg))
 		outlines[key] = e
 	var o: Dictionary = outlines[key]
 	if o.has("task"):
-		if not WorkerThreadPool.is_task_completed(int(o["task"])):
+		if not BgJobs.is_done(int(o["task"])):
 			return PackedByteArray()
-		WorkerThreadPool.wait_for_task_completion(int(o["task"]))
+		BgJobs.wait(int(o["task"]))
 		o.erase("task")
 	return o["mask"]
 
@@ -314,8 +314,8 @@ func visible_silhouettes() -> Dictionary:
 
 func _update_prebuild(p: Vector2) -> void:
 	for t in _trash.duplicate():
-		if WorkerThreadPool.is_task_completed(int(t["task"])):
-			WorkerThreadPool.wait_for_task_completion(int(t["task"]))
+		if BgJobs.is_done(int(t["task"])):
+			BgJobs.wait(int(t["task"]))
 			world.segment_parts_free(t["parts"])
 			_trash.erase(t)
 	# naechster Nachbar in Reichweite
@@ -353,16 +353,16 @@ func _start_prebuild(ij: Vector2i) -> void:
 	var e := {"ij": ij, "parts": {}, "attached": false, "t0": Time.get_ticks_msec()}
 	var w := world
 	var k := key_of(ij)
-	e["task"] = WorkerThreadPool.add_task(func() -> void: e["parts"] = w.segment_prebuild_job(cfg, k), false, "Segment-Vorbau")
+	e["task"] = BgJobs.add(func() -> void: e["parts"] = w.segment_prebuild_job(cfg, k))
 	pre = e
 
 func _pre_ready() -> bool:
 	if pre.is_empty():
 		return false
 	if not pre.has("done"):
-		if not WorkerThreadPool.is_task_completed(int(pre["task"])):
+		if not BgJobs.is_done(int(pre["task"])):
 			return false
-		WorkerThreadPool.wait_for_task_completion(int(pre["task"]))
+		BgJobs.wait(int(pre["task"]))
 		pre["done"] = true
 		prep_ms = Time.get_ticks_msec() - int(pre["t0"])
 		var a := Node3D.new()   # Anker: das Nachbargelaende haengt hier um den Mittelpunktabstand verschoben
@@ -406,7 +406,7 @@ func _drop_prebuild() -> void:
 		(pre["anchor"] as Node).queue_free()
 	if pre.has("done"):
 		world.segment_parts_free(pre["parts"])
-	else:
+	elif not BgJobs.cancel(int(pre["task"])):   # T557: noch nicht begonnen = streichen
 		_trash.append(pre)
 	pre = {}
 
@@ -430,6 +430,7 @@ func switch_to(to: Vector2i) -> void:
 	cur = to
 	world.segment_load(cur_seed(), shift, parts)
 	world.segment_restore(store.get(key_of(to), {}))
+	world.segment_stage_in()   # T557
 	switches += 1
 	last_switch_ms = int((Time.get_ticks_usec() - t0) / 1000)
 	last_switch_us = Time.get_ticks_usec() - t0
