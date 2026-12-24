@@ -2,8 +2,8 @@ config_version=5
 
 [application]
 config/name="ProcWorld"
-config/version="0.1.122"
-config/build=3042
+config/version="0.1.123"
+config/build=3043
 config/description="Prozedural generierte offene Welt (Höhenkarte, Biome, Meer)"
 config/icon="res://icon.png"
 run/main_scene="res://scenes/world.tscn"
