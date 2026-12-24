@@ -27702,6 +27702,8 @@ mehr Ausdauern)."
 
 ## T543 — Gespannter Bogen: Pfeil liegt nicht in der Bogenflucht (23.12.2026, Fehlerbild Dennis)
 
+**Entscheid Hermes 24.12.2026 (Variante, nach Vorschaubildern von Claude):** **Variante C** — Bogen leicht gekippt direkt hinter dem Pfeil, Pfeil senkrecht, Zughand bleibt rechts. Dafuer darf der Bogen **naeher an die Bildmitte** als die bisherigen 546 +- 30 px rucken (Vorgabe: links der Mitte bzw. so, dass er das Fadenkreuz nicht verdeckt; genauen Wert im Bild messen und nennen). Die Schmuckfedern am Wurfarm etwas weiter vom Fadenkreuz wegsetzen; alles andere wie im Ticket (Bogen/Sehne/Pfeil in Flucht <= 5 Grad, Spitze unter dem Fadenkreuz, Federn bleiben, T540-Optik bleibt).
+
 Dennis (23.12.2026): „Die Federn sind toll, aber der Bogen spannt so, wie er nach links schiessen wuerde - also dein
 zweiter Punkt trifft zu" (Bild: Bogen links, Zughand rechts, Pfeil zeigt zum Fadenkreuz - aber Bogenebene/Sehne
 stehen schraeg dazu).
