@@ -243,6 +243,7 @@ func _initialize() -> void:
 	var wr = mv.world_to_view(0.0, 0.0)
 	mv.pan_px(Vector2(30, 0))
 	check("Inselkarte unveraendert bedienbar (Zoom 2x, Ziehen 30 px)", mv.zoom == 2.0 and absf((mv.world_to_view(0.0, 0.0) - wr).x - 30.0) <= 1.0)
+	await title_check(mv)
 	var real_visited: Dictionary = sg.visited.duplicate()   # vor der kuenstlichen Markierung fuer die Bildzeit
 	var t_sw := Time.get_ticks_usec()
 	mv.set_world_mode(true)
@@ -315,3 +316,43 @@ func _initialize() -> void:
 	check("Neustart (Speichern/Laden): gleiche besuchte Segmente, dieselben Namen, Modulzahlen und POI-Symbole", vis_before == vis_after and names_before == names_after and not names_after.is_empty(), "%d Segmente" % vis_after.size())
 	print("ZUSAMMENFASSUNG ", fails, " Fehler")
 	quit(1 if fails > 0 else 0)
+
+## T546: Kopfzeile kurz (ohne Anleitung), einzeilig und ganz im Bild, in beiden Ansichten und zwei Fenstern; die Anleitung steht vollstaendig unter F1.
+func title_check(mv) -> void:
+	var win := root.get_window()
+	var size0 := win.size
+	for size: Vector2i in [Vector2i(1280, 720), Vector2i(1024, 768)]:
+		win.size = size
+		await frames(4)
+		for world_on in [false, true]:
+			mv.set_world_mode(world_on)
+			await frames(3)
+			await RenderingServer.frame_post_draw
+			var img := root.get_texture().get_image()
+			var l: Label = mv._title
+			var xf: Transform2D = root.get_final_transform()
+			var a: Vector2 = xf * l.get_global_rect().position
+			var e: Vector2 = xf * l.get_global_rect().end
+			var groups := 0
+			var before := false
+			var x0 := img.get_width()
+			var x1 := -1
+			for y in range(maxi(int(a.y), 0), mini(int(e.y) + 1, img.get_height())):
+				var hit := false
+				for x in range(maxi(int(a.x), 0), mini(int(e.x) + 1, img.get_width())):
+					if img.get_pixel(x, y).get_luminance() > 0.6:
+						hit = true
+						x0 = mini(x0, x)
+						x1 = maxi(x1, x)
+				if hit and not before:
+					groups += 1
+				before = hit
+			var want := "Weltkarte · G = Inselkarte  (M schliesst)" if world_on else "Inselkarte · G = Weltkarte  (M schliesst)"
+			check("T546 Kopfzeile %s %s: kurz, einzeilig, ganz im Bild, nicht breiter als die Karte" % [str(size), "Weltkarte" if world_on else "Inselkarte"], l.text == want and groups == 1 and x1 > x0 and a.x >= 0.0 and a.y >= 0.0 and e.x <= img.get_width() and l.size.x <= mv.VIEW,
+				"'%s', %d Schriftzeile(n), Schrift x %d..%d von %d" % [l.text, groups, x0, x1, img.get_width()])
+	mv.set_world_mode(false)
+	win.size = size0
+	await frames(4)
+	var help := " ".join(load("res://ui/cheat_sheet.gd").KEYS.filter(func(k): return "Karte" in k["text"] or "karte" in k["text"]).map(func(k): return "%s %s" % [k["keys"], k["text"]]))
+	var lack := ["Mausrad", "Ziehen", "Pfeile", "C / Pos1", "Norden", "Inselkarte", "Weltkarte", "schliessen"].filter(func(t): return not (t in help))
+	check("T546 F1 nennt die ganze Bedienung der Karte", lack.is_empty(), "fehlt: %s" % str(lack))
