@@ -726,12 +726,32 @@ func t499(pl: PlayerController, hand, flat: Vector2) -> void:
 		for n in [hb, hs, na]:
 			n.visible = false
 		var mw := await px_of(bm)
+		# T543: Sehnenpixel am hinteren Pfeilende (ohne Haende und Pfeil)
+		var gap := minf(dist_to(await px_of(bm.get_node("StringTop")), nock_px), dist_to(await px_of(bm.get_node("StringBottom")), nock_px))
 		for n in [hb, hs, na]:
 			n.visible = true
+		# T543: Bogenebene aus Stabenden und Griff, Pfeilachse aus dem Pfeilmodell
+		var grip_w: Vector3 = (bm.get_child(3) as Node3D).global_position
+		var limb_lo: Vector3 = (bm.get_child(0) as Node3D).global_position
+		var limb_hi: Vector3 = (bm.get_child(6) as Node3D).global_position
+		var normal := (limb_hi - grip_w).cross(limb_lo - grip_w).normalized()
+		var axis: Vector3 = (na.to_global(Vector3(0, 0, -0.545)) - na.global_position).normalized()
+		var skew := rad_to_deg(asin(clampf(absf(axis.dot(normal)), 0.0, 1.0)))
+		var square := rad_to_deg(axis.angle_to(limb_hi - limb_lo))
+		check("T543 %s: Pfeil in der Bogenebene (<= 5 Grad), quer zum Stab (90 +- 5 Grad)" % ort, full and skew <= 5.0 and absf(square - 90.0) <= 5.0, "%.1f Grad schraeg, %.1f Grad zum Stab" % [skew, square])
+		check("T543 %s: Sehne laeuft durch das hintere Pfeilende (<= 4 px)" % ort, gap <= 4.0 * maxf(k, 0.75), "%.1f px" % gap)
 		var cw := centroid(mw)
 		var cs := centroid(ms)
-		check("T499 %s: Bogen (Stab + Sehne) links der Bildmitte (x <= Mitte - %d px)" % [ort, int(30 * k)], full and mw["px"] > 300 * k_area and cw.x <= mid - 30 * k, "Schwerpunkt %s, Mitte %d, %d Pixel" % [str(cw.round()), int(mid), mw["px"]])
+		# T543 (Entscheid Dennis, Variante C): der Bogen darf naeher an die Mitte. Der sichtbare Teil (ohne das, was Zughand und Arm verdecken) bleibt klar links.
+		var seen := mw.duplicate(true)
+		for i in (seen["mask"] as PackedByteArray).size():
+			if ms["mask"][i] == 1:
+				seen["mask"][i] = 0
+		var cv := centroid(seen)
+		check("T499/T543 %s: Bogen (Stab + Sehne) links der Bildmitte, sichtbarer Teil >= %d px" % [ort, int(20 * k)], full and mw["px"] > 300 * k_area and cw.x < mid and cv.x <= mid - 20 * k, "Schwerpunkt sichtbar %s, unverdeckt %s, Mitte %d, %d Pixel" % [str(cv.round()), str(cw.round()), int(mid), mw["px"]])
 		check("T499 %s: Zughand rechts der Bildmitte (x >= Mitte + %d px) und >= %d px rechts vom Bogen" % [ort, int(30 * k), int(60 * k)], cs.x >= mid + 30 * k and cs.x - cw.x >= 60 * k, "Schwerpunkt %s, Abstand %d px" % [str(cs.round()), int(cs.x - cw.x)])
+		var was := 335.0 * k if float(win.x) / win.y > 1.6 else 270.0 * k   # Stand b3039: +335 px bei 1280x720; in 4:3 schneidet der Bildrand den Arm ab (+180 px bei 640x480)
+		check("T543 %s: Zughand steht wie bisher (Mitte %+.0f px +- %.0f)" % [ort, was, 40.0 * k], absf(cs.x - mid - was) <= 40.0 * k, "%+.0f px" % (cs.x - mid))
 		check("T499 %s: Haende getrennt (Luecke >= 8 px), Fadenkreuz frei beim Spannen und gespannt" % ort, not touches(mb, ms, 8) and mb["cross"] == 0 and ms["cross"] == 0 and mw["cross"] == 0 and cross == 0, "Bogenhand %s, Zughand %s, Fadenkreuz %d/%d/%d, unterwegs %d" % [str(mb["rect"]), str(ms["rect"]), mb["cross"], ms["cross"], mw["cross"], cross])
 		check("T499 %s: beide Haende mit Unterarm bis an den Bildrand (je >= %d), je >= %d Pixel" % [ort, int(200 * k), int(200 * k_area)], mb.get("edge", 0) >= 200 * k and ms.get("edge", 0) >= 200 * k and mb["px"] >= 200 * k_area and ms["px"] >= 200 * k_area, "Rand %d / %d, Pixel %d / %d" % [mb.get("edge", 0), ms.get("edge", 0), mb["px"], ms["px"]])
 		check("T499 %s: Zughand an der Sehne (<= 3 px)" % ort, dist_to(ms, nock_px) <= 3.0, "%.1f px" % dist_to(ms, nock_px))
