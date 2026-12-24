@@ -115,6 +115,7 @@ func instance_tint(origin: Vector3, salt: int) -> Color:
 
 func build(field: HeightField) -> void:
 	terrain = field
+	_take_form()
 	grass_material = ShaderMaterial.new()
 	grass_material.shader = load("res://shaders/grass.gdshader")
 	tree_material = ShaderMaterial.new()
@@ -135,6 +136,14 @@ func variant_at(p: Vector3, salt: int) -> int:
 	return mini(int(_cell_rand(floori(p.x * 8.0), floori(p.z * 8.0), salt, terrain.config.world_seed) * VARIANTS), VARIANTS - 1)
 
 ## T302: Baumarten nur in Welten mit Inseltypen (gen.islands); alte Welten behalten die zwei Fichten-Varianten.
+## T547: Schwellen fuer Baumstandorte je Inseltyp (IslandShapes); vor dem Verteilen aus der Konfiguration.
+var clump_lim := IslandShapes.CLUMP
+var moist_lim := IslandShapes.MOIST
+func _take_form() -> void:
+	var form := IslandShapes.of(terrain.config)
+	clump_lim = form.get("clump", IslandShapes.CLUMP)
+	moist_lim = form.get("moist", IslandShapes.MOIST)
+
 func species_mode() -> bool:
 	return terrain != null and terrain.config != null and terrain.config.islands != ""
 
@@ -704,10 +713,10 @@ func _type_cell(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: float
 	var cl := clump.get_noise_2d(x, z) * 0.5 + 0.5
 	var sl := slope_at(x, z)
 	if is_tree:
-		if h > TREE_MAX_H or sl > TREE_MAX_SLOPE or m < 0.42:
+		if h > TREE_MAX_H or sl > TREE_MAX_SLOPE or m < moist_lim.x:
 			return
 		# Gruppen: Cluster-Rauschen und Feuchte bestimmen die Dichte.
-		if roll > smoothstep(0.50, 0.62, cl) * smoothstep(0.42, 0.6, m):
+		if roll > smoothstep(clump_lim.x, clump_lim.y, cl) * smoothstep(moist_lim.x, moist_lim.y, m):
 			return
 		if species_mode() and _cell_rand(floori(x * 8.0), floori(z * 8.0), 57, terrain.config.world_seed) > TreeSpecies.density(terrain.config.island_type):
 			return   # T302: lichter Wald auf Fels- und Vulkaninseln (eigener Zufall, die RNG-Folge bleibt gleich)
@@ -1252,6 +1261,7 @@ static func cell_range(a0: float, a1: float, half: float, sp: float, steps: int)
 
 func build_tiled(field: HeightField, flowers_node: Flowers = null) -> void:
 	terrain = field
+	_take_form()
 	tiled = true
 	flowers = flowers_node
 	grass_material = ShaderMaterial.new()
