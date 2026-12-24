@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## T158: Herzen in Vierteln. 12 Viertel; Waechtertreffer (echter Schlag in der Welt) -> 8; fuenf Treffer mit 1 s Abstand -> 0 und Ohnmacht genau einmal;
-## Schonzeit (0,5 s: einer zaehlt; 1,5 s: beide); Nachwachsen 15 s + 20 s -> 4 Viertel; Anzeige (Pixelprobe je Zustand 12/9/6/3/1, Fuellung monoton, 1 Viertel
+## Schonzeit (0,5 s: einer zaehlt; 1,5 s: beide); Nachwachsen 15 s + 40 s -> 4 Viertel (T545); Anzeige (Pixelprobe je Zustand 12/9/6/3/1, Fuellung monoton, 1 Viertel
 ## nicht wie voll); Varianten in Vierteln (alle Typen, Wolf D und A gemessen).
 var fails := 0
 var w: Node
@@ -106,13 +106,13 @@ func _initialize() -> void:
 	vr.damage(4)   # 4 Viertel uebrig
 	var tl := []
 	var tt := 0.0
-	while tt < 35.0 - 1e-6:
+	while tt < 55.0 - 1e-6:
 		vr.advance(0.1)
 		tt += 0.1
 		if absf(fmod(tt + 1e-6, 5.0)) < 0.05:
 			tl.append("%.0fs:%d" % [tt, vr.quarters])
 	print("METRIC nachwachsen %s" % ", ".join(tl))
-	check("T158 nach 15 s + 20 s: 4 Viertel zurueck (4 -> 8)", vr.quarters == 8, "%d" % vr.quarters)
+	check("T158/T545 nach 15 s + 40 s: 4 Viertel zurueck (4 -> 8), nach 15 + 20 s erst 2 (6)", vr.quarters == 8 and tl.has("35s:6"), "%d" % vr.quarters)
 
 	# --- Anzeige: Pixelprobe je Zustand ---
 	w._hud_layer.visible = true

@@ -400,13 +400,42 @@ func _initialize() -> void:
 		v.drain(v.quarters - 1)
 		v.since_hit = 1000.0
 		v.sitting = sit
-		for k in 400:
+		for k in 800:   # T545: 40 s
 			v.advance(0.05)
 		return v.quarters - 1
 	var r_plain: int = regrow.call(&"", true)
 	var r_thyme: int = regrow.call(&"thyme", true)
 	var r_stand: int = regrow.call(&"thyme", false)
-	check("Thymian: im Sitzen doppeltes Nachwachsen, im Stehen normal (20 s)", r_thyme == 2 * r_plain and r_stand == r_plain and r_plain > 0, "%d / %d / %d Viertel" % [r_plain, r_thyme, r_stand])
+	var r_stand_plain: int = regrow.call(&"", false)
+	check("Thymian: im Sitzen doppeltes Nachwachsen, im Stehen normal (40 s: 4 Viertel, mit Thymian 8)", r_plain == 4 and r_thyme == 8 and r_stand == 4 and r_stand_plain == 4, "sitzend %d, sitzend mit Thymian %d, stehend mit Thymian %d, stehend %d Viertel" % [r_plain, r_thyme, r_stand, r_stand_plain])
+	# T545: Zeit bis ein Herz voll ist, ab dem Treffer in 1/60-s-Schritten; Kaelte haelt an; der Eintopf heilt weiter alle 5 s
+	var heart_s := func(buff: StringName, sit: bool, cold: bool) -> float:
+		v.restore()
+		v.set_buff(buff, 1000.0 if buff != &"" else 0.0)
+		v.drain(6)
+		v.sitting = sit
+		v.no_regen = cold
+		var start: int = v.quarters
+		var t := 0.0
+		while v.quarters < start + 4 and t < 120.0:
+			v.advance(1.0 / 60.0)
+			t += 1.0 / 60.0
+		v.no_regen = false
+		return t
+	var h_plain: float = heart_s.call(&"", false, false)
+	var h_thyme: float = heart_s.call(&"thyme", true, false)
+	var h_cold: float = heart_s.call(&"thyme", true, true)
+	check("T545 ein Herz nach dem Treffer: 15 + 40 s, mit Thymian im Sitzen 15 + 20 s, bei Kaelte nie", absf(h_plain - 55.0) <= 0.1 and absf(h_thyme - 35.0) <= 0.1 and h_cold >= 119.9, "%.2f / %.2f / %.2f s" % [h_plain, h_thyme, h_cold])
+	v.set_buff(&"", 0.0)
+	v.restore()
+	v.sitting = false
+	v.drain(6)   # setzt die Wartefrist: in den ersten 10 s heilt nur der Eintopf
+	var hq: int = v.quarters
+	v.heal_over(4, 20.0)
+	for k in 612:
+		v.advance(1.0 / 60.0)
+	check("T545 Eintopf unveraendert: 2 Viertel in den ersten 10 s", v.quarters - hq == 2 and v.heal_left == 2, "+%d, offen %d" % [v.quarters - hq, v.heal_left])
+	v.heal_left = 0
 	# Beifuss: Wasserschlauch
 	v.restore()
 	v.set_buff(&"", 0.0)

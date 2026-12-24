@@ -56,7 +56,7 @@ const KEYS := [
 ]
 
 const SCREEN := [
-	{"name": "Herzen (oben)", "icon": "heart", "text": "Leben: drei Herzen zu je vier Vierteln (das Herz fuellt sich von unten). Treffer kosten Viertel: Nachtkreatur 4, Steinlaeufer, Waechter und Wolf 8, Bergriese 12 - dunkle Varianten mehr, blasse weniger. Kurz nach einem Treffer bist du geschuetzt; 15 s ohne Treffer waechst alle 5 s ein Viertel nach."},
+	{"name": "Herzen (oben)", "icon": "heart", "text": "Leben: drei Herzen zu je vier Vierteln (das Herz fuellt sich von unten). Treffer kosten Viertel: Nachtkreatur 4, Steinlaeufer, Waechter und Wolf 8, Bergriese 12 - dunkle Varianten mehr, blasse weniger. Kurz nach einem Treffer bist du geschuetzt; 15 s ohne Treffer waechst alle 10 s ein Viertel nach."},
 	{"name": "Kompass mit Norden", "icon": "compass", "text": "Band oben mit der Blickrichtung; N markiert Norden."},
 	{"name": "Minimap / Karte (M)", "icon": "map", "text": "Zeigt, wo du schon warst (aufgedeckt) und die Punkte von Ruinen und Bauten. Eine kleine Brunnen-Ruine etwa 350 m vom Start birgt den Brunnenbauer-Plan (Brunnen, Holzsteg, Zisterne); der Steinmetz-Plan liegt in einer zweiten Truhe der Werkstatt-Ruine auf der Nachbarinsel."},
 	{"name": "Uhr und Jahreszeit", "icon": "clock", "text": "Tageszeit und Jahreszeit; ein Tag dauert 60 Minuten, eine Jahreszeit drei Tage."},
