@@ -1397,6 +1397,7 @@ func _setup_summit() -> void:
 	water_skin.satiety = satiety
 	player.stamina = Stamina.new()   # T400: nicht im Spielstand, jeder Start ist voll
 	player.stamina.satiety = satiety
+	player.stamina.vitals = vitals   # T542
 	player.stamina.exhausted.connect(func(): _toast("Ausser Atem"))
 	frost = Frost.new()   # T401: Kaeltegrenze
 	frost.player = player
