@@ -56,10 +56,14 @@ const BOW_SEG_A := 0.16
 const BOW_SEG_L := 0.1
 const STRING_W := 0.006
 const DRAW_PULL := 0.22
-## T499: gespannt steht der Bogen links der Bildmitte, die Sehne zieht nach rechts hinten zur Zughand. BOW_YAW dreht das Bogenmodell um die eigene
-## Stabachse; beide Haende drehen um denselben Winkel zurueck und stehen damit zur Kamera wie vorher (T465, T478).
-const BOW_DRAW_POS := Vector3(-0.15, -0.16, -0.62)
-const BOW_YAW := 0.70   ## 40 Grad: der Pfeil zeigt noch nach vorn, die Zughand liegt rechts der Bildmitte
+## T543: voll gespannt liegen Bogen, Sehne und Pfeil in einer Flucht (Variante C, Dennis 24.12.): der Pfeil laeuft von BOW_REAR (hinteres Ende im
+## Kameraraum, an der Zughand) zur Spitze auf ARROW_TIP_RAY, der Bogen steht quer dazu, kippt um den Pfeil um BOW_CANT (oberes Ende nach links) und
+## weicht um BOW_OFF aus, damit der Schaft neben dem Griff liegt statt darin.
+const BOW_REAR := Vector3(0.0095, -0.1628, -0.4184)
+const BOW_CANT := 0.45
+const BOW_OFF := 0.06   ## 3,4 Grad
+const BACK_ROLL := 0.33   ## Bogenhand: etwas weniger gekippt als der Stab, sonst beruehrt ihr Unterarm in kleinen Fenstern die Zughand
+const STRING_ROLL := 0.55   ## Zughand: der Unterarm laeuft zum rechten Bildrand statt nach unten aus dem Bild
 const ARROW_LEN := 0.545   ## T537: hinteres Ende bis Spitze des aufgelegten Pfeils (Modellmass)
 const ARROW_TIP_RAY := Vector3(0.017, -0.041, -1.0)   ## T537: Sehstrahl der Spitze bei vollem Zug: knapp unter dem Fadenkreuz (8/19 px bei 720 Zeilen), das frei bleibt
 const REST_ROT := Vector3(-0.35, 0.25, 0.0)
@@ -1134,12 +1138,12 @@ func _add_look(id: StringName) -> Array:
 				var up := Basis.from_euler(rot) * Vector3(0, 0.022, 0)
 				_part(out, arrow, up + Vector3(0, 0, -0.16), Vector3(0.005, 0.034, 0.09), FEATHER_A, 0.9, rot)
 				_part(out, arrow, up + Vector3(0, 0, -0.23), Vector3(0.005, 0.030, 0.05), FEATHER_B, 0.9, rot)
-			var at := _bow_at(2.3 * BOW_SEG_A)   # zwei Federn am oberen Wurfarm: auch ohne aufgelegten Pfeil zu sehen
+			var at := _bow_at(2.3 * BOW_SEG_A)   # zwei Federn am oberen Wurfarm: auch ohne aufgelegten Pfeil zu sehen; T543: nach links, weg vom Fadenkreuz
 			for k in 2:
-				var tilt := Vector3(0.0, 0.0, 0.5 + 0.45 * k)
+				var tilt := Vector3(0.0, 0.0, -0.5 - 0.45 * k)
 				var dir := Basis.from_euler(tilt) * Vector3.DOWN
-				_part(out, bm, at.origin + Vector3(0.016, 0, 0) + dir * 0.05, Vector3(0.024, 0.09, 0.005), FEATHER_A, 0.9, tilt)
-				_part(out, bm, at.origin + Vector3(0.016, 0, 0) + dir * 0.11, Vector3(0.018, 0.035, 0.005), FEATHER_B, 0.9, tilt)
+				_part(out, bm, at.origin + Vector3(-0.016, 0, 0) + dir * 0.05, Vector3(0.024, 0.09, 0.005), FEATHER_A, 0.9, tilt)
+				_part(out, bm, at.origin + Vector3(-0.016, 0, 0) + dir * 0.11, Vector3(0.018, 0.035, 0.005), FEATHER_B, 0.9, tilt)
 		&"lizard_grip":
 			for k in 13:   # Schuppenwicklung um das Griffstueck, ober- und unterhalb der Faust zu sehen
 				var a := (float(k) - 6.0) * 0.26 * BOW_SEG_A
@@ -1235,6 +1239,15 @@ func _aim_arrow(bm: Node3D, turn: float) -> void:
 	var dir := Vector3.FORWARD.lerp((tip - rear).normalized(), turn).normalized()
 	na.basis = to_cam.basis.orthonormalized().inverse() * Basis.looking_at(dir)
 
+## T543: Lage des Bogenmodells im Kameraraum bei vollem Zug.
+static func drawn_bow() -> Transform3D:
+	var u := ARROW_TIP_RAY.normalized()
+	var k := BOW_REAR.dot(u)
+	var l := ARROW_LEN * 0.75
+	var tip := u * (k + sqrt(maxf(k * k - BOW_REAR.length_squared() + l * l, 0.0)))
+	var b := Basis.looking_at(tip - BOW_REAR) * Basis(Vector3(0, 0, 1), BOW_CANT) * Basis(Vector3.UP, BOW_OFF)
+	return Transform3D(b, BOW_REAR - b * Vector3(0, 0, (bow_nock().z + DRAW_PULL) * 0.75))
+
 func _pose() -> void:
 	if _pivot == null:
 		return
@@ -1272,10 +1285,18 @@ func _pose() -> void:
 			hs2.visible = bow != null and bow.drawing
 		_update_string(bm, dfrac)
 		if current == &"bow" and bow != null and bow.drawing:
-			var turn := smoothstep(0.0, 1.0, minf(dfrac * 3.0, 1.0))
-			_pivot.position = home.lerp(BOW_DRAW_POS, turn)
+			var turn := smoothstep(0.0, 1.0, minf(dfrac * 4.5, 1.0))   # T543: steht nach gut 0,2 s, sonst zeigt der Pfeil unterwegs nach links
+			var full := drawn_bow()
+			_pivot.position = home.lerp(full.origin, turn)
 			_pivot.rotation = BOW_SADDLE_ROT * (1.0 - turn) if saddle_bow else Vector3.ZERO
-			_turn_bow(bm, lerpf(BOW_SADDLE_YAW if saddle_bow else 0.0, BOW_YAW, turn))
+			var from := Basis(Vector3(0, 0, 1), BOW_TILT) * Basis(Vector3.UP, BOW_SADDLE_YAW if saddle_bow else 0.0)
+			bm.basis = from.slerp(full.basis, turn)
+			for nm in ["HandBack", "HandString"]:   # die Bogenhand kippt mit dem Stab, die Zughand behaelt ihre Haltung zur Kamera
+				var h := bm.get_node_or_null(nm) as Node3D
+				if h == null:   # Pruefstand ohne Haende
+					continue
+				var roll := lerpf(BOW_TILT, BACK_ROLL, turn) if nm == "HandBack" else lerpf(BOW_TILT, STRING_ROLL, turn)
+				h.basis = (bm.basis.inverse() * Basis(Vector3(0, 0, 1), roll)).scaled(Vector3.ONE * (0.7 if nm == "HandString" else 1.0))
 			_aim_arrow(bm, turn)
 		else:
 			_turn_bow(bm, BOW_SADDLE_YAW if saddle_bow else 0.0)
