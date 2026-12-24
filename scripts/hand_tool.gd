@@ -354,7 +354,7 @@ func upgrade_target() -> StringName:
 ## {ok, text}: Hinweis am Ofen. ok = jetzt aufwertbar.
 func upgrade_state(id: StringName) -> Dictionary:
 	if not UPGRADES.has(id) or not owned.has(id):
-		return {"ok": false, "text": "Zum Aufwerten Axt oder Bogen in die Hand (leere Hand: Schild)"}
+		return {"ok": false, "text": "Aufwerten: Axt/Bogen in die Hand (leer: Schild)"}
 	var l := level(id)
 	if l >= UPGRADE_COST.size():
 		return {"ok": false, "text": "%s ist schon Stahl" % tool_name(id)}

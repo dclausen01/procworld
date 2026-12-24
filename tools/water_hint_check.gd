@@ -3,7 +3,7 @@ extends SceneTree
 ## T370: Hinweise rund ums Trinkwasser, in der kleinen und der grossen Welt (Seed 1337).
 ## See: Angebot, wenn das naechste Wasser in Blickrichtung 2/4/6 m entfernt ist, nicht bei 8 und 40 m. Voller Schlauch: eine Meldung beim Betreten der
 ## Reichweite. Meer: schwacher Hinweis ohne E-Aktion, nicht auf hoher See, nicht hoch ueber dem Wasser. F1-Eintrag Wort fuer Wort.
-const SEA_TEXT := "Meerwasser ist salzig — trinkbares Wasser gibt es an Seen und Brunnen."
+const SEA_TEXT := "Meerwasser ist salzig - trinkbar: Seen und Brunnen"
 const FULL_TEXT := "Wasserschlauch voll (3/3)"
 const F1_TEXT := "Wasser: Seen, Brunnen, Zisternen — Meerwasser nicht trinkbar"
 var fails := 0

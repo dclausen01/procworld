@@ -84,7 +84,7 @@ func sleep() -> void:
 	if rained:
 		if world.frost != null:
 			world.frost.soak()
-		notice.emit("Du schlaefst bis zum Morgen - nass geworden (Regen ohne Dach): keine Erholung")
+		notice.emit("Du schlaefst bis zum Morgen - keine Erholung\n(nass: Regen ohne Dach)")
 		return
 	if world.vitals != null:
 		world.vitals.give(1)

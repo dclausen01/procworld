@@ -6,7 +6,7 @@ export GODOT_SILENCE_ROOT_WARNING=1
 mkdir -p renders
 godot --headless --path . --import >/dev/null 2>&1 || true
 exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"; flock 9
-out=$(timeout "${RENDER_TIMEOUT:-450}" xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 --script res://tools/hint_chain_check.gd 2>&1)
+out=$(timeout "${RENDER_TIMEOUT:-450}" xvfb-run -a -s "-screen 0 1280x800x24" godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 --script res://tools/hint_chain_check.gd 2>&1)
 rc=$?
 printf '%s\n' "$out" | grep -E "CHECK|METRIC|INFO|SCRIPT ERROR|Parse Error"
 printf '%s\n' "$out" | grep -qE "SCRIPT ERROR|Parse Error" && { echo "SCRIPT-FEHLER (Laufzeitfehler zaehlt als Fehler)"; exit 1; }

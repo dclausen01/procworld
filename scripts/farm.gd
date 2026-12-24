@@ -66,17 +66,17 @@ static func site_problem(site: StringName, p: Vector3, t: HeightField) -> String
 			var dx := (t.height_at(p.x + 1.0, p.z) - t.height_at(p.x - 1.0, p.z)) * 0.5
 			var dz := (t.height_at(p.x, p.z + 1.0) - t.height_at(p.x, p.z - 1.0)) * 0.5
 			if rad_to_deg(atan(Vector2(dx, dz).length())) > MAX_SLOPE_DEG:
-				return "Zu steil fuer ein Feld (hoechstens 20 Grad)"
+				return "Zu steil fuer ein Feld (max. 20 Grad)"
 		&"hill":
 			var sum := 0.0
 			for k in 8:
 				var q := Vector2.from_angle(TAU * k / 8.0) * HILL_R
 				sum += maxf(t.height_at(p.x + q.x, p.z + q.y), t.water_level)
 			if t.height_at(p.x, p.z) - sum / 8.0 < HILL_M:
-				return "Die Windmuehle braucht einen Huegel (freie Lage ueber der Umgebung)"
+				return "Windmuehle: freie Lage auf einem Huegel noetig"
 		&"river":
 			if river_at(p) > RIVER_R:
-				return "Die Wassermuehle braucht einen Fluss in hoechstens 4 m"
+				return "Wassermuehle: Fluss in 4 m noetig"
 	return ""
 
 func _winter() -> bool:
@@ -88,15 +88,15 @@ func stopped(pc: Dictionary) -> String:
 		&"wind":
 			var w := float(weather.get("wind")) if weather != null else 0.0
 			if w < WIND_MIN:
-				return "Die Muehle steht: zu wenig Wind (%.2f, noetig %.2f)" % [w, WIND_MIN]
+				return "Muehle steht - zu wenig Wind (%.2f < %.2f)" % [w, WIND_MIN]
 		&"water":
 			if river_at(pc["pos"]) > RIVER_R:
-				return "Die Muehle steht: kein fliessendes Wasser"
+				return "Muehle steht - kein fliessendes Wasser"
 			if _winter():
-				return "Die Muehle steht: Frost, das Wasser fliesst nicht"
+				return "Muehle steht - Frost, Wasser fliesst nicht"
 		&"oven":
 			if not has_fire(pc["pos"]):
-				return "Der Backofen ist kalt: er braucht ein brennendes Feuer in 3 m"
+				return "Backofen kalt - Feuer in 3 m noetig"
 	return ""
 
 func has_fire(p: Vector3) -> bool:
@@ -185,7 +185,7 @@ func hint(pc: Dictionary) -> String:
 	var thing := "Barren" if kind == &"smelt" else ("Brot" if kind == &"oven" else "Mehl")
 	var t := "%s: %d %s fertig, %d wartet" % [what, int(pc.get("out", 0)), thing, int(pc.get("in", 0))]
 	var why := stopped(pc)
-	return t if why == "" else "%s - %s" % [t, why]
+	return t if why == "" else "%s\n%s" % [t, why]   # T544: zweite Zeile
 
 ## E an Feld, Muehle oder Ofen.
 func use(uid: int) -> String:
@@ -247,7 +247,7 @@ func use(uid: int) -> String:
 				fuel.append("Holz %d" % wood)
 			parts.append("eingelegt: Eisenerz %d, %s" % [SMELT_ORE * sb, ", ".join(fuel)])
 		elif room <= 0:
-			parts.append("Der Ofen ist voll (hoechstens %d)" % SMELT_CAP)
+			parts.append("Ofen voll (max. %d)" % SMELT_CAP)
 	elif kind == &"oven":
 		var batches := mini(inventory.count(&"flour") / 2, inventory.count(&"water"))
 		if batches > 0:
@@ -267,8 +267,8 @@ func use(uid: int) -> String:
 		if int(pc.get("in", 0)) > 0:
 			return _say(hint(pc))
 		if kind == &"smelt":
-			return _say("Der Schmelzofen braucht 3 Eisenerz und 1 Holz (oder Torf)")
-		return _say("Der Backofen braucht Mehl 2 und Wasser 1" if kind == &"oven" else "Die Muehle braucht Korn")
+			return _say("Schmelzofen: 3 Eisenerz + 1 Holz/Torf")
+		return _say("Backofen: 2 Mehl + 1 Wasser" if kind == &"oven" else "Muehle: Korn noetig")
 	return _say(", ".join(parts))
 
 func offers() -> Array:

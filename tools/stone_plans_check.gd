@@ -299,7 +299,7 @@ func _initialize() -> void:
 	check("Bruecke 6 m: ueberquert ohne Fall (y-Schwankung <= 0,05 m), trocken", u_br > 0 and dip >= 1.0 and on_y.size() > 30 and y_hi - y_lo <= 0.05 and absf(y_lo - deck) <= 0.05 and crossed > 2.9 and not wet_on, "%.3f m" % (y_hi - y_lo))
 	check("Bruecke: seitlich ueber das Gelaender nicht durchfallen (beide Seiten), Gelaender blockt", rail_block and side_res.all(func(e): return e[0] < 0.75 and absf(e[1]) <= 0.05), str(side_res))
 	var no_bank := b.place(&"stonebridge", Vector3(sp.x, w.terrain.water_level, sp.y + 3000.0), 0)
-	check("Bruecke ohne Ufer an beiden Enden abgelehnt", no_bank < 0 and b.message.begins_with("Die Bruecke braucht an beiden Enden festes Ufer"), b.message)
+	check("Bruecke ohne Ufer an beiden Enden abgelehnt", no_bank < 0 and b.message.begins_with("Bruecke: an beiden Enden festes Ufer"), b.message)
 	# ---------------- Brunnen und Zisterne
 	var wl_at := base + Vector3(-12, 0, 0)
 	wl_at.y = w.terrain.height_at(wl_at.x, wl_at.z)

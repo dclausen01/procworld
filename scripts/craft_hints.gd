@@ -2,14 +2,15 @@ class_name CraftHints
 extends RefCounted
 
 ## T369/T386: "Fehlt: ..." sagt, woher das Fehlende kommt. Hergestelltes (alles, was ein Rezept in WaterSkin.RECIPES hat) nennt die Stelle und die
-## Zutaten, bei fehlender Vorstufe die ganze Kette: "Topf 1 — im Verarbeiten-Fenster formen: Lehm 2 (Wasser 2 + Stein 2) + Stein 1".
+## Zutaten, bei fehlender Vorstufe die ganze Kette. T544: je Stoff hoechstens zwei Zeilen, die zweite beginnt mit "Quelle: ":
+## "Topf 1" / "Quelle: Verarbeiten (Tab) - formen aus Lehm 2 (Wasser 2 + Stein 2) + Stein 1".
 ## Saisonales nennt Jahreszeiten, die laufende (wenn es gerade nichts gibt) und den Fundort. Alles andere bleibt "Name Zahl".
 const VERBS := {&"leather": "gerben", &"clay": "anruehren", &"retted_flax": "roesten", &"gunpowder": "mischen", &"pot": "formen", &"fishnet": "knuepfen", &"rope": "drehen"}
 const SOURCES := {
-	&"mushroom": "an Bueschen (jeder 6.)",
-	&"resin": "an Baeumen",
-	&"honey": "am Bienenkorb (0,25 je Spielstunde, hoechstens 3)",
-	&"ice": "an Felsen hoch oben",
+	&"mushroom": "Buesche (jeder 6.)",
+	&"resin": "Baeume",
+	&"honey": "Bienenkorb (0,25/Std., max. 3)",
+	&"ice": "Felsen hoch oben",
 }
 
 ## T320: ortsgebundene Stoffe: wo man sie findet.
@@ -31,10 +32,10 @@ static func _name(m: StringName) -> String:
 ## Zusatz hinter "Name Zahl" ("" = keiner).
 static func suffix(m: StringName, inv: Inventory) -> String:
 	if Seasons.is_seasonal(m):
-		var note := Seasons.season_note(m)
+		var note := Seasons.season_note(m).replace(" und ", "/")
 		if season_day >= 0.0 and not Seasons.available(m, season_day):
-			note = "%s — gerade %s)" % [note.trim_suffix(")"), Seasons.season_name(season_day)]
-		return "%s %s" % [note, SOURCES.get(m, "")]
+			note = "%s, gerade %s)" % [note.trim_suffix(")"), Seasons.season_name(season_day)]
+		return "%s\nQuelle: %s" % [note, SOURCES[m]] if SOURCES.has(m) else note
 	if PLACES.has(m):
 		return " (%s)" % PLACES[m]
 	var r := recipe_for(m)
@@ -45,7 +46,7 @@ static func suffix(m: StringName, inv: Inventory) -> String:
 	for c: StringName in cost:
 		if not recipe_for(c).is_empty() and (inv == null or inv.count(c) < int(cost[c])):
 			deeper = true
-	var how := "am Feuer mit Topf kochen" if m == &"stew" else "im Verarbeiten-Fenster %s" % VERBS.get(m, "herstellen")
+	var how := "Feuer mit Topf - kochen" if m == &"stew" else "Verarbeiten (Tab) - %s" % VERBS.get(m, "herstellen")
 	var parts: Array[String] = []
 	for c: StringName in cost:
 		var p := "%s %d" % [_name(c), int(cost[c])]
@@ -56,10 +57,10 @@ static func suffix(m: StringName, inv: Inventory) -> String:
 				inner.append("%s %d" % [_name(s), int(sub["cost"][s])])
 			p += " (%s)" % " + ".join(inner)
 		parts.append(p)
-	return " — %s: %s" % [how, " + ".join(parts)] if deeper else " — %s (%s)" % [how, ", ".join(parts)]
+	return "\nQuelle: %s aus %s" % [how, " + ".join(parts)]
 
 ## Text hinter "Fehlt: " fuer {Material: fehlende Menge}. Ohne Hinweise wie bisher "A 1, B 2" in der gegebenen Reihenfolge; mit Hinweisen
-## eine Zeile je Stoff, nach Namen sortiert.
+## ein Eintrag (ein oder zwei Zeilen) je Stoff, nach Namen sortiert.
 static func text(miss: Dictionary, inv: Inventory) -> String:
 	var parts: Array[String] = []
 	var any := false
@@ -71,3 +72,13 @@ static func text(miss: Dictionary, inv: Inventory) -> String:
 		return ", ".join(parts)
 	parts.sort()
 	return "\n".join(parts)
+
+## T544: Begruendung in Eintraege von hoechstens zwei Zeilen teilen (eine "Quelle:"-Zeile gehoert zum Stoff davor).
+static func entries(reason: String) -> Array[String]:
+	var out: Array[String] = []
+	for l in reason.split("\n"):
+		if l.begins_with("Quelle: ") and not out.is_empty():
+			out[-1] += "\n" + l
+		else:
+			out.append(l)
+	return out

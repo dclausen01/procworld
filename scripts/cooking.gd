@@ -159,9 +159,9 @@ func pot_hint(pc: Dictionary) -> String:
 		return "Noch %d Eintopf im Topf — E nimmt ihn heraus" % n   # Altbestand vor T541
 	var f := fire_near(pc["pos"])
 	if f < 0 or not burning(builder.piece_by_uid(f)):
-		return "Feuer ist aus — Topf steht bereit"
+		return "Feuer ist aus - Topf steht bereit"
 	if n == 0:
-		return "Topf leer — Zutaten im Verarbeiten-Fenster (Wasser, Pilz, Honig)"
+		return "Topf leer - Zutaten: Wasser, Pilz, Honig\nKochen: Tab, Verarbeiten"
 	return ""
 
 ## Zeit fortschreiben (Pruefstand: auch von Hand).
