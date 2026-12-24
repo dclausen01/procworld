@@ -317,7 +317,7 @@ func _draw_mark(m: Dictionary, col: Color, own: bool, i: int) -> void:
 
 func _set_title() -> void:
 	var head := "Weltkarte · G = Inselkarte" if world_mode else "Inselkarte · G = Weltkarte"
-	_title.text = "%s   (M schliesst)   Mausrad zoomt, Ziehen/Pfeile verschieben, C zentriert, Norden oben" % head
+	_title.text = "%s  (M schliesst)" % head   # T546: die Bedienung steht unter F1
 
 ## T374: Ansicht wechseln (Inselkarte <-> Weltkarte); jede Ansicht behaelt ihren Zoom und Ausschnitt.
 func set_world_mode(on: bool) -> void:

@@ -37,7 +37,7 @@ const KEYS := [
 	{"keys": "Enter", "group": "system", "caps": ["Enter"], "text": "In Auswahlmenues (Heimkehr-Stein): gewaehltes Ziel nehmen; im Chat: senden", "codes": ["KEY_ENTER", "KEY_KP_ENTER"]},
 	{"keys": "F", "group": "bauen", "caps": ["F"], "text": "Modul unter dem Fadenkreuz aufnehmen und verschieben (Baumodus)", "codes": ["KEY_F"]},
 	{"keys": "T", "group": "unterwegs", "caps": ["T"], "text": "Chat (nur mit Hub), Enter sendet; am Steuer: Autopilot zur naechsten betretenen Insel (nochmal T: naechstes Ziel)", "codes": ["KEY_T"]},
-	{"keys": "M", "group": "unterwegs", "caps": ["M"], "text": "Karte", "codes": ["KEY_M"]},
+	{"keys": "M", "group": "unterwegs", "caps": ["M"], "text": "Karte oeffnen / schliessen (Norden ist oben)", "codes": ["KEY_M"]},
 	{"keys": "L", "group": "unterwegs", "caps": ["L"], "text": "Markierung an dieser Stelle setzen (Kurzname, Symbol; hoechstens 20). Liste, Aendern und Loeschen rechts neben der Karte (M)", "codes": ["KEY_L"]},
 	{"keys": "Shift+V", "group": "unterwegs", "caps": ["Shift", "+", "V"], "text": "Minikarte oben rechts ausblenden / einblenden (bleibt so, auch nach dem Neustart; das Aufdecken der Karte laeuft weiter)"},
 	{"keys": "P", "group": "unterwegs", "caps": ["P"], "text": "Im Boot auf offener See: Autopilot haelt den Kurs (an/aus). A/D/W/S uebernimmt sofort; aus bei Land oder Untiefe unter 40 m voraus, Segmentgrenze, Schaden, Gegner unter 20 m, Aussteigen", "codes": ["KEY_P"]},

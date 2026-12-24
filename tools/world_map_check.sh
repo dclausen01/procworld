@@ -6,7 +6,7 @@ export GODOT_SILENCE_ROOT_WARNING=1
 mkdir -p renders
 godot --headless --path . --import >/dev/null 2>&1 || true
 exec 9>"${PW_RENDER_LOCK:-${TMPDIR:-/tmp}/procworld-render.lock}"; flock 9
-out=$(timeout "${RENDER_TIMEOUT:-1000}" xvfb-run -a -s "-screen 0 1280x720x24" \
+out=$(timeout "${RENDER_TIMEOUT:-1000}" xvfb-run -a -s "-screen 0 1280x800x24" \
   godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 \
   --script res://tools/world_map_check.gd 2>&1)
 rc=$?
