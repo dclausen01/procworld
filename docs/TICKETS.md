@@ -28059,3 +28059,5 @@ scheint mir."
   Regeln 1-7. Aufwand M.
 
 **Abgenommen 24.12.2026 (T541):** `b48b07c` (Merge `70ac6ad`): jeder Eintopf (normal + Kraeuter) ins Gepaeck, Topf voll lehnt nicht mehr ab (4. Eintopf sofort; Topf danach 0 statt 3), alter Topfinhalt abholbar; Balken/Topf-Hinweis/Kraeuterzeilen nennen das Gericht. `pot_check` POT-CHECK OK, `pot_visual_check` POT-VISUAL OK, `herbs_check` HERBS OK, `stew_cooking_check` STEW-COOKING OK, `cooking_time_check` COOKING-TIME OK (Bildzeit 1,021), `food_buff_check` FOOD-BUFF OK, `test.sh` TESTS OK; Gegenprobe b3036 rot. Release b3040 / 0.1.120.
+
+**Abgenommen 24.12.2026 (T542):** `ec10981` (Merge `6f9cd12`): solange der Eintopf wirkt (heal_left > 0) kostet Sprint/Sprung/Klettern/Schwimmen 0 Ausdauer (Dauersprint 19,7 s: tiefster Wert 70 statt 0), Erholung/Sperre wie sonst; Brot zaehlt nicht mit (eigenes Kennzeichen, im Spielstand); Kraeuter-Eintoepfe aendern nichts; Gepaeckzeile 'Ausdauer bleibt'. `stew_stamina_check` STEW-STAMINA OK (Gegenprobe b3036: 6 Fehler), `stamina_check` STAMINA OK, `water_material_check` OK, `food_buff_check` FOOD-BUFF OK, `herbs_check` HERBS OK, `test.sh` TESTS OK. Release b3041 / 0.1.121.
