@@ -14,7 +14,7 @@ const QUARTERS := 4          ## Viertel je Herz
 const MAX_HEARTS := 3        ## Grundausstattung (ohne Bernsteinherz)
 const INVULN_S := 1.0        ## Schonzeit nach einem Treffer
 const REGEN_DELAY_S := 15.0  ## so lange ohne Treffer, bevor Viertel nachwachsen
-const REGEN_EVERY_S := 5.0   ## danach ein Viertel je so viele Sekunden (ein Herz in 20 s wie bisher)
+const REGEN_EVERY_S := 10.0  ## danach ein Viertel je so viele Sekunden (T545: ein Herz in 40 s; Thymian im Sitzen: in 20 s)
 
 var max_hearts := MAX_HEARTS   ## T159: 4 mit Bernsteinherz
 var quarters := MAX_HEARTS * QUARTERS
