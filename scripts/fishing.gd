@@ -343,7 +343,7 @@ func press() -> void:
 		S.IDLE:
 			var tp := find_target()
 			if tp == Vector3.INF:
-				notice.emit("Kein Wasser in Wurfweite - das Netz braucht tiefes Wasser 9 bis 14 m vor dir")
+				notice.emit("Netz: tiefes Wasser 9 bis 14 m vor dir noetig")
 				return
 			if player.get("swimming") == true:
 				notice.emit("Im Wasser kann man kein Netz auswerfen")

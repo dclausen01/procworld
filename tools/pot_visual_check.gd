@@ -4,9 +4,9 @@ extends SceneTree
 ## Gemessen wird in der echten Welt am gesetzten Modul (HUD und Kaminrauch aus). Pixelzahlen = Bildunterschied > 0,06 in einem Kanal.
 ## Ohne Zugriff auf Klassen, die es am alten Stand nicht gibt (Gegenprobe soll rot melden, nicht abstuerzen).
 
-const H_EMPTY := "Topf leer — Zutaten im Verarbeiten-Fenster (Wasser, Pilz, Honig)"
+const H_EMPTY := "Topf leer - Zutaten: Wasser, Pilz, Honig\nKochen: Tab, Verarbeiten"
 const H_FULL := "Noch 3 Eintopf im Topf — E nimmt ihn heraus"
-const H_OFF := "Feuer ist aus — Topf steht bereit"
+const H_OFF := "Feuer ist aus - Topf steht bereit"
 
 var fails := 0
 var w: Node

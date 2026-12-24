@@ -87,7 +87,7 @@ func start_from(i: int) -> bool:
 		return false
 	var at := _drops[i].position
 	if in_water(at):   # T414: kein Start aus dem Wasser (der Drachen bleibt liegen)
-		notice.emit("Aus dem Wasser kein Start - Shift+E nimmt den Drachen auf")
+		notice.emit("Kein Start aus dem Wasser - Shift+E nimmt ihn auf")
 		return true
 	if not can_start(at, player.yaw):
 		notice.emit(TOO_FLAT)
@@ -123,7 +123,7 @@ func _on_ended(kind: StringName, pos: Vector3) -> void:
 		&"landed":
 			notice.emit("Gelandet - Shift+E nimmt den Drachen auf")
 		&"water":
-			notice.emit("Auf dem Wasser gelandet - der Drachen treibt, Shift+E nimmt ihn auf")
+			notice.emit("Im Wasser gelandet - Shift+E nimmt den Drachen auf")
 		&"crashed":
 			notice.emit("Absturz!")
 			crashed.emit()

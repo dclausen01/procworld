@@ -75,7 +75,7 @@ func offers() -> Array:
 ## Hieb beginnen (E). Ohne Spitzhacke in der Hand nur ein Hinweis.
 func mine(cave: int, vein: int) -> void:
 	if not has_pick():
-		notice.emit("Spitzhacke noetig - herstellen und mit Q in die Hand nehmen")
+		notice.emit("Spitzhacke noetig - herstellen, mit Q in die Hand")
 		return
 	if left_of(cave, vein) <= 0:
 		notice.emit("Die Ader ist erschoepft")

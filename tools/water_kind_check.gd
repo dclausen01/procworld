@@ -4,7 +4,7 @@ extends SceneTree
 ## Echter Fall (Dennis): eingeschlossene Mulde auf Meeresspiegel -> "Wasser schoepfen", kein Meerwasser-Text. Dieselbe Mulde, mit einer Rinne ans Meer
 ## angeschlossen (verbundene Bucht) -> Meer-Text, kein Angebot. Dazu: Tuempel auf 60 m (40 m2, als kleiner See eingetragen), trockene Mulde auf +0,4 m
 ## (kein Wasser gezeichnet: stumm), Pfuetze 0,05 m vs. 0,15 m Tiefe, Kueste, hohe See. Eingaben ueber den echten Weg (E per parse_input_event).
-const SEA_TEXT := "Meerwasser ist salzig — trinkbares Wasser gibt es an Seen und Brunnen."
+const SEA_TEXT := "Meerwasser ist salzig - trinkbar: Seen und Brunnen"
 var fails := 0
 var w: Node = null
 var f: HeightField

@@ -27,6 +27,22 @@ var info := ""          ## T370: schwacher Hinweis ohne Taste (nur, wenn kein An
 var lines: Array = []   ## T424: die Zeilen im HUD (hoechstens 3), aus dem Register
 var ordered_offers: Array = []
 var _info_label: Label
+const HINT_MAX_W := 900.0   ## T544: laengere Hinweise brechen um statt aus dem Bild zu laufen
+
+## T544: Text zentriert setzen; breiter als max_w bricht er um (nichts wird abgeschnitten).
+static func set_centered(l: Label, text: String, max_w: float) -> void:
+	if l.text == text and l.get_meta("max_w", 0.0) == max_w:
+		return
+	l.set_meta("max_w", max_w)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.text = text
+	var w := minf(l.get_minimum_size().x, max_w)
+	if l.get_minimum_size().x > max_w:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	w = maxf(w, 400.0)
+	l.offset_left = -w * 0.5
+	l.offset_right = w * 0.5
+	l.offset_bottom = l.offset_top
 
 func add_info(f: Callable) -> void:
 	reg.add_info(f)
@@ -96,9 +112,10 @@ var best_other := {}   ## Gewinner einer weiteren Taste (H ...), wenn er der bes
 func _process(_delta: float) -> void:
 	resolve()
 	if _label != null:
-		_label.text = "\n".join(lines) if not lines.is_empty() else hint   # T424: bis zu drei Zeilen aus dem Register
+		var max_w := minf(HINT_MAX_W, _label.get_viewport_rect().size.x - 32.0)
+		set_centered(_label, "\n".join(lines) if not lines.is_empty() else hint, max_w)   # T424: bis zu drei Zeilen aus dem Register
 		_label.visible = hint != "" and PlayerSettings.get_bool("center_hint")   # T176: nur die Anzeige ist abschaltbar, E/Shift+E wirken weiter
-		_info_label.text = info
+		set_centered(_info_label, info, max_w)
 		_info_label.visible = info != "" and PlayerSettings.get_bool("center_hint")
 
 ## Taste ausloesen (auch aus Pruefstaenden): fuehrt den Gewinner der Taste aus. true, wenn etwas geschah.

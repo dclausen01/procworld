@@ -951,10 +951,10 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 		plan["message"] = "%s braucht eine Wand" % r["name"]
 		return plan
 	if s.get("no_banks", false):
-		plan["message"] = "Die Bruecke braucht an beiden Enden festes Ufer (hoechstens 0,6 m Hoehenunterschied)"   # T190
+		plan["message"] = "Bruecke: an beiden Enden festes Ufer noetig\n(max. 0,6 m Hoehenunterschied)"   # T190
 		return plan
 	if s.get("no_shore", false):
-		plan["message"] = "Der Holzsteg braucht ein Ende am Ufer und eines ueber dem Wasser"   # T190
+		plan["message"] = "Holzsteg: ein Ende ans Ufer, eines uebers Wasser"   # T190
 		return plan
 	if s.get("no_ridge", false):
 		plan["message"] = "Der Grat braucht einen Dachfirst"   # T180

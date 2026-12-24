@@ -390,7 +390,7 @@ func _spawn_player() -> void:
 	feedback.setup(player, terrain, vegetation, gathering)
 	creatures.hit_landed.connect(feedback.on_creature_hit)   # T61: Trefferklang
 	pois.looted.connect(func(_id, _fund, pos): feedback.on_harvest(-1, &"fund", 1, pos))
-	pois.empty_ruin_near.connect(func(_id): _toast("Hier ist nichts zu holen - das Fundstueck liegt woanders"))   # T136
+	pois.empty_ruin_near.connect(func(_id): _toast("Hier ist nichts - das Fundstueck liegt woanders"))   # T136
 	pois.goods_taken.connect(_on_goods_taken)   # T403
 	_build_hud()
 	player.camera.current = true
@@ -1256,7 +1256,7 @@ func _setup_finds() -> void:
 		finds.announce("fund:%s" % fund, "%s gefunden" % Funde.name_of(fund))
 		if fund == &"verwitterte_karte" and not karte_alles:   # T415: einmal, danach nie wieder
 			karte_alles = true
-			_toast("Verwitterte Karte - die Heimatinsel ist jetzt vollstaendig verzeichnet")
+			_toast("Verwitterte Karte - Heimatinsel vollstaendig verzeichnet")
 		var st := int(Funde.find(fund).get("stage", 0))
 		if st > 0:
 			finds.announce("stage:%d" % st, "Neue Stufe: %s" % Funde.name_of(fund)))
@@ -2168,7 +2168,7 @@ class OverlayWatch extends Node:
 ## T367: Markierung an der Stelle, an der man jetzt steht; volle Liste gibt eine Meldung.
 func set_mark() -> void:
 	if map_marks.full():
-		_toast("Markierungen voll (%d/%d) - in der Karte (M) eine loeschen" % [map_marks.list.size(), MapMarks.MAX])
+		_toast("Markierungen voll (%d/%d) - in der Karte (M) loeschen" % [map_marks.list.size(), MapMarks.MAX])
 		return
 	_mark_at = player.global_position
 	mark_dialog.open()
@@ -2491,7 +2491,7 @@ func _setup_mp() -> void:
 	creatures.strike_request.connect(func(i, dmg): hub.send({"t": "chit", "i": creatures.hub_of(i), "dmg": dmg, "burn": creatures.ember_blade}))   # T133
 	creatures.roster_lost.connect(_on_roster_lost)   # T242
 	hub.online_changed.connect(_on_hub_online)
-	hub.rejected.connect(func(reason: String): _toast("Verbindung zum Hub verloren: %s - Einzelspieler, verbinde neu ..." % reason, true))   # T443
+	hub.rejected.connect(func(reason: String): _toast("Verbindung zum Hub verloren: %s\nEinzelspieler, verbinde neu ..." % reason, true))   # T443
 	builder.journaling = true
 	_journal_load()
 	_local_only_load()   # T408
@@ -2563,7 +2563,7 @@ func _on_hub_online(on: bool) -> void:
 	_net_label.text = "Hub: online (%d Spieler)" % (remote.figures.size() + 1) if on else "Hub: offline"
 	_net_label.modulate = Color(0.7, 1, 0.7) if on else Color(1, 0.6, 0.5)
 	if not on:
-		_toast("Hub offline - Einzelspieler, Kreaturen laufen lokal (Bauen wirkt nur hier); verbinde neu ...")
+		_toast("Hub offline - Einzelspieler, verbinde neu ...\n(Kreaturen lokal, Bauen wirkt nur hier)")
 
 func _on_hub_welcomed(d: Dictionary, again: bool) -> void:
 	_hub_welcome = d

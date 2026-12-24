@@ -22,7 +22,7 @@ const LAKE_REACH := 6.0      ## so weit vor dem Spieler wird nach Seewasser gesu
 const LAKE_STEP := 0.4       ## Abstand der Suchpunkte
 const SEA_REACH := 6.0       ## T370: so nah muss das Meer (und Land) fuer den Hinweis sein
 const SEA_ABOVE := 3.0       ## ... und man hoechstens so weit ueber der Wasserlinie
-const SEA_TEXT := "Meerwasser ist salzig — trinkbares Wasser gibt es an Seen und Brunnen."
+const SEA_TEXT := "Meerwasser ist salzig - trinkbar: Seen und Brunnen"
 const LAKE_MIN_DEPTH := 0.05
 const POND_MIN_DEPTH := 0.10   ## T377: Tuempel auf Meereshoehe (nicht in der LakeMap) zaehlt erst ab dieser Tiefe als Wasserstelle (keine Pfuetze)
 const SEA_TIGHT := 0.05        ## T377: Wasserzelle fuer die Verbindungssuche: Gelaende hoechstens so weit ueber dem Meeresspiegel
@@ -34,7 +34,7 @@ const STEW_S := 20.0
 
 ## T321: Kraeuter-Eintoepfe (am Feuer mit Topf, Ergebnis ins Gepaeck): 1 Wasser oder Kokosnuss + 1 Pilz + 2 gleiche Kraeuter.
 const HERB_STEWS := {&"stew_rosemary": [&"rosemary", 480.0, "ein Herz mehr, 8 min"], &"stew_sage": [&"sage", 360.0, "halber Kaelteschaden, 6 min"],
-	&"stew_thyme": [&"thyme", 600.0, "Nachwachsen im Sitzen doppelt, 10 min"], &"stew_mugwort": [&"mugwort", 600.0, "doppelter Wasserschlauch, 10 min"]}
+	&"stew_thyme": [&"thyme", 600.0, "Herzen erholen sich im Sitzen doppelt so schnell - 10 min"], &"stew_mugwort": [&"mugwort", 600.0, "doppelter Wasserschlauch, 10 min"]}
 
 ## Kosten des Kraeuter-Eintopfs: ohne Wasser tritt eine Kokosnuss an seine Stelle.
 func herb_cost(id: StringName) -> Dictionary:
@@ -456,7 +456,7 @@ func eat_coconut() -> String:
 	if vitals != null and vitals.quarters < vitals.max_quarters():
 		vitals.quarters += 1
 		vitals.changed.emit()
-	return _say("Kokosnuss gegessen: 1 Viertel Herz, 2 Faser aus der Schale")
+	return _say("Kokosnuss gegessen: +1 Viertel Herz, +2 Faser")
 
 func status_text() -> String:
 	if vitals != null and vitals.heal_left > 0:

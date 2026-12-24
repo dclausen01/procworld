@@ -103,7 +103,7 @@ func place_carried() -> bool:
 	inventory.items[ITEM] = 0
 	var uid := _fresh_uid()
 	add(uid, Vector3(x, terrain.height_at(x, z) + 0.04, z), player.yaw)
-	notice.emit("Schlitten ausgelegt - E setzt Dich drauf, Shift+E nimmt ihn auf")
+	notice.emit("Schlitten ausgelegt - E aufsitzen, Shift+E aufnehmen")
 	return true
 
 func _fresh_uid() -> int:
@@ -138,7 +138,7 @@ func board(uid: int) -> void:
 	b["vel"] = Vector2.ZERO
 	player.position = Vector3(b["pos"].x, b["pos"].y, b["pos"].z)
 	player.velocity = Vector3.ZERO
-	notice.emit("Auf dem Schlitten: A/D lenkt, S bremst, W schiebt an, E steigt ab")
+	notice.emit("Schlitten: A/D lenkt, S bremst, W schiebt, E steigt ab")
 
 func dismount() -> void:
 	var b := boats.by_uid(player.sledding)

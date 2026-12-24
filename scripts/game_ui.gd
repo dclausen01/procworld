@@ -621,7 +621,6 @@ func _refresh(force: bool) -> void:
 	_special_bar.visible = any_special
 	var drop := 34.0 if any_special else 0.0   # Status und Aufgabe ruecken eine Zeile nach unten
 	_status.position.y = 52.0 + drop
-	_quest_label.position.y = 84.0 + drop
 	var msg := ""
 	if builder.active and builder.message != "":
 		msg = builder.message
@@ -631,7 +630,8 @@ func _refresh(force: bool) -> void:
 		msg = "Bauen: %s   (LMB setzt, RMB entfernt, R dreht, B beendet)" % Recipes.find(builder.selected).get("name", "?")
 		if not is_nan(builder.ghost_level):
 			msg += "   -   Ebene %s m" % ("%.2f" % builder.ghost_level).replace(".", ",")   # T388
-	_status.text = msg
+	var status_h := _set_status(msg)
+	_quest_label.position.y = 84.0 + drop + status_h   # T544: mehrzeilige Meldung schiebt die Aufgabe nach unten
 	if _hand_label != null:
 		_hand_label.text = "[Q] Hand: %s" % (hand.current_name() if hand != null else "leer")
 		if hand != null and hand.current == &"bow" and inventory != null:   # T152: Pfeile und Spannung
@@ -653,6 +653,19 @@ func _refresh(force: bool) -> void:
 	_rebuild_hotbar()
 	if panel_open:
 		_rebuild_panel()
+
+## T544: Meldung setzen; breiter als das Fenster (hoechstens 900) bricht sie um. Rueckgabe: Hoehe der Zeilen nach der ersten.
+func _set_status(msg: String) -> float:
+	var max_w := minf(900.0, size.x - 32.0)
+	if _status.text != msg or _status.get_meta("max_w", 0.0) != max_w:
+		_status.set_meta("max_w", max_w)
+		_status.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_status.text = msg
+		var wide := _status.get_minimum_size().x > max_w
+		if wide:
+			_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_status.size = Vector2(max_w if wide else 0.0, 0.0)
+	return float(maxi(_status.get_line_count() - 1, 0) * _status.get_line_height())
 
 func _clear(n: Node) -> void:
 	for c in n.get_children():
@@ -942,7 +955,7 @@ static func _bold_font() -> Font:
 	return _bold
 
 ## T182: Zeile (36 px) mit Symbol, Name, Zustand und Knoepfen rechts; jede zweite Zeile leicht hinterlegt.
-func _item_row(node_name: String, letter: String, col: Color, title: String, state: String, buttons: Array[Button], index: int, state_name := "", state_col := COL_DIM) -> Control:
+func _item_row(node_name: String, letter: String, col: Color, title: String, state: String, buttons: Array[Button], index: int, state_name := "", state_col := COL_DIM, reason := "", reason_name := "") -> Control:
 	var pc := PanelContainer.new()
 	pc.name = node_name
 	pc.custom_minimum_size = Vector2(0, ROW_H)
@@ -985,6 +998,20 @@ func _item_row(node_name: String, letter: String, col: Color, title: String, sta
 	for b in buttons:
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(b)
+	if reason != "":   # T544: Kosten oben, darunter ueber die volle Breite je Grund ein Feld mit hoechstens zwei Zeilen - nichts wird abgeschnitten
+		var rows := VBoxContainer.new()
+		rows.add_theme_constant_override("separation", 0)
+		pc.remove_child(row)
+		rows.add_child(row)
+		var k := 0
+		for e in CraftHints.entries(reason.replace("Quelle: Verarbeiten (Tab) - ", "Quelle: ")):   # hier ist man schon im Verarbeiten-Fenster
+			var rl := Label.new()
+			rl.name = reason_name if k == 0 else "%s_%d" % [reason_name, k + 1]
+			rl.text = e
+			_style_label(rl, 12, COL_MISSING)
+			rows.add_child(rl)
+			k += 1
+		pc.add_child(rows)
 	return pc
 
 func _row_button(node_name: String, text: String, cb: Callable) -> Button:
@@ -1112,6 +1139,7 @@ func _build_clothing_block() -> void:
 		var st := clothing.craft_state(id)
 		var btns: Array[Button] = []
 		var state := ""
+		var why := ""   # T544: Grund steht in eigenen Zeilen unter den Kosten
 		var scol := COL_DIM
 		if clothing.owned.has(id):
 			state = "angezogen" if clothing.is_worn(id) else "bereit - K oeffnet, E zieht an"
@@ -1129,11 +1157,12 @@ func _build_clothing_block() -> void:
 				_refresh(true))
 			btn.disabled = not st["ok"]
 			btns.append(btn)
-			state = "baubar: " + ", ".join(parts) if st["ok"] else "%s - %s" % [", ".join(parts), st["reason"]]
+			state = "baubar: " + ", ".join(parts) if st["ok"] else ", ".join(parts)
+			why = "" if st["ok"] else str(st["reason"])
 			btn.tooltip_text = "Kosten: " + ", ".join(parts)
 			scol = COL_DIM if st["ok"] else COL_MISSING
 		var nm: String = Clothing.PIECES[id]["name"]
-		_inv_box.add_child(_item_row("Cloth_%s" % id, nm.left(1), Clothing.PIECES[id]["color"], "%s (+%.0f K)" % [nm, float(Clothing.PIECES[id]["warm"])], state, btns, n, "ClothReason_%s" % id, scol))
+		_inv_box.add_child(_item_row("Cloth_%s" % id, nm.left(1), Clothing.PIECES[id]["color"], "%s (+%.0f K)" % [nm, float(Clothing.PIECES[id]["warm"])], state, btns, n, ("ClothReason_%s" if why == "" else "ClothCost_%s") % id, scol if why == "" else COL_DIM, why, "ClothReason_%s" % id))
 		n += 1
 
 ## T191: Bereich Verarbeiten: die vier Wasser-Rezepte, je Zeile Kosten -> Ergebnis und Knopf. Knoten Craft_<id>, CraftBtn_<id>, CraftState_<id>.
@@ -1150,8 +1179,8 @@ func _build_craft_block() -> void:
 			_refresh(true))
 		btn.disabled = not st["ok"]
 		var out: StringName = (r["out"] as Dictionary).keys()[0]
-		var state := WaterSkin.recipe_text(id) if st["ok"] else "%s - %s" % [WaterSkin.recipe_text(id), st["reason"]]
-		_inv_box.add_child(_item_row("Craft_%s" % id, "", MAT_COLORS.get(out, COL_TEXT), r["name"], state, [btn], n, "CraftState_%s" % id, COL_DIM if st["ok"] else COL_MISSING))
+		var state := WaterSkin.recipe_text(id)
+		_inv_box.add_child(_item_row("Craft_%s" % id, "", MAT_COLORS.get(out, COL_TEXT), r["name"], state, [btn], n, ("CraftState_%s" if st["ok"] else "CraftCost_%s") % id, COL_DIM, "" if st["ok"] else str(st["reason"]), "CraftState_%s" % id))
 		n += 1
 	for hid: StringName in WaterSkin.HERB_STEWS:   # T321: erst sichtbar, wenn das Kraut im Gepaeck ist
 		if inventory.count(WaterSkin.HERB_STEWS[hid][0]) <= 0:
@@ -1164,9 +1193,7 @@ func _build_craft_block() -> void:
 		hbtn.disabled = not hst["ok"]
 		var cost := water_skin.herb_cost(hid)
 		var txt := ", ".join(cost.keys().map(func(m): return "%d %s" % [cost[m], MAT_NAMES[m]])) + " -> 1 " + WaterSkin.herb_stew_name(hid)   # T541: wie die anderen Zeilen
-		if not hst["ok"]:
-			txt = "%s - %s" % [txt, hst["reason"]]
-		_inv_box.add_child(_item_row("Craft_%s" % hid, "", MAT_COLORS[hid], WaterSkin.herb_stew_name(hid), txt, [hbtn], n, "CraftState_%s" % hid, COL_DIM if hst["ok"] else COL_MISSING))
+		_inv_box.add_child(_item_row("Craft_%s" % hid, "", MAT_COLORS[hid], WaterSkin.herb_stew_name(hid), txt, [hbtn], n, ("CraftState_%s" if hst["ok"] else "CraftCost_%s") % hid, COL_DIM, "" if hst["ok"] else str(hst["reason"]), "CraftState_%s" % hid))
 		n += 1
 
 ## Tech-Tree (T37): eine Spalte je Stufe (Kopf mit Titel und Zustand der Stufe, darunter die Rezepte in Listenreihenfolge).
