@@ -435,6 +435,10 @@ func _fine_cell(p: int, nx: int, i: int, j: int, verts: PackedVector3Array, norm
 			var q := field.rivers.nearest(x, z)
 			if q.x < Rivers.WET_HALF + 1.2:
 				above = minf(above, h - q.y)
+			if field.rivers.ponds != null:   # T547: torfiger Rand um die Tuempel
+				var pl := field.rivers.ponds.shore_at(x, z, 1.6)
+				if pl > -INF:
+					above = minf(above, h - pl)
 			uv2s.append(Vector2(above, 0.0))
 	for b in sub:
 		for a in sub:

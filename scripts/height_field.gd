@@ -51,6 +51,8 @@ const CRATER_SLOPE := 0.55      ## Aussenkegel (m je m)
 const CRATER_MARGIN := 500.0    ## Mindestabstand der Mitte vom Kartenrand
 var crater := Vector2(INF, INF)  ## Kratermitte (x, z); INF = kein Krater
 var _crater_on := false
+var _top := 0.0    ## T547: IslandShapes (0 = keine eigene Form)
+var _gain := 1.0
 
 func has_crater() -> bool:
 	return _crater_on
@@ -88,9 +90,16 @@ func crater_shape(h: float, x: float, z: float) -> float:
 	var out := (r - CRATER_R) * CRATER_SLOPE
 	return minf(maxf(h, rim - out), rim + out)
 
+## T547: Hoehe nach der Form des Inseltyps (nur Land; ohne Eintrag unveraendert).
+func type_shape(h: float) -> float:
+	return IslandShapes.press(h, water_level, _top, _gain) if _top > 0.0 else h
+
 func generate(cfg: WorldConfig) -> void:
 	_crater_on = false
 	config = cfg
+	var form := IslandShapes.of(cfg)
+	_top = float(form.get("top", 0.0))
+	_gain = float(form.get("gain", 1.0))
 	cell = cfg.size_m / float(cfg.resolution - 1)
 	_make_noise()
 	lazy = cfg.size_m >= lazy_min_size
@@ -100,6 +109,9 @@ func generate(cfg: WorldConfig) -> void:
 		return
 	_sample_heights()
 	_normalize_heights()
+	if _top > 0.0:
+		for k in heights.size():
+			heights[k] = type_shape(heights[k])
 	lake_map = LakeMap.new()
 	lake_map.with_springs = config.rivers > 0   # T417 C: nur neue Welten
 	var n := config.resolution
@@ -161,13 +173,13 @@ func _generate_lazy() -> void:
 
 ## T371: Binnenseen grosser Welten. Erst NACH Ruinen.generate aufrufen: die Erzeugung von Ruinen sieht so dasselbe Gelaende wie vorher.
 ## `avoid`: Punkte (x, z), an die kein See reichen darf. Kleine Welten haben ihre Seen schon aus generate().
-func make_lakes(avoid: Array) -> void:
+func make_lakes(avoid: Array, pond_block := {}) -> void:   # pond_block: Ruins.pond_block (T547)
 	if _crater_on:
 		avoid = avoid + [crater]   # T335: kein See und kein Fluss im Krater
 	if lazy:
 		lake_map = WindowLakes.make(self, avoid)
 	if config.rivers > 0:
-		rivers = Rivers.build(self, avoid)   # T380
+		rivers = Rivers.build(self, avoid, pond_block)   # T380
 		if rivers != null and chunks != null:
 			chunks.rebuild_cells(rivers.cells)
 
@@ -182,7 +194,7 @@ func _lazy_sample(i: int, j: int) -> float:
 	var h := (h_at((i - n * 0.5) * cell, (j - n * 0.5) * cell) - _norm_lo) / _norm_span * config.max_height_m
 	if _crater_on:
 		h = crater_shape(h, (i - n * 0.5) * cell, (j - n * 0.5) * cell)
-	return edge_shape(h, mini(mini(i, j), mini(n - 1 - i, n - 1 - j)))
+	return type_shape(edge_shape(h, mini(mini(i, j), mini(n - 1 - i, n - 1 - j))))   # T547: nach dem Rand, sonst verschiebt sich dort die Kuestenlinie
 
 ## T98: Randkuestenstreifen. Hoehe h (m) einer Gitterzelle mit `ring` Zellen Abstand zum Gitterrand wird von einer Deckelfunktion begrenzt:
 ## am Rand EDGE_DEPTH m unter dem Wasser, die ersten EDGE_STRIP m mit hoechstens EDGE_SLOPE Anstieg (keine Stufe ueber 1,5 m je Zelle),
@@ -213,7 +225,7 @@ func summits(min_h: float, sep: float, limit := 1000) -> Array[Dictionary]:
 	var gh := PackedFloat32Array()
 	gh.resize(n * n)
 	for k in n * n:
-		gh[k] = (_coarse_raw[k] - _norm_lo) / _norm_span * config.max_height_m if lazy else heights[k]
+		gh[k] = type_shape((_coarse_raw[k] - _norm_lo) / _norm_span * config.max_height_m) if lazy else heights[k]
 	if lazy and _crater_on:   # T335: die grobe Probe kennt den Krater nicht
 		for k in n * n:
 			gh[k] = crater_shape(gh[k], -config.size_m * 0.5 + (k % n) * config.size_m / float(n - 1), -config.size_m * 0.5 + (k / n) * config.size_m / float(n - 1))
@@ -792,9 +804,10 @@ func _add_edge_apron(verts: PackedVector3Array, norms: PackedVector3Array, cols:
 ## Fels an der Steilheit festmachen, nicht an der Höhe — sonst wird das
 ## ganze Gebirge grau.
 func _biome_color(h: float, slope: float, m: float) -> Color:
-	var c := Color(0.50, 0.48, 0.26).lerp(Color(0.20, 0.38, 0.16), m)
+	var moor := config != null and config.island_type == &"moor"   # T547: eigene Grundfarben - die Toenung (season_tint) trifft nur gruene Flaechen, trockener Boden bliebe sandgelb
+	var c := (Color(0.36, 0.30, 0.17) if moor else Color(0.50, 0.48, 0.26)).lerp(Color(0.21, 0.34, 0.15) if moor else Color(0.20, 0.38, 0.16), m)
 	if m < 0.36:
-		c = c.lerp(Color(0.74, 0.63, 0.40), clampf((0.36 - m) * 4.0, 0.0, 1.0))
+		c = c.lerp(Color(0.37, 0.28, 0.18) if moor else Color(0.74, 0.63, 0.40), clampf((0.36 - m) * 4.0, 0.0, 1.0))
 	if h > 110.0 and m > 0.45:
 		c = c.lerp(Color(0.42, 0.46, 0.36), smoothstep(110.0, 165.0, h))
 	if slope > 0.34:
@@ -804,5 +817,8 @@ func _biome_color(h: float, slope: float, m: float) -> Color:
 		if config != null and not IslandClimate.params(config.island_type)["cap"]:
 			cap = IslandClimate.params(config.island_type)["rock"]   # T301: Tropen/Vulkan ohne Gipfelschnee
 		c = c.lerp(cap, smoothstep(165.0, 195.0, h))
+	if moor:   # T547: Torf in feuchten Senken, Heide auf trockenerem Boden
+		c = c.lerp(Color(0.17, 0.13, 0.09), 0.62 * smoothstep(0.56, 0.68, m))
+		c = c.lerp(Color(0.33, 0.24, 0.21), 0.55 * (smoothstep(0.38, 0.43, m) - smoothstep(0.45, 0.50, m)))
 	# Sand am Wasser macht seit T25 der Gelaende-Shader (shaders/terrain.gdshader).
 	return c

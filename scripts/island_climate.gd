@@ -20,7 +20,7 @@ const PARAMS := {
 		"snow_base": -1.0, "snow_drop": 0.0, "cap": false, "temp": 10.0, "wet": 0.12, "sil": Color(0.36, 0.52, 0.42)},
 	&"fels": {"tint": Color(0.92, 0.95, 0.96), "hue": true, "sand": Color(0.64, 0.61, 0.55), "sand_h": 1.4, "rock": Color(0.43, 0.42, 0.41),
 		"snow_base": 140.0, "snow_drop": 100.0, "cap": true, "temp": -3.0, "wet": 0.0, "sil": Color(0.46, 0.49, 0.55)},
-	&"moor": {"tint": Color(1.02, 0.92, 0.72), "hue": true, "sand": Color(0.50, 0.44, 0.33), "sand_h": 1.2, "rock": Color(0.36, 0.34, 0.30),
+	&"moor": {"tint": Color(0.74, 0.72, 0.56), "hue": true, "sand": Color(0.50, 0.44, 0.33), "sand_h": 1.2, "rock": Color(0.36, 0.34, 0.30),
 		"snow_base": 165.0, "snow_drop": 100.0, "cap": true, "temp": 0.0, "wet": 0.10, "sil": Color(0.38, 0.44, 0.40)},
 	&"vulkan": {"tint": Color(1.05, 0.76, 0.66), "hue": true, "sand": Color(0.26, 0.24, 0.23), "sand_h": 3.0, "rock": Color(0.23, 0.21, 0.20),
 		"snow_base": -1.0, "snow_drop": 0.0, "cap": false, "temp": 6.0, "wet": -0.25, "sil": Color(0.30, 0.28, 0.29)},

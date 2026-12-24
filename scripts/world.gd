@@ -199,7 +199,7 @@ func _build_segment(cfg: WorldConfig) -> void:
 	ruins.segment = segments.cur_key() if segments != null else "0_0"   # T198: Fundstellen je Segment
 	ruins.generate(terrain, cfg.world_seed)
 	_lap("ruinen")
-	terrain.make_lakes(ruins.lake_avoid())   # T371: grosse Welt - nach den Ruinen, damit die unveraendert bleiben
+	terrain.make_lakes(ruins.lake_avoid(), ruins.pond_block(terrain))   # T371: grosse Welt - nach den Ruinen, damit die unveraendert bleiben
 	_build_lakes()
 	_lap("seen")
 	vegetation = Vegetation.new()
@@ -782,6 +782,8 @@ func segment_unload() -> void:
 	smoke = null
 	water_materials.erase(_lake_mat)
 	_lake_mat = null
+	water_materials.erase(_pond_mat)   # T547
+	_pond_mat = null
 	ruins = null
 	_finds_summits = []
 	_lap("entladen")
@@ -796,7 +798,7 @@ func segment_prebuild_job(cfg: WorldConfig, seg_key := "0_0") -> Dictionary:
 	var ru := Ruins.new()
 	ru.segment = seg_key   # T198
 	ru.generate(f, cfg.world_seed)
-	f.make_lakes(ru.lake_avoid())   # T371
+	f.make_lakes(ru.lake_avoid(), ru.pond_block(f))   # T371
 	var lakes := _lake_meshes(f)
 	var veg := Vegetation.new()
 	veg.name = "Vegetation"
@@ -1059,7 +1061,7 @@ func apply_ice(on: bool) -> void:
 		_ice_mat.shader = load("res://shaders/ice.gdshader")
 	for mi in lakes_node.get_children():
 		if mi is MeshInstance3D and mi.name.begins_with("Lake"):
-			(mi as MeshInstance3D).material_override = _ice_mat if on else _lake_mat
+			(mi as MeshInstance3D).material_override = _ice_mat if on else _water_mat_of(mi)
 	var edge: Node3D = lakes_node.get_node_or_null("IceEdge")
 	if on and edge == null:
 		edge = _ice_edge(lakes_node)
@@ -2228,6 +2230,7 @@ var segments: Segments   ## T174
 var seg_seed := 0        ## T174: Seed des geladenen Segments (Heimat: config.world_seed)
 var gegner_alt: Array = []   ## T358: Segmentschluessel mit der Gegnerdichte von vor T358 (steht im Spielstand)
 var _lake_mat: ShaderMaterial
+var _pond_mat: ShaderMaterial   ## T547: Moorwasser der Tuempel
 var knowledge: Knowledge   ## T382
 var dive_fx: DiveFx   ## T394
 var farm: Farm   ## T383
@@ -2360,6 +2363,7 @@ func _hub_connect(host: String, port: int, who: String, welt: String, pw: String
 	config.islands = Savegame.gen_islands(hd)   # T300
 	config.rivers = Savegame.gen_rivers(hd)   # T380
 	config.world2 = Savegame.gen_world2(hd)   # T426
+	config.shapes = Savegame.gen_shapes(hd)   # T547
 	pending_save = {}
 	_hub_save_used = false
 	var loc := Savegame.read(WorldJoin.cache_path("%s:%d" % [host, port], welt))
@@ -3341,6 +3345,7 @@ func _adopt_save(d: Dictionary) -> void:
 	config.islands = Savegame.gen_islands(pending_save)   # T300: alte Welten bleiben ueberall Heimat-Typ
 	config.rivers = Savegame.gen_rivers(pending_save)   # T380: alte Welten bekommen keine Flussrinnen
 	config.world2 = Savegame.gen_world2(pending_save)   # T426: alte Welten bekommen keinen Kleinkram
+	config.shapes = Savegame.gen_shapes(pending_save)   # T547: alte Welten behalten ihr Gelaende
 
 var _menu_msg := ""
 
@@ -3725,15 +3730,27 @@ static func _lake_meshes(field: HeightField) -> Node3D:
 		node.add_child(cascades)
 	if field.rivers != null:
 		node.add_child(field.rivers.mesh_node(field))   # T380
+		if field.rivers.ponds != null:
+			field.rivers.ponds.add_meshes(node)   # T547
 	return node
 
 ## Ein Wassermaterial fuer alle Seen eines Segments (in water_materials, damit Zeit/Wetter-Uniforms es erreichen).
+## T547: Tuempel stehen still - dunkles Moorwasser ohne Brandungsschaum; alle anderen Seen wie bisher.
+func _water_mat_of(mi: Node) -> ShaderMaterial:
+	if not mi.name.begins_with("LakePond"):
+		return _lake_mat
+	if _pond_mat == null:
+		_pond_mat = _water_material()
+		for u: String in Ponds.WATER:
+			_pond_mat.set_shader_parameter(u, Ponds.WATER[u])
+	return _pond_mat
+
 func segment_lake_material(node: Node3D) -> void:
 	if _lake_mat == null:
 		_lake_mat = _water_material()
 	for mi in node.get_children():
 		if mi is MeshInstance3D and mi.name.begins_with("Lake"):   # nicht die Bruchlinie des Eises (T175)
-			(mi as MeshInstance3D).material_override = _lake_mat
+			(mi as MeshInstance3D).material_override = _water_mat_of(mi)
 	var falls := node.get_node_or_null(Waterfalls.NODE_NAME)   # T351
 	if falls != null:
 		if _fall_mat == null:

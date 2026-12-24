@@ -50,6 +50,7 @@ var cells := {}                    ## Gitterzelle (j * n + i) -> true: im Netz v
 var _blocks := {}                  ## grosse Welten: schon gerechnete Hoehenbloecke
 var _falls: Array = []             ## Punkte, an denen die Wasserfaelle das Gelaende brauchen
 var pools: Array[Dictionary] = []  ## T381: {pos: Vector2, level, edge: Vector2 (Oberkante des Falls), outlet: bool}
+var ponds: Ponds                   ## T547: Tuempel des Inseltyps (IslandShapes) oder null
 var _seg := PackedFloat32Array()   ## je Abschnitt: ax, az, bx, bz, Spiegel a, Spiegel b
 var _buckets := {}                 ## Vector2i -> PackedInt32Array (Abschnitte in Reichweite)
 var _cell := 0.0
@@ -224,7 +225,7 @@ static func _trace(f: HeightField, seeds: PackedInt32Array, level: float, id: in
 # ---------------------------------------------------------------- Rinne
 
 ## Fluesse eines Hoehenfelds (braucht die Seen). `avoid`: Punkte (x, z), die kein Fluss streifen darf. null: keiner.
-static func build(f: HeightField, avoid: Array) -> Rivers:
+static func build(f: HeightField, avoid: Array, pond_block := {}) -> Rivers:
 	var net := Rivers.new()
 	var raw := derive(f, net._blocks)
 	raw.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["length"] > b["length"] or (a["length"] == b["length"] and a["lake"] < b["lake"]))
@@ -253,7 +254,12 @@ static func build(f: HeightField, avoid: Array) -> Rivers:
 		for r: Dictionary in raw:
 			if r["end"] != &"river" and net._add(f, r, keep_off):
 				break
-	return net if not net.list.is_empty() or not net.pools.is_empty() else null
+	var count: Vector2i = IslandShapes.of(f.config).get("ponds", Vector2i.ZERO)
+	if count.y > 0:   # T547
+		net.ponds = Ponds.make(f, net, avoid, count, pond_block)
+		for p in net.ponds.list:
+			net._mark(p["pos"] - Vector2.ONE * float(p["reach"]), p["pos"] + Vector2.ONE * float(p["reach"]))
+	return net if not net.list.is_empty() or not net.pools.is_empty() or net.ponds != null else null
 
 func outlets() -> int:
 	return list.filter(func(r): return int(r["lake"]) < 0).size()
@@ -492,6 +498,8 @@ static func profile(d: float, level: float) -> float:
 func carve(x: float, z: float, h: float) -> float:
 	if not pools.is_empty():
 		h = _carve_pools(x, z, h)
+	if ponds != null:
+		h = ponds.carve(x, z, h)
 	var q := nearest(x, z)
 	if q.x >= REACH:
 		return h
@@ -522,6 +530,8 @@ func nearest(x: float, z: float) -> Vector2:
 func water_at(x: float, z: float) -> float:
 	var q := nearest(x, z)
 	var river := q.y if q.x <= WET_HALF else -INF
+	if ponds != null:
+		river = maxf(river, ponds.water_at(x, z))
 	if pools.is_empty():
 		return river
 	var pool := pool_at(x, z)

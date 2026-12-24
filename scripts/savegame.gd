@@ -195,6 +195,8 @@ static func gen_of(config: WorldConfig) -> Dictionary:
 		gen["islands"] = config.islands   # T300: Inseltypen; aeltere Spielstaende ohne Feld bleiben ueberall Heimat-Typ
 	if config.world2 > 0:
 		gen["world2"] = config.world2   # T426: aeltere Spielstaende ohne Feld behalten ihre Welt (kein Kleinkram, alte Fundstellendichte)
+	if config.shapes > 0:
+		gen["shapes"] = config.shapes   # T547: aeltere Spielstaende ohne Feld behalten Gelaende und Wald
 	if config.rivers > 0:
 		gen["rivers"] = config.rivers   # T380: aeltere Spielstaende ohne Feld bekommen keine Flussrinnen
 	return gen
@@ -250,6 +252,10 @@ static func gen_islands(d: Dictionary) -> String:
 ## T380: Flussfassung der Welt des Spielstands (fehlt = 0: keine Fluesse, Gelaende wie vorher).
 static func gen_world2(d: Dictionary) -> int:
 	return int((d.get("gen", {}) as Dictionary).get("world2", 0))
+
+## T547: Fassung der Inselformen (fehlt = 0: Gelaende und Wald wie vorher).
+static func gen_shapes(d: Dictionary) -> int:
+	return int((d.get("gen", {}) as Dictionary).get("shapes", 0))
 
 static func gen_rivers(d: Dictionary) -> int:
 	return int((d.get("gen", {}) as Dictionary).get("rivers", 0))

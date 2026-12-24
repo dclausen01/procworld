@@ -7,9 +7,9 @@ extends RefCounted
 ## Regel: eine Migration FUELLT nur, was ein altes Format nicht kennt, mit dem Wert, den das Spiel bei fehlendem Feld ohnehin annimmt - sie erfindet nichts.
 
 const CURRENT := 4
-## Fassungen der Weltserzeugung: 1 Gratstaerke (T77), 2 Gipfelrundung (T103), 3 Inseltypen (T300), 4 Fluesse (T380), 5 Welt-Fassung 2 (T426). Neue Erzeugungsschluessel erhoehen die Zahl.
-const GEN_VERSION := 5
-const GEN_KEYS := ["ridge_soft", "peak_round", "islands", "rivers", "world2"]
+## Fassungen der Weltserzeugung: 1 Gratstaerke (T77), 2 Gipfelrundung (T103), 3 Inseltypen (T300), 4 Fluesse (T380), 5 Welt-Fassung 2 (T426), 6 Inselformen (T547). Neue Erzeugungsschluessel erhoehen die Zahl.
+const GEN_VERSION := 6
+const GEN_KEYS := ["ridge_soft", "peak_round", "islands", "rivers", "world2", "shapes"]
 const MIGRATIONS := {0: &"m0_1", 1: &"m1_2", 2: &"m2_3", 3: &"m3_4"}
 
 ## Zieht einen Spielstand von Version `from` auf CURRENT hoch.

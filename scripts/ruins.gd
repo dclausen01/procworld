@@ -692,6 +692,18 @@ const AVOID_R := 8.0
 func lake_avoid() -> Array:
 	return all_sites().map(func(s): return Vector2(s["pos"].x, s["pos"].z))
 
+## T547: Zellen (Paths.CLEAR_CELL), in denen kein Tuempel liegen darf: Pfade und Kleinkram am Wegrand. Nur Inseln mit Tuempeln brauchen sie.
+func pond_block(terrain: HeightField) -> Dictionary:
+	if not IslandShapes.of(terrain.config).has("ponds"):
+		return {}
+	var out := Paths.clear_cells(paths)
+	for t in trinkets:
+		var c := Vector2i(floori(t["pos"].x / Paths.CLEAR_CELL), floori(t["pos"].z / Paths.CLEAR_CELL))
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				out[c + Vector2i(dx, dy)] = true
+	return out
+
 func avoid_zones() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for s in all_sites():
