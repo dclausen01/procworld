@@ -403,7 +403,7 @@ func eat_stew() -> String:
 	if why != "":
 		return _say(why)
 	inventory.items[STEW] = inventory.count(STEW) - 1
-	vitals.heal_over(STEW_QUARTERS, STEW_S)
+	vitals.heal_over(STEW_QUARTERS, STEW_S, true)
 	if satiety != null:
 		satiety.meal(STEW)
 	return _say("Eintopf gegessen: 1 Herz in 20 s")
@@ -460,7 +460,7 @@ func eat_coconut() -> String:
 
 func status_text() -> String:
 	if vitals != null and vitals.heal_left > 0:
-		return "%d im Gepaeck - wirkt noch (%d Viertel)" % [inventory.count(STEW), vitals.heal_left]
+		return "%d im Gepaeck - wirkt noch (%d Viertel)%s" % [inventory.count(STEW), vitals.heal_left, ", Ausdauer bleibt" if vitals.stew_works() else ""]
 	return "%d im Gepaeck - heilt 1 Herz in 20 s" % inventory.count(STEW)
 
 func _unhandled_input(event: InputEvent) -> void:

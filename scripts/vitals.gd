@@ -26,6 +26,7 @@ var no_regen := false   ## T401: in beissender Kaelte waechst nichts nach (Heilu
 var heal_left := 0
 var heal_every := 5.0
 var _heal_t := 0.0
+var _heal_stew := false   ## T542: die laufende Heilung kommt vom Eintopf (nicht vom Brot)
 
 ## Abgeleitet: angefangene Herzen (aufgerundet). Setzen setzt ganze Herzen (Pruefstand: auffuellen).
 var hearts: int:
@@ -63,10 +64,15 @@ func _take(n: int) -> void:
 		fainted.emit()
 
 ## T191: `n` Viertel gleichmaessig ueber `seconds` (das erste nach seconds/n). Bei vollen Herzen endet die Wirkung.
-func heal_over(n: int, seconds: float) -> void:
+func heal_over(n: int, seconds: float, stew := false) -> void:
+	_heal_stew = stew
 	heal_left = maxi(n, 0)
 	heal_every = seconds / maxf(float(n), 1.0)
 	_heal_t = 0.0
+
+## T542: Wirkt gerade ein (normaler) Eintopf? Dann kostet nichts Ausdauer.
+func stew_works() -> bool:
+	return _heal_stew and heal_left > 0
 
 ## T368: `n` Viertel sofort (ausgeruht am Feuer), nie ueber das Maximum.
 func give(n: int) -> void:
@@ -144,12 +150,13 @@ func advance(dt: float) -> void:
 
 ## T191: laufende Heilung im Spielstand.
 func to_dict() -> Dictionary:
-	return {"heal_left": heal_left, "heal_every": heal_every, "heal_t": _heal_t, "buff": str(buff), "buff_left": buff_left}
+	return {"heal_left": heal_left, "heal_every": heal_every, "heal_t": _heal_t, "heal_stew": _heal_stew, "buff": str(buff), "buff_left": buff_left}
 
 func restore_heal(d: Dictionary) -> void:
 	heal_left = int(d.get("heal_left", 0))
 	heal_every = float(d.get("heal_every", 5.0))
 	_heal_t = float(d.get("heal_t", 0.0))
+	_heal_stew = bool(d.get("heal_stew", heal_every < 10.0))   # Staende vor T542: Eintopf heilt alle 5 s, Brot nach 20 s
 	var full := quarters >= max_quarters()
 	buff = StringName(str(d.get("buff", "")))
 	buff_left = float(d.get("buff_left", 0.0))

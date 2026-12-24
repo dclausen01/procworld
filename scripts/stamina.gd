@@ -24,6 +24,7 @@ const LINGER_S := 2.0        ## so lange leuchtet der Balken nach
 
 var value := MAX
 var satiety: Satiety         ## null = ohne Mahlzeit
+var vitals: Vitals           ## T542: solange ein Eintopf wirkt, kostet nichts
 var cold_x := 1.0            ## T401: in der Kaelte erholt man sich halb so schnell
 var lock := 0.0              ## Rest der Sperre (s)
 var _show := 0.0
@@ -47,6 +48,9 @@ func gate(held: bool, moving: bool) -> bool:
 ## Nach dem Schritt: `cost` = laufender Verbrauch je s (0 = keiner), `jumped` = Absprung in diesem Schritt.
 func advance(dt: float, cost: float, jumped: bool, walking: bool, in_water: bool) -> void:
 	lock = maxf(lock - dt, 0.0)
+	if vitals != null and vitals.stew_works():
+		cost = 0.0
+		jumped = false
 	var used := cost * dt + (JUMP_COST if jumped else 0.0)
 	if used > 0.0:
 		value = maxf(value - used, 0.0)
