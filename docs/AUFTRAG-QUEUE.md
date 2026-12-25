@@ -69,18 +69,17 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 36 | T534 | **Grafik G8: Felswaende ohne Schlieren** | Grafik G8, nach T532 |
 | 37 | T535 | **Grafik G9: leichtes Bodenrelief im Nahbereich** | Grafik G9, nach T532 |
 | 38 | T536 | **Grafik G10: Preset 'Sparsam' aufwerten (Kantenglaettung, Schattenflecken)** | Grafik G10 |
-| 39 | T548 | **Alle Inseltypen mit eigener Gelaendeform/Wasser/Wald** (Nord hoch/schroff+Seen, Tropen flach/dicht, Fels schroff, Mischwald sanft, Heimat/Vulkan unveraendert) | Wunsch Dennis 23.12., gross; nach T547 |
-| 40 | T558 | **Bildzeit Moorwald: +16 % llvmpipe** - erst auf dem Mac messen, dann LOD/Schatten aus Fernbaeume (Dichte >= 1,5x bleibt) | Folge T547, klein |
-| 41 | T559 | **Geisterkueste nach dem Entladen (6193 Pixel alter Nachbar bleibt)** - crossing_check Zeile gruen machen | Fund T557-Abnahme, klein |
-| 42 | T560 | **Boden an verdrehten Zellen 10-17 cm neben dem gerechneten** (gezeichnet vs. height_at angleichen; Spalt am Turm) | Fund T548, klein |
-| 43 | T549 | **Gegner ueberall verdoppeln (Drache unveraendert)** (IslandEnemies.COUNTS x2; Zusaetze/Crowd/Cap bleiben; auch alte Welten) | Wunsch Dennis 23.12., klein |
-| 44 | T550 | **Regel 2X: jede Aufgabe braucht doppelt so viel Verfuegbares (Gegner/Dinge) wie verlangt** + Pruefstand aufgaben_reserve_check | Entscheid Dennis 23.12., klein |
-| 45 | T551 | **Schmelzofen: 1 Torf = 10 Holz, 1 Glutstein = 20 Holz** (PEAT_HEAT 10, EMBER_HEAT 20; Tests/Texte) | Wunsch Dennis 23.12., klein |
-| 46 | T552 | **Rauchzeichen: 1 Torf aufs Feuer = dunkle Rauchsaeule 120 s** (Karte/Minikarte, im Koop sichtbar; Hub `smoke`) | Torf-Idee 1, Dennis 23.12. |
-| 47 | T553 | **Raedercherfisch: 1 Fisch + 1 Torf am Feuer -> heilt sofort ALLE Herzen, 10 min satt** | Torf-Idee 2, Dennis 23.12. |
-| 48 | T554 | **Torfsoden-Wand (Bauen, 3 Torf) mit Daemmung: mit Dach halb so schnelle Kaelte** | Torf-Idee 3, Dennis 23.12. |
-| 49 | T555 | **Torf-Erde: Feld mit 1 Torf duengen (30 % schneller, +1 Korn)** | Torf-Idee 4, Dennis 23.12. |
-| 50 | T556 | **Hoehlen leichter finden: mind. 1 je Insel (60 m/35 Grad wie Heimat), markanter Eingang, Karte/Minikarte + Ankuendigung, Bewohnertipp** | Rueckmeldung Dennis 23.12., mittel |
+| 39 | T558 | **Bildzeit Moorwald: +16 % llvmpipe** - erst auf dem Mac messen, dann LOD/Schatten aus Fernbaeume (Dichte >= 1,5x bleibt) | Folge T547, klein |
+| 40 | T559 | **Geisterkueste nach dem Entladen (6193 Pixel alter Nachbar bleibt)** - crossing_check Zeile gruen machen | Fund T557-Abnahme, klein |
+| 41 | T560 | **Boden an verdrehten Zellen 10-17 cm neben dem gerechneten** (gezeichnet vs. height_at angleichen; Spalt am Turm) | Fund T548, klein |
+| 42 | T549 | **Gegner ueberall verdoppeln (Drache unveraendert)** (IslandEnemies.COUNTS x2; Zusaetze/Crowd/Cap bleiben; auch alte Welten) | Wunsch Dennis 23.12., klein |
+| 43 | T550 | **Regel 2X: jede Aufgabe braucht doppelt so viel Verfuegbares (Gegner/Dinge) wie verlangt** + Pruefstand aufgaben_reserve_check | Entscheid Dennis 23.12., klein |
+| 44 | T551 | **Schmelzofen: 1 Torf = 10 Holz, 1 Glutstein = 20 Holz** (PEAT_HEAT 10, EMBER_HEAT 20; Tests/Texte) | Wunsch Dennis 23.12., klein |
+| 45 | T552 | **Rauchzeichen: 1 Torf aufs Feuer = dunkle Rauchsaeule 120 s** (Karte/Minikarte, im Koop sichtbar; Hub `smoke`) | Torf-Idee 1, Dennis 23.12. |
+| 46 | T553 | **Raedercherfisch: 1 Fisch + 1 Torf am Feuer -> heilt sofort ALLE Herzen, 10 min satt** | Torf-Idee 2, Dennis 23.12. |
+| 47 | T554 | **Torfsoden-Wand (Bauen, 3 Torf) mit Daemmung: mit Dach halb so schnelle Kaelte** | Torf-Idee 3, Dennis 23.12. |
+| 48 | T555 | **Torf-Erde: Feld mit 1 Torf duengen (30 % schneller, +1 Korn)** | Torf-Idee 4, Dennis 23.12. |
+| 49 | T556 | **Hoehlen leichter finden: mind. 1 je Insel (60 m/35 Grad wie Heimat), markanter Eingang, Karte/Minikarte + Ankuendigung, Bewohnertipp** | Rueckmeldung Dennis 23.12., mittel |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
@@ -122,3 +121,4 @@ T545 Herzen wachsen halb so schnell nach (1 Herz in 40 s; Thymian im Sitzen 20 s
 T544 Hinweis-/Meldungstexte gekuerzt, zweizeilig ohne Abschneiden (Thymian 'Herzen erholen sich im Sitzen ...'; 24.12.)
 T547 Moorinsel mooriger (flach 58 m, 6-16 Tuempel, Bäume 2,17x, Boden 34 % dunkler; Bildzeit +16 % offen -> T558) (24.12.)
 T557 Kein Einfrieren beim Inselwechsel (Vorbau-Lock behoben; 1,68x statt 2,25x; crossing_freeze_check OK; 24./25.12.)
+T548 Jeder Inseltyp eigene Form/Wasser/Wald (Nord 270-288 m, Tropen 50 m + Lagunen, Fels 290-300 m, Mischwald 153-160 m); Umriss/Karte/Fundorte ueber config_of; 25.12.
