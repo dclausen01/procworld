@@ -182,7 +182,7 @@ func _initialize() -> void:
 		for y in range(x + 1, homes.size()):
 			near_min = minf(near_min, homes[x].distance_to(homes[y]))
 	print("METRIC fels %s: %d Adler, Steigung an der Klippe %s (Insel-Median %.2f), Abstand >= %.0f m" % [str(seg), ids.size(), str(steep), all[all.size() / 2], near_min])
-	check("T333 Felsinsel: 3-5 Adler ueber Klippen, >= 45 m auseinander", ids.size() >= 3 and ids.size() <= 5 and near_min >= 45.0 and steep.all(func(s): return s > all[all.size() * 3 / 4]), str(steep))
+	check("T333 Felsinsel: 7-8 Adler (T549) ueber Klippen, >= 45 m auseinander", ids.size() >= 7 and ids.size() <= 8 and near_min >= 45.0 and steep.all(func(s): return s > all[all.size() * 3 / 4]), str(steep))
 	var i: int = ids[0]
 	band(i)
 	await dive(i)

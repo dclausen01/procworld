@@ -227,7 +227,6 @@ const W_WINDUP_S := 0.35
 const W_CD := CreatureTable.ROWS[&"wolf"]["angriff"]["pause"]
 const W_DEEP := 1.5               ## Wassertiefe, die die Spur verwischt
 const W_SCENT_S := 3.0
-const W_COUNT := 4
 ## T153: Bergriese (`kind` = &"giant"): wittert auf GI_SCENT, Vorwarnung GI_WARN_S (Arme hoch, roter Ring), dann Flaechenschlag GI_SLAM_R auf ALLE
 ## (das Schild hilft nicht). Meidet nichts: geht durch Wasser, scheut kein Licht.
 const GI_HP := CreatureTable.ROWS[&"giant"]["leben"]
@@ -242,7 +241,6 @@ const GI_WARN_S := 1.5
 const GI_RECOVER_S := 0.8
 const GI_CD := CreatureTable.ROWS[&"giant"]["angriff"]["pause"]                ## Pause nach dem Schlag
 const GI_SCALE := 2.4
-const GI_COUNT := 2
 ## T161: Ausweichen vor Pfeilen je Art (Chance je Pfeil, ein Seitwaertsschritt DODGE_STEP m). Nur, wer den Schuetzen sieht (wach, nicht verborgen, nicht
 ## benommen, Steinlaeufer nicht in der Erholung, Schuetze in Sichtweite DODGE_SEE oder schon in Verfolgung). Der Riese weicht nicht aus, er wirft.
 const ARROW_DODGE := {&"": CreatureTable.ROWS[&""]["ausweichen"], &"runner": CreatureTable.ROWS[&"runner"]["ausweichen"], &"guard": CreatureTable.ROWS[&"guard"]["ausweichen"], &"wolf": CreatureTable.ROWS[&"wolf"]["ausweichen"], &"giant": CreatureTable.ROWS[&"giant"]["ausweichen"], &"crab": CreatureTable.ROWS[&"crab"]["ausweichen"], &"frostwolf": CreatureTable.ROWS[&"frostwolf"]["ausweichen"], &"alpha": CreatureTable.ROWS[&"alpha"]["ausweichen"], &"lizard": CreatureTable.ROWS[&"lizard"]["ausweichen"], &"eagle": CreatureTable.ROWS[&"eagle"]["ausweichen"], &"ember": CreatureTable.ROWS[&"ember"]["ausweichen"], &"dragon": CreatureTable.ROWS[&"dragon"]["ausweichen"]}
@@ -346,9 +344,35 @@ func setup(field: HeightField, veg: Vegetation = null, bld: Builder = null, ru: 
 	vitals = vit
 
 ## Pro Ruine (ausser der Tutorial-Ruine) eine Kreatur. Gibt die Zahl zurueck.
+## T549: Plaetze, die alle anderen Arten des Inseltyps noch brauchen (Laeufer, Waechter, Wolf, Riese, eigene Arten, Drache). `from`: nur die Arten, die
+## nach dieser an die Reihe kommen (&"" = alle). Krabbengruppen zaehlen mit CRAB_MIN Tieren, Frostrudel mit 5.
+const SPAWN_ORDER := ["runner", "guard", "wolf", "giant", "crab", "frost", "lizard", "eagle", "ember", "dragon"]
+const CRAB_MIN := 2
+func reserved(from: String = "") -> int:
+	var c := IslandEnemies.counts(isle)
+	var need := {"runner": roundi(4 * float(c["runner"])), "guard": guard_sites().size() * 2, "wolf": c["wolf"], "giant": c["giant"], "crab": int(c.get("crab", 0)) * CRAB_MIN,
+		"frost": int(c.get("frost", 0)) * 5, "lizard": c.get("lizard", 0), "eagle": c.get("eagle", 0), "ember": c.get("ember", 0),
+		"dragon": int(isle == &"vulkan" and terrain != null and terrain.has_crater())}
+	var n := 0
+	for k: String in SPAWN_ORDER.slice(SPAWN_ORDER.find(from) + 1):
+		n += int(need[k])
+	return n
+
+## T549: Nachtkreaturen je Ruine. Sie fuellen, was die anderen Arten von SEG_MAX_CREATURES uebrig lassen (gleichmaessig ueber die Ruinen), hoechstens die Zahl
+## der Tabelle und nie weniger als vor der Verdopplung.
+func night_factor() -> float:
+	var f: float = IslandEnemies.counts(isle)["night"]
+	if ruins == null:
+		return f
+	var n := ruins.sites.filter(func(s): return not s.get("tutorial", false)).size()
+	if n == 0:
+		return f
+	var room := SEG_MAX_CREATURES - reserved()
+	return clampf(float(room) / n, f * 0.5, f)
+
 func generate(seed_v: int) -> int:
 	list.clear()
-	var f_night: float = IslandEnemies.counts(isle)["night"]   # T306: je Inseltyp (Moor 1,5 je Ruine, Nord/Fels/Vulkan jede zweite)
+	var f_night: float = night_factor()   # T306: je Inseltyp, T549: soweit unter SEG_MAX_CREATURES Platz ist
 	var k_site := 0
 	if ruins != null:
 		for i in ruins.sites.size():
@@ -364,6 +388,8 @@ func generate(seed_v: int) -> int:
 				var a := rng.randf() * TAU
 				var p := home + Vector3(cos(a) * 5.0, 0, sin(a) * 5.0)
 				p.y = terrain.height_at(p.x, p.z)
+				if n > 0:
+					home = p   # T549: jede hat ihre eigene Heimat - der Hub erkennt Tiere an Art und Heimat, zwei gleiche verwechselte er
 				list.append({"home": home, "pos": p, "yaw": a, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": HP, "rng": rng, "respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0})
 	_rebuild()
 	return list.size()
@@ -529,7 +555,7 @@ static func beast_bands(f: HeightField, start: Vector2) -> Dictionary:
 	var q := func(p: float) -> float: return ds[clampi(int(p * (ds.size() - 1)), 0, ds.size() - 1)] if not ds.is_empty() else 0.0
 	return {"wolf": [q.call(0.67), q.call(0.90)], "giant": [q.call(0.90), 1e9], "far": far, "meters": false}
 
-## T153: Woelfe (W_COUNT) und Riesen (GI_COUNT) in ihren Ringen; Riesen bevorzugt hoch (Berg). Je Art mindestens 80/150 m auseinander, 40 m weg von Ruinen.
+## T153: Woelfe und Riesen (Zahlen in IslandEnemies.COUNTS) in ihren Ringen; Riesen bevorzugt hoch (Berg). Je Art mindestens 80/150 m auseinander, 40 m weg von Ruinen.
 ## Haengt sie hinten an (Indizes der anderen bleiben). Gibt {wolf, giant} (Zahlen).
 var bands := {}
 func generate_beasts(seed_v: int, start: Vector2) -> Dictionary:
@@ -555,7 +581,7 @@ func generate_beasts(seed_v: int, start: Vector2) -> Dictionary:
 	var out := {}
 	for k: StringName in [&"wolf", &"giant"]:
 		var pool: Array = cands[k]
-		var want: int = IslandEnemies.counts(isle)[str(k)]   # T306: je Inseltyp (Heimat/Mischwald W_COUNT 4 / GI_COUNT 2)
+		var want: int = IslandEnemies.counts(isle)[str(k)]   # T306: je Inseltyp (Zahlen in IslandEnemies.COUNTS)
 		var gap := 80.0 if k == &"wolf" else 150.0
 		var chosen: Array[Vector3] = []
 		var tries := 0
@@ -583,15 +609,19 @@ func generate_beasts(seed_v: int, start: Vector2) -> Dictionary:
 	_rebuild()
 	return out
 
+## Ruinen mit Waechtern. T210: die Truhe teilt die Waechter der Werkstatt; T159: das Plateau des Bernsteinherzens hat keine (die Gefahr sind Wolf und Riese).
+func guard_sites() -> Array:
+	if ruins == null:
+		return []
+	return ruins.all_sites().filter(func(s): return s.get("fund", &"") != &"" and not s.get("tutorial", false) and not s.get("kind", &"") in [&"plateau", &"workshop_chest"])
+
 ## T151: zwei Waechter je Ruine mit Fundstueck (nicht an der Tutorial-Ruine: der erste Fund bleibt ohne Kampf erreichbar). Posten links/rechts vom Sockel,
 ## aus Mauern herausgeschoben. Haengt sie hinten an (Indizes der anderen bleiben). Gibt die Zahl zurueck.
 func generate_guards(seed_v: int) -> int:
 	var n := 0
 	if ruins == null:
 		return 0
-	for site in ruins.all_sites():
-		if site.get("fund", &"") == &"" or site.get("tutorial", false) or site.get("kind", &"") in [&"plateau", &"workshop_chest"]:   # T210: die Truhe teilt die Waechter der Werkstatt
-			continue   # T159: das Plateau des Bernsteinherzens hat keine Waechter (die Gefahr sind Wolf und Riese)
+	for site in guard_sites():
 		var relic: Vector3 = site["relic"]
 		var center: Vector3 = site["pos"]
 		var out := Vector2(relic.x - center.x, relic.z - center.z)
@@ -722,6 +752,8 @@ func generate_crabs(seed_v: int, start: Vector2) -> int:
 		if ruins != null and ruins.all_sites().any(func(s): return Vector2(s["pos"].x, s["pos"].z).distance_to(c) < 20.0):
 			continue
 		var want := 2 + rng.randi() % 2
+		if SEG_MAX_CREATURES - list.size() - reserved("crab") - want < (groups - chosen.size() - 1) * CRAB_MIN:   # T549: lieber Paare als fehlende Gruppen
+			want = CRAB_MIN
 		var spots: Array[Vector2] = [c]
 		for t in 60:
 			if spots.size() >= want:

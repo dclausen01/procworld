@@ -157,7 +157,7 @@ func _initialize() -> void:
 	var ids := lizards()
 	var depths: Array = ids.map(func(j): var h: Vector3 = cs.list[j]["home"]; return snappedf(cs.water_depth(h.x, h.z), 0.01))
 	print("METRIC moor %s: %d Echsen, Wassertiefe an der Heimat %s" % [str(seg), ids.size(), str(depths)])
-	check("T332 Moorinsel: Echsen im Flachwasser 0,4-1,5 m", ids.size() >= 2 and depths.all(func(d): return d >= 0.4 and d <= 1.5), "%d %s" % [ids.size(), str(depths)])
+	check("T332 Moorinsel: 7-8 Echsen (T549) im Flachwasser 0,4-1,5 m", ids.size() >= 7 and ids.size() <= 8 and depths.all(func(d): return d >= 0.4 and d <= 1.5), "%d %s" % [ids.size(), str(depths)])
 	var i := -1
 	var sd: Array = []
 	for j in ids:   # eine mit freiem Ufer: 10 m Land dahinter, hoechstens 6 m von der Heimat bis zum Ufer
