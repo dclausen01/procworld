@@ -21,8 +21,8 @@ extends Resource
 @export var rivers: int = 1
 ## T426: Welt-Fassung 2 (Kleinkram am Wegrand, dichtere Fundstellen, spaeter Pfade); 0 = alte Welt, unveraendert. Im gen als "world2".
 @export var world2: int = 1
-## T547: eigene Gelaendeform, Tuempel und Walddichte je Inseltyp (IslandShapes); 0 = Welt von frueher, unveraendert. Im gen als "shapes".
-@export var shapes: int = 1
+## T547: eigene Gelaendeform, Tuempel und Walddichte je Inseltyp (IslandShapes); 0 = Welt von frueher, 1 = nur Moor (b3046), 2 = alle Typen (T548). Im gen als "shapes".
+@export var shapes: int = 2
 ## T301: Inseltyp des Segments, fuer das diese Konfiguration gilt (setzt der Segmentaufbau; Farben und Gipfelschnee der Gelaendefarbe).
 @export var island_type: StringName = &"heimat"
 

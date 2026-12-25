@@ -402,5 +402,5 @@ func _initialize() -> void:
 		await bild()
 	else:
 		daten()
-	print("MOOR %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
+	print("ERGEBNIS %s (%d Fehler)" % ["OK" if fails == 0 else "ROT", fails])
 	quit(1 if fails > 0 else 0)

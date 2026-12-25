@@ -400,9 +400,33 @@ func slope_site(lo: float, hi: float) -> Vector3:
 		var dry := true   # auch davor kein Wasser: mit S laeuft man nach dem Abstieg noch ein Stueck hangabwaerts, schwimmend steht man nie am Boden
 		for dz in [2.0, 4.0, 6.0, 8.0]:
 			dry = dry and t.height_at(q.x, q.y + dz) > t.water_surface_at(q.x, q.y + dz) + 0.3
+		var tw := twist_at(q)
+		match OS.get_environment("PW_VERDREHT"):   # 1 = nur verdrehte Zellen (Gegenprobe), alle = wie vor T548
+			"1": dry = dry and tw > 0.09
+			"alle": pass
+			_: dry = dry and tw <= 0.03
 		if dry and b._plan(&"lookout", Vector3(q.x, h, q.y), 0)["ok"]:
 			return Vector3(q.x, h, q.y)
 	return Vector3.INF
+
+## T548: groesster Abstand (m) zwischen gerechnetem Boden (bilinear, HeightField.height_at) und gezeichnetem (zwei Dreiecke je Zelle, TerrainChunks) unter den vier
+## Pfosten und der Leiter. In verdrehten Zellen klafft er auf jeder Insel (b3047: 15 % der Landpunkte ueber 0,05 m): dort misst der Bildspalt den Boden, nicht den Turm.
+func twist_at(q: Vector2) -> float:
+	var t: HeightField = w.terrain
+	var worst := 0.0
+	for o: Vector2 in [Vector2(-1.26, -1.26), Vector2(1.26, -1.26), Vector2(-1.26, 1.26), Vector2(1.26, 1.26), Vector2(0.3, 1.33)]:
+		var n: float = t.config.resolution * 0.5
+		var f: Vector2 = (q + o) / t.cell + Vector2(n, n)
+		var i := f.floor()
+		var h := func(a: float, c: float) -> float: return t.height_at((i.x + a - n) * t.cell, (i.y + c - n) * t.cell)
+		var u := f - i
+		var drawn: float
+		if u.x + u.y <= 1.0:
+			drawn = h.call(0, 0) + (h.call(1, 0) - h.call(0, 0)) * u.x + (h.call(0, 1) - h.call(0, 0)) * u.y
+		else:
+			drawn = h.call(1, 1) + (h.call(0, 1) - h.call(1, 1)) * (1.0 - u.x) + (h.call(1, 0) - h.call(1, 1)) * (1.0 - u.y)
+		worst = maxf(worst, absf(drawn - t.height_at(q.x + o.x, q.y + o.y)))
+	return worst
 
 ## Abstand (m) vom Boden zum untersten Leiterpixel am Holm lokal x = 0,3 und Pixel der Leiter dicht ueber dem Boden zwischen den Holmen (unterste Sprosse).
 ## Leiter = Unterschied zum selben Bild ohne den Turm.
@@ -543,6 +567,7 @@ func slopes() -> void:
 			continue
 		var tp: Vector3 = b.piece_by_uid(uid)["pos"]
 		var drop: float = w.terrain.height_at(tp.x, tp.z + 1.35) - tp.y
+		print("INFO %s: Boden gerechnet gegen gezeichnet hoechstens %.3f m" % [nm, twist_at(Vector2(tp.x, tp.z))])
 		print("INFO %s: Boden an der Leiter %+.2f m zur Turmmitte (%.0f Grad)" % [nm, drop, rad_to_deg(atan(absf(drop) / 1.35))])
 		var pic := await ladder_gap(uid, tp, nm.replace(" ", "_"))
 		check(nm + ": Leiter reicht im Bild bis an den Boden (Spalt <= 0,05 m), Sprosse am Boden", absf(pic[0]) <= 0.05 and pic[1] >= 20, "Spalt %.3f m, Sprosse %d Pixel" % pic)

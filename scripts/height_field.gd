@@ -51,8 +51,7 @@ const CRATER_SLOPE := 0.55      ## Aussenkegel (m je m)
 const CRATER_MARGIN := 500.0    ## Mindestabstand der Mitte vom Kartenrand
 var crater := Vector2(INF, INF)  ## Kratermitte (x, z); INF = kein Krater
 var _crater_on := false
-var _top := 0.0    ## T547: IslandShapes (0 = keine eigene Form)
-var _gain := 1.0
+var _form := {}    ## T547/T548: IslandShapes (leer = keine eigene Form)
 
 func has_crater() -> bool:
 	return _crater_on
@@ -92,14 +91,12 @@ func crater_shape(h: float, x: float, z: float) -> float:
 
 ## T547: Hoehe nach der Form des Inseltyps (nur Land; ohne Eintrag unveraendert).
 func type_shape(h: float) -> float:
-	return IslandShapes.press(h, water_level, _top, _gain) if _top > 0.0 else h
+	return h if _form.is_empty() else IslandShapes.shape(h, water_level, config.max_height_m, _form)
 
 func generate(cfg: WorldConfig) -> void:
 	_crater_on = false
 	config = cfg
-	var form := IslandShapes.of(cfg)
-	_top = float(form.get("top", 0.0))
-	_gain = float(form.get("gain", 1.0))
+	_form = IslandShapes.of(cfg)
 	cell = cfg.size_m / float(cfg.resolution - 1)
 	_make_noise()
 	lazy = cfg.size_m >= lazy_min_size
@@ -109,7 +106,7 @@ func generate(cfg: WorldConfig) -> void:
 		return
 	_sample_heights()
 	_normalize_heights()
-	if _top > 0.0:
+	if not _form.is_empty():
 		for k in heights.size():
 			heights[k] = type_shape(heights[k])
 	lake_map = LakeMap.new()

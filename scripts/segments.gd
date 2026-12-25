@@ -86,8 +86,17 @@ static func segment_seed(base: int, i: int, j: int) -> int:
 	return h & 0x7fffffff
 
 ## T300: Inseltyp des Segments ij (rein rechnerisch aus dem Grund-Seed).
+var type_test := {}   ## Pruefstand (T548): Segment -> Inseltyp statt des gerechneten
 func island_type(ij: Vector2i) -> StringName:
-	return IslandTypes.type_of(base_seed, ij.x, ij.y, islands)
+	return type_test[ij] if type_test.has(ij) else IslandTypes.type_of(base_seed, ij.x, ij.y, islands)
+
+## T548: Konfiguration des Segments ij mit Seed und Inseltyp - jede Rechnung ueber einen Nachbarn (Umriss, Karte, Vorbau, Fundorte) geht hierueber, sonst hat sie
+## ein anderes Gelaende als die Insel selbst. Kopie im Hauptthread: der Thread liest nichts von der laufenden Welt.
+func config_of(ij: Vector2i) -> WorldConfig:
+	var cfg: WorldConfig = world.config.duplicate()
+	cfg.world_seed = segment_seed(base_seed, ij.x, ij.y)
+	cfg.island_type = island_type(ij)
+	return cfg
 
 ## T185: Grenze des Segmentgitters (MAX_IJ) in lokalen Koordinaten des aktuellen Segments: jenseits davon ist wirklich "Rand der Welt".
 func local_limits() -> Rect2:
@@ -148,6 +157,8 @@ func poll(p: Vector2) -> bool:
 		_start_prebuild(to)
 	if not _pre_ready():
 		return false   # der Vorbau laeuft noch: weiterfahren, der alte Strand bleibt
+	if _just_attached():
+		return false
 	if world.segment_group_online():   # T174 Etappe 3 / T193: im Koop entscheidet der Hub (allein, nicht im Kampf); der Wechsel kommt als seg_switch
 		world.segment_group_request(to)
 		return false
@@ -210,8 +221,7 @@ func _update_silhouettes(p: Vector2) -> void:
 			if not sil.has(key):
 				if dist > SIL_PREP_R or _sil_running() >= 2:   # hoechstens zwei Silhouetten-Threads zugleich
 					continue
-				var cfg: WorldConfig = world.config.duplicate()
-				cfg.world_seed = segment_seed(base_seed, ij.x, ij.y)
+				var cfg := config_of(ij)
 				var e := {"arr": [], "node": null}
 				e["task"] = BgJobs.add(func() -> void: e["arr"] = Silhouette.arrays(cfg))
 				sil[key] = e
@@ -278,8 +288,7 @@ func outline_mask(ij: Vector2i) -> PackedByteArray:
 		return PackedByteArray()
 	var key := key_of(ij)
 	if not outlines.has(key):
-		var cfg: WorldConfig = world.config.duplicate()
-		cfg.world_seed = segment_seed(base_seed, ij.x, ij.y)
+		var cfg := config_of(ij)
 		var e := {"mask": PackedByteArray()}
 		e["task"] = BgJobs.add(func() -> void: e["mask"] = Silhouette.land_mask(cfg))
 		outlines[key] = e
@@ -347,9 +356,7 @@ func _start_prebuild(ij: Vector2i) -> void:
 		if pre["ij"] == ij:
 			return
 		_drop_prebuild()
-	var cfg: WorldConfig = world.config.duplicate()   # Kopie im Hauptthread: der Thread liest nichts von der laufenden Welt
-	cfg.world_seed = segment_seed(base_seed, ij.x, ij.y)
-	cfg.island_type = island_type(ij)   # T301
+	var cfg := config_of(ij)
 	var e := {"ij": ij, "parts": {}, "attached": false, "t0": Time.get_ticks_msec()}
 	var w := world
 	var k := key_of(ij)
@@ -396,6 +403,13 @@ func _attach(on: bool) -> void:
 		if lk != null and lk.get_parent() == a:
 			a.remove_child(lk)
 	pre["attached"] = on
+	pre["frame"] = Engine.get_process_frames()
+
+## T548: Wird der Vorbau erst knapp vor der Grenze fertig, zeichnet das Spiel die neue Kueste ATTACH_FRAMES Bilder lang (Puffer, Shader), bevor es wechselt -
+## beides in einem Bild dauerte doppelt so lang wie ein normales. Bei 60 Bildern/s 0,2 s, das Boot faehrt so lange auf offenem Wasser weiter.
+const ATTACH_FRAMES := 12
+func _just_attached() -> bool:
+	return pre.get("attached", false) and Engine.get_process_frames() - int(pre["frame"]) < ATTACH_FRAMES
 
 func _drop_prebuild() -> void:
 	if pre.is_empty():
