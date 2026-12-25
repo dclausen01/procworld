@@ -8,6 +8,8 @@ extends SceneTree
 
 class Field extends HeightField:
 	var f: Callable
+	func plan_height_at(x: float, z: float) -> float:   # T560: Rechenhoehe und gezeichneter Boden sind im Kunstgelaende dasselbe
+		return height_at(x, z)
 	func height_at(x: float, z: float) -> float:
 		return f.call(x, z)
 	func water_surface_at(_x: float, _z: float) -> float:

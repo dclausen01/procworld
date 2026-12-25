@@ -54,7 +54,7 @@ static func field_height(p: Vector3, t: HeightField) -> float:
 	var top := -INF
 	for dx: float in [-1.0, 0.0, 1.0]:
 		for dz: float in [-1.0, 0.0, 1.0]:
-			top = maxf(top, t.height_at(p.x + dx, p.z + dz))
+			top = maxf(top, t.plan_height_at(p.x + dx, p.z + dz))
 	return top
 
 ## Warum darf das Modul nicht dorthin? "" = geht.
@@ -63,16 +63,16 @@ static func site_problem(site: StringName, p: Vector3, t: HeightField) -> String
 		return ""
 	match site:
 		&"field":
-			var dx := (t.height_at(p.x + 1.0, p.z) - t.height_at(p.x - 1.0, p.z)) * 0.5
-			var dz := (t.height_at(p.x, p.z + 1.0) - t.height_at(p.x, p.z - 1.0)) * 0.5
+			var dx := (t.plan_height_at(p.x + 1.0, p.z) - t.plan_height_at(p.x - 1.0, p.z)) * 0.5
+			var dz := (t.plan_height_at(p.x, p.z + 1.0) - t.plan_height_at(p.x, p.z - 1.0)) * 0.5
 			if rad_to_deg(atan(Vector2(dx, dz).length())) > MAX_SLOPE_DEG:
 				return "Zu steil fuer ein Feld (max. 20 Grad)"
 		&"hill":
 			var sum := 0.0
 			for k in 8:
 				var q := Vector2.from_angle(TAU * k / 8.0) * HILL_R
-				sum += maxf(t.height_at(p.x + q.x, p.z + q.y), t.water_level)
-			if t.height_at(p.x, p.z) - sum / 8.0 < HILL_M:
+				sum += maxf(t.plan_height_at(p.x + q.x, p.z + q.y), t.water_level)
+			if t.plan_height_at(p.x, p.z) - sum / 8.0 < HILL_M:
 				return "Windmuehle: freie Lage auf einem Huegel noetig"
 		&"river":
 			if river_at(p) > RIVER_R:

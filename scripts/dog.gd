@@ -44,7 +44,7 @@ static func place_of(t: HeightField) -> Vector2:
 	return h
 
 static func _dry(t: HeightField, q: Vector2) -> bool:
-	return t.height_at(q.x, q.y) > t.water_surface_at(q.x, q.y) + 0.15
+	return t.plan_height_at(q.x, q.y) > t.water_surface_at(q.x, q.y) + 0.15
 
 static func is_predator(cr: Dictionary) -> bool:
 	return CreatureTable.row(Creatures.kind_of(cr)).get("verhalten", &"") == &"jagend" and not (cr["state"] in [&"dead", &"hidden"])

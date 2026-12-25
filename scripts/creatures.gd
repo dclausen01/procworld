@@ -546,7 +546,7 @@ func generate_beasts(seed_v: int, start: Vector2) -> Dictionary:
 				for k: StringName in cands:
 					var b: Array = bands[str(k)]
 					if d >= b[0] and d < b[1]:
-						cands[k].append(Vector3(x, terrain.height_at(x, z), z))
+						cands[k].append(Vector3(x, terrain.plan_height_at(x, z), z))
 			z += step
 		x += step
 	var rng := RandomNumberGenerator.new()
@@ -600,8 +600,8 @@ func generate_guards(seed_v: int) -> int:
 		guard_groups[sid] = {"awake": false, "aggro": false, "away": 0.0, "next_atk": 0.0, "gx": relic.x, "gz": relic.z}
 		for k in 2:
 			var q := Vector2(relic.x, relic.z) + side * G_POST * (1.0 if k == 0 else -1.0)
-			q = ruins.push_out(q, terrain.height_at(q.x, q.y), BODY_R * G_SCALE, 1.0, 0.3)
-			var post := Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
+			q = ruins.push_out(q, terrain.plan_height_at(q.x, q.y), BODY_R * G_SCALE, 1.0, 0.3)
+			var post := Vector3(q.x, terrain.plan_height_at(q.x, q.y), q.y)
 			var rng := RandomNumberGenerator.new()
 			rng.seed = hash([seed_v, 151, str(sid), k])
 			var face := atan2(relic.z - post.z, relic.x - post.x) + PI   # blickt vom Sockel weg (bewacht ihn)
@@ -639,8 +639,8 @@ static func guard_cone(cr: Dictionary, x: float, z: float) -> bool:
 
 ## Neigung des Gelaendes bei (x, z) in Grad (groesste Steigung aus Mittendifferenzen ueber 2 m).
 static func slope_deg(f: HeightField, x: float, z: float) -> float:
-	var gx := (f.height_at(x + 1.0, z) - f.height_at(x - 1.0, z)) / 2.0
-	var gz := (f.height_at(x, z + 1.0) - f.height_at(x, z - 1.0)) / 2.0
+	var gx := (f.plan_height_at(x + 1.0, z) - f.plan_height_at(x - 1.0, z)) / 2.0
+	var gz := (f.plan_height_at(x, z + 1.0) - f.plan_height_at(x, z - 1.0)) / 2.0
 	return rad_to_deg(atan(sqrt(gx * gx + gz * gz)))
 
 ## T150: Steinlaeufer an Felshaengen (Neigung > R_HABITAT_DEG, Land), im Ring R_BAND_LO..R_BAND_HI um den Start, sonst (zu kleine Welt) ab R_HOME_MIN.
@@ -685,7 +685,7 @@ func generate_runners(seed_v: int, start: Vector2, count: int = 4) -> int:
 			chosen.append(c)
 	for k in chosen.size():
 		var c := chosen[k]
-		var home := Vector3(c.x, terrain.height_at(c.x, c.y), c.y)
+		var home := Vector3(c.x, terrain.plan_height_at(c.x, c.y), c.y)
 		var r2 := RandomNumberGenerator.new()
 		r2.seed = hash([seed_v, 151, k])
 		list.append({"kind": &"runner", "home": home, "pos": home, "yaw": r2.randf() * TAU, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": R_HP, "rng": r2, "respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0, "flat_t": 0.0, "lx": 0.0, "lz": 0.0, "jx": 0.0, "jz": 0.0})
@@ -733,7 +733,7 @@ func generate_crabs(seed_v: int, start: Vector2) -> int:
 			continue
 		chosen.append(c)
 		for s in spots:
-			var home := Vector3(s.x, terrain.height_at(s.x, s.y), s.y)
+			var home := Vector3(s.x, terrain.plan_height_at(s.x, s.y), s.y)
 			var r2 := RandomNumberGenerator.new()
 			r2.seed = hash([seed_v, 330, n])
 			list.append({"kind": &"crab", "home": home, "pos": home, "yaw": r2.randf() * TAU, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": base_hp(&"crab"), "rng": r2,
@@ -796,7 +796,7 @@ func generate_frost(seed_v: int, start: Vector2) -> int:
 		if spots.size() < 4 or list.size() + spots.size() > SEG_MAX_CREATURES:
 			continue
 		for k in spots.size():
-			var home := Vector3(spots[k].x, terrain.height_at(spots[k].x, spots[k].y), spots[k].y)
+			var home := Vector3(spots[k].x, terrain.plan_height_at(spots[k].x, spots[k].y), spots[k].y)
 			var r2 := RandomNumberGenerator.new()
 			r2.seed = hash([seed_v, 331, n])
 			var kind: StringName = &"alpha" if k == 0 else &"frostwolf"
@@ -809,7 +809,7 @@ func generate_frost(seed_v: int, start: Vector2) -> int:
 
 ## T332: Wassertiefe an (x, z), 0 an Land.
 func water_depth(x: float, z: float) -> float:
-	return maxf(terrain.water_surface_at(x, z) - terrain.height_at(x, z), 0.0)
+	return maxf(terrain.water_surface_at(x, z) - terrain.plan_height_at(x, z), 0.0)
 
 ## T332: Uferkarte um `home` (Format siehe LZ-Konstanten): Abstandstransformation auf einem 1-m-Raster, SHORE_PAD Zellen Rand ringsum.
 func shore_map(home: Vector3) -> String:
@@ -994,15 +994,15 @@ func generate_eagles(seed_v: int, start: Vector2) -> int:
 		var oz := -extent
 		while oz <= extent:
 			if Vector2(ox - start.x, oz - start.y).length() >= R_HOME_MIN and terrain.above_water_at(ox, oz) > 2.0:
-				var lo: float = terrain.height_at(ox, oz)
+				var lo: float = terrain.plan_height_at(ox, oz)
 				var hi := lo
 				var cliff := 0.0
 				for k in 16:
 					var d := Vector2.from_angle(TAU * k / 16.0)
-					var h: float = terrain.height_at(ox + d.x * EA_ORBIT, oz + d.y * EA_ORBIT)
+					var h: float = terrain.plan_height_at(ox + d.x * EA_ORBIT, oz + d.y * EA_ORBIT)
 					lo = minf(lo, h)
 					hi = maxf(hi, h)
-					cliff = maxf(cliff, absf(terrain.height_at(ox + d.x * 24.0, oz + d.y * 24.0) - terrain.height_at(ox + d.x * 18.0, oz + d.y * 18.0)) / 6.0)
+					cliff = maxf(cliff, absf(terrain.plan_height_at(ox + d.x * 24.0, oz + d.y * 24.0) - terrain.plan_height_at(ox + d.x * 18.0, oz + d.y * 18.0)) / 6.0)
 				cands.append([hi - lo, cliff, Vector2(ox, oz), (hi + lo) * 0.5])
 			oz += 9.0
 		ox += 9.0
@@ -1023,7 +1023,7 @@ func generate_eagles(seed_v: int, start: Vector2) -> int:
 			continue
 		var r2 := RandomNumberGenerator.new()
 		r2.seed = hash([seed_v, 333, chosen.size()])
-		var home := Vector3(c.x, terrain.height_at(c.x, c.y), c.y)
+		var home := Vector3(c.x, terrain.plan_height_at(c.x, c.y), c.y)
 		var orb := r2.randf() * TAU
 		var q := c + Vector2.from_angle(orb) * EA_ORBIT
 		list.append({"kind": &"eagle", "home": home, "pos": Vector3(q.x, float(e[3]) + EA_MID, q.y), "yaw": orb + PI / 2.0, "state": &"patrol", "t": 2.0, "cd": 0.0, "base": float(e[3]),
@@ -1146,10 +1146,10 @@ func generate_embers(seed_v: int, start: Vector2) -> int:
 		var c := Vector2(rng.randf_range(-extent, extent), rng.randf_range(-extent, extent))
 		if c.distance_to(start) < R_HOME_MIN or terrain.above_water_at(c.x, c.y) < 1.5 or water_depth(c.x, c.y) > 0.0 or chosen.any(func(o): return o.distance_to(c) < 40.0):
 			continue
-		var slope := Vector2(terrain.height_at(c.x + 2.0, c.y) - terrain.height_at(c.x - 2.0, c.y), terrain.height_at(c.x, c.y + 2.0) - terrain.height_at(c.x, c.y - 2.0)).length() / 4.0
+		var slope := Vector2(terrain.plan_height_at(c.x + 2.0, c.y) - terrain.plan_height_at(c.x - 2.0, c.y), terrain.plan_height_at(c.x, c.y + 2.0) - terrain.plan_height_at(c.x, c.y - 2.0)).length() / 4.0
 		if slope > 0.6 and tries < 3000:
 			continue
-		var home := Vector3(c.x, terrain.height_at(c.x, c.y) + EM_HOVER, c.y)
+		var home := Vector3(c.x, terrain.plan_height_at(c.x, c.y) + EM_HOVER, c.y)
 		var r2 := RandomNumberGenerator.new()
 		r2.seed = hash([seed_v, 334, chosen.size()])
 		list.append({"kind": &"ember", "home": home, "pos": home, "yaw": r2.randf() * TAU, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": base_hp(&"ember"), "rng": r2,
@@ -1163,7 +1163,7 @@ func generate_dragon(dead: bool = false) -> int:
 	if isle != &"vulkan" or not terrain.has_crater() or list.size() >= SEG_MAX_CREATURES:
 		return 0
 	var c := terrain.crater
-	var cr := Dragon.make(Vector3(c.x, terrain.height_at(c.x, c.y), c.y))
+	var cr := Dragon.make(Vector3(c.x, terrain.plan_height_at(c.x, c.y), c.y))
 	if dead:
 		cr["state"] = &"dead"
 		cr["hp"] = 0.0
@@ -1494,7 +1494,7 @@ func generate_extra(seed_v: int, start: Vector2) -> int:
 		if not found:
 			continue
 		homes.append(p)
-		var home := Vector3(p.x, terrain.height_at(p.x, p.y), p.y)
+		var home := Vector3(p.x, terrain.plan_height_at(p.x, p.y), p.y)
 		var r2 := RandomNumberGenerator.new()
 		r2.seed = hash([seed_v, 358, _extras.size()])
 		var cr := {"home": home, "pos": home, "yaw": r2.randf() * TAU, "state": &"rest", "t": 2.0, "cd": 0.0, "hp": HP, "rng": r2, "respawn": 0.0, "moved": 0.0,

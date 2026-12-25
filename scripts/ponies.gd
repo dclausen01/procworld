@@ -91,8 +91,8 @@ func setup(field: HeightField, veg: Vegetation = null, bld: Builder = null, ru: 
 # ---------------------------------------------------------------- Verteilung
 
 func _slope(x: float, z: float) -> float:
-	var dx := terrain.height_at(x + 1.0, z) - terrain.height_at(x - 1.0, z)
-	var dz := terrain.height_at(x, z + 1.0) - terrain.height_at(x, z - 1.0)
+	var dx := terrain.plan_height_at(x + 1.0, z) - terrain.plan_height_at(x - 1.0, z)
+	var dz := terrain.plan_height_at(x, z + 1.0) - terrain.plan_height_at(x, z - 1.0)
 	return Vector2(dx, dz).length() * 0.5
 
 func _tree_close(x: float, z: float, r: float) -> bool:
@@ -108,7 +108,7 @@ func habitat(x: float, z: float, spawn: Vector2) -> bool:
 	var half := terrain.config.size_m * 0.5 - 40.0
 	if absf(x) > half or absf(z) > half:
 		return false
-	var h := terrain.height_at(x, z)
+	var h := terrain.plan_height_at(x, z)
 	if terrain.above_water_at(x, z) < MIN_ABOVE_WATER or h > Vegetation.TREE_MAX_H:
 		return false
 	if _slope(x, z) > MAX_SLOPE:
@@ -146,7 +146,7 @@ func generate(seed_v: int, spawn: Vector2, center := Vector2.ZERO, radius := 0.0
 				break
 		if not ok:
 			continue
-		var home := Vector3(x, terrain.height_at(x, z), z)
+		var home := Vector3(x, terrain.plan_height_at(x, z), z)
 		var n := 3 + rng.randi() % 4
 		var first := list.size()
 		for k in n:
@@ -171,7 +171,7 @@ func generate(seed_v: int, spawn: Vector2, center := Vector2.ZERO, radius := 0.0
 				pz = z
 			var pr := RandomNumberGenerator.new()
 			pr.seed = hash([seed_v, 130, herds.size(), k])
-			list.append({"home": home, "pos": Vector3(px, terrain.height_at(px, pz), pz), "yaw": pr.randf() * TAU, "state": &"graze", "trust": TRUST_START if test_start_trust < 0.0 else test_start_trust, "feeds": 0,
+			list.append({"home": home, "pos": Vector3(px, terrain.plan_height_at(px, pz), pz), "yaw": pr.randf() * TAU, "state": &"graze", "trust": TRUST_START if test_start_trust < 0.0 else test_start_trust, "feeds": 0,
 				"tame": test_start_trust >= TAME_AT, "rideable": false, "fd_t": 0.0, "shy": 0.0,
 				"rider": 0, "t": 1.0 + pr.randf() * 4.0, "cd": 0.0, "rng": pr, "color": _coat(pr), "head": 1.0, "tx": INF, "tz": INF})
 		herds.append({"home": home, "first": first, "count": n})

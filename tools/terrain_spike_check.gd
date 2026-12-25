@@ -148,8 +148,8 @@ func data() -> void:
 						for b in 37:
 							var x := pc.x - 9.0 + a * 0.5
 							var z := pc.y - 9.0 + b * 0.5
-							raise = maxf(raise, f.height_at(x, z) - f.base_height_at(x, z))
-							over = maxf(over, f.height_at(x, z) - f.base_height_at(x, z) - f.cell)
+							raise = maxf(raise, f.plan_height_at(x, z) - f.base_height_at(x, z))
+							over = maxf(over, f.plan_height_at(x, z) - f.base_height_at(x, z) - f.cell)
 			var lakes: Node3D = World._lake_meshes(f)
 			waters += water_scan(lakes, water)
 			lakes.free()

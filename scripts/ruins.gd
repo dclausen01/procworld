@@ -70,7 +70,7 @@ static func measure_land_km2(terrain: HeightField) -> float:
 		for i in n:
 			var x := ((float(i) + 0.5) / n - 0.5) * size
 			var z := ((float(j) + 0.5) / n - 0.5) * size
-			if terrain.height_at(x, z) > terrain.water_surface_at(x, z):
+			if terrain.plan_height_at(x, z) > terrain.water_surface_at(x, z):
 				land += 1
 	return float(land) / float(n * n) * size * size / 1e6
 
@@ -193,7 +193,7 @@ func _generate_extras(terrain: HeightField, seed_v: int) -> void:
 		if pool.size() >= EXTRA_POOL:
 			break
 		var c := Vector2(rng.randf_range(-half, half), rng.randf_range(-half, half))
-		if c.distance_to(spawn) < EXTRA_SPAWN_MIN or terrain.height_at(c.x, c.y) - terrain.water_surface_at(c.x, c.y) < MIN_ABOVE_WATER:
+		if c.distance_to(spawn) < EXTRA_SPAWN_MIN or terrain.plan_height_at(c.x, c.y) - terrain.water_surface_at(c.x, c.y) < MIN_ABOVE_WATER:
 			continue
 		pool.append(c)
 		var g := 1e9
@@ -320,7 +320,7 @@ func _generate_landmarks(terrain: HeightField, seed_v: int) -> void:
 				var sp := _span(terrain, c)
 				if sp > limit:
 					continue
-				var score := terrain.height_at(c.x, c.y) if kind == &"tower" else -float(k)
+				var score := terrain.plan_height_at(c.x, c.y) if kind == &"tower" else -float(k)
 				if score > best_score:
 					best_score = score
 					best = c
@@ -344,7 +344,7 @@ func _generate_t210(terrain: HeightField, seed_v: int) -> void:
 		if s.get("kind", &"") != &"workshop":
 			continue
 		var c := Vector2(s["pos"].x, s["pos"].z) + CHEST_OFF
-		var g := terrain.height_at(c.x, c.y)
+		var g := terrain.plan_height_at(c.x, c.y)
 		var chest := {"id": &"workshop_chest_0", "kind": &"workshop_chest", "pos": Vector3(c.x, g, c.y), "tutorial": false, "span": 0.0,
 			"fund": Funde.poi_fund(&"workshop_chest"), "size": Vector2(1.0, 0.7), "entrance": s.get("entrance", c), "walls": [] as Array[Dictionary],
 			"rubble": [] as Array[Dictionary]}
@@ -375,21 +375,21 @@ func _add_well_ruin(terrain: HeightField, c: Vector2) -> void:
 	landmarks.append(_make_well_ruin(terrain, c))
 
 func _make_well_ruin(terrain: HeightField, c: Vector2) -> Dictionary:
-	var gh := terrain.height_at(c.x, c.y)
+	var gh := terrain.plan_height_at(c.x, c.y)
 	var site := {"id": &"well_ruin_0", "kind": &"well_ruin", "pos": Vector3(c.x, gh, c.y), "tutorial": false, "span": _span(terrain, c),
 		"fund": Funde.poi_fund(&"well_ruin"), "size": Vector2(5.0, 5.0), "entrance": c + Vector2(0, 2.8)}
 	var walls: Array[Dictionary] = []
 	for e in [[Vector2(0, -0.9), Vector2(2.0, 0.4)], [Vector2(0, 0.9), Vector2(2.0, 0.4)], [Vector2(-0.9, 0), Vector2(0.4, 1.4)], [Vector2(0.9, 0), Vector2(0.4, 1.4)]]:
 		var p: Vector2 = c + e[0]
-		var lo := terrain.height_at(p.x, p.y) - 0.5
+		var lo := terrain.plan_height_at(p.x, p.y) - 0.5
 		walls.append({"c": Vector3(p.x, lo + 0.6, p.y), "s": Vector3(e[1].x, 1.2, e[1].y)})   # Ring bis 0,7 m ueber dem Boden
 	for e in [[Vector2(-2.2, -1.6), Vector2(1.6, 0.45), 1.3], [Vector2(2.1, -1.2), Vector2(0.45, 1.4), 0.8]]:
 		var p: Vector2 = c + e[0]
-		var lo := terrain.height_at(p.x, p.y) - 0.5
-		var hi := terrain.height_at(p.x, p.y) + float(e[2])
+		var lo := terrain.plan_height_at(p.x, p.y) - 0.5
+		var hi := terrain.plan_height_at(p.x, p.y) + float(e[2])
 		walls.append({"c": Vector3(p.x, (lo + hi) * 0.5, p.y), "s": Vector3(e[1].x, hi - lo, e[1].y)})
 	var rel := c + Vector2(1.9, 1.2)
-	var pg := terrain.height_at(rel.x, rel.y)
+	var pg := terrain.plan_height_at(rel.x, rel.y)
 	site["walls"] = walls
 	site["rubble"] = [{"c": Vector3(rel.x, pg + 0.25, rel.y), "s": Vector3(0.9, 0.7, 0.9)}] as Array[Dictionary]
 	site["wood"] = [{"c": Vector3(c.x, gh + 1.0, c.y), "s": Vector3(0.12, 0.12, 2.4)}] as Array[Dictionary]   # Querbalken der alten Winde
@@ -428,14 +428,14 @@ func _generate_plateau(terrain: HeightField, seed_v: int) -> void:
 		var z := -half
 		while z <= half:
 			var c := Vector2(x, z)
-			var h := terrain.height_at(x, z)
+			var h := terrain.plan_height_at(x, z)
 			if c.distance_to(spawn) >= lo and h > best_h and terrain.above_water_at(x, z) >= 3.0 and not terrain.in_crater_area(x, z):
 				var mn := h
 				var mx := h
 				for a in 8:
 					for r in [3.0, 6.0]:
 						var q: Vector2 = c + Vector2(cos(a * TAU / 8.0), sin(a * TAU / 8.0)) * r
-						var hq := terrain.height_at(q.x, q.y)
+						var hq := terrain.plan_height_at(q.x, q.y)
 						mn = minf(mn, hq)
 						mx = maxf(mx, hq)
 				if mx - mn <= PLATEAU_SPAN and _spaced(c):
@@ -448,7 +448,7 @@ func _generate_plateau(terrain: HeightField, seed_v: int) -> void:
 	landmarks.append(_make_plateau(terrain, best, seed_v))
 
 func _make_plateau(terrain: HeightField, best: Vector2, seed_v: int) -> Dictionary:
-	var gh := terrain.height_at(best.x, best.y)
+	var gh := terrain.plan_height_at(best.x, best.y)
 	var site := {"id": &"plateau_0", "kind": &"plateau", "pos": Vector3(best.x, gh, best.y), "tutorial": false, "span": PLATEAU_SPAN,
 		"fund": Funde.poi_fund(&"plateau"), "size": Vector2(3.0, 3.0), "entrance": best + Vector2(0, 3.0)}
 	var rng := RandomNumberGenerator.new()
@@ -458,7 +458,7 @@ func _make_plateau(terrain: HeightField, best: Vector2, seed_v: int) -> Dictiona
 		var a := float(k) / 9.0 * TAU + rng.randf() * 0.2
 		var q := best + Vector2(cos(a), sin(a)) * 2.6
 		var sz := Vector3(0.45 + rng.randf() * 0.35, 0.5 + rng.randf() * 0.6, 0.45 + rng.randf() * 0.35)
-		rubble.append({"c": Vector3(q.x, terrain.height_at(q.x, q.y) + sz.y * 0.35, q.y), "s": sz})
+		rubble.append({"c": Vector3(q.x, terrain.plan_height_at(q.x, q.y) + sz.y * 0.35, q.y), "s": sz})
 	rubble.append({"c": Vector3(best.x, gh + 0.35, best.y), "s": Vector3(0.9, 0.8, 0.9)})   # Sockel
 	site["walls"] = [] as Array[Dictionary]
 	site["rubble"] = rubble
@@ -472,7 +472,7 @@ func _add_landmark(terrain: HeightField, c: Vector2, seed_v: int, kind: StringNa
 func _make_landmark(terrain: HeightField, c: Vector2, seed_v: int, kind: StringName, span: float) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v * 4099 + (3 if kind == &"workshop" else 5)
-	var gh := terrain.height_at(c.x, c.y)
+	var gh := terrain.plan_height_at(c.x, c.y)
 	var site := {"id": StringName("%s_0" % kind), "kind": kind, "pos": Vector3(c.x, gh, c.y), "tutorial": false, "span": span,
 		"fund": Funde.poi_fund(kind)}
 	var walls: Array[Dictionary] = []
@@ -493,7 +493,7 @@ func _make_landmark(terrain: HeightField, c: Vector2, seed_v: int, kind: StringN
 			var gmax := -1e9
 			for cx in [-0.5, 0.5]:
 				for cz in [-0.5, 0.5]:
-					var hh := terrain.height_at(wx + cx * ps.x, wz + cz * ps.y)
+					var hh := terrain.plan_height_at(wx + cx * ps.x, wz + cz * ps.y)
 					gmin = minf(gmin, hh)
 					gmax = maxf(gmax, hh)
 			var lo := gmin - 0.6
@@ -503,19 +503,19 @@ func _make_landmark(terrain: HeightField, c: Vector2, seed_v: int, kind: StringN
 		# Werkbank-Reste: Tischplatte auf zwei Boecken, Sagebock, Brettstapel (Holz, nur Optik)
 		var bx := c.x - 0.6
 		var bz := c.y - 1.2
-		var bg := terrain.height_at(bx, bz)
+		var bg := terrain.plan_height_at(bx, bz)
 		wood.append({"c": Vector3(bx, bg + 0.85, bz), "s": Vector3(2.0, 0.12, 0.9)})
 		wood.append({"c": Vector3(bx - 0.8, bg + 0.4, bz), "s": Vector3(0.12, 0.8, 0.8)})
 		wood.append({"c": Vector3(bx + 0.8, bg + 0.4, bz), "s": Vector3(0.12, 0.8, 0.8)})
 		var sx := c.x + 1.6
 		var sz2 := c.y + 0.2
-		var sg2 := terrain.height_at(sx, sz2)
+		var sg2 := terrain.plan_height_at(sx, sz2)
 		wood.append({"c": Vector3(sx, sg2 + 0.35, sz2), "s": Vector3(0.9, 0.1, 0.12)})
 		wood.append({"c": Vector3(sx - 0.35, sg2 + 0.17, sz2), "s": Vector3(0.1, 0.34, 0.5)})
 		wood.append({"c": Vector3(sx + 0.35, sg2 + 0.17, sz2), "s": Vector3(0.1, 0.34, 0.5)})
 		var px := c.x + 1.2
 		var pz := c.y - 1.4
-		var pg := terrain.height_at(px, pz)
+		var pg := terrain.plan_height_at(px, pz)
 		wood.append({"c": Vector3(px, pg + 0.1, pz), "s": Vector3(1.2, 0.2, 0.5)})
 		wood.append({"c": Vector3(px, pg + 0.3, pz), "s": Vector3(1.1, 0.2, 0.45)})
 		relic_xz = c + Vector2(-1.2, 0.5)
@@ -526,7 +526,7 @@ func _make_landmark(terrain: HeightField, c: Vector2, seed_v: int, kind: StringN
 		var gmin_all := 1e9
 		for ix in [-1, 1]:
 			for iz in [-1, 1]:
-				var hh := terrain.height_at(c.x + ix * half, c.y + iz * half)
+				var hh := terrain.plan_height_at(c.x + ix * half, c.y + iz * half)
 				gmax_all = maxf(gmax_all, hh)
 				gmin_all = minf(gmin_all, hh)
 		# vier Steinpfeiler (Sockel), darauf die Holzplattform mit Gelaender; unten offen, die Karte liegt auf dem Mittelsockel
@@ -534,7 +534,7 @@ func _make_landmark(terrain: HeightField, c: Vector2, seed_v: int, kind: StringN
 			for iz in [-1, 1]:
 				var wx: float = c.x + ix * half
 				var wz: float = c.y + iz * half
-				var lo := terrain.height_at(wx, wz) - 0.8
+				var lo := terrain.plan_height_at(wx, wz) - 0.8
 				var hi := gmax_all + TOWER_LEG_H
 				walls.append({"c": Vector3(wx, (lo + hi) * 0.5, wz), "s": Vector3(1.0, hi - lo, 1.0)})
 		var top := gmax_all + TOWER_LEG_H
@@ -551,12 +551,12 @@ func _make_landmark(terrain: HeightField, c: Vector2, seed_v: int, kind: StringN
 		site["entrance"] = c + Vector2(0, half + 1.0)
 		pedestal_h = 0.9
 		relic_xz = c
-	var pgy := terrain.height_at(relic_xz.x, relic_xz.y)
+	var pgy := terrain.plan_height_at(relic_xz.x, relic_xz.y)
 	for k in 6:
 		var rx := c.x + (rng.randf() * 2.0 - 1.0) * (float(site["size"].x) * 0.5 + 1.5)
 		var rz := c.y + (rng.randf() * 2.0 - 1.0) * (float(site["size"].y) * 0.5 + 1.5)
 		var sz3 := Vector3(0.3 + rng.randf() * 0.4, 0.25 + rng.randf() * 0.2, 0.3 + rng.randf() * 0.4)
-		rubble.append({"c": Vector3(rx, terrain.height_at(rx, rz) + sz3.y * 0.3, rz), "s": sz3})
+		rubble.append({"c": Vector3(rx, terrain.plan_height_at(rx, rz) + sz3.y * 0.3, rz), "s": sz3})
 	rubble.append({"c": Vector3(relic_xz.x, pgy + pedestal_h * 0.5 - 0.1, relic_xz.y), "s": Vector3(1.0, pedestal_h, 1.0)})
 	site["walls"] = walls
 	site["rubble"] = rubble
@@ -574,7 +574,7 @@ func _span(terrain: HeightField, c: Vector2) -> float:
 		for ix in 5:
 			var x := c.x + (float(ix) / 4.0 - 0.5) * 11.0
 			var z := c.y + (float(iz) / 4.0 - 0.5) * 9.0
-			var h := terrain.height_at(x, z)
+			var h := terrain.plan_height_at(x, z)
 			if h - terrain.water_surface_at(x, z) < MIN_ABOVE_WATER:
 				return INF
 			lo = minf(lo, h)
@@ -587,7 +587,7 @@ func _add(terrain: HeightField, c: Vector2, seed_v: int, tutorial: bool) -> void
 func _make_ruin(terrain: HeightField, c: Vector2, seed_v: int, idx: int, tutorial: bool) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v * 104729 + idx * 31 + 5
-	var gh := terrain.height_at(c.x, c.y)
+	var gh := terrain.plan_height_at(c.x, c.y)
 	var site := {"id": StringName("ruin_%d" % idx), "pos": Vector3(c.x, gh, c.y), "tutorial": tutorial, "span": _span(terrain, c),
 		"fund": Funde.ruin_fund(idx), "kind": &"ruin"}
 	var fx := 8.0
@@ -637,7 +637,7 @@ func _make_ruin(terrain: HeightField, c: Vector2, seed_v: int, idx: int, tutoria
 		var gmax := -1e9
 		for cx in [-0.5, 0.5]:
 			for cz in [-0.5, 0.5]:
-				var hh := terrain.height_at(wx + cx * sx, wz + cz * sz)
+				var hh := terrain.plan_height_at(wx + cx * sx, wz + cz * sz)
 				gmin = minf(gmin, hh)
 				gmax = maxf(gmax, hh)
 		var u := rng.randf()
@@ -658,11 +658,11 @@ func _make_ruin(terrain: HeightField, c: Vector2, seed_v: int, idx: int, tutoria
 		var rx := c.x + (rng.randf() * 2.0 - 1.0) * (fx * 0.5 + 2.0)
 		var rz := c.y + (rng.randf() * 2.0 - 1.0) * (fz * 0.5 + 2.0)
 		var sz3 := Vector3(0.3 + rng.randf() * 0.4, 0.25 + rng.randf() * 0.2, 0.3 + rng.randf() * 0.4)
-		var g := terrain.height_at(rx, rz)
+		var g := terrain.plan_height_at(rx, rz)
 		rubble.append({"c": Vector3(rx, g + sz3.y * 0.3, rz), "s": sz3})
 	var px := c.x + (rng.randf() * 2.0 - 1.0) * 0.8
 	var pz := c.y + (rng.randf() * 2.0 - 1.0) * 0.6
-	var pg := terrain.height_at(px, pz)
+	var pg := terrain.plan_height_at(px, pz)
 	rubble.append({"c": Vector3(px, pg + 0.15, pz), "s": Vector3(1.0, 0.6, 1.0)})
 	site["rubble"] = rubble
 	site["relic"] = Vector3(px, pg + 0.45 + RELIC_HOVER, pz)

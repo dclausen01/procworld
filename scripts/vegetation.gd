@@ -369,7 +369,7 @@ func _near_row(job: Dictionary) -> bool:
 			continue
 		if _avoided(x, z) or Builder.covered(blocked, x, z):
 			continue
-		var h := terrain.height_at(x, z)
+		var h := terrain.plan_height_at(x, z)
 		if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > GRASS_MAX_H:
 			continue
 		var m := terrain.moisture_at(x, z)
@@ -380,7 +380,7 @@ func _near_row(job: Dictionary) -> bool:
 			continue
 		var sc := 1.0 + _cell_rand(i, j, 4, seed_v) * 0.8
 		var yaw := _cell_rand(i, j, 5, seed_v) * TAU
-		out.append(Transform3D(aligned_basis(g, yaw, Vector3(sc, sc, sc), GRASS_ALIGN), Vector3(x, h - 0.05, z)))
+		out.append(Transform3D(aligned_basis(g, yaw, Vector3(sc, sc, sc), GRASS_ALIGN), Vector3(x, terrain.height_at(x, z) - 0.05, z)))   # T560: Auswahl nach Rechenhoehe, Fuss auf dem gezeichneten Boden
 		if out.size() >= NEAR_MAX:
 			break
 	job["j"] = j + 1
@@ -435,8 +435,8 @@ func slope_at(x: float, z: float) -> float:
 
 func _grad_at(x: float, z: float) -> Vector2:
 	var e := 1.5
-	var dx := terrain.height_at(x + e, z) - terrain.height_at(x - e, z)
-	var dz := terrain.height_at(x, z + e) - terrain.height_at(x, z - e)
+	var dx := terrain.plan_height_at(x + e, z) - terrain.plan_height_at(x - e, z)
+	var dz := terrain.plan_height_at(x, z + e) - terrain.plan_height_at(x, z - e)
 	return Vector2(dx, dz) / (2.0 * e)
 
 ## Geländenormal aus demselben Gradienten wie slope_at.
@@ -561,7 +561,7 @@ func _bush_cell(rng: RandomNumberGenerator, half: float, i: int, j: int, xfs: Ar
 			xfs.append(_bush_xf(sx, sz, s4.z, s4.w))
 
 func _rock_ok(x: float, z: float) -> bool:
-	var h := terrain.height_at(x, z)
+	var h := terrain.plan_height_at(x, z)
 	if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > ROCK_MAX_H:
 		return false
 	if not rock_dry(x, z):
@@ -582,7 +582,7 @@ func rock_dry(x: float, z: float) -> bool:
 			p += Vector2(cos(a), sin(a)) * ROCK_DRY_R
 		if terrain.rivers != null and terrain.rivers.wet(p.x, p.y):
 			return false
-		if terrain.lake_id_at(p.x, p.y) >= 0 and terrain.height_at(p.x, p.y) < terrain.standing_water_at(p.x, p.y):
+		if terrain.lake_id_at(p.x, p.y) >= 0 and terrain.plan_height_at(p.x, p.y) < terrain.standing_water_at(p.x, p.y):
 			return false
 	return true
 
@@ -592,7 +592,7 @@ func _rock_xf(x: float, z: float, yaw: float, sc0: float) -> Transform3D:
 	return Transform3D(rb, rock_origin(x, z, rb))
 
 func _bush_ok(x: float, z: float, tree_cells: Dictionary) -> bool:
-	var h := terrain.height_at(x, z)
+	var h := terrain.plan_height_at(x, z)
 	if h < terrain.water_surface_at(x, z) + SHORE_MARGIN or h > TREE_MAX_H:
 		return false
 	if terrain.moisture_at(x, z) < 0.4 or slope_at(x, z) > 0.4:
@@ -701,7 +701,7 @@ func _type_cell(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: float
 	var sc := rng.randf_range(0.8, 1.4)
 	if _avoided(x, z):
 		return
-	var h := terrain.height_at(x, z)
+	var h := terrain.plan_height_at(x, z)
 	var surface := terrain.water_surface_at(x, z)
 	var in_water := false
 	if h < surface + SHORE_MARGIN:
@@ -722,14 +722,14 @@ func _type_cell(rng: RandomNumberGenerator, clump: FastNoiseLite, spacing: float
 			return   # T302: lichter Wald auf Fels- und Vulkaninseln (eigener Zufall, die RNG-Folge bleibt gleich)
 		var tsc := sc * size_jitter(x, z, 33)
 		var b := aligned_basis(_grad_at(x, z), yaw, Vector3(tsc, tsc * rng_height(roll), tsc), TREE_ALIGN)
-		xfs.append(Transform3D(b, Vector3(x, h - 0.2, z)))
+		xfs.append(Transform3D(b, Vector3(x, terrain.height_at(x, z) - 0.2, z)))
 	else:
 		if h > GRASS_MAX_H or sl > GRASS_MAX_SLOPE or m < 0.3:
 			return
 		if roll > smoothstep(0.3, 0.6, m) * 0.85:
 			return
 		var b := aligned_basis(_grad_at(x, z), yaw, Vector3(sc, sc, sc), GRASS_ALIGN)
-		xfs.append(Transform3D(b, Vector3(x, h - 0.05, z)))
+		xfs.append(Transform3D(b, Vector3(x, terrain.height_at(x, z) - 0.05, z)))
 
 ## T303: Standort im Flachwasser fuer eine Mangrove (Wassertiefe 0..MANGROVE_DEPTH, Inseltyp mit Mangroven).
 func _mangrove_water(h: float, surface: float) -> bool:

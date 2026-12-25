@@ -59,8 +59,8 @@ func now_h() -> float:
 	return tod.total_hours() if tod != null else 0.0
 
 func _slope(x: float, z: float) -> float:
-	var dx := terrain.height_at(x + 1.0, z) - terrain.height_at(x - 1.0, z)
-	var dz := terrain.height_at(x, z + 1.0) - terrain.height_at(x, z - 1.0)
+	var dx := terrain.plan_height_at(x + 1.0, z) - terrain.plan_height_at(x - 1.0, z)
+	var dz := terrain.plan_height_at(x, z + 1.0) - terrain.plan_height_at(x, z - 1.0)
 	return Vector2(dx, dz).length() * 0.5
 
 func habitat(x: float, z: float) -> bool:
@@ -92,7 +92,7 @@ func cell_animals(cx: int, cz: int) -> Array:
 		var z := hz + sin(a) * 1.6
 		if not habitat(x, z):
 			continue
-		out.append({"key": "%d_%d_%d" % [cx, cz, i], "k": k, "pos": Vector3(x, terrain.height_at(x, z), z), "home": Vector2(hx, hz)})
+		out.append({"key": "%d_%d_%d" % [cx, cz, i], "k": k, "pos": Vector3(x, terrain.plan_height_at(x, z), z), "home": Vector2(hx, hz)})
 	return out
 
 func _oid(key: String) -> StringName:

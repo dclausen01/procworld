@@ -2189,12 +2189,14 @@ func _ruins(seed_value: int) -> Dictionary:
 	r.generate(f, seed_value)
 	return {"f": f, "r": r}
 
-func _ground_min_max(f: HeightField, w: Dictionary) -> Vector2:
+func _ground_min_max(f: HeightField, w: Dictionary, plan := false) -> Vector2:
 	var lo := 1e9
 	var hi := -1e9
 	for cx in [-0.5, 0.5]:
 		for cz in [-0.5, 0.5]:
-			var h := f.height_at(w["c"].x + cx * w["s"].x, w["c"].z + cz * w["s"].z)
+			var hx: float = w["c"].x + cx * w["s"].x
+			var hz: float = w["c"].z + cz * w["s"].z
+			var h := f.plan_height_at(hx, hz) if plan else f.height_at(hx, hz)
 			lo = minf(lo, h)
 			hi = maxf(hi, h)
 	return Vector2(lo, hi)
@@ -2223,7 +2225,7 @@ func _test_ruins_placement() -> void:
 				var x := c.x + (float(ix) / 4.0 - 0.5) * 11.0
 				var z := c.y + (float(iz) / 4.0 - 0.5) * 9.0
 				_expect(f.height_at(x, z) - f.water_surface_at(x, z) >= Ruins.MIN_ABOVE_WATER - 0.001, "T33: %s steht im/nahe Wasser" % s["id"])
-		_expect(absf(s["pos"].y - f.height_at(c.x, c.y)) < 0.01, "T33: %s Hoehe passt nicht zum Gelaende" % s["id"])
+		_expect(absf(s["pos"].y - f.plan_height_at(c.x, c.y)) < 0.01, "T33: %s Hoehe passt nicht zum Gelaende" % s["id"])
 		for j in range(i + 1, r.sites.size()):
 			var d := c.distance_to(Vector2(r.sites[j]["pos"].x, r.sites[j]["pos"].z))
 			_expect(d >= Ruins.MIN_SPACING - 0.001, "T33: Ruinen %d/%d nur %.0f m auseinander" % [i, j, d])
@@ -2273,7 +2275,7 @@ func _test_landmarks() -> void:
 				if q != l and not (l["kind"] == &"workshop_chest" or q.get("kind", &"") == &"workshop_chest"):   # T210: die Truhe steht absichtlich in der Werkstatt
 					var d := c.distance_to(Vector2(q["pos"].x, q["pos"].z))
 					_expect(d >= Ruins.MIN_SPACING - 0.001, "T68: Seed %d: %s nur %.0f m von %s" % [sd, l["id"], d, q["id"]])
-			_expect(l["span"] <= 6.0 and absf(l["pos"].y - f.height_at(c.x, c.y)) < 0.01 and f.height_at(c.x, c.y) - f.water_surface_at(c.x, c.y) >= Ruins.MIN_ABOVE_WATER - 0.001, "T68: Seed %d: %s Lage (Spanne %.1f)" % [sd, l["id"], l["span"]])
+			_expect(l["span"] <= 6.0 and absf(l["pos"].y - f.plan_height_at(c.x, c.y)) < 0.01 and f.plan_height_at(c.x, c.y) - f.water_surface_at(c.x, c.y) >= Ruins.MIN_ABOVE_WATER - 0.001, "T68: Seed %d: %s Lage (Spanne %.1f)" % [sd, l["id"], l["span"]])
 		_expect(r.landmarks[0]["fund"] == &"zimmermannsplan" and r.landmarks[1]["fund"] == &"verwitterte_karte", "T68: Fundstuecke der Landmarken")
 		var top: float = -1e9
 		for wd in r.landmarks[1]["wood"]:
@@ -2354,10 +2356,11 @@ func _test_ruins_walls() -> void:
 		_expect(walls.size() >= 4 and walls.size() <= 12, "T33: %s hat %d Mauerstuecke" % [s["id"], walls.size()])
 		var tallest := 0.0
 		for w: Dictionary in walls:
-			var gmm := _ground_min_max(f, w)
+			var gmm := _ground_min_max(f, w, true)   # T560: Mauermasse entstehen aus der Rechenhoehe ...
+			var seen := _ground_min_max(f, w).x   # ... schweben darf sie ueber dem gezeichneten Boden nicht
 			var lo: float = w["c"].y - w["s"].y * 0.5
 			var hi: float = w["c"].y + w["s"].y * 0.5
-			_expect(lo < gmm.x, "T33: %s Mauerstueck schwebt (Unterkante %.2f, tiefstes Gelaende %.2f)" % [s["id"], lo, gmm.x])
+			_expect(lo < seen, "T33: %s Mauerstueck schwebt (Unterkante %.2f, tiefstes Gelaende %.2f)" % [s["id"], lo, seen])
 			var above := hi - f.height_at(w["c"].x, w["c"].z)
 			worst_top = minf(worst_top, above)
 			_expect(above >= 0.3 - 0.001, "T33: %s Mauer nur %.2f m ueber Gelaende" % [s["id"], above])
@@ -2876,11 +2879,11 @@ func _test_flowers() -> void:
 	for t in fl.xf:
 		var x := t.origin.x
 		var z := t.origin.z
-		var h := f.height_at(x, z)
+		var h := f.plan_height_at(x, z)   # T560: die Standortregeln gelten fuer die Rechenhoehe, der Fuss steht auf dem gezeichneten Boden
 		var above := h - f.water_surface_at(x, z)
 		var m := f.moisture_at(x, z)
-		var gx := f.height_at(x + 1.5, z) - f.height_at(x - 1.5, z)
-		var gz := f.height_at(x, z + 1.5) - f.height_at(x, z - 1.5)
+		var gx := f.plan_height_at(x + 1.5, z) - f.plan_height_at(x - 1.5, z)
+		var gz := f.plan_height_at(x, z + 1.5) - f.plan_height_at(x, z - 1.5)
 		var sl := Vector2(gx, gz).length() / 3.0
 		worst_above = minf(worst_above, above)
 		worst_moist = minf(worst_moist, m)
@@ -2888,7 +2891,7 @@ func _test_flowers() -> void:
 		max_slope = maxf(max_slope, sl)
 		if above < Flowers.MIN_ABOVE_WATER - 0.001 or m < Flowers.MIN_MOISTURE - 0.001 or h > Flowers.MAX_H + 0.001 or sl > Flowers.MAX_SLOPE + 0.001:
 			bad += 1
-		_expect(absf(t.origin.y - (h - 0.03)) < 0.001, "T34: Blume schwebt/steckt im Boden")
+		_expect(absf(t.origin.y - (f.height_at(x, z) - 0.03)) < 0.001, "T34: Blume schwebt/steckt im Boden")
 	_expect(bad == 0, "T34: %d Blumen ausserhalb der Standortregeln" % bad)
 	# harte Zusagen aus dem Ticket: nicht im Wasser, nicht im Sand (Shader: bis ~4,4 m), nicht im Schnee (165 m)
 	_expect(worst_above >= 4.5, "T34: Blume im Sandbereich (%.2f m ueber Wasser, Sand reicht bis ~4,4 m)" % worst_above)

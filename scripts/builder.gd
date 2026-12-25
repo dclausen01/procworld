@@ -199,7 +199,7 @@ func heal(saved: Array[Dictionary], into := "") -> Array[Dictionary]:
 					var t := i / 16.0
 					var xx := lerpf(pb[0].x, pb[1].x, t)
 					var zz := lerpf(pb[0].z, pb[1].z, t)
-					emax = maxf(emax, maxf(terrain.height_at(xx, pb[0].z), maxf(terrain.height_at(xx, pb[1].z), maxf(terrain.height_at(pb[0].x, zz), terrain.height_at(pb[1].x, zz)))))
+					emax = maxf(emax, maxf(terrain.plan_height_at(xx, pb[0].z), maxf(terrain.plan_height_at(xx, pb[1].z), maxf(terrain.plan_height_at(pb[0].x, zz), terrain.plan_height_at(pb[1].x, zz)))))
 				var up := ceilf((emax - float(g["top"])) / GRID_Y - 0.0001) * GRID_Y
 				rep["raised_info"].append("uid %d %s y %.2f -> %.2f (Schnittwand %.2f m)" % [int(p["uid"]), str(p["id"]), p["pos"].y, p["pos"].y + up, float(g["tmax"]) - float(g["top"])])
 				p["pos"] = Vector3(p["pos"].x, p["pos"].y + up, p["pos"].z)
@@ -208,9 +208,9 @@ func heal(saved: Array[Dictionary], into := "") -> Array[Dictionary]:
 			if float(g["top"]) - float(g["tmax"]) <= HEAL_M:
 				continue
 			var c := Vector2(p["pos"].x, p["pos"].z)
-			var h := terrain.height_at(c.x, c.y)
+			var h := terrain.plan_height_at(c.x, c.y)
 			for o in [Vector2(2, 2), Vector2(-2, 2), Vector2(2, -2), Vector2(-2, -2)]:
-				h += terrain.height_at(c.x + o.x, c.y + o.y)
+				h += terrain.plan_height_at(c.x + o.x, c.y + o.y)
 			rep["lowered_info"].append("uid %d %s y %.2f -> %.2f (%.2f m ueber dem Gelaende)" % [int(p["uid"]), str(p["id"]), p["pos"].y, snappedf(h / 5.0, GRID_Y), float(g["top"]) - float(g["tmax"])])
 			p["pos"] = Vector3(p["pos"].x, snappedf(h / 5.0, GRID_Y), p["pos"].z)   # wie _snap_floor am Gelaende
 			rep["lowered"] += 1
@@ -235,9 +235,9 @@ func heal(saved: Array[Dictionary], into := "") -> Array[Dictionary]:
 
 ## Hoehe, auf die b.place eine einzelne Bodenplatte an (x, z) am Gelaende setzt (Mittel aus Mitte und Ecken, 0,25-m-Raster; wie _snap_floor).
 func _floor_height_at(x: float, z: float) -> float:
-	var h := terrain.height_at(x, z)
+	var h := terrain.plan_height_at(x, z)
 	for o in [Vector2(2, 2), Vector2(-2, 2), Vector2(2, -2), Vector2(-2, -2)]:
-		h += terrain.height_at(x + o.x, z + o.y)
+		h += terrain.plan_height_at(x + o.x, z + o.y)
 	return snappedf(h / 5.0, GRID_Y)
 
 ## Oberkante und niedrigster/hoechster Gelaendepunkt unter der Grundflaeche (5 x 5 Proben wie support_of). Ohne `any` nur Bodenplatten (nicht Decken),
@@ -259,7 +259,7 @@ func _heal_ground(p: Dictionary, any := false) -> Dictionary:
 	var tmax := -1e9
 	for iz in 5:
 		for ix in 5:
-			var h := terrain.height_at(lerpf(b[0].x, b[1].x, ix / 4.0), lerpf(b[0].z, b[1].z, iz / 4.0))
+			var h := terrain.plan_height_at(lerpf(b[0].x, b[1].x, ix / 4.0), lerpf(b[0].z, b[1].z, iz / 4.0))
 			tmin = minf(tmin, h)
 			tmax = maxf(tmax, h)
 	return {"top": top, "tmin": tmin, "tmax": tmax}
@@ -1273,6 +1273,10 @@ func cut_top(x: float, z: float) -> float:
 func ground_at(x: float, z: float) -> float:
 	return minf(terrain.height_at(x, z), cut_top(x, z))
 
+## T560: Boden unter einem Bauteil fuer die Frage, ob es auf dem Gelaende steht. Bauteile von vor T560 stehen auf der Rechenhoehe: es gilt die hoehere von beiden.
+func _foot_ground(x: float, z: float) -> float:
+	return maxf(terrain.height_at(x, z), terrain.plan_height_at(x, z))
+
 func _in_ground(p: Vector3) -> bool:
 	return p.y <= terrain.height_at(p.x, p.z) and p.y <= cut_top(p.x, p.z)   # die Platten nur dort fragen, wo das Gelaende ueber dem Punkt liegt
 
@@ -1514,8 +1518,7 @@ func _has_support(p: Dictionary) -> bool:
 	if mode == &"wall_mount":
 		return _wall_behind(p["pos"], p["rot"])
 	if mode == &"ground_or_stack" or mode == &"ground_or_table":
-		var ground := terrain.height_at(p["pos"].x, p["pos"].z)
-		if p["pos"].y - ground <= GROUND_TOL:
+		if p["pos"].y - _foot_ground(p["pos"].x, p["pos"].z) <= GROUND_TOL:
 			return true
 	if pr.get("vane", false) and absf(_vane_top_at(p["pos"].x, p["pos"].z, p["pos"].y) - p["pos"].y) <= 0.1:   # T482: Zaun, Pfeiler, Dach
 		return true
@@ -1541,7 +1544,7 @@ func _rests_on_floating_only(r: Dictionary, pos: Vector3, rot_k: int) -> bool:
 	var mode: StringName = r.get("support", &"none")
 	if mode != &"ground_or_stack" and mode != &"stack" and mode != &"ground_or_table":
 		return false
-	if mode != &"stack" and pos.y - terrain.height_at(pos.x, pos.z) <= GROUND_TOL:
+	if mode != &"stack" and pos.y - _foot_ground(pos.x, pos.z) <= GROUND_TOL:
 		return false
 	var probe := {"pos": pos, "rot": rot_k, "uid": -1}
 	var any := false
@@ -1932,7 +1935,7 @@ func rung_offset(p: Dictionary, pr: Dictionary, x: float) -> float:
 ## Gelaende am lokalen Punkt (x, z) relativ zu pos.y; 0, wenn das Bauwerk auf einem gebauten Boden steht.
 func _ground_rel(p: Dictionary, x: float, z: float) -> float:
 	var pos: Vector3 = p["pos"]
-	if terrain == null or pos.y - terrain.height_at(pos.x, pos.z) > 0.1:
+	if terrain == null or pos.y - _foot_ground(pos.x, pos.z) > 0.1:
 		return 0.0
 	var q: Vector3 = pos + Basis(Vector3.UP, p["rot"] * PI * 0.5) * Vector3(x, 0, z)
 	return terrain.height_at(q.x, q.z) - pos.y

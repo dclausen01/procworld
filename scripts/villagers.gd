@@ -82,12 +82,12 @@ static func homes(base: int, islands: String) -> Dictionary:
 	return out
 
 static func slope_deg(t: HeightField, x: float, z: float) -> float:
-	var dx := (t.height_at(x + 1.0, z) - t.height_at(x - 1.0, z)) * 0.5
-	var dz := (t.height_at(x, z + 1.0) - t.height_at(x, z - 1.0)) * 0.5
+	var dx := (t.plan_height_at(x + 1.0, z) - t.plan_height_at(x - 1.0, z)) * 0.5
+	var dz := (t.plan_height_at(x, z + 1.0) - t.plan_height_at(x, z - 1.0)) * 0.5
 	return rad_to_deg(atan(Vector2(dx, dz).length()))
 
 static func dry(t: HeightField, x: float, z: float) -> bool:
-	return t.height_at(x, z) > t.water_surface_at(x, z) + 0.3
+	return t.plan_height_at(x, z) > t.water_surface_at(x, z) + 0.3
 
 static func far_from_water(t: HeightField, x: float, z: float) -> bool:
 	for r in [2.0, 4.0, 6.0, WATER_M, WATER_M + 1.0]:
@@ -124,7 +124,7 @@ static func spot(t: HeightField, k: StringName, caves: Array, sites: Array) -> V
 		var z := rng.randf_range(-reach, reach)
 		if not site_ok(t, x, z, caves, sites):
 			continue
-		var p := Vector3(x, t.height_at(x, z), z)
+		var p := Vector3(x, t.plan_height_at(x, z), z)
 		if fallback == Vector3.INF:
 			fallback = p
 		if n > 1200 or _wished(t, patch, k, p, caves):

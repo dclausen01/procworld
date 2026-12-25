@@ -90,8 +90,8 @@ static func _h(seed_v: int, a: int, b: int, salt: int) -> float:
 	return float(h & 0xFFFFFF) / 16777216.0
 
 func _slope(x: float, z: float) -> float:
-	var dx := terrain.height_at(x + 1.0, z) - terrain.height_at(x - 1.0, z)
-	var dz := terrain.height_at(x, z + 1.0) - terrain.height_at(x, z - 1.0)
+	var dx := terrain.plan_height_at(x + 1.0, z) - terrain.plan_height_at(x - 1.0, z)
+	var dz := terrain.plan_height_at(x, z + 1.0) - terrain.plan_height_at(x, z - 1.0)
 	return Vector2(dx, dz).length() * 0.5
 
 ## Geeigneter Lebensraum an (x, z)?
@@ -100,7 +100,7 @@ func habitat(x: float, z: float) -> bool:
 	if absf(x) > half or absf(z) > half:
 		return false
 	var aw := terrain.above_water_at(x, z)
-	if aw < MIN_ABOVE_WATER or terrain.height_at(x, z) > terrain.water_level + MAX_ABOVE_WATER:
+	if aw < MIN_ABOVE_WATER or terrain.plan_height_at(x, z) > terrain.water_level + MAX_ABOVE_WATER:
 		return false
 	return _slope(x, z) <= MAX_SLOPE
 
@@ -176,7 +176,7 @@ func generate(seed_v: int, center := Vector2.ZERO, radius := 0.0) -> int:
 					gz = moved.y
 				var rng := RandomNumberGenerator.new()
 				rng.seed = hash([seed_v, cx, cz, k])
-				animals.append({"sp": sp, "pos": Vector3(gx, terrain.height_at(gx, gz), gz), "yaw": rng.randf() * TAU, "state": &"idle", "t": 1.0 + rng.randf() * 4.0,
+				animals.append({"sp": sp, "pos": Vector3(gx, terrain.plan_height_at(gx, gz), gz), "yaw": rng.randf() * TAU, "state": &"idle", "t": 1.0 + rng.randf() * 4.0,
 					"home": Vector2(gx, gz), "rng": rng, "phase": rng.randf() * TAU})
 	_rebuild_multimeshes()
 	return animals.size()

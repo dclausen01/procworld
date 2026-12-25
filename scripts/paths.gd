@@ -44,10 +44,10 @@ static func _count(k: String) -> void:
 static func _rough(t: HeightField, a: Vector2, b: Vector2) -> float:
 	var n := maxi(int(a.distance_to(b) / 20.0), 2)
 	var sum := 0.0
-	var prev := t.height_at(a.x, a.y)
+	var prev := t.plan_height_at(a.x, a.y)
 	for i in range(1, n + 1):
 		var p := a.lerp(b, float(i) / n)
-		var h := t.height_at(p.x, p.y)
+		var h := t.plan_height_at(p.x, p.y)
 		sum += absf(h - prev) / (a.distance_to(b) / n)
 		if h - t.water_surface_at(p.x, p.y) < WATER_CLEAR:
 			sum += 1.0
@@ -128,7 +128,7 @@ static func _h(t: HeightField, cache: Dictionary, c: Vector2i) -> float:
 	var v: Variant = cache.get(c)
 	if v == null:
 		var q := _pos(t, c)
-		v = t.height_at(q.x, q.y)
+		v = t.plan_height_at(q.x, q.y)
 		cache[c] = v
 	return v
 
@@ -235,7 +235,7 @@ static func _search(t: HeightField, cache: Dictionary, open: Dictionary, blocks:
 			var g := absf(hv - hu) / run
 			if d.x != 0 and d.y != 0:   # schraeg durch die Zelle: die Haelften einzeln (bilineares Gelaende)
 				var m := (_pos(t, u) + _pos(t, v)) * 0.5
-				var hm := t.height_at(m.x, m.y)
+				var hm := t.plan_height_at(m.x, m.y)
 				g = maxf(absf(hm - hu), absf(hv - hm)) / (run * 0.5)
 			if g > steep:
 				continue
@@ -276,9 +276,9 @@ static func _route(t: HeightField, a: Dictionary, b: Dictionary, sites: Array, c
 			pts.append(raw[i - 1].lerp(raw[i], float(k) / m))
 	# Nachpruefung am echten Gelaende: Steigung, Wasser, Mauern
 	var limit := tan(deg_to_rad(SLOPE_MAX - 1.0))
-	var prev := t.height_at(pts[0].x, pts[0].y)
+	var prev := t.plan_height_at(pts[0].x, pts[0].y)
 	for i in range(1, pts.size()):
-		var y := t.height_at(pts[i].x, pts[i].y)
+		var y := t.plan_height_at(pts[i].x, pts[i].y)
 		if absf(y - prev) > limit * pts[i].distance_to(pts[i - 1]) or y - t.water_surface_at(pts[i].x, pts[i].y) < 0.3:
 			_count("steil_fein")
 			return PackedVector2Array()
@@ -314,12 +314,12 @@ static func mesh_height(t: HeightField, x: float, z: float) -> float:
 	var tz := fz - j
 	var x0 := (i - n * 0.5) * t.cell
 	var z0 := (j - n * 0.5) * t.cell
-	var q := t.height_at(x0 + t.cell, z0)
-	var r := t.height_at(x0, z0 + t.cell)
+	var q := t.plan_height_at(x0 + t.cell, z0)
+	var r := t.plan_height_at(x0, z0 + t.cell)
 	if tx + tz <= 1.0:
-		var p := t.height_at(x0, z0)
+		var p := t.plan_height_at(x0, z0)
 		return p + (q - p) * tx + (r - p) * tz
-	var s := t.height_at(x0 + t.cell, z0 + t.cell)
+	var s := t.plan_height_at(x0 + t.cell, z0 + t.cell)
 	return s + (r - s) * (1.0 - tx) + (q - s) * (1.0 - tz)
 
 ## Ein Band je Stueck Punktfolge (mindestens 2 Punkte), Vertexfarben braun; Ursprung `origin`.
