@@ -1026,7 +1026,11 @@ func generate_eagles(seed_v: int, start: Vector2) -> int:
 		var home := Vector3(c.x, terrain.plan_height_at(c.x, c.y), c.y)
 		var orb := r2.randf() * TAU
 		var q := c + Vector2.from_angle(orb) * EA_ORBIT
-		list.append({"kind": &"eagle", "home": home, "pos": Vector3(q.x, float(e[3]) + EA_MID, q.y), "yaw": orb + PI / 2.0, "state": &"patrol", "t": 2.0, "cd": 0.0, "base": float(e[3]),
+		var base: float = e[3]
+		for k in 72:   # T560: der gezeichnete Boden ragt an Klippen ueber die Rechenhoehe - auch am tiefsten Punkt der Bahn (EA_MID - EA_SWING) bleiben EA_LOW m Luft
+			var d := c + Vector2.from_angle(TAU * k / 72.0) * EA_ORBIT
+			base = maxf(base, terrain.height_at(d.x, d.y) + EA_LOW - EA_MID + EA_SWING + 0.1)
+		list.append({"kind": &"eagle", "home": home, "pos": Vector3(q.x, base + EA_MID, q.y), "yaw": orb + PI / 2.0, "state": &"patrol", "t": 2.0, "cd": 0.0, "base": base,
 			"hp": base_hp(&"eagle"), "rng": r2, "respawn": 0.0, "moved": 0.0, "flash": 0.0, "kb": 0.0, "atk": &"", "at": 0.0, "alt": EA_MID, "orb": orb, "dcd": 0.0})
 		chosen.append(c)
 	_rebuild()
