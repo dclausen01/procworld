@@ -39,7 +39,11 @@ func tick(where: String) -> void:
 			dt_where = where
 	_last = now
 
+## T559: ohne jede Anzeigeebene. _hud_layer allein reicht nicht: die Einblendung FindsBanner (z. B. "Neue Inselaufgabe ...") liegt auf eigener Ebene mitten im Bild,
+## und verblasste sie zwischen den beiden Aufnahmen, zaehlte ihre obere Haelfte als rund 6200 Pixel Geisterkueste.
 func shot() -> Image:
+	for l in root.find_children("*", "CanvasLayer", true, false):
+		l.visible = false
 	for i in 3:
 		await RenderingServer.frame_post_draw
 	_last = 0   # Aufnahmen zaehlen nicht als Fahrtbilder
@@ -336,13 +340,22 @@ func _initialize() -> void:
 	for k in sg.sil:
 		if sg.sil[k]["node"] != null:
 			(sg.sil[k]["node"] as Node3D).visible = false
+	# Gegenproben (PW_PROBE): text = eine Einblendung laeuft waehrend der ersten Aufnahme (muss 0 Pixel bleiben), rest = der Umriss der alten Insel bleibt stehen (muss rot werden)
+	var probe := OS.get_environment("PW_PROBE")
+	if probe == "text":
+		w.finds.notify("Neue Inselaufgabe: Probe mit einer langen Zeile quer ueber das Bild - Belohnung: 3 Stein")
+	elif probe == "rest" and sil_node("0_0") != null:
+		sil_node("0_0").visible = true
 	var back_after := await shot()
+	if probe == "text":
+		w.finds._process(10.0)
 	cam.cull_mask = 0
 	var sky_after := await shot()
 	cam.cull_mask = 0xFFFFF
 	sg.enabled = true
 	var ghost := diff_above(back_after, sky_after, 0.01)
 	print("INFO geister-pixel (Band ueber dem Horizont): ", diff_info(back_after.get_region(Rect2i(0, HZ - 150, 1280, 147)), sky_after.get_region(Rect2i(0, HZ - 150, 1280, 147)), 0.01))
+	print("INFO Einblendungen waehrend der Fahrt: ", w.finds.log)
 	var hf := 0
 	for c in w.get_children():
 		if c is HeightField:

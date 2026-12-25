@@ -393,7 +393,7 @@ func umriss() -> void:
 		var y_soll: float = (ft * cam.unproject_position(top)).y
 		var y_meer: float = (ft * cam.unproject_position(top - Vector3(0, soll, 0))).y
 		var y_ist := -1
-		for y in mit.get_height():
+		for y in range(mini(int(y_meer), mit.get_height() - 1), -1, -1):   # T559: vom Meer aus zusammenhaengend nach oben (unter Last zaehlte einmal etwas am Himmel: 657 m)
 			var n := 0
 			for x in range(0, mit.get_width(), 2):
 				var a := mit.get_pixel(x, y)
@@ -401,6 +401,7 @@ func umriss() -> void:
 				n += int(absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > 0.02)
 			if n >= 2:
 				y_ist = y
+			elif y_ist >= 0 and y_ist - y > 4:
 				break
 		var ist := (y_meer - y_ist) / (y_meer - y_soll) * soll if y_ist >= 0 else 0.0
 		check("%s: Umriss am Horizont so hoch wie die Insel (+-15 %%)" % t, absf(ist / soll - 1.0) <= 0.15, "im Bild %.0f m, Insel %.0f m" % [ist, soll])
