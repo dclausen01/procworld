@@ -28122,3 +28122,19 @@ Bei der T557-Abnahme rot und schon auf b3046: `tools/crossing_check.sh` „Keine
   Standbild, `crossing_freeze_check` bleibt gruen) oder auf die Kuesten-Uebergabe (T174: Silhouette -> echte Kueste).
 - **Abnahme:** `crossing_check` CROSSING-CHECK OK (Geisterkueste 0 Pixel; vorher 6193), `crossing_freeze_check`
   OK, `segment_*`-Tests + `test.sh` gruen. Gegenprobe b3047: 6193 Pixel (rot). Aufwand S-M.
+
+## T560 — Boden an verdrehten Zellen: gezeichneter Boden 10–17 cm neben dem gerechneten (25.12.2026, Fund bei T548)
+
+Fund von Claude bei T548: „Am roten Bauplatz liegt der gezeichnete Boden 10,7 cm neben dem gerechneten, das
+entspricht dem gemessenen Spalt von 10 cm. Auf b3047 wird die Pruefung an einer verdrehten Zelle ebenfalls rot
+(17 cm). Auf Bauplaetzen ohne solche Zellen ist der neue Stand gruen. Den Bodenfehler selbst schlage ich als
+eigenes Ticket vor."
+
+- **Soll:** Auf verdrehten Gelaendezellen muessen **gezeichneter Boden und gerechnete Stand-/Zielhoehe**
+  uebereinstimmen (Abstand <= 1–2 cm statt 10–17 cm): Bauhilfe, Bauplatz-Pruefung (`slope_room_check`/Turm am Hang
+  T502) und was der Spieler als Boden sieht, passen zusammen. Ursache suchen (Mesh-/Interpolation der Drehung
+  gegen `height_at`/`base_height_at`), beheben, ohne das Gelaende oder bestehende Welten zu veraendern (Anzeige/
+  Abfrage angleichen).
+- **Abnahme:** an einer verdrehten Zelle (Bauplatz mit 10-cm-Spalt): `slope_room_check` bzw. Bauplatz-Pruefung
+  gruen, gezeichneter Boden vs. `height_at` <= 2 cm (heute 10,7/17 cm); `terrain_spike_check`, `floor_deck`,
+  `floor_support`, `stairs`, `test.sh` gruen; Gegenprobe b3047 (17 cm, rot). Aufwand S-M.
