@@ -123,8 +123,10 @@ func data_part() -> void:
 				print("METRIC %s: %d -> tags %d / nachts %d, Start %.0f m (Zusaetze %.0f m), nah %.0f %% (vorher %.0f %%), export %.0f ms" % [name, base, day, cr.list.size(), closest, extra_closest if extra_closest < 1e9 else -1.0, share * 100.0, near_share(f, ru, sp, old.list) * 100.0, times[1]])
 				check("%s: tags +60 %% (%d), nachts +25 %% obendrauf (%d), hoechstens 48" % [name, want_day, want_night], day == want_day and cr.list.size() == want_night and cr.list.size() <= 48, "tags %d, nachts %d" % [day, cr.list.size()])
 				check("%s: Bestand unveraendert (die ersten %d wie vorher), Arten passen" % [name, base], cr.list.size() >= base and signature(cr.list, base) == signature(old.list, base) and kinds_ok, "Hash %d" % signature(old.list, base))
-				check("%s: kein Gegner in 25 m um den Start, Zusaetze erst ab 80 m" % name, closest >= 25.0 and extra_closest >= 80.0 and extra_closest < 1e9, "%.0f / %.0f m" % [closest, extra_closest])
-				check("%s: 70 %% nahe Weg oder Kueste (+-8)" % name, share >= 0.62 and share <= 0.78, "%.0f %%" % (share * 100.0))
+				check("%s: kein Gegner in 25 m um den Start, Zusaetze erst ab 80 m" % name, closest >= 25.0 and extra_closest >= 80.0 and (extra_closest < 1e9 or base >= 48), "%.0f / %.0f m" % [closest, extra_closest])
+				# T549: der verdoppelte Bestand steht an den Ruinen und liegt oft schon allein ueber 78 %; die Zusaetze duerfen den Anteil dann nur senken
+				var base_share := near_share(f, ru, sp, old.list)
+				check("%s: mindestens 62 %% nahe Weg oder Kueste, ueber 78 %% nur durch den Bestand" % name, share >= 0.62 and share <= maxf(0.78, base_share + 0.001), "%.0f %% (Bestand %.0f %%)" % [share * 100.0, base_share * 100.0])
 				var again := build(f, ru, cfg.world_seed, true)
 				check("%s: deterministisch" % name, again.list.size() == cr.list.size() and signature(again.list, again.list.size()) == signature(cr.list, cr.list.size()))
 				if preset == &"klein" and sd == 1337 or preset == &"archipel_gross":
@@ -169,7 +171,8 @@ func world_part() -> void:
 	var cs: Creatures = w.creatures
 	var n_new := cs.list.size()
 	var n_extra := cs.list.filter(func(c): return c.get("extra", false)).size()
-	check("neue Welt: 27 -> 48 Gegner (nachts), davon %d neu" % n_extra, n_new == 48 and n_extra == 21, "%d" % n_new)
+	var n_base := n_new - n_extra   # T549: der Bestand ist verdoppelt (vorher 27), fuer Zusaetze bleibt nur der Rest bis 48
+	check("neue Welt: %d -> 48 Gegner (nachts), davon %d Zusaetze" % [n_base, n_extra], n_new == 48 and n_base >= 44, "%d" % n_new)
 	var d: Dictionary = w.save_dict()
 	check("neue Welt merkt: kein Segment mit alter Dichte", d.get("gegner_alt") == [], str(d.get("gegner_alt")))
 	# ---- Hub-Liste von vor T358 / neue Hub-Liste
@@ -177,12 +180,12 @@ func world_part() -> void:
 	for c in cs.list:
 		full_roster.append([Creatures.hub_kind(c), c["home"].x, c["home"].z])
 	if cs.has_method("match_density"):
-		cs.call("match_density", full_roster.slice(0, 27))
+		cs.call("match_density", full_roster.slice(0, n_base))
 		var a := cs.list.size()
 		cs.call("match_density", full_roster)
-		check("Hub-Liste von vor T358 (27): Zusaetze weg; neue Liste: wieder da", a == 27 and cs.list.size() == n_new, "%d, dann %d" % [a, cs.list.size()])
+		check("Hub-Liste ohne Zusaetze: Zusaetze weg; neue Liste: wieder da", a == n_base and cs.list.size() == n_new, "%d, dann %d" % [a, cs.list.size()])
 	else:
-		check("Hub-Liste von vor T358 (27): Zusaetze weg; neue Liste: wieder da", false, "fehlt")
+		check("Hub-Liste ohne Zusaetze: Zusaetze weg; neue Liste: wieder da", false, "fehlt")
 	# ---- Tag / Nacht und Dreier-Grenze im Einzelspiel (echter Takt advance)
 	cs.set_process(false)
 	var far := Vector3(1e6, 0, 1e6)
@@ -192,7 +195,7 @@ func world_part() -> void:
 	var night_only := cs.list.filter(func(c): return c.get("nacht", false) and c["state"] == &"hidden").size()
 	cs.night = 1.0
 	cs.advance(0.1, far)
-	check("Einzelspiel: nur-nachts-Gegner tags verborgen, nachts da", night_only == n_new - 43 and cs.list.filter(func(c): return c.get("nacht", false) and c["state"] == &"hidden").is_empty(), "%d tags verborgen" % night_only)
+	check("Einzelspiel: nur-nachts-Gegner tags verborgen, nachts da", night_only == n_new - mini(roundi(n_base * 1.6), 48) and cs.list.filter(func(c): return c.get("nacht", false) and c["state"] == &"hidden").is_empty(), "%d tags verborgen" % night_only)
 	var p: Vector3 = w.player.global_position
 	var around := cs.list.filter(func(c): return Creatures.kind_of(c) == &"").slice(0, 8)
 	for i in around.size():
@@ -229,7 +232,7 @@ func world_part() -> void:
 	if w2 == null:
 		return
 	w2.set_process(false)
-	check("Spielstand von vor T358: Heimat hat weiter 27 Gegner", w2.creatures.list.size() == 27, "%d" % w2.creatures.list.size())
+	check("Spielstand von vor T358: Heimat hat nur den Bestand, keine Zusaetze", w2.creatures.list.size() == n_base, "%d" % w2.creatures.list.size())
 	check("... und bleibt so (Feld wird gespeichert)", w2.save_dict().get("gegner_alt") == ["0_0"], str(w2.save_dict().get("gegner_alt")))
 	var cfg: WorldConfig = w2.config.duplicate()
 	cfg.world_seed = Segments.segment_seed(1337, 3, 0)
@@ -239,7 +242,7 @@ func world_part() -> void:
 	var extra3 := cr3.list.filter(func(c): return c.get("extra", false)).size()
 	check("nie besuchtes Segment derselben Welt bekommt die neue Dichte", extra3 > 0 and cr3.list.size() <= 48, "%d Gegner, %d neu" % [cr3.list.size(), extra3])
 	var parts0: Dictionary = w2.segment_prebuild_job(w2.config.duplicate(), "0_0")
-	check("zurueck in die Heimat (Vorbau): weiter 27", (parts0["creatures"] as Creatures).list.size() == 27, "%d" % (parts0["creatures"] as Creatures).list.size())
+	check("zurueck in die Heimat (Vorbau): weiter nur der Bestand", (parts0["creatures"] as Creatures).list.size() == n_base, "%d" % (parts0["creatures"] as Creatures).list.size())
 
 # ---------------------------------------------------------------- Bildzeit
 
@@ -262,34 +265,64 @@ func picture_part() -> void:
 	var fwd: Vector3 = -w.player.camera.global_transform.basis.z
 	var ahead := Vector2(fwd.x, fwd.z).normalized()
 	var side := Vector2(-ahead.y, ahead.x)
-	for i in cs.list.size():   # schlechtester Fall: ALLE im Blick, 20..40 m voraus
-		var q := Vector2(p.x, p.z) + ahead * (22.0 + float(i / 8) * 4.0) + side * (float(i % 8) - 3.5) * 2.5
-		cs.list[i]["home"] = Vector3(q.x, w.terrain.height_at(q.x, q.y), q.y)
-		cs.list[i]["pos"] = cs.list[i]["home"]
-	var times := {true: PackedFloat32Array(), false: PackedFloat32Array()}
+	# T549: die Heimat ist jetzt schon ohne Zusaetze bei 48. Verglichen wird darum die volle Liste mit der Mischung von b3049 (Heimat Seed 1337, Bestand
+	# und Zusaetze) gegen die heutige, im selben Prozess und am selben Fleck. Zwei gleiche Listen massen vorher 0,969 - daher Paare und mehr Runden.
+	var now_mix := {}
+	var proto := {}
+	for c in cs.list:
+		var k: StringName = Creatures.kind_of(c)
+		now_mix[k] = int(now_mix.get(k, 0)) + 1
+		proto[k] = c
+	var lists := {true: mix_list(w, now_mix, proto, p, ahead, side), false: mix_list(w, OLD_MIX, proto, p, ahead, side)}
+	var ratios: Array[float] = []
+	var all := {true: [], false: []}
 	var code := {true: 0.0, false: 0.0}
-	var sizes := {}
 	await frames(10)
-	for round_i in 10:
+	for round_i in ROUNDS:
+		var med := {}
 		for on: bool in ([true, false] if round_i % 2 == 0 else [false, true]):
-			cs.use_extras(on)
-			sizes[on] = cs.list.size()
-			await frames(4)
+			cs.list.assign(lists[on])
+			cs._rebuild()
+			await frames(3)
+			var t: Array[float] = []
 			var last := Time.get_ticks_usec()
-			for i in 8:
+			for i in 5:
 				await process_frame
 				var now := Time.get_ticks_usec()
-				times[on].append((now - last) / 1000.0)
+				t.append((now - last) / 1000.0)
 				last = now
+			t.sort()
+			med[on] = t[2]
+			all[on].append(t[2])
 			var t0 := Time.get_ticks_usec()
 			for i in 60:
 				cs.advance(1.0 / 60.0, Vector3(1e6, 0, 1e6))
-			code[on] += (Time.get_ticks_usec() - t0) / 1000.0 / 60.0 / 10.0
-	var med := {}
-	for on in times:
-		var t: PackedFloat32Array = times[on]
-		t.sort()
-		med[on] = t[t.size() / 2]
-	var ratio: float = med[true] / med[false]
-	print("METRIC Bildzeit: %d Gegner %.0f ms, %d Gegner %.0f ms (llvmpipe), Verhaeltnis %.3f; Kreaturen-Code je Bild %.2f gegen %.2f ms" % [sizes[true], med[true], sizes[false], med[false], ratio, code[true], code[false]])
-	check("Bildzeit mit allen Gegnern im Blick <= +5 %", sizes[true] > sizes[false] and ratio <= 1.05, "%.3f" % ratio)
+			code[on] += (Time.get_ticks_usec() - t0) / 1000.0 / 60.0 / ROUNDS
+		ratios.append(med[true] / med[false])
+	ratios.sort()
+	all[true].sort()
+	all[false].sort()
+	var ratio: float = (ratios[ROUNDS / 2 - 1] + ratios[ROUNDS / 2]) / 2.0
+	print("METRIC Mischung neu %s, b3049 %s" % [now_mix, OLD_MIX])
+	print("METRIC Bildzeit (llvmpipe): neu %d Gegner %.0f ms, b3049 %d Gegner %.0f ms, Verhaeltnis der Paare %.3f (Viertel %.3f..%.3f); Kreaturen-Code je Bild %.2f gegen %.2f ms" % [
+		lists[true].size(), all[true][ROUNDS / 2], lists[false].size(), all[false][ROUNDS / 2], ratio, ratios[ROUNDS / 4], ratios[ROUNDS * 3 / 4], code[true], code[false]])
+	check("Bildzeit: volle Liste (48) mit der neuen Mischung <= +2 % gegen die von b3049", lists[true].size() == 48 and lists[false].size() == 48 and ratio <= 1.02, "%.3f" % ratio)
+
+const ROUNDS := 24
+const OLD_MIX := {&"": 25, &"runner": 8, &"guard": 6, &"wolf": 7, &"giant": 2}
+
+## Schlechtester Fall: alle im Blick, 22..42 m voraus, die Arten gleichmaessig ueber die Plaetze verteilt.
+func mix_list(w, mix: Dictionary, proto: Dictionary, p: Vector3, ahead: Vector2, side: Vector2) -> Array:
+	var kinds: Array = []
+	for k in mix:
+		for j in int(mix[k]):
+			kinds.append([(j + 0.5) / float(mix[k]), k])
+	kinds.sort_custom(func(a, b): return a[0] < b[0])
+	var out: Array = []
+	for i in kinds.size():
+		var c: Dictionary = proto[kinds[i][1]].duplicate()
+		var q := Vector2(p.x, p.z) + ahead * (22.0 + float(i / 8) * 4.0) + side * (float(i % 8) - 3.5) * 2.5
+		c["home"] = Vector3(q.x, w.terrain.height_at(q.x, q.y), q.y)
+		c["pos"] = c["home"]
+		out.append(c)
+	return out

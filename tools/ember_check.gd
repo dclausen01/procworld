@@ -208,7 +208,7 @@ func _initialize() -> void:
 		for y in range(x + 1, ids.size()):
 			near_min = minf(near_min, (cs.list[ids[x]]["pos"] as Vector3).distance_to(cs.list[ids[y]]["pos"]))
 	print("METRIC vulkan %s: %d Glutgeister, Abstand >= %.0f m, Leben %.1f" % [str(seg), ids.size(), near_min, cs.list[ids[0]]["hp"] if not ids.is_empty() else 0.0])
-	check("T334 Vulkaninsel: 6-8 Glutgeister mit 10 Leben, 0,5 m ueber Grund", ids.size() >= 6 and ids.size() <= 8 and ids.all(func(j): var c: Dictionary = cs.list[j]; return absf(float(c["hp"]) - 10.0) < 0.01 and absf(c["pos"].y - w.terrain.height_at(c["pos"].x, c["pos"].z) - 0.5) < 0.05), "%d" % ids.size())
+	check("T334 Vulkaninsel: 13-14 Glutgeister (T549) mit 10 Leben, 0,5 m ueber Grund", ids.size() >= 13 and ids.size() <= 14 and ids.all(func(j): var c: Dictionary = cs.list[j]; return absf(float(c["hp"]) - 10.0) < 0.01 and absf(c["pos"].y - w.terrain.height_at(c["pos"].x, c["pos"].z) - 0.5) < 0.05), "%d" % ids.size())
 	var i: int = ids[0]
 	var s := open_spot()
 	await approach(i, s)

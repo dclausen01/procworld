@@ -46,7 +46,7 @@ func isle_of(cr: Dictionary) -> StringName:
 	return cr.get("isle", &"heimat")
 
 func count_kinds() -> Dictionary:
-	var c := {"night": 0, "runner": 0, "guard": 0, "wolf": 0, "giant": 0, "crab": 0, "frostwolf": 0, "alpha": 0, "lizard": 0, "eagle": 0, "ember": 0}
+	var c := {"night": 0, "runner": 0, "guard": 0, "wolf": 0, "giant": 0, "crab": 0, "frostwolf": 0, "alpha": 0, "lizard": 0, "eagle": 0, "ember": 0, "dragon": 0}
 	for cr in cs.list:
 		if cr.get("extra", false):
 			continue   # T358: T306 regelt den Bestand je Inseltyp, die Zusaetze zaehlt enemy_density_check
@@ -174,17 +174,17 @@ func part_headless() -> void:
 	check("T306 Steinlaeufer B Leben: Heimat 10, Nord 12, Tropen 8,5, Fels 13, Vulkan 14 (Mischwald/Moor 10)", hp_ok, ", ".join(rows))
 	for t: StringName in ORDER:
 		print("METRIC zahl %s %s" % [t, str(counts[t])])
-	check("T306 Fels: 3 Riesen", counts[&"fels"]["giant"] == 3, str(counts[&"fels"]["giant"]))
+	check("T306/T549 Fels: 5-6 Riesen (doppelt, hoechstens 1 weniger)", counts[&"fels"]["giant"] in [5, 6], str(counts[&"fels"]["giant"]))
 	check("T306 Tropen: 0 Woelfe", counts[&"tropen"]["wolf"] == 0, str(counts[&"tropen"]["wolf"]))
-	check("T331 Frostwoelfe und Leitwoelfe (2) nur auf der Nordinsel", ORDER.all(func(t): return (counts[t]["alpha"] == 2 and counts[t]["frostwolf"] >= 6) if t == &"nord" else counts[t]["alpha"] + counts[t]["frostwolf"] == 0), str(ORDER.map(func(t): return [counts[t]["alpha"], counts[t]["frostwolf"]])))
+	check("T331 Frostwoelfe und Leitwoelfe (T549: 4) nur auf der Nordinsel", ORDER.all(func(t): return (counts[t]["alpha"] == 4 and counts[t]["frostwolf"] >= 12) if t == &"nord" else counts[t]["alpha"] + counts[t]["frostwolf"] == 0), str(ORDER.map(func(t): return [counts[t]["alpha"], counts[t]["frostwolf"]])))
 	check("T332 Sumpfechsen nur auf Moor- und Tropeninsel", ORDER.all(func(t): return (counts[t]["lizard"] > 0) == (t in [&"moor", &"tropen"])), str(ORDER.map(func(t): return counts[t]["lizard"])))
-	check("T333 Klippenadler (3-5) nur auf der Felsinsel", ORDER.all(func(t): return (counts[t]["eagle"] >= 3 and counts[t]["eagle"] <= 5) if t == &"fels" else counts[t]["eagle"] == 0), str(ORDER.map(func(t): return counts[t]["eagle"])))
-	check("T334 Glutgeister (6-8) nur auf der Vulkaninsel", ORDER.all(func(t): return (counts[t]["ember"] >= 6 and counts[t]["ember"] <= 8) if t == &"vulkan" else counts[t]["ember"] == 0), str(ORDER.map(func(t): return counts[t]["ember"])))
+	check("T333 Klippenadler (T549: 7-8) nur auf der Felsinsel", ORDER.all(func(t): return (counts[t]["eagle"] >= 7 and counts[t]["eagle"] <= 8) if t == &"fels" else counts[t]["eagle"] == 0), str(ORDER.map(func(t): return counts[t]["eagle"])))
+	check("T334 Glutgeister (T549: 13-14) nur auf der Vulkaninsel", ORDER.all(func(t): return (counts[t]["ember"] >= 13 and counts[t]["ember"] <= 14) if t == &"vulkan" else counts[t]["ember"] == 0), str(ORDER.map(func(t): return counts[t]["ember"])))
 	check("T330 Krabben nur auf der Tropeninsel", ORDER.all(func(t): return (counts[t]["crab"] > 0) == (t == &"tropen")), str(ORDER.map(func(t): return counts[t]["crab"])))
 	check("T306 Nord und Vulkan: 0 Woelfe (Platz der eigenen Art bleibt leer)", counts[&"nord"]["wolf"] == 0 and counts[&"vulkan"]["wolf"] == 0, "%d/%d" % [counts[&"nord"]["wolf"], counts[&"vulkan"]["wolf"]])
 	check("T306 Fels doppelt so viele Steinlaeufer wie Heimat, Tropen/Moor halb", counts[&"fels"]["runner"] == 2 * counts[&"heimat"]["runner"] and counts[&"tropen"]["runner"] * 2 == counts[&"heimat"]["runner"] and counts[&"moor"]["runner"] * 2 == counts[&"heimat"]["runner"],
 		"Heimat %d, Fels %d, Tropen %d, Moor %d" % [counts[&"heimat"]["runner"], counts[&"fels"]["runner"], counts[&"tropen"]["runner"], counts[&"moor"]["runner"]])
-	check("T306 Heimat: Zahlen wie vorher (4 Woelfe, 2 Riesen, 4 Steinlaeufer)", counts[&"heimat"]["wolf"] == 4 and counts[&"heimat"]["giant"] == 2 and counts[&"heimat"]["runner"] == 4, str(counts[&"heimat"]))
+	check("T306 Heimat: Zahlen verdoppelt (T549: 8 Woelfe, 4 Riesen, 8 Steinlaeufer)", counts[&"heimat"]["wolf"] == 8 and counts[&"heimat"]["giant"] == 4 and counts[&"heimat"]["runner"] == 8, str(counts[&"heimat"]))
 	# ---------------- Farben (Tabelle wie im Shader; die Pixel prueft Teil 2)
 	var worst := 1e9
 	var worst_s := ""

@@ -6153,7 +6153,7 @@ func _test_creatures() -> void:
 	var vit := Vitals.new()
 	var c := _make_creatures(f, ru, vit)
 	var n_sites := ru.sites.size()
-	_expect(c.list.size() == n_sites - 1 and c.list.size() > 3, "T60: Kreaturen %d bei %d Ruinen (Tutorial-Ruine frei)" % [c.list.size(), n_sites])
+	_expect(c.list.size() == mini(2 * (n_sites - 1), 48 - 8 - 8 - 8 - 4) and c.list.size() > 3, "T60/T549: Kreaturen %d bei %d Ruinen (zwei je Ruine ohne Tutorial-Ruine, Platz neben 8 Laeufern, 8 Waechtern, 8 Woelfen, 4 Riesen)" % [c.list.size(), n_sites])
 	var c2 := _make_creatures(f, ru, Vitals.new())
 	_expect(c.list.map(func(e): return e["pos"]) == c2.list.map(func(e): return e["pos"]), "T60: Verteilung nicht deterministisch")
 	for e in c.list:

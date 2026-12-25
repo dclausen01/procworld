@@ -168,7 +168,7 @@ func spawn() -> void:
 		groups.append(mine)
 	var sizes := groups.map(func(g): return g.size())
 	print("METRIC tropen: %d Krabben, Gruppen %s, Heimat %.2f..%.2f m ueber Wasser, Kreaturen gesamt %d" % [ids.size(), str(sizes), hmin, hmax, cs.list.size()])
-	check("T330 Tropen (0,1): Krabben in Gruppen zu 2-3", w.segments.island_type(TROPICS) == &"tropen" and groups.size() >= 2 and sizes.all(func(n): return n >= 2 and n <= 3), str(sizes))
+	check("T330 Tropen (0,1): Krabben in 7-8 Gruppen (T549) zu 2-3", w.segments.island_type(TROPICS) == &"tropen" and groups.size() >= 7 and groups.size() <= 8 and sizes.all(func(n): return n >= 2 and n <= 3), str(sizes))
 	check("T330 Vorkommen am Strand: jede Heimat 0,5..3 m ueber dem Wasser", hmin >= 0.5 and hmax <= 3.0, "%.2f..%.2f" % [hmin, hmax])
 	var bad := 0
 	var cells := 0
@@ -321,7 +321,7 @@ func pictures(ids: Array) -> void:
 	fresh(i)
 	cr["flash"] = 0.0
 	cs._sync()
-	for a in [w.water, w.wildlife, w.livestock, w.ponies]:
+	for a in [w.water, w.wildlife, w.livestock, w.ponies, w.vegetation]:   # T549: ohne Gras - es weht vor der Krabbe und verdeckt je nach Augenblick mal Panzer, mal Ruecken
 		if a != null:
 			a.visible = false
 	w.vitals.restore()

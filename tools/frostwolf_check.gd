@@ -1,6 +1,6 @@
 extends SceneTree
 
-## T331: Frostwolf-Rudel im Spiel. Welt Seed 1: Nordinsel (1,-1) mit zwei Rudeln (Leitwolf + 3-4). Heulen, Flanke, Flucht nach dem Tod des Leitwolfs
+## T331: Frostwolf-Rudel im Spiel. Welt Seed 1: Nordinsel (1,-1) mit vier Rudeln (T549; Leitwolf + 3-4). Heulen, Flanke, Flucht nach dem Tod des Leitwolfs
 ## (echter Mausklick), Sicht am Tag, Treffer je Sekunde, Beute mit E, Bild. Hub-Seite: procworld-server/tools/frostwolf_test.py.
 ## Gegenprobe: am Stand ohne T331 gibt es die Arten nicht (rot).
 const HOME := Vector2i(0, 0)
@@ -159,7 +159,7 @@ func spawn() -> void:
 	var rows := []
 	var ok := true
 	var alphas := of_kind(&"alpha")
-	for pid in 2:
+	for pid in 4:
 		var wolves := of_kind(&"frostwolf", pid)
 		var lead := of_kind(&"alpha", pid)
 		var spread := 0.0
@@ -168,9 +168,12 @@ func spawn() -> void:
 				spread = maxf(spread, flat(cs.list[j]["home"], cs.list[lead[0]]["home"]))
 		rows.append("Rudel %d: %d + %d Leitwolf, Radius %.1f m" % [pid, wolves.size(), lead.size(), spread])
 		ok = ok and wolves.size() >= 3 and wolves.size() <= 4 and lead.size() == 1 and spread <= 8.5
-	var gap := flat(cs.list[alphas[0]]["home"], cs.list[alphas[1]]["home"]) if alphas.size() == 2 else 0.0
+	var gap := 1e9 if alphas.size() == 4 else 0.0   # kleinster Abstand zweier Rudel
+	for a in alphas.size():
+		for c in a:
+			gap = minf(gap, flat(cs.list[alphas[a]]["home"], cs.list[alphas[c]]["home"]))
 	print("METRIC nord: %s, Abstand der Rudel %.0f m, Leitwolf %.1f Leben, Wolf %.1f" % ["; ".join(rows), gap, Creatures.max_hp(cs.list[alphas[0]]) if alphas.size() > 0 else 0.0, Creatures.max_hp(cs.list[of_kind(&"frostwolf")[0]]) if of_kind(&"frostwolf").size() > 0 else 0.0])
-	check("T331 Nordinsel (1,-1): zwei Rudel aus 3-4 Frostwoelfen + 1 Leitwolf", w.segments.island_type(NORTH) == &"nord" and alphas.size() == 2 and ok and gap >= 150.0, "; ".join(rows))
+	check("T331 Nordinsel (1,-1): vier Rudel (T549) aus 3-4 Frostwoelfen + 1 Leitwolf", w.segments.island_type(NORTH) == &"nord" and alphas.size() == 4 and ok and gap >= 150.0, "; ".join(rows))
 	var kinds := {}
 	for e: Dictionary in cs.export_for_hub():
 		if str(e.get("kind", "")) in ["alpha", "frostwolf"]:

@@ -33,14 +33,14 @@ const COLORS := {
 }
 ## Wie viele je Segment (plan-zukunft.md 5.1b "Welche Arten wo leben"): Nachtkreatur und Steinlaeufer als Faktor auf die heutige Zahl, Wolf/Riese absolut.
 ## Die eigenen Arten (T330-T335) kommen mit ihren Tickets; bis dahin bleibt ihr Platz leer (Nord: Frostwolf statt Schattenwolf -> 0 Woelfe).
-const COUNTS := {
-	&"heimat": {"night": 1.0, "runner": 1.0, "wolf": 4, "giant": 2},
-	&"mischwald": {"night": 1.0, "runner": 1.0, "wolf": 4, "giant": 2},
-	&"nord": {"night": 0.5, "runner": 1.0, "wolf": 0, "giant": 2, "frost": 2},   # T331: "frost" = Frostwolf-Rudel
-	&"tropen": {"night": 1.0, "runner": 0.5, "wolf": 0, "giant": 1, "crab": 4, "lizard": 3},   # T330: "crab" = Gruppen zu 2-3 am Strand
-	&"fels": {"night": 0.5, "runner": 2.0, "wolf": 2, "giant": 3, "eagle": 4},
-	&"moor": {"night": 1.5, "runner": 0.5, "wolf": 4, "giant": 1, "lizard": 4},   # T332: "lizard" = Sumpfechsen im Flachwasser
-	&"vulkan": {"night": 0.5, "runner": 1.0, "wolf": 0, "giant": 2, "ember": 7},
+const COUNTS := {   # T549: ueberall doppelt (Wunsch Dennis); der Drache steht nicht hier und bleibt einer je Vulkaninsel
+	&"heimat": {"night": 2.0, "runner": 2.0, "wolf": 8, "giant": 4},
+	&"mischwald": {"night": 2.0, "runner": 2.0, "wolf": 8, "giant": 4},
+	&"nord": {"night": 1.0, "runner": 2.0, "wolf": 0, "giant": 4, "frost": 4},   # T331: "frost" = Frostwolf-Rudel
+	&"tropen": {"night": 2.0, "runner": 1.0, "wolf": 0, "giant": 2, "crab": 8, "lizard": 6},   # T330: "crab" = Gruppen zu 2-3 am Strand
+	&"fels": {"night": 1.0, "runner": 4.0, "wolf": 4, "giant": 6, "eagle": 8},
+	&"moor": {"night": 3.0, "runner": 1.0, "wolf": 8, "giant": 2, "lizard": 8},   # T332: "lizard" = Sumpfechsen im Flachwasser
+	&"vulkan": {"night": 1.0, "runner": 2.0, "wolf": 0, "giant": 4, "ember": 14},
 }
 const LAUERN_SIGHT_DAY := 8.0   ## Mischwald: Sicht tags 8 m statt 5
 const FROST_X := 0.7            ## Nord: Treffer bremst den Spieler auf 70 % ...
