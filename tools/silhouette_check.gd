@@ -86,6 +86,10 @@ func home_nodes() -> Array:
 	for n in [w.terrain, w.vegetation, w.flowers, w.lakes_node, w.creatures, w.wildlife, w.ponies, w.pois, w.summit, w.windstone, w.builder, w.boats, w.loot, w.glider]:
 		if n != null and is_instance_valid(n) and n is Node3D:
 			out.append(n)
+	for k in ["Caves", "Livestock", "WildGrain", "Herbs", "IslandGoods", "Villagers", "Cat", "Dog", "Donkey", "SmokePlume"]:   # T559: spaeter dazugekommen; Getreide (92 Pixel), Hoehle, Hund und Esel (8) galten als Geisterkueste
+		var n: Node = w.get_node_or_null(k)
+		if n is Node3D:
+			out.append(n)
 	return out
 
 ## Lokales x auf der Linie z mit Abstand d zum Nachbarland (westlich davon).
