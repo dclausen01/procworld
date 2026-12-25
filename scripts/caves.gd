@@ -41,7 +41,7 @@ static func _slope_b(f: HeightField, x: float, z: float) -> float:
 	return Vector2((f.base_height_at(x + 1.0, z) - f.base_height_at(x - 1.0, z)) * 0.5, (f.base_height_at(x, z + 1.0) - f.base_height_at(x, z - 1.0)) * 0.5).length()
 
 static func _slope(f: HeightField, x: float, z: float) -> float:
-	return Vector2((f.height_at(x + 1.0, z) - f.height_at(x - 1.0, z)) * 0.5, (f.height_at(x, z + 1.0) - f.height_at(x, z - 1.0)) * 0.5).length()
+	return Vector2((f.plan_height_at(x + 1.0, z) - f.plan_height_at(x - 1.0, z)) * 0.5, (f.plan_height_at(x, z + 1.0) - f.plan_height_at(x, z - 1.0)) * 0.5).length()
 
 ## Eine Insel: alle Hoehlen. Leer fuer Lazy-Welten (grosse Archipele) und alte Welten ohne Fluesse (config.rivers == 0 ist hier ohne Belang).
 static func derive(f: HeightField, home := false) -> Array[Dictionary]:
@@ -56,9 +56,9 @@ static func derive(f: HeightField, home := false) -> Array[Dictionary]:
 	while x < half - SCAN:
 		var z := -half + SCAN
 		while z < half - SCAN:
-			if f.base_height_at(x, z) >= min_h - 2.0 and f.height_at(x, z) >= min_h:
-				var gx := (f.height_at(x + 1.0, z) - f.height_at(x - 1.0, z)) * 0.5
-				var gz := (f.height_at(x, z + 1.0) - f.height_at(x, z - 1.0)) * 0.5
+			if f.base_height_at(x, z) >= min_h - 2.0 and f.plan_height_at(x, z) >= min_h:
+				var gx := (f.plan_height_at(x + 1.0, z) - f.plan_height_at(x - 1.0, z)) * 0.5
+				var gz := (f.plan_height_at(x, z + 1.0) - f.plan_height_at(x, z - 1.0)) * 0.5
 				if Vector2(gx, gz).length() >= 1.0:
 					rock_cells += 1
 					var cell := _foot(f, x, z, Vector2(gx, gz).normalized(), seed_v)
@@ -99,7 +99,7 @@ static func home_land(f: HeightField) -> Dictionary:
 		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var q := c + d
 			var p := sp + Vector2(q) * SCAN
-			if seen.has(q) or absf(p.x) > half or absf(p.y) > half or f.height_at(p.x, p.y) <= f.water_level + 0.3:
+			if seen.has(q) or absf(p.x) > half or absf(p.y) > half or f.plan_height_at(p.x, p.y) <= f.water_level + 0.3:
 				continue
 			seen[q] = true
 			todo.append(q)
@@ -111,9 +111,9 @@ static func _home_cave(f: HeightField, seed_v: int, others: Array[Dictionary]) -
 	var spots: Array[Dictionary] = []
 	for c: Vector2i in home_land(f):
 		var p := sp + Vector2(c) * SCAN
-		if Vector2(c).length() * SCAN < HOME_MIN_D or f.height_at(p.x, p.y) < HOME_MIN_H:
+		if Vector2(c).length() * SCAN < HOME_MIN_D or f.plan_height_at(p.x, p.y) < HOME_MIN_H:
 			continue
-		var g := Vector2((f.height_at(p.x + 1.0, p.y) - f.height_at(p.x - 1.0, p.y)) * 0.5, (f.height_at(p.x, p.y + 1.0) - f.height_at(p.x, p.y - 1.0)) * 0.5)
+		var g := Vector2((f.plan_height_at(p.x + 1.0, p.y) - f.plan_height_at(p.x - 1.0, p.y)) * 0.5, (f.plan_height_at(p.x, p.y + 1.0) - f.plan_height_at(p.x, p.y - 1.0)) * 0.5)
 		if g.length() >= HOME_WALL_K:
 			spots.append({"p": p, "up": g.normalized(), "d": Vector2(c).length_squared(), "k": _hash(c.x, c.y, seed_v)})
 	spots.sort_custom(func(a, b): return a["d"] < b["d"] if a["d"] != b["d"] else a["k"] < b["k"])
@@ -145,14 +145,14 @@ static func _foot(f: HeightField, x: float, z: float, up: Vector2, seed_v: int) 
 		var px := x - up.x * t
 		var pz := z - up.y * t
 		if _slope_b(f, px, pz) <= FLAT_MAX:
-			if f.height_at(px, pz) < min_h:
+			if f.plan_height_at(px, pz) < min_h:
 				return _no("zu_tief")
-			if f.height_at(px, pz) - maxf(f.water_surface_at(px, pz), f.water_level) < 1.0:
+			if f.plan_height_at(px, pz) - maxf(f.water_surface_at(px, pz), f.water_level) < 1.0:
 				return _no("wasser")
-			var y := f.height_at(px, pz)
-			if f.height_at(px + up.x * WALL_RISE, pz + up.y * WALL_RISE) - y < WALL_RISE * wall_k or f.height_at(px + up.x * 3.5, pz + up.y * 3.5) - y < 1.5:
+			var y := f.plan_height_at(px, pz)
+			if f.plan_height_at(px + up.x * WALL_RISE, pz + up.y * WALL_RISE) - y < WALL_RISE * wall_k or f.plan_height_at(px + up.x * 3.5, pz + up.y * 3.5) - y < 1.5:
 				return _no("keine_wand")
-			if f.height_at(px - up.x * 3.0, pz - up.y * 3.0) > y + 1.0:
+			if f.plan_height_at(px - up.x * 3.0, pz - up.y * 3.0) > y + 1.0:
 				return _no("vorplatz")
 			return {"x": px, "z": pz, "d": up, "key": _hash(int(px * 3.0), int(pz * 3.0), seed_v ^ 0x5a5a)}
 		t += 1.0
@@ -163,7 +163,7 @@ static func _cover_ok(f: HeightField, p: Vector2, d: Vector2, y0: float, g: floa
 	var y := y0 + g * t
 	for lat in [-w * 0.5, 0.0, w * 0.5]:
 		var q: Vector2 = p + d * t + n * lat
-		if f.height_at(q.x, q.y) < y + h + COVER:
+		if f.plan_height_at(q.x, q.y) < y + h + COVER:
 			return false
 	return true
 
@@ -181,30 +181,30 @@ static func _reach(f: HeightField, p: Vector2, d: Vector2, y0: float, g: float, 
 ## Boden und Vorbau am Eingang p (Richtung d, Seite n): Gefaelle des Vorplatzes, Stufe an der Tuer <= 0,55 m, Vorbau hoechstens 1 m ueber dem Gelaende,
 ## aus 15 m freie Sicht auf die Tuer. {y0, g} oder {why}.
 static func _mouth(f: HeightField, p: Vector2, d: Vector2, n: Vector2, w: float) -> Dictionary:
-	var g := clampf((f.height_at(p.x + d.x * APPROACH, p.y + d.y * APPROACH) - f.height_at(p.x, p.y)) / APPROACH, -0.21, 0.42)
+	var g := clampf((f.plan_height_at(p.x + d.x * APPROACH, p.y + d.y * APPROACH) - f.plan_height_at(p.x, p.y)) / APPROACH, -0.21, 0.42)
 	var y0 := -1e9
 	for t in [0.0, APPROACH * 0.5, APPROACH]:
 		for lat in [-w * 0.5, 0.0, w * 0.5]:
 			var q: Vector2 = p + d * t + n * lat
-			y0 = maxf(y0, f.height_at(q.x, q.y) - g * t)
+			y0 = maxf(y0, f.plan_height_at(q.x, q.y) - g * t)
 	y0 += 0.03
 	for lat in [-w * 0.5, 0.0, w * 0.5]:
 		var q0: Vector2 = p + n * lat
-		if y0 - f.height_at(q0.x, q0.y) > 0.55:
+		if y0 - f.plan_height_at(q0.x, q0.y) > 0.55:
 			return {"why": "stufe"}
 	for t in [0.0, APPROACH * 0.5, APPROACH]:
 		for lat in [-w * 0.5, 0.0, w * 0.5]:
 			var q2: Vector2 = p + d * t + n * lat
-			if y0 + g * t - f.height_at(q2.x, q2.y) > 1.0:
+			if y0 + g * t - f.plan_height_at(q2.x, q2.y) > 1.0:
 				return {"why": "vorbau_uneben"}
 	var eye := p - d * 15.0
-	var eye_y := f.height_at(eye.x, eye.y) + 1.7
+	var eye_y := f.plan_height_at(eye.x, eye.y) + 1.7
 	var door_y := y0 + g * APPROACH + 1.2
 	var door := p + d * APPROACH
 	for k in range(1, 15):
 		var u := float(k) / 15.0
 		var q3 := eye.lerp(door, u)
-		if f.height_at(q3.x, q3.y) > lerpf(eye_y, door_y, u) - 0.1:
+		if f.plan_height_at(q3.x, q3.y) > lerpf(eye_y, door_y, u) - 0.1:
 			return {"why": "sicht"}
 	return {"y0": y0, "g": g}
 
@@ -223,7 +223,7 @@ static func _build(f: HeightField, c: Dictionary, seed_v: int, idx: int) -> Dict
 	for dt in [0.0, -1.0, 1.0, -2.0, 2.0, -3.0, 3.0]:
 		for dl in [0.0, -2.0, 2.0, -4.0, 4.0, -6.0, 6.0]:
 			p = p0 + d * dt + n * dl
-			if f.height_at(p.x, p.y) < min_h:
+			if f.plan_height_at(p.x, p.y) < min_h:
 				why = "zu_tief"
 				continue
 			var r := _mouth(f, p, d, n, w)

@@ -106,12 +106,12 @@ static func _lip(field: HeightField, f: Dictionary) -> MeshInstance3D:
 
 ## Sohle am Fuss: Wasserflaeche (See/Meer) oder Gelaende, je nachdem, was hoeher liegt (Hoehenfeld-Abfrage wie beim Spieler).
 static func sole(field: HeightField, p: Vector2) -> float:
-	return maxf(field.height_at(p.x, p.y), field.water_surface_at(p.x, p.y))
+	return maxf(field.plan_height_at(p.x, p.y), field.water_surface_at(p.x, p.y))
 
 ## Was die Rinne bei (x, z) traegt: das Gelaende, oder der Seespiegel, wo laut Hydrologie Wasser steht (alle Ecken des Gelaendedreiecks mit
 ## filled >= Spiegel; auch die flachen Stellen unter MIN_DEPTH, die die Seeflaeche nicht zeichnet). Hinter der Schwelle gilt nur das Gelaende.
 static func support(field: HeightField, p: Vector2, top: float) -> float:
-	var ground := field.height_at(p.x, p.y)
+	var ground := field.plan_height_at(p.x, p.y)
 	var lm := field.lake_map
 	var n := lm.n
 	var fx := p.x / lm.cell + n * 0.5
@@ -173,7 +173,7 @@ static func inflow_rows(field: HeightField, f: Dictionary) -> Array:
 					for e: Array in at:
 						var v: PackedVector3Array = rows[e[0]]["v"]
 						var q := v[e[1]]
-						v[e[1]] = Vector3(q.x, minf(q.y, maxf(q.y - over, field.height_at(q.x, q.z) + 0.02)), q.z)
+						v[e[1]] = Vector3(q.x, minf(q.y, maxf(q.y - over, field.plan_height_at(q.x, q.z) + 0.02)), q.z)
 						rows[e[0]]["v"] = v
 	return rows
 

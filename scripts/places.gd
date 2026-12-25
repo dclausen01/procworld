@@ -58,7 +58,7 @@ const OPEN_SEA_M2 := 100000.0   ## Wasser unter Meereshoehe zaehlt als Meer, wen
 
 ## Meer an (x, z): Boden unter dem Meeresspiegel UND in einem offenen Gewaesser des Insel-Rasters (`island_grid`).
 static func is_sea(t: HeightField, isl: Dictionary, x: float, z: float) -> bool:
-	if t.height_at(x, z) >= t.water_level:
+	if t.plan_height_at(x, z) >= t.water_level:
 		return false
 	var n: int = isl["n"]
 	var step: float = isl["step"]
@@ -211,7 +211,7 @@ static func span(t: HeightField, c: Vector2, hx: float, hz: float) -> float:
 	var hi := -1e9
 	for iz in 3:
 		for ix in 3:
-			var h := t.height_at(c.x + (float(ix) - 1.0) * hx, c.y + (float(iz) - 1.0) * hz)
+			var h := t.plan_height_at(c.x + (float(ix) - 1.0) * hx, c.y + (float(iz) - 1.0) * hz)
 			lo = minf(lo, h)
 			hi = maxf(hi, h)
 	return hi - lo
@@ -354,7 +354,7 @@ static func _pick(t: HeightField, kind: StringName, pool: Array[Vector2], out: A
 # ---------------------------------------------------------------- Form
 
 static func _g(t: HeightField, x: float, z: float) -> float:
-	return t.height_at(x, z)
+	return t.plan_height_at(x, z)
 
 ## Quader auf dem Gelaende: Mitte (x,z), Breite/Tiefe, von `lo` (relativ zum Fusspunkt y0) bis `hi`. Reicht tiefer in den Boden, damit nichts schwebt.
 static func _col(t: HeightField, list: Array[Dictionary], x: float, z: float, w: float, d: float, y0: float, hi: float, wood := false, part := "") -> void:

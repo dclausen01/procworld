@@ -99,7 +99,7 @@ func render(field: HeightField, marks: Array[Dictionary], yaw: float = 0.0, draw
 			if not is_revealed(x, z):
 				img.set_pixel(px, py, HIDDEN)
 				continue
-			var h := field.height_at(x, z)
+			var h := field.plan_height_at(x, z)
 			var ws := field.water_surface_at(x, z)
 			var col: Color
 			if h < ws:
@@ -107,7 +107,7 @@ func render(field: HeightField, marks: Array[Dictionary], yaw: float = 0.0, draw
 			else:
 				var t := clampf((h - field.water_level) / 140.0, 0.0, 1.0)
 				col = Color(0.78, 0.72, 0.52) if h < ws + 2.5 else Color(0.30, 0.55, 0.25).lerp(Color(0.50, 0.40, 0.28), smoothstep(0.1, 0.5, t)).lerp(Color(0.92, 0.93, 0.96), smoothstep(0.65, 0.9, t))
-				var shade := (field.height_at(x - step, z - step) - field.height_at(x + step, z + step)) * 0.04   # Licht von links oben
+				var shade := (field.plan_height_at(x - step, z - step) - field.plan_height_at(x + step, z + step)) * 0.04   # Licht von links oben
 				col = col.lightened(clampf(shade, -0.25, 0.25)) if shade > 0.0 else col.darkened(clampf(-shade, 0.0, 0.25))
 			img.set_pixel(px, py, col)
 	for m in marks:
@@ -166,7 +166,7 @@ func _build_coast(field: HeightField) -> void:
 		for i in n:
 			var x := -half + float(i) * COAST_CELL
 			var z := -half + float(j) * COAST_CELL
-			_coast[j * n + i] = 0.0 if field.height_at(x, z) > field.water_level else 1e9
+			_coast[j * n + i] = 0.0 if field.plan_height_at(x, z) > field.water_level else 1e9
 	var diag := COAST_CELL * 1.4142
 	for pass_i in 2:   # Fasen-Abstand (8 Nachbarn), vorwaerts und rueckwaerts
 		var rng_j := range(n) if pass_i == 0 else range(n - 1, -1, -1)
@@ -279,7 +279,7 @@ func render_region_rows(st: Dictionary, count: int) -> bool:
 				if not open_sea:
 					img.set_pixel(px, py, HIDDEN)
 				continue
-			var h := field.height_at(x, z)
+			var h := field.plan_height_at(x, z)
 			var ws := field.water_surface_at(x, z)
 			var col: Color
 			if h < ws:
@@ -290,7 +290,7 @@ func render_region_rows(st: Dictionary, count: int) -> bool:
 			else:
 				var t := clampf((h - field.water_level) / 140.0, 0.0, 1.0)
 				col = Color(0.78, 0.72, 0.52) if h < ws + 2.5 else Color(0.30, 0.55, 0.25).lerp(Color(0.50, 0.40, 0.28), smoothstep(0.1, 0.5, t)).lerp(Color(0.92, 0.93, 0.96), smoothstep(0.65, 0.9, t))
-				var shade := (field.height_at(x - step, z - step) - field.height_at(x + step, z + step)) * 0.04
+				var shade := (field.plan_height_at(x - step, z - step) - field.plan_height_at(x + step, z + step)) * 0.04
 				col = col.lightened(clampf(shade, -0.25, 0.25)) if shade > 0.0 else col.darkened(clampf(-shade, 0.0, 0.25))
 			img.set_pixel(px, py, col)
 	st["row"] = last

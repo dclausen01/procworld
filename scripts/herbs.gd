@@ -55,7 +55,7 @@ static func cell_member(t: HeightField, patch: FastNoiseLite, seg: String, ci: i
 	var half := t.config.size_m * 0.5 - 8.0
 	if absf(x) > half or absf(z) > half or patch.get_noise_2d(x, z) * 0.5 + 0.5 <= Flowers.PATCH_LO:
 		return {}
-	var h := t.height_at(x, z)
+	var h := t.plan_height_at(x, z)
 	var high := h > HIGH_M
 	if high:
 		if Flowers.slope(t, x, z) > HIGH_SLOPE:
@@ -65,7 +65,7 @@ static func cell_member(t: HeightField, patch: FastNoiseLite, seg: String, ci: i
 	for a in avoid_list:
 		if Vector2(x - a.x, z - a.z).length() < a.y:
 			return {}
-	return {"key": "%s:%d:%d" % [seg, ci, cj], "pos": Vector3(x, h, z), "yaw": yaw, "sc": sc, "roll": roll, "high": high}
+	return {"key": "%s:%d:%d" % [seg, ci, cj], "pos": Vector3(x, t.height_at(x, z), z), "yaw": yaw, "sc": sc, "roll": roll, "high": high}
 
 ## Welches Kraut der Platz in Jahreszeit `season` (0 Fruehling .. 3 Winter) auf Inseltyp `isle` traegt; &"" = keines.
 static func species(m: Dictionary, season: int, isle: StringName) -> StringName:

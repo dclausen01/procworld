@@ -606,7 +606,7 @@ func pool_edge_radius(f: HeightField, c: Vector2, a: float, y: float) -> float:
 	var r := 0.5
 	while r <= POOL_WET + 0.1 + 0.001:
 		var p := c + dir * r
-		if f.height_at(p.x, p.y) >= y - POOL_FIT:
+		if f.plan_height_at(p.x, p.y) >= y - POOL_FIT:
 			return r
 		r += 0.05
 	return 0.0

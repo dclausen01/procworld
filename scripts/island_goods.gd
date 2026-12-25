@@ -44,8 +44,8 @@ static func spec_of(island: StringName) -> Dictionary:
 	return BY_ISLAND.get(island, {})
 
 static func _slope(t: HeightField, x: float, z: float) -> float:
-	var dx := t.height_at(x + 1.0, z) - t.height_at(x - 1.0, z)
-	var dz := t.height_at(x, z + 1.0) - t.height_at(x, z - 1.0)
+	var dx := t.plan_height_at(x + 1.0, z) - t.plan_height_at(x - 1.0, z)
+	var dz := t.plan_height_at(x, z + 1.0) - t.plan_height_at(x, z - 1.0)
 	return Vector2(dx, dz).length() * 0.5
 
 ## Passt (x, z) fuer das Gut `item`? Trocken, begehbar und je Gut an seinem Ort.
@@ -53,7 +53,7 @@ static func eligible(t: HeightField, item: StringName, x: float, z: float) -> bo
 	var half := t.config.size_m * 0.5 - 8.0
 	if absf(x) > half or absf(z) > half:
 		return false
-	var h := t.height_at(x, z)
+	var h := t.plan_height_at(x, z)
 	if h <= t.water_surface_at(x, z) + 0.1:
 		return false
 	match item:
@@ -75,7 +75,7 @@ static func near_lake(t: HeightField, x: float, z: float, h: float) -> bool:
 			if t.lake_id_at(px, pz) < 0:
 				continue
 			var level := t.standing_water_at(px, pz)
-			if level > t.height_at(px, pz) and h - level <= SHORE_UP:
+			if level > t.plan_height_at(px, pz) and h - level <= SHORE_UP:
 				return true
 	return false
 

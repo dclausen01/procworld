@@ -77,8 +77,8 @@ func _exit_tree() -> void:
 func snow_pack(o: Vector3) -> float:
 	if terrain == null:
 		return 0.0
-	var dx := terrain.height_at(o.x + 0.5, o.z) - terrain.height_at(o.x - 0.5, o.z)
-	var dz := terrain.height_at(o.x, o.z + 0.5) - terrain.height_at(o.x, o.z - 0.5)
+	var dx := terrain.plan_height_at(o.x + 0.5, o.z) - terrain.plan_height_at(o.x - 0.5, o.z)
+	var dz := terrain.plan_height_at(o.x, o.z + 0.5) - terrain.plan_height_at(o.x, o.z - 0.5)
 	var ny := Vector3(-dx, 1.0, -dz).normalized().y
 	var k := smoothstep(0.15, 0.6, terrain.above_water_at(o.x, o.z))
 	return 1.0 + floor(k * 14.0 + 0.5) + minf(ny, 0.999)
@@ -326,7 +326,7 @@ static func visible_count(instances: int, bloom: float) -> int:
 
 ## Standortfilter (auch fuer Tests): feuchte Wiese ueber dem Sandstreifen, unter der Alpin-Toenung, flach.
 static func site_ok(field: HeightField, x: float, z: float) -> bool:
-	var h := field.height_at(x, z)
+	var h := field.plan_height_at(x, z)
 	if h - field.water_surface_at(x, z) < MIN_ABOVE_WATER or h > MAX_H:
 		return false
 	if field.moisture_at(x, z) < MIN_MOISTURE:
@@ -335,8 +335,8 @@ static func site_ok(field: HeightField, x: float, z: float) -> bool:
 
 static func slope(field: HeightField, x: float, z: float) -> float:
 	var e := 1.5
-	var dx := field.height_at(x + e, z) - field.height_at(x - e, z)
-	var dz := field.height_at(x, z + e) - field.height_at(x, z - e)
+	var dx := field.plan_height_at(x + e, z) - field.plan_height_at(x - e, z)
+	var dz := field.plan_height_at(x, z + e) - field.plan_height_at(x, z - e)
 	return Vector2(dx, dz).length() / (2.0 * e)
 
 ## Stiel (3-seitiges Prisma, gruen) + sechseckige Bluete (Mitte gelb, Rand = Instanzfarbe) + zwei Blaetter.

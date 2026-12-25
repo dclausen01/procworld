@@ -28,7 +28,7 @@ static func arrays(cfg: WorldConfig) -> Array:
 		for i in GRID:
 			var x := -half + float(i) / (GRID - 1) * cfg.size_m
 			var z := -half + float(j) / (GRID - 1) * cfg.size_m
-			var h := f.height_at(x, z)
+			var h := f.plan_height_at(x, z)
 			top = maxf(top, h)
 			verts[j * GRID + i] = Vector3(x, h if h > wl + 0.5 else wl - SINK, z)
 	for k in verts.size():
@@ -57,7 +57,7 @@ static func land_mask(cfg: WorldConfig) -> PackedByteArray:
 	out.resize(GRID * GRID)
 	for j in GRID:
 		for i in GRID:
-			var h := f.height_at(-half + float(i) / (GRID - 1) * cfg.size_m, -half + float(j) / (GRID - 1) * cfg.size_m)
+			var h := f.plan_height_at(-half + float(i) / (GRID - 1) * cfg.size_m, -half + float(j) / (GRID - 1) * cfg.size_m)
 			out[j * GRID + i] = 1 if h > f.water_level + 0.5 else 0
 	f.free()
 	return out

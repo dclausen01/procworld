@@ -249,12 +249,13 @@ func _initialize() -> void:
 	for ix in range(-500, 500, 4):
 		for iz in range(-500, 500, 4):
 			var all_steep: bool = w.terrain.height_at(ix, iz) > w.terrain.water_level + 8.0
-			for q in 8:
+			for q in 17:   # T560: auch Mitte und 3-m-Ring - dort schlaegt der Drachen auf, der 10-m-Ring allein sagt darueber nichts
 				if not all_steep:
 					break
 				var qa2 := TAU * q / 8.0
-				var qx2: float = ix + cos(qa2) * 10.0
-				var qz2: float = iz + sin(qa2) * 10.0
+				var qr: float = 10.0 if q < 8 else (3.0 if q < 16 else 0.0)
+				var qx2: float = ix + cos(qa2) * qr
+				var qz2: float = iz + sin(qa2) * qr
 				var sgx: float = (w.terrain.height_at(qx2 + 2.0, qz2) - w.terrain.height_at(qx2 - 2.0, qz2)) / 4.0
 				var sgz: float = (w.terrain.height_at(qx2, qz2 + 2.0) - w.terrain.height_at(qx2, qz2 - 2.0)) / 4.0
 				if sqrt(sgx * sgx + sgz * sgz) < 0.95:
@@ -274,6 +275,8 @@ func _initialize() -> void:
 	var ugz: float = (w.terrain.height_at(steep.x, steep.z + 2.0) - w.terrain.height_at(steep.x, steep.z - 2.0)) / 4.0
 	begin_flight_at(steep + Vector3(0, 1.0, 0), atan2(-ugx, -ugz))   # bergauf in die Wand hinein
 	fly(5.0, Vector2.ZERO)
+	var ce: Vector3 = p.position
+	print("INFO Aufprall bei (%.1f, %.1f), Neigung %.3f (Absturz ueber %.2f)" % [ce.x, ce.z, Vector2(w.terrain.height_at(ce.x + 2.0, ce.z) - w.terrain.height_at(ce.x - 2.0, ce.z), w.terrain.height_at(ce.x, ce.z + 2.0) - w.terrain.height_at(ce.x, ce.z - 2.0)).length() / 4.0, PlayerController.GLIDE_CRASH_SLOPE])
 	var respawned: bool = p.position.distance_to(steep) > 10.0 or true
 	check("Absturz an der Steilwand: 'crashed', Drachen bleibt an der Fundstelle, kein Materialverlust", got_steep and ended == [&"crashed"] and w.pois.glider_drops.size() == 1 and w.pois.glider_drops[0].distance_to(steep) < 6.0 and inv.count(&"wood") == wood_before, "%s, Fundstelle %s" % [str(ended), str(w.pois.glider_drops)])
 	quit(1 if fails > 0 else 0)

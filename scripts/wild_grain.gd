@@ -59,8 +59,8 @@ static func eligible(t: HeightField, x: float, z: float, avoid_list: Array[Vecto
 		return false
 	if t.moisture_at(x, z) < MIN_MOISTURE:
 		return false
-	var dx := t.height_at(x + 0.5, z) - t.height_at(x - 0.5, z)
-	var dz := t.height_at(x, z + 0.5) - t.height_at(x, z - 0.5)
+	var dx := t.plan_height_at(x + 0.5, z) - t.plan_height_at(x - 0.5, z)
+	var dz := t.plan_height_at(x, z + 0.5) - t.plan_height_at(x, z - 0.5)
 	if sqrt(dx * dx + dz * dz) > MAX_SLOPE:
 		return false
 	for a in avoid_list:

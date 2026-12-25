@@ -42,10 +42,10 @@ static func place_of(t: HeightField) -> Vector2:
 	return h
 
 static func _dry(t: HeightField, q: Vector2) -> bool:
-	return t.height_at(q.x, q.y) > t.water_surface_at(q.x, q.y) + 0.15
+	return t.plan_height_at(q.x, q.y) > t.water_surface_at(q.x, q.y) + 0.15
 
 static func slope(t: HeightField, q: Vector2) -> float:
-	return Vector2(t.height_at(q.x + 0.5, q.y) - t.height_at(q.x - 0.5, q.y), t.height_at(q.x, q.y + 0.5) - t.height_at(q.x, q.y - 0.5)).length()
+	return Vector2(t.plan_height_at(q.x + 0.5, q.y) - t.plan_height_at(q.x - 0.5, q.y), t.plan_height_at(q.x, q.y + 0.5) - t.plan_height_at(q.x, q.y - 0.5)).length()
 
 func rebuild(t: HeightField, on: bool, saved := {}) -> void:
 	terrain = t

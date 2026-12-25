@@ -251,12 +251,12 @@ func summits(min_h: float, sep: float, limit := 1000) -> Array[Dictionary]:
 			continue
 		var x: float = c[1]
 		var z: float = c[2]
-		var best := height_at(x, z)
+		var best := plan_height_at(x, z)
 		var st := maxf(cell, 4.0)
 		for it in 120:   # bergauf verfeinern (Raster der groben Probe kann den Scheitel um bis zu einer Maschenweite verfehlen)
 			var moved := false
 			for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1)]:
-				var h2 := height_at(x + d.x * st, z + d.y * st)
+				var h2 := plan_height_at(x + d.x * st, z + d.y * st)
 				if h2 > best + 1e-4:
 					best = h2
 					x += d.x * st
@@ -302,7 +302,7 @@ func grid_height(i: int, j: int) -> float:
 const LAZY_PROMOTE := 24       ## Einzelabfragen in einer nicht geladenen Kachel, ab denen die ganze Kachel berechnet wird
 var _tile_misses := {}
 
-func _lazy_height_at(x: float, z: float) -> float:
+func _lazy_height_at(x: float, z: float, drawn := false) -> float:
 	var n := config.resolution
 	var fx := x / cell + n * 0.5
 	var fz := z / cell + n * 0.5
@@ -323,10 +323,18 @@ func _lazy_height_at(x: float, z: float) -> float:
 	_tiles_mutex.unlock()
 	if not cached and not promote:
 		# Streuabfragen (z. B. Ruinensuche): vier Gitterpunkte direkt rechnen statt einer ganzen Kachel (4 us statt 4 ms)
+		if drawn:
+			var q := _lazy_sample(i + 1, j)
+			var r := _lazy_sample(i, j + 1)
+			var p := _lazy_sample(i, j) if tx + tz <= 1.0 else _lazy_sample(i + 1, j + 1)
+			return p + (q - p) * tx + (r - p) * tz if tx + tz <= 1.0 else p + (r - p) * (1.0 - tx) + (q - p) * (1.0 - tz)
 		return lerp(lerp(_lazy_sample(i, j), _lazy_sample(i + 1, j), tx), lerp(_lazy_sample(i, j + 1), _lazy_sample(i + 1, j + 1), tx), tz)
 	var t := lazy_tile(key)
 	var w := LAZY_TILE + 1
 	var o := (j - tj * LAZY_TILE) * w + (i - ti * LAZY_TILE)
+	if drawn:
+		return t[o] + (t[o + 1] - t[o]) * tx + (t[o + w] - t[o]) * tz if tx + tz <= 1.0 \
+			else t[o + w + 1] + (t[o + w] - t[o + w + 1]) * (1.0 - tx) + (t[o + 1] - t[o + w + 1]) * (1.0 - tz)
 	return lerp(lerp(t[o], t[o + 1], tx), lerp(t[o + w], t[o + w + 1], tx), tz)
 
 func _lazy_find_spawn() -> Vector2:
@@ -462,18 +470,46 @@ func height_patch(c: Vector2, n: int, step: float) -> PackedFloat64Array:
 	out.resize((n + 2) * (n + 2))
 	for j in n + 2:
 		for i in n + 2:
-			out[j * (n + 2) + i] = height_at(c.x + (float(i - 1) + 0.5 - n / 2.0) * step, c.y + (float(j - 1) + 0.5 - n / 2.0) * step)
+			out[j * (n + 2) + i] = plan_height_at(c.x + (float(i - 1) + 0.5 - n / 2.0) * step, c.y + (float(j - 1) + 0.5 - n / 2.0) * step)
 	return out
 
+## T560: der Boden, den man sieht und begeht - genau die gezeichneten Dreiecke (TerrainChunks Stufe 0: p,q,r / q,s,r je Zelle, an Fluessen und Tuempeln
+## Rivers.SUB-fach feiner). In verdrehten Zellen liegt er bis ueber 10 cm neben plan_height_at.
 func height_at(x: float, z: float) -> float:
+	if rivers != null and not rivers.cells.is_empty():
+		var n := config.resolution
+		var i := clampi(floori(x / cell + n * 0.5), 0, n - 2)
+		var j := clampi(floori(z / cell + n * 0.5), 0, n - 2)
+		if rivers.cells.has(j * n + i):
+			var d := cell / Rivers.SUB
+			var x0 := (i - n * 0.5) * cell
+			var z0 := (j - n * 0.5) * cell
+			var a := clampi(floori((x - x0) / d), 0, Rivers.SUB - 1)
+			var b := clampi(floori((z - z0) / d), 0, Rivers.SUB - 1)
+			var u := clampf((x - x0) / d - a, 0.0, 1.0)
+			var v := clampf((z - z0) / d - b, 0.0, 1.0)
+			x0 += a * d
+			z0 += b * d
+			var h10 := plan_height_at(x0 + d, z0)
+			var h01 := plan_height_at(x0, z0 + d)
+			if u + v <= 1.0:
+				var h00 := plan_height_at(x0, z0)
+				return h00 + (h10 - h00) * u + (h01 - h00) * v
+			var h11 := plan_height_at(x0 + d, z0 + d)
+			return h11 + (h01 - h11) * (1.0 - u) + (h10 - h11) * (1.0 - v)
+	return base_height_at(x, z, true)
+
+## T560: Rechenhoehe (bilinear) fuer den Weltaufbau: Baeume, Ruinen, Hoehlen, Tiere, Fundorte bestehender Welten stehen danach fest. Im laufenden Spiel height_at nehmen.
+func plan_height_at(x: float, z: float) -> float:
 	if rivers != null:
 		return rivers.carve(x, z, base_height_at(x, z))
 	return base_height_at(x, z)
 
 ## T380: Hoehe ohne die Flussrinne.
-func base_height_at(x: float, z: float) -> float:
+## `drawn`: auf den gezeichneten Dreiecken statt bilinear (T560).
+func base_height_at(x: float, z: float, drawn := false) -> float:
 	if lazy:
-		return _lazy_height_at(x, z)
+		return _lazy_height_at(x, z, drawn)
 	var n := config.resolution
 	var fx := x / cell + n * 0.5
 	var fz := z / cell + n * 0.5
@@ -485,6 +521,8 @@ func base_height_at(x: float, z: float) -> float:
 	var h10 := heights[j * n + i + 1]
 	var h01 := heights[(j + 1) * n + i]
 	var h11 := heights[(j + 1) * n + i + 1]
+	if drawn:
+		return h00 + (h10 - h00) * tx + (h01 - h00) * tz if tx + tz <= 1.0 else h11 + (h01 - h11) * (1.0 - tx) + (h10 - h11) * (1.0 - tz)
 	return lerp(lerp(h00, h10, tx), lerp(h01, h11, tx), tz)
 
 ## T77: Steigungskennzahlen ueber alle Landzellen (Hoehe > Wasserstand), Gefaelle aus zentralen Differenzen:

@@ -14,6 +14,8 @@ const STEP := 0.05
 class Field extends HeightField:
 	var gn := 0
 	var gc := 2.0
+	func plan_height_at(x: float, z: float) -> float:   # T560: Rechenhoehe und gezeichneter Boden sind im Kunstgelaende dasselbe
+		return height_at(x, z)
 	func height_at(x: float, z: float) -> float:
 		var fx := clampf(x / gc + gn * 0.5, 0.0, gn - 1.001)
 		var fz := clampf(z / gc + gn * 0.5, 0.0, gn - 1.001)

@@ -47,7 +47,7 @@ static func waypoint(t: HeightField, sd: int, harbor: Vector2, n: int) -> Vector
 static func _dry(t: HeightField, harbor: Vector2, p: Vector2) -> Vector2:
 	for k in 20:
 		var q := p.lerp(harbor, float(k) / 20.0)
-		if t.height_at(q.x, q.y) > t.water_surface_at(q.x, q.y) + 0.2:
+		if t.plan_height_at(q.x, q.y) > t.water_surface_at(q.x, q.y) + 0.2:
 			return q
 	return harbor
 
@@ -72,7 +72,7 @@ static func _dry_line(t: HeightField, a: Vector2, b: Vector2) -> bool:
 	var n := ceili(a.distance_to(b))
 	for i in n + 1:
 		var q := a.lerp(b, float(i) / float(maxi(n, 1)))
-		if t.height_at(q.x, q.y) <= t.water_surface_at(q.x, q.y):
+		if t.plan_height_at(q.x, q.y) <= t.water_surface_at(q.x, q.y):
 			return false
 	return true
 

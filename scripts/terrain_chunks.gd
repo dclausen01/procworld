@@ -409,7 +409,7 @@ func _fine_cell(p: int, nx: int, i: int, j: int, verts: PackedVector3Array, norm
 	lo -= field.cell
 	for b in w:
 		for a in w:
-			var hv := field.height_at(x0 + (a - 1) * d, z0 + (b - 1) * d)
+			var hv := field.plan_height_at(x0 + (a - 1) * d, z0 + (b - 1) * d)
 			if a >= 1 and a <= sub + 1 and b >= 1 and b <= sub + 1:
 				var hi := field.base_height_at(x0 + (a - 1) * d, z0 + (b - 1) * d) + Rivers.POOL_RAISE_CELLS * field.cell + HEAL_EPS
 				if not is_finite(hv) or hv < lo or hv > hi:
