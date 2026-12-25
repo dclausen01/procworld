@@ -748,7 +748,10 @@ func segment_stash() -> Dictionary:
 var _stage: Array[Node3D] = []
 func segment_stage_in() -> void:
 	_stage.clear()
-	for n in [pois, creatures, vegetation, flowers, wildlife, livestock, villagers, ponies, herbs, isle_goods, wildgrain, summit, caves, smoke]:
+	var groups: Array = [pois, creatures]
+	groups.append_array(vegetation.get_children())   # T548: jede Pflanzenart fuer sich - mit dem dichteren Wald dauerte ihr gemeinsames erstes Bild 2,7x so lang
+	groups.append_array([flowers, wildlife, livestock, villagers, ponies, herbs, isle_goods, wildgrain, summit, caves, smoke])
+	for n in groups:
 		if n is Node3D and is_instance_valid(n) and (n as Node3D).visible:
 			(n as Node3D).visible = false
 			_stage.append(n)
@@ -1168,9 +1171,7 @@ func _start_remote_finds() -> void:
 	var jobs := []
 	for k: String in Funde.segments():
 		var ij := Segments._ij_of(k)
-		var cfg: WorldConfig = config.duplicate()
-		cfg.world_seed = Segments.segment_seed(config.world_seed, ij.x, ij.y)
-		jobs.append([cfg, k])
+		jobs.append([segments.config_of(ij), k])   # T548: mit Inseltyp, sonst liegt der Fundort auf dem falschen Gelaende
 	var me := self
 	remote_finds_task = BgJobs.add(func() -> void:
 		var out := []
@@ -3758,14 +3759,15 @@ static func _lake_meshes(field: HeightField) -> Node3D:
 	return node
 
 ## Ein Wassermaterial fuer alle Seen eines Segments (in water_materials, damit Zeit/Wetter-Uniforms es erreichen).
-## T547: Tuempel stehen still - dunkles Moorwasser ohne Brandungsschaum; alle anderen Seen wie bisher.
+## T547: Tuempel stehen still, Wasser je Inseltyp (Ponds.WATERS); alle anderen Seen wie bisher.
 func _water_mat_of(mi: Node) -> ShaderMaterial:
 	if not mi.name.begins_with("LakePond"):
 		return _lake_mat
 	if _pond_mat == null:
 		_pond_mat = _water_material()
-		for u: String in Ponds.WATER:
-			_pond_mat.set_shader_parameter(u, Ponds.WATER[u])
+		var water: Dictionary = Ponds.WATERS[IslandShapes.of(terrain.config).get("water", &"moor")]
+		for u: String in water:
+			_pond_mat.set_shader_parameter(u, water[u])
 	return _pond_mat
 
 func segment_lake_material(node: Node3D) -> void:

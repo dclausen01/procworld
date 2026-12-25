@@ -4,9 +4,16 @@ extends RefCounted
 ## T547: kleine flache Tuempel (Moorloecher), rein aus Gelaende und Segment-Seed abgeleitet (nichts im Spielstand). Gehoert zu Rivers: carve/water_at/cells
 ## laufen dort mit, damit Gelaendenetz, Kollision, Wasserabfrage, Bauen und Pflanzen sie ohne eigenen Weg kennen.
 ## Je Tuempel: {pos: Vector2, r: mittlerer Radius, a: Phase, b: Phase, level, depth, reach, area}
-## Moorwasser (Parameter von shaders/water.gdshader): braun, schon flach fast undurchsichtig, kein Schaum, kaum Wellen.
-const WATER := {"shallow_color": Color(0.17, 0.13, 0.07), "deep_color": Color(0.05, 0.04, 0.03), "depth_max": 0.8,
-		"alpha_shallow": 0.55, "alpha_deep": 0.95, "foam_width": 0.02, "wave_normal": 0.06}
+## Wasser je Inseltyp (Parameter von shaders/water.gdshader), alles ohne Brandung und mit wenig Wellen: Moor braun und schon flach fast undurchsichtig,
+## Karentuempel im Norden kalt und klar, Lagunen der Tropen tuerkis ueber hellem Sand.
+const WATERS := {
+	&"moor": {"shallow_color": Color(0.17, 0.13, 0.07), "deep_color": Color(0.05, 0.04, 0.03), "depth_max": 0.8,
+		"alpha_shallow": 0.55, "alpha_deep": 0.95, "foam_width": 0.02, "wave_normal": 0.06},
+	&"klar": {"shallow_color": Color(0.16, 0.30, 0.36), "deep_color": Color(0.05, 0.13, 0.20), "depth_max": 1.2,
+		"alpha_shallow": 0.45, "alpha_deep": 0.88, "foam_width": 0.02, "wave_normal": 0.08},
+	&"lagune": {"shallow_color": Color(0.24, 0.70, 0.64), "deep_color": Color(0.06, 0.42, 0.46), "depth_max": 1.0,
+		"alpha_shallow": 0.45, "alpha_deep": 0.85, "foam_width": 0.02, "wave_normal": 0.10},
+}
 const SALT := 0x90D5
 const R_MIN := 3.6            ## 40 m2; kleiner geht im 3,7-m-Gelaendegitter (an Tuempeln 0,9 m) unter
 const R_MAX := 7.4            ## 190 m2 samt Ausbuchtungen
