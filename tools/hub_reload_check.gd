@@ -53,7 +53,7 @@ func contents(tag: String, smelters: int) -> void:
 	var sums := s.map(amount)
 	sums.sort()
 	check(tag + ": Oefen mit Inhalt (5%s Schuebe Eisen)" % (" und 1" if smelters == 2 else ""), sums == ([1, 5] if smelters == 2 else [5]), str(sums))
-	check(tag + ": Restwaerme im Ofen (Torf 3 fuer 5 Schuebe = 1 uebrig)", s.any(func(p): return int(p.get("heat", 0)) == 1), str(s.map(func(p): return p.get("heat"))))
+	check(tag + ": Restwaerme im Ofen (1 Torf heizt 10 Schuebe, 5 verbraucht = 5 uebrig)", s.any(func(p): return int(p.get("heat", 0)) == 5), str(s.map(func(p): return p.get("heat"))))
 	var o := of(&"bakeoven")
 	check(tag + ": Backofen 2 Schuebe", o.size() == 1 and int(o[0].get("in", 0)) == 2, "%s" % [o.map(func(p): return p.get("in"))])
 	var fl := of(&"field")
@@ -103,7 +103,7 @@ func _initialize() -> void:
 	var bed := await put(&"bed", sp + Vector2(24, 0))
 	if [bench, smelt, oven, field, hive, bed].any(func(p): return p.is_empty()):
 		return finish()
-	inv.items = {&"iron_ore": 15, &"peat": 3, &"flour": 4, &"water": 2, &"seed": 1}
+	inv.items = {&"iron_ore": 15, &"peat": 1, &"flour": 4, &"water": 2, &"seed": 1}
 	farm.use(int(smelt["uid"]))
 	farm.use(int(oven["uid"]))
 	farm.use(int(field["uid"]))

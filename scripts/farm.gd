@@ -16,8 +16,8 @@ const BAKE_S := 30.0
 const SMELT_S := 45.0
 const SMELT_CAP := 5
 const SMELT_ORE := 3
-const EMBER_HEAT := 4   ## T334: ein Glutstein heizt wie 4 Holz; er ist selten und wird erst verheizt, wenn Torf und Holz nicht reichen
-const PEAT_HEAT := 2   ## T320: ein Torf heizt so viel wie 2 Holz (= 2 Barren); der Rest bleibt als "heat" im Ofen
+const EMBER_HEAT := 20   ## T551 (vorher 4): ein Glutstein heizt wie 20 Holz = 2 Torf; er ist selten und wird erst verheizt, wenn Torf und Holz nicht reichen
+const PEAT_HEAT := 10   ## T551 (vorher 2): ein Torf heizt so viel wie 10 Holz (= 10 Barren); der Rest bleibt als "heat" im Ofen
 const WIND_MIN := 0.45
 const FIRE_R := 3.0
 const REACH := 2.8
@@ -230,8 +230,12 @@ func use(uid: int) -> String:
 			var wood := mini(sb - from_heat - from_peat, inventory.count(&"wood"))
 			var stones := ceili(float(sb - from_heat - from_peat - wood) / EMBER_HEAT)
 			var from_stone := mini(sb - from_heat - from_peat - wood, EMBER_HEAT * stones)
+			# T551: heat_e = Anteil der Restwaerme aus Glutstein (Torfwaerme geht zuerst), damit beim Abbau Glutstein nicht als Torf zurueckkommt
+			var heat_e := mini(int(pc.get("heat_e", heat if pc.has("ember_in") else 0)), heat)
+			var from_e := maxi(0, from_heat - (heat - heat_e))
 			pc["heat"] = heat - from_heat + PEAT_HEAT * peat - from_peat + EMBER_HEAT * stones - from_stone
-			pc["ember_in"] = mini(int(pc.get("ember_in", 0)), int(pc.get("in", 0))) + from_stone
+			pc["heat_e"] = heat_e - from_e + EMBER_HEAT * stones - from_stone
+			pc["ember_in"] = mini(int(pc.get("ember_in", 0)), int(pc.get("in", 0))) + from_e + from_stone
 			inventory.items[&"ember_stone"] = inventory.count(&"ember_stone") - stones
 			pc["wood_in"] = mini(int(pc.get("wood_in", pc.get("in", 0))), int(pc.get("in", 0))) + wood
 			inventory.items[&"iron_ore"] = inventory.count(&"iron_ore") - SMELT_ORE * sb
@@ -267,7 +271,7 @@ func use(uid: int) -> String:
 		if int(pc.get("in", 0)) > 0:
 			return _say(hint(pc))
 		if kind == &"smelt":
-			return _say("Schmelzofen: 3 Eisenerz + 1 Holz/Torf")
+			return _say("Schmelzofen: 3 Eisenerz + 1 Holz\n1 Torf = %d Barren, 1 Glutstein = %d Barren" % [PEAT_HEAT, EMBER_HEAT])
 		return _say("Backofen: 2 Mehl + 1 Wasser" if kind == &"oven" else "Muehle: Korn noetig")
 	return _say(", ".join(parts))
 
@@ -300,10 +304,12 @@ func on_taken(pc: Dictionary) -> void:
 		inventory.add(&"iron_ore", SMELT_ORE * waiting)
 		var wood := mini(waiting, int(pc.get("wood_in", waiting)))   # T320: was mit Torf geheizt war, kommt als Torf zurueck
 		inventory.add(&"wood", wood)
-		var rest := waiting - wood + int(pc.get("heat", 0))
-		var stones := mini(rest, int(pc.get("ember_in", 0)) + int(pc.get("heat", 0))) / EMBER_HEAT if pc.has("ember_in") else 0
-		inventory.add(&"ember_stone", stones)   # T334: was mit Glutstein geheizt war, kommt als Glutstein zurueck
-		inventory.add(&"peat", (rest - EMBER_HEAT * stones) / PEAT_HEAT)
+		# T551: Torf und Glutstein getrennt; nur ganze, noch nicht angebrochene Stuecke kommen zurueck
+		var heat := int(pc.get("heat", 0))
+		var heat_e := mini(int(pc.get("heat_e", heat if pc.has("ember_in") else 0)), heat)
+		var ember := mini(waiting - wood, int(pc.get("ember_in", 0)))
+		inventory.add(&"ember_stone", (ember + heat_e) / EMBER_HEAT)   # T334: was mit Glutstein geheizt war, kommt als Glutstein zurueck
+		inventory.add(&"peat", (waiting - wood - ember + heat - heat_e) / PEAT_HEAT)
 		inventory.add(&"barren", int(pc.get("out", 0)))
 	elif kind == &"oven":
 		inventory.add(&"flour", 2 * waiting)

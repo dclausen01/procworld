@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## T334: Glutgeist im Spiel (Welt Seed 1, Vulkaninsel): Vorkommen, Anflug, Aufgluehen (Meldung und Bild), Feuerflaeche, 4-m-Radius, Schild per Maustaste
-## hilft nicht, Wasser 0,7 / 0,5 m, Leuchten bei Nacht, Regen loescht nach 20 s, Beute mit E, Schmelzofen (1 Glutstein = 4 Barren). Hub: tools/ember_test.py.
+## hilft nicht, Wasser 0,7 / 0,5 m, Leuchten bei Nacht, Regen loescht nach 20 s, Beute mit E, Schmelzofen (1 Glutstein = 20 Barren, T551). Hub: tools/ember_test.py.
 ## Gegenprobe: am Stand ohne T334 gibt es die Art nicht (rot).
 
 var w
@@ -436,4 +436,4 @@ func furnace(s: Vector2) -> void:
 	var stones: int = w.inventory.count(&"ember_stone")
 	w.farm.on_taken(pc)
 	print("METRIC ofen: %d Barren eingelegt mit 1 Glutstein (Erz 15 -> %d, Glutstein -> %d); beim Abbauen zurueck: Glutstein %d, Torf %d, Holz %d" % [put_in, ore, stones, w.inventory.count(&"ember_stone"), w.inventory.count(&"peat"), w.inventory.count(&"wood")])
-	check("T334 Ofen: 1 Glutstein heizt 4 Barren; Abbau gibt Glutstein (nicht Torf) zurueck", put_in == 4 and ore == 3 and stones == 0 and w.inventory.count(&"ember_stone") == 1 and w.inventory.count(&"peat") == 0 and w.inventory.count(&"wood") == 0, "%d" % put_in)
+	check("T334/T551 Ofen: 1 Glutstein fuellt den Ofen (5 Barren), 15 Restwaerme (zusammen 20); Abbau gibt Glutstein (nicht Torf) zurueck", put_in == 5 and int(pc.get("heat", 0)) == 15 and ore == 0 and stones == 0 and w.inventory.count(&"ember_stone") == 1 and w.inventory.count(&"peat") == 0 and w.inventory.count(&"wood") == 0, "%d" % put_in)
