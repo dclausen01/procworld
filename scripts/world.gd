@@ -1710,10 +1710,7 @@ func _build_hud() -> void:
 			boats.rafts[uid] = true   # T320
 		boats.add(uid, pos, rot * PI * 0.5))
 	builder.slept.connect(func(_uid):
-		var m := Builder.morning_after(time_of_day.day, time_of_day.hour)   # T70: Schlafen legt die Zeit auf den Morgen vor
-		time_of_day.day = m["day"]
-		time_of_day.hour = m["hour"]
-		_fade_t = 2.0
+		skip_to_morning()   # T70: Schlafen legt die Zeit auf den Morgen vor; T508: im Koop als Vorsprung vor der Hub-Uhr
 		var slept_in := builder.piece_by_uid(_uid)
 		if not slept_in.is_empty() and Recipes.find(slept_in["id"]).get("heals", false):
 			vitals.restore()   # T76: Pilzbett fuellt die Herzen auf
@@ -2453,6 +2450,9 @@ func _make_caves() -> void:
 	ore.player = player
 	ore.seg = segments.cur_key() if segments != null else "0_0"
 	ore.notice.connect(_toast)
+	ore.mine_request.connect(func(c, v):   # T418 Teil B; T508/R11: hier, denn jeder Segmentwechsel legt ein neues Ore an (vorher hing nur das erste am Hub)
+		if hub != null:
+			hub.send({"t": "ore_mine", "seg": _seg_arr(), "cave": c, "vein": v}))
 	add_child(ore)
 	ore.setup()
 
@@ -2542,7 +2542,6 @@ func _setup_mp() -> void:
 		hub.send({"t": "arrow", "x": snappedf(st.x, 0.01), "y": snappedf(st.y, 0.01), "z": snappedf(st.z, 0.01), "vx": snappedf(v.x, 0.001), "vy": snappedf(v.y, 0.001), "vz": snappedf(v.z, 0.001)}))
 	bow.hit_request.connect(func(i, dmg): hub.send({"t": "arrow_hit", "i": creatures.hub_of(i), "dmg": dmg, "slow": bow.frost}))
 	loot.take_request.connect(func(id): hub.send({"t": "loot_take", "id": id}))   # T166
-	ore.mine_request.connect(func(c, v): hub.send({"t": "ore_mine", "seg": _seg_arr(), "cave": c, "vein": v}))   # T418 Teil B
 	_connect_livestock_hub()   # T419
 	chat.add_note("Hub: T = Chat, Enter sendet, Esc schliesst")
 
@@ -2586,6 +2585,8 @@ func _on_hub_online(on: bool) -> void:
 		ponies.hub_mode = false   # T130: Hub weg: die lokale Ponysimulation uebernimmt vom letzten Stand
 	if creatures != null and not on:
 		creatures.hub_mode = false   # T133: Hub weg: die lokale KI uebernimmt vom letzten Stand
+	if not on and ore != null and is_instance_valid(ore):
+		ore.drop_pending()   # T508
 	if not on:
 		builder.clear_reservations()   # T124: ohne Hub kommen keine Antworten mehr
 	_net_label.text = "Hub: online (%d Spieler)" % (remote.figures.size() + 1) if on else "Hub: offline"
@@ -2614,6 +2615,7 @@ var _replay_pending := {}   ## rid -> Eintrag, auf dessen Antwort des Hubs gewar
 var _replay_ok := 0
 var _replay_bad := 0
 var _replay_refund := {}
+var _replay_state := {}     ## T508: neue uid -> Inhalt eines offline gebauten Moduls, bis es hier steht
 
 var _hub_save_used := false   ## T507: der lokale Spielerstand dieser Hub-Welt wurde geladen
 
@@ -2812,6 +2814,8 @@ func _replay_answer(d: Dictionary) -> bool:
 		_rs["round_ok"] = int(_rs["round_ok"]) + 1
 		if d.get("piece") is Dictionary:
 			(_rs["uids"] as Array).append(int(d["piece"].get("uid", -1)))
+			if e.has("state"):
+				_replay_state[int(d["piece"].get("uid", -1))] = e["state"]   # T508
 		_replay_progress()
 	else:
 		var why := resync_reason(str(d.get("reason", "abgelehnt")))
@@ -2943,16 +2947,20 @@ func _keep_local(e: Dictionary) -> void:
 	var pos: Array = e["pos"]
 	_local_uid -= 1
 	var item := {"id": str(e["id"]), "pos": pos, "rot": int(e.get("rot", 0)), "seg": Builder.journal_seg(e), "uid": _local_uid}
+	if e.has("state"):
+		item["state"] = e["state"]   # T508
 	_local_only.append(item)
 	_local_only_save()
 	if item["seg"] == builder.seg:
 		builder.add_local_only(StringName(item["id"]), Vector3(pos[0], pos[1], pos[2]), int(item["rot"]), _local_uid)
+		_give_state(_local_uid, e.get("state"))   # T508
 
 func _restore_local_only() -> void:
 	for item in _local_only:
 		if item["seg"] == builder.seg and builder.piece_by_uid(int(item["uid"])).is_empty():
 			var pos: Array = item["pos"]
 			builder.add_local_only(StringName(item["id"]), Vector3(pos[0], pos[1], pos[2]), int(item["rot"]), int(item["uid"]))
+			_give_state(int(item["uid"]), item.get("state"))   # T508
 
 ## T133: Kreaturen im Hub. Kennt der Hub noch keine (None), schickt dieser Client seine (deterministisch aus dem Seed erzeugten) Kreaturen mit Begehbarkeitsraster;
 ## sonst wird der Stand des Hubs uebernommen. Ab dann fuehrt der Hub die Kreaturen; bei Verbindungsverlust laeuft die lokale KI weiter.
@@ -3036,13 +3044,59 @@ func _for_my_seg(d: Dictionary) -> bool:
 
 ## T188a: Stand eines Segments vom Hub (welcome, seg_state): Module, Kreaturen, Ponys, liegende Beute. Gilt er fuer ein anderes Segment
 ## (welcome nach dem Laden eines Spielstands in einem fremden Archipel), fragt der Client nach dem eigenen (seg_enter).
+## T508: Was die Module nur hier wissen - der Hub fuehrt diese Felder nicht und schickt sie nie (richtig) mit.
+const LOCAL_FIELDS: Array[String] = ["grow", "in", "out", "work", "heat", "wood_in", "ember_in", "wax", "honey", "stock", "stew"]
+
+static func local_state_of(p: Dictionary) -> Dictionary:
+	var st := {}
+	for k in LOCAL_FIELDS:
+		if p.has(k):
+			st[k] = p[k]
+	return st
+
+## T508: Module aus dem Hub-Stand laden; der Inhalt von Feld, Muehle, Ofen, Korb, Brunnen und Topf bleibt. Offline Gebautes traegt ihn im Journal
+## (es bekommt beim Nachzug eine neue Kennung), ein inzwischen verschwundenes Modul gibt ihn ins Gepaeck zurueck.
+func _restore_from_hub(d: Dictionary) -> void:
+	var key := _seg_key_of(d)
+	var fresh := Savegame.pieces_of(d["modules"])
+	if key == builder.seg:
+		var by_uid := {}
+		for q in fresh:
+			by_uid[int(q["uid"])] = q
+		for p in builder.pieces:
+			var st := local_state_of(p)
+			if st.is_empty():
+				continue
+			var uid := int(p["uid"])
+			var j := builder._journal_entry_of(uid, key)
+			var own := _local_only.filter(func(e): return e["seg"] == key and int(e["uid"]) == uid)
+			if j >= 0:
+				builder.journal[j]["state"] = st
+			elif not own.is_empty():
+				own[0]["state"] = st
+			elif by_uid.has(uid) and by_uid[uid]["id"] == p["id"]:
+				(by_uid[uid] as Dictionary).merge(st, true)
+			else:
+				if farm != null:
+					farm.on_taken(p)
+				for k: StringName in [&"stew", &"wax", &"honey"]:
+					inventory.add(k, int(st.get(str(k), 0)))
+	builder.restore(fresh, int(d["next_uid"]), key)   # T213: Module dieses Segments
+	_restore_local_only()   # T408
+	if farm != null:
+		farm.refresh_crops()
+
+func _give_state(uid: int, st: Variant) -> void:
+	var p := builder.piece_by_uid(uid)
+	if st is Dictionary and not p.is_empty():
+		p.merge(st as Dictionary, true)
+
 var hub_seg_states := 0   ## Pruefstand: angewandte Segmentstaende
 func _apply_hub_seg(d: Dictionary) -> void:
 	if not _for_my_seg(d):
 		_hub_seg_enter()
 		return
-	builder.restore(Savegame.pieces_of(d["modules"]), int(d["next_uid"]), _seg_key_of(d))   # T213: Module dieses Segments
-	_restore_local_only()   # T408
+	_restore_from_hub(d)
 	_apply_hub_creatures(d)
 	_apply_hub_ponies(d)
 	if ore != null and d.get("ore") is Array:
@@ -3243,7 +3297,7 @@ func _on_hub_message_inner(d: Dictionary) -> void:
 		"resync":   # T114: der Hub hat save.json neu gelesen (externe Aenderung) und schickt den gueltigen Stand
 			_apply_hub_state(d)
 			if _for_my_seg(d):
-				builder.restore(Savegame.pieces_of(d["modules"]), int(d["next_uid"]), _seg_key_of(d))
+				_restore_from_hub(d)
 			_toast("Hub-Stand wurde neu geladen")
 		"module":
 			if d.get("rid") != null and (not d.get("ok", false) or int(d.get("by_id", -1)) == my):
@@ -3264,11 +3318,15 @@ func _on_hub_message_inner(d: Dictionary) -> void:
 					var pc: Dictionary = (d["piece"] as Dictionary).duplicate()
 					pc["pos"] = Vector3(pc["pos"][0], pc["pos"][1], pc["pos"][2])
 					builder.apply_net_place(pc, mine)
+					_give_state(int(pc["uid"]), _replay_state.get(int(pc["uid"])))   # T508
+					_replay_state.erase(int(pc["uid"]))
 				"replace":
 					var rp: Dictionary = (d["piece"] as Dictionary).duplicate()
 					rp["pos"] = Vector3(rp["pos"][0], rp["pos"][1], rp["pos"][2])
 					builder.apply_net_remove(int(d["uid"]), mine)
 					builder.apply_net_place(rp, mine)
+					_give_state(int(rp["uid"]), _replay_state.get(int(rp["uid"])))   # T508
+					_replay_state.erase(int(rp["uid"]))
 				"move":   # T141: dieselbe uid, nur die Stelle (und Drehung) aendert sich
 					var mp: Dictionary = (d["piece"] as Dictionary).duplicate()
 					mp["pos"] = Vector3(mp["pos"][0], mp["pos"][1], mp["pos"][2])
