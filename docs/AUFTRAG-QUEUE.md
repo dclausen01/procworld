@@ -70,13 +70,12 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 37 | T535 | **Grafik G9: leichtes Bodenrelief im Nahbereich** | Grafik G9, nach T532 |
 | 38 | T536 | **Grafik G10: Preset 'Sparsam' aufwerten (Kantenglaettung, Schattenflecken)** | Grafik G10 |
 | 39 | T558 | **Bildzeit Moorwald: +16 % llvmpipe** - erst auf dem Mac messen, dann LOD/Schatten aus Fernbaeume (Dichte >= 1,5x bleibt) | Folge T547, klein |
-| 40 | T550 | **Regel 2X: jede Aufgabe braucht doppelt so viel Verfuegbares (Gegner/Dinge) wie verlangt** + Pruefstand aufgaben_reserve_check | Entscheid Dennis 23.12., klein |
-| 41 | T551 | **Schmelzofen: 1 Torf = 10 Holz, 1 Glutstein = 20 Holz** (PEAT_HEAT 10, EMBER_HEAT 20; Tests/Texte) | Wunsch Dennis 23.12., klein |
-| 42 | T552 | **Rauchzeichen: 1 Torf aufs Feuer = dunkle Rauchsaeule 120 s** (Karte/Minikarte, im Koop sichtbar; Hub `smoke`) | Torf-Idee 1, Dennis 23.12. |
-| 43 | T553 | **Raedercherfisch: 1 Fisch + 1 Torf am Feuer -> heilt sofort ALLE Herzen, 10 min satt** | Torf-Idee 2, Dennis 23.12. |
-| 44 | T554 | **Torfsoden-Wand (Bauen, 3 Torf) mit Daemmung: mit Dach halb so schnelle Kaelte** | Torf-Idee 3, Dennis 23.12. |
-| 45 | T555 | **Torf-Erde: Feld mit 1 Torf duengen (30 % schneller, +1 Korn)** | Torf-Idee 4, Dennis 23.12. |
-| 46 | T556 | **Hoehlen leichter finden: mind. 1 je Insel (60 m/35 Grad wie Heimat), markanter Eingang, Karte/Minikarte + Ankuendigung, Bewohnertipp** | Rueckmeldung Dennis 23.12., mittel |
+| 40 | T551 | **Schmelzofen: 1 Torf = 10 Holz, 1 Glutstein = 20 Holz** (PEAT_HEAT 10, EMBER_HEAT 20; Tests/Texte) | Wunsch Dennis 23.12., klein |
+| 41 | T552 | **Rauchzeichen: 1 Torf aufs Feuer = dunkle Rauchsaeule 120 s** (Karte/Minikarte, im Koop sichtbar; Hub `smoke`) | Torf-Idee 1, Dennis 23.12. |
+| 42 | T553 | **Raedercherfisch: 1 Fisch + 1 Torf am Feuer -> heilt sofort ALLE Herzen, 10 min satt** | Torf-Idee 2, Dennis 23.12. |
+| 43 | T554 | **Torfsoden-Wand (Bauen, 3 Torf) mit Daemmung: mit Dach halb so schnelle Kaelte** | Torf-Idee 3, Dennis 23.12. |
+| 44 | T555 | **Torf-Erde: Feld mit 1 Torf duengen (30 % schneller, +1 Korn)** | Torf-Idee 4, Dennis 23.12. |
+| 45 | T556 | **Hoehlen leichter finden: mind. 1 je Insel (60 m/35 Grad wie Heimat), markanter Eingang, Karte/Minikarte + Ankuendigung, Bewohnertipp** | Rueckmeldung Dennis 23.12., mittel |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
@@ -122,3 +121,4 @@ T548 Jeder Inseltyp eigene Form/Wasser/Wald (Nord 270-288 m, Tropen 50 m + Lagun
 T559 Geisterkueste war Einblendetext im Test, keine alte Insel - crossing_check/silhouette_check/umriss gehaertet, kein Spielcode geaendert, kein Release (25.12.)
 T560 Rechenboden = Zeichenboden (gezeichnete Dreiecke; Abstand <= 0,3 cm statt bis 11,5 m; Turm am Hang 0,5 statt 10,7 cm; 25.12.)
 T549 Doppelt so viele Gegner je Inseltyp, Drache bleibt 1, nie ueber 48; Hub neu gestartet (25.12.)
+T550 Aufgaben-Reserve wird geprueft (aufgaben_reserve_check.sh in test.sh; Spiel unveraendert, T549 deckt es; 26.12.; kein Release)
