@@ -21,7 +21,8 @@ var hand: HandTool
 var player: Node3D
 var seg := "0_0"
 var hub_mode := false          ## Koop: der Hub ist die Wahrheit
-var _pending := {}             ## "cave:vein" -> true (Anfrage unterwegs)
+var _pending := {}             ## "cave:vein" -> Ticks (Anfrage unterwegs)
+const ANSWER_MS := 4000        ## T508: so lange wartet die Ader auf die Antwort des Hubs, danach geht ein neuer Hieb
 var _mining := {}              ## {cave, vein, t} laufender Hieb
 
 func _init() -> void:
@@ -80,7 +81,7 @@ func mine(cave: int, vein: int) -> void:
 	if left_of(cave, vein) <= 0:
 		notice.emit("Die Ader ist erschoepft")
 		return
-	if not _mining.is_empty() or _pending.has("%d:%d" % [cave, vein]):
+	if not _mining.is_empty() or Time.get_ticks_msec() - int(_pending.get("%d:%d" % [cave, vein], -ANSWER_MS)) < ANSWER_MS:
 		return
 	_mining = {"cave": cave, "vein": vein, "t": HandTool.MINE_S}
 	hand.swing()
@@ -97,10 +98,14 @@ func advance(dt: float) -> void:
 	if left_of(cave, vein) <= 0:
 		return
 	if hub_mode:
-		_pending["%d:%d" % [cave, vein]] = true
+		_pending["%d:%d" % [cave, vein]] = Time.get_ticks_msec()
 		mine_request.emit(cave, vein)
 		return
 	_book(cave, vein, left_of(cave, vein) - 1, &"solo")
+
+## T508: Verbindung weg - auf diese Antworten wartet niemand mehr.
+func drop_pending() -> void:
+	_pending.clear()
 
 ## Eine Ernte buchen: Zustand setzen, Erz geben.
 func _book(cave: int, vein: int, left: int, who: StringName) -> void:

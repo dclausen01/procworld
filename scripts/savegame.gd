@@ -34,6 +34,9 @@ static func parse_seed(text: String, rng: RandomNumberGenerator = null) -> int:
 
 # ---------------------------------------------------------------- Erfassen
 
+## T508: Restwaerme und Brennstoff des Schmelzofens. Auch 0 wird gespeichert: wood_in 0 heisst "nicht mit Holz geheizt", ein fehlendes Feld Holz (alte Staende).
+const FURNACE_KEYS := ["heat", "wood_in", "ember_in"]
+
 ## T213: Modul (Bauer-Form) als Spielstand-Satz; der Satz traegt sein Segment ("seg"), damit ein falsch einsortierter Satz erkannt wird.
 static func record_of(p: Dictionary, seg_default: String) -> Dictionary:
 	var sp := {"uid": p["uid"], "seg": str(p.get("seg", seg_default)), "id": str(p["id"]), "pos": _v3(p["pos"]), "rot": p["rot"]}   # T213: Segment im Datensatz
@@ -57,6 +60,9 @@ static func record_of(p: Dictionary, seg_default: String) -> Dictionary:
 	for k in ["in", "out", "korn"]:
 		if int(p.get(k, 0)) > 0:
 			sp[k] = int(p[k])   # T383: wartendes und fertiges Gut in Muehle/Ofen; T419: Korn im Trog
+	for k in FURNACE_KEYS:
+		if p.has(k):
+			sp[k] = int(p[k])
 	if float(p.get("work", 0.0)) > 0.0:
 		sp["work"] = snappedf(float(p["work"]), 0.1)
 	return sp
@@ -324,7 +330,7 @@ static func pieces_of(arr: Array) -> Array[Dictionary]:
 			np["stew"] = int(p["stew"])   # T353
 		if p.has("grow"):
 			np["grow"] = float(p["grow"])   # T383
-		for k in ["in", "out", "korn"]:
+		for k in ["in", "out", "korn"] + FURNACE_KEYS:
 			if p.has(k):
 				np[k] = int(p[k])
 		if p.has("work"):
