@@ -85,7 +85,7 @@ const MESSAGES := [
 	{"match": "Netz: tiefes Wasser", "text": "Das Netz braucht tiefes Wasser 9 bis 14 m vor dir (Blickrichtung)."},
 	{"match": "Im Wasser kann man kein Netz", "text": "Zum Auswerfen am Ufer stehen, nicht schwimmen."},
 	{"match": "Die Leine reisst", "text": "Du hast dich mehr als 22 m vom Netz entfernt: es kommt leer zurueck."},
-	{"match": "Beissende Kaelte", "text": "Unter -5 Grad gefuehlt geht alle 40 s ein Viertel Herz verloren (nie das letzte), alle 2 Minuten blitzt der Bildrand blau. Ans Feuer, unter ein Dach, oder Brot essen."},
+	{"match": "Beissende Kaelte", "text": "Unter -5 Grad gefuehlt geht alle 40 s ein Viertel Herz verloren (nie das letzte), alle 2 Minuten blitzt der Bildrand blau. Ans Feuer, unter ein Dach, oder Brot essen. Unter einem Dach mit einer Torfsoden-Wand in 3 m dauert es doppelt so lange."},
 	{"match": "Ausser Atem", "text": "Die Ausdauer ist aufgebraucht: Shift loslassen, kurz gehen oder stehen bleiben. Wer satt ist, erholt sich schneller."},
 	{"match": "Du bist noch satt", "text": "Bei vollen Herzen lohnt Essen erst wieder, wenn das Brotzeichen oben abgelaufen ist."},
 	{"match": "Die letzte Mahlzeit wirkt noch", "text": "Warte, bis die Heilung durch ist (20 s)."},

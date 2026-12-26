@@ -13,10 +13,11 @@ const MEAN := 0.95   ## Zielmittelwert der Texturen
 const WOOD := &"wood"
 const STONE := &"stone"
 const SOIL := &"soil"   ## T406: Beeterde (Schollen und Kruemel statt Maserung und Fugen)
+const PEAT := &"peat"   ## T554: Torfsoden: flache, versetzt gestapelte Stuecke mit dunklen Fugen
 const NONE := &""
 
 ## Texel je Meter (Wiederholungen der Kachel pro Meter, Objektraum).
-const SCALE := {WOOD: 0.5, STONE: 0.5, SOIL: 1.0}
+const SCALE := {WOOD: 0.5, STONE: 0.5, SOIL: 1.0, PEAT: 0.5}
 
 static var _tex := {}
 static var enabled := true   ## false: neue Materialien ohne Textur (Vergleichsrender "plain")
@@ -94,6 +95,20 @@ static func shade(kind: StringName, u: float, v: float) -> float:
 		var clod := _vn(u, v, 6, 6, 7) * 0.5 + _vn(u, v, 14, 14, 8) * 0.35 + _vn(u, v, 40, 40, 9) * 0.15
 		k = 0.62 + 0.38 * clod
 		k *= 0.80 + 0.20 * smoothstep(0.25, 0.55, _vn(u, v, 10, 10, 10))   # vereinzelte tiefe Mulden
+	elif kind == PEAT:
+		# T554: gestapelte Soden, kein Mauerwerk: acht wellige Lagen je Kachel (rund 25 cm), je drei ungleich lange Soden mit regellosem Versatz und
+		# weichen Stossfugen, oben an jeder Lage ein heller Wurzelfilz, darunter dunkler Torf, dazu Krume und liegende Fasern
+		var y := fposmod(v * 8.0 + 0.55 * (_vn(u, v, 5, 8, 21) - 0.5) + 0.25 * (_vn(u, v, 17, 8, 22) - 0.5), 8.0)
+		var row := floori(y)
+		var rv := y - float(row)
+		var x := u * 3.0 + _h(row, 3, 23) + 0.30 * (_vn(u, v, 6, 24, 24) - 0.5)
+		var sod := floori(x)
+		var cu := x - float(sod)
+		k = 0.60 + 0.25 * _h(posmod(sod, 3), row, 11)
+		k += 0.30 * smoothstep(0.45, 0.05, rv) * _vn(u, v, 40, 32, 25)   # Wurzelfilz
+		k *= 0.72 + 0.28 * (_vn(u, v, 12, 48, 12) * 0.5 + _vn(u, v, 44, 44, 14) * 0.5)
+		k *= 0.45 + 0.55 * smoothstep(0.0, 0.10 + 0.16 * _vn(u, v, 11, 16, 26), minf(rv, 1.0 - rv))
+		k *= 0.70 + 0.30 * smoothstep(0.0, 0.06, minf(cu, 1.0 - cu))
 	else:
 		# Korn: feines Rauschen plus grosse Flecken
 		var grain := _vn(u, v, 32, 32, 4) * 0.5 + _vn(u, v, 12, 12, 5) * 0.35 + _vn(u, v, 4, 4, 6) * 0.15
@@ -109,7 +124,7 @@ static func shade(kind: StringName, u: float, v: float) -> float:
 static func image(kind: StringName) -> Image:
 	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGB8)
 	# leichter Farbstich: Holz warm, Stein kuehl (Faktoren knapp um 1)
-	var tint := Color(1.0, 0.97, 0.93) if kind == WOOD else (Color(1.0, 1.0, 1.0) if kind == SOIL else Color(0.97, 0.98, 1.0))
+	var tint := Color(1.0, 0.97, 0.93) if kind == WOOD else (Color(1.0, 1.0, 1.0) if kind == SOIL or kind == PEAT else Color(0.97, 0.98, 1.0))
 	var ks := PackedFloat32Array()
 	var sum := 0.0
 	for y in SIZE:

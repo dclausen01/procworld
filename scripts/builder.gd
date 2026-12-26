@@ -1501,6 +1501,21 @@ func sheltered(q: Vector3) -> bool:
 				return true
 	return false
 
+## T554: Steht hoechstens `reach` m von q (waagerecht, auf gleicher Hoehe) eine Torfsoden-Wand?
+func peatwall_near(q: Vector3, reach: float) -> bool:
+	for p in pieces:
+		if p["id"] != &"peatwall":
+			continue
+		var at: Vector3 = p["pos"]
+		if absf(at.x - q.x) > reach + 2.5 or absf(at.z - q.z) > reach + 2.5:
+			continue
+		for b in _world_boxes(Recipes.find(&"peatwall"), at, p["rot"]):
+			if q.y < b[0].y - 1.0 or q.y > b[1].y:
+				continue
+			if Vector2(maxf(maxf(b[0].x - q.x, q.x - b[1].x), 0.0), maxf(maxf(b[0].z - q.z, q.z - b[1].z), 0.0)).length() <= reach:
+				return true
+	return false
+
 func _refresh_support() -> void:
 	_refresh_flues()   # T202: Kaminschacht folgt Decke/Dach darueber
 	# Statik v1: nur die unmittelbare Auflage zaehlt (ein Modul auf einer Wand, die selbst ihre Auflage verlor, bleibt gestuetzt; tests/run_tests.gd).
