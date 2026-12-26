@@ -107,32 +107,44 @@ func setup(pot := false) -> void:
 	p.reset_fall()
 	await frames(6)
 
-## Bildzeit: vier zusaetzliche Saeulen an derselben Stelle an/aus im Wechsel (llvmpipe rauscht staerker als eine Saeule kostet), Median, durch vier.
-func cost(plume: Node3D) -> void:
+## Ein Bild fertig gerechnet (Auslesen wartet auf den Renderer), Dauer in ms.
+func frame_ms() -> float:
+	RenderingServer.force_draw(false)
+	RenderingServer.texture_2d_get(root.get_texture().get_rid())
+	var t0 := Time.get_ticks_usec()
+	RenderingServer.force_draw(false)
+	RenderingServer.texture_2d_get(root.get_texture().get_rid())
+	return (Time.get_ticks_usec() - t0) / 1000.0
+
+## Bildzeit bei stehender Welt: acht zusaetzliche Saeulen an derselben Stelle, zehn Paare an/aus (Reihenfolge wechselt), Median der Paarunterschiede
+## durch acht. Prozent je Saeule.
+func cost(plume: Node3D, where: String) -> float:
 	var more: Array[Node3D] = []
-	for k in 4:
+	for k in 8:
 		var c := SmokePlume.signal_column()
 		root.add_child(c)
 		c.global_position = plume.global_position
 		more.append(c)
-	await frames(10)
-	var t := {true: [], false: []}
-	for k in 40:
-		var on := k % 2 == 0
-		for c in more:
-			c.visible = on
-		await frames(2)
-		var t0 := Time.get_ticks_usec()
-		await frames(4)
-		t[on].append((Time.get_ticks_usec() - t0) / 4000.0)
+	await frames(3)
+	for c in more:
+		c.process_mode = Node.PROCESS_MODE_DISABLED
+	var diff: Array[float] = []
+	var base: Array[float] = []
+	for k in 10:
+		var t := {}
+		for on: bool in ([true, false] if k % 2 == 0 else [false, true]):
+			for c in more:
+				c.visible = on
+			t[on] = frame_ms()
+		base.append(t[false])
+		diff.append(t[true] - t[false])
 	for c in more:
 		c.queue_free()
-	t[true].sort()
-	t[false].sort()
-	var base: float = t[false][10]
-	var pct: float = (t[true][10] - base) / 4.0 / base * 100.0
-	print("METRIC Bildzeit: %.1f ms, je Saeule %+.2f %%" % [base, pct])
-	check("Bildzeit je Saeule hoechstens +2 %", pct <= 2.0, "%+.2f %%" % pct)
+	base.sort()
+	diff.sort()
+	var pct := (diff[4] + diff[5]) * 0.5 / 8.0 / base[5] * 100.0
+	print("METRIC Bildzeit %s: %.1f ms, je Saeule %+.2f %% (mittlere Haelfte der Paare %+.2f bis %+.2f %%)" % [where, base[5], pct, diff[2] / 8.0 / base[5] * 100.0, diff[7] / 8.0 / base[5] * 100.0])
+	return pct
 
 func far_view(hour: float) -> int:
 	w.time_of_day.hour = hour
@@ -156,7 +168,7 @@ func far_view(hour: float) -> int:
 	cam.global_position = at
 	cam.look_at(fire_at + Vector3(0, 25, 0))
 	cam.make_current()
-	await frames(20)
+	await frames(8)
 	var plume: Node3D = sig.list[0]["plume"]
 	w.process_mode = Node.PROCESS_MODE_DISABLED   # Wolken und Gras stehen still: nur die Saeule unterscheidet die Bilder
 	var on := await shot()
@@ -164,14 +176,15 @@ func far_view(hour: float) -> int:
 	var off := await shot()
 	var off2 := await shot()
 	plume.visible = true
+	if hour > 6.0:
+		var pct: float = await cost(plume, "aus 300 m")
+		check("Bildzeit je Saeule hoechstens +2 %", pct <= 2.0, "%+.2f %%" % pct)
 	w.process_mode = Node.PROCESS_MODE_INHERIT
 	var need := 0.12 if hour > 6.0 else 0.02
 	# nur der Streifen um die Saeule: Wolken und Wasser laufen zwischen den Bildern weiter (Shaderzeit)
 	var foot := root.get_final_transform() * cam.unproject_position(fire_at)
 	var top := root.get_final_transform() * cam.unproject_position(fire_at + Vector3(0, 70, 0))
 	var strip := Rect2(foot.x - 40.0, top.y, 80.0, foot.y - top.y)
-	if hour > 6.0:
-		await cost(plume)
 	var smoke := darker(on, off, need, strip)
 	var noise := darker(off2, off, need, strip)
 	var n := smoke - noise
@@ -243,7 +256,7 @@ func symbols() -> Array:   # [Pixel Minikarte, Text auf der Karte, Pixel Karte]
 	return out
 
 func _initialize() -> void:
-	ToolGuard.watch(self, 420.0)
+	ToolGuard.watch(self, 1200.0)   # unter Last bis 1,6 s je Bild; der Waechter soll nur echte Haenger fangen
 	await process_frame
 	w = load("res://scenes/world.tscn").instantiate()
 	var args := OS.get_cmdline_user_args()
