@@ -91,6 +91,7 @@ const MESSAGES := [
 	{"match": "Die letzte Mahlzeit wirkt noch", "text": "Warte, bis die Heilung durch ist (20 s)."},
 	{"match": "teilt Brot mit dir", "text": "Wer im Koop hoechstens 6 m neben jemandem steht, der Brot isst, wird mit 20 min satt."},
 	{"match": "Aufprall im flachen Wasser", "text": "Sprung aus 3 m oder mehr in Wasser, das flacher als 1,2 m ist, tut weh (1 Herz, ab 6 m 2). In tiefes Wasser nicht."},
+	{"match": "Feld geduengt", "text": "Mit 1 Torf im Gepaeck duengt E ein leeres Feld: Das Korn ist nach 1,5 statt 2 Tagen reif und gibt 1 Korn mehr. Das naechste E saet. Gilt fuer eine Aussaat."},
 	{"match": "Zu steil fuer ein Feld", "text": "Ein Feld braucht Boden mit hoechstens 20 Grad Hang."},
 	{"match": "Windmuehle: freie Lage", "text": "Baue sie dort, wo der Boden deutlich hoeher liegt als ringsum."},
 	{"match": "Wassermuehle: Fluss", "text": "Sie gehoert an fliessendes Wasser (hoechstens 4 m)."},

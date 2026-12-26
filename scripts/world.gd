@@ -3080,7 +3080,7 @@ func _for_my_seg(d: Dictionary) -> bool:
 ## T188a: Stand eines Segments vom Hub (welcome, seg_state): Module, Kreaturen, Ponys, liegende Beute. Gilt er fuer ein anderes Segment
 ## (welcome nach dem Laden eines Spielstands in einem fremden Archipel), fragt der Client nach dem eigenen (seg_enter).
 ## T508: Was die Module nur hier wissen - der Hub fuehrt diese Felder nicht und schickt sie nie (richtig) mit.
-const LOCAL_FIELDS: Array[String] = ["grow", "in", "out", "work", "heat", "heat_e", "wood_in", "ember_in", "wax", "honey", "stock", "stew"]
+const LOCAL_FIELDS: Array[String] = ["grow", "fert", "in", "out", "work", "heat", "heat_e", "wood_in", "ember_in", "wax", "honey", "stock", "stew"]
 
 static func local_state_of(p: Dictionary) -> Dictionary:
 	var st := {}

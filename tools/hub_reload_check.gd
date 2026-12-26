@@ -58,6 +58,7 @@ func contents(tag: String, smelters: int) -> void:
 	check(tag + ": Backofen 2 Schuebe", o.size() == 1 and int(o[0].get("in", 0)) == 2, "%s" % [o.map(func(p): return p.get("in"))])
 	var fl := of(&"field")
 	check(tag + ": Aussaat steht (Reife mindestens 12 h)", fl.size() == 1 and float(fl[0].get("grow", -1.0)) >= 12.0, "%s" % [fl.map(func(p): return p.get("grow"))])
+	check(tag + ": Feld bleibt geduengt (T555)", fl.size() == 1 and fl[0].get("fert", false) == true, "%s" % [fl.map(func(p): return p.get("fert"))])
 	var hv := of(hive_id())
 	check(tag + ": Bienenkorb Wachs >= 3, Honig >= 2", hv.size() == 1 and float(hv[0].get("wax", 0)) >= 3.0 and float(hv[0].get("honey", 0)) >= 2.0, "%s" % [hv.map(func(p): return [p.get("wax"), p.get("honey")])])
 
@@ -103,9 +104,10 @@ func _initialize() -> void:
 	var bed := await put(&"bed", sp + Vector2(24, 0))
 	if [bench, smelt, oven, field, hive, bed].any(func(p): return p.is_empty()):
 		return finish()
-	inv.items = {&"iron_ore": 15, &"peat": 1, &"flour": 4, &"water": 2, &"seed": 1}
+	inv.items = {&"iron_ore": 15, &"peat": 2, &"flour": 4, &"water": 2, &"seed": 1}
 	farm.use(int(smelt["uid"]))
 	farm.use(int(oven["uid"]))
+	farm.use(int(field["uid"]))   # T555: das erste E duengt (1 Torf), das zweite saet
 	farm.use(int(field["uid"]))
 	field["grow"] = 12.0
 	hive["wax"] = 3.0
@@ -152,12 +154,12 @@ func _initialize() -> void:
 		hours.append(snappedf(w.time_of_day.total_hours() - t0, 0.1))
 		if i == 0:
 			var g1 := float(of(&"field")[0]["grow"])
-			check("einmal Bett: Reife = vergangene Uhrzeit", hours[0] > 5.0 and absf(g1 - float(hours[0])) < 0.5, "+%.1f h, Uhr +%.1f h" % [g1, hours[0]])
+			check("einmal Bett: Reife = 1,3 x vergangene Uhrzeit (T555 geduengt)", hours[0] > 5.0 and absf(g1 - 1.3 * float(hours[0])) < 0.5, "+%.1f h, Uhr +%.1f h" % [g1, hours[0]])
 	var grown := float(of(&"field")[0]["grow"])
 	var gone: float = w.time_of_day.total_hours() - t0
-	var due := minf(gone, Farm.GROW_H)
+	var due := minf(1.3 * gone, Farm.GROW_H)
 	check("dreimal Bett: jeder Schlaf bringt den naechsten Morgen und bleibt", hours[1] - hours[0] > 20.0 and hours[2] - hours[1] > 20.0 and absf(float(w.time_of_day.hour) - 6.0) < 0.5, "Vorsprung %s h, Uhr %.2f" % [hours, w.time_of_day.hour])
-	check("dreimal Bett: Reife = vergangene Uhrzeit", absf(grown - due) < 0.5, "+%.1f h, Uhr +%.1f h" % [grown, gone])
+	check("dreimal Bett: Reife = 1,3 x vergangene Uhrzeit, hoechstens reif", absf(grown - due) < 0.5, "+%.1f h, Uhr +%.1f h" % [grown, gone])
 	# ---- Erzader: Antwort des Hubs bleibt aus
 	var ore: Ore = w.ore
 	var c: Dictionary = w.caves.caves[0]
