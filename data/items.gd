@@ -49,6 +49,7 @@ static func all() -> Dictionary:
 		_r(&"sage", "Salbei", "Ernte: Blumenflaechen im Herbst, im Winter ueber 120 m"), _r(&"mugwort", "Beifuss", "Ernte: Blumenflaechen im Herbst"),
 		# --- Verbrauch (Inventar, Stapel 10)
 		_v(&"water", "Wasser", "Wasserschlauch fuellen/trinken", "Quelle, See"), _v(&"stew", "Eintopf", "E essen", "Rezept: Eintopf (Feuer)"), _v(&"bread", "Brot", "E essen", "Backofen"),
+		_v(&"smoked_fish", "Räucherfisch", "Tab - Gepaeck - Essen: alle Herzen voll", "Rezept: Räucherfisch (Feuer, 1 Fisch + 1 Torf)"),
 		_v(&"coconut", "Kokosnuss", "E essen", "Ernte: Palme"), _v(&"herbs", "Kraeuterbuendel", "E essen", "Fund: Einsiedler"),
 		# --- Platzierbar (Inventar als Stueck)
 		_p(&"pot", "Topf", "Auslegen am Feuer", "Rezept: Topf formen"), _p(&"drachen", "Flugdrache", "Auslegen, E daran", "Rezept: Flugdrache"), _p(&"boat", "Boot", "Auslegen im Wasser", "Bau: Boot"),

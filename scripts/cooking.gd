@@ -27,6 +27,7 @@ const POT_REACH := 2.4         ## Angebot am Topf (E / Shift+E)
 const REACH := 2.6
 const COOK_S := 8.0
 const STEW := &"stew"
+const SMOKED := &"smoked_fish"   ## T553: Räucherfisch: braucht nur das brennende Feuer, keinen Topf
 
 var player: Node3D
 var builder: Builder
@@ -85,9 +86,16 @@ static func is_burning(pc: Dictionary, b: Builder, w: Node) -> bool:
 	return not (rain >= WaterSkin.RAIN_MIN and not b.sheltered((pc["pos"] as Vector3) + Vector3(0, 0.1, 0)))
 
 ## Zustand fuer die Rezeptzeile im Tab-Fenster: {ok, reason}. Kalter Kamin bleibt waehlbar und meldet beim Start "Feuer ist aus".
-func state() -> Dictionary:
+func state(out: StringName = &"") -> Dictionary:
 	if not active.is_empty():
+		if active["out"] == SMOKED:
+			return {"ok": false, "reason": "Es räuchert schon (%d s)" % ceili(float(active["left"]))}
 		return {"ok": false, "reason": "Es kocht schon (%d s)" % ceili(float(active["left"]))}
+	if out == SMOKED:   # T553: ohne Topf, aber das Feuer muss brennen
+		var f := fire_near(player.global_position) if player != null else -1
+		if f < 0:
+			return {"ok": false, "reason": "Räuchern braucht ein Feuer (Kamin, Lagerfeuer)"}
+		return {"ok": true, "reason": ""} if burning(builder.piece_by_uid(f)) else {"ok": false, "reason": "Feuer ist aus"}
 	if player == null or fire_near(player.global_position) < 0:
 		return {"ok": false, "reason": "Kochen braucht einen Kamin"}
 	if pot_near(fire_near(player.global_position)) < 0:
@@ -96,13 +104,13 @@ func state() -> Dictionary:
 
 ## Kochen beginnen (Zutaten des Rezepts werden hier entnommen). Zutaten prueft WaterSkin.craft_state vorher.
 func start(cost: Dictionary, out: StringName = &"") -> String:   # T321: out = Kraeuter-Eintopf, leer = der normale
-	var st := state()
+	var st := state(out)
 	if not st["ok"]:
 		return _say(st["reason"])
 	var uid := fire_near(player.global_position)
 	if not burning(builder.piece_by_uid(uid)):
 		return _say("Feuer ist aus")
-	var pot := pot_near(uid)
+	var pot := -1 if out == SMOKED else pot_near(uid)
 	for m: StringName in cost:
 		if inventory.count(m) < int(cost[m]):
 			return _say("Fehlt: %s" % GameUi.MAT_NAMES.get(m, str(m)))
@@ -110,10 +118,12 @@ func start(cost: Dictionary, out: StringName = &"") -> String:   # T321: out = K
 		inventory.items[m] = inventory.count(m) - int(cost[m])
 	active = {"fire": uid, "pot": pot, "left": COOK_S, "cost": cost.duplicate(), "out": out}
 	_show_bar()
-	return _say("%s kocht (%d s)" % [dish_name(out), int(COOK_S)])
+	return _say("%s %s (%d s)" % [dish_name(out), "räuchert" if out == SMOKED else "kocht", int(COOK_S)])
 
 ## T541: Name des Gerichts (leer = der normale Eintopf).
 static func dish_name(out: StringName) -> String:
+	if out == SMOKED:
+		return "Räucherfisch"
 	return "Eintopf" if out == &"" else WaterSkin.herb_stew_name(out)
 
 ## Abbruch: Zutaten zurueck, Meldung mit Grund.
@@ -121,10 +131,13 @@ func abort(reason: String) -> String:
 	if active.is_empty():
 		return ""
 	var cost: Dictionary = active["cost"]
+	var smoking: bool = active["out"] == SMOKED
 	for m: StringName in cost:
 		inventory.items[m] = inventory.count(m) + int(cost[m])
 	active = {}
 	_hide_bar()
+	if smoking:
+		return _say("Räuchern abgebrochen: %s - Fisch und Torf zurück" % reason)
 	return _say("Kochen abgebrochen: %s - Zutaten zurueck" % reason)
 
 func _process(delta: float) -> void:
@@ -176,7 +189,7 @@ func advance(dt: float) -> void:
 		abort("Feuer ist aus")
 		return
 	var pot := builder.piece_by_uid(int(active["pot"]))
-	if pot.is_empty():
+	if pot.is_empty() and active["out"] != SMOKED:
 		abort("der Topf ist weg")
 		return
 	var q: Vector3 = pc["pos"]
@@ -191,7 +204,7 @@ func advance(dt: float) -> void:
 	_update_bar(q)
 
 signal cooked   ## T382: ein Eintopf ist fertig
-signal meal_done(out: StringName)   ## T322: &"" = Eintopf, sonst der Kraeuter-Eintopf
+signal meal_done(out: StringName)   ## T322: &"" = Eintopf, sonst der Kraeuter-Eintopf oder der Räucherfisch
 
 func _finish() -> void:
 	var out: StringName = active.get("out", &"")

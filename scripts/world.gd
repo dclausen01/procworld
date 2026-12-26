@@ -1462,7 +1462,7 @@ func _setup_summit() -> void:
 	cooking.vitals = vitals
 	cooking.weather = weather
 	cooking.water_skin = water_skin
-	cooking.meal_done.connect(func(out: StringName): quest_event({"on": &"craft", "recipe": &"herb_stew" if out != &"" else &"stew"}))   # T322
+	cooking.meal_done.connect(func(out: StringName): quest_event({"on": &"craft", "recipe": out if out == Cooking.SMOKED else (&"herb_stew" if out != &"" else &"stew")}))   # T322; T553: Räucherfisch ist kein Eintopf
 	water_skin.cooking = cooking
 	ui.cooking = cooking   # T373
 	add_child(cooking)
@@ -2057,6 +2057,9 @@ func save_dict() -> Dictionary:
 	if trade != null and is_instance_valid(trade) and not trade.escrow.is_empty():   # T507: das Pfand gehoert uns, bis der Hub den Tausch meldet
 		var it := str(trade.escrow["item"])
 		d["inventory"][it] = int(d["inventory"].get(it, 0)) + int(trade.escrow["n"])
+	if cooking != null and not cooking.active.is_empty():   # T553: was auf dem Feuer liegt, ist beim Laden wieder im Gepaeck (Abbruch)
+		for m: StringName in cooking.active["cost"]:
+			d["inventory"][str(m)] = int(d["inventory"].get(str(m), 0)) + int(cooking.active["cost"][m])
 	if vitals != null:
 		d["heal"] = vitals.to_dict()   # T191: laufender Eintopf (Wasser, Leder, Lehm, Roestflachs, Eintopf stehen im Inventar)
 	d["gegner_alt"] = gegner_alt   # T358
