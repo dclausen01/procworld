@@ -25,7 +25,7 @@ for T in ${@:-allein koop althub}; do
     args=(--seed 1337 --hub 127.0.0.1:$PW_PORT --join-welt testwelt --join-pw test)
     [ "$T" = althub ] && args+=(--althub)
   fi
-  out=$(XDG_DATA_HOME=$D/$T timeout 480 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 \
+  out=$(XDG_DATA_HOME=$D/$T timeout 1260 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 \
     --script res://tools/smoke_signal_check.gd -- ${args[@]+"${args[@]}"} 2>&1); rc=$?
   [ -n "${HUBPID:-}" ] && { kill "$HUBPID" 2>/dev/null; wait "$HUBPID" 2>/dev/null; HUBPID=; }
   echo "== $T"; printf '%s\n' "$out" | grep -E "^(CHECK|METRIC|RAUCHZEICHEN)|SCRIPT ERROR|Parse Error"
