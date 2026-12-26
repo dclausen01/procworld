@@ -67,9 +67,8 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 34 | T535 | **Grafik G9: leichtes Bodenrelief im Nahbereich** | Grafik G9, nach T532 |
 | 35 | T536 | **Grafik G10: Preset 'Sparsam' aufwerten (Kantenglaettung, Schattenflecken)** | Grafik G10 |
 | 36 | T558 | **Bildzeit Moorwald: +16 % llvmpipe** - erst auf dem Mac messen, dann LOD/Schatten aus Fernbaeume (Dichte >= 1,5x bleibt) | Folge T547, klein |
-| 37 | T554 | **Torfsoden-Wand (Bauen, 3 Torf) mit Daemmung: mit Dach halb so schnelle Kaelte** | Torf-Idee 3, Dennis 23.12. |
-| 38 | T555 | **Torf-Erde: Feld mit 1 Torf duengen (30 % schneller, +1 Korn)** | Torf-Idee 4, Dennis 23.12. |
-| 39 | T556 | **Hoehlen leichter finden: mind. 1 je Insel (60 m/35 Grad wie Heimat), markanter Eingang, Karte/Minikarte + Ankuendigung, Bewohnertipp** | Rueckmeldung Dennis 23.12., mittel |
+| 37 | T555 | **Torf-Erde: Feld mit 1 Torf duengen (30 % schneller, +1 Korn)** | Torf-Idee 4, Dennis 23.12. |
+| 38 | T556 | **Hoehlen leichter finden: mind. 1 je Insel (60 m/35 Grad wie Heimat), markanter Eingang, Karte/Minikarte + Ankuendigung, Bewohnertipp** | Rueckmeldung Dennis 23.12., mittel |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
@@ -122,3 +121,4 @@ T551 1 Torf = 10 Holz, 1 Glutstein = 20 (heat_e getrennt im Spielstand; Abbau nu
 T552 Rauchzeichen (1 Torf aufs Feuer, 120 s dunkle Saeule, Karte/Minikarte, Koop smoke; Hub b1d163a ausgerollt) (26.12.)
 T553 Raeucherfisch (1 Fisch + 1 Torf am Feuer, 8 s, alle Herzen sofort, 10 min satt, handelbar; Hub e1398e1 ausgerollt) (26.12.)
 T510 Drache: Flugdrache ueberlebt Speichern im Flug, besiegter Feuerdrache bleibt tot, Auslegen zieht 1 ab (Flugdrache/Schlitten) (26.12.)
+T554 Torfsoden-Wand (Modul peatwall 4x3 m, 3 Torf; unter Dach + <=3 m: Frost-Uhr halb so schnell, 80 statt 40 s; Hub modules.json 68) (26.12.)
