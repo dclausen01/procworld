@@ -127,6 +127,7 @@ func _process(delta: float) -> void:
 const MARK_MAX := 5
 var marks: MapMarks
 var mate_marks := {}
+var signals: SmokeSignal   ## T552: Rauchzeichen, zusaetzlich zu MARK_MAX
 var segments_cur := Callable()   ## () -> [Segment, Abstand]
 var mark_dots: Array[Dictionary] = []   ## im letzten Bild: {px, dist} (Pruefstand)
 
@@ -149,6 +150,12 @@ func _draw_marks() -> void:
 		q = q.clamp(Vector2(7, 7), Vector2(SIZE - 7, SIZE - 7))
 		MapMarks.draw_symbol(_dot, q, int(all[k][1]["sym"]), all[k][2], 0.7)
 		mark_dots.append({"px": q, "dist": all[k][0]})
+	if signals != null:
+		for m: Dictionary in signals.marks():
+			var at := MapMarks.local(m, cur, step)
+			var q := (Vector2(SIZE, SIZE) * 0.5 + (at - _center) * (SIZE / extent())).clamp(Vector2(8, 8), Vector2(SIZE - 8, SIZE - 8))
+			MapMarks.draw_symbol(_dot, q, MapMarks.SMOKE, SmokeSignal.COL, 0.8)
+			mark_dots.append({"px": q, "dist": me.distance_to(at)})
 
 func _draw_dot() -> void:
 	mate_dots.clear()

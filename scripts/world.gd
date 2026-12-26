@@ -18,6 +18,7 @@ var lakes_node: Node3D
 var island_quests := IslandQuests.new()   ## T322
 var landmarks: Landmarks   ## T323
 var camp: NightCamp   ## T368
+var signals: SmokeSignal   ## T552
 var sleep_ahead := 0.0   ## T368: Spielstunden, die dieser Spieler der Hub-Uhr voraus ist
 var _server_hours := -1.0
 var map_marks := MapMarks.new()   ## T367
@@ -1535,6 +1536,7 @@ func _setup_summit() -> void:
 	interact.add_provider(func(): return ore.offers() if ore != null else [])   # T418 Teil B
 	interact.add_provider(func(): return landmarks.offers() if landmarks != null else [])   # T323
 	interact.add_provider(func(): return camp.offers() if camp != null else [])   # T368
+	interact.add_provider(func(): return signals.offers() if signals != null else [])   # T552
 	interact.add_provider(func(): return sleds.offers() if sleds != null else [])   # T456
 	interact.add_provider(func(): return livestock.offers() if livestock != null else [])   # T419
 	interact.add_info(_tool_hint)   # T444
@@ -1693,6 +1695,16 @@ func _build_hud() -> void:
 	camp.world = self
 	add_child(camp)
 	camp.notice.connect(_toast)
+	signals = SmokeSignal.new()   # T552
+	signals.world = self
+	add_child(signals)
+	signals.notice.connect(_toast)
+	signals.lit.connect(func(e: Dictionary):
+		if hub != null and hub.online:
+			var sp: Vector3 = e["pos"]
+			hub.send({"t": "smoke", "seg": [e["seg"].x, e["seg"].y], "x": sp.x, "y": sp.y, "z": sp.z, "s": e["left"]}))
+	map_view.signals = signals
+	minimap.signals = signals
 	boats.beacons = landmarks.beacons
 	if hub != null:
 		landmarks.hub_lights = _hub_welcome.get("lights", [])
@@ -3211,6 +3223,9 @@ func _on_hub_message_inner(d: Dictionary) -> void:
 			_on_hub_online(true)
 		"marks":   # T367: geteilte Markierungen eines Mitspielers
 			map_view.mate_marks[int(d.get("id", 0))] = MapMarks.unpack(d.get("list", []))
+		"smoke":   # T552: Rauchzeichen eines Mitspielers
+			if signals != null:
+				signals.on_hub(d)
 		"chat":
 			chat.add_line(str(d["name"]), str(d["text"]))
 		"mail", "mail_sent", "mail_no", "mailboxes":   # T485/T500: Briefmoewe
@@ -3365,7 +3380,10 @@ func _on_hub_message_inner(d: Dictionary) -> void:
 				"set":
 					builder.apply_net_set(int(d["uid"]), d["set"])
 		"error":
-			ui.flash(str(d.get("reason", "Fehler")))
+			if str(d.get("reason", "")) == "Unbekannter Typ":
+				print("Hub kennt eine Nachricht dieses Spiels nicht (aelterer Hub)")   # T552: keine Meldung im Bild, das Spiel laeuft weiter
+			else:
+				ui.flash(str(d.get("reason", "Fehler")))
 
 ## T213: Modul-Nachricht fuer ein Segment, dessen Module nicht geladen sind. Die Module dieses Segments bleiben unberuehrt (der Hub fuehrt sie,
 ## beim Betreten kommt sein Stand); fuer eine EIGENE Operation zaehlen Antwort (Journal, Reservierung) und Bestand wie im eigenen Segment.

@@ -83,6 +83,7 @@ var marks: MapMarks:
 		marks = v
 		if marks != null:
 			marks.changed.connect(_rebuild_list)
+var signals: SmokeSignal      ## T552
 var mate_marks := {}          ## Spieler-id -> Array (MapMarks.unpack)
 var mark_shown: Array[Dictionary] = []   ## im letzten Bild: {own, i, px, edge, dist, text} (Pruefstand)
 var _list: PanelContainer
@@ -291,6 +292,9 @@ func _draw_marks() -> void:
 	for e in feed.list:
 		for m: Dictionary in mate_marks.get(e["id"], []):
 			_draw_mark(m, e["color"], false, -1)
+	if signals != null:
+		for m: Dictionary in signals.marks():
+			_draw_mark(m, SmokeSignal.COL, false, -1)
 
 func _draw_mark(m: Dictionary, col: Color, own: bool, i: int) -> void:
 	var real := _mark_pos(m)

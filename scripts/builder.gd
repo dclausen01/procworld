@@ -1361,6 +1361,7 @@ func _refresh_storage() -> void:
 # ---------------------------------------------------------------- T353: Lagerfeuer brennt aus
 
 signal burnt_out(uid: int, pos: Vector3)
+var smoky := {}   ## T552: uid der Feuer mit Rauchzeichen (SmokeSignal setzt es)
 var _burn_any := false   ## gibt es ein Modul mit Restbrennzeit ("burn")? Sonst kostet advance_burn nichts
 var ashes: Array[Vector3] = []   ## Aschehaufen dieser Sitzung (nur Anblick, kein Modul, nicht im Spielstand)
 
