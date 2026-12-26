@@ -236,11 +236,12 @@ func _initialize() -> void:
 	check("Absteigen: das Pony bleibt an der Stelle stehen (+-0,2 m), folgt nicht von selbst", after.distance_to(pony_before) <= 0.2, "%.4f m" % after.distance_to(pony_before))
 	for i in 120:
 		po.advance(1.0 / 60.0, Vector3(p.position.x, p.position.y, p.position.z), 0.0)
-	check("auch nach 2 s bleibt es dort (kein Hinterherlaufen); Zutraulichkeit und Futterzaehler unveraendert", pony["pos"].distance_to(pony_before) <= 0.2 + 1.7 and absf(float(pony["trust"]) - trust_before) <= 0.01 and pony["feeds"] == feeds_before, "trust %.3f, Futter %d" % [pony["trust"], pony["feeds"]])
+	check("auch nach 2 s bleibt es dort (kein Hinterherlaufen); Futterzaehler unveraendert, Zutraulichkeit waechst wie bei jedem Pony in ruhiger Naehe (T509: vorher erstarrt; 2 s = +0,04)", pony["pos"].distance_to(pony_before) <= 0.2 + 1.7 and absf(float(pony["trust"]) - minf(trust_before + 2.0 * Ponies.TRUST_RATE_NEAR, 1.0)) <= 0.01 and pony["feeds"] == feeds_before, "trust %.3f, Futter %d" % [pony["trust"], pony["feeds"]])
 	check("Reiter steht daneben (1,6 m), Werkzeuge/Bauen wieder frei", absf(Vector2(p.position.x - after.x, p.position.z - after.z).length() - 1.6) < 0.2 and not w.gathering.blocked and not w.hand.blocked, "")
 	# --- Spielstand ---
 	var d_save := Savegame.capture(w.config, p, w.time_of_day, w.inventory, w.builder, w.gathering, w.pois, w.quest, w.weather, w.hand, w.explore_map, w.boats, po)
 	var snap_pos: Vector3 = pony["pos"]
+	trust_before = pony["trust"]
 	pony["pos"] = Vector3(0, 0, 0)
 	pony["trust"] = 0.0
 	pony["feeds"] = 0

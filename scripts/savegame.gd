@@ -113,23 +113,23 @@ static func capture(config: WorldConfig, player: PlayerController, tod: TimeOfDa
 ## Format: Die Felder oben (builder, poi, map, gathering, boats, ponies) sind IMMER das Heimatsegment 0_0 - so lesen Hub (teilt nur die Heimat) und aeltere
 ## Leser den Stand unveraendert. "segment" = [i, j], wo der Spieler steht (seine Position ist lokal in diesem Segment); Inventar, Herzen, Werkzeuge,
 ## Fundstueck-Besitz ("funde"), Quest und Zeit sind global. "segments" = {"i_j": {seed, module: {pieces}, funde: [genommene Fundstellen], poi: {discovered,
-## gliders}, map, gathering: {regrow_keys}, boats}} fuer jedes andere Segment; "0_0" traegt nur {seed, heimat}.
+## gliders}, map, gathering: {regrow_keys}, boats, ponies (T509)}} fuer jedes andere Segment; "0_0" traegt nur {seed, heimat}.
 
 ## Ablage eines Segments (Segments.store, Form von World.segment_stash) als Spielstand-Eintrag.
 static func entry_from_stash(st: Dictionary, seed_v: int, taken_sites: Array) -> Dictionary:
 	return {"seed": seed_v, "module": {"pieces": st.get("pieces", [])}, "funde": taken_sites,
 		"poi": {"discovered": st.get("discovered", []), "gliders": st.get("gliders", [])}, "map": str(st.get("map", "")),
-		"gathering": {"regrow_keys": st.get("regrow", [])}, "boats": st.get("boats", [])}
+		"gathering": {"regrow_keys": st.get("regrow", [])}, "boats": st.get("boats", []), "ponies": st.get("ponies", {})}
 
 static func stash_from_entry(e: Dictionary) -> Dictionary:
 	var poi: Dictionary = e.get("poi", {})
 	return {"pieces": (e.get("module", {}) as Dictionary).get("pieces", []), "regrow": (e.get("gathering", {}) as Dictionary).get("regrow_keys", []),
-		"map": str(e.get("map", "")), "boats": e.get("boats", []), "discovered": poi.get("discovered", []), "gliders": poi.get("gliders", [])}
+		"map": str(e.get("map", "")), "boats": e.get("boats", []), "discovered": poi.get("discovered", []), "gliders": poi.get("gliders", []), "ponies": e.get("ponies", {})}
 
 static func stash_from_top(d: Dictionary) -> Dictionary:
 	var poi: Dictionary = d.get("poi", {})
 	return {"pieces": (d.get("builder", {}) as Dictionary).get("pieces", []), "regrow": (d.get("gathering", {}) as Dictionary).get("regrow_keys", []),
-		"map": str(d.get("map", "")), "boats": d.get("boats", []), "discovered": poi.get("discovered", []), "gliders": poi.get("gliders", [])}
+		"map": str(d.get("map", "")), "boats": d.get("boats", []), "discovered": poi.get("discovered", []), "gliders": poi.get("gliders", []), "ponies": d.get("ponies", {})}
 
 ## Speichern: `d` = capture() des laufenden Segments. Steht der Spieler nicht daheim, wandert der laufende Stand nach segments[cur] und die Felder oben
 ## bekommen die abgelegte Heimat. Alle abgelegten Segmente und die genommenen Fundstellen (Pois.taken, "i_j:id") kommen dazu.
@@ -152,7 +152,7 @@ static func add_segments(d: Dictionary, seg: Segments, taken: Dictionary) -> Dic
 		d["boats"] = home.get("boats", [])
 		d["poi"] = {"discovered": home.get("discovered", []), "gliders": home.get("gliders", [])}
 		d["gathering"] = {"nodes": 0, "regrow": [], "regrow_keys": home.get("regrow", [])}
-		d["ponies"] = {}   # Zutraulichkeit der Heimat-Ponys liegt nicht in der Ablage (Etappe 3: Ponys je Segment nicht gespeichert)
+		d["ponies"] = home.get("ponies", {})   # T509
 	for k in seg.store:
 		if k != "0_0" and k != key:
 			var ij := Segments._ij_of(k)
@@ -187,7 +187,7 @@ static func live_view(d: Dictionary, seg: Segments, taken: Dictionary) -> Dictio
 	out["boats"] = e.get("boats", [])
 	out["poi"] = e.get("poi", {"discovered": []})
 	out["gathering"] = {"nodes": 0, "regrow": [], "regrow_keys": (e.get("gathering", {}) as Dictionary).get("regrow_keys", [])}
-	out["ponies"] = {}
+	out["ponies"] = e.get("ponies", {})   # T509
 	return out
 
 ## Weltform fuers Speichern und fuer den Hub (T110).

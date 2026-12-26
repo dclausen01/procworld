@@ -352,6 +352,7 @@ func dismount_pony() -> void:
 		return
 	var i := riding_pony
 	riding_pony = -1
+	ponies.settle(i)   # T509: wieder ein freies Pony, der Abstellort ist seine Heimat
 	var pp: Vector3 = ponies.list[i]["pos"]
 	var left := Vector2(-cos(ride_heading), sin(ride_heading))   # links von der Laufrichtung (x, z)
 	var spot := _dismount_spot(pp, left)

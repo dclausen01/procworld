@@ -122,6 +122,7 @@ func habitat(x: float, z: float, spawn: Vector2) -> bool:
 	return not _tree_close(x, z, 14.0)
 
 ## Verteilt die Herden neu (deterministisch aus Seed und Gelaende). `radius` > 0 (grosse Welten): nur im Umkreis um `center`. Gibt die Zahl der Ponys.
+## T509: `center` muss fuer dieselbe Welt immer derselbe Punkt sein (Startpunkt) - der Spielstand verlaesst sich auf dieselben Herden.
 func generate(seed_v: int, spawn: Vector2, center := Vector2.ZERO, radius := 0.0) -> int:
 	list.clear()
 	herds.clear()
@@ -171,7 +172,7 @@ func generate(seed_v: int, spawn: Vector2, center := Vector2.ZERO, radius := 0.0
 				pz = z
 			var pr := RandomNumberGenerator.new()
 			pr.seed = hash([seed_v, 130, herds.size(), k])
-			list.append({"home": home, "pos": Vector3(px, terrain.plan_height_at(px, pz), pz), "yaw": pr.randf() * TAU, "state": &"graze", "trust": TRUST_START if test_start_trust < 0.0 else test_start_trust, "feeds": 0,
+			list.append({"home": home, "herd": Vector2(home.x, home.z), "nr": k, "pos": Vector3(px, terrain.plan_height_at(px, pz), pz), "yaw": pr.randf() * TAU, "state": &"graze", "trust": TRUST_START if test_start_trust < 0.0 else test_start_trust, "feeds": 0,
 				"tame": test_start_trust >= TAME_AT, "rideable": false, "fd_t": 0.0, "shy": 0.0,
 				"rider": 0, "t": 1.0 + pr.randf() * 4.0, "cd": 0.0, "rng": pr, "color": _coat(pr), "head": 1.0, "tx": INF, "tz": INF})
 		herds.append({"home": home, "first": first, "count": n})
@@ -195,8 +196,10 @@ func _try_step(p: Dictionary, to: Vector2) -> Vector2:
 	if vegetation != null:
 		q = vegetation.push_out(q, BODY_R)
 	var off := q - Vector2(home.x, home.z)
-	if off.length() > HOME_R:
-		q = Vector2(home.x, home.z) + off.normalized() * HOME_R
+	# T509: wer weiter draussen steht (abgestellt), wird nur gebremst, nicht in einem Schritt an den Heimatkreis gesetzt
+	var reach := maxf(HOME_R, Vector2(from.x - home.x, from.z - home.z).length())
+	if off.length() > reach:
+		q = Vector2(home.x, home.z) + off.normalized() * reach
 	var h := terrain.height_at(q.x, q.y)
 	var d := Vector2(q.x - from.x, q.y - from.z).length()
 	if terrain.above_water_at(q.x, q.y) < 0.8 or absf(h - from.y) > maxf(d, 0.05) * STEP_SLOPE + 0.05 or (terrain.in_big_lake(q.x, q.y) and not terrain.in_big_lake(from.x, from.z)):
@@ -485,32 +488,107 @@ func on_hub_feed(i: int, feeds: int, trust: float, rideable := false) -> void:
 		if rideable or feeds >= FEED_MAX:
 			list[i]["rideable"] = true
 
+## T509: Pony i steht frei an seiner Stelle: hier ist ab jetzt seine Heimat (Abstellort nach dem Absteigen).
+func settle(i: int) -> void:
+	var p := list[i]
+	p["home"] = p["pos"]
+	if p["state"] == &"ridden":
+		p["state"] = &"calm"
+	p["rider"] = 0
+	p["tx"] = p["pos"].x
+	p["tz"] = p["pos"].z
+
+## T509: Meldung an den Hub beim Absteigen: Abstellort und Begehbarkeit ringsum (der Hub kennt kein Gelaende).
+func dismount_msg(i: int) -> Dictionary:
+	var pos: Vector3 = list[i]["pos"]
+	return {"t": "pdismount", "x": snappedf(pos.x, 0.01), "z": snappedf(pos.z, 0.01), "grid": _walk_grid(pos)}
+
 # ---------------------------------------------------------------- Spielstand
+
+const MAX_PONIES := 64      ## Grenze des Hubs
+const STRAY_R := 6.0        ## so weit ausserhalb des Heimatkreises gilt ein Pony als abgestellt (Anstupsen schiebt bis 5 m)
+
+## Pony ohne eigene Herde (abgestellt, dessen Herde es hier nicht gibt; oder nur dem Hub bekannt).
+func _stray(x: float, z: float) -> Dictionary:
+	var pr := RandomNumberGenerator.new()
+	pr.seed = hash([roundi(x), roundi(z), 509])
+	var at := Vector3(x, terrain.height_at(x, z), z)
+	return {"home": at, "herd": Vector2(x, z), "nr": -1, "pos": at, "yaw": pr.randf() * TAU, "state": &"graze", "trust": TRUST_START, "feeds": 0,
+		"tame": false, "rideable": false, "fd_t": 0.0, "shy": 0.0, "rider": 0, "t": 1.0 + pr.randf() * 4.0, "cd": 0.0, "rng": pr, "color": _coat(pr), "head": 1.0, "tx": INF, "tz": INF}
+
+func _home_if_far(p: Dictionary) -> void:
+	if Vector2(p["pos"].x - p["home"].x, p["pos"].z - p["home"].z).length() > HOME_R + STRAY_R:
+		p["home"] = p["pos"]
 
 func to_dict() -> Dictionary:
 	var out := []
 	for p in list:
-		out.append({"x": snappedf(p["pos"].x, 0.01), "z": snappedf(p["pos"].z, 0.01), "trust": snappedf(float(p["trust"]), 0.0001), "feeds": int(p["feeds"]),
+		out.append({"herd": [snappedf(p["herd"].x, 0.01), snappedf(p["herd"].y, 0.01)], "nr": int(p["nr"]), "hx": snappedf(p["home"].x, 0.01), "hz": snappedf(p["home"].z, 0.01),
+			"x": snappedf(p["pos"].x, 0.01), "z": snappedf(p["pos"].z, 0.01), "trust": snappedf(float(p["trust"]), 0.0001), "feeds": int(p["feeds"]),
 			"tame": bool(p.get("tame", false)), "rideable": bool(p.get("rideable", false)), "fd_t": snappedf(float(p.get("fd_t", 0.0)), 0.1)})
 	return {"list": out}
 
-## Nach generate(): gespeicherte Zutraulichkeit, Futter und Stellen auf die (deterministisch erzeugten) Ponys legen; passt die Zahl nicht, wird nichts uebernommen.
+## Nach generate(): gespeicherte Zutraulichkeit, Futter und Stellen auf die erzeugten Ponys legen. T509: Zuordnung ueber Herde und Nummer, nicht ueber
+## die Stelle in der Liste. Staende davor kennen die Herde nicht: dort zaehlt der Platz in der Liste, wenn er passt, sonst die Naehe zur Herde.
+## Ein Pony mit Futter oder Zahmheit, dessen Herde es hier nicht gibt (10-km-Welt vor T509), bleibt an seiner Stelle erhalten.
 func restore(d: Dictionary) -> void:
 	var saved: Array = d.get("list", [])
-	if saved.size() != list.size():
-		return
-	for i in list.size():
+	var used := {}
+	var left: Array[Dictionary] = []
+	for i in saved.size():
 		var s: Dictionary = saved[i]
-		list[i]["trust"] = clampf(float(s.get("trust", TRUST_START)), 0.0, 1.0)
-		list[i]["feeds"] = mini(int(s.get("feeds", 0)), FEED_MAX)
-		# T169: aeltere Spielstaende ohne Felder: zahm, wer schon 0,60 hatte; reitbar, wer schon 5 Gaben hatte
-		list[i]["tame"] = bool(s.get("tame", float(list[i]["trust"]) >= TAME_AT))
-		list[i]["rideable"] = bool(s.get("rideable", int(s.get("feeds", 0)) >= FEED_MAX))
-		list[i]["fd_t"] = float(s.get("fd_t", 0.0))
-		var x := float(s.get("x", list[i]["pos"].x))
-		var z := float(s.get("z", list[i]["pos"].z))
-		list[i]["pos"] = Vector3(x, terrain.height_at(x, z), z)
+		var k := _match_saved(s, i, saved.size(), used)
+		if k >= 0:
+			used[k] = true
+			_apply_saved(list[k], s)
+		else:
+			left.append(s)
+	var grown := false
+	for s in left:
+		var cared := bool(s.get("tame", float(s.get("trust", 0.0)) >= TAME_AT)) or bool(s.get("rideable", false)) or int(s.get("feeds", 0)) > 0
+		if not cared or not s.has("x") or not s.has("z") or list.size() >= MAX_PONIES:
+			continue
+		var p := _stray(float(s["x"]), float(s["z"]))
+		_apply_saved(p, s)
+		if s.has("herd"):
+			p["herd"] = Vector2(float(s["herd"][0]), float(s["herd"][1]))
+			p["nr"] = int(s.get("nr", -1))
+		list.append(p)
+		grown = true
+	if grown:
+		_rebuild()
 	_sync()
+
+func _match_saved(s: Dictionary, i: int, count: int, used: Dictionary) -> int:
+	if s.has("herd"):
+		var h := Vector2(float(s["herd"][0]), float(s["herd"][1]))
+		for k in list.size():
+			if not used.has(k) and int(list[k]["nr"]) == int(s.get("nr", -1)) and (list[k]["herd"] as Vector2).distance_to(h) < 0.5:
+				return k
+		return -1
+	var at := Vector2(float(s.get("x", INF)), float(s.get("z", INF)))
+	if count == list.size() and not terrain.lazy and not used.has(i):
+		return i   # kleine Welten: die Herden waren immer dieselben, auch ein weit abgestelltes Pony gehoert an seinen Platz
+	for k in list.size():
+		if not used.has(k) and (list[k]["herd"] as Vector2).distance_to(at) <= HOME_R + STRAY_R:
+			return k
+	return -1
+
+func _apply_saved(p: Dictionary, s: Dictionary) -> void:
+	p["trust"] = clampf(float(s.get("trust", TRUST_START)), 0.0, 1.0)
+	p["feeds"] = mini(int(s.get("feeds", 0)), FEED_MAX)
+	# T169: aeltere Spielstaende ohne Felder: zahm, wer schon 0,60 hatte; reitbar, wer schon 5 Gaben hatte
+	p["tame"] = bool(s.get("tame", float(p["trust"]) >= TAME_AT))
+	p["rideable"] = bool(s.get("rideable", int(s.get("feeds", 0)) >= FEED_MAX))
+	p["fd_t"] = float(s.get("fd_t", 0.0))
+	var x := float(s.get("x", p["pos"].x))
+	var z := float(s.get("z", p["pos"].z))
+	p["pos"] = Vector3(x, terrain.height_at(x, z), z)
+	if s.has("hx") and s.has("hz"):
+		var hx := float(s["hx"])
+		var hz := float(s["hz"])
+		p["home"] = Vector3(hx, terrain.height_at(hx, hz), hz)
+	_home_if_far(p)
 
 # ---------------------------------------------------------------- Mehrspieler (T134-Protokoll)
 
@@ -547,7 +625,17 @@ func _walk_grid(home: Vector3) -> String:
 	return s
 
 ## Stand vom Hub: [i, x, z, yaw, state, trust, feeds, rider]. `full`: sofort an die Stelle.
+## T509: Ein voller Stand bestimmt auch, WELCHE Ponys es gibt (Nummern des Hubs): ueberzaehlige gehen, fehlende kommen dazu.
 func apply_hub(entries: Array, full: bool = false) -> void:
+	if full and not entries.is_empty() and entries.size() != list.size():
+		if player != null and int(player.get("riding_pony")) >= entries.size():
+			player.call("dismount_pony")
+		while list.size() > entries.size():
+			list.pop_back()
+		while list.size() < entries.size():
+			var e: Array = entries[list.size()]
+			list.append(_stray(float(e[1]), float(e[2])))
+		_rebuild()
 	for e in entries:
 		var i := int(e[0])
 		if i < 0 or i >= list.size():
@@ -575,6 +663,7 @@ func apply_hub(entries: Array, full: bool = false) -> void:
 			p["rideable"] = bool(e[9])
 		if full:
 			p["pos"] = Vector3(float(e[1]), terrain.height_at(float(e[1]), float(e[2])), float(e[2]))
+			_home_if_far(p)   # T509: sonst zoege die lokale Simulation es nach einem Abriss zur alten Heimat
 	_sync()
 
 ## T167: Sitze ich selbst auf Pony i? Dann bestimmt nur mein Schritt (PlayerController._step_pony) Stellung und Blick.

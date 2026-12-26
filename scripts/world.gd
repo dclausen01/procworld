@@ -677,7 +677,7 @@ func _make_ponies() -> void:
 	ponies.player = player
 	var spawn_xz := terrain.find_spawn()
 	if terrain.lazy:
-		ponies.generate(seg_seed, spawn_xz, Vector2(player.position.x, player.position.z), 1500.0)
+		ponies.generate(seg_seed, spawn_xz, spawn_xz, 1500.0)   # T509: fester Punkt - um den Spieler herum standen nach jedem Laden andere Herden
 	else:
 		ponies.generate(seg_seed, spawn_xz)
 
@@ -741,7 +741,7 @@ func segment_stash() -> Dictionary:
 		else:
 			bl.append(b)
 	return {"pieces": cap["builder"]["pieces"], "regrow": gathering.regrow_state(), "map": cap["map"], "boats": bl,
-		"discovered": cap["poi"]["discovered"], "gliders": cap["poi"].get("gliders", [])}
+		"discovered": cap["poi"]["discovered"], "gliders": cap["poi"].get("gliders", []), "ponies": ponies.to_dict() if ponies != null else {}}   # T509
 
 ## T557: Nach einem Wechsel zeichnete ein einziges Bild alles Neue der Insel zum ersten Mal (Puffer, Shader: gut 1 s auf llvmpipe). Das Gelaende mit den Seen
 ## haengt schon vorher als echte Kueste in der Welt und bleibt sichtbar; die uebrigen Gruppen kommen einzeln, je Bild eine (bei 60 Bildern/s in 0,2 s).
@@ -1064,6 +1064,7 @@ func segment_restore(st: Dictionary) -> void:
 	for g in st.get("gliders", []):
 		pois.add_glider_entry(g)
 	glider.respawn_drops()
+	ponies.restore(st.get("ponies", {}))   # T509
 	_wake_guards_now()
 	_apply_terrain_clip()
 	_lap("einsetzen")
@@ -1241,7 +1242,7 @@ func _ride_request(i: int) -> void:
 
 func _dismount_request() -> void:
 	if ponies.hub_mode:
-		hub.send({"t": "pdismount"})
+		hub.send(ponies.dismount_msg(player.riding_pony))   # T509: mit Abstellort
 	else:
 		_end_ride()
 
@@ -1264,6 +1265,18 @@ func _end_ride() -> void:
 	player.dismount_pony()
 	_set_ride_blocks(false)
 	_toast(player.dismount_note if player.dismount_note != "" else "Abgestiegen - das Pony bleibt hier")
+
+## T509: Das Pony gehoert laut Hub nicht (mehr) mir: absteigen, wo ich stehe; seine Stellung bestimmt der Hub.
+func _lose_ride() -> void:
+	var i := player.riding_pony
+	var p := ponies.list[i]
+	var keep := [p["tx"], p["tz"], p["rider"], p["state"]]
+	_end_ride()
+	p["tx"] = keep[0]
+	p["tz"] = keep[1]
+	p["rider"] = keep[2]
+	p["state"] = keep[3]
+	_toast("Abgestiegen - das Pony ist beim Verbindungsabriss zurueckgeblieben")
 
 ## T156: Fund-Hinweise. Nur lokale Ereignisse des eigenen Spielers loesen sie aus (im Koop sieht man fremde Funde nicht).
 func _setup_finds() -> void:
@@ -1932,7 +1945,7 @@ func end_travel() -> void:
 		sleds.dismount()
 	if player.riding_pony >= 0:
 		if ponies.hub_mode:
-			hub.send({"t": "pdismount"})
+			hub.send(ponies.dismount_msg(player.riding_pony))
 		_end_ride()
 	if player.gliding:
 		glider.abandon()
@@ -2975,6 +2988,13 @@ func _apply_hub_ponies(d: Dictionary) -> void:
 	else:
 		ponies.hub_mode = true
 		ponies.apply_hub(c, true)
+		if player.riding_pony >= 0 and int(ponies.list[player.riding_pony]["rider"]) != hub.my_id:
+			# T509: Der Hub hat das Pony beim Abriss freigegeben. Ist es noch frei, wieder in den Sattel (Antwort pride), sonst absteigen.
+			if int(ponies.list[player.riding_pony]["rider"]) == 0:
+				hub.send({"t": "pmount", "i": player.riding_pony, "resume": true})
+			else:
+				_lose_ride()
+				ponies.apply_hub(c, true)
 
 var _roster_resend_ms := -100000
 
@@ -3209,9 +3229,13 @@ func _on_hub_message_inner(d: Dictionary) -> void:
 					_start_ride(ri)
 				elif int(d["rider"]) == 0 and player.riding_pony == ri:
 					_end_ride()
+				elif int(d["rider"]) != my and player.riding_pony == ri:
+					_lose_ride()   # T509: jemand anderes sitzt darauf
 		"pmount", "pdismount", "pnudge":   # abgelehnt (nur an mich)
 			if not d.get("ok", true):
 				ui.flash(str(d.get("reason", "Aufsteigen abgelehnt")))
+				if d["t"] == "pmount" and player.riding_pony >= 0 and int(d.get("i", -1)) == player.riding_pony:
+					_lose_ride()   # T509: Weiterreiten nach dem Wiederverbinden abgelehnt
 		"pfeed":   # T131: Gabe bestaetigt (an alle in der Naehe) oder abgelehnt (nur an mich)
 			if d.get("ok", false):
 				ponies.on_hub_feed(int(d["i"]), int(d["feeds"]), float(d["trust"]), bool(d.get("rideable", false)))
