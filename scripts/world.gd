@@ -2047,6 +2047,8 @@ func _toast(msg: String, important := false) -> void:
 ## Der Spielstand als Dictionary (wie ihn save_game schreibt; Pruefstaende laden ihn ueber pending_save).
 func save_dict() -> Dictionary:
 	var d := Savegame.capture(config, player, time_of_day, inventory, builder, gathering, pois, quest, weather, hand, explore_map, boats, ponies, clothing)
+	if glider != null:
+		glider.ground_save(d)   # T510: vor der Aufteilung auf die Inseln
 	if segments != null:
 		d = Savegame.add_segments(d, segments, pois.taken)   # T174 Etappe 3: Heimat oben, alle anderen Archipele unter "segments"
 	d["announced"] = finds.to_list() if finds != null else []   # T156

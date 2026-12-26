@@ -2103,6 +2103,8 @@ func advance(dt: float, ppos: Vector3, sources: Array = []) -> void:
 		var c_night := is_night or c_spec == &"frost"
 		cr["flash"] = maxf(float(cr["flash"]) - dt, 0.0)
 		if cr["state"] == &"dead":
+			if Dragon.is_dragon(cr):
+				continue   # T510: besiegt bleibt besiegt, auch ohne Laden oder Inselwechsel
 			cr["respawn"] -= dt
 			if cr["respawn"] <= 0.0:
 				_revive(cr)
