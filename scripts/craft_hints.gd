@@ -46,7 +46,7 @@ static func suffix(m: StringName, inv: Inventory) -> String:
 	for c: StringName in cost:
 		if not recipe_for(c).is_empty() and (inv == null or inv.count(c) < int(cost[c])):
 			deeper = true
-	var how := "Feuer mit Topf - kochen" if m == &"stew" else "Verarbeiten (Tab) - %s" % VERBS.get(m, "herstellen")
+	var how := "Feuer mit Topf - kochen" if m == &"stew" else "Feuer (Tab, Verarbeiten) - räuchern" if m == &"smoked_fish" else "Verarbeiten (Tab) - %s" % VERBS.get(m, "herstellen")
 	var parts: Array[String] = []
 	for c: StringName in cost:
 		var p := "%s %d" % [_name(c), int(cost[c])]

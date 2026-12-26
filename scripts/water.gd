@@ -63,6 +63,7 @@ func eat_herb_stew(id: StringName) -> String:
 const RECIPES := [
 	{"id": &"tan", "name": "Gerben", "cost": {&"wolf_pelt": 1, &"water": 1}, "out": {&"leather": 1}},
 	{"id": &"stew", "name": "Eintopf", "cost": {&"water": 1, &"mushroom": 1, &"honey": 1}, "out": {&"stew": 1}},
+	{"id": &"smoked_fish", "name": "Räucherfisch", "cost": {&"fish": 1, &"peat": 1}, "out": {&"smoked_fish": 1}},   # T553: am brennenden Feuer, 8 s, ohne Topf
 	{"id": &"clay", "name": "Lehm anruehren", "cost": {&"water": 2, &"stone": 2}, "out": {&"clay": 1}},
 	{"id": &"flax", "name": "Flachs roesten", "cost": {&"fiber": 3, &"water": 1}, "out": {&"retted_flax": 2}},
 	{"id": &"gunpowder", "name": "Schiesspulver mischen", "cost": {&"sulfur": 1, &"coal": 1}, "out": {&"gunpowder": 1}},   # T353: nur Zuender (Lagerfeuer)
@@ -331,6 +332,10 @@ func craft_state(id: StringName) -> Dictionary:
 	var r: Dictionary = {"cost": herb_cost(id)} if HERB_STEWS.has(id) else recipe(id)
 	if r.is_empty() or inventory == null:
 		return {"ok": false, "reason": "?"}
+	if id == SMOKED and cooking != null:   # T553
+		var ss := cooking.state(SMOKED)
+		if not ss["ok"]:
+			return ss
 	if (id == STEW or HERB_STEWS.has(id)) and cooking != null:   # T352: erst das Feuer (Hinweis statt stillem Ausblenden), dann die Zutaten
 		var cs := cooking.state()
 		if not cs["ok"]:
@@ -359,6 +364,8 @@ func craft(id: StringName) -> String:
 	var r := recipe(id)
 	if id == STEW and cooking != null:   # T352: kochen dauert, Zutaten beim Start, Eintopf am Ende
 		return cooking.start(r["cost"])
+	if id == SMOKED and cooking != null:   # T553
+		return cooking.start(r["cost"], SMOKED)
 	for m: StringName in r["cost"]:
 		inventory.items[m] = inventory.count(m) - int(r["cost"][m])
 	var parts := []
@@ -407,6 +414,23 @@ func eat_stew() -> String:
 	if satiety != null:
 		satiety.meal(STEW)
 	return _say("Eintopf gegessen: 1 Herz in 20 s")
+
+## T553: Räucherfisch essen: sofort alle Herzen voll und 10 min satt (kuerzt eine laengere Mahlzeit nie). Geht auch, waehrend ein Eintopf noch
+## heilt; bei vollen Herzen bleibt er im Gepaeck, auch wenn man nicht mehr satt ist.
+const SMOKED := Cooking.SMOKED
+func eat_smoked() -> String:
+	if inventory == null or inventory.count(SMOKED) <= 0:
+		return _say("Kein Räucherfisch im Gepaeck")
+	if vitals == null:
+		return ""
+	if vitals.quarters >= vitals.max_quarters():
+		return _say("Deine Herzen sind voll")
+	inventory.items[SMOKED] = inventory.count(SMOKED) - 1
+	vitals.quarters = vitals.max_quarters()
+	vitals.changed.emit()
+	if satiety != null:
+		satiety.meal(SMOKED)
+	return _say("Räucherfisch gegessen: alle Herzen voll, 10 min satt")
 
 ## T384: Brot essen: 1 Viertel ueber 20 s, 20 min satt - und wer im Koop daneben steht, wird mit satt.
 func eat_bread() -> String:

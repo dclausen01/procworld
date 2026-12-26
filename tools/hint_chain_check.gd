@@ -184,7 +184,7 @@ func t544(at: Vector3) -> void:
 	check("T544 Backofen kalt: kurz", w.farm.stopped(b.piece_by_uid(8910)) == "Backofen kalt - Feuer in 3 m noetig", w.farm.stopped(b.piece_by_uid(8910)))
 	b.pieces.append({"uid": 8911, "id": smelt_id, "pos": spot + Vector3(30, 0, 0), "rot": 0, "supported": true})
 	var smelt_said: String = w.farm.use(8911)
-	check("T544 Schmelzofen leer: kurz", smelt_said == "Schmelzofen: 3 Eisenerz + 1 Holz/Torf", smelt_said)
+	check("T544 Schmelzofen leer: kurz", smelt_said == "Schmelzofen: 3 Eisenerz + 1 Holz\n1 Torf = 10 Barren, 1 Glutstein = 20 Barren", smelt_said)
 	if DisplayServer.get_name() == "headless":
 		return
 	var layer := CanvasLayer.new()   # schwarze Flaeche zwischen Welt und HUD
