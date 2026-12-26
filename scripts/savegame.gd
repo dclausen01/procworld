@@ -34,8 +34,8 @@ static func parse_seed(text: String, rng: RandomNumberGenerator = null) -> int:
 
 # ---------------------------------------------------------------- Erfassen
 
-## T508: Restwaerme und Brennstoff des Schmelzofens. Auch 0 wird gespeichert: wood_in 0 heisst "nicht mit Holz geheizt", ein fehlendes Feld Holz (alte Staende).
-const FURNACE_KEYS := ["heat", "wood_in", "ember_in"]
+## T508: Restwaerme (heat_e: davon aus Glutstein, T551) und Brennstoff des Schmelzofens. Auch 0 wird gespeichert: wood_in 0 heisst "nicht mit Holz geheizt", ein fehlendes Feld Holz (alte Staende).
+const FURNACE_KEYS := ["heat", "heat_e", "wood_in", "ember_in"]
 
 ## T213: Modul (Bauer-Form) als Spielstand-Satz; der Satz traegt sein Segment ("seg"), damit ein falsch einsortierter Satz erkannt wird.
 static func record_of(p: Dictionary, seg_default: String) -> Dictionary:

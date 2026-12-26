@@ -73,6 +73,73 @@ func put(id: StringName, c: Vector3) -> int:
 				return uid
 	return -1
 
+## Ofen leeren (auch Restwaerme) und das Gepaeck neu fuellen.
+func fresh(uid: int, items: Dictionary) -> Dictionary:
+	var pc := st(uid)
+	for k in ["in", "out", "work", "heat", "heat_e", "wood_in", "ember_in"]:
+		pc.erase(k)
+	w.inventory.items = items.duplicate()
+	return pc
+
+func state(pc: Dictionary) -> String:
+	return "in %d, Restwaerme %d, %s" % [int(pc.get("in", 0)), int(pc.get("heat", 0)), str(w.inventory.items)]
+
+## T551: 1 Torf = 10 Barren, 1 Glutstein = 20 Barren. Eingelegt mit E, geschmolzen ueber die Ofenzeit.
+func fuel(uid: int) -> void:
+	for f: Array in [[&"peat", "Torf", 10], [&"ember_stone", "Glutstein", 20]]:
+		var pc := fresh(uid, {&"iron_ore": 75, f[0]: 1})
+		var made := 0
+		for k in 6:   # hoechstens 5 je Schub; der letzte E-Druck findet keine Waerme mehr
+			await tap(KEY_E)
+			if k == 0:
+				check("T551 15 Erz + 1 %s: 5 Schuebe, %d Restwaerme" % [f[1], int(f[2]) - 5], int(pc.get("in", 0)) == 5 and int(pc.get("heat", 0)) == int(f[2]) - 5 and inv(f[0]) == 0, state(pc))
+			run(226.0)
+			made += int(pc.get("out", 0))
+		check("T551 1 %s schmilzt genau %d Barren, dann ist Schluss" % [f[1], f[2]], made == int(f[2]) and int(pc.get("heat", 0)) == 0 and inv(&"iron_ore") == 75 - 3 * int(f[2]), "%d Barren, %s" % [made, state(pc)])
+	# Reihenfolge: Torf vor Holz vor Glutstein
+	var pc := fresh(uid, {&"iron_ore": 15, &"peat": 1, &"wood": 5, &"ember_stone": 1})
+	await tap(KEY_E)
+	check("T551 Torf brennt vor Holz und Glutstein", inv(&"peat") == 0 and inv(&"wood") == 5 and inv(&"ember_stone") == 1, state(pc))
+	pc = fresh(uid, {&"iron_ore": 15, &"wood": 3, &"ember_stone": 1})
+	await tap(KEY_E)
+	check("T551 Glutstein zuletzt: 3 Holz + 1 Glutstein fuer 5 Schuebe, 18 Restwaerme", inv(&"wood") == 0 and inv(&"ember_stone") == 0 and int(pc.get("heat", 0)) == 18, state(pc))
+	w.inventory.items = {}
+	farm.on_taken(pc)
+	check("T551 Abbau gibt 3 Holz + 1 Glutstein zurueck, keinen Torf", inv(&"wood") == 3 and inv(&"ember_stone") == 1 and inv(&"peat") == 0 and inv(&"iron_ore") == 15, state(pc))
+	# Glutstein-Restwaerme heizt spaeter Eingelegtes: beim Abbau wieder Glutstein, nicht zwei Torf
+	pc = fresh(uid, {&"iron_ore": 9, &"ember_stone": 1})
+	await tap(KEY_E)
+	w.inventory.items = {&"iron_ore": 6}
+	await tap(KEY_E)
+	w.inventory.items = {}
+	farm.on_taken(pc)
+	check("T551 Restwaerme des Glutsteins bleibt Glutstein (3 + 2 Schuebe nacheinander)", inv(&"ember_stone") == 1 and inv(&"peat") == 0, state(pc))
+	# angebrochener Torf ist verbraucht
+	pc = fresh(uid, {&"iron_ore": 15, &"peat": 1})
+	await tap(KEY_E)
+	run(46.0)
+	w.inventory.items = {}
+	farm.on_taken(pc)
+	check("T551 angebrochener Torf kommt nicht zurueck, auch nicht als Holz", inv(&"peat") == 0 and inv(&"wood") == 0 and inv(&"iron_ore") == 12 and inv(&"barren") == 1, state(pc))
+	# Speichern und laden (Weg des Spielstands, durch JSON)
+	pc = fresh(uid, {&"iron_ore": 15, &"peat": 1})
+	await tap(KEY_E)
+	var rec: Dictionary = JSON.parse_string(JSON.stringify(Savegame.record_of(pc, "0_0")))
+	var back: Dictionary = Savegame.pieces_of([rec])[0]
+	check("T551 Restwaerme uebersteht Speichern und Laden (5)", int(back.get("heat", 0)) == 5 and int(back.get("in", 0)) == 5, state(back))
+	w.inventory.items = {}
+	farm.on_taken(back)
+	check("T551 nach dem Laden abgebaut: 1 Torf zurueck, kein Holz", inv(&"peat") == 1 and inv(&"wood") == 0 and inv(&"iron_ore") == 15, state(back))
+	# aelterer Spielstand ohne die neuen Felder: wie bisher Holz
+	for k in ["heat", "heat_e", "wood_in", "ember_in"]:
+		rec.erase(k)
+	w.inventory.items = {}
+	farm.on_taken(Savegame.pieces_of([rec])[0])
+	check("T551 aelterer Spielstand ohne Brennstoff-Felder: 5 Holz zurueck wie bisher", inv(&"wood") == 5 and inv(&"iron_ore") == 15, state({}))
+	fresh(uid, {})
+	await tap(KEY_E)
+	check("T551 leerer Ofen nennt beide Werte", str(farm.message).contains("1 Torf = 10 Barren") and str(farm.message).contains("1 Glutstein = 20 Barren"), str(farm.message))
+
 func _initialize() -> void:
 	ToolGuard.watch(self, 450.0)
 	await process_frame
@@ -158,6 +225,7 @@ func _initialize() -> void:
 	check("5 Schuebe ergeben nach 226 s 5 Barren", int(st(uid).get("out", 0)) == 5, "out %d" % int(st(uid).get("out", 0)))
 	await tap(KEY_E)   # die 5 fertigen Barren abholen
 	check("E gibt die 5 fertigen Barren", inv(&"barren") == 5 and int(st(uid).get("out", 0)) == 0, "Barren %d" % inv(&"barren"))
+	await fuel(uid)
 	# Grenzfall voll: 5 Schuebe in Arbeit, ein sechster wird abgelehnt (nichts verbraucht)
 	w.inventory.items = {&"iron_ore": 15, &"wood": 5}
 	await tap(KEY_E)

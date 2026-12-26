@@ -473,16 +473,13 @@ func smelter_part() -> void:
 	w.player.position = at + Vector3(0, 0.1, 1.7)
 	look_at_point(at + Vector3(0, 0.5, 0))
 	await frames(10)
-	w.inventory.items = {&"iron_ore": 9, &"peat": 2}
+	w.inventory.items = {&"iron_ore": 15, &"peat": 1}
 	await tap(KEY_E)
 	var pc: Dictionary = b.piece_by_uid(uid)
-	check("Torf heizt ohne Holz: 9 Erz + 2 Torf -> 3 Schuebe, 1 halber Torf bleibt im Ofen", int(pc.get("in", 0)) == 3 and inv(&"iron_ore") == 0 and inv(&"peat") == 0 and int(pc.get("heat", 0)) == 1, "in %d, heat %d, Erz %d, Torf %d" % [int(pc.get("in", 0)), int(pc.get("heat", 0)), inv(&"iron_ore"), inv(&"peat")])
-	w.inventory.items = {&"iron_ore": 6}
-	await tap(KEY_E)
-	check("Restwaerme reicht fuer genau 1 weiteren Schub ohne Brennstoff", int(pc.get("in", 0)) == 4 and inv(&"iron_ore") == 3 and int(pc.get("heat", 0)) == 0, "in %d, Erz %d" % [int(pc.get("in", 0)), inv(&"iron_ore")])
+	check("Torf heizt ohne Holz: 15 Erz + 1 Torf -> 5 Schuebe, 5 Restwaerme (T551: 1 Torf = 10 Holz)", int(pc.get("in", 0)) == 5 and inv(&"iron_ore") == 0 and inv(&"peat") == 0 and int(pc.get("heat", 0)) == 5, "in %d, heat %d, Erz %d, Torf %d" % [int(pc.get("in", 0)), int(pc.get("heat", 0)), inv(&"iron_ore"), inv(&"peat")])
 	w.inventory.items = {}
 	farm.on_taken(pc)
-	check("Abbauen gibt Erz und Torf zurueck, kein Holz aus Torf", inv(&"iron_ore") == 12 and inv(&"wood") == 0 and inv(&"peat") == 2, "Erz %d, Holz %d, Torf %d" % [inv(&"iron_ore"), inv(&"wood"), inv(&"peat")])
+	check("Abbauen gibt Erz und Torf zurueck, kein Holz aus Torf", inv(&"iron_ore") == 15 and inv(&"wood") == 0 and inv(&"peat") == 1, "Erz %d, Holz %d, Torf %d" % [inv(&"iron_ore"), inv(&"wood"), inv(&"peat")])
 
 # ---------------------------------------------------------------- Bild
 
