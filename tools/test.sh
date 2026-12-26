@@ -18,6 +18,12 @@ cd "$here"
 export GODOT_SILENCE_ROOT_WARNING=1
 godot --headless --path . --import >/dev/null 2>&1 || true
 
+# T550: genug Material und Gegner fuer jede Aufgabe (hier 2 Seeds je Inseltyp, rund 1 1/2 Minuten; die volle Liste: tools/aufgaben_reserve_check.sh archipel 20).
+if ! tools/aufgaben_reserve_check.sh archipel "${RESERVE_SEEDS:-2}"; then
+  echo "TESTS ROT (Aufgaben-Reserve, siehe oben)"
+  exit 1
+fi
+
 log="$(mktemp "${TMPDIR:-/tmp}/procworld-tests.XXXXXX")"
 godot --headless --path . --script res://tests/run_tests.gd >"$log" 2>&1
 rc=$?
