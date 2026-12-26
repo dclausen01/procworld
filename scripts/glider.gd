@@ -128,6 +128,15 @@ func _on_ended(kind: StringName, pos: Vector3) -> void:
 			notice.emit("Absturz!")
 			crashed.emit()
 
+## T510: Spielstand im Flug: der Spieler steht am Boden unter sich, der Drachen liegt daneben. Der laufende Flug bleibt unberuehrt.
+func ground_save(d: Dictionary) -> void:
+	if not player.gliding:
+		return
+	var p := player.position
+	var y := terrain.height_at(p.x, p.z)
+	(d["poi"]["gliders"] as Array).append([snappedf(p.x, 0.01), snappedf(y, 0.01), snappedf(p.z, 0.01), snappedf(player.yaw, 0.001)])
+	d["player"]["pos"] = [p.x, maxf(y, terrain.water_surface_at(p.x, p.z) - WATER_SINK), p.z]
+
 ## T506: Der Spieler verlaesst den Flug ohne Landung (Ohnmacht): der Drachen liegt danach unter der Stelle am Boden.
 func abandon() -> void:
 	player.gliding = false
@@ -394,7 +403,7 @@ func place_carried() -> bool:
 		notice.emit("Hier nicht auslegbar")
 		return false
 	var pos := Vector3(x, terrain.height_at(x, z), z)
-	inventory.items[ITEM] = 0
+	inventory.items[ITEM] = inventory.count(ITEM) - 1   # T510: genau einen (Esel und Haendler koennen einen zweiten bringen)
 	pois.glider_drops.append(pos)
 	_spawn_drop(pos)
 	notice.emit("Drachen ausgelegt (Shift+E nimmt ihn wieder auf)")

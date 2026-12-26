@@ -100,7 +100,7 @@ func place_carried() -> bool:
 	if terrain.above_water_at(x, z) < 0.05 or wet(x, z):
 		notice.emit("Hier nicht auslegbar")
 		return false
-	inventory.items[ITEM] = 0
+	inventory.items[ITEM] = inventory.count(ITEM) - 1   # T510: genau einen
 	var uid := _fresh_uid()
 	add(uid, Vector3(x, terrain.height_at(x, z) + 0.04, z), player.yaw)
 	notice.emit("Schlitten ausgelegt - E aufsitzen, Shift+E aufnehmen")
