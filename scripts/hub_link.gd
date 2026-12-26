@@ -7,11 +7,15 @@ extends Node
 
 signal welcomed(d: Dictionary, again: bool)   ## again = Wiederverbindung (Hub-Stand uebernehmen)
 signal message(d: Dictionary)
-signal rejected(reason: String)
+signal rejected(reason: String)              ## abgelehnt oder getrennt; nach einem gelungenen Beitritt wird weiter versucht (je Grund nur eine Meldung bis zum naechsten welcome)
+signal gave_up(reason: String)               ## T512: nach einem gelungenen Beitritt endgueltig abgelehnt - kein neuer Versuch mehr
 signal online_changed(on: bool)
 
 const OFFLINE_MS := 5000
 const RETRY_MS := 2000
+const RETRY_MAX_MS := 10000   ## T512: nach jeder weiteren Ablehnung 2 s laenger warten, hoechstens so lange
+## T512: Hier hilft kein neuer Versuch (Anfang des Grunds aus hub.py). "Unbekannte Welt" zaehlt am Hub wie ein falsches Passwort als Fehlversuch und sperrt die IP.
+const FINAL_REASONS: Array[String] = ["Passwort falsch", "Protokoll", "Unbekannte Welt", "Diese Welt gibt es nicht mehr", "Name fehlt"]
 const MAX_LINE := 4 * 1024 * 1024
 
 var host := ""
@@ -40,6 +44,7 @@ var _out: Array = []
 var _run := false
 var _welcomed_once := false
 var _stopped := true
+var _told := ""            ## T512: zuletzt gemeldeter Grund (ohne Ziffern, "noch 30 s" zaehlt herunter)
 var connects := 0          ## T123: Zahl der TCP-Verbindungsversuche (Pruefstand)
 ## Nebenbefund T156: Solange die Welt noch aufgebaut wird (ueber viele Bilder), ist `message` noch nicht verbunden. `hold` haelt Nachrichten
 ## bis release() zurueck, statt sie ins Leere zu senden (sonst blieb z. B. ein Mitspieler unsichtbar, der waehrend meines Ladens beitrat).
@@ -131,7 +136,12 @@ func _push(ev: Dictionary) -> void:
 	_in.append(ev)
 	_mutex.unlock()
 
+static func is_final(reason: String) -> bool:
+	return FINAL_REASONS.any(func(r: String) -> bool: return reason.begins_with(r))
+
 func _net_loop() -> void:
+	var ever := false   # T512: schon einmal beigetreten
+	var refused := 0    # T512: Ablehnungen seit dem letzten welcome
 	var tcp := StreamPeerTCP.new()
 	var buf := PackedByteArray()
 	var joined := false
@@ -229,14 +239,18 @@ func _net_loop() -> void:
 				match d.get("t", ""):
 					"welcome":
 						my = int(d["id"])
+						ever = true
+						refused = 0
 						_push({"ev": "welcome", "d": d})
 						if not on:
 							on = true
 							_push({"ev": "online", "on": true})
 					"reject":
 						var mid := my >= 0   # T443: nach dem welcome = der Hub hat uns MITTEN IM SPIEL getrennt (z. B. Nachrichtenlimit): offline melden und neu verbinden
-						_push({"ev": "reject", "reason": str(d.get("reason", "abgelehnt")), "mid": mid})
-						if mid:
+						var why := str(d.get("reason", "abgelehnt"))
+						var again := mid or (ever and not is_final(why))   # T512: auch der Wiederbeitritt darf abgelehnt werden (der Hub haelt die tote Leitung noch)
+						_push({"ev": "reject", "reason": why, "again": again})
+						if again:
 							if on:
 								on = false
 								_push({"ev": "online", "on": false})
@@ -244,7 +258,8 @@ func _net_loop() -> void:
 							buf = PackedByteArray()
 							joined = false
 							my = -1
-							next_try = Time.get_ticks_msec() + RETRY_MS
+							refused += 1
+							next_try = Time.get_ticks_msec() + mini(RETRY_MS * refused, RETRY_MAX_MS)
 							break
 						_run = false
 					_:
@@ -282,15 +297,27 @@ func _process(_delta: float) -> void:
 				last_welcome = d
 				var again := _welcomed_once
 				_welcomed_once = true
+				_told = ""
 				welcomed.emit(d, again)
 			"online":
 				if ev["on"] != online:
 					online = ev["on"]
 					online_changed.emit(online)
 			"reject":
-				if not bool(ev.get("mid", false)):
-					_stopped = true   # beim Beitritt abgelehnt: endgueltig. Mitten im Spiel (T443) bleibt der Netz-Thread und verbindet neu.
-				rejected.emit(ev["reason"])
+				if not bool(ev["again"]):
+					_stopped = true   # endgueltig, der Netz-Thread ist zu Ende
+					if _welcomed_once:
+						gave_up.emit(ev["reason"])
+					else:
+						rejected.emit(ev["reason"])
+					continue
+				var said := ""
+				for ch in str(ev["reason"]):
+					if not ch.is_valid_int():
+						said += ch
+				if said != _told:
+					_told = said
+					rejected.emit(ev["reason"])
 			"msg":
 				if hold:
 					_held.append(ev["d"])

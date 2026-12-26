@@ -237,6 +237,7 @@ const MESSAGES := [
 	{"match": "Auf Server hochgeladen", "text": "Der Spielstand liegt auf dem Welt-Server."},
 	{"match": "Hochladen fehlgeschlagen", "text": "Der Server hat den Stand nicht angenommen; lokal ist er gesichert."},
 	{"match": "Hub nicht erreichbar", "text": "Keine Verbindung zum Mehrspieler-Hub."},
+	{"match": "Hub nimmt dich nicht mehr an", "text": "Passwort, Spielversion oder Welt passen nicht mehr. Du spielst allein weiter; zum Verbinden ins Hauptmenue und neu beitreten."},
 	{"match": "Hub offline", "text": "Verbindung weg: du spielst lokal weiter, Bauten wirken nur bei dir."},
 	{"match": "Hub-Stand wurde neu geladen", "text": "Der Hub hat seinen Stand neu geschickt."},
 	{"match": "Verbindung zur Welt verloren", "text": "Die Welt-Verbindung ist weg; lokal weiter."},
