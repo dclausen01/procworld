@@ -593,6 +593,7 @@ func _ctx() -> Dictionary:
 	if pois != null:
 		ctx["funde"] = pois.funde
 	ctx["wissen"] = builder.knowledge.level() if builder.knowledge != null else 0   # T382
+	ctx["materials"] = inventory.known() if inventory != null else {}   # T511: wie im Bauer, sonst bleiben die Bambus-Rezepte gesperrt
 	return ctx
 
 func _signature() -> String:

@@ -44,7 +44,7 @@ const ALL := [
 		"boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(4, 3, 0.25)}],
 	},
 	{
-		"id": &"door", "cat": &"bauen", "name": "Tuer-Rahmen", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "replaces": [&"wall", &"stonewall", &"timberwall"],   # T179: auch in die Fachwerkwand
+		"id": &"door", "cat": &"bauen", "name": "Tuer-Rahmen", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "replaces": [&"wall", &"stonewall", &"timberwall", &"peatwall"],   # T179: auch in die Fachwerkwand
 		"cost": {&"wood": 3, &"fiber": 1}, "unlock": {"art": &"start"}, "color": Color(0.50, 0.36, 0.20),
 		"boxes": [
 			{"c": Vector3(-1.75, 1.5, 0), "s": Vector3(0.5, 3, 0.25)},
@@ -176,7 +176,7 @@ const ALL := [
 		# T57: Fenster (Stufe 1, Werkbank). Setzt sich wie eine Wand in die Wandflaeche (4 x 3 m, gleiche Oberkante: Daecher liegen auf).
 		# Rahmen (Holz) und durchsichtige Scheibe (`glass`); alle Boxen blockieren den Spieler, die Scheibe laesst den Blick frei.
 		# `seals`: deckt Regen/Schnee wie ein Dach (Abdeckungskarte, T53).
-		"id": &"window", "cat": &"bauen", "name": "Fenster", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "seals": true, "replaces": [&"wall", &"stonewall", &"timberwall", &"towerwall"],
+		"id": &"window", "cat": &"bauen", "name": "Fenster", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack", "seals": true, "replaces": [&"wall", &"stonewall", &"timberwall", &"towerwall", &"peatwall"],
 		"needs": "eine Wand",   # T75: setzt sich wie der Tuer-Rahmen in eine bestehende Wand und ersetzt sie. T194: auch Fachwerk- und Turmwand, Rahmen in deren Art
 		"cost": {&"wood": 3, &"stone": 1}, "unlock": {"art": &"werkbank"}, "color": Color(0.50, 0.36, 0.20),
 		"boxes": [
@@ -691,6 +691,12 @@ const ALL := [
 		"id": &"bamboofloor", "cat": &"bauen", "name": "Bambusboden", "place": &"floor", "shape": &"box", "stack": true,
 		"cost": {&"bamboo": 4}, "unlock": {"art": &"material", "id": &"bamboo"}, "color": Color(0.72, 0.70, 0.34),
 		"boxes": [{"c": Vector3(0, 0.125, 0), "s": Vector3(4, 0.25, 4)}],
+	},
+	{
+		# T554: Torfsoden-Wand (Freischaltung: einmal Torf im Gepaeck). Masse und Kollision wie die Holzwand; unter Dach daemmt sie (Frost).
+		"id": &"peatwall", "cat": &"bauen", "name": "Torfsoden-Wand", "place": &"wall", "shape": &"box", "stack": true, "support": &"ground_or_stack",
+		"cost": {&"peat": 3}, "unlock": {"art": &"material", "id": &"peat"}, "color": Color(0.40, 0.27, 0.16), "material": &"peat",
+		"boxes": [{"c": Vector3(0, 1.5, 0), "s": Vector3(4, 3, 0.25)}],
 	},
 	{
 		# T320: Bambuszaun: Masse wie der Zaun (haelt Tiere im Gehege), senkrechte Halme.

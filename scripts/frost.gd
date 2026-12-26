@@ -6,6 +6,7 @@ extends Node
 ## T411: Kleidung (Mantel +3, Muetze +2, Handschuhe +1 K) zaehlt angezogen dazu; alle drei: "beissend" erst unter -11 Grad Luft statt -5.
 ## Unter +5: nur die Farbe der Anzeige. Unter 0: Sprint -20 %, Ausdauer erholt sich halb so schnell. Unter -5: dazu ein Viertel Herz je 40 s (T410, vorher 20 s) und alle 2 min ein blauer Rand-Flash,
 ## aber nie das letzte - man friert, stirbt aber nicht daran. Rein lokal (Wetter und Jahreszeit sind im Koop ohnehin gleich).
+## T554: Unter Dach und hoechstens PEAT_R von einer Torfsoden-Wand kostet "beissend" nur halb so oft ein Viertel (alle 80 s); mehr Waende helfen nicht mehr.
 ## Die Lufttemperatur ist Seasons.temperature plus der Versatz des Inseltyps (Heimat 0), wie beim Regen/Schnee (Weather.at).
 ## Unabhaengig davon kostet Schwimmen im Winter weiter Herzen (ColdWater, T160).
 
@@ -28,6 +29,8 @@ const SHOW_BELOW := 10.0   ## ab hier zeigt das HUD die Temperatur (nass: immer)
 const SPRINT_X := 0.8
 const REGEN_X := 0.5
 const BITE_S := 40.0       ## T410: war 20 s
+const PEAT_R := 3.0        ## T554
+const PEAT_X := 0.5
 const FLASH_S := 120.0     ## T410: Abstand der Flashes in "beissend"
 const EVERY_S := 0.25      ## so oft wird neu gemessen (Dach und Feuer gehen alle Bauteile durch)
 const NOTE_S := 60.0
@@ -44,6 +47,8 @@ var clothing: Clothing   ## T411: angezogene Teile zaehlen sofort (+3/+2/+1 K)
 var felt := 20.0          ## zuletzt gemessene gefuehlte Temperatur
 var stage := WARM
 var shown := false        ## Temperatur im HUD zeigen?
+var roofed := false       ## Dach ueber dem Kopf (letzte Messung)
+var bite_x := 1.0         ## T554: so schnell laeuft die Uhr bis zum naechsten Viertel
 var _wait := 0.0
 var _bite := 0.0
 var _note := 0.0
@@ -79,7 +84,8 @@ func measure() -> float:
 	if builder != null:
 		if _fire_at(at):
 			t += FIRE_K
-		if builder.sheltered(at):
+		roofed = builder.sheltered(at)
+		if roofed:
 			t += ROOF_K
 	return t
 
@@ -99,6 +105,7 @@ func update() -> void:
 	felt = measure()
 	var was := stage
 	stage = stage_of(felt)
+	bite_x = PEAT_X if stage == BITING and roofed and builder != null and builder.peatwall_near(player.position, PEAT_R) else 1.0
 	shown = felt < SHOW_BELOW or falling() or bool(player.in_water) or soaked > 0.0
 	var cold := stage >= COLD
 	player.cold_x = SPRINT_X if cold else 1.0
@@ -129,7 +136,7 @@ func advance(dt: float) -> void:
 	if stage != BITING:
 		_bite = 0.0
 		return
-	_bite += dt
+	_bite += dt * bite_x
 	if _bite >= BITE_S - 1e-6:
 		_bite -= BITE_S
 		if vitals != null and vitals.quarters > 1:
