@@ -9,6 +9,7 @@ signal changed
 const MAX := 20
 const NAME_MAX := 16
 const SYMBOLS: Array[String] = ["Punkt", "Fahne", "Haus", "Stern"]
+const SMOKE := 9   ## T552: Rauchzeichen; nicht waehlbar und nie gespeichert, nur gezeichnet
 
 var list: Array[Dictionary] = []   ## {seg: Vector2i, x, z, sym: int, name: String}
 var shared := false
@@ -84,6 +85,12 @@ static func draw_symbol(c: CanvasItem, q: Vector2, sym: int, col: Color, k := 1.
 		3:   # Stern
 			for i in 10:
 				pts.append(q + Vector2.from_angle(-PI / 2.0 + i * PI / 5.0) * (9.0 if i % 2 == 0 else 4.0) * k)
+		SMOKE:   # drei Schwaden, die nach oben breiter werden
+			for r: Array in [[Vector2(0, 6), 2.5], [Vector2(-2, 1), 3.8], [Vector2(2, -5), 5.0]]:
+				c.draw_circle(q + (r[0] as Vector2) * k, (float(r[1]) + 1.5) * k, edge)
+			for r: Array in [[Vector2(0, 6), 2.5], [Vector2(-2, 1), 3.8], [Vector2(2, -5), 5.0]]:
+				c.draw_circle(q + (r[0] as Vector2) * k, float(r[1]) * k, col)
+			return
 		_:   # Punkt
 			c.draw_circle(q, 6.5 * k, edge)
 			c.draw_circle(q, 5.0 * k, col)

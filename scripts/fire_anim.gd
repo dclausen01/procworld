@@ -31,6 +31,7 @@ var _tilt: Node3D
 var _sparks: Array = []         ## {node, period, phase, dx, dz}
 var spark_near_override := -1.0   ## >= 0: Abstand statt Kamera (Pruefstaende)
 var _seed := 0.0
+var _dim := 1.0
 
 static func has_flame(id: StringName) -> bool:
 	return SPECS.has(id)
@@ -148,9 +149,14 @@ func apply(t: float) -> void:
 	var w: Weather = builder.weather
 	burning = Cooking.is_burning(piece, builder, w)
 	visible = burning
+	var dim := SmokeSignal.FLAME_DIM if builder.smoky.has(int(piece.get("uid", -1))) else 1.0   # T552: Torf drueckt die Flamme
+	if dim != _dim:
+		_dim = dim
+		for l: Dictionary in _lobes:
+			((l["node"] as MeshInstance3D).material_override as StandardMaterial3D).albedo_color = Color(dim, dim, dim)
 	var light := get_parent().get_node_or_null("Light") as OmniLight3D
 	if light != null:
-		light.light_energy = light_base * builder.night() * (flicker(t) if burning else 0.0)
+		light.light_energy = light_base * builder.night() * (flicker(t) if burning else 0.0) * dim
 	if not burning:
 		return
 	size = size_for()

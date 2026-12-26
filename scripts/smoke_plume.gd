@@ -122,6 +122,23 @@ static func beacon() -> SmokePlume:
 	sp.color = Color(0.52, 0.51, 0.52)   # Mittelgrau: hebt sich vom Himmel wie vom gruenen Hang ab (dunkel und hell verschwinden je vor einem)
 	return sp
 
+## T552: Rauchzeichen: dichte, dunkle Saeule, hoeher und dunkler als jede andere, bis 1200 m zu sehen. Fuss = Feuer (`roof` = 0).
+static func signal_column() -> SmokePlume:
+	var sp := beacon()
+	sp.name = "Rauchzeichen"
+	sp.puffs = 32
+	sp.height = 65.0
+	sp.rise_s = 20.0
+	sp.vis_end = 1200.0
+	sp.fade_from = 1000.0
+	sp.size0 = 4.0
+	sp.size_grow = 13.0
+	sp.alpha_max = 0.95
+	sp.far_alpha = 0.95
+	sp.night_dim = 0.08   # nachts fast schwarz: dunkler als der Nachthimmel
+	sp.color = Color(0.13, 0.12, 0.12)
+	return sp
+
 var _mat: ShaderMaterial
 
 func _ready() -> void:
