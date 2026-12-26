@@ -3,12 +3,14 @@ extends Node
 
 ## T383: Korn -> Muehle -> Backofen -> Brot. Feld, Muehlen und Ofen sind Bau-Module; ihr Zustand steht am Modul ("grow" bzw. "in"/"out"/"work")
 ## und wandert mit in den Spielstand. Korn, Mehl, Brot und Saatgut sind Gueter im Gepaeck. Alles laeuft lokal.
-##   Feld     E mit Saatgut saet; nach GROW_H Spielstunden reif (im Winter kein Wachstum, keine Ernte); E erntet 3-5 Korn.
+##   Feld     E mit Saatgut saet; nach GROW_H Spielstunden reif (vorher mit 1 Torf geduengt FERT_X-mal so schnell, T555; im Winter kein Wachstum, keine Ernte); E erntet 3-5 Korn.
 ##   Muehle   E legt alles Korn ein und nimmt fertiges Mehl; je Korn MILL_S s, nur bei Wind (Windmuehle) bzw. fliessendem Wasser (Wassermuehle).
 ##   Schmelzofen (T418 Teil C) E legt je 3 Eisenerz + 1 Holz ein und nimmt Eisenbarren; je Barren SMELT_S s, hoechstens SMELT_CAP im Ofen (eingelegt + fertig); kein Feuer noetig (das Holz ist der Brennstoff).
 ##   Backofen E legt Mehl 2 + Wasser 1 je Schub ein und nimmt Brot; je Schub BAKE_S s, nur mit brennendem Feuer in FIRE_R m.
 const KINDS := {&"field": &"field", &"windmill": &"wind", &"watermill": &"water", &"bakeoven": &"oven", &"smelter": &"smelt"}
 const GROW_H := 48.0          ## 2 Spieltage
+const FERT_X := 1.3           ## T555: mit 1 Torf geduengt waechst das Korn 30 % schneller (reif nach 37 statt 48 Spielstunden) ...
+const FERT_GRAIN := 1         ## ... und gibt so viel Korn mehr
 const YIELD_MIN := 3
 const YIELD_MAX := 5
 const MILL_S := 20.0
@@ -120,7 +122,7 @@ func advance(dt: float, hours: float) -> void:
 		if kind == &"field":
 			var g := float(pc.get("grow", -1.0))
 			if g >= 0.0 and g < GROW_H and not winter and hours > 0.0:
-				pc["grow"] = minf(GROW_H, g + hours)
+				pc["grow"] = minf(GROW_H, g + hours * (FERT_X if pc.get("fert", false) else 1.0))
 			continue
 		if int(pc.get("in", 0)) <= 0 or stopped(pc) != "":
 			continue
@@ -175,11 +177,14 @@ func hint(pc: Dictionary) -> String:
 	if kind == &"field":
 		var g := float(pc.get("grow", -1.0))
 		if g < 0.0:
-			return "Feld besaeen (1 Saatgut, du hast %d)" % inventory.count(&"seed")
+			var sow := "besaeen (1 Saatgut, du hast %d)" % inventory.count(&"seed")
+			if pc.get("fert", false):
+				return "Geduengtes Feld %s" % sow
+			return "Feld duengen (1 Torf, du hast %d)" % inventory.count(&"peat") if inventory.count(&"peat") > 0 else "Feld %s" % sow
 		if _winter():
 			return "Im Winter waechst nichts - Ernte erst im Fruehling"
 		if g < GROW_H:
-			return "Korn waechst (%d %%)" % int(100.0 * g / GROW_H)
+			return "Korn waechst%s (%d %%)" % [" geduengt" if pc.get("fert", false) else "", int(100.0 * g / GROW_H)]
 		return "Korn ernten"
 	var what := "Schmelzofen" if kind == &"smelt" else ("Backofen" if kind == &"oven" else "Muehle")
 	var thing := "Barren" if kind == &"smelt" else ("Brot" if kind == &"oven" else "Mehl")
@@ -196,17 +201,25 @@ func use(uid: int) -> String:
 	if kind == &"field":
 		var g := float(pc.get("grow", -1.0))
 		if g < 0.0:
+			# T555: erst duengen (1 Torf je Aussaat), das naechste E saet
+			if not pc.get("fert", false) and inventory.count(&"peat") > 0:
+				inventory.items[&"peat"] = inventory.count(&"peat") - 1
+				pc["fert"] = true
+				return _say("Feld geduengt: 30 % schneller reif, +1 Korn")
+			if inventory.count(&"seed") <= 0 and pc.get("fert", false):
+				return _say("Feld ist schon geduengt - jetzt fehlt Saatgut\n(faellt beim Ernten von Faser ab)")
 			if inventory.count(&"seed") <= 0:
 				return _say("Kein Saatgut - es faellt beim Ernten von Faser ab")
 			inventory.items[&"seed"] = inventory.count(&"seed") - 1
 			pc["grow"] = 0.0
 			refresh_crops()
-			return _say("Korn gesaet: reif in 2 Tagen")
+			return _say("Korn gesaet: reif in 1,5 Tagen (geduengt)" if pc.get("fert", false) else "Korn gesaet: reif in 2 Tagen")
 		if _winter():
 			return _say("Im Winter waechst nichts - Ernte erst im Fruehling")
 		if g < GROW_H:
 			return _say("Das Korn ist noch nicht reif (%d %%)" % int(100.0 * g / GROW_H))
-		var n := randi_range(YIELD_MIN, YIELD_MAX)
+		var n := randi_range(YIELD_MIN, YIELD_MAX) + (FERT_GRAIN if pc.get("fert", false) else 0)
+		pc.erase("fert")
 		inventory.add(&"grain", n)
 		pc["grow"] = -1.0
 		refresh_crops()
@@ -297,7 +310,11 @@ func offers() -> Array:
 ## Modul abgebaut: Eingelegtes und Fertiges zurueck ins Gepaeck.
 func on_taken(pc: Dictionary) -> void:
 	var kind: StringName = KINDS.get(pc.get("id", &""), &"")
-	if kind == &"" or kind == &"field" or inventory == null:
+	if kind == &"" or inventory == null:
+		return
+	if kind == &"field":
+		if pc.get("fert", false) and float(pc.get("grow", -1.0)) < 0.0:   # T555: noch nicht besaet, der Torf ist unverbraucht
+			inventory.add(&"peat", 1)
 		return
 	var waiting := int(pc.get("in", 0))
 	if kind == &"smelt":
