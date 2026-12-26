@@ -310,6 +310,8 @@ var my_by := ""                  ## T141: eigene Erbauer-Kennung (aus dem welcom
 ## T213: JEDER Eintrag traegt sein Segment ("seg": "i_j", wo er entstand); Eintraege werden ueber (seg, uid) gefunden und beim Nachspielen in IHREM
 ## Segment angewandt, nicht im gerade geladenen (Bauen und Reissen waehrend des Archipelwechsels).
 signal journal_changed
+signal local_removed(uid: int)   ## T513: lokal behaltenes (vom Hub abgelehntes) Modul abgerissen: aus der Merkliste streichen
+const LOCAL_FIRST := "Dieses Modul gibt es nur bei dir\n(vom Hub abgelehnt) - erst abreissen"
 signal piece_moved(uid: int)   ## T141: Modul verschoben (gleiche uid)
 var journaling := false
 var journal: Array[Dictionary] = []
@@ -970,6 +972,10 @@ func _plan(id: StringName, aim: Vector3, rotation: int) -> Dictionary:
 	if _rests_on_floating_only(r, s["pos"], s["rot"]):
 		plan["message"] = "Darunter fehlt die Stuetze (Decke ohne Waende)"   # T144 Statik: nicht auf eine nicht tragende Platte bauen
 		return plan
+	if int(plan["replace_uid"]) != -1 and piece_by_uid(int(plan["replace_uid"])).get("local_only", false):   # T513
+		plan["replace_uid"] = -1
+		plan["message"] = LOCAL_FIRST
+		return plan
 	if _occupied(r, s["pos"], s["rot"], plan["replace_uid"]):
 		plan["message"] = "Platz belegt"
 		return plan
@@ -1063,6 +1069,9 @@ func begin_move(uid: int) -> bool:
 		return false
 	if r.get("carried", false):
 		message = "Den Topf nimmst Du mit Shift+E auf"
+		return false
+	if p.get("local_only", false):
+		message = LOCAL_FIRST
 		return false
 	var owner := str(p.get("by", ""))
 	if owner != "" and my_by != "" and owner != my_by:
@@ -1187,6 +1196,15 @@ func _apply_move(uid: int, pos: Vector3, rot_k: int) -> void:
 
 ## Entfernen gibt das Material voll zurück.
 func remove(uid: int) -> bool:
+	var own := piece_by_uid(uid)
+	if own.get("local_only", false):   # T513: der Hub kennt es nicht: hier entfernen, nichts nachziehen, kein Material (nur der eigene Inhalt)
+		_erase(uid)
+		_refresh_support()
+		_refresh_storage()
+		_emit_footprint(own)
+		piece_taken.emit(own)
+		local_removed.emit(uid)
+		return true
 	if net_active and net_remove.is_valid():
 		var pc := piece_by_uid(uid)
 		if pc.is_empty():
@@ -1310,8 +1328,9 @@ func _erase(uid: int) -> bool:
 	for k in pieces.size():
 		if pieces[k]["uid"] == uid:
 			var r := Recipes.find(pieces[k]["id"])
-			for m: StringName in r["cost"]:
-				inventory.add(m, r["cost"][m])
+			if not pieces[k].get("local_only", false) or r.get("carried", false):   # T513: Tragbares (Topf) wird aufgenommen, nicht abgerissen
+				for m: StringName in r["cost"]:
+					inventory.add(m, r["cost"][m])
 			var gone: Vector3 = pieces[k]["pos"]
 			_reg_del(pieces[k])
 			revision += 1
@@ -3518,7 +3537,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F:   # T141: Modul unter dem Fadenkreuz aufnehmen, zum Verschieben
 				if active and moving_uid < 0 and camera != null and not blocked:
 					var fuid := pick(camera.global_position, -camera.global_transform.basis.z)
-					if fuid >= 0:
+					if fuid != -1:   # T513: lokal behaltene haben negative Kennungen
 						begin_move(fuid)
 			KEY_ESCAPE:
 				if moving_uid >= 0:
