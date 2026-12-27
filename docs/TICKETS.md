@@ -27092,6 +27092,8 @@ Quelle: REVIEW-2026-12-22.md R10 (`hub_link.gd`, Zweig `"reject"` -> `_run = fal
   verbindet sich beim naechsten Erfolg; falsches Passwort -> endet mit klarer Meldung; Test-Hub sauber beenden.
   Gegenprobe b3025 rot (kein zweiter Versuch). `test.sh` gruen.
 
+**Abgenommen 27.12.2026 (T512):** Merge `fbf2e6c` (`1664d91`). Nach einmal gelungenem Beitritt versucht der Netz-Thread es nach jeder Ablehnung erneut (Pause 2 s, je Ablehnung 2 s mehr, hoechstens 10 s); derselbe Grund wird nur einmal gemeldet. Endgueltig nur falsches Passwort, Protokoll, unbekannte/geloeschte Welt, fehlender Name -> "Hub: getrennt (Grund)" und "kein neuer Versuch". `rejoin_check` REJOIN OK (0 Fehler: 3 Versuche [6.44, 42.78, 44.79, 48.79], danach 5,9 s wieder online, 1 Meldung bei 3 Versuchen; falsches Passwort genau 1 Versuch mit klarer Meldung; Gegenprobe b3056 rot laut Agent), `hub_drop_check` HUBDROP OK (rc=0), `test.sh` TESTS OK. Kein Hub-Teil.
+
 ## T513 — Koop: kein Erzabbau mehr nach jeder Ueberfahrt; lokal behaltene Module; resync zeigt sie nicht (R11, R23, R37)
 
 Quelle: REVIEW-2026-12-22.md R11, R23, R37 (`world.gd:2447`, `:2351`, `ore.gd:99-102`, `builder.gd:1188`, `world.gd:2838-2851`, `:3139-3143` vs. `:2941`).
@@ -27108,6 +27110,8 @@ Quelle: REVIEW-2026-12-22.md R11, R23, R37 (`world.gd:2447`, `:2351`, `ore.gd:99
   kommt an, Ader zeigt Zustand; (b) lokales Modul abstreissen -> weg, kein Material, nach neuem Verbinden nicht
   wieder da; (c) `resync` mit lokalem Modul -> sichtbar, baubar. Gegenprobe b3025 rot. `test.sh` + `hub_test`
   gruen (bekannte rote hub_test-Zeilen unveraendert).
+
+**Abgenommen 27.12.2026 (T513):** Merge `cde512f` (`eb3cb77`). Rechtsklick entfernt ein lokal behaltenes Modul immer hier ohne Erstattung (nur eingelegter Inhalt und tragbarer Topf zurueck), streicht es aus der Merkliste und schickt dem Hub nichts; Verschieben (F) und Tuer-Rahmen sind gesperrt und sagen warum; `resync` zeigt sie wieder; Erzabbau nach der Ueberfahrt wieder verdrahtet. `local_module_check` LOKALMODUL OK (0 Fehler: 3 sichtbar/3 vermerkt, resync 1 mit 3 sichtbar, weg mit Material +0 online und offline, neu verbunden 1 steht, Ader 1 Verbindung, Gepaeck +1, Ader 3 -> 2; Gegenprobe b3056 rot laut Agent), `test.sh` TESTS OK. Kein Hub-Teil.
 
 ## T514 — Gefaellte Baeume bleiben in Kachelwelten als unsichtbares Hindernis (Review R12, 22.12.2026 — zuerst messen)
 
