@@ -28288,10 +28288,10 @@ Dennis: „Und es sollte nicht von Anfang an ein Hund da sein, der sollte ein Qu
 
 - **Befund:** `world.gd` `_make_dog()` setzt den Huetehund (T483) am Heimathafen ab Start ein (`present` im
   Heimatsegment von Anfang an).
-- **Soll:** Neuer Spielstand: **kein Hund**. Eine Heimat-Quest (Vorschlag Hermes: **„Der Hütehund"**:
-  1. „Baue einen Pferch" = 4 Zaunstuecke (`fence`, 2 m) miteinander verbunden; 2. „Zeig ihm das Futter"
-  o. ae. - oder nur Schritt 1, mit Claude frei waehlbar, solange es eine echte Aufgabe auf der Heimatinsel
-  ist) schliesst mit dem Hund als Belohnung ab: er erscheint am Heimathafen/Pferch, Meldung „Ein Hütehund
+- **Soll (Entscheid Dennis 28.12.: Vorschlag angenommen):** Neuer Spielstand: **kein Hund**. Neue Heimat-Quest
+  **„Der Hütehund"** mit Schritt **„Baue einen Pferch"** = 4 Zaunstuecke (`fence`, 2 m) aneinander (gern ein
+  kleiner zweiter Schritt, z. B. Futter zeigen, wenn er sich ohne Zusatzaufwand einfuegt) schliesst mit dem
+  Hund als Belohnung ab: er erscheint am Heimathafen/Pferch, Meldung „Ein Hütehund
   schliesst sich dir an", ab da wie bisher (E: Folge mir/Bleib, treibt Ponys, knurrt). Quest in F1/Tagebuch,
   Belohnung im Quest-Text genannt (`urgent`/Schritte wie bei `insel_*`). Alte Spielstaende mit Hund behalten
   ihn (Migration: `hund`-Feld = da); alte Staende ohne Hund: Quest ist offen und nachholbar.
