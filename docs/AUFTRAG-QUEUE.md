@@ -32,6 +32,7 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 
 
+
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
 | 1 | T511 | **Menue/Textfelder/Bambus: Rezept-Freischaltung, K/J/H/Esc im Textfeld, Bambus bei vollem Holz** | Review R8/R9/R17/R29 |
@@ -71,7 +72,10 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 | 35 | T561 | **Hoehleneingang: schwarze Tuerflaeche steht als schwarzer Block frei vor dem Berg** - Felsrahmen/Steinbogen, buendig am Hang (zusammen mit T556) | Fehlerbild Dennis 28.12. |
 | 36 | T562 | **Blick aus der Hoehle zeigt Meer/Ufer durch Wandluecke** - Gaenge dicht (Ecken, Decke), Aussenwelt drinnen aus, nur Eingang nach draussen | Fehlerbild Dennis 28.12. |
 | 37 | T563 | **Hoehlengaenge gewundener**: 2-4 Knicke je Gang, wechselnde Breite/Hoehe, Nischen; dicht & begehbar | Wunsch Dennis 28.12. |
-| 38 | T556 | **Hoehlen leichter finden: mind. 1 je Insel (60 m/35 Grad wie Heimat), markanter Eingang, Karte/Minikarte + Ankuendigung, Bewohnertipp** | Rueckmeldung Dennis 23.12., mittel |
+| 38 | T564 | **Esel folgt ueberall hin (Steigung 45 Grad, Hoehlen, Segmentwechsel) - nur nicht durchs Wasser** (bleibt am Ufer) | Wunsch Dennis 28.12. |
+| 39 | T565 | **Hund folgt ueberall hin (auch Wasser/Hoehlen) - nur nicht ueber schneebedeckte Berge** (wartet am Schneerand) | Wunsch Dennis 28.12. |
+| 40 | T566 | **Hund ist Quest-Ergebnis** (Heimat-Quest 'Der Huetehund', z.B. Zaun-Pferch) - neues Spiel ohne Hund | Wunsch Dennis 28.12. |
+| 41 | T556 | **Hoehlen leichter finden: mind. 1 je Insel (60 m/35 Grad wie Heimat), markanter Eingang, Karte/Minikarte + Ankuendigung, Bewohnertipp** | Rueckmeldung Dennis 23.12., mittel |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 

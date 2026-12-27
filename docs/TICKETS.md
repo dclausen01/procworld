@@ -28238,3 +28238,64 @@ Dennis (28.12.2026): „die Gaenge sind zu gerade. Da koennte man insgesamt noch
   verschwindet hinter Ecke); Autopilot laeuft den Gang bis zum Ende ohne haengen; `cave_check`,
   `cave_home_check`, `travel_end_check`, `tunnel`-Tests, `test.sh` TESTS OK, Bildzeit +-2 %; Gegenprobe b3059
   (0 Knicke, rot). Regeln 1-7. Aufwand M.
+
+## T564 — Esel folgt ueberall hin, nur nicht durchs Wasser (28.12.2026, Wunsch Dennis)
+
+Dennis (28.12.2026): „Der Esel und der Hund sollten prinzipiell in der Lage sein, ueberall hin zu folgen - der
+Esel nur nicht durchs Wasser."
+
+- **Befund:** `scripts/donkey.gd` (T486): Esel ist nur im Heimatsegment da (`present`), folgt bis 4 m, meidet
+  Wasser und Haenge ueber 30 Grad (`STEEP`), kehrt ueber 40 m Abstand (`CALL_M`) an seinen Platz zurueck.
+- **Soll:** Der Esel folgt dem Spieler **ueberall hin, wo man zu Fuss hingeht**:
+  (a) ueberSegment-/Inselgrenzen auf dem Land (folgt bzw. kommt beim Betreten nahe beim Spieler an),
+  (b) steile Haenge hinauf/hinab (bis ~45 Grad, nicht nur 30),
+  (c) in Hoehlen/Gaenge (Gang 2,5-4 m, 2,4-3 m hoch - passt; an der Tuer/Abzweigen nicht haengen bleiben),
+  (d) grosse Abstaende: kein „zurueck an den Platz" mehr, solange „Folge mir" gilt (hoechstens nachkommen/
+  kurz warten, wenn er nicht durchkommt);
+  (e) **nicht ins Wasser:** am Ufer bleibt er stehen (kein Schwimmen, kein Waten), meldet einmal „Der Esel
+  kann nicht schwimmen und wartet am Ufer" o. ae.; reist der Spieler per Boot/Flugdrache ueber Wasser, bleibt
+  er am Ufer zurueck und ist wieder da, wenn der Spieler zurueckkommt (Folge-Zustand bleibt).
+  Spielstand (Heimat/Insel-Segment des Esels, Folge-Zustand) wandert mit; Beutel unveraendert.
+- **Abnahme:** Test: Esel folgt ueber 3 Segmentgrenzen/Gang/Steigung 45 Grad (kommt an, Abstand <= 8 m nach
+  10 s); Wasserlinie: bleibt am Ufer, Meldung, kein Wasserschritt (Messung Nassgrenze); Inselreise per Boot:
+  Esel bleibt am Ufer, nach Rueckkehr wieder da; kein Haengenbleiben an Ecken; `donkey_check` (bzw. neuer
+  `donkey_follow_check`), `leave_save_check`, `save_heal_check`, `test.sh` TESTS OK; Bildzeit +-2 %;
+  Gegenprobe b3059 (bleibt/kehrt zurueck, rot). Kein Hub-Anteil, falls der Esel lokal bleibt; sonst Hub-Teil
+  anmelden. Regeln 1-7. Aufwand M.
+
+## T565 — Hund folgt ueberall hin, ausser ueber schneebedeckte Berge (28.12.2026, Wunsch Dennis)
+
+Dennis: „... und der Hund nicht ueber schneebedeckte Berge."
+
+- **Befund:** `scripts/dog.gd` (T483): Huetehund nur im Heimatsegment (`present`), folgt 3-5 m, meidet Wasser
+  und steile Haenge (`STEP_SLOPE` 0.9), Sprung nur mit Heimstein (`JUMP_M` 15 m).
+- **Soll:** Der Hund folgt **ueberall hin** (zu Fuss ueber Segment-/Inselgrenzen, steile Haenge, durch Wasser
+  - schwimmt/watet bis zur Wassertiefe, in Hoehlen/Gaenge, am grossen Abstand vorauslaufen/aufholen) -
+  **ausser** auf schneebedecktes Gelaende: schneebedeckt = Schneegrenze/Schneedecke (`weather.snow_line_now()`
+  bzw. Dauer-Schnee der Nordinsel, Winter). Am Schneerand bleibt er stehen (Bellen einmal, Meldung „Der Hund
+  geht nicht ueber den Schnee"), wartet; kommt der Spieler zurueck/auf Ruf, folgt er wieder. Reist der
+  Spieler auf eine schneebedeckte Insel, wartet er an der Kueste (kein Schnee) bzw. folgt nur bis zur
+  Schneegrenze. Mit dem Boot/Drachen: kommt mit (wie ein Gefaehrte, an Bord/auf dem Land beim Ziel).
+- **Abnahme:** Test: Hund folgt ueber 3 Grenzen, Hang 45 Grad, durch 1 m Wasser, Gang bis Ende; Nordinsel/
+  Winter: bleibt an der Schneegrenze stehen (kein Schritt darueber), Bellen/Meldung, kehrt zurueck; Reise:
+  Hund ist am Ziel wieder da; Verhalten beim Herdentreiben/Knurren bleibt; `dog_check`, `dog_follow_check`
+  (neu), `leave_save_check`, `test.sh` TESTS OK; Bildzeit +-2 %; Gegenprobe b3059 (bleibt/meldet Wasser, rot).
+  Kein Hub-Anteil. Regeln 1-7. Aufwand M.
+
+## T566 — Der Hund ist Quest-Ergebnis, nicht von Anfang an da (28.12.2026, Wunsch Dennis)
+
+Dennis: „Und es sollte nicht von Anfang an ein Hund da sein, der sollte ein Quest-Ergebnis sein."
+
+- **Befund:** `world.gd` `_make_dog()` setzt den Huetehund (T483) am Heimathafen ab Start ein (`present` im
+  Heimatsegment von Anfang an).
+- **Soll:** Neuer Spielstand: **kein Hund**. Eine Heimat-Quest (Vorschlag Hermes: **„Der Hütehund"**:
+  1. „Baue einen Pferch" = 4 Zaunstuecke (`fence`, 2 m) miteinander verbunden; 2. „Zeig ihm das Futter"
+  o. ae. - oder nur Schritt 1, mit Claude frei waehlbar, solange es eine echte Aufgabe auf der Heimatinsel
+  ist) schliesst mit dem Hund als Belohnung ab: er erscheint am Heimathafen/Pferch, Meldung „Ein Hütehund
+  schliesst sich dir an", ab da wie bisher (E: Folge mir/Bleib, treibt Ponys, knurrt). Quest in F1/Tagebuch,
+  Belohnung im Quest-Text genannt (`urgent`/Schritte wie bei `insel_*`). Alte Spielstaende mit Hund behalten
+  ihn (Migration: `hund`-Feld = da); alte Staende ohne Hund: Quest ist offen und nachholbar.
+- **Abnahme:** Neues Spiel: kein Hund sichtbar/aktiv (0 Hund-Knoten, 0 Sprechzeilen), Quest „Der Hütehund"
+  im Quest-Log; nach Abschluss: Hund da (Folge/Bleib, Ponys), Meldung, im Spielstand (`hund`), nach Laden
+  noch da; alter Stand mit Hund: Hund da, Quest erledigt; `dog_check`, `save_heal_check`, `quest`-Tests,
+  `test.sh` TESTS OK; Gegenprobe b3059 (Hund von Anfang an, rot). Kein Hub-Anteil. Regeln 1-7. Aufwand S-M.
