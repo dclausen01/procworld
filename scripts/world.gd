@@ -2555,6 +2555,10 @@ func _setup_mp() -> void:
 	_journal_load()
 	_local_only_load()   # T408
 	builder.journal_changed.connect(_journal_save)
+	builder.local_removed.connect(func(uid: int):   # T513
+		_local_only = _local_only.filter(func(e): return int(e["uid"]) != uid)
+		_local_only_save()
+		_toast("Abgerissen - kein Material zurueck\n(der Hub hatte dieses Modul abgelehnt)"))
 	remote.my_seg = _seg_arr()
 	segments.switched.connect(_on_seg_switched)   # T188a: nach jedem Wechsel den Stand des neuen Segments holen
 	_apply_hub_state(_hub_welcome)
