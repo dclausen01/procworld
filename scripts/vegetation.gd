@@ -1502,7 +1502,9 @@ func _tile_set_active(kind: StringName, handle: int, active: bool) -> void:
 	var kk: StringName = kind if kind == &"wood" or kind == &"stone" else &"fiber"
 	var xf: Array = tile["xf"][kk]
 	if kk == &"wood":
-		(tile["radius"] as PackedFloat32Array)[k] = trunk_radius((tile["var"][&"wood"] as PackedInt32Array)[k]) * (xf[k] as Transform3D).basis.x.length() if active else 0.0
+		var rad: PackedFloat32Array = tile["radius"]   # T514: "(... as PackedFloat32Array)[k] = " aendert nur eine Kopie, der Stamm blieb als unsichtbares Hindernis
+		rad[k] = trunk_radius((tile["var"][&"wood"] as PackedInt32Array)[k]) * (xf[k] as Transform3D).basis.x.length() if active else 0.0
+		tile["radius"] = rad
 	var t: Transform3D = xf[k]
 	if not active:
 		t = Transform3D(Basis().scaled(Vector3.ZERO), t.origin)
