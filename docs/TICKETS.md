@@ -28197,3 +28197,44 @@ daneben eine Holzbank, dahinter Felswand. Es ist die „schwarze Tuer" des Porta
   30 m sichtbar (T556); von links/rechts/oben geschlossen; `cave_check` START-HOEHLE OK / HOEHLE OK,
   `cave_home_check` OK, `travel_end_check` OK, `tunnel`/Hoehlen-Tests, `test.sh` TESTS OK; Gegenprobe b3059
   (freier schwarzer Block, rot). Kein Hub-Anteil. Regeln 1-7. Aufwand S-M.
+
+## T562 — Blick aus der Hoehle nach draussen: Luecke in der Gangwand zeigt Meer und Ufer (28.12.2026, Fehlerbild Dennis)
+
+Dennis (28.12.2026, Bild aus dem Gang, Fackel/Hammer in der Hand): „in der Hoehle sind auch Fehler (Blick nach
+draussen)". Im Bild: beleuchteter Gang (braune Waende), daneben eine **dreieckige Oeffnung**, durch die man
+Meer, Strand und Steine sieht; der Rest ist schwarz.
+
+- **Befund:** Der Gang (`scripts/cave_world.gd` `_build_cave`: Boden, Decke, zwei Waende je Strecke, Ende) ist
+  aus einzelnen Flaechen gebaut; an Ecken/Kanten (Abzweig-Einschnitt `cuts`, Streckenende, Decke/Wand) bleiben
+  Luecken, durch die die Aussenwelt (Terrain, Meer, Himmel) sichtbar wird. Die Innen-Ebene liegt nur als
+  `LAYER_INTERIOR` (Visual-Ebene 2) ueber der Welt; die Aussenwelt wird drinnen nicht ausgeblendet.
+- **Soll:** Im Gang darf **kein Bildpunkt von draussen** zu sehen sein (Meer, Himmel, Terrain, Objekte) - auch
+  nicht an Abzweigecken, Streckenenden, Decke oder seitlich. Zwei Wege duerfen sich ergaenzen: Geometrie
+  schliessen (Ecken/Kehlen sauber, kein Spalt zwischen Flaechemaenden) und - solange `inside` - die
+  Aussenwelt/Ebenen der Oberflaeche ausblenden bzw. auf die Gang-Ebene begrenzen; nur der Blick durch den
+  Eingang (`t = 0`, Tuer) darf nach draussen zeigen (Tuerflaeche bleibt von innen unsichtbar).
+- **Abnahme:** Bildprobe aus mehreren Stellen im Gang (Eingang, Mitte, Abzweig, Ende) und Blickrichtungen
+  (vor, zurueck, seitlich, steil oben): 0 Pixel Meer/Himmel/aussen im Bild (Farbprobe Blau/Gruen + Vergleich mit
+  einer Aussenaufnahme); Gegenprobe b3059 zeigt das Dreieck-Loch (Zahl nennen). `cave_check` START-HOEHLE OK /
+  HOEHLE OK, `cave_home_check` OK, `travel_end_check` OK, `test.sh` TESTS OK; Bildzeit +-2 %; kein Hub-Anteil.
+  Regeln 1-7. Aufwand S-M.
+
+## T563 — Hoehlengaenge sind zu gerade: mehr Windungen, Ecken, wechselnde Breite/Hoehe (28.12.2026, Wunsch Dennis)
+
+Dennis (28.12.2026): „die Gaenge sind zu gerade. Da koennte man insgesamt noch mal optimieren."
+
+- **Befund:** `scripts/caves.gd` `_build`: ein **gerader** Hauptgang (`main`, Laenge 22-58 m, feste Breite
+  2,5-4 m und Hoehe 2,4-3 m, Gefaelle bis 12 Grad) plus 1-2 **rechtwinklige** Abzweige (`branch`, 8-18 m) -
+  keine einzige Richtungsaenderung innerhalb eines Gangs.
+- **Soll:** Lebendigere Gaenge: je Gang **mehrere Richtungswechsel/Knicke** (z. B. 2-4 je Hauptgang, 10-40 Grad
+  je Knick, in Summe deutliche Kruemmung), Strecken mit wechselnder Breite (2,2-4,5 m) und Hoehe (2,2-3,4 m),
+  mal eine kleine Kammer/Nische oder eine Stufe, weiter Sackgassen und 1-2 Abzweige. Alles muss dicht und
+  begehbar bleiben: an Knicken Boden/Decke/Waende geschlossen (T562!), Deckung unter Gelaende >= 1,2 m
+  (`COVER`), begehbar ohne Feststecken (`resolve`, Schieben an Waenden), Erzadern weiter an den Waenden,
+  Laenge/Grundflaeche nicht groesser als heute (Deckung, `_reach`), Determinismus, alte Welten unveraendert
+  (nur neue Welten), Hub-Anteil nur falls noetig.
+- **Abnahme:** Messung (20 Seeds): mind. 2 Richtungswechsel je Hauptgang (Median), Knickwinkel 10-40 Grad,
+  Laenge 22-58 m bleibt, Deckung >= 1,2 m an allen Gangpunkten; Bildproben aus Knick/Perspektive (Gang
+  verschwindet hinter Ecke); Autopilot laeuft den Gang bis zum Ende ohne haengen; `cave_check`,
+  `cave_home_check`, `travel_end_check`, `tunnel`-Tests, `test.sh` TESTS OK, Bildzeit +-2 %; Gegenprobe b3059
+  (0 Knicke, rot). Regeln 1-7. Aufwand M.
