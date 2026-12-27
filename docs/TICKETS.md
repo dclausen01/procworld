@@ -28168,3 +28168,32 @@ eigenes Ticket vor."
 **Abgenommen 26.12.2026 (T554):** `d25e1fb` (Merge `84780f1`); Hub `procworld-server` `a70643a` (Merge `b8903f9`, modules.json 68 Module inkl. peatwall, in /opt, Hub neu gestartet). Modul peatwall 4 x 3 m (0,25 m), 3 Torf, frei mit erstem Torf, Tuer-/Fensterrahmen passen, sperrt Gehege; dunkle Soden (Helligkeit 0,29 vs. 0,47 Holz; waagerechte Lagen 0,080 vs. 0,018); unter Dach + <=3 m neben Torfwand Frost-Uhr halb so schnell (80,0 statt 40,1 s; mehr Waende kein Extra, weiter weg/ohne Dach 40 s); Rezeptliste kennt gefundene Materialien. `peat_wall_check` TORFWAND OK (allein/hub/bild, 0 Fehler; alter Stand rot), `hub_test` ALLES OK, `frost_check` FROST OK, `window_frame_check` WINDOW-FRAME-CHECK OK, `modules_check` MODULES-CHECK OK, `test.sh` TESTS OK. Release b3057 / 0.1.137.
 
 **Abgenommen 26.12.2026 (T555):** `5bdd7da` (Merge `4a9b3c8`): 1 Torf duengt leeres Feld (erstes E duengt, naechstes saet; ohne Torf sofort saeen), reif 37,2 statt 48,3 Spielstunden, 4-6 statt 3-5 Korn (bei gleichem Zufall 40/40 genau +1), nach Ernte wieder ungeduengt, Abbau vor Aussaat gibt Torf zurueck, Anzeige 'Korn waechst geduengt', fert im Spielstand + ueber Hub-Neuladen (kein Hub-Anteil), F1 ergaenzt. `peat_field_check` TORF-ERDE OK (0 Fehler; b3055 rot 7 Fehler), `bread_chain_check` BREAD-CHAIN OK, `hub_reload_check` HUB-RELOAD OK, `test.sh` TESTS OK. Release b3058 / 0.1.138.
+
+## T561 — Hoehleneingang steht als schwarzer Block frei vor dem Berg (28.12.2026, Fehlerbild Dennis)
+
+Dennis (28.12.2026, Bild von seiner Insel): „die Hoehle sieht hier aus wie ein schwarzer Block ausserhalb des
+Bergs". Im Bild: ein grosser schwarzer Quader steht vor dem Hang (Grasboden, Geroell, Fackel in der Hand);
+daneben eine Holzbank, dahinter Felswand. Es ist die „schwarze Tuer" des Portals.
+
+- **Befund:** `scripts/cave_world.gd` `_build_portal()`: die Tuer ist eine **flache schwarze Flaeche**
+  (`Color(0.02,0.02,0.02)`, unshaded, CULL_BACK) in Groesse `w x h` der ersten Gangstrecke (2,5-4 m x 2,4-3 m)
+  bei `t = approach` (2 m) quer zur Gangachse. Es gibt keinen Felsrahmen/Sturz darum (`_build_portal` baut nur
+  Geroell-Brocken + diese Flaeche); das Gelaende ist an der Stelle nicht ausgespart. Wo der Hang flach/fallend
+  ist oder die Flaeche ueber den Hang hinausragt, steht das schwarze Rechteck frei in der Luft - vom Spieler
+  als schwarzer Block ausserhalb des Berges gesehen. (Der Gang selbst liegt darunter/hinter, Interior-Ebene.)
+- **Soll:** Der Eingang muss aus dem Fels kommen, nicht vor ihm stehen:
+  (a) die schwarze Flaeche steht buendig in einer **Felswand/einem Felsrahmen** (Steinbogen mit Laibung und
+  Sturz, seitlich und oben Fels, unten Boden - kein freier Rand ueber Gras oder Luft);
+  (b) an Haengen (bis 35/45 Grad) wird der Vorbau so in den Hang gelegt/gedreht, dass der Rahmen den Hang
+  schliesst und die schwarze Flaeche nie ueber den Felsrand hinausragt;
+  (c) Groesse: schwarze Flaeche begrenzt auf die Gangbreite/-hoehe wie die Vorbau-Oeffnung, kein 2,5-4 m
+  breiter Block (Bild messen: schwarze Pixel ausserhalb von Felsrahmen+Boden = 0);
+  (d) gilt auch fuer bestehende Welten und die Heimat-Hoehle (T472) - reine Anzeige/Aufsatz an der Oberflaeche,
+  Gelaende bleibt (Regel „Gelaende nur neue Welten").
+  **Zusammen mit T556** umsetzbar (T556 verlangt schon „markanter Steinbogen/Holzrahmen mit dunklem Loch,
+  aus 30 m sichtbar"); dieses Ticket benennt die genaue Fehlerstelle und die Abnahmeprobe.
+- **Abnahme:** Bildprobe wie Dennis' Fall (Hoehle am Hang, Spieler mit Fackel davor): 0 schwarze Pixel der
+  Tuerflaeche ausserhalb des Felsrahmens/unterhalb des Bodens (heute: freier Block, Zahl nennen); Eingang aus
+  30 m sichtbar (T556); von links/rechts/oben geschlossen; `cave_check` START-HOEHLE OK / HOEHLE OK,
+  `cave_home_check` OK, `travel_end_check` OK, `tunnel`/Hoehlen-Tests, `test.sh` TESTS OK; Gegenprobe b3059
+  (freier schwarzer Block, rot). Kein Hub-Anteil. Regeln 1-7. Aufwand S-M.
