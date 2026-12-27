@@ -2550,6 +2550,7 @@ func _setup_mp() -> void:
 	creatures.roster_lost.connect(_on_roster_lost)   # T242
 	hub.online_changed.connect(_on_hub_online)
 	hub.rejected.connect(func(reason: String): _toast("Verbindung zum Hub verloren: %s\nEinzelspieler, verbinde neu ..." % reason, true))   # T443
+	hub.gave_up.connect(_on_hub_gave_up)   # T512
 	builder.journaling = true
 	_journal_load()
 	_local_only_load()   # T408
@@ -2603,6 +2604,12 @@ func _make_trade() -> void:
 	trade.notice.connect(_toast)
 	add_child(trade)
 	interact.add_provider(trade.offers_for_hud)
+
+## T512: Der Hub nimmt uns nicht wieder (falsches Passwort, andere Protokollversion, Welt weg): ehrlich sagen statt ewig "verbinde neu".
+func _on_hub_gave_up(reason: String) -> void:
+	_net_label.text = "Hub: getrennt (%s)" % reason
+	_net_label.modulate = Color(1, 0.6, 0.5)
+	_toast("Hub nimmt dich nicht mehr an: %s\nDu spielst allein weiter, kein neuer Versuch" % reason, true)
 
 func _on_hub_online(on: bool) -> void:
 	debug_panel.net_request = (func(req: Dictionary): hub.send({"t": "world_request"}.merged(req))) if on else Callable()   # T146
