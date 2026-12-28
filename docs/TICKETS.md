@@ -28299,3 +28299,5 @@ Dennis: „Und es sollte nicht von Anfang an ein Hund da sein, der sollte ein Qu
   im Quest-Log; nach Abschluss: Hund da (Folge/Bleib, Ponys), Meldung, im Spielstand (`hund`), nach Laden
   noch da; alter Stand mit Hund: Hund da, Quest erledigt; `dog_check`, `save_heal_check`, `quest`-Tests,
   `test.sh` TESTS OK; Gegenprobe b3059 (Hund von Anfang an, rot). Kein Hub-Anteil. Regeln 1-7. Aufwand S-M.
+
+**Abgenommen 28.12.2026 (T514):** `4888883` (Merge `7b5f69b`): gefaellte Baeume sind in Kachelwelten kein unsichtbares Hindernis mehr - `push_out` las den alten Radius, weil `(tile["radius"] as PackedFloat32Array)[k] = 0` in GDScript nur eine Kopie aendert; jetzt Feld holen/aendern/zurueckschreiben (weitere Stellen dieser Art in scripts/ gibt es nicht). `tree_stump_check` BAUMSTAMM OK (0 Fehler: stehend haelt 0,37 m, W laeuft nach dem Faellen gerade durch die alte Stammstelle 0,02 m, nach Nachwachsen wieder fest, Welt klein unveraendert; Gegenprobe b3058: 3 Fehler), `test.sh` TESTS OK. Release b3060 / 0.1.140.
