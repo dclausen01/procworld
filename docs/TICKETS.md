@@ -28301,3 +28301,19 @@ Dennis: „Und es sollte nicht von Anfang an ein Hund da sein, der sollte ein Qu
   `test.sh` TESTS OK; Gegenprobe b3059 (Hund von Anfang an, rot). Kein Hub-Anteil. Regeln 1-7. Aufwand S-M.
 
 **Abgenommen 28.12.2026 (T514):** `4888883` (Merge `7b5f69b`): gefaellte Baeume sind in Kachelwelten kein unsichtbares Hindernis mehr - `push_out` las den alten Radius, weil `(tile["radius"] as PackedFloat32Array)[k] = 0` in GDScript nur eine Kopie aendert; jetzt Feld holen/aendern/zurueckschreiben (weitere Stellen dieser Art in scripts/ gibt es nicht). `tree_stump_check` BAUMSTAMM OK (0 Fehler: stehend haelt 0,37 m, W laeuft nach dem Faellen gerade durch die alte Stammstelle 0,02 m, nach Nachwachsen wieder fest, Welt klein unveraendert; Gegenprobe b3058: 3 Fehler), `test.sh` TESTS OK. Release b3060 / 0.1.140.
+
+**Abgenommen 28.12.2026 (T511):** `6251945` (Merge `a52fa95`): (a) Rezept-Freischaltung 'Material' mit `materials` (Bambusboden/Bambuszaun/Floss waehlbar), (b) K/J/N/H/Esc nur noch bei `not Modals.typing()` (Textfeld hat Vorrang), (c) 'Holz voll' nach Knotenart (Bambus geht), dazu `Interactions._same_target()` statt Knoten-vs-Text. `text_field_check` TEXTFELD OK (0 Fehler, allein+Hub; b3053: 12 Fehler), `mail_check` MAIL OK, `clothing_check` KLEIDUNG OK, `trade_ui_check` HANDEL OK, `test.sh` TESTS OK. **`world_vote_check` unter Last zweimal rot** (Teil 4 im Waechter; Teil 2 'gefragt: BotA' ohne BotB) - die Stummbots fliegen nach 60 s Hub-Ruhe raus (dasselbe Muster wie mail_check, jetzt T567). Release b3061 / 0.1.141.
+
+## T567 — world_vote_check: stumme Testbots fliegen nach 60 s Hub-Ruhe raus (Flake unter Last) (28.12.2026, bei T511-Abnahme)
+
+Bei der T511-Abnahme zweimal rot, beide Male anders: Teil 4 hing im Waechter (nach 'Godot beantragt die Zeit
+auf 06:00 setzen', BotB lehnt ab); Teil 2 meldete 'gefragt: BotA' ohne BotB ('keine Antwort von BotA' statt
+'BotA, BotB'). Die Bots schweigen absichtlich, der Hub wirft stumme Verbindungen nach 60 s Ruhe hinaus - unter
+Last dauert der Test bis zum naechsten Fall laenger als 60 s, dann fehlt der Bot in der Abstimmung.
+(mail_check wurde in T511 schon so geheilt: Testspieler melden sich alle 5 s.) Kein Produktfehler.
+
+- **Soll:** In `tools/world_vote_check.gd` melden sich die Testspieler alle ~10 s am Hub (wie mail_check seit
+  T511), damit sie nicht als stumm gelten; Antwort- und Schweige-Faelle bleiben wie sie sind (Ablauf = 'keine
+  Antwort von ...').
+- **Abnahme:** `world_vote_check` zweimal hintereinander rc=0 (auch unter Last); `test.sh` gruen. Nur Test,
+  kein Release noetig. Aufwand S.

@@ -33,48 +33,49 @@ abgeschlossenen Ticket nimmt er **selbst** das nächste aus dieser Liste.
 
 
 
+
 | # | Ticket | Kurz | Hinweis |
 |---|--------|------|---------|
-| 1 | T511 | **Menue/Textfelder/Bambus: Rezept-Freischaltung, K/J/H/Esc im Textfeld, Bambus bei vollem Holz** | Review R8/R9/R17/R29 |
-| 2 | T515 | **10-km-Welt: 2-4 Hoehlen Heimatinsel + mehr Erzquellen** | Review R18, Dennis 22.12. |
-| 3 | T517 | **Laden auf fremder Insel: Inselklima + Bett-Aufwachpunkt** | Review R19/R28 |
-| 4 | T518 | **Bauen: Abriss mit vollem Gepaeck, Verschieben umgeht Regeln/rastet ein** | Review R20/R21/R22 |
-| 5 | T519 | **Turmwand-Fenster Hoehe; Fenster/Tuerfluegel im Gehege** | Review R39/R38 |
-| 6 | T520 | **Koop: Lichtschutz nur fuer lichtscheue Arten** | Review R25 |
-| 7 | T522 | **Spielstand: Ofen-Hitze, Kochen, kaputter Stand Rueckfall** | Review R34/R35/R46 |
-| 8 | T523 | **Texte: F1-Spickzettel (31 Fehler) in test.sh, Meldungen, Eselbeutel, Doku** | Review R33/R41/R42/R51 |
-| 9 | T524 | **Segmentwechsel: Asche/Pfeile, Vulkan-Silhouette, Fundstuecke sichtbar** | Review R40/R44/R43 |
-| 10 | T525 | **Hoehle: unsichtbare Staemme; Gegner ohne Hoehe** | Review R45/R49 |
-| 11 | T526 | **Hub-Welt ueber 2 Adressen; abgerissene Heimsteine** | Review R47/R50 |
-| 12 | T491 | **Floeten-Melodien mit Wirkung** (Lockruf, Wiegenlied, Nebellied, Nachtwaechter-Lied; 1-8) | Flöte 1 |
-| 13 | T492 | **Notenblaetter finden** (4 Melodien in Ruinen/Hoehlen; wirkt erst mit Blatt; F1 zeigt Tasten) | Flöte 2, braucht T491 |
-| 14 | T493 | **Vogelantwort** (Vogel im Mischwald/Moor, Papagei in Tropen; 2-3 Toene) | Flöte 3, nett |
-| 15 | T494 | **Duett im Koop** (Hub `note`, Note ueber dem Kopf, Spielmann-Zeile) | Flöte 4, braucht T491 |
-| 16 | T495 | **Hirtenfloete aus Bambus** (G3-G4, Reichweite 20 m) | Flöte 5 |
-| 17 | T496 | **Tanz der Katze, Hund Kopf schief** (bei Floetenmusik) | Flöte 6 |
-| 18 | T484 | **Wanderhändler mit Boot** (jeden 3. Spieltag, seltene Ware) - braucht T324 | Vorschlag 2, nützlich |
-| 19 | T487 | **Steinmännchen als Wegmarke** (Modul `cairn`, Symbol auf Karte) | Vorschlag 7 |
-| 20 | T488 | **Hängematte** (Nickerchen 20 s: 1/4 Herz, volle Ausdauer) | Vorschlag 8 |
-| 21 | T489 | **Sternschnuppen mit Wunsch** (nachts, 1x je Nacht eine Zeile) | Vorschlag 11, winzig |
-| 22 | T501 | **Hoehlen selbst graben (Stollen mit der Spitzhacke)** (V1: 20 Hiebe oeffnen, 1 m je Hieb, max 20 m, Erzadern, im Hub sichtbar) | Idee Dennis 21.12., gross |
-| 23 | T527 | **Grafik G1: kein weisser Saum um Halme/Dinge vor Wasser** | Grafik-Entwurf G1, klein |
-| 24 | T528 | **Grafik G2: Schaum am flachen Strand schmal statt weisser Teppich** | Grafik G2, nach T527 |
-| 25 | T529 | **Grafik G3: Baeume/Buesche wiegen sich im Wind** (Ausschlag nach Windstaerke) | Grafik G3 |
-| 26 | T530 | **Grafik G4: Schattenseiten nicht fast schwarz (Bodenlicht des Himmels)** | Grafik G4 |
-| 27 | T531 | **Grafik G5: Gras feiner (nicht dichter), am Fuss in Bodenfarbe** | Grafik G5, mittel |
-| 28 | T532 | **Grafik G6: Rauschen aus Textur (spart Bildzeit; Messung auf Dennis' Mac)** | Grafik G6 |
-| 29 | T533 | **Grafik G7: Sonnenscheibe/Schattenlicht trennen (spart; Messung auf Dennis' Mac)** | Grafik G7 |
-| 30 | T534 | **Grafik G8: Felswaende ohne Schlieren** | Grafik G8, nach T532 |
-| 31 | T535 | **Grafik G9: leichtes Bodenrelief im Nahbereich** | Grafik G9, nach T532 |
-| 32 | T536 | **Grafik G10: Preset 'Sparsam' aufwerten (Kantenglaettung, Schattenflecken)** | Grafik G10 |
-| 33 | T558 | **Bildzeit Moorwald: +16 % llvmpipe** - erst auf dem Mac messen, dann LOD/Schatten aus Fernbaeume (Dichte >= 1,5x bleibt) | Folge T547, klein |
-| 34 | T561 | **Hoehleneingang: schwarze Tuerflaeche steht als schwarzer Block frei vor dem Berg** - Felsrahmen/Steinbogen, buendig am Hang (zusammen mit T556) | Fehlerbild Dennis 28.12. |
-| 35 | T562 | **Blick aus der Hoehle zeigt Meer/Ufer durch Wandluecke** - Gaenge dicht (Ecken, Decke), Aussenwelt drinnen aus, nur Eingang nach draussen | Fehlerbild Dennis 28.12. |
-| 36 | T563 | **Hoehlengaenge gewundener**: 2-4 Knicke je Gang, wechselnde Breite/Hoehe, Nischen; dicht & begehbar | Wunsch Dennis 28.12. |
-| 37 | T564 | **Esel folgt ueberall hin (Steigung 45 Grad, Hoehlen, Segmentwechsel) - nur nicht durchs Wasser** (bleibt am Ufer) | Wunsch Dennis 28.12. |
-| 38 | T565 | **Hund folgt ueberall hin (auch Wasser/Hoehlen) - nur nicht ueber schneebedeckte Berge** (wartet am Schneerand) | Wunsch Dennis 28.12. |
-| 39 | T566 | **Hund ist Quest-Ergebnis** (Heimat-Quest 'Der Huetehund', z.B. Zaun-Pferch) - neues Spiel ohne Hund | Wunsch Dennis 28.12. |
-| 40 | T556 | **Hoehlen leichter finden: mind. 1 je Insel (60 m/35 Grad wie Heimat), markanter Eingang, Karte/Minikarte + Ankuendigung, Bewohnertipp** | Rueckmeldung Dennis 23.12., mittel |
+| 1 | T515 | **10-km-Welt: 2-4 Hoehlen Heimatinsel + mehr Erzquellen** | Review R18, Dennis 22.12. |
+| 2 | T517 | **Laden auf fremder Insel: Inselklima + Bett-Aufwachpunkt** | Review R19/R28 |
+| 3 | T518 | **Bauen: Abriss mit vollem Gepaeck, Verschieben umgeht Regeln/rastet ein** | Review R20/R21/R22 |
+| 4 | T519 | **Turmwand-Fenster Hoehe; Fenster/Tuerfluegel im Gehege** | Review R39/R38 |
+| 5 | T520 | **Koop: Lichtschutz nur fuer lichtscheue Arten** | Review R25 |
+| 6 | T522 | **Spielstand: Ofen-Hitze, Kochen, kaputter Stand Rueckfall** | Review R34/R35/R46 |
+| 7 | T523 | **Texte: F1-Spickzettel (31 Fehler) in test.sh, Meldungen, Eselbeutel, Doku** | Review R33/R41/R42/R51 |
+| 8 | T524 | **Segmentwechsel: Asche/Pfeile, Vulkan-Silhouette, Fundstuecke sichtbar** | Review R40/R44/R43 |
+| 9 | T525 | **Hoehle: unsichtbare Staemme; Gegner ohne Hoehe** | Review R45/R49 |
+| 10 | T526 | **Hub-Welt ueber 2 Adressen; abgerissene Heimsteine** | Review R47/R50 |
+| 11 | T491 | **Floeten-Melodien mit Wirkung** (Lockruf, Wiegenlied, Nebellied, Nachtwaechter-Lied; 1-8) | Flöte 1 |
+| 12 | T492 | **Notenblaetter finden** (4 Melodien in Ruinen/Hoehlen; wirkt erst mit Blatt; F1 zeigt Tasten) | Flöte 2, braucht T491 |
+| 13 | T493 | **Vogelantwort** (Vogel im Mischwald/Moor, Papagei in Tropen; 2-3 Toene) | Flöte 3, nett |
+| 14 | T494 | **Duett im Koop** (Hub `note`, Note ueber dem Kopf, Spielmann-Zeile) | Flöte 4, braucht T491 |
+| 15 | T495 | **Hirtenfloete aus Bambus** (G3-G4, Reichweite 20 m) | Flöte 5 |
+| 16 | T496 | **Tanz der Katze, Hund Kopf schief** (bei Floetenmusik) | Flöte 6 |
+| 17 | T484 | **Wanderhändler mit Boot** (jeden 3. Spieltag, seltene Ware) - braucht T324 | Vorschlag 2, nützlich |
+| 18 | T487 | **Steinmännchen als Wegmarke** (Modul `cairn`, Symbol auf Karte) | Vorschlag 7 |
+| 19 | T488 | **Hängematte** (Nickerchen 20 s: 1/4 Herz, volle Ausdauer) | Vorschlag 8 |
+| 20 | T489 | **Sternschnuppen mit Wunsch** (nachts, 1x je Nacht eine Zeile) | Vorschlag 11, winzig |
+| 21 | T501 | **Hoehlen selbst graben (Stollen mit der Spitzhacke)** (V1: 20 Hiebe oeffnen, 1 m je Hieb, max 20 m, Erzadern, im Hub sichtbar) | Idee Dennis 21.12., gross |
+| 22 | T527 | **Grafik G1: kein weisser Saum um Halme/Dinge vor Wasser** | Grafik-Entwurf G1, klein |
+| 23 | T528 | **Grafik G2: Schaum am flachen Strand schmal statt weisser Teppich** | Grafik G2, nach T527 |
+| 24 | T529 | **Grafik G3: Baeume/Buesche wiegen sich im Wind** (Ausschlag nach Windstaerke) | Grafik G3 |
+| 25 | T530 | **Grafik G4: Schattenseiten nicht fast schwarz (Bodenlicht des Himmels)** | Grafik G4 |
+| 26 | T531 | **Grafik G5: Gras feiner (nicht dichter), am Fuss in Bodenfarbe** | Grafik G5, mittel |
+| 27 | T532 | **Grafik G6: Rauschen aus Textur (spart Bildzeit; Messung auf Dennis' Mac)** | Grafik G6 |
+| 28 | T533 | **Grafik G7: Sonnenscheibe/Schattenlicht trennen (spart; Messung auf Dennis' Mac)** | Grafik G7 |
+| 29 | T534 | **Grafik G8: Felswaende ohne Schlieren** | Grafik G8, nach T532 |
+| 30 | T535 | **Grafik G9: leichtes Bodenrelief im Nahbereich** | Grafik G9, nach T532 |
+| 31 | T536 | **Grafik G10: Preset 'Sparsam' aufwerten (Kantenglaettung, Schattenflecken)** | Grafik G10 |
+| 32 | T558 | **Bildzeit Moorwald: +16 % llvmpipe** - erst auf dem Mac messen, dann LOD/Schatten aus Fernbaeume (Dichte >= 1,5x bleibt) | Folge T547, klein |
+| 33 | T561 | **Hoehleneingang: schwarze Tuerflaeche steht als schwarzer Block frei vor dem Berg** - Felsrahmen/Steinbogen, buendig am Hang (zusammen mit T556) | Fehlerbild Dennis 28.12. |
+| 34 | T562 | **Blick aus der Hoehle zeigt Meer/Ufer durch Wandluecke** - Gaenge dicht (Ecken, Decke), Aussenwelt drinnen aus, nur Eingang nach draussen | Fehlerbild Dennis 28.12. |
+| 35 | T563 | **Hoehlengaenge gewundener**: 2-4 Knicke je Gang, wechselnde Breite/Hoehe, Nischen; dicht & begehbar | Wunsch Dennis 28.12. |
+| 36 | T564 | **Esel folgt ueberall hin (Steigung 45 Grad, Hoehlen, Segmentwechsel) - nur nicht durchs Wasser** (bleibt am Ufer) | Wunsch Dennis 28.12. |
+| 37 | T565 | **Hund folgt ueberall hin (auch Wasser/Hoehlen) - nur nicht ueber schneebedeckte Berge** (wartet am Schneerand) | Wunsch Dennis 28.12. |
+| 38 | T566 | **Hund ist Quest-Ergebnis** (Heimat-Quest 'Der Huetehund', z.B. Zaun-Pferch) - neues Spiel ohne Hund | Wunsch Dennis 28.12. |
+| 39 | T556 | **Hoehlen leichter finden: mind. 1 je Insel (60 m/35 Grad wie Heimat), markanter Eingang, Karte/Minikarte + Ankuendigung, Bewohnertipp** | Rueckmeldung Dennis 23.12., mittel |
+| 40 | T567 | **world_vote_check: Testbots melden sich (Hub wirft Stumme nach 60 s)** - Flake unter Last; nur Test | Fund T511, klein |
 
 ## Erledigt (abgenommen, nicht neu bauen)
 
@@ -132,3 +133,4 @@ T555 Torf-Erde (1 Torf duengt leeres Feld: reif nach 37,2 statt 48,3 h, 4-6 stat
 T512 Hub-Link: nach einer Ablehnung nicht mehr endgueltig aufgeben (3 Versuche, danach wieder online; endgueltig nur Passwort/Protokoll/unbekannte Welt/Name) (27.12.)
 T513 Koop: Erzabbau nach der Ueberfahrt wieder verdrahtet; lokal behaltene Module immer abstreissbar (kein Material, Merkliste bereinigt), resync zeigt sie (27.12.)
 T514 Gefaellte Baeume in Kachelwelten kein unsichtbares Hindernis mehr (Stammradius 0,00 statt 0,32 m; 28.12.)
+T511 Tasten gehoeren dem Textfeld, Bambus-Rezepte waehlbar, Bambus auch bei vollem Holz; Interactions._same_target (28.12.)
