@@ -201,6 +201,8 @@ func set_open(open: bool) -> void:
 func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
+	if Modals.typing(get_viewport()):
+		return   # T511: "Kamin" im Chat, Brief, Markennamen oder Suchfeld
 	var k: int = event.physical_keycode
 	if k == KEY_K:
 		toggle()

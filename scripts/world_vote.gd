@@ -77,7 +77,7 @@ func _process(delta: float) -> void:
 		close()
 
 func _input(event: InputEvent) -> void:
-	if is_open() and event is InputEventKey and event.pressed and not event.echo:
+	if is_open() and event is InputEventKey and event.pressed and not event.echo and not Modals.typing(get_viewport()):   # T511
 		if event.physical_keycode == KEY_J:
 			_answer(true)
 			get_viewport().set_input_as_handled()

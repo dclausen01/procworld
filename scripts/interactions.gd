@@ -100,6 +100,10 @@ static func ordered(cs: Array) -> Array:
 		out[j + 1] = x
 	return out
 
+## Ziele sind Texte oder Knoten (Katze, Hund, Esel, Dorfbewohner): Text gegen Knoten vergleichen ist in GDScript ein Laufzeitfehler, dann wirkte E gar nicht.
+static func _same_target(a: Variant, b: Variant) -> bool:
+	return typeof(a) == typeof(b) and a == b
+
 ## Das Winner-Paar wie bisher (E / Shift+E, gleiches Ziel) aus der geordneten Liste: {e, shift}.
 static func winners(ord: Array) -> Dictionary:
 	if ord.is_empty():
@@ -107,7 +111,7 @@ static func winners(ord: Array) -> Dictionary:
 	var best: Dictionary = ord[0]
 	var other := {}
 	for c in ord:
-		if c["key"] != best["key"] and best.has("target") and c.get("target") == best["target"]:
+		if c["key"] != best["key"] and best.has("target") and _same_target(c.get("target"), best["target"]):
 			other = c
 	if best["key"] == &"e":
 		return {"e": best, "shift": other}

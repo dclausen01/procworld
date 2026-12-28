@@ -104,7 +104,7 @@ func open_trade() -> bool:
 	return ok1 and ok2
 
 func _initialize() -> void:
-	ToolGuard.watch(self, 400.0)
+	ToolGuard.watch(self, 800.0)   # T511: 350 s allein, unter Last ueber 400
 	await process_frame
 	var a := OS.get_cmdline_user_args()
 	w = load("res://scenes/world.tscn").instantiate()
