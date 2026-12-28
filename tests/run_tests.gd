@@ -12,6 +12,7 @@ var failures: Array[String] = []
 ## wird nach ihm freigegeben (_release).
 const TESTS: Array[StringName] = [
 	&"_test_determinism",
+	&"_test_interaction_targets",
 	&"_test_sea_fraction",
 	&"_test_max_height",
 	&"_test_height_at_matches_grid",
@@ -192,6 +193,17 @@ func _field_from(cfg: WorldConfig) -> HeightField:
 	var f := HeightField.new()
 	f.generate(cfg)
 	return f
+
+## T511-Nachbar: Angebote mit Text-Ziel (Tauschen, Feld) und mit Knoten-Ziel (Katze, Hund) nebeneinander: E und Shift+E finden trotzdem ihr Paar.
+func _test_interaction_targets() -> void:
+	var cat := Node.new()
+	var pet := {"key": &"e", "target": cat, "text": "Katze streicheln"}
+	var deal := {"key": &"h", "target": "trade2", "text": "Tauschen"}
+	var win: Dictionary = Interactions.winners([deal, pet])
+	_expect(win.has("best") and win["best"] == deal and (win["e"] as Dictionary).is_empty(), "Vermittler: H-Angebot neben der Katze: %s" % [win])
+	win = Interactions.winners([pet, deal, {"key": &"shift_e", "target": cat, "text": "Katze Zusatz"}])
+	_expect(win["e"] == pet and win["shift"].get("text", "") == "Katze Zusatz", "Vermittler: E/Shift+E an der Katze neben einem Text-Ziel: %s" % [win])
+	cat.free()
 
 func _test_determinism() -> void:
 	var a := _field(1337)

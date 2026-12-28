@@ -244,6 +244,15 @@ func bonus_for(id: int) -> StringName:
 
 var _pine_harvests := {}   ## T303: Ernten je Kiefer (Knoten-ID), jede dritte gibt Harz
 
+## T511: Passt der Ertrag nicht mehr ins Gepaeck? Es zaehlt, was der Knoten wirklich gibt: Bambus steht als Baum in der Welt, gibt aber kein Holz.
+func _no_room(id: int) -> bool:
+	var kind := kinds[id]
+	if not inventory.is_full(kind):
+		return false
+	if kind != &"wood" or vegetation == null or not vegetation.species_mode():
+		return true
+	return int(TreeSpecies.info(vegetation.species_of(indices[id]))["wood"]) > 0
+
 ## T302/T303: Ertrag einer Ernte. Holz je Baumart (TreeSpecies: Eiche 4, Birke 2 + 1 Faser, Palme 2 + Kokosnuss, Bambus 3 Bambus ...),
 ## alte Welten und Stein/Faser wie vorher (YIELD).
 func _give_yield(id: int, kind: StringName) -> void:
@@ -307,7 +316,7 @@ func harvest_id(id: int) -> int:
 	if id < 0 or regrow_at[id] > 0.0:
 		return -1
 	var kind := kinds[id]
-	if inventory.is_full(kind):
+	if _no_room(id):
 		inventory_full.emit(kind)   # T69: Limit erreicht, der Knoten bleibt stehen
 		return -1
 	_give_yield(id, kind)
@@ -323,7 +332,7 @@ func harvest(p: Vector3) -> int:
 	if id < 0:
 		return -1
 	var kind := kinds[id]
-	if inventory.is_full(kind):
+	if _no_room(id):
 		inventory_full.emit(kind)
 		return -1
 	_give_yield(id, kind)
@@ -392,7 +401,7 @@ func begin_work(id: int) -> float:
 		return -1.0
 	if id < 0 or regrow_at[id] > 0.0 or not _work.is_empty():
 		return -1.0
-	if inventory != null and inventory.is_full(kinds[id]):
+	if inventory != null and _no_room(id):
 		inventory_full.emit(kinds[id])   # T91: Grund melden, keine Animation
 		return -1.0
 	if hand != null and not hand.can_harvest(kinds[id]):

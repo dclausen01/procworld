@@ -302,7 +302,7 @@ func accept() -> void:
 		send_msg.emit({"t": "trade_answer", "yes": true})
 
 func _input(event: InputEvent) -> void:
-	if phase == &"none" or not (event is InputEventKey and event.pressed and not event.echo):
+	if phase == &"none" or not (event is InputEventKey and event.pressed and not event.echo) or Modals.typing(get_viewport()):   # T511
 		return
 	var k: Key = event.physical_keycode
 	var handled := true
